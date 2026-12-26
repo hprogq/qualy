@@ -71,7 +71,7 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
   const html = await still.newPage()
   await html.goto(`${site}${address}`)
   const drawn = await Promise.all([
-    ...['batch-note', 'stage-head', 'desk-clear'].map((id) => painted(html.getByTestId(id))),
+    ...['batch-note', 'stage-now', 'desk-clear'].map((id) => painted(html.getByTestId(id))),
     painted(html.locator(judged(false))),
   ])
   check("draws the overview's first screen in the html", drawn.every(Boolean), drawn)
@@ -242,8 +242,8 @@ export const overviewFirstScreen = async (browser: Browser, batch: string) => {
         phases: [{ phaseKey: 'acceptance-submission', displayName: 'Acceptance submission' }],
       }),
     })
-    // the plan is behind its key, which only a round with stages has
-    const plan = page.getByTestId('stage-head').getByRole('button', { name: '全部阶段' })
+    // the timetable is behind the strip of the round, which only one with stages has
+    const plan = page.getByTestId('stage-key')
     const arrived = await plan
       .click({ timeout: 10_000 })
       .then(() => page.getByText('Acceptance submission').first().waitFor({ timeout: 5_000 }))

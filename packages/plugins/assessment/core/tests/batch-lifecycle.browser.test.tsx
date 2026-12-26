@@ -2,11 +2,14 @@ import { Effect } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import {
+  at,
   batch,
   BATCH_ID,
   ENTRY_PHASE_ID,
+  HOUR,
   listRow,
   type Request,
+  running,
   screen,
 } from './support/batch-pages.tsx'
 
@@ -44,10 +47,19 @@ describe('where a batch stands', () => {
   it('says a scheduled batch has not begun, rather than calling it under way', async () => {
     await screen({
       getBatch: () => Effect.succeed({ batch: batch({ status: 'active', currentPhaseId: null }) }),
+      // every stage still to come
+      getTimeline: () =>
+        Effect.succeed({
+          timeline: [
+            {
+              ...running(HOUR)[1]!,
+              status: 'future' as const,
+              entry: { kind: 'planned' as const, at: at(HOUR) },
+            },
+          ],
+        }),
     })
-    await expect
-      .element(page.getByTestId('batch-standing'))
-      .toHaveAttribute('data-standing', 'pending')
+    await expect.element(page.getByTestId('stage-key')).toMatchTextContent(/^尚未开始/)
   })
 })
 
@@ -59,7 +71,8 @@ describe('the batch switcher', () => {
   // place.
   it('says it is loading, offers a bounded few, and narrows them by name', async () => {
     const asked: (Record<string, string> | undefined)[] = []
-    let release: (() => void) | undefined
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
     const listBatches = vi.fn((request: Request) => {
       asked.push(request.query)
       const q = request.query?.['q']
@@ -76,19 +89,13 @@ describe('the batch switcher', () => {
         total: rows.length,
         capabilities: { create: true },
       })
-      // the first call is held open, so the waiting state is a state the test
-      // can actually stand in rather than a frame it has to catch
-      // only the switcher's own call is held: the page around it asks for
-      // batches too, and holding whichever came first spent the pause on
-      // somebody else's request
-      return request.query?.['limit'] === '10' && release === undefined
+      // the switcher's own calls are held open until let go, so the waiting
+      // state is one the test can stand in rather than a frame it has to catch.
+      // Only those: the page around it asks for batches too. And all of them:
+      // a list that mounts in strict mode asks twice.
+      return request.query?.['limit'] === '10'
         ? Effect.flatMap(
-            Effect.promise(
-              () =>
-                new Promise<void>((resolve) => {
-                  release = resolve
-                }),
-            ),
+            Effect.promise(() => released),
             () => answer,
           )
         : answer
@@ -106,10 +113,8 @@ describe('the batch switcher', () => {
     const rows = () => [...(menu()?.querySelectorAll('li button') ?? [])]
 
     // held open: it says it is working rather than showing "none"
-    await expect
-      .poll(() => menu()?.querySelector('[data-testid="switcher-loading"]') !== null)
-      .toBe(true)
-    release!()
+    await expect.poll(() => menu()?.innerHTML).toContain('switcher-loading')
+    release()
     await expect.poll(() => rows().length).toBe(2)
 
     // the open round is first and ticked, in the same shape as every other

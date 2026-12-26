@@ -28,7 +28,8 @@ import { runFrom } from './run.ts'
 import { SORT_WORD } from './sorts.ts'
 import type { AskedDto, ReviewDesk } from './use-desk.ts'
 import { useWaitingTable } from './use-waiting-table.tsx'
-import { useReviewWindow, useShutWords, useWindowNote } from './window.ts'
+import { useReviewWindow, useShutWords } from './window.ts'
+import { Until } from '../../times/Until.tsx'
 import * as m from '#messages'
 
 // The same work in the hand: the three lists as three faces of one page, the
@@ -93,13 +94,7 @@ const styles = stylex.create({
     backgroundColor: tokens.primary,
   },
   scopeMany: { marginInlineStart: 6, opacity: 0.68, fontVariantNumeric: 'tabular-nums' },
-  note: {
-    margin: 0,
-    paddingInline: layout.pageGutter,
-    paddingBlockEnd: 8,
-    fontSize: 13,
-    color: tokens.mutedForeground,
-  },
+  until: { paddingInline: layout.pageGutter },
   list: {
     display: 'flex',
     flexDirection: 'column',
@@ -153,7 +148,6 @@ function Waiting({ work }: { work: ReviewDesk }) {
   const moves = useTablePlace()
   const words = useColumnWords()
   const window = useReviewWindow(batch.id)
-  const note = useWindowNote(window, now)
   const shut = useShutWords(window)
   const run = runFrom(work.read, place.itemId)
   const table = useWaitingTable({ work, words, run, now })
@@ -222,7 +216,9 @@ function Waiting({ work }: { work: ReviewDesk }) {
           />
         </>
       )}
-      {note !== undefined && <p {...stylex.props(styles.note)}>{note}</p>}
+      <div {...stylex.props(styles.until)}>
+        <Until batchId={batch.id} code="assessment.review.process" />
+      </div>
       <AsyncSection
         pending={queue.isPending && !queue.isError}
         error={queue.isError && page === undefined ? failures.of(queue.error) : null}

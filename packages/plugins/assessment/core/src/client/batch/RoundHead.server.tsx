@@ -16,7 +16,7 @@ import { batchWorkspaceCapabilities } from './capabilities.ts'
 // refusal, so the bar and the page under it say so from the first frame. A
 // session that went is not: the page's own reads meet it.
 
-export { default } from './BatchContextBar.tsx'
+export { default } from './RoundHead.tsx'
 
 export const prefetch: SurfacePrefetch = async ({ params }) => {
   const batchId = batchIdOf(params)

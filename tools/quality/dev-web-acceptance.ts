@@ -551,7 +551,7 @@ export const acquire = (prepared, context) => web.acquire({
     // for the actual destination, not an account menu in the outgoing shell.
     await page
       .getByTestId(
-        suffix === '' ? 'stage-head' : suffix === '/results' ? 'roster-body' : 'stages-body',
+        suffix === '' ? 'stage-now' : suffix === '/results' ? 'roster-body' : 'stages-body',
       )
       .first()
       .waitFor()
@@ -607,6 +607,8 @@ export const acquire = (prepared, context) => web.acquire({
       return samples
     }
   })()`)
+  // the way back to the rounds is among them, behind the name of the open one
+  await page.getByTestId('round-name').click()
   await page.getByRole('link', { name: 'All rounds', exact: true }).click()
   await page.waitForURL(`${site}/assessment/batches`)
   await oldRail.waitFor({ state: 'hidden' })

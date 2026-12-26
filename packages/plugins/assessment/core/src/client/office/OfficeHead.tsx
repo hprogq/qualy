@@ -7,12 +7,12 @@ import { pathOf } from '../claims/model.ts'
 import { type Part, PartLines } from '../table/PartBar.tsx'
 import type { ColumnWords } from '../table/use-column-words.ts'
 import type { TableMoves } from '../table/use-place.ts'
-import { Deadline } from './Deadline.tsx'
 import type { OfficeDeed } from './deeds.ts'
 import { OfficeSeek } from './OfficeSeek.tsx'
 import { sheetTitle } from './head-words.ts'
 import type { OfficeGo } from './use-office-go.ts'
 import type { Office } from './use-office.ts'
+import { Until } from '../times/Until.tsx'
 import * as m from '#messages'
 
 // The head of the sheet: which question's records these are, the field that
@@ -67,6 +67,7 @@ export function OfficeHead({
       page={m.record_tab()}
       title={sheetTitle(work)}
       {...(path.length === 0 ? {} : { crumb: path.join(' / ') })}
+      {...(acts ? {} : { note: <Until batchId={work.batch.id} code="assessment.entry.record" /> })}
       contentsLabel={m.office_contents()}
       ruled={acts}
       tools={
@@ -115,7 +116,6 @@ export function OfficeHead({
                 </Button>
               </>
             )}
-            <Deadline work={work} />
           </PartLines>
         </>
       )}

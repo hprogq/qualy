@@ -571,7 +571,7 @@ const plugin = Plugin.define(
       {
         key: workspaceContext.key,
         id: 'assessment/batch-context',
-        component: Ui.react('./client/batch/BatchContextBar'),
+        component: Ui.react('./client/batch/RoundHead'),
         visibility: AUTHENTICATED,
       },
       {

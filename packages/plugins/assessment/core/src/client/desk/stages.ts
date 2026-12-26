@@ -20,27 +20,6 @@ export const reviewingEnds = (
     : Date.parse(closes.entry.at)
 }
 
-/** the stage in force, and how far through it the round is */
-export const inForceOf = (
-  stages: readonly FlowStage[],
-  now: number,
-): {
-  readonly index: number
-  readonly stage: FlowStage | null
-  /** how much of it has gone, from 0 to 1; null where it has no end, or no beginning anybody noted */
-  readonly spent: number | null
-} => {
-  const index = stages.findIndex((stage) => stage.status === 'current')
-  const stage = stages[index] ?? null
-  if (stage === null || stage.at === null || stage.until === null || stage.until <= stage.at)
-    return { index, stage, spent: null }
-  return {
-    index,
-    stage,
-    spent: Math.min(1, Math.max(0, (now - stage.at) / (stage.until - stage.at))),
-  }
-}
-
 /** whom and what a stage is for, where that is not everybody and everything */
 export const scopeOf = (
   stage: FlowStage,

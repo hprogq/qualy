@@ -24,6 +24,7 @@ import { usePhonePlace } from './phone-place.ts'
 import { StateStrip } from './StateStrip.tsx'
 import { filedOn, type TreeItem, type TreeSection } from './tree.ts'
 import type { MineView } from './view.ts'
+import { Until } from '../times/Until.tsx'
 import * as m from '#messages'
 
 // The same page in the hand. Everything, the questions and the record of what
@@ -306,6 +307,7 @@ function Whole({
         </ToggleGroup>
         {at === 'all' && (
           <>
+            <Until batchId={own.batch.id} code="assessment.entry.submit" />
             <FindClaims query={query} />
             <div>
               <FreshKey query={query} many={own.claims.filter((claim) => claim.fresh).length} />

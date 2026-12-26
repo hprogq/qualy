@@ -97,7 +97,7 @@ describe('a round that has not begun', () => {
 })
 
 describe('what waits on the reader', () => {
-  it('lists what was asked, what came back and what was begun, and marks when each runs out', async () => {
+  it('lists what was asked, what came back and what was begun, and says when each runs out', async () => {
     await show(base)
     await listed(3)
     expect(tasks()).toEqual([
@@ -109,14 +109,6 @@ describe('what waits on the reader', () => {
     expect(first).toContain('校园歌手大赛')
     expect(first).toContain('请重新拍摄证书')
     expect(first).toMatch(/剩余 1[12] 小时/)
-    const tones = () =>
-      [...document.querySelectorAll('[data-testid="stage-axis"] [data-tone]')].map((one) =>
-        one.getAttribute('data-tone'),
-      )
-    await expect.poll(() => tones().filter((tone) => tone === 'due')).toHaveLength(3)
-    // the one the pointer is at stands out on the axis
-    await task(`draft:${CLAIMS.draft.id}`).hover()
-    await until(() => expect(tones().filter((tone) => tone === 'due')).toHaveLength(1))
   })
 
   it('puts a reviewer’s pile among a participant’s own, and leads to it', async () => {
@@ -204,12 +196,12 @@ describe('what waits on the reader', () => {
     await listed(2)
   })
 
-  it('says so when nothing waits, with what may be begun', async () => {
+  it('says so when nothing waits, and leads to the claims from the stage', async () => {
     const quiet = { participant: { unreadEntryIds: [], actions: [], drafts: [] }, reviewer: null }
     await show(base, { desk: quiet })
     await expect.element(page.getByTestId('desk-clear')).toBeVisible()
     await expect.element(page.getByText('当前阶段可以新建申报。')).toBeVisible()
-    await page.getByRole('button', { name: '新建申报' }).click()
+    await page.getByRole('button', { name: '前往申报' }).click()
     await until(() => expect(addressNow()).toContain('/my-entries'))
   })
 
@@ -222,12 +214,11 @@ describe('what waits on the reader', () => {
         now={now}
         pending={false}
         busy={false}
-        clear={{ says: null, act: null }}
+        clear={{ says: null }}
         failed={null}
         onOpen={() => undefined}
         onAct={() => undefined}
         onDrop={() => undefined}
-        onNear={() => undefined}
         before={before}
       />
     )
@@ -327,55 +318,81 @@ describe('what waits on the reader', () => {
 })
 
 describe('where the round is', () => {
-  it('says how much of the stage is left, and shows the whole plan at a press', async () => {
+  const now = () => page.getByTestId('stage-now')
+  const side = () => page.getByTestId('time-side')
+  const dial = () => side().getByTestId('stage-dial')
+
+  it('says the stage in force, what may be done in it and what is left of it', async () => {
     await show(base)
-    const head = page.getByTestId('stage-head')
-    await expect.element(head.getByRole('heading', { level: 1, name: '材料填报' })).toBeVisible()
-    await expect.element(head.getByText('材料填报的说明')).toBeVisible()
+    await expect
+      .element(now().getByRole('heading', { level: 1, name: '材料填报 当前阶段' }))
+      .toBeVisible()
+    await expect.element(now().getByText('材料填报的说明')).toBeVisible()
+    await expect.element(now().getByText('第 1 个阶段，共 4 个')).toBeVisible()
+    await expect.element(page.getByTestId('stage-opens')).toMatchTextContent(/^本阶段可以新建申报/)
     await until(() =>
-      expect(
-        Number(page.getByTestId('stage-dial').element().getAttribute('data-spent')),
-      ).toBeCloseTo(0.8, 1),
+      expect(Number(dial().element().getAttribute('data-spent'))).toBeCloseTo(0.8, 1),
     )
-    await head.getByRole('button', { name: '全部阶段' }).click()
-    const plan = page.getByRole('dialog', { name: '全部阶段' })
-    expect(plan.element().querySelectorAll('li')).toHaveLength(4)
-    await expect.element(plan.getByText('时间待定')).toBeVisible()
-    expect(plan.element().querySelector('[aria-current="step"]')?.textContent).toBe('材料填报')
+    const stages = side().getByTestId('times-stages')
+    expect(stages.element().querySelectorAll('li')).toHaveLength(4)
+    expect(stages.element().querySelector('[aria-current="step"]')?.textContent).toMatch(
+      /^材料填报剩余/,
+    )
+  })
+
+  it('tells the time act by act instead, and keeps to it', async () => {
+    await show(base)
+    await expect.element(side().getByTestId('times-stages')).toBeVisible()
+    await side().getByRole('button', { name: '按操作' }).click()
+    await expect.element(side().getByTestId('times-stages')).not.toBeVisible()
+    await expect.element(side().getByTestId('times-acts')).toBeVisible()
+    expect(document.documentElement.dataset['uiFolded']).toContain('timetable-by-act')
+    await side().getByRole('button', { name: '按阶段' }).click()
+    await expect.element(side().getByTestId('times-acts')).not.toBeVisible()
+  })
+
+  it('leaves the column of the time to keys where the page has no room for it', async () => {
+    await page.viewport(834, 1112)
+    await show(base, { round: batch({ descriptionMd: '说明' }) })
+    await listed(3)
+    await expect.element(side()).not.toBeVisible()
+    await expect.element(now().getByRole('button', { name: '时间安排' })).toBeVisible()
+    await now().getByRole('button', { name: '批次说明' }).click()
+    await expect.element(page.getByTestId('batch-note-whole')).toHaveTextContent('说明')
   })
 
   it('says whom and what a stage is for, where that is not everybody and everything', async () => {
-    const only = (includesReader: boolean) => ({
-      items: [{ id: SERVICE.id, title: '志愿服务' }],
-      participantsLimited: true,
-      includesReader,
-    })
     await show(base, {
       stages: [
-        stage('补充提交', 'current', ago(1), { submitting: true, scope: only(false) }),
-        stage('补充材料', 'future', at(86_400_000), {
-          scope: only(true),
-          entryNote: '待复审结束后开放',
+        stage('补充提交', 'current', ago(1), {
+          submitting: true,
+          scope: {
+            items: [{ id: SERVICE.id, title: '志愿服务' }] as never,
+            participantsLimited: true,
+            includesReader: false,
+          },
         }),
+        stage('公示', 'future', at(86_400_000)),
       ],
     })
-    // the stage in force says so on the page, a later one in the plan
-    const said = page.getByTestId('stage-only')
-    await expect.element(said.getByText('仅开放：志愿服务')).toBeVisible()
-    await expect.element(said.getByText('本阶段不对你开放')).toBeVisible()
-    await page.getByRole('button', { name: '全部阶段' }).click()
-    const plan = page.getByRole('dialog', { name: '全部阶段' })
-    await expect.element(plan.getByText('待复审结束后开放')).toBeVisible()
-    await expect.element(plan.getByText('本阶段对你开放')).toBeVisible()
-    expect(plan.element().querySelectorAll('[data-scope]')).toHaveLength(4)
+    await expect
+      .poll(() =>
+        page
+          .getByTestId('stage-only')
+          .elements()
+          .map((one) => one.textContent),
+      )
+      .toEqual(['仅开放：志愿服务', '本阶段不对你开放'])
   })
 
   it('says how long a stage without an end has been going on', async () => {
     await show(base, {
       stages: [stage('审核', 'current', ago(2, 5)), stage('公示', 'future', null)],
     })
-    await expect.element(page.getByRole('img', { name: '审核，已进行 2 天 5 小时' })).toBeVisible()
-    expect(page.getByTestId('stage-dial').element().getAttribute('data-spent')).toBe('')
+    await expect
+      .element(side().getByRole('img', { name: '审核，已进行 2 天 5 小时' }))
+      .toBeVisible()
+    expect(dial().element().getAttribute('data-spent')).toBe('')
   })
 
   it('says a round has not begun, and when it does', async () => {
@@ -459,7 +476,16 @@ describe('what happened lately', () => {
   })
 
   it('leads a reviewer to the record of what they decided', async () => {
-    await show(base, { round: both, desk: { ...DESK, reviewer: REVIEWER } })
+    await show(base, {
+      round: both,
+      desk: { ...DESK, reviewer: REVIEWER },
+      judged: [
+        row(2, 'review-stage-approved', CLAIMS.settled, CONTEST, {
+          perspective: 'reviewer',
+          subjectName: '孙宇',
+        }),
+      ],
+    })
     await page.getByRole('button', { name: '查看审核记录' }).click()
     await until(() => expect(addressNow()).toContain('/reviews?view=done'))
   })
@@ -521,6 +547,7 @@ describe('the note of the round', () => {
 })
 
 describe('in the hand', () => {
+  const now = () => page.getByTestId('stage-now')
   beforeEach(() => page.viewport(390, 844))
 
   it('keeps every key a finger wide and the page as wide as the window', async () => {
@@ -534,8 +561,12 @@ describe('in the hand', () => {
       const { height } = key.getBoundingClientRect()
       expect(height).toBeGreaterThanOrEqual(44)
     }
-    await page.getByRole('button', { name: '全部阶段' }).click()
-    await expect.element(page.getByText('时间待定', { exact: true })).toBeVisible()
+    for (const name of ['时间安排', '批次说明', '前往申报'])
+      expect(
+        now().getByRole('button', { name }).last().element().getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(44)
+    await now().getByRole('button', { name: '批次说明' }).click()
+    await expect.element(page.getByTestId('batch-note-whole')).toBeVisible()
   })
 
   it('lets its last line scroll clear of the bar at the foot of the screen', async () => {
@@ -556,6 +587,8 @@ it('has nothing of the claims for whoever files none', async () => {
   })
   await listed(1)
   await expect.element(page.getByText('尚无审核记录')).toBeVisible()
+  // nor a way to a list with nothing in it
+  await expect.element(page.getByRole('button', { name: '查看审核记录' })).not.toBeInTheDocument()
   expect(asked).not.toHaveBeenCalled()
   expect(SERVICE.maxEntries).toBeNull()
   expect(STAGES).toHaveLength(4)

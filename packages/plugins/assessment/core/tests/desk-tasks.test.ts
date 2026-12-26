@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { axisOf } from '../src/client/desk/axis.ts'
-import { inForceOf, reviewingEnds } from '../src/client/desk/stages.ts'
+import { reviewingEnds } from '../src/client/desk/stages.ts'
 import { type OverviewDto, tasksOf, type TaskStage } from '../src/client/desk/tasks.ts'
 
 import { speaks } from './support/speaks.ts'
@@ -135,86 +134,5 @@ describe('what waits on somebody', () => {
     expect(reviewingEnds(STAGES)).toBe(NOW + 4 * DAY)
     expect(reviewingEnds(STAGES.slice(0, 2))).toBeNull()
     expect(reviewingEnds([stage('current', at(-1), {})])).toBeNull()
-  })
-})
-
-describe('the round as an axis', () => {
-  const axis = (stages: readonly { name: string; from: number | null }[], over: object = {}) =>
-    axisOf({
-      stages,
-      now: NOW,
-      current: 1,
-      dues: [],
-      near: null,
-      count: 84,
-      wide: 9.2,
-      today: '今天 5月10日',
-      dayOf: (one) =>
-        `${String(new Date(one).getUTCMonth() + 1)}月${String(new Date(one).getUTCDate())}日`,
-      undated: (name) => `${name}，时间待定`,
-      ...over,
-    })
-  const ROUND = [
-    { name: '填报', from: NOW - 5 * DAY },
-    { name: '审核', from: NOW - 1 * DAY },
-    { name: '申诉', from: NOW + 3 * DAY },
-    { name: '公示', from: null },
-  ]
-
-  it('draws what is behind, what is left of the stage in force, and what is ahead', () => {
-    const { pieces } = axis(ROUND)
-    expect(pieces).toHaveLength(84)
-    const tones = pieces.map((piece) => piece.tone)
-    expect([...new Set(tones)]).toEqual(['past', 'now', 'ahead'])
-    // each stage begins at a piece that stands out
-    expect(pieces.filter((piece) => piece.tall)).toHaveLength(3)
-  })
-
-  it('keeps an afternoon to be seen beside half a year', () => {
-    const { pieces } = axis([
-      { name: '预填', from: NOW - 180 * DAY },
-      { name: '提交', from: NOW - 0.2 * DAY },
-      { name: '归档', from: NOW + 0.3 * DAY },
-    ])
-    const starts = pieces.flatMap((piece, index) => (piece.tall ? [index] : []))
-    expect(starts).toHaveLength(3)
-    expect(starts[2]! - starts[1]!).toBeGreaterThanOrEqual(6)
-  })
-
-  it('marks each end, and stands the others back from the one the reader is at', () => {
-    const dues = [NOW + 1 * DAY, NOW + 2 * DAY]
-    expect(axis(ROUND, { dues }).pieces.filter((piece) => piece.tone === 'due')).toHaveLength(2)
-    const near = axis(ROUND, { dues, near: dues[0] }).pieces.map((piece) => piece.tone)
-    expect(near.filter((tone) => tone === 'due')).toHaveLength(1)
-    expect(near.filter((tone) => tone === 'other-due')).toHaveLength(1)
-  })
-
-  it('names a stage only where that has room, the one in force before all others', () => {
-    const { names, days } = axis(ROUND)
-    // the last has no time yet, and room for its name but not for that
-    expect(names.map((word) => word.text)).toEqual(['填报', '审核', '申诉', '公示'])
-    expect(axis(ROUND.toSpliced(2, 1)).names.map((word) => word.text)).toEqual([
-      '填报',
-      '审核',
-      '公示，时间待定',
-    ])
-    expect(names.filter((word) => word.strong).map((word) => word.text)).toEqual(['审核'])
-    expect(days.map((word) => word.text)).toContain('今天 5月10日')
-    for (const words of [names, days])
-      for (const [index, word] of words.entries()) {
-        const next = words[index + 1]
-        if (next !== undefined) expect(word.to).toBeLessThanOrEqual(next.from)
-      }
-    const crowded = axis(ROUND, { count: 24, wide: 7 }).names.map((word) => word.text)
-    expect(crowded).toContain('审核')
-    expect(crowded.length).toBeLessThan(4)
-  })
-
-  it('says how much of a stage has gone only where it has both ends', () => {
-    const flow = (at: number | null, until: number | null) =>
-      [{ id: '1', name: 's', status: 'current', at, until }] as never
-    expect(inForceOf(flow(NOW - DAY, NOW + 3 * DAY), NOW).spent).toBe(0.25)
-    expect(inForceOf(flow(NOW - DAY, null), NOW).spent).toBeNull()
-    expect(inForceOf([], NOW)).toMatchObject({ index: -1, stage: null })
   })
 })

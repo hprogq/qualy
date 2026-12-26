@@ -42,7 +42,7 @@ const styles = stylex.create({
   menu: { width: { default: 196, [breakpoints.phone]: 'calc(50% - 5px)' } },
   menuShort: { width: { default: 132, [breakpoints.phone]: 'calc(50% - 5px)' } },
   field: { height: { default: null, [breakpoints.phone]: 44 } },
-  day: { maxWidth: 1040, marginBlockStart: { default: 22, ':first-child': 18 } },
+  day: { marginBlockStart: { default: 22, ':first-child': 18 } },
   dayName: {
     display: 'flex',
     alignItems: 'baseline',
@@ -125,7 +125,7 @@ const styles = stylex.create({
     textWrap: 'pretty',
   },
   none: { margin: 0, paddingBlock: 64, textAlign: 'center', color: tokens.mutedForeground },
-  more: { maxWidth: 1040, paddingBlockStart: 20, textAlign: 'center' },
+  more: { paddingBlockStart: 20, textAlign: 'center' },
 })
 
 export function LogTools({ own, asked }: { own: OwnClaims; asked: LogQuery }) {

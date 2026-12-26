@@ -5,9 +5,9 @@ import { useWidthOf } from './use-width-of.ts'
 /** a desk, for a page nobody drew ahead of the browser */
 const DESK = 1440
 
-/** how wide a page with its contents is in a window of so many pixels, beside the shell's rail */
+/** how wide a page with its contents is in a window of so many pixels, beside the shell's rail, inside the edge of its paper */
 const folioAt = (window: number) =>
-  window >= 1280 ? window - 224 : window >= 1024 ? window - 64 : window
+  window >= 1280 ? window - 253 : window >= 768 ? window - 105 : window
 
 /**
  * How much room a drawing has, for one that is laid out by it.

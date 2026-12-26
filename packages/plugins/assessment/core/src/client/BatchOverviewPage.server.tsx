@@ -20,7 +20,7 @@ import { OverviewOutline } from './desk/OverviewOutline.tsx'
 // them and the page does not ask again while they are fresh.
 //
 // The workspace around the page - the batch, its stages, what the rail may
-// show - is the workspace's own to prepare (batch/BatchContextBar.server.tsx),
+// show - is the workspace's own to prepare (batch/RoundHead.server.tsx),
 // and every read both ask for is made once for the request.
 
 /** what other plugins tell somebody opening the round comes with the page, over the desk */

@@ -36,7 +36,7 @@ const styles = stylex.create({
     minWidth: 0,
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: { default: 300, [breakpoints.phone]: '100%' },
+    flexBasis: { default: 230, [breakpoints.phone]: '100%' },
     alignItems: 'flex-start',
     gap: { default: 14, [breakpoints.phone]: 12 },
     // a line of its own under a thumb is taller than its words
@@ -80,6 +80,7 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   // on one line in the hand, where every line counts
+  leftNone: { minWidth: 0 },
   leftSome: { paddingBlockStart: { default: 0, [breakpoints.phone]: 2 } },
   leftTop: {
     display: { default: 'block', [breakpoints.phone]: 'inline' },
@@ -123,7 +124,6 @@ export function TaskRow({
   now,
   keys,
   onOpen,
-  onNear,
   ...data
 }: {
   /** which it is, among everything that waits */
@@ -137,8 +137,6 @@ export function TaskRow({
   now: number
   keys: ReactNode
   onOpen: () => void
-  /** whether the pointer or the keyboard is at it */
-  onNear?: (near: boolean) => void
 } & Readonly<Record<`data-${string}`, string | number | undefined>>) {
   const when = useWhen()
   const tell = use(TaskTelling)
@@ -149,15 +147,7 @@ export function TaskRow({
   }, [tell])
   const left = dueAt === null ? null : dueAt - now
   return (
-    <div
-      data-task={task}
-      {...data}
-      onMouseEnter={() => onNear?.(true)}
-      onMouseLeave={() => onNear?.(false)}
-      onFocus={() => onNear?.(true)}
-      onBlur={() => onNear?.(false)}
-      {...stylex.props(styles.row)}
-    >
+    <div data-task={task} {...data} {...stylex.props(styles.row)}>
       <button type="button" onClick={onOpen} {...stylex.props(styles.open)}>
         {mark}
         <span {...stylex.props(styles.words)}>
@@ -170,7 +160,7 @@ export function TaskRow({
           {note !== null && note !== '' && <span {...stylex.props(styles.note)}>{note}</span>}
         </span>
       </button>
-      <span {...stylex.props(styles.left, left !== null && styles.leftSome)}>
+      <span {...stylex.props(styles.left, left === null ? styles.leftNone : styles.leftSome)}>
         {left !== null && dueAt !== null && (
           <>
             <span {...stylex.props(styles.leftTop, left < DAY && styles.soon)}>

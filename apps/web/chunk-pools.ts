@@ -159,7 +159,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // a page that asks only what state it is in stands under that bar.
     {
       name: 'batch-marks',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone|progress|BatchProgress|calendar|countdown\.stylex)|review[\\/]stage-words|table[\\/]place)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone|progress|BatchProgress|calendar)|review[\\/]stage-words|table[\\/]place)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

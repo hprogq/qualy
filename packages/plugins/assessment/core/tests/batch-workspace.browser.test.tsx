@@ -204,7 +204,7 @@ const manifest = () => ({
 const registry = {
   slots: {
     'workspace-shell/context': {
-      'assessment/batch-context': lazy(() => import('../src/client/batch/BatchContextBar.tsx')),
+      'assessment/batch-context': lazy(() => import('../src/client/batch/RoundHead.tsx')),
     },
     'workspace-shell/navigation-badge': {
       'assessment/batch-admin-alerts': lazy(
@@ -244,6 +244,8 @@ const absence = () => page.getByTestId('subject-absence')
 const stateIn = (seat: Element | null) =>
   seat?.querySelector('[data-slot="resource-state"]')?.getAttribute('data-state')
 
+// it waits for a notice to go by itself, twice: longer than a machine at work on
+// everything else leaves within the usual limit
 it('shows the clock notice outside the layout once per batch visit', async () => {
   const other = '22222222-2222-4222-8222-222222222222'
   const home = `/assessment/batches/${BATCH_ID}`
@@ -299,9 +301,7 @@ it('shows the clock notice outside the layout once per batch visit', async () =>
   expect(notice.elements()).toHaveLength(0)
 
   await page.getByRole('link', { name: 'Second batch overview' }).click()
-  await expect
-    .element(page.getByTestId('batch-context-bar').getByText('同一时区的批次'))
-    .toBeVisible()
+  await expect.element(page.getByTestId('round-name').getByText('同一时区的批次')).toBeVisible()
   await new Promise((resolve) => setTimeout(resolve, 300))
   expect(notice.elements()).toHaveLength(0)
 
@@ -316,7 +316,7 @@ it('shows the clock notice outside the layout once per batch visit', async () =>
   expect(card.right - button.right).toBeLessThan(12)
   await close.click()
   await expect.element(notice).not.toBeInTheDocument()
-})
+}, 30_000)
 
 describe('a batch that is not there for the reader', () => {
   it('folds the workspace away and says so where the page would be', async () => {
@@ -326,11 +326,11 @@ describe('a batch that is not there for the reader', () => {
     })
     await expect.element(absence()).toBeVisible()
     expect(stateIn(absence().element())).toBe('missing')
-    // nothing bound to the batch stays: no rail, no band naming a section
-    // of it, and the band above the rail folded rather than taken down
-    expect(page.getByTestId('workspace-rail').elements()).toHaveLength(0)
+    // nothing bound to the batch stays: no band naming a section of it, and the
+    // rail folded with whoever says so at its head, its entries gone
+    expect(page.getByTestId('rail-entries').elements()).toHaveLength(0)
     expect(page.getByTestId('batch-band').elements()).toHaveLength(0)
-    await expect.element(page.getByTestId('shell-context')).toHaveAttribute('data-folded', 'true')
+    await expect.element(page.getByTestId('workspace-rail')).toHaveAttribute('data-folded', 'true')
     // what another try cannot change offers none, only the way back
     expect(absence().element().querySelectorAll('button')).toHaveLength(0)
     const back = absence().element().querySelector('a[data-way-back]')
@@ -895,8 +895,12 @@ describe('the overview when its own reads fail', () => {
         Effect.promise(() => answered).pipe(Effect.as({ timeline: [] as readonly never[] })),
     })
     await expect.element(page.getByTestId('desk-clear')).toBeVisible()
-    await expect.element(page.getByText('当前没有进行中的阶段')).not.toBeInTheDocument()
+    await expect
+      .element(page.getByRole('heading', { level: 1, name: '当前没有进行中的阶段' }))
+      .not.toBeInTheDocument()
     answer()
-    await expect.element(page.getByText('当前没有进行中的阶段')).toBeVisible()
+    await expect
+      .element(page.getByRole('heading', { level: 1, name: '当前没有进行中的阶段' }))
+      .toBeVisible()
   })
 })

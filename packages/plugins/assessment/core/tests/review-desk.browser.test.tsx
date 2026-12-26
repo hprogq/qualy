@@ -56,7 +56,7 @@ describe('what waits for the reader', () => {
     await expect.element(rows().nth(3)).toMatchTextContent('申诉')
     await expect.element(rows().nth(1)).toMatchTextContent('2 天')
     // until when judging goes on, beside the name of the page
-    await expect.element(page.getByText(/截止，剩余/)).toBeVisible()
+    await expect.element(page.getByTestId('until')).toBeVisible()
     expect(document.documentElement.scrollWidth).toBe(1440)
     expect(document.documentElement.scrollHeight).toBe(900)
   })

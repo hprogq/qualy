@@ -37,9 +37,9 @@
       "react-server": "./src/client/batch/AdminAlertBadge.server.tsx",
       "default": "./src/client/batch/AdminAlertBadge.tsx"
     },
-    "./client/batch/BatchContextBar": {
-      "react-server": "./src/client/batch/BatchContextBar.server.tsx",
-      "default": "./src/client/batch/BatchContextBar.tsx"
+    "./client/batch/RoundHead": {
+      "react-server": "./src/client/batch/RoundHead.server.tsx",
+      "default": "./src/client/batch/RoundHead.tsx"
     },
     "./client/browser": "./src/client/browser.ts",
     "./client/calculators": "./src/client/calculators.ts",
@@ -63,7 +63,7 @@
     },
     "./client/person/UserBatchesPage": "./src/client/person/UserBatchesPage.tsx",
     "./client/person/UserEntriesPage": "./src/client/person/UserEntriesPage.tsx",
-    "./client/seats": "./src/client/desk/seats.ts",
+    "./client/seats": "./src/client/times/seats.ts",
     "./client/kept-claim": "./src/client/kept/KeptClaimSheet.tsx",
     "./client/note": "./src/client/batch/NoteMarkdown.tsx",
     "./client/office/OfficePage": {

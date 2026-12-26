@@ -16,6 +16,7 @@ import {
   groupsOf,
   type HistoryDto,
   INNER_GROUP_ID,
+  opening,
   timelineOf,
 } from './bench.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
@@ -239,7 +240,8 @@ export const questionsOf = () => ({
 /** a round that does not record now, and will in ten days */
 export const recordingFrom = () => {
   const { timeline } = timelineOf({ recording: false })
-  return { timeline: [timeline[0]!, { ...timeline[1]!, recording: true }] }
+  const { operations: _, ...later } = timeline[1]!
+  return { timeline: [timeline[0]!, opening({ ...later, recording: true })] }
 }
 
 /** a round that records now, and stops in ten days */

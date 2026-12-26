@@ -166,74 +166,23 @@ export const tickOf = (progress: Progress): number =>
 
 type Said = (typeof m)[keyof typeof m]
 
-/**
- * How much of the span there is room to say.
- *
- * `single` keeps the sentence and drops the second unit; `bare` keeps one
- * unit and names the stage instead of the batch ("3 hours left in stage"),
- * for a bar too narrow to be showing which stage that is.
- */
-export type SpanForm = 'full' | 'single' | 'bare'
-
-/** the message and values for a span, in the caller's locale */
+/** the message and values for a span in its larger unit alone, in the caller's locale */
 export const spanMessage = (
   progress: Progress & { kind: 'until' | 'since' },
-  form: SpanForm = 'full',
 ): { message: Said; values: Record<string, number> } => {
-  const { span } = progress
   const counting = progress.kind === 'until'
-  const both = span.rest > 0 && form === 'full'
-  if (form === 'bare') {
-    const bare = counting
-      ? ({
-          days: m.progress_bareDays,
-          hours: m.progress_bareHours,
-          minutes: m.progress_bareMinutes,
-          seconds: m.progress_bareSeconds,
-        } as const)
-      : ({
-          days: m.progress_bareSinceDays,
-          hours: m.progress_bareSinceHours,
-          minutes: m.progress_bareSinceMinutes,
-          seconds: m.progress_bareSinceSeconds,
-        } as const)
-    return { message: bare[span.unit], values: { count: span.value } }
-  }
-  if (span.unit === 'days') {
-    return both
-      ? {
-          message: counting ? m.progress_leftDaysHours : m.progress_sinceDaysHours,
-          values: { days: span.value, hours: span.rest },
-        }
-      : {
-          message: counting ? m.progress_leftDays : m.progress_sinceDays,
-          values: { count: span.value },
-        }
-  }
-  if (span.unit === 'hours') {
-    return both
-      ? {
-          message: counting ? m.progress_leftHoursMinutes : m.progress_sinceHoursMinutes,
-          values: { hours: span.value, minutes: span.rest },
-        }
-      : {
-          message: counting ? m.progress_leftHours : m.progress_sinceHours,
-          values: { count: span.value },
-        }
-  }
-  if (span.unit === 'minutes') {
-    return both
-      ? {
-          message: counting ? m.progress_leftMinutes : m.progress_sinceMinutes,
-          values: { minutes: span.value, seconds: span.rest },
-        }
-      : {
-          message: counting ? m.progress_leftMinutesOnly : m.progress_sinceMinutesOnly,
-          values: { count: span.value },
-        }
-  }
-  return {
-    message: counting ? m.progress_leftSeconds : m.progress_sinceSeconds,
-    values: { count: span.value },
-  }
+  const said = counting
+    ? ({
+        days: m.progress_leftDays,
+        hours: m.progress_leftHours,
+        minutes: m.progress_leftMinutesOnly,
+        seconds: m.progress_leftSeconds,
+      } as const)
+    : ({
+        days: m.progress_sinceDays,
+        hours: m.progress_sinceHours,
+        minutes: m.progress_sinceMinutesOnly,
+        seconds: m.progress_sinceSeconds,
+      } as const)
+  return { message: said[progress.span.unit], values: { count: progress.span.value } }
 }

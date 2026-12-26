@@ -499,7 +499,7 @@ function CardBody({
                   <span {...stylex.props(phone.metaStage)}>{row.currentPhaseName}</span>
                 )}
               </span>
-              <BatchProgress timeline={row.timeline} single xstyle={phone.metaClock} />
+              <BatchProgress timeline={row.timeline} xstyle={phone.metaClock} />
             </div>
           </div>
         )}
@@ -588,7 +588,7 @@ function CardBody({
                   </BatchLocalTime>
                 </span>
               )}
-              <BatchProgress timeline={row.timeline} single xstyle={styles.stageCountdown} />
+              <BatchProgress timeline={row.timeline} xstyle={styles.stageCountdown} />
             </span>
           </div>
           {agenda.rows.map((line) => (

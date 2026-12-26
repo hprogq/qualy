@@ -1,14 +1,13 @@
 import { type ReactNode, useCallback, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { CheckIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Ring } from '@qualy/ui/ring'
 import { OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
+import { Quiet } from './Quiet.tsx'
 import { TaskKey, TaskRow, TaskTelling } from './TaskRow.tsx'
 import type { Task } from './tasks.ts'
 import { type AskAgain, Unreadable } from './Unreadable.tsx'
@@ -21,13 +20,8 @@ const FEW = 5
 
 const styles = stylex.create({
   part: {
-    paddingBlockStart: { default: 18, [breakpoints.phone]: 14 },
-    paddingBlockEnd: { default: 22, [breakpoints.phone]: 12 },
-    paddingInline: { default: 36, [breakpoints.phone]: layout.pageGutter },
-    borderBlockWidth: 1,
-    borderBlockStyle: 'solid',
-    borderBlockColor: tokens.border,
-    backgroundColor: tokens.background,
+    minWidth: 0,
+    paddingInline: { default: 0, [breakpoints.phone]: layout.pageGutter },
   },
   head: { display: 'flex', minHeight: 30, alignItems: 'center', gap: 9 },
   title: {
@@ -60,26 +54,7 @@ const styles = stylex.create({
       default: 'flex',
       [stylex.when.siblingBefore(':has([data-task])')]: 'none',
     },
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 16,
-    paddingBlockStart: 16,
-    paddingBlockEnd: 12,
   },
-  clearMark: {
-    display: 'grid',
-    width: 44,
-    height: 44,
-    flexShrink: 0,
-    placeItems: 'center',
-    borderRadius: 22,
-    color: marks.settled,
-    backgroundColor: `color-mix(in oklab, ${tokens.success} 14%, transparent)`,
-  },
-  clearGlyph: { width: 22, height: 22 },
-  clearWords: { minWidth: 200, flexGrow: 1, flexBasis: '0%' },
-  clearTitle: { fontWeight: 600, lineHeight: '22px' },
-  clearSays: { lineHeight: '22px', color: tokens.surfaceMutedForeground, textWrap: 'pretty' },
 })
 
 /** a mark for what is not a claim: a pile to get through, an answer that came, something to mend */
@@ -100,22 +75,19 @@ export function TaskList({
   onOpen,
   onAct,
   onDrop,
-  onNear,
   before,
 }: {
   tasks: readonly Task[]
   now: number
   pending: boolean
   busy: boolean
-  /** what is said when nothing waits, and what may be begun then */
-  clear: { readonly says: string | null; readonly act: ReactNode }
+  /** what is said when nothing waits */
+  clear: { readonly says: string | null }
   /** some of it could not be read: the list is not all there is */
   failed: AskAgain | null
   onOpen: (task: Task) => void
   onAct: (task: Task) => void
   onDrop: (task: Task) => void
-  /** the row the pointer or the keyboard is at, for the axis to show which day is its */
-  onNear: (task: Task | null) => void
   /** what other parts of the product have to tell first */
   before?: ReactNode
 }) {
@@ -160,7 +132,6 @@ export function TaskList({
                 dueAt={task.dueAt}
                 now={now}
                 onOpen={() => onOpen(task)}
-                onNear={(near) => onNear(near ? task : null)}
                 keys={
                   <>
                     {task.droppable && (
@@ -196,16 +167,13 @@ export function TaskList({
           )}
           {failed !== null && <Unreadable says={m.overview_adminFailed()} again={failed} />}
           {tasks.length === 0 && failed === null && (
-            <div data-testid="desk-clear" {...stylex.props(styles.clear)}>
-              <span {...stylex.props(styles.clearMark)}>
-                <CheckIcon aria-hidden {...stylex.props(styles.clearGlyph)} />
-              </span>
-              <div {...stylex.props(styles.clearWords)}>
-                <div {...stylex.props(styles.clearTitle)}>{m.desk_clear()}</div>
-                {clear.says !== null && <div {...stylex.props(styles.clearSays)}>{clear.says}</div>}
-              </div>
-              {clear.act}
-            </div>
+            <Quiet
+              data-testid="desk-clear"
+              kind="done"
+              title={m.desk_clear()}
+              says={clear.says}
+              xstyle={styles.clear}
+            />
           )}
         </>
       )}

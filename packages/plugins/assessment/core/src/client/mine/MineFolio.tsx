@@ -17,6 +17,7 @@ import { FindClaims, FreshKey, Lists, ScoreNotice } from './ListParts.tsx'
 import { countedOf, NONE, useListQuery, useNewSince } from './list-query.ts'
 import { useLogQuery } from './log-query.ts'
 import { LogPanel, LogTools } from './LogPanel.tsx'
+import { Until } from '../times/Until.tsx'
 import { MineContents } from './MineContents.tsx'
 import { MinePhone } from './MinePhone.tsx'
 import { NewClaim } from './NewClaim.tsx'
@@ -33,6 +34,7 @@ import * as m from '#messages'
 // page is left and come back to as it was.
 
 const styles = stylex.create({
+  note: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 14 },
   body: {
     paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
     paddingBlockEnd: 48,
@@ -132,7 +134,20 @@ function Desk({ own, sections, scope, item, here, parts, query, asked, onLogged 
           page={m.entry_tab()}
           title={title}
           {...(item === null ? {} : { crumb: path.join(' / ') })}
-          {...(scope === ALL ? { note: <FreshKey query={query} many={fresh} /> } : {})}
+          {...(scope === LOG
+            ? {}
+            : {
+                note: (
+                  <span {...stylex.props(styles.note)}>
+                    <Until
+                      batchId={own.batch.id}
+                      code="assessment.entry.submit"
+                      {...(item === null ? {} : { item: item.title })}
+                    />
+                    {scope === ALL && <FreshKey query={query} many={fresh} />}
+                  </span>
+                ),
+              })}
           contentsLabel={m.mine_contents()}
           tools={
             scope === LOG ? undefined : (

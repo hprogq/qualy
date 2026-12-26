@@ -6,7 +6,7 @@ import {
   assessmentStubs,
   batch,
   BATCH_ID,
-  BatchContextBar,
+  RoundHead,
   type BatchDto,
   PAGES,
 } from './support/batch-pages.tsx'
@@ -39,7 +39,7 @@ describe('what the open round offers the rail', () => {
           path: '/assessment/batches/:batchId',
           element: (
             <WorkspaceCapabilityScope>
-              <BatchContextBar />
+              <RoundHead />
               <Published />
             </WorkspaceCapabilityScope>
           ),

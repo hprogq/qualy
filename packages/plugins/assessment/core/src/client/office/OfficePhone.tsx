@@ -23,7 +23,6 @@ import { UnitsMenu } from '../table/TableMenus.tsx'
 import { useColumnWords } from '../table/use-column-words.ts'
 import { type TableMoves, useTablePlace } from '../table/use-place.ts'
 import { ActsPanel } from './ActsPanel.tsx'
-import { Deadline } from './Deadline.tsx'
 import type { OfficeDeed } from './deeds.ts'
 import { NoRecords } from './NoRecords.tsx'
 import { OfficeHand } from './OfficeContents.tsx'
@@ -37,6 +36,7 @@ import type { OfficeGo } from './use-office-go.ts'
 import type { Office, RecordDto } from './use-office.ts'
 import { type PeopleWithout, usePeopleWithout } from './use-people-without.ts'
 import { useRecordsTable } from './use-records-table.tsx'
+import { Until } from '../times/Until.tsx'
 import * as m from '#messages'
 
 // The same in the hand, one step at a time: the questions, and the records of
@@ -453,7 +453,7 @@ export function OfficePhone({
             <h1 {...stylex.props(styles.title)}>{m.record_tab()}</h1>
           </div>
           <div {...stylex.props(styles.named)}>
-            <Deadline work={work} />
+            <Until batchId={work.batch.id} code="assessment.entry.record" />
           </div>
           <div {...stylex.props(styles.tools)}>
             {/* what is looked for is looked for in all of them */}
@@ -507,7 +507,7 @@ export function OfficePhone({
           <h1 {...stylex.props(styles.title)}>{title}</h1>
           {!ofActs && (
             <div {...stylex.props(styles.until)}>
-              <Deadline work={work} />
+              <Until batchId={work.batch.id} code="assessment.entry.record" />
             </div>
           )}
         </div>

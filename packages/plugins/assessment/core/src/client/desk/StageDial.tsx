@@ -15,6 +15,7 @@ const styles = stylex.create({
   dial: { display: 'block', flexShrink: 0 },
   left: { stroke: tokens.foreground },
   spent: { stroke: marks.ahead },
+  due: { stroke: marks.due },
   running: { stroke: `color-mix(in oklab, ${tokens.foreground} 27%, transparent)` },
   above: { fontSize: 21, fill: tokens.mutedForeground },
   big: { fontSize: 37, fontWeight: 600, fill: tokens.foreground, letterSpacing: '-0.02em' },
@@ -23,6 +24,7 @@ const styles = stylex.create({
 
 export function StageDial({
   spent,
+  due = false,
   above,
   big,
   small,
@@ -31,6 +33,8 @@ export function StageDial({
 }: {
   /** how much of it has gone, from 0 to 1; null where it has no end */
   spent: number | null
+  /** little of it is left */
+  due?: boolean
   above: string
   big: string
   small: string | null
@@ -60,7 +64,13 @@ export function StageDial({
           strokeDasharray={`${(EACH * 0.7).toFixed(2)} ${AROUND.toFixed(2)}`}
           transform={`rotate(${((piece + 0.15) * (360 / PIECES) - 90).toFixed(2)} 126 126)`}
           {...stylex.props(
-            spent === null ? styles.running : piece < gone ? styles.spent : styles.left,
+            spent === null
+              ? styles.running
+              : piece < gone
+                ? styles.spent
+                : due
+                  ? styles.due
+                  : styles.left,
           )}
         />
       ))}

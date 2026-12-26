@@ -18,9 +18,7 @@ import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 // the bar the workspace shell puts above its rail: which batch is open, where
 // it stands, and what can be done to it. Mounted here the way the shell
 // mounts it, because half of what these cases drive lives in it.
-export const BatchContextBar = (
-  await (() => import('../../src/client/batch/BatchContextBar.tsx'))()
-).default
+export const RoundHead = (await (() => import('../../src/client/batch/RoundHead.tsx'))()).default
 // the shell these sections actually live in, mounted as their layout so the
 // page scrolls where the app scrolls it
 
@@ -240,7 +238,7 @@ export const PAGES = [
 /** a section of the batch, inside the chrome the workspace shell gives it */
 export const workspace = (element: ReactNode) => (
   <>
-    <BatchContextBar />
+    <RoundHead />
     {element}
   </>
 )

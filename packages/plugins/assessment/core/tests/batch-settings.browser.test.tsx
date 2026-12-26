@@ -795,9 +795,7 @@ describe('the settings inside the workspace shell', () => {
       registry: {
         slots: {
           'workspace-shell/context': {
-            'assessment/batch-context': lazy(
-              () => import('../src/client/batch/BatchContextBar.tsx'),
-            ),
+            'assessment/batch-context': lazy(() => import('../src/client/batch/RoundHead.tsx')),
           },
         },
       },

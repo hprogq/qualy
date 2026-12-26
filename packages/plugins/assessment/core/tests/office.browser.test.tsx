@@ -82,16 +82,14 @@ describe('what the office recorded', () => {
 
   it('says until when it may, and offers nothing to press once it may not', async () => {
     await open()
-    await expect.element(page.getByTestId('office-deadline')).toMatchTextContent(/认定截止.*剩余/)
+    await expect.element(page.getByTestId('until')).toMatchTextContent(/行政认定.*截止剩余/)
     await expect.element(key('认定')).toBeVisible()
     await expect.element(key('导入')).toBeVisible()
   })
 
   it('only reads and takes copies while the stage does not open it', async () => {
     await open(`?item=${ABSENCE}`, { timeline: recordingFrom() })
-    await expect
-      .element(page.getByTestId('office-deadline'))
-      .toMatchTextContent(/当前阶段不开放行政认定.*开放/)
+    await expect.element(page.getByTestId('until')).toMatchTextContent(/行政认定.*开放/)
     await expect.element(key('导出')).toBeVisible()
     expect(key('认定').elements()).toHaveLength(0)
     expect(key('导入').elements()).toHaveLength(0)
@@ -124,9 +122,7 @@ describe('what the office recorded', () => {
     shut = true
     wake()
     await expect.poll(() => key('认定').elements().length).toBe(0)
-    await expect
-      .element(page.getByTestId('office-deadline'))
-      .toMatchTextContent('当前阶段不开放行政认定')
+    await expect.element(page.getByTestId('until')).toMatchTextContent(/行政认定.*开放/)
   })
 
   it('tells whoever may not record so, with whom to ask', async () => {

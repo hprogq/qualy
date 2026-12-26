@@ -20,6 +20,7 @@ import { assessmentApi } from '../api.ts'
 import { owesAdministration, useAdminAlerts } from '../batch/admin-alerts.ts'
 import { stagesOf } from '../batch/flow.ts'
 import { useNow } from '../batch/use-now.ts'
+import { useStand } from '../times/stand.ts'
 import { useWhen } from '../batch/when.ts'
 import { useMarkEntriesRead } from '../entry/reading-marks.ts'
 import { useBatchLive } from '../live.ts'
@@ -29,8 +30,9 @@ import type { Meant } from './ClaimLayer.tsx'
 import { DeskNote, type DrawnNote } from './DeskNote.tsx'
 import { DeskPart, Judged, News, UnreadCount } from './Lately.tsx'
 import { SetupList } from './SetupList.tsx'
-import { StageHead } from './StageHead.tsx'
+import { StageNow, StageNowOutline } from './StageNow.tsx'
 import { TaskList } from './TaskList.tsx'
+import { TimeSide, TimeSideOutline } from './TimeSide.tsx'
 import { type Task, tasksOf } from './tasks.ts'
 import type { AskAgain } from './Unreadable.tsx'
 import { desk as at } from './widths.stylex.ts'
@@ -47,29 +49,24 @@ const ClaimLayer = lazy(() => import('./ClaimLayer.tsx'))
 
 const styles = stylex.create({
   room: { containerType: 'inline-size', containerName: 'desk' },
-  lower: {
+  // as wide as it is read well at: a wider window leaves it where it is, and
+  // never pulls a task from its key
+  page: {
     display: 'grid',
-    columnGap: 48,
-    rowGap: { default: 28, [breakpoints.phone]: 14 },
-    paddingBlockStart: { default: 22, [breakpoints.phone]: 12 },
-    paddingBlockEnd: { default: 48, [breakpoints.phone]: 32 },
-    paddingInline: { default: 36, [breakpoints.phone]: 0 },
-    gridTemplateColumns: 'minmax(0, 1fr)',
+    boxSizing: 'border-box',
+    width: '100%',
+    maxWidth: 1136,
+    marginInline: 'auto',
+    alignItems: 'start',
+    columnGap: 64,
+    gridTemplateColumns: { default: 'minmax(0, 1fr)', [at.beside]: 'minmax(0, 1fr) 312px' },
+    paddingBlock: { default: '24px 48px', [breakpoints.phone]: '0 32px' },
+    paddingInline: { default: 40, [breakpoints.phone]: 0 },
   },
-  // the news is what is read; the note beside it is looked up
-  newsAndNote: {
-    gridTemplateColumns: { default: 'minmax(0, 1fr)', [at.two]: 'minmax(0, 1.7fr) minmax(0, 1fr)' },
-  },
-  both: {
-    gridTemplateColumns: { default: 'minmax(0, 1fr)', [at.two]: 'repeat(2, minmax(0, 1fr))' },
-  },
-  three: {
-    gridTemplateColumns: {
-      default: 'minmax(0, 1fr)',
-      [at.two]: 'repeat(2, minmax(0, 1fr))',
-      [at.three]: 'repeat(3, minmax(0, 1fr))',
-    },
-  },
+  main: { display: 'grid', minWidth: 0, gap: { default: 34, [breakpoints.phone]: 22 } },
+  works: { display: 'grid', minWidth: 0, gap: { default: 34, [breakpoints.phone]: 22 } },
+  side: { display: { default: 'none', [at.beside]: 'grid' }, gap: 26 },
+  note: { paddingInline: 22 },
   read: {
     height: { default: 30, [breakpoints.phone]: 44 },
     marginInlineEnd: -10,
@@ -202,6 +199,7 @@ function Page({
 
   const timeline = useMemo(() => plan.data?.timeline ?? [], [plan.data])
   const stages = useMemo(() => stagesOf(timeline), [timeline])
+  const stand = useStand(stages, batch.status)
   const tasks = tasksOf({
     desk: desk.data,
     alerts: manage ? alerts : null,
@@ -209,7 +207,6 @@ function Page({
     now,
     listed,
   })
-  const [near, setNear] = useState<Task | null>(null)
   const rows = news.data?.items ?? []
   // the claims of the page in the order it shows them: what previous and next go through
   const ids = [
@@ -252,13 +249,9 @@ function Page({
         : handsIn?.entry.at == null
           ? m.desk_clearEarly()
           : m.desk_clearEarlyFrom({ day: when.day(Date.parse(handsIn.entry.at)) }),
-    act: mayFile ? (
-      <Button onClick={() => navigate('assessment/batch-my-entries', { params })}>
-        {m.mine_new()}
-      </Button>
-    ) : null,
   }
-  const columns = [showsNews, showsJudged, note !== ''].filter(Boolean).length
+  const drawn = drawnNote?.text === note ? drawnNote.drawn : undefined
+  const noted = note === '' ? null : { text: note, drawn }
   // where the round is and what waits are the page: without either there is none
   const lost = [desk, plan].find((read) => read.isError && read.data === undefined)
   if (lost !== undefined)
@@ -286,63 +279,69 @@ function Page({
       <FolioSheet alone>
         <FolioBody>
           <div {...stylex.props(styles.room)}>
-            <StageHead
-              stages={stages}
-              pending={plan.isPending}
-              status={batch.status}
-              now={now}
-              dues={tasks.flatMap((task) => (task.dueAt === null ? [] : [task.dueAt]))}
-              near={near?.dueAt ?? null}
-            />
-            <div onPointerEnter={onReach} onFocus={onReach} onTouchStart={onReach}>
-              {preparing && (
-                <SetupList
-                  batch={batch}
-                  stages={plan.data?.timeline.length}
-                  items={questions.data?.items.filter((item) => item.status === 'active').length}
-                />
-              )}
-              {(!preparing || tasks.length > 0) && (
-                <TaskList
-                  tasks={tasks}
-                  now={now}
-                  pending={desk.isPending || (manage && alerts.pending)}
-                  busy={busy}
-                  clear={clear}
-                  failed={
-                    manage && alerts.failed
-                      ? { retrying: alerts.retrying, retry: alerts.retry }
-                      : null
-                  }
-                  before={
-                    <UiSlot
-                      token={roundNoticeSlot}
-                      context={{ batchId: batch.id, personal, manage }}
-                      waitForFirstPaint
-                    />
-                  }
-                  onNear={setNear}
-                  onOpen={(task) =>
-                    task.entryId === null ? go(task) : onMean?.({ act: 'open', id: task.entryId })
-                  }
-                  onAct={(task) =>
-                    task.entryId === null
-                      ? go(task)
-                      : onMean?.({ act: 'proceed', id: task.entryId })
-                  }
-                  onDrop={(task) => {
-                    if (task.entryId !== null) onMean?.({ act: 'giveUp', id: task.entryId })
-                  }}
-                />
-              )}
-              {columns > 0 && (
+            <div {...stylex.props(styles.page)}>
+              <div {...stylex.props(styles.main)}>
+                {plan.isPending ? (
+                  <StageNowOutline />
+                ) : (
+                  <StageNow
+                    stages={stages}
+                    stand={stand}
+                    note={noted}
+                    onFile={
+                      personal ? () => navigate('assessment/batch-my-entries', { params }) : null
+                    }
+                  />
+                )}
                 <div
-                  {...stylex.props(
-                    styles.lower,
-                    columns === 3 && styles.three,
-                    columns === 2 && (showsNews !== showsJudged ? styles.newsAndNote : styles.both),
-                  )}
+                  onPointerEnter={onReach}
+                  onFocus={onReach}
+                  onTouchStart={onReach}
+                  {...stylex.props(styles.works)}
                 >
+                  {preparing && (
+                    <SetupList
+                      batch={batch}
+                      stages={plan.data?.timeline.length}
+                      items={
+                        questions.data?.items.filter((item) => item.status === 'active').length
+                      }
+                    />
+                  )}
+                  {(!preparing || tasks.length > 0) && (
+                    <TaskList
+                      tasks={tasks}
+                      now={now}
+                      pending={desk.isPending || (manage && alerts.pending)}
+                      busy={busy}
+                      clear={clear}
+                      failed={
+                        manage && alerts.failed
+                          ? { retrying: alerts.retrying, retry: alerts.retry }
+                          : null
+                      }
+                      before={
+                        <UiSlot
+                          token={roundNoticeSlot}
+                          context={{ batchId: batch.id, personal, manage }}
+                          waitForFirstPaint
+                        />
+                      }
+                      onOpen={(task) =>
+                        task.entryId === null
+                          ? go(task)
+                          : onMean?.({ act: 'open', id: task.entryId })
+                      }
+                      onAct={(task) =>
+                        task.entryId === null
+                          ? go(task)
+                          : onMean?.({ act: 'proceed', id: task.entryId })
+                      }
+                      onDrop={(task) => {
+                        if (task.entryId !== null) onMean?.({ act: 'giveUp', id: task.entryId })
+                      }}
+                    />
+                  )}
                   {showsNews && (
                     <DeskPart
                       title={m.desk_news()}
@@ -394,14 +393,18 @@ function Page({
                               count: desk.data?.reviewer?.judgedToday ?? 0,
                             }),
                           })}
-                      more={{
-                        label: m.bench_endRecord(),
-                        go: () =>
-                          navigate('assessment/batch-reviews', {
-                            params,
-                            search: { view: 'done' },
-                          }),
-                      }}
+                      more={
+                        judged.data?.items.length === 0
+                          ? undefined
+                          : {
+                              label: m.bench_endRecord(),
+                              go: () =>
+                                navigate('assessment/batch-reviews', {
+                                  params,
+                                  search: { view: 'done' },
+                                }),
+                            }
+                      }
                     >
                       <Judged
                         rows={judged.data?.items ?? []}
@@ -414,14 +417,16 @@ function Page({
                       />
                     </DeskPart>
                   )}
-                  {note !== '' && (
-                    <DeskNote
-                      text={note}
-                      drawn={drawnNote?.text === note ? drawnNote.drawn : undefined}
-                    />
-                  )}
                 </div>
-              )}
+              </div>
+              <aside {...stylex.props(styles.side)}>
+                {plan.isPending ? <TimeSideOutline /> : <TimeSide stages={stages} stand={stand} />}
+                {note !== '' && (
+                  <div {...stylex.props(styles.note)}>
+                    <DeskNote text={note} drawn={drawn} />
+                  </div>
+                )}
+              </aside>
             </div>
           </div>
         </FolioBody>

@@ -17,7 +17,7 @@ import * as m from '#messages'
 // else's doing and its owner has not seen that yet.
 
 const styles = stylex.create({
-  part: { maxWidth: 1040, marginBlockStart: 24 },
+  part: { marginBlockStart: 24 },
   head: {
     display: 'inline-flex',
     minHeight: { default: 32, [breakpoints.phone]: 44 },

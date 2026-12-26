@@ -456,9 +456,24 @@ export const groupsOf = () => ({
 })
 
 /** a round that takes claims and judges them now, and stops in ten days */
+/** a stage with the acts it opens said as the server says them, by what it is for */
+export const opening = <S extends object>(stage: S) => {
+  const { reviewing, submitting, recording } = stage as Readonly<Record<string, unknown>>
+  return {
+    description: '',
+    entryNote: '',
+    operations: [
+      ...(submitting === true ? ['assessment.entry.submit'] : []),
+      ...(reviewing === true ? ['assessment.review.process'] : []),
+      ...(recording === true ? ['assessment.entry.record'] : []),
+    ],
+    ...stage,
+  }
+}
+
 export const timelineOf = (over: Record<string, unknown> = {}) => ({
   timeline: [
-    {
+    opening({
       id: 'stage-1',
       displayName: '审核阶段',
       status: 'current',
@@ -467,8 +482,8 @@ export const timelineOf = (over: Record<string, unknown> = {}) => ({
       submitting: true,
       scope: { items: null, participantsLimited: false, includesReader: true },
       ...over,
-    },
-    {
+    }),
+    opening({
       id: 'stage-2',
       displayName: '公示',
       status: 'future',
@@ -476,7 +491,7 @@ export const timelineOf = (over: Record<string, unknown> = {}) => ({
       reviewing: false,
       submitting: false,
       scope: { items: null, participantsLimited: false, includesReader: true },
-    },
+    }),
   ],
 })
 

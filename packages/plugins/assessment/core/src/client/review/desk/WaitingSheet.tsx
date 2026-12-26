@@ -24,8 +24,9 @@ import { ROWS } from './reads.ts'
 import { runFrom } from './run.ts'
 import type { ReviewDesk } from './use-desk.ts'
 import { useWaitingTable } from './use-waiting-table.tsx'
-import { useReviewWindow, useShutWords, useWindowNote } from './window.ts'
+import { useReviewWindow, useShutWords } from './window.ts'
 import { WaitingClaims } from '../../table/Waiting.tsx'
+import { Until } from '../../times/Until.tsx'
 import * as m from '#messages'
 
 // What waits for the reader: everything, or one question's claims with the
@@ -60,7 +61,6 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
   const moves = useTablePlace()
   const words = useColumnWords()
   const window = useReviewWindow(batch.id)
-  const note = useWindowNote(window, now)
   const shut = useShutWords(window)
   const item = work.items.find((one) => one.id === place.itemId)
   const page = queue.data
@@ -94,7 +94,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
         page={m.review_tab()}
         title={title}
         {...(crumb.length === 0 ? {} : { crumb: crumb.join(' / ') })}
-        {...(note === undefined || !judging ? {} : { note })}
+        note={<Until batchId={batch.id} code="assessment.review.process" />}
         contentsLabel={m.queue_contents()}
         ruled
         tools={

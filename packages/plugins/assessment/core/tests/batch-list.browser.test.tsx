@@ -1033,10 +1033,12 @@ describe('the batch list', () => {
     await expect.element(page.getByRole('heading', { name: '测评批次' })).toBeVisible()
 
     await page.getByRole('link', { name: '2026 春季综测' }).click()
-    // the batch says which one it is in the bar above its rail, not in a
+    // the batch says which one it is at the head of its rail, not in a
     // heading the section would have to repeat
-    await expect.element(page.getByText('2026 春季综测')).toBeVisible()
+    await expect.element(page.getByTestId('round-name')).toBeVisible()
 
+    // the way back to all of them is among the others it can be changed for
+    await page.getByTestId('round-name').click()
     await page.getByRole('link', { name: '全部测评' }).click()
     await expect.element(page.getByRole('heading', { name: '测评批次' })).toBeVisible()
   })

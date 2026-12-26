@@ -11,7 +11,7 @@ import { partName } from '../claims/state-words.ts'
 import type { ClaimPart } from './parts.ts'
 
 const styles = stylex.create({
-  part: { maxWidth: 1040, marginBlockStart: { default: 24, ':first-child': 18 } },
+  part: { marginBlockStart: { default: 24, ':first-child': 18 } },
   title: {
     display: 'flex',
     alignItems: 'baseline',

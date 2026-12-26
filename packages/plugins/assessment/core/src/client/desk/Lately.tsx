@@ -9,6 +9,7 @@ import { useWhen } from '../batch/when.ts'
 import { ActMark } from '../claims/ActMark.tsx'
 import { type ActivityItem, actOf, addedTo } from '../claims/activity.ts'
 import { ClaimName } from '../claims/ClaimName.tsx'
+import { Quiet } from './Quiet.tsx'
 import { type AskAgain, Unreadable } from './Unreadable.tsx'
 import * as m from '#messages'
 
@@ -103,7 +104,6 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  none: { margin: 0, paddingBlock: 10, fontSize: 14, color: tokens.mutedForeground },
 })
 
 const said = (what: string, more: string | null): string =>
@@ -235,7 +235,8 @@ export function Judged({
   const when = useWhen()
   const listed = useList()
   const today = when.day(now)
-  if (rows.length === 0) return <p {...stylex.props(styles.none)}>{m.desk_judgedNone()}</p>
+  if (rows.length === 0)
+    return <Quiet kind="none" title={m.desk_judgedNone()} says={m.desk_judgedNoneSays()} />
   return (
     <div {...stylex.props(styles.rows)}>
       {rows.map((row) => {
