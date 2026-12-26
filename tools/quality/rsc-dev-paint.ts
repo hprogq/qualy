@@ -17,6 +17,8 @@ type Paint = {
     width: number
     visible: boolean
     test?: string
+    /** whose line it is, in a table of people */
+    row?: string
     display: string
     direction: string
     maxWidth: string
@@ -137,8 +139,8 @@ export async function traceDevelopmentPaint(
         })
         const signature = JSON.stringify(sheets)
         if (signature !== previousSheets) { record('sheets', sheets); previousSheets = signature }
-        const heading = document.querySelector('[data-slot="page-container"] h1')
-        const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-testid="person-batches"], [data-testid="roster"], [data-testid="participant-row"], [data-testid="result-empty"], [data-testid="result-ledger"], [data-testid="result-ledger"] > div, [data-testid="result-outline"], [data-testid="result-strip"], [data-testid="ledger-group"], [data-testid="ledger-item"], [data-testid="score-total"], [data-testid="statement"], [data-testid="statement-group"], [data-testid="statement-item"]')]
+        const heading = document.querySelector('main h1')
+        const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-slot="folio-body"], [data-slot="folio-line"], [data-testid="person-batches"], [data-testid="roster-body"], [data-testid="claims-table"] [data-row], [data-testid="result-empty"], [data-testid="score-total"], [data-testid="statement"], [data-testid="statement-group"], [data-testid="statement-item"]')]
         globalThis.__paint.push({ at: performance.now(), readyState: document.readyState, fonts: document.fonts.status, heading: heading?.checkVisibility() ? { width: heading.getBoundingClientRect().width, font: getComputedStyle(heading).font } : undefined, scheme: document.documentElement.dataset.mode, widgetScheme: document.documentElement.dataset.mantineColorScheme, nodes: nodes.slice(0, 32).map(node => {
           const r = node.getBoundingClientRect()
           const ancestry = []
@@ -147,7 +149,7 @@ export async function traceDevelopmentPaint(
             if (css.opacity !== '1' || css.transform !== 'none') ancestry.push({ opacity: css.opacity, transform: css.transform })
           }
           const css = getComputedStyle(node)
-          return { id: identify(node), x: r.x, y: r.y, width: r.width, height: r.height, visible: r.width > 0 && node.checkVisibility(), test: node.dataset.testid, group: node.dataset.group, layout: node.dataset.layout, classes: node.className, display: css.display, direction: css.flexDirection, maxWidth: css.maxWidth, grid: css.gridTemplateColumns, container: css.containerType, padding: css.padding, font: css.font, ancestry }
+          return { id: identify(node), x: r.x, y: r.y, width: r.width, height: r.height, visible: r.width > 0 && node.checkVisibility(), test: node.dataset.testid, row: node.dataset.row, group: node.dataset.group, layout: node.dataset.layout, classes: node.className, display: css.display, direction: css.flexDirection, maxWidth: css.maxWidth, grid: css.gridTemplateColumns, container: css.containerType, padding: css.padding, font: css.font, ancestry }
         }) })
         if (!globalThis.__paintStopped) requestAnimationFrame(sample)
       }
@@ -216,7 +218,7 @@ export async function traceDevelopmentPaint(
           `${name}: widget theme disagrees with the document`,
         )
       }
-      const visible = frame.nodes.some((node) => node.test === 'participant-row' && node.visible)
+      const visible = frame.nodes.some((node) => node.row !== undefined && node.visible)
       if (rosterWasVisible)
         assert.ok(visible, `${name}: visible roster disappeared during hydration`)
       if (visible) rosterWasVisible = true
@@ -249,7 +251,7 @@ export async function traceDevelopmentPaint(
       assert.equal(
         new Set(
           samples.flatMap((frame) =>
-            frame.nodes.filter((node) => node.test === 'roster').map((node) => node.id),
+            frame.nodes.filter((node) => node.test === 'roster-body').map((node) => node.id),
           ),
         ).size,
         1,

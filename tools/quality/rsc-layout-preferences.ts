@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict'
 import type { BrowserContext, Page } from 'playwright'
 
+/** what of a page stands where a reader's kept preferences put it */
 type Layout = {
-  outline: boolean
   rail: number | undefined
-  main: number
-  side: number
+  side: number | undefined
+  main: number | undefined
   handle: number | undefined
-  control: number | undefined
-  hidden: boolean
 }
 
 /** Let the inline document script and CSS run, but hold the client runtime. */
@@ -16,7 +14,7 @@ async function firstPaint(
   context: BrowserContext,
   url: string,
   ready: (page: Page) => Promise<unknown>,
-  expected: { rail?: number; side: number; hidden: boolean },
+  expected: { rail?: number; side?: number },
 ) {
   const page = await context.newPage()
   const errors: string[] = []
@@ -50,28 +48,27 @@ async function firstPaint(
         return get.call(this, key)
       }
       globalThis.__layoutPrefReads = () => reads
-      globalThis.__splitFrame = () => {
-        const frame = [...document.querySelectorAll('[data-split]')].find(node => node.checkVisibility() && node.getBoundingClientRect().width > 0)
-        if (!frame || getComputedStyle(frame).display !== 'grid') return null
-        const [side] = frame.children
-        const rail = document.querySelector('[data-testid="workspace-rail"]')
-        const handle = frame.querySelector('[data-testid="split-handle"]')
-        const control = frame.querySelector('[data-testid="roster-tree-toggle"]')
+      const shown = (selector) =>
+        [...document.querySelectorAll(selector)].find(
+          (node) => node.checkVisibility() && node.getBoundingClientRect().width > 0,
+        )
+      globalThis.__layout = () => {
+        const rail = shown('[data-testid="workspace-rail"]')
+        const split = shown('[data-split]')
+        if (!rail && !split) return null
+        const handle = split?.querySelector('[data-testid="split-handle"]')
         return {
-          outline: !!frame.closest('[data-testid="roster-pending"]'),
           rail: rail?.getBoundingClientRect().width,
-          main: frame.lastElementChild.getBoundingClientRect().left,
-          side: side.getBoundingClientRect().width,
-          handle: handle?.checkVisibility({ visibilityProperty: true }) ? handle.getBoundingClientRect().left : undefined,
-          control: control?.getBoundingClientRect().width,
-          hidden: !side.checkVisibility({ visibilityProperty: true }),
+          side: split?.firstElementChild.getBoundingClientRect().width,
+          main: split?.lastElementChild.getBoundingClientRect().left,
+          handle: handle?.getBoundingClientRect().left,
         }
       }
       const frames = []
       let running = true
       const read = () => {
         if (!running) return
-        const frame = globalThis.__splitFrame()
+        const frame = globalThis.__layout()
         if (frame) frames.push(frame)
         requestAnimationFrame(read)
       }
@@ -90,44 +87,25 @@ async function firstPaint(
         void requested.then(() => clearTimeout(timer))
       }),
     ])
-    const split = page.locator('[data-split]').filter({
-      has: page.getByTestId(url.includes('/results') ? 'roster' : 'unit-tree'),
-    })
-    await split.waitFor()
-    const before = await page.evaluate<Layout>('globalThis.__splitFrame()')
+    const drawn = page.locator(
+      expected.side === undefined ? '[data-testid="workspace-rail"]' : '[data-split]',
+    )
+    await drawn.filter({ visible: true }).first().waitFor()
+    const before = await page.evaluate<Layout>('globalThis.__layout()')
     assert.equal(before.rail, expected.rail)
     assert.equal(before.side, expected.side)
-    assert.equal(before.hidden, expected.hidden)
-    const handle = page.getByTestId('split-handle')
-    assert.equal(await handle.getAttribute('aria-valuenow'), null)
-    assert.equal(await handle.isVisible(), !expected.hidden)
-    assert.equal(await handle.isEnabled(), false)
-    if (expected.hidden) {
-      const toggle = page.getByTestId('roster-tree-toggle')
-      assert.equal(await toggle.getAttribute('aria-expanded'), null)
-      assert.equal(await toggle.isEnabled(), false)
-      // CSS, not an effect or a focus handler, excludes the hidden content.
-      const focusedHidden = await page.evaluate<boolean>(`(() => {
-        const side = document.querySelector('[data-split] [data-testid="split-side"]')
-        side.querySelector('button')?.focus()
-        return side.contains(document.activeElement)
-      })()`)
-      assert.equal(focusedHidden, false)
+    if (expected.side !== undefined) {
+      const handle = page.getByTestId('split-handle')
+      assert.equal(await handle.getAttribute('aria-valuenow'), null)
+      assert.equal(await handle.isVisible(), true)
+      assert.equal(await handle.isEnabled(), false)
     }
     release()
     await ready(page)
     await page.waitForLoadState('networkidle')
     const frames = await page.evaluate<Layout[]>('globalThis.__finishLayoutTrace()')
     assert.ok(frames.length > 1)
-    if (url.includes('/results')) assert.ok(frames.some((frame) => frame.outline))
-    for (const frame of frames) {
-      if (frame.outline) {
-        assert.equal(frame.rail, before.rail)
-        assert.equal(frame.side, before.side)
-        assert.equal(frame.hidden, before.hidden)
-        assert.equal(frame.main, before.main)
-      } else assert.deepEqual(frame, before)
-    }
+    for (const frame of frames) assert.deepEqual(frame, before)
     assert.equal(await page.evaluate<number>('globalThis.__layoutPrefReads()'), 1)
     assert.deepEqual(errors, [])
   } finally {
@@ -136,15 +114,11 @@ async function firstPaint(
   }
 }
 
-export async function checkLayoutPreferences(page: Page, rosterUrl: string, usersUrl: string) {
+/** `page` stands in a round, whose rail folds; the users have a tree of their own width */
+export async function checkLayoutPreferences(page: Page, roundUrl: string, usersUrl: string) {
   await page.setViewportSize({ width: 1600, height: 1000 })
-  const rail = page.getByTestId('workspace-rail')
-  const railToggle = rail.getByRole('button', { name: 'Toggle sidebar' })
-  const rosterToggle = page.getByTestId('roster-tree-toggle')
-  await railToggle.click()
-  await page.getByTestId('split-handle').press('ArrowLeft')
-  await rosterToggle.click()
-  await page.locator('[data-testid="roster-tree-toggle"][aria-expanded="false"]').waitFor()
+  const toggle = { name: 'Toggle sidebar' }
+  await page.getByTestId('workspace-rail').getByRole('button', toggle).click()
   await page.goto(usersUrl, { waitUntil: 'networkidle' })
   await page.getByTestId('split-handle').press('ArrowRight')
   await page.locator('[data-testid="split-handle"][aria-valuenow="316"]').waitFor()
@@ -160,26 +134,19 @@ export async function checkLayoutPreferences(page: Page, rosterUrl: string, user
   try {
     await firstPaint(
       context,
-      rosterUrl,
-      (next) => next.locator('[data-testid="roster-tree-toggle"][aria-expanded="false"]').waitFor(),
-      { rail: 64, side: 0, hidden: true },
-    )
-    const open = await context.newPage()
-    await open.goto(rosterUrl)
-    await open.getByTestId('roster-tree-toggle').click()
-    await open.locator('[data-testid="roster-tree-toggle"][aria-expanded="true"]').waitFor()
-    await open.close()
-    await firstPaint(
-      context,
-      rosterUrl,
-      (next) => next.locator('[data-testid="split-handle"][aria-valuenow="296"]').waitFor(),
-      { rail: 64, side: 296, hidden: false },
+      roundUrl,
+      (next) =>
+        next
+          .getByTestId('workspace-rail')
+          .getByRole('button', { ...toggle, expanded: false })
+          .waitFor(),
+      { rail: 64 },
     )
     await firstPaint(
       context,
       usersUrl,
       (next) => next.locator('[data-testid="split-handle"][aria-valuenow="316"]').waitFor(),
-      { side: 316, hidden: false },
+      { side: 316 },
     )
     console.log('layout preferences: one read, first paint and delayed hydration passed')
   } finally {

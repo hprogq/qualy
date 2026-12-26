@@ -104,7 +104,7 @@ try {
 const ask = globalThis.fetch
 // Force roster reads beyond the server HTML wait, including persisted-layout reloads.
 globalThis.fetch = async (request, options) => {
-  if (String(request instanceof Request ? request.url : request).includes('/participant-accounts')) {
+  if (String(request instanceof Request ? request.url : request).includes('/roster/people')) {
     await new Promise(resolve => setTimeout(resolve, 400))
   }
   return ask(request, options)
@@ -535,11 +535,12 @@ export const acquire = (prepared, context) => web.acquire({
     await page.waitForLoadState('networkidle')
     // A router promise settles before React commits its transition. Wait
     // for the actual destination, not an account menu in the outgoing shell.
-    if (suffix === '/results') await page.getByTestId('roster').waitFor()
-    else
-      await page
-        .getByRole('heading', { name: suffix === '/phases' ? 'Stages' : 'Overview', exact: true })
-        .waitFor()
+    await page
+      .getByTestId(
+        suffix === '' ? 'stage-head' : suffix === '/results' ? 'roster-body' : 'stages-body',
+      )
+      .first()
+      .waitFor()
     if (suffix !== '') {
       const samples = await page.evaluate<
         { bones: boolean; links: number; active: string | null }[]
