@@ -211,6 +211,17 @@ function NamedPage() {
   )
 }
 
+/** the strip held down the right of a scrolling box for its scrollbar, without the box's own edge */
+const stripOf = (box: Element) => {
+  const { borderLeftWidth, borderRightWidth } = getComputedStyle(box)
+  return Math.round(
+    box.getBoundingClientRect().width -
+      box.clientWidth -
+      Number.parseFloat(borderLeftWidth) -
+      Number.parseFloat(borderRightWidth),
+  )
+}
+
 const shell = (element: React.ReactNode, path: string, route: string) =>
   renderScreen({
     client: fakeClient({ app: { getManifest: () => Effect.succeed(manifest()) } }),
@@ -472,16 +483,10 @@ describe('the workspace shell', () => {
     await expect.element(page.getByRole('link', { name: '组织与权限' })).toBeVisible()
   })
 
-  it('rules its top bar off from the bar stacked under it', async () => {
-    // The bar draws no line at rest, because in the shell it was written
-    // for what lies under it is the page, and the page passing beneath is
-    // what earns one - the case above. Here nothing ever passes beneath:
-    // the context bar is in the flow and never moves. Two bars on the same
-    // ground with no rule between them read as one band, which is the
-    // defect this pins.
-    //
-    // Which grey is not asserted, only that there is one: the weight is the
-    // theme's business and may move.
+  it('lays the page as a sheet on the ground its top bar and rail share', async () => {
+    // No rule under the bar: what lies under it is the ground it stands on
+    // itself, and the page is told from both by an edge of its own. The entry
+    // of the open page is a piece of that sheet, so the two touch.
     await page.viewport(1280, 800)
     await shell(
       <WorkspaceShell />,
@@ -490,7 +495,17 @@ describe('the workspace shell', () => {
     )
     const brand = page.getByRole('link', { name: 'Qualy' })
     await expect.element(brand).toBeVisible()
-    expect(getComputedStyle(brand.element().parentElement!).borderBottomColor).not.toBe(BLANK)
+    expect(getComputedStyle(brand.element().parentElement!).borderBottomColor).toBe(BLANK)
+    const sheet = page.getByRole('main').element()
+    expect(getComputedStyle(sheet).borderTopWidth).toBe('1px')
+    expect(getComputedStyle(sheet).borderTopColor).not.toBe(BLANK)
+    const open = page.getByRole('link', { name: '阶段安排' })
+    await expect.element(open).toBeVisible()
+    const piece = open.element().querySelector('[data-rail-mark]')!
+    expect(getComputedStyle(piece).backgroundColor).toBe(getComputedStyle(sheet).backgroundColor)
+    expect(piece.getBoundingClientRect().right).toBeGreaterThanOrEqual(
+      sheet.getBoundingClientRect().left,
+    )
   })
 
   it('hands the bar at the foot of a phone to the open workspace\u2019s own sections', async () => {
@@ -619,6 +634,35 @@ describe('the workspace shell', () => {
     await expect.element(sheet).toBeVisible()
     await expect.element(sheet.getByRole('link', { name: 'results' })).toBeVisible()
     await expect.element(sheet.getByTestId('drawer-modules')).toBeVisible()
+  })
+
+  it('lays the bars and what is put over a page over the crossing from one to the next', async () => {
+    // The browser draws a crossing with pictures of the two pages, whole and
+    // over all it was not told of: a bar without a name of its own was read
+    // through by whatever had scrolled away under it.
+    const named = () =>
+      [...document.querySelectorAll('*')]
+        .filter((one) => one.checkVisibility())
+        .map((one) => getComputedStyle(one))
+        .filter((one) => one.viewTransitionName !== 'none')
+        .map((one) => one.viewTransitionName)
+        .filter((one) => one !== 'root')
+        .sort()
+    for (const [width, over] of [
+      [1280, ['qualy-head', 'qualy-remarks', 'qualy-subject']],
+      [390, ['qualy-foot', 'qualy-remarks', 'qualy-subject']],
+    ] as const) {
+      await page.viewport(width, 844)
+      const { unmount } = await renderScreen({
+        client: fakeClient({ app: { getManifest: () => Effect.succeed(settledManifest()) } }),
+        routes: [{ path: '/assessment/batches/:batchId/phases', element: <WorkspaceShell /> }],
+        route: `/assessment/batches/${BATCH_ID}/phases`,
+      })
+      await expect.element(page.getByRole('link', { name: '阶段安排' })).toBeVisible()
+      // each once: two of one name and the browser crosses over with neither
+      await expect.poll(() => named().filter((one) => one !== 'qualy-overlays')).toEqual(over)
+      await unmount()
+    }
   })
 
   it('leaves a person\u2019s sections a row under the banner, and the modules at the foot', async () => {
@@ -1017,7 +1061,10 @@ describe('a press on the rail', () => {
     const first = rail.getByRole('link', { name: '参评名单' })
     const last = rail.getByRole('link', { name: '批次设置' })
     await expect.element(previous).toHaveAttribute('aria-current', 'page')
-    const ground = (link: typeof previous) => getComputedStyle(link.element()).backgroundColor
+    const ground = (link: typeof previous) => {
+      const piece = link.element().querySelector('[data-rail-mark]')
+      return piece === null ? BLANK : getComputedStyle(piece).backgroundColor
+    }
     const selected = ground(previous)
     expect(selected).not.toBe(BLANK)
     try {
@@ -1278,7 +1325,7 @@ describe('a screen’s own column, in the rail’s place', () => {
     await mount()
     const main = page.getByRole('main')
     // the strip a scrollbar would take, held open whether or not one shows
-    const gutter = () => main.element().getBoundingClientRect().width - main.element().clientWidth
+    const gutter = () => stripOf(main.element())
     await expect.element(page.getByTestId('own-column')).toBeVisible()
     await expect.poll(gutter).toBe(0)
     // gone, the sections' pages keep the room they hold for one
@@ -1292,9 +1339,7 @@ describe('a screen’s own column, in the rail’s place', () => {
       await mount()
       const main = page.getByRole('main')
       await expect.element(page.getByTestId('beside')).toBeVisible()
-      await expect
-        .poll(() => main.element().getBoundingClientRect().width - main.element().clientWidth)
-        .toBeGreaterThan(0)
+      await expect.poll(() => stripOf(main.element())).toBeGreaterThan(0)
     } finally {
       await page.viewport(1280, 800)
     }
@@ -1308,9 +1353,7 @@ describe('a screen’s own column, in the rail’s place', () => {
       await mount(true)
       const main = page.getByRole('main')
       await expect.element(page.getByTestId('beside')).toBeVisible()
-      await expect
-        .poll(() => main.element().getBoundingClientRect().width - main.element().clientWidth)
-        .toBe(0)
+      await expect.poll(() => stripOf(main.element())).toBe(0)
     } finally {
       await page.viewport(1280, 800)
     }
@@ -1345,23 +1388,28 @@ describe('a folded workspace rail', () => {
     await mount({ 'workspace-rail-folded': true })
     const toggle = page.getByRole('button', { name: '收起或展开侧边栏' })
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'false')
-    // every entry keeps its height on the page as the rail unfolds: the
-    // group names keep their room, folded or not
-    const entries = page.getByTestId('workspace-rail').getByRole('link').elements()
-    expect(entries.length).toBeGreaterThan(1)
-    const tops = () => entries.map((one) => Math.round(one.getBoundingClientRect().top))
-    const folded = tops()
+    // the same entries in the same order either way, and the key that did it
+    // still under the finger
+    const names = () =>
+      page
+        .getByTestId('workspace-rail')
+        .getByRole('link')
+        .elements()
+        .map((one) => one.textContent)
+    const folded = names()
+    expect(folded.length).toBeGreaterThan(1)
     await toggle.click()
     await expect.element(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(tops()).toEqual(folded)
+    expect(names()).toEqual(folded)
+    expect(document.activeElement).toBe(toggle.element())
     expect(
       JSON.parse(localStorage.getItem('qualy.ui') ?? '{}').values['workspace-rail-folded'],
     ).toBe(false)
   })
 
-  // Folding takes the words, not the way in: every section stays a press
-  // away as its icon, named on hover and to a screen reader.
-  it('keeps every section as an icon while folded', async () => {
+  // Folding takes the width, not the words: every section keeps its name,
+  // under its icon.
+  it('keeps every section by name while folded', async () => {
     await page.viewport(1280, 800)
     await mount({ 'workspace-rail-folded': true })
     const rail = page.getByTestId('workspace-rail')
@@ -1369,26 +1417,29 @@ describe('a folded workspace rail', () => {
     await expect.element(entry).toBeInTheDocument()
     expect(entry.element().closest('[inert]')).toBeNull()
     expect(entry.element().closest('[aria-hidden="true"]')).toBeNull()
-    expect(entry.element().getAttribute('title')).toBe('阶段安排')
-    await expect.poll(() => rail.element().getBoundingClientRect().width).toBe(64)
-    // the open section's ground is a square around its icon, inside the rail
-    const box = entry.element().getBoundingClientRect()
-    expect(box.width).toBe(40)
-    expect(box.right).toBeLessThan(rail.element().getBoundingClientRect().right - 8)
+    await expect.poll(() => rail.element().getBoundingClientRect().width).toBe(88)
+    const word = entry.getByText('阶段安排')
+    await expect.element(word).toBeVisible()
+    const under = word.element().getBoundingClientRect()
+    const column = rail.element().getBoundingClientRect()
+    expect(under.left).toBeGreaterThanOrEqual(column.left)
+    expect(under.right).toBeLessThanOrEqual(column.right)
     // the toggle stands at the rail's foot, below every entry
     const toggle = page.getByRole('button', { name: '收起或展开侧边栏' }).element()
-    expect(toggle.getBoundingClientRect().top).toBeGreaterThan(box.bottom)
+    expect(toggle.getBoundingClientRect().top).toBeGreaterThan(
+      entry.element().getBoundingClientRect().bottom,
+    )
   })
 
-  // Between the drawer's width and a full desk the rail stands as its icons
-  // of itself, whatever the reader last chose, and there is nothing to fold.
-  it('stands as icons on a window too narrow for its words', async () => {
+  // Between a hand's width and a full desk the rail stands folded of itself,
+  // whatever the reader last chose, and there is nothing to fold.
+  it('stands folded on a window too narrow for all of it', async () => {
     await page.viewport(1180, 800)
     try {
       await mount()
       const rail = page.getByTestId('workspace-rail')
       await expect.element(rail.getByRole('link', { name: '阶段安排' })).toBeInTheDocument()
-      await expect.poll(() => rail.element().getBoundingClientRect().width).toBe(64)
+      await expect.poll(() => rail.element().getBoundingClientRect().width).toBe(88)
       // nothing to fold: the control is not drawn at this width
       await expect
         .poll(() => page.getByRole('button', { name: '收起或展开侧边栏' }).elements().length)
@@ -1418,10 +1469,7 @@ describe('a screen that fills the room', () => {
       </div>
     )
   }
-  const gutterOf = () => {
-    const main = document.querySelector('main')!
-    return main.getBoundingClientRect().width - main.clientWidth
-  }
+  const gutterOf = () => stripOf(document.querySelector('main')!)
   const filling = (shellElement: ReactNode, path: string, route: string, shown: unknown) =>
     renderScreen({
       client: fakeClient({ app: { getManifest: () => Effect.succeed(shown) } }),
@@ -1774,7 +1822,8 @@ describe('a shell whose record is gone', () => {
     answers.record = () => Promise.reject(apiError('BATCH_NOT_FOUND'))
     await batchAt(`/assessment/batches/${BATCH_ID}/phases`)
     await expect.element(page.getByTestId('subject-absence')).toBeVisible()
-    expect(page.getByTestId('workspace-rail').elements()).toHaveLength(0)
+    expect(page.getByTestId('rail-entries').elements()).toHaveLength(0)
+    await expect.element(page.getByTestId('workspace-rail')).toHaveAttribute('data-folded', 'true')
     expect(page.getByTestId('rail-bones').elements()).toHaveLength(0)
     expect(page.getByTestId('section-page').elements()).toHaveLength(0)
     await expect.element(page.getByRole('link', { name: 'Qualy' })).toBeVisible()

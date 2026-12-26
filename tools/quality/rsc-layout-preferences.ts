@@ -140,7 +140,7 @@ export async function checkLayoutPreferences(page: Page, roundUrl: string, users
           .getByTestId('workspace-rail')
           .getByRole('button', { ...toggle, expanded: false })
           .waitFor(),
-      { rail: 64 },
+      { rail: 88 },
     )
     await firstPaint(
       context,

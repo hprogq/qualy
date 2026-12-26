@@ -1,12 +1,13 @@
 import { Dock } from './Dock.tsx'
 import { styles } from './rail-shell.styles.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
-import { type ReactNode, useMemo, useRef } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
+import { overPage } from './over-page.styles.ts'
 import { shellRoot } from './shell.stylex.ts'
 import { chipRowFades, chips, useChipRow } from './chip-row.ts'
 import {
@@ -20,6 +21,7 @@ import {
   type ResolvedNavigationItem,
   type UiCollectionToken,
   type UiSlotToken,
+  type WorkspaceContextForms,
 } from '@qualy/ui-contract'
 import {
   ScreenFillScope,
@@ -46,22 +48,29 @@ import { useAppNavigation } from './useAppNavigation.ts'
 import { byOrder, fill, hasEntriesBelow, isHere, useNavDrawer } from './rail.ts'
 import * as m from '#messages'
 
-// The shape two contracts share: the same applications across the top, then
-// a strip saying what is open and a rail of everything that can be done to
-// it or known about it. The workspace shell mounts it around a batch, the
-// user-detail shell around a person; which collection fills the rail and
-// which slot fills the strip are the whole difference, and they come in as
-// props so there is one shell here rather than two copies drifting apart.
+// The shape two contracts share: the same applications across the top, what
+// is open, and everything that can be done to it or known about it. The
+// workspace shell mounts it around a batch, the user-detail shell around a
+// person; which collection fills the entries and which slot says what is open
+// are the whole difference, and they come in as props so there is one shell
+// here rather than two copies drifting apart.
 //
-// The rail's entries name pages whose paths carry parameters - a batch, a
-// person, whatever the shell turns out to be around - and it fills them from
-// the route it is mounted at. It knows nothing else about them: the strip
-// above the rail is a slot, filled by whoever does know.
+// The entries name pages whose paths carry parameters - a batch, a person,
+// whatever the shell turns out to be around - and it fills them from the route
+// it is mounted at. It knows nothing else about them: what is open is a slot,
+// filled by whoever does know.
+//
+// Around a workspace there is one ground and paper laid on it. The rail lies on
+// the ground, with what is open at its head; the page is a sheet beside it, and
+// the entry of the page that is open is part of that sheet. A page with contents
+// of its own lays a second sheet on the first in the same way (@qualy/ui/folio),
+// so the two levels say what is chosen in one language.
 //
 // Below the width where two columns fit, the shell changes shape rather than
 // stacking, and the two things it is mounted around want different shapes.
 //
-// Around a workspace the rail becomes the bar at the foot: for as long as
+// Around a workspace what is at the head of the rail becomes the head of the
+// window, and the rail the bar at the foot: for as long as
 // the reader is inside one batch, every move they make is a move between its
 // sections, so that is what the easiest place on the screen should hold -
 // not the modules, which the bar at the top still carries. What does not fit
@@ -73,8 +82,8 @@ import * as m from '#messages'
 // in, and the foot goes on carrying the modules: reading somebody's file is
 // not somewhere the product disappears from.
 
-/** where the shell stops being two columns */
-const SHELL_BREAKPOINT = 1024
+/** where the shell stops being two columns: a hand, and nothing wider than one */
+const SHELL_BREAKPOINT = 768
 
 // The scroll model, stated once: the body never scrolls (the root is the
 // viewport), the main column owns the page scroll, the rail and the drawer's
@@ -127,11 +136,13 @@ function RailEntry({
         {({ isActive }) => (
           <>
             {navigation.selected(isActive) && <span hidden data-lit="" />}
+            {navigation.selected(isActive) && (
+              <span aria-hidden data-rail-mark="" {...stylex.props(styles.entryMark)} />
+            )}
             <NamedIcon name={icon} className={stylex.props(styles.entryIcon).className} />
             <span
               {...stylex.props(
                 styles.entryLabel,
-                styles.words,
                 navigationInk.label,
                 navigation.selected(isActive) && navigationInk.selected,
               )}
@@ -152,14 +163,14 @@ function RailEntry({
   )
 }
 
-/** the entries; the ground under the page that is open goes over to the next as it is pressed */
+/** the entries; the piece of paper under the open one goes over to the next as it is pressed */
 function RailLines({ children }: { children: ReactNode }) {
   const list = useRef<HTMLElement>(null)
   // drawn again as a navigation begins and as it lands, which is when an entry changes
   useNavigation()
-  useSlidingMark(list, { chosen: 'a:has([data-lit])' })
+  useSlidingMark(list, { chosen: 'a:has([data-lit])', mark: '[data-rail-mark]', whole: true })
   return (
-    <nav ref={list} {...stylex.props(styles.railNav)}>
+    <nav ref={list} data-testid="rail-entries" {...stylex.props(styles.railNav)}>
       {children}
     </nav>
   )
@@ -315,20 +326,17 @@ function PersonChips({
 export interface RailShellProps {
   /** the collection whose entries fill the rail */
   navigation: UiCollectionToken<NavigationItem, ResolvedNavigationItem>
-  /** the slot that says what is open, above the rail */
+  /** the slot that says what is open, at the head of the rail or as a banner over the page */
   context: UiSlotToken<
     'workspace-shell/context' | 'iam/user-detail-header' | 'account-shell/header'
   >
   /** the slot a live count beside a rail entry is contributed to */
   badge?: UiSlotToken<'workspace-shell/navigation-badge' | 'user-detail-shell/navigation-badge'>
   /**
-   * The strip as a banner that takes the height its contribution needs,
-   * rather than a one-line bar of fixed height.
+   * What is open stands as a banner across the page, as tall as it needs.
    *
-   * A batch is named in a line; a person is a portrait, a name, a status and
-   * the things worth doing to them, and a bar that fixed its height at one
-   * line would clip them. The fixed height is kept where it can be kept, so
-   * that a bar filled a moment after the shell does not move the page.
+   * A batch is a name and a stage, and stands at the head of the rail; a
+   * person is a portrait, a name, a status and the things worth doing to them.
    */
   banner?: boolean
   /**
@@ -366,6 +374,13 @@ export function RailShell(props: RailShellProps) {
   )
 }
 
+/** which class shows what is open in which shape; never another object, since a slot is drawn again on one */
+const FORMS: WorkspaceContextForms = {
+  rail: stylex.props(styles.headRail).className ?? '',
+  folded: stylex.props(styles.headFolded).className ?? '',
+  head: stylex.props(styles.headPhone).className ?? '',
+}
+
 function CapableRailShell({
   navigation,
   context,
@@ -393,6 +408,8 @@ function CapableRailShell({
   const absent = subject.absent
   const railFolded = useLayoutPreference('workspace-rail-folded')
   const hydrating = useHydrating()
+  // folded or unfolded by hand while the page stands: only that is a movement
+  const [turned, setTurned] = useState(false)
 
   // an entry carrying a capability token waits for the open workspace to
   // publish its set, and renders only while the set holds it; a gated entry
@@ -450,24 +467,24 @@ function CapableRailShell({
       aria-expanded={hydrating ? undefined : !railFolded}
       disabled={hydrating}
       {...stylex.props(styles.toggleButton)}
-      onClick={() => setLayoutPreference('workspace-rail-folded', !railFolded)}
+      onClick={() => {
+        setTurned(true)
+        setLayoutPreference('workspace-rail-folded', !railFolded)
+      }}
     >
       <PanelLeftIcon aria-hidden {...stylex.props(styles.toggleGlyph)} />
     </button>
   )
 
-  // The rail is always its full width; the column around it is what narrows.
-  //
-  // Swapping the contents for a narrow version instead made the animation
-  // play over the wrong thing - the button stretching to full width on the
-  // way out, the entries reflowing to one character a line on the way back
-  // in. Held at one width and clipped, nothing inside it moves at all; the
-  // entries only fade, which changes no layout.
+  // Folded, every entry keeps its name, under its icon: a rail of bare icons
+  // was one people had to learn. The column narrows, and the entries come up
+  // in their other shape rather than being squeezed into it.
   const rail = (
     <RailLines>
-      {/* Folded, the entries stay - as their icons, named on hover and to a
-          screen reader by the words the clip has taken off the screen. */}
-      <div {...stylex.props(styles.fadeGroup)}>
+      <div
+        key={turned ? String(railFolded) : 'first'}
+        {...stylex.props(styles.fadeGroup, turned && styles.turned)}
+      >
         {loose.length > 0 && (
           <ul {...stylex.props(styles.entryList)}>
             {loose.map((item) => (
@@ -531,75 +548,56 @@ function CapableRailShell({
           carries the account, and two bars would leave the page a third of
           the screen - unless the band has folded away with the record it
           named, and the bar is the only way out left. */}
-      <div {...stylex.props(styles.topFold, !banner && !absent && styles.workspaceTop)}>
-        {/* Ruled, because here the bar can never earn its line. The one it
-              draws at rest is earned by the page passing underneath, and in
-              this shell nothing passes underneath: the bar below is in the
-              flow and never moves. Two bars of the same ground with no rule
-              between them read as one crowded band. */}
-        <TopBar apps={apps} activeApp={activeApp} stacked />
-      </div>
-      {/* its height is fixed rather than found: the slot arrives a moment after
-          the shell does, and a bar that grows from empty to filled moves every
-          page below it just as the reader starts reading */}
       <div
-        data-testid="shell-context"
-        data-folded={absent || undefined}
-        {...stylex.props(
-          styles.contextBar,
-          banner ? styles.contextBanner : styles.contextLine,
-          absent && styles.folded,
-        )}
+        {...stylex.props(styles.topFold, !banner && !absent && styles.workspaceTop, overPage.head)}
       >
-        {banner && <span aria-hidden {...stylex.props(styles.hairlines)} />}
-        <div {...stylex.props(styles.contextSeat, banner && styles.contextSeatBanner)}>
-          {/* the strip is filled by another plugin's chunk, which arrives a
-              moment after the shell: its outline stands in until it does, so
-              the bar never opens as an empty band */}
-          <UiSlot
-            token={context}
-            loading={
-              banner && bannerShape === 'self' ? (
-                <div {...stylex.props(styles.selfBones)} aria-hidden data-testid="self-bones">
-                  <Skeleton className={stylex.props(styles.selfBoneFace).className} />
-                  <div {...stylex.props(styles.selfBoneWords)}>
-                    <Skeleton height={24} width={160} radius={6} />
-                    <Skeleton height={14} width="min(15rem, 100%)" radius={4} />
-                  </div>
-                </div>
-              ) : banner ? (
-                <div {...stylex.props(styles.bannerBones)} aria-hidden>
-                  <Skeleton height={52} width={52} radius={9999} />
-                  <div {...stylex.props(styles.bannerBoneWords)}>
-                    <Skeleton height={20} width="9rem" radius={6} />
-                    <Skeleton height={11} width="18rem" radius={4} />
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <Skeleton
-                    height={14}
-                    width="14rem"
-                    radius={4}
-                    className={stylex.props(styles.lineBone).className}
-                  />
-                  <div {...stylex.props(styles.headBones)} aria-hidden data-testid="head-bones">
-                    <div {...stylex.props(styles.headBonesRow)}>
-                      <Skeleton height={18} width={18} radius={5} />
-                      <Skeleton height={17} width="62%" radius={5} />
-                    </div>
-                    <div {...stylex.props(styles.headBonesStrip)}>
-                      <Skeleton height={11} width="5rem" radius={3} />
-                      <Skeleton height={11} width="4rem" radius={3} />
+        {/* Ruled over a record, because there the bar can never earn its line:
+              the one it draws at rest is earned by the page passing underneath,
+              and the banner below is in the flow and never moves. Over a
+              workspace the page is a sheet with an edge of its own, and the bar
+              is the same ground as the rail. */}
+        <TopBar apps={apps} activeApp={activeApp} stacked={banner} />
+      </div>
+      {banner && (
+        <div
+          data-testid="shell-context"
+          data-folded={absent || undefined}
+          {...stylex.props(
+            styles.contextBar,
+            styles.contextBanner,
+            absent && styles.folded,
+            overPage.subject,
+          )}
+        >
+          <span aria-hidden {...stylex.props(styles.hairlines)} />
+          <div {...stylex.props(styles.contextSeat, styles.contextSeatBanner)}>
+            {/* the banner is filled by another plugin's chunk, which arrives a
+                moment after the shell: its outline stands in until it does, so
+                it never opens as an empty band */}
+            <UiSlot
+              token={context}
+              loading={
+                bannerShape === 'self' ? (
+                  <div {...stylex.props(styles.selfBones)} aria-hidden data-testid="self-bones">
+                    <Skeleton className={stylex.props(styles.selfBoneFace).className} />
+                    <div {...stylex.props(styles.selfBoneWords)}>
+                      <Skeleton height={24} width={160} radius={6} />
+                      <Skeleton height={14} width="min(15rem, 100%)" radius={4} />
                     </div>
                   </div>
-                </>
-              )
-            }
-          />
-          {/* the record's own sections, across, at the foot of the banner
-              that says whose record it is */}
-          {banner && (
+                ) : (
+                  <div {...stylex.props(styles.bannerBones)} aria-hidden>
+                    <Skeleton height={52} width={52} radius={9999} />
+                    <div {...stylex.props(styles.bannerBoneWords)}>
+                      <Skeleton height={20} width="9rem" radius={6} />
+                      <Skeleton height={11} width="18rem" radius={4} />
+                    </div>
+                  </div>
+                )
+              }
+            />
+            {/* the record's own sections, across, at the foot of the banner
+                that says whose record it is */}
             <PersonChips label={m.person_sections()} name={pathname.split('/')[1] ?? ''}>
               {run.map((item) => (
                 <PersonChip
@@ -615,17 +613,9 @@ function CapableRailShell({
                 />
               ))}
             </PersonChips>
-          )}
-        </div>
-        {/* the corner the head holds open: whoever owns sessions fills it,
-            the same seat the product's own bar gives it higher up */}
-        {!banner && (
-          <div {...stylex.props(styles.headAccount)}>
-            <UiSlot token={headerActions} />
-            <UiSlot token={sidebarUser} waitForFirstPaint />
           </div>
-        )}
-      </div>
+        </div>
+      )}
       {banner ? (
         <main
           {...stylex.props(
@@ -683,15 +673,55 @@ function CapableRailShell({
         </main>
       ) : (
         <div {...stylex.props(styles.body)}>
-          {/* Folded to its icons rather than to nothing, so every section
-            stays one press away and the control that brings the words back
-            stays where it was; between the drawer's width and a full desk
-            it stands as icons of itself. Narrower, the drawer takes over. */}
-          {!absent && (
-            <aside data-testid="workspace-rail" {...stylex.props(styles.aside)}>
-              {rail}
-            </aside>
-          )}
+          {/* What is open and the ways through it. One column, whatever the
+              width: on a desk it stands beside the page, and in a hand its head
+              becomes the head of the window and its entries the bar at the
+              foot. What is open is mounted here once for all three, since it is
+              also what says that there is no such thing (`SubjectAbsence`) - so
+              the column is folded away then, and never taken out. */}
+          <aside
+            data-testid="workspace-rail"
+            data-folded={absent || undefined}
+            {...stylex.props(styles.aside, absent && styles.folded, overPage.subject)}
+          >
+            <div data-testid="shell-context" {...stylex.props(styles.railHead)}>
+              <UiSlot
+                token={context}
+                context={FORMS}
+                loading={
+                  <>
+                    <div {...stylex.props(styles.headRail)} aria-hidden>
+                      <div {...stylex.props(styles.headBones)}>
+                        <Skeleton height={14} width="92%" radius={4} />
+                        <Skeleton height={14} width="58%" radius={4} />
+                        <Skeleton height={13} width="100%" radius={3} />
+                        <Skeleton height={12} width="74%" radius={4} />
+                      </div>
+                    </div>
+                    <div {...stylex.props(styles.headFolded)} aria-hidden>
+                      <div {...stylex.props(styles.headBonesFolded)}>
+                        <Skeleton height={46} width={46} radius={23} />
+                        <Skeleton height={10} width={44} radius={3} />
+                      </div>
+                    </div>
+                    <div {...stylex.props(styles.headPhone)} aria-hidden data-testid="head-bones">
+                      <div {...stylex.props(styles.headBonesPhone)}>
+                        <Skeleton height={15} width="78%" radius={4} />
+                        <Skeleton height={11} width="8rem" radius={3} />
+                      </div>
+                    </div>
+                  </>
+                }
+              />
+            </div>
+            {/* the corner the head of a phone holds open: whoever owns sessions
+                fills it, the same seat the product's own bar gives it */}
+            <div {...stylex.props(styles.headAccount)}>
+              <UiSlot token={headerActions} />
+              <UiSlot token={sidebarUser} waitForFirstPaint />
+            </div>
+            {!absent && rail}
+          </aside>
           {/* auto, not scroll: the screens that fill the viewport - the review
             workbench, my filings - then carry a scrollbar that can never
             move, which reads as a page with somewhere to go. */}
@@ -700,6 +730,7 @@ function CapableRailShell({
               styles.main,
               // one bar or the other at the foot, never both
               absent && styles.mainApps,
+              absent && styles.mainBare,
               sectionsAtFoot && styles.mainFoot,
             )}
           >
@@ -724,7 +755,6 @@ function CapableRailShell({
       ) : (
         sectionsAtFoot && (
           <BottomBar
-            reach="narrow"
             label={m.workspace_sections()}
             // Held open rather than drawn early. Entries gated on what the
             // open workspace may do are not known until it says, and a bar

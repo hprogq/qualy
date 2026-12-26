@@ -84,7 +84,7 @@ pageId 上网。
 - 协议在 `@qualy/web-runtime`(与 `ScreenFootScope` / `ScreenFillScope` 同类):壳挂 `ScreenAsideScope offered`,
   页面用 `<ScreenAside>` 把内容放进壳的侧栏位置,`useScreenAsideOffered()` 告诉页面此刻有没有可借的栏。
   认领按计数(路由切换时新旧两屏重叠),在绘制前认领,侧栏不会先闪一帧导航再换。
-- layout-default 的 RailShell 只在工作区形态、宽度 ≥ 1024 时出借;借出期间画 280px 的栏并不再画导航,
+- layout-default 的 RailShell 只在工作区形态、宽度 ≥ 1024 时出借(侧栏自 2026-12-27 起从 768 开始与页面并列);借出期间画 280px 的栏并不再画导航,
   归还即恢复。用户详情 / 「我的」两壳不出借(分区本就在页面自己的量度里)。
 - 借出的栏是一个地标:`<ScreenAside label>` 给它起名(参评人详情用参评人姓名),壳把名字挂在 `<aside>` 上;
   页面自己在 main 里另放一个(可视隐藏的)标题说明这是谁的哪一半账户,按地标或按标题导航都找得到当前的人。
@@ -150,7 +150,7 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
    (principal + batchIds → 一次/常数次查询),禁止逐批次 authorization;当前列表不带。
 3. **NavigationItem 扩展一个字段**:`capability?: string`(命名空间化 token,如
    `assessment/review`)。shell 只做集合匹配,不认识 token 的含义;workspace shell 挂
-   `WorkspaceCapabilityScope`,工作区上下文的拥有者(assessment 的 BatchContextBar)把服务端
+   `WorkspaceCapabilityScope`,工作区上下文的拥有者(assessment 的 RoundHead)把服务端
    投影映射成 token 集合发布。**loading/ready 是契约的一部分**:未发布时带 token 的条目一律
    不渲染(fail closed,绝不闪现后收回),不带 token 的条目不等待;无发布者的工作区里带 token
    的条目永不出现。
@@ -166,13 +166,13 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
 `user-detail-shell/v1`,实现是 layout-default 的 RailShell)增加一项**可选能力**「主体缺席」,
 与工作区能力过滤、侧栏出借同类,协议在 `@qualy/web-runtime`(`subject.tsx`),契约 ID 不变。
 
-- **谁说**:对象的读取者,也就是填上下文槽位的那个贡献(批次的 BatchContextBar、用户的
+- **谁说**:对象的读取者,也就是填上下文槽位的那个贡献(批次的 RoundHead、用户的
   UserDetailHeader)。它发现主资源不存在、无权查看或首次读取就失败时,渲染
   `<SubjectAbsence><LoadFailure …/></SubjectAbsence>`,把「要显示什么」一并交出;壳只负责收起,
   永远不知道对象是什么、为什么不在。页面组件不做发布者(壳缺席时会卸载页面)。
-- **壳做什么**:保留产品顶栏作为出口(手机上工作区原本让位给批次头部的顶栏也回来),收起上下文带、
+- **壳做什么**:保留产品顶栏作为出口(手机上工作区原本让位给批次头部的顶栏也回来),收起横幅、
   侧栏 / 人员分区、分区横条与工作区底栏(手机上底栏换成应用栏),在页面原位置放发布者给的状态。
-  **上下文带只隐藏不卸载**:发布者就在带里,卸载它会撤回发布、壳展开、发布者重挂再发布,形成闪烁循环。
+  **横幅和侧栏只隐藏不卸载**:发布者就在里面,卸载它会撤回发布、壳展开、发布者重挂再发布,形成闪烁循环。
   发布在绘制前完成(layout effect + portal 到壳给的座位),侧栏不会先闪一帧。
 - **默认不缺席**:没有发布者时照常渲染(与能力过滤的「未发布即隐藏」相反,因为这里挡的是整块内容)。
   认领按计数,路由切换时新旧两屏重叠也不误判;壳外的 `SubjectAbsence` 就地渲染内容,
@@ -251,3 +251,16 @@ RailShell 挂 `ScreenFillScope`,页面用
   否则这一步会从被撤回的那条记录量起,或被还在处理上一步的浏览器丢掉。
 - 满屏声明 `useClaimScreenFill` 与 `useClaimScreenFoot` 都在 layout effect 里认领:路由切换在 transition 里提交,
   被动 effect 可能晚于第一帧绘制,那一帧会带着滚动条槽或壳的底栏。
+
+## 增补裁决:工作区上下文进入侧栏,覆盖在页面上的部分各自成像(2026-12-27)
+
+- **`workspace-shell/context` 只挂载一次**,位置在侧栏一列的顶部。外壳通过 `WorkspaceContextForms`
+  交给贡献者三个类名(展开的侧栏、收起的侧栏、手机页头),贡献者把三种样子都画出来,由样式决定显示哪一种:
+  服务端渲染时不知道宽度,而同一个贡献者还负责发布工作区能力和主体缺席,不能挂载三次。
+  `user-detail-shell/v1` 与 `account-shell/v1` 仍是横幅。
+- **页面切换的交叉过渡**由浏览器用前后两页的图片完成。图片不受滚动区裁剪,并且画在所有没有命名的
+  元素之上,所以凡是压在页面上面的部分都要有自己的 `view-transition-name`:顶栏、侧栏或手机页头、
+  底栏(`layout-default/over-page.styles.ts`),以及浮层和提示的容器(`apps/web/src/app.css`)。
+  新增一处固定在页面之上的外壳部件时,在同一处登记。浮层容器与窗口同大:高度为零的元素拍不出图片,
+  挂在里面的下拉框会在过渡期间消失。换主题时 `data-recolouring` 取消所有命名,整个窗口作为一张图过渡,
+  浏览器扩展插入的浮层也在其中。

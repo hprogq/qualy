@@ -144,6 +144,7 @@ export function LiveMark({
   state,
   hint,
   beat = 0,
+  side = 'top',
   children,
   ...props
 }: Omit<ComponentProps<'span'>, 'className' | 'style' | 'children'> & {
@@ -157,6 +158,8 @@ export function LiveMark({
   hint?: ReactNode
   /** another number each time something came in over the line */
   beat?: number
+  /** where what it says of itself stands */
+  side?: ComponentProps<typeof TooltipContent>['side']
 }) {
   const live = state === 'live'
   const sought = state === 'reconnecting' || state === 'waiting'
@@ -194,7 +197,7 @@ export function LiveMark({
           {hint !== undefined && <VisuallyHidden>{hint}</VisuallyHidden>}
         </span>
       </TooltipTrigger>
-      <TooltipContent>
+      <TooltipContent side={side}>
         {children}
         {hint !== undefined && <div>{hint}</div>}
       </TooltipContent>

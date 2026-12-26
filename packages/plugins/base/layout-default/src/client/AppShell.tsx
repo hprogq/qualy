@@ -6,6 +6,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { PageTitleScope, ScreenFillScope, usePageTitleClaim } from '@qualy/web-runtime'
+import { overPage } from './over-page.styles.ts'
 import { SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
 import { AppFooter } from './AppFooter.tsx'
@@ -358,7 +359,7 @@ function Shell() {
         ref={head}
         data-shell-head=""
         data-scrolled={scrolled ? '' : undefined}
-        {...stylex.props(styles.head, styles.navigation)}
+        {...stylex.props(styles.head, styles.navigation, overPage.head)}
       >
         <div {...stylex.props(styles.headContent)}>
           <TopBar

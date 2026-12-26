@@ -18,11 +18,11 @@ import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { folio as at } from './widths.stylex.ts'
 
-// A page with its contents beside it.
+// A page with its contents beside it, on the paper the shell laid for it.
 //
 // Every page of a round is one of these: the contents on the left - the
-// questions, the units, the phases, the settings - and on the right one sheet
-// of paper about whichever is chosen. The chosen line of the contents has no
+// questions, the units, the phases, the settings - set back a little, and on
+// the right a second sheet about whichever is chosen. The chosen line of the contents has no
 // edge towards the sheet, so the two read as one thing: what is said on the
 // right is about this line.
 //
@@ -32,14 +32,14 @@ import { folio as at } from './widths.stylex.ts'
 // is a page like any other: the sheet is the page, without edges, and the
 // window scrolls.
 
+/** the sheet's edge, opaque: the chosen line of the contents takes it away and draws it again round itself */
+const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
+
 const styles = stylex.create({
   root: {
     // the room both shapes are chosen by; a sheet inside asks it as well
     containerType: 'inline-size',
     containerName: 'folio',
-    // what the sheet keeps clear of beside contents that are folded away:
-    // the room says when, the window how much
-    '--folio-gutter': { default: '16px', [breakpoints.phone]: '0px' },
     display: 'flex',
     minWidth: 0,
     minHeight: 0,
@@ -56,6 +56,10 @@ const styles = stylex.create({
     flexShrink: 1,
     flexBasis: '0%',
     flexDirection: { default: 'row', [breakpoints.phone]: 'column' },
+  },
+  // the ground the contents stand on, which the sheet is laid over
+  frameBeside: {
+    backgroundColor: { default: tokens.surfaceInset, [breakpoints.phone]: 'transparent' },
   },
   // The contents. Folded away in a narrow room, where the name of what is
   // open becomes the key that brings them back over the page.
@@ -83,7 +87,7 @@ const styles = stylex.create({
     width: { default: 264, [at.narrow]: 292 },
     maxWidth: { default: 'none', [at.narrow]: '82%' },
     outline: 'none',
-    backgroundColor: { default: 'transparent', [at.narrow]: tokens.background },
+    backgroundColor: { default: 'transparent', [at.narrow]: tokens.surfaceInset },
     boxShadow: { default: 'none', [at.narrow]: tokens.elevation3 },
   },
   veil: {
@@ -107,17 +111,14 @@ const styles = stylex.create({
     flexShrink: { default: 1, [breakpoints.phone]: 0 },
     flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
     flexDirection: 'column',
-    marginBlockStart: { default: 16, [breakpoints.phone]: 0 },
-    marginInlineEnd: { default: 16, [breakpoints.phone]: 0 },
-    // beside no contents of its own the sheet keeps the gutter they left
-    marginInlineStart: { default: 0, [at.narrow]: 'var(--folio-gutter)' },
     overflow: { default: 'hidden', [breakpoints.phone]: 'visible' },
+    // over contents that stand beside it; its other edges are the paper's own
     borderStartStartRadius: { default: tokens.radiusLg, [breakpoints.phone]: 0 },
-    borderStartEndRadius: { default: tokens.radiusLg, [breakpoints.phone]: 0 },
     backgroundColor: { default: tokens.surface, [breakpoints.phone]: 'transparent' },
-    boxShadow: { default: tokens.elevation1, [breakpoints.phone]: 'none' },
+    boxShadow: { default: `0 0 0 1px ${EDGE}`, [breakpoints.phone]: 'none' },
   },
-  sheetAlone: { marginInlineStart: 'var(--folio-gutter)' },
+  // with nothing beside it the sheet is the paper itself
+  sheetAlone: { borderStartStartRadius: 0, boxShadow: 'none', backgroundColor: 'transparent' },
 })
 
 interface FolioState {
@@ -190,7 +191,7 @@ export function Folio({
   return (
     <FolioCtx value={state}>
       <div data-slot="folio" {...stylex.props(styles.root, xstyle)}>
-        <div {...stylex.props(styles.frame)}>
+        <div {...stylex.props(styles.frame, contents !== undefined && styles.frameBeside)}>
           {over && (
             <button
               type="button"

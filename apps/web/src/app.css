@@ -40,6 +40,63 @@
 ::view-transition-new(.qualy-page) {
   animation-duration: 180ms;
 }
+/* The pictures lie over everything the browser has not been told of, and are
+   not cut where the page scrolls under a bar. So whatever stands over a page
+   is a picture of its own, in the order it is painted in: the bars and what
+   is open (layout-default/over-page.styles.ts), and the two seats every
+   overlay and every remark is put into. None of it moves or fades: it is
+   there as it is now.
+
+   The seats are as large as the window: what is put in one is laid out in all
+   the room there is, and a seat of no height has an empty picture, whatever
+   hangs out of it. They hear no press themselves. */
+[data-mantine-shared-portal-node],
+[data-slot='toaster'] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  view-transition-class: qualy-chrome;
+}
+[data-mantine-shared-portal-node] > *,
+[data-slot='toaster'] > * {
+  pointer-events: auto;
+}
+[data-mantine-shared-portal-node] {
+  z-index: 1000;
+  view-transition-name: qualy-overlays;
+}
+[data-slot='toaster'] {
+  z-index: 3000;
+  view-transition-name: qualy-remarks;
+}
+/* A change of theme is one crossfade of the whole window as it stands, with
+   whatever a browser's own helpers have put over it (theme.tsx). */
+html[data-recolouring] * {
+  view-transition-name: none !important;
+}
+/* said outright: a page whose picture was not there before is laid on last */
+::view-transition-group(.qualy-chrome) {
+  z-index: 1;
+}
+::view-transition-group(qualy-overlays) {
+  z-index: 2;
+}
+::view-transition-group(qualy-remarks) {
+  z-index: 3;
+}
+/* nothing is blurred through one picture into the next, so a bar the page can
+   be seen through stands on its own ground for as long */
+html:active-view-transition [data-shell-head] {
+  background-color: var(--q-background);
+}
+::view-transition-group(.qualy-chrome),
+::view-transition-image-pair(.qualy-chrome),
+::view-transition-new(.qualy-chrome) {
+  animation: none;
+}
+::view-transition-old(.qualy-chrome) {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),

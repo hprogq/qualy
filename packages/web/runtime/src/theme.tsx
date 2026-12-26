@@ -137,16 +137,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         // the choice still applies to this page; it will not be remembered
       }
       const start = (
-        document as Document & { startViewTransition?: (update: () => void) => unknown }
+        document as Document & {
+          startViewTransition?: (update: () => void) => { readonly finished: Promise<unknown> }
+        }
       ).startViewTransition
       if (start === undefined || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         setChoiceState(next)
         return
       }
-      start.call(document, () => {
-        applyMode(next === 'system' ? (systemDark ? 'dark' : 'light') : next)
-        setChoiceState(next)
-      })
+      const root = document.documentElement
+      // said before the browser pictures anything: the bars and the overlays, which
+      // on the way to another page are pictures of their own, are part of the one
+      // picture here (apps/web/src/app.css)
+      root.dataset['recolouring'] = ''
+      const done = () => delete root.dataset['recolouring']
+      start
+        .call(document, () => {
+          applyMode(next === 'system' ? (systemDark ? 'dark' : 'light') : next)
+          setChoiceState(next)
+        })
+        .finished.then(done, done)
     },
     [systemDark],
   )

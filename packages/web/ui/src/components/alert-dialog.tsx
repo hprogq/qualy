@@ -57,7 +57,7 @@ const styles = stylex.create({
     flexDirection: 'column',
     gap: 24,
     padding: 24,
-    backgroundColor: `color-mix(in oklch, ${tokens.surface} 96%, transparent)`,
+    backgroundColor: tokens.surface,
     borderRadius: tokens.radiusLg,
     borderWidth: 1,
     borderStyle: 'solid',

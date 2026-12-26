@@ -65,7 +65,10 @@ const styles = stylex.create({
     display: { default: 'flex', [breakpoints.phone]: 'none' },
     minWidth: 0,
     alignItems: 'center',
-    gap: 6,
+    // the name comes first: what is said beside it goes under it where the two
+    // do not fit
+    flexWrap: 'wrap',
+    columnGap: 14,
   },
   words: {
     minWidth: 0,
@@ -78,12 +81,12 @@ const styles = stylex.create({
     letterSpacing: '-0.015em',
   },
   note: {
-    flexShrink: 0,
-    marginInlineStart: 4,
+    minWidth: 0,
+    maxWidth: '100%',
     fontSize: 13,
     color: tokens.mutedForeground,
   },
-  bringBack: { display: { default: 'none', [at.narrow]: 'inline-grid' } },
+  bringBack: { marginInlineStart: -8, display: { default: 'none', [at.narrow]: 'inline-grid' } },
   glyph: { width: 17, height: 17 },
   // the page's own name, which the shell does not say on a phone
   page: {

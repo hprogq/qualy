@@ -10,6 +10,8 @@ export const layoutPreferenceSpec = {
   // leaves each the share its page gives it
   'lead-column-width': { initial: null, min: 320, max: 1200 },
   'side-column-width': { initial: null, min: 280, max: 720 },
+  // a timetable told act by act rather than stage by stage
+  'timetable-by-act': { initial: false },
 } as const
 
 export type LayoutPreference = keyof typeof layoutPreferenceSpec

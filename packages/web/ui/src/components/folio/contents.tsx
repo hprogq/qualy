@@ -249,7 +249,7 @@ const styles = stylex.create({
     paddingInlineEnd: 14,
     textAlign: 'start',
     outline: 'none',
-    backgroundColor: tokens.background,
+    backgroundColor: { default: tokens.surfaceInset, [breakpoints.phone]: tokens.background },
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
   // the edge of the first line under it, and the turn over that, are not covered by it

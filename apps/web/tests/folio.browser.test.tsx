@@ -135,9 +135,9 @@ describe('the contents where there is no room beside the page', () => {
     await render(<Harness width={820} height={600} />)
     expect(getComputedStyle(slot('folio-contents')).display).toBe('none')
     const room = page.getByTestId('room').element().getBoundingClientRect()
-    // the sheet keeps the same margin on the side they left
-    expect(box('folio-sheet').left - room.left).toBe(16)
-    expect(room.right - box('folio-sheet').right).toBe(16)
+    // the sheet runs to both edges of the room, which is a sheet itself
+    expect(box('folio-sheet').left).toBe(room.left)
+    expect(box('folio-sheet').right).toBe(room.right)
   })
 
   it('brings them back over the page, and puts them away once one is chosen', async () => {

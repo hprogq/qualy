@@ -87,7 +87,7 @@ export interface UiSlotContextTypes {
   'app-shell/drawer-identity': undefined
   'app-shell/drawer-account': undefined
   'app-shell/drawer-sign-out': DrawerSignOutContext | undefined
-  'workspace-shell/context': undefined
+  'workspace-shell/context': WorkspaceContextForms
   'app-shell/navigation-badge': NavigationBadgeContext
   'workspace-shell/navigation-badge': NavigationBadgeContext
   'user-detail-shell/navigation-badge': NavigationBadgeContext
@@ -343,8 +343,14 @@ export interface DrawerSignOutContext {
 
 /**
  * What is being worked on, said by whoever knows: the workspace shell renders
- * this above its rail and knows nothing about batches, courses or whatever
- * else a workspace turns out to be about.
+ * this at the head of its rail, and in a hand as the head of the window, and
+ * knows nothing about batches, courses or whatever else a workspace turns out
+ * to be about.
+ *
+ * It stands in three shapes, and which of them is seen is the stylesheet's to
+ * say, before any script has run: so the contribution draws all it has in one
+ * go, each shape under the class the shell hands it for that
+ * (`WorkspaceContextForms`).
  *
  * Whoever says it is also the one who knows when it is not there: the
  * contribution speaks for the record's absence (web-runtime's
@@ -354,6 +360,19 @@ export const workspaceContext = defineUiSlot({
   key: 'workspace-shell/context',
   cardinality: 'one',
 })
+
+/**
+ * What the shell hands whoever fills `workspaceContext`: a class for each
+ * shape, which shows it where the shell stands that way and nowhere else.
+ */
+export interface WorkspaceContextForms {
+  /** across the rail, over its entries: two or three short lines */
+  readonly rail: string
+  /** over a rail folded to its icons: no wider than one of them with its name */
+  readonly folded: string
+  /** the head of the window on a phone, beside the account: one row */
+  readonly head: string
+}
 
 /**
  * A live count beside a rail entry.

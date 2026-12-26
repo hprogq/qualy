@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { UiProvider } from '@qualy/ui/provider'
 import { Toaster, toast } from '@qualy/ui/toast'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import '../src/app.css'
 
 // The overlay contract of docs/archive/designs/primereact-ui-migration.md §11, pinned before
@@ -475,4 +476,29 @@ describe('a toast raised while a dialog is open', () => {
     expect(shown.element().closest('[aria-hidden="true"]')).toBeNull()
     expect(shown.element().closest('[inert]')).toBeNull()
   })
+})
+
+it('gives what is put over the page the whole width of the window to be laid out in', async () => {
+  // A seat no wider than nothing left a tooltip as wide as its longest
+  // character, one under another.
+  await render(
+    <UiProvider scheme="light">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button">hold</button>
+        </TooltipTrigger>
+        <TooltipContent>正在重新连接，恢复前数据仍会定期更新</TooltipContent>
+      </Tooltip>
+    </UiProvider>,
+  )
+  await userEvent.hover(page.getByRole('button', { name: 'hold' }))
+  const tip = page.getByRole('tooltip')
+  await expect.element(tip).toBeVisible()
+  const seat = document.querySelector('[data-mantine-shared-portal-node]')!
+  expect(seat.getBoundingClientRect().width).toBe(document.documentElement.clientWidth)
+  // nor one of no height, which the browser has no picture of while pages change
+  expect(seat.getBoundingClientRect().height).toBe(window.innerHeight)
+  // and what is under it still hears the pointer
+  expect(document.elementFromPoint(window.innerWidth - 2, window.innerHeight - 2)).not.toBe(seat)
+  expect(tip.element().getBoundingClientRect().height).toBeLessThan(40)
 })

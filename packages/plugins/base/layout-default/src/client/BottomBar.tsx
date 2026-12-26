@@ -1,12 +1,13 @@
-import { useContext } from 'react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useContext, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { NavLink } from 'react-router'
+import { NavLink, useNavigation } from 'react-router'
 import { MenuIcon } from 'lucide-react'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { ResolvedNavigationItem } from '@qualy/ui-contract'
+import { overPage } from './over-page.styles.ts'
 import { shell, shellRoot } from './shell.stylex.ts'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { SectionNavigation } from './section-navigation.ts'
@@ -29,12 +30,16 @@ import * as m from '#messages'
 // So the bar takes entries rather than knowing what they are. More than fit
 // across become one cell at the end that opens the rest.
 //
-// It is glass at rest rather than on a threshold, unlike the bar at the
-// top: this one always has the page running under it, so there is no moment
-// at which it sits on nothing and a plain fill would be honest.
+// It is the same ground as the head of the window, ruled off from the page,
+// and the cell of what is open is part of the page: the paper comes down to
+// it, as it comes out to the open entry of the rail beside a desk. Nothing
+// shines through it - a page read behind words is neither read.
 
 /** under the shell's head (50) and under everything a screen floats (40) is wrong here: the bar outranks a page's own foot */
 const BAR_LAYER = 45
+
+/** the page's edge, opaque: the open cell takes it away and draws it again round itself */
+const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
 
 const styles = stylex.create({
   bar: {
@@ -62,39 +67,35 @@ const styles = stylex.create({
     // same thing about the window.
     minWidth: 320,
     zIndex: BAR_LAYER,
-    backgroundColor: `color-mix(in oklch, ${tokens.background} 86%, transparent)`,
-    backdropFilter: 'blur(18px)',
-    WebkitBackdropFilter: 'blur(18px)',
+    backgroundColor: tokens.background,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
-    borderTopColor: `color-mix(in oklch, ${tokens.foreground} 8%, transparent)`,
+    borderTopColor: EDGE,
     // the device's own gesture area, kept clear under the row, plus the
     // pixel the box was pushed down by
     paddingBottom: 'calc(env(safe-area-inset-bottom) + 1px)',
   },
-  // the applications: drawn where the top bar has stopped drawing them
+  // drawn on a phone, where the bar at the top has no room for the
+  // applications and no rail stands beside a workspace's page
   barPhone: { display: { default: 'none', [breakpoints.phone]: 'block' } },
-  // a workspace's sections: drawn wherever the rail beside the page is gone
-  // - and stood down where the open screen has taken the foot for a bar of
-  // its own, which it says in its html (ScreenFoot)
-  barNarrow: {
+  // and stood down where the open screen has taken the foot for a bar of its
+  // own, which it says in its html (ScreenFoot)
+  barYields: {
     display: {
       default: 'none',
-      '@media (max-width: 1023.98px)': 'block',
-      [stylex.when.ancestor(':has([data-screen-foot="always"])', shellRoot)]: {
+      [breakpoints.phone]: 'block',
+      [stylex.when.ancestor(':has([data-screen-foot])', shellRoot)]: {
         default: 'none',
-        '@media (max-width: 1023.98px)': 'none',
-      },
-      [stylex.when.ancestor(':has([data-screen-foot="phone"])', shellRoot)]: {
-        default: 'none',
-        '@media (max-width: 1023.98px)': 'block',
-        '@media (max-width: 767.98px)': 'none',
+        [breakpoints.phone]: 'none',
       },
     },
   },
   row: {
+    position: 'relative',
+    isolation: 'isolate',
     display: 'grid',
     height: shell.bottomBarHeight,
+    paddingInline: 13,
     gridAutoFlow: 'column',
     gridAutoColumns: 'minmax(0, 1fr)',
   },
@@ -118,7 +119,45 @@ const styles = stylex.create({
     transitionTimingFunction: 'ease',
   },
   itemIdle: { fontWeight: 400, color: tokens.mutedForeground },
-  itemActive: { fontWeight: 500, color: tokens.foreground },
+  itemActive: { zIndex: 1, fontWeight: 600, color: tokens.foreground },
+  // One shape with the page over it: no edge towards it, a round one below,
+  // and a curve on either side by which the two go over into one another.
+  mark: {
+    position: 'absolute',
+    zIndex: -1,
+    boxSizing: 'border-box',
+    insetBlockStart: -1,
+    insetBlockEnd: 5,
+    insetInline: 0,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderStyle: 'solid',
+    borderColor: EDGE,
+    borderEndStartRadius: 13,
+    borderEndEndRadius: 13,
+    pointerEvents: 'none',
+    backgroundColor: tokens.background,
+    '::before': {
+      content: '""',
+      position: 'absolute',
+      insetBlockStart: 0,
+      insetInlineEnd: '100%',
+      width: 11,
+      height: 11,
+      backgroundImage: `radial-gradient(circle at 0 100%, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, ${tokens.background} 11.3px)`,
+    },
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      insetBlockStart: 0,
+      insetInlineStart: '100%',
+      width: 11,
+      height: 11,
+      backgroundImage: `radial-gradient(circle at 100% 100%, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, ${tokens.background} 11.3px)`,
+    },
+  },
+  // the cells sit in the paper, not in the strip left clear under it
+  lifted: { paddingBlockEnd: 5 },
   glyph: { width: 22, height: 22, flexShrink: 0, strokeWidth: 1.8 },
   // the name is what makes the target legible, so it is never dropped -
   // an icon this bar has no drawing for would otherwise be a blank tile
@@ -232,6 +271,69 @@ const showing = (shown: (band: Band) => boolean): stylex.StyleXStyles | null => 
 const lit = (bands: readonly Band[]): stylex.StyleXStyles | null =>
   bands.length === 0 ? null : fold[`lit${bands.join('')}` as keyof typeof fold]
 
+/** the bands in which the cell for the rest is the open one, as the rule that shows its paper there */
+const markIn = stylex.create({
+  lit3: { display: { default: 'none', [BAND3]: 'block' } },
+  lit4: { display: { default: 'none', [BAND4]: 'block' } },
+  lit5: { display: { default: 'none', [BAND5]: 'block' } },
+  lit34: { display: { default: 'none', [BAND3]: 'block', [BAND4]: 'block' } },
+  lit35: { display: { default: 'none', [BAND3]: 'block', [BAND5]: 'block' } },
+  lit45: { display: { default: 'none', [BAND4]: 'block', [BAND5]: 'block' } },
+  lit345: { display: 'block' },
+})
+
+/** the rule that shows the paper under the cell for the rest in exactly the bands given */
+const marked = (bands: readonly Band[]): stylex.StyleXStyles =>
+  markIn[`lit${bands.join('')}` as keyof typeof markIn]
+
+/** the cell that opens what a folded bar had no room for */
+function RestCell({
+  label,
+  shown,
+  open,
+  onPress,
+}: {
+  label: string
+  /** the bands it stands in */
+  shown: stylex.StyleXStyles | null
+  /** the bands in which what is open is among the rest */
+  open: readonly Band[]
+  onPress: () => void
+}) {
+  return (
+    <button
+      type="button"
+      data-testid="bottom-more"
+      aria-haspopup="dialog"
+      {...stylex.props(styles.item, styles.lifted, styles.itemIdle, shown, lit(open))}
+      onClick={onPress}
+    >
+      {open.length > 0 && (
+        <span aria-hidden data-bar-rest="" {...stylex.props(styles.mark, marked(open))} />
+      )}
+      <MenuIcon aria-hidden {...stylex.props(styles.glyph)} />
+      <span {...stylex.props(styles.word)}>{label}</span>
+    </button>
+  )
+}
+
+/** the cells; the paper under the open one goes over to the next as it is pressed */
+function Row({ children }: { children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null)
+  // drawn again as a navigation begins and as it lands, which is when a cell changes
+  useNavigation()
+  useSlidingMark(row, {
+    chosen: ':scope > :has(> [data-bar-mark])',
+    mark: '[data-bar-mark]',
+    whole: true,
+  })
+  return (
+    <div ref={row} {...stylex.props(styles.row)}>
+      {children}
+    </div>
+  )
+}
+
 export interface BottomItem {
   id: string
   label: ResolvedNavigationItem['label']
@@ -249,7 +351,6 @@ export function BottomBar({
   items,
   more,
   folding,
-  reach = 'phone',
   pending = 0,
 }: {
   /** what a reader hears this bar called */
@@ -270,8 +371,6 @@ export function BottomBar({
     active: (shown: number) => boolean
     onPress: () => void
   }
-  /** how wide a window still draws it: to the phone breakpoint, or wherever the rail is folded */
-  reach?: 'phone' | 'narrow'
   /**
    * How many cells to hold open while the entries are still being decided.
    *
@@ -291,7 +390,11 @@ export function BottomBar({
         data-pending=""
         aria-label={label}
         aria-busy
-        {...stylex.props(styles.bar, reach === 'narrow' ? styles.barNarrow : styles.barPhone)}
+        {...stylex.props(
+          styles.bar,
+          folding === undefined ? styles.barPhone : styles.barYields,
+          overPage.foot,
+        )}
       >
         <div {...stylex.props(styles.row)}>
           {Array.from({ length: pending }, (_, index) => (
@@ -322,9 +425,13 @@ export function BottomBar({
         data-testid="bottom-bar"
         data-shell-bottom=""
         aria-label={label}
-        {...stylex.props(styles.bar, reach === 'narrow' ? styles.barNarrow : styles.barPhone)}
+        {...stylex.props(
+          styles.bar,
+          folding === undefined ? styles.barPhone : styles.barYields,
+          overPage.foot,
+        )}
       >
-        <div {...stylex.props(styles.row)}>
+        <Row>
           {items.slice(0, count).map((item, index) => (
             <BottomLink
               key={item.id}
@@ -333,23 +440,14 @@ export function BottomBar({
             />
           ))}
           {BANDS.some(spills) && (
-            <button
-              type="button"
-              data-testid="bottom-more"
-              aria-haspopup="dialog"
-              {...stylex.props(
-                styles.item,
-                styles.itemIdle,
-                showing(spills),
-                lit(BANDS.filter((band) => spills(band) && folding.active(shownIn(band, total)))),
-              )}
-              onClick={folding.onPress}
-            >
-              <MenuIcon aria-hidden {...stylex.props(styles.glyph)} />
-              <span {...stylex.props(styles.word)}>{folding.label}</span>
-            </button>
+            <RestCell
+              label={folding.label}
+              shown={showing(spills)}
+              open={BANDS.filter((band) => spills(band) && folding.active(shownIn(band, total)))}
+              onPress={folding.onPress}
+            />
           )}
-        </div>
+        </Row>
       </nav>
     )
   }
@@ -359,9 +457,13 @@ export function BottomBar({
       data-testid="bottom-bar"
       data-shell-bottom=""
       aria-label={label}
-      {...stylex.props(styles.bar, reach === 'narrow' ? styles.barNarrow : styles.barPhone)}
+      {...stylex.props(
+        styles.bar,
+        folding === undefined ? styles.barPhone : styles.barYields,
+        overPage.foot,
+      )}
     >
-      <div {...stylex.props(styles.row)}>
+      <Row>
         {items.map((item) => (
           <BottomLink key={item.id} item={item} />
         ))}
@@ -370,14 +472,19 @@ export function BottomBar({
             type="button"
             data-testid="bottom-more"
             aria-haspopup="dialog"
-            {...stylex.props(styles.item, more.active ? styles.itemActive : styles.itemIdle)}
+            {...stylex.props(
+              styles.item,
+              styles.lifted,
+              more.active ? styles.itemActive : styles.itemIdle,
+            )}
             onClick={more.onPress}
           >
+            {more.active && <span aria-hidden data-bar-mark="" {...stylex.props(styles.mark)} />}
             <MenuIcon aria-hidden {...stylex.props(styles.glyph)} />
             <span {...stylex.props(styles.word)}>{more.label}</span>
           </button>
         )}
-      </div>
+      </Row>
     </nav>
   )
 }
@@ -396,6 +503,8 @@ function BottomLink({
     item.exact ?? false,
     item.active === undefined ? sections : undefined,
   )
+  const here = (isActive: boolean) =>
+    item.active === undefined ? navigation.selected(isActive) : item.active || navigation.pending
   return (
     <NavLink
       to={item.to}
@@ -406,20 +515,20 @@ function BottomLink({
       className={({ isActive }) =>
         stylex.props(
           styles.item,
-          (
-            item.active === undefined
-              ? navigation.selected(isActive)
-              : item.active || navigation.pending
-          )
-            ? styles.itemActive
-            : styles.itemIdle,
+          styles.lifted,
+          here(isActive) ? styles.itemActive : styles.itemIdle,
           xstyle,
         ).className ?? ''
       }
     >
-      <NamedIcon name={item.icon} className={stylex.props(styles.glyph).className} />
-      <span {...stylex.props(styles.word)}>{item.label}</span>
-      {item.badge !== undefined && <span {...stylex.props(styles.count)}>{item.badge}</span>}
+      {({ isActive }) => (
+        <>
+          {here(isActive) && <span aria-hidden data-bar-mark="" {...stylex.props(styles.mark)} />}
+          <NamedIcon name={item.icon} className={stylex.props(styles.glyph).className} />
+          <span {...stylex.props(styles.word)}>{item.label}</span>
+          {item.badge !== undefined && <span {...stylex.props(styles.count)}>{item.badge}</span>}
+        </>
+      )}
     </NavLink>
   )
 }

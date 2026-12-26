@@ -9,7 +9,8 @@ import * as stylex from '@stylexjs/stylex'
 // a `.stylex.ts` module like this one. Written as a length, since that is
 // what both sides of the agreement use it as.
 export const shell = stylex.defineConsts({
-  bottomBarHeight: '56px',
+  // the cells and, under the paper of the open one, a strip of the bar's own
+  bottomBarHeight: '62px',
   // The bars at the head, which the page has to keep room for. They are the
   // bars' own declared heights, written here because two files need them:
   // the bars draw themselves this tall and the scroller opens exactly this

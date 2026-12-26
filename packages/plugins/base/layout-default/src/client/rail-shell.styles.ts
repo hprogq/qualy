@@ -7,13 +7,17 @@ import { shell, shellRoot } from './shell.stylex.ts'
 
 const FOOT_ROOM = `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`
 
-// The rail as icons alone: when the reader folds it (the folded ancestor,
-// spelled out in each rule because the compiler reads it only there), and of
-// itself on a screen too narrow to give a working column 224px for words.
-// Either way it keeps every entry a press away; folding only takes the words.
-const COMPACT = '@media (min-width: 1024px) and (max-width: 1279.98px)'
-/** the folded width: the icons' own column, centred on the 16px glyph */
-const ICON_RAIL = 64
+// The rail with every name under its icon: when the reader folds it (the folded
+// ancestor, spelled out in each rule because the compiler reads it only there),
+// and of itself on a window too narrow to give a working column 236px. A phone
+// has no rail to fold, and every rule that would reach one says so again.
+const SLIM = '@media (min-width: 768px) and (max-width: 1279.98px)'
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+/** the edge of the paper, opaque: where two pieces of it meet they are one line, and not a darker one */
+const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
+
+/** an entry of a rail that was folded or unfolded by hand comes up in its other shape */
+const comeUp = stylex.keyframes({ from: { opacity: 0 } })
 
 export const styles = stylex.create({
   root: {
@@ -25,6 +29,7 @@ export const styles = stylex.create({
   },
   topFold: {
     flexShrink: 0,
+    backgroundColor: tokens.background,
     overflow: 'hidden',
     height: { default: layout.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
     transitionProperty: 'height',
@@ -61,53 +66,13 @@ export const styles = stylex.create({
       [breakpoints.phone]: 8,
     },
   },
-  contextLine: {
-    height: { default: 52, [breakpoints.phone]: 'auto' },
-    alignItems: { default: 'center', [breakpoints.phone]: 'stretch' },
-    paddingInline: { default: 16, [breakpoints.phone]: 0 },
-  },
-  // The head's own outline, held while what fills it is on its way.
-  //
-  // The band is the window's head here, so an outline of one short bar is
-  // not a placeholder - it is the head having collapsed. Drawn to the shape
-  // the filler will take: a way back and a name across the top, a strip
-  // under it, so nothing moves when the real one arrives.
-  headBones: {
-    display: { default: 'none', [breakpoints.phone]: 'flex' },
-    minWidth: 0,
-    flexGrow: 1,
-    flexDirection: 'column',
-  },
-  headBonesRow: {
-    display: 'flex',
-    minHeight: 48,
-    alignItems: 'center',
-    gap: 12,
-    paddingInline: 16,
-  },
-  headBonesStrip: {
-    display: 'flex',
-    height: 47,
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 10,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.divider,
-    paddingInline: 16,
-    paddingBlock: 11,
-  },
+  // the corner of the window's head in a hand
   headAccount: {
-    position: 'absolute',
-    insetInlineEnd: 16,
-    top: 6,
     display: { default: 'none', [breakpoints.phone]: 'flex' },
     alignItems: 'center',
     gap: 8,
+    paddingInlineEnd: 16,
   },
-  // a floor rather than a height: the person arrives a moment after the
-  // shell, and the floor is what keeps the page from moving when they do
-  lineBone: { display: { default: 'block', [breakpoints.phone]: 'none' } },
   contextBanner: {
     minHeight: 120,
     overflow: 'hidden',
@@ -162,11 +127,15 @@ export const styles = stylex.create({
   },
   body: {
     display: 'flex',
+    flexDirection: { default: 'row', [breakpoints.phone]: 'column' },
     minHeight: 0,
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '0%',
   },
+  // Beside the page, from a tablet up; across the head of the window in a
+  // hand. Over the paper, by one pixel: that is where the piece of paper under
+  // the open entry takes its edge away.
   aside: {
     // A screen that stands something of its own beside its work - one
     // person on a roster - draws that column itself, in the rail's place,
@@ -174,221 +143,409 @@ export const styles = stylex.create({
     // is that screen's way out. Said in the screen's html, so the column and
     // not the rail is what a server drew.
     display: {
-      default: 'none',
-      [breakpoints.desktop]: 'block',
+      default: 'flex',
+      [breakpoints.phone]: 'grid',
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: 'none',
+        default: null,
         [breakpoints.desktop]: 'none',
       },
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
         default: 'none',
-        [breakpoints.desktop]: 'none',
+        [breakpoints.phone]: 'none',
       },
     },
-    height: '100%',
+    position: 'relative',
+    zIndex: 2,
+    boxSizing: 'border-box',
+    // its own ground across a hand, where the page is drawn right under it on
+    // the way to another; beside the page it lies over the sheet's edge, which
+    // has to be seen through it
+    backgroundColor: { default: null, [breakpoints.phone]: tokens.background },
+    flexDirection: 'column',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    alignItems: { default: 'stretch', [breakpoints.phone]: 'center' },
     flexShrink: 0,
-    overflow: 'hidden',
+    height: { default: '100%', [breakpoints.phone]: 58 },
+    marginInlineEnd: { default: -1, [breakpoints.phone]: 0 },
+    overflow: { default: 'hidden', [breakpoints.phone]: 'visible' },
     width: {
-      default: 224,
-      [COMPACT]: ICON_RAIL,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
-        ICON_RAIL,
+      default: 236,
+      [SLIM]: 88,
+      [breakpoints.phone]: '100%',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: {
+        default: 88,
+        [breakpoints.phone]: '100%',
+      },
     },
-    // a page that keeps contents of its own beside the rail is one ground
-    // with it: what is cut off there is the sheet, by its own edge
-    borderRightWidth: {
-      default: 1,
-      [stylex.when.ancestor(':has([data-slot="folio"])', shellRoot)]: 0,
-    },
-    borderRightStyle: 'solid',
-    borderRightColor: tokens.border,
-    transitionProperty: 'width',
-    transitionDuration: { default: '200ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: 'linear',
+    borderBlockEndWidth: { default: 0, [breakpoints.phone]: 1 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: EDGE,
+    transitionProperty: { default: 'width', [breakpoints.phone]: 'none' },
+    transitionDuration: { default: '220ms', [REDUCE]: '0ms' },
+    transitionTimingFunction: 'cubic-bezier(0.3, 0.8, 0.2, 1)',
   },
-  // the rail is always its full width; the column around it is what narrows
+  // what is open, over the entries
+  railHead: {
+    flexShrink: 0,
+    minWidth: 0,
+    paddingBlockStart: { default: 2, [breakpoints.phone]: 0 },
+  },
+  headRail: {
+    display: {
+      default: 'block',
+      [SLIM]: 'none',
+      [breakpoints.phone]: 'none',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'none',
+    },
+    boxSizing: 'border-box',
+    width: 236,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 10,
+  },
+  headFolded: {
+    display: {
+      default: 'none',
+      [SLIM]: 'block',
+      [breakpoints.phone]: 'none',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: {
+        default: 'block',
+        [breakpoints.phone]: 'none',
+      },
+    },
+    boxSizing: 'border-box',
+    width: 88,
+    paddingInline: 8,
+  },
+  headPhone: {
+    display: { default: 'none', [breakpoints.phone]: 'block' },
+    minWidth: 0,
+  },
+  headBones: { display: 'grid', gap: 9, paddingInline: 12, paddingBlock: '12px 14px' },
+  headBonesFolded: { display: 'grid', justifyItems: 'center', gap: 6, paddingBlock: 6 },
+  headBonesPhone: { display: 'grid', gap: 7, paddingInline: 16 },
+  // the entries, which scroll by themselves under what is open
   railNav: {
     position: 'relative',
     isolation: 'isolate',
-    display: 'flex',
-    height: '100%',
-    width: 224,
+    display: { default: 'flex', [breakpoints.phone]: 'none' },
+    boxSizing: 'border-box',
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
     flexDirection: 'column',
-    gap: 20,
+    overflowX: 'hidden',
     overflowY: 'auto',
-    padding: 12,
-    // the first entries stand under no group name, so the rail's own top
-    // gives them the room a name would
-    paddingTop: 20,
+    overscrollBehaviorY: 'none',
+    scrollbarWidth: 'none',
+    '::-webkit-scrollbar': { display: 'none' },
+    paddingInlineStart: {
+      default: 12,
+      [SLIM]: 8,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 8,
+    },
+    // for the first entry to turn into the paper as any other does
+    paddingBlock: 12,
   },
-  // At the foot of the rail, set in so the glyph stands in the icons'
-  // column: the entries start at the top, level with the page's own head,
-  // and the control that changes the rail is not mistaken for one of them.
+  // At the foot of the rail, its glyph in the icons' column: the control that
+  // changes the rail is not mistaken for one of its entries.
   toggleSeat: {
-    display: { default: 'flex', [COMPACT]: 'none' },
+    display: { default: 'flex', [SLIM]: 'none' },
     marginTop: 'auto',
-    paddingInline: 6,
+    paddingBlockStart: 12,
+    paddingInlineStart: {
+      default: 2,
+      [SLIM]: 18,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 18,
+    },
   },
   toggleButton: {
-    borderRadius: tokens.radiusMd,
-    padding: 6,
-    color: {
-      default: tokens.mutedForeground,
-      ':hover': tokens.foreground,
-    },
-    backgroundColor: {
-      default: null,
-      ':hover': tokens.surfaceMuted,
-    },
+    display: 'grid',
+    width: 36,
+    height: 36,
+    placeItems: 'center',
+    borderRadius: 10,
+    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     transitionProperty: 'color, background-color',
     transitionDuration: '150ms',
     transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
     outline: 'none',
-    boxShadow: {
-      default: 'none',
-      ':focus-visible': `0 0 0 2px ${tokens.focusRing}`,
-    },
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
-  toggleGlyph: {
-    width: 16,
-    height: 16,
+  toggleGlyph: { width: 16, height: 16 },
+  fadeGroup: { display: 'flex', flexDirection: 'column' },
+  turned: {
+    animationName: { default: comeUp, [REDUCE]: 'none' },
+    animationDuration: '260ms',
+    animationTimingFunction: 'ease-out',
   },
-  fadeGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 20,
-  },
-  // what folding takes away: the words, never the entries. They fade rather
-  // than reflow, and the rail's own clip does the rest.
-  words: {
-    opacity: {
-      default: 1,
-      [COMPACT]: 0,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 0,
-    },
-    transitionProperty: 'opacity',
-    transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-  },
-  // A count beside an entry rides the icon's corner while the words are
-  // away: a number waiting on somebody is the one thing an icon rail must
-  // not drop.
+  // A count rides the icon's corner while the names stand under the icons: a
+  // number waiting on somebody is the one thing a folded rail must not drop.
   badgeSeat: {
     // nothing to count is nothing drawn, and no gap held for it either
     display: { default: 'inline-flex', ':empty': 'none' },
     position: {
       default: 'static',
-      [COMPACT]: 'absolute',
+      [SLIM]: 'absolute',
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
         'absolute',
     },
-    top: {
-      default: null,
-      [COMPACT]: 1,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 1,
-    },
-    left: {
-      default: null,
-      [COMPACT]: 30,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 30,
-    },
+    insetBlockStart: 4,
+    insetInlineStart: 'calc(50% + 4px)',
     transform: {
       default: null,
-      [COMPACT]: 'scale(0.85)',
+      [SLIM]: 'scale(0.82)',
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
-        'scale(0.85)',
+        'scale(0.82)',
     },
     transformOrigin: 'left top',
   },
-  entryList: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 2,
-  },
-  // Folded, a group's name becomes the line between it and the group above:
-  // the words go, and the groups must still read as groups rather than as
-  // one long column with gaps in it. The name keeps its height either way,
-  // so not one icon below it moves up or down as the rail folds; the line is
-  // drawn along its top edge, as wide as the icons' squares, in the room the
-  // words leave.
+  entryList: { display: 'flex', flexDirection: 'column', gap: 2 },
+  // Folded, a group's name becomes the line between it and the group above: the
+  // groups must still read as groups rather than as one long column.
   sectionLabel: {
+    overflow: 'hidden',
     paddingInline: 12,
-    paddingBottom: 4,
     fontSize: '0.75rem',
-    lineHeight: '1rem',
     fontWeight: 500,
+    paddingBlockStart: {
+      default: 16,
+      [SLIM]: 0,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 0,
+    },
+    paddingBlockEnd: {
+      default: 5,
+      [SLIM]: 0,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 0,
+    },
+    lineHeight: {
+      default: '16px',
+      [SLIM]: '1px',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        '1px',
+    },
+    marginBlock: {
+      default: 0,
+      [SLIM]: 10,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 10,
+    },
+    marginInlineStart: {
+      default: 0,
+      [SLIM]: 10,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 10,
+    },
+    marginInlineEnd: {
+      default: 0,
+      [SLIM]: 20,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 20,
+    },
     color: {
       default: tokens.mutedForeground,
-      [COMPACT]: 'transparent',
+      [SLIM]: 'transparent',
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
         'transparent',
     },
-    backgroundImage: {
-      default: 'none',
-      [COMPACT]: `linear-gradient(${tokens.border}, ${tokens.border})`,
+    backgroundColor: {
+      default: 'transparent',
+      [SLIM]: EDGE,
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
-        `linear-gradient(${tokens.border}, ${tokens.border})`,
+        EDGE,
     },
-    backgroundRepeat: 'no-repeat',
-    backgroundSize: '40px 1px',
-    backgroundPosition: '0 0',
-    transitionProperty: 'color',
-    transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
   },
   entry: {
     position: 'relative',
-    // folded, a square around the icon, so the selected ground marks the
-    // icon rather than running on into the rail's edge
-    // narrowing with the rail rather than snapping to the icon's square
-    width: {
-      default: '100%',
-      [COMPACT]: 40,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 40,
-    },
-    boxSizing: 'border-box',
-    fontWeight: 400,
+    zIndex: 0,
     display: 'flex',
+    boxSizing: 'border-box',
+    // it ends short of the paper: only the piece under the open one reaches it
+    width: {
+      default: 'calc(100% - 10px)',
+      [SLIM]: 'calc(100% - 8px)',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'calc(100% - 8px)',
+    },
+    height: {
+      default: 36,
+      [SLIM]: 52,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 52,
+    },
+    flexDirection: {
+      default: 'row',
+      [SLIM]: 'column',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'column',
+    },
+    justifyContent: {
+      default: 'flex-start',
+      [SLIM]: 'center',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'center',
+    },
     alignItems: 'center',
-    gap: 10,
-    borderRadius: tokens.radiusMd,
-    paddingInline: 12,
-    paddingBlock: 8,
-    fontSize: '0.875rem',
-    lineHeight: '1.25rem',
-    transitionProperty: 'color, width',
-    transitionDuration: { default: '200ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: 'linear',
+    gap: {
+      default: 10,
+      [SLIM]: 5,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 5,
+    },
+    paddingInline: {
+      default: 12,
+      [SLIM]: 0,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 0,
+    },
+    borderRadius: 10,
+    fontWeight: 400,
+    fontSize: {
+      default: 14,
+      [SLIM]: 11.5,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        11.5,
+    },
+    lineHeight: {
+      default: '20px',
+      [SLIM]: '14px',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        '14px',
+    },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+    transitionProperty: 'color',
+    transitionDuration: { default: '150ms', [REDUCE]: '0ms' },
   },
-  entryActive: {
-    backgroundColor: tokens.surfaceMuted,
-    color: tokens.foreground,
+  // over the entries beside it, whose ground its turns lie on
+  entryActive: { zIndex: 2, color: tokens.foreground },
+  // One shape with the paper: a single line round three sides of it, over the
+  // paper's own edge at the fourth, and above and below the curve by which the
+  // two go over into one another (folio/contents.tsx draws the same).
+  entryMark: {
+    '--on': {
+      default: tokens.surface,
+      // a page with contents beside it begins with them, set back from its sheet
+      [stylex.when.ancestor(':has([data-slot="folio-contents"])', shellRoot)]: {
+        default: null,
+        [breakpoints.desktop]: tokens.surfaceInset,
+      },
+    },
+    position: 'absolute',
+    zIndex: -1,
+    boxSizing: 'border-box',
+    insetBlock: 0,
+    insetInlineStart: 0,
+    insetInlineEnd: {
+      default: -10,
+      [SLIM]: -8,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: -8,
+    },
+    borderWidth: 1,
+    borderInlineEndWidth: 0,
+    borderStyle: 'solid',
+    borderColor: EDGE,
+    borderStartStartRadius: 11,
+    borderEndStartRadius: 11,
+    pointerEvents: 'none',
+    backgroundColor: 'var(--on)',
+    '::before': {
+      content: '""',
+      position: 'absolute',
+      insetInlineEnd: 0,
+      insetBlockEnd: '100%',
+      width: 11,
+      height: 11,
+      backgroundImage: `radial-gradient(circle at 0 0, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, var(--on) 11.3px)`,
+    },
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      insetInlineEnd: 0,
+      insetBlockStart: '100%',
+      width: 11,
+      height: 11,
+      backgroundImage: `radial-gradient(circle at 0 100%, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, var(--on) 11.3px)`,
+    },
   },
   entryIdle: {
     transitionDuration: '0ms',
-    color: {
-      default: tokens.mutedForeground,
-      ':hover': tokens.foreground,
-    },
-    backgroundColor: {
-      default: null,
-      ':hover': `color-mix(in oklab, ${tokens.surfaceMuted} 60%, transparent)`,
-    },
+    color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
   },
   entryIcon: {
-    width: 16,
-    height: 16,
+    width: {
+      default: 16,
+      [SLIM]: 18,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 18,
+    },
+    height: {
+      default: 16,
+      [SLIM]: 18,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 18,
+    },
     flexShrink: 0,
   },
   entryLabel: {
     minWidth: 0,
-    flexGrow: 1,
+    maxWidth: '100%',
+    flexGrow: {
+      default: 1,
+      [SLIM]: 0,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 0,
+    },
     flexShrink: 1,
-    flexBasis: '0%',
+    flexBasis: {
+      default: '0%',
+      [SLIM]: 'auto',
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]:
+        'auto',
+    },
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  // The paper a page of the workspace stands on: an edge round the top of it,
+  // running off the foot of the window. A screen that takes the whole window,
+  // or stands a column of its own in the rail's place, has its own edges.
   main: {
+    position: 'relative',
+    zIndex: 1,
+    boxSizing: 'border-box',
+    marginInlineEnd: {
+      default: 16,
+      [breakpoints.phone]: 0,
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
+        default: null,
+        [breakpoints.desktop]: 0,
+      },
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
+    },
+    borderWidth: {
+      default: '1px 1px 0',
+      [breakpoints.phone]: 0,
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
+        default: null,
+        [breakpoints.desktop]: 0,
+      },
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
+    },
+    borderStyle: 'solid',
+    borderColor: EDGE,
+    borderRadius: {
+      default: '16px 16px 0 0',
+      [breakpoints.phone]: 0,
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
+        default: null,
+        [breakpoints.desktop]: 0,
+      },
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
+    },
+    backgroundColor: {
+      default: tokens.surface,
+      [breakpoints.phone]: 'transparent',
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
+        default: null,
+        [breakpoints.desktop]: 'transparent',
+      },
+      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 'transparent',
+    },
     display: 'flex',
     minHeight: 0,
     minWidth: 0,
@@ -416,6 +573,8 @@ export const styles = stylex.create({
       // a phone's scrollbar floats over the page, and a window that narrow
       // holds no strip for one either
       [breakpoints.phone]: 'auto',
+      // a page of contents and a sheet scrolls in its own places
+      [stylex.when.ancestor(':has([data-slot="folio"])', shellRoot)]: 'auto',
       // a screen that fills the room says so in its html (ScreenFill)
       [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
       [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
@@ -429,6 +588,8 @@ export const styles = stylex.create({
       },
     },
   },
+  // what stands in place of a page that is not there is no page of paper
+  mainBare: { marginInlineEnd: 0, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
   // the applications' bar at the foot of a phone, held clear of the last row
   mainApps: {
     paddingBottom: {
@@ -468,10 +629,6 @@ export const styles = stylex.create({
     // over the media rule in the generated stylesheet.
     '--q-shell-foot-room': {
       default: null,
-      [stylex.when.ancestor(':not(:has([data-screen-foot="always"]))', shellRoot)]: {
-        default: null,
-        [breakpoints.tablet]: FOOT_ROOM,
-      },
       [stylex.when.ancestor(':not(:has([data-screen-foot]))', shellRoot)]: {
         default: null,
         [breakpoints.phone]: FOOT_ROOM,
