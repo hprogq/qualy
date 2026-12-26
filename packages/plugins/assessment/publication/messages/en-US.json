@@ -384,5 +384,6 @@
   "news_afterwards": "{count, plural, =1 {1 change after the data cut-off, not included here} other {# changes after the data cut-off, not included here}}",
   "news_elsewhere": "Changes not listed below: {what}",
   "news_later": "After the cut-off: {how}",
-  "news_fromTo": "{from} → {to}"
+  "news_fromTo": "{from} → {to}",
+  "set_withinPick": "Choose who can see it"
 }

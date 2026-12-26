@@ -40,6 +40,13 @@ export function ListFold({
   const { others, within, order, numbers, ranks } = audience
   // everybody in one unit is everybody
   const scopes = levels.filter(({ units, name }) => units > 1 && name !== null).toReversed()
+  // a kind that has only one unit in this round is no narrower than everybody
+  const chosen =
+    within === null || levels.some(({ id: level, units }) => level === within && units <= 1)
+      ? EVERYBODY
+      : scopes.some(({ id: level }) => level === within)
+        ? within
+        : ''
   const size = touch ? 'touch' : 'sm'
   const shows = [
     ['total', m.results_total()],
@@ -58,11 +65,11 @@ export function ListFold({
           {m.set_within()}
         </span>
         <Select
-          value={within ?? EVERYBODY}
+          value={chosen}
           onValueChange={(next) => onChange({ within: next === EVERYBODY ? null : next })}
         >
           <SelectTrigger aria-labelledby={`${id}-within`} xstyle={styles.select}>
-            <SelectValue />
+            <SelectValue placeholder={m.set_withinPick()} />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={EVERYBODY}>{m.level_all()}</SelectItem>

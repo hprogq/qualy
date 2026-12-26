@@ -41,8 +41,10 @@ const styles = stylex.create({
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     scrollbarWidth: 'thin',
+    // its room is there before it is: nothing is squeezed as a part is opened
+    scrollbarGutter: 'stable',
     paddingBlock: '6px 20px',
-    paddingInline: '36px 26px',
+    paddingInline: '36px 18px',
   },
   partsPhone: { paddingBlock: '4px 24px', paddingInline: 16 },
   foot: {
@@ -110,10 +112,17 @@ export function SettingsTab({
   const { levels, state } = publication
   const change = (by: Partial<PublicationAudience>) =>
     editing.put({ audience: ordered({ ...audience, ...by }) })
-  const open = at.part === '' ? 'way' : at.part
+  // as many of them as somebody opened; the one opened last is what the page beside it points at
+  const open = at.part === '' ? ['way'] : at.part.split(',')
+  const isOpen = (key: Part) => open.includes(key)
+  const turn = (key: Part) => {
+    const next = isOpen(key) ? open.filter((one) => one !== key) : [...open, key]
+    const kept = next.filter((one) => one !== NONE)
+    at.go({ part: kept.length === 0 ? NONE : kept.join(',') === 'way' ? '' : kept.join(',') })
+  }
   const stage = timing.kind === 'stage' ? stages.find(({ id }) => id === timing.stageId) : undefined
   const parts: { readonly key: Part; readonly name: string; readonly says: string }[] = [
-    { key: 'way', name: m.fold_way(), says: open === 'way' ? m.fold_wayAlways() : wayOf(audience) },
+    { key: 'way', name: m.fold_way(), says: isOpen('way') ? m.fold_wayAlways() : wayOf(audience) },
     ...(audience.ranks.length === 0
       ? []
       : [{ key: 'ranks' as const, name: m.level_title(), says: ranksOf(audience, levels) }]),
@@ -188,15 +197,15 @@ export function SettingsTab({
       <WordsFold settings={settings} onChange={(by: Partial<Settings>) => editing.put(by)} />
     ),
   }
-  const here = parts.find(({ key }) => key === open)?.key
+  const here = parts.findLast(({ key }) => key === open.at(-1))?.key
   const folds = parts.map(({ key, name: title, says }, index) => (
     <Fold
       key={key}
       name={title}
-      says={key === here && key !== 'way' ? '' : says}
-      open={key === here}
+      says={isOpen(key) && key !== 'way' ? '' : says}
+      open={isOpen(key)}
       first={index === 0}
-      onTurn={() => at.go({ part: key === here ? NONE : key === 'way' ? '' : key })}
+      onTurn={() => turn(key)}
     >
       {held[key]()}
     </Fold>

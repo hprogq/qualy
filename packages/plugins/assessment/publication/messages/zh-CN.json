@@ -384,5 +384,6 @@
   "news_afterwards": "{count, plural, other {数据截止后有 # 处变动，不计入本次公示}}",
   "news_elsewhere": "未列在下方的变动：{what}",
   "news_later": "截止后{how}",
-  "news_fromTo": "{from} → {to}"
+  "news_fromTo": "{from} → {to}",
+  "set_withinPick": "选择可见范围"
 }

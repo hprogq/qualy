@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -50,7 +50,23 @@ const styles = stylex.create({
     transitionDuration: '180ms',
   },
   turned: { transform: 'rotate(180deg)' },
-  held: { paddingBlockEnd: 18 },
+  // as tall as what it holds, and none at all while it is folded: the way
+  // between the two is a movement, so whoever opened it sees what went where
+  room: {
+    display: 'grid',
+    gridTemplateRows: '0fr',
+    visibility: 'hidden',
+    transitionProperty: {
+      default: 'grid-template-rows, visibility',
+      '@media (prefers-reduced-motion: reduce)': 'none',
+    },
+    transitionDuration: '220ms',
+    transitionTimingFunction: 'cubic-bezier(0.22, 0.61, 0.36, 1)',
+  },
+  roomOpen: { gridTemplateRows: '1fr', visibility: 'visible' },
+  // the ring of a control at the edge is not cut off with it
+  inner: { minHeight: 0, marginInline: -8, paddingInline: 8, overflow: 'hidden' },
+  held: { paddingBlock: '2px 18px' },
 })
 
 export function Fold({
@@ -70,6 +86,9 @@ export function Fold({
   children: ReactNode
 }) {
   const id = useId()
+  // what was never opened is not drawn; what was stays as it was left
+  const [drawn, setDrawn] = useState(open)
+  if (open && !drawn) setDrawn(true)
   return (
     <section {...stylex.props(styles.part, !first && styles.ruled)}>
       <h3 {...stylex.props(styles.heading)}>
@@ -85,7 +104,11 @@ export function Fold({
           <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, open && styles.turned)} />
         </button>
       </h3>
-      <div id={id}>{open && <div {...stylex.props(styles.held)}>{children}</div>}</div>
+      <div id={id} inert={!open} {...stylex.props(styles.room, open && styles.roomOpen)}>
+        <div {...stylex.props(styles.inner)}>
+          {drawn && <div {...stylex.props(styles.held)}>{children}</div>}
+        </div>
+      </div>
     </section>
   )
 }

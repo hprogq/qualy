@@ -815,3 +815,16 @@ it('keeps to folds that are there', async () => {
   expect(fold(/^名次/).elements()).toHaveLength(0)
   expect(fold(/^公示名单/).elements()).toHaveLength(0)
 })
+
+it('opens a fold without shutting another, and one of them shut leaves the rest', async () => {
+  await open({}, '?tab=settings')
+  const way = fold(/公开内容/)
+  const time = fold(/^公示时间/)
+  await expect.element(way).toHaveAttribute('aria-expanded', 'true')
+  await time.click()
+  await expect.element(time).toHaveAttribute('aria-expanded', 'true')
+  await expect.element(way).toHaveAttribute('aria-expanded', 'true')
+  await way.click()
+  await expect.element(way).toHaveAttribute('aria-expanded', 'false')
+  await expect.element(time).toHaveAttribute('aria-expanded', 'true')
+})
