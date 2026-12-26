@@ -1,14 +1,15 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
-import { ChevronDownIcon } from 'lucide-react'
+import { ChevronDownIcon, TriangleAlertIcon } from 'lucide-react'
 
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { Button } from '../button.tsx'
+import { Popover, PopoverContent, PopoverTrigger } from '../popover.tsx'
 import { TabsList, TabsTrigger } from '../tabs.tsx'
 import { useFolio } from './folio.tsx'
 import { folio as at } from './widths.stylex.ts'
@@ -39,7 +40,9 @@ const styles = stylex.create({
   row: {
     display: 'flex',
     flexWrap: 'wrap',
-    alignItems: 'flex-end',
+    // the keys stay where they are on every page: what stands over the name
+    // moves the name alone
+    alignItems: 'flex-start',
     columnGap: 12,
     rowGap: 10,
   },
@@ -165,21 +168,42 @@ const styles = stylex.create({
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 22%, ${tokens.surface})`,
     color: tokens.warningForeground,
   },
-  // ---- a word across the sheet that something needs doing ----
+  // ---- a word that something needs doing ----
   notice: {
-    display: 'flex',
+    display: 'inline-flex',
+    height: { default: 30, [breakpoints.phone]: 40 },
     flexShrink: 0,
     alignItems: 'center',
-    gap: 9,
-    minHeight: 40,
-    paddingBlock: 8,
-    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: `color-mix(in oklab, ${tokens.warning} 28%, transparent)`,
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.surface})`,
-    fontSize: 14,
+    gap: 6,
+    paddingInline: 10,
+    borderRadius: 15,
+    fontSize: 13,
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
     color: tokens.warningForeground,
+    backgroundColor: {
+      default: `color-mix(in oklab, ${tokens.warning} 13%, ${tokens.surface})`,
+      ':hover': `color-mix(in oklab, ${tokens.warning} 22%, ${tokens.surface})`,
+    },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
+  },
+  noticeGlyph: { width: 14, height: 14, flexShrink: 0 },
+  told: { gap: 0, padding: 0 },
+  toldOne: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingBlock: 13,
+    paddingInline: 16,
+    borderBlockStartWidth: { default: 1, ':first-child': 0 },
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
+    fontSize: 14,
+    lineHeight: '22px',
+    textWrap: 'pretty',
   },
 })
 
@@ -328,11 +352,52 @@ export function FolioTabs({
   )
 }
 
-/** a line across the sheet that says something needs doing */
-export function FolioNotice({ children }: { children: ReactNode }) {
+/**
+ * That something needs doing: a word on a line that is there anyway, and a
+ * press away what it is and the way to it. It takes no line of its own, so a
+ * list is as long with it as without.
+ */
+export function FolioNotice({
+  label,
+  notices,
+}: {
+  /** the shortest that says what the matter is */
+  label: string
+  notices: readonly {
+    readonly key: string
+    readonly says: ReactNode
+    readonly act?: { readonly name: string; readonly go: () => void } | undefined
+  }[]
+}) {
+  const [open, setOpen] = useState(false)
+  if (notices.length === 0) return null
   return (
-    <div role="status" data-slot="folio-notice" {...stylex.props(styles.notice)}>
-      {children}
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" data-slot="folio-notice" {...stylex.props(styles.notice)}>
+          <TriangleAlertIcon aria-hidden {...stylex.props(styles.noticeGlyph)} />
+          {label}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" width={300} aria-label={label} xstyle={styles.told}>
+        {notices.map(({ key, says, act }) => (
+          <div key={key} data-testid="folio-notice-told" {...stylex.props(styles.toldOne)}>
+            {says}
+            {act !== undefined && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOpen(false)
+                  act.go()
+                }}
+              >
+                {act.name}
+              </Button>
+            )}
+          </div>
+        ))}
+      </PopoverContent>
+    </Popover>
   )
 }
