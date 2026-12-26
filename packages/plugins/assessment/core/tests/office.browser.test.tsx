@@ -97,8 +97,9 @@ describe('what the office recorded', () => {
     expect(key('导入').elements()).toHaveLength(0)
     // nor is anybody without one offered to be recorded on
     await tab(/^未认定/).click()
+    // (they stand on the list before it as well, whose lines are ticked to be taken along)
+    await expect.poll(() => page.getByRole('checkbox').elements().length).toBe(0)
     await expect.element(page.getByText('李明')).toBeVisible()
-    expect(page.getByRole('checkbox').elements()).toHaveLength(0)
   })
 
   it('stops as the round moves on to a stage that does not open it', async () => {
