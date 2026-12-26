@@ -97,7 +97,16 @@ const serverModulesInServerComponents = (plugin: PluginOption, build: boolean): 
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 
-// These two functions are serialized with toString() into the first-paint
+/** what the first script of a document is made of: a function each, by the file it stands in */
+const BOOTSTRAP: Readonly<Record<string, string>> = {
+  '/apps/web/src/rsc/early-document.ts': 'prepareDocument',
+  '/apps/web/src/rsc/early-presses.ts': 'holdPresses',
+  '/packages/web/ui/src/lib/column-widths.ts': 'applyColumnWidths',
+  '/packages/web/ui/src/lib/drawn-width.ts': 'settleWidth',
+  '/packages/web/ui/src/lib/layout-preference-spec.ts': 'applyLayoutPreferences',
+}
+
+// These functions are serialized with toString() into the first-paint
 // document script. Embed a compact function string during production builds;
 // keep readable sources and development output. The functions must remain
 // self-contained.
@@ -107,17 +116,8 @@ const compactDocumentBootstrap = (): Plugin => ({
   enforce: 'post',
   transform(code, id) {
     const file = id.split('?', 1)[0]?.replaceAll('\\', '/')
-    if (
-      !file?.endsWith('/apps/web/src/rsc/early-document.ts') &&
-      !file?.endsWith('/apps/web/src/rsc/early-presses.ts') &&
-      !file?.endsWith('/packages/web/ui/src/lib/layout-preference-spec.ts')
-    )
-      return null
-    const name = file.endsWith('/early-document.ts')
-      ? 'prepareDocument'
-      : file.endsWith('/early-presses.ts')
-        ? 'holdPresses'
-        : 'applyLayoutPreferences'
+    const name = Object.entries(BOOTSTRAP).find(([at]) => file?.endsWith(at))?.[1]
+    if (file === undefined || name === undefined) return null
     const declaration = parseSync(file, code)
       .program.body.map((node) =>
         node.type === 'ExportNamedDeclaration' ? node.declaration : node,
