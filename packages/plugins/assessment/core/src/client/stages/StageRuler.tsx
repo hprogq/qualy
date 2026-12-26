@@ -50,7 +50,7 @@ const styles = stylex.create({
   over: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 24%, ${tokens.surface})` },
   now: {
     backgroundColor: `color-mix(in oklab, ${tokens.success} 55%, ${tokens.surface})`,
-    color: tokens.successForeground,
+    color: tokens.foreground,
   },
   later: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 17%, ${tokens.surface})` },
   undated: {},

@@ -37,11 +37,11 @@
   --q-danger: oklch(0.577 0.245 27.325);
   /* standing colours: the dot carries the hue at full strength, the
      foreground is the darker shade of the same hue that reads as text on
-     the 15% tint the badges put it on; two tokens, never one */
+     a tint of it, up to 30% strong (4.5:1); two tokens, never one */
   --q-warning: oklch(0.77 0.15 70);
-  --q-warning-foreground: oklch(0.555 0.163 48.998);
+  --q-warning-foreground: oklch(0.503 0.146 48);
   --q-success: oklch(0.7 0.14 160);
-  --q-success-foreground: oklch(0.508 0.118 165.612);
+  --q-success-foreground: oklch(0.49 0.115 165.612);
   /* three greys for text and no more: ink, the secondary at 0.52 (clears
      4.5:1 on every surface here), and the shade between them for a row
      the pointer has warmed. Only the ink keeps the hue's full chroma: a

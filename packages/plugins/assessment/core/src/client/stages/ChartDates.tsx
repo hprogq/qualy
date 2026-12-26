@@ -42,10 +42,11 @@ const styles = stylex.create({
     insetBlockStart: 26,
     boxSizing: 'border-box',
     paddingInlineStart: 5,
+    color: tokens.surfaceMutedForeground,
     whiteSpace: 'nowrap',
   },
   centred: { paddingInlineStart: 0, textAlign: 'center' },
-  rest: { color: `color-mix(in oklab, ${tokens.mutedForeground} 62%, transparent)` },
+  rest: { color: tokens.mutedForeground },
   at: (from: string, wide: string) => ({ left: from, width: wide }),
   now: {
     position: 'absolute',

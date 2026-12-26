@@ -59,7 +59,8 @@ const styles = stylex.create({
   },
   now: {
     backgroundColor: `color-mix(in oklab, ${tokens.success} 25%, ${tokens.surface})`,
-    color: tokens.successForeground,
+    // it stands on what is over of the stage, which is a good deal stronger
+    color: tokens.foreground,
   },
   later: {
     backgroundColor: tokens.surface,
