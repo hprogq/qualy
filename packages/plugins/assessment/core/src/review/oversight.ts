@@ -140,7 +140,7 @@ export interface OversightMethods {
 
 export const makeOversightMethods = (
   { withDb, rbac }: ServiceContext,
-  { requireRosterReach, requireBatchAdministration }: BatchAuthority,
+  { requireRosterReach, requireBatchAdministration, requireAccountReach }: BatchAuthority,
   entryMethods: EntryMethods,
 ): OversightMethods => {
   return {
@@ -151,7 +151,18 @@ export const makeOversightMethods = (
       )
       if (participant === null) return yield* new EntryNotFound()
       const administration = yield* Effect.result(requireRosterReach(as, tenantId, entry.batchId))
+      // Whoever reads this person whole is told on their page who may judge
+      // each claim of theirs that waits, and is told the same at the claim.
+      // Somebody's own claims are not told to them by way of what they are to
+      // others: that takes the permission, as before.
+      const readsWhole =
+        participant.userId !== as.userId &&
+        (yield* requireAccountReach(as, tenantId, entry.batchId, entry.participantId).pipe(
+          Effect.map((reading) => reading === 'whole'),
+          Effect.catch(() => Effect.succeed(false)),
+        ))
       const allowed =
+        readsWhole ||
         (Result.isSuccess(administration) &&
           (yield* rbac.canAt(as, 'assessment.review.track', participant.anchorNodeId))) ||
         (yield* dieQuery(

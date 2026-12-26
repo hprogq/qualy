@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { lazy } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { WhoseTurn } from '../src/client/claims/sheet/WhoseTurn.tsx'
 import { ReviewRouteTest } from '../src/client/items/editor/ReviewRouteTest.tsx'
 import { draftOf } from '../src/client/items/editor/draft/reading.ts'
@@ -39,14 +39,19 @@ describe('review tracking entry point', () => {
     // administrator's business, not the reader's
     expect(tracking.element().textContent).not.toContain('计算机专业')
     expect(tracking.element().textContent).not.toContain('专业负责人')
-    // the answer is on the page, not behind a control
-    expect(page.getByRole('button').elements()).toHaveLength(0)
+    // the names are on the page, not behind a control
     expect(page.getByRole('dialog').elements()).toHaveLength(0)
-    // a reader without the directory reads the name and is offered no way in
-    expect(tracking.getByRole('link').elements()).toHaveLength(0)
+    // who one of them is stands a press away: the number, the role and where it is held
+    await tracking.getByRole('button').click()
+    const card = page.getByRole('dialog', { name: '李老师' })
+    await expect.element(card.getByText('T202001', { exact: true })).toBeVisible()
+    await expect.element(card.getByText('专业负责人', { exact: true })).toBeVisible()
+    await expect.element(card.getByText('计算机专业', { exact: true })).toBeVisible()
+    // a reader without the directory, and who does not run the round, is offered no way on
+    expect(card.getByRole('link').elements()).toHaveLength(0)
   })
 
-  it('links a reviewer to their own page for a reader who may open the directory', async () => {
+  it('leads on to the pages of a reviewer that the reader may open', async () => {
     await renderScreen({
       client: fakeClient({
         app: {
@@ -59,6 +64,11 @@ describe('review tracking entry point', () => {
                   path: '/organization/users/:userId',
                   layout: 'app-shell',
                 },
+                {
+                  id: 'assessment/batch-access',
+                  path: '/assessment/batches/:batchId/access',
+                  layout: 'app-shell',
+                },
               ],
             }),
         },
@@ -67,10 +77,33 @@ describe('review tracking entry point', () => {
             Effect.succeed({ available: true, state: 'active', roundNo: 1, stages: [stage] }),
         },
       }),
-      children: <WhoseTurn entryId={entryId} />,
+      children: (
+        <>
+          <WhoseTurn entryId={entryId} round={{ id: 'round-id', manages: true }} />
+          <div data-testid="reads-only">
+            <WhoseTurn entryId={entryId} round={{ id: 'round-id', manages: false }} />
+          </div>
+        </>
+      ),
     })
-    const link = page.getByTestId('whose-turn').getByRole('link')
-    await expect.element(link).toHaveAttribute('href', '/organization/users/reviewer-id')
+    const links = () =>
+      page
+        .getByRole('dialog', { name: '李老师' })
+        .getByRole('link')
+        .elements()
+        .map((link) => link.getAttribute('href'))
+    await page.getByTestId('whose-turn').first().getByRole('button').click()
+    await expect
+      .poll(links)
+      .toEqual([
+        '/assessment/batches/round-id/access?person=reviewer-id',
+        '/organization/users/reviewer-id',
+      ])
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(links).toEqual([])
+    // the staff of a round is opened by whoever runs it
+    await page.getByTestId('reads-only').getByRole('button').click()
+    await expect.poll(links).toEqual(['/organization/users/reviewer-id'])
   })
 
   it('draws nothing for a concluded review', async () => {

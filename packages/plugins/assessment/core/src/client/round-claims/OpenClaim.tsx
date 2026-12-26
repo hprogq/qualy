@@ -356,7 +356,14 @@ export function OpenClaim({
           history === undefined ? null : (
             <TrailList
               history={history}
-              more={({ mark }) => (mark === 'now' ? <WhoseTurn entryId={id} /> : null)}
+              more={({ mark }) =>
+                mark === 'now' ? (
+                  <WhoseTurn
+                    entryId={id}
+                    round={{ id: batch.id, manages: batch.capabilities.manage }}
+                  />
+                ) : null
+              }
               office={
                 row.recorded
                   ? {

@@ -7,6 +7,7 @@ import { useLocale } from '@qualy/web-i18n'
 import { recognitionRows, type RecognitionSnapshot } from '../../entry/recognition-values.ts'
 import type { HistoryDto, TrailRow } from '../../claims/sheet/trail.ts'
 import { TrailList } from '../../claims/sheet/TrailList.tsx'
+import { ReviewersNamed } from '../../claims/sheet/WhoseTurn.tsx'
 import type { ReviewDto } from '../dto.ts'
 import * as m from '#messages'
 
@@ -99,7 +100,12 @@ function DeterminedThen({
 }
 
 export function CourseTab({ review, history }: { review: ReviewDto; history: HistoryDto }) {
-  const more = ({ key, judged }: TrailRow) => {
+  // whom it waits for besides the reader, where this step is told apart from those to come
+  const here = [...review.chain.normal, ...review.chain.escalation].find(
+    (one) => one.id === review.chain.stageId,
+  )
+  const more = ({ key, mark, judged }: TrailRow) => {
+    if (mark === 'now') return <ReviewersNamed names={here?.reviewers ?? []} />
     if (judged === null) return null
     const event = review.events.find((one) => one.at === judged.at && one.kind === judged.kind)
     if (event === undefined) {

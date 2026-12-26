@@ -47,6 +47,8 @@ const styles = stylex.create({
   },
   no: { fontWeight: 600 },
   about: { color: tokens.mutedForeground },
+  // what a step came to stays one word, however little room is left beside its name
+  outcome: { display: 'inline-block', marginInlineStart: 8, whiteSpace: 'nowrap' },
   ending: { marginInlineStart: 'auto', color: tokens.mutedForeground },
   glyph: {
     width: 15,
@@ -152,7 +154,7 @@ function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }
           {row.title}
           {/* a step's name says where; what was decided there is only the mark's to show */}
           {word !== undefined && word !== row.title && row.key !== RECORDED && (
-            <span {...stylex.props(styles.about)}>　{word}</span>
+            <span {...stylex.props(styles.about, styles.outcome)}>{word}</span>
           )}
         </span>
         <span {...stylex.props(styles.at)}>

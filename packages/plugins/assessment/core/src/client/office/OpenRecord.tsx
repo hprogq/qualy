@@ -346,7 +346,14 @@ export function OpenRecord({
             <TrailList
               history={history}
               title={m.office_trail()}
-              more={({ mark }) => (mark === 'now' ? <WhoseTurn entryId={id} /> : null)}
+              more={({ mark }) =>
+                mark === 'now' ? (
+                  <WhoseTurn
+                    entryId={id}
+                    round={{ id: batch.id, manages: batch.capabilities.manage }}
+                  />
+                ) : null
+              }
               office={{
                 at: entry?.createdAt ?? row.act?.at ?? row.recordedAt,
                 batch: row.act?.by === 'import',

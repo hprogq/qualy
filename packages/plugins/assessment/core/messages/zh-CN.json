@@ -3500,5 +3500,9 @@
   "office_handNone": "尚未认定",
   "records_handReview": "审核中 {count, number} 条",
   "records_handCheck": "待核对",
-  "records_handNone": "暂无申报"
+  "records_handNone": "暂无申报",
+  "claims_reviewerAs": "审核身份",
+  "claims_reviewerAccess": "人员权限",
+  "claims_reviewerUser": "用户详情",
+  "claims_reviewerOpen": "查看{name}"
 }

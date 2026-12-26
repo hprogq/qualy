@@ -3500,5 +3500,9 @@
   "office_handNone": "None recorded",
   "records_handReview": "{count, number} under review",
   "records_handCheck": "To check",
-  "records_handNone": "No claims"
+  "records_handNone": "No claims",
+  "claims_reviewerAs": "Reviews as",
+  "claims_reviewerAccess": "Permissions",
+  "claims_reviewerUser": "User details",
+  "claims_reviewerOpen": "About {name}"
 }

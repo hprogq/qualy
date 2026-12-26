@@ -198,4 +198,80 @@ describe.runIf(postgresAvailable)('review tracking and route previews', () => {
     expect(result.revoked.stages.find((stage) => stage.current)?.reviewers).toEqual([])
     expect(result.revoked.stages.find((stage) => stage.current)?.blockedReason).toBe('no-assignee')
   })
+
+  it('tells the same to whoever reads that person whole, and never of their own claims', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('tracking-whole')
+          const assessment = yield* Assessment
+          const g = yield* runningBatch(f, {
+            profile: [...GATED, 'assessment.review.process'],
+            stages: [
+              {
+                id: 'first',
+                label: 'First review',
+                selector: { kind: 'roleAt', nodeTypeId: f.classType, roleIds: [f.reviewRole] },
+                quorum: { type: 'any' },
+              },
+            ],
+          })
+          const file = (participantId: string, userId: string) =>
+            Effect.gen(function* () {
+              const entry = yield* assessment.createEntry(
+                f.t,
+                { itemId: g.item.id, participantId, payload: {} },
+                f.principal(userId),
+              )
+              yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', f.principal(userId))
+              return entry.id
+            })
+          const mine = yield* file(g.p1, f.s1)
+          const theirs = yield* file(g.p2, f.s2)
+          // one of the people of the round reads all of it as well
+          const role = one<{ id: string }>(
+            yield* runSql(sql`
+              insert into roles (tenant_id, code, name, kind, status, anchor_mode)
+              values (${f.t}, 'reads-all', 'Reads all', 'org', 'active', 'allow-list') returning id`),
+          ).id
+          yield* runSql(sql`insert into role_permissions (tenant_id, role_id, permission_id)
+            select ${f.t}, ${role}, id from permissions where code = 'assessment.entry.read-all'`)
+          yield* runSql(sql`insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
+            values (${f.t}, ${f.s1}, ${role}, ${f.classA}, 'self')`)
+          const { offered } = yield* pendingChanges(
+            assessment,
+            f.t,
+            g.batch.id,
+            f.principal(f.admin),
+          )
+          yield* assessment.decideAccessChanges(
+            f.t,
+            g.batch.id,
+            {
+              act: 'accept',
+              changes: {
+                ids: offered
+                  .filter(({ codes }) => codes.includes('assessment.entry.read-all'))
+                  .map(({ id }) => id),
+              },
+              reason: null,
+            },
+            f.principal(f.admin),
+          )
+          return {
+            theirs: yield* assessment.getReviewTracking(f.t, theirs, f.principal(f.s1)),
+            mine: yield* assessment.getReviewTracking(f.t, mine, f.principal(f.s1)),
+            member: yield* assessment.getParticipant(f.t, g.batch.id, g.p2, f.principal(f.s1)),
+          }
+        }),
+      ),
+    )
+    if (!result.theirs.available) throw new Error('not told whom it waits for')
+    // the same people their own page names
+    expect(result.theirs.stages[0]?.reviewers.map(({ name }) => name)).toEqual(
+      result.member.reviewers[0]?.names,
+    )
+    expect(result.mine).toEqual({ available: false })
+  })
 })
