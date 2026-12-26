@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { useLoadFailure } from '@qualy/web-runtime'
+import { useLoadFailure, useApi, useRunApi } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
@@ -19,7 +19,7 @@ import { ActsPanel } from './ActsPanel.tsx'
 import { type OfficeDeed, revocable, subjectOf } from './deeds.ts'
 import { NoRecords } from './NoRecords.tsx'
 import { OfficeHead } from './OfficeHead.tsx'
-import type { OfficeTab } from './reads.ts'
+import { type OfficeTab, recordsRead } from './reads.ts'
 import { RevokedPanel } from './RevokedPanel.tsx'
 import { sheetTitle, tabsOf } from './head-words.ts'
 import { UnrecordedPanel } from './UnrecordedPanel.tsx'
@@ -27,6 +27,7 @@ import type { OfficeGo } from './use-office-go.ts'
 import type { Office } from './use-office.ts'
 import { useRecordsTable } from './use-records-table.tsx'
 import { WaitingClaims } from '../table/Waiting.tsx'
+import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
 // What the office recorded on one question, or on all of them: the records,
@@ -58,7 +59,15 @@ export function OfficeSheet({
   const moves = useTablePlace()
   const words = useColumnWords()
   const table = useRecordsTable({ work, words, onOpen })
-  const { picks, picked, drop } = usePicks(page?.items ?? [], {
+  const api = useApi(assessmentApi)
+  const run = useRunApi()
+  const asked = recordsRead(work.batch.id, place)
+  const { picks, picked, drop, rest } = usePicks(page?.items ?? [], {
+    list: {
+      total: page?.total ?? 0,
+      read: (at) =>
+        run(api.assessment.listOfficeRecords({ ...asked, query: { ...asked.query, ...at } })),
+    },
     keyOf: (row) => row.entryId,
     nameOf: (row) => `${row.participantName} ${titleOf(row.name, row.itemTitle)}`,
     scope: [place.itemId, place.act, at.search, JSON.stringify(at.filter), at.unitId].join('\n'),
@@ -200,6 +209,7 @@ export function OfficeSheet({
               label={m.office_pages()}
               shown={m.queue_shown}
               picked={picked.length === 0 ? null : m.records_picked({ count: picked.length })}
+              rest={rest}
               onDrop={drop}
             >
               {work.may && (

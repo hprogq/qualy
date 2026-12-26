@@ -309,6 +309,45 @@ describe('several claims at once', () => {
     await expect.poll(() => foot.elements().length).toBe(0)
   })
 
+  it('are taken over every page of the list, and sent back a part after another', async () => {
+    const many = Array.from({ length: 230 }, (_, at) =>
+      // every tenth of them is with its owner already
+      claimOf(
+        at + 1,
+        at % 10 === 9
+          ? {
+              state: 'owner',
+              corrections: { returnForRevision: hidden, reopen: hidden, redetermine: hidden },
+            }
+          : {},
+      ),
+    )
+    const parts: number[] = []
+    await open('', {
+      rows: many,
+      stubs: {
+        returnClaims: ({ payload }: { payload: { entryIds: readonly string[] } }) => {
+          parts.push(payload.entryIds.length)
+          return Effect.succeed({
+            results: payload.entryIds.map((id) => ({ entryId: id, refused: null })),
+          })
+        },
+      },
+    })
+    await expect.poll(() => rows().elements().length).toBe(51)
+    await page.getByRole('checkbox', { name: '选择本页全部' }).click()
+    await expect.element(page.getByText('已选 50 条')).toBeVisible()
+    await page.getByTestId('take-all').click()
+    await expect.element(page.getByText('已选 230 条')).toBeVisible()
+    expect(page.getByTestId('take-all').elements()).toHaveLength(0)
+    // what can be done is counted over all of them
+    await page.getByRole('button', { name: /^退回修改/ }).click()
+    const dialog = page.getByRole('dialog', { name: '退回修改 207 条申报' })
+    await dialog.getByRole('textbox').first().fill('请补充证明材料')
+    await dialog.getByRole('button', { name: /^退回/ }).click()
+    await expect.poll(() => parts).toEqual([50, 50, 50, 50, 7])
+  })
+
   it('are sent back for one reason and one deadline, and the ones that cannot be are told', async () => {
     const returnClaims = vi.fn(({ payload }: { payload: { entryIds: readonly string[] } }) =>
       Effect.succeed({
@@ -344,7 +383,7 @@ describe('several claims at once', () => {
     expect(told.getByRole('listitem').elements()).toHaveLength(1)
   })
 
-  it('are looked at again, two hundred to a request', async () => {
+  it('are looked at again, fifty to a request', async () => {
     const many = Array.from({ length: 250 }, (_, index) => claimOf(index + 1))
     const reopenClaims = vi.fn(({ payload }: { payload: { entryIds: readonly string[] } }) =>
       Effect.succeed({ results: payload.entryIds.map((id) => ({ entryId: id, refused: null })) }),
@@ -362,9 +401,9 @@ describe('several claims at once', () => {
     const dialog = page.getByRole('dialog', { name: '发起复查 250 条申报' })
     await dialog.getByRole('textbox', { name: /复查原因/ }).fill('统一复核')
     await dialog.getByRole('button', { name: '复查 250 条' }).click()
-    await expect.poll(() => reopenClaims.mock.calls.length).toBe(2)
+    await expect.poll(() => reopenClaims.mock.calls.length).toBe(5)
     expect(reopenClaims.mock.calls.map(([{ payload }]) => payload.entryIds.length)).toEqual([
-      200, 50,
+      50, 50, 50, 50, 50,
     ])
   })
 })

@@ -249,7 +249,7 @@ export function ChartRow({
   /** what is said of the edge while it is moved */
   flag: string
   /** what else runs as long as it does, under its bar */
-  children: (bar: Bar) => ReactNode
+  children: (bar: Bar | null) => ReactNode
 }) {
   const { long } = useStageTimes()
   const { view, whole } = chart
@@ -270,11 +270,15 @@ export function ChartRow({
     // as close as one was looking, unless it is longer than that
     const wide = span > spanOf(view) * 0.7 ? span * 1.3 : spanOf(view)
     return (
-      <Away
-        stage={stage}
-        before={before}
-        onShow={() => chart.look({ from: middle - wide / 2, to: middle + wide / 2 })}
-      />
+      <>
+        <Away
+          stage={stage}
+          before={before}
+          onShow={() => chart.look({ from: middle - wide / 2, to: middle + wide / 2 })}
+        />
+        {/* its line stays as tall as it is while the stage is in sight */}
+        {children(null)}
+      </>
     )
   }
   const { bar } = place

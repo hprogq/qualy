@@ -3559,5 +3559,12 @@
   "person_doer": "操作人",
   "statistics_onlyUnit": "只统计该单位",
   "statistics_scopeClear": "恢复全部",
-  "person_unit": "单位"
+  "person_unit": "单位",
+  "access_stuckShort": "{claims, number} 条申报无法审核",
+  "stages_gapsMany": "{count, number} 处待检查",
+  "table_takeAll": "选择全部 {count, number} 项",
+  "table_taking": "正在选择",
+  "table_takeAgain": "选择失败，重试",
+  "table_takeMost": "最多选择 {count, number} 项，请先缩小范围",
+  "records_progress": "已处理 {done, number} / {count, number}"
 }

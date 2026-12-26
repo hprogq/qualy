@@ -8,26 +8,37 @@ import type { Scope } from './use-scope.ts'
 import * as m from '#messages'
 
 // That the page is about some of the people alone, and the way back to all of
-// them. It stays in sight however far down the page somebody is, since that is
-// where they chose it as often as at the top.
+// them. It floats over the foot of the page however far down somebody is, since
+// that is where they chose it as often as at the top.
 
 const styles = stylex.create({
-  strip: {
+  // over the page rather than in it: nothing makes room for it
+  seat: {
     position: 'sticky',
     zIndex: 4,
-    insetBlockStart: 0,
+    insetBlockEnd: { default: 18, [breakpoints.phone]: 12 },
+    display: 'flex',
+    height: 0,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingInline: { default: 36, [breakpoints.phone]: layout.pageGutter },
+    pointerEvents: 'none',
+  },
+  strip: {
     display: 'flex',
     boxSizing: 'border-box',
-    minHeight: { default: 44, [breakpoints.phone]: 48 },
+    maxWidth: '100%',
+    minHeight: { default: 42, [breakpoints.phone]: 48 },
     alignItems: 'center',
     gap: 10,
-    paddingInline: { default: 36, [breakpoints.phone]: layout.pageGutter },
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
+    paddingInlineStart: 18,
+    paddingInlineEnd: 12,
+    borderRadius: 24,
     fontSize: 13,
     lineHeight: '20px',
-    backgroundColor: tokens.surfaceMuted,
+    backgroundColor: tokens.surfaceElevated,
+    boxShadow: tokens.elevation3,
+    pointerEvents: 'auto',
   },
   term: { flexShrink: 0, color: tokens.mutedForeground },
   name: {
@@ -44,10 +55,8 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: 'center',
     gap: 5,
-    marginInlineStart: 'auto',
-    marginInlineEnd: -6,
-    paddingInline: 8,
-    borderRadius: 7,
+    paddingInline: 10,
+    borderRadius: 15,
     fontWeight: 500,
     color: tokens.foreground,
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
@@ -63,16 +72,20 @@ export function ScopeStrip({ scope }: { scope: Scope }) {
   if (scope.all) return null
   const name = scope.names === null ? scope.name : listed(scope.names)
   return (
-    <div data-testid="scope-strip" role="status" {...stylex.props(styles.strip)}>
-      <span {...stylex.props(styles.term)}>{m.statistics_scope()}</span>
-      <span title={name} {...stylex.props(styles.name)}>
-        {name}
-      </span>
-      <span {...stylex.props(styles.many)}>{m.statistics_peopleMany({ count: scope.people })}</span>
-      <button type="button" onClick={scope.clear} {...stylex.props(styles.key)}>
-        <XIcon aria-hidden {...stylex.props(styles.glyph)} />
-        {m.statistics_scopeClear()}
-      </button>
+    <div {...stylex.props(styles.seat)}>
+      <div data-testid="scope-strip" role="status" {...stylex.props(styles.strip)}>
+        <span {...stylex.props(styles.term)}>{m.statistics_scope()}</span>
+        <span title={name} {...stylex.props(styles.name)}>
+          {name}
+        </span>
+        <span {...stylex.props(styles.many)}>
+          {m.statistics_peopleMany({ count: scope.people })}
+        </span>
+        <button type="button" onClick={scope.clear} {...stylex.props(styles.key)}>
+          <XIcon aria-hidden {...stylex.props(styles.glyph)} />
+          {m.statistics_scopeClear()}
+        </button>
+      </div>
     </div>
   )
 }

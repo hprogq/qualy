@@ -65,7 +65,8 @@ export function ExportDialog({
     .filter((one) => inUse.has(one.itemId))
     .reduce((sum, one) => sum + one.all, 0)
   const onItem = whole?.items.find((one) => one.itemId === place.itemId)?.all ?? 0
-  const some = picked.slice(0, PICKED_MOST)
+  // more than a file is asked for by name are all a list finds, which is a range of its own
+  const some = picked.length > PICKED_MOST ? [] : picked
   const ranges: readonly Option[] = [
     ...(some.length === 0
       ? []

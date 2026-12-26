@@ -115,6 +115,7 @@ describe('the stages of a round against time', () => {
         }),
       ],
     })
+    await page.getByRole('button', { name: '1 处待检查' }).click()
     await expect
       .element(page.getByText('「补充填报」开放提交审核，但该阶段及之后均未开放审核申报'))
       .toBeVisible()

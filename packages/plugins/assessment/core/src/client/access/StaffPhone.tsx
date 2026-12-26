@@ -98,6 +98,11 @@ const styles = stylex.create({
   },
   filter: { height: 44, flexShrink: 0, fontSize: 15 },
   filterOn: { fontWeight: 600, boxShadow: `inset 0 0 0 1.5px ${tokens.foreground}` },
+  stuck: {
+    display: { default: 'flex', ':empty': 'none' },
+    paddingBlockStart: 10,
+    paddingInline: layout.pageGutter,
+  },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -388,7 +393,9 @@ export function StaffPhone({
                 <FolioTabs label={m.access_tab()} chosen={tab} tabs={tabsOf(work)} />
               </div>
             </Tabs>
-            <StuckNotice work={work} go={go} />
+            <div {...stylex.props(styles.stuck)}>
+              <StuckNotice work={work} go={go} />
+            </div>
           </>
         )}
         {tab === 'people' && (

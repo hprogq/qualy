@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { UserMinusIcon } from 'lucide-react'
-import { useLoadFailure } from '@qualy/web-runtime'
+import { useLoadFailure, useApi, useRunApi } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
@@ -14,11 +14,12 @@ import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import { usePicks } from '../table/use-picks.ts'
 import type { RosterDeed } from './deeds.ts'
 import { NamedPerson } from '../table/NamedPerson.tsx'
-import { ROSTER_ROWS } from './reads.ts'
+import { removedRead, ROSTER_ROWS } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { Roster } from './use-roster.ts'
 import { removedChosen } from './chosen.ts'
 import { WaitingPlain } from '../table/Waiting.tsx'
+import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
 // Whoever was taken off the roster: when, by whom and why, and the way back.
@@ -75,7 +76,15 @@ export function RemovedPanel({
   const when = useWhen()
   const page = removed.data
   const rows = page?.items ?? []
-  const { picks, picked, drop } = usePicks(rows, {
+  const api = useApi(assessmentApi)
+  const run = useRunApi()
+  const asked = removedRead(work.batch.id, place)
+  const { picks, picked, drop, rest } = usePicks(rows, {
+    list: {
+      total: page?.total ?? 0,
+      read: (at) =>
+        run(api.assessment.listRemovedParticipants({ ...asked, query: { ...asked.query, ...at } })),
+    },
     keyOf: (row) => row.participantId,
     nameOf: (row) => row.name,
     scope: [place.table.search, place.table.unitId].join('\n'),
@@ -177,6 +186,7 @@ export function RemovedPanel({
           label={m.people_removedPages()}
           shown={m.people_shown}
           picked={picked.length === 0 ? null : m.people_picked({ count: picked.length })}
+          rest={rest}
           onDrop={drop}
         >
           {may && (

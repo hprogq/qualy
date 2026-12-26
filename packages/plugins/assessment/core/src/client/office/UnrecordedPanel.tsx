@@ -99,7 +99,7 @@ export function UnrecordedPanel({
   const { unrecorded, place, may } = work
   const failures = useLoadFailure()
   const page = unrecorded.data
-  const { picks, chosen, picked, drop, rows, able } = usePeopleWithout(work)
+  const { picks, chosen, picked, drop, rest, rows, able } = usePeopleWithout(work)
   const sought = place.table.search
   const record = (people: readonly UnrecordedRow[]) =>
     onDeed({ kind: 'record', itemId: place.itemId, people })
@@ -184,6 +184,7 @@ export function UnrecordedPanel({
           label={m.office_openPages()}
           shown={m.people_shown}
           picked={picked.length === 0 ? null : m.people_picked({ count: picked.length })}
+          rest={rest}
           onDrop={drop}
         >
           <PickedKey name={m.office_record()} many={chosen.length} onPress={() => record(chosen)} />

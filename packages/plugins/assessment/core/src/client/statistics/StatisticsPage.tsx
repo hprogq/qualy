@@ -174,8 +174,8 @@ function Statistics({ batch }: { batch: BatchDto }) {
               }}
               compact={compact}
             />
-            <ScopeStrip scope={scope} />
             {body()}
+            <ScopeStrip scope={scope} />
           </div>
         </FolioBody>
       </FolioSheet>

@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { CheckIcon, MinusIcon, TriangleAlertIcon } from 'lucide-react'
+import { CheckIcon, MinusIcon } from 'lucide-react'
 import { FolioNotice } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -26,7 +26,7 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.border,
     paddingBlockEnd: 28,
   },
-  glyph: { width: 16, height: 16, flexShrink: 0 },
+  named: { display: 'flex', alignItems: 'center', gap: 10 },
   frame: { overflowX: { default: 'visible', [breakpoints.tablet]: 'auto' } },
   table: {
     width: '100%',
@@ -196,12 +196,6 @@ export function Openings({ work, onOpen }: { work: Stages; onOpen: (id: string) 
   const ground = (stage: Stage) => stage.standing === 'now' && styles.current
   return (
     <section aria-label={m.stages_openings()} {...stylex.props(styles.section)}>
-      {gaps.map((gap) => (
-        <FolioNotice key={`${gap.stage}:${gap.opens}`}>
-          <TriangleAlertIcon aria-hidden {...stylex.props(styles.glyph)} />
-          {gapSaid(gap)}
-        </FolioNotice>
-      ))}
       <div {...stylex.props(many && styles.frame)}>
         <table
           aria-label={m.stages_openingsTable()}
@@ -209,8 +203,17 @@ export function Openings({ work, onOpen }: { work: Stages; onOpen: (id: string) 
         >
           <thead>
             <tr>
-              <th scope="col" {...stylex.props(styles.title)}>
-                {m.stages_openings()}
+              <th scope="col" aria-label={m.stages_openings()} {...stylex.props(styles.title)}>
+                <span {...stylex.props(styles.named)}>
+                  {m.stages_openings()}
+                  <FolioNotice
+                    label={m.stages_gapsMany({ count: gaps.length })}
+                    notices={gaps.map((gap) => ({
+                      key: `${gap.stage}:${gap.opens}`,
+                      says: gapSaid(gap),
+                    }))}
+                  />
+                </span>
               </th>
               {stages.map((stage) => (
                 <th

@@ -24,7 +24,7 @@ const styles = stylex.create({
     alignItems: 'flex-start',
     columnGap: 56,
     rowGap: 16,
-    paddingBlock: '22px 20px',
+    paddingBlock: '8px 20px',
     paddingInline: 36,
   },
   headPhone: { rowGap: 14, paddingBlock: '16px 18px', paddingInline: 16 },

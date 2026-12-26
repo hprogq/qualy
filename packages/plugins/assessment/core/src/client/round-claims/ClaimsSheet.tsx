@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { useLoadFailure } from '@qualy/web-runtime'
+import { useLoadFailure, useApi, useRunApi } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
@@ -26,8 +26,9 @@ import { useClaimsTable } from './use-claims-table.tsx'
 import type { ClaimsGo } from './use-claims-go.ts'
 import { usePicks } from '../table/use-picks.ts'
 import type { RoundClaims } from './use-round-claims.ts'
-import type { ClaimTab } from './reads.ts'
+import { claimsRead, type ClaimTab } from './reads.ts'
 import { WaitingClaims } from '../table/Waiting.tsx'
+import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
 // The claims of one question, or of all of them: one by one, what each field
@@ -64,7 +65,14 @@ export function ClaimsSheet({
   const words = useColumnWords()
   const reading = tab === 'fields' ? work.fields : work.claims
   const table = useClaimsTable({ work, page, table: place.table, words, onOpen })
-  const { picks, picked, drop } = usePicks(work.claims.data?.items ?? [], {
+  const api = useApi(assessmentApi)
+  const run = useRunApi()
+  const asked = claimsRead(work.batch.id, place)
+  const { picks, picked, drop, rest } = usePicks(work.claims.data?.items ?? [], {
+    list: {
+      total: work.claims.data?.total ?? 0,
+      read: (at) => run(api.assessment.listClaims({ ...asked, query: { ...asked.query, ...at } })),
+    },
     keyOf: (row) => row.entryId,
     nameOf: (row) => `${row.participantName} ${titleOf(row.name, row.itemTitle)}`,
     scope: [
@@ -213,6 +221,7 @@ export function ClaimsSheet({
               label={m.records_pages()}
               shown={m.queue_shown}
               picked={picked.length === 0 ? null : m.records_picked({ count: picked.length })}
+              rest={rest}
               onDrop={drop}
             >
               <PickedKey

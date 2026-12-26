@@ -214,8 +214,10 @@ describe('whom the round brought in', () => {
 describe('who reviews where', () => {
   it('begins with the steps nobody is there for, and says so over the other lists', async () => {
     await staffScreen(roundOf())
+    // in a word on the line of the tabs, and all of it a press away
+    await page.getByRole('button', { name: '6 条申报无法审核' }).click()
     await expect
-      .element(page.getByTestId('stuck'))
+      .element(page.getByTestId('folio-notice-told'))
       .toMatchTextContent(/1 项审核分工缺少审核人，6 条申报无法继续审核/)
     await page.getByRole('button', { name: '查看', exact: true }).click()
     await expect

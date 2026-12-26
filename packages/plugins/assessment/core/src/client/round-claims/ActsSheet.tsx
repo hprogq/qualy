@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { HistoryIcon } from 'lucide-react'
-import { useLoadFailure } from '@qualy/web-runtime'
+import { useLoadFailure, useApi, useRunApi } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
@@ -18,12 +18,13 @@ import { useTablePlace } from '../table/use-place.ts'
 import { ClaimsHead } from './ClaimsHead.tsx'
 import type { Deed } from './deeds.ts'
 import { ListFoot } from '../table/ListFoot.tsx'
-import { ACT_SPANS, type ActSpan } from './reads.ts'
+import { ACT_SPANS, type ActSpan, roundActsRead } from './reads.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
 import { useActsTable } from './use-acts-table.tsx'
 import { usePicks } from '../table/use-picks.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 import { WaitingClaims } from '../table/Waiting.tsx'
+import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
 // Everything reviewers did in the round, whoever did it (§32.123 ③): one
@@ -94,7 +95,15 @@ export function ActsSheet({
     words,
     onOpen: (act) => open(act.entryId),
   })
-  const { picks, picked, drop } = usePicks(rows, {
+  const api = useApi(assessmentApi)
+  const run = useRunApi()
+  const asked = roundActsRead(work.batch.id, place, work.since)
+  const { picks, picked, drop, rest } = usePicks(rows, {
+    list: {
+      total: page?.total ?? 0,
+      read: (at) =>
+        run(api.assessment.listRoundActs({ ...asked, query: { ...asked.query, ...at } })),
+    },
     keyOf: (row) => row.id,
     nameOf: (row) => `${row.by?.name ?? m.records_nobody()} ${titleOf(row.name, row.itemTitle)}`,
     scope: [
@@ -221,6 +230,7 @@ export function ActsSheet({
           label={m.records_actPages()}
           shown={m.queue_shown}
           picked={picked.length === 0 ? null : m.records_picked({ count: picked.length })}
+          rest={rest}
           onDrop={drop}
         >
           <Button

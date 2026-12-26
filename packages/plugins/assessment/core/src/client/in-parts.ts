@@ -17,11 +17,14 @@ export const inParts = async <One, Done>(
   all: readonly One[],
   most: number,
   send: (part: readonly One[]) => Promise<Done>,
+  /** told after each part how many of them went through */
+  onPart: (many: number) => void = () => {},
 ): Promise<Handed<One, Done>> => {
   const done: Done[] = []
   for (let at = 0; at < all.length; at += most) {
     try {
       done.push(await send(all.slice(at, at + most)))
+      onPart(Math.min(all.length, at + most))
     } catch (stopped) {
       if (done.length === 0) throw stopped
       return { done, left: all.slice(at), stopped }

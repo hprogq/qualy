@@ -7,6 +7,7 @@ import { FolioFoot, FootSpace } from '@qualy/ui/folio'
 import { Pager } from '@qualy/ui/pager'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { PAGE_ROWS } from './place.ts'
+import { type RestOfList, TAKEN_MOST } from './use-picks.ts'
 import type { TableMoves } from './use-place.ts'
 import * as m from '#messages'
 
@@ -16,7 +17,13 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   many: { fontWeight: 600, fontVariantNumeric: 'tabular-nums' },
-  said: { marginInlineEnd: 8 },
+  said: { marginInlineEnd: 4 },
+  all: {
+    marginInlineEnd: 8,
+    textDecorationLine: 'underline',
+    textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 26%, transparent)`,
+    textUnderlineOffset: 4,
+  },
   count: { marginInlineStart: 6, fontWeight: 400, color: tokens.mutedForeground },
   turn: { display: 'inline-flex', alignItems: 'center', gap: 2, marginInlineEnd: 8 },
   at: { fontSize: 13, fontVariantNumeric: 'tabular-nums' },
@@ -43,6 +50,28 @@ export function PickedKey({
   )
 }
 
+/** from a page of the list to all of it, which is what somebody narrowed it for */
+function Rest({ rest: { total, reading, take } }: { rest: RestOfList }) {
+  const over = total > TAKEN_MOST
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      data-testid="take-all"
+      disabled={over || reading === 'yes'}
+      title={over ? m.table_takeMost({ count: TAKEN_MOST }) : undefined}
+      onClick={take}
+      className={stylex.props(styles.all).className}
+    >
+      {reading === 'yes'
+        ? m.table_taking()
+        : reading === 'failed'
+          ? m.table_takeAgain()
+          : m.table_takeAll({ count: total })}
+    </Button>
+  )
+}
+
 export function ListFoot({
   page,
   size = PAGE_ROWS,
@@ -51,6 +80,7 @@ export function ListFoot({
   label,
   shown,
   picked,
+  rest = null,
   onDrop,
   note,
   children,
@@ -66,10 +96,11 @@ export function ListFoot({
   shown: (range: { from: number; to: number; total: number }) => string
   /** what is said of the ones that are taken; null while none is */
   picked: string | null
+  /** all the list finds, where a page of it is taken and there is more */
+  rest?: RestOfList | null
   onDrop: () => void
   /** a word before the pages: as of when what is listed holds */
   note?: string | undefined
-  /** what may be done with the ones that are taken */
   /** what may be done with the ones that are taken */
   children?: ReactNode
 }) {
@@ -80,6 +111,7 @@ export function ListFoot({
         <span role="status" {...stylex.props(styles.said, styles.many)}>
           {picked}
         </span>
+        {rest !== null && <Rest rest={rest} />}
         {children}
         <FootSpace />
         {pages > 1 && (

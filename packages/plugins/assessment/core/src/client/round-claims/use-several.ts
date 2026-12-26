@@ -1,11 +1,12 @@
+import { useState } from 'react'
 import { useApi, useApiMutation, useRunApi } from '@qualy/web-runtime'
 import type { ApiError, ApiResult } from '@qualy/web-runtime/api'
 import type { ResponseWithin } from '../../review/terms.ts'
 import { assessmentApi } from '../api.ts'
 import { inParts } from '../in-parts.ts'
 
-/** as many claims as one request acts on; more of them go out a part at a time */
-const AT_ONCE = 200
+/** as many claims as one request acts on; more of them go out a part at a time, and how far it got is told */
+const AT_ONCE = 50
 
 type ActedOn = ApiResult<typeof assessmentApi, 'assessment', 'returnClaims'>['results'][number]
 
@@ -27,24 +28,30 @@ type Refusal =
 export const useSeveral = (batchId: string, onSettled: () => void) => {
   const api = useApi(assessmentApi)
   const run = useRunApi()
-  return useApiMutation<
+  const [sent, setSent] = useState(0)
+  const act = useApiMutation<
     { readonly results: readonly ActedOn[]; readonly stopped: unknown },
     Refusal,
     Asked
   >({
     mutationFn: async ({ kind, entryIds, reason, within }) => {
-      const { done, stopped } = await inParts(entryIds, AT_ONCE, (some) =>
-        run(
-          kind === 'return'
-            ? api.assessment.returnClaims({
-                params: { batchId },
-                payload: { entryIds: some, reason, ...(within === undefined ? {} : { within }) },
-              })
-            : api.assessment.reopenClaims({
-                params: { batchId },
-                payload: { entryIds: some, reason },
-              }),
-        ),
+      setSent(0)
+      const { done, stopped } = await inParts(
+        entryIds,
+        AT_ONCE,
+        (some) =>
+          run(
+            kind === 'return'
+              ? api.assessment.returnClaims({
+                  params: { batchId },
+                  payload: { entryIds: some, reason, ...(within === undefined ? {} : { within }) },
+                })
+              : api.assessment.reopenClaims({
+                  params: { batchId },
+                  payload: { entryIds: some, reason },
+                }),
+          ),
+        setSent,
       )
       return { results: done.flatMap(({ results }) => results), stopped }
     },
@@ -52,4 +59,6 @@ export const useSeveral = (batchId: string, onSettled: () => void) => {
     onError: () => {},
     onSettled,
   })
+  /** how many of them were answered for so far; only a long list is waited for */
+  return { act, sent }
 }

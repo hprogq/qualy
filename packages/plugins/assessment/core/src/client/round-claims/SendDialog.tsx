@@ -58,6 +58,9 @@ const styles = stylex.create({
   why: { fontSize: 13, color: tokens.mutedForeground },
 })
 
+/** so many take long enough for somebody to wonder how far it got */
+const LONG = 50
+
 interface Kind {
   readonly one: () => string
   readonly title: (count: number) => string
@@ -117,7 +120,7 @@ export function SendDialog({
   const [reason, setReason] = useState('')
   const deadline = useDeadline(kind === 'return' ? rule : null)
   const words = KINDS[kind]
-  const act = useSeveral(batchId, onDone)
+  const { act, sent } = useSeveral(batchId, onDone)
   const [sole] = on
   const one = on.length === 1 && others === 0
   const standing = (stands: Subject['stands']) => on.filter((each) => each.stands === stands).length
@@ -195,7 +198,11 @@ export function SendDialog({
             disabled={act.isPending || reason.trim() === '' || !deadlineSet(deadline)}
             onClick={send}
           >
-            {one ? words.one() : words.key(on.length)}
+            {act.isPending && on.length > LONG
+              ? m.records_progress({ done: sent, count: on.length })
+              : one
+                ? words.one()
+                : words.key(on.length)}
           </Button>
         </div>
       }

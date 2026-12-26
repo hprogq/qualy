@@ -1,6 +1,4 @@
 import * as stylex from '@stylexjs/stylex'
-import { TriangleAlertIcon } from 'lucide-react'
-import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioLine, FolioNotice, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Tabs } from '@qualy/ui/tabs'
@@ -43,19 +41,16 @@ export function StuckNotice({ work, go }: { work: Staff; go: StaffGo }) {
   if (over || told === undefined || told.stuck === 0) return null
   if (place.tab === 'duties' || place.tab === 'acts') return null
   return (
-    <FolioNotice>
-      <TriangleAlertIcon aria-hidden {...stylex.props(styles.glyph)} />
-      <span role="status" data-testid="stuck">
-        {m.access_stuck({ units: told.vacant, claims: told.stuck })}
-      </span>
-      <Button
-        variant="ghost"
-        onClick={() => go.toList('duties', { state: 'vacant' })}
-        className={stylex.props(styles.see).className}
-      >
-        {m.access_see()}
-      </Button>
-    </FolioNotice>
+    <FolioNotice
+      label={m.access_stuckShort({ claims: told.stuck })}
+      notices={[
+        {
+          key: 'stuck',
+          says: m.access_stuck({ units: told.vacant, claims: told.stuck }),
+          act: { name: m.access_see(), go: () => go.toList('duties', { state: 'vacant' }) },
+        },
+      ]}
+    />
   )
 }
 
@@ -87,11 +82,10 @@ export function StaffSheet({
             onValueChange={(next) => go.toTab(next as StaffTab)}
             xstyle={styles.tabs}
           >
-            <FolioLine>
+            <FolioLine tail={<StuckNotice work={work} go={go} />}>
               <FolioTabs label={m.access_tab()} chosen={tab} tabs={tabsOf(work)} />
             </FolioLine>
           </Tabs>
-          <StuckNotice work={work} go={go} />
           {tab === 'people' ? (
             <StaffPeople work={work} go={go} label={title} onOpen={toPerson} onDeed={onDeed} />
           ) : tab === 'changes' ? (

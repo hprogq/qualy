@@ -21,7 +21,7 @@ const styles = stylex.create({
   sheet: {
     display: 'flex',
     flexDirection: 'column',
-    paddingBlockStart: { default: 12, [breakpoints.phone]: 16 },
+    paddingBlockStart: { default: 4, [breakpoints.phone]: 16 },
     paddingInline: { default: 40, [breakpoints.phone]: layout.pageGutter },
   },
   title: {
@@ -56,7 +56,7 @@ const styles = stylex.create({
     flexDirection: 'column',
     boxSizing: 'border-box',
     marginInlineEnd: 16,
-    paddingBlockStart: 46,
+    paddingBlockStart: 38,
     paddingInlineStart: 20,
   },
   besideTitle: { margin: 0, fontSize: 15, lineHeight: '22px', fontWeight: 600 },

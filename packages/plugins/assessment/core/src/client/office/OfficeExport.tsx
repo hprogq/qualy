@@ -63,7 +63,8 @@ export function OfficeExport({
   const ofAll = useQuery(manyOf(null)).data?.total
   const ofItem = useQuery({ ...manyOf(place.itemId), enabled: open && place.itemId !== null }).data
     ?.total
-  const some = picked.slice(0, PICKED_MOST)
+  // more than a file is asked for by name are all a list finds, which is a range of its own
+  const some = picked.length > PICKED_MOST ? [] : picked
   const ranges: readonly Option[] = [
     ...(some.length === 0
       ? []

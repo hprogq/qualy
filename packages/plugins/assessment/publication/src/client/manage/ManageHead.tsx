@@ -23,7 +23,7 @@ import * as m from '#messages'
 // with it, the one next thing beside the rest; and the round under it.
 
 const styles = stylex.create({
-  head: { paddingBlock: '20px 10px', paddingInline: 36 },
+  head: { paddingBlock: '4px 10px', paddingInline: 36 },
   headPhone: { paddingBlock: '10px 8px', paddingInline: 16 },
   row: { display: 'flex', minHeight: 36, alignItems: 'flex-start', gap: 12 },
   rowPhone: { minHeight: 44, alignItems: 'center' },

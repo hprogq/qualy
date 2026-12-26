@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { ArrowRightIcon } from 'lucide-react'
-import { useLoadFailure } from '@qualy/web-runtime'
+import { useLoadFailure, useApi, useRunApi } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
@@ -15,11 +15,12 @@ import { usePicks } from '../table/use-picks.ts'
 import type { RosterDeed } from './deeds.ts'
 import { KIND_WORD, moveOf } from './moved-words.ts'
 import { NamedPerson } from '../table/NamedPerson.tsx'
-import { ROSTER_ROWS } from './reads.ts'
+import { movedRead, ROSTER_ROWS } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { MovedRow, Roster } from './use-roster.ts'
 import { movedChosen } from './chosen.ts'
 import { WaitingPlain } from '../table/Waiting.tsx'
+import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
 // The people the organization has somewhere else by now than the round does:
@@ -159,7 +160,17 @@ export function MovedPanel({
   const failures = useLoadFailure()
   const page = moved.data
   const rows = page?.items ?? []
-  const { picks, picked, drop } = usePicks(rows, {
+  const api = useApi(assessmentApi)
+  const run = useRunApi()
+  const asked = movedRead(work.batch.id, place)
+  const { picks, picked, drop, rest } = usePicks(rows, {
+    list: {
+      total: page?.total ?? 0,
+      read: (at) =>
+        run(
+          api.assessment.listParticipantPlacements({ ...asked, query: { ...asked.query, ...at } }),
+        ),
+    },
     keyOf: (row) => row.participantId,
     nameOf: (row) => row.displayName,
     scope: [place.kind, place.table.search, place.table.unitId].join('\n'),
@@ -252,6 +263,7 @@ export function MovedPanel({
           label={m.people_movedPages()}
           shown={m.people_shown}
           picked={picked.length === 0 ? null : m.people_picked({ count: picked.length })}
+          rest={rest}
           onDrop={drop}
         >
           <PickedKey

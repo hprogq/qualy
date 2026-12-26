@@ -17,7 +17,7 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   part: {
-    paddingBlockStart: { default: 18, [breakpoints.phone]: 14 },
+    paddingBlockStart: { default: 8, [breakpoints.phone]: 14 },
     paddingBlockEnd: { default: 22, [breakpoints.phone]: 12 },
     paddingInline: { default: 36, [breakpoints.phone]: layout.pageGutter },
     borderBlockWidth: 1,

@@ -28,7 +28,7 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: 14,
-    paddingBlock: { default: '20px 14px', [breakpoints.phone]: '10px 12px' },
+    paddingBlock: { default: '4px 14px', [breakpoints.phone]: '10px 12px' },
     paddingInline: { default: 36, [breakpoints.phone]: 16 },
   },
   row: { display: 'flex', minHeight: 36, flexWrap: 'wrap', alignItems: 'center', gap: 18 },

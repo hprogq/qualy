@@ -28,7 +28,7 @@ const styles = stylex.create({
     alignItems: 'center',
     columnGap: { default: 40, [breakpoints.phone]: 18 },
     rowGap: { default: 20, [breakpoints.phone]: 12 },
-    paddingBlockStart: { default: 24, [breakpoints.phone]: 16 },
+    paddingBlockStart: { default: 10, [breakpoints.phone]: 16 },
     paddingBlockEnd: { default: 20, [breakpoints.phone]: 14 },
     paddingInline: { default: 36, [breakpoints.phone]: layout.pageGutter },
   },

@@ -3559,5 +3559,12 @@
   "person_doer": "Done by",
   "statistics_onlyUnit": "Statistics of this unit only",
   "statistics_scopeClear": "Show everyone",
-  "person_unit": "Unit"
+  "person_unit": "Unit",
+  "access_stuckShort": "{claims, plural, =1 {1 claim stuck} other {# claims stuck}}",
+  "stages_gapsMany": "{count, number} to check",
+  "table_takeAll": "Select all {count, number}",
+  "table_taking": "Selecting",
+  "table_takeAgain": "Couldn’t select, try again",
+  "table_takeMost": "Up to {count, number} at once. Narrow the list first",
+  "records_progress": "{done, number} / {count, number} done"
 }

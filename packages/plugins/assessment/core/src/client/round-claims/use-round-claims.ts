@@ -222,6 +222,7 @@ export function useRoundClaims(batch: BatchDto) {
     claims,
     fields,
     acts,
+    since,
     findings,
     ofQuestion,
     /** everything that lists claims is read again, what is worth another look included */

@@ -61,7 +61,7 @@ const styles = stylex.create({
   bandName: { display: 'flex', height: 18, alignItems: 'center' },
   page: { fontSize: { default: 14, [breakpoints.phone]: 15 } },
   head: {
-    paddingBlockStart: { default: 20, [breakpoints.phone]: 10 },
+    paddingBlockStart: { default: 4, [breakpoints.phone]: 10 },
     paddingInline: { default: 36, [breakpoints.phone]: 16 },
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',

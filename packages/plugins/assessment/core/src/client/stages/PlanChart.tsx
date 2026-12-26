@@ -161,6 +161,7 @@ const styles = stylex.create({
     paddingBlockStart: 41,
   },
   beside: { position: 'relative', zIndex: 1, minWidth: 6 },
+  unseen: { visibility: 'hidden' },
   along: (from: string, wide: string) => ({ marginInlineStart: from, width: wide }),
   over: {
     position: 'absolute',
@@ -302,9 +303,12 @@ export function PlanChart({
       >
         {(bar) => (
           <div
+            inert={bar === null}
             {...stylex.props(
               styles.beside,
-              styles.along(pc(bar.seenFrom), pc(bar.seenTo - bar.seenFrom)),
+              bar === null
+                ? styles.unseen
+                : styles.along(pc(bar.seenFrom), pc(bar.seenTo - bar.seenFrom)),
             )}
           >
             <Follower batchId={work.batch.id} stage={stage} shown={{ kind: 'bar' }} />

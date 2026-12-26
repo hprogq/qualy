@@ -33,7 +33,7 @@ const styles = stylex.create({
   room: { width: '100%', maxWidth: 1240, marginInline: 'auto' },
   body: {
     // the sheet's own corner makes the rest of the room over it (FolioBody)
-    paddingBlockStart: { default: 14, [breakpoints.phone]: 16 },
+    paddingBlockStart: { default: 6, [breakpoints.phone]: 16 },
     paddingBlockEnd: { default: 24, [breakpoints.phone]: 32 },
     paddingInline: { default: 40, [breakpoints.phone]: layout.pageGutter },
   },
@@ -48,7 +48,7 @@ const styles = stylex.create({
     flexShrink: 0,
     flexDirection: 'column',
     marginInlineEnd: 16,
-    paddingBlockStart: 46,
+    paddingBlockStart: 38,
     paddingInlineStart: 20,
   },
   heading: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },

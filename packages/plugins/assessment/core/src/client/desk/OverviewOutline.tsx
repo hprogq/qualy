@@ -23,7 +23,7 @@ const styles = stylex.create({
     display: 'grid',
     columnGap: 48,
     rowGap: 28,
-    paddingBlockStart: { default: 28, [breakpoints.phone]: 20 },
+    paddingBlockStart: { default: 14, [breakpoints.phone]: 20 },
     paddingInline: { default: 36, [breakpoints.phone]: layout.pageGutter },
     gridTemplateColumns: { default: 'minmax(0, 1fr)', [at.two]: 'minmax(0, 1.7fr) minmax(0, 1fr)' },
   },

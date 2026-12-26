@@ -18,7 +18,7 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   head: {
-    paddingBlockStart: 20,
+    paddingBlockStart: 4,
     paddingInline: 36,
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
