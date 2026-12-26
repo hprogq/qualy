@@ -23,11 +23,18 @@ const foundWire = ({ filedAt, determinedAt, ...claim }: FoundLine) => ({
   determinedAt: isoOf(determinedAt),
 })
 
+/** how many are asked for; what is no number asks for as many as usual */
+const countOf = (said: string | undefined): number | undefined => {
+  const many = Number(said)
+  return Number.isInteger(many) && many > 0 ? many : undefined
+}
+
 const findingsWire = (findings: FindingsOf | null) =>
   findings === null
     ? null
     : {
         many: findings.many,
+        open: findings.open,
         items: findings.items.map((finding) => ({
           ...finding,
           claims: finding.claims.map(foundWire),
@@ -177,7 +184,10 @@ export const roundClaimHandlers = handlersOf({
       principal.tenantId,
       params.batchId,
       params.itemId,
-      { ...query, people: listed(query.people) },
+      {
+        ...{ on: query.on, by: query.by?.split(',') },
+        ...{ people: listed(query.people), limit: countOf(query.limit) },
+      },
       yield* requestLocale,
       principal,
     )

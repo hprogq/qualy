@@ -92,12 +92,18 @@ describe.runIf(postgresAvailable)('the claims of a round, as served', () => {
 
   it('notes a finding as looked at, and takes the note back', async () => {
     const { itemId } = fixture
+    // laid together by two fields at once, with a comma between as the address has them
+    const by = ['field:name', LEVEL]
     const found = async () => {
-      const { body } = await web.ask(ADMIN, at(`/findings/${itemId}?on=${LEVEL}`))
+      const { body } = await web.ask(
+        ADMIN,
+        at(`/findings/${itemId}?by=${by.join(',')}&on=${LEVEL}&limit=1`),
+      )
+      expect(body['compared']).toMatchObject({ by, on: LEVEL })
       return (body['differ'] as { items: Record<string, unknown>[] }).items[0]!
     }
     const first = await found()
-    expect(first).toMatchObject({ name: 'Alpha cup', checked: null })
+    expect(first).toMatchObject({ words: ['Alpha cup', 'national'], checked: null })
     const note = (over: object) =>
       web.ask(
         ADMIN,
@@ -107,6 +113,7 @@ describe.runIf(postgresAvailable)('the claims of a round, as served', () => {
           kind: 'differ',
           finding: first['key'],
           stamp: first['stamp'],
+          by,
           on: LEVEL,
           checked: true,
           ...over,

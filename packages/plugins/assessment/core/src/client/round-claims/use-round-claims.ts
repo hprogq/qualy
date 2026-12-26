@@ -70,6 +70,7 @@ export const useClaimsPlace = () => {
   const [check] = usePageQueryState('check')
   const [by] = usePageQueryState('by')
   const [on] = usePageQueryState('on')
+  const [groups] = usePageQueryState('groups')
   const [when] = usePageQueryState('when')
   const [claim] = usePageQueryState('claim')
   const [q] = usePageQueryState('q')
@@ -80,11 +81,29 @@ export const useClaimsPlace = () => {
   const [cols] = usePageQueryState('cols')
   return useMemo(() => {
     const said: Record<string, string> = {
-      ...{ view, item, tab, who, basis, check, by, on, when, claim },
+      ...{ view, item, tab, who, basis, check, by, on, groups, when, claim },
       ...{ q, f, sort, unit, page, cols },
     }
     return claimsPlaceOf((key) => said[key])
-  }, [view, item, tab, who, basis, check, by, on, when, claim, q, f, sort, unit, page, cols])
+  }, [
+    view,
+    item,
+    tab,
+    who,
+    basis,
+    check,
+    by,
+    on,
+    groups,
+    when,
+    claim,
+    q,
+    f,
+    sort,
+    unit,
+    page,
+    cols,
+  ])
 }
 
 export function useRoundClaims(batch: BatchDto) {

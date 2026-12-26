@@ -145,7 +145,7 @@ function Shares({ values }: { values: readonly GroupValue[] }) {
 export function FindingGroup({
   id,
   name,
-  about,
+  about = [],
   values,
   says,
   open,
@@ -156,8 +156,8 @@ export function FindingGroup({
 }: {
   id: string
   name: ReactNode
-  /** a few words under the name */
-  about?: ReactNode
+  /** a few words under the name, a line each */
+  about?: readonly string[]
   /** what its claims were given, the most frequent first, where that is what differs */
   values?: readonly GroupValue[]
   /** how many there are, where there is nothing to compare */
@@ -183,7 +183,11 @@ export function FindingGroup({
         )}
         <span {...stylex.props(styles.named)}>
           <span {...stylex.props(styles.name)}>{name}</span>
-          {about !== undefined && <span {...stylex.props(styles.about)}>{about}</span>}
+          {about.map((line) => (
+            <span key={line} {...stylex.props(styles.about)}>
+              {line}
+            </span>
+          ))}
         </span>
         {values !== undefined && <Shares values={values} />}
         <span {...stylex.props(styles.values)}>
@@ -196,6 +200,11 @@ export function FindingGroup({
                 <span {...stylex.props(styles.many)}>{m.records_many({ count: many })}</span>
               </span>
             ))
+          )}
+          {values !== undefined && values.length > FEW_VALUES && (
+            <span {...stylex.props(styles.value, styles.many)}>
+              {m.records_moreValues({ count: values.length - FEW_VALUES })}
+            </span>
           )}
         </span>
         {open === undefined && (

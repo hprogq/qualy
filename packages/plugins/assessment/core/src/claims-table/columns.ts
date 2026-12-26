@@ -168,6 +168,8 @@ export type Narrowing =
 /** the most columns narrowed at once, and the most values one is narrowed to */
 const MOST_NARROWED = 20
 const MOST_VALUES = 200
+/** and as long as what a table is narrowed to may be on its way */
+export const LONGEST_FILTER = 4000
 
 const numberOr = (value: unknown): number | null | undefined =>
   value === undefined || value === null

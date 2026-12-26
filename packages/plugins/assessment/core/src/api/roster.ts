@@ -24,7 +24,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { MOVED_AS, NOWHERE, PARTICIPANT_EVENT_KINDS } from '../roster/kinds.ts'
-import { columnFacts, placeInList } from './claims-table.ts'
+import { columnFacts, placeInList, tableFilter } from './claims-table.ts'
 import { participantEntryView } from './entries.ts'
 import {
   MAX_DECIDED,
@@ -164,7 +164,7 @@ const whom = Schema.Union([
     matching: Schema.Struct({
       ...soughtQuery,
       numbers: Schema.optional(numbersUpTo(MAX_NUMBERS_LISTED)),
-      filter: Schema.optional(boundedText(4000)),
+      filter: tableFilter,
     }),
     except: Schema.optional(idsUpTo(2000)),
   }),
@@ -283,8 +283,7 @@ export const rosterEndpoints = [
       ...numberedPageQuery,
       ...soughtQuery,
       numbers: Schema.optional(numbersQuery),
-      /** the columns narrowed, as a json object by their keys (claims-table/columns.ts) */
-      filter: Schema.optional(boundedText(4000)),
+      filter: tableFilter,
       /** the column they are put in order by, the largest first where it begins with a minus */
       sort: Schema.optional(boundedText(128)),
       /** the page this person is on, and who stands before and after them */

@@ -1,14 +1,13 @@
-import { Fragment, type ReactNode, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon, SearchIcon } from 'lucide-react'
+import { SearchIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Input } from '@qualy/ui/input'
-import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { type Column, isChoosable, usualColumns } from './column.ts'
 import { Marked } from './Marked.tsx'
+import { Menu } from './Menu.tsx'
+import { menu } from './menu-styles.ts'
 import type { ColumnWords } from './use-column-words.ts'
 import { kindWord } from './words.ts'
 import { type TableUnit, unitLines } from './unit-lines.ts'
@@ -16,130 +15,6 @@ import * as m from '#messages'
 
 // The two choices about a table that are no column's: whose claims it lists,
 // by the unit they stand at, and which of the question's fields it shows.
-
-const styles = stylex.create({
-  key: {
-    height: { default: 34, [breakpoints.phone]: 44 },
-    maxWidth: 240,
-    gap: 6,
-    fontSize: 13.5,
-    fontWeight: 400,
-  },
-  keyName: {
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  keyOn: { fontWeight: 600 },
-  quiet: { color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
-  glyph: { width: 14, height: 14, flexShrink: 0, color: tokens.mutedForeground },
-  window: { gap: 0, padding: 0, overflow: 'hidden' },
-  find: {
-    padding: 8,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-  },
-  findGlyph: { width: 15, height: 15 },
-  list: {
-    maxHeight: 372,
-    overflowY: 'auto',
-    overscrollBehavior: 'contain',
-    padding: 6,
-  },
-  line: {
-    display: 'flex',
-    width: '100%',
-    minHeight: { default: 34, [breakpoints.phone]: 44 },
-    alignItems: 'center',
-    gap: 10,
-    paddingInline: 8,
-    borderRadius: 7,
-    fontSize: 14,
-    textAlign: 'start',
-    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
-  lineOn: { fontWeight: 600, backgroundColor: tokens.selectedSurface },
-  rule: {
-    alignSelf: 'stretch',
-    flexShrink: 0,
-    boxSizing: 'border-box',
-    width: 12,
-    marginInlineEnd: -10,
-    borderInlineStartWidth: 1.5,
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.border,
-  },
-  name: { minWidth: 0, overflowWrap: 'anywhere', paddingBlock: 5, lineHeight: '19px' },
-  many: {
-    marginInlineStart: 'auto',
-    flexShrink: 0,
-    fontSize: 13,
-    fontWeight: 400,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  none: {
-    margin: 0,
-    paddingBlock: 12,
-    paddingInline: 8,
-    fontSize: 13,
-    color: tokens.mutedForeground,
-  },
-  part: {
-    margin: 0,
-    paddingBlockStart: 8,
-    paddingBlockEnd: 4,
-    paddingInline: 8,
-    fontSize: 12.5,
-    lineHeight: '18px',
-    color: tokens.mutedForeground,
-  },
-  foot: {
-    padding: 6,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.divider,
-  },
-  whole: { width: '100%', height: 34, fontSize: 13, fontWeight: 400 },
-})
-
-function Menu({
-  name,
-  says,
-  chosen = false,
-  open,
-  onOpen,
-  children,
-  label,
-}: {
-  name: ReactNode
-  says?: ReactNode
-  chosen?: boolean
-  open: boolean
-  onOpen: (next: boolean) => void
-  children: ReactNode
-  label: string
-}) {
-  return (
-    <Popover open={open} onOpenChange={onOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" className={stylex.props(styles.key).className}>
-          <span {...stylex.props(styles.keyName, chosen && styles.keyOn)}>{name}</span>
-          {says !== undefined && <span {...stylex.props(styles.quiet)}>{says}</span>}
-          <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph)} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent aria-label={label} align="end" width={332} fitViewport xstyle={styles.window}>
-        {children}
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 /** whose claims the table lists, by the unit they stand at */
 export function UnitsMenu({
@@ -177,27 +52,27 @@ export function UnitsMenu({
       open={open}
       onOpen={setOpen}
     >
-      <div {...stylex.props(styles.find)}>
+      <div {...stylex.props(menu.find)}>
         <Input
           type="search"
           aria-label={m.table_findUnit()}
           placeholder={m.table_unitName()}
           value={sought}
           onChange={(event) => setSought(event.target.value)}
-          lead={<SearchIcon aria-hidden {...stylex.props(styles.findGlyph)} />}
+          lead={<SearchIcon aria-hidden {...stylex.props(menu.findGlyph)} />}
         />
       </div>
-      <div role="listbox" aria-label={m.table_units()} {...stylex.props(styles.list)}>
+      <div role="listbox" aria-label={m.table_units()} {...stylex.props(menu.list)}>
         {looked === '' && (
           <button
             type="button"
             role="option"
             aria-selected={chosen === null}
             onClick={() => choose(null)}
-            {...stylex.props(styles.line, chosen === null && styles.lineOn)}
+            {...stylex.props(menu.line, chosen === null && menu.lineOn)}
           >
-            <span {...stylex.props(styles.name)}>{m.table_allUnits()}</span>
-            <span {...stylex.props(styles.many)}>{words.count(all)}</span>
+            <span {...stylex.props(menu.name)}>{m.table_allUnits()}</span>
+            <span {...stylex.props(menu.many)}>{words.count(all)}</span>
           </button>
         )}
         {listed.map((line) => (
@@ -207,19 +82,19 @@ export function UnitsMenu({
             role="option"
             aria-selected={line.id === chosen}
             onClick={() => choose(line.id)}
-            {...stylex.props(styles.line, line.id === chosen && styles.lineOn)}
+            {...stylex.props(menu.line, line.id === chosen && menu.lineOn)}
           >
             {looked === '' &&
               Array.from({ length: line.depth }, (_, level) => (
-                <span key={level} aria-hidden {...stylex.props(styles.rule)} />
+                <span key={level} aria-hidden {...stylex.props(menu.rule)} />
               ))}
-            <span {...stylex.props(styles.name)}>
+            <span {...stylex.props(menu.name)}>
               <Marked text={line.name} sought={sought} />
             </span>
-            <span {...stylex.props(styles.many)}>{words.count(line.within)}</span>
+            <span {...stylex.props(menu.many)}>{words.count(line.within)}</span>
           </button>
         ))}
-        {listed.length === 0 && <p {...stylex.props(styles.none)}>{m.table_noUnit()}</p>}
+        {listed.length === 0 && <p {...stylex.props(menu.none)}>{m.table_noUnit()}</p>}
       </div>
     </Menu>
   )
@@ -276,14 +151,14 @@ export function FieldsMenu({
       open={open}
       onOpen={setOpen}
     >
-      <div role="group" aria-label={m.table_fields()} {...stylex.props(styles.list)}>
+      <div role="group" aria-label={m.table_fields()} {...stylex.props(menu.list)}>
         {parts.map((part) => (
           <Fragment key={part.name}>
-            {parts.length > 1 && <p {...stylex.props(styles.part)}>{part.name}</p>}
+            {parts.length > 1 && <p {...stylex.props(menu.part)}>{part.name}</p>}
             {part.columns.map((column) => {
               const on = shown.includes(column.key)
               return (
-                <label key={column.key} data-field={column.key} {...stylex.props(styles.line)}>
+                <label key={column.key} data-field={column.key} {...stylex.props(menu.line)}>
                   <Checkbox
                     checked={on}
                     disabled={on && last(column)}
@@ -291,8 +166,8 @@ export function FieldsMenu({
                       show(on ? shown.filter((key) => key !== column.key) : [...shown, column.key])
                     }
                   />
-                  <span {...stylex.props(styles.name)}>{column.name}</span>
-                  <span {...stylex.props(styles.many)}>
+                  <span {...stylex.props(menu.name)}>{column.name}</span>
+                  <span {...stylex.props(menu.many)}>
                     {column.field === true ? kindWord(column.kind) : null}
                   </span>
                 </label>
@@ -301,10 +176,10 @@ export function FieldsMenu({
           </Fragment>
         ))}
       </div>
-      <div {...stylex.props(styles.foot)}>
+      <div {...stylex.props(menu.foot)}>
         <Button
           variant="ghost"
-          className={stylex.props(styles.whole).className}
+          className={stylex.props(menu.whole).className}
           disabled={shown.length === all.length}
           onClick={() => show(all)}
         >

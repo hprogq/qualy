@@ -11,27 +11,28 @@ import type { LinePart } from '../entry/identity.ts'
 import { BatchNotFound, BatchReadOnly, FindingChanged, ItemNotFound } from '../errors.ts'
 import { dieQuery } from '../server/context.ts'
 import type { ClaimScope } from './claims-db.ts'
-import type { FindingKind } from './finding-kinds.ts'
+import { type FindingKind, FINDINGS_LISTED, FINDINGS_MOST } from './finding-kinds.ts'
 import {
+  agreementIn,
   checkedIn,
   claimsBesideAnother,
   claimsMoved,
   claimsNamedAlike,
   filesHandedIn,
+  type Laid,
   noteChecked,
-  type Pair,
   uncheck,
 } from './findings-db.ts'
 import {
+  callsForALook,
   checkOf,
+  chosenBy,
   comparable,
   determinedDifferently,
   filedAgain,
   type Finding,
   handedInTwice,
-  pairOf,
-  raisedByItself,
-  usualPair,
+  usualOn,
 } from './findings.ts'
 import { foundClaimRows, type FoundClaimRow } from './found-claims-db.ts'
 import type { RoundClaimsDeps } from './asking.ts'
@@ -50,8 +51,15 @@ export interface FoundOn {
   readonly names: readonly string[]
 }
 
+/** the same of claims determined differently: in which field, and whether it asks for a look by itself */
+export interface DifferOn extends FoundOn {
+  readonly on: string
+  readonly calls: boolean
+}
+
 export interface RoundFindings {
-  readonly differ: readonly FoundOn[]
+  /** the ones that ask for a look before those that do not */
+  readonly differ: readonly DifferOn[]
   readonly again: readonly FoundOn[]
   readonly files: readonly FoundOn[]
   readonly moved: readonly FoundOn[]
@@ -81,8 +89,13 @@ export interface FoundLine {
 export interface FindingView {
   readonly key: string
   readonly stamp: string
-  /** the words the claims say alike, or the file's name */
+  /** whose name the claims share, or the file's */
   readonly name: string
+  /** what they say in each field they were laid together by, as most of them write it */
+  readonly words: readonly string[]
+  /** the other ways it was written, as far as there are not too many, and how many there are */
+  readonly others: readonly (readonly string[])[]
+  readonly ways: number
   readonly values: readonly { readonly said: string; readonly many: number }[]
   readonly many: number
   readonly people: number
@@ -94,21 +107,33 @@ export interface FindingView {
 }
 
 export interface FindingsOf {
-  /** the largest first; the ones looked at already after those that were not */
+  /** the largest first, as many as were asked for; then as many of the ones looked at already */
   readonly items: readonly FindingView[]
   readonly many: number
+  /** those nobody has looked at, listed or not: how many they are, and the claims and people in them */
+  readonly open: { readonly many: number; readonly claims: number; readonly people: number }
 }
 
 export interface QuestionFindings {
-  /** what claims are laid together by and compared in, and what may be chosen for either */
-  readonly pair: { readonly by: string; readonly on: string } | null
+  /** how claims are compared; null where the question has nothing to lay them together by, or nothing determined */
+  readonly compared: {
+    readonly by: readonly string[]
+    readonly on: string
+    /** whether what differs there asks for a look by itself */
+    readonly calls: boolean
+    /**
+     * Every field they may be compared in: how many names more than one claim
+     * has, and how many of those were determined differently in it.
+     */
+    readonly fields: readonly {
+      readonly column: string
+      readonly compared: number
+      readonly differing: number
+    }[]
+  } | null
+  /** what may be chosen for either */
   readonly by: readonly FieldColumn[]
   readonly on: readonly FieldColumn[]
-  /** how many names more than one claim has; null where nothing can be compared */
-  readonly compared: number | null
-  /** how many of those names were determined differently, raised by itself or not */
-  readonly differing: number | null
-  /** claims are only raised by themselves where most names agree; chosen fields always show what they find */
   readonly differ: FindingsOf | null
   readonly again: FindingsOf | null
   readonly files: FindingsOf | null
@@ -125,9 +150,11 @@ export interface QuestionFindings {
 }
 
 export interface FindingsRequest {
-  readonly by?: string | undefined
+  readonly by?: readonly string[] | undefined
   readonly on?: string | undefined
   readonly people?: readonly string[] | undefined
+  /** as many of each kind as are listed, and as many of those looked at already */
+  readonly limit?: number | undefined
 }
 
 export interface CheckingMethods {
@@ -154,7 +181,7 @@ export interface CheckingMethods {
       readonly kind: FindingKind
       readonly finding: string
       readonly stamp: string
-      readonly by?: string | undefined
+      readonly by?: readonly string[] | undefined
       readonly on?: string | undefined
       readonly checked: boolean
     },
@@ -166,11 +193,16 @@ export interface CheckingMethods {
   >
 }
 
-/** as many findings of a kind as a page lists, and as many claims under one */
-const LISTED = 100
+/** as many claims as are listed under a finding */
 const CLAIMS = 50
 /** a few by name, where only how many there are is told */
 const NAMED = 4
+/** and as many other ways of writing one of them, for its claims to be found by all of them */
+const WAYS = 20
+
+/** a value of a field as it is read: what may be chosen has words of its own */
+const wordOf = (field: FieldColumn, said: string): string =>
+  field.options.find(({ value }) => value === said)?.label ?? said
 
 /** what a claim says in a column, by the versions it was filed and determined under */
 const saidIn = (field: FieldColumn, claim: FoundClaimRow) => {
@@ -239,23 +271,47 @@ export const makeChecking = (deps: CheckingDeps): CheckingMethods => {
           const byItem = new Map(questions.map((question) => [question.itemId, question]))
           const checked = yield* checkedIn(tenantId, batchId)
           const isOpen = (finding: Finding) => checkOf(finding, checked) === null
-          const pairs = questions.flatMap((question): [string, Pair][] => {
-            const pair = usualPair(question)
-            return pair === null ? [] : [[question.itemId, pair]]
+          const laid = questions.flatMap((question): readonly Laid[] => {
+            const by = chosenBy(question, undefined)
+            const { on } = comparable(question.fields)
+            return by === null || on.length === 0 ? [] : [{ itemId: question.itemId, by, on }]
+          })
+          const agreements = yield* agreementIn(scope, laid)
+          const compared = laid.flatMap(({ itemId, by, on }) => {
+            const here = agreements.filter((one) => one.itemId === itemId)
+            const field = usualOn(on, here)
+            const told = here.find(({ column }) => column === field?.key)
+            return field === null || told === undefined || told.differing === 0
+              ? []
+              : [{ itemId, by, on: field, calls: callsForALook(told) }]
           })
           const alike = yield* claimsNamedAlike(
             scope,
-            pairs.map(([, pair]) => pair),
+            compared.map(({ itemId, by, on }) => ({ itemId, by, on: [on] })),
           )
-          const differing = new Map(
-            pairs.flatMap(([itemId, pair]) => {
-              const groups = alike.filter((group) => group.itemId === itemId)
-              const found = determinedDifferently(itemId, pair, groups)
-              return raisedByItself(groups.length, found.length)
-                ? [[itemId, found.filter(isOpen)] as const]
-                : []
-            }),
-          )
+          const differ = compared.flatMap(({ itemId, calls, ...fields }): readonly DifferOn[] => {
+            const found = determinedDifferently(
+              itemId,
+              fields,
+              alike.filter((group) => group.itemId === itemId),
+            ).filter(isOpen)
+            const names = new Set(
+              found.map(({ words }) =>
+                words.map((said, at) => wordOf(fields.by[at]!, said)).join(', '),
+              ),
+            )
+            return found.length === 0
+              ? []
+              : [
+                  {
+                    itemId,
+                    many: found.length,
+                    names: [...names].slice(0, NAMED),
+                    on: fields.on.name,
+                    calls,
+                  },
+                ]
+          })
           const again = filedAgain(yield* claimsBesideAnother(scope), byItem).filter(isOpen)
           const files = (yield* filesOf(scope)).filter(isOpen)
           const moved = (yield* claimsMoved(scope, questions, NAMED)).filter(
@@ -287,10 +343,10 @@ export const makeChecking = (deps: CheckingDeps): CheckingMethods => {
           const touching = (findings: readonly Finding[]) => (itemId: string) =>
             findings.filter(({ itemIds }) => itemIds.includes(itemId))
           return {
-            differ: on(
-              (itemId) => differing.get(itemId) ?? [],
-              ({ name }) => name ?? undefined,
-            ),
+            differ: [
+              ...differ.filter(({ calls }) => calls),
+              ...differ.filter(({ calls }) => !calls),
+            ],
             again: on(touching(again), ({ claims }) => named.get(claims[0]!.id)?.participantName),
             files: on(touching(files), ({ attachmentId }) => filename.get(attachmentId ?? '')),
             moved: questions.flatMap(({ itemId }): readonly FoundOn[] => {
@@ -325,18 +381,32 @@ export const makeChecking = (deps: CheckingDeps): CheckingMethods => {
     Effect.gen(function* () {
       const { itemId } = question
       const here = { ...scope, itemId }
-      const pair = pairOf(question, request)
-      const chosen = request.by !== undefined || request.on !== undefined
-      const alike = pair === null ? [] : yield* claimsNamedAlike(here, [pair])
-      const differing = pair === null ? [] : determinedDifferently(itemId, pair, alike)
+      const by = chosenBy(question, request.by)
+      const { on } = comparable(question.fields)
+      const agreements = by === null ? [] : yield* agreementIn(here, [{ itemId, by, on }])
+      const field = on.find(({ key }) => key === request.on) ?? usualOn(on, agreements)
+      const comparison = by === null || field === null ? null : { by, on: field }
+      const told = (key: string) =>
+        agreements.find(({ column }) => column === key) ?? { compared: 0, differing: 0 }
+      const alike =
+        comparison === null || told(comparison.on.key).differing === 0
+          ? []
+          : yield* claimsNamedAlike(here, [{ itemId, by: comparison.by, on: [comparison.on] }])
       return {
-        pair,
-        compared: pair === null ? null : alike.length,
-        differing: pair === null ? null : differing.length,
-        differ:
-          pair === null || !(chosen || raisedByItself(alike.length, differing.length))
-            ? []
-            : differing,
+        comparison,
+        compared:
+          comparison === null
+            ? null
+            : {
+                by: comparison.by.map(({ key }) => key),
+                on: comparison.on.key,
+                calls: callsForALook(told(comparison.on.key)),
+                fields: on.map(({ key }) => {
+                  const { compared, differing } = told(key)
+                  return { column: key, compared, differing }
+                }),
+              },
+        differ: comparison === null ? [] : determinedDifferently(itemId, comparison, alike),
         again: filedAgain(yield* claimsBesideAnother(here), new Map([[itemId, question]])),
         // a file may be handed in here and with a claim on another question
         files: (yield* filesOf(scope)).filter(({ itemIds }) => itemIds.includes(itemId)),
@@ -369,21 +439,46 @@ export const makeChecking = (deps: CheckingDeps): CheckingMethods => {
           const checked = yield* checkedIn(tenantId, batchId)
           const moved = yield* claimsMoved({ ...scope, itemId, people }, [question], CLAIMS)
           const { by, on } = comparable(fields)
-          const everything = [found.differ, found.again, found.files]
-          // whose claims are in what was found decides which of it concerns
-          // the people asked about
+          const most = Math.min(request.limit ?? FINDINGS_LISTED, FINDINGS_MOST)
+          // of what was found, what concerns the people asked about, and of that
+          // as much as is listed: only those claims are read
+          const listed = (findings: readonly Finding[]) => {
+            const concerned = findings
+              .filter(
+                ({ claims }) =>
+                  people.length === 0 || claims.some(({ person }) => people.includes(person)),
+              )
+              .map((finding) => ({ finding, note: checkOf(finding, checked) }))
+            const open = concerned.filter(({ note }) => note === null)
+            const noted = concerned.filter(({ note }) => note !== null)
+            return {
+              listed: [...open.slice(0, most), ...noted.slice(0, most)],
+              many: concerned.length,
+              open: open.map(({ finding }) => finding),
+            }
+          }
+          const differ = listed(found.differ)
+          const again = listed(found.again)
+          const shared = listed(found.files)
+          /** where determinations differ, the claims that are not as most are */
+          const oddIn = ({ claims, values: [most, ...others] }: Finding) =>
+            most === undefined ? claims : others.flatMap((one) => one.claims)
           const rows = yield* foundClaimRows(tenantId, [
             ...new Set([
-              ...everything.flatMap((findings) =>
-                findings.flatMap(({ claims }) => claims.map(({ id }) => id)),
+              ...[differ, again, shared].flatMap((kind) =>
+                kind.listed.flatMap(({ finding }) =>
+                  oddIn(finding)
+                    .slice(0, CLAIMS)
+                    .map(({ id }) => id),
+                ),
               ),
               ...moved.flatMap(({ claimIds }) => claimIds),
             ]),
           ])
-          const concerns = ({ claims }: Finding) =>
-            people.length === 0 ||
-            claims.some(({ id }) => people.includes(rows.get(id)?.participantId ?? ''))
-          const filename = yield* fileNames(tenantId, found.files)
+          const filename = yield* fileNames(
+            tenantId,
+            shared.listed.map(({ finding }) => finding),
+          )
           const line = (id: string, field: FieldColumn | null): readonly FoundLine[] => {
             const row = rows.get(id)
             if (row === undefined) return []
@@ -399,46 +494,44 @@ export const makeChecking = (deps: CheckingDeps): CheckingMethods => {
               },
             ]
           }
-          const view = (finding: Finding): FindingView => {
-            const [most, ...others] = finding.values
-            const listed = most === undefined ? finding.claims : others.flatMap((one) => one.claims)
-            const note = checkOf(finding, checked)
+          const view = ({ finding, note }: (typeof differ.listed)[number]): FindingView => {
+            const odd = oddIn(finding)
             return {
               key: finding.key,
               stamp: finding.stamp,
               name: finding.name ?? filename.get(finding.attachmentId ?? '') ?? '',
+              words: finding.words,
+              others: finding.others.slice(0, WAYS),
+              ways: finding.others.length,
               values: finding.values.map(({ said, claims }) => ({ said, many: claims.length })),
               many: finding.claims.length,
-              people: new Set(finding.claims.map(({ id }) => rows.get(id)?.participantId)).size,
-              claims: listed
+              people: new Set(finding.claims.map(({ person }) => person)).size,
+              claims: odd
                 .slice(0, CLAIMS)
                 .flatMap(({ id }) =>
-                  line(id, finding.kind === 'differ' ? (found.pair?.on ?? null) : null),
+                  line(id, finding.kind === 'differ' ? (found.comparison?.on ?? null) : null),
                 ),
-              more: Math.max(0, listed.length - CLAIMS),
+              more: Math.max(0, odd.length - CLAIMS),
               checked: note === null ? null : { at: note.checkedAt, byName: note.byName },
             }
           }
-          const views = (findings: readonly Finding[]): FindingsOf => {
-            const concerned = findings.filter(concerns).map(view)
-            return {
-              items: [
-                ...concerned.filter((one) => one.checked === null),
-                ...concerned.filter((one) => one.checked !== null),
-              ].slice(0, LISTED),
-              many: concerned.length,
-            }
-          }
+          const views = ({ listed: items, many, open }: ReturnType<typeof listed>): FindingsOf => ({
+            items: items.map(view),
+            many,
+            open: {
+              many: open.length,
+              claims: open.reduce((sum, finding) => sum + oddIn(finding).length, 0),
+              people: new Set(open.map(({ claims }) => claims[0]?.person)).size,
+            },
+          })
           const files = fields.some(({ kind }) => kind === 'files')
           return {
-            pair: found.pair === null ? null : { by: found.pair.by.key, on: found.pair.on.key },
+            compared: found.compared,
             by,
             on,
-            compared: found.compared,
-            differing: found.differing,
-            differ: found.pair === null ? null : views(found.differ),
-            again: views(found.again),
-            files: files ? views(found.files) : null,
+            differ: found.comparison === null ? null : views(differ),
+            again: views(again),
+            files: files ? views(shared) : null,
             moved:
               on.length === 0
                 ? null

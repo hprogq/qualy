@@ -50,7 +50,11 @@ export function ChecksPanel({
       xstyle={styles.fill}
     >
       {kind !== null && (
-        <CheckKinds kinds={kinds} chosen={kind} onChoose={(next) => go.update({ check: next })}>
+        <CheckKinds
+          kinds={kinds}
+          chosen={kind}
+          onChoose={(next) => go.update({ check: next, groups: '' })}
+        >
           {place.itemId === null
             ? findings.data !== undefined && (
                 <RoundChecks work={work} go={go} kind={kind} findings={findings.data} />

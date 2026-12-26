@@ -1,5 +1,5 @@
-import { Effect } from 'effect'
-import { sql } from 'kysely'
+import { Clock, Effect } from 'effect'
+import { type RawBuilder, sql } from 'kysely'
 import type { FieldColumn } from '../claims-table/columns.ts'
 import { inWrittenOrder } from '../claims-table/planning.ts'
 import { db, epoch, msOf, uuids } from '../db/sql.ts'
@@ -15,14 +15,8 @@ export interface FoundClaim {
   readonly id: string
   /** what of it was compared: the determination it stands on, or the version handed in */
   readonly fact: string
-}
-
-/** where the answers of a field are kept, version by version */
-const placesOf = (fields: readonly FieldColumn[], kept: 'held' | 'judged') => {
-  const places = fields.flatMap((field) => field[kept])
-  return sql`select * from unnest(
-    ${uuids(places.map(({ revisionId }) => revisionId))}, ${places.map(({ at }) => at)}::text[]
-  ) as place (revision, at)`
+  /** whose it is */
+  readonly person: string
 }
 
 /** the claims passed, with what each stands determined as */
@@ -34,6 +28,7 @@ const passedIn = (k: Query, scope: ClaimScope) =>
     .select([
       'e.id as id',
       'e.itemId as item',
+      'e.participantId as person',
       'rec.id as fact',
       'rec.createdAt as since',
       'er.itemRevisionId as revision',
@@ -43,61 +38,266 @@ const passedIn = (k: Query, scope: ClaimScope) =>
     ])
     .where('e.status', '=', 'approved')
 
-/** which field claims are laid together by, and which they should then agree in */
-export interface Pair {
-  readonly by: FieldColumn
-  readonly on: FieldColumn
+/** the fields of a question its claims are laid together by, and the ones they are compared in */
+export interface Laid {
+  readonly itemId: string
+  readonly by: readonly FieldColumn[]
+  readonly on: readonly FieldColumn[]
+}
+
+/** how far claims that say the same were determined alike in one field */
+export interface Agreement {
+  readonly itemId: string
+  readonly column: string
+  /** how many names more than one claim has, and how many of those were determined differently */
+  readonly compared: number
+  readonly differing: number
 }
 
 export interface NamedAlike {
   readonly itemId: string
-  readonly name: string
-  readonly many: number
-  /** each with what it was determined as; none where all of them agree */
-  readonly claims: readonly (FoundClaim & { readonly said: string })[] | null
+  /** what they say alike, without what two ways of writing it differ in */
+  readonly key: string
+  /** the words themselves field by field, as most of them were written, and every way there is */
+  readonly words: readonly string[]
+  readonly spellings: readonly (readonly string[])[]
+  /** each with what it was determined as */
+  readonly claims: readonly (FoundClaim & { readonly said: string })[]
 }
 
-/** the claims passed under each of these questions that say the same in its first field, more than one of them */
-export const claimsNamedAlike = (scope: ClaimScope, pairs: readonly Pair[]) =>
-  pairs.length === 0
-    ? Effect.succeed<readonly NamedAlike[]>([])
-    : db.query(async (k) => {
-        await inWrittenOrder(k as never)
-        const by = pairs.map((pair) => pair.by)
-        const on = pairs.map((pair) => pair.on)
-        const { rows } = await sql<{
-          item: string
-          name: string
-          many: number
-          claims: NamedAlike['claims']
-        }>`
-          with claims as materialized (${passedIn(k, scope)}),
-          named as (${placesOf(by, 'held')}),
-          filed as (${placesOf(on, 'held')}),
-          judged as (${placesOf(on, 'judged')}),
-          said as (
-            select c.id, c.item, c.fact, c.since, nullif(btrim(c.payload ->> n.at), '') as name,
-                   coalesce(nullif(btrim(c.determined ->> j.at), ''),
-                            nullif(btrim(c.payload ->> f.at), '')) as said
-              from claims c
-              join named n on n.revision = c.revision
-              left join filed f on f.revision = c.revision
-              left join judged j on j.revision = c.determined_by
-          )
-          select item, name, count(*)::int as many,
-                 case when count(distinct said) > 1 then json_agg(
-                   json_build_object('id', id, 'fact', fact, 'said', said) order by since, id) end as claims
-            from said
-           where name is not null and said is not null
-           group by item, name
-          having count(*) > 1`.execute(k)
-        return rows.map(({ item, ...row }): NamedAlike => ({ ...row, itemId: item }))
-      })
+/** what stands between the parts of a name, which nobody writes */
+const BETWEEN = '\u001f'
+
+/** a number as it is, whichever way it was written: 0.5 and 0.50 are one */
+const measuredAs = (said: RawBuilder<unknown>, measured: RawBuilder<unknown>) =>
+  sql`case when ${measured} and ${said} ~ '^-?[0-9]+([.][0-9]+)?$'
+           then trim_scale(${said}::numeric)::text else ${said} end`
+
+/** whatever stands around words and between them */
+const MARK =
+  '[][[:space:]!"$%&\'()*,./:;<=>?@\\\\^_`{|}~“”‘’《》〈〉「」『』【】〔〕、。—–·・‧～…-]'
+/** as far back as four figures alone are taken for a year */
+const YEARS_BACK = 10
+
+/**
+ * What names of one thing differ in without meaning another: an edition, a
+ * year, and the marks and spaces around them.
+ *
+ * Whatever a figure may number is left alone, for two rooms are two things:
+ * four figures by themselves are a year only where they may be a recent one,
+ * and not where they number a grade, a class or a room, or stand among other
+ * figures. So is what tells two languages of one name apart, C++ and C.
+ */
+const besidesTheName = (thisYear: number): readonly string[] => {
+  const counted = '[0-9零〇一二三四五六七八九十百]+'
+  const recent = Array.from({ length: YEARS_BACK + 2 }, (_, back) => thisYear + 1 - back).join('|')
+  return [
+    `(第?\\s*${counted}|首)\\s*[届屆]|第\\s*${counted}\\s*[次期]`,
+    '(?<![0-9])((19|20)?[0-9]{2}\\s*[-—–~至/]\\s*)?(19|20)?[0-9]{2}\\s*学年度?',
+    '(?<![0-9])(19|20)[0-9]{2}\\s*年度?',
+    `(?<![0-9]|[0-9]${MARK}{1,3}|[楼栋幢座号室舍寓]\\s*)(${recent})` +
+      `(?![0-9]|${MARK}{1,3}[0-9]|\\s*(级|号|班(?!级)|室(?!内)))`,
+    `(${MARK}|(?<![a-z0-9+#])[+#])+`,
+  ]
+}
+
+/**
+ * Words somebody wrote, as far as they say which thing is meant. A space
+ * between figures stays: 12-305 and 123-05 are two rooms.
+ */
+const plainly = (said: RawBuilder<unknown>, thisYear: number) => {
+  const without = (text: RawBuilder<unknown>, pattern: string, by: string) =>
+    sql`regexp_replace(${text}, ${pattern}, ${by}, 'g')`
+  const whole = sql`lower(normalize(${said}, NFKC))`
+  const name = besidesTheName(thisYear).reduce<RawBuilder<unknown>>(
+    (text, pattern) => without(text, pattern, ' '),
+    whole,
+  )
+  return sql`coalesce(nullif(${without(name, '(?<![0-9]) | (?![0-9])', '')}, ''), ${whole})`
+}
+
+/**
+ * The claims passed, each beside what it says in the fields it is laid
+ * together by and what it was determined as in every field it is compared in.
+ *
+ * A field says what it was determined as, or what was filed where nobody
+ * determined it, as it does on every list of claims. Only the field that is
+ * compared is taken as it was filed, where claims are laid together by it as
+ * well: what was filed alike and determined differently is what is looked for.
+ */
+const laidTogether = (
+  k: Query,
+  scope: ClaimScope,
+  questions: readonly Laid[],
+  thisYear: number,
+) => {
+  const by = questions.flatMap(({ itemId, by: fields }) =>
+    fields.map((field, part) => ({
+      ...field,
+      itemId,
+      name: String(part),
+      part,
+      all: fields.length,
+    })),
+  )
+  const on = questions.flatMap(({ itemId, by: beside, on: fields }) =>
+    fields.map((field) => ({
+      ...field,
+      itemId,
+      name: field.key,
+      // the part of the name that is taken as it was filed, and none with -1
+      filed: beside.findIndex(({ key }) => key === field.key),
+    })),
+  )
+  const places = (fields: readonly (typeof by | typeof on)[number][], kept: 'held' | 'judged') => {
+    const all = fields.flatMap(({ itemId, name, [kept]: at }) =>
+      at.map((one) => ({ ...one, itemId, name })),
+    )
+    return sql`select * from unnest(
+      ${uuids(all.map(({ itemId }) => itemId))}, ${all.map(({ name }) => name)}::text[],
+      ${uuids(all.map(({ revisionId }) => revisionId))}, ${all.map(({ at }) => at)}::text[]
+    ) as place (item, name, revision, at)`
+  }
+  const figure = sql`kind = 'number'`
+  return sql`
+    claims as materialized (${passedIn(k, scope)}),
+    parts as (
+      select * from unnest(
+        ${uuids(by.map(({ itemId }) => itemId))}, ${by.map(({ name }) => name)}::text[],
+        ${by.map(({ part }) => part)}::int[], ${by.map(({ all }) => all)}::int[],
+        ${by.map(({ kind }) => kind)}::text[]
+      ) as one (item, name, part, parts, kind)
+    ),
+    part_filed as (${places(by, 'held')}),
+    part_judged as (${places(by, 'judged')}),
+    compared as (
+      select * from unnest(
+        ${uuids(on.map(({ itemId }) => itemId))}, ${on.map(({ name }) => name)}::text[],
+        ${on.map(({ kind }) => kind)}::text[], ${on.map(({ filed }) => filed)}::int[]
+      ) as one (item, col, kind, as_filed)
+    ),
+    filed as (${places(on, 'held')}),
+    judged as (${places(on, 'judged')}),
+    filled as materialized (
+      select id, item, part, parts, kind = 'text' as wordy,
+             ${measuredAs(sql`filed`, figure)} as filed,
+             ${measuredAs(sql`coalesce(determined, filed)`, figure)} as stands
+        from (
+          select c.id, c.item, p.part, p.parts, p.kind,
+                 nullif(btrim(c.payload ->> f.at), '') as filed,
+                 nullif(btrim(c.determined ->> j.at), '') as determined
+            from claims c
+            join parts p on p.item = c.item
+            left join part_filed f on f.item = c.item and f.name = p.name and f.revision = c.revision
+            left join part_judged j on j.item = c.item and j.name = p.name and j.revision = c.determined_by
+        ) one
+    ),
+    named as materialized (
+      select f.id, w.as_filed, f.part, f.parts, f.wordy,
+             case when f.part = w.as_filed then f.filed else f.stands end as said
+        from filled f
+        join (select distinct item, as_filed from compared) w on w.item = f.item
+    ),
+    -- a name is worked out once, however many claims it stands on
+    plain as materialized (
+      select one.said, ${plainly(sql`one.said`, thisYear)} as name
+        from (select distinct said from named where wordy and said is not null) one
+    ),
+    -- a claim that leaves one of them blank is laid beside no other; words are
+    -- held against each other byte by byte, and never put in anybody's order
+    alike as materialized (
+      select n.id, n.as_filed,
+             string_agg(coalesce(p.name, n.said), ${BETWEEN}::text order by n.part)
+               collate "C" as name,
+             (jsonb_agg(n.said order by n.part)::text) collate "C" as words
+        from named n
+        left join plain p on n.wordy and p.said = n.said
+       group by n.id, n.as_filed
+      having count(n.said) = min(n.parts)
+    ),
+    said as (
+      select one.*, (${measuredAs(sql`one.said`, sql`one.kind = 'number'`)}) collate "C" as value
+        from (
+          select c.id, c.item, c.fact, c.person, c.since, a.name, a.words, o.col, o.kind,
+                 coalesce(nullif(btrim(c.determined ->> j.at), ''),
+                          nullif(btrim(c.payload ->> f.at), '')) as said
+            from claims c
+            join alike a on a.id = c.id
+            join compared o on o.item = c.item and o.as_filed = a.as_filed
+            left join filed f on f.item = c.item and f.name = o.col and f.revision = c.revision
+            left join judged j on j.item = c.item and j.name = o.col and j.revision = c.determined_by
+        ) one
+       where one.said is not null
+    )`
+}
+
+const yearNow = Clock.currentTimeMillis.pipe(Effect.map((now) => new Date(now).getUTCFullYear()))
+
+/** of every field claims may be compared in, how far those that say the same agree */
+export const agreementIn = Effect.fnUntraced(function* (
+  scope: ClaimScope,
+  questions: readonly Laid[],
+) {
+  if (questions.length === 0) return []
+  const thisYear = yield* yearNow
+  return yield* db.query(async (k): Promise<readonly Agreement[]> => {
+    await inWrittenOrder(k as never)
+    const { rows } = await sql<{
+      item: string
+      col: string
+      compared: number
+      differing: number
+    }>`
+      with ${laidTogether(k, scope, questions, thisYear)}
+      select item, col, count(*)::int as compared,
+             count(*) filter (where kinds > 1)::int as differing
+        from (
+          select item, col, name, count(distinct value) as kinds
+            from said group by item, col, name having count(*) > 1
+        ) one
+       group by item, col`.execute(k)
+    return rows.map(({ item, col, ...row }) => ({ ...row, itemId: item, column: col }))
+  })
+})
+
+/** the claims that say the same and were determined differently, question by question in one field of each */
+export const claimsNamedAlike = Effect.fnUntraced(function* (
+  scope: ClaimScope,
+  questions: readonly Laid[],
+) {
+  if (questions.length === 0) return []
+  const thisYear = yield* yearNow
+  return yield* db.query(async (k): Promise<readonly NamedAlike[]> => {
+    await inWrittenOrder(k as never)
+    const { rows } = await sql<{
+      item: string
+      name: string
+      words: string
+      spellings: string[]
+      claims: NamedAlike['claims']
+    }>`
+      with ${laidTogether(k, scope, questions, thisYear)}
+      select item, name, mode() within group (order by words) as words,
+             array_agg(distinct words) as spellings,
+             json_agg(json_build_object('id', id, 'fact', fact, 'person', person, 'said', said)
+                      order by since, id) as claims
+        from said
+       group by item, name
+      having count(*) > 1 and count(distinct value) > 1`.execute(k)
+    const written = (words: string) => JSON.parse(words) as readonly string[]
+    return rows.map(({ item, name, words, spellings, claims }) => ({
+      itemId: item,
+      key: name,
+      words: written(words),
+      spellings: spellings.map(written),
+      claims,
+    }))
+  })
+})
 
 /** a claim beside another of the same person on the same question */
 export interface BesideAnother extends FoundClaim {
   readonly itemId: string
-  readonly participantId: string
   /** the version of the question it was filed under */
   readonly revisionId: string
   readonly payload: unknown
@@ -136,10 +336,9 @@ export const claimsBesideAnother = (scope: ClaimScope) =>
       .where('beside', '>', '1')
       .orderBy('id')
       .execute()
-    return rows.map(({ question, person, version, ...row }) => ({
+    return rows.map(({ question, version, ...row }) => ({
       ...row,
       itemId: question,
-      participantId: person,
       revisionId: version,
     }))
   })
@@ -155,7 +354,7 @@ export const filesHandedIn = (scope: ClaimScope) =>
   db.query(async (k): Promise<readonly FiledFile[]> => {
     await inWrittenOrder(k as never)
     const standing = claimsIn(k, scope)
-      .select(['e.id as id', 'er.id as fact', 'e.itemId as question'])
+      .select(['e.id as id', 'er.id as fact', 'e.participantId as person', 'e.itemId as question'])
       .where('i.status', '=', 'active')
       .where('e.status', '<>', 'rejected')
     const rows = await k
@@ -164,7 +363,13 @@ export const filesHandedIn = (scope: ClaimScope) =>
       .innerJoin('EntryRevisionAttachment as era', (join) =>
         join.onRef('era.revisionId', '=', 'standing.fact').on('era.tenantId', '=', scope.tenantId),
       )
-      .select(['standing.id', 'standing.fact', 'standing.question', 'era.attachmentId as file'])
+      .select([
+        'standing.id',
+        'standing.fact',
+        'standing.person',
+        'standing.question',
+        'era.attachmentId as file',
+      ])
       .union((of) =>
         of
           .selectFrom('standing')
@@ -187,6 +392,7 @@ export const filesHandedIn = (scope: ClaimScope) =>
           .select([
             'standing.id',
             'standing.fact',
+            'standing.person',
             'standing.question',
             'rsa.attachmentId as file',
           ]),

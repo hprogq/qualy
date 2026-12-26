@@ -4,20 +4,22 @@ import type { QuestionColumns } from '../claims-table/versions-db.ts'
 import { identityPartsOf } from '../entry/identity.ts'
 import type { FindingKind } from './finding-kinds.ts'
 import type {
+  Agreement,
   BesideAnother,
   CheckedRow,
   FiledFile,
   FoundClaim,
   NamedAlike,
-  Pair,
 } from './findings-db.ts'
 
 // What is worth another look among the claims of a round, worked out from
 // them each time.
 //
-// Claims are laid together by the words they were filed in, so what is
-// written two ways is two things to this, and it finds a part of what there
-// is. It decides nothing and changes no figure: somebody looks, and says so.
+// Claims are laid together by what they say in words, but for an edition, a
+// year and the marks around them. What is written two ways beyond
+// that is two things to this, and it finds a part of what there is. It
+// decides nothing and changes no figure: somebody looks, and says so. And it
+// keeps nothing back: whatever may be compared is, and is told.
 
 /** one thing to look at */
 export interface Finding {
@@ -29,8 +31,11 @@ export interface Finding {
   /** the questions its claims are on */
   readonly itemIds: readonly string[]
   readonly claims: readonly FoundClaim[]
-  /** the words the claims say alike */
+  /** the words the claims say alike, where it is one word */
   readonly name: string | null
+  /** what they say in each field they were laid together by, and how else it was written */
+  readonly words: readonly string[]
+  readonly others: readonly (readonly string[])[]
   /** what they were determined as, the most frequent first; only where that is what differs */
   readonly values: readonly { readonly said: string; readonly claims: readonly FoundClaim[] }[]
   /** a file of those that are one, for its name */
@@ -40,46 +45,78 @@ export interface Finding {
 const stampOf = (claims: readonly FoundClaim[]) =>
   hashCanonicalJson(claims.map(({ fact }) => fact).toSorted())
 
-/** the fields claims may be laid together by, and the ones they may be compared in */
+/** which fields claims are laid together by, and the one they should then agree in */
+export interface Comparison {
+  readonly by: readonly FieldColumn[]
+  readonly on: FieldColumn
+}
+
+/**
+ * The fields claims may be laid together by, which is anything but files, and
+ * the ones they may be compared in, which is anything somebody determined.
+ */
 export const comparable = (fields: readonly FieldColumn[]) => ({
-  by: fields.filter(({ kind, staff }) => !staff && (kind === 'text' || kind === 'choice')),
-  on: fields.filter(({ judged, staff }) => !staff && judged.length > 0),
+  by: fields.filter(({ kind }) => kind !== 'files'),
+  on: fields.filter(({ judged }) => judged.length > 0),
 })
 
 /**
- * What claims are compared by until somebody chooses: the first words filed,
- * and the first field somebody determines. A field the question tells claims
- * apart by is the last to be compared in: a contest won at two levels is two
- * claims, and that their levels differ is what they say. A question without
- * either compares nothing.
+ * What claims are laid together by until somebody chooses: what the question
+ * calls a claim by in the first place, which is its name on every list, or
+ * the first words filed.
  */
-export const usualPair = ({
+export const usualBy = ({
   fields,
   namedBy,
-}: Pick<QuestionColumns, 'fields' | 'namedBy'>): Pair | null => {
-  const { by, on } = comparable(fields)
-  const words = by.find(({ kind }) => kind === 'text')
-  const judged = on.filter((field) => field !== words)
-  const first = judged.find(({ key }) => !namedBy.has(key)) ?? judged[0]
-  return words === undefined || first === undefined ? null : { by: words, on: first }
+}: Pick<QuestionColumns, 'fields' | 'namedBy'>): FieldColumn | null => {
+  const words = fields.filter(({ kind, staff }) => !staff && (kind === 'text' || kind === 'choice'))
+  const called = [...namedBy].flatMap((key) => words.find((field) => field.key === key) ?? [])
+  return called[0] ?? words.find(({ kind }) => kind === 'text') ?? words[0] ?? null
 }
 
-/** the pair somebody chose, where the question has both */
-export const pairOf = (
+/** the fields somebody chose to lay claims together by, or the usual one; null where there is none */
+export const chosenBy = (
   question: Pick<QuestionColumns, 'fields' | 'namedBy'>,
-  chosen: { readonly by?: string | undefined; readonly on?: string | undefined },
-): Pair | null => {
-  const usual = usualPair(question)
-  if (chosen.by === undefined && chosen.on === undefined) return usual
-  const { by, on } = comparable(question.fields)
-  const [first, second] = [
-    chosen.by === undefined ? usual?.by : by.find(({ key }) => key === chosen.by),
-    chosen.on === undefined ? usual?.on : on.find(({ key }) => key === chosen.on),
-  ]
-  return first === undefined || second === undefined || first === second
-    ? null
-    : { by: first, on: second }
+  keys: readonly string[] | undefined,
+): readonly FieldColumn[] | null => {
+  const chosen = comparable(question.fields).by.filter(({ key }) => keys?.includes(key) === true)
+  if (chosen.length > 0) return chosen
+  const usual = usualBy(question)
+  return usual === null ? null : [usual]
 }
+
+/**
+ * The field to look at first: the one in which most names agree and some do
+ * not, for that is where something went wrong. Everybody has a place of their
+ * own in a team, and hardly a name agrees in it.
+ */
+export const usualOn = (
+  on: readonly FieldColumn[],
+  agreements: readonly Pick<Agreement, 'column' | 'compared' | 'differing'>[],
+): FieldColumn | null => {
+  let first: { readonly field: FieldColumn; readonly share: number } | null = null
+  for (const field of on) {
+    const told = agreements.find(({ column }) => column === field.key)
+    if (told === undefined || told.differing === 0) continue
+    const share = told.differing / told.compared
+    if (first === null || share < first.share) first = { field, share }
+  }
+  return first?.field ?? on[0] ?? null
+}
+
+/** with fewer names than this, that most of them differ says nothing yet */
+const ENOUGH = 10
+
+/**
+ * Whether what differs asks for a look by itself. A field most names differ
+ * in tells people apart and not activities: what is found in it is listed
+ * like everything else, only without a mark that calls for somebody.
+ */
+export const callsForALook = ({
+  compared,
+  differing,
+}: Pick<Agreement, 'compared' | 'differing'>): boolean =>
+  differing > 0 && (compared < ENOUGH || differing * 2 <= compared)
 
 /** two ways of writing one figure are one value */
 const sameAs = (kind: FieldColumn['kind']) => (said: string) =>
@@ -90,28 +127,37 @@ const sameAs = (kind: FieldColumn['kind']) => (said: string) =>
 /** the names under which claims were determined differently, the largest first */
 export const determinedDifferently = (
   itemId: string,
-  { by, on }: Pair,
+  { by, on }: Comparison,
   groups: readonly NamedAlike[],
 ): readonly Finding[] => {
   const key = sameAs(on.kind)
   return groups
     .flatMap((group): readonly Finding[] => {
       const values = new Map<string, { said: string; claims: FoundClaim[] }>()
-      for (const { id, fact, said } of group.claims ?? []) {
+      for (const { said, ...claim } of group.claims) {
         const value = values.get(key(said))
-        if (value === undefined) values.set(key(said), { said, claims: [{ id, fact }] })
-        else value.claims.push({ id, fact })
+        if (value === undefined) values.set(key(said), { said, claims: [claim] })
+        else value.claims.push(claim)
       }
       if (values.size < 2) return []
       const claims = [...values.values()].flatMap((value) => value.claims)
+      const written = group.words.join('\n')
       return [
         {
           kind: 'differ',
-          key: hashCanonicalJson(['differ', itemId, by.key, on.key, group.name]),
+          key: hashCanonicalJson([
+            'differ',
+            itemId,
+            by.map((field) => field.key),
+            on.key,
+            group.key,
+          ]),
           stamp: stampOf(claims),
           itemIds: [itemId],
           claims,
-          name: group.name,
+          name: null,
+          words: group.words,
+          others: group.spellings.filter((words) => words.join('\n') !== written),
           values: [...values.values()].toSorted((a, b) => b.claims.length - a.claims.length),
           attachmentId: null,
         },
@@ -119,15 +165,6 @@ export const determinedDifferently = (
     })
     .toSorted((a, b) => b.claims.length - a.claims.length)
 }
-
-/**
- * Whether what differs is worth raising by itself: only where two names in
- * three agree at the least. A team has one head and three members, and that
- * their places in it were determined differently is no finding; whoever
- * thinks otherwise chooses the fields, and sees all of them.
- */
-export const raisedByItself = (compared: number, differing: number): boolean =>
-  compared > 0 && differing <= compared / 3
 
 /** the claims of one person on one question that the question cannot tell apart */
 export const filedAgain = (
@@ -144,7 +181,7 @@ export const filedAgain = (
     const key = hashCanonicalJson([
       'again',
       claim.itemId,
-      claim.participantId,
+      claim.person,
       ...parts.map(({ label, value }) => [label, value]),
     ])
     const group = groups.get(key)
@@ -161,8 +198,10 @@ export const filedAgain = (
               key,
               stamp: stampOf(alike),
               itemIds: [alike[0]!.itemId],
-              claims: alike.map(({ id, fact }) => ({ id, fact })),
+              claims: alike.map(({ id, fact, person }) => ({ id, fact, person })),
               name,
+              words: [],
+              others: [],
               values: [],
               attachmentId: null,
             },
@@ -190,7 +229,7 @@ export const handedInTwice = (
     .flatMap(([content, held]): readonly Finding[] => {
       const claims = new Map(held.map((file) => [file.id, file]))
       if (claims.size < 2) return []
-      const alike = [...claims.values()].map(({ id, fact }) => ({ id, fact }))
+      const alike = [...claims.values()].map(({ id, fact, person }) => ({ id, fact, person }))
       return [
         {
           kind: 'files',
@@ -199,6 +238,8 @@ export const handedInTwice = (
           itemIds: [...new Set(held.map(({ itemId }) => itemId))],
           claims: alike,
           name: null,
+          words: [],
+          others: [],
           values: [],
           attachmentId: held[0]!.attachmentId,
         },

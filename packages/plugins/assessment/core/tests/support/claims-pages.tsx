@@ -386,7 +386,10 @@ export const foundOf = (
 ): NonNullable<FindingsDto['differ']>['items'][number] => ({
   key: stampOf(n),
   stamp: stampOf(n),
-  name: '全国大学生数学竞赛',
+  name: '',
+  words: ['全国大学生数学竞赛'],
+  others: [],
+  ways: 0,
   values: [
     { said: 'national', many: 3 },
     { said: 'provincial', many: 1 },
@@ -416,15 +419,40 @@ export const foundOf = (
   ...over,
 })
 
+type FoundDto = NonNullable<FindingsDto['differ']>
+
+/** what was found of one kind, counted as the server counts it */
+export const foundList = (...items: FoundDto['items'][number][]): FoundDto => {
+  const open = items.filter(({ checked }) => checked === null)
+  return {
+    items,
+    many: items.length,
+    open: {
+      many: open.length,
+      claims: open.reduce((sum, { many, values }) => sum + many - (values[0]?.many ?? 0), 0),
+      people: open.length,
+    },
+  }
+}
+
+/** how the claims are compared, until a case says otherwise: by name, in the level */
+export const comparedOf = (
+  over: Partial<NonNullable<FindingsDto['compared']>> = {},
+): NonNullable<FindingsDto['compared']> => ({
+  by: ['field:name'],
+  on: 'field:level',
+  calls: false,
+  fields: FIELDS.slice(1).map(({ key }) => ({ column: key, compared: 6, differing: 0 })),
+  ...over,
+})
+
 export const findingsOf = (over: Partial<FindingsDto> = {}): FindingsDto => ({
-  pair: { by: 'field:name', on: 'field:level' },
+  compared: comparedOf(),
   by: FIELDS.slice(),
   on: FIELDS.slice(1),
-  compared: 6,
-  differing: 0,
-  differ: { items: [], many: 0 },
-  again: { items: [], many: 0 },
-  files: { items: [], many: 0 },
+  differ: foundList(),
+  again: foundList(),
+  files: foundList(),
   moved: [],
   movedClaims: 0,
   ...over,

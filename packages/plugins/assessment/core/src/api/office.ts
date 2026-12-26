@@ -28,7 +28,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { OFFICE_ACT_KINDS } from '../office/kinds.ts'
-import { stoodUnits, tableField, tableFrame, tableQuery } from './claims-table.ts'
+import { stoodUnits, tableField, tableFilter, tableFrame, tableQuery } from './claims-table.ts'
 import { MAX_NUMBERS_PASTED, MAX_REVOKED } from './limits.ts'
 import { claimLine } from './round-claims.ts'
 import { actionAvailability, chosenPeople, claimName } from './shared.ts'
@@ -359,7 +359,7 @@ export const officeEndpoints = [
       unitId: Schema.optional(uuidInput),
       act: Schema.optional(recordingAct),
       search: Schema.optional(boundedText(200)),
-      filter: Schema.optional(boundedText(4000)),
+      filter: tableFilter,
       sort: Schema.optional(boundedText(128)),
       /** the fields shown, by their keys; every one of them where none is named */
       columns: Schema.optional(boundedText(4000)),

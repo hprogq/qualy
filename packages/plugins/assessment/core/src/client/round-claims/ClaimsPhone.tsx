@@ -188,7 +188,12 @@ const styles = stylex.create({
   },
   kindName: { display: 'block', fontSize: 15, fontWeight: 600 },
   chevron: { width: 17, height: 17, flexShrink: 0, color: tokens.mutedForeground },
-  toKinds: { marginInlineStart: 6, marginBlockStart: 4, color: tokens.surfaceMutedForeground },
+  toKinds: {
+    alignSelf: 'flex-start',
+    marginInlineStart: 6,
+    marginBlockStart: 4,
+    color: tokens.surfaceMutedForeground,
+  },
 })
 
 const TAB_WORD: Readonly<Record<ClaimTab, () => string>> = {
@@ -514,7 +519,7 @@ function Checks({
               key={line.kind}
               type="button"
               data-kind={line.kind}
-              onClick={() => go.update({ check: line.kind })}
+              onClick={() => go.update({ check: line.kind, groups: '' })}
               {...stylex.props(styles.kind)}
             >
               <Ring pieces={kindRing(line)} size={22} />
@@ -531,7 +536,7 @@ function Checks({
         <>
           <Button
             variant="ghost"
-            onClick={() => go.update({ check: '' })}
+            onClick={() => go.update({ check: '', groups: '' })}
             className={stylex.props(styles.back, styles.toKinds).className}
           >
             <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />

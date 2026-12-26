@@ -5,20 +5,24 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { movedColumn, MOVED } from '../../../claims-table/columns.ts'
-import type { FindingKind } from '../../../round-claims/finding-kinds.ts'
+import { isScaled, LONGEST_FILTER, MOVED, movedColumn } from '../../../claims-table/columns.ts'
+import {
+  type FindingKind,
+  FINDINGS_LISTED,
+  FINDINGS_MOST,
+} from '../../../round-claims/finding-kinds.ts'
 import { useWhen } from '../../batch/when.ts'
 import { titleOf } from '../../claims/words.ts'
 import { type EntryDto, entryStatusMessage } from '../../entry/model.ts'
-import { Choice } from '../../items/Choice.tsx'
 import { type Column, fieldColumns } from '../../table/column.ts'
-import { placeChange } from '../../table/place.ts'
-import { useColumnWords } from '../../table/use-column-words.ts'
+import { type Filter, filterText, placeChange } from '../../table/place.ts'
+import { dayNumber, useColumnWords } from '../../table/use-column-words.ts'
 import type { Deed } from '../deeds.ts'
 import type { CheckKind } from '../reads.ts'
 import type { ClaimsGo } from '../use-claims-go.ts'
 import type { FindingsDto, RoundClaims } from '../use-round-claims.ts'
 import { CheckHead, Fine } from './CheckText.tsx'
+import { CompareFields } from './CompareFields.tsx'
 import { KIND_WORD } from './kinds.ts'
 import { FindingGroup } from './FindingGroup.tsx'
 import { FoundRow } from './FoundRow.tsx'
@@ -30,10 +34,6 @@ import * as m from '#messages'
 // put away underneath.
 
 const styles = stylex.create({
-  pair: { display: 'flex', flexWrap: 'wrap', columnGap: 28, rowGap: 10 },
-  choice: { display: 'flex', alignItems: 'center', gap: 10 },
-  choiceName: { fontSize: 13, color: tokens.mutedForeground, whiteSpace: 'nowrap' },
-  pick: { width: 'auto', minWidth: 132, maxWidth: 220 },
   list: { marginBlockStart: 14 },
   key: { height: { default: 32, [breakpoints.phone]: 40 }, paddingInline: 10, fontSize: 13 },
   quiet: { fontWeight: 400, color: tokens.surfaceMutedForeground },
@@ -52,8 +52,19 @@ const styles = stylex.create({
     transitionDuration: '160ms',
   },
   turned: { transform: 'rotate(180deg)' },
-  rest: { margin: 0, paddingBlockStart: 10, fontSize: 13, color: tokens.mutedForeground },
+  rest: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 12,
+    paddingBlockStart: 14,
+    paddingInline: { default: 0, [breakpoints.phone]: layout.pageGutter },
+    fontSize: 13,
+    color: tokens.mutedForeground,
+  },
 })
+
+/** as many other ways of writing a name as are told under it */
+const FEW_WAYS = 5
 
 type FoundDto = NonNullable<FindingsDto['differ']>['items'][number]
 type ClaimLine = FoundDto['claims'][number]
@@ -77,7 +88,8 @@ export function QuestionChecks({
   const when = useWhen()
   const words = useColumnWords()
   const itemId = place.itemId!
-  const check = useCheck(batch.id, itemId, place)
+  const { compared } = findings
+  const check = useCheck(batch.id, itemId, compared)
   // the first of them stands open, so that what one is made of is seen at once
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
   const [pastOpen, setPastOpen] = useState(false)
@@ -108,11 +120,14 @@ export function QuestionChecks({
     index: number,
     parts: {
       readonly name: ReactNode
+      /** how else it was written */
+      readonly about?: string | null
       readonly says?: string
       readonly values?: readonly { readonly said: string; readonly many: number }[]
       readonly foot?: ReactNode
       readonly row: (claim: ClaimLine) => Omit<Parameters<typeof FoundRow>[0], 'who' | 'onOpen'>
-      readonly onList: () => void
+      /** leads to the records of its claims; none where no filter finds just those */
+      readonly onList: (() => void) | null
       readonly more?: ReactNode
     },
   ) => {
@@ -124,14 +139,15 @@ export function QuestionChecks({
         key={found.key}
         id={found.key}
         name={parts.name}
-        {...(found.checked === null
-          ? {}
-          : {
-              about: m.records_checkedBy({
+        about={[
+          parts.about ?? null,
+          found.checked === null
+            ? null
+            : m.records_checkedBy({
                 name: found.checked.byName ?? '',
                 at: when.moment(Date.parse(found.checked.at)),
               }),
-            })}
+        ].filter((one) => one !== null)}
         {...(parts.values === undefined ? {} : { values: parts.values })}
         {...(parts.says === undefined ? {} : { says: parts.says })}
         open={open}
@@ -148,7 +164,7 @@ export function QuestionChecks({
         }
         keys={
           <>
-            {see(m.records_inRecords(), parts.onList)}
+            {parts.onList !== null && see(m.records_inRecords(), parts.onList)}
             {notes &&
               see(found.checked === null ? m.records_check() : m.records_uncheck(), () =>
                 check.mutate({ kind: of, found, checked: found.checked === null }),
@@ -178,6 +194,25 @@ export function QuestionChecks({
     const items = found?.items ?? []
     const open = items.filter((one) => one.checked === null)
     const past = items.filter((one) => one.checked !== null)
+    const checked = found === null ? 0 : found.many - found.open.many
+    const now = place.groups ?? FINDINGS_LISTED
+    /** the way to those that are not listed yet */
+    const onward = (left: number) =>
+      left > 0 && (
+        <div {...stylex.props(styles.rest)}>
+          {now < FINDINGS_MOST && (
+            <Button
+              variant="outline"
+              disabled={work.ofQuestion.isFetching}
+              onClick={() => go.update({ groups: String(now + FINDINGS_LISTED) })}
+              className={stylex.props(styles.key).className}
+            >
+              {m.person_loadMore()}
+            </Button>
+          )}
+          {m.records_moreGroups({ count: left })}
+        </div>
+      )
     return (
       <>
         {items.length === 0 && fine}
@@ -185,12 +220,8 @@ export function QuestionChecks({
         <div {...stylex.props(styles.list)}>
           {open.map((one, index) => group(of, one, index, partsOf(one)))}
         </div>
-        {found !== null && found.many > items.length && (
-          <p {...stylex.props(styles.rest)}>
-            {m.records_moreGroups({ count: found.many - items.length })}
-          </p>
-        )}
-        {past.length > 0 && (
+        {onward((found?.open.many ?? 0) - open.length)}
+        {checked > 0 && (
           <>
             <Button
               variant="ghost"
@@ -198,141 +229,132 @@ export function QuestionChecks({
               onClick={() => setPastOpen(!pastOpen)}
               className={stylex.props(styles.past).className}
             >
-              {m.records_checkedMany({ count: past.length })}
+              {m.records_checkedMany({ count: checked })}
               <ChevronDownIcon
                 aria-hidden
                 {...stylex.props(styles.glyph, pastOpen && styles.turned)}
               />
             </Button>
             {pastOpen && past.map((one, index) => group(of, one, index, partsOf(one)))}
+            {pastOpen && onward(checked - past.length)}
           </>
         )}
       </>
     )
   }
 
-  if (kind === 'differ') {
-    const { pair, compared, differing } = findings
-    const by = columns.get(pair?.by ?? '')
-    const on = columns.get(pair?.on ?? '')
-    const raw = findings.differ?.items ?? []
-    const pick = (
-      name: string,
-      value: string,
-      options: FindingsDto['by'],
-      choose: (key: string) => Record<string, string>,
-    ) => (
-      <div {...stylex.props(styles.choice)}>
-        <span {...stylex.props(styles.choiceName)}>{name}</span>
-        <Choice
-          aria-label={name}
-          xstyle={styles.pick}
-          value={value}
-          options={options.map((field) => ({ value: field.key, label: field.name }))}
-          onChange={(key) => go.update(choose(key))}
-        />
-      </div>
-    )
-    const chosen = place.by !== null || place.on !== null
+  if (kind === 'differ' && compared !== null) {
+    const by = compared.by.flatMap((key) => columns.get(key) ?? [])
+    const on = columns.get(compared.on)
+    const named = by.map(({ name }) => name).join(m.records_pause())
+    const whole = place.people.length === 0
+    const told = compared.fields.find(({ column }) => column === compared.on)
+    /** what a group says alike, in words */
+    const said = (values: readonly string[]) =>
+      by.map((column, at) => say(column, values[at] ?? null)).join(m.records_comma())
+    /**
+     * The records that say it, however it was written; null where that is more
+     * than can be asked for. A list goes by what was determined, so what was
+     * filed in the field that is compared is no part of it.
+     */
+    const those = ({ words: most, others, ways }: FoundDto): Filter | null => {
+      const filter: Filter = Object.fromEntries(
+        by.flatMap((column, at): [string, Filter[string]][] => {
+          if (column.key === compared.on) return []
+          const values = [...new Set([most, ...others].map((one) => one[at] ?? ''))]
+          if (!isScaled(column.kind)) return [[column.key, values]]
+          const at_ = column.kind === 'date' ? dayNumber(values[0]!) : Number(values[0])
+          return Number.isFinite(at_) ? [[column.key, { from: at_, to: at_ }]] : []
+        }),
+      )
+      const asked = filterText(filter)
+      return ways > others.length || asked === '' || asked.length > LONGEST_FILTER ? null : filter
+    }
     return (
       <>
         <CheckHead
           title={KIND_WORD.differ()}
-          says={
-            by === undefined || on === undefined
-              ? m.records_differSays()
-              : m.records_differSaysOf({ by: by.name, on: on.name })
-          }
+          says={(by.some((column) => column.kind === 'text')
+            ? m.records_differSaysLoose
+            : m.records_differSaysOf)({ by: named, on: on?.name ?? '' })}
         >
-          {pair !== null && (
-            <div {...stylex.props(styles.pair)}>
-              {pick(
-                m.records_byField(),
-                pair.by,
-                findings.by.filter(({ key }) => key !== pair.on),
-                (key) => ({ by: key, on: pair.on }),
-              )}
-              {pick(
-                m.records_onField(),
-                pair.on,
-                findings.on.filter(({ key }) => key !== pair.by),
-                (key) => ({ by: pair.by, on: key }),
-              )}
-            </div>
-          )}
+          <CompareFields
+            findings={findings}
+            compared={compared}
+            whole={whole}
+            onLayBy={(keys) => go.update({ by: keys.join(','), groups: '' })}
+            onCompareIn={(key) => go.update({ on: key, groups: '' })}
+          />
         </CheckHead>
-        {raw.length === 0 && !chosen && place.people.length === 0 && (differing ?? 0) > 0 ? (
-          <>
-            <Fine clear={false}>
-              {m.records_differUsual({ by: by?.name ?? '', on: on?.name ?? '' })}
-            </Fine>
-            <Button
-              variant="outline"
-              onClick={() => go.update({ by: pair?.by ?? '', on: pair?.on ?? '' })}
-            >
-              {m.records_differAnyway({ count: differing ?? 0 })}
-            </Button>
-          </>
-        ) : (
-          listed(
-            'differ',
-            (found) => {
-              const [most] = found.values
-              return {
-                name: say(by, found.name),
-                values: found.values.map(({ said, many }) => ({ said: say(on, said), many })),
-                foot:
-                  most === undefined
-                    ? null
-                    : m.records_othersAre({ count: most.many, value: say(on, most.said) }),
-                row: (claim) => ({
-                  under: claim.unitName,
-                  was: claim.was === null ? null : say(on, claim.was),
-                  now: say(on, claim.said),
-                  odd: true,
-                  why: claim.why,
-                  by: claim.byName,
-                  at: dayOf(claim.determinedAt),
-                }),
-                onList: () =>
-                  records(
-                    by === undefined ? {} : placeChange({ filter: { [by.key]: [found.name] } }),
-                  ),
-                more: (
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      onDeed({
-                        kind: 'reopen',
-                        others: 0,
-                        on: found.claims.map((claim) => ({
-                          entryId: claim.entryId,
-                          says: [
-                            claim.participantName,
-                            claim.unitName,
-                            titleOf(claim.name, claim.itemTitle),
-                          ]
-                            .filter((one) => one !== null && one !== '')
-                            .join(m.records_comma()),
-                          stands: claim.status === 'rejected' ? 'refused' : 'passed',
-                        })),
+        {listed(
+          'differ',
+          (found) => {
+            const [most] = found.values
+            const others = found.others.slice(0, FEW_WAYS).map(said)
+            const filter = those(found)
+            return {
+              name: said(found.words),
+              about:
+                others.length === 0
+                  ? null
+                  : found.ways > others.length
+                    ? m.records_otherWaysMore({
+                        names: others.join(m.records_pause()),
+                        count: found.ways,
                       })
-                    }
-                    className={stylex.props(styles.key).className}
-                  >
-                    {m.staff_reopenTitle()}
-                  </Button>
-                ),
-              }
-            },
-            <Fine>
-              {place.people.length > 0
-                ? m.records_fineDiffer()
-                : (compared ?? 0) === 0
-                  ? m.records_fineNoneAlike({ by: by?.name ?? '' })
-                  : m.records_fineDifferAll({ count: compared ?? 0 })}
-            </Fine>,
-          )
+                    : m.records_otherWays({ names: others.join(m.records_pause()) }),
+              values: found.values.map((value) => ({
+                said: say(on, value.said),
+                many: value.many,
+              })),
+              foot:
+                most === undefined
+                  ? null
+                  : m.records_othersAre({ count: most.many, value: say(on, most.said) }),
+              row: (claim) => ({
+                under: claim.unitName,
+                was: claim.was === null ? null : say(on, claim.was),
+                now: say(on, claim.said),
+                odd: true,
+                why: claim.why,
+                by: claim.byName,
+                at: dayOf(claim.determinedAt),
+              }),
+              onList: filter === null ? null : () => records(placeChange({ filter })),
+              more: (
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    onDeed({
+                      kind: 'reopen',
+                      others: 0,
+                      on: found.claims.map((claim) => ({
+                        entryId: claim.entryId,
+                        says: [
+                          claim.participantName,
+                          claim.unitName,
+                          titleOf(claim.name, claim.itemTitle),
+                        ]
+                          .filter((one) => one !== null && one !== '')
+                          .join(m.records_comma()),
+                        stands: claim.status === 'rejected' ? 'refused' : 'passed',
+                      })),
+                    })
+                  }
+                  className={stylex.props(styles.key).className}
+                >
+                  {m.staff_reopenTitle()}
+                </Button>
+              ),
+            }
+          },
+          <Fine>
+            {!whole
+              ? m.records_fineDiffer()
+              : (told?.compared ?? 0) === 0
+                ? m.records_fineNoneAlike({ by: named })
+                : m.records_fineDifferAll({ count: told?.compared ?? 0 })}
+          </Fine>,
         )}
       </>
     )

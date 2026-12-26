@@ -51,14 +51,10 @@ export function CheckHead({
 }
 
 /** nothing was found, or nothing of it is left to look at */
-export function Fine({ children, clear = true }: { children: ReactNode; clear?: boolean }) {
+export function Fine({ children }: { children: ReactNode }) {
   return (
     <div role="status" data-testid="check-fine" {...stylex.props(styles.fine)}>
-      <Ring
-        pieces={clear ? ['settled'] : ['past']}
-        size={40}
-        {...(clear ? { mark: 'check' as const } : {})}
-      />
+      <Ring pieces={['settled']} size={40} mark="check" />
       <span>{children}</span>
     </div>
   )

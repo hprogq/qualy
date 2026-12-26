@@ -48,8 +48,10 @@ export interface ClaimsPlace {
   readonly basis: 'determined' | 'filed'
   /** the kind of finding that is open; null until somebody opens one */
   readonly check: CheckKind | null
-  readonly by: string | null
+  readonly by: readonly string[] | null
   readonly on: string | null
+  /** how many findings of a kind are listed; null for as many as there are at first */
+  readonly groups: number | null
   readonly span: ActSpan | null
   /** the claim that is open over the page */
   readonly claimId: string | null
@@ -60,12 +62,15 @@ const idOr = (said: string): string | null => (isId(said) ? said : null)
 
 /** the most people looked at together, as the api takes them */
 export const PEOPLE_MOST = 50
+/** the most fields claims are laid together by */
+const BY_MOST = 20
 
 /** the place an address names; what it cannot mean is left out of it */
 export const claimsPlaceOf = (read: (key: string) => string | null | undefined): ClaimsPlace => {
   const said = (key: string) => read(key) ?? ''
   const among = <Word extends string>(words: readonly Word[], key: string): Word | null =>
     words.find((one) => one === said(key)) ?? null
+  const groups = Number(said('groups'))
   return {
     view: said('view') === 'acts' ? 'acts' : 'claims',
     opened: said('view') === 'acts' || said('item') !== '',
@@ -75,8 +80,9 @@ export const claimsPlaceOf = (read: (key: string) => string | null | undefined):
     table: placeOf(read),
     basis: said('basis') === 'filed' ? 'filed' : 'determined',
     check: among(CHECK_KINDS, 'check'),
-    by: said('by') === '' ? null : said('by').slice(0, 128),
+    by: said('by') === '' ? null : said('by').split(',').slice(0, BY_MOST),
     on: said('on') === '' ? null : said('on').slice(0, 128),
+    groups: Number.isInteger(groups) && groups > 0 ? groups : null,
     span: among(ACT_SPANS, 'when'),
     claimId: idOr(said('claim')),
   }
@@ -137,12 +143,13 @@ export const roundActsRead = (
 export const questionFindingsRead = (
   batchId: string,
   itemId: string,
-  { people, by, on }: Pick<ClaimsPlace, 'people' | 'by' | 'on'>,
+  { people, by, on, groups }: Pick<ClaimsPlace, 'people' | 'by' | 'on' | 'groups'>,
 ) => ({
   params: { batchId, itemId },
   query: {
     ...whose(people),
-    ...(by === null ? {} : { by }),
+    ...(by === null ? {} : { by: by.join(',') }),
     ...(on === null ? {} : { on }),
+    ...(groups === null ? {} : { limit: String(groups) }),
   },
 })

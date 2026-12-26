@@ -1,6 +1,6 @@
 import { Effect, Stream } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import {
   actOf,
   type Asked,
@@ -8,13 +8,16 @@ import {
   claimsPageOf,
   type ClaimsScene,
   clearRound,
+  comparedOf,
   DEFAULT_VIEWPORT,
   entryId,
   findingsOf,
+  foundList,
   foundOf,
   ITEM_ID,
   managedBatch,
   openClaims,
+  OTHER_ITEM_ID,
   participantId,
   standingClaims,
   stampOf,
@@ -149,8 +152,28 @@ describe('what the fields hold', () => {
 })
 
 describe('what is worth another look', () => {
-  const differing = findingsOf({ differing: 1, differ: { items: [foundOf(1)], many: 1 } })
-  const round = { ...clearRound, differ: [{ itemId: ITEM_ID, many: 1, names: ['数学竞赛'] }] }
+  const differing = findingsOf({
+    compared: comparedOf({
+      calls: true,
+      fields: [{ column: 'field:level', compared: 6, differing: 1 }],
+    }),
+    differ: foundList(foundOf(1)),
+  })
+  const onIt = { itemId: ITEM_ID, many: 1, names: ['数学竞赛'], on: '获奖级别', calls: true }
+  const round = { ...clearRound, differ: [onIt] }
+  const rank = { key: 'field:rank', name: '获奖序位', kind: 'number' } as const
+  /** the same question with a place in the team determined as well, which hardly a name agrees in */
+  const teams = findingsOf({
+    ...differing,
+    on: [...differing.on, { ...differing.on[0]!, ...rank, options: [] }],
+    compared: comparedOf({
+      calls: true,
+      fields: [
+        { column: 'field:level', compared: 6, differing: 1 },
+        { column: 'field:rank', compared: 6, differing: 5 },
+      ],
+    }),
+  })
   const panel = () => page.getByTestId('check-panel')
 
   it('is marked beside its question and counted on the tab', async () => {
@@ -182,35 +205,191 @@ describe('what is worth another look', () => {
     await expect.poll(() => said().get('claim')).toBe(entryId(2))
   })
 
-  it('is found by the fields somebody chooses', async () => {
+  it('says of every field how much differs in it, and looks where somebody chooses', async () => {
     const asked: Asked[] = []
-    const { on } = differing
     await open(`?item=${ITEM_ID}&tab=checks`, {
+      round,
       stubs: {
         getQuestionFindings: ({ query }: { query: Asked }) => {
           asked.push(query)
+          return Effect.succeed(
+            query['on'] === 'field:rank'
+              ? {
+                  ...teams,
+                  compared: { ...teams.compared!, on: 'field:rank', calls: false },
+                  differ: foundList(
+                    ...[1, 2, 3, 4, 5].map((n) =>
+                      foundOf(n, {
+                        words: [`竞赛 ${String(n)}`],
+                        values: [1, 2, 3, 4].map((said) => ({ said: String(said), many: 1 })),
+                        claims: [],
+                      }),
+                    ),
+                  ),
+                }
+              : teams,
+          )
+        },
+      },
+    })
+    const fields = panel().getByRole('radiogroup', { name: '核对字段' })
+    await expect
+      .element(fields.getByRole('radio', { name: '获奖级别，6 组中 1 组不同' }))
+      .toHaveAttribute('aria-checked', 'true')
+    // a row of choices is one stop, and the arrow keys move in it
+    fields
+      .getByRole('radio', { name: /^获奖级别/ })
+      .element()
+      .focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await expect.poll(() => said().get('on')).toBe('field:rank')
+    const rank = fields.getByRole('radio', { name: '获奖序位，6 组中 5 组不同' })
+    await expect.element(rank).toHaveAttribute('aria-checked', 'true')
+    await expect.element(rank).toHaveFocus()
+    await expect.poll(() => asked.at(-1)).toMatchObject({ on: 'field:rank' })
+    // all of it is listed, though it asks for nobody: hardly a name agrees in it
+    await expect.element(panel()).toMatchTextContent('竞赛名称相同、获奖序位认定不同的申报')
+    await expect
+      .poll(
+        () =>
+          panel()
+            .getByRole('button', { name: /^竞赛 / })
+            .elements().length,
+      )
+      .toBe(5)
+    await expect
+      .element(panel().getByRole('button', { name: /^竞赛 1/ }))
+      .toMatchTextContent('另 1 种')
+    const kind = page.getByRole('tab', { name: /^认定不一致/ })
+    await expect.element(kind).toMatchTextContent('5')
+    expect(kind.element().querySelector('[data-tone="due"]')).toBeNull()
+  })
+
+  it('is laid together by as many fields as somebody chooses, and always by one', async () => {
+    const asked: Asked[] = []
+    await open(`?item=${ITEM_ID}&tab=checks`, {
+      round,
+      stubs: {
+        getQuestionFindings: ({ query }: { query: Asked }) => {
+          asked.push(query)
+          const by = String(query['by'] ?? 'field:name').split(',')
+          return Effect.succeed({ ...differing, compared: { ...differing.compared!, by } })
+        },
+      },
+    })
+    const key = panel().getByRole('button', { name: '竞赛名称', exact: true })
+    await key.click()
+    const field = (name: string) => page.getByRole('checkbox', { name: new RegExp(`^${name}`) })
+    await expect.element(field('竞赛名称')).toBeDisabled()
+    await field('获奖级别').click()
+    await expect.poll(() => said().get('by')).toBe('field:name,field:level')
+    await expect.poll(() => asked.at(-1)).toMatchObject({ by: 'field:name,field:level' })
+    await expect
+      .element(panel())
+      .toMatchTextContent('竞赛名称、获奖级别相同、获奖级别认定不同的申报')
+    await field('竞赛名称').click()
+    await expect.poll(() => said().get('by')).toBe('field:level')
+  })
+
+  it('says how else a name was written, and finds the records of all of them', async () => {
+    await open(`?item=${ITEM_ID}&tab=checks`, {
+      round,
+      findings: {
+        ...differing,
+        differ: foundList(
+          foundOf(1, { others: [['第十七届全国大学生数学竞赛'], ['数学竞赛（全国）']], ways: 2 }),
+        ),
+      },
+    })
+    await expect
+      .element(panel())
+      .toMatchTextContent('另有写法：第十七届全国大学生数学竞赛、数学竞赛（全国）')
+    await panel().getByRole('button', { name: '在记录中查看' }).click()
+    await expect.poll(() => said().get('tab')).toBeNull()
+    expect(JSON.parse(said().get('f')!)).toEqual({
+      'field:name': ['全国大学生数学竞赛', '第十七届全国大学生数学竞赛', '数学竞赛（全国）'],
+    })
+  })
+
+  it('finds the records by what was determined, never by what was filed in the compared field', async () => {
+    const by = (...keys: string[]) => ({
+      ...differing,
+      compared: { ...differing.compared!, by: keys },
+      differ: foundList(
+        foundOf(1, { words: keys.map((key) => (key === 'field:name' ? 'A' : 'national')) }),
+      ),
+    })
+    await open(`?item=${ITEM_ID}&tab=checks&by=field:name,field:level`, {
+      round,
+      findings: by('field:name', 'field:level'),
+    })
+    await panel().getByRole('button', { name: '在记录中查看' }).click()
+    await expect.poll(() => JSON.parse(said().get('f') ?? '{}')).toEqual({ 'field:name': ['A'] })
+  })
+
+  it('leads to no records where a filter would leave some of them out', async () => {
+    await open(`?item=${ITEM_ID}&tab=checks`, {
+      round,
+      findings: {
+        ...differing,
+        differ: foundList(foundOf(1, { others: [['第十七届全国大学生数学竞赛']], ways: 30 })),
+      },
+    })
+    await expect.element(panel()).toMatchTextContent('另有写法：第十七届全国大学生数学竞赛等 30 种')
+    await expect.element(panel().getByRole('button', { name: '发起复查' })).toBeVisible()
+    expect(panel().getByRole('button', { name: '在记录中查看' }).elements()).toEqual([])
+  })
+
+  it('lists as many as somebody asks for, whether those before were looked at or not', async () => {
+    const asked: Asked[] = []
+    const rooms = Array.from({ length: 194 }, (_, n) =>
+      foundOf(n + 1, { words: [`寝室 ${String(n + 1)}`], claims: [] }),
+    )
+    await open(`?item=${ITEM_ID}&tab=checks`, {
+      round,
+      stubs: {
+        getQuestionFindings: ({ query }: { query: Asked }) => {
+          asked.push(query)
+          const all = foundList(...rooms)
           return Effect.succeed({
             ...differing,
-            on: [...on, { ...on[0]!, key: 'field:rank', name: '获奖序位', kind: 'number' }],
+            differ: { ...all, items: all.items.slice(0, Number(query['limit'] ?? 100)) },
           })
         },
       },
     })
-    await page.getByRole('combobox', { name: '核对字段' }).click()
-    await page.getByRole('option', { name: '获奖序位' }).click()
-    await expect.poll(() => said().get('on')).toBe('field:rank')
-    expect(said().get('by')).toBe('field:name')
-    await expect.poll(() => asked.at(-1)).toMatchObject({ by: 'field:name', on: 'field:rank' })
+    const listed = () =>
+      panel()
+        .getByRole('button', { name: /^寝室 / })
+        .elements().length
+    await expect.poll(listed).toBe(100)
+    await expect.element(panel()).toMatchTextContent('另有 94 组')
+    await panel().getByRole('button', { name: '加载更多' }).click()
+    await expect.poll(() => said().get('groups')).toBe('200')
+    await expect.poll(listed).toBe(194)
+    expect(asked.at(-1)).toMatchObject({ limit: '200' })
+    expect(panel().getByRole('button', { name: '加载更多' }).elements()).toEqual([])
   })
 
-  it('is not raised where most of them differ anyway, and can be seen all the same', async () => {
-    await open(`?item=${ITEM_ID}&tab=checks`, {
-      findings: findingsOf({ compared: 6, differing: 5 }),
+  it('stands apart over the round where it asks for nobody, and marks no question', async () => {
+    await open('', {
+      round: {
+        ...clearRound,
+        differ: [onIt, { ...onIt, itemId: OTHER_ITEM_ID, many: 194, on: '寝室身份', calls: false }],
+      },
+      findings: differing,
     })
-    await expect.element(page.getByTestId('check-fine')).toMatchTextContent('本就不同')
-    await page.getByRole('button', { name: '查看认定不同的 5 组' }).click()
-    await expect.poll(() => said().get('by')).toBe('field:name')
-    expect(said().get('on')).toBe('field:level')
+    await expect
+      .poll(() => page.getByRole('img', { name: '有需要核对的内容' }).elements().length)
+      .toBe(1)
+    await page.getByRole('tab', { name: /数据核对/ }).click()
+    await expect
+      .element(page.getByRole('tab', { name: /^认定不一致/ }))
+      .toMatchTextContent('1 个项目1')
+    await expect.element(page.getByTestId('round-checks')).toMatchTextContent('获奖级别：数学竞赛')
+    const others = page.getByRole('region', { name: '其他差异' })
+    await expect.element(others).toMatchTextContent('寝室身份：数学竞赛等')
+    await expect.element(others).toMatchTextContent('194 组')
   })
 
   it('is noted as looked at by whoever runs the round, as it stood', async () => {
@@ -226,15 +405,12 @@ describe('what is worth another look', () => {
         getQuestionFindings: () =>
           Effect.succeed(
             findingsOf({
-              differing: 1,
-              differ: {
-                items: [
-                  foundOf(1, {
-                    checked: checked ? { at: new Date().toISOString(), byName: '李老师' } : null,
-                  }),
-                ],
-                many: 1,
-              },
+              ...differing,
+              differ: foundList(
+                foundOf(1, {
+                  checked: checked ? { at: new Date().toISOString(), byName: '李老师' } : null,
+                }),
+              ),
             }),
           ),
       },
@@ -247,6 +423,9 @@ describe('what is worth another look', () => {
         kind: 'differ',
         finding: stampOf(1),
         stamp: stampOf(1),
+        // by the fields it was found by, whoever chose them
+        by: ['field:name'],
+        on: 'field:level',
         checked: true,
       },
     })

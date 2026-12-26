@@ -1,8 +1,11 @@
 import { Schema } from 'effect'
 import { boundedText, numberedPageQuery, uuidInput } from '@qualy/api-kit/schema'
-import { COLUMN_KINDS } from '../claims-table/columns.ts'
+import { COLUMN_KINDS, LONGEST_FILTER } from '../claims-table/columns.ts'
 
 // How a table of claims is asked for and told, whichever claims it is of.
+
+/** the columns narrowed, as a json object by their keys (claims-table/columns.ts) */
+export const tableFilter = Schema.optional(boundedText(LONGEST_FILTER))
 
 export const tableQuery = {
   ...numberedPageQuery,
@@ -11,8 +14,7 @@ export const tableQuery = {
   /** the people of a unit, and of every unit below it */
   unitId: Schema.optional(uuidInput),
   search: Schema.optional(boundedText(200)),
-  /** the columns narrowed, as a json object by their keys (claims-table/columns.ts) */
-  filter: Schema.optional(boundedText(4000)),
+  filter: tableFilter,
   /** the column the claims are put in order by, the largest first where it begins with a minus */
   sort: Schema.optional(boundedText(128)),
   /** the page this claim is on, and what stands before and after it */

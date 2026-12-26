@@ -1,6 +1,6 @@
 import type { RingTone } from '@qualy/ui/ring'
 import type { CheckKind, ClaimsPlace } from '../reads.ts'
-import { openOf } from '../to-check.ts'
+import { callingIn, openOf } from '../to-check.ts'
 import type { FindingsDto, RoundFindingsDto } from '../use-round-claims.ts'
 import * as m from '#messages'
 
@@ -13,11 +13,13 @@ export interface KindLine {
   readonly name: string
   readonly about: string
   readonly many: number
+  /** it asks for somebody to look; what was merely changed, or differs with everybody, does not */
+  readonly calls: boolean
 }
 
-/** clear, or something there that wants looking at; what was merely changed wants nothing */
-export const kindRing = ({ kind, many }: Pick<KindLine, 'kind' | 'many'>): readonly RingTone[] =>
-  many === 0 ? ['settled'] : kind === 'moved' ? ['past'] : ['due', 'due', 'due']
+/** clear, something there that wants looking at, or something there */
+export const kindRing = ({ calls, many }: Pick<KindLine, 'calls' | 'many'>): readonly RingTone[] =>
+  many === 0 ? ['settled'] : calls ? ['due', 'due', 'due'] : ['past']
 
 export const KIND_WORD: Readonly<Record<CheckKind, () => string>> = {
   differ: () => m.records_differ(),
@@ -26,21 +28,13 @@ export const KIND_WORD: Readonly<Record<CheckKind, () => string>> = {
   moved: () => m.records_movedKind(),
 }
 
-type FindingsOf = NonNullable<FindingsDto['differ']>
-
-/** the ones nobody has looked at yet, of those that are listed */
-const openIn = (found: FindingsOf) => found.items.filter((one) => one.checked === null)
-
-/** the claims that were not determined as most of theirs were */
-const oddIn = (found: FindingsOf): number =>
-  openIn(found).reduce((sum, one) => sum + one.many - (one.values[0]?.many ?? 0), 0)
-
 /** what one question has of each kind that can be looked for on it */
 export const kindsOn = (findings: FindingsDto): readonly KindLine[] => {
-  const line = (kind: CheckKind, many: number, about: string): KindLine => ({
+  const line = (kind: CheckKind, many: number, about: string, calls = true): KindLine => ({
     kind,
     name: KIND_WORD[kind](),
     many,
+    calls,
     about: many === 0 ? (kind === 'moved' ? m.records_noneMoved : m.records_noneFound)() : about,
   })
   const { differ, again, files, moved } = findings
@@ -51,7 +45,8 @@ export const kindsOn = (findings: FindingsDto): readonly KindLine[] => {
           line(
             'differ',
             openOf(findings, 'differ'),
-            m.records_differAbout({ count: openIn(differ).length, claims: oddIn(differ) }),
+            m.records_differAbout({ count: differ.open.many, claims: differ.open.claims }),
+            findings.compared?.calls === true,
           ),
         ]),
     ...(again === null
@@ -60,10 +55,7 @@ export const kindsOn = (findings: FindingsDto): readonly KindLine[] => {
           line(
             'again',
             openOf(findings, 'again'),
-            m.records_againAbout({
-              count: new Set(openIn(again).flatMap(({ claims }) => claims[0]?.participantId ?? []))
-                .size,
-            }),
+            m.records_againAbout({ count: again.open.people }),
           ),
         ]),
     ...(files === null
@@ -72,12 +64,10 @@ export const kindsOn = (findings: FindingsDto): readonly KindLine[] => {
           line(
             'files',
             openOf(findings, 'files'),
-            m.records_filesAbout({
-              count: openIn(files).reduce((sum, one) => sum + one.many, 0),
-            }),
+            m.records_filesAbout({ count: files.open.claims }),
           ),
         ]),
-    ...(moved === null ? [] : [line('moved', findings.movedClaims, m.records_movedAbout())]),
+    ...(moved === null ? [] : [line('moved', findings.movedClaims, m.records_movedAbout(), false)]),
   ]
 }
 
@@ -94,10 +84,13 @@ export const ofKind = (kind: CheckKind, count: number): string =>
 /** what the whole round has of each kind */
 export const kindsOver = (findings: RoundFindingsDto): readonly KindLine[] =>
   (['differ', 'again', 'files', 'moved'] as const).map((kind) => {
-    const found = findings[kind]
+    const calling = kind === 'moved' ? [] : callingIn(findings, kind)
+    // what calls for nobody is counted where there is nothing else
+    const found = calling.length > 0 ? calling : findings[kind]
     return {
       kind,
       name: KIND_WORD[kind](),
+      calls: calling.length > 0,
       about:
         found.length === 0 ? m.records_noneFound() : m.records_onQuestions({ count: found.length }),
       // a file handed in on two questions is one file

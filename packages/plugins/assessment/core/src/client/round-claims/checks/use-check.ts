@@ -4,14 +4,18 @@ import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import { toast } from '@qualy/ui/toast'
 import type { FindingKind } from '../../../round-claims/finding-kinds.ts'
 import { assessmentApi } from '../../api.ts'
-import type { ClaimsPlace } from '../reads.ts'
 import type { FindingsDto } from '../use-round-claims.ts'
 import * as m from '#messages'
 
 type FoundDto = NonNullable<FindingsDto['differ']>['items'][number]
 
 /** notes that somebody has looked at a finding as it stands, or takes the note back */
-export const useCheck = (batchId: string, itemId: string, { by, on }: ClaimsPlace) => {
+export const useCheck = (
+  batchId: string,
+  itemId: string,
+  /** how the claims were compared as it was found */
+  compared: FindingsDto['compared'],
+) => {
   const api = useApi(assessmentApi)
   const query = useApiQuery(assessmentApi)
   const queryClient = useQueryClient()
@@ -33,8 +37,7 @@ export const useCheck = (batchId: string, itemId: string, { by, on }: ClaimsPlac
           finding: found.key,
           stamp: found.stamp,
           // the fields it was found by belong to it; the other kinds have none
-          ...(kind !== 'differ' || by === null ? {} : { by }),
-          ...(kind !== 'differ' || on === null ? {} : { on }),
+          ...(kind !== 'differ' || compared === null ? {} : { by: compared.by, on: compared.on }),
           checked,
         },
       }),

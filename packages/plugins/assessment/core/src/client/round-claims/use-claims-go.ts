@@ -9,7 +9,7 @@ import { type ClaimTab, EVERYTHING } from './reads.ts'
 const elsewhere = {
   ...{ view: '', item: '', tab: '', claim: '' },
   ...{ q: '', f: '', sort: '', unit: '', page: '', cols: '' },
-  ...{ basis: '', check: '', by: '', on: '', when: '' },
+  ...{ basis: '', check: '', by: '', on: '', groups: '', when: '' },
 } as const
 
 /** the ways of moving about the claims of a round */

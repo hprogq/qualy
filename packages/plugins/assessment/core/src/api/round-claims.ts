@@ -15,7 +15,7 @@ import {
 import { FINDING_KINDS } from '../round-claims/finding-kinds.ts'
 import { CLAIM_STATES } from '../round-claims/states.ts'
 import { VERDICTS } from '../round-claims/verdicts.ts'
-import { tableField, tableFrame, tableQuery } from './claims-table.ts'
+import { tableField, tableFilter, tableFrame, tableQuery } from './claims-table.ts'
 import {
   actionAvailability,
   claimName,
@@ -119,6 +119,9 @@ const foundOn = Schema.Struct({
   names: Schema.Array(Schema.String),
 })
 
+/** the same of claims determined differently: in which field, and whether it asks for a look by itself */
+const differOn = Schema.Struct({ ...foundOn.fields, on: Schema.String, calls: Schema.Boolean })
+
 const foundLine = Schema.Struct({
   ...claimOf,
   status: Schema.String,
@@ -138,8 +141,13 @@ const findingsOf = Schema.Struct({
       key: Schema.String,
       /** what it consists of: sent back when it is noted as looked at */
       stamp: Schema.String,
-      /** the words the claims say alike, or the file's name */
+      /** whose name the claims share, or the file's */
       name: Schema.String,
+      /** what they say in each field they were laid together by, as most of them write it */
+      words: Schema.Array(Schema.String),
+      /** the other ways it was written, as far as there are not too many, and how many there are */
+      others: Schema.Array(Schema.Array(Schema.String)),
+      ways: Schema.Number,
       values: Schema.Array(Schema.Struct({ said: Schema.String, many: Schema.Number })),
       many: Schema.Number,
       people: Schema.Number,
@@ -154,9 +162,13 @@ const findingsOf = Schema.Struct({
   ),
   /** how many there are in all, of which the first are given */
   many: Schema.Number,
+  /** those nobody has looked at, listed or not: how many they are, and the claims and people in them */
+  open: Schema.Struct({ many: Schema.Number, claims: Schema.Number, people: Schema.Number }),
 })
 
 const fieldKey = boundedText(128)
+/** as many fields as claims are laid together by at the most */
+const laidBy = Schema.Array(fieldKey).check(Schema.isMaxLength(20))
 
 /** as many claims as are acted on at once */
 const several = Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(200))
@@ -261,7 +273,8 @@ export const roundClaimEndpoints = [
   HttpApiEndpoint.get('getRoundFindings', '/assessment/batches/:batchId/claims/findings', {
     params: Schema.Struct({ batchId: uuidInput }),
     success: Schema.Struct({
-      differ: Schema.Array(foundOn),
+      /** the ones that ask for a look before those that do not */
+      differ: Schema.Array(differOn),
       again: Schema.Array(foundOn),
       files: Schema.Array(foundOn),
       moved: Schema.Array(foundOn),
@@ -277,18 +290,33 @@ export const roundClaimEndpoints = [
       params: Schema.Struct({ batchId: uuidInput, itemId: uuidInput }),
       query: Schema.Struct({
         ...peopleQuery,
-        /** the field claims are laid together by, and the one they are compared in */
-        by: Schema.optional(fieldKey),
+        /** the fields claims are laid together by, with commas between, and the one they are compared in */
+        by: Schema.optional(boundedText(2600)),
         on: Schema.optional(fieldKey),
+        /** how many of each kind are listed, a hundred where it does not say */
+        limit: Schema.optional(Schema.String),
       }),
       success: Schema.Struct({
-        pair: Schema.NullOr(Schema.Struct({ by: Schema.String, on: Schema.String })),
+        /** how claims are compared; null where nothing on the question can be */
+        compared: Schema.NullOr(
+          Schema.Struct({
+            by: Schema.Array(Schema.String),
+            on: Schema.String,
+            /** whether what differs there asks for a look by itself */
+            calls: Schema.Boolean,
+            /** every field they may be compared in: how many names more than one claim has, and in how many of those they differ */
+            fields: Schema.Array(
+              Schema.Struct({
+                column: Schema.String,
+                compared: Schema.Number,
+                differing: Schema.Number,
+              }),
+            ),
+          }),
+        ),
+        /** what may be chosen for either */
         by: Schema.Array(tableField),
         on: Schema.Array(tableField),
-        /** how many names more than one claim has; null where nothing can be compared */
-        compared: Schema.NullOr(Schema.Number),
-        /** and how many of them were determined differently, raised by itself or not */
-        differing: Schema.NullOr(Schema.Number),
         differ: Schema.NullOr(findingsOf),
         again: Schema.NullOr(findingsOf),
         files: Schema.NullOr(findingsOf),
@@ -339,7 +367,7 @@ export const roundClaimEndpoints = [
       people: Schema.optional(Schema.Array(uuidInput).check(Schema.isMaxLength(50))),
       unitId: Schema.optional(uuidInput),
       search: Schema.optional(boundedText(200)),
-      filter: Schema.optional(boundedText(4000)),
+      filter: tableFilter,
       sort: Schema.optional(boundedText(128)),
       since: Schema.optional(isoInstant),
       /** the fields shown, by their keys; every one, and what was filed beside what was determined, where none is named */
@@ -360,7 +388,7 @@ export const roundClaimEndpoints = [
       kind: Schema.Literals(FINDING_KINDS),
       finding: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
       stamp: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/)),
-      by: Schema.optional(fieldKey),
+      by: Schema.optional(laidBy),
       on: Schema.optional(fieldKey),
       /** false takes the note back */
       checked: Schema.Boolean,

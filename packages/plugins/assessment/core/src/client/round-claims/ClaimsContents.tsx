@@ -128,13 +128,7 @@ export function ClaimsLines({
         }
         // what the office records is kept on a page of its own; here it is only found
         away={{ name: m.record_tab(), has: recordedOnly }}
-        onOpen={(item) =>
-          go.toClaims(
-            item.id,
-            // the checks go along only where there is something to check
-            place.tab === 'checks' && !toCheck.has(item.id) ? 'records' : place.tab,
-          )
-        }
+        onOpen={(item) => go.toClaims(item.id, place.tab)}
       />
     </>
   )

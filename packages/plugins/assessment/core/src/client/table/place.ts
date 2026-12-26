@@ -57,7 +57,8 @@ export const placeOf = (read: (key: string) => string | null | undefined): Table
   }
 }
 
-const filterText = (filter: Filter): string => {
+/** a filter as it is written in the address and asked for */
+export const filterText = (filter: Filter): string => {
   const columns = Object.entries(filter).filter(([, chosen]) =>
     Array.isArray(chosen)
       ? chosen.length > 0
