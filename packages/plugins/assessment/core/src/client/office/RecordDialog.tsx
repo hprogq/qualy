@@ -11,6 +11,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
+import { OutlineRows } from '@qualy/ui/outline'
 import { PeoplePicker } from '../choosing/PeoplePicker.tsx'
 import { pathOf } from '../claims/model.ts'
 import { administrativeItemsOf, type ItemDto } from '../entry/model.ts'
@@ -86,6 +87,7 @@ function Whom({ targets, item }: { targets: Targets; item: ItemDto }) {
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
       xstyle={styles.fill}
+      skeleton={<OutlineRows single lead="box" />}
     >
       {answer === undefined ? null : answer.units.length === 0 || answer.shut !== null ? (
         <p data-testid="nobody-to-record" {...stylex.props(styles.first)}>

@@ -6,7 +6,6 @@ import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -40,6 +39,7 @@ import { AnewDialog, type Deed, subjectOf } from './deeds.ts'
 import { RING_OF, standingWord } from './standing.ts'
 import { StuckNotice } from './StuckNotice.tsx'
 import type { ClaimDto } from './use-round-claims.ts'
+import { FiledOutline, TrailOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // One claim of the round in full, for whoever answers for it: everything its
@@ -47,7 +47,6 @@ import * as m from '#messages'
 // it at the foot - sent back, looked at again, or determined anew.
 
 const styles = stylex.create({
-  bones: { display: 'flex', flexDirection: 'column', gap: 18, paddingBlockStart: 14 },
   who: {
     padding: 0,
     fontWeight: 500,
@@ -79,14 +78,6 @@ const styles = stylex.create({
     flexGrow: { default: 0, [breakpoints.phone]: 1 },
   },
 })
-
-const Bones = ({ lines }: { lines: readonly number[] }) => (
-  <div {...stylex.props(styles.bones)}>
-    {lines.map((wide, index) => (
-      <Skeleton key={index} height={16} width={`${String(wide)}%`} />
-    ))}
-  </div>
-)
 
 const ACTS = [
   { act: 'returnForRevision', held: 'return', word: () => m.staff_returnEntry() },
@@ -167,7 +158,7 @@ export function OpenClaim({
     void read.refetch()
     void course.refetch()
   }
-  const reading = (bones: readonly number[], pending: boolean, children: ReactNode) => (
+  const reading = (waits: ReactNode, pending: boolean, children: ReactNode) => (
     <AsyncSection
       pending={pending && failed === null}
       error={failed}
@@ -175,7 +166,7 @@ export function OpenClaim({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={again}
-      skeleton={<Bones lines={bones} />}
+      skeleton={waits}
     >
       {children}
     </AsyncSection>
@@ -195,7 +186,7 @@ export function OpenClaim({
       state: '',
       tone: 'quiet',
       facts: [],
-      filed: reading([46, 62, 38, 54], true, null),
+      filed: reading(<FiledOutline />, true, null),
       trail: null,
     })
   const claim: Claim | null =
@@ -351,7 +342,7 @@ export function OpenClaim({
             )}
             {claim !== null && <ClaimNotice claim={claim} />}
             {reading(
-              [46, 62, 38, 54],
+              <FiledOutline />,
               claim === null || (formConfig === undefined && entry?.currentRevision != null),
               claim === null ? null : (
                 <FieldList table={fieldTableOf(claim.entry, claim.item, formConfig, locale)} />
@@ -360,7 +351,7 @@ export function OpenClaim({
           </>
         ),
         trail: reading(
-          [54, 72, 60],
+          <TrailOutline />,
           history === undefined,
           history === undefined ? null : (
             <TrailList

@@ -11,6 +11,7 @@ import { Ring } from '@qualy/ui/ring'
 import { Tabs } from '@qualy/ui/tabs'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineLog, OutlineRows } from '@qualy/ui/outline'
 import { useWhen } from '../batch/when.ts'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
@@ -18,10 +19,11 @@ import { pathOf } from '../claims/model.ts'
 import { stepWord, titleOf } from '../claims/words.ts'
 import { useList } from '@qualy/web-i18n'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
-import { type Part, PartDot, PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { type Part, PartDot, PartLines } from '../table/PartBar.tsx'
 import { isNarrowed } from '../table/place.ts'
 import { useColumnWords } from '../table/use-column-words.ts'
 import { type TableMoves, useTablePlace } from '../table/use-place.ts'
+import { FieldsOutline } from './ClaimsOutline.tsx'
 import { SpanKeys } from './ActsSheet.tsx'
 import { kindRing, kindsOn, kindsOver } from './checks/kinds.ts'
 import { QuestionChecks } from './checks/QuestionChecks.tsx'
@@ -87,7 +89,6 @@ const styles = stylex.create({
     paddingInlineStart: `calc(${layout.pageGutter} - 12px)`,
     paddingInlineEnd: `calc(${layout.pageGutter} - 14px)`,
   },
-  strip: { paddingBlockStart: 4 },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -318,17 +319,10 @@ const Bar = ({
   onToggle,
 }: {
   label: string
-  parts: readonly Part[]
+  parts: readonly Part[] | null
   chosen: readonly string[]
   onToggle: (key: string) => void
-}) => (
-  <>
-    <PartKeys label={label} parts={parts} chosen={chosen} onToggle={onToggle} />
-    <div {...stylex.props(styles.strip)}>
-      <PartStrip parts={parts} chosen={chosen} pieces={48} />
-    </div>
-  </>
-)
+}) => <PartLines hand label={label} parts={parts} chosen={chosen} onToggle={onToggle} />
 
 function Pages({
   page,
@@ -436,6 +430,7 @@ function Claims({
             loadingLabel={commonMessages.state_loading()}
             retryLabel={commonMessages.action_retry()}
             onRetry={() => void reading.refetch()}
+            skeleton={tab === 'fields' ? <FieldsOutline /> : <OutlineRows lead="ring" />}
           >
             {page === undefined ? null : total === 0 ? (
               <NoClaims work={work} go={go} onClear={isNarrowed(place.table) ? clear : undefined} />
@@ -511,6 +506,7 @@ function Checks({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
+      skeleton={<OutlineRows rows={5} height={76} lead="ring" />}
     >
       {kind === null ? (
         <div {...stylex.props(styles.kinds)}>
@@ -620,6 +616,7 @@ function Acts({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void acts.refetch()}
+        skeleton={<OutlineLog />}
       >
         {page === undefined ? null : total === 0 ? (
           <NothingHere

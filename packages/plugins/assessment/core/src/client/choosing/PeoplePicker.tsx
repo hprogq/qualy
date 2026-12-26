@@ -11,6 +11,7 @@ import { Checkbox } from '@qualy/ui/checkbox'
 import { SearchField } from '@qualy/ui/search-field'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { Marked } from '../table/Marked.tsx'
 import {
   branchesOf,
@@ -567,6 +568,7 @@ function Pane<
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
+      skeleton={<OutlineRows single lead="box" />}
     >
       {children}
     </AsyncSection>

@@ -16,13 +16,14 @@ import { ActsRecord } from './ActsRecord.tsx'
 import { appointTo } from './begun.ts'
 import type { StaffDeed } from './deeds.ts'
 import { NoteCard } from './NoteCard.tsx'
-import { Bones, ChangeCard } from './PersonFace.tsx'
+import { ChangeCard } from './PersonFace.tsx'
 import { StaffTag } from './StaffName.tsx'
 import type { StaffOpened } from './use-open-staff.ts'
 import type { OpenDutyDto } from './dto.ts'
 import type { Staff } from './use-staff.ts'
 import { unitsAbove } from './units.ts'
 import { DUTY_WORD, unitWord } from './words.ts'
+import { TrailOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // One step of review at one unit: who does it and by which authority, how
@@ -211,7 +212,7 @@ export function DutyFace({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={<Bones />}
+      skeleton={<TrailOutline rows={4} />}
     >
       {children}
     </AsyncSection>

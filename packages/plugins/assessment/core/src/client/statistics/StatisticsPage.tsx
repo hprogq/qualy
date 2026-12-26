@@ -4,10 +4,8 @@ import { useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { getApiErrorCode } from '@qualy/web-i18n/format'
-import * as commonMessages from '@qualy/web-i18n/messages'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -22,6 +20,7 @@ import { frameRead, quotaRead, reviewsRead, spreadRead } from './reads.ts'
 import { ReviewsTab } from './ReviewsTab.tsx'
 import { ScoresTab } from './ScoresTab.tsx'
 import { StatisticsHead } from './StatisticsHead.tsx'
+import { StatisticsOutline } from './StatisticsOutline.tsx'
 import { useStatisticsPlace } from './use-place.ts'
 import { useScope } from './use-scope.ts'
 import * as m from '#messages'
@@ -41,12 +40,6 @@ const styles = stylex.create({
     fontSize: { default: 14, [breakpoints.phone]: 15 },
     lineHeight: { default: '22px', [breakpoints.phone]: '23px' },
     fontVariantNumeric: 'tabular-nums',
-  },
-  bones: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 18,
-    padding: { default: 36, [breakpoints.phone]: 16 },
   },
   none: {
     display: 'flex',
@@ -135,19 +128,7 @@ function Statistics({ batch }: { batch: BatchDto }) {
           retrying={shown.isFetching}
         />
       )
-    if (waiting)
-      return (
-        <div
-          role="status"
-          aria-label={commonMessages.state_loading()}
-          {...stylex.props(styles.bones)}
-        >
-          <Skeleton height={26} width={140} radius={6} />
-          <Skeleton height={260} radius={10} />
-          <Skeleton height={26} width={90} radius={6} />
-          <Skeleton height={300} radius={10} />
-        </div>
-      )
+    if (waiting) return <StatisticsOutline tab={tab} />
     if (working)
       return (
         <div role="status">

@@ -12,10 +12,8 @@ import {
   usePageQueryState,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
-import * as commonMessages from '@qualy/web-i18n/messages'
 import { Button } from '@qualy/ui/button'
 import { Folio, FolioBody, FolioFoot, FolioSheet, FolioTabs } from '@qualy/ui/folio'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { Tabs } from '@qualy/ui/tabs'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -33,6 +31,7 @@ import { ConfirmDialog } from './manage/ConfirmDialog.tsx'
 import { EventsTab } from './manage/EventsTab.tsx'
 import { ExportDialog } from './manage/ExportDialog.tsx'
 import { MainKey, type ManageAsk, ManageHead } from './manage/ManageHead.tsx'
+import { ManageOutline } from './manage/ManageOutline.tsx'
 import { MakeDialog } from './manage/MakeDialog.tsx'
 import { PersonDrawer } from './manage/PersonDrawer.tsx'
 import { type ManageAt, useManagePlace } from './manage/place.ts'
@@ -74,7 +73,6 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.border,
   },
   tab: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
-  bones: { display: 'flex', flexDirection: 'column', gap: 20, padding: 36 },
   foot: { display: 'flex', width: '100%', gap: 10 },
   footKey: { height: 46, flexGrow: 1, flexBasis: 0 },
   // ---- none yet ----
@@ -186,42 +184,29 @@ function Publications({ batchId }: { batchId: string }) {
       }}
     />
   )
+  if (publication === undefined && (list.isPending || here !== undefined))
+    return <ManageOutline tab={at.tab} />
   if (publication === undefined)
     return (
       <Folio>
         <FolioSheet alone label={m.manage_title()}>
           <FolioBody>
             <div {...stylex.props(styles.page)}>
-              {list.isPending || here !== undefined ? (
-                <div
-                  data-testid="list-pending"
-                  role="status"
-                  aria-label={commonMessages.state_loading()}
-                  {...stylex.props(styles.bones)}
-                >
-                  <Skeleton height={36} width={280} radius={6} />
-                  <Skeleton height={60} radius={8} />
-                  <Skeleton height={360} radius={10} />
-                </div>
-              ) : (
-                <>
-                  <ManageHead
-                    publication={undefined}
-                    all={all}
-                    stages={stages}
-                    canMake={canMake}
-                    unsaved={false}
-                    onChoose={at.turnTo}
-                    onAsk={setAsk}
-                    onWithdraw={() => undefined}
-                    compact={compact}
-                  />
-                  <NoneYet canMake={canMake} />
-                </>
-              )}
+              <ManageHead
+                publication={undefined}
+                all={all}
+                stages={stages}
+                canMake={canMake}
+                unsaved={false}
+                onChoose={at.turnTo}
+                onAsk={setAsk}
+                onWithdraw={() => undefined}
+                compact={compact}
+              />
+              <NoneYet canMake={canMake} />
             </div>
           </FolioBody>
-          {compact && canMake && here === undefined && !list.isPending && (
+          {compact && canMake && (
             <FolioFoot>
               <MainKey state={undefined} canMake unsaved={false} onAsk={setAsk} wide />
             </FolioFoot>

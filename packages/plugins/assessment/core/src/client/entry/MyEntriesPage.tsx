@@ -57,7 +57,7 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={own.retry}
-      skeleton={<MineSkeleton />}
+      skeleton={<MineSkeleton quiet />}
       xstyle={styles.fill}
     >
       <MineFolio own={own} />

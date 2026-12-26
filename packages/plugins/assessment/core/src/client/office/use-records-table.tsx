@@ -12,6 +12,7 @@ import { FieldCell } from '../table/FieldCell.tsx'
 import { Marked } from '../table/Marked.tsx'
 import type { Part } from '../table/PartBar.tsx'
 import type { ColumnWords } from '../table/use-column-words.ts'
+import { partsShown } from '../table/parts.ts'
 import { OFFICE_STATE, OFFICE_TONE, RING_OF, waitsOn } from './standing.ts'
 import type { Office, RecordDto } from './use-office.ts'
 import * as m from '#messages'
@@ -168,12 +169,18 @@ export function useRecordsTable({
   const states = factsOf(page?.facts ?? [], 'state').values
   const chosen = table.filter['state']
   const statesChosen = Array.isArray(chosen) ? (chosen as readonly string[]) : []
-  const parts: readonly Part[] = LISTED_STATES.flatMap((state) => {
-    const many = states.find((one) => one.key === state)?.many ?? 0
-    return many === 0 && !statesChosen.includes(state)
-      ? []
-      : [{ key: state, name: OFFICE_STATE[state](), tone: OFFICE_TONE[state], many }]
-  })
+  const parts: readonly Part[] | null =
+    page === undefined
+      ? null
+      : partsShown(
+          LISTED_STATES.map((state) => ({
+            key: state,
+            name: OFFICE_STATE[state](),
+            tone: OFFICE_TONE[state],
+            many: states.find((one) => one.key === state)?.many ?? 0,
+          })),
+          statesChosen,
+        )
   const sought = table.search
   return {
     all,

@@ -33,6 +33,8 @@ export interface AxisWord {
   readonly to: number
   /** the stage in force, or today */
   readonly strong: boolean
+  /** it stands against the end of the strip, however wide that turns out */
+  readonly atEnd: boolean
 }
 
 export interface Axis {
@@ -99,12 +101,12 @@ export const axisOf = (input: {
 
   /** words on one line, each put down only where no other is in its way */
   const line = () => {
-    const taken: { from: number; to: number; text: string; strong: boolean }[] = []
+    const taken: { from: number; to: number; text: string; strong: boolean; atEnd: boolean }[] = []
     return {
-      put: (from: number, text: string, strong = false): boolean => {
+      put: (from: number, text: string, strong = false, atEnd = false): boolean => {
         const to = from + widthOf(text) / wide
         if (to > count + 1.5 || taken.some((one) => from < one.to && to > one.from)) return false
-        taken.push({ from, to, text, strong })
+        taken.push({ from, to, text, strong, atEnd })
         return true
       },
       words: (): readonly AxisWord[] =>
@@ -115,13 +117,16 @@ export const axisOf = (input: {
             from: one.from,
             to: all[index + 1]?.from ?? count,
             strong: one.strong,
+            atEnd: one.atEnd,
           })),
     }
   }
   const fits = (text: string) => Math.max(0, Math.floor(count - widthOf(text) / wide + 1))
   const names = line()
   const days = line()
-  days.put(Math.min(seat(now), fits(input.today)), input.today, true)
+  const today = seat(now)
+  const latestFor = fits(input.today)
+  days.put(Math.min(today, latestFor), input.today, true, today >= latestFor)
   const inForce = stages[input.current]
   const at = stages.indexOf(inForce as AxisStage)
   const order = [
@@ -137,7 +142,7 @@ export const axisOf = (input: {
       if (undated) continue
       undated = true
       for (const text of [input.undated(stage.name), stage.name])
-        if (names.put(fits(text), text)) break
+        if (names.put(fits(text), text, false, true)) break
       continue
     }
     const from = seat(stage.from)

@@ -10,10 +10,11 @@ import { Pager } from '@qualy/ui/pager'
 import { Tabs } from '@qualy/ui/tabs'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { points } from '../claims/words.ts'
 import { FiltersRise } from '../table/FiltersRise.tsx'
 import { Marked } from '../table/Marked.tsx'
-import { PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { PartLines } from '../table/PartBar.tsx'
 import { useColumnWords } from '../table/use-column-words.ts'
 import { useTablePlace } from '../table/use-place.ts'
 import { ChangesList } from './ChangesList.tsx'
@@ -85,7 +86,6 @@ const styles = stylex.create({
   },
   filter: { height: 44, flexShrink: 0, fontSize: 15 },
   filterOn: { fontWeight: 600, boxShadow: `inset 0 0 0 1.5px ${tokens.foreground}` },
-  strip: { paddingBlockStart: 4 },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -290,6 +290,7 @@ export function RosterPhone({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
+      skeleton={<OutlineRows lead="ring" />}
     >
       {children}
     </AsyncSection>
@@ -347,31 +348,23 @@ export function RosterPhone({
             </Button>
           )}
         </div>
-        {list.parts.length > 0 && (
-          <>
-            <PartKeys
-              label={m.people_byState()}
-              parts={list.parts}
-              chosen={tab === 'people' ? list.statesChosen : []}
-              onToggle={(state) =>
-                tab === 'people'
-                  ? moves.toggle('state', state)
-                  : go.update({
-                      tab: '',
-                      kind: '',
-                      f: JSON.stringify({ state: [state] }),
-                      page: '',
-                    })
-              }
-            />
-            <div {...stylex.props(styles.strip)}>
-              <PartStrip
-                parts={list.parts}
-                chosen={tab === 'people' ? list.statesChosen : []}
-                pieces={48}
-              />
-            </div>
-          </>
+        {work.begun && (
+          <PartLines
+            hand
+            label={m.people_byState()}
+            parts={list.parts}
+            chosen={tab === 'people' ? list.statesChosen : []}
+            onToggle={(state) =>
+              tab === 'people'
+                ? moves.toggle('state', state)
+                : go.update({
+                    tab: '',
+                    kind: '',
+                    f: JSON.stringify({ state: [state] }),
+                    page: '',
+                  })
+            }
+          />
         )}
         <Tabs value={tab} onValueChange={(next) => go.toTab(next as RosterTab)}>
           <div {...stylex.props(styles.tabs)}>

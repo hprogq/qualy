@@ -22,6 +22,7 @@ import type { ClaimsGo } from './use-claims-go.ts'
 import { useActsTable } from './use-acts-table.tsx'
 import { usePicks } from '../table/use-picks.ts'
 import type { RoundClaims } from './use-round-claims.ts'
+import { WaitingClaims } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // Everything reviewers did in the round, whoever did it (§32.123 ③): one
@@ -166,6 +167,7 @@ export function ActsSheet({
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void acts.refetch()}
           xstyle={styles.fill}
+          skeleton={<WaitingClaims columns={table.columns} />}
         >
           {page === undefined ? null : total === 0 && !narrowed ? (
             <NothingHere state="none" title={m.records_noActsYet()} says={m.records_noActsSays()} />

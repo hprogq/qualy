@@ -5,7 +5,7 @@ import { FilterIcon } from 'lucide-react'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { Bone, OutlineRing, OutlineStrip } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
@@ -64,6 +64,7 @@ const styles = stylex.create({
   },
   under: { display: 'flex', alignItems: 'flex-start', gap: 20 },
   bones: { display: 'flex', flexDirection: 'column', gap: 14 },
+  track: { marginBlockStart: 16 },
   says: {
     margin: 0,
     minWidth: 0,
@@ -263,17 +264,15 @@ export function StageHead({
       ))}
     </p>
   )
-  const axis = (assumed: number) =>
-    stages.some((one) => one.at !== null) && (
-      <StageAxis
-        stages={stages.map((one) => ({ name: one.name, from: one.at }))}
-        current={index}
-        now={now}
-        dues={dues}
-        near={near}
-        assumed={assumed}
-      />
-    )
+  const axis = stages.some((one) => one.at !== null) && (
+    <StageAxis
+      stages={stages.map((one) => ({ name: one.name, from: one.at }))}
+      current={index}
+      now={now}
+      dues={dues}
+      near={near}
+    />
+  )
   const dial = (size: number) =>
     elapsed !== null && (
       <StageDial
@@ -293,15 +292,17 @@ export function StageHead({
     return (
       <header aria-busy="true" {...stylex.props(styles.head)}>
         <AtWidth from={768}>
-          <Skeleton circle height={140} />
+          <OutlineRing size={140} thick={16} />
         </AtWidth>
         <AtWidth below={768}>
-          <Skeleton circle height={116} />
+          <OutlineRing size={116} thick={14} />
         </AtWidth>
         <div {...stylex.props(styles.words, styles.bones)}>
-          <Skeleton height={24} width={168} />
-          <Skeleton height={16} width="42%" />
-          <Skeleton height={58} width="100%" radius={6} />
+          <Bone w={168} h={22} />
+          <Bone w="42%" />
+          <div {...stylex.props(styles.track)}>
+            <OutlineStrip legend={0} />
+          </div>
         </div>
       </header>
     )
@@ -348,7 +349,7 @@ export function StageHead({
             )}
           </div>
           {scoped}
-          <div {...stylex.props(styles.axis)}>{axis(780)}</div>
+          <div {...stylex.props(styles.axis)}>{axis}</div>
         </AtWidth>
         <AtWidth below={768}>
           {scoped}
@@ -367,7 +368,7 @@ export function StageHead({
       </div>
       <AtWidth below={768}>
         {open && <div {...stylex.props(styles.planHere)}>{plan}</div>}
-        <div {...stylex.props(styles.axis)}>{axis(354)}</div>
+        <div {...stylex.props(styles.axis)}>{axis}</div>
       </AtWidth>
     </header>
   )

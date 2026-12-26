@@ -12,7 +12,7 @@ import { Blank } from '@qualy/ui/screen'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
-import { ListSkeleton } from '../contents/ListSkeleton.tsx'
+import { OfficeOutline } from './OfficeOutline.tsx'
 import type { BatchDto } from '../phase/model.ts'
 import {
   fetchLayers,
@@ -113,9 +113,7 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void contents.refetch()}
-      skeleton={
-        <ListSkeleton page={m.record_tab()} title={m.office_all()} contents={m.office_contents()} />
-      }
+      skeleton={<OfficeOutline place={place} quiet />}
       xstyle={styles.fill}
     >
       <AtWidth from={768}>

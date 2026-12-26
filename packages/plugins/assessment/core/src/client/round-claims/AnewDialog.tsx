@@ -16,6 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { useIsMobile } from '@qualy/ui/use-mobile'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineForm } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import type { EntryDto } from '../entry/model.ts'
 import { recognitionRows } from '../entry/recognition-values.ts'
@@ -183,6 +184,7 @@ export function AnewDialog({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
+        skeleton={<OutlineForm rows={2} />}
       >
         {/* a claim that did not pass is only determined anew to pass it */}
         {passed && (

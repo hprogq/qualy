@@ -10,6 +10,7 @@ import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { useList } from '@qualy/web-i18n'
 import { type Part, PartDot, PartKeys, PartStrip } from '../table/PartBar.tsx'
 import { type ImportIssue, sayIssue } from './import-issues.ts'
@@ -234,6 +235,7 @@ export function ImportRows({ importing }: { importing: Importing }) {
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void columns.refetch()}
+          skeleton={<OutlineRows single rows={5} height={40} />}
         >
           {columns.data?.refused == null ? (
             <Columns columns={asked} />

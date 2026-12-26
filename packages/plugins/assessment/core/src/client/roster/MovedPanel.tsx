@@ -10,7 +10,7 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import { usePicks } from '../table/use-picks.ts'
 import type { RosterDeed } from './deeds.ts'
 import { KIND_WORD, moveOf } from './moved-words.ts'
@@ -19,6 +19,7 @@ import { ROSTER_ROWS } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { MovedRow, Roster } from './use-roster.ts'
 import { movedChosen } from './chosen.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // The people the organization has somewhere else by now than the round does:
@@ -162,6 +163,12 @@ export function MovedPanel({
     nameOf: (row) => row.displayName,
     scope: [place.kind, place.table.search, place.table.unitId].join('\n'),
   })
+  const columns: readonly PlainColumn[] = [
+    { key: 'who', name: m.records_participant(), width: 236 },
+    { key: 'was', name: m.people_unitHere() },
+    { key: 'now', name: m.people_unitNow() },
+    { key: 'acts', name: m.people_acts(), width: 208, spoken: true },
+  ]
   return (
     <>
       <MovedKinds work={work} go={go} />
@@ -174,6 +181,7 @@ export function MovedPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void moved.refetch()}
+          skeleton={<WaitingPlain columns={columns} boxes={may} height={59} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -181,12 +189,7 @@ export function MovedPanel({
           ) : (
             <PlainTable
               label={m.people_moved()}
-              columns={[
-                { key: 'who', name: m.records_participant(), width: 236 },
-                { key: 'was', name: m.people_unitHere() },
-                { key: 'now', name: m.people_unitNow() },
-                { key: 'acts', name: m.people_acts(), width: 208, spoken: true },
-              ]}
+              columns={columns}
               width={780}
               rows={rows}
               rowKey={(row) => row.participantId}

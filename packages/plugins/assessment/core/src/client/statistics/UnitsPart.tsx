@@ -7,9 +7,9 @@ import { MAX_PAGE_SIZE } from '@qualy/api-kit'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Pager } from '@qualy/ui/pager'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineTable } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import { ChoiceMenu } from './ChoiceMenu.tsx'
 import type { UnitDto, UnitsDto } from './dto.ts'
@@ -112,7 +112,6 @@ const styles = stylex.create({
     margin: 0,
     fontSize: 13,
   },
-  bones: { display: 'flex', flexDirection: 'column', gap: 10, marginBlockStart: 14 },
 })
 
 /** so many kinds stand side by side; more of them are behind a key */
@@ -216,11 +215,16 @@ export function UnitsPart({
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void units.refetch()}
         skeleton={
-          <div {...stylex.props(styles.bones)}>
-            {Array.from({ length: 5 }, (_, index) => (
-              <Skeleton key={index} height={28} radius={6} />
-            ))}
-          </div>
+          <OutlineTable
+            flush
+            rows={6}
+            columns={[
+              { width: 200 },
+              { width: 260 },
+              { width: 100, figure: true },
+              { width: 100, figure: true },
+            ]}
+          />
         }
       >
         {told !== undefined && level !== undefined && (

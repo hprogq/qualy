@@ -4,7 +4,7 @@ import { Button } from '@qualy/ui/button'
 import { FolioHead } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { pathOf } from '../claims/model.ts'
-import { type Part, PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { type Part, PartLines } from '../table/PartBar.tsx'
 import type { ColumnWords } from '../table/use-column-words.ts'
 import type { TableMoves } from '../table/use-place.ts'
 import { Deadline } from './Deadline.tsx'
@@ -19,15 +19,6 @@ import * as m from '#messages'
 // finds one, what may be done here, until when, and how all of them stand.
 
 const styles = stylex.create({
-  line: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 6,
-    rowGap: 4,
-    minHeight: 28,
-  },
-  grow: { flexGrow: 1 },
   narrowed: { fontSize: 13, color: tokens.surfaceMutedForeground },
   many: { fontWeight: 600, color: tokens.foreground, fontVariantNumeric: 'tabular-nums' },
   clear: {
@@ -41,7 +32,6 @@ const styles = stylex.create({
     textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 25%, transparent)`,
     textUnderlineOffset: 4,
   },
-  strip: { marginBlockStart: 8, marginBlockEnd: 4 },
 })
 
 export function OfficeHead({
@@ -60,7 +50,8 @@ export function OfficeHead({
   go: OfficeGo
   moves: TableMoves
   words: ColumnWords
-  parts: readonly Part[]
+  /** none while the list is not here yet */
+  parts: readonly Part[] | null
   chosen: readonly string[]
   onToggle: (state: string) => void
   /** how many are left where something narrows the list; null where nothing does */
@@ -107,16 +98,7 @@ export function OfficeHead({
     >
       {acts ? null : (
         <>
-          <div {...stylex.props(styles.line)}>
-            {parts.length > 0 && (
-              <PartKeys
-                label={m.office_byState()}
-                parts={parts}
-                chosen={chosen}
-                onToggle={onToggle}
-              />
-            )}
-            <span {...stylex.props(styles.grow)} />
+          <PartLines label={m.office_byState()} parts={parts} chosen={chosen} onToggle={onToggle}>
             {narrowed !== null && (
               <>
                 <span role="status" data-testid="narrowed" {...stylex.props(styles.narrowed)}>
@@ -134,10 +116,7 @@ export function OfficeHead({
               </>
             )}
             <Deadline work={work} />
-          </div>
-          <div {...stylex.props(styles.strip)}>
-            <PartStrip parts={parts} chosen={chosen} />
-          </div>
+          </PartLines>
         </>
       )}
     </FolioHead>

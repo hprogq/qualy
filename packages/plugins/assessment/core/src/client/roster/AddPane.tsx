@@ -10,6 +10,7 @@ import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { useWhen } from '../batch/when.ts'
 import { Marked } from '../table/Marked.tsx'
 import type { Candidate } from './adding.ts'
@@ -342,6 +343,7 @@ export function AddPane({ adding }: { adding: Adding }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
+      skeleton={<OutlineRows single lead="box" />}
     >
       {children}
     </AsyncSection>

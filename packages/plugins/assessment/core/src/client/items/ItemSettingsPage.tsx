@@ -149,13 +149,7 @@ export default function ItemSettingsPage() {
   return (
     <>
       {open && <ScreenFill from="always" />}
-      <BatchScreen
-        title={m.items_tab()}
-        description={m.items_hint()}
-        fixedNotices
-        chrome="none"
-        fill={open}
-      >
+      <BatchScreen title={m.items_tab()} description={m.items_hint()} chrome="none" fill={open}>
         {(batch) => <Paper key={batch.id} batch={batch} question={question} />}
       </BatchScreen>
     </>

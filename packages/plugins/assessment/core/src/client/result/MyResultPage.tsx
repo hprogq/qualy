@@ -62,7 +62,7 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={own.retry}
-      skeleton={<ScoreSkeleton />}
+      skeleton={<ScoreSkeleton quiet />}
       xstyle={styles.fill}
     >
       {standing === null ? <Unscored own={own} /> : <ScoreFolio own={own} standing={standing} />}

@@ -15,7 +15,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { AsyncSection, PageHeader } from '@qualy/ui/admin'
 import { PageContainer } from '@qualy/ui/page-container'
 import { Portal } from '@qualy/ui/portal'
-import { Resizing, Reveal, useEntryMotion } from '@qualy/ui/reveal'
+import { Resizing } from '@qualy/ui/reveal'
 import { assessmentApi } from '../api.ts'
 
 import type { BatchDto } from '../phase/model.ts'
@@ -189,12 +189,10 @@ export function BatchScreen({
   actions,
   size = 'default',
   chrome = 'band',
-  fixedNotices = false,
   fill = false,
   banner,
   notes,
   requires,
-  enter = true,
   children,
 }: {
   /** which of the batch's pages this is; the bar above says which batch */
@@ -214,7 +212,6 @@ export function BatchScreen({
    * own, with the draft notice kept above it.
    */
   chrome?: 'band' | 'none' | 'bare'
-  fixedNotices?: boolean
   /** hold a workbench that scrolls inside itself to the room there is, on a phone as well */
   fill?: boolean
   /**
@@ -237,14 +234,11 @@ export function BatchScreen({
    * rather than meeting whatever the screen's own reads refuse them with.
    */
   requires?: BatchStanding
-  /** A streaming page can carry the decision made before its Suspense boundary. */
-  enter?: boolean
   /** rendered once the batch is loaded, because a section without one is blank */
   children: (batch: BatchDto) => ReactNode
 }) {
   const { batchId } = usePageRouteParams('batchId')
   const query = useApiQuery(assessmentApi)
-  const animateEntry = useEntryMotion() && enter
 
   const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   // the section's own name is what shows unless it says otherwise
@@ -318,16 +312,12 @@ export function BatchScreen({
         xstyle={[styles.fillColumn, fill && styles.boundedColumn]}
       >
         {batch && (
-          <Reveal
-            enter={animateEntry}
-            lift={false}
-            className={stylex.props(styles.bareColumn, fill && styles.boundedColumn).className}
-          >
+          <div {...stylex.props(styles.bareColumn, fill && styles.boundedColumn)}>
             {chrome === 'bare' && batch.status === 'draft' && (
               <p {...stylex.props(styles.draftNote, styles.bareNote)}>{m.batch_draftBanner()}</p>
             )}
             <BatchZone zone={batch.timezone}>{children(batch)}</BatchZone>
-          </Reveal>
+          </div>
         )}
       </AsyncSection>
     )
@@ -393,25 +383,17 @@ export function BatchScreen({
           xstyle={styles.fillFlex}
         >
           {batch && (
-            /* One arrival for every section of a batch, said once here.
-               Moving between sections is lateral - the same batch, read
-               another way - so only the body travels, and it travels a
-               little: the band above says which batch this is and must not
-               twitch each time somebody looks at another part of it.
-               Mount-only, so a section that draws its own movement inside
-               (a row opening, a claim stepped to) is not animated twice. */
-            <Reveal
-              enter={animateEntry}
-              className={stylex.props(styles.sectionStack).className}
-              lift={!fixedNotices}
-            >
+            /* It takes the place of the section before it in one step. Drawn
+               out of nothing, as each of them once was, it was a white page
+               between every two of them. */
+            <div {...stylex.props(styles.sectionStack)}>
               {/* said on the section, not over a question being composed:
                   the band has handed over, and the body is the question's */}
               {batch.status === 'draft' && noting && (
                 <p {...stylex.props(styles.draftNote)}>{m.batch_draftBanner()}</p>
               )}
               <BatchZone zone={batch.timezone}>{children(batch)}</BatchZone>
-            </Reveal>
+            </div>
           )}
         </AsyncSection>
       </PageContainer>

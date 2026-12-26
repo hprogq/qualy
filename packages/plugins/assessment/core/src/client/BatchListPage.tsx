@@ -10,7 +10,6 @@ import { Button } from '@qualy/ui/button'
 import { EasedHeight } from '@qualy/ui/eased-height'
 import { PageContainer } from '@qualy/ui/page-container'
 import { Pager } from '@qualy/ui/pager'
-import { Reveal } from '@qualy/ui/reveal'
 import { Spinner } from '@qualy/ui/spinner'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -239,7 +238,7 @@ export default function BatchListPage() {
 
   return (
     <PageContainer xstyle={styles.column}>
-      <Reveal className={stylex.props(styles.page).className}>
+      <div {...stylex.props(styles.page)}>
         <Masthead
           search={search}
           onSearch={setSearch}
@@ -399,7 +398,7 @@ export default function BatchListPage() {
             navigate('assessment/batch', { params: { batchId } })
           }}
         />
-      </Reveal>
+      </div>
     </PageContainer>
   )
 }

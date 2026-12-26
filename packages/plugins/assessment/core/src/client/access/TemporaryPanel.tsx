@@ -12,7 +12,7 @@ import { useWhen } from '../batch/when.ts'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { briefSpan } from '../claims/words.ts'
 import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import { again } from './begun.ts'
 import type { StaffDeed } from './deeds.ts'
 import { STAFF_ROWS, temporaryFilterAt } from './reads.ts'
@@ -25,6 +25,7 @@ import type { TemporaryDto } from './dto.ts'
 import type { Staff } from './use-staff.ts'
 import { useStageSpans } from './use-stage-spans.ts'
 import { unitWord } from './words.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // Whom this round brought in for itself, along its own stages: from when and
@@ -271,6 +272,12 @@ export function TemporaryPanel({
       : chosen.every === null
         ? { sourceIds: [...chosen.ids] }
         : { every: chosen.every.filter, except: [...chosen.every.except] }
+  const columns: readonly PlainColumn[] = [
+    { key: 'who', name: m.access_columnPerson(), width: 196 },
+    { key: 'post', name: m.access_columnPosts(), width: 186 },
+    { key: 'span', name: m.access_columnUntil(), head: <StageHeads spans={spans} /> },
+    { key: 'acts', name: m.people_acts(), width: 168, spoken: true },
+  ]
   return (
     <>
       <FolioBody xstyle={styles.body} data-testid="temporary-body">
@@ -282,6 +289,7 @@ export function TemporaryPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void temporary.refetch()}
+          skeleton={<WaitingPlain columns={columns} boxes tall height={59} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -289,12 +297,7 @@ export function TemporaryPanel({
           ) : (
             <PlainTable
               label={m.access_tabTemporary()}
-              columns={[
-                { key: 'who', name: m.access_columnPerson(), width: 196 },
-                { key: 'post', name: m.access_columnPosts(), width: 186 },
-                { key: 'span', name: m.access_columnUntil(), head: <StageHeads spans={spans} /> },
-                { key: 'acts', name: m.people_acts(), width: 168, spoken: true },
-              ]}
+              columns={columns}
               width={820}
               tall
               rows={items}

@@ -1,8 +1,6 @@
-import { queryKeyOf } from '@qualy/web-runtime/query-key'
-import { readApiExit, type SurfacePrefetch } from '@qualy/web-rsc/request'
-import { serverQueries, settle } from '@qualy/web-rsc/queries'
-import { assessmentApi } from '../api.ts'
-import { batchIdOf } from '../batch/batch-reads.server.ts'
+import type { SurfacePrefetch } from '@qualy/web-rsc/request'
+import { frameAnswers } from '@qualy/web-rsc/queries'
+import { batchIdOf, keyed } from '../batch/batch-reads.server.ts'
 
 // The rail's count of what waits for review, prepared by the server
 // (docs/adr/0012-rsc-data-mode.md): the reader's desk, read once for the
@@ -15,11 +13,7 @@ export const prefetch: SurfacePrefetch = async ({ params }) => {
   const batchId = batchIdOf(params)
   if (batchId === undefined) return undefined
   const desk = { params: { batchId } }
-  const key = queryKeyOf('assessment', 'getMyOverview', desk)
-  const read = settle(
-    await readApiExit(assessmentApi, (client) => client.assessment.getMyOverview(desk), { key }),
-  )
-  const queries = serverQueries()
-  if (read.kind === 'answer') queries.hold(key, read.value)
-  return { hydration: queries.dehydrated() }
+  return frameAnswers([
+    keyed('getMyOverview', desk, (client) => client.assessment.getMyOverview(desk)),
+  ])
 }

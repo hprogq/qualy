@@ -6,9 +6,9 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { chanceOf, FEWEST, isCompared, isRare, offBy, RARE } from '../../statistics/limits.ts'
 import { assessmentApi } from '../api.ts'
 import { ChoiceMenu } from './ChoiceMenu.tsx'
@@ -245,7 +245,7 @@ export function ReviewersPart({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
-        skeleton={<Skeleton height={240} radius={8} />}
+        skeleton={<OutlineRows single flush rows={6} />}
       >
         {all !== undefined && !fair && (
           <div {...stylex.props(styles.few)}>

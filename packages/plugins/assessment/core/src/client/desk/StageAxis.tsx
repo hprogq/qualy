@@ -2,8 +2,8 @@ import * as stylex from '@stylexjs/stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '../batch/when.ts'
-import { useWidthOf } from '../use-width-of.ts'
 import { axisOf, type AxisStage, type AxisWord } from './axis.ts'
+import { usePieces } from './use-pieces.ts'
 import * as m from '#messages'
 
 // The round from its first day on, under the name of the stage it is in.
@@ -61,8 +61,7 @@ const TONE = {
   'other-due': 'otherDue',
 } as const
 
-/** a piece and the gap after it take this much; fewer of them where there is less room */
-const PIECE = 9.2
+/** between two pieces */
 const GAP = 3
 
 export function StageAxis({
@@ -71,20 +70,15 @@ export function StageAxis({
   now,
   dues,
   near,
-  assumed,
 }: {
   stages: readonly AxisStage[]
   current: number
   now: number
   dues: readonly number[]
   near: number | null
-  /** how wide it is taken to be until it can be measured */
-  assumed: number
 }) {
-  const [ref, measured] = useWidthOf()
+  const { count, least } = usePieces()
   const { day } = useWhen()
-  const width = measured === null || measured === 0 ? assumed : measured
-  const count = Math.max(24, Math.round((width + GAP) / PIECE))
   const axis = axisOf({
     stages,
     current,
@@ -92,18 +86,20 @@ export function StageAxis({
     dues,
     near,
     count,
-    wide: (width + GAP) / count,
+    wide: (least + GAP) / count,
     today: m.deadline_today({ day: day(now) }),
     dayOf: day,
     undated: (name) => m.desk_undated({ name }),
   })
-  const seat = (word: AxisWord) => ({
-    left: `calc(${((word.from / count) * 100).toFixed(3)}% + ${((word.from / count) * GAP).toFixed(2)}px)`,
-    width: `calc(${(((word.to - word.from) / count) * 100).toFixed(3)}% - ${String(GAP)}px)`,
-  })
+  const seat = (word: AxisWord) =>
+    word.atEnd
+      ? { right: 0 }
+      : {
+          left: `calc(${((word.from / count) * 100).toFixed(3)}% + ${((word.from / count) * GAP).toFixed(2)}px)`,
+          width: `calc(${(((word.to - word.from) / count) * 100).toFixed(3)}% - ${String(GAP)}px)`,
+        }
   return (
     <div
-      ref={ref}
       role="img"
       aria-label={stages
         .map((stage) =>

@@ -10,9 +10,10 @@ import { Pager } from '@qualy/ui/pager'
 import { Tabs } from '@qualy/ui/tabs'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { useWhen } from '../batch/when.ts'
 import { Marked } from '../table/Marked.tsx'
-import { PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { PartLines } from '../table/PartBar.tsx'
 import { ActsList } from './ActsList.tsx'
 import { appointFor } from './begun.ts'
 import { ChangeCodes, ChangeKeys, ChangeKinds, ChangeSays, NoChanges } from './ChangesPanel.tsx'
@@ -97,7 +98,6 @@ const styles = stylex.create({
   },
   filter: { height: 44, flexShrink: 0, fontSize: 15 },
   filterOn: { fontWeight: 600, boxShadow: `inset 0 0 0 1.5px ${tokens.foreground}` },
-  strip: { paddingBlockStart: 4 },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -318,6 +318,7 @@ export function StaffPhone({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
+      skeleton={<OutlineRows />}
     >
       {children}
     </AsyncSection>
@@ -371,18 +372,14 @@ export function StaffPhone({
           )}
         </div>
         {over && <p {...stylex.props(styles.over)}>{m.access_over()}</p>}
-        {head !== null && (
-          <>
-            <PartKeys
-              label={m.access_byStanding()}
-              parts={head.parts}
-              chosen={head.chosen}
-              onToggle={head.onToggle}
-            />
-            <div {...stylex.props(styles.strip)}>
-              <PartStrip parts={head.parts} chosen={head.chosen} pieces={48} />
-            </div>
-          </>
+        {!acts && (
+          <PartLines
+            hand
+            label={m.access_byStanding()}
+            parts={head?.parts ?? null}
+            chosen={head?.chosen ?? []}
+            onToggle={head?.onToggle ?? (() => undefined)}
+          />
         )}
         {!acts && (
           <>

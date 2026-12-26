@@ -10,6 +10,7 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineLog } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import { useWhen } from '../batch/when.ts'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
@@ -242,6 +243,7 @@ export function ChangesList({ work, go }: { work: Roster; go: RosterGo }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void changes.refetch()}
+      skeleton={<OutlineLog />}
     >
       {rows.length === 0 ? (
         <NothingHere

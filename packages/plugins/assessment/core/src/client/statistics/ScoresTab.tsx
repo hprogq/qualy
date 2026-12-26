@@ -4,7 +4,6 @@ import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { figuresOf, type Spread } from '../../statistics/figures.ts'
 import { assessmentApi } from '../api.ts'
 import type { SpreadDto } from './dto.ts'
@@ -19,6 +18,7 @@ import { UnitsPart } from './UnitsPart.tsx'
 import type { StatisticsAt } from './use-place.ts'
 import { useQuota } from './use-quota.ts'
 import type { Scope } from './use-scope.ts'
+import { GroupsOutline } from './StatisticsOutline.tsx'
 import * as m from '#messages'
 
 // What everybody came to: how the totals lie and who has a place among them,
@@ -37,7 +37,6 @@ const styles = stylex.create({
   half: { gridColumn: 'span 3' },
   valuePhone: { fontSize: 15 },
   missing: { marginBlockStart: 10 },
-  bones: { display: 'flex', flexDirection: 'column', gap: 12, padding: 36 },
 })
 
 export function ScoresTab({
@@ -139,13 +138,7 @@ export function ScoresTab({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void groups.refetch()}
-        skeleton={
-          <div {...stylex.props(styles.bones)}>
-            <Skeleton height={26} width={80} radius={6} />
-            <Skeleton height={86} radius={8} />
-            <Skeleton height={220} radius={8} />
-          </div>
-        }
+        skeleton={<GroupsOutline />}
       >
         {groups.data !== undefined && groups.data.groups.length > 0 && (
           <GroupsPart told={groups.data} compact={compact} />

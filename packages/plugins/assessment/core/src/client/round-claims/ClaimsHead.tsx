@@ -5,7 +5,7 @@ import { PageLink, usePageQueryState } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import { FolioHead } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { type Part, PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { type Part, PartLines } from '../table/PartBar.tsx'
 import type { TableMoves } from '../table/use-place.ts'
 import type { ColumnWords } from '../table/use-column-words.ts'
 import { CAME_FROM, type CameFrom } from './reads.ts'
@@ -36,15 +36,6 @@ const styles = stylex.create({
   },
   glyph: { width: 14, height: 14 },
   path: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
-  line: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 6,
-    rowGap: 4,
-    minHeight: 28,
-  },
-  grow: { flexGrow: 1 },
   narrowed: { fontSize: 13, color: tokens.surfaceMutedForeground },
   many: { fontWeight: 600, color: tokens.foreground, fontVariantNumeric: 'tabular-nums' },
   clear: {
@@ -58,7 +49,6 @@ const styles = stylex.create({
     textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 25%, transparent)`,
     textUnderlineOffset: 4,
   },
-  strip: { marginBlockStart: 8, marginBlockEnd: 4 },
 })
 
 const LED_FROM: Readonly<
@@ -116,7 +106,8 @@ export function ClaimsHead({
   path: readonly string[]
   /** what the keys narrow the list by, for whoever hears them */
   barLabel: string
-  parts: readonly Part[]
+  /** none while the list is not here yet */
+  parts: readonly Part[] | null
   chosen: readonly string[]
   onToggle: (key: string) => void
   /** how many are left where something narrows the list; null where nothing does */
@@ -148,9 +139,7 @@ export function ClaimsHead({
         </>
       }
     >
-      <div {...stylex.props(styles.line)}>
-        <PartKeys label={barLabel} parts={parts} chosen={chosen} onToggle={onToggle} />
-        <span {...stylex.props(styles.grow)} />
+      <PartLines label={barLabel} parts={parts} chosen={chosen} onToggle={onToggle}>
         {narrowed !== null && (
           <>
             <span role="status" data-testid="narrowed" {...stylex.props(styles.narrowed)}>
@@ -167,10 +156,7 @@ export function ClaimsHead({
             </Button>
           </>
         )}
-      </div>
-      <div {...stylex.props(styles.strip)}>
-        <PartStrip parts={parts} chosen={chosen} />
-      </div>
+      </PartLines>
     </FolioHead>
   )
 }

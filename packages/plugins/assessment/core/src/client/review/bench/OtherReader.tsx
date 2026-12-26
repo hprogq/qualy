@@ -16,6 +16,7 @@ import { answerOf, displayValueOf, fieldsOf } from '../../entry/model.ts'
 import type { OtherFilingDto } from '../dto.ts'
 import { OTHER_STATE_WORD } from './other-words.ts'
 import { PaperView } from './PaperPane.tsx'
+import { FiledOutline } from '../../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // Another claim of the same person, whole, where the papers lie: what was
@@ -164,6 +165,7 @@ export function OtherReader({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void other.refetch()}
+        skeleton={<FiledOutline />}
       >
         {other.data !== undefined && (
           <Filing claim={other.data.claim} instanceId={instanceId} batchName={batchName} />

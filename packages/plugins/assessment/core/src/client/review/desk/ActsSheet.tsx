@@ -10,6 +10,7 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { OutlineLog } from '@qualy/ui/outline'
 import type { Message } from '@qualy/i18n-contract'
 import { REVIEW_ACTS, type ReviewAct } from '../../../review/act-kinds.ts'
 import { byDay, useDayName } from '../../batch/days.ts'
@@ -362,6 +363,7 @@ export function ActsList({ work }: { work: ReviewDesk }): ReactNode {
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void acts.refetch()}
       xstyle={styles.fill}
+      skeleton={<OutlineLog />}
     >
       <ActDays work={work} />
       {none && (

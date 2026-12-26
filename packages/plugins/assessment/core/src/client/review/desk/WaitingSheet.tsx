@@ -11,7 +11,7 @@ import { orderOf } from '../../../claims-table/columns.ts'
 import { pathOf } from '../../claims/model.ts'
 import { ClaimsTable } from '../../table/ClaimsTable.tsx'
 import { FieldsMenu, UnitsMenu } from '../../table/TableMenus.tsx'
-import { PartKeys, PartStrip } from '../../table/PartBar.tsx'
+import { PartLines } from '../../table/PartBar.tsx'
 import { isNarrowed } from '../../table/place.ts'
 import { useColumnWords } from '../../table/use-column-words.ts'
 import { useTablePlace } from '../../table/use-place.ts'
@@ -25,6 +25,7 @@ import { runFrom } from './run.ts'
 import type { ReviewDesk } from './use-desk.ts'
 import { useWaitingTable } from './use-waiting-table.tsx'
 import { useReviewWindow, useShutWords, useWindowNote } from './window.ts'
+import { WaitingClaims } from '../../table/Waiting.tsx'
 import * as m from '#messages'
 
 // What waits for the reader: everything, or one question's claims with the
@@ -34,16 +35,6 @@ import * as m from '#messages'
 const styles = stylex.create({
   // the table's own first column keeps the sheet's margin, so it may go by under it
   body: { overflowX: 'auto' },
-  line: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 6,
-    rowGap: 4,
-    marginBlockStart: 12,
-    minHeight: 34,
-  },
-  grow: { flexGrow: 1 },
   narrowed: { fontSize: 13, color: tokens.surfaceMutedForeground },
   many: { fontWeight: 600, color: tokens.foreground, fontVariantNumeric: 'tabular-nums' },
   clear: {
@@ -57,7 +48,6 @@ const styles = stylex.create({
     textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 25%, transparent)`,
     textUnderlineOffset: 4,
   },
-  strip: { marginBlockStart: 8, marginBlockEnd: 16 },
   fill: { flexGrow: 1 },
 })
 
@@ -121,14 +111,13 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
       >
         {!judging ? null : (
           <>
-            <div {...stylex.props(styles.line)}>
-              <PartKeys
-                label={m.queue_bySort()}
-                parts={parts}
-                chosen={table.sortsChosen}
-                onToggle={(sort) => moves.toggle('round', sort)}
-              />
-              <span {...stylex.props(styles.grow)} />
+            <PartLines
+              ends
+              label={m.queue_bySort()}
+              parts={parts}
+              chosen={table.sortsChosen}
+              onToggle={(sort) => moves.toggle('round', sort)}
+            >
               {narrowed && (
                 <>
                   <span role="status" data-testid="narrowed" {...stylex.props(styles.narrowed)}>
@@ -157,10 +146,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
               {page !== undefined && !bare && page.fields.length > 0 && (
                 <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
               )}
-            </div>
-            <div {...stylex.props(styles.strip)}>
-              <PartStrip parts={parts} chosen={table.sortsChosen} />
-            </div>
+            </PartLines>
           </>
         )}
       </FolioHead>
@@ -174,6 +160,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void queue.refetch()}
           xstyle={styles.fill}
+          skeleton={<WaitingClaims columns={table.columns} />}
         >
           {!judging ? (
             <NothingHere state="shut" title={m.queue_shut()} says={shut} />

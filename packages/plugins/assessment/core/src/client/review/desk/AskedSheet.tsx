@@ -11,6 +11,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { useList } from '@qualy/web-i18n'
 import { useNow } from '../../batch/use-now.ts'
 import { useWhen } from '../../batch/when.ts'
@@ -258,6 +259,7 @@ export function AskedList({
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void asked.refetch()}
       xstyle={styles.fill}
+      skeleton={<OutlineRows lead="ring" />}
     >
       <AskedRows work={work} onTakeBack={onTakeBack} />
       {asked.data?.items.length === 0 && (

@@ -3,7 +3,7 @@ import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { FolioHead } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { PartLines } from '../table/PartBar.tsx'
 import type { StaffDeed } from './deeds.ts'
 import { headParts } from './head-parts.tsx'
 import { isSought } from './reads.ts'
@@ -17,15 +17,6 @@ import * as m from '#messages'
 // them, what may be brought in or taken away, and how all of them stand.
 
 const styles = stylex.create({
-  line: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 6,
-    rowGap: 4,
-    minHeight: 28,
-  },
-  grow: { flexGrow: 1 },
   told: { fontSize: 13, color: tokens.surfaceMutedForeground },
   many: { fontWeight: 600, color: tokens.foreground, fontVariantNumeric: 'tabular-nums' },
   missing: { fontSize: 13, color: tokens.warningForeground },
@@ -40,7 +31,6 @@ const styles = stylex.create({
     textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 25%, transparent)`,
     textUnderlineOffset: 4,
   },
-  strip: { marginBlockStart: 8, marginBlockEnd: 4 },
 })
 
 /** how many of the people a filter leaves, and the way back to all of them */
@@ -66,6 +56,8 @@ export function Narrowed({ work, go }: { work: Staff; go: StaffGo }) {
     </>
   )
 }
+
+const nothing = () => undefined
 
 export function StaffHead({
   work,
@@ -112,24 +104,15 @@ export function StaffHead({
     >
       {acts ? null : (
         <>
-          <div {...stylex.props(styles.line)}>
-            {head !== null && head.parts.length > 0 && (
-              <PartKeys
-                label={m.access_byStanding()}
-                parts={head.parts}
-                chosen={head.chosen}
-                onToggle={head.onToggle}
-              />
-            )}
-            <span {...stylex.props(styles.grow)} />
+          <PartLines
+            label={m.access_byStanding()}
+            parts={head?.parts ?? null}
+            chosen={head?.chosen ?? []}
+            onToggle={head?.onToggle ?? nothing}
+          >
             {over && <span {...stylex.props(styles.told)}>{m.access_over()}</span>}
             <Narrowed work={work} go={go} />
-          </div>
-          {head !== null && (
-            <div {...stylex.props(styles.strip)}>
-              <PartStrip parts={head.parts} chosen={head.chosen} />
-            </div>
-          )}
+          </PartLines>
         </>
       )}
     </FolioHead>

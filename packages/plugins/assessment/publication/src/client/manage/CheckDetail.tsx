@@ -13,7 +13,6 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Pager } from '@qualy/ui/pager'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import {
@@ -26,6 +25,7 @@ import { type LineColumn, LineTable } from '../LineTable.tsx'
 import type { CheckKind } from './tabs.ts'
 import { useCheckAll } from './use-check-all.ts'
 import type { Checks } from './use-checks.ts'
+import { FoundOutline } from './ManageOutline.tsx'
 import * as m from '#messages'
 
 // One of the things to look over, line by line: which claims were left out,
@@ -207,7 +207,7 @@ function Lines<Row>({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void asked.refetch()}
-      skeleton={<Skeleton height={320} radius={10} />}
+      skeleton={<FoundOutline />}
     >
       {data !== undefined && (
         <div
@@ -497,7 +497,7 @@ export function CheckDetail({
   const held = checks.checks.find((one) => one.kind === kind)
   if (data === undefined || held === undefined) return null
   const at = moment(Date.parse(publication.asOf))
-  const waiting = <Skeleton height={320} radius={10} />
+  const waiting = <FoundOutline />
   const moved = ({ people: many, up, down }: { people: number; up: number; down: number }) => [
     [m.check_moved(), people(many)] as const,
     [m.check_upward(), people(up)] as const,

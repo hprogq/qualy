@@ -5,9 +5,9 @@ import { useApi, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runti
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineLog } from '@qualy/ui/outline'
 import { publicationApi, type PublicationDetail, type PublicationStage } from '../api.ts'
 import { type EventLine, useEventLines } from './use-event-lines.ts'
 import * as m from '#messages'
@@ -172,7 +172,7 @@ export function EventsTab({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void events.refetch()}
-        skeleton={<Skeleton height={280} radius={10} />}
+        skeleton={<OutlineLog />}
       >
         <div role="table" aria-label={m.tab_events()} data-testid="publication-events">
           <div role="row" {...stylex.props(styles.head, styles.columns)}>

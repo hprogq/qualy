@@ -6,7 +6,6 @@ import { useLoadFailure, usePageNavigate } from '@qualy/web-runtime'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { type RingShare, ShareRing } from '@qualy/ui/ring'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '../batch/when.ts'
@@ -27,6 +26,7 @@ import type { OpenedPerson } from './use-open-person.ts'
 import { type Person, usePerson } from './use-person.ts'
 import type { MemberDto, PersonDto, Roster } from './use-roster.ts'
 import { canSee } from './use-roster.ts'
+import { StatementOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // One person of the round in full, over the list they stand in: what each part
@@ -39,7 +39,6 @@ const styles = stylex.create({
   due: { color: tokens.warningForeground },
   settled: { color: tokens.successForeground },
   quiet: { color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
-  bones: { display: 'flex', flexDirection: 'column', gap: 18, paddingBlockStart: 22 },
   later: {
     margin: 0,
     paddingBlock: 56,
@@ -106,14 +105,6 @@ const sharesOf = (statement: Statement): readonly RingShare[] =>
             : [],
         ),
       )
-
-const Bones = () => (
-  <div {...stylex.props(styles.bones)}>
-    {[46, 72, 58, 64, 40].map((wide) => (
-      <Skeleton key={wide} height={16} width={`${String(wide)}%`} />
-    ))}
-  </div>
-)
 
 /** how somebody stands, in a few words with how many claims that is */
 function Standing({ claims, removed }: { claims: PersonDto['claims']; removed: boolean }) {
@@ -244,7 +235,7 @@ function PersonFace({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={person.again}
-      skeleton={<Bones />}
+      skeleton={<StatementOutline />}
     >
       {children}
     </AsyncSection>

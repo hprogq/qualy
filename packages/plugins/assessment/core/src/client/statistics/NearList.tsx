@@ -8,9 +8,9 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Pager } from '@qualy/ui/pager'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { amountOf } from '../../statistics/figures.ts'
 import { assessmentApi } from '../api.ts'
 import { apart, score } from './format.ts'
@@ -119,7 +119,6 @@ const styles = stylex.create({
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
   },
-  bones: { display: 'flex', flexDirection: 'column', gap: 12, paddingBlock: 14 },
 })
 
 export function NearList({
@@ -193,13 +192,7 @@ export function NearList({
             loadingLabel={commonMessages.state_loading()}
             retryLabel={commonMessages.action_retry()}
             onRetry={() => void near.refetch()}
-            skeleton={
-              <div {...stylex.props(styles.bones)}>
-                {Array.from({ length: 10 }, (_, index) => (
-                  <Skeleton key={index} height={28} radius={6} />
-                ))}
-              </div>
-            }
+            skeleton={<OutlineRows single rows={10} height={40} />}
           >
             {data !== undefined && cut !== null && (
               <>

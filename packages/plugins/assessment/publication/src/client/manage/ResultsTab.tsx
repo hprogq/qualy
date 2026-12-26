@@ -1,23 +1,24 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { publicationApi, type PublicationDetail } from '../api.ts'
 import { resultsRead, unitsRead } from '../reads.ts'
 import { AccountsList, AccountsTools } from './AccountsList.tsx'
 import type { ManageAt } from './place.ts'
 import { ResultsBand } from './ResultsBand.tsx'
 import { useAccounts } from './use-accounts.ts'
+import { AccountsOutline, BandOutline } from './ManageOutline.tsx'
 import * as m from '#messages'
 
 // How a publication came out: the round or one unit of it at a glance, and
 // under it everybody it is made of.
 
 const styles = stylex.create({
-  bones: { display: 'flex', flexDirection: 'column', gap: 14, paddingBlock: 20, paddingInline: 36 },
+  accounts: { paddingBlockStart: 12, paddingInline: { default: 36, [breakpoints.phone]: 0 } },
 })
 
 const FRESH = 30_000
@@ -49,7 +50,7 @@ export function ResultsTab({
     asked: { isPending: boolean; isError: boolean; error: unknown; isFetching: boolean },
     known: boolean,
     again: () => void,
-    height: number,
+    waits: ReactNode,
     children: ReactNode,
   ) => (
     <AsyncSection
@@ -59,11 +60,7 @@ export function ResultsTab({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={again}
-      skeleton={
-        <div {...stylex.props(styles.bones)}>
-          <Skeleton height={height} radius={10} />
-        </div>
-      }
+      skeleton={waits}
     >
       {children}
     </AsyncSection>
@@ -77,7 +74,7 @@ export function ResultsTab({
           void results.refetch()
           void units.refetch()
         },
-        188,
+        <BandOutline />,
         results.data !== undefined && units.data !== undefined && (
           <ResultsBand
             publication={publication}
@@ -103,7 +100,9 @@ export function ResultsTab({
         accounts,
         accounts.data !== undefined,
         () => void accounts.refetch(),
-        360,
+        <div {...stylex.props(styles.accounts)}>
+          <AccountsOutline />
+        </div>,
         accounts.data !== undefined && (
           <AccountsList
             publication={publication}

@@ -12,7 +12,7 @@ import { briefSpan } from '../claims/words.ts'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
 import { Marked } from '../table/Marked.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import { usePicks } from '../table/use-picks.ts'
 import { appointTo } from './begun.ts'
 import type { StaffDeed } from './deeds.ts'
@@ -23,6 +23,7 @@ import { isPlain, type StaffGo } from './use-staff-go.ts'
 import type { DutyDto } from './dto.ts'
 import type { Staff } from './use-staff.ts'
 import { unitWord } from './words.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // Who reviews for which unit at which step: the ones nobody is there for
@@ -143,6 +144,25 @@ export function DutiesPanel({
   }, [contents.data?.units])
   /** a role is given for one step at a time */
   const alike = new Set(picked.map(({ roles }) => roles.map(({ id }) => id).join('/'))).size === 1
+  const columns: readonly PlainColumn[] = [
+    { key: 'unit', name: m.access_columnUnit(), width: 240 },
+    { key: 'step', name: m.access_columnStep(), width: 150 },
+    { key: 'who', name: m.access_columnReviewers() },
+    { key: 'people', name: m.access_columnCovers(), width: 74, figure: true },
+    { key: 'waiting', name: m.access_columnWaiting(), width: 74, figure: true },
+    { key: 'since', name: m.access_columnLongest(), width: 92 },
+    ...(over
+      ? []
+      : [
+          {
+            key: 'acts',
+            name: m.people_acts(),
+            width: 100,
+            spoken: true,
+            figure: true,
+          },
+        ]),
+  ]
   return (
     <>
       <FolioBody xstyle={styles.body} data-testid="duties-body">
@@ -154,6 +174,7 @@ export function DutiesPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void duties.refetch()}
+          skeleton={<WaitingPlain columns={columns} boxes={!over} height={51} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -161,25 +182,7 @@ export function DutiesPanel({
           ) : (
             <PlainTable
               label={m.access_tabDuties()}
-              columns={[
-                { key: 'unit', name: m.access_columnUnit(), width: 240 },
-                { key: 'step', name: m.access_columnStep(), width: 150 },
-                { key: 'who', name: m.access_columnReviewers() },
-                { key: 'people', name: m.access_columnCovers(), width: 74, figure: true },
-                { key: 'waiting', name: m.access_columnWaiting(), width: 74, figure: true },
-                { key: 'since', name: m.access_columnLongest(), width: 92 },
-                ...(over
-                  ? []
-                  : [
-                      {
-                        key: 'acts',
-                        name: m.people_acts(),
-                        width: 100,
-                        spoken: true,
-                        figure: true,
-                      },
-                    ]),
-              ]}
+              columns={columns}
               width={860}
               rows={items}
               rowKey={(row) => row.id}

@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { byDay, useDayName } from '../batch/days.ts'
@@ -12,6 +11,7 @@ import { Unreadable } from '../desk/Unreadable.tsx'
 import { moveTitle, moveWords, type ScoreMove, signed } from './moves.ts'
 import { TotalLine } from './TotalLine.tsx'
 import type { useScoreMoves } from './use-score-moves.ts'
+import { MovesOutline } from './ScoreSkeleton.tsx'
 import * as m from '#messages'
 
 // How the total came about: its line, and under it every change by the day,
@@ -80,7 +80,6 @@ const styles = stylex.create({
   says: { textWrap: 'pretty' },
   time: { marginInlineEnd: 7 },
   empty: { margin: 0, paddingBlock: 28, color: tokens.mutedForeground },
-  bones: { display: 'flex', flexDirection: 'column', gap: 20, paddingBlockStart: 14 },
   more: { paddingBlockStart: 18, textAlign: 'center' },
   moreKey: { height: { default: 32, [breakpoints.phone]: 44 } },
 })
@@ -117,11 +116,8 @@ export function MovesPanel({
         again={{ retrying: moves.isFetching, retry: () => void moves.refetch() }}
       />
     ) : (
-      <div aria-hidden {...stylex.props(styles.bones)}>
-        <Skeleton height={112} />
-        {[72, 58, 66, 49].map((wide) => (
-          <Skeleton key={wide} height={18} width={`${String(wide)}%`} />
-        ))}
+      <div aria-hidden>
+        <MovesOutline />
       </div>
     )
   const rows = moves.data.pages.flatMap(({ items }) => items)

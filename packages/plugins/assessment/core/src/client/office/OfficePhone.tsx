@@ -10,13 +10,14 @@ import { Pager } from '@qualy/ui/pager'
 import { Tabs } from '@qualy/ui/tabs'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
 import { pathOf } from '../claims/model.ts'
 import { Worth } from '../round-claims/Worth.tsx'
 import { FiltersRise } from '../table/FiltersRise.tsx'
 import { Marked } from '../table/Marked.tsx'
-import { PartKeys, PartStrip } from '../table/PartBar.tsx'
+import { PartLines } from '../table/PartBar.tsx'
 import { isNarrowed } from '../table/place.ts'
 import { UnitsMenu } from '../table/TableMenus.tsx'
 import { useColumnWords } from '../table/use-column-words.ts'
@@ -86,7 +87,6 @@ const styles = stylex.create({
     paddingInlineStart: `calc(${layout.pageGutter} - 12px)`,
     paddingInlineEnd: `calc(${layout.pageGutter} - 14px)`,
   },
-  strip: { paddingBlockStart: 4 },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -354,25 +354,17 @@ function Records({
     )
   return (
     <>
-      {table.parts.length > 0 && (
-        <PartKeys
-          label={m.office_byState()}
-          parts={table.parts}
-          chosen={tab === 'records' ? table.statesChosen : []}
-          onToggle={(state) =>
-            tab === 'records'
-              ? moves.toggle('state', state)
-              : go.update({ tab: '', f: JSON.stringify({ state: [state] }), page: '' })
-          }
-        />
-      )}
-      <div {...stylex.props(styles.strip)}>
-        <PartStrip
-          parts={table.parts}
-          chosen={tab === 'records' ? table.statesChosen : []}
-          pieces={48}
-        />
-      </div>
+      <PartLines
+        hand
+        label={m.office_byState()}
+        parts={table.parts}
+        chosen={tab === 'records' ? table.statesChosen : []}
+        onToggle={(state) =>
+          tab === 'records'
+            ? moves.toggle('state', state)
+            : go.update({ tab: '', f: JSON.stringify({ state: [state] }), page: '' })
+        }
+      />
       <Tabs value={tab} onValueChange={(next) => go.toTab(next as OfficeTab)}>
         <div {...stylex.props(styles.tabs)}>
           <FolioTabs label={m.record_tab()} chosen={tab} tabs={tabsOf(work)} />
@@ -427,6 +419,7 @@ function Records({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
+        skeleton={<OutlineRows lead="ring" />}
       >
         {body}
       </AsyncSection>

@@ -8,7 +8,7 @@ import { FolioBody } from '@qualy/ui/folio'
 import { useWhen } from '../batch/when.ts'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import { effectOf } from './change-words.ts'
 import { appointFor, giveBack } from './begun.ts'
 import { ChoiceHead } from './Choices.tsx'
@@ -24,6 +24,7 @@ import { useStaffPicks } from './use-staff-picks.ts'
 import type { ChangeDto } from './dto.ts'
 import type { Staff } from './use-staff.ts'
 import { codeNames, isLoss, KIND_WORD, unitWord } from './words.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // What the organization changed about whoever works on the round: what it
@@ -240,6 +241,30 @@ export function ChangesPanel({
         : { every: chosen.every.filter, except: [...chosen.every.except] }
   const roles = page?.counts.roles ?? []
   const shown = place.made === 'pending' || place.made === 'refused'
+  const columns: readonly PlainColumn[] = [
+    { key: 'who', name: m.access_columnPerson(), width: 192 },
+    { key: 'kind', name: m.access_columnChange(), width: 164 },
+    {
+      key: 'post',
+      name: m.access_columnPosts(),
+      width: 184,
+      head: (
+        <ChoiceHead
+          name={
+            place.roleIds.length === 0
+              ? m.access_columnPosts()
+              : m.access_rolesChosen({ count: place.roleIds.length })
+          }
+          heading={m.access_columnRole()}
+          choices={roles.map(({ id, name, many }) => ({ key: id, name, many }))}
+          chosen={place.roleIds}
+          onToggle={(id) => go.narrow({ role: turnedOne(place.roleIds, id) })}
+        />
+      ),
+    },
+    { key: 'codes', name: m.access_columnPermissions() },
+    ...(shown && !over ? [{ key: 'acts', name: m.people_acts(), width: 206, spoken: true }] : []),
+  ]
   return (
     <>
       <ChangeKinds work={work} go={go} />
@@ -252,6 +277,7 @@ export function ChangesPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void changes.refetch()}
+          skeleton={<WaitingPlain columns={columns} boxes={shown && !over} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -259,32 +285,7 @@ export function ChangesPanel({
           ) : (
             <PlainTable
               label={m.access_tabChanges()}
-              columns={[
-                { key: 'who', name: m.access_columnPerson(), width: 192 },
-                { key: 'kind', name: m.access_columnChange(), width: 164 },
-                {
-                  key: 'post',
-                  name: m.access_columnPosts(),
-                  width: 184,
-                  head: (
-                    <ChoiceHead
-                      name={
-                        place.roleIds.length === 0
-                          ? m.access_columnPosts()
-                          : m.access_rolesChosen({ count: place.roleIds.length })
-                      }
-                      heading={m.access_columnRole()}
-                      choices={roles.map(({ id, name, many }) => ({ key: id, name, many }))}
-                      chosen={place.roleIds}
-                      onToggle={(id) => go.narrow({ role: turnedOne(place.roleIds, id) })}
-                    />
-                  ),
-                },
-                { key: 'codes', name: m.access_columnPermissions() },
-                ...(shown && !over
-                  ? [{ key: 'acts', name: m.people_acts(), width: 206, spoken: true }]
-                  : []),
-              ]}
+              columns={columns}
               width={820}
               rows={items}
               rowKey={(row) => row.id}

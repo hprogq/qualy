@@ -1,11 +1,12 @@
-import { QueryHydration } from '@qualy/web-runtime/query-hydration'
+import { firstScreen } from '@qualy/web-rsc/first-screen'
 import { renderRequest } from '@qualy/web-rsc/request'
-import { answersOf, settle } from '@qualy/web-rsc/queries'
+import { settle } from '@qualy/web-rsc/queries'
 import { batchIdOf, keyed, namesRecord, readBatch } from '../batch/batch-reads.server.ts'
 import { firstOthers } from './bench/others-read.ts'
 import { RUN_ROWS } from './bench/run-rows.ts'
 import { runRead } from './desk/run.ts'
 import ReviewInstancePage from './ReviewInstancePage.tsx'
+import { BenchOutline } from './bench/BenchOutline.tsx'
 
 // One claim on the bench as a server draws it (docs/adr/0012-rsc-data-mode.md):
 // the round the address names, the claim's own story, what else its person
@@ -13,49 +14,52 @@ import ReviewInstancePage from './ReviewInstancePage.tsx'
 // batch says reviews here, as the page reads them, and handed to the page,
 // which goes on keeping them current. What a window opens reads for itself.
 
-export default async function ReviewInstance({
+export default function ReviewInstance({
   params = {},
 }: {
   params?: Readonly<Record<string, string | undefined>>
 }) {
-  const batchId = batchIdOf(params)
-  const instanceId = params['instanceId'] ?? ''
-  // an address that cannot name a round is the page's to say so
-  if (batchId === undefined || !namesRecord(instanceId)) return <ReviewInstancePage />
-  const subject = settle(await readBatch(batchId).exit)
-  if (subject.kind !== 'answer' || !subject.value.batch.capabilities.review) {
-    return <ReviewInstancePage />
-  }
-  const batch = { params: { batchId } }
-  const round = { params: { instanceId } }
-  // nothing decided yet in a sitting that begins here: nothing to leave out
-  const run = runRead(batchId, renderRequest().url.searchParams.get('run') ?? '', {
-    focus: instanceId,
-    exclude: [],
-    limit: RUN_ROWS,
+  return firstScreen(<BenchOutline />, async () => {
+    const page = <ReviewInstancePage />
+    const batchId = batchIdOf(params)
+    const instanceId = params['instanceId'] ?? ''
+    // an address that cannot name a round is the page's to say so
+    if (batchId === undefined || !namesRecord(instanceId)) return { page }
+    const subject = settle(await readBatch(batchId).exit)
+    if (subject.kind !== 'answer' || !subject.value.batch.capabilities.review) {
+      return { page }
+    }
+    const batch = { params: { batchId } }
+    const round = { params: { instanceId } }
+    // nothing decided yet in a sitting that begins here: nothing to leave out
+    const run = runRead(batchId, renderRequest().url.searchParams.get('run') ?? '', {
+      focus: instanceId,
+      exclude: [],
+      limit: RUN_ROWS,
+    })
+    const others = firstOthers(instanceId)
+    const read = keyed('getReviewInstance', round, (client) =>
+      client.assessment.getReviewInstance(round),
+    )
+    // the claim's story is asked for by the claim, which the round names
+    const opened = settle(await read.exit)
+    const claim =
+      opened.kind === 'answer' ? { params: { entryId: opened.value.review.entryId } } : undefined
+    return {
+      page,
+      reads: [
+        read,
+        keyed('getTimeline', batch, (client) => client.assessment.getTimeline(batch)),
+        keyed('listItems', batch, (client) => client.assessment.listItems(batch)),
+        keyed('listScoreGroups', batch, (client) => client.assessment.listScoreGroups(batch)),
+        keyed('listReviewQueue', run, (client) => client.assessment.listReviewQueue(run)),
+        keyed('listOtherClaims', others, (client) => client.assessment.listOtherClaims(others)),
+        ...(claim === undefined
+          ? []
+          : [
+              keyed('getEntryHistory', claim, (client) => client.assessment.getEntryHistory(claim)),
+            ]),
+      ],
+    }
   })
-  const others = firstOthers(instanceId)
-  const read = keyed('getReviewInstance', round, (client) =>
-    client.assessment.getReviewInstance(round),
-  )
-  // the claim's story is asked for by the claim, which the round names
-  const opened = settle(await read.exit)
-  const claim =
-    opened.kind === 'answer' ? { params: { entryId: opened.value.review.entryId } } : undefined
-  const handed = await answersOf([
-    read,
-    keyed('getTimeline', batch, (client) => client.assessment.getTimeline(batch)),
-    keyed('listItems', batch, (client) => client.assessment.listItems(batch)),
-    keyed('listScoreGroups', batch, (client) => client.assessment.listScoreGroups(batch)),
-    keyed('listReviewQueue', run, (client) => client.assessment.listReviewQueue(run)),
-    keyed('listOtherClaims', others, (client) => client.assessment.listOtherClaims(others)),
-    ...(claim === undefined
-      ? []
-      : [keyed('getEntryHistory', claim, (client) => client.assessment.getEntryHistory(claim))]),
-  ])
-  return (
-    <QueryHydration {...handed}>
-      <ReviewInstancePage />
-    </QueryHydration>
-  )
 }

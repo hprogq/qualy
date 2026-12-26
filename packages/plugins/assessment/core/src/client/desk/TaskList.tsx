@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { CheckIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Ring } from '@qualy/ui/ring'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
@@ -80,7 +80,6 @@ const styles = stylex.create({
   clearWords: { minWidth: 200, flexGrow: 1, flexBasis: '0%' },
   clearTitle: { fontWeight: 600, lineHeight: '22px' },
   clearSays: { lineHeight: '22px', color: tokens.surfaceMutedForeground, textWrap: 'pretty' },
-  bones: { display: 'flex', flexDirection: 'column', gap: 26, paddingBlock: 18 },
 })
 
 /** a mark for what is not a claim: a pile to get through, an answer that came, something to mend */
@@ -143,10 +142,7 @@ export function TaskList({
         </div>
       )}
       {pending ? (
-        <div {...stylex.props(styles.bones)}>
-          <Skeleton height={18} width="52%" />
-          <Skeleton height={18} width="38%" />
-        </div>
+        <OutlineRows flush rows={2} height={62} lead="ring" />
       ) : (
         <>
           {shown.map((task) => {

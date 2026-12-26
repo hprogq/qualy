@@ -6,7 +6,6 @@ import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -34,6 +33,7 @@ import { RecordNotice } from './RecordNotice.tsx'
 import { whyRefused } from './refusal-words.ts'
 import { OFFICE_STATE, RING_OF, waitsOn } from './standing.ts'
 import type { Office, RecordDto } from './use-office.ts'
+import { FiledOutline, TrailOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // One record of the office in full: whose it is, what was determined and why,
@@ -41,7 +41,6 @@ import * as m from '#messages'
 // put it right.
 
 const styles = stylex.create({
-  bones: { display: 'flex', flexDirection: 'column', gap: 18, paddingBlockStart: 14 },
   who: {
     padding: 0,
     fontWeight: 500,
@@ -74,14 +73,6 @@ const styles = stylex.create({
     flexGrow: { default: 0, [breakpoints.phone]: 1 },
   },
 })
-
-const Bones = ({ lines }: { lines: readonly number[] }) => (
-  <div {...stylex.props(styles.bones)}>
-    {lines.map((wide, index) => (
-      <Skeleton key={index} height={16} width={`${String(wide)}%`} />
-    ))}
-  </div>
-)
 
 /** a record is told as it stands determined: nobody filed anything to set beside that */
 const determinedOnly = ({ lines }: FieldTable): FieldTable => ({
@@ -186,7 +177,7 @@ export function OpenRecord({
     void read.refetch()
     void course.refetch()
   }
-  const reading = (bones: readonly number[], pending: boolean, children: ReactNode) => (
+  const reading = (waits: ReactNode, pending: boolean, children: ReactNode) => (
     <AsyncSection
       pending={pending && failed === null}
       error={failed}
@@ -194,7 +185,7 @@ export function OpenRecord({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={again}
-      skeleton={<Bones lines={bones} />}
+      skeleton={waits}
     >
       {children}
     </AsyncSection>
@@ -218,7 +209,7 @@ export function OpenRecord({
       state: '',
       tone: 'quiet',
       facts: [],
-      filed: reading([46, 62, 38, 54], true, null),
+      filed: reading(<FiledOutline />, true, null),
       trail: null,
     })
   // what was determined last: a record that was taken back stands determined as nothing
@@ -334,7 +325,7 @@ export function OpenRecord({
           <>
             <RecordNotice record={row} history={history} />
             {reading(
-              [46, 62, 38, 54],
+              <FiledOutline />,
               table === null,
               table === null ? null : (
                 <FieldList table={table} name={m.office_content()}>
@@ -349,7 +340,7 @@ export function OpenRecord({
           </>
         ),
         trail: reading(
-          [54, 72, 60],
+          <TrailOutline />,
           history === undefined,
           history === undefined ? null : (
             <TrailList

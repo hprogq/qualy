@@ -5,9 +5,9 @@ import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { FolioTabs } from '@qualy/ui/folio'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { Tabs } from '@qualy/ui/tabs'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import type { Seen, SeenMine } from '../api.ts'
 import { OwnBand } from './OwnBand.tsx'
 import type { Neighbour } from './OwnRing.tsx'
@@ -55,7 +55,6 @@ const styles = stylex.create({
   toolsPhone: { paddingInline: 16, paddingBlockEnd: 6 },
   hint: { marginInlineStart: 'auto', fontSize: 13, color: tokens.surfaceMutedForeground },
   hintPhone: { marginInlineStart: 0, paddingBlockEnd: 10 },
-  bones: { display: 'flex', flexDirection: 'column', gap: 14, paddingInline: 36 },
   absent: { paddingInline: 24, paddingBlock: 72, textAlign: 'center' },
   absentTitle: { margin: 0, fontSize: 16, lineHeight: '26px', fontWeight: 600 },
   absentSays: { margin: 0, marginBlockStart: 4, color: tokens.mutedForeground },
@@ -203,13 +202,7 @@ function Body({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void people.refetch()}
-          skeleton={
-            <div {...stylex.props(styles.bones)}>
-              {[96, 88, 92, 84, 90, 86].map((width) => (
-                <Skeleton key={width} height={22} width={`${String(width)}%`} />
-              ))}
-            </div>
-          }
+          skeleton={<OutlineRows single rows={10} height={40} />}
         >
           {found !== undefined && list !== null && (
             <PeopleList

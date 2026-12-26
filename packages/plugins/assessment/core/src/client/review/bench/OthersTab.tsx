@@ -7,6 +7,7 @@ import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineRows } from '@qualy/ui/outline'
 import type { OtherState } from '../../../review/other-states.ts'
 import { useWhen } from '../../batch/when.ts'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
@@ -206,6 +207,7 @@ export function OthersTab({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void list.refetch()}
+        skeleton={<OutlineRows rows={5} lead="ring" />}
       >
         {others.items.map((claim) => (
           <Row

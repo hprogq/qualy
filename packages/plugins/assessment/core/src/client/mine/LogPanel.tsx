@@ -9,10 +9,10 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { Chip, ChipGroup } from '@qualy/ui/chip'
 import { SearchSelect } from '@qualy/ui/search-select'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { OutlineLog } from '@qualy/ui/outline'
 import type { ActivityAbout } from '../../entry/activity-kinds.ts'
 import { assessmentApi } from '../api.ts'
 import { byDay, useDayName } from '../batch/days.ts'
@@ -126,7 +126,6 @@ const styles = stylex.create({
   },
   none: { margin: 0, paddingBlock: 64, textAlign: 'center', color: tokens.mutedForeground },
   more: { maxWidth: 1040, paddingBlockStart: 20, textAlign: 'center' },
-  bones: { display: 'flex', flexDirection: 'column', gap: 26, paddingBlockStart: 24 },
 })
 
 export function LogTools({ own, asked }: { own: OwnClaims; asked: LogQuery }) {
@@ -252,13 +251,7 @@ export function LogPanel({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void log.refetch()}
-      skeleton={
-        <div {...stylex.props(styles.bones)}>
-          {[62, 48, 70, 40].map((wide) => (
-            <Skeleton key={wide} height={18} width={`${String(wide)}%`} />
-          ))}
-        </div>
-      }
+      skeleton={<OutlineLog />}
     >
       {rows.length === 0 && (
         <p data-testid="log-none" {...stylex.props(styles.none)}>

@@ -7,7 +7,6 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { ShareRing } from '@qualy/ui/ring'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
@@ -24,6 +23,7 @@ import { useStaffActs } from './use-staff-acts.ts'
 import type { ChangeDto, PersonDto } from './dto.ts'
 import type { Staff } from './use-staff.ts'
 import { codeNames, isLoss, KIND_WORD, unitWord } from './words.ts'
+import { FiledOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // One person who works on the round, in full: what waits to be answered about
@@ -39,7 +39,6 @@ const styles = stylex.create({
   state: { fontWeight: 500 },
   due: { color: tokens.warningForeground },
   quiet: { color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
-  bones: { display: 'flex', flexDirection: 'column', gap: 18, paddingBlockStart: 22 },
   under: { display: 'block', fontSize: 13, lineHeight: '20px' },
   lack: { color: tokens.warningForeground },
   gain: { color: tokens.successForeground },
@@ -93,14 +92,6 @@ const styles = stylex.create({
   push: { display: { default: 'block', [breakpoints.phone]: 'none' }, flexGrow: 1 },
   still: { fontSize: 13, color: tokens.mutedForeground },
 })
-
-export const Bones = () => (
-  <div {...stylex.props(styles.bones)}>
-    {[46, 72, 58, 64, 40].map((wide) => (
-      <Skeleton key={wide} height={16} width={`${String(wide)}%`} />
-    ))}
-  </div>
-)
 
 /** what waits about somebody, or was not taken, with what may be done about it */
 export function ChangeCard({
@@ -386,7 +377,7 @@ export function PersonFace({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={<Bones />}
+      skeleton={<FiledOutline rows={8} file={false} />}
     >
       {children}
     </AsyncSection>

@@ -14,6 +14,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
+import { OutlineForm } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import { PeoplePicker } from '../choosing/PeoplePicker.tsx'
 import { WorkBody, WorkWindow } from '../choosing/WorkWindow.tsx'
@@ -422,6 +423,7 @@ export function GrantDialog({
           for (const read of reads) if (read.isError) void read.refetch()
         }}
         xstyle={styles.fill}
+        skeleton={<OutlineForm rows={4} />}
       >
         {sources.data !== undefined && options.data !== undefined && (
           <Granting

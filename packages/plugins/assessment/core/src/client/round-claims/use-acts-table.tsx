@@ -10,6 +10,7 @@ import { Marked } from '../table/Marked.tsx'
 import { type Part, PartDot } from '../table/PartBar.tsx'
 import type { TablePlace } from '../table/place.ts'
 import type { ColumnWords } from '../table/use-column-words.ts'
+import { partsShown } from '../table/parts.ts'
 import { VERDICTS } from '../../round-claims/verdicts.ts'
 import { changeWords } from './changed.ts'
 import { isVerdict, VERDICT_TONE, VERDICT_WORD } from './standing.ts'
@@ -150,12 +151,18 @@ export function useActsTable({
   const come = factsOf(page?.facts ?? [], 'verdict').values
   const chosen = table.filter['verdict']
   const verdictsChosen = Array.isArray(chosen) ? (chosen as readonly string[]) : []
-  const parts: readonly Part[] = VERDICTS.flatMap((verdict) => {
-    const many = come.find((one) => one.key === verdict)?.many ?? 0
-    return many === 0 && !verdictsChosen.includes(verdict)
-      ? []
-      : [{ key: verdict, name: VERDICT_WORD[verdict](), tone: VERDICT_TONE[verdict], many }]
-  })
+  const parts: readonly Part[] | null =
+    page === undefined
+      ? null
+      : partsShown(
+          VERDICTS.map((verdict) => ({
+            key: verdict,
+            name: VERDICT_WORD[verdict](),
+            tone: VERDICT_TONE[verdict],
+            many: come.find((one) => one.key === verdict)?.many ?? 0,
+          })),
+          verdictsChosen,
+        )
   const sought = table.search
   return {
     all,

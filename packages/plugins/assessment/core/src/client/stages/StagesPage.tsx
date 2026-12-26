@@ -10,7 +10,7 @@ import { Folio } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
-import { ListSkeleton } from '../contents/ListSkeleton.tsx'
+import { StagesOutline } from './StagesOutline.tsx'
 import type { BatchDto } from '../phase/model.ts'
 import {
   type Ask,
@@ -97,9 +97,7 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void plan.refetch()}
-      skeleton={
-        <ListSkeleton page={m.phase_tab()} title={m.stages_all()} contents={m.phase_tab()} />
-      }
+      skeleton={<StagesOutline quiet />}
       xstyle={styles.fill}
     >
       <AtWidth from={768}>

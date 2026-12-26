@@ -10,6 +10,7 @@ import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { OutlineRows } from '@qualy/ui/outline'
 import { MAX_STAGE_PEOPLE } from '../../api/limits.ts'
 import { PeoplePicker } from '../choosing/PeoplePicker.tsx'
 import { type Branch, questionsIn } from '../contents/question-tree.ts'
@@ -219,6 +220,7 @@ export function ItemsDialog({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void items.refetch()}
+        skeleton={<OutlineRows single lead="box" rows={6} />}
       >
         {tree.loose.length > 0 && group('loose', null, tree.loose)}
         {tops.map((top) => group(top.id, top.name, questionsIn(top)))}
@@ -277,6 +279,7 @@ export function PeopleDialog({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
+        skeleton={<OutlineRows single lead="box" rows={6} />}
       >
         {null}
       </AsyncSection>

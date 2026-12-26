@@ -11,6 +11,7 @@ import { type Column, drawnOf, factsOf, shownOf } from '../table/column.ts'
 import { Marked } from '../table/Marked.tsx'
 import type { Part } from '../table/PartBar.tsx'
 import type { ColumnWords } from '../table/use-column-words.ts'
+import { partsShown } from '../table/parts.ts'
 import { ClaimPieces } from './ClaimPieces.tsx'
 import { isProgress, PROGRESS_TONE, PROGRESS_WORD, standingOf } from './standing.ts'
 import type { PersonDto, Roster } from './use-roster.ts'
@@ -232,14 +233,20 @@ export function usePeopleTable({
   const said = place.table.filter['state']
   const statesChosen = Array.isArray(said) ? (said as readonly string[]) : []
   const states = factsOf(page?.facts ?? [], 'state').values
-  const parts: readonly Part[] = !begun
+  // before anything may be filed there is no way to stand in, and no line for one
+  const parts: readonly Part[] | null = !begun
     ? []
-    : PROGRESS.flatMap((state) => {
-        const many = states.find(({ key }) => key === state)?.many ?? 0
-        return many === 0 && !statesChosen.includes(state)
-          ? []
-          : [{ key: state, name: PROGRESS_WORD[state](), tone: PROGRESS_TONE[state], many }]
-      })
+    : page === undefined
+      ? null
+      : partsShown(
+          PROGRESS.map((state) => ({
+            key: state,
+            name: PROGRESS_WORD[state](),
+            tone: PROGRESS_TONE[state],
+            many: states.find(({ key }) => key === state)?.many ?? 0,
+          })),
+          statesChosen,
+        )
   const sought = place.table.search
   const figure = (value: string | null | undefined, strong = false) =>
     value == null ? null : (

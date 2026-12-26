@@ -1,11 +1,13 @@
-import { QueryHydration } from '@qualy/web-runtime/query-hydration'
+import { firstScreen } from '@qualy/web-rsc/first-screen'
 import type { SurfacePrefetch } from '@qualy/web-rsc/request'
-import { answersOf, settle } from '@qualy/web-rsc/queries'
+import { settle } from '@qualy/web-rsc/queries'
 import { roundNoticeSlot } from '../surfaces.ts'
 import { overviewReads } from './overview-reads.ts'
+import { adminAlertReads, owesAdministration } from './batch/admin-alert-reads.ts'
 import { batchIdOf, keyed, readBatch } from './batch/batch-reads.server.ts'
 import NoteMarkdown from './batch/NoteMarkdown.tsx'
 import BatchOverviewPage from './BatchOverviewPage.tsx'
+import { OverviewOutline } from './desk/OverviewOutline.tsx'
 
 // The round's front page as a server draws it (docs/adr/0012-rsc-data-mode.md).
 //
@@ -30,49 +32,68 @@ export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
   })),
 })
 
-export default async function BatchOverview({
+export default function BatchOverview({
   params = {},
 }: {
   params?: Readonly<Record<string, string | undefined>>
 }) {
-  const batchId = batchIdOf(params)
-  // an address that cannot name a batch is the page's to say so
-  if (batchId === undefined) return <BatchOverviewPage />
-  const subject = await readBatch(batchId).exit.then(settle)
-  // a batch that is not there is the workspace's to say, and it has
-  if (subject.kind !== 'answer') return <BatchOverviewPage />
-  const { batch } = subject.value
-  const reads = overviewReads(batchId)
-  // only what the page is going to ask: each half is somebody's who has it
-  const handed = await answersOf([
-    keyed('getTimeline', reads.timeline, (client) => client.assessment.getTimeline(reads.timeline)),
-    keyed('getMyOverview', reads.overview, (client) =>
-      client.assessment.getMyOverview(reads.overview),
-    ),
-    ...(batch.capabilities.personal
-      ? [
-          keyed('listMyActivity', reads.news, (client) =>
-            client.assessment.listMyActivity(reads.news),
-          ),
-          keyed('getMyResult', reads.result, (client) =>
-            client.assessment.getMyResult(reads.result),
-          ),
-        ]
-      : []),
-    ...(batch.capabilities.review
-      ? [
-          keyed('listMyActivity', reads.judged, (client) =>
-            client.assessment.listMyActivity(reads.judged),
-          ),
-        ]
-      : []),
-  ])
-  const text = batch.descriptionMd?.trim() ?? ''
-  return (
-    <QueryHydration {...handed}>
-      <BatchOverviewPage
-        {...(text === '' ? {} : { drawnNote: { text, drawn: <NoteMarkdown text={text} /> } })}
-      />
-    </QueryHydration>
-  )
+  return firstScreen(<OverviewOutline />, async () => {
+    const batchId = batchIdOf(params)
+    // an address that cannot name a batch is the page's to say so
+    if (batchId === undefined) return { page: <BatchOverviewPage /> }
+    const subject = await readBatch(batchId).exit.then(settle)
+    // a batch that is not there is the workspace's to say, and it has
+    if (subject.kind !== 'answer') return { page: <BatchOverviewPage /> }
+    const { batch } = subject.value
+    const reads = overviewReads(batchId)
+    const owed = adminAlertReads(batchId)
+    const text = batch.descriptionMd?.trim() ?? ''
+    return {
+      page: (
+        <BatchOverviewPage
+          {...(text === '' ? {} : { drawnNote: { text, drawn: <NoteMarkdown text={text} /> } })}
+        />
+      ),
+      // only what the page is going to ask: each half is somebody's who has it
+      reads: [
+        keyed('getTimeline', reads.timeline, (client) =>
+          client.assessment.getTimeline(reads.timeline),
+        ),
+        keyed('getMyOverview', reads.overview, (client) =>
+          client.assessment.getMyOverview(reads.overview),
+        ),
+        ...(batch.capabilities.personal
+          ? [
+              keyed('listMyActivity', reads.news, (client) =>
+                client.assessment.listMyActivity(reads.news),
+              ),
+              keyed('getMyResult', reads.result, (client) =>
+                client.assessment.getMyResult(reads.result),
+              ),
+            ]
+          : []),
+        ...(batch.capabilities.review
+          ? [
+              keyed('listMyActivity', reads.judged, (client) =>
+                client.assessment.listMyActivity(reads.judged),
+              ),
+            ]
+          : []),
+        // what the round owes its administrators stands among what waits on them
+        ...(owesAdministration(batch)
+          ? [
+              keyed('reviewAlerts', owed.alerts, (client) =>
+                client.assessment.reviewAlerts(owed.alerts),
+              ),
+              keyed('countBesideRoster', owed.roster, (client) =>
+                client.assessment.countBesideRoster(owed.roster),
+              ),
+              keyed('countAccess', owed.access, (client) =>
+                client.assessment.countAccess(owed.access),
+              ),
+            ]
+          : []),
+      ],
+    }
+  })
 }

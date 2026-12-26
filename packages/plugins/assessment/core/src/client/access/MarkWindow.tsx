@@ -4,7 +4,7 @@ import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Button } from '@qualy/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { Bone } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
 import { useWhen } from '../batch/when.ts'
@@ -285,8 +285,8 @@ export function MarkWindow({
   const inside: ReactNode =
     told.data === undefined ? (
       <div {...stylex.props(styles.bones)}>
-        <Skeleton height={14} width="64%" />
-        <Skeleton height={14} width="42%" />
+        <Bone w="64%" />
+        <Bone w="42%" />
       </div>
     ) : (
       <Told

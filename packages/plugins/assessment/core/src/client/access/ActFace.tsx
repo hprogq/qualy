@@ -11,11 +11,11 @@ import { useWhen } from '../batch/when.ts'
 import { numbersKept } from '../choosing/numbers.ts'
 import { DetailFace, type SheetFact } from '../claims/sheet/DetailSheet.tsx'
 import { useActSaid } from './act-words.ts'
-import { Bones } from './PersonFace.tsx'
 import type { StaffGo } from './use-staff-go.ts'
 import type { StaffOpened } from './use-open-staff.ts'
 import type { Staff } from './use-staff.ts'
 import { codeNames, unitWord } from './words.ts'
+import { TrailOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // One act on the staff with everybody it was about.
@@ -175,7 +175,7 @@ export function ActFace({
             loadingLabel={commonMessages.state_loading()}
             retryLabel={commonMessages.action_retry()}
             onRetry={() => void read.refetch()}
-            skeleton={<Bones />}
+            skeleton={<TrailOutline rows={4} />}
           >
             {(act?.note != null || codes.length > 0) && (
               <div {...stylex.props(styles.note)}>

@@ -9,7 +9,7 @@ import { Folio } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
-import { ListSkeleton } from '../contents/ListSkeleton.tsx'
+import { AccessOutline } from './AccessOutline.tsx'
 import type { BatchDto } from '../phase/model.ts'
 import {
   DecideDialog,
@@ -93,13 +93,7 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void contents.refetch()}
-      skeleton={
-        <ListSkeleton
-          page={m.access_tab()}
-          title={m.access_everybody()}
-          contents={m.access_units()}
-        />
-      }
+      skeleton={<AccessOutline place={place} quiet />}
       xstyle={styles.fill}
     >
       <AtWidth from={768}>

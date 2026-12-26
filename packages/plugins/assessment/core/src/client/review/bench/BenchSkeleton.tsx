@@ -1,80 +1,181 @@
 import * as stylex from '@stylexjs/stylex'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { Bone, Outline, OutlineRing, Wave } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { bench } from './widths.stylex.ts'
 
-// A claim before it is known: its head, its fields and the room its papers
-// and rules will take, each where it is going to stand.
+// A claim before it is known: its head, its fields, the room its papers take
+// and what is beside them, and the bar it is decided from, each where it is
+// going to stand.
 
 const styles = stylex.create({
   head: {
     display: 'flex',
+    boxSizing: 'border-box',
+    minHeight: { default: 85, [breakpoints.phone]: 72 },
     flexShrink: 0,
     alignItems: 'center',
     gap: 18,
-    paddingBlock: { default: 14, [breakpoints.phone]: 6 },
     paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.border,
+    backgroundColor: tokens.surface,
   },
-  names: { display: 'flex', width: 260, maxWidth: '60%', flexDirection: 'column', gap: 12 },
-  body: { display: 'flex', minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
+  names: { display: 'flex', width: 320, maxWidth: '60%', flexDirection: 'column', gap: 12 },
+  facts: {
+    display: { default: 'flex', [bench.narrow]: 'none' },
+    marginInlineStart: 'auto',
+    gap: 32,
+  },
+  fact: { display: 'flex', flexDirection: 'column', gap: 11 },
+  body: {
+    display: 'flex',
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    overflow: 'hidden',
+  },
   filed: {
     boxSizing: 'border-box',
     display: 'flex',
     width: { default: 'clamp(440px, 35%, 560px)', [breakpoints.phone]: '100%' },
     flexShrink: 0,
     flexDirection: 'column',
-    gap: 24,
-    paddingBlock: 26,
+    paddingBlock: 14,
     paddingInlineStart: { default: 28, [breakpoints.phone]: layout.pageGutter },
     paddingInlineEnd: { default: 20, [breakpoints.phone]: layout.pageGutter },
+    backgroundColor: tokens.surface,
   },
-  row: { display: 'flex', gap: 24 },
+  row: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    height: 47,
+    alignItems: 'center',
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+  },
+  name: { display: 'flex', width: 116, flexShrink: 0 },
+  value: { display: 'flex', minWidth: 0, flexGrow: 1 },
   papers: {
-    display: { default: 'block', [breakpoints.phone]: 'none' },
+    display: { default: 'flex', [breakpoints.phone]: 'none' },
+    minWidth: 0,
     flexGrow: 1,
+    flexDirection: 'column',
+    gap: 18,
+    paddingBlock: 18,
+    paddingInline: 18,
     borderInlineStartWidth: 1,
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: tokens.divider,
     backgroundColor: `color-mix(in oklab, ${tokens.foreground} 5%, ${tokens.background})`,
   },
+  paperHead: { display: 'flex', gap: 14 },
+  // a sheet of paper is there whatever is on it
+  paper: {
+    flexGrow: 1,
+    borderRadius: 8,
+    backgroundColor: tokens.surface,
+    boxShadow: `0 1px 2px color-mix(in oklab, ${tokens.foreground} 10%, transparent)`,
+  },
   side: {
-    display: { default: 'block', [bench.narrow]: 'none' },
+    display: { default: 'flex', [bench.narrow]: 'none' },
+    boxSizing: 'border-box',
     width: 372,
     flexShrink: 0,
+    flexDirection: 'column',
+    gap: 26,
+    paddingBlock: 18,
+    paddingInline: 24,
     borderInlineStartWidth: 1,
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: tokens.divider,
     backgroundColor: tokens.background,
   },
+  sideHead: { display: 'flex', gap: 22, paddingBlockEnd: 8 },
+  step: { display: 'flex', gap: 14 },
+  told: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column', gap: 11 },
+  foot: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    height: { default: 61, [breakpoints.phone]: 72 },
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 8,
+    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.border,
+    backgroundColor: tokens.surface,
+  },
 })
 
+/** the claim, under the bar of the run it is one of */
 export function BenchSkeleton() {
   return (
-    <>
+    <Outline>
       <div {...stylex.props(styles.head)}>
-        <Skeleton height={52} width={52} radius={26} />
+        <OutlineRing size={52} thick={9} />
         <div {...stylex.props(styles.names)}>
-          <Skeleton height={18} width="90%" />
-          <Skeleton height={12} width="55%" />
+          <Bone w="92%" h={16} />
+          <Bone w="64%" h={11} />
+        </div>
+        <div {...stylex.props(styles.facts)}>
+          {[148, 92, 34].map((wide) => (
+            <span key={wide} {...stylex.props(styles.fact)}>
+              <Bone w={48} h={10} />
+              <Bone w={wide} h={13} />
+            </span>
+          ))}
         </div>
       </div>
       <div {...stylex.props(styles.body)}>
         <div {...stylex.props(styles.filed)}>
-          {[56, 38, 24, 46, 30, 52].map((wide) => (
-            <div key={wide} {...stylex.props(styles.row)}>
-              <Skeleton height={14} width={76} />
-              <Skeleton height={14} width={`${String(wide)}%`} />
-            </div>
+          {[44, 46, 22, 10, 14, 34].map((wide, row) => (
+            <Wave key={wide} at={row} xstyle={styles.row}>
+              <span {...stylex.props(styles.name)}>
+                <Bone w={58} />
+              </span>
+              <span {...stylex.props(styles.value)}>
+                <Bone w={`${String(wide)}%`} />
+              </span>
+            </Wave>
           ))}
         </div>
-        <div {...stylex.props(styles.papers)} />
-        <div {...stylex.props(styles.side)} />
+        <div {...stylex.props(styles.papers)}>
+          <div {...stylex.props(styles.paperHead)}>
+            <Bone w={52} h={13} />
+            <Bone w={128} h={13} end />
+          </div>
+          <div {...stylex.props(styles.paper)} />
+        </div>
+        <div {...stylex.props(styles.side)}>
+          <div {...stylex.props(styles.sideHead)}>
+            {[56, 56, 56].map((wide, at) => (
+              <Bone key={at} w={wide} h={13} />
+            ))}
+          </div>
+          {[86, 74, 98].map((wide, row) => (
+            <Wave key={wide} at={row} xstyle={styles.step}>
+              <Bone w={18} h={18} round />
+              <span {...stylex.props(styles.told)}>
+                <Bone w={wide} h={13} />
+                <Bone w={44} h={10} />
+              </span>
+              <Bone w={78} h={10} />
+            </Wave>
+          ))}
+        </div>
       </div>
-    </>
+      <div {...stylex.props(styles.foot)}>
+        <Bone w={118} h={38} />
+        <Bone w={92} h={38} />
+        <Bone w={136} h={38} end />
+        <Bone w={136} h={38} />
+      </div>
+    </Outline>
   )
 }

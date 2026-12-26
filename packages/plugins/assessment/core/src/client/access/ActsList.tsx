@@ -6,6 +6,7 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineLog } from '@qualy/ui/outline'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { useActSaid } from './act-words.ts'
 import { KindKeys } from './KindKeys.tsx'
@@ -127,6 +128,7 @@ export function ActsList({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void acts.refetch()}
+        skeleton={<OutlineLog />}
       >
         {all === undefined ? null : all.length === 0 ? (
           <NothingHere

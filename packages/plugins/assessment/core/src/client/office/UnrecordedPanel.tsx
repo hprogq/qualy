@@ -10,13 +10,14 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
 import { Marked } from '../table/Marked.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import type { TableMoves } from '../table/use-place.ts'
 import type { OfficeDeed } from './deeds.ts'
 import { OFFICE_ROWS } from './reads.ts'
 import { targetNote } from './refusal-words.ts'
 import type { Office, UnrecordedRow } from './use-office.ts'
 import { type PeopleWithout, usePeopleWithout } from './use-people-without.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // Whoever nothing is recorded for on a question yet, to be recorded on one by
@@ -107,6 +108,12 @@ export function UnrecordedPanel({
   const sought = place.table.search
   const record = (people: readonly UnrecordedRow[]) =>
     onDeed({ kind: 'record', itemId: place.itemId, people })
+  const columns: readonly PlainColumn[] = [
+    { key: 'who', name: m.records_participant() },
+    { key: 'unit', name: m.records_unit(), width: 230 },
+    { key: 'above', name: m.office_above(), width: 230 },
+    { key: 'acts', name: m.people_acts(), width: 156, spoken: true },
+  ]
   return (
     <>
       <FolioBody xstyle={styles.body} data-testid="unrecorded-body">
@@ -118,6 +125,7 @@ export function UnrecordedPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void unrecorded.refetch()}
+          skeleton={<WaitingPlain columns={columns} boxes={may} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -125,12 +133,7 @@ export function UnrecordedPanel({
           ) : (
             <PlainTable
               label={m.office_open()}
-              columns={[
-                { key: 'who', name: m.records_participant() },
-                { key: 'unit', name: m.records_unit(), width: 230 },
-                { key: 'above', name: m.office_above(), width: 230 },
-                { key: 'acts', name: m.people_acts(), width: 156, spoken: true },
-              ]}
+              columns={columns}
               width={760}
               rows={rows}
               rowKey={(row) => row.participantId}

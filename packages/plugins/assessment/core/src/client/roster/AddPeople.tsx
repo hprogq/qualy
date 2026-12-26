@@ -16,6 +16,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
+import { OutlineRows } from '@qualy/ui/outline'
 import { AddPane } from './AddPane.tsx'
 import { AddTree } from './AddTree.tsx'
 import { type Adding, useAdding } from './use-adding.ts'
@@ -354,6 +355,7 @@ function Face({
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void sources.refetch()}
           xstyle={styles.people}
+          skeleton={<OutlineRows single lead="box" />}
         >
           <div {...stylex.props(styles.halves)}>
             {steps.tree && (

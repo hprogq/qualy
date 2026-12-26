@@ -29,6 +29,7 @@ import type { Roster } from './use-roster.ts'
 import { deedOn } from './chosen.ts'
 import { wholeName, unitOpen } from './units.ts'
 import { tabsOf, useAsOf } from './head-words.ts'
+import { WaitingClaims } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // The people of a unit, or everybody: who they are and how far each has got,
@@ -174,6 +175,7 @@ export function RosterSheet({
                   retryLabel={commonMessages.action_retry()}
                   onRetry={() => void people.refetch()}
                   xstyle={styles.fill}
+                  skeleton={<WaitingClaims columns={table.columns} />}
                 >
                   {page !== undefined && (
                     <>

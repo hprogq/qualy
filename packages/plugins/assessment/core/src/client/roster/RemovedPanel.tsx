@@ -9,7 +9,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '../batch/when.ts'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { ListFoot } from '../table/ListFoot.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import { usePicks } from '../table/use-picks.ts'
 import type { RosterDeed } from './deeds.ts'
 import { NamedPerson } from '../table/NamedPerson.tsx'
@@ -17,6 +17,7 @@ import { ROSTER_ROWS } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { Roster } from './use-roster.ts'
 import { removedChosen } from './chosen.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // Whoever was taken off the roster: when, by whom and why, and the way back.
@@ -76,6 +77,14 @@ export function RemovedPanel({
     nameOf: (row) => row.name,
     scope: [place.table.search, place.table.unitId].join('\n'),
   })
+  const columns: readonly PlainColumn[] = [
+    { key: 'who', name: m.records_participant(), width: 236 },
+    { key: 'unit', name: m.records_unit(), width: 168 },
+    { key: 'why', name: m.people_removedWhy() },
+    { key: 'at', name: m.people_removedAt(), width: 150 },
+    ...(begun ? [{ key: 'filed', name: m.people_filed(), width: 84 }] : []),
+    ...(may ? [{ key: 'acts', name: m.people_acts(), width: 132, spoken: true }] : []),
+  ]
   return (
     <>
       <FolioBody xstyle={styles.body} data-testid="removed-body">
@@ -87,6 +96,7 @@ export function RemovedPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void removed.refetch()}
+          skeleton={<WaitingPlain columns={columns} boxes />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -94,14 +104,7 @@ export function RemovedPanel({
           ) : (
             <PlainTable
               label={m.people_removed()}
-              columns={[
-                { key: 'who', name: m.records_participant(), width: 236 },
-                { key: 'unit', name: m.records_unit(), width: 168 },
-                { key: 'why', name: m.people_removedWhy() },
-                { key: 'at', name: m.people_removedAt(), width: 150 },
-                ...(begun ? [{ key: 'filed', name: m.people_filed(), width: 84 }] : []),
-                ...(may ? [{ key: 'acts', name: m.people_acts(), width: 132, spoken: true }] : []),
-              ]}
+              columns={columns}
               width={860}
               rows={rows}
               rowKey={(row) => row.participantId}

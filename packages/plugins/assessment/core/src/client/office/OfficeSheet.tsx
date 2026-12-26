@@ -26,6 +26,7 @@ import { UnrecordedPanel } from './UnrecordedPanel.tsx'
 import type { OfficeGo } from './use-office-go.ts'
 import type { Office } from './use-office.ts'
 import { useRecordsTable } from './use-records-table.tsx'
+import { WaitingClaims } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // What the office recorded on one question, or on all of them: the records,
@@ -158,6 +159,7 @@ export function OfficeSheet({
               retryLabel={commonMessages.action_retry()}
               onRetry={() => void records.refetch()}
               xstyle={styles.fill}
+              skeleton={<WaitingClaims columns={table.columns} />}
             >
               {page === undefined ? null : total === 0 && !narrowed ? (
                 <NoRecords work={work} />

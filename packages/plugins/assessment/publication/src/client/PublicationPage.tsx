@@ -16,12 +16,12 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { type OwnPublication, type OwnPublications, publicationApi, type Seen } from './api.ts'
 import { Paper } from './paper/Paper.tsx'
 import { PublicationChoice } from './paper/PaperHead.tsx'
+import { PaperParts } from './paper/PaperOutline.tsx'
 import { useAddressedPlace } from './paper/place.ts'
 import { blankRing, BOX } from './paper/rings.ts'
 import { useSeen } from './paper/source.ts'
@@ -48,7 +48,6 @@ const styles = stylex.create({
   piece: { fill: `color-mix(in oklab, ${tokens.foreground} 10%, transparent)` },
   noneTitle: { margin: 0, marginBlockStart: 10, fontSize: 18, lineHeight: '26px', fontWeight: 600 },
   noneSays: { margin: 0, color: tokens.surfaceMutedForeground },
-  bones: { display: 'flex', flexDirection: 'column', gap: 24, paddingBlock: 28, paddingInline: 36 },
 })
 
 /** how long an answer stands before the page asks again on its own */
@@ -180,13 +179,7 @@ function Publications({ batchId }: { batchId: string }) {
             retryLabel={commonMessages.action_retry()}
             onRetry={() => void shown.refetch()}
             retrying={shown.isFetching}
-            skeleton={
-              <div {...stylex.props(styles.bones)}>
-                <Skeleton height={30} width={240} radius={6} />
-                <Skeleton height={228} radius={10} />
-                <Skeleton height={320} radius={10} />
-              </div>
-            }
+            skeleton={<PaperParts />}
           >
             {data !== undefined && (
               <>

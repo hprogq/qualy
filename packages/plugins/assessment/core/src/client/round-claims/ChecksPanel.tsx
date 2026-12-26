@@ -9,6 +9,7 @@ import { RoundChecks } from './checks/RoundChecks.tsx'
 import type { Deed } from './deeds.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
 import type { RoundClaims } from './use-round-claims.ts'
+import { ChecksOutline } from './ClaimsOutline.tsx'
 
 const styles = stylex.create({
   fill: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
@@ -48,6 +49,7 @@ export function ChecksPanel({
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
       xstyle={styles.fill}
+      skeleton={<ChecksOutline />}
     >
       {kind !== null && (
         <CheckKinds

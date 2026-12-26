@@ -1,21 +1,16 @@
-import * as stylex from '@stylexjs/stylex'
 import { useDocumentNow, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Skeleton } from '@qualy/ui/skeleton'
 import type { PublicationDetail, PublicationStage, PublicationTiming, Seen } from '../api.ts'
 import { Paper } from '../paper/Paper.tsx'
 import { useOwnPlace } from '../paper/place.ts'
 import { useSeen } from '../paper/source.ts'
 import type { Settings } from './settings/edited.ts'
+import { PaperParts } from '../paper/PaperOutline.tsx'
 
 // A publication as somebody in it has it before them, for whoever publishes:
 // the very page, from the very code, with what is still being decided in
 // place of what is saved.
-
-const styles = stylex.create({
-  bones: { display: 'flex', flexDirection: 'column', gap: 24, paddingBlock: 28, paddingInline: 36 },
-})
 
 /** when it is on show as it is decided now, whether or not that is saved */
 const windowOf = (
@@ -81,13 +76,7 @@ export function AsSomebody({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void shown.refetch()}
-      skeleton={
-        <div {...stylex.props(styles.bones)}>
-          <Skeleton height={30} width={220} radius={6} />
-          <Skeleton height={228} radius={10} />
-          <Skeleton height={280} radius={10} />
-        </div>
-      }
+      skeleton={<PaperParts />}
     >
       {seen !== undefined && <Paper seen={seen} reader={reader} at={at} compact={compact} />}
     </AsyncSection>

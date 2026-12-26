@@ -12,10 +12,11 @@ import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { NamedPerson } from '../table/NamedPerson.tsx'
 import { ListFoot } from '../table/ListFoot.tsx'
 import { Marked } from '../table/Marked.tsx'
-import { PlainTable } from '../table/PlainTable.tsx'
+import { type PlainColumn, PlainTable } from '../table/PlainTable.tsx'
 import type { TableMoves } from '../table/use-place.ts'
 import { OFFICE_ROWS } from './reads.ts'
 import type { Office } from './use-office.ts'
+import { WaitingPlain } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // What the office took back again: what it was, why it was taken back, when
@@ -84,6 +85,12 @@ export function RevokedPanel({
   const when = useWhen()
   const page = revoked.data
   const sought = place.table.search
+  const columns: readonly PlainColumn[] = [
+    { key: 'who', name: m.records_participant(), width: 182 },
+    { key: 'was', name: m.office_was() },
+    { key: 'why', name: m.office_whyRevoked() },
+    { key: 'at', name: m.office_revokedAt(), width: 178 },
+  ]
   return (
     <>
       <FolioBody xstyle={styles.body} data-testid="revoked-body">
@@ -95,6 +102,7 @@ export function RevokedPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void revoked.refetch()}
+          skeleton={<WaitingPlain columns={columns} height={59} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
@@ -102,12 +110,7 @@ export function RevokedPanel({
           ) : (
             <PlainTable
               label={m.office_revoked()}
-              columns={[
-                { key: 'who', name: m.records_participant(), width: 182 },
-                { key: 'was', name: m.office_was() },
-                { key: 'why', name: m.office_whyRevoked() },
-                { key: 'at', name: m.office_revokedAt(), width: 178 },
-              ]}
+              columns={columns}
               width={760}
               rows={page.items}
               rowKey={(row) => row.entryId}

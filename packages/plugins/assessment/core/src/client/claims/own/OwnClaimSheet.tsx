@@ -1,10 +1,9 @@
-import * as stylex from '@stylexjs/stylex'
+import type { ReactNode } from 'react'
 import { useList, useLocale } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { EntryFiles } from '../../../attachment/contexts.ts'
 import { assessmentApi } from '../../api.ts'
 import { useWhen } from '../../batch/when.ts'
@@ -24,19 +23,8 @@ import { OwnActs } from './OwnActs.tsx'
 import type { OwnClaims } from './use-own-claims.ts'
 import { useNow } from '../../batch/use-now.ts'
 import { windowOf } from './window.ts'
+import { FiledOutline, TrailOutline } from '../../outline/FaceOutline.tsx'
 import * as m from '#messages'
-
-const styles = stylex.create({
-  bones: { display: 'flex', flexDirection: 'column', gap: 18, paddingBlockStart: 14 },
-})
-
-const Bones = ({ lines }: { lines: readonly number[] }) => (
-  <div {...stylex.props(styles.bones)}>
-    {lines.map((wide, index) => (
-      <Skeleton key={index} height={16} width={`${String(wide)}%`} />
-    ))}
-  </div>
-)
 
 /** one of the owner's claims in full, in the drawer every page opens it in */
 export function OwnClaimSheet({
@@ -88,7 +76,7 @@ export function OwnClaimSheet({
     read.isError && history === undefined
       ? failures.of(read.error, { missing: ['ASSESSMENT_ENTRY_NOT_FOUND'] })
       : null
-  const reading = (bones: readonly number[], children: React.ReactNode) => (
+  const reading = (waits: ReactNode, children: ReactNode) => (
     <AsyncSection
       pending={history === undefined && failed === null}
       error={failed}
@@ -96,7 +84,7 @@ export function OwnClaimSheet({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={<Bones lines={bones} />}
+      skeleton={waits}
     >
       {children}
     </AsyncSection>
@@ -145,14 +133,14 @@ export function OwnClaimSheet({
               onAnswer={claim.entry.supplement === null || own.closed ? undefined : onAnswer}
             />
             {filedUnder === undefined && entry.currentRevision !== null ? (
-              reading([46, 62, 38, 54], null)
+              reading(<FiledOutline />, null)
             ) : (
               <FieldList table={fieldTableOf(entry, item, filedUnder, locale)} />
             )}
           </>
         }
         trail={reading(
-          [54, 72, 60],
+          <TrailOutline />,
           history === undefined ? null : (
             <TrailList
               history={history}

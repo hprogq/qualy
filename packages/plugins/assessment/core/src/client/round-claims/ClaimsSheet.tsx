@@ -14,6 +14,7 @@ import { isNarrowed } from '../table/place.ts'
 import { FieldsMenu, UnitsMenu } from '../table/TableMenus.tsx'
 import { useColumnWords } from '../table/use-column-words.ts'
 import { useTablePlace } from '../table/use-place.ts'
+import { FieldsOutline } from './ClaimsOutline.tsx'
 import { ChecksPanel } from './ChecksPanel.tsx'
 import { ClaimsHead } from './ClaimsHead.tsx'
 import { type Deed, deedOn, reopenable, returnable } from './deeds.ts'
@@ -26,6 +27,7 @@ import type { ClaimsGo } from './use-claims-go.ts'
 import { usePicks } from '../table/use-picks.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 import type { ClaimTab } from './reads.ts'
+import { WaitingClaims } from '../table/Waiting.tsx'
 import * as m from '#messages'
 
 // The claims of one question, or of all of them: one by one, what each field
@@ -166,6 +168,9 @@ export function ClaimsSheet({
               retryLabel={commonMessages.action_retry()}
               onRetry={() => void reading.refetch()}
               xstyle={styles.fill}
+              skeleton={
+                tab === 'fields' ? <FieldsOutline /> : <WaitingClaims columns={table.columns} />
+              }
             >
               {page === undefined ? null : total === 0 && !isNarrowed(place.table) ? (
                 <NoClaims work={work} go={go} />

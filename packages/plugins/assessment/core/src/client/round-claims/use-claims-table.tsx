@@ -10,6 +10,7 @@ import { Marked } from '../table/Marked.tsx'
 import type { Part } from '../table/PartBar.tsx'
 import type { TablePlace } from '../table/place.ts'
 import type { ColumnWords } from '../table/use-column-words.ts'
+import { partsShown } from '../table/parts.ts'
 import { isStanding, LISTED_STATES, STATE_TONE, STATE_WORD } from './standing.ts'
 import { StandingCell } from './StandingCell.tsx'
 import type { ClaimDto, ClaimsDto, RoundClaims } from './use-round-claims.ts'
@@ -146,20 +147,19 @@ export function useClaimsTable({
   const statesChosen = Array.isArray(chosen) ? (chosen as readonly string[]) : []
   const recorded = page?.items[0]?.recorded === true && page.items.every((row) => row.recorded)
   const sought = table.search
-  const parts: readonly Part[] = LISTED_STATES.flatMap((state) => {
-    const many = states.find((one) => one.key === state)?.many ?? 0
-    return many === 0 && !statesChosen.includes(state)
-      ? []
-      : [
-          {
+  const parts: readonly Part[] | null =
+    page === undefined
+      ? null
+      : partsShown(
+          LISTED_STATES.map((state) => ({
             key: state,
             // what the office records is determined, and passed by nobody
             name: state === 'settled' && recorded ? m.claims_stateRecorded() : STATE_WORD[state](),
             tone: STATE_TONE[state],
-            many,
-          },
-        ]
-  })
+            many: states.find((one) => one.key === state)?.many ?? 0,
+          })),
+          statesChosen,
+        )
   return {
     all,
     columns,

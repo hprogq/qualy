@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -104,7 +104,6 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   none: { margin: 0, paddingBlock: 10, fontSize: 14, color: tokens.mutedForeground },
-  bones: { display: 'flex', flexDirection: 'column', gap: 24, paddingBlock: 14 },
 })
 
 const said = (what: string, more: string | null): string =>
@@ -145,11 +144,7 @@ export function DeskPart({
         {tail !== undefined && <span {...stylex.props(styles.tail)}>{tail}</span>}
       </div>
       {pending ? (
-        <div {...stylex.props(styles.bones)}>
-          <Skeleton height={16} width="58%" />
-          <Skeleton height={16} width="44%" />
-          <Skeleton height={16} width="52%" />
-        </div>
+        <OutlineRows flush rows={4} height={58} lead="ring" />
       ) : failed !== null ? (
         <Unreadable says={m.desk_unreadable()} again={failed} />
       ) : (

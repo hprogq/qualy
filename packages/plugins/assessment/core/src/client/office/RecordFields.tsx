@@ -8,6 +8,7 @@ import { AsyncSection, Feedback, Field } from '@qualy/ui/admin'
 import { Textarea } from '@qualy/ui/textarea'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineForm } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import { EvidenceForm } from '../entry/EvidenceForm.tsx'
 import type { ItemDto } from '../entry/model.ts'
@@ -94,6 +95,7 @@ export function RecordFields({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void contract.refetch()}
+      skeleton={<OutlineForm />}
     >
       <h3 {...stylex.props(styles.title)}>{m.office_content()}</h3>
       <div data-testid="record-fields" {...stylex.props(styles.form)}>

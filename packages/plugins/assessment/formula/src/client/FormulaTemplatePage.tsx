@@ -19,7 +19,6 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Button } from '@qualy/ui/button'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { PageContainer } from '@qualy/ui/page-container'
-import { Reveal } from '@qualy/ui/reveal'
 import { AsyncSection } from '@qualy/ui/admin'
 import { ArrowLeftIcon, ChevronRightIcon, CopyIcon } from 'lucide-react'
 import { formulaApi } from './api.ts'
@@ -186,7 +185,7 @@ export default function FormulaTemplatePage() {
 
   return (
     <PageContainer>
-      <Reveal className={stylex.props(styles.page).className}>
+      <div {...stylex.props(styles.page)}>
         <PageLink
           page="assessment-formula/templates"
           className={stylex.props(styles.back).className}
@@ -314,7 +313,7 @@ export default function FormulaTemplatePage() {
             navigate('assessment-formula/editor', { params: { functionId } })
           }
         />
-      </Reveal>
+      </div>
     </PageContainer>
   )
 }

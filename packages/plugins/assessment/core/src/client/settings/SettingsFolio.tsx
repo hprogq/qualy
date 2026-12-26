@@ -27,6 +27,7 @@ import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
+import { OutlineForm } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import { standingOf } from '../batch/standing.ts'
 import { useWhen } from '../batch/when.ts'
@@ -86,7 +87,6 @@ const styles = stylex.create({
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
   },
-  bones: { display: 'flex', flexDirection: 'column', gap: 22 },
   pending: { display: 'flex', minWidth: 0, alignItems: 'baseline', gap: 10 },
   many: { flexShrink: 0, fontWeight: 600 },
   which: {
@@ -256,13 +256,7 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void settings.refetch()}
-      skeleton={
-        <div {...stylex.props(styles.bones)}>
-          {[54, 66, 48, 60].map((wide) => (
-            <Skeleton key={wide} height={18} width={`${wide}%`} />
-          ))}
-        </div>
-      }
+      skeleton={<OutlineForm />}
     >
       {held !== undefined && children(held)}
     </AsyncSection>

@@ -12,11 +12,11 @@ import { AsyncSection, Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { DateTimePicker } from '@qualy/ui/date-time-picker'
 import { Input } from '@qualy/ui/input'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { OutlineForm } from '@qualy/ui/outline'
 import { publicationApi, type PublicationDetail, type PublicationSummary } from '../api.ts'
 import { sayFailure } from '../refusals.ts'
 import { MomentSlide } from './MomentSlide.tsx'
@@ -305,7 +305,7 @@ export function MakeDialog({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void moments.refetch()}
-          skeleton={<Skeleton height={248} radius={12} />}
+          skeleton={<OutlineForm rows={3} />}
         >
           {span === null ? (
             <p {...stylex.props(styles.warn)}>{m.error_moment({ reason: 'roundNotBegun' })}</p>

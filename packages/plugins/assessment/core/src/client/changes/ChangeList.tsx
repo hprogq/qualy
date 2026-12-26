@@ -3,9 +3,9 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { useLoadFailure } from '@qualy/web-runtime'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineLog } from '@qualy/ui/outline'
 import { useWhen } from '../batch/when.ts'
 import * as m from '#messages'
 
@@ -61,7 +61,6 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   more: { display: 'flex', justifyContent: 'center', paddingBlockStart: 14 },
-  bones: { display: 'flex', flexDirection: 'column', gap: 26, paddingBlockStart: 14 },
 })
 
 /** one thing that is different, with what it was where that can be said */
@@ -115,13 +114,7 @@ export function ChangeList({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={
-        <div {...stylex.props(styles.bones)}>
-          {[62, 48, 70, 40].map((wide) => (
-            <Skeleton key={wide} height={16} width={`${String(wide)}%`} />
-          ))}
-        </div>
-      }
+      skeleton={<OutlineLog rows={5} />}
     >
       {changes.map(({ id, at, what, lines, reason, by, kind }) => (
         <div key={id} data-testid={testId} data-act={kind} {...stylex.props(styles.row)}>

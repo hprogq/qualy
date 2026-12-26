@@ -1,4 +1,5 @@
 import type { Part, PartTone } from '../table/PartBar.tsx'
+import { partsShown } from '../table/parts.ts'
 import { Mark } from './Mark.tsx'
 import type { MarkKind } from './reads.ts'
 import type { StaffTab } from './reads.ts'
@@ -18,9 +19,7 @@ export interface HeadParts {
 type Told = readonly (Omit<Part, 'name'> & { readonly name: () => string })[]
 /** the ways that are taken by somebody, or are asked for */
 const drawn = (told: Told, chosen: readonly string[]): readonly Part[] =>
-  told.flatMap(({ name, ...part }) =>
-    part.many > 0 || chosen.includes(part.key) ? [{ ...part, name: name() }] : [],
-  )
+  partsShown(told, chosen).map(({ name, ...part }) => ({ ...part, name: name() }))
 
 const STATES = [
   { key: 'offered', tone: 'settled', mark: 'offered' },

@@ -4,20 +4,21 @@ import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Ring } from '@qualy/ui/ring'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PublicationDetail } from '../api.ts'
 import { CheckDetail } from './CheckDetail.tsx'
 import type { ManageAt } from './place.ts'
 import type { CheckKind } from './tabs.ts'
 import type { Check, Checks } from './use-checks.ts'
+import { ChecksOutline } from './ManageOutline.tsx'
 import * as m from '#messages'
 
 // What there is to look over, the list of it beside the one that is open. On
 // a phone the list is the page and each opens in its place.
 
 const styles = stylex.create({
-  tab: { display: 'flex', minHeight: '100%', alignItems: 'stretch' },
+  // the list beside what is open goes down as far as the sheet does
+  tab: { display: 'flex', flexGrow: 1, alignItems: 'stretch' },
   list: {
     boxSizing: 'border-box',
     display: 'flex',
@@ -175,11 +176,7 @@ export function ChecksTab({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={
-        <div {...stylex.props(styles.page)}>
-          <Skeleton height={360} radius={10} />
-        </div>
-      }
+      skeleton={<ChecksOutline />}
     >
       {compact ? (
         <div role="tabpanel" aria-label={m.tab_checks()} {...stylex.props(styles.page)}>

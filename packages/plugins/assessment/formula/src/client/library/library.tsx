@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
 import { Skeleton } from '@qualy/ui/skeleton'
-import { Reveal, Settling } from '@qualy/ui/reveal'
+import { Settling } from '@qualy/ui/reveal'
 import { Screen, useBandFoot } from '@qualy/ui/screen'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLocale } from '@qualy/web-i18n'
@@ -19,12 +19,11 @@ const skeletonStyles = stylex.create({
 // The pieces of the two library lists that are components; their styles and
 // the date words they share live in ./library-styles.ts.
 
-/** Let the heading, filters and results arrive in the same entrance. */
 export function LibraryScreen(props: ComponentProps<typeof Screen>) {
   return (
-    <Reveal lift={false} className={stylex.props(libraryStyles.screen).className}>
-      <Screen {...props} animateBody={false} />
-    </Reveal>
+    <div {...stylex.props(libraryStyles.screen)}>
+      <Screen {...props} />
+    </div>
   )
 }
 

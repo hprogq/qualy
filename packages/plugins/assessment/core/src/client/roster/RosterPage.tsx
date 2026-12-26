@@ -10,7 +10,7 @@ import { Folio } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
-import { ListSkeleton } from '../contents/ListSkeleton.tsx'
+import { RosterOutline } from './RosterOutline.tsx'
 import { useResponseRule } from '../deadline/use-response-rule.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { SendDialog } from '../round-claims/deeds.ts'
@@ -101,13 +101,7 @@ function Body({ batch }: { batch: BatchDto }) {
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void contents.refetch()}
-      skeleton={
-        <ListSkeleton
-          page={m.participantResults_tab()}
-          title={m.people_all()}
-          contents={m.people_units()}
-        />
-      }
+      skeleton={<RosterOutline place={place} quiet />}
       xstyle={styles.fill}
     >
       <AtWidth from={768}>

@@ -6,7 +6,6 @@ import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { EntryFiles } from '../../attachment/contexts.ts'
@@ -25,6 +24,7 @@ import { AppealDialog } from '../entry/AppealDialog.tsx'
 import { AttachmentScope } from '../entry/AttachmentScope.tsx'
 import { historyAt } from './history-at.ts'
 import { claimOf, groupsIn, itemsIn, type KeptAccount } from './model.ts'
+import { TrailOutline } from '../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
 // A claim of an account somebody kept, as it stood then, in the drawer every
@@ -32,7 +32,6 @@ import * as m from '#messages'
 // do it from here; everything else about it is done on the page of claims.
 
 const styles = stylex.create({
-  bones: { display: 'flex', flexDirection: 'column', gap: 18, paddingBlockStart: 14 },
   says: {
     minWidth: 0,
     flexGrow: 1,
@@ -46,14 +45,6 @@ const styles = stylex.create({
   },
   key: { height: { default: 36, [breakpoints.phone]: 44 } },
 })
-
-const Bones = ({ lines }: { lines: readonly number[] }) => (
-  <div {...stylex.props(styles.bones)}>
-    {lines.map((wide) => (
-      <Skeleton key={wide} height={16} width={`${String(wide)}%`} />
-    ))}
-  </div>
-)
 
 export default function KeptClaimSheet({
   open,
@@ -100,7 +91,7 @@ export default function KeptClaimSheet({
   const form =
     history?.revisions.find((one) => one.id === entry.currentRevision?.id)?.formConfig ??
     item.currentRevision?.formConfig
-  const reading = (bones: readonly number[], children: ReactNode) => (
+  const reading = (waits: ReactNode, children: ReactNode) => (
     <AsyncSection
       pending={history === undefined && failed === null}
       error={failed}
@@ -108,7 +99,7 @@ export default function KeptClaimSheet({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={<Bones lines={bones} />}
+      skeleton={waits}
     >
       {children}
     </AsyncSection>
@@ -151,7 +142,7 @@ export default function KeptClaimSheet({
           </>
         }
         trail={reading(
-          [54, 72, 60],
+          <TrailOutline />,
           history === undefined ? null : (
             <TrailList
               history={history}

@@ -8,12 +8,13 @@ import { Pager } from '@qualy/ui/pager'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { OutlineRows } from '@qualy/ui/outline'
 import { useNow } from '../../batch/use-now.ts'
 import { ClaimName } from '../../claims/ClaimName.tsx'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
 import { spanWord } from '../../claims/words.ts'
 import { UnitsMenu } from '../../table/TableMenus.tsx'
-import { PartKeys, PartStrip } from '../../table/PartBar.tsx'
+import { PartLines } from '../../table/PartBar.tsx'
 import { isNarrowed } from '../../table/place.ts'
 import { useColumnWords } from '../../table/use-column-words.ts'
 import { useTablePlace } from '../../table/use-place.ts'
@@ -93,7 +94,6 @@ const styles = stylex.create({
     backgroundColor: tokens.primary,
   },
   scopeMany: { marginInlineStart: 6, opacity: 0.68, fontVariantNumeric: 'tabular-nums' },
-  strip: { paddingBlockStart: 16 },
   note: {
     margin: 0,
     paddingInline: layout.pageGutter,
@@ -214,10 +214,8 @@ function Waiting({ work }: { work: ReviewDesk }) {
       )}
       {!bare && (
         <>
-          <div {...stylex.props(styles.strip)}>
-            <PartStrip parts={parts} chosen={table.sortsChosen} pieces={48} />
-          </div>
-          <PartKeys
+          <PartLines
+            hand
             label={m.queue_bySort()}
             parts={parts}
             chosen={table.sortsChosen}
@@ -235,6 +233,7 @@ function Waiting({ work }: { work: ReviewDesk }) {
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void queue.refetch()}
         xstyle={styles.fill}
+        skeleton={<OutlineRows lead="ring" />}
       >
         {bare ? (
           <NothingHere

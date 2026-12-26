@@ -53,6 +53,9 @@ const styles = stylex.create({
   },
 })
 
+/** what is said to wait where nothing does: the ordinary sort, and none of it */
+const NOTHING_WAITS = [{ sort: 'first', many: 0 }] as const
+
 export function useWaitingTable({
   work,
   words,
@@ -126,15 +129,15 @@ export function useWaitingTable({
     columns,
     shown: fields,
     sortsChosen,
-    sorts: (today: number, onToday: () => void) =>
-      sortParts(
-        today,
-        SORTS_LISTED.flatMap((sort: RoundSort) => {
-          const many = sorts.find((one) => one.key === sort)?.many ?? 0
-          return many === 0 && !sortsChosen.includes(sort) ? [] : [{ sort, many }]
-        }),
-        onToday,
-      ),
+    sorts: (today: number, onToday: () => void) => {
+      if (page === undefined) return null
+      const counted = SORTS_LISTED.map((sort: RoundSort) => ({
+        key: sort,
+        sort,
+        many: sorts.find((one) => one.key === sort)?.many ?? 0,
+      })).filter(({ sort, many }) => many > 0 || sortsChosen.includes(sort))
+      return sortParts(today, counted.length > 0 ? counted : NOTHING_WAITS, onToday)
+    },
     cell: (row: WaitingDto, column: Column) => {
       switch (column.key) {
         case 'person':
