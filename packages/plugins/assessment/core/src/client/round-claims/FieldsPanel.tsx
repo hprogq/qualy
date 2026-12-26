@@ -70,7 +70,7 @@ const styles = stylex.create({
     minHeight: { default: 32, [breakpoints.phone]: 44 },
     marginInline: -8,
     gridTemplateColumns: {
-      default: 'minmax(0, 1fr) 112px 56px 60px',
+      default: 'minmax(0, 1fr) 88px 48px 44px',
       [breakpoints.phone]: 'minmax(0, 1fr) 72px 44px 52px',
     },
     alignItems: 'center',
@@ -86,7 +86,17 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  valueName: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  // the terms of one year differ at their end, so words go on below before they are cut
+  valueName: {
+    display: '-webkit-box',
+    overflow: 'hidden',
+    marginBlock: 5,
+    lineHeight: '20px',
+    overflowWrap: 'anywhere',
+    textWrap: 'pretty',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 3,
+  },
   bar: { display: 'flex', height: 10, gap: 2 },
   piece: {
     flexGrow: 1,

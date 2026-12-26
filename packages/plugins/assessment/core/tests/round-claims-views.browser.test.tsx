@@ -93,6 +93,47 @@ describe('what the fields hold', () => {
     expect(asked.at(-1)).toMatchObject({ columns: '*', limit: '1' })
   })
 
+  it.each([
+    ['a desk', 1440, 900],
+    ['a phone', 390, 844],
+  ])('tells values that differ at their end apart, on %s', async (_, width, height) => {
+    const page1 = claimsPageOf(rows, { itemId: ITEM_ID })
+    const terms = ['2025-2026学年第一学期', '2025-2026学年第二学期']
+    await open(
+      `?item=${ITEM_ID}&tab=fields`,
+      {
+        stubs: {
+          listClaims: () =>
+            Effect.succeed({
+              ...page1,
+              fields: [
+                {
+                  ...{ key: 'field:term', name: '获奖学期', kind: 'choice', whole: false },
+                  ...{ judged: false, staff: false },
+                  options: terms.map((label, at) => ({ value: String(at), label })),
+                },
+              ],
+              facts: [
+                {
+                  ...{ column: 'field:term', filled: 6, blank: 0, kinds: 2, repeated: 2 },
+                  ...{ lengths: null, scale: null },
+                  values: terms.map((_label, at) => ({ key: String(at), many: 3 })),
+                },
+              ],
+            }),
+        },
+      },
+      width,
+      height,
+    )
+    for (const term of terms) {
+      const name = section('获奖学期').getByText(term, { exact: true })
+      await expect.element(name).toBeVisible()
+      const { scrollWidth, clientWidth, scrollHeight, clientHeight } = name.element()
+      expect([scrollWidth - clientWidth, scrollHeight - clientHeight]).toEqual([0, 0])
+    }
+  })
+
   it('draws a scale with its few values under it, each with how many say it', async () => {
     const page1 = claimsPageOf(rows, { itemId: ITEM_ID })
     await open(`?item=${ITEM_ID}&tab=fields`, {
