@@ -14,9 +14,11 @@ import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 // Only where the screen really follows along. A screen that polls, or whose
 // subject no longer moves, draws no mark at all: saying "live" there, or
 // "provisional" in its place, would promise changes nobody sends. A screen
-// that will follow but has not been heard from yet says it is connecting -
-// what html a server drew shows until the page runs and its line opens - so
-// the mark is in its place from the first frame and only changes its word.
+// that will follow but has not been heard from yet is connecting, and says so
+// only once that takes longer than it should: its place is kept from the
+// first frame, and the word that it is live comes up in it. Said at once, the
+// mark was a grey word on every page that opened, gone again before it could
+// be read.
 //
 // Text-free like the rest of this package: the caller says the words for
 // each state.
@@ -68,6 +70,8 @@ const breathe = stylex.keyframes({
   '70%, 100%': { opacity: 0, transform: 'scale(1.6)' },
 })
 
+const comeUp = stylex.keyframes({ from: { opacity: 0 } })
+
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
 
 const styles = stylex.create({
@@ -84,7 +88,12 @@ const styles = stylex.create({
     fontWeight: 500,
     whiteSpace: 'nowrap',
     color: tokens.successForeground,
+    animationName: comeUp,
+    animationDuration: { default: '320ms', [REDUCE]: '1ms' },
+    animationTimingFunction: 'ease-out',
+    animationFillMode: 'backwards',
   },
+  connecting: { animationDelay: '2.5s' },
   lost: { backgroundColor: tokens.surfaceMuted, color: tokens.surfaceMutedForeground },
   dot: {
     position: 'relative',
@@ -141,7 +150,11 @@ export function LiveMark({
       data-state={state}
       {...(hint === undefined ? {} : { tabIndex: 0 })}
       {...props}
-      {...stylex.props(styles.mark, down && styles.lost)}
+      {...stylex.props(
+        styles.mark,
+        down && styles.lost,
+        state === 'connecting' && styles.connecting,
+      )}
     >
       <span
         aria-hidden

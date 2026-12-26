@@ -13,10 +13,21 @@ const leadsTo = (target: EventTarget | null): string | undefined => {
   return link.href
 }
 
+/** whether that is where the reader stands: the same page, showing the same thing of itself */
+const isHere = (href: string): boolean => {
+  const { pathname, search, hash, origin } = new URL(href)
+  const here = window.location
+  return origin === here.origin && pathname === here.pathname && search === here.search && !hash
+}
+
 /**
  * Hears where a reader is about to go, for every link there is: a pointer at
  * rest on one, the focus on one, and the press itself, which comes a moment
  * before the click - all there is of it on a touch screen.
+ *
+ * A link to where they are leads nowhere. The rail's own item for the page
+ * that is open is one, and the router takes the press for a page asked for
+ * again: everything on it was read and drawn anew under the reader's eyes.
  */
 export function LinkIntent() {
   useEffect(() => {
@@ -29,12 +40,19 @@ export function LinkIntent() {
       if (href === over) return
       over = href
       clearTimeout(timer)
-      if (href !== undefined) timer = setTimeout(() => askEarly(href), REST_MS)
+      if (href !== undefined && !isHere(href)) timer = setTimeout(() => askEarly(href), REST_MS)
     }
     const press = (event: PointerEvent) => {
       if (event.button !== 0) return
       const href = leadsTo(event.target)
-      if (href !== undefined) askEarly(href)
+      if (href !== undefined && !isHere(href)) askEarly(href)
+    }
+    const stay = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return
+      const href = leadsTo(event.target)
+      // whoever else hears the press - a drawer that closes on it - still does
+      if (href !== undefined && isHere(href)) event.preventDefault()
     }
     const passive = { capture: true, passive: true } as const
     if (!sparing) {
@@ -42,11 +60,13 @@ export function LinkIntent() {
       document.addEventListener('focusin', rest, passive)
     }
     document.addEventListener('pointerdown', press, passive)
+    document.addEventListener('click', stay, { capture: true })
     return () => {
       clearTimeout(timer)
       document.removeEventListener('mouseover', rest, passive)
       document.removeEventListener('focusin', rest, passive)
       document.removeEventListener('pointerdown', press, passive)
+      document.removeEventListener('click', stay, { capture: true })
     }
   }, [])
   return null

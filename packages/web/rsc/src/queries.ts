@@ -2,7 +2,7 @@ import { Cause, Exit, Option } from 'effect'
 import { QueryClient, dehydrate, type DehydratedState, type QueryKey } from '@tanstack/query-core'
 import type { Arrival, Coming } from '@qualy/web-runtime/query-handoff'
 import { reportRenderFailure } from '@qualy/release-contract/render-diagnostics'
-import { READ_UNFORMABLE, renderCorrelation } from './request.ts'
+import { READ_UNFORMABLE, renderCorrelation, renderRequest } from './request.ts'
 
 // What a page's server entry reads on the page's behalf, and how it hands
 // that over (docs/adr/0012-rsc-data-mode.md).
@@ -161,10 +161,24 @@ export const serverQueries = (): ServerQueries => {
 /**
  * How long a page's reads may hold its html back. What answers within it is
  * in the html; what does not follows the html down the same response, and
- * the page stands drawn as waiting for it until it lands, rather than the
- * reader looking at a blank window while the slowest read finishes.
+ * the page stands drawn as waiting for it until it lands.
+ *
+ * Long enough for whatever answers as it should. A browser keeps the page
+ * before on screen until the next one has something to show, so a document
+ * that comes whole takes its place in one step. Sent earlier, it came as a
+ * bar and a rail around nothing, and what filled them a blink later was seen
+ * as every page flashing white.
  */
-export const HTML_WAIT_MS = 120
+export const HTML_WAIT_MS = 450
+
+/**
+ * How much of that is left of the request being drawn: for the page, and for
+ * what stands in the frames around it. They all hold the same html back, so
+ * they share one wait, counted from when the request came: one that began by
+ * asking for the round does not have it all over again.
+ */
+export const htmlWaitLeft = (): number =>
+  Math.max(0, HTML_WAIT_MS - (Date.now() - renderRequest().renderedAt))
 
 /** the wait ending before the read did */
 class Late {}
@@ -254,4 +268,16 @@ export const answersOf = async (
     if (read.kind === 'answer') queries.hold(key, read.value)
   }
   return { state: queries.dehydrated(), coming }
+}
+
+/**
+ * The same for what stands around the page - a count in the rail, a mark in
+ * the bar: what is known when the html goes is in it, and the rest follows.
+ * A count is never what a reader waits for the whole document over.
+ */
+export const frameAnswers = async (
+  reads: Parameters<typeof answersOf>[0],
+): Promise<{ readonly hydration: DehydratedState; readonly coming: readonly Coming[] }> => {
+  const { state, coming } = await answersOf(reads, htmlWaitLeft())
+  return { hydration: state, coming }
 }

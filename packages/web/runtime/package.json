@@ -22,6 +22,8 @@
     "./query-key": "./src/data/query-key.ts",
     "./hydrating": "./src/document/hydrating.ts",
     "./query-handoff": "./src/data/query-handoff.ts",
+    "./coming-page": "./src/routing/coming-page.tsx",
+    "./page-transition": "./src/routing/page-transition.tsx",
     "./query-hydration": "./src/data/query-hydration.tsx",
     "./document-now": "./src/document/document-now.tsx",
     "./document-zone": "./src/document/document-zone.ts",

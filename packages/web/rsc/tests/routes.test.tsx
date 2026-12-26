@@ -3,6 +3,7 @@ import { isValidElement, type ReactElement } from 'react'
 import { matchRoutes, RouterContextProvider, type RouteObject } from 'react-router'
 import type { Manifest } from '@qualy/web-runtime'
 import { serverQueries } from '../src/queries.ts'
+import { PageTransition } from '@qualy/web-runtime/page-transition'
 import { serverRoutes, type RouteFrames } from '../src/routes.tsx'
 import { withRenderRequest, type RenderRequest } from '../src/request.ts'
 
@@ -334,8 +335,13 @@ describe('server-owned plugin route assembly', () => {
       '/home',
       '/home.rsc',
       '/home.rsc?_routes=qualy:document,page:probe/home',
-    ])
-      expect((await drawn(address)).type).toBe(frames.Surface)
+    ]) {
+      const page = (await drawn(address)) as ReactElement<{ children?: ReactElement }>
+      // known by the page it is, for one to cross over into the next
+      expect(page.type).toBe(PageTransition)
+      expect(page.key).toBe('probe/home')
+      expect(page.props.children?.type).toBe(frames.Surface)
+    }
     expect(reads).toEqual(['page'])
   })
 

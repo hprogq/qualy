@@ -18,6 +18,10 @@ import { SIGN_IN_PAGE } from '@qualy/auth-contract/sign-in-failure'
 import { releases, webRelease } from '../release.ts'
 import { browserSlotLoader } from './slot-reference.ts'
 
+type Handed = ComponentProps<typeof QueryHydration>
+const NOTHING_HELD: Handed['state'] = { queries: [], mutations: [] }
+const NOTHING: NonNullable<Handed['coming']> = []
+
 function DevelopmentRenderRefresh() {
   const { revalidate } = useRevalidator()
   useEffect(() => {
@@ -37,6 +41,7 @@ export function Document({
   renderedAt,
   zone,
   hydration,
+  coming,
   initialWorkspaceCapabilities,
   children,
 }: {
@@ -48,7 +53,9 @@ export function Document({
   /** the zone the reader's device keeps, when it has said one */
   zone?: string | undefined
   /** what the page read first on the server, for every surface's queries */
-  hydration?: ComponentProps<typeof QueryHydration>['state'] | undefined
+  hydration?: Handed['state'] | undefined
+  /** what stands around the page and had not answered when the html went */
+  coming?: Handed['coming'] | undefined
   initialWorkspaceCapabilities?: readonly string[] | undefined
   children: ReactNode
 }) {
@@ -73,10 +80,12 @@ export function Document({
           <LinkIntent />
           <NavigationProgressScope>
             <RouteMetadata>
-              {hydration === undefined ? (
+              {hydration === undefined && (coming ?? []).length === 0 ? (
                 children
               ) : (
-                <QueryHydration state={hydration}>{children}</QueryHydration>
+                <QueryHydration state={hydration ?? NOTHING_HELD} coming={coming ?? NOTHING}>
+                  {children}
+                </QueryHydration>
               )}
             </RouteMetadata>
           </NavigationProgressScope>

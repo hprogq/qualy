@@ -28,3 +28,22 @@
     animation: qualy-document-entrance 240ms ease-out backwards;
   }
 }
+
+/* One page crossing over into the next is a picture of the two laid over the
+   page: a press goes through it to what is there, and a reader who asked for
+   less motion is not shown it (@qualy/web-runtime/page-transition). */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(.qualy-page),
+::view-transition-old(.qualy-page),
+::view-transition-new(.qualy-page) {
+  animation-duration: 180ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

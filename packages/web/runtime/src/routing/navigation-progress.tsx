@@ -7,6 +7,12 @@ import { sharedContext } from '../shared-context.ts'
 
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
 const FINISH_MS = 240
+/**
+ * How long going to another page may take before a line says that it is on its
+ * way. The item pressed is marked at once, and most pages are there within
+ * this: a line begun sooner was one more thing that came and went.
+ */
+const SAID_AFTER_MS = 500
 const styles = stylex.create({
   track: {
     position: 'fixed',
@@ -57,7 +63,7 @@ export function NavigationProgressScope({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (key !== undefined && pathname !== undefined) {
       if (shown?.key === key) return
-      const timer = setTimeout(() => setShown({ key, from, pathname }), 150)
+      const timer = setTimeout(() => setShown({ key, from, pathname }), SAID_AFTER_MS)
       return () => clearTimeout(timer)
     }
     if (shown === null) return

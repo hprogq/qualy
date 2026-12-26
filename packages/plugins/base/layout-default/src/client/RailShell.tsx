@@ -4,7 +4,6 @@ import { SectionNavigation, useSectionNavigation } from './section-navigation.ts
 import { type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
-import { Reveal } from '@qualy/ui/reveal'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
@@ -658,10 +657,9 @@ function CapableRailShell({
                   </section>
                 ))}
               </nav>
-              {/* each section arrives as its own page would */}
-              <Reveal key={pathname} className={stylex.props(styles.personContent).className}>
+              <div {...stylex.props(styles.personContent)}>
                 <Outlet />
-              </Reveal>
+              </div>
             </div>
           )}
         </main>

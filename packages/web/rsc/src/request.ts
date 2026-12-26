@@ -16,6 +16,7 @@ import { QUALY_CLIENT_PROTOCOL_HEADER, QUALY_CLIENT_RELEASE_HEADER } from '@qual
 import type { RenderCorrelation } from '@qualy/release-contract/render-diagnostics'
 import type { BrowserSurface, SlotSurface } from '@qualy/ui-contract'
 import { hashKey, type DehydratedState, type QueryKey } from '@tanstack/query-core'
+import type { Coming } from '@qualy/web-runtime/query-handoff'
 
 type Manifest = HttpApiEndpoint.Success<typeof appApiGroup.endpoints.getManifest>['Type']
 
@@ -47,6 +48,8 @@ export interface RequestedSlot extends SlotSurface {
  */
 export interface PrefetchedSurface {
   readonly hydration?: DehydratedState
+  /** what had not answered when the html was to go: it follows, and the document takes it in */
+  readonly coming?: readonly Coming[]
   readonly workspaceCapabilities?: readonly string[]
   readonly slotReferences?: readonly RequestedSlot[]
 }

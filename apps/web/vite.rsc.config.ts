@@ -109,10 +109,15 @@ const compactDocumentBootstrap = (): Plugin => ({
     const file = id.split('?', 1)[0]?.replaceAll('\\', '/')
     if (
       !file?.endsWith('/apps/web/src/rsc/early-document.ts') &&
+      !file?.endsWith('/apps/web/src/rsc/early-presses.ts') &&
       !file?.endsWith('/packages/web/ui/src/lib/layout-preference-spec.ts')
     )
       return null
-    const name = file.endsWith('/early-document.ts') ? 'prepareDocument' : 'applyLayoutPreferences'
+    const name = file.endsWith('/early-document.ts')
+      ? 'prepareDocument'
+      : file.endsWith('/early-presses.ts')
+        ? 'holdPresses'
+        : 'applyLayoutPreferences'
     const declaration = parseSync(file, code)
       .program.body.map((node) =>
         node.type === 'ExportNamedDeclaration' ? node.declaration : node,

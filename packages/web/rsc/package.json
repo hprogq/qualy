@@ -8,6 +8,7 @@
   "exports": {
     "./document-locale": "./src/document-locale.ts",
     "./queries": "./src/queries.ts",
+    "./first-screen": "./src/first-screen.tsx",
     "./request": "./src/request.ts",
     "./routes": "./src/routes.tsx",
     "./route-policies": "./src/route-policies.ts"

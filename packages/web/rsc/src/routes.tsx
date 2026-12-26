@@ -15,11 +15,13 @@ import {
 } from '@qualy/ui-contract'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { AuthorizedAs, DrawnFor } from '@qualy/web-runtime/authorized-as'
+import type { Coming } from '@qualy/web-runtime/query-handoff'
+import { PageTransition } from '@qualy/web-runtime/page-transition'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
 import { frameRevalidation, pageRevalidation } from '@qualy/web-runtime/revalidation'
 import { revisiting } from '@qualy/web-runtime/revisit'
 import { SurfaceScope } from '@qualy/web-runtime/surface-scope'
-import type { DehydratedState } from '@tanstack/query-core'
+import { hashKey, type DehydratedState } from '@tanstack/query-core'
 import {
   loadPrefetch,
   loadSurface,
@@ -69,6 +71,7 @@ export interface RouteFrames {
      * page - before any of them asks
      */
     readonly hydration?: DehydratedState | undefined
+    readonly coming?: readonly Coming[] | undefined
     readonly initialWorkspaceCapabilities?: readonly string[] | undefined
     readonly children: ReactNode
   }>
@@ -104,6 +107,9 @@ interface RouteMatch {
 
 const pageHref = (page: Page, next: string) =>
   `${page.path}?${new URLSearchParams({ next }).toString()}`
+
+/** what a page that held no answer in time hands over beside the reads that follow */
+const NOTHING_HELD: DehydratedState = { queries: [], mutations: [] }
 
 /**
  * One surface the manifest named, drawn in its frame, or said to be missing.
@@ -235,6 +241,15 @@ export const serverRoutes = ({
     const states = [fromPage, ...fromSlots, ...fromPageSlots].flatMap((result) =>
       result?.hydration === undefined ? [] : [result.hydration],
     )
+    // Two of them may read one thing, one waiting for it and the other not:
+    // it is held, then, and nothing about it is still to come.
+    const known = new Set(states.flatMap(({ queries }) => queries.map((read) => read.queryHash)))
+    const coming = [fromPage, ...fromSlots, ...fromPageSlots]
+      .flatMap((result) => result?.coming ?? [])
+      .filter(({ queryKey }) => {
+        const hash = hashKey(queryKey)
+        return !known.has(hash) && known.add(hash)
+      })
     return {
       hydration:
         states.length === 0
@@ -243,6 +258,7 @@ export const serverRoutes = ({
               queries: states.flatMap((state) => state.queries),
               mutations: states.flatMap((state) => state.mutations),
             },
+      coming,
       // who the reader is in the open workspace, from whichever surface
       // prepares the workspace - its bar, usually - rather than from
       // whichever page happens to be open under it
@@ -267,29 +283,34 @@ export const serverRoutes = ({
    */
   const pageRoute = (page: Page) => {
     const surface = { kind: 'page', id: page.id } as const
-    const inDocument = surfaceRoute(surface, frames)
+    const draw = surfaceRoute(surface, frames)
+    // known by the page it is, so that going to another is one leaving and one
+    // coming, and going on within one is neither
+    const named = (drawn: ReactNode) => <PageTransition key={page.id}>{drawn}</PageTransition>
     return async function PageRoute({
       params = {},
     }: {
       params?: Readonly<Record<string, string | undefined>>
     }) {
       const asked = routesAsked()
-      if (asked === undefined || asked.has('qualy:document')) return inDocument({ params })
+      if (asked === undefined || asked.has('qualy:document')) return named(await draw({ params }))
       const [drawn, first] = await Promise.all([
-        inDocument({ params }),
+        draw({ params }),
         firstReads([{ id: surfaceLabel(surface), params }], []),
       ])
       const slots = await authorizedSlots(manifest, first.slotReferences)
       const content = (
         <SurfaceScope surfaces={{ slots }}>
           <DrawnFor stamp={stamp} />
-          {drawn}
+          {named(drawn)}
         </SurfaceScope>
       )
-      return first.hydration === undefined ? (
+      return first.hydration === undefined && first.coming.length === 0 ? (
         content
       ) : (
-        <QueryHydration state={first.hydration}>{content}</QueryHydration>
+        <QueryHydration state={first.hydration ?? NOTHING_HELD} coming={first.coming}>
+          {content}
+        </QueryHydration>
       )
     }
   }
@@ -358,6 +379,7 @@ export const serverRoutes = ({
             manifest={manifest}
             slots={slots}
             hydration={first.hydration}
+            coming={first.coming}
             initialWorkspaceCapabilities={first.workspaceCapabilities}
             locale={renderRequest().locale}
             renderedAt={renderRequest().renderedAt}

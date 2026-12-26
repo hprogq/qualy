@@ -15,6 +15,7 @@ import { releases } from '../release.ts'
 import { ReleaseRecoveryGate } from '../release-ui.tsx'
 import { DOCUMENT_ENTRANCE_KEY } from '@qualy/web-runtime/document-entrance'
 import { earlyDocumentScript } from './early-document.ts'
+import { earlyPressesScript } from './early-presses.ts'
 import {
   SESSION_CHANNEL,
   SESSION_NOTICE_COOKIE,
@@ -30,13 +31,27 @@ const SESSION_NOTICE = [
   SESSION_CHANNEL,
   SESSION_NOTICE_STORAGE_KEY,
 ] as const
-const EARLY_DOCUMENT = `(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences}})()`
+/**
+ * React holds what follows the html back until 300 ms after the first paint
+ * (`$RT` in react-dom's Fizz runtime), so that several late parts of a page
+ * come in together rather than one after another. A document here has one part
+ * that follows, the page itself, and it is shown when it is there: the moment
+ * it keeps for the wait is never kept. Where react stops asking for it, this
+ * does nothing.
+ */
+const REVEAL_AT_ONCE = `Object.defineProperty(self,'$RT',{get:function(){},set:function(){},configurable:true});`
+
+const EARLY_DOCUMENT = `${REVEAL_AT_ONCE}(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences};${earlyPressesScript}(root)})()`
 
 // Plain selectors and colors: even a browser that cannot load the app must
 // be able to draw this explanation. The script only changes <html>, whose
 // pre-paint attributes are already intentionally outside React's ownership.
 const BROWSER_NOTICE_CSS = `
 [data-redrawing] body { display: none; }
+[data-press-held], [data-press-held] * { cursor: progress !important; }
+#qualy-press-held { position: fixed; z-index: 2147483000; pointer-events: none; background: linear-gradient(100deg, rgb(128 128 128 / 0.14) 30%, rgb(128 128 128 / 0.42) 50%, rgb(128 128 128 / 0.14) 70%) 0 0 / 300% 100%; animation: qualy-press-held 1100ms linear infinite; }
+@keyframes qualy-press-held { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { #qualy-press-held { animation: none; background: rgb(128 128 128 / 0.28); } }
 #qualy-browser-notice { display: none; }
 [data-browser-unsupported] #root { display: none; }
 [data-browser-unsupported] #qualy-browser-notice { display: flex; position: fixed; inset: 0; width: 100%; max-width: none; margin: 0; padding: 24px; flex-direction: column; align-items: center; justify-content: center; background: #fafafa; color: #1b1b1b; }
@@ -96,6 +111,7 @@ export function HtmlDocument({
         {/* Bootstrap belongs to document creation, never a client route render. */}
         <DocumentBootstrap nonce={nonce} />
         <WindowWidth />
+        <HeardPresses />
         {/* The official runtime installs the new rules before disabling this
             first-paint sheet. Production uses the built entry stylesheet. */}
         {import.meta.env.DEV && (
@@ -147,6 +163,12 @@ function DocumentBootstrap({ nonce }: { nonce: string | undefined }) {
 /** a window made wider or narrower is the one the next document is drawn for */
 function WindowWidth() {
   useEffect(keepSayingWidth, [])
+  return null
+}
+
+/** from here on react hears what is pressed, and the page need not keep it (early-presses.ts) */
+function HeardPresses() {
+  useEffect(() => window.qualyPresses?.release(), [])
   return null
 }
 
