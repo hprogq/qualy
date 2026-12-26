@@ -2,6 +2,7 @@ import { ByteSize, Effect as Eff } from 'effect'
 import type { Effect } from 'effect'
 import { HttpServerRequest as Incoming } from 'effect/http'
 import type { HttpServerRequest, HttpServerResponse } from 'effect/http'
+import { askingOnce } from '@qualy/api-kit/asked-once'
 import { requestOriginGuard } from '@qualy/api-kit/origin'
 import { storableTextGuard } from '@qualy/api-kit/storable-text'
 import {
@@ -43,7 +44,9 @@ import { responseHeaders } from './response-headers.ts'
 // router for that read as much as for the endpoint's. The api's own
 // not-found is not here: the platform writes the router's empty 404 before
 // any serve middleware runs, so that answer is a catch-all route of the
-// mount instead (api-kit's route fallback).
+// mount instead (api-kit's route fallback). Closest to the router, a request
+// that only reads is given somewhere to keep what it has asked the database
+// (api-kit's `askingOnce`), so its parts do not each ask it again.
 
 /**
  * What one request body may weigh.
@@ -91,7 +94,11 @@ export const serveMiddleware = (options: {
               responseHeaders(
                 guard(
                   compatible(
-                    Eff.provideService(storableTextGuard(httpApp), Incoming.MaxBodySize, MAX_BODY),
+                    Eff.provideService(
+                      storableTextGuard(askingOnce(httpApp)),
+                      Incoming.MaxBodySize,
+                      MAX_BODY,
+                    ),
                   ),
                 ),
               ),
