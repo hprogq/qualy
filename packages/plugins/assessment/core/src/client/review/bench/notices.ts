@@ -1,4 +1,5 @@
 import type { HistoryDto } from '../../claims/sheet/trail.ts'
+import { answerOf } from '../../entry/model.ts'
 import { changedFieldsOf } from '../../../entry/changes.ts'
 import type { ReviewDto } from '../dto.ts'
 import * as m from '#messages'
@@ -10,8 +11,8 @@ export interface BenchNotice {
   readonly kind: 'asked' | 'appeal' | 'reopened' | 'raised' | 'added' | 'again'
   readonly title: string
   readonly at: string
-  /** the words somebody wrote; none where they wrote none */
-  readonly says: string | null
+  /** the words somebody wrote, a line each; none where they wrote none */
+  readonly says: readonly string[]
   /** what goes with it: who decided what before, what was asked for */
   readonly foot: string | null
   /** somebody disputes something: it is read before anything else */
@@ -19,6 +20,9 @@ export interface BenchNotice {
 }
 
 const DECIDED = ['approved', 'rejected']
+
+const words = (said: string | null): readonly string[] =>
+  said === null || said === '' ? [] : [said]
 
 type Listed = (items: readonly string[]) => string
 type Moment = (at: string) => string
@@ -51,7 +55,7 @@ const comes = (
       kind: appealed === undefined ? 'reopened' : 'appeal',
       title: (appealed === undefined ? m.bench_reopened : m.bench_appealed)(),
       at: event.at,
-      says: event.comment ?? event.reason,
+      says: words(event.comment ?? event.reason),
       foot:
         end === undefined
           ? null
@@ -70,7 +74,7 @@ const comes = (
       kind: 'raised',
       title: m.bench_raised(),
       at: raised.at,
-      says: raised.comment,
+      says: words(raised.comment),
       foot: m.bench_raisedBy({ who: raised.actorName ?? 'none', reason: raised.reason ?? 'none' }),
       warm: true,
     }
@@ -89,14 +93,33 @@ const comes = (
         kind: 'again',
         title: (refused ? m.bench_refusedBefore : m.bench_endedBefore)(),
         at: end.at,
-        says:
+        says: words(
           [end.reason, end.comment]
             .filter((one) => one !== null && one !== '')
-            .join(m.queue_colon()) || null,
+            .join(m.queue_colon()),
+        ),
         foot:
           changed.length === 0 ? m.bench_unchanged() : m.bench_changed({ fields: listed(changed) }),
         warm: false,
       }
+}
+
+/** the files by what they were asked for, and whatever was written as it was written */
+const cameBack = (
+  { requirements, response }: ReviewDto['supplements'][number],
+  listed: Listed,
+): readonly string[] => {
+  const payload = (response?.payload ?? {}) as Record<string, unknown>
+  const files: string[] = []
+  const written: string[] = []
+  for (const { key, label } of requirements) {
+    const value = answerOf(payload, key)
+    if (Array.isArray(value)) {
+      if (value.length > 0) files.push(label)
+    } else if (typeof value === 'string' && value.trim() !== '')
+      written.push(`${label}${m.queue_colon()}${value}`)
+  }
+  return [...(files.length === 0 ? [] : [m.bench_addedWhat({ what: listed(files) })]), ...written]
 }
 
 /** what was asked for in this round and not answered yet, or answered last */
@@ -109,7 +132,7 @@ const materials = (review: ReviewDto, listed: Listed): BenchNotice | null => {
       kind: 'asked',
       title: m.bench_awaiting(),
       at: ask.requestedAt,
-      says: ask.instructions,
+      says: words(ask.instructions),
       foot: m.bench_wants({ what: wants }),
       warm: true,
     }
@@ -119,7 +142,7 @@ const materials = (review: ReviewDto, listed: Listed): BenchNotice | null => {
         kind: 'added',
         title: m.bench_added(),
         at: ask.answeredAt,
-        says: m.bench_addedWhat({ what: wants }),
+        says: cameBack(ask, listed),
         foot: m.bench_askedFor({ what: ask.instructions }),
         warm: false,
       }

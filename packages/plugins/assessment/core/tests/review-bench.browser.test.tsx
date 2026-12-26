@@ -601,6 +601,37 @@ describe('a claim that is not the reader’s to decide', () => {
     expect(page.getByTestId('decision').elements()).toHaveLength(0)
   })
 
+  it('tells what was written in answer to an ask as it was written, beside the files of it', async () => {
+    const [ask] = withFiles().supplements
+    await open(1440, 900, {
+      reviews: [
+        withFiles({
+          supplements: [
+            {
+              ...ask!,
+              requirements: [
+                ...ask!.requirements,
+                { key: 'note', label: '补充说明', kind: 'text', required: false },
+                { key: 'more', label: '其他材料', kind: 'file', required: false },
+              ],
+              response: {
+                ...ask!.response!,
+                payload: { list: [FILES[2]!.id], note: '名单第 3 页有本人姓名', more: [] },
+              },
+            },
+          ],
+        }),
+      ],
+    })
+    const notice = page.getByTestId('bench-notice')
+    await expect.element(notice).toHaveAttribute('data-notice', 'added')
+    await expect.element(notice).toMatchTextContent('补充内容：公示名单截图')
+    await expect.element(notice).toMatchTextContent('补充说明：名单第 3 页有本人姓名')
+    await expect.element(notice).toMatchTextContent('补充要求：请上传公示名单截图')
+    // nothing came for the last of them, and it is not said to have come
+    await expect.element(notice).not.toMatchTextContent('其他材料')
+  })
+
   it('says whom it waits for and until when, and lets the ask be taken back', async () => {
     const cancelled = vi.fn(() => Effect.succeed({ review: reviewOf() }))
     const due = new Date(Date.now() + 2 * DAY).toISOString()

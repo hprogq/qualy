@@ -281,7 +281,11 @@ export function Notices({
         {notice.title}
         <span {...stylex.props(styles.noticeAt)}>{when.moment(Date.parse(notice.at))}</span>
       </div>
-      {notice.says !== null && <p {...stylex.props(styles.noticeSays)}>{notice.says}</p>}
+      {notice.says.map((said) => (
+        <p key={said} {...stylex.props(styles.noticeSays)}>
+          {said}
+        </p>
+      ))}
       <div {...stylex.props(styles.noticeFoot)}>
         {notice.foot !== null && <p {...stylex.props(styles.noticeMore)}>{notice.foot}</p>}
         {index === 0 && comparison !== null && <VersionChoice comparison={comparison} />}
