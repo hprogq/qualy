@@ -50,7 +50,10 @@ export interface ClaimLine extends Pick<ClaimCourse, 'done' | 'total' | 'step' |
 }
 
 export const makeLines = (
-  deps: Pick<EntryDeps, 'authorize' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'>,
+  deps: Pick<
+    EntryDeps,
+    'authorize' | 'authorizeSeveral' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'
+  >,
 ) => {
   const correctionsOf = makeCorrections(deps)
   /** the lines of these claims, with whatever each of them says of itself */

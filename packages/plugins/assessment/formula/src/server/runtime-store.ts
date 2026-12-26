@@ -1,4 +1,5 @@
 import { Context, Data, Effect, Layer } from 'effect'
+import { sql } from 'kysely'
 import { PROGRAM_INTERFACE } from '@qualy/program'
 import { withDatabase } from '@qualy/plugin-database/server'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
@@ -72,11 +73,55 @@ const hashOf = (parameters: NormalizedInputSchema): string | undefined => {
   }
 }
 
-const resolve = Effect.fnUntraced(function* (tenantId: string, versionId: string) {
+/**
+ * How much of it one process keeps: a program is some hundreds of kilobytes,
+ * and a round scores by a handful of them.
+ */
+const KEPT_BYTES = 32 * 1024 * 1024
+
+/**
+ * The programs this process has read, each under the hash of its own bytes,
+ * the one asked for longest ago let go first. A screen of claims is scored by
+ * the same few over and over, and bringing them across took longer than
+ * everything else it read. Only the bringing is saved: whether a version's
+ * row still holds that program is asked of the row every time.
+ */
+const makeKept = () => {
+  const kept = new Map<string, Uint8Array>()
+  let bytes = 0
+  return {
+    find: (sha256: string) => {
+      const found = kept.get(sha256)
+      if (found !== undefined) {
+        kept.delete(sha256)
+        kept.set(sha256, found)
+      }
+      return found
+    },
+    keep: (sha256: string, program: Uint8Array) => {
+      if (kept.has(sha256)) return
+      kept.set(sha256, program)
+      bytes += program.byteLength
+      for (const [oldest, { byteLength }] of kept) {
+        if (bytes <= KEPT_BYTES) break
+        kept.delete(oldest)
+        bytes -= byteLength
+      }
+    },
+  }
+}
+
+const resolve = Effect.fnUntraced(function* (
+  kept: ReturnType<typeof makeKept>,
+  tenantId: string,
+  versionId: string,
+) {
   const row = yield* query((k) =>
     k
       .selectFrom('FormulaVersion')
-      .select(['program', 'programSha256', 'programInterface', 'parameters', 'parametersSha256'])
+      .select(['programSha256', 'programInterface', 'parameters', 'parametersSha256'])
+      // what the row holds now, worked out where it is
+      .select(({ ref }) => sql<string>`encode(sha256(${ref('program')}), 'hex')`.as('holds'))
       // tenant first: a UUID leaked across tenants resolves to nothing,
       // indistinguishable from never having existed
       .where('tenantId', '=', tenantId)
@@ -84,8 +129,8 @@ const resolve = Effect.fnUntraced(function* (tenantId: string, versionId: string
       .executeTakeFirst(),
   )
   if (row === undefined) return yield* new FormulaRuntimeMissing({ versionId })
-  const { programInterface, ...stored } = row
-  if (programSha256(stored.program) !== stored.programSha256) {
+  const { programInterface, holds, ...stored } = row
+  if (holds !== stored.programSha256) {
     return yield* new FormulaRuntimeTampered({ versionId, field: 'program' })
   }
   if (programInterface !== PROGRAM_INTERFACE) {
@@ -94,12 +139,33 @@ const resolve = Effect.fnUntraced(function* (tenantId: string, versionId: string
   if (hashOf(stored.parameters) !== stored.parametersSha256) {
     return yield* new FormulaRuntimeTampered({ versionId, field: 'parameters' })
   }
-  return { versionId, ...stored } satisfies FormulaRuntimeVersion
+  const known = kept.find(stored.programSha256)
+  if (known !== undefined) {
+    return { versionId, program: known, ...stored } satisfies FormulaRuntimeVersion
+  }
+  const read = yield* query((k) =>
+    k
+      .selectFrom('FormulaVersion')
+      .select('program')
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', versionId)
+      .executeTakeFirst(),
+  )
+  if (read === undefined) return yield* new FormulaRuntimeMissing({ versionId })
+  // between the two it may have become something else
+  if (programSha256(read.program) !== stored.programSha256) {
+    return yield* new FormulaRuntimeTampered({ versionId, field: 'program' })
+  }
+  kept.keep(stored.programSha256, read.program)
+  return { versionId, program: read.program, ...stored } satisfies FormulaRuntimeVersion
 })
 
 export const runtimeStoreLayer = Layer.effect(
   FormulaRuntimeStore,
-  Effect.map(withDatabase, (withDb) => ({
-    resolve: ({ tenantId, versionId }) => withDb(resolve(tenantId, versionId)),
-  })),
+  Effect.map(withDatabase, (withDb) => {
+    const kept = makeKept()
+    return {
+      resolve: ({ tenantId, versionId }) => withDb(resolve(kept, tenantId, versionId)),
+    }
+  }),
 )

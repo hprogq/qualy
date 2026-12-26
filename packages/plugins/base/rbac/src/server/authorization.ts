@@ -400,6 +400,7 @@ export const applicableAssignments = (input: {
   codes: readonly string[]
   nodeIds: readonly string[]
   resource?: { namespace: string; type: string; id: string }
+  userId?: string
 }) =>
   db
     .query((k) =>
@@ -440,6 +441,7 @@ export const applicableAssignments = (input: {
           'p.code as code',
         ])
         .where('g.tenantId', '=', input.tenantId)
+        .$if(input.userId !== undefined, (held) => held.where('g.userId', '=', input.userId!))
         .where('p.code', 'in', input.codes as string[])
         .where((eb) =>
           inForce({

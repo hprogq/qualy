@@ -12,11 +12,15 @@ import { decide, gateView } from './standing.ts'
 // What the stage in hand lets through, asked together with who is asking.
 
 export const makePhaseGates = ({ withDb }: ServiceContext, { batchAuthority }: AccessReading) => {
-  const authorizeAction = Effect.fn('Assessment.authorizeEntryAction')(function* (
+  /**
+   * Whether one person may do these things in this batch, answered one code
+   * at a time from what is read once: who they are in it, and what the stage
+   * in hand opens. A screen that offers several acts asks them together.
+   */
+  const authorizeActions = Effect.fn('Assessment.authorizeEntryActions')(function* (
     principal: Principal,
-    code: string,
+    codes: readonly string[],
     batchId: string,
-    ctx?: GateContext,
   ) {
     // Layer one: authority in THIS batch, which is not the same question
     // as authority in the tenant.
@@ -30,34 +34,47 @@ export const makePhaseGates = ({ withDb }: ServiceContext, { batchAuthority }: A
     // Which node it applies to is not asked yet: entries do not exist, so
     // there is no object to locate. When they do, the participant's frozen
     // lineage is what the scopes here get compared against.
-    const held = PARTICIPANT_ACTION_CODES.includes(code as never)
-      ? (yield* dieQuery(
-          withDb(activeParticipantByUser(principal.tenantId, batchId, principal.userId)),
-        )) !== null
-      : (yield* batchAuthority(principal.tenantId, batchId, principal.userId)).has(code)
-    if (!held) {
-      return {
+    const isParticipants = (code: string) => PARTICIPANT_ACTION_CODES.includes(code as never)
+    const member =
+      codes.some(isParticipants) &&
+      (yield* dieQuery(
+        withDb(activeParticipantByUser(principal.tenantId, batchId, principal.userId)),
+      )) !== null
+    const staff = codes.every(isParticipants)
+      ? new Set<string>()
+      : yield* batchAuthority(principal.tenantId, batchId, principal.userId)
+    const holds = (code: string) => (isParticipants(code) ? member : staff.has(code))
+    const refused = (code: string) =>
+      ({
         allowed: false,
         layer: 'authority',
-        reason: PARTICIPANT_ACTION_CODES.includes(code as never)
-          ? 'not-participant'
-          : 'permission-not-held',
-      } as const
-    }
+        reason: isParticipants(code) ? 'not-participant' : 'permission-not-held',
+      }) as const
+    if (!codes.some(holds)) return (code: string, _ctx?: GateContext) => refused(code)
     // Layer two: the phase gate.
     const batch = yield* dieQuery(withDb(oneBatch(principal.tenantId, batchId)))
     if (!batch) return yield* new BatchNotFound()
     const now = yield* Clock.currentTimeMillis
     const view = yield* dieQuery(withDb(gateView(principal.tenantId, batch, now)))
-    const decision = decide(view, code, ctx)
-    if (!decision.allowed) {
-      return { allowed: false, layer: 'gate', reason: decision.reason } as const
+    return (code: string, ctx?: GateContext) => {
+      if (!holds(code)) return refused(code)
+      const decision = decide(view, code, ctx)
+      if (!decision.allowed) {
+        return { allowed: false, layer: 'gate', reason: decision.reason } as const
+      }
+      // Layer three: the resource policy. Entries do not exist yet, so there
+      // is no object state to guard; the slot exists so callers already
+      // compose all three.
+      return { allowed: true } as const
     }
-    // Layer three: the resource policy. Entries do not exist yet, so there
-    // is no object state to guard; the slot exists so callers already
-    // compose all three.
-    return { allowed: true } as const
   })
+
+  const authorizeAction = (
+    principal: Principal,
+    code: string,
+    batchId: string,
+    ctx?: GateContext,
+  ) => Effect.map(authorizeActions(principal, [code], batchId), (answer) => answer(code, ctx))
 
   /**
    * `authorizeAction` for every participant act on every named item, priced
@@ -167,6 +184,7 @@ export const makePhaseGates = ({ withDb }: ServiceContext, { batchAuthority }: A
 
   return {
     authorizeAction,
+    authorizeActions,
     participantGates,
     phaseOpens,
     stageAnswers,

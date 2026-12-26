@@ -52,8 +52,12 @@ export const makeAccessReading = ({ withDb, rbac }: ServiceContext) => {
    * be a second authorization system that agrees until the day one is edited.
    * Assignments confined to this batch come back too - somebody drafted in for
    * this round is an ordinary assignment that happens to name it.
+   *
+   * What one person may do is asked at every door of the round, and only
+   * theirs are read for it: everybody's, to keep one of them, was the slowest
+   * thing most of its pages did.
    */
-  const applicableAssignments = (tenantId: string, batchId: string) =>
+  const applicableAssignments = (tenantId: string, batchId: string, userId?: string) =>
     Effect.gen(function* () {
       const [anchors, membershipNodes] = yield* Effect.all([
         dieQuery(withDb(rosterAnchors(tenantId, batchId))),
@@ -69,12 +73,14 @@ export const makeAccessReading = ({ withDb, rbac }: ServiceContext) => {
           codes: BATCH_STAFF_CODES.filter((code) => code !== 'assessment.review.process'),
           nodeIds: anchors,
           resource: batchResource(batchId),
+          ...(userId === undefined ? {} : { userId }),
         }),
         rbac.listApplicableAssignments({
           tenantId,
           codes: ['assessment.review.process'],
           nodeIds: membershipNodes,
           resource: batchResource(batchId),
+          ...(userId === undefined ? {} : { userId }),
         }),
       ])
       const exact = new Set(membershipNodes)
@@ -180,14 +186,12 @@ export const makeAccessReading = ({ withDb, rbac }: ServiceContext) => {
     const [sources, denials, assignments] = yield* Effect.all([
       dieQuery(withDb(acceptedSources(tenantId, batchId, [userId]))),
       dieQuery(withDb(denialsOf(tenantId, batchId, [userId]))),
-      applicableAssignments(tenantId, batchId),
+      applicableAssignments(tenantId, batchId, userId),
     ])
     // what is offered and not taken counts for nothing, so when it was offered is not asked
     const holdings = holdingsOf({
       sources,
-      live: assignments
-        .filter((assignment) => assignment.userId === userId)
-        .map((assignment) => ({ ...assignment, ...UNDATED })),
+      live: assignments.map((assignment) => ({ ...assignment, ...UNDATED })),
       refusals: [],
       now: yield* Clock.currentTimeMillis,
     })

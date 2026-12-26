@@ -17,7 +17,10 @@ export interface RecordLine extends ClaimLine, RecordFacts {
 const NO_FACTS: RecordFacts = { basis: null, recordedBy: null, act: null }
 
 export const makeRecordLines = (
-  deps: Pick<OfficeDeps, 'authorize' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'>,
+  deps: Pick<
+    OfficeDeps,
+    'authorize' | 'authorizeSeveral' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'
+  >,
 ) => {
   const linesOf = makeLines(deps)
   return (

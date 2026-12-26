@@ -126,6 +126,8 @@ export interface RbacShape {
     nodeIds: readonly string[]
     /** also include authority confined to exactly this object */
     resource?: ResourceRef
+    /** only what this one person holds, where nobody else is asked about */
+    userId?: string
   }) => Effect.Effect<readonly ApplicableAssignment[]>
 
   /**

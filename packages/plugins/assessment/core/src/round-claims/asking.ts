@@ -32,7 +32,7 @@ import { determinationWorthsIn } from './worths.ts'
 
 export interface RoundClaimsDeps extends Pick<
   EntryDeps,
-  'withDb' | 'authorize' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'
+  'withDb' | 'authorize' | 'authorizeSeveral' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'
 > {
   /** how much of the round's claims somebody reads; nothing said is all of it */
   readonly wholeReadingOf: (

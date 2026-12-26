@@ -20,7 +20,13 @@ export interface OfficeDeps
   extends
     Pick<
       EntryDeps,
-      'withDb' | 'authorize' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes' | 'storage'
+      | 'withDb'
+      | 'authorize'
+      | 'authorizeSeveral'
+      | 'requireRosterReach'
+      | 'stageAnswers'
+      | 'itemTypes'
+      | 'storage'
     >,
     Pick<ServiceContext, 'audit'> {
   /** the recording authority and the phase gate, asked once per act */

@@ -38,6 +38,12 @@ export interface EntryDeps {
     batchId: string,
     ctx?: GateContext,
   ) => Effect.Effect<ActionDecision, BatchNotFound>
+  /** the same for several acts of one person's: read once, answered a code at a time */
+  readonly authorizeSeveral: (
+    principal: Principal,
+    codes: readonly string[],
+    batchId: string,
+  ) => Effect.Effect<(code: string, ctx?: GateContext) => ActionDecision, BatchNotFound>
   /**
    * Every participant act decided for every named item in one pass - the
    * roster once, the gate view once, then pure refinement. Per item because

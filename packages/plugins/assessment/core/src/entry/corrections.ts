@@ -47,10 +47,12 @@ export const NOTHING_OFFERED: Corrections = {
   redetermine: HIDDEN,
 }
 const OPEN: ActionAvailability = { state: 'available', reason: null }
+const REOPEN = 'assessment.review.reopen'
+const REDETERMINE = 'assessment.entry.redetermine'
 const blocked = (reason: string): ActionAvailability => ({ state: 'blocked', reason })
 
 export const makeCorrections = (
-  deps: Pick<EntryDeps, 'authorize' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'>,
+  deps: Pick<EntryDeps, 'authorizeSeveral' | 'requireRosterReach' | 'stageAnswers' | 'itemTypes'>,
 ) =>
   Effect.fnUntraced(function* (
     tenantId: string,
@@ -65,20 +67,24 @@ export const makeCorrections = (
         ? []
         : claims.filter(({ participant }) => participant.userId !== as.userId)
     const people = [...new Set(others.map(({ participant }) => participant.id))]
+    const answer =
+      people.length === 0
+        ? null
+        : yield* deps
+            .authorizeSeveral(as, [REOPEN, REDETERMINE], batch.id)
+            .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)))
     /** the authority and the phase, and whom the authority reaches; null without the authority */
     const door = (permissionCode: string) =>
       Effect.gen(function* () {
-        if (people.length === 0) return null
-        const decision = yield* deps
-          .authorize(as, permissionCode, batch.id)
-          .pipe(Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)))
+        const decision = answer?.(permissionCode)
+        if (decision === undefined) return null
         if (!decision.allowed && decision.layer === 'authority') return null
         const reach = { userId: as.userId, permissionCode }
         const within = yield* participantIdsWithin(tenantId, batch.id, people, reach)
         return { decision, within: new Set(within) }
       })
-    const reopen = yield* door('assessment.review.reopen')
-    const redetermine = yield* door('assessment.entry.redetermine')
+    const reopen = yield* door(REOPEN)
+    const redetermine = yield* door(REDETERMINE)
     // Handing a claim back is running the round: the roster's own door, with
     // no phase in it. An approved one goes back only while its owner could
     // take it up again, which is the question the hand-back itself asks.

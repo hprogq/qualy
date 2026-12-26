@@ -108,8 +108,15 @@ export const make = Effect.fn('Assessment.make')(function* () {
   const gates = makePhaseGates(context, access)
   const cards = makeBatchCards(context)
   const { requireBatchVisible, requireRosterReach, requireAccountReach } = authority
-  const { authorizeAction, participantGates, phaseOpens, stageAnswers, reviewGate, recordGate } =
-    gates
+  const {
+    authorizeAction,
+    authorizeActions,
+    participantGates,
+    phaseOpens,
+    stageAnswers,
+    reviewGate,
+    recordGate,
+  } = gates
 
   /** whether somebody runs the round, as an answer rather than a refusal */
   const rosterReach = (as: Principal, tenantId: string, batchId: string) =>
@@ -132,6 +139,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
   const entryMethods = makeEntryMethods({
     withDb,
     authorize: authorizeAction,
+    authorizeSeveral: authorizeActions,
     participantGates,
     phaseOpens,
     subjectGate: gates.subjectGate,
@@ -211,6 +219,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
     ...makeRoundClaimMethods({
       withDb,
       authorize: authorizeAction,
+      authorizeSeveral: authorizeActions,
       requireRosterReach,
       stageAnswers,
       itemTypes,
@@ -253,6 +262,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
       {
         withDb,
         authorize: authorizeAction,
+        authorizeSeveral: authorizeActions,
         requireRosterReach,
         stageAnswers,
         itemTypes,
