@@ -31,7 +31,7 @@ import {
 } from '@qualy/ui-contract'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { calculatorAuthoringOptions, calculatorEditorSlot } from './surfaces.ts'
-import { ItemTypes, Scoring } from './plugin.ts'
+import { ItemTypes, Kept, Scoring } from './plugin.ts'
 import { constantDriver } from './item/constant.ts'
 import { declarationDriver } from './item/declaration.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
@@ -101,6 +101,7 @@ const plugin = Plugin.define(
   scoringRuntimeProvider,
   OrgUsage.reporter(batchesAtNode),
   scoringAuthoringPolicyProvider,
+  Kept.provider,
   ...builtinCalculators.flatMap((calculator) => [...Scoring.calculator(calculator)]),
   ...builtinAggregators.map((aggregator) => Scoring.aggregator(aggregator)),
   Access.permissions('assessment', permissions),
@@ -296,6 +297,17 @@ const plugin = Plugin.define(
     // the same as the results: which rounds, and whose claims in them, is
     // decided per round - administering it, viewing all claims in it or
     // re-determining over it - and every read behind the page asks
+    visibility: AUTHENTICATED,
+  }),
+  Ui.page({
+    id: 'assessment/batch-statistics',
+    path: '/assessment/batches/:batchId/statistics',
+    component: Ui.react('./client/statistics/StatisticsPage'),
+    layout: WORKSPACE_SHELL,
+    within: ROUND,
+    title: text(m.statistics_title),
+    // decided per round like the two above: administering it, or having been
+    // given its figures over some of its units (§32.121 ⑥)
     visibility: AUTHENTICATED,
   }),
   Ui.page({
@@ -504,6 +516,20 @@ const plugin = Plugin.define(
           icon: 'table-2',
           capability: 'assessment/claims',
           order: 22,
+          group: 'assessment/batch-admin',
+        },
+        visibility: AUTHENTICATED,
+      },
+      {
+        collection: workspaceNavigation,
+        id: 'assessment/batch-statistics/rail',
+        value: {
+          id: 'assessment/batch-statistics/rail',
+          label: text(m.statistics_title),
+          target: { kind: 'page', pageId: 'assessment/batch-statistics' },
+          icon: 'chart-line',
+          capability: 'assessment/statistics',
+          order: 24,
           group: 'assessment/batch-admin',
         },
         visibility: AUTHENTICATED,

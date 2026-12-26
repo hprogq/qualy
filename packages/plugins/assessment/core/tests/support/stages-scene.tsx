@@ -215,6 +215,7 @@ export const openStages = async ({
             manage: true,
             redetermine: false,
             readAll: false,
+            statistics: false,
           },
           name: '2023 级综合素质测评',
           status: 'active',

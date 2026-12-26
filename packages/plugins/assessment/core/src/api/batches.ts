@@ -191,6 +191,7 @@ const batchView = Schema.Struct({
     manage: Schema.Boolean,
     redetermine: Schema.Boolean,
     readAll: Schema.Boolean,
+    statistics: Schema.Boolean,
   }),
 })
 

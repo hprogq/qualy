@@ -65,6 +65,16 @@ export const permissions = [
     target: 'org-node',
   },
   {
+    // The figures of a round over the people it covers: one permission for
+    // all of them (§32.121 ⑥). It opens nobody's account and no claim.
+    code: 'assessment.statistics.view',
+    name: text(m.permission_statisticsView),
+    description: text(m.permissionHint_statisticsView),
+    groupKey: 'assessment',
+    group: text(m.permissionGroup_assessment),
+    target: 'org-node',
+  },
+  {
     code: 'assessment.review.track',
     name: text(m.permission_reviewTrack),
     description: text(m.permissionHint_reviewTrack),

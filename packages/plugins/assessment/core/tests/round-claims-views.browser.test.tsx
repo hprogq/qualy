@@ -280,6 +280,7 @@ describe('what is worth another look', () => {
           manage: false,
           redetermine: false,
           readAll: true,
+          statistics: false,
         },
       }),
     })

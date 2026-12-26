@@ -37,8 +37,10 @@ import type { BatchMethods } from '../../src/batch/service.ts'
 import type { ReviewDecisionInput } from '../../src/review/views.ts'
 import type { ReviewMethods } from '../../src/review/service.ts'
 import { DEFAULT_RESPONSE_TERMS, type ResponseWithin } from '../../src/review/terms.ts'
+import { copiesLayer } from './copies.ts'
 import { catalogLayers, scoringAuthoringPolicyLayer, scoringRuntimeLayer } from './catalogs.ts'
 import {
+  type KeptRoundCatalog,
   ScoringAuthoringPolicyCatalog,
   ScoringRuntimeCatalog,
   AssessmentRoundHistory,
@@ -99,10 +101,11 @@ export const stack = (url: string) => {
   // into the same registry (the barrier that RUNS hooks is the host's, and
   // these suites do not boot one)
   const runtimeCatalog = Layer.mergeAll(scoringRuntimeLayer, scoringAuthoringPolicyLayer).pipe(
+    Layer.provideMerge(copiesLayer),
     Layer.provide(services),
     Layer.provide(catalogLayers),
     Layer.provide(assembledLayer),
-  ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>
+  ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog | KeptRoundCatalog>
   return Layer.mergeAll(serviceLayer, roundHistoryLayer).pipe(
     Layer.provideMerge(storage),
     // the tenant's words, as the host provides them: this harness answers
@@ -149,6 +152,7 @@ type RunServices =
   | DatabaseNotifications
   | ScoringRuntimeCatalog
   | ScoringAuthoringPolicyCatalog
+  | KeptRoundCatalog
 
 const runtimeFor = (url: string) => {
   let runtime = runtimes.get(url)

@@ -56,7 +56,7 @@ import {
   userTypeOptions as userTypeOptionRows,
 } from '../units/db.ts'
 import { validateScopeSelection } from '../units/selection.ts'
-import { type BatchAuthority, READ_ALL, REDETERMINE, runsRounds } from './authority.ts'
+import { type BatchAuthority, READ_ALL, REDETERMINE, runsRounds, STATISTICS } from './authority.ts'
 import type { BatchCards, BatchListRow } from './cards.ts'
 import {
   deleteBatchRow,
@@ -107,6 +107,8 @@ export interface BatchCapabilities {
   readonly redetermine: boolean
   /** may view every claim handed in over the people it covers, and their accounts (ruling of 2026-09-29) */
   readonly readAll: boolean
+  /** may read the statistics of the people it covers (§32.121) */
+  readonly statistics: boolean
 }
 
 export interface CreateBatchInput {
@@ -488,6 +490,7 @@ export const makeBatchMethods = (
           manage: detail.manageable,
           redetermine: authority.has(REDETERMINE),
           readAll: authority.has(READ_ALL),
+          statistics: authority.has(STATISTICS),
         } satisfies BatchCapabilities,
       }
     }),
@@ -511,6 +514,7 @@ export const makeBatchMethods = (
         manage,
         redetermine: authority.has(REDETERMINE),
         readAll: authority.has(READ_ALL),
+        statistics: authority.has(STATISTICS),
       } satisfies BatchCapabilities
     }),
 

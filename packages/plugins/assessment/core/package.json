@@ -77,6 +77,10 @@
       "react-server": "./src/client/round-claims/RoundClaimsPage.server.tsx",
       "default": "./src/client/round-claims/RoundClaimsPage.tsx"
     },
+    "./client/statistics/StatisticsPage": {
+      "react-server": "./src/client/statistics/StatisticsPage.server.tsx",
+      "default": "./src/client/statistics/StatisticsPage.tsx"
+    },
     "./client/roster/RosterPage": {
       "react-server": "./src/client/roster/RosterPage.server.tsx",
       "default": "./src/client/roster/RosterPage.tsx"

@@ -37,6 +37,7 @@ const batch = () => ({
     manage: false,
     redetermine: false,
     readAll: false,
+    statistics: false,
   },
   participantCount: 12,
   materialRange: { start: '2026-03-01', end: '2026-09-01' },

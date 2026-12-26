@@ -20,6 +20,7 @@ import { dayKeyOf } from '../batch/calendar.ts'
 import { useBatchZone } from '../batch/zone.ts'
 import { type Option, Options } from '../table/Options.tsx'
 import type { TableUnit } from '../table/unit-lines.ts'
+import { ticksOf } from '../table/unit-ticks.ts'
 import { useUnitTree } from '../table/use-unit-tree.ts'
 import type { DeedOn } from './deeds.ts'
 import { isSought } from './reads.ts'
@@ -110,46 +111,13 @@ type Split = 'one' | 'above' | 'unit' | 'files'
 
 const NOBODY: readonly TableUnit[] = []
 
-/** units to tick, a whole branch at once: what is ticked is told by its lowest units */
+/** units to tick, a whole branch at once */
 const useTicked = (units: readonly TableUnit[]) => {
   const [low, setLow] = useState<ReadonlySet<string>>(new Set())
-  const lows = useMemo(() => {
-    const under = new Map<string, string[]>()
-    for (const { id, parentId } of units)
-      if (parentId !== null) under.set(parentId, [...(under.get(parentId) ?? []), id])
-    const all = new Map<string, readonly string[]>()
-    for (const { id } of units.toReversed()) {
-      const below = under.get(id)
-      all.set(id, below === undefined ? [id] : below.flatMap((one) => all.get(one) ?? []))
-    }
-    return all
-  }, [units])
-  const stateOf = (id: string): boolean | 'indeterminate' => {
-    const all = lows.get(id) ?? []
-    const on = all.filter((one) => low.has(one)).length
-    return on === 0 ? false : on === all.length ? true : 'indeterminate'
-  }
-  // the highest units that are ticked with everything below them
-  const covered = new Set<string>()
-  const tops = units.filter(({ id, parentId }) => {
-    if (parentId !== null && covered.has(parentId)) {
-      covered.add(id)
-      return false
-    }
-    if (stateOf(id) !== true) return false
-    covered.add(id)
-    return true
-  })
+  const { stateOf, turned, tops } = useMemo(() => ticksOf(units, low), [units, low])
   return {
     stateOf,
-    turn: (id: string) => {
-      const next = new Set(low)
-      const on = stateOf(id) === true
-      for (const one of lows.get(id) ?? [])
-        if (on) next.delete(one)
-        else next.add(one)
-      setLow(next)
-    },
+    turn: (id: string) => setLow(turned(id)),
     ids: tops.map(({ id }) => id),
     many: tops.reduce((sum, { within }) => sum + within, 0),
   }

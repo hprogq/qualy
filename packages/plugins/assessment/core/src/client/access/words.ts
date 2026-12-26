@@ -26,6 +26,7 @@ const NAMES: Record<StaffCode, Message> = {
   'assessment.entry.redetermine': m.permission_entryRedetermine,
   'assessment.entry.read-all': m.permission_entryReadAll,
   'assessment.review.track': m.permission_reviewTrack,
+  'assessment.statistics.view': m.permission_statisticsView,
 }
 /** as the head of a narrow column, which breaks at the space in it */
 const COLUMNS: Record<StaffCode, Message> = {
@@ -35,6 +36,7 @@ const COLUMNS: Record<StaffCode, Message> = {
   'assessment.entry.redetermine': m.access_columnRedetermine,
   'assessment.entry.read-all': m.access_columnReadAll,
   'assessment.review.track': m.access_columnTrack,
+  'assessment.statistics.view': m.access_columnStatistics,
 }
 
 /** what somebody does in a round, and what they only look at */
@@ -56,7 +58,7 @@ export const CODE_GROUPS: readonly {
   {
     key: 'seeing',
     name: m.access_groupSeeing,
-    codes: ['assessment.entry.read-all', 'assessment.review.track'],
+    codes: ['assessment.entry.read-all', 'assessment.review.track', 'assessment.statistics.view'],
   },
 ]
 /** every one of them, in the order they stand in on the page */

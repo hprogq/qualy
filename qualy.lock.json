@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:18b1c46fd57dd703cf57a3f05fb8c1bf6674b707c9701092700fd041f82a8eb2",
-  "resolutionHash": "sha256:c8f237f262753b7ccc0e0738913b0a697d47e1fade37b914492d04ab9d8ab02e",
+  "resolutionHash": "sha256:c6a8036b49c5210c5b0e4c719ed6ecaddf34c5b7dbd8a5058638159fed9a256c",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -68,7 +68,8 @@
             "assessment.entry.redetermine",
             "assessment.review.process",
             "assessment.review.reopen",
-            "assessment.review.track"
+            "assessment.review.track",
+            "assessment.statistics.view"
           ]
         }
       }

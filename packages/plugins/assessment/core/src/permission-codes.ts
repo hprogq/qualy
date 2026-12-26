@@ -73,6 +73,9 @@ export const BATCH_STAFF_CODES = [
   'assessment.review.track',
   'assessment.review.process',
   'assessment.review.reopen',
+  // reading alone, like the two above: how the round as a whole lies, over
+  // the people it covers, and none of their claims
+  'assessment.statistics.view',
 ] as const
 
 /**

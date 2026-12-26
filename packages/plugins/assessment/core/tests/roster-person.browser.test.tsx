@@ -300,6 +300,7 @@ describe('a reader who only records', () => {
           manage: false,
           redetermine: false,
           readAll: false,
+          statistics: false,
         },
       }),
       stubs: {

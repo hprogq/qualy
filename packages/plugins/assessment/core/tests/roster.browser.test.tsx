@@ -209,6 +209,7 @@ describe('a reader who only answers for some of them', () => {
       manage: false,
       redetermine: false,
       readAll: true,
+      statistics: false,
     },
   })
 

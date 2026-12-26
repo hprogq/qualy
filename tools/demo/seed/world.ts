@@ -419,7 +419,8 @@ export const buildWorld = (input: {
       '年级',
     )
     // looking over a student's whole account is the counsellor's own
-    // reading, not something recording or reviewing lends them
+    // reading, not something recording or reviewing lends them, and so are
+    // the statistics of the grade they look after
     const counsellor = yield* role(
       'counsellor',
       '辅导员',
@@ -428,6 +429,7 @@ export const buildWorld = (input: {
         'assessment.review.reopen',
         'assessment.entry.record',
         'assessment.entry.read-all',
+        'assessment.statistics.view',
       ],
       faculty,
       '年级',

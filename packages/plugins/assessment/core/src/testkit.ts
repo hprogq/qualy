@@ -15,6 +15,8 @@ import { effectiveState } from './phase/engine/queue.ts'
 import { arrangementOf, toSnapshots } from './phase/plan.ts'
 import {
   ItemTypeCatalog,
+  KeptRoundCatalog,
+  type KeptRoundsRegistration,
   ScoringAuthoringPolicyCatalog,
   ScoringDefinitionCatalog,
   ScoringRuntimeCatalog,
@@ -25,6 +27,7 @@ import {
 import { bindAuthoringPolicies } from './scoring/authoring-policy-provider.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
 import { bindScoringRuntimes } from './scoring/runtime-provider.ts'
+import { bindKeptRounds } from './statistics/kept.ts'
 import { Assessment, serviceLayer } from './server/index.ts'
 
 export { Assessment } from './server/index.ts'
@@ -74,24 +77,28 @@ const byKey = <K extends string, T extends { readonly [key in K]: string }>(
  * the way the host does. The suite brings the rest: rbac, audit, a database
  * with every table, and whatever its calculators ask for.
  */
-export const assessmentTestLayer = <C = never, P = never>({
+export const assessmentTestLayer = <C = never, P = never, K = never>({
   itemTypes,
   calculators = [],
   policies = [],
+  kept = [],
 }: {
   readonly itemTypes: readonly ItemTypeDriver[]
   /** besides the ones this plugin has */
   readonly calculators?: readonly CalculatorRegistration<C>[]
   readonly policies?: readonly ScoringAuthoringPolicyRegistration<P>[]
+  /** whoever keeps copies of the rounds */
+  readonly kept?: readonly KeptRoundsRegistration<K>[]
 }) => {
   const contributed = <T>(values: readonly T[]): readonly Contributed<T>[] =>
     values.map((value) => ({ pluginId: '@qualy/plugin-under-test', value }))
   const installed: readonly CalculatorRegistration<C>[] = [...builtinCalculators, ...calculators]
   return serviceLayer.pipe(
     Layer.provideMerge(
-      Layer.merge(
+      Layer.mergeAll(
         Layer.effect(ScoringRuntimeCatalog, bindScoringRuntimes(contributed(installed))),
         Layer.effect(ScoringAuthoringPolicyCatalog, bindAuthoringPolicies(contributed(policies))),
+        Layer.effect(KeptRoundCatalog, bindKeptRounds(contributed(kept))),
       ),
     ),
     Layer.provideMerge(

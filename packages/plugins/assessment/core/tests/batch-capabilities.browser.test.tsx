@@ -54,6 +54,7 @@ describe('what the open round offers the rail', () => {
     manage: false,
     redetermine: false,
     readAll: false,
+    statistics: false,
   }
 
   // re-determining reads the accounts it covers (ruling of 2026-09-25 #33),
@@ -73,6 +74,15 @@ describe('what the open round offers the rail', () => {
     await expect
       .element(page.getByTestId('published'))
       .toHaveAttribute('data-values', 'assessment/record assessment/results')
+  })
+
+  // the round's figures over some of its units, and nobody's account with them
+  // (§32.121 ⑥); whoever runs the round has them without being given them
+  it('offers the statistics to whoever was given them, and to whoever runs the round', async () => {
+    await open({ ...none, statistics: true })
+    await expect
+      .element(page.getByTestId('published'))
+      .toHaveAttribute('data-values', 'assessment/statistics')
   })
 
   it('offers nothing of the results to a reviewer', async () => {

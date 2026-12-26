@@ -7,6 +7,7 @@ import {
   roundNoticeSlot,
   stageFollowerSlot,
 } from '@qualy/plugin-assessment/surfaces'
+import { Kept } from '@qualy/plugin-assessment/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { text } from '@qualy/text'
@@ -23,6 +24,7 @@ import { publicationApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { publicationApiHandlers } from './server/http.ts'
+import { keptPublications } from './server/keeping.ts'
 import { publicationsLayer } from './server/publications.ts'
 
 // Publishing what a round came to: a complete copy of it as of one moment,
@@ -60,6 +62,8 @@ const plugin = Plugin.define(
   Access.permissions('assessment-publication', permissions),
   Audit.actions('assessment-publication', publicationActions),
   Plugin.layer(publicationsLayer),
+  // a round's statistics can be read of what was published of it
+  Kept.rounds(keptPublications),
   Api.group(publicationApiGroup, publicationApiHandlers),
   // what was published, for the people it is about
   Ui.page({

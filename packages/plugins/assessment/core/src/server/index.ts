@@ -17,6 +17,7 @@ import { type AccessMethods, makeAccessMethods } from '../access/service.ts'
 import { makeAccessReading } from '../access/reading.ts'
 import { type RosterMethods, makeRosterMethods } from '../roster/service.ts'
 import { type PlacementMethods, makePlacementMethods } from '../roster/placements.ts'
+import { makeStatisticsMethods, type StatisticsMethods } from '../statistics/service.ts'
 import { makeScoreMoveMethods, type ScoreMoveMethods } from '../standing/score-moves.ts'
 import { type StandingMethods, makeStandingMethods } from '../standing/service.ts'
 import { type OversightMethods, makeOversightMethods } from '../review/oversight.ts'
@@ -81,7 +82,8 @@ export interface AssessmentMethods
     AttachmentMethods,
     AdministrativeRecordMethods,
     AdministrativeImportMethods,
-    OfficeMethods {}
+    OfficeMethods,
+    StatisticsMethods {}
 
 export class Assessment extends Context.Service<Assessment, AssessmentMethods>()(
   '@qualy/plugin-assessment/Assessment',
@@ -187,6 +189,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
     ),
     ...makeRosterMethods(context, authority, { standingsOf, businessNoLabel }),
     ...makePlacementMethods(context, authority),
+    ...makeStatisticsMethods({ withDb, audit: context.audit, authority, standingsOf }),
     ...makeItemMethods({
       withDb,
       requireBatchVisible,

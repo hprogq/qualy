@@ -398,6 +398,64 @@ export const sheetRowsOf = (tenantId: string, publicationId: string, contentHash
     return rows.length === 0 ? null : { groups: made.groups, rows }
   })
 
+/** the publications of a round somebody confirmed, each with the moment it is of */
+export const confirmedCopies = (tenantId: string, batchId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('AssessmentPublication')
+        .select(['id', 'name', 'contentHash'])
+        .select((eb) => [
+          ms(eb.ref('asOf')).as('asOfMs'),
+          sql<string>`position::text`.as('positionText'),
+        ])
+        .where('tenantId', '=', tenantId)
+        .where('batchId', '=', batchId)
+        .where('confirmedAt', 'is not', null)
+        .execute(),
+    )
+    .pipe(
+      Effect.map((rows) =>
+        rows.map(({ asOfMs, positionText, ...row }) => ({
+          ...row,
+          asOf: Math.round(asOfMs),
+          position: positionText,
+        })),
+      ),
+    )
+
+/**
+ * How one of them adds up, and what each question came to for everybody in
+ * it: as much of a copy as its statistics are told from.
+ */
+export const copyOf = (tenantId: string, batchId: string, id: string) =>
+  Effect.gen(function* () {
+    const made = yield* db.query((k) =>
+      k
+        .selectFrom('AssessmentPublication')
+        .select([
+          sql<FrozenRound['groups']>`round->'groups'`.as('groups'),
+          sql<FrozenRound['items']>`round->'items'`.as('items'),
+          sql<FrozenRound['unitTypes']>`round->'unitTypes'`.as('unitTypes'),
+        ])
+        .where('tenantId', '=', tenantId)
+        .where('batchId', '=', batchId)
+        .where('id', '=', id)
+        .where('confirmedAt', 'is not', null)
+        .executeTakeFirst(),
+    )
+    if (made === undefined) return null
+    const people = yield* db.query((k) =>
+      k
+        .selectFrom('AssessmentPublicationAccount')
+        .select(['participantId', 'units', 'items'])
+        .where('tenantId', '=', tenantId)
+        .where('publicationId', '=', id)
+        .execute(),
+    )
+    return { ...made, people }
+  })
+
 /** one person of a publication, whole, as it was taken */
 export interface AccountWhole extends FrozenAccount {
   readonly id: string

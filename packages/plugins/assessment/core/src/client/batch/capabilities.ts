@@ -5,7 +5,7 @@ import type { BatchDto } from '../phase/model.ts'
  * records page says its own no to a reader who may not record, with what to
  * do about it, so it is not one of these.
  */
-export type BatchStanding = 'personal' | 'review' | 'manage' | 'results' | 'claims'
+export type BatchStanding = 'personal' | 'review' | 'manage' | 'results' | 'claims' | 'statistics'
 
 /** whether the server's projection of the reader in this batch includes a standing */
 export const holdsStanding = (
@@ -16,6 +16,8 @@ export const holdsStanding = (
   // claim it covers with no task in hand (ruling of 2026-09-29; ruling #33)
   const whole = capabilities.manage || capabilities.readAll || capabilities.redetermine
   if (standing === 'claims') return whole
+  // the round's figures are for whoever runs it, and whoever was given them
+  if (standing === 'statistics') return capabilities.manage || capabilities.statistics
   // recording reads the accounts beside them, and none of the claims
   // (assessment-design §30 #12)
   return standing === 'results' ? whole || capabilities.record : capabilities[standing]
@@ -30,4 +32,5 @@ export const batchWorkspaceCapabilities = (capabilities: BatchDto['capabilities'
     capabilities.manage && 'assessment/manage',
     holdsStanding(capabilities, 'results') && 'assessment/results',
     holdsStanding(capabilities, 'claims') && 'assessment/claims',
+    holdsStanding(capabilities, 'statistics') && 'assessment/statistics',
   ].filter((token): token is string => token !== false)

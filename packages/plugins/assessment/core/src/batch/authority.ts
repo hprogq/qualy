@@ -47,6 +47,9 @@ export const ACCOUNT_ROSTER_CODES: readonly string[] = [...WHOLE_READING_CODES, 
  */
 export const RECORD_ROSTER_CODES: readonly string[] = [RECORD]
 
+/** who reads a round's statistics besides whoever runs it (§32.121 ⑥) */
+export const STATISTICS = 'assessment.statistics.view'
+
 /** holding the batch permission anywhere, which is what building a round needs */
 export const runsRounds = (held: AuthorizationScope) => held.tenantWide || held.anchors.length > 0
 

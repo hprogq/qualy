@@ -18,7 +18,7 @@
 
 ## 当前功能范围
 
-- 批次与阶段时间线、名册、项目配置（申报内容、认定、分值表、公式、试填、版本对比、批量发布，§32.114）、参评人的概览、申报与成绩（待办、期限与未读，§32.120；得分组成与变动）、行政录入、审核工作台与审核链、补件、复查与申诉、附件交付（本地 / COS / EO）、批次实时通道、审计与遥测。
+- 批次与阶段时间线、名册、项目配置（申报内容、认定、分值表、公式、试填、版本对比、批量发布，§32.114）、参评人的概览、申报与成绩（待办、期限与未读，§32.120；得分组成与变动）、行政录入、审核工作台与审核链、补件、复查与申诉、成绩、项目和审核的统计（§32.121 ⑤⑥）、附件交付（本地 / COS / EO）、批次实时通道、审计与遥测。
 - 公式用 MoonBit 编写，编译成 WebAssembly 在沙箱里计分。语言由插件提供（`packages/plugins/assessment/formula-moonbit`），公式、沙箱和协议不认识任何一种语言，见 [ADR 0015](docs/adr/0015-formula-languages-as-plugins.md) 和[公式运行时](docs/architecture/formula-runtime.md)。更换的理由和前后对比见[实测笔记](docs/notes/formula-engines.md)。旧的 TypeScript 公式链路已经删除，最后的样子保留在标签 `archive/typescript-formulas-2026-12-23`。
 - 批次历史与公示（§32.117、§32.119）：批次的每一次变化都有记录，可以还原任意时刻的批次。公示是批次在某一时刻的完整副本，生成后不再改变，可以随时用记录重新核对；开放时间跟随阶段或者单独设置；他人结果、多级名次是否公开由管理员决定，并有逐人预览、首次查看记录和导出。结构见[批次历史与公示](docs/architecture/publication.md)。
 - AI 助手（§32.108–§32.116）：停靠侧栏、多个会话、每项变更在卡片上批准（可以只在本次会话内始终允许）、机构按能力开通与条款确认、使用者首次使用时授权。现有两项能力：「公式编写」和「项目编写」。附件只支持文本格式。网关和助手里没有业务内容，由测试检查。底层是模型网关（调用台账、三级预算、台账保存三年），实测见 [Effect AI 笔记](docs/notes/effect-ai.md)，结构见 [AI 网关与助手](docs/architecture/assistant.md)。生产环境还没有部署。
@@ -48,6 +48,7 @@
 - 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代；行政认定的 `administrative-entries`、`administrative-records`、`administrative-record-previews` 和导入历史接口由 `/assessment/batches/:batchId/office/*` 取代；逐个设定阶段时间的 `phases/:phaseId/schedule` 由一次提交全部未开始阶段的 `phases/arrangement` 取代；人员权限的 `access/sync`、`staff-options` 和逐人停用、撤销的接口由 `/assessment/batches/:batchId/access/*` 取代，参评名单的 `participant-candidates` 随之删除。
 - 公示的设置改为多级名次（§32.119 ⑤），并记录首次查看（§32.123 ②），带来迁移 `20261225214001_publication-settings.sql`，需要维护窗口。它把已有公示和操作记录中的排名设置换成新的写法，并增加首次查看的表。公示的接口随之更换：`/assessment/publications/:publicationId/mine` 的内容改变，`accounts/:participantId` 取消，新增 `units`、`results`、`checks`、`since`、`uncounted`、`ties`、`exports`、`views` 和三个 `preview` 接口。
 - 组织变更的处理（§32.124）带来迁移 `20261225193617_access-handling.sql`，需要维护窗口。它把批次已经接受、但角色当时已经不包含的权限登记为已收回，以后组织再次授予时需要重新接受。
+- 新增权限「查看统计」（`assessment.statistics.view`，§32.121 ⑥），没有迁移。机构在角色中授予后，已有批次在人员权限中接受才生效；管理批次的人不需要它。
 
 ## 最近验证的代码状态
 

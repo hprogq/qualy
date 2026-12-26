@@ -73,6 +73,7 @@ export const batchOf = (over: Partial<BatchDto> = {}): BatchDto => ({
     manage: false,
     redetermine: false,
     readAll: false,
+    statistics: false,
   },
   ...over,
 })

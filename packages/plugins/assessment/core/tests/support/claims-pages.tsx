@@ -67,6 +67,7 @@ export const managedBatch = (over: Partial<BatchDto> = {}): BatchDto =>
       manage: true,
       redetermine: true,
       readAll: true,
+      statistics: false,
     },
     ...over,
   })

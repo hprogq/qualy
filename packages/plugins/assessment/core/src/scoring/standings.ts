@@ -2,7 +2,13 @@ import { Clock, Effect, Fiber, type Scope } from 'effect'
 import type { Orm } from '@qualy/plugin-database/server'
 import { ScoringRuntimeCatalog } from '../plugin.ts'
 import { dieQuery } from '../server/context.ts'
-import { evaluateInto, evaluationsOf, ledgerInputOf } from './accounts.ts'
+import {
+  type Account,
+  evaluateInto,
+  evaluationsOf,
+  ledgerInputOf,
+  type ScoredItem,
+} from './accounts.ts'
 import { formatAmount, scaledAmount } from './builtins.ts'
 import { type Breakdown, calcParticipant, type ScoringCatalogs } from './calc.ts'
 import { accountsOf, type ItemTypes } from './reading.ts'
@@ -67,6 +73,8 @@ export interface Standings {
   /** when they were found to be current */
   readonly at: number
   readonly groups: readonly TopGroup[]
+  /** what the round asked and how it adds up, as everybody was scored by it */
+  readonly round: Pick<Account, 'groups'> & { readonly items: readonly ScoredItem[] }
   /** nobody is here whose account cannot be worked out at the moment */
   readonly people: ReadonlyMap<string, PersonStanding>
 }
@@ -164,12 +172,14 @@ export const makeStandings = (deps: StandingsDeps, scope: Scope.Scope): Standing
     const amounts = new Map<string, bigint | 'unavailable'>()
     const unscorable = new Set<string>()
     let groups: Standings['groups'] = []
+    let rules: Standings['round'] = { groups: [], items: [] }
     for (let from = 0; from < Math.max(1, ids.length); from += AT_ONCE) {
       const some = ids.slice(from, from + AT_ONCE)
       const accountOf = yield* withDb(accountsOf(itemTypes, tenantId, batchId, some))
       const round = accountOf('')
       const asked = [...round.items.values()].filter(({ status }) => status === 'active')
       groups = topGroups(round.groups, new Set(asked.map(({ scoreGroupId }) => scoreGroupId)))
+      rules = { groups: round.groups, items: asked }
       const needed = new Map(
         some.flatMap((id) =>
           [...evaluationsOf(accountOf(id))].filter(
@@ -193,7 +203,7 @@ export const makeStandings = (deps: StandingsDeps, scope: Scope.Scope): Standing
       // whoever else the process answers has a turn between two handfuls
       yield* pause
     }
-    return { groups, people, waiting }
+    return { groups, rules, people, waiting }
   })
 
   /** brings them up to the last note, whoever makes more of them meanwhile */
@@ -216,7 +226,7 @@ export const makeStandings = (deps: StandingsDeps, scope: Scope.Scope): Standing
       const whole = held.standings === null || changed?.everybody === true
       const asked = whole ? undefined : [...new Set([...(changed?.people ?? []), ...again])]
       const ids = yield* withDb(membersOf(tenantId, batchId, asked))
-      const { groups, people, waiting } = yield* workedOut(tenantId, batchId, ids)
+      const { groups, rules, people, waiting } = yield* workedOut(tenantId, batchId, ids)
       const all = whole ? people : new Map(held.standings!.people)
       if (!whole) {
         // somebody taken off the roster is asked about and not found on it
@@ -229,7 +239,7 @@ export const makeStandings = (deps: StandingsDeps, scope: Scope.Scope): Standing
           : new Set([...[...held.waiting.people].filter((id) => !asked!.includes(id)), ...waiting]),
         since: now,
       }
-      held.standings = { at: now, groups, people: all }
+      held.standings = { at: now, groups, round: rules, people: all }
       held.mark = mark
     }
   })

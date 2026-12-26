@@ -69,6 +69,14 @@ export {
 } from './scoring/configuration.ts'
 export type { ScoringConfigurationDraft } from './scoring/authoring.ts'
 export { MAX_ISSUES } from './issues.ts'
+export {
+  Kept,
+  KeptRoundCatalog,
+  type KeptAccounts,
+  type KeptRound,
+  type KeptRounds,
+  type KeptRoundsRegistration,
+} from './statistics/kept.ts'
 
 // This domain's two faces in the descriptor model: what a plugin writes to
 // say "I am a kind of question" and "I am a way of scoring one".

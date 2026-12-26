@@ -233,6 +233,18 @@ const checks = async () => {
     content: 'stages-body',
     reads: [/\/phases(?:\?|$)/, /\/items(?:\?|$)/, /\/score-groups(?:\?|$)/],
   })
+  await pageFirstScreen(browser, {
+    name: 'the statistics of a round',
+    who: 'admin',
+    address: `/assessment/batches/${started}/statistics?top=30%25`,
+    content: 'statistics-scores',
+    reads: [
+      /\/statistics(?:\?|$)/,
+      /\/statistics\/scores(?:\?|$)/,
+      /\/statistics\/groups\?share=30/,
+      /\/statistics\/units\?/,
+    ],
+  })
   await publishedIn(started)
   await pageFirstScreen(browser, {
     name: 'a publication as its people read it',

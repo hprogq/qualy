@@ -25,7 +25,7 @@ export const placesUnder = (tenantId: string, batchId: string, unitId: string) =
     .pipe(Effect.map((rows) => rows.map(({ place }) => place)))
 
 /** the units of each of these places, from the root down */
-const unitsOfPlaces = (tenantId: string, batchId: string, places: readonly string[]) =>
+export const unitsOfPlaces = (tenantId: string, batchId: string, places: readonly string[]) =>
   places.length === 0
     ? Effect.succeed(new Map<string, readonly string[]>())
     : db

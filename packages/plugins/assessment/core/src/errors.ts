@@ -709,6 +709,13 @@ export class AdministrativeRecordNotFound extends Schema.TaggedError<Administrat
   { httpApiStatus: 404, identifier: 'AssessmentAdministrativeRecordNotFound' },
 ) {}
 
+/** no copy of this round is kept by that name, or none any more */
+export class KeptRoundNotFound extends Schema.TaggedError<KeptRoundNotFound>()(
+  'ASSESSMENT_KEPT_ROUND_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AssessmentKeptRoundNotFound' },
+) {}
+
 /** a round cannot be read as of this moment: it had not begun, or is yet to come */
 export class MomentRefused extends Schema.TaggedError<MomentRefused>()(
   'ASSESSMENT_MOMENT_REFUSED',
