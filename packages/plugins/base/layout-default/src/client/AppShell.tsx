@@ -1,5 +1,5 @@
 import { Dock } from './Dock.tsx'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -289,6 +289,17 @@ function Shell() {
   // rotation, and then quietly wrong by eight pixels.
   const [barHeight, setBarHeight] = useState(0)
   const sectioned = sections.length >= 2
+  // The page stands under what the band's foot holds, and a new element there
+  // is a change to it: while its own script is on its way it would give up
+  // what the server drew for its outline. This shell is drawn again as soon
+  // as its bars are measured, so what it hands down stays the same for as long
+  // as the sections do.
+  const said = JSON.stringify(sections)
+  const foot = useMemo(
+    () => (sectioned ? <SectionChips items={sections} /> : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sectioned, said],
+  )
   // one or the other carries the sections, never both; a workbench that
   // fills the room puts the column away in the stylesheet
   const beside = sectioned
@@ -386,7 +397,7 @@ function Shell() {
                   standing in a bar above them: a second band of chrome is
                   one more thing to look past on a screen that has little
                   enough room for what the reader came for. */}
-              <BandFootScope value={sectioned ? <SectionChips items={sections} /> : null}>
+              <BandFootScope value={foot}>
                 {sectioned && (
                   <div {...stylex.props(styles.looseSections)}>
                     <SectionChips items={sections} />

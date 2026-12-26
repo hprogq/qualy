@@ -152,8 +152,17 @@ export const acquire = (prepared, context) => web.acquire({
       const firstFrame = library.evaluate<{
         body: { opacity: string; transform: string }
         screenOpacity: number
+        crossed: boolean
       }>(`(async () => {
         const old = document.querySelector('[data-formula-results]')
+        let crossed = false
+        const watch = () => {
+          crossed ||= document
+            .getAnimations()
+            .some((one) => String(one.effect?.pseudoElement).startsWith('::view-transition'))
+          if (!crossed) requestAnimationFrame(watch)
+        }
+        watch()
         const next = await new Promise((resolve) => {
           const observer = new MutationObserver(() => {
             const node = document.querySelector('[data-formula-results]')
@@ -168,10 +177,12 @@ export const acquire = (prepared, context) => web.acquire({
             const body = getComputedStyle(next.parentElement.parentElement)
             let screen = next.parentElement
             while (screen !== null && screen.querySelector('h1') === null) screen = screen.parentElement
-            resolve({
+            const drawn = {
               body: { opacity: body.opacity, transform: body.transform },
               screenOpacity: screen === null ? 1 : Number(getComputedStyle(screen).opacity),
-            })
+            }
+            // the browser begins to go over to it once it has the new page
+            setTimeout(() => resolve({ ...drawn, crossed }), 400)
           })
         })
       })()`)
@@ -183,7 +194,10 @@ export const acquire = (prepared, context) => web.acquire({
         { opacity: '1', transform: 'none' },
         `${route}: the first results frame must not fade or move separately from the heading`,
       )
-      assert.ok(painted.screenOpacity < 1, `${route}: the screen must fade in after navigation`)
+      // one page goes over to the next as a whole (ADR 0012): nothing of the
+      // new one is drawn from nothing by itself
+      assert.equal(painted.screenOpacity, 1, `${route}: the screen must not fade in by itself`)
+      assert.ok(painted.crossed, `${route}: the page before must go over to it`)
     }
   } finally {
     await library.close()

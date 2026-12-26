@@ -1,7 +1,7 @@
 import { Dock } from './Dock.tsx'
 import { styles } from './rail-shell.styles.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useMemo, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { PanelLeftIcon } from 'lucide-react'
@@ -412,7 +412,11 @@ function CapableRailShell({
     return to === undefined ? [] : [{ ...item, to }]
   })
   const registered = new Set(groups.map((group) => group.id))
-  const paths = addressable.map((item) => item.to)
+  // The page stands under this list's provider. A new list that says the same
+  // would be a change to it all the same, and one whose script is still on
+  // its way gives up what the server drew for its outline on any.
+  const written = addressable.map((item) => item.to).join('\n')
+  const paths = useMemo(() => (written === '' ? [] : written.split('\n')), [written])
   const loose = addressable
     .filter((item) => item.group === undefined || !registered.has(item.group))
     .sort(byOrder)
