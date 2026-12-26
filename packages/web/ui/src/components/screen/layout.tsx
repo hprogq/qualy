@@ -1,6 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { layoutPreferenceRoot } from '../../theme/layout-preference.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { useIsBelow } from '../../hooks/use-mobile.ts'
@@ -21,7 +20,6 @@ const GAP = 20
 const FOOT = 16
 // how far under the top of its scroller a stuck box stands
 const UNDER = 12
-const CLIP_ROOM = 4
 const splitWidth = 'var(--q-split-drag-width, var(--q-split-width))'
 
 const styles = stylex.create({
@@ -32,37 +30,8 @@ const styles = stylex.create({
     columnGap: GAP,
     rowGap: GAP,
     gridTemplateColumns: 'minmax(0, 1fr)',
-    transitionProperty: 'grid-template-columns, column-gap',
-    transitionDuration: { default: '220ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-    transitionTimingFunction: 'ease-in-out',
   },
-  splitDragging: { transitionDuration: '0ms' },
-  grow: { flexGrow: 1, minHeight: 0 },
   defaultWidth: (width: number) => ({ '--q-split-width-fallback': `${width}px` }),
-  roster: {
-    '--q-split-width': 'var(--q-assessment-roster-tree-width, var(--q-split-width-fallback))',
-    gridTemplateColumns: {
-      default: 'minmax(0, 1fr)',
-      [breakpoints.wide]: `${splitWidth} minmax(0, 1fr)`,
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: {
-        default: 'minmax(0, 1fr)',
-        [breakpoints.wide]: '0px minmax(0, 1fr)',
-      },
-    },
-    columnGap: {
-      default: GAP,
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: {
-        default: GAP,
-        [breakpoints.wide]: 0,
-      },
-    },
-  },
   users: {
     '--q-split-width': 'var(--q-users-tree-width, var(--q-split-width-fallback))',
     gridTemplateColumns: {
@@ -70,38 +39,8 @@ const styles = stylex.create({
       [breakpoints.wide]: `${splitWidth} minmax(0, 1fr)`,
     },
   },
-  side: {
-    minWidth: 0,
-    // clipped a little outside its box, so a card's ring drawn outside the
-    // card still shows while a folding side stays out of the list
-    clipPath: `inset(-${String(CLIP_ROOM)}px)`,
-    opacity: 1,
-    visibility: 'visible',
-    transitionProperty: 'opacity, visibility',
-    transitionDuration: { default: '220ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-  },
-  // a side that stands only beside the main part, never stacked over it
-  sideBesideOnly: { display: { default: 'none', [breakpoints.wide]: 'block' } },
-  rosterSide: {
-    opacity: {
-      default: 1,
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 0,
-    },
-    visibility: {
-      default: 'visible',
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 'hidden',
-    },
-  },
-  sideContent: { height: '100%' },
-  sideWidth: { width: { default: null, [breakpoints.wide]: splitWidth } },
+  side: { minWidth: 0 },
   main: { minWidth: 0 },
-  fillMain: { minHeight: 0, display: 'flex', flexDirection: 'column' },
   // the strip between the two, wide enough to catch and drawn only on hover
   handle: {
     position: 'absolute',
@@ -119,15 +58,6 @@ const styles = stylex.create({
     touchAction: 'none',
   },
   handleAt: { left: `calc(${splitWidth} + ${GAP / 2 - 6}px)` },
-  rosterHandle: {
-    visibility: {
-      default: null,
-      [stylex.when.ancestor(
-        '[data-ui-folded~="assessment-roster-tree-folded"]',
-        layoutPreferenceRoot,
-      )]: 'hidden',
-    },
-  },
   // A pill standing in the middle of the boundary, always drawn: a boundary
   // that shows itself only under the pointer is one nobody knows can move.
   // The line the full height of it is the hover's, to say how far it reaches.
@@ -167,58 +97,9 @@ const styles = stylex.create({
   },
 })
 
-/** Shared geometry for the streamed outline and the interactive split. */
-export function SplitFrame({
-  preference,
-  side,
-  children,
-  frameRef,
-  handle,
-  dragging = false,
-  grow = false,
-  folded = false,
-}: {
-  preference: LayoutWidth
-  side: ReactNode
-  children: ReactNode
-  frameRef?: Ref<HTMLDivElement>
-  handle?: ReactNode
-  dragging?: boolean
-  grow?: boolean
-  /** Interaction semantics only. CSS independently owns track size and visibility. */
-  folded?: boolean
-}) {
-  const roster = preference === 'assessment-roster-tree-width'
-  const hasSide = side !== null && side !== false && side !== undefined
-  return (
-    <div
-      ref={frameRef}
-      data-split={preference}
-      {...stylex.props(
-        styles.split,
-        hasSide && styles.defaultWidth(layoutPreferenceSpec[preference].initial),
-        hasSide && (roster ? styles.roster : styles.users),
-        dragging && styles.splitDragging,
-        grow && styles.grow,
-      )}
-    >
-      {hasSide && (
-        <div
-          inert={folded}
-          {...stylex.props(
-            styles.side,
-            roster && styles.sideBesideOnly,
-            roster && styles.rosterSide,
-          )}
-          data-testid="split-side"
-        >
-          <div {...stylex.props(styles.sideContent, styles.sideWidth)}>{side}</div>
-        </div>
-      )}
-      {hasSide && handle}
-      <div {...stylex.props(styles.main, grow && styles.fillMain)}>{children}</div>
-    </div>
-  )
+/** where each kept width is read from: the document's root has it before the first paint */
+const WIDTHS: Readonly<Record<LayoutWidth, stylex.StyleXStyles>> = {
+  'users-tree-width': styles.users,
 }
 
 /**
@@ -246,8 +127,6 @@ export function ResizableSplit({
   const clamp = (width: number) => Math.min(max, Math.max(min, width))
   const width = useLayoutPreference(preference)
   const hydrating = useHydrating()
-  const roster = preference === 'assessment-roster-tree-width'
-  const folded = useLayoutPreference('assessment-roster-tree-folded') && roster
   const [dragging, setDragging] = useState(false)
   const [hover, setHover] = useState(false)
   const origin = useRef<{ x: number; width: number; draft: number } | null>(null)
@@ -262,54 +141,57 @@ export function ResizableSplit({
   }
 
   return (
-    <SplitFrame
-      preference={preference}
-      side={side}
-      frameRef={frame}
-      dragging={dragging}
-      folded={folded}
-      handle={
-        <button
-          type="button"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={handleLabel}
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={hydrating ? undefined : width}
-          disabled={hydrating}
-          data-testid="split-handle"
-          {...stylex.props(styles.handle, styles.handleAt, roster && styles.rosterHandle)}
-          onPointerEnter={() => setHover(true)}
-          onPointerLeave={() => setHover(false)}
-          onPointerDown={(event) => {
-            origin.current = { x: event.clientX, width, draft: width }
-            setDragging(true)
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
-          onPointerMove={(event) => {
-            const drag = origin.current
-            if (drag === null) return
-            drag.draft = clamp(Math.round(drag.width + event.clientX - drag.x))
-            frame.current?.style.setProperty('--q-split-drag-width', `${drag.draft}px`)
-          }}
-          onPointerUp={() => stopDrag(true)}
-          onPointerCancel={() => stopDrag(false)}
-          onLostPointerCapture={() => stopDrag(false)}
-          onKeyDown={(event) => {
-            const step = event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0
-            if (step === 0) return
-            event.preventDefault()
-            setLayoutPreference(preference, clamp(width + step))
-          }}
-        >
-          <span aria-hidden {...stylex.props(styles.rule, (hover || dragging) && styles.ruleLit)} />
-          <span aria-hidden {...stylex.props(styles.grip, (hover || dragging) && styles.gripLit)} />
-        </button>
-      }
+    <div
+      ref={frame}
+      data-split={preference}
+      {...stylex.props(
+        styles.split,
+        styles.defaultWidth(layoutPreferenceSpec[preference].initial),
+        WIDTHS[preference],
+      )}
     >
-      {children}
-    </SplitFrame>
+      <div data-testid="split-side" {...stylex.props(styles.side)}>
+        {side}
+      </div>
+      <button
+        type="button"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label={handleLabel}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={hydrating ? undefined : width}
+        disabled={hydrating}
+        data-testid="split-handle"
+        {...stylex.props(styles.handle, styles.handleAt)}
+        onPointerEnter={() => setHover(true)}
+        onPointerLeave={() => setHover(false)}
+        onPointerDown={(event) => {
+          origin.current = { x: event.clientX, width, draft: width }
+          setDragging(true)
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={(event) => {
+          const drag = origin.current
+          if (drag === null) return
+          drag.draft = clamp(Math.round(drag.width + event.clientX - drag.x))
+          frame.current?.style.setProperty('--q-split-drag-width', `${drag.draft}px`)
+        }}
+        onPointerUp={() => stopDrag(true)}
+        onPointerCancel={() => stopDrag(false)}
+        onLostPointerCapture={() => stopDrag(false)}
+        onKeyDown={(event) => {
+          const step = event.key === 'ArrowLeft' ? -16 : event.key === 'ArrowRight' ? 16 : 0
+          if (step === 0) return
+          event.preventDefault()
+          setLayoutPreference(preference, clamp(width + step))
+        }}
+      >
+        <span aria-hidden {...stylex.props(styles.rule, (hover || dragging) && styles.ruleLit)} />
+        <span aria-hidden {...stylex.props(styles.grip, (hover || dragging) && styles.gripLit)} />
+      </button>
+      <div {...stylex.props(styles.main)}>{children}</div>
+    </div>
   )
 }
 

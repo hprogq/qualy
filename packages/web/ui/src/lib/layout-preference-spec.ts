@@ -5,8 +5,6 @@ export const layoutPreferenceKey = 'qualy.ui'
 export const layoutPreferenceVersion = 1
 export const layoutPreferenceSpec = {
   'workspace-rail-folded': { initial: false },
-  'assessment-roster-tree-folded': { initial: false },
-  'assessment-roster-tree-width': { initial: 312, min: 220, max: 312 },
   'users-tree-width': { initial: 300, min: 240, max: 520 },
 } as const
 
