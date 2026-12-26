@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { ComponentType, ReactNode } from 'react'
 import {
   Outlet,
@@ -13,10 +14,19 @@ import {
   type SlotSurface,
 } from '@qualy/ui-contract'
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { pageRevalidation } from '@qualy/web-runtime/revalidation'
+import { AuthorizedAs, DrawnFor } from '@qualy/web-runtime/authorized-as'
+import { QueryHydration } from '@qualy/web-runtime/query-hydration'
+import { frameRevalidation, pageRevalidation } from '@qualy/web-runtime/revalidation'
+import { revisiting } from '@qualy/web-runtime/revisit'
 import { SurfaceScope } from '@qualy/web-runtime/surface-scope'
 import type { DehydratedState } from '@tanstack/query-core'
-import { loadPrefetch, loadSurface, renderRequest, type RequestedSlot } from './request.ts'
+import {
+  loadPrefetch,
+  loadSurface,
+  renderRequest,
+  routesAsked,
+  type RequestedSlot,
+} from './request.ts'
 
 // The authorized manifest as a route tree the server renders
 // (docs/adr/0012-rsc-data-mode.md).
@@ -174,23 +184,6 @@ export const serverRoutes = ({
           },
         }
 
-  const layouts: RSCRouteConfigEntry[] = manifest.layouts.map((layout) => ({
-    id: surfaceLabel({ kind: 'layout', id: layout.contract }),
-    Component: surfaceRoute({ kind: 'layout', id: layout.contract }, frames),
-    ErrorBoundary: frames.LayoutError,
-    shouldRevalidate: pageRevalidation,
-    children: [
-      ...(byLayout.get(layout.contract) ?? []).map((page): RSCRouteConfigEntry => ({
-        id: surfaceLabel({ kind: 'page', id: page.id }),
-        path: page.path,
-        Component: surfaceRoute({ kind: 'page', id: page.id }, frames),
-        ErrorBoundary: frames.PageError,
-        shouldRevalidate: pageRevalidation,
-      })),
-      ...(layout.contract === shell ? [index, catchAll] : []),
-    ],
-  }))
-
   // which page a matched route draws, by the route's id
   const pageOfRoute = new Map(
     routable.map((page) => [surfaceLabel({ kind: 'page', id: page.id }), page] as const),
@@ -258,11 +251,73 @@ export const serverRoutes = ({
     }
   }
 
+  // what the reader may do now, in a word the page can hold against the
+  // frames it stands in (@qualy/web-runtime/authorized-as)
+  const stamp = createHash('sha256')
+    .update(JSON.stringify(manifest))
+    .digest('base64url')
+    .slice(0, 22)
+
+  /**
+   * One page. With a whole document its first reads were made above, where
+   * the frames find them too; drawn on its own, inside frames that stand as
+   * they are, it makes and brings them itself.
+   */
+  const pageRoute = (page: Page) => {
+    const surface = { kind: 'page', id: page.id } as const
+    const inDocument = surfaceRoute(surface, frames)
+    return async function PageRoute({
+      params = {},
+    }: {
+      params?: Readonly<Record<string, string | undefined>>
+    }) {
+      const asked = routesAsked()
+      if (asked === undefined || asked.has('qualy:document')) return inDocument({ params })
+      const [drawn, first] = await Promise.all([
+        inDocument({ params }),
+        firstReads([{ id: surfaceLabel(surface), params }], []),
+      ])
+      const slots = await authorizedSlots(manifest, first.slotReferences)
+      const content = (
+        <SurfaceScope surfaces={{ slots }}>
+          <DrawnFor stamp={stamp} />
+          {drawn}
+        </SurfaceScope>
+      )
+      return first.hydration === undefined ? (
+        content
+      ) : (
+        <QueryHydration state={first.hydration}>{content}</QueryHydration>
+      )
+    }
+  }
+
+  const layouts: RSCRouteConfigEntry[] = manifest.layouts.map((layout) => ({
+    id: surfaceLabel({ kind: 'layout', id: layout.contract }),
+    Component: surfaceRoute({ kind: 'layout', id: layout.contract }, frames),
+    ErrorBoundary: frames.LayoutError,
+    shouldRevalidate: frameRevalidation,
+    children: [
+      ...(byLayout.get(layout.contract) ?? []).map((page): RSCRouteConfigEntry => ({
+        id: surfaceLabel({ kind: 'page', id: page.id }),
+        path: page.path,
+        Component: pageRoute(page),
+        ErrorBoundary: frames.PageError,
+        shouldRevalidate: pageRevalidation,
+        // nothing of its own, and there for the browser's to have a server
+        // to turn to: a route without one is never asked again
+        loader: () => null,
+        clientLoader: revisiting,
+      })),
+      ...(layout.contract === shell ? [index, catchAll] : []),
+    ],
+  }))
+
   return [
     {
       id: 'qualy:document',
       path: '',
-      shouldRevalidate: pageRevalidation,
+      shouldRevalidate: frameRevalidation,
       Layout: function DocumentLayout({ children }: { children: ReactNode }) {
         const { locale, release, nonce, routeTitle } = renderRequest()
         return (
@@ -305,9 +360,11 @@ export const serverRoutes = ({
             renderedAt={renderRequest().renderedAt}
             zone={renderRequest().zone}
           >
-            <SurfaceScope surfaces={{ slots: pageSlots }}>
-              <Outlet />
-            </SurfaceScope>
+            <AuthorizedAs stamp={stamp}>
+              <SurfaceScope surfaces={{ slots: pageSlots }}>
+                <Outlet />
+              </SurfaceScope>
+            </AuthorizedAs>
           </frames.Document>
         )
       },

@@ -51,31 +51,56 @@ const heldUntilCancelled = (signal: AbortSignal): Promise<never> =>
     signal.addEventListener('abort', cancelled, { once: true })
   })
 
+/** what a page says of itself on every navigation it asks the server for */
+export interface RenderedAs {
+  /** who the page is, as its api requests say */
+  readonly identity: ClientIdentity
+  /** the page's fixed language */
+  readonly locale: string
+}
+
+const saying = (request: Request, { identity, locale }: RenderedAs, whose: string): Request => {
+  const headers = new Headers(request.headers)
+  headers.set(QUALY_CLIENT_RELEASE_HEADER, identity.releaseId)
+  headers.set(QUALY_CLIENT_PROTOCOL_HEADER, String(identity.clientProtocol))
+  headers.set(QUALY_LOCALE_HEADER, locale)
+  headers.set(QUALY_IDENTITY_HEADER, whose)
+  return new Request(request, { headers })
+}
+
+/**
+ * The same asking for a page nobody has pressed for yet (early-pages.ts): a
+ * refusal or a failure is nobody's concern then, and is met by the press.
+ */
+export const renderedAhead =
+  (page: RenderedAs) =>
+  async (request: Request): Promise<Response | undefined> => {
+    const whose = documentIdentity()
+    if (whose === undefined) return undefined
+    const response = await fetch(saying(request, page, whose)).catch(() => undefined)
+    if (response?.ok === true && !response.headers.has(QUALY_RENDER_REFUSED_HEADER)) return response
+    void response?.body?.cancel()
+    return undefined
+  }
+
 export const renderedFetch =
-  (options: {
-    /** who the page is, as its api requests say */
-    readonly identity: ClientIdentity
-    /** the page's fixed language */
-    readonly locale: string
-    /** the release protocol's: this page has to reload */
-    readonly onClientUnsupported: (reason: ClientUnsupportedReason) => void
-    /** The navigation coordinator can identify an older host without Flight. */
-    readonly release?: Pick<ReleaseCoordinator, 'check' | 'requireReload'>
-    /** the network; the page's own unless a harness brings one */
-    readonly fetch?: typeof globalThis.fetch
-    /** only a router navigation needs to remain pending behind recovery */
-    readonly holdRefusals?: boolean
-  }) =>
+  (
+    options: RenderedAs & {
+      /** the release protocol's: this page has to reload */
+      readonly onClientUnsupported: (reason: ClientUnsupportedReason) => void
+      /** The navigation coordinator can identify an older host without Flight. */
+      readonly release?: Pick<ReleaseCoordinator, 'check' | 'requireReload'>
+      /** the network; the page's own unless a harness brings one */
+      readonly fetch?: typeof globalThis.fetch
+      /** only a router navigation needs to remain pending behind recovery */
+      readonly holdRefusals?: boolean
+    },
+  ) =>
   async (request: Request): Promise<Response> => {
     const send = options.fetch ?? globalThis.fetch
     const identity = documentIdentity() ?? (await documentIdentified(request.signal))
     const ask = async (): Promise<Response> => {
-      const headers = new Headers(request.headers)
-      headers.set(QUALY_CLIENT_RELEASE_HEADER, options.identity.releaseId)
-      headers.set(QUALY_CLIENT_PROTOCOL_HEADER, String(options.identity.clientProtocol))
-      headers.set(QUALY_LOCALE_HEADER, options.locale)
-      headers.set(QUALY_IDENTITY_HEADER, identity)
-      const response = await send(new Request(request, { headers })).catch((error: unknown) => {
+      const response = await send(saying(request, options, identity)).catch((error: unknown) => {
         if (request.signal.aborted) throw error
         throw new RenderNetworkError(error)
       })

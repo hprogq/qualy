@@ -1,5 +1,5 @@
 'use client'
-import { useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   HydrationBoundary,
   hashKey,
@@ -45,6 +45,10 @@ export type { Arrival, Coming } from './query-handoff.ts'
 // page reads it. A read the server could not answer for the page lands as
 // the page's own asking. In the html and in the browser's first frame alike
 // it is on its way, whenever it lands, so the two are drawn the same.
+//
+// Once each. A page the reader comes back to is shown from what is still here
+// (routing/revisit.ts), the response that first drew it included: what that
+// said was taken in then, and what the page has learnt since is newer.
 //
 // All of these are held for as long as the reader stays at the address the
 // document was drawn for - a reader behind a lazily loaded part of the page
@@ -179,9 +183,13 @@ const follow = (client: QueryClient, { queryKey, arrival }: Coming) => {
   }
 }
 
+/** the responses, and the reads that followed them, a page has already taken in */
+const takenIn = new WeakSet<object>()
+const NOTHING: readonly Coming[] = []
+
 export function QueryHydration({
   state,
-  coming = [],
+  coming = NOTHING,
   children,
 }: {
   state: DehydratedState
@@ -192,9 +200,11 @@ export function QueryHydration({
   const client = useQueryClient()
   const checked = useRef(new WeakMap<object, Set<string>>())
   const warm = useRef(new WeakMap<object, Map<string, { query: Query; updates: number } | null>>())
-  const pending = coming
+  // what came with a page the reader left and came back to came long ago
+  const pending = useMemo(() => coming.filter(({ arrival }) => !takenIn.has(arrival)), [coming])
   const following = useRef(new Map<Promise<Arrival>, Map<string, () => boolean>>())
   const refused = useMemo(() => {
+    if (takenIn.has(state)) return []
     const cache = client.getQueryCache()
     return state.queries.flatMap((read) => {
       if (read.state.status !== 'error') return []
@@ -213,6 +223,14 @@ export function QueryHydration({
       query.setState({ ...read.state, data: undefined, fetchStatus: 'idle' })
     }
   }, [client, refused])
+  // a strict-mode remount is the same taking in, not a coming back
+  useEffect(() => {
+    const later = setTimeout(() => {
+      takenIn.add(state)
+      for (const { arrival } of coming) takenIn.add(arrival)
+    })
+    return () => clearTimeout(later)
+  }, [state, coming])
   useLayoutEffect(() => {
     let active = true
     const cache = client.getQueryCache()

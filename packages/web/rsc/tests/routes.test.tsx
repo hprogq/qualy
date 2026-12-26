@@ -288,6 +288,57 @@ describe('server-owned plugin route assembly', () => {
     expect(handed).toEqual([['page', 'first', 'second']])
   })
 
+  it('draws a page on its own with what it reads first, and without what its frames do', async () => {
+    const reads: string[] = []
+    const held = (name: string) => async () => {
+      reads.push(name)
+      const queries = serverQueries()
+      queries.hold([name], 'prepared')
+      return { hydration: queries.dehydrated() }
+    }
+    const shown = { ...manifest(), slots: { 'probe/bar': [{ id: 'probe/bar', order: 0 }] } }
+    const scope = (address: string): RenderRequest => ({
+      url: new URL(`http://localhost${address}`),
+      locale: 'en-US',
+      renderedAt: 123,
+      release: { releaseId: 'release-a', clientProtocol: 5 },
+      nonce: 'request-nonce',
+      cookie: undefined,
+      apiOrigin: 'http://localhost',
+      signal: new AbortController().signal,
+      surfaces: {
+        pageComponents: {
+          'probe/home': async () => ({ default: Frame, prefetch: held('page') }),
+        },
+        layoutComponents: {},
+        layoutSlots: { 'shell/v1': ['probe/bar'] },
+        loginComponents: {},
+        slotComponents: {
+          'probe/bar': { 'probe/bar': async () => ({ default: Frame, prefetch: held('bar') }) },
+        },
+      },
+    })
+    const drawn = (address: string) =>
+      withRenderRequest(
+        scope(address),
+        () =>
+          draw(last(routes(shown), '/home').Component) as unknown as Promise<
+            ReactElement<{ state?: { queries: readonly { queryKey: unknown }[] } }>
+          >,
+      )
+    const alone = await drawn('/home.rsc?_routes=page%3Aprobe%2Fhome')
+    expect(reads).toEqual(['page'])
+    expect(alone.props.state?.queries.map(({ queryKey }) => queryKey)).toEqual([['page']])
+    // with the document around it, that is where the reads are made
+    for (const address of [
+      '/home',
+      '/home.rsc',
+      '/home.rsc?_routes=qualy:document,page:probe/home',
+    ])
+      expect((await drawn(address)).type).toBe(frames.Surface)
+    expect(reads).toEqual(['page'])
+  })
+
   it('uses the same request-local HTML layout for success and failure', () => {
     const scope: RenderRequest = {
       url: new URL('http://localhost/home.rsc'),

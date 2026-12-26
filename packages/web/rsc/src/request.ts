@@ -309,6 +309,17 @@ export const loadSurface = async (
   return load === undefined ? undefined : (await load()).default
 }
 
+/**
+ * The routes an open page asked to have drawn, by their ids; nothing where it
+ * is everything, as for a new document. React Router names them in the
+ * request where some of the page stands as it is
+ * (@qualy/web-runtime/revalidation).
+ */
+export const routesAsked = (): ReadonlySet<string> | undefined => {
+  const asked = renderRequest().url.searchParams.get('_routes')
+  return asked === null ? undefined : new Set(asked.split(','))
+}
+
 /** what a surface reads before its first paint, when its server entry says */
 export const loadPrefetch = async (
   surface: BrowserSurface,

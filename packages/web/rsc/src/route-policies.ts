@@ -1,5 +1,5 @@
 import type { unstable_RSCPayload as RSCPayload } from 'react-router'
-import { pageRevalidation } from '@qualy/web-runtime/revalidation'
+import { frameRevalidation, pageRevalidation } from '@qualy/web-runtime/revalidation'
 
 /**
  * React Router 8.5.0 copies shouldRevalidate into matched routes but omits it
@@ -14,9 +14,11 @@ export function withRoutePolicies(payload: RSCPayload): RSCPayload {
     ...payload,
     patches: payload.patches.then((patches) =>
       patches.map((patch) =>
-        patch.id === 'qualy:document' || /^(?:page|layout):/.test(patch.id)
+        patch.id.startsWith('page:')
           ? { ...patch, shouldRevalidate: patch.shouldRevalidate ?? pageRevalidation }
-          : patch,
+          : patch.id === 'qualy:document' || patch.id.startsWith('layout:')
+            ? { ...patch, shouldRevalidate: patch.shouldRevalidate ?? frameRevalidation }
+            : patch,
       ),
     ),
   }

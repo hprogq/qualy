@@ -33,6 +33,7 @@ import { SessionRecoveryGate } from './session/session-recovery-gate.tsx'
 import { LiveChannels, type LiveChannelsOptions } from './live/live-channel.ts'
 import { LiveChannelsContext, liveIdentityOf } from './live/live-channel-context.tsx'
 import type { ComponentRegistry } from './surfaces/registry.ts'
+import { placePages } from './routing/placed-pages.ts'
 import { createQueryUtils, retryQuery, retryDelay, type QueryUtils } from './data/api-query.ts'
 
 const SESSION_LOST = Object.assign(new Error('AUTH_REQUIRED'), { _tag: 'AUTH_REQUIRED' })
@@ -266,6 +267,8 @@ function RenderedRuntime({
   // the document is the person's the server rendered it for, and says so on
   // every request it makes (document-identity.ts)
   adoptDocumentIdentity(identityOfManifest(manifest))
+  // and what the router asks about an address, it asks of this manifest
+  placePages(manifest)
   return (
     <RuntimeContext.Provider
       value={{

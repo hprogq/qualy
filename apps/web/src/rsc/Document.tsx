@@ -7,6 +7,7 @@ import {
   DataRouterLeaveGuard,
   DocumentNow,
   RuntimeProvider,
+  LinkIntent,
   RouteMetadata,
   NavigationProgressScope,
   emptyComponentRegistry,
@@ -69,6 +70,7 @@ export function Document({
       >
         <DataRouterLeaveGuard>
           {import.meta.env.DEV && <DevelopmentRenderRefresh />}
+          <LinkIntent />
           <NavigationProgressScope>
             <RouteMetadata>
               {hydration === undefined ? (
