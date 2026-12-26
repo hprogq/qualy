@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { browsing, claims, openQuestion, openStudentInQueue, signIn } from './support.ts'
+import { browsing, claims, openQuestion, openWaiting, signIn } from './support.ts'
 
 // A reviewer asks for more, the person answers with a file, and the reviewer
 // reads the answer - the loop a claim goes round when it is not yet enough.
@@ -45,18 +45,16 @@ describe('a claim sent back for more', () => {
     // the counsellor sees the answer with the claim
     await page.context().clearCookies()
     await signIn(page, 'counsellor')
-    await openStudentInQueue(page)
-    await page.getByTestId('inbox-row').filter({ hasText: '成绩单' }).first().click()
+    await openWaiting(page, '成绩单')
     await expect
-      .poll(() => page.getByText('已补教务处盖章页').isVisible(), { timeout: 20_000 })
-      .toBe(true)
-    await expect
-      .poll(() =>
-        page
-          .getByRole('link', { name: /教务处盖章页/ })
-          .first()
-          .isVisible(),
-      )
-      .toBe(true)
+      .poll(() => page.getByTestId('bench').textContent(), { timeout: 20_000 })
+      .toContain('已补教务处盖章页')
+    // the file among the papers of the claim, there to be read
+    await page
+      .getByTestId('paper')
+      .filter({ hasText: '教务处盖章页' })
+      .getByRole('link')
+      .first()
+      .waitFor()
   })
 })

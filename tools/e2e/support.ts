@@ -130,26 +130,23 @@ export const openQuestion = async (page: Page, title: string) => {
 /** the claims listed on the page they are filed on */
 export const claims = (page: Page) => page.getByTestId('mine-body').locator('[data-claim]')
 
-/** opens the demonstration's student in the reviewer's list of people, found by their number */
-export const openStudentInQueue = async (page: Page) => {
-  await page.goto(`/assessment/batches/${stack.round}/reviews?view=person`)
-  const { businessNo } = stack.student
-  const rows = page.getByTestId('queue-index-row')
-  const student = rows.filter({ hasText: businessNo })
-  const search = page.getByPlaceholder('查找姓名或学号').filter({ visible: true })
+/**
+ * Opens one claim of the demonstration's student on the bench, from the desk
+ * of whoever reviews it: the student is found by their number, and the claim
+ * by what it is of.
+ */
+export const openWaiting = async (page: Page, content: string) => {
+  await page.goto(`/assessment/batches/${stack.round}/reviews`)
+  const rows = page.getByTestId('claims-table').locator('[data-row]')
+  const narrowed = page.getByTestId('narrowed')
+  const find = page.getByRole('searchbox', { name: '搜索待审核的申报' })
   await rows.first().waitFor()
-  for (let time = 0; time < 15 && (await rows.count()) !== 1; time += 1) {
-    await search.fill('')
-    await search.fill(businessNo)
+  for (let time = 0; time < 15 && !(await narrowed.isVisible()); time += 1) {
+    await find.fill('')
+    await find.fill(stack.student.businessNo)
     await page.waitForTimeout(500)
   }
-  const chosen = student.and(page.locator('[aria-current]'))
-  await press(student, chosen)
-  // the claims beside it are the student's alone once there are as many as it says
-  const claims = Number(await chosen.getAttribute('data-count'))
-  await expect
-    .poll(() => page.getByTestId('inbox-row').filter({ visible: true }).count(), {
-      timeout: 20_000,
-    })
-    .toBe(claims)
+  const claim = rows.filter({ hasText: content })
+  await expect.poll(() => claim.count(), { timeout: 20_000 }).toBeGreaterThan(0)
+  await press(claim.first(), page.getByTestId('bench'))
 }

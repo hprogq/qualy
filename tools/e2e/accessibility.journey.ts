@@ -27,6 +27,15 @@ const SCREENS: readonly {
   { name: 'stages', who: 'lead', route: `/assessment/batches/${BATCH}/phases` },
   { name: 'results', who: 'lead', route: `/assessment/batches/${BATCH}/results` },
   { name: 'claims', who: 'lead', route: `/assessment/batches/${BATCH}/claims` },
+  { name: 'statistics', who: 'lead', route: `/assessment/batches/${BATCH}/statistics` },
+  {
+    name: 'statistics of the reviews',
+    who: 'lead',
+    route: `/assessment/batches/${BATCH}/statistics?tab=reviews`,
+  },
+  { name: 'office records', who: 'lead', route: `/assessment/batches/${BATCH}/record` },
+  { name: 'staff', who: 'lead', route: `/assessment/batches/${BATCH}/access` },
+  { name: 'settings', who: 'lead', route: `/assessment/batches/${BATCH}/settings` },
   { name: 'organization tree', who: 'admin', route: '/organization/tree' },
 ]
 

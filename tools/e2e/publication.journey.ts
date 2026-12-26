@@ -46,7 +46,8 @@ describe('a round published', () => {
     await page.getByTestId('publication-to-confirm').click()
     await page.getByTestId('publication-confirm').click()
     await expect
-      .poll(() => page.getByTestId('publication-state').getAttribute('data-state'), {
+      // the head's, and not that of the page people have before them beside the settings
+      .poll(() => page.getByTestId('publication-state').first().getAttribute('data-state'), {
         timeout: 60_000,
       })
       .toBe('open')
@@ -57,7 +58,8 @@ describe('a round published', () => {
     await page.goto(`/assessment/batches/${stack.round}`)
     await page.getByTestId('publication-notice').filter({ hasText: NAME }).waitFor()
     await page.goto(`/assessment/batches/${stack.round}/published`)
-    const shown = page.getByTestId('publication')
+    // the one that is on the screen: the html has the shape of either width in it
+    const shown = page.getByTestId('publication').filter({ visible: true })
     await shown.waitFor()
     await expect.poll(() => shown.textContent()).toContain(NAME)
     expect(await shown.textContent()).toContain(total)
