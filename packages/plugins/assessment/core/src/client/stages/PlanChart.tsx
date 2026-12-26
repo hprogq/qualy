@@ -56,7 +56,6 @@ const styles = stylex.create({
     marginInlineStart: -6,
     backgroundColor: tokens.surface,
   },
-  toolsInHand: { display: 'flex', alignItems: 'center', gap: 4 },
   tool: { width: 28, height: 26, borderRadius: 7 },
   toolWide: { height: 26, paddingInline: 8, borderRadius: 7, fontSize: 13, fontWeight: 400 },
   toolInHand: { width: 40, height: 40 },

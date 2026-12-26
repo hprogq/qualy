@@ -29,7 +29,6 @@ import {
 export type ContentsDto = ApiResult<typeof assessmentApi, 'assessment', 'getClaimContents'>
 export type ClaimsDto = ApiResult<typeof assessmentApi, 'assessment', 'listClaims'>
 export type ClaimDto = ClaimsDto['items'][number]
-export type ClaimFieldDto = ClaimsDto['fields'][number]
 export type RoundActsDto = ApiResult<typeof assessmentApi, 'assessment', 'listRoundActs'>
 export type RoundActDto = RoundActsDto['items'][number]
 export type RoundFindingsDto = ApiResult<typeof assessmentApi, 'assessment', 'getRoundFindings'>

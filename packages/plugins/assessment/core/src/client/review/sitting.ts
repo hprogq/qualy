@@ -1,5 +1,3 @@
-import type { Message } from '@qualy/i18n-contract'
-import * as m from '#messages'
 import type { WordedSupplement } from './bench/AskWindow.tsx'
 import type { WordedDecision } from './decide/worded.ts'
 import type { StagedDecision } from './useDeferredDecision.ts'
@@ -46,10 +44,3 @@ export const heldWordsOf = (staged: StagedDecision): HeldWords =>
             : { recognition: staged.payload.recognition }),
         },
       }
-
-export const DECISION_LABEL: Record<SessionEntry['decision'], Message> = {
-  approve: m.review_approve,
-  reject: m.review_reject,
-  escalate: m.review_escalate,
-  supplement: m.review_supplementAsked,
-}

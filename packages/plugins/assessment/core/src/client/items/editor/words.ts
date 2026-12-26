@@ -29,7 +29,6 @@ import * as m from '#messages'
 // sentence, kind then bounds, so a parameter, a determination and a form
 // field read alike wherever they meet.
 
-export type Format = (message: Message, values?: Record<string, unknown>) => string
 /** kept for callers that still pass one; the words themselves join with the product's separator */
 export type ListJoin = (items: readonly string[]) => string
 

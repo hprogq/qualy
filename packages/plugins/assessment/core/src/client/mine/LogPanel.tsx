@@ -39,13 +39,6 @@ const styles = stylex.create({
     gap: 10,
     paddingBlockEnd: { default: 18, [breakpoints.phone]: 10 },
   },
-  // gone along with a finger rather than broken over two lines
-  kinds: {
-    flexWrap: 'nowrap',
-    maxWidth: '100%',
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-  },
   menu: { width: { default: 196, [breakpoints.phone]: 'calc(50% - 5px)' } },
   menuShort: { width: { default: 132, [breakpoints.phone]: 'calc(50% - 5px)' } },
   field: { height: { default: null, [breakpoints.phone]: 44 } },

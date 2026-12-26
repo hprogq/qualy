@@ -4,12 +4,10 @@ import type { Principal } from '@qualy/rbac-contract'
 import {
   BatchNotFound,
   BatchReadOnly,
-  DeterminationRefused,
   EntryActionRefused,
   EntryNotFound,
   EntryPayloadInvalid,
   ItemRevisionConflict,
-  ScoringUnavailable,
 } from '../errors.ts'
 import { itemOf, revisionOf } from '../item/db.ts'
 import { announce } from '../live/events.ts'
@@ -284,13 +282,3 @@ export const makeRedetermineMethods = (deps: RedetermineDeps) => {
 }
 
 export type RedetermineMethods = ReturnType<typeof makeRedetermineMethods>
-
-/** the errors a re-determination answers with, for the service interface */
-export type RedetermineError =
-  | EntryNotFound
-  | BatchReadOnly
-  | EntryActionRefused
-  | EntryPayloadInvalid
-  | ItemRevisionConflict
-  | DeterminationRefused
-  | ScoringUnavailable

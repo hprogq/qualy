@@ -6,16 +6,6 @@ import type { ParticipantEventKind } from './kinds.ts'
 
 // The people a round is about.
 
-/** a draft's roster, likewise: it is derived from a definition that changed */
-export const clearRoster = (tenantId: string, batchId: string) =>
-  db.query((k) =>
-    k
-      .deleteFrom('BatchParticipant')
-      .where('tenantId', '=', tenantId)
-      .where('batchId', '=', batchId)
-      .execute(),
-  )
-
 /**
  * Adding people to a roster, by name of the people themselves.
  *
@@ -572,28 +562,6 @@ export const oneParticipant = (tenantId: string, batchId: string, participantId:
         row === undefined ? null : toParticipantRow(row as Record<string, unknown>),
       ),
     )
-
-/** whether this live position falls under any living scope node of the batch */
-export const activeElsewhere = (tenantId: string, userId: string, excludingBatchId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('BatchParticipant')
-        .innerJoin('AssessmentBatch as b', (join) =>
-          join
-            .onRef('b.id', '=', 'BatchParticipant.batchId')
-            .onRef('b.tenantId', '=', 'BatchParticipant.tenantId'),
-        )
-        .select([sql<string>`b.id`.as('batchId'), sql<string>`b.name`.as('name')])
-        .where('BatchParticipant.tenantId', '=', tenantId)
-        .where('BatchParticipant.userId', '=', userId)
-        .where('BatchParticipant.status', '=', 'active')
-        .where('BatchParticipant.batchId', '!=', excludingBatchId)
-        .where('b.status', '!=', 'archived')
-        .orderBy('b.id')
-        .execute(),
-    )
-    .pipe(Effect.map((found) => found as { batchId: string; name: string }[]))
 
 /**
  * The frozen snapshot for one person, taken now: one insert, the same shape

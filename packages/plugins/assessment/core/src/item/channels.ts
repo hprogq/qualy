@@ -12,8 +12,6 @@
 
 export type EntryChannel = 'participant' | 'administrative'
 
-export const ENTRY_CHANNELS: readonly EntryChannel[] = ['participant', 'administrative']
-
 export const isEntryChannel = (value: unknown): value is EntryChannel =>
   value === 'participant' || value === 'administrative'
 

@@ -36,7 +36,6 @@ const styles = stylex.create({
   aside: { fill: `color-mix(in oklab, ${tokens.foreground} 15%, transparent)` },
   near: { fill: tokens.mutedForeground },
   chosen: { fill: tokens.foreground },
-  whole: { fill: `color-mix(in oklab, ${tokens.foreground} 25%, transparent)` },
   text: {
     fontVariantNumeric: 'tabular-nums',
     textAnchor: 'middle',

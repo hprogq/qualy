@@ -94,7 +94,6 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   none: { margin: 0, paddingBlock: 28, textAlign: 'center', color: tokens.mutedForeground },
-  wideKey: { height: 46, width: '100%' },
 })
 
 function Choices({

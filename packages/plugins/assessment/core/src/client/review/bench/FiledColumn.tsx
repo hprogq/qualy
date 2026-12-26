@@ -129,16 +129,6 @@ const styles = stylex.create({
     textWrap: 'pretty',
     overflowWrap: 'anywhere',
   },
-  tag: {
-    display: 'inline-block',
-    marginInlineStart: 6,
-    paddingInline: 6,
-    borderRadius: 5,
-    fontSize: 12,
-    lineHeight: '19px',
-    color: tokens.surfaceMutedForeground,
-    backgroundColor: tokens.surfaceMuted,
-  },
   says: {
     minWidth: 0,
     paddingBlock: { default: 6, [breakpoints.phone]: 10 },

@@ -195,18 +195,6 @@ export const unitNames = (tenantId: string, nodeIds: readonly string[]) =>
         )
         .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.name]))))
 
-export const oneOrgNode = (tenantId: string, nodeId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('OrgNode')
-        .select(['id', 'path'])
-        .where('tenantId', '=', tenantId)
-        .where('id', '=', nodeId)
-        .executeTakeFirst(),
-    )
-    .pipe(Effect.map((row) => row ?? null))
-
 //
 // Served from this domain rather than by sending the screen to org and auth
 // (§22): a batch administrator holds assessment.batch.manage and nothing

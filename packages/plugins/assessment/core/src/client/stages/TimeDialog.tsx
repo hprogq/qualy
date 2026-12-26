@@ -54,8 +54,6 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   moves: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 400 },
-  // in the hand how far it is put off comes before the calendar
-  movesInHand: { flexBasis: 'auto' },
   later: { display: 'flex', alignItems: 'center', gap: 12, marginBlockEnd: 12 },
   laterWord: { flexShrink: 0, fontWeight: 500 },
   laterChoices: { minWidth: 0, flexGrow: 1 },

@@ -88,7 +88,6 @@ const styles = stylex.create({
     textAlign: 'center',
     color: tokens.surfaceMutedForeground,
   },
-  wide: { display: { default: 'table-cell', [breakpoints.phone]: 'none' } },
   key: {
     height: { default: 36, [breakpoints.phone]: 46 },
     flexGrow: { default: 0, [breakpoints.phone]: 1 },

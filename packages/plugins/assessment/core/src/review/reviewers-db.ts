@@ -514,39 +514,6 @@ export const userMayReview = (input: { tenantId: string; userId: string; instanc
         .pipe(Effect.map((row) => Boolean(row.ok)))
 
 /**
- * The same person against a round they mean only to READ. Matching the
- * stage is not enough while an ask is out (§32.70): the colleague still
- * belongs to the pool, but the round is not theirs to read until the
- * answer brings it back.
- */
-export const userMayReadReview = (input: {
-  tenantId: string
-  userId: string
-  instance: RoundRef & { state: string }
-}) =>
-  input.instance.currentRoleIds.length === 0
-    ? Effect.succeed(false)
-    : db
-        .query((k) =>
-          k
-            .selectNoFrom((eb) =>
-              eb
-                .and([
-                  mayActOn(refsOf(input.tenantId, input.userId, input.instance)),
-                  heldThroughOpenAsk({
-                    tenantId: eb.val(input.tenantId),
-                    instanceId: eb.val(input.instance.id),
-                    state: eb.val(input.instance.state),
-                    userId: eb.val(input.userId),
-                  }),
-                ])
-                .as('ok'),
-            )
-            .executeTakeFirstOrThrow(),
-        )
-        .pipe(Effect.map((row) => Boolean(row.ok)))
-
-/**
  * Whether any open round of this claim is this person's to READ, for the
  * entry-side doors. Same boundary as the round's own reader, open ask and
  * all: reading the claim's history is reading the round by another name.

@@ -281,11 +281,6 @@ export const supersedeOpenPanels = (tenantId: string, instanceId: string) =>
       .execute(),
   )
 
-export interface StageOpinionRow {
-  stageId: string
-  votes: readonly PanelVoteRow[]
-}
-
 /**
  * What the concluded sittings of this round said, per stage, for the next
  * judge: a split panel's whole value is that the辅导员 reads both sides.

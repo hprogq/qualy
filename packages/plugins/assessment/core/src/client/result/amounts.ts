@@ -10,9 +10,6 @@ export const centsOf = (value: string | number | null | undefined): number => {
   return Number.isFinite(parsed) ? Math.round(parsed * 100) : 0
 }
 
-/** whole hundredths back into the two places a ledger speaks with */
-export const twoPlaces = (cents: number): string => (cents / 100).toFixed(2)
-
 /** a question, as far as its rule says what it can come to */
 interface Ruled {
   readonly status: string

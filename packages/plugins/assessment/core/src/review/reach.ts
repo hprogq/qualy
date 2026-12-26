@@ -1,9 +1,9 @@
 import { Effect } from 'effect'
-import { expressionBuilder, sql, type Expression } from 'kysely'
+import { sql } from 'kysely'
 import { readEntryChannels } from '../item/channels.ts'
 import { routeLevels, type ReviewRoute } from './chain.ts'
 import { policyModeOf, readPolicy } from './policy.ts'
-import { db, type Schema } from '../db/sql.ts'
+import { db } from '../db/sql.ts'
 
 // Who on the roster a question's review routes have nowhere to stand for.
 //
@@ -119,39 +119,6 @@ export const closedByMove = (
     (demand) => demand.route === 'normal' && reaches(demand, from) && !reaches(demand, to),
   ).length
 
-/**
- * What admitting these people leaves the roster with: how many of them some
- * question's ordinary route finds nowhere, and how many are system
- * accounts - kinds of person the round is not for, standing at the root,
- * where a route by class or grade finds nobody. Both are said, and neither
- * stops the admission (§32.93).
- */
-export interface AdmissionWarnings {
-  readonly cannotSubmit: number
-  readonly systemAccounts: number
-}
-
-export const admissionWarningsOf = (
-  demands: readonly RouteDemand[],
-  groups: readonly (LevelGroup & { readonly system: number })[],
-): AdmissionWarnings => ({
-  cannotSubmit: unreachableOf(demands, groups).cannotSubmit,
-  systemAccounts: groups.reduce((sum, group) => sum + group.system, 0),
-})
-
-/**
- * The same, as a write that has already admitted them reports it: read once
- * the write is done, and null in both where that reading failed - the
- * people are on the roster either way, and a warning that could not be read
- * is left unsaid rather than turning a write that happened into a failure.
- */
-export interface AdmittedWarnings {
-  readonly cannotSubmit: number | null
-  readonly systemAccounts: number | null
-}
-
-export const UNREAD_WARNINGS: AdmittedWarnings = { cannotSubmit: null, systemAccounts: null }
-
 /** the unit kinds on one frozen lineage, once each and in a stable order */
 const lineageLevels = sql<string[]>`coalesce((
   select array_agg(distinct step.value->>'nodeTypeId' order by step.value->>'nodeTypeId')
@@ -184,112 +151,6 @@ export const levelGroupsOf = (tenantId: string, batchId: string) =>
         })),
       ),
     )
-
-const warningGroups = (
-  rows: readonly { levels: unknown; participants: unknown; system: unknown }[],
-): (LevelGroup & { system: number })[] =>
-  rows.map((row) => ({
-    levels: ((row.levels ?? []) as unknown[]).map(String),
-    participants: Number(row.participants),
-    system: Number(row.system),
-  }))
-
-/**
- * Members just written to the roster, grouped as `levelGroupsOf` groups the
- * whole of it - by the unit kinds they were frozen under - with how many
- * in each group are of a system kind, as they were frozen too.
- */
-export const admittedGroupsOf = (tenantId: string, participantIds: readonly string[]) =>
-  participantIds.length === 0
-    ? Effect.succeed([] as (LevelGroup & { system: number })[])
-    : db
-        .query((k) =>
-          k
-            .selectFrom((inner) =>
-              inner
-                .selectFrom('BatchParticipant as bp')
-                .innerJoin('UserType as ut', (join) =>
-                  join
-                    .onRef('ut.tenantId', '=', 'bp.tenantId')
-                    .onRef('ut.id', '=', 'bp.userTypeId'),
-                )
-                .select([lineageLevels.as('levels'), 'ut.isSystem as system'])
-                .where('bp.tenantId', '=', tenantId)
-                .where((eb) =>
-                  eb('bp.id', '=', eb.fn.any(sql<string[]>`${[...participantIds]}::uuid[]`)),
-                )
-                .as('member'),
-            )
-            .select([
-              'member.levels',
-              (eb) => eb.fn.countAll<string>().as('participants'),
-              (eb) => eb.fn.countAll<string>().filterWhere('member.system', '=', true).as('system'),
-            ])
-            .groupBy('member.levels')
-            .execute(),
-        )
-        .pipe(Effect.map(warningGroups))
-
-/** the unit kinds above somebody's live placement, the unit included, once each */
-const liveLevelsOf = (node: { tenantId: Expression<string>; path: Expression<string> }) => {
-  const eb = expressionBuilder<Schema>()
-  return eb.fn.coalesce(
-    eb
-      .selectFrom('OrgNode as a')
-      .select((agg) =>
-        agg.fn
-          .agg<string[]>('array_agg', [agg.cast('a.orgTypeId', 'text')])
-          .distinct()
-          .orderBy(agg.cast('a.orgTypeId', 'text'))
-          .as('levels'),
-      )
-      .where('a.tenantId', '=', node.tenantId)
-      // ltree containment, PostgreSQL's own operator
-      .where((q) => sql<boolean>`${q.ref('a.path')} @> ${node.path}`),
-    sql<string[]>`'{}'::text[]`,
-  )
-}
-
-/**
- * The same grouping for people not yet on the roster, by where the
- * organization has them now: what admitting them would leave it with.
- */
-export const candidateGroupsOf = (tenantId: string, userIds: readonly string[]) =>
-  userIds.length === 0
-    ? Effect.succeed([] as (LevelGroup & { system: number })[])
-    : db
-        .query((k) =>
-          k
-            .selectFrom((inner) =>
-              inner
-                .selectFrom('User as u')
-                .innerJoin('OrgNode as n', (join) =>
-                  join
-                    .onRef('n.tenantId', '=', 'u.tenantId')
-                    .onRef('n.id', '=', 'u.primaryOrgNodeId'),
-                )
-                .innerJoin('UserType as ut', (join) =>
-                  join.onRef('ut.tenantId', '=', 'u.tenantId').onRef('ut.id', '=', 'u.userTypeId'),
-                )
-                .select((eb) => [
-                  liveLevelsOf({ tenantId: eb.ref('n.tenantId'), path: eb.ref('n.path') }).as(
-                    'levels',
-                  ),
-                  'ut.isSystem as system',
-                ])
-                .where('u.tenantId', '=', tenantId)
-                .where((eb) => eb('u.id', '=', eb.fn.any(sql<string[]>`${[...userIds]}::uuid[]`)))
-                .as('member'),
-            )
-            .select([
-              'member.levels',
-              (eb) => eb.fn.countAll<string>().as('participants'),
-              (eb) => eb.fn.countAll<string>().filterWhere('member.system', '=', true).as('system'),
-            ])
-            .groupBy('member.levels')
-            .execute(),
-        )
-        .pipe(Effect.map(warningGroups))
 
 /** every question the round is asking, in its own order, with its current routes */
 export const routeDemandsOf = (tenantId: string, batchId: string) =>

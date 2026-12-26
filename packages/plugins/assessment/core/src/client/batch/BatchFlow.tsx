@@ -1,15 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
 import { action_close } from '@qualy/web-i18n/messages'
-import {
-  ChevronsLeftIcon,
-  ChevronsRightIcon,
-  FilterIcon,
-  LocateFixedIcon,
-  MoreVerticalIcon,
-  XIcon,
-} from 'lucide-react'
+import { FilterIcon, MoreVerticalIcon, XIcon } from 'lucide-react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
@@ -81,16 +74,6 @@ const flow = stylex.create({
     color: `color-mix(in oklab, ${tokens.mutedForeground} 50%, transparent)`,
   },
   item: { marginInlineStart: 24, overflowWrap: 'anywhere' },
-  // flex-none, or the timeline's own basis of zero shrinks every stage to the
-  // width of one character
-  card: {
-    width: 224,
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 'auto',
-    scrollSnapAlign: 'center',
-    overflowWrap: 'anywhere',
-  },
   head: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
   titleNow: { color: tokens.foreground },
   titleLater: { fontWeight: 400, color: tokens.mutedForeground },
@@ -311,91 +294,6 @@ const styles = stylex.create({
     },
     textUnderlineOffset: 2,
   },
-  // room under the rail for the way-back button to hang in: floating it over
-  // the stages would cover the line it is offering to take you to
-  strip: {
-    position: 'relative',
-    paddingBottom: 28,
-  },
-  // the arrows are a hint, not a control: they say which way the rail still
-  // has stages, and a thumb is already the way to go there
-  edgeHint: {
-    pointerEvents: 'none',
-    position: 'absolute',
-    top: '50%',
-    zIndex: 10,
-    width: 14,
-    height: 14,
-    transform: 'translateY(-50%)',
-    color: `color-mix(in oklab, ${tokens.mutedForeground} 50%, transparent)`,
-    transitionProperty: 'opacity',
-    opacity: 0,
-  },
-  edgeHintStart: {
-    left: 0,
-  },
-  edgeHintEnd: {
-    right: 0,
-  },
-  edgeHintShown: {
-    opacity: 1,
-  },
-  // the transform is one declaration for both axes: a transition animates
-  // only properties it names, so composing the translate from two sources
-  // moved one axis in a step - the few pixels of jump just as the rail came
-  // back to centre
-  wayBack: {
-    position: 'absolute',
-    bottom: 0,
-    left: '50%',
-    zIndex: 10,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: '9999px',
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    backgroundColor: tokens.background,
-    paddingInline: 10,
-    paddingBlock: 4,
-    fontSize: 12,
-    color: {
-      default: tokens.mutedForeground,
-      ':hover': tokens.foreground,
-    },
-    boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
-    transitionProperty: 'opacity, transform',
-    transitionDuration: '200ms',
-    opacity: 0,
-    transform: 'translate(-50%, 4px)',
-    pointerEvents: 'none',
-  },
-  wayBackShown: {
-    opacity: 1,
-    transform: 'translate(-50%, 0)',
-    pointerEvents: 'auto',
-  },
-  wayBackIcon: {
-    width: 14,
-    height: 14,
-  },
-  track: {
-    scrollSnapType: 'x mandatory',
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-    '::-webkit-scrollbar': {
-      display: 'none',
-    },
-  },
-  // The lead-in belongs to the scrolled content, not to the box around it.
-  // Padding on the viewport would stop every stage short of the edge it is
-  // scrolling past; padding here gives the first and last stage the same
-  // standoff from whatever holds the strip, and scrolls away with them.
-  rail: {
-    width: 'max-content',
-    paddingInline: 16,
-  },
 })
 
 /**
@@ -439,12 +337,6 @@ function Marker({ status }: { status: FlowStage['status'] }) {
     </TimelineIndicator>
   )
 }
-
-/** the gradient that dissolves whichever end has more beyond it */
-const edgeMask = ({ before, after }: { before: boolean; after: boolean }) =>
-  `linear-gradient(to right, ${before ? 'transparent, black 2.5rem' : 'black 0'}, ${
-    after ? 'black calc(100% - 2.5rem), transparent' : 'black 100%'
-  })`
 
 /** how many stages are behind the reader, which is what a timeline colours */
 const reachedIn = (stages: readonly FlowStage[]) => {
@@ -725,147 +617,5 @@ export function BatchFlow({
       <ZoneNote xstyle={styles.zone} />
       <p {...stylex.props(styles.detailsHint)}>{m.flow_detailsHint()}</p>
     </>
-  )
-}
-
-/** the same timeline on its side, for a screen with height to spend */
-export function BatchFlowStrip({
-  timeline,
-  xstyle,
-}: {
-  timeline: readonly FlowEntry[]
-  xstyle?: stylex.StyleXStyles
-}) {
-  const stages = stagesOf(timeline)
-  const track = useRef<HTMLDivElement>(null)
-  const here = useRef<HTMLDivElement>(null)
-  // which ends have something beyond them, which is what the fade says
-  const [more, setMore] = useState({ before: false, after: false })
-  const [strayed, setStrayed] = useState(false)
-
-  // Where the rail has to sit for the stage in hand to be as centred as it
-  // can be - clamped, because the first and last stages cannot reach the
-  // middle and a rail already as far as it goes has not strayed anywhere.
-  const centreOf = (rail: HTMLDivElement, node: HTMLDivElement) =>
-    Math.max(
-      0,
-      Math.min(
-        node.offsetLeft - (rail.clientWidth - node.clientWidth) / 2,
-        rail.scrollWidth - rail.clientWidth,
-      ),
-    )
-
-  const measure = () => {
-    const rail = track.current
-    if (!rail) return
-    const node = here.current
-    setMore({
-      before: rail.scrollLeft > 4,
-      after: rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 4,
-    })
-    // far enough that the reader has gone looking somewhere else, not the
-    // few pixels a snap leaves behind
-    setStrayed(node !== null && Math.abs(rail.scrollLeft - centreOf(rail, node)) > 64)
-  }
-
-  // Opens where the round is, not where it began: the stage somebody is in
-  // is the one they came to check, and the ones behind it are history.
-  //
-  // Centring is done again when the rail comes into view, not only on mount.
-  // On a wide screen this whole strip is display:none, which measures zero -
-  // so a window narrowed until the strip takes over would otherwise reveal it
-  // parked at the first stage, having "centred" nothing.
-  const seen = useRef(0)
-  useEffect(() => {
-    const rail = track.current
-    if (!rail) return
-    const centre = () => {
-      const node = here.current
-      if (node) rail.scrollTo({ left: centreOf(rail, node) })
-      measure()
-    }
-    const observer = new ResizeObserver(() => {
-      const width = rail.clientWidth
-      const hidden = seen.current === 0
-      seen.current = width
-      // only on the way back into view: re-centring on every resize would
-      // take the rail away from wherever the reader had scrolled it
-      if (width > 0 && hidden) centre()
-      else measure()
-    })
-    observer.observe(rail)
-    centre()
-    return () => observer.disconnect()
-  }, [timeline])
-
-  if (stages.length === 0) {
-    return <p {...stylex.props(styles.quietNote, xstyle)}>{m.batch_noStages()}</p>
-  }
-
-  return (
-    <div {...stylex.props(styles.strip, xstyle)}>
-      <ChevronsLeftIcon
-        aria-hidden
-        className={
-          stylex.props(styles.edgeHint, styles.edgeHintStart, more.before && styles.edgeHintShown)
-            .className
-        }
-      />
-      <ChevronsRightIcon
-        aria-hidden
-        className={
-          stylex.props(styles.edgeHint, styles.edgeHintEnd, more.after && styles.edgeHintShown)
-            .className
-        }
-      />
-      {/* the way back, offered only to somebody who has gone looking: the
-          rail opens on the stage in hand, so this appears when they leave it
-          and takes them back the way they came, at the speed they went */}
-      <button
-        type="button"
-        // inert rather than aria-hidden: this button hides itself the moment
-        // it is pressed, and hiding an element from assistive technology
-        // while it still holds focus is the one way to do that wrongly.
-        // inert takes the focus with it.
-        {...(strayed ? {} : { inert: true })}
-        onClick={() => {
-          const rail = track.current
-          const node = here.current
-          if (rail && node) rail.scrollTo({ left: centreOf(rail, node), behavior: 'smooth' })
-        }}
-        {...stylex.props(styles.wayBack, strayed && styles.wayBackShown)}
-      >
-        <LocateFixedIcon aria-hidden className={stylex.props(styles.wayBackIcon).className} />
-        {m.flow_backToCurrent()}
-      </button>
-      <div
-        ref={track}
-        onScroll={measure}
-        {...stylex.props(styles.track)}
-        // the fade is the scrollbar this rail does not have: an end with more
-        // beyond it dissolves, and an end with nothing beyond it stays sharp,
-        // so the edge itself says which way there is anything to find
-        style={{
-          maskImage: more.before || more.after ? edgeMask(more) : undefined,
-        }}
-      >
-        <Timeline
-          orientation="horizontal"
-          value={reachedIn(stages)}
-          className={stylex.props(styles.rail).className}
-        >
-          {stages.map((stage, index) => (
-            <TimelineItem
-              key={stage.id}
-              step={index + 1}
-              ref={stage.status === 'current' ? here : undefined}
-              xstyle={flow.card}
-            >
-              <Stage stage={stage} upright={false} />
-            </TimelineItem>
-          ))}
-        </Timeline>
-      </div>
-    </div>
   )
 }

@@ -132,8 +132,6 @@ export const decimalAmount = Schema.String.check(Schema.isPattern(/^-?\d{1,8}(?:
 /** validated jsonb, carried opaquely: the driver is the schema's owner */
 export const configJson = Schema.Unknown
 
-export const personRef = Schema.Struct({ id: Schema.String, name: Schema.String })
-
 /** the query one import runs: units to look under, and which kinds of people */
 export const importSelection = Schema.Struct({
   // each unit is asked about on its own before anything is read

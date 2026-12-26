@@ -79,7 +79,6 @@ const styles = stylex.create({
   steps: { gridColumn: '2', display: 'flex', minWidth: 0, flexWrap: 'wrap', columnGap: 4 },
   step: { display: 'inline-flex', minWidth: 0, alignItems: 'center', gap: 4 },
   words: { minWidth: 0, overflowWrap: 'anywhere' },
-  who: { color: tokens.mutedForeground },
   unset: { color: tokens.mutedForeground },
   arrow: { width: 12, height: 12, flexShrink: 0, color: tokens.mutedForeground },
   used: {

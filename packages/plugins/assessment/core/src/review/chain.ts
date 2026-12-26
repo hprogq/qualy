@@ -217,47 +217,8 @@ export const isRouteEnd = (policy: ResolvedPolicy, stage: ResolvedStage): boolea
 export const escalationOpen = (policy: ResolvedPolicy): boolean =>
   enterableFrom(policy, 'escalation', 0) !== null
 
-/** who could act at one resolved stage today, excluding the filing's own people */
-export const holdersOf = (input: {
-  tenantId: string
-  batchId: string
-  stage: ResolvedStage
-  subjectUserId: string
-  actorId: string
-}) =>
-  input.stage.nodeId === null
-    ? Effect.succeed([] as readonly string[])
-    : reviewersAt({
-        tenantId: input.tenantId,
-        batchId: input.batchId,
-        nodeId: input.stage.nodeId,
-        roleIds: input.stage.roleIds,
-        subjectUserId: input.subjectUserId,
-        actorId: input.actorId,
-      })
-
 /** a subject nobody is, for asking about a stage rather than about a filing */
 export const NOBODY = '00000000-0000-0000-0000-000000000000'
-
-/**
- * What a round arriving at one specific stage finds (§32.66).
- *
- * Two questions in order, because their answers mean different things.
- * Membership - does anybody hold this step's roles here, accepted and all -
- * decides whether the step is staffed at all; a step with nobody is a
- * configuration gap the patrol owns (`no-assignee`), never something to
- * step over. Eligibility then takes out the filing's own people and, on an
- * escalation step, whoever already judged an earlier step of this round; a
- * staffed step where nobody eligible remains is a conflict doing its job
- * (`no-independent-reviewer`), which a route MAY step over where something
- * comes after it.
- */
-export interface StageArrival {
-  readonly state: 'active' | 'blocked'
-  readonly blockedReason: 'no-assignee' | 'no-independent-reviewer' | null
-  /** who can act, when anybody can: the panel constitution where one is due */
-  readonly eligible: readonly string[]
-}
 
 /**
  * Membership answers already given, for a caller arriving at the same step
@@ -321,13 +282,6 @@ export const stageArrival = (input: {
     }
     return { state: 'active', blockedReason: null, eligible } as const
   })
-
-/** where a route entering from `from` actually lands, and what it stepped over */
-export interface RouteArrival extends StageArrival {
-  readonly stage: ResolvedStage
-  /** staffed steps stepped over because only conflicted people held them */
-  readonly skipped: readonly ResolvedStage[]
-}
 
 /**
  * Walks a route from `from` to the first step the round can stand at.

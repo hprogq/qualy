@@ -43,6 +43,3 @@ export const suggestionDraftsOf = (
   }
   return drafts
 }
-
-/** the pick that keeps their answer, in a list that must name every row */
-export const KEEP_THEIRS = '\u0000keep'

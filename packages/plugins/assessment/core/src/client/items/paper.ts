@@ -40,9 +40,6 @@ export interface Placement {
   total: string | null
 }
 
-/** which question is open: a saved one, or one still being composed */
-export type TreeSelection = { kind: 'item'; id: string } | { kind: 'draft'; localId: string }
-
 /** the group whose panel is open, and whether it exists yet */
 export type GroupTarget =
   | { kind: 'edit'; group: TreeGroup }

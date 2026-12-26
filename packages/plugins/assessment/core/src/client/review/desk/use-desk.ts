@@ -16,7 +16,6 @@ import { DAYS_BACK } from './spans.ts'
 // Everything the page of a reviewer's work stands on, kept current by the
 // batch's wake-ups.
 
-export type DeskDto = ApiResult<typeof assessmentApi, 'assessment', 'getReviewDesk'>
 export type QueueDto = ApiResult<typeof assessmentApi, 'assessment', 'listReviewQueue'>
 export type WaitingDto = QueueDto['items'][number]
 export type AskedDto = ApiResult<

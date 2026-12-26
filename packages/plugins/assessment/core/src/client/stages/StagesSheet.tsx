@@ -65,8 +65,6 @@ const styles = stylex.create({
   acts: { paddingBlock: '6px 24px', paddingInline: '28px 24px' },
   aside: { width: 336, paddingInline: '24px 28px' },
   follower: { marginBlockStart: 18 },
-  // under the bar of its stage, as long as it is
-  at: (from: string, wide: string) => ({ left: from, width: wide }),
 })
 
 const ORDER: readonly StageStanding[] = ['over', 'now', 'later', 'undated']

@@ -4,7 +4,6 @@ import { usePageQueryState, useLoadFailure, usePageHref, usePageNavigate } from 
 import { MEMBERSHIPS_PAGE, membershipPageKey, membershipPageOf } from './membership-reads.ts'
 
 import * as stylex from '@stylexjs/stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { AsyncSection } from '@qualy/ui/admin'
 import {
   Card,
@@ -36,67 +35,6 @@ const styles = stylex.create({
     display: 'flex',
     flexDirection: 'column',
     gap: 12,
-  },
-  list: {
-    display: 'flex',
-    flexDirection: 'column',
-    borderRadius: tokens.radiusLg,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-  },
-  row: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 12,
-    borderTopWidth: { default: 1, ':first-child': 0 },
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-    paddingInline: 16,
-    paddingBlock: 12,
-  },
-  text: {
-    minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '12rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 2,
-  },
-  name: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    fontSize: '0.875rem',
-    lineHeight: '1.25rem',
-    fontWeight: 500,
-  },
-  meta: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    columnGap: 12,
-    fontSize: '0.75rem',
-    lineHeight: '1rem',
-    color: tokens.mutedForeground,
-  },
-  link: {
-    flexShrink: 0,
-    fontSize: '0.75rem',
-    lineHeight: '1rem',
-    fontWeight: 500,
-    textDecoration: {
-      default: 'none',
-      ':hover': 'underline',
-    },
-  },
-  compactBlank: {
-    minHeight: '14rem',
-  },
-  more: {
-    alignSelf: 'flex-start',
   },
   // the offset goes under the time rather than off the end of the cell,
   // whose clip would take it first

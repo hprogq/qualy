@@ -11,8 +11,6 @@ import {
 } from '@qualy/web-runtime'
 
 import * as stylex from '@stylexjs/stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { AsyncSection } from '@qualy/ui/admin'
 import {
   Card,
@@ -40,43 +38,6 @@ const styles = stylex.create({
     flexDirection: 'column',
     gap: 12,
   },
-  table: {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontSize: '0.875rem',
-    lineHeight: '1.25rem',
-  },
-  head: {
-    textAlign: 'left',
-    fontSize: '0.75rem',
-    lineHeight: '1rem',
-    fontWeight: 500,
-    color: tokens.mutedForeground,
-    paddingInline: 8,
-    paddingBlock: 6,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.border,
-  },
-  cell: {
-    paddingInline: 8,
-    paddingBlock: 10,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.border,
-    verticalAlign: 'top',
-  },
-  quietCell: {
-    color: tokens.mutedForeground,
-    whiteSpace: 'nowrap',
-  },
-  // the two columns a phone has no room for
-  wideOnly: {
-    display: {
-      default: null,
-      [breakpoints.phone]: 'none',
-    },
-  },
   // one line, however long a batch is named: the whole name is the link's
   // text for whoever reads it aloud, and its title for whoever hovers
   link: {
@@ -89,12 +50,6 @@ const styles = stylex.create({
       default: 'none',
       ':hover': 'underline',
     },
-  },
-  compactBlank: {
-    minHeight: '14rem',
-  },
-  more: {
-    alignSelf: 'flex-start',
   },
 })
 
