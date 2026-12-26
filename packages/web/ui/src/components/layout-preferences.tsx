@@ -11,6 +11,7 @@ import {
 export {
   layoutPreferenceSpec,
   type LayoutPreferences,
+  type LayoutShare,
   type LayoutWidth,
 } from '../lib/layout-preference-spec.ts'
 
@@ -57,6 +58,7 @@ export function setLayoutPreference<Key extends LayoutPreference>(
   window.__QUALY_UI_BOOTSTRAP__ = values as LayoutPreferences
   const root = document.documentElement
   if (typeof value === 'number') root.style.setProperty(`--q-${key}`, `${value}px`)
+  else if (value === null) root.style.removeProperty(`--q-${key}`)
   else {
     const folded = Object.keys(values).filter((name) => values[name as LayoutPreference] === true)
     root.dataset['uiFolded'] = folded.join(' ')

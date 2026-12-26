@@ -40,6 +40,7 @@ import { QueueList } from './bench/QueueList.tsx'
 import { UndoPill } from './bench/UndoPill.tsx'
 import { usePathOf } from './bench/use-path.ts'
 import { useRun } from './bench/use-run.ts'
+import { paperZoom } from './bench/paper-zoom.ts'
 import { useSpot } from './bench/use-spot.ts'
 import type { WordedDecision } from './decide/worded.ts'
 import { listOf } from './desk/run.ts'
@@ -156,8 +157,10 @@ function Desk({ batch }: { batch: BatchDto }) {
   const timetable = useTimetable(batch.id)
   const takeBack = useTakeBack(again)
   const path = usePathOf(batch.id, review?.itemId)
-  const spot = useSpot()
-  const [look, setLook] = useState<PaperLook>({ zoom: 1, wide: false })
+  const atStart = useSpot('start')
+  const atEnd = useSpot('end')
+  const [look, setLook] = useState<PaperLook>({ wide: false })
+  const [zoom] = useState(paperZoom)
   const [listed, setListed] = useState<'queue' | 'keys' | null>(null)
   useDraftSweep()
 
@@ -417,7 +420,8 @@ function Desk({ batch }: { batch: BatchDto }) {
           sitting={sitting}
           look={look}
           onLook={setLook}
-          spot={spot}
+          zoom={zoom}
+          spots={{ start: atStart, end: atEnd }}
           shut={settledHere || turn.lost}
           notice={notice}
           listed={listed}

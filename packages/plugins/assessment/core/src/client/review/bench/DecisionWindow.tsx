@@ -8,19 +8,23 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { useFinePointer } from '../pointer.ts'
+import { goTo, nudge } from './focus.ts'
 import type { WindowSpot } from './use-spot.ts'
 import * as m from '#messages'
 
 // The window a decision is said in. It stands over the desk without shutting
-// it: the claim and its papers stay in sight and in reach, and it can be
-// taken aside by its head, where the next one opens as well. In the hand it
+// it: the claim and its papers stay in sight and in reach. It comes out of the
+// key it was asked for with, at that end of the foot, and can be taken aside
+// by its head, where the next one of that end opens as well. In the hand it
 // comes up from below and has the page to itself.
+
+const comeOut = stylex.keyframes({ from: { opacity: 0, scale: '0.965' } })
 
 const styles = stylex.create({
   window: {
     position: 'absolute',
     zIndex: 8,
-    insetInlineEnd: 8,
     insetBlockEnd: 72,
     boxSizing: 'border-box',
     display: 'flex',
@@ -31,12 +35,12 @@ const styles = stylex.create({
     backgroundColor: tokens.surfaceElevated,
     boxShadow: tokens.elevation3,
     outline: 'none',
-    animationName: {
-      default: stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } }),
-      '@media (prefers-reduced-motion: reduce)': 'none',
-    },
-    animationDuration: '120ms',
+    animationName: { default: comeOut, '@media (prefers-reduced-motion: reduce)': 'none' },
+    animationDuration: '180ms',
+    animationTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   },
+  start: { insetInlineStart: 8, transformOrigin: '72px calc(100% + 40px)' },
+  end: { insetInlineEnd: 8, transformOrigin: 'calc(100% - 100px) calc(100% + 40px)' },
   at: (x: number, y: number) => ({ translate: `${String(x)}px ${String(y)}px` }),
   head: {
     display: 'flex',
@@ -131,6 +135,8 @@ export function DecisionWindow({
   confirm,
   ready,
   spot,
+  first,
+  owed,
   onClose,
   onConfirm,
   children,
@@ -144,6 +150,14 @@ export function DecisionWindow({
   confirm: string
   ready: boolean
   spot: WindowSpot
+  /**
+   * What is written in first, which has the keyboard as the window opens.
+   * Without one the window itself has it: a digit picks a reason then,
+   * instead of landing in a sentence.
+   */
+  first?: (() => HTMLElement | null) | undefined
+  /** what is still missing where it cannot be decided yet: gone to when it is tried all the same */
+  owed: () => HTMLElement | null | undefined
   onClose: () => void
   onConfirm: () => void
   children: ReactNode
@@ -151,20 +165,24 @@ export function DecisionWindow({
   const phone = useIsBelow(768)
   const name = useId()
   const box = useRef<HTMLDivElement | null>(null)
-  // the window itself takes the focus as it opens, so its keys are heard at
-  // once and a digit picks a reason instead of landing in a sentence
+  // a finger would have the keyboard of the screen come up over what it is about
+  const fine = useFinePointer()
+  const opens = useRef(first)
   useEffect(() => {
     if (phone) return
     const from = document.activeElement
     const own = box.current
-    if (own !== null && !own.contains(document.activeElement)) own.focus({ preventScroll: true })
+    const to = fine ? opens.current?.() : null
+    if (to) goTo(to)
+    else if (own !== null && !own.contains(document.activeElement))
+      own.focus({ preventScroll: true })
     return () => {
       const here = document.activeElement
       const inside = own?.contains(here) === true || here === document.body
       if (inside && from instanceof HTMLElement && from.isConnected)
         from.focus({ preventScroll: true })
     }
-  }, [phone])
+  }, [phone, fine])
   // never out of reach, however small the page is now or tall the window grew
   const { fit } = spot
   useLayoutEffect(() => {
@@ -181,7 +199,11 @@ export function DecisionWindow({
     }
   }, [phone, fit])
   const send = () => {
-    if (ready) onConfirm()
+    if (ready) return onConfirm()
+    const missing = owed()
+    if (missing == null) return
+    goTo(missing)
+    nudge(missing)
   }
   // Heard from anywhere on the bench: the last thing before deciding is often
   // a value put right on the claim beside the window.
@@ -251,7 +273,7 @@ export function DecisionWindow({
       tabIndex={-1}
       data-testid="decision"
       data-act={act}
-      {...stylex.props(styles.window, styles.at(spot.spot.x, spot.spot.y))}
+      {...stylex.props(styles.window, styles[spot.end], styles.at(spot.spot.x, spot.spot.y))}
     >
       <div {...spot.grip} {...stylex.props(styles.head, styles.taken)}>
         <div {...stylex.props(styles.names)}>

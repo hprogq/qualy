@@ -1,10 +1,15 @@
 import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 
-// Where the reader left the window a decision is said in. All four of them
-// stand in one place, kept on this device; none kept is the corner it opens
-// in by itself.
+// Where the reader left the window a decision is said in. It opens over the
+// key it was asked for with, so there are two places, one at each end of the
+// foot; either is kept on this device, and none kept is that corner itself.
 
-const KEPT = 'qualy.review-window'
+export type WindowEnd = 'start' | 'end'
+
+const KEPT: Readonly<Record<WindowEnd, string>> = {
+  start: 'qualy.review-window-start',
+  end: 'qualy.review-window',
+}
 const EDGE = 8
 
 export interface Spot {
@@ -13,9 +18,9 @@ export interface Spot {
 }
 const HOME: Spot = { x: 0, y: 0 }
 
-const read = (): Spot => {
+const read = (end: WindowEnd): Spot => {
   try {
-    const kept = JSON.parse(localStorage.getItem(KEPT) ?? 'null') as Partial<Spot> | null
+    const kept = JSON.parse(localStorage.getItem(KEPT[end]) ?? 'null') as Partial<Spot> | null
     return typeof kept?.x === 'number' && typeof kept.y === 'number'
       ? { x: kept.x, y: kept.y }
       : HOME
@@ -23,10 +28,10 @@ const read = (): Spot => {
     return HOME
   }
 }
-const write = (spot: Spot) => {
+const write = (end: WindowEnd, spot: Spot) => {
   try {
-    if (spot.x === 0 && spot.y === 0) localStorage.removeItem(KEPT)
-    else localStorage.setItem(KEPT, JSON.stringify(spot))
+    if (spot.x === 0 && spot.y === 0) localStorage.removeItem(KEPT[end])
+    else localStorage.setItem(KEPT[end], JSON.stringify(spot))
   } catch {
     // a browser that keeps nothing keeps it for as long as the page is open
   }
@@ -39,10 +44,10 @@ interface Reach {
   readonly most: Spot
 }
 
-export const useSpot = () => {
+export const useSpot = (end: WindowEnd) => {
   const [spot, setSpot] = useState<Spot>(HOME)
   // read once the page is up: the html a server drew has it in its corner
-  useEffect(() => setSpot(read()), [])
+  useEffect(() => setSpot(read(end)), [end])
   const grip = useRef<Reach | null>(null)
   const now = useRef(spot)
   now.current = spot
@@ -52,6 +57,7 @@ export const useSpot = () => {
     return { x: hold('x', event.clientX), y: hold('y', event.clientY) }
   }
   return {
+    end,
     spot,
     /**
      * Brings it back inside the room where it stands out of it: it was left
@@ -76,8 +82,8 @@ export const useSpot = () => {
     moved: spot.x !== 0 || spot.y !== 0,
     reset: useCallback(() => {
       setSpot(HOME)
-      write(HOME)
-    }, []),
+      write(end, HOME)
+    }, [end]),
     /** the handlers of the bar it is taken by; `room` is what it stays inside */
     grip: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -105,11 +111,11 @@ export const useSpot = () => {
         const next = within(grip.current, event)
         grip.current = null
         setSpot(next)
-        write(next)
+        write(end, next)
       },
       onPointerCancel: () => {
         grip.current = null
-        write(now.current)
+        write(end, now.current)
       },
     },
   }

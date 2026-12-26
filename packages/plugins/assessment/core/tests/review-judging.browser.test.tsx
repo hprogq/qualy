@@ -22,6 +22,7 @@ import { addressNow, apiError } from './support/screen.tsx'
 
 afterEach(async () => {
   localStorage.removeItem('qualy.review-window')
+  localStorage.removeItem('qualy.review-window-start')
   await page.viewport(DEFAULT_VIEWPORT.width, DEFAULT_VIEWPORT.height)
 })
 
@@ -179,7 +180,7 @@ describe('passing a claim', () => {
     await userEvent.keyboard('a')
     await expect.element(said('同意通过')).toMatchTextContent('下一环节「教务处」')
     // from one window straight to another
-    await userEvent.keyboard('r')
+    await act('不通过').click()
     await expect.element(said('同意通过')).not.toBeInTheDocument()
     await expect.element(said('不同意通过')).toMatchTextContent('本环节给出的是审核意见')
     // advice is for whoever filed it, and this word never reaches them
@@ -204,7 +205,8 @@ describe('passing a claim', () => {
     await expect.element(page.getByTestId('bench-notice')).toHaveAttribute('data-notice', 'appeal')
     await userEvent.keyboard('a')
     await expect.element(said('通过')).toMatchTextContent('通过后作为本次申诉的结论。')
-    await userEvent.keyboard('r')
+    // the words have the keyboard, so it is left before a letter opens another
+    await userEvent.keyboard('{Escape}r')
     await expect.element(said('不通过')).toMatchTextContent('不通过后作为本次申诉的结论。')
   })
 })
@@ -595,6 +597,49 @@ describe('the window a decision is said in', () => {
     await drag({ x: -4_000, y: -4_000 })
     expect(boxOf().left).toBeGreaterThanOrEqual(0)
     expect(boxOf().top).toBeGreaterThanOrEqual(0)
+  })
+
+  it('opens over the key it was asked for with, and each end keeps a place of its own', async () => {
+    await open({
+      reviews: [
+        reviewOf({
+          chain: {
+            ...reviewOf().chain,
+            escalation: [stage('panel', 0, '学院评议')],
+          },
+          actions: { ...reviewOf().actions, escalate: available },
+        }),
+      ],
+    })
+    const keyOf = (name: string) => act(name).element().getBoundingClientRect()
+    const middleOf = (box: DOMRect) => box.left + box.width / 2
+    for (const [name, letter] of [
+      ['要求补充材料', 's'],
+      ['提请复核', 'e'],
+      ['不通过', 'r'],
+      ['通过', 'a'],
+    ] as const) {
+      const key = keyOf(name)
+      await userEvent.keyboard(letter)
+      await expect.element(page.getByTestId('decision')).toBeVisible()
+      const window = boxOf()
+      expect(window.left).toBeLessThan(middleOf(key))
+      expect(window.right).toBeGreaterThan(middleOf(key))
+      expect(window.bottom).toBeLessThanOrEqual(key.top)
+      await userEvent.keyboard('{Escape}')
+      await expect.element(page.getByTestId('decision')).not.toBeInTheDocument()
+    }
+    // taken aside on the left, the one on the right opens where it always did
+    await userEvent.keyboard('s')
+    const start = boxOf()
+    await drag({ x: 300, y: -60 })
+    expect(boxOf().left).toBeCloseTo(start.left + 300, 0)
+    await userEvent.keyboard('{Escape}')
+    await userEvent.keyboard('a')
+    expect(boxOf().right).toBeGreaterThan(1400)
+    await userEvent.keyboard('{Escape}')
+    await userEvent.keyboard('e')
+    expect(boxOf().left).toBeCloseTo(start.left + 300, 0)
   })
 
   it('is brought back in sight where it was left on a larger page', async () => {

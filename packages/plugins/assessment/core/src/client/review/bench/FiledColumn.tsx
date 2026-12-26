@@ -37,6 +37,8 @@ const styles = stylex.create({
     backgroundColor: tokens.surfaceInset,
     boxShadow: `0 0 0 1px ${tokens.divider}`,
   },
+  // the head of the fields has a ground of its own, and would lie on its edge
+  noticeLast: { marginBlockEnd: 8 },
   noticeWarm: {
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.surface})`,
     boxShadow: `0 0 0 1px color-mix(in oklab, ${tokens.warning} 30%, transparent)`,
@@ -265,7 +267,11 @@ export function Notices({
       role="note"
       data-testid="bench-notice"
       data-notice={notice.kind}
-      {...stylex.props(styles.notice, notice.warm && styles.noticeWarm)}
+      {...stylex.props(
+        styles.notice,
+        notice.warm && styles.noticeWarm,
+        index === notices.length - 1 && styles.noticeLast,
+      )}
     >
       <div {...stylex.props(styles.noticeHead)}>
         {notice.title}

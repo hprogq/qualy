@@ -16,8 +16,13 @@ import * as m from '#messages'
 // with the way to have it.
 
 const styles = stylex.create({
-  paper: { margin: 0, marginBlockEnd: 20 },
-  wide: (zoom: number) => ({ width: `${String(zoom * 100)}%` }),
+  paper: {
+    margin: 0,
+    marginBlockEnd: 20,
+    marginInline: 'auto',
+    // the pane says how large they are while they lie in one that can be sized (paper-zoom.ts)
+    width: 'calc(var(--paper-zoom, 1) * 100%)',
+  },
   caption: {
     display: 'flex',
     minHeight: { default: 26, [breakpoints.phone]: 40 },
@@ -70,6 +75,7 @@ const styles = stylex.create({
     borderRadius: 6,
     backgroundColor: tokens.surface,
     boxShadow: tokens.elevation2,
+    cursor: 'var(--paper-cursor, auto)',
   },
   // before a picture has said how tall it is, the page keeps a sheet's room
   unknown: { aspectRatio: '1.414' },
@@ -138,6 +144,7 @@ function Picture({
   const beside = turns % 2 === 1 && ratio !== null
   return (
     <div
+      data-sheet=""
       {...stylex.props(
         styles.frame,
         ratio === null ? styles.unknown : styles.ratio(beside ? 1 / ratio : ratio),
@@ -179,7 +186,7 @@ function Document({
 }) {
   const shown = useDocument({ href, mime, renew, wanted })
   return (
-    <div {...stylex.props(styles.frame, styles.document)}>
+    <div data-sheet="" {...stylex.props(styles.frame, styles.document)}>
       {shown.kind === 'ready' ? (
         <iframe src={shown.url} title={name} {...stylex.props(styles.viewer)} />
       ) : (
@@ -194,14 +201,12 @@ function Document({
 export function PaperView({
   id,
   n,
-  zoom = 1,
   added = false,
   same = false,
 }: {
   id: string
   /** its number among the claim's files; none for another claim's */
   n?: number
-  zoom?: number
   /** handed in later, when more was asked for */
   added?: boolean
   /** the claim being judged came with the same file */
@@ -215,12 +220,7 @@ export function PaperView({
   const picture = metadata !== undefined && LOOKS_LIKE_A_PHOTOGRAPH.has(metadata.declaredMime)
   const document = metadata !== undefined && LOOKS_LIKE_A_DOCUMENT.has(metadata.declaredMime)
   return (
-    <figure
-      ref={seat}
-      data-testid="paper"
-      data-paper={n}
-      {...stylex.props(styles.paper, styles.wide(zoom))}
-    >
+    <figure ref={seat} data-testid="paper" data-paper={n} {...stylex.props(styles.paper)}>
       <figcaption {...stylex.props(styles.caption)}>
         {n !== undefined && <span {...stylex.props(styles.number)}>{n}</span>}
         <span title={name} {...stylex.props(styles.name)}>
@@ -269,7 +269,7 @@ export function PaperView({
           renew={file.renew}
         />
       ) : (
-        <div {...stylex.props(styles.frame, styles.other)}>
+        <div data-sheet="" {...stylex.props(styles.frame, styles.other)}>
           <FileIcon aria-hidden {...stylex.props(styles.otherGlyph)} />
           {m.bench_noPreview()}
         </div>

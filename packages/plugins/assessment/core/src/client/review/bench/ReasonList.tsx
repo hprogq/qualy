@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { type Ref, useEffect, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -6,6 +6,7 @@ import * as m from '#messages'
 
 // The reasons on offer, one to be picked: a line each, and a number for the
 // first nine that picks it from the keyboard while nothing is being written.
+// The arrows go through them one by one, and Enter is done with the choice.
 
 export interface OfferedReason {
   readonly id: string
@@ -77,29 +78,48 @@ const writing = (target: EventTarget | null): boolean =>
 export function ReasonList({
   reasons,
   value,
+  listRef,
   onChange,
+  onPicked,
 }: {
   reasons: readonly OfferedReason[]
   /** the identity of the one picked; empty while none is */
   value: string
+  listRef?: Ref<HTMLFieldSetElement>
   onChange: (next: string) => void
+  /** it was picked to stay: by a press or its digit, rather than on the way past it */
+  onPicked: () => void
 }) {
+  const passing = useRef(false)
+  const own = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || writing(event.target)) return
       const reason = /^[1-9]$/.test(event.key) ? reasons[Number(event.key) - 1] : undefined
-      if (reason === undefined) return
+      if (reason !== undefined) {
+        event.preventDefault()
+        onChange(reason.id)
+        onPicked()
+        return
+      }
+      // the window has the keyboard and none of its reasons yet: the arrows begin with them
+      const step = event.key === 'ArrowDown' ? 0 : event.key === 'ArrowUp' ? -1 : null
+      if (step === null || event.target !== own.current?.closest('[role="dialog"]')) return
       event.preventDefault()
-      onChange(reason.id)
+      const lines = [...(own.current?.querySelectorAll('input') ?? [])]
+      const next = lines.find((line) => line.checked) ?? lines.at(step)
+      if (next === undefined) return
+      next.focus()
+      onChange(next.value)
     }
     document.addEventListener('keydown', down)
     return () => document.removeEventListener('keydown', down)
-  }, [reasons, onChange])
+  }, [reasons, onChange, onPicked])
   if (reasons.length === 0) return null
   return (
-    <fieldset {...stylex.props(styles.set)}>
+    <fieldset ref={listRef} {...stylex.props(styles.set)}>
       <legend {...stylex.props(styles.name)}>{m.bench_reason()}</legend>
-      <div {...stylex.props(styles.list)}>
+      <div ref={own} {...stylex.props(styles.list)}>
         {reasons.map((reason, index) => {
           const on = reason.id === value
           return (
@@ -111,8 +131,20 @@ export function ReasonList({
               <input
                 type="radio"
                 name="bench-reason"
+                value={reason.id}
                 checked={on}
-                onChange={() => onChange(reason.id)}
+                onKeyDown={(event) => {
+                  passing.current = event.key.startsWith('Arrow')
+                  if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return
+                  event.preventDefault()
+                  onChange(reason.id)
+                  onPicked()
+                }}
+                onChange={() => {
+                  onChange(reason.id)
+                  if (!passing.current) onPicked()
+                  passing.current = false
+                }}
                 {...stylex.props(styles.input)}
               />
               <span aria-hidden {...stylex.props(styles.dot, on && styles.dotOn)}>

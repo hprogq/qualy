@@ -9,18 +9,19 @@ import {
   DAY,
   DEFAULT_VIEWPORT,
   entryId,
+  FILES,
   historyOf,
   HOUR,
   openScene,
   otherOf,
   REASONS,
-  type ReviewDto,
   reviewOf,
   roundId,
   type Scene,
   stage,
   timelineOf,
   waitingOf,
+  withFiles,
 } from './support/bench.tsx'
 import { addressNow, apiError, READER_ID } from './support/screen.tsx'
 
@@ -37,60 +38,6 @@ const boxOf = (testId: string) =>
 /** a tab beside the claim, whatever count stands with its name */
 const side = (face: string) =>
   page.getByTestId('bench-side').getByRole('tab', { name: new RegExp(`^${face}`) })
-
-const FILES = ['one', 'two', 'three'].map((name, index) => ({
-  id: `88888888-8888-4888-8888-${String(index + 1).padStart(12, '0')}`,
-  filename: `证明-${name}.txt`,
-  declaredMime: 'text/plain',
-  size: '2048',
-  status: 'bound' as const,
-}))
-
-/** a claim that came with files, the last of them handed in when more was asked for */
-const withFiles = (over: Partial<ReviewDto> = {}): ReviewDto => {
-  const base = reviewOf()
-  return {
-    ...base,
-    files: FILES,
-    revision: {
-      ...base.revision,
-      payload: {
-        ...(base.revision.payload as object),
-        proof: [FILES[0]!.id, FILES[1]!.id],
-      },
-    },
-    form: {
-      ...base.form,
-      formConfig: {
-        fields: [
-          ...(base.form.formConfig as { fields: readonly unknown[] }).fields,
-          { key: 'proof', type: 'attachment', label: '获奖证书' },
-        ],
-      },
-    },
-    supplements: [
-      {
-        id: 'ask-1',
-        requestNo: 1,
-        status: 'answered',
-        instructions: '请上传公示名单截图',
-        requirements: [{ key: 'list', label: '公示名单截图', kind: 'file', required: true }],
-        requestedBy: 'someone',
-        requestedByName: '张老师',
-        requestedAt: ago(30 * HOUR),
-        dueAt: null,
-        answeredAt: ago(20 * HOUR),
-        cancelledAt: null,
-        response: {
-          payload: { list: [FILES[2]!.id] },
-          attachments: [{ attachmentId: FILES[2]!.id, position: 0 }],
-          respondedAt: ago(20 * HOUR),
-        },
-      },
-    ],
-    ...over,
-  }
-}
 
 const open = async (width: number, height: number, scene: Scene = {}) => {
   await page.viewport(width, height)

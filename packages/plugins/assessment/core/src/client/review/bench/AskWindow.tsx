@@ -117,6 +117,7 @@ export function AskWindow({
     held === undefined || held.requirements.length === 0 ? FIRST : held.requirements,
   )
   const deadline = useDeadline(rule, held?.within)
+  const box = useRef<HTMLTextAreaElement | null>(null)
   const list = useRef<HTMLDivElement | null>(null)
   const draft = useLocalDraft<{ instructions: string; pieces: readonly Want[] }>({
     id: stageDraftId(review.id, 'supplement', review.chain),
@@ -127,14 +128,13 @@ export function AskWindow({
       setWants(one.pieces)
     },
   })
+  const named = () => [...(list.current?.querySelectorAll<HTMLInputElement>('[data-want]') ?? [])]
   const edit = (index: number, next: Partial<Want>) =>
     setWants((current) => current.map((want, at) => (at === index ? { ...want, ...next } : want)))
   const add = (kind: Want['kind']) => {
     setWants((current) => [...current, { label: '', kind, required: kind === 'file' }])
     // the next thing to do is to name it
-    requestAnimationFrame(() =>
-      [...(list.current?.querySelectorAll<HTMLInputElement>('[data-want]') ?? [])].at(-1)?.focus(),
-    )
+    requestAnimationFrame(() => named().at(-1)?.focus())
   }
   return (
     <DecisionWindow
@@ -149,6 +149,10 @@ export function AskWindow({
         wants.every((want) => want.label.trim() !== '')
       }
       spot={spot}
+      first={() => box.current}
+      owed={() =>
+        instructions.trim() === '' ? box.current : named().find((one) => one.value.trim() === '')
+      }
       onClose={onClose}
       onConfirm={() =>
         onConfirm(
@@ -173,6 +177,7 @@ export function AskWindow({
         label={m.bench_askWhat()}
         hint={m.bench_askHint()}
         most={INSTRUCTIONS_MAX}
+        boxRef={box}
         value={instructions}
         onChange={setInstructions}
       />
@@ -192,6 +197,15 @@ export function AskWindow({
                   maxLength={LABEL_MAX}
                   value={want.label}
                   onChange={(event) => edit(index, { label: event.target.value })}
+                  // on to the one after it, which begins as another of the same kind
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return
+                    if (event.nativeEvent.isComposing || want.label.trim() === '') return
+                    event.preventDefault()
+                    const next = named()[index + 1]
+                    if (next === undefined) add(want.kind)
+                    else next.focus()
+                  }}
                   {...stylex.props(styles.input)}
                 />
                 <label {...stylex.props(styles.must)}>

@@ -6,16 +6,27 @@ export const layoutPreferenceVersion = 1
 export const layoutPreferenceSpec = {
   'workspace-rail-folded': { initial: false },
   'users-tree-width': { initial: 300, min: 240, max: 520 },
+  // the two columns beside what is read on a page of three; none chosen
+  // leaves each the share its page gives it
+  'lead-column-width': { initial: null, min: 320, max: 1200 },
+  'side-column-width': { initial: null, min: 280, max: 720 },
 } as const
 
 export type LayoutPreference = keyof typeof layoutPreferenceSpec
 export type LayoutPreferences = {
   readonly [Key in LayoutPreference]: (typeof layoutPreferenceSpec)[Key]['initial'] extends boolean
     ? boolean
-    : number
+    : (typeof layoutPreferenceSpec)[Key]['initial'] extends null
+      ? number | null
+      : number
 }
+/** a width that is always one */
 export type LayoutWidth = {
   [Key in LayoutPreference]: LayoutPreferences[Key] extends number ? Key : never
+}[LayoutPreference]
+/** a width that is the page's to give until the reader chooses one */
+export type LayoutShare = {
+  [Key in LayoutPreference]: null extends LayoutPreferences[Key] ? Key : never
 }[LayoutPreference]
 
 declare global {
@@ -45,7 +56,7 @@ function applyLayoutPreferences(
       if (decoded && decoded.version === version && decoded.values) source = decoded.values
     } catch {}
   }
-  const values: Record<string, boolean | number> = {}
+  const values: Record<string, boolean | number | null> = {}
   const folded: string[] = []
   for (const key of Object.keys(spec) as LayoutPreference[]) {
     const rule = spec[key]
@@ -59,7 +70,7 @@ function applyLayoutPreferences(
           ? Math.min(rule.max, Math.max(rule.min, value))
           : rule.initial
       values[key] = width
-      root.style.setProperty('--q-' + key, width + 'px')
+      if (width !== null) root.style.setProperty('--q-' + key, width + 'px')
     }
   }
   root.setAttribute('data-ui-folded', folded.join(' '))

@@ -6,3 +6,13 @@ export const bench = stylex.defineConsts({
   /** no room for the rules beside the claim and its papers: they come out over them */
   narrow: '@container bench (max-width: 1179.98px)',
 })
+
+// How wide its two outer columns are: as the reader left them on this device
+// (`@qualy/ui/column-handle`), and their share of the bench where they never
+// moved them. What the papers need between them is taken from the claim's
+// before it is taken from theirs, and from neither below what can be read.
+export const columns = stylex.defineConsts({
+  filed: 'var(--q-lead-column-width, clamp(440px, 35%, 560px))',
+  side: 'min(var(--q-side-column-width, 372px), 45%)',
+  papers: '320px',
+})

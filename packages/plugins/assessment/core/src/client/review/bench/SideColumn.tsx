@@ -4,7 +4,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { SideFace } from './side.ts'
-import { bench } from './widths.stylex.ts'
+import { bench, columns } from './widths.stylex.ts'
 import * as m from '#messages'
 
 // What the claim is read against: the rule and its limits, how it came to be
@@ -19,7 +19,8 @@ const styles = stylex.create({
     zIndex: { default: null, [bench.narrow]: 6 },
     boxSizing: 'border-box',
     display: { default: 'flex', [bench.narrow]: 'none' },
-    width: 372,
+    width: { default: columns.side, [bench.narrow]: 'var(--q-side-column-width, 372px)' },
+    minWidth: 280,
     maxWidth: '100%',
     minHeight: 0,
     flexShrink: 0,
@@ -121,6 +122,7 @@ export function SideColumn({
     <aside
       aria-label={m.bench_side()}
       data-testid="bench-side"
+      data-bench-side=""
       data-out={out || undefined}
       {...stylex.props(styles.column, out && styles.out)}
     >

@@ -63,11 +63,13 @@ export function RaiseWindow({
   const [reasonId, setReasonId] = useState(held?.reasonId ?? '')
   const [comment, setComment] = useState(held?.comment ?? '')
   const box = useRef<HTMLTextAreaElement | null>(null)
+  const list = useRef<HTMLFieldSetElement | null>(null)
   const reason = reasons.some((one) => one.id === reasonId) ? reasonId : ''
-  const pick = useCallback((next: string) => {
-    setReasonId(next)
-    box.current?.focus()
-  }, [])
+  const write = useCallback(() => box.current?.focus(), [])
+  // a reason that is there already leaves only the words to write
+  const first = reasons.length === 0 || reason !== '' ? () => box.current : undefined
+  const owed = () =>
+    reasons.length > 0 && reason === '' ? list.current?.querySelector('input') : box.current
   // from within the recheck it goes to the steps after this one
   const here =
     review.chain.route === 'escalation'
@@ -82,12 +84,20 @@ export function RaiseWindow({
       confirm={m.bench_raise()}
       ready={comment.trim() !== '' && (reasons.length === 0 || reason !== '')}
       spot={spot}
+      first={first}
+      owed={owed}
       onClose={onClose}
       onConfirm={() =>
         onConfirm({ ...(reason === '' ? {} : { reasonId: reason }), comment: comment.trim() })
       }
     >
-      <ReasonList reasons={reasons} value={reason} onChange={pick} />
+      <ReasonList
+        reasons={reasons}
+        value={reason}
+        listRef={list}
+        onChange={setReasonId}
+        onPicked={write}
+      />
       <Words
         required
         label={m.bench_raiseWhat()}

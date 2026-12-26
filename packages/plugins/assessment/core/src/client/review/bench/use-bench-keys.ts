@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { BenchAct } from './acts.ts'
+import type { PaperScroll } from './show-paper.ts'
 
 /** what the keys of the bench do */
 export interface BenchKeys {
@@ -12,6 +13,10 @@ export interface BenchKeys {
   readonly keys: () => void
   readonly paper: (n: number) => void
   readonly wide: () => void
+  /** the papers a size larger or smaller, or back to the width of their pane */
+  readonly size: (step: 1 | -1 | 0) => void
+  /** through the papers, while the keyboard is with nothing else; false where there are none */
+  readonly scroll: (by: PaperScroll, held: boolean) => boolean
   readonly turn: () => void
   readonly compare: () => void
   /** takes away whatever lies on top; false where nothing does */
@@ -30,6 +35,22 @@ const LETTERS: Readonly<Record<string, (bench: BenchKeys) => void>> = {
   f: ({ wide }) => wide(),
   b: ({ turn }) => turn(),
   d: ({ compare }) => compare(),
+  '+': ({ size }) => size(1),
+  '=': ({ size }) => size(1),
+  '-': ({ size }) => size(-1),
+  '0': ({ size }) => size(0),
+}
+
+const SCROLLS: Readonly<Record<string, PaperScroll>> = {
+  ' ': { pages: 1 },
+  PageDown: { pages: 1 },
+  PageUp: { pages: -1 },
+  ArrowDown: { lines: { x: 0, y: 1 } },
+  ArrowUp: { lines: { x: 0, y: -1 } },
+  ArrowRight: { lines: { x: 1, y: 0 } },
+  ArrowLeft: { lines: { x: -1, y: 0 } },
+  Home: { end: 'first' },
+  End: { end: 'last' },
 }
 
 /** a list, a dialog or a picture over the bench, which has the keyboard to itself */
@@ -66,6 +87,13 @@ export const useBenchKeys = (bench: BenchKeys) => {
     // layer hears it, because one that closes on Escape is gone by the time
     // the bench does.
     let covered = false
+    // Whatever of the bench was pressed last scrolls by the keys as anywhere
+    // else; until something is, they are for the papers.
+    let pressed = false
+    const press = ({ target }: PointerEvent) => {
+      pressed =
+        target instanceof Element && target.closest('[data-filed], [data-bench-side]') !== null
+    }
     const before = () => {
       covered = document.querySelector(LAYERS) !== null
     }
@@ -95,6 +123,13 @@ export const useBenchKeys = (bench: BenchKeys) => {
         return
       }
       if (!plain || box !== null) return
+      const scroll = SCROLLS[event.key]
+      if (scroll !== undefined) {
+        if (pressed || event.target !== document.body) return
+        const by = event.key === ' ' && event.shiftKey ? ({ pages: -1 } as const) : scroll
+        if (now.current.scroll(by, event.repeat)) event.preventDefault()
+        return
+      }
       if (letter !== undefined) {
         // swallowed first, or it lands in the box it is about to open
         event.preventDefault()
@@ -106,9 +141,11 @@ export const useBenchKeys = (bench: BenchKeys) => {
         now.current.paper(Number(event.key))
       }
     }
+    window.addEventListener('pointerdown', press, true)
     window.addEventListener('keydown', before, true)
     window.addEventListener('keydown', down)
     return () => {
+      window.removeEventListener('pointerdown', press, true)
       window.removeEventListener('keydown', before, true)
       window.removeEventListener('keydown', down)
     }

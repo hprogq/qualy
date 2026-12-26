@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { Maximize2Icon, Minimize2Icon, MinusIcon, PlusIcon, XIcon } from 'lucide-react'
+import { Maximize2Icon, Minimize2Icon, XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
+import type { PaperZoom } from './paper-zoom.ts'
 import type { Paper } from './papers.ts'
 import { PaperView } from './PaperPane.tsx'
 import { showPaper } from './show-paper.ts'
+import { ZoomKeys } from './ZoomKeys.tsx'
 import * as m from '#messages'
 
 // Where the papers lie, beside the claim they came with: all of them one
@@ -94,20 +96,14 @@ const styles = stylex.create({
   },
   numberOn: { fontWeight: 600, backgroundColor: tokens.surface, boxShadow: tokens.elevation1 },
   tools: { display: 'flex', flexShrink: 0, alignItems: 'center', marginInlineStart: 'auto' },
-  zoom: {
-    width: 46,
-    flexShrink: 0,
-    fontSize: 13,
-    textAlign: 'center',
-    color: tokens.surfaceMutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
   body: { position: 'relative', minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
   sheet: {
     position: 'absolute',
     inset: 0,
     overflow: 'auto',
     overscrollBehavior: 'contain',
+    // two fingers on the glass are the papers' own to hear
+    touchAction: 'pan-x pan-y',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
   },
@@ -127,13 +123,9 @@ const styles = stylex.create({
   none: { margin: 0, padding: 18, color: tokens.mutedForeground },
 })
 
-/** the sizes the papers can be shown at */
-const ZOOMS = [0.5, 1, 1.5, 2, 3] as const
-export type Zoom = (typeof ZOOMS)[number]
-
 /** how the papers are shown, kept from one claim to the next */
 export interface PaperLook {
-  readonly zoom: Zoom
+  /** they have the whole of the bench */
   readonly wide: boolean
 }
 
@@ -171,6 +163,7 @@ export function Middle({
   other,
   showing,
   look,
+  zoom,
   instanceId,
   batchName,
   onShow,
@@ -183,6 +176,7 @@ export function Middle({
   other: { readonly entryId: string; readonly name: string } | null
   showing: 'papers' | 'other'
   look: PaperLook
+  zoom: PaperZoom
   instanceId: string
   batchName: string
   onShow: (showing: 'papers' | 'other') => void
@@ -193,17 +187,8 @@ export function Middle({
 }) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null)
   const reading = useReading(pane, papers.length)
-  const at = ZOOMS.indexOf(look.zoom)
-  const zoomTo = (zoom: Zoom | undefined) => zoom !== undefined && onLook({ ...look, zoom })
-  // what was in the middle of the pane stays there as the papers grow
-  const was = useRef(look.zoom)
-  useLayoutEffect(() => {
-    if (pane === null || was.current === look.zoom) return
-    const by = look.zoom / was.current
-    was.current = look.zoom
-    pane.scrollTop = (pane.scrollTop + pane.clientHeight / 2) * by - pane.clientHeight / 2
-    pane.scrollLeft = (pane.scrollLeft + pane.clientWidth / 2) * by - pane.clientWidth / 2
-  }, [pane, look.zoom])
+  // before it is painted: it has the size the claim before it was read at
+  useLayoutEffect(() => (pane === null ? undefined : zoom.attach(pane)), [pane, zoom])
   const onPapers = showing === 'papers' || other === null
   return (
     <div data-testid="bench-middle" {...stylex.props(styles.pane, look.wide && styles.wide)}>
@@ -263,33 +248,7 @@ export function Middle({
           </div>
         )}
         <div {...stylex.props(styles.tools)}>
-          {onPapers && papers.length > 0 && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.bench_zoomOut()}
-                title={m.bench_zoomOut()}
-                disabled={at === 0}
-                onClick={() => zoomTo(ZOOMS[at - 1])}
-              >
-                <MinusIcon aria-hidden />
-              </Button>
-              <span role="status" {...stylex.props(styles.zoom)}>
-                {m.bench_zoomed({ percent: look.zoom * 100 })}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.bench_zoomIn()}
-                title={m.bench_zoomIn()}
-                disabled={at === ZOOMS.length - 1}
-                onClick={() => zoomTo(ZOOMS[at + 1])}
-              >
-                <PlusIcon aria-hidden />
-              </Button>
-            </>
-          )}
+          {onPapers && papers.length > 0 && <ZoomKeys zoom={zoom} />}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -315,13 +274,7 @@ export function Middle({
           {...stylex.props(styles.sheet, styles.papers, !onPapers && styles.away)}
         >
           {papers.map((paper) => (
-            <PaperView
-              key={paper.id}
-              id={paper.id}
-              n={paper.n}
-              zoom={look.zoom}
-              added={paper.added}
-            />
+            <PaperView key={paper.id} id={paper.id} n={paper.n} added={paper.added} />
           ))}
           {papers.length === 0 && <p {...stylex.props(styles.none)}>{m.bench_noFiles()}</p>}
         </div>
@@ -332,7 +285,7 @@ export function Middle({
             inert={onPapers}
             {...stylex.props(styles.other, onPapers && styles.away)}
           >
-            <div key={other.entryId} {...stylex.props(styles.otherSheet)}>
+            <div key={other.entryId} data-other-papers="" {...stylex.props(styles.otherSheet)}>
               <OtherReader instanceId={instanceId} entryId={other.entryId} batchName={batchName} />
             </div>
             {onSameAgain !== undefined && <SameAgain onRefuse={onSameAgain} />}

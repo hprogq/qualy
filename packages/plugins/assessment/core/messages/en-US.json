@@ -3504,5 +3504,12 @@
   "claims_reviewerAs": "Reviews as",
   "claims_reviewerAccess": "Permissions",
   "claims_reviewerUser": "User details",
-  "claims_reviewerOpen": "About {name}"
+  "claims_reviewerOpen": "About {name}",
+  "bench_determineAt": "Go to the field",
+  "bench_filedWidth": "Width of the claim",
+  "bench_sideWidth": "Width of the side column",
+  "bench_moveColumn": "Drag to resize, double-click to reset",
+  "bench_zoomReset": "Back to 100%",
+  "bench_keyScroll": "Scroll the files",
+  "bench_keySize": "Zoom the files"
 }

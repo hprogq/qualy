@@ -46,6 +46,8 @@ export function RefuseWindow({
   const fields = review.actions.rejectionReturns ? advisable(review) : []
   const [advice, setAdvice] = useState<Advice>(() => adviceOf(review, held?.suggestedPayload))
   const box = useRef<HTMLTextAreaElement | null>(null)
+  const list = useRef<HTMLFieldSetElement | null>(null)
+  const advised = useRef<HTMLDivElement | null>(null)
   // a reason switched off since it was picked is not one any more
   const reason = reasons.some((one) => one.id === reasonId) ? reasonId : ''
   const wrong = adviceWrong(fields, advice)
@@ -61,11 +63,16 @@ export function RefuseWindow({
       setAdvice(one.suggested)
     },
   })
-  const pick = useCallback((next: string) => {
-    setReasonId(next)
-    // picked, the next thing to do is to write
-    box.current?.focus()
-  }, [])
+  // picked, the next thing to do is to write
+  const write = useCallback(() => box.current?.focus(), [])
+  // a reason that is there already leaves only the words to write
+  const first = reasons.length === 0 || reason !== '' ? () => box.current : undefined
+  const owed = () =>
+    reasons.length > 0 && reason === ''
+      ? list.current?.querySelector('input')
+      : comment.trim() === ''
+        ? box.current
+        : advised.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
   const revisit = revisitOf(review)
   return (
     <DecisionWindow
@@ -75,6 +82,8 @@ export function RefuseWindow({
       confirm={m.bench_refuse()}
       ready={ready}
       spot={spot}
+      first={first}
+      owed={owed}
       onClose={onClose}
       onConfirm={() =>
         onConfirm(
@@ -96,7 +105,13 @@ export function RefuseWindow({
         }}
       />
       {caution}
-      <ReasonList reasons={reasons} value={reason} onChange={pick} />
+      <ReasonList
+        reasons={reasons}
+        value={reason}
+        listRef={list}
+        onChange={setReasonId}
+        onPicked={write}
+      />
       <Words
         required
         label={m.bench_opinion()}
@@ -107,7 +122,9 @@ export function RefuseWindow({
         onChange={setComment}
       />
       {fields.length > 0 && (
-        <AdviceList review={review} fields={fields} advice={advice} onChange={setAdvice} />
+        <div ref={advised}>
+          <AdviceList review={review} fields={fields} advice={advice} onChange={setAdvice} />
+        </div>
       )}
       <WhatFollows>
         {!review.actions.rejectionReturns

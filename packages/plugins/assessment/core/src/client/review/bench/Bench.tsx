@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
+import { ColumnHandle } from '@qualy/ui/column-handle'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { EntryFiles, ReviewFiles } from '../../../attachment/contexts.ts'
@@ -14,7 +15,7 @@ import type { ReviewDto } from '../dto.ts'
 import type { ReviewWindow } from '../review-window.ts'
 import type { Sitting } from '../use-sitting.ts'
 import type { DraftReceipt } from '../use-draft.ts'
-import { whyNot } from './acts.ts'
+import { END_OF, whyNot } from './acts.ts'
 import { AskWindow, type WordedSupplement } from './AskWindow.tsx'
 import { BasisTab } from './BasisTab.tsx'
 import { ActFoot, SaidFoot } from './BenchFoot.tsx'
@@ -24,19 +25,21 @@ import { CourseTab } from './CourseTab.tsx'
 import { FiledTable, Notices, OldFiles } from './FiledColumn.tsx'
 import { Hand } from './Hand.tsx'
 import { type PaperLook, Middle } from './Middle.tsx'
+import type { PaperZoom } from './paper-zoom.ts'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperKey } from './PaperPane.tsx'
 import { PassWindow } from './PassWindow.tsx'
 import { RaiseWindow } from './RaiseWindow.tsx'
 import { RefuseWindow } from './RefuseWindow.tsx'
-import { showPaper } from './show-paper.ts'
+import { scrollPapers, showPaper } from './show-paper.ts'
 import { SIDE_FACES } from './side.ts'
 import { SideColumn } from './SideColumn.tsx'
 import { type OpenClaim, useClaim } from './use-claim.ts'
 import { useBenchKeys } from './use-bench-keys.ts'
 import { useStandingWords } from './use-standing.ts'
-import type { WindowSpot } from './use-spot.ts'
+import type { WindowEnd, WindowSpot } from './use-spot.ts'
 import type { BenchRow } from './rows.ts'
+import { bench, columns } from './widths.stylex.ts'
 import * as m from '#messages'
 
 // The bench itself, with one claim on it: what was filed and what it is
@@ -55,8 +58,12 @@ const styles = stylex.create({
   },
   filed: {
     boxSizing: 'border-box',
-    width: 'clamp(440px, 35%, 560px)',
-    minWidth: 0,
+    width: columns.filed,
+    minWidth: 320,
+    maxWidth: {
+      default: `calc(100% - ${columns.side} - ${columns.papers})`,
+      [bench.narrow]: `calc(100% - ${columns.papers})`,
+    },
     flexShrink: 0,
     paddingBlockStart: 4,
     paddingInlineStart: 28,
@@ -67,8 +74,10 @@ const styles = stylex.create({
     scrollbarColor: `${tokens.border} transparent`,
   },
   // nothing came with it: the claim has the room of its papers as well
-  filedAlone: { width: 'auto', flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
+  filedAlone: { width: 'auto', maxWidth: 'none', flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
   measure: { maxWidth: 780 },
+  // the rules lie over the papers there, at a width of their own
+  beside: { display: { default: 'block', [bench.narrow]: 'none' } },
   shared: {
     display: 'block',
     marginBlockStart: 2,
@@ -111,7 +120,8 @@ export interface BenchProps {
   readonly sitting: Sitting
   readonly look: PaperLook
   readonly onLook: (look: PaperLook) => void
-  readonly spot: WindowSpot
+  readonly zoom: PaperZoom
+  readonly spots: Readonly<Record<WindowEnd, WindowSpot>>
   /** nothing may be decided any more: it was dealt with here, or was lost */
   readonly shut: boolean
   /** what stands over the claim while something has happened to it */
@@ -134,11 +144,11 @@ export interface BenchProps {
 
 /** the window of the act that is open */
 function ActWindow({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
-  const { batch, review, sitting, spot, resubmits, onDecide, onAsk } = props
+  const { batch, review, sitting, spots, resubmits, onDecide, onAsk } = props
   const { reject, escalate } = batch.reviewReasons
   const shared = {
     review,
-    spot,
+    spot: spots[claim.act === null ? 'end' : END_OF[claim.act]],
     about: m.bench_about({
       who: review.participantName,
       title: titleOf(review.name, review.itemTitle),
@@ -210,7 +220,7 @@ function Foot({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
 }
 
 function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
-  const { batch, review, shut, look, onLook, head, window, now, notice } = props
+  const { batch, review, shut, look, onLook, zoom, head, window, now, notice } = props
   const { papers, others, passing } = claim
   /** the rules brought out over the papers, where they have no place of their own */
   const [out, setOut] = useState(false)
@@ -258,6 +268,8 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       showPaper(n)
     },
     wide: () => middle && onLook({ ...look, wide: !look.wide }),
+    size: (step) => papers.length > 0 && zoom.step(step),
+    scroll: scrollPapers,
     turn: () => {
       const at = tabs.findIndex((tab) => tab.face === claim.face)
       claim.setFace(tabs[(at + 1) % tabs.length]!.face)
@@ -308,6 +320,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
         <div
           role="region"
           aria-label={m.review_payloadTitle()}
+          data-filed=""
           tabIndex={-1}
           {...stylex.props(styles.filed, !middle && styles.filedAlone)}
         >
@@ -325,6 +338,14 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           </div>
         </div>
         {middle && (
+          <ColumnHandle
+            preference="lead-column-width"
+            column="before"
+            label={m.bench_filedWidth()}
+            title={m.bench_moveColumn()}
+          />
+        )}
+        {middle && (
           <Middle
             papers={papers}
             other={
@@ -334,6 +355,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             }
             showing={claim.reading}
             look={look}
+            zoom={zoom}
             instanceId={review.id}
             batchName={batch.name}
             onShow={claim.setReading}
@@ -342,6 +364,13 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             onSameAgain={shut ? undefined : claim.refuseAsDuplicate}
           />
         )}
+        <ColumnHandle
+          preference="side-column-width"
+          column="after"
+          label={m.bench_sideWidth()}
+          title={m.bench_moveColumn()}
+          xstyle={styles.beside}
+        />
         <SideColumn tabs={tabs} face={claim.face} out={out} onFace={claim.setFace}>
           {claim.face === 'basis' ? (
             <BasisTab review={review} />

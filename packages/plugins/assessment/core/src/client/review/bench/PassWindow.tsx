@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowRightIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useIsBelow } from '@qualy/ui/use-mobile'
 import { useList } from '@qualy/web-i18n'
 import { points } from '../../claims/words.ts'
 import { DraftNote } from '../DraftNote.tsx'
 import type { ReviewDto } from '../dto.ts'
 import { DecisionWindow, WhatFollows } from './DecisionWindow.tsx'
+import { determinedAt, goTo } from './focus.ts'
 import { revisitOf, stageWord, stepAfter } from './route.ts'
 import type { Passing } from './use-passing.ts'
 import type { WindowSpot } from './use-spot.ts'
@@ -33,6 +35,17 @@ const styles = stylex.create({
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
+  },
+  // it is changed where it stands on the claim, a press away
+  leads: {
+    width: '100%',
+    textAlign: 'start',
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
+    borderStartStartRadius: { default: 0, ':first-child': 10 },
+    borderStartEndRadius: { default: 0, ':first-child': 10 },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
   },
   name: { flexShrink: 0, maxWidth: '50%', color: tokens.mutedForeground },
   says: { minWidth: 0, marginInlineStart: 'auto', textAlign: 'end', overflowWrap: 'anywhere' },
@@ -85,6 +98,7 @@ const worthWords = (
 
 function Values({ passing }: { passing: Passing }) {
   const { determination } = passing
+  const phone = useIsBelow(768)
   const worth = worthWords(determination.preview)
   return (
     <div data-testid="pass-values" {...stylex.props(styles.values)}>
@@ -92,8 +106,8 @@ function Values({ passing }: { passing: Passing }) {
         const problem = determination.problemOf(id)
         const changed = determination.changed.includes(id)
         const now = determination.saysNow(id)
-        return (
-          <div key={id} data-determination={id} {...stylex.props(styles.value)}>
+        const line = (
+          <>
             <span {...stylex.props(styles.name)}>{determination.nameOf(id)}</span>
             <span {...stylex.props(styles.says)}>
               {changed && (
@@ -113,7 +127,27 @@ function Values({ passing }: { passing: Passing }) {
                 <span {...stylex.props(styles.problem)}>{problem}</span>
               )}
             </span>
+          </>
+        )
+        // in the hand the window lies over the claim it is about
+        return phone || determination.locked ? (
+          <div key={id} data-determination={id} {...stylex.props(styles.value)}>
+            {line}
           </div>
+        ) : (
+          <button
+            key={id}
+            type="button"
+            data-determination={id}
+            title={m.bench_determineAt()}
+            onClick={() => {
+              const field = determinedAt(id)
+              if (field !== null) goTo(field)
+            }}
+            {...stylex.props(styles.value, styles.leads)}
+          >
+            {line}
+          </button>
         )
       })}
       <div {...stylex.props(styles.worth)}>
@@ -154,6 +188,16 @@ export function PassWindow({
   const next = stepAfter(review)
   const revisit = revisitOf(review)
   const changed = determination.changed.length > 0
+  const opinion = useRef<HTMLTextAreaElement | null>(null)
+  const why = useRef<HTMLTextAreaElement | null>(null)
+  /** what it cannot be passed without: a value that is not determined yet, or why one was changed */
+  const owed = () => {
+    const field = determination.locked
+      ? undefined
+      : determination.fields.find(({ id }) => determination.problemOf(id) !== undefined)
+    if (field !== undefined) return determinedAt(field.id)
+    return changed && passing.why.trim() === '' ? why.current : null
+  }
   const follows = !review.actions.approvalConcludes
     ? next === undefined
       ? m.bench_passOpinionLast()
@@ -173,6 +217,8 @@ export function PassWindow({
       confirm={m.bench_pass()}
       ready={passing.ready}
       spot={spot}
+      first={() => owed() ?? opinion.current}
+      owed={owed}
       onClose={onClose}
       onConfirm={onConfirm}
     >
@@ -186,6 +232,7 @@ export function PassWindow({
           label={m.bench_why()}
           hint={m.bench_whyHint()}
           rows={2}
+          boxRef={why}
           value={passing.why}
           onChange={passing.setWhy}
         />
@@ -194,6 +241,7 @@ export function PassWindow({
         label={m.bench_opinion()}
         hint={m.bench_opinionHint()}
         rows={changed ? 2 : 3}
+        boxRef={opinion}
         value={passing.comment}
         onChange={passing.setComment}
       />

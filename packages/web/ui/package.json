@@ -18,6 +18,7 @@
     "./download": "./src/lib/download.ts",
     "./instant": "./src/lib/instant.ts",
     "./button": "./src/components/button.tsx",
+    "./column-handle": "./src/components/column-handle.tsx",
     "./count": "./src/components/count.tsx",
     "./markdown": "./src/components/markdown.tsx",
     "./input": "./src/components/input.tsx",

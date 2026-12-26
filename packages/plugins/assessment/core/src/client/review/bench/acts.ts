@@ -8,6 +8,14 @@ export type BenchAct = keyof Pick<
   'approve' | 'reject' | 'escalate' | 'supplement'
 >
 
+/** which end of the foot its key is at, and so which corner its window opens in */
+export const END_OF: Readonly<Record<BenchAct, 'start' | 'end'>> = {
+  supplement: 'start',
+  escalate: 'start',
+  reject: 'end',
+  approve: 'end',
+}
+
 const BLOCKED: Readonly<Record<string, Message>> = {
   'no-route': m.review_blockedNoRoute,
   'route-closed': m.review_blockedRouteClosed,
