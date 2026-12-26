@@ -19,7 +19,13 @@ const stillness = () => window.matchMedia('(prefers-reduced-motion: reduce)').ma
 /** what of an element's looks is its mark */
 const WORN = ['backgroundColor', 'boxShadow', 'borderRadius', 'clipPath'] as const
 
-const slide = (host: HTMLElement, from: DOMRect, chosen: HTMLElement, mark: HTMLElement): void => {
+const slide = (
+  host: HTMLElement,
+  from: DOMRect,
+  chosen: HTMLElement,
+  mark: HTMLElement,
+  whole: boolean,
+): void => {
   const own = chosen.getBoundingClientRect()
   const to = mark === chosen ? own : mark.getBoundingClientRect()
   // where in the one before the mark lay, by where it lies in this one
@@ -33,11 +39,13 @@ const slide = (host: HTMLElement, from: DOMRect, chosen: HTMLElement, mark: HTML
   if (was.width <= 0 || Math.hypot(was.left - to.left, was.top - to.top) > FAR) return
   const box = host.getBoundingClientRect()
   const looks = getComputedStyle(mark)
-  const copy = document.createElement('span')
+  // what is drawn around the mark goes with it where the whole of it is asked for
+  const copy = whole ? (mark.cloneNode(false) as HTMLElement) : document.createElement('span')
   copy.setAttribute('aria-hidden', 'true')
   copy.dataset['slot'] = 'sliding-mark'
   Object.assign(copy.style, {
     position: 'absolute',
+    inset: 'auto',
     // under every word on the way, and no farther down than the list itself
     zIndex: '-1',
     pointerEvents: 'none',
@@ -46,11 +54,11 @@ const slide = (host: HTMLElement, from: DOMRect, chosen: HTMLElement, mark: HTML
     width: `${String(to.width)}px`,
     height: `${String(to.height)}px`,
   })
-  for (const look of WORN) copy.style[look] = looks[look]
+  if (!whole) for (const look of WORN) copy.style[look] = looks[look]
   host.prepend(copy)
   const timing = { duration: SLIDE_MS, easing: EASE } as const
   const bare = { backgroundColor: 'transparent', boxShadow: 'none' }
-  mark.animate([bare, bare], { duration: SLIDE_MS })
+  mark.animate(whole ? [{ opacity: 0 }, { opacity: 0 }] : [bare, bare], { duration: SLIDE_MS })
   const way = copy.animate(
     [
       {
@@ -76,11 +84,14 @@ export function useSlidingMark(
   {
     chosen = '[aria-selected="true"]',
     mark,
+    whole = false,
   }: {
     /** which of them is chosen */
     readonly chosen?: string
     /** what in it wears the mark, where that is not the whole of it */
     readonly mark?: string
+    /** the mark is an element of its own and goes over as it is, not only by its looks */
+    readonly whole?: boolean
   } = {},
 ): void {
   const last = useRef<HTMLElement | null>(null)
@@ -93,6 +104,6 @@ export function useSlidingMark(
     last.current = now
     if (now === null || before === null || now === before || !before.isConnected) return
     const worn = mark === undefined ? now : now.querySelector<HTMLElement>(mark)
-    if (worn !== null && !stillness()) slide(host, before.getBoundingClientRect(), now, worn)
+    if (worn !== null && !stillness()) slide(host, before.getBoundingClientRect(), now, worn, whole)
   })
 }

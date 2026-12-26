@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { useIsBelow } from '../../hooks/use-mobile.ts'
+import { useEasedArrival } from '../../hooks/use-eased-arrival.ts'
+import { useOpensAnswered } from '../../hooks/use-opens-answered.ts'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -86,7 +88,8 @@ const SIZES = { default: '32rem', medium: '35rem', large: '48rem', wide: '56rem'
 // question with a form. Content and buttons arrive as children/footer so the
 // dialog itself stays text-free.
 export function FormDialog({
-  open,
+  open: asked,
+  waits = false,
   title,
   description,
   size = 'default',
@@ -97,6 +100,11 @@ export function FormDialog({
   footer,
 }: {
   open: boolean
+  /**
+   * What it is about is still being asked for: it opens with the answer, so
+   * that it comes up whole, or without it once that takes longer than a moment.
+   */
+  waits?: boolean
   /**
    * Takes a node so a title with something beside it - a chip saying what
    * the thing being filled in is worth - is still this title rather than a
@@ -131,6 +139,9 @@ export function FormDialog({
   footer?: ReactNode
 }) {
   const phone = useIsBelow(768)
+  const open = useOpensAnswered(asked, waits)
+  const body = useRef<HTMLDivElement | null>(null)
+  useEasedArrival(body, waits)
   // From the foot on a phone, which is where a panel comes from there. A
   // box floating in the middle of a handset is a desk's shape: it leaves a
   // dead margin on all four sides, and the hand that has to reach its
@@ -152,7 +163,9 @@ export function FormDialog({
           </SheetHeader>
           {/* the same name as a dialog's body: it is the part that scrolls */}
           <SheetBody data-slot="dialog-body" xstyle={styles.panelBody}>
-            <div {...stylex.props(styles.panelStack)}>{children}</div>
+            <div ref={body} {...stylex.props(styles.panelStack)}>
+              {children}
+            </div>
           </SheetBody>
           {footer && <SheetFooter xstyle={styles.panelFooter}>{footer}</SheetFooter>}
         </SheetContent>
@@ -173,7 +186,7 @@ export function FormDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <DialogBody>{children}</DialogBody>
+        <DialogBody ref={body}>{children}</DialogBody>
         {footer && <DialogFooter>{footer}</DialogFooter>}
       </DialogContent>
     </Dialog>

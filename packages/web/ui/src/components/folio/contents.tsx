@@ -12,11 +12,17 @@ import { tokens } from '../../theme/tokens.stylex.ts'
 //
 // The chosen line stands on white, with an edge on three sides and none
 // towards the sheet, which it lies over by the width of the sheet's own
-// edge. Lines are as deep as they are nested, a rule down each level saying
+// edge; above and below it the two edges run into one another in a curve, as
+// round as the line's own corners. No scrollbar stands between them: the list
+// goes on past its foot, and is seen to. Lines are as deep as they are nested, a rule down each level saying
 // what belongs to what, because a tree of units or questions may go five and
 // more levels down where indenting alone stops being readable.
 
 const EDGE = tokens.border
+/** how round a line is, and the way its edge takes into the sheet's */
+const ROUND = 10
+/** the same with the edge itself */
+const TURN = ROUND + 1
 
 const styles = stylex.create({
   head: {
@@ -25,7 +31,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 8,
     paddingBlockStart: 22,
-    paddingBlockEnd: 14,
+    paddingBlockEnd: 3,
     paddingInlineStart: 20,
     paddingInlineEnd: 14,
   },
@@ -63,9 +69,10 @@ const styles = stylex.create({
     overflowY: 'auto',
     // its headings stay at the top, and would bounce with the lines
     overscrollBehaviorY: 'none',
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${tokens.border} transparent`,
-    paddingBlockStart: 1,
+    scrollbarWidth: 'none',
+    '::-webkit-scrollbar': { display: 'none' },
+    // for the first line to turn into the sheet as any other does
+    paddingBlockStart: TURN + 1,
     paddingBlockEnd: 28,
     paddingInlineStart: 8,
   },
@@ -89,13 +96,13 @@ const styles = stylex.create({
     zIndex: 0,
     display: 'flex',
     boxSizing: 'border-box',
-    width: '100%',
+    // it ends short of the sheet: only the chosen one reaches it
+    width: 'calc(100% - 6px)',
     minHeight: { default: 34, [breakpoints.phone]: 48 },
     alignItems: 'stretch',
     paddingInlineStart: 12,
-    paddingInlineEnd: 14,
-    borderStartStartRadius: 9,
-    borderEndStartRadius: 9,
+    paddingInlineEnd: 8,
+    borderRadius: ROUND,
     fontSize: 14,
     lineHeight: '20px',
     color: tokens.foreground,
@@ -105,23 +112,42 @@ const styles = stylex.create({
       ':has([data-line-key]:focus-visible)': `inset 0 0 0 2px ${tokens.focusRing}`,
     },
   },
-  tall: {
-    minHeight: { default: 40, [breakpoints.phone]: 48 },
-    borderStartStartRadius: 10,
-    borderEndStartRadius: 10,
-  },
-  // one step over the sheet's own edge, and clipped where it meets the sheet
-  chosen: {
-    zIndex: 2,
-    backgroundColor: { default: tokens.surface, ':hover': tokens.surface },
-    boxShadow: {
-      default: `-1px 0 0 0 ${EDGE}, 0 -1px 0 0 ${EDGE}, 0 1px 0 0 ${EDGE}`,
-      ':has([data-line-key]:focus-visible)': `-1px 0 0 0 ${EDGE}, 0 -1px 0 0 ${EDGE}, 0 1px 0 0 ${EDGE}, inset 0 0 0 2px ${tokens.focusRing}`,
+  tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
+  // its ground is the mark under it, which is what goes from line to line
+  chosen: { zIndex: 2, backgroundColor: { default: 'transparent', ':hover': 'transparent' } },
+  // One step over the sheet's own edge, and clipped where it meets the sheet;
+  // over and under it the corner between the two is filled with a curve.
+  mark: {
+    position: 'absolute',
+    zIndex: -1,
+    insetBlock: 0,
+    insetInlineStart: 0,
+    insetInlineEnd: -7,
+    borderStartStartRadius: ROUND,
+    borderEndStartRadius: ROUND,
+    pointerEvents: 'none',
+    backgroundColor: tokens.surface,
+    boxShadow: `-1px 0 0 0 ${EDGE}, 0 -1px 0 0 ${EDGE}, 0 1px 0 0 ${EDGE}`,
+    clipPath: 'inset(-11px 0 -11px -1px)',
+    '::before': {
+      content: '""',
+      position: 'absolute',
+      insetInlineEnd: 0,
+      insetBlockEnd: '100%',
+      width: TURN,
+      height: TURN,
+      // turned about a point outside both edges
+      backgroundImage: `radial-gradient(circle at 0 0, transparent 9.6px, ${EDGE} 10px, ${EDGE} 10.6px, ${tokens.surface} 11px)`,
     },
-    clipPath: 'inset(-1px 0 -1px -1px)',
-    width: 'calc(100% + 1px)',
-    marginInlineEnd: -1,
-    paddingInlineEnd: 15,
+    '::after': {
+      content: '""',
+      position: 'absolute',
+      insetInlineEnd: 0,
+      insetBlockStart: '100%',
+      width: TURN,
+      height: TURN,
+      backgroundImage: `radial-gradient(circle at 0 100%, transparent 9.6px, ${EDGE} 10px, ${EDGE} 10.6px, ${tokens.surface} 11px)`,
+    },
   },
   key: {
     display: 'block',
@@ -211,7 +237,7 @@ const styles = stylex.create({
     width: 'calc(100% - 1px)',
     minHeight: { default: null, [breakpoints.phone]: 48 },
     paddingBlockStart: 4,
-    paddingBlockEnd: 6,
+    paddingBlockEnd: 2,
     paddingInlineStart: 12,
     paddingInlineEnd: 14,
     textAlign: 'start',
@@ -219,6 +245,8 @@ const styles = stylex.create({
     backgroundColor: tokens.background,
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
+  // the edge of the first line under it, and the turn over that, are not covered by it
+  groupLines: { paddingBlockStart: TURN - 1 },
   groupWords: { display: 'flex', alignItems: 'center', gap: 4 },
   groupName: {
     minWidth: 0,
@@ -334,7 +362,7 @@ export function ContentsHead({
 /** the lines, scrolling in their own room */
 export function ContentsList({ children, label }: { children: ReactNode; label?: string }) {
   const list = useRef<HTMLElement>(null)
-  useSlidingMark(list, { chosen: '[data-chosen]' })
+  useSlidingMark(list, { chosen: '[data-chosen]', mark: '[data-line-mark]', whole: true })
   return (
     <nav ref={list} aria-label={label} data-slot="folio-lines" {...stylex.props(styles.scroller)}>
       <div {...stylex.props(styles.list)}>{children}</div>
@@ -401,6 +429,7 @@ export function ContentsLine({
       data-chosen={chosen || undefined}
       {...stylex.props(styles.line, tall && styles.tall, chosen && styles.chosen)}
     >
+      {chosen && <span aria-hidden data-line-mark="" {...stylex.props(styles.mark)} />}
       {rules(depth)}
       <span {...stylex.props(styles.words)}>
         <button
@@ -493,7 +522,7 @@ export function ContentsGroup({
           </span>
         )}
       </button>
-      {open && <div {...stylex.props(styles.list)}>{children}</div>}
+      {open && <div {...stylex.props(styles.list, styles.groupLines)}>{children}</div>}
     </section>
   )
 }

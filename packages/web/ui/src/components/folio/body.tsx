@@ -14,6 +14,9 @@ import { tokens } from '../../theme/tokens.stylex.ts'
 // scrolls instead, and the foot stands over the end of the page where a
 // thumb reaches it - see `FolioFoot`.
 
+/** how far down the corners of a sheet reach */
+const CORNER = 14
+
 const styles = stylex.create({
   body: {
     position: 'relative',
@@ -23,6 +26,9 @@ const styles = stylex.create({
     flexShrink: { default: 1, [breakpoints.phone]: 0 },
     flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
     overflow: { default: 'auto', [breakpoints.phone]: 'visible' },
+    // with no head over it, it begins under the round corners of the sheet:
+    // its scrollbar would stand in one of them, and words go by cut off
+    marginBlockStart: { default: 0, ':first-child': { default: CORNER, [breakpoints.phone]: 0 } },
     // A head that stands at its top, and a foot under it, stay where they are.
     // Bouncing at its ends, a body takes everything held in it along.
     overscrollBehaviorY: 'none',
@@ -30,7 +36,11 @@ const styles = stylex.create({
     scrollbarColor: `${tokens.border} transparent`,
   },
   inset: {
-    paddingBlockStart: { default: 22, [breakpoints.phone]: 16 },
+    paddingBlockStart: {
+      default: 22,
+      ':first-child': { default: 22 - CORNER, [breakpoints.phone]: 16 },
+      [breakpoints.phone]: 16,
+    },
     paddingBlockEnd: { default: 32, [breakpoints.phone]: 24 },
     paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
   },

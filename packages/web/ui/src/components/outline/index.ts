@@ -3,6 +3,7 @@
 export { Bone, Outline, Wave } from './bone.tsx'
 export { OutlineColumns, OutlineLegend, OutlineRing, OutlineStrip } from './charts.tsx'
 export {
+  OutlineChoices,
   OutlineForm,
   OutlineLines,
   OutlineLog,

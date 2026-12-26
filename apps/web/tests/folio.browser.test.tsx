@@ -93,8 +93,9 @@ describe('the contents beside the page', () => {
     await page.viewport(1280, 800)
     await render(<Harness height={600} />)
     const sheet = box('folio-sheet')
-    // the chosen line reaches a step over the sheet; the others stop short of it
-    expect(line('general').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
+    // what the chosen line lies on reaches a step over the sheet; the others stop short of it
+    const ground = (id: string) => line(id).querySelector('[data-line-mark]')!
+    expect(ground('general').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
     expect(line('reasons').getBoundingClientRect().right).toBeLessThanOrEqual(sheet.left)
     await expect
       .element(page.getByRole('button', { name: 'general', exact: true }))
@@ -102,8 +103,9 @@ describe('the contents beside the page', () => {
 
     await page.getByRole('button', { name: 'reasons', exact: true }).click()
     await expect.element(page.getByRole('heading', { level: 2, name: 'reasons' })).toBeVisible()
-    expect(line('reasons').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
+    expect(ground('reasons').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
     expect(line('general').querySelector('[aria-current]')).toBeNull()
+    expect(ground('general')).toBeNull()
   })
 
   it('scrolls what the sheet holds and leaves its head and foot where they are', async () => {

@@ -31,6 +31,7 @@ import {
   layoutPreferenceVersion,
   type LayoutPreferences,
 } from '@qualy/ui/layout-preference-spec'
+import { bootColumnWidths } from '@qualy/ui/column-widths-boot'
 import { Effect } from 'effect'
 import type { ClientUnsupportedReason } from '@qualy/release-contract'
 import { toast } from '@qualy/ui/toast'
@@ -182,6 +183,7 @@ export function bootTestLayoutPreferences(values: Partial<LayoutPreferences> = {
 
 export function runTestLayoutBootstrap() {
   bootLayoutPreferences(document.documentElement)
+  bootColumnWidths(document.documentElement)
 }
 
 export function renderScreen({

@@ -88,6 +88,7 @@ const styles = stylex.create({
   // ---- a form ----
   form: { display: 'flex', flexDirection: 'column', gap: 22 },
   field: { display: 'flex', flexDirection: 'column', gap: 10 },
+  fieldName: { fontSize: 14, lineHeight: '20px', fontWeight: 500 },
   // the box is there whatever goes into it: its edge, and nothing grey
   box: {
     boxSizing: 'border-box',
@@ -98,6 +99,24 @@ const styles = stylex.create({
     borderRadius: tokens.radiusMd,
   },
   ends: { display: 'flex', flexShrink: 0, flexDirection: 'column', alignItems: 'end', gap: 9 },
+  choices: {
+    display: 'flex',
+    flexDirection: 'column',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: tokens.border,
+    borderRadius: tokens.radiusLg,
+  },
+  choice: {
+    display: 'flex',
+    minHeight: { default: 42, [breakpoints.phone]: 48 },
+    alignItems: 'center',
+    gap: 11,
+    paddingInline: 13,
+    borderBlockEndWidth: { default: 1, ':last-child': 0 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+  },
 })
 
 /** never the same length twice in a row, and the same on every drawing */
@@ -313,6 +332,20 @@ export function OutlineRows({
   )
 }
 
+/** choices in a frame of their own, each a box and a name, as many as there usually are */
+export function OutlineChoices({ rows = 2 }: { rows?: number }) {
+  return (
+    <div data-slot="outline-choices" {...stylex.props(styles.choices)}>
+      {Array.from({ length: rows }, (_, row) => (
+        <Wave key={row} at={row} xstyle={styles.choice}>
+          <Bone w={16} h={16} />
+          <Bone w={varied(row, 1, 22, 40)} />
+        </Wave>
+      ))}
+    </div>
+  )
+}
+
 /** a history: what was done, the thing it was done to under it, and when */
 export function OutlineLog({ rows = 7 }: { rows?: number }) {
   return (
@@ -331,16 +364,23 @@ export function OutlineLog({ rows = 7 }: { rows?: number }) {
   )
 }
 
-/** the fields of a form: a name over each, and room for what is put in */
-export function OutlineForm({ rows = 3 }: { rows?: number }) {
+/** the fields of a form: a name over each where it is known, and room for what is put in */
+export function OutlineForm({ rows = 3, names }: { rows?: number; names?: readonly string[] }) {
   return (
     <div data-slot="outline-form" {...stylex.props(styles.form)}>
-      {Array.from({ length: rows }, (_, row) => (
-        <Wave key={row} at={row} xstyle={styles.field}>
-          <Bone w={[56, 84, 70, 98][row % 4]!} />
-          <span {...stylex.props(styles.box)} />
-        </Wave>
-      ))}
+      {names === undefined
+        ? Array.from({ length: rows }, (_, row) => (
+            <Wave key={row} at={row} xstyle={styles.field}>
+              <Bone w={[56, 84, 70, 98][row % 4]!} />
+              <span {...stylex.props(styles.box)} />
+            </Wave>
+          ))
+        : names.map((name) => (
+            <div key={name} {...stylex.props(styles.field)}>
+              <span {...stylex.props(styles.fieldName)}>{name}</span>
+              <span {...stylex.props(styles.box)} />
+            </div>
+          ))}
     </div>
   )
 }

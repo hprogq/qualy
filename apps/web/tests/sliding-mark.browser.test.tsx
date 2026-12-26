@@ -45,6 +45,8 @@ function Both() {
 
 const copies = () => [...document.querySelectorAll<HTMLElement>('[data-slot="sliding-mark"]')]
 const line = (name: string) => document.querySelector<HTMLElement>(`[data-line="${name}"]`)!
+/** what the chosen line lies on; the others lie on nothing of their own */
+const ground = (name: string) => line(name).querySelector<HTMLElement>('[data-line-mark]')
 /** every copy that was on its way since, gone by now or not */
 const watching = () => {
   const seen: string[] = []
@@ -70,15 +72,16 @@ describe('the mark of the chosen one', () => {
     await expect.element(page.getByRole('tab', { name: 'First' })).toBeVisible()
     // it is there from the first frame, with nothing on its way
     expect(copies()).toHaveLength(0)
-    const { boxShadow: worn, backgroundColor: ground } = getComputedStyle(line('First'))
+    const { boxShadow: worn, backgroundColor: paper } = getComputedStyle(ground('First')!)
     expect(worn).not.toBe('none')
     const seen = watching()
     const seat = line('Third').getBoundingClientRect()
     await press('button', 'Third')
     // the copy wears what the line did
-    await expect.poll(() => seen).toEqual([ground])
+    await expect.poll(() => seen).toEqual([paper])
     await expect.poll(() => copies().length).toBe(0)
-    await expect.poll(() => getComputedStyle(line('Third')).boxShadow).toBe(worn)
+    expect(getComputedStyle(ground('Third')!).boxShadow).toBe(worn)
+    expect(ground('First')).toBeNull()
     // nothing moved for it: the lines are where they were
     expect(line('Third').getBoundingClientRect().top).toBe(seat.top)
     await press('tab', 'Second')
@@ -91,7 +94,7 @@ describe('the mark of the chosen one', () => {
       await render(<Both />)
       const seen = watching()
       await press('button', 'Second')
-      await expect.poll(() => getComputedStyle(line('Second')).boxShadow).not.toBe('none')
+      await expect.poll(() => ground('Second')).not.toBeNull()
       expect(seen).toHaveLength(0)
     } finally {
       await commands.emulateMedia({ reducedMotion: 'no-preference' })

@@ -2,6 +2,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { preload } from 'react-dom'
 import type { SupportedLocale } from '@qualy/i18n-contract'
+import { earlyColumnWidths } from '@qualy/ui/column-widths-boot'
 import { earlyLayoutPreferences } from '@qualy/ui/layout-preference-spec'
 import { keepSayingWidth, settleWidthScript, type DrawnFor } from '@qualy/ui/drawn-width'
 import { DrawnWidth } from '@qualy/ui/use-mobile'
@@ -41,7 +42,7 @@ const SESSION_NOTICE = [
  */
 const REVEAL_AT_ONCE = `Object.defineProperty(self,'$RT',{get:function(){},set:function(){},configurable:true});`
 
-const EARLY_DOCUMENT = `${REVEAL_AT_ONCE}(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences};${earlyPressesScript}(root)})()`
+const EARLY_DOCUMENT = `${REVEAL_AT_ONCE}(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences};${earlyColumnWidths};${earlyPressesScript}(root)})()`
 
 // Plain selectors and colors: even a browser that cannot load the app must
 // be able to draw this explanation. The script only changes <html>, whose
