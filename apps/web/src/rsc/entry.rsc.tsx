@@ -36,6 +36,7 @@ import { identityOfManifest } from '@qualy/web-runtime/document-identity'
 import { DOCUMENT_ZONE_COOKIE, readableDocumentZone } from '@qualy/web-runtime/document-zone'
 import type { Manifest } from '@qualy/web-runtime'
 import { Document } from './Document.tsx'
+import { drawnFor, WIDTH_COOKIE } from '@qualy/ui/drawn-width'
 import { HtmlDocument } from './html-document.tsx'
 import { DocumentError, LayoutError, PageError } from './route-error.tsx'
 import { unavailableDocument } from './emergency-document.ts'
@@ -68,6 +69,11 @@ const renderRequestOf = (request: Request, context: RenderContext): RenderReques
     renderedAt: Date.now(),
     locale: localeOfRequest({ headers, cookies }),
     zone: readableDocumentZone(cookies[DOCUMENT_ZONE_COOKIE]),
+    width: drawnFor({
+      cookie: cookies[WIDTH_COOKIE],
+      userAgent: request.headers.get('user-agent'),
+      mobile: request.headers.get('sec-ch-ua-mobile'),
+    }),
     release: { releaseId: webRelease.releaseId, clientProtocol: webRelease.clientProtocol },
     apiOrigin: context.apiOrigin ?? defaultApiOrigin,
     dispatchApi: context.dispatchApi,

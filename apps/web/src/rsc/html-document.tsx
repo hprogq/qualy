@@ -3,6 +3,8 @@ import { useEffect, type ReactNode } from 'react'
 import { preload } from 'react-dom'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { earlyLayoutPreferences } from '@qualy/ui/layout-preference-spec'
+import { keepSayingWidth, settleWidthScript, type DrawnFor } from '@qualy/ui/drawn-width'
+import { DrawnWidth } from '@qualy/ui/use-mobile'
 import { UiProvider } from '@qualy/ui/provider'
 import { primaryFont } from '@qualy/ui/primary-font'
 import { DocumentLocaleContext } from '@qualy/web-i18n'
@@ -28,12 +30,13 @@ const SESSION_NOTICE = [
   SESSION_CHANNEL,
   SESSION_NOTICE_STORAGE_KEY,
 ] as const
-const EARLY_DOCUMENT = `(function(){var root=document.documentElement;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences}})()`
+const EARLY_DOCUMENT = `(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences}})()`
 
 // Plain selectors and colors: even a browser that cannot load the app must
 // be able to draw this explanation. The script only changes <html>, whose
 // pre-paint attributes are already intentionally outside React's ownership.
 const BROWSER_NOTICE_CSS = `
+[data-redrawing] body { display: none; }
 #qualy-browser-notice { display: none; }
 [data-browser-unsupported] #root { display: none; }
 [data-browser-unsupported] #qualy-browser-notice { display: flex; position: fixed; inset: 0; width: 100%; max-width: none; margin: 0; padding: 24px; flex-direction: column; align-items: center; justify-content: center; background: #fafafa; color: #1b1b1b; }
@@ -53,12 +56,15 @@ export function HtmlDocument({
   releaseId,
   title,
   nonce,
+  width,
   children,
 }: {
   locale: SupportedLocale
   releaseId: string
   title?: string | undefined
   nonce?: string | undefined
+  /** the window this document is drawn for */
+  width?: DrawnFor | undefined
   children: ReactNode
 }) {
   // The hint is for the document response, not for an already styled client route.
@@ -69,6 +75,7 @@ export function HtmlDocument({
       lang={locale}
       data-locale={locale}
       data-release={releaseId}
+      data-width={width?.said === true ? width.px : undefined}
       data-mantine-color-scheme="light"
       data-respect-reduced-motion="true"
       suppressHydrationWarning
@@ -88,6 +95,7 @@ export function HtmlDocument({
         <style>{BROWSER_NOTICE_CSS}</style>
         {/* Bootstrap belongs to document creation, never a client route render. */}
         <DocumentBootstrap nonce={nonce} />
+        <WindowWidth />
         {/* The official runtime installs the new rules before disabling this
             first-paint sheet. Production uses the built entry stylesheet. */}
         {import.meta.env.DEV && (
@@ -110,9 +118,11 @@ export function HtmlDocument({
         <div id="root">
           <ReleaseRecoveryGate coordinator={releases} copy={bootstrapMessages}>
             <DocumentLocaleContext value={locale}>
-              <ThemeProvider>
-                <WidgetBridge>{children}</WidgetBridge>
-              </ThemeProvider>
+              <DrawnWidth value={width}>
+                <ThemeProvider>
+                  <WidgetBridge>{children}</WidgetBridge>
+                </ThemeProvider>
+              </DrawnWidth>
             </DocumentLocaleContext>
           </ReleaseRecoveryGate>
         </div>
@@ -132,6 +142,12 @@ function DocumentBootstrap({ nonce }: { nonce: string | undefined }) {
       dangerouslySetInnerHTML={{ __html: EARLY_DOCUMENT }}
     />
   ) : null
+}
+
+/** a window made wider or narrower is the one the next document is drawn for */
+function WindowWidth() {
+  useEffect(keepSayingWidth, [])
+  return null
 }
 
 function DevelopmentStyles() {

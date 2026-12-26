@@ -83,6 +83,7 @@
     "./sheet": "./src/components/sheet.tsx",
     "./scroll-area": "./src/components/scroll-area.tsx",
     "./use-mobile": "./src/hooks/use-mobile.ts",
+    "./drawn-width": "./src/lib/drawn-width.ts",
     "./use-hydrating": "./src/hooks/use-hydrating.ts",
     "./date-time-picker": "./src/components/date-time-picker.tsx",
     "./day-calendar": "./src/components/day-calendar.tsx",

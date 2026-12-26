@@ -1,10 +1,10 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 
 import { useHydrating } from '../hooks/use-hydrating.ts'
-import { useIsBelow } from '../hooks/use-mobile.ts'
+import { DrawnWidth, useIsBelow } from '../hooks/use-mobile.ts'
 
 // A part of a screen that only exists at some widths, where the narrow and
 // the wide screen are different trees rather than different rules.
@@ -12,13 +12,15 @@ import { useIsBelow } from '../hooks/use-mobile.ts'
 // Where the two differ only in their rules, a media or container query says
 // so in the stylesheet and nothing here is needed. Where they are different
 // trees - a table that becomes cards, a column that becomes a sheet's
-// trigger - javascript has to choose, and javascript cannot choose in html
-// a server drew: there is no window there. So the html carries both shapes
-// and the stylesheet shows the one the window is wide enough for, from its
-// first frame, before any script has run. Once the page is running the
-// shape that does not apply is no longer mounted, so it holds no state,
-// answers no query and is found by no test; the one that does stays where
-// it was, never mounted twice.
+// trigger - javascript has to choose. In html a server drew there is no
+// window to choose by, but there is the width the browser said it has
+// (../lib/drawn-width.ts): the server draws that shape and no other. Only
+// for a browser that has not said yet does the html carry both, and the
+// stylesheet shows the one the window is wide enough for, from its first
+// frame, before any script has run. Once the page is running the shape that
+// does not apply is not mounted, so it holds no state, answers no query and
+// is found by no test; the one that does stays where it was, never mounted
+// twice.
 //
 // The wrapper is `display: contents`, so it takes no part in the layout the
 // shapes stand in.
@@ -62,9 +64,10 @@ export function AtWidth({
 }) {
   const width = at.below ?? at.from
   const narrow = at.below !== undefined
+  const told = useContext(DrawnWidth)?.said === true
   const hydrating = useHydrating()
   const isBelow = useIsBelow(width)
-  if (!hydrating && isBelow !== narrow) return null
+  if ((told || !hydrating) && isBelow !== narrow) return null
   return (
     <Element {...stylex.props(narrow ? below[`w${width}`] : from[`w${width}`])}>{children}</Element>
   )

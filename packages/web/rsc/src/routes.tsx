@@ -25,6 +25,7 @@ import {
   loadSurface,
   renderRequest,
   routesAsked,
+  type RenderRequest,
   type RequestedSlot,
 } from './request.ts'
 
@@ -46,6 +47,7 @@ export interface RouteFrames {
     readonly releaseId: string
     readonly title?: string | undefined
     readonly nonce?: string | undefined
+    readonly width?: RenderRequest['width']
     readonly children: ReactNode
   }>
   readonly DocumentError: ComponentType
@@ -319,13 +321,14 @@ export const serverRoutes = ({
       path: '',
       shouldRevalidate: frameRevalidation,
       Layout: function DocumentLayout({ children }: { children: ReactNode }) {
-        const { locale, release, nonce, routeTitle } = renderRequest()
+        const { locale, release, nonce, routeTitle, width } = renderRequest()
         return (
           <frames.Html
             locale={locale}
             releaseId={release.releaseId}
             title={routeTitle}
             nonce={nonce}
+            width={width}
           >
             {children}
           </frames.Html>

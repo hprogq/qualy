@@ -1,4 +1,5 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import type { DrawnFor } from '../lib/drawn-width.ts'
 
 /**
  * The width below which this is a phone.
@@ -12,6 +13,13 @@ import { useCallback, useSyncExternalStore } from 'react'
 const MOBILE_BREAKPOINT = 768
 
 /**
+ * The window the html was drawn for (../lib/drawn-width.ts), which the
+ * browser's first frame says again before it answers for itself. Nothing
+ * where nobody drew any, as in a page that starts in the browser.
+ */
+export const DrawnWidth = createContext<DrawnFor | undefined>(undefined)
+
+/**
  * Whether the viewport is under a width, watched rather than measured once.
  *
  * The breakpoint is a parameter because a screen that folds something away
@@ -19,14 +27,17 @@ const MOBILE_BREAKPOINT = 768
  * table needs the room a table needs, which is not where the shell's own
  * columns give up.
  *
- * A server drawing the page has no viewport, and says no: the page is drawn
- * at its widest, and a browser taking that html over says the same in its
- * first frame before it answers for itself (docs/adr/0012-rsc-data-mode.md).
- * A layout that must be right in the html is the stylesheet's to draw; this
- * is for a tree that has to change.
+ * A server drawing the page answers for the window the browser last said it
+ * has, and a browser taking that html over says the same in its first frame
+ * before it answers for itself (docs/adr/0012-rsc-data-mode.md).
  */
-export const useIsBelow = (breakpoint: number): boolean =>
-  useMediaQuery(`(max-width: ${String(breakpoint - 1)}px)`)
+export const useIsBelow = (breakpoint: number): boolean => {
+  const drawn = useContext(DrawnWidth)
+  return useMediaQuery(
+    `(max-width: ${String(breakpoint - 1)}px)`,
+    drawn !== undefined && drawn.px < breakpoint,
+  )
+}
 
 /** A deterministic first frame, followed by the browser's live media state. */
 export function useMediaQuery(query: string, serverMatches = false): boolean {

@@ -2,7 +2,9 @@ import { expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
-import { useIsMobile, useMediaQuery } from '@qualy/ui/use-mobile'
+import { AtWidth } from '@qualy/ui/at-width'
+import type { DrawnFor } from '@qualy/ui/drawn-width'
+import { DrawnWidth, useIsMobile, useMediaQuery } from '@qualy/ui/use-mobile'
 
 function PointerShape() {
   return (
@@ -38,6 +40,51 @@ it('hydrates the server workbench shape before reading the actual viewport and p
 
     await page.viewport(1440, 900)
     await expect.poll(() => first.dataset).toMatchObject({ beside: 'true', phone: 'false' })
+  } finally {
+    root.unmount()
+    host.remove()
+    await page.viewport(1280, 800)
+  }
+})
+
+function Shapes({ width }: { width: DrawnFor | undefined }) {
+  return (
+    <DrawnWidth value={width}>
+      <AtWidth below={768}>
+        <p>hand</p>
+      </AtWidth>
+      <AtWidth from={768}>
+        <p>desk</p>
+      </AtWidth>
+      <PointerShape />
+    </DrawnWidth>
+  )
+}
+
+it.each([
+  ['drawn for this window', { px: 390, said: true }, ['hand']],
+  ['drawn by a browser name that fits it', { px: 390, said: false }, ['hand', 'desk']],
+  ['drawn for another window', { px: 1440, said: true }, ['desk']],
+  ['drawn for nobody in particular', undefined, ['hand', 'desk']],
+] as const)('draws the shapes it has to, and one of them stays: %s', async (_, width, shapes) => {
+  await page.viewport(390, 844)
+  const host = document.createElement('div')
+  document.body.append(host)
+  host.innerHTML = renderToString(<Shapes width={width} />)
+  const drawn = () => [...host.querySelectorAll('p')].map((one) => one.textContent)
+  expect(drawn()).toEqual(shapes)
+  // whatever the html carries, the stylesheet never shows two
+  if (shapes.length === 2)
+    expect([...host.querySelectorAll('p')].filter((one) => one.checkVisibility())).toHaveLength(1)
+  const phone = host.querySelector('output')!.dataset.phone
+  expect(phone).toBe(String(width !== undefined && width.px < 768))
+  const errors: unknown[] = []
+  const root = hydrateRoot(host, <Shapes width={width} />, {
+    onRecoverableError: (error) => errors.push(error),
+  })
+  try {
+    await expect.poll(drawn).toEqual(['hand'])
+    expect(errors).toEqual([])
   } finally {
     root.unmount()
     host.remove()

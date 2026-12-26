@@ -90,6 +90,8 @@ export interface RenderRequest {
    * wall a device-clock time is drawn on (@qualy/web-runtime/document-zone).
    */
   readonly zone?: string | undefined
+  /** the window it is drawn for, as the browser said it or by its name (@qualy/ui/drawn-width) */
+  readonly width?: { readonly px: number; readonly said: boolean } | undefined
   /** the document's language, fixed for its whole life */
   readonly locale: SupportedLocale
   /** the build this document is rendered by, named to the api as the page's would be */
