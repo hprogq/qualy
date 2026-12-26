@@ -247,6 +247,7 @@ describe('what the reader has done', () => {
     comment: null,
     adjusted: null,
     worth: null,
+    settled: false,
     outcome: null,
     route: 'normal',
     ask: null,
@@ -258,9 +259,11 @@ describe('what the reader has done', () => {
     const pages = [
       {
         items: [
-          act(1, { worth: '3.00', outcome: 'approved' }),
+          act(1, { worth: '3.00', outcome: 'approved', settled: true }),
           act(2, {
             act: 'refuse',
+            outcome: 'rejected',
+            settled: true,
             reason: '与已有申报重复',
             comment: '第1学期已申报',
             opens: false,
@@ -271,7 +274,12 @@ describe('what the reader has done', () => {
         itemIds: [ITEM_ID],
       },
       {
-        items: [act(30, { act: 'raise', reason: '材料真实性存疑' })],
+        items: [
+          act(30, { act: 'raise', reason: '材料真实性存疑' }),
+          // others went on from these: how it ended is told, and no figure
+          act(31, { outcome: 'approved' }),
+          act(32, { act: 'refuse', outcome: 'approved' }),
+        ],
         nextCursor: null,
         days: [],
         itemIds: null,
@@ -294,7 +302,10 @@ describe('what the reader has done', () => {
     expect(done.nth(0).getByRole('link').elements()).toHaveLength(1)
     expect(done.nth(1).getByRole('link').elements()).toHaveLength(0)
     await page.getByRole('button', { name: '显示更早的记录' }).click()
-    await expect.poll(() => done.elements().length).toBe(3)
+    await expect.poll(() => done.elements().length).toBe(5)
+    await expect.element(done.nth(2)).toMatchTextContent('审核中')
+    await expect.element(done.nth(3)).toMatchTextContent('已通过')
+    await expect.element(done.nth(4)).toMatchTextContent('已通过')
     await page
       .getByRole('radiogroup', { name: '审核结果' })
       .getByRole('radio', { name: '不通过' })

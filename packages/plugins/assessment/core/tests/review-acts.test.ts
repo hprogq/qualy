@@ -128,6 +128,65 @@ describe.runIf(postgresAvailable)('the record of a reviewer’s acts', () => {
     expect(result.others).toMatchObject({ items: [], days: [], itemIds: [] })
   })
 
+  it('tells the points only to whoever settled them, for as long as that stands', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('acts-points')
+          const assessment = yield* Assessment
+          const step = (id: string) => ({
+            id,
+            selector: { kind: 'roleAt', nodeTypeId: f.classType, roleIds: [f.reviewRole] },
+            quorum: { type: 'any' },
+          })
+          const g = yield* runningBatch(f, {
+            profile: REVIEW_OPEN,
+            stages: [step('first'), step('last')],
+          })
+          const claim = yield* submitted(f, g, g.p1, f.s1)
+          const reviewer = f.principal(f.reviewer)
+          const acts = () =>
+            Effect.map(assessment.listReviewActs(f.t, g.batch.id, {}, reviewer), ({ items }) =>
+              items.map(({ act, outcome, settled, worth }) => ({ act, outcome, settled, worth })),
+            )
+          const pass = () =>
+            decideReviewAtCurrentStage(
+              assessment,
+              f.t,
+              claim.instanceId,
+              { decision: 'approve' },
+              reviewer,
+            )
+          yield* pass()
+          const between = yield* acts()
+          yield* pass()
+          const ended = yield* acts()
+          // determined anew since, by somebody else: what it came to is theirs to tell
+          yield* runSql(sql`
+            with anew as (
+              insert into entry_recognitions
+                (tenant_id, batch_id, entry_id, entry_revision_id, item_id, item_revision_id,
+                 values, source, supersedes_id, created_by)
+              select tenant_id, batch_id, entry_id, entry_revision_id, item_id, item_revision_id,
+                     values, 'redetermination', id, ${f.admin}
+                from entry_recognitions where entry_id = ${claim.entryId}
+              returning id, entry_id)
+            update entries set current_recognition_id = anew.id
+              from anew where entries.id = anew.entry_id`)
+          return { between, ended, since: yield* acts() }
+        }),
+      ),
+    )
+    const before = { act: 'pass', settled: false, worth: null }
+    expect(result.between).toEqual([{ ...before, outcome: null }])
+    expect(result.ended).toEqual([
+      { act: 'pass', outcome: 'approved', settled: true, worth: '3.00' },
+      { ...before, outcome: 'approved' },
+    ])
+    expect(result.since.map(({ worth }) => worth)).toEqual([null, null])
+  })
+
   it('says what became of an ask', async () => {
     const result = ok(
       await run(

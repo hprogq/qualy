@@ -136,8 +136,13 @@ const reviewAct = Schema.Struct({
   comment: Schema.NullOr(Schema.String),
   /** a passing judgment that determined something else than was put to it: why */
   adjusted: Schema.NullOr(Schema.String),
-  /** what a claim passed counts for today; null where it counts for nothing, or nobody can say now */
+  /**
+   * What a claim passed counts for today, told to whoever settled that; null
+   * for a judgment others went on from, and where nobody can say now
+   */
   worth: Schema.NullOr(Schema.String),
+  /** whether this is what its round ended with */
+  settled: Schema.Boolean,
   /** how its round ended; null while it is still under way, and on which route */
   outcome: Schema.NullOr(Schema.String),
   route: Schema.Literals(['normal', 'escalation']),

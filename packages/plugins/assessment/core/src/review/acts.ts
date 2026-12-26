@@ -17,11 +17,15 @@ import type { ReviewDeps } from './deps.ts'
 
 export interface ReviewActView extends Omit<
   ActRow,
-  'key' | 'payload' | 'formConfig' | 'displayConfig'
+  'key' | 'payload' | 'formConfig' | 'displayConfig' | 'stands'
 > {
   /** what the claim is called, as it was judged */
   readonly name: readonly LinePart[]
-  /** what a claim passed counts for today; null where it counts for nothing, or nobody can say now */
+  /**
+   * What a claim passed counts for today, to whoever settled that. Null for a
+   * judgment others went on from (§32.125), where it counts for nothing, and
+   * where nobody can say now.
+   */
   readonly worth: string | null
 }
 
@@ -95,15 +99,17 @@ export const makeActMethods = ({ withDb, requireBatchVisible }: ReviewDeps): Act
           const rows = read.slice(0, limit)
           const first = rows[0]
           const last = rows.at(-1)
-          const passed = rows.filter((row) => row.act === 'pass' && row.outcome === 'approved')
+          // Whoever judged before the end is told how it ended and not what
+          // those after them made of it: the figure would say it.
+          const told = rows.filter((row) => row.act === 'pass' && row.stands)
           const worths = yield* claimWorthsOf(tenantId, [
-            ...new Set(passed.map(({ entryId }) => entryId)),
+            ...new Set(told.map(({ entryId }) => entryId)),
           ])
           return {
-            items: rows.map(({ key: _, payload, formConfig, displayConfig, ...row }) => ({
+            items: rows.map(({ key: _, payload, formConfig, displayConfig, stands, ...row }) => ({
               ...row,
               name: lineOf(identityPartsOf({ payload, formConfig, displayConfig })),
-              worth: row.act === 'pass' ? (worths.get(row.entryId) ?? null) : null,
+              worth: row.act === 'pass' && stands ? (worths.get(row.entryId) ?? null) : null,
             })),
             nextCursor:
               read.length > limit && last !== undefined ? encodeQueryCursor(about, last.key) : null,

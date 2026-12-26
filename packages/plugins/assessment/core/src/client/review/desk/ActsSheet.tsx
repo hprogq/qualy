@@ -170,6 +170,13 @@ const MARK: Readonly<Record<ReviewAct, ActMarkKind>> = {
   raise: 'raised',
 }
 
+/** how a round ended that went on after an act of theirs */
+const ENDED: Readonly<Record<string, Message>> = {
+  approved: m.claims_statePassed,
+  rejected: m.claims_stateRefused,
+  cancelled: m.claims_endCancelled,
+}
+
 /** what became of an act, in the fewest words that say it */
 const useStateWords = () => {
   const when = useWhen()
@@ -195,14 +202,10 @@ const useStateWords = () => {
         says: (row.route === 'escalation' ? m.queue_underRecheck : m.queue_underReview)(),
         quiet: true,
       }
-    // a word of theirs that did not settle it: how somebody else's did
-    if (row.act === 'raise')
-      return row.outcome === 'approved'
-        ? { says: m.queue_actPass(), quiet: true }
-        : row.outcome === 'rejected'
-          ? { says: m.queue_actRefuse(), quiet: true }
-          : null
-    return null
+    // what the round came to after them; where it ended with this very word
+    // there is nothing more to say of it
+    const ended = row.settled ? undefined : ENDED[row.outcome]
+    return ended === undefined ? null : { says: ended(), quiet: true }
   }
 }
 

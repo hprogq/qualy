@@ -7,18 +7,22 @@ import { db, type Schema } from '../db/sql.ts'
 
 export type Query = Parameters<Parameters<typeof db.query>[0]>[0]
 
-/** a round with its claim, its question, its person and where they stand */
-export const roundsOf = (k: Query) =>
+/** a round with its claim and whose place in the round it is: enough to say which rounds they are */
+export const bareRoundsOf = (k: Query) =>
   k
     .selectFrom('ReviewInstance as ri')
     .innerJoin('Entry as e', (join) =>
       join.onRef('e.tenantId', '=', 'ri.tenantId').onRef('e.id', '=', 'ri.entryId'),
     )
-    .innerJoin('AssessmentItem as i', (join) =>
-      join.onRef('i.tenantId', '=', 'e.tenantId').onRef('i.id', '=', 'e.itemId'),
-    )
     .innerJoin('BatchParticipant as bp', (join) =>
       join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
+    )
+
+/** a round with its claim, its question, its person and where they stand */
+export const roundsOf = (k: Query) =>
+  bareRoundsOf(k)
+    .innerJoin('AssessmentItem as i', (join) =>
+      join.onRef('i.tenantId', '=', 'e.tenantId').onRef('i.id', '=', 'e.itemId'),
     )
     .innerJoin('User as su', (join) =>
       join.onRef('su.tenantId', '=', 'bp.tenantId').onRef('su.id', '=', 'bp.userId'),

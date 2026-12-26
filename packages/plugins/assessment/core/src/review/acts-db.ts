@@ -2,7 +2,7 @@ import { type InferResult, type SelectQueryBuilder, sql } from 'kysely'
 import { db, epoch, instant, isoUtc, msOrNull } from '../db/sql.ts'
 import type { AskState, ReviewAct } from './act-kinds.ts'
 import { heldThroughOpenAsk, mayActOn, OPEN_REVIEW_STATES, roundActor } from './reviewers-db.ts'
-import { found, type Query, roundsOf } from './rounds-db.ts'
+import { bareRoundsOf, found, type Query, roundsOf } from './rounds-db.ts'
 
 // What reviewers did with the claims of a round, act by act: a judgment said
 // on a round, a ballot cast in a sitting, an ask for more. Withdrawing an ask
@@ -29,6 +29,10 @@ export interface ActRow {
   readonly adjusted: string | null
   /** how the round stands now: null while it is still under way */
   readonly outcome: string | null
+  /** whether this is the judgment the round ended with */
+  readonly settled: boolean
+  /** whether what the claim is determined as today is what this judgment settled */
+  readonly stands: boolean
   readonly route: 'normal' | 'escalation'
   readonly ask: { readonly state: AskState; readonly dueAt: number | null } | null
   /** whether whoever is reading may open the round from here */
@@ -60,15 +64,30 @@ const SAID = {
 /** the acts of one reviewer in a round, one line each, whichever table keeps them */
 const actsOf = (k: Query, input: ActFilter) => {
   const { tenantId, batchId, userId } = input
-  // the rounds of other people's claims: nobody judges their own
+  // The rounds of other people's claims: nobody judges their own. What a claim
+  // says and whose it is are joined only to be searched in: every branch reads
+  // these rounds, and postgres plans each table of each of them.
   const rounds = () =>
-    roundsOf(k)
+    (input.search === ''
+      ? bareRoundsOf(k)
+      : bareRoundsOf(k).where((eb) =>
+          eb(
+            'ri.id',
+            'in',
+            roundsOf(k)
+              .select('ri.id')
+              .where('ri.tenantId', '=', tenantId)
+              .where('e.batchId', '=', batchId)
+              .where((of) => found(of, input.search)),
+          ),
+        )
+    )
       .where('ri.tenantId', '=', tenantId)
       .where('e.batchId', '=', batchId)
       .where('bp.userId', '<>', userId)
       .$if(input.itemId !== undefined, (query) => query.where('e.itemId', '=', input.itemId ?? ''))
-      .$if(input.search !== '', (query) => query.where((eb) => found(eb, input.search)))
   const word = (text: string) => sql<string>`${text}::text`
+  const never = sql<boolean>`false`
   const noWord = sql<string | null>`null::text`
   const noTime = sql<Date | null>`null::timestamptz`
 
@@ -95,6 +114,25 @@ const actsOf = (k: Query, input: ActFilter) => {
       're.recognitionReason as adjusted',
       noWord.as('ask'),
       noTime.as('until'),
+      // every step of the ordinary way says it with the same word: the round
+      // ended with the last of them
+      eb
+        .and([
+          eb('ri.outcome', '=', eb.ref('re.kind').$castTo<string>()),
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('ReviewEvent as later')
+                .select('later.id')
+                .whereRef('later.tenantId', '=', 're.tenantId')
+                .whereRef('later.reviewInstanceId', '=', 're.reviewInstanceId')
+                .whereRef('later.kind', '=', 're.kind')
+                .whereRef('later.createdAt', '>', 're.createdAt'),
+            ),
+          ),
+        ])
+        .$castTo<boolean>()
+        .as('settled'),
     ])
     .where('re.actorId', '=', userId)
     .where('re.kind', 'in', [...SAID.pass, ...SAID.refuse, ...SAID.raise])
@@ -116,6 +154,8 @@ const actsOf = (k: Query, input: ActFilter) => {
       noWord.as('adjusted'),
       noWord.as('ask'),
       noTime.as('until'),
+      // a sitting is one of the steps on the way, and never the last (policy.ts)
+      never.as('settled'),
     ])
     .where('v.voterUserId', '=', userId)
   const asked = rounds()
@@ -133,6 +173,7 @@ const actsOf = (k: Query, input: ActFilter) => {
       noWord.as('adjusted'),
       eb.ref('sr.status').$castTo<string | null>().as('ask'),
       eb.ref('sr.dueAt').$castTo<Date | null>().as('until'),
+      never.as('settled'),
     ])
     .where('sr.requestedBy', '=', userId)
 
@@ -150,69 +191,98 @@ const actsOf = (k: Query, input: ActFilter) => {
     )
 }
 
-/** the latest of these acts, from a place in the list on */
+/**
+ * The latest of these acts, from a place in the list on.
+ *
+ * The page is taken first and only then told more of: what a reviewer did in
+ * a round and the round itself are both long, and joined as wholes they are
+ * held against each other line by line wherever postgres takes either for a
+ * short one (five seconds for 361 acts in a round of 511, 2026-12-26).
+ */
 export const actRows = (
   input: ActFilter & { readonly after?: ActKey | undefined; readonly limit: number },
 ) =>
   db.query(async (k) => {
     const rows = await k
       .with('acts', (of) => actsOf(of as unknown as Query, input))
-      .selectFrom('acts')
-      .innerJoin(
-        roundsOf(k)
-          .select((eb) => [
-            'ri.id as roundId',
-            'ri.state as state',
-            'ri.outcome as outcome',
-            'ri.currentRoute as route',
-            'e.id as claimId',
-            'e.itemId as questionId',
-            'i.title as itemTitle',
-            'su.displayName as participantName',
-            'su.businessNo as businessNumber',
-            'un.name as unitName',
-            'er.payload as payload',
-            'ir.formConfig as formConfig',
-            'ir.displayConfig as displayConfig',
-            // the way back in, decided here rather than guessed by the
-            // browser: a round is a reviewer's to open only while it is under
-            // way and the read rule admits them
-            eb
-              .and([
-                eb('ri.state', 'in', [...OPEN_REVIEW_STATES]),
-                heldThroughOpenAsk({
-                  tenantId: eb.ref('ri.tenantId'),
-                  instanceId: eb.ref('ri.id'),
-                  state: eb.ref('ri.state'),
-                  userId: eb.val(input.userId),
-                }),
-                mayActOn(roundActor(eb, input.tenantId, input.userId)),
-              ])
-              .as('opens'),
-          ])
-          .where('ri.tenantId', '=', input.tenantId)
-          .where('e.batchId', '=', input.batchId)
-          .as('of'),
-        'of.roundId',
-        'acts.roundId',
+      .with(
+        (cte) => cte('page').materialized(),
+        (of) =>
+          of
+            .selectFrom('acts')
+            .selectAll()
+            .$if(input.after !== undefined, (query) =>
+              query.where((eb) => {
+                const [at, source, id] = input.after ?? ['', '', '']
+                return sql<boolean>`${eb.refTuple('acts.at', 'acts.source', 'acts.id')} < (
+                  ${at}::timestamptz, ${source}::text, ${id}::uuid)`
+              }),
+            )
+            .orderBy('acts.at', 'desc')
+            .orderBy('acts.source', 'desc')
+            .orderBy('acts.id', 'desc')
+            .limit(input.limit),
+      )
+      .selectFrom('page')
+      .innerJoinLateral(
+        (eb) =>
+          roundsOf(eb as unknown as Query)
+            .select((of) => [
+              'ri.state as state',
+              'ri.outcome as outcome',
+              'ri.currentRoute as route',
+              'e.id as claimId',
+              'e.itemId as questionId',
+              'i.title as itemTitle',
+              'su.displayName as participantName',
+              'su.businessNo as businessNumber',
+              'un.name as unitName',
+              'er.payload as payload',
+              'ir.formConfig as formConfig',
+              'ir.displayConfig as displayConfig',
+              of
+                .exists(
+                  of
+                    .selectFrom('EntryRecognition as rec')
+                    .select('rec.id')
+                    .whereRef('rec.tenantId', '=', 'e.tenantId')
+                    .whereRef('rec.id', '=', 'e.currentRecognitionId')
+                    .whereRef('rec.reviewInstanceId', '=', 'ri.id'),
+                )
+                .as('determines'),
+              // the way back in, decided here rather than guessed by the
+              // browser: a round is a reviewer's to open only while it is under
+              // way and the read rule admits them
+              of
+                .and([
+                  of('ri.state', 'in', [...OPEN_REVIEW_STATES]),
+                  heldThroughOpenAsk({
+                    tenantId: of.ref('ri.tenantId'),
+                    instanceId: of.ref('ri.id'),
+                    state: of.ref('ri.state'),
+                    userId: of.val(input.userId),
+                  }),
+                  mayActOn(roundActor(of, input.tenantId, input.userId)),
+                ])
+                .as('opens'),
+            ])
+            .where('ri.tenantId', '=', input.tenantId)
+            .where('ri.id', '=', sql<string>`page."roundId"`)
+            // one round by its key for every line, whatever postgres thinks of
+            // the tables: without a bound it may read the tenant's rounds instead
+            .limit(1)
+            .as('of'),
+        (join) => join.onTrue(),
       )
       .selectAll()
       .select((eb) => [
-        isoUtc(eb.ref('acts.at')).as('atIso'),
-        eb.cast<string>('acts.at', 'text').as('exactAt'),
-        epoch('acts.until').as('dueMs'),
+        isoUtc(eb.ref('page.at')).as('atIso'),
+        eb.cast<string>('page.at', 'text').as('exactAt'),
+        epoch('page.until').as('dueMs'),
       ])
-      .$if(input.after !== undefined, (query) =>
-        query.where((eb) => {
-          const [at, source, id] = input.after ?? ['', '', '']
-          return sql<boolean>`${eb.refTuple('acts.at', 'acts.source', 'acts.id')} < (
-            ${at}::timestamptz, ${source}::text, ${id}::uuid)`
-        }),
-      )
-      .orderBy('acts.at', 'desc')
-      .orderBy('acts.source', 'desc')
-      .orderBy('acts.id', 'desc')
-      .limit(input.limit)
+      .orderBy('page.at', 'desc')
+      .orderBy('page.source', 'desc')
+      .orderBy('page.id', 'desc')
       .execute()
     return rows.map((row): ActRow => ({
       id: row.id,
@@ -230,6 +300,8 @@ export const actRows = (
       comment: row.comment,
       adjusted: row.adjusted,
       outcome: row.outcome,
+      settled: row.settled === true,
+      stands: row.settled === true && row.determines === true,
       route: row.route as ActRow['route'],
       ask: row.ask === null ? null : { state: row.ask as AskState, dueAt: msOrNull(row.dueMs) },
       opens: row.opens === true,
