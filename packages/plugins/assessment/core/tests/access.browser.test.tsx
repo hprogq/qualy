@@ -330,14 +330,26 @@ describe('in the hand', () => {
     await expect.element(page.getByTestId('acts-list')).toBeVisible()
   })
 
-  it('opens somebody from below, in two halves', async () => {
+  it('opens somebody from below, what they may do and what they did taking turns', async () => {
+    await page.viewport(390, 844)
+    await staffScreen(roundOf())
+    await page.getByTestId('people-list').getByData('row', person(3)).click()
+    // told what of theirs there is, and not only while that is being read
+    await expect.element(drawer).toMatchTextContent(/班级审核员/)
+    const may = drawer.getByRole('tab', { name: '权限' })
+    const did = drawer.getByRole('tab', { name: /^审核工作/ })
+    await expect.element(may).toHaveAttribute('aria-selected', 'true')
+    await did.click()
+    await expect.element(did).toHaveAttribute('aria-selected', 'true')
+    await expect.element(drawer.getByRole('complementary', { name: '审核工作' })).toBeVisible()
+  })
+
+  it('opens somebody with nothing beside what they may do as one page', async () => {
     await page.viewport(390, 844)
     await staffScreen(roundOf(), { at: '?tab=changes' })
     await page.getByRole('button', { name: /沈一瑶/ }).click()
-    await expect
-      .element(drawer.getByRole('tab', { name: '权限' }))
-      .toHaveAttribute('aria-selected', 'true')
-    await expect.element(drawer).toMatchTextContent(/没有有效授权|待处理变更 1 项/)
+    await expect.element(drawer).toMatchTextContent(/待处理变更 1 项/)
+    await expect.poll(() => drawer.getByRole('tab').elements().length).toBe(0)
   })
 })
 
