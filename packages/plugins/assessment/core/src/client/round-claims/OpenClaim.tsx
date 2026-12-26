@@ -18,7 +18,6 @@ import { ClaimRing } from '../claims/ClaimRing.tsx'
 import { type Claim, pathOf } from '../claims/model.ts'
 import { ClaimNotice } from '../claims/sheet/ClaimNotice.tsx'
 import {
-  ClaimFace,
   type ClaimFaceProps,
   ClaimSheet,
   type SheetFact,
@@ -92,7 +91,7 @@ export function OpenClaim({
   groups,
   known,
   place,
-  up,
+  over = false,
   onClose,
   onWhom,
   onDeed,
@@ -106,11 +105,8 @@ export function OpenClaim({
   /** its line, where the list it was opened from has it already */
   known: ClaimDto | undefined
   place: SheetPlace | null
-  /**
-   * What it was opened from inside a drawer that is there already: the claim
-   * takes its place in that one, and this is the way back.
-   */
-  up?: ClaimFaceProps['up']
+  /** it was opened from its owner's drawer, which stays beneath */
+  over?: boolean
   onClose: () => void
   /** everything of its owner's */
   onWhom: (participantId: string) => void
@@ -171,13 +167,10 @@ export function OpenClaim({
       {children}
     </AsyncSection>
   )
-  const face = { onClose, claimId: id, place, up }
-  const sheet = (said: Omit<ClaimFaceProps, keyof typeof face>) =>
-    up === undefined ? (
-      <ClaimSheet open={open} rises {...face} {...said} />
-    ) : (
-      <ClaimFace {...face} {...said} />
-    )
+  const face = { onClose, claimId: id, place }
+  const sheet = (said: Omit<ClaimFaceProps, keyof typeof face>) => (
+    <ClaimSheet open={open} rises over={over} {...face} {...said} />
+  )
   if (row === undefined)
     return sheet({
       path: '',

@@ -394,12 +394,12 @@ export function OpenPerson({
   opened: OpenedPerson
   onDeed: (deed: RosterDeed) => void
 }) {
-  // the drawer goes away with whatever was in it still there
-  const last = useRef({ personId: opened.personId, claimId: opened.claimId })
-  if (opened.personId !== null)
-    last.current = { personId: opened.personId, claimId: opened.claimId }
-  const { personId, claimId } = last.current
+  // the drawer goes away with whoever was in it still there
+  const last = useRef(opened.personId)
+  if (opened.personId !== null) last.current = opened.personId
+  const personId = last.current
   const person = usePerson(work, personId)
+  const { claimId } = opened
   const { place } = useWalk({
     openId: claimId,
     walked: { ids: person.order },
@@ -408,14 +408,15 @@ export function OpenPerson({
   })
   if (personId === null) return null
   return (
-    <DetailFrame
-      open={opened.personId !== null}
-      onClose={opened.close}
-      rises
-      data-testid="person-sheet"
-      data-person={personId}
-    >
-      {claimId === null ? (
+    <>
+      <DetailFrame
+        open={opened.personId !== null}
+        onClose={opened.close}
+        rises
+        under
+        data-testid="person-sheet"
+        data-person={personId}
+      >
         <PersonFace
           work={work}
           opened={opened}
@@ -423,24 +424,21 @@ export function OpenPerson({
           personId={personId}
           onDeed={onDeed}
         />
-      ) : (
-        <OpenClaim
-          claimId={claimId}
-          batch={work.batch}
-          items={person.items}
-          groups={person.groups}
-          known={person.claims?.find((one) => one.entryId === claimId)}
-          place={place}
-          up={{
-            name: person.member.data?.name ?? opened.known?.name ?? m.people_person(),
-            onUp: opened.up,
-          }}
-          onClose={opened.close}
-          onWhom={opened.up}
-          onDeed={onDeed}
-          onDone={work.refresh}
-        />
-      )}
-    </DetailFrame>
+      </DetailFrame>
+      {/* one of their claims lies over them, and they are there again once it is closed */}
+      <OpenClaim
+        claimId={claimId}
+        batch={work.batch}
+        items={person.items}
+        groups={person.groups}
+        known={person.claims?.find((one) => one.entryId === claimId)}
+        place={place}
+        over
+        onClose={opened.up}
+        onWhom={opened.up}
+        onDeed={onDeed}
+        onDone={work.refresh}
+      />
+    </>
   )
 }

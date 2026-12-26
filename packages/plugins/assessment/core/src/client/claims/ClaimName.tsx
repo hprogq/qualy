@@ -20,8 +20,17 @@ const styles = stylex.create({
   },
   wraps: { overflow: 'visible', whiteSpace: 'normal', textWrap: 'pretty' },
   more: { marginInlineStart: 5, fontWeight: 400, color: tokens.mutedForeground },
-  // under a heading the others are no part of it
-  moreUnder: { fontSize: 14, letterSpacing: 'normal', whiteSpace: 'nowrap' },
+  // Under a heading the others are no part of it. What is between them stands
+  // behind each and not before: at the start of a line there is nothing to
+  // keep away from.
+  moreUnder: {
+    marginInlineStart: 0,
+    marginInlineEnd: 8,
+    fontSize: 14,
+    letterSpacing: 'normal',
+    whiteSpace: 'nowrap',
+  },
+  nameOver: { marginInlineEnd: 5 },
   fresh: {
     display: 'inline-block',
     width: 6,
@@ -66,7 +75,13 @@ export function ClaimName({
   const [first, ...rest] = name
   return (
     <span {...stylex.props(styles.line, wraps && styles.wraps, xstyle)}>
-      {first === undefined ? question : partWord(first)}
+      {wraps && rest.length > 0 && !short ? (
+        <span {...stylex.props(styles.nameOver)}>{partWord(first!)}</span>
+      ) : first === undefined ? (
+        question
+      ) : (
+        partWord(first)
+      )}
       {!short &&
         rest.map((part, index) => (
           // a space of its own, for whoever hears the line rather than sees it

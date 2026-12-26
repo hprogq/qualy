@@ -88,6 +88,8 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: '1.25rem',
   },
+  overAnother: { isolation: 'isolate', backgroundColor: 'transparent' },
+  overTint: { backgroundColor: `color-mix(in oklab, ${tokens.scrim} 45%, transparent)` },
   // a panel that comes in from a side takes the full height and most of the
   // width, up to a comfortable reading measure
   contentBeside: {
@@ -376,12 +378,18 @@ function SheetContent({
   side = 'right',
   showCloseButton = true,
   restfulFocus = false,
+  over = false,
   ...props
 }: React.ComponentProps<'div'> & {
   side?: 'top' | 'right' | 'bottom' | 'left'
   showCloseButton?: boolean
   /** Focus the panel on open without spotlighting its first control. */
   restfulFocus?: boolean
+  /**
+   * It was opened from another sheet and lies over it: the page is veiled
+   * already, and what is left in sight of the one below stays sharp.
+   */
+  over?: boolean
   /** the formal StyleX extension seat */
   xstyle?: stylex.StyleXStyles
 }) {
@@ -423,11 +431,20 @@ function SheetContent({
       <MDrawer.Overlay
         data-slot="sheet-overlay"
         {...(closing ? { 'data-closing': '' } : {})}
-        {...stylex.props(veil.blur, closing && veil.closing, closing && veil.exit(EXIT_MS))}
+        {...stylex.props(
+          over ? styles.overAnother : veil.blur,
+          closing && veil.closing,
+          closing && veil.exit(EXIT_MS),
+        )}
       >
         <div
           aria-hidden
-          {...stylex.props(veil.tint, closing && veil.closing, closing && veil.exit(EXIT_MS))}
+          {...stylex.props(
+            veil.tint,
+            over && styles.overTint,
+            closing && veil.closing,
+            closing && veil.exit(EXIT_MS),
+          )}
         />
       </MDrawer.Overlay>
       <MDrawer.Content

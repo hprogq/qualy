@@ -78,17 +78,21 @@ export function ClaimFace({
 export function ClaimSheet({
   open,
   rises = false,
+  over = false,
   ...face
 }: ClaimFaceProps & {
   open: boolean
   /** on a phone it comes from below over the list it belongs to, instead of taking the whole screen */
   rises?: boolean
+  /** it was opened from a drawer that is there already, and stands over it */
+  over?: boolean
 }) {
   return (
     <DetailFrame
       open={open}
       onClose={face.onClose}
       rises={rises}
+      over={over}
       data-testid="claim-sheet"
       data-claim={face.claimId}
     >

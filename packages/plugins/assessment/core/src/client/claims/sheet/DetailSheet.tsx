@@ -37,6 +37,11 @@ const styles = stylex.create({
     flexBasis: { default: 'min(600px, 100%)', [breakpoints.phone]: '100%' },
     width: { default: 'min(600px, 100%)', [breakpoints.phone]: '100%' },
   },
+  // another of these opens over it, and an edge of it stays in sight beneath
+  under: {
+    flexBasis: { default: 'min(1000px, 100%)', [breakpoints.phone]: '100%' },
+    width: { default: 'min(1000px, 100%)', [breakpoints.phone]: '100%' },
+  },
   head: {
     flexShrink: 0,
     paddingBlockStart: { default: 14, [breakpoints.phone]: 8 },
@@ -128,6 +133,7 @@ const styles = stylex.create({
     borderStartStartRadius: 18,
     borderStartEndRadius: 18,
   },
+  risenUnder: { height: '94dvh' },
   grab: { flexShrink: 0, touchAction: 'none' },
   grabBar: { display: 'grid', height: 18, placeItems: 'center' },
   handle: {
@@ -241,12 +247,43 @@ const styles = stylex.create({
 /** whether the frame came from below, over the list it belongs to */
 const Risen = createContext(false)
 
+/** where a letter is a letter, or belongs to what has just been opened */
+const WRITES =
+  'input:not([type="radio"]):not([type="checkbox"]), textarea, select, [contenteditable], [role="menu"], [role="listbox"], [data-slot="popover-content"]'
+
+/** J and K go along the list it was opened from, as they do on the bench */
+const useWalkKeys = (place: SheetPlace | null) => {
+  const head = useRef<HTMLElement | null>(null)
+  const now = useRef(place)
+  now.current = place
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => {
+      const step = event.key.toLowerCase() === 'j' ? 1 : event.key.toLowerCase() === 'k' ? -1 : 0
+      const seat = now.current
+      if (step === 0 || seat === null || seat.of < 2 || event.defaultPrevented) return
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
+      const own = head.current
+      // something is being written, or something else lies over it
+      if (own === null || own.closest('[inert]') !== null) return
+      if (event.target instanceof Element && event.target.closest(WRITES) !== null) return
+      event.preventDefault()
+      if (step === 1) seat.onNext()
+      else seat.onPrevious()
+    }
+    window.addEventListener('keydown', down)
+    return () => window.removeEventListener('keydown', down)
+  }, [])
+  return head
+}
+
 /** the drawer itself, from the side at a desk and from below in the hand */
 export function DetailFrame({
   open,
   onClose,
   rises = false,
   narrow = false,
+  under = false,
+  over = false,
   children,
   ...marks
 }: {
@@ -256,6 +293,10 @@ export function DetailFrame({
   rises?: boolean
   /** what stands in it has one half, and takes less room */
   narrow?: boolean
+  /** what is opened from it stands over it in a drawer of the usual width */
+  under?: boolean
+  /** it stands over such a one */
+  over?: boolean
   children: ReactNode
   'data-testid': string
   'data-claim'?: string
@@ -267,9 +308,17 @@ export function DetailFrame({
       <SheetContent
         side={risen ? 'bottom' : 'right'}
         showCloseButton={false}
-        restfulFocus={risen}
+        // nothing in it is singled out: it was opened to be read
+        restfulFocus
+        over={over}
         {...marks}
-        xstyle={[styles.panel, narrow && styles.narrow, risen && styles.risen]}
+        xstyle={[
+          styles.panel,
+          narrow && styles.narrow,
+          under && styles.under,
+          risen && styles.risen,
+          risen && under && styles.risenUnder,
+        ]}
       >
         <Risen value={risen}>{children}</Risen>
       </SheetContent>
@@ -340,6 +389,7 @@ export function DetailFace({
   onClose: () => void
 }) {
   const risen = use(Risen)
+  const head = useWalkKeys(place)
   const [half, setHalf] = useState<'main' | 'aside'>('main')
   const mainAt = useRef<HTMLDivElement | null>(null)
   const asideAt = useRef<HTMLElement | null>(null)
@@ -361,6 +411,7 @@ export function DetailFace({
   return (
     <>
       <header
+        ref={head}
         {...(risen ? { 'data-sheet-grab': '' } : {})}
         {...stylex.props(styles.head, aside === null && styles.headAlone, risen && styles.grab)}
       >
@@ -396,6 +447,7 @@ export function DetailFace({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={walk.previous}
+                title={m.bench_withKey({ name: walk.previous, key: 'K' })}
                 onClick={place.onPrevious}
                 className={stylex.props(styles.key).className}
               >
@@ -405,6 +457,7 @@ export function DetailFace({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={walk.next}
+                title={m.bench_withKey({ name: walk.next, key: 'J' })}
                 onClick={place.onNext}
                 className={stylex.props(styles.key).className}
               >

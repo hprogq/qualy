@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { claimOf, DEFAULT_VIEWPORT, entryId, RECORDED_ITEM_ID } from './support/claims-pages.tsx'
 import {
   accountOf,
@@ -24,7 +24,7 @@ import { addressNow, apiError } from './support/screen.tsx'
 
 // One person of a round, opened over the list they stand in: what they came to
 // and every claim behind it, what is still open and with whom, and how they
-// came onto the roster. One of their claims opens in the same drawer.
+// came onto the roster. One of their claims opens in a drawer over it.
 
 afterEach(() => page.viewport(DEFAULT_VIEWPORT.width, DEFAULT_VIEWPORT.height))
 
@@ -156,21 +156,33 @@ describe('somebody opened from the list', () => {
 })
 
 describe('one of their claims', () => {
-  it('takes their place in the drawer, with the way back to them and on to the next', async () => {
+  it('lies over them in a narrower drawer, and they are there again once it is closed', async () => {
     await open(`?participant=${participantId(1)}`)
     await sheet().getByTestId('statement-claim').filter({ hasText: '挑战杯' }).click()
     await expect.poll(() => said().get('claim')).toBe(entryId(2))
     await expect.element(page.getByTestId('claim-state')).toHaveTextContent('班级审核中')
-    // the same drawer, and not another over it
-    expect(
-      document.querySelectorAll('[data-testid="person-sheet"], [data-testid="claim-sheet"]'),
-    ).toHaveLength(1)
-    await expect.element(sheet()).toMatchTextContent('3 / 3')
-    await sheet().getByRole('button', { name: '下一条' }).click()
+    const claim = page.getByTestId('claim-sheet')
+    const boxOf = (testId: string) =>
+      document.querySelector(`[data-testid="${testId}"]`)!.getBoundingClientRect()
+    // an edge of the one beneath stays in sight
+    await expect
+      .poll(() => Math.round(boxOf('claim-sheet').left - boxOf('person-sheet').left))
+      .toBeGreaterThanOrEqual(48)
+    await expect.element(claim).toMatchTextContent('3 / 3')
+    await claim.getByRole('button', { name: '下一条' }).click()
     await expect.poll(() => said().get('claim')).not.toBe(entryId(2))
-    await page.getByTestId('sheet-up').click()
+    // the same by the letters of the bench, and the one beneath stays where it is
+    await userEvent.keyboard('k')
+    await expect.poll(() => said().get('claim')).toBe(entryId(2))
+    expect(said().get('participant')).toBe(participantId(1))
+    // a key takes away what lies on top, and only that
+    await userEvent.keyboard('{Escape}')
     await expect.poll(() => said().get('claim')).toBeNull()
+    await expect.element(claim).not.toBeInTheDocument()
+    expect(said().get('participant')).toBe(participantId(1))
     await expect.element(sheet().getByRole('heading', { name: '孙成' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => said().get('participant')).toBeNull()
   })
 
   it('is sent back from there, and everything about them is read again', async () => {
@@ -377,10 +389,13 @@ describe('somebody in the hand', () => {
     await expect.element(sheet()).toBeVisible()
     goBack()
     await expect.poll(() => said().get('participant')).toBeNull()
-    // and closed from a claim, it goes back past both at once
+    // closed by its key a claim leaves them where they were, and they close by theirs
     await page.getByTestId('people-list').getByRole('button').nth(0).click()
     await sheet().getByTestId('statement-claim').first().click()
     await expect.element(page.getByTestId('claim-state')).toBeVisible()
+    await page.getByTestId('claim-sheet').getByRole('button', { name: '关闭' }).click()
+    await expect.poll(() => said().get('claim')).toBeNull()
+    expect(said().get('participant')).not.toBeNull()
     await sheet().getByRole('button', { name: '关闭' }).click()
     await expect.poll(() => said().get('participant')).toBeNull()
     expect(addressNow()).toBe(`/assessment/batches/${BATCH_ID}/results`)
