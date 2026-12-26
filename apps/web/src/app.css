@@ -55,7 +55,6 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  view-transition-class: qualy-chrome;
 }
 [data-mantine-shared-portal-node] > *,
 [data-slot='toaster'] > * {
@@ -63,11 +62,19 @@
 }
 [data-mantine-shared-portal-node] {
   z-index: 1000;
-  view-transition-name: qualy-overlays;
 }
 [data-slot='toaster'] {
   z-index: 3000;
+}
+/* Named only while pages cross over: a named element is what a veil inside it
+   sees of the page, which is nothing, and the blur behind a dialog was gone. */
+html:active-view-transition [data-mantine-shared-portal-node] {
+  view-transition-name: qualy-overlays;
+  view-transition-class: qualy-chrome;
+}
+html:active-view-transition [data-slot='toaster'] {
   view-transition-name: qualy-remarks;
+  view-transition-class: qualy-chrome;
 }
 /* A change of theme is one crossfade of the whole window as it stands, with
    whatever a browser's own helpers have put over it (theme.tsx). */

@@ -649,8 +649,8 @@ describe('the workspace shell', () => {
         .filter((one) => one !== 'root')
         .sort()
     for (const [width, over] of [
-      [1280, ['qualy-head', 'qualy-remarks', 'qualy-subject']],
-      [390, ['qualy-foot', 'qualy-remarks', 'qualy-subject']],
+      [1280, ['qualy-head', 'qualy-subject']],
+      [390, ['qualy-foot', 'qualy-subject']],
     ] as const) {
       await page.viewport(width, 844)
       const { unmount } = await renderScreen({
@@ -660,7 +660,7 @@ describe('the workspace shell', () => {
       })
       await expect.element(page.getByRole('link', { name: '阶段安排' })).toBeVisible()
       // each once: two of one name and the browser crosses over with neither
-      await expect.poll(() => named().filter((one) => one !== 'qualy-overlays')).toEqual(over)
+      await expect.poll(named).toEqual(over)
       await unmount()
     }
   })

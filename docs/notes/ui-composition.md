@@ -262,5 +262,6 @@ RailShell 挂 `ScreenFillScope`,页面用
   元素之上,所以凡是压在页面上面的部分都要有自己的 `view-transition-name`:顶栏、侧栏或手机页头、
   底栏(`layout-default/over-page.styles.ts`),以及浮层和提示的容器(`apps/web/src/app.css`)。
   新增一处固定在页面之上的外壳部件时,在同一处登记。浮层容器与窗口同大:高度为零的元素拍不出图片,
-  挂在里面的下拉框会在过渡期间消失。换主题时 `data-recolouring` 取消所有命名,整个窗口作为一张图过渡,
+  挂在里面的下拉框会在过渡期间消失。它们只在过渡期间命名(`:active-view-transition`):
+  平时命名会让对话框背后的模糊失效。换主题时 `data-recolouring` 取消所有命名,整个窗口作为一张图过渡,
   浏览器扩展插入的浮层也在其中。
