@@ -36,6 +36,22 @@ export const LIVE_RELEASE_PARAM = 'release'
  */
 export const LIVE_IDENTITY_PARAM = 'identity'
 
+/**
+ * When the server drew the page, by the server's own clock: whatever a page
+ * shows was read after that, so what was announced since is all it may not
+ * know of.
+ */
+export const LIVE_SINCE_PARAM = 'since'
+
+/**
+ * The first word on every connection that was let in. `sync`: something may
+ * have happened while nobody was listening, so read again. `current`: nothing
+ * has since the page was drawn that it would have heard of, but for the
+ * wake-ups that follow at once.
+ */
+export const LIVE_SYNC = 'sync'
+export const LIVE_CURRENT = 'current'
+
 /** what the browser sends: the answer to a heartbeat, and nothing else */
 export const LIVE_PONG = 'pong'
 

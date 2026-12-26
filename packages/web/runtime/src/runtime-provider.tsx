@@ -31,6 +31,7 @@ import {
 import { identityChanging, presentedManifest, identityRefused } from './session/session-recovery.ts'
 import { SessionRecoveryGate } from './session/session-recovery-gate.tsx'
 import { LiveChannels, type LiveChannelsOptions } from './live/live-channel.ts'
+import { useRenderedAt } from './document/document-now.tsx'
 import { LiveChannelsContext, liveIdentityOf } from './live/live-channel-context.tsx'
 import type { ComponentRegistry } from './surfaces/registry.ts'
 import { placePages } from './routing/placed-pages.ts'
@@ -142,9 +143,11 @@ export function RuntimeProvider({
   // session is a session lost like any request that finds out, and goes to
   // the same handler; a page the server will not talk to goes to whoever
   // blocks the page.
+  const renderedAt = useRenderedAt()
   const [channels] = useState(
     () =>
       new LiveChannels({
+        ...(renderedAt === undefined ? {} : { renderedAt }),
         ...(webSocket === undefined ? {} : { webSocket }),
         ...(liveTiming === undefined ? {} : { timing: liveTiming }),
         ...(clientIdentity === undefined ? {} : { clientIdentity }),

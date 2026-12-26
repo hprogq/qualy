@@ -9,6 +9,7 @@ import {
   LIVE_IDENTITY_PARAM,
   LIVE_PROTOCOL_PARAM,
   LIVE_RELEASE_PARAM,
+  LIVE_SINCE_PARAM,
   LIVE_SILENCE_MS,
   LIVE_SUBPROTOCOL,
 } from './live-socket.ts'
@@ -76,6 +77,8 @@ export const liveClientOf = (
   readonly protocol: string | undefined
   readonly release: string | undefined
   readonly identity: string | undefined
+  /** when the page was drawn; none where it does not say, or says no instant */
+  readonly since: number | undefined
 } => {
   const url = new URL(request.url, 'http://live.invalid')
   const one = (name: string) => {
@@ -86,6 +89,9 @@ export const liveClientOf = (
     protocol: one(LIVE_PROTOCOL_PARAM),
     release: one(LIVE_RELEASE_PARAM),
     identity: one(LIVE_IDENTITY_PARAM),
+    since: /^\d{10,16}$/.test(one(LIVE_SINCE_PARAM) ?? '')
+      ? Number(one(LIVE_SINCE_PARAM))
+      : undefined,
   }
 }
 

@@ -88,6 +88,23 @@ describe('a tab holding a batch open', () => {
     expect(channels.size()).toBe(0)
   })
 
+  it('says when its document was drawn, and takes being told that nothing changed for an answer', async () => {
+    const { server, channels } = channelsOn(
+      (socket) => {
+        socket.accept()
+        socket.send('current')
+      },
+      { renderedAt: 1_790_000_000_000 },
+    )
+    const screen = listener()
+    const release = channels.hold('user:a', PATH, screen.holder)
+    await until(() => screen.now()?.live === true)
+    expect(server.sockets[0]!.url.searchParams.get('since')).toBe('1790000000000')
+    // the screen hears the word itself, and is not told to read again
+    expect(screen.kinds).toEqual(['current'])
+    release()
+  })
+
   it('keeps the connection for a screen that comes back inside the grace', async () => {
     const { server, channels } = channelsOn(welcoming)
     const screen = listener()

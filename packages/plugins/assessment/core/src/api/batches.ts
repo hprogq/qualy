@@ -32,13 +32,16 @@ import { termsInOrder } from '../review/terms.ts'
  *
  * `sync` opens every (re)connection, once the server has judged the
  * listener and subscribed it: whatever happened while nobody was listening,
- * the answer is the same - read again. `heartbeat` keeps middleboxes from
+ * the answer is the same - read again. `current` opens it instead where the
+ * page was drawn a moment ago and the server knows what was announced since:
+ * nothing, or the wake-ups that follow at once. `heartbeat` keeps middleboxes from
  * reaping a quiet connection, and the page answers each one so the server
  * knows it is still there; it means nothing else.
  */
 export const batchLiveEvent = Schema.Struct({
   kind: Schema.Literals([
     'sync',
+    'current',
     'heartbeat',
     'review-inbox-changed',
     'review-instance-changed',

@@ -4,12 +4,15 @@ import type { ClientUnsupportedReason } from '@qualy/release-contract'
 import { ANONYMOUS_IDENTITY } from '@qualy/api-kit'
 import {
   LIVE_CLOSE,
+  LIVE_CURRENT,
   LIVE_PONG,
   LIVE_IDENTITY_PARAM,
   LIVE_PROTOCOL_PARAM,
   LIVE_RELEASE_PARAM,
+  LIVE_SINCE_PARAM,
   LIVE_SILENCE_MS,
   LIVE_SUBPROTOCOL,
+  LIVE_SYNC,
   liveCloseVerdict,
   unsupportedReasonOf,
 } from '@qualy/api-kit/live-socket'
@@ -125,6 +128,8 @@ export interface LiveChannelsOptions {
   readonly webSocket?: Socket.WebSocketConstructor['Service']
   /** who the page is, said in the query since a WebSocket carries no headers */
   readonly clientIdentity?: ClientIdentity
+  /** when the server drew the document, where one did */
+  readonly renderedAt?: number
   /** the session is gone: the runtime's flow for a session lost */
   readonly onSessionLost?: () => void
   /** this page cannot talk to this server: the release coordinator's */
@@ -138,7 +143,9 @@ export interface LiveChannelsOptions {
   readonly timing?: Partial<LiveTiming>
 }
 
-type ChannelOptions = Required<Omit<LiveChannelsOptions, 'clientIdentity' | 'base' | 'timing'>> & {
+type ChannelOptions = Required<
+  Omit<LiveChannelsOptions, 'clientIdentity' | 'renderedAt' | 'base' | 'timing'>
+> & {
   readonly timing: LiveTiming
 }
 
@@ -298,7 +305,7 @@ class Channel {
         },
         message: (kind) => {
           if (generation !== this.generation) return
-          if (kind === 'sync') {
+          if (kind === LIVE_SYNC || kind === LIVE_CURRENT) {
             this.syncedAt = this.options.now()
             this.refusals = 0
             this.clearAnswer()
@@ -438,6 +445,7 @@ export class LiveChannels {
   private readonly options: ChannelOptions
   private readonly base: () => string
   private readonly clientIdentity: ClientIdentity | undefined
+  private readonly renderedAt: number | undefined
   private identity: string | undefined
   private detach: (() => void) | undefined
   private frozen = false
@@ -454,6 +462,7 @@ export class LiveChannels {
     }
     this.base = options.base ?? (() => globalThis.location.href)
     this.clientIdentity = options.clientIdentity
+    this.renderedAt = options.renderedAt
   }
 
   /** the socket address of an api path, with who the page is in its query */
@@ -471,6 +480,9 @@ export class LiveChannels {
         identity.startsWith('user:') ? identity.slice('user:'.length) : ANONYMOUS_IDENTITY,
       )
     }
+    // everything a page of this document shows was read after it was drawn
+    if (this.renderedAt !== undefined)
+      url.searchParams.set(LIVE_SINCE_PARAM, String(this.renderedAt))
     return url.href
   }
 

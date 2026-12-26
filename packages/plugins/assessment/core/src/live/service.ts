@@ -12,6 +12,7 @@ import {
 import { DatabaseNotifications } from '@qualy/plugin-database/server'
 import { Assembled } from '@qualy/api-kit/assembled'
 import { ASSESSMENT_LIVE_CHANNEL, liveEventSchema, type AssessmentLiveEvent } from './events.ts'
+import { announcementMemory, type AnnouncementMemory } from './memory.ts'
 import {
   connectionLedger,
   DEFAULT_CONNECTION_LIMITS,
@@ -41,6 +42,8 @@ export class AssessmentLive extends Context.Service<
      * announced in between falls through the gap.
      */
     readonly subscribe: Effect.Effect<Stream.Stream<AssessmentLiveEvent>, never, Scope.Scope>
+    /** what was announced since an instant, as far as this process can vouch for it */
+    readonly missedSince: AnnouncementMemory['since']
     /** how many connections this process keeps open, and for how long */
     readonly connections: ConnectionLedger
   }
@@ -53,6 +56,7 @@ export class AssessmentLive extends Context.Service<
         const notifications = yield* DatabaseNotifications
         const assembled = yield* Assembled
         const pubsub = yield* PubSub.sliding<AssessmentLiveEvent>(1024)
+        const memory = announcementMemory()
 
         // one pass over one LISTEN session; ends when the session dies
         const drain = notifications.listen(ASSESSMENT_LIVE_CHANNEL).pipe(
@@ -70,6 +74,7 @@ export class AssessmentLive extends Context.Service<
                 yield* Effect.logWarning('assessment live payload not understood')
                 return
               }
+              memory.heard(parsed.success)
               yield* PubSub.publish(pubsub, parsed.success)
             }),
           ),
@@ -79,12 +84,13 @@ export class AssessmentLive extends Context.Service<
         // Notifications missed in between are gone by design; reconnected
         // browsers re-read on their own sync/poll cadence.
         const loop = Effect.repeat(
-          drain.pipe(
+          Effect.andThen(Effect.sync(memory.listening), drain).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning('assessment live listener interrupted, reconnecting').pipe(
                 Effect.andThen(Effect.logDebug(cause)),
               ),
             ),
+            Effect.ensuring(Effect.sync(memory.deaf)),
           ),
           Schedule.spaced('3 seconds'),
         )
@@ -100,6 +106,7 @@ export class AssessmentLive extends Context.Service<
         return AssessmentLive.of({
           events: Stream.fromPubSub(pubsub),
           subscribe: Effect.map(PubSub.subscribe(pubsub), Stream.fromSubscription),
+          missedSince: memory.since,
           connections: connectionLedger(DEFAULT_CONNECTION_LIMITS),
         })
       }),

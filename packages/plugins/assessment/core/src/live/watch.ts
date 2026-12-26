@@ -6,7 +6,7 @@ import { judgeDocumentIdentity } from '@qualy/auth-contract/identity-key'
 import { ClientAssembly, clientRefusal } from '@qualy/api-kit/client-assembly'
 import { originMatches, publicOriginOf, trustedProxies } from '@qualy/api-kit/origin'
 import { currentRequestContext, webSocketSession } from '@qualy/api-kit/request'
-import { LIVE_CLOSE } from '@qualy/api-kit/live-socket'
+import { LIVE_CLOSE, LIVE_CURRENT, LIVE_SYNC } from '@qualy/api-kit/live-socket'
 import {
   liveClientOf,
   offersLiveSubprotocol,
@@ -266,6 +266,22 @@ export const watchBatch = (input: {
           ),
           Stream.map((event) => ({ kind: event.kind })),
         )
+        // Asked once it is subscribed, so what is announced meanwhile comes
+        // twice rather than not at all. A page that was just drawn is told
+        // the kinds it missed, which is mostly none, instead of being sent to
+        // read everything it has a second time.
+        const { since } = declared
+        const missed = since === undefined ? undefined : live.missedSince(since)
+        const caughtUp =
+          missed === undefined
+            ? undefined
+            : new Set(
+                missed.flatMap((event) =>
+                  standing !== undefined && hears(standing, principal, batchId, event)
+                    ? [event.kind]
+                    : [],
+                ),
+              )
         const recheck: Effect.Effect<LiveRefusal | undefined> = Effect.gen(function* () {
           if (!(yield* presence.isLive(principal.sessionId))) {
             return { code: LIVE_CLOSE.unauthenticated, reason: 'session ended' }
@@ -278,8 +294,14 @@ export const watchBatch = (input: {
         // spread, so a process restarted under a thousand pages does not
         // have them all renew, or all ask again, in the same second
         const ending = yield* serveLiveSocket(socket, {
-          messages,
-          sync: { kind: 'sync' },
+          messages:
+            caughtUp === undefined
+              ? messages
+              : Stream.concat(
+                  Stream.fromIterable([...caughtUp].map((kind) => ({ kind }))),
+                  messages,
+                ),
+          sync: { kind: caughtUp === undefined ? LIVE_SYNC : LIVE_CURRENT },
           lifetime: yield* spread(live.connections.limits.lifetime, 0.1),
           recheck: { every: yield* spread(live.connections.limits.recheck, 0.2), check: recheck },
         }).pipe(

@@ -163,6 +163,8 @@ export function useBatchLive(batchId: string, onWake: (wake: BatchWake) => void)
     const event = { kind }
     // a heartbeat never reaches here - the channel answers it - and a kind
     // this page does not know moves nothing it shows
-    if (isBatchLiveEvent(event) && event.kind !== 'heartbeat') burst.wake(event.kind)
+    // and a line that opens on a page as fresh as it can be wakes nobody
+    if (!isBatchLiveEvent(event) || event.kind === 'heartbeat' || event.kind === 'current') return
+    burst.wake(event.kind)
   })
 }

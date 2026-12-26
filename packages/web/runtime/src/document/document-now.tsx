@@ -46,6 +46,9 @@ export function DocumentNow({
   return <Rendered value={{ at, zone }}>{children}</Rendered>
 }
 
+/** when the server drew this document, by its own clock; undefined where none did */
+export const useRenderedAt = (): number | undefined => useContext(Rendered).at
+
 /** now, as this render may say it: the server's moment while hydrating, the clock after */
 export function useDocumentNow(): number {
   const hydrating = useHydrating()

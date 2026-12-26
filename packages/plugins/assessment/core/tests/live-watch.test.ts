@@ -90,6 +90,9 @@ const until = async (predicate: () => boolean, ms = 5_000) => {
   }
 }
 
+/** what the bus says was announced since an instant; not known unless a test says so */
+let missed: (at: number) => readonly AssessmentLiveEvent[] | undefined = () => undefined
+
 const open: Line[] = []
 const held = (line: Line) => {
   open.push(line)
@@ -150,6 +153,7 @@ describe.runIf(postgresAvailable)('the batch live channel, as served', () => {
       AssessmentLive.of({
         events: Stream.fromPubSub(bus),
         subscribe: Effect.map(PubSub.subscribe(bus), Stream.fromSubscription),
+        missedSince: (at) => missed(at),
         connections: ledger,
       }),
     )
@@ -263,6 +267,62 @@ describe.runIf(postgresAvailable)('the batch live channel, as served', () => {
       }),
     )
     await until(() => accepted.kinds.includes('sync'))
+  })
+
+  it('tells a page that was just drawn what it missed, and not to read everything again', async () => {
+    const drawn = Date.now()
+    const told: number[] = []
+    const since = (what: readonly AssessmentLiveEvent[] | undefined) => {
+      missed = (at) => {
+        told.push(at)
+        return what
+      }
+    }
+    const said = (
+      kind: AssessmentLiveEvent['kind'],
+      over: Partial<AssessmentLiveEvent> = {},
+    ): AssessmentLiveEvent => ({ tenantId, batchId, kind, subjectUserId: null, ...over })
+    const page = (at: string) =>
+      held(
+        dial({
+          query: `?protocol=${CURRENT_CLIENT_PROTOCOL}&release=web-r1&identity=${identityKeyOf({ tenantId, userId: adminId })}&since=${at}`,
+        }),
+      )
+    try {
+      since([])
+      const quiet = page(String(drawn))
+      await until(() => quiet.kinds.length > 0)
+      expect(quiet.kinds).toEqual(['current'])
+      expect(told).toEqual([drawn])
+      // what is announced from now on it hears as ever
+      announce('phase-changed')
+      await until(() => quiet.kinds.length > 1)
+      expect(quiet.kinds).toEqual(['current', 'phase-changed'])
+      // each kind once, and only what is said to it: not what is about another round
+      since([
+        said('entries-changed'),
+        said('entries-changed'),
+        said('item-changed', { batchId: '01a0b900-0000-7000-8000-00000000beef' }),
+        said('result-changed'),
+      ])
+      const behind = page(String(drawn))
+      await until(() => behind.kinds.length > 2)
+      expect(behind.kinds).toEqual(['current', 'entries-changed', 'result-changed'])
+      // where the server cannot vouch for the time since, it is read again
+      since(undefined)
+      const unsure = page(String(drawn))
+      await until(() => unsure.kinds.length > 0)
+      expect(unsure.kinds).toEqual(['sync'])
+      // an instant that is none is not asked about
+      told.length = 0
+      since([])
+      const garbled = page('yesterday')
+      await until(() => garbled.kinds.length > 0)
+      expect(garbled.kinds).toEqual(['sync'])
+      expect(told).toEqual([])
+    } finally {
+      missed = () => undefined
+    }
   })
 
   it("closes with 4410 for a page that is somebody else's, before anything is heard", async () => {

@@ -131,6 +131,7 @@ describe.runIf(postgresAvailable)('who hears what moves a total', () => {
       AssessmentLive.of({
         events: Stream.fromIterable(announced),
         subscribe: Effect.succeed(Stream.fromIterable(announced)),
+        missedSince: () => undefined,
         connections: connectionLedger(DEFAULT_CONNECTION_LIMITS),
       }),
     )
