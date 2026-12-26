@@ -261,12 +261,51 @@ describe('whose statistics they are', () => {
     const key = page.getByTestId('statistics-scope')
     await expect.element(key).toMatchTextContent('100 个单位')
     await key.click()
+    await page.getByRole('button', { name: '展开专业 100' }).click()
     await page.getByRole('checkbox', { name: /甲班 100/ }).click()
     await expect.element(page.getByText('最多选择 100 个单位')).toBeVisible()
     expect(said().get('units')!.split(',')).toEqual(chosen)
     // a branch whole is one unit, whatever is below it
     await page.getByRole('checkbox', { name: /乙班 0/ }).click()
     await expect.poll(() => said().get('units')!.split(',')[0]).toBe(id(0))
+  })
+
+  it('are found among two thousand units, which open one by one', async () => {
+    const id = (n: number) => `cccccccc-cccc-4ccc-8ccc-${String(n).padStart(12, '0')}`
+    const colleges = Array.from({ length: 20 }, (_, n) => n)
+    const units = colleges.flatMap((c) => [
+      { id: id(c * 1000), name: `学院 ${String(c)}`, parentId: null, typeId: 'a', within: 100 },
+      ...Array.from({ length: 100 }, (_, k) => ({
+        ...{ id: id(c * 1000 + k + 1), name: `班级 ${String(c)}-${String(k)}`, typeId: 'b' },
+        ...{ parentId: id(c * 1000), within: 1 },
+      })),
+    ])
+    await open(`?units=${id(3043)}`, {
+      frame: { units: units.map((one) => ({ ...one, many: 0 })), people: 2000 },
+    })
+    const key = page.getByTestId('statistics-scope')
+    await expect.element(key).toMatchTextContent('班级 3-42')
+    await key.click()
+    const boxes = () => page.getByRole('checkbox').elements().length
+    // everybody, the colleges, and the classes of the one that has what was chosen
+    await expect.poll(boxes).toBe(121)
+    await expect.element(page.getByRole('checkbox', { name: /^班级 3-42/ })).toBeChecked()
+    await page.getByRole('button', { name: '展开学院 5' }).click()
+    await expect.poll(boxes).toBe(221)
+    // letting go of what was chosen folds nothing away under the hand
+    await page.getByRole('checkbox', { name: /^班级 3-42/ }).click()
+    await expect.element(key).toMatchTextContent('全部参评人')
+    expect(boxes()).toBe(221)
+    await page.getByRole('button', { name: '收起学院 3' }).click()
+    await expect.poll(boxes).toBe(121)
+    // a few words find sixty of them, and say how many more there are
+    await page.getByRole('searchbox', { name: '搜索单位' }).fill('班级 5-')
+    await expect.poll(boxes).toBe(60)
+    await expect.element(page.getByText('另有 40 个单位未列出，请继续输入名称')).toBeVisible()
+    await page.getByRole('searchbox', { name: '搜索单位' }).fill('班级 5-42')
+    await expect.poll(boxes).toBe(1)
+    await page.getByRole('checkbox', { name: /^班级 5-42/ }).click()
+    await expect.poll(() => said().get('units')).toBe(id(5043))
   })
 
   it('say so where the round has nobody in it at all', async () => {

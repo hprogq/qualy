@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon, SearchIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { FolioRise } from '@qualy/ui/folio'
@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { SearchField } from '@qualy/ui/search-field'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useFind } from '../table/use-find.ts'
+import { useUnitTree } from '../table/use-unit-tree.ts'
 import { useWhole } from './format.ts'
 import { keys } from './key-styles.ts'
 import type { Scope } from './use-scope.ts'
@@ -15,7 +16,8 @@ import * as m from '#messages'
 
 // Whose statistics they are: everybody a reader is told of, or the people of
 // any units of the round, a unit with everything below it. Each press counts
-// at once; what a phone keeps at the foot only shuts the list.
+// at once; what a phone keeps at the foot only shuts the list. Where there are
+// too many units for a list, the outermost stand there and open one by one.
 
 const styles = stylex.create({
   window: { gap: 0, padding: 0, overflow: 'hidden' },
@@ -43,6 +45,26 @@ const styles = stylex.create({
   },
   labelPhone: { minHeight: 48, fontSize: 15 },
   inset: (depth: number) => ({ paddingInlineStart: 8 + Math.min(depth, 9) * 24 }),
+  // ---- where they fold ----
+  line: { display: 'flex', alignItems: 'center' },
+  lineInset: (depth: number) => ({ paddingInlineStart: 2 + Math.min(depth, 9) * 20 }),
+  fold: {
+    display: 'grid',
+    width: 24,
+    height: 34,
+    flexShrink: 0,
+    placeItems: 'center',
+    borderRadius: 6,
+    color: tokens.mutedForeground,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
+  },
+  foldPhone: { width: 36, height: 48 },
+  turned: { transform: 'rotate(90deg)' },
+  bare: { width: 24, flexShrink: 0 },
+  barePhone: { width: 36 },
+  folding: { minWidth: 0, flexGrow: 1, paddingInlineStart: 2 },
   words: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   on: { fontWeight: 600 },
   many: {
@@ -182,16 +204,17 @@ export function ScopeMenu({ scope, compact }: { scope: Scope; compact: boolean }
 }
 
 function Units({ scope, compact }: { scope: Scope; compact: boolean }) {
-  const [sought, setSought] = useState('')
-  const find = useFind(sought, setSought)
+  // the way to what was chosen as it was opened: nothing folds away under the hand
+  const [chosen] = useState(() => scope.ticks.tops.map(({ id }) => id))
+  const tree = useUnitTree(scope.units, chosen)
+  const find = useFind(tree.sought, tree.setSought)
   const whole = useWhole()
-  const words = sought.trim().toLocaleLowerCase()
+  const { found } = tree
   const lines =
-    words === ''
-      ? scope.lines
-      : scope.lines
-          .filter(({ name }) => name.toLocaleLowerCase().includes(words))
-          .map((line) => ({ ...line, depth: 0 }))
+    found === null
+      ? tree.lines
+      : found.map((unit) => ({ ...unit, depth: 0, open: null, onTurn: () => {} }))
+  const folds = tree.folds && found === null
   return (
     <>
       <div {...stylex.props(compact ? styles.findPhone : styles.find)}>
@@ -207,7 +230,7 @@ function Units({ scope, compact }: { scope: Scope; compact: boolean }) {
         aria-label={m.statistics_scope()}
         {...stylex.props(!compact && styles.list)}
       >
-        {words === '' && (
+        {found === null && (
           <div {...stylex.props(styles.unit)}>
             <label {...stylex.props(styles.label, compact && styles.labelPhone, styles.inset(0))}>
               <Checkbox checked={scope.all} onCheckedChange={scope.clear} />
@@ -219,14 +242,43 @@ function Units({ scope, compact }: { scope: Scope; compact: boolean }) {
           </div>
         )}
         {lines.length === 0 && <p {...stylex.props(styles.none)}>{m.statistics_noUnit()}</p>}
-        {lines.map(({ id, name, depth, within }) => {
+        {lines.map(({ id, name, depth, within, open, onTurn }) => {
           const state = scope.ticks.stateOf(id)
           // where the same name stands twice, a search tells which of them it is
-          const said = words === '' ? name : (scope.labels.get(id) ?? name)
+          const said = found === null ? name : (scope.labels.get(id) ?? name)
           return (
-            <div key={id} {...stylex.props(styles.unit, stylex.defaultMarker())}>
+            <div
+              key={id}
+              {...stylex.props(
+                styles.unit,
+                folds && styles.line,
+                folds && styles.lineInset(depth),
+                stylex.defaultMarker(),
+              )}
+            >
+              {folds &&
+                (open === null ? (
+                  <span {...stylex.props(styles.bare, compact && styles.barePhone)} />
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={(open ? m.people_fold : m.people_unfold)({ unit: name })}
+                    aria-expanded={open}
+                    onClick={onTurn}
+                    {...stylex.props(styles.fold, compact && styles.foldPhone)}
+                  >
+                    <ChevronRightIcon
+                      aria-hidden
+                      {...stylex.props(styles.glyph, open && styles.turned)}
+                    />
+                  </button>
+                ))}
               <label
-                {...stylex.props(styles.label, compact && styles.labelPhone, styles.inset(depth))}
+                {...stylex.props(
+                  styles.label,
+                  compact && styles.labelPhone,
+                  folds ? styles.folding : styles.inset(depth),
+                )}
               >
                 <Checkbox checked={state} onCheckedChange={() => scope.turn(id)} />
                 <span title={said} {...stylex.props(styles.words, state === true && styles.on)}>
@@ -249,6 +301,9 @@ function Units({ scope, compact }: { scope: Scope; compact: boolean }) {
             </div>
           )
         })}
+        {tree.more > 0 && (
+          <p {...stylex.props(styles.none)}>{m.people_moreUnits({ count: tree.more })}</p>
+        )}
       </div>
     </>
   )
