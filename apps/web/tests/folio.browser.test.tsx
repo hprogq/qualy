@@ -93,9 +93,16 @@ describe('the contents beside the page', () => {
     await page.viewport(1280, 800)
     await render(<Harness height={600} />)
     const sheet = box('folio-sheet')
-    // what the chosen line lies on reaches a step over the sheet; the others stop short of it
+    // what the chosen line lies on takes the sheet's edge away, which is drawn round
+    // the sheet and lies under it; the others stop short of it
     const ground = (id: string) => line(id).querySelector('[data-line-mark]')!
-    expect(ground('general').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
+    expect(ground('general').getBoundingClientRect().right).toBeCloseTo(sheet.left, 0)
+    const { top, right } = ground('general').getBoundingClientRect()
+    expect(
+      document
+        .elementsFromPoint(right - 1, top + 12)
+        .findIndex((one) => one.closest('[data-slot="folio-lines"]') !== null),
+    ).toBe(0)
     expect(line('reasons').getBoundingClientRect().right).toBeLessThanOrEqual(sheet.left)
     await expect
       .element(page.getByRole('button', { name: 'general', exact: true }))
@@ -103,7 +110,7 @@ describe('the contents beside the page', () => {
 
     await page.getByRole('button', { name: 'reasons', exact: true }).click()
     await expect.element(page.getByRole('heading', { level: 2, name: 'reasons' })).toBeVisible()
-    expect(ground('reasons').getBoundingClientRect().right).toBeCloseTo(sheet.left + 1, 0)
+    expect(ground('reasons').getBoundingClientRect().right).toBeCloseTo(sheet.left, 0)
     expect(line('general').querySelector('[aria-current]')).toBeNull()
     expect(ground('general')).toBeNull()
   })
@@ -174,7 +181,7 @@ describe('the contents where there is no room beside the page', () => {
     const view = await render(<Harness width={820} height={600} />)
     await page.getByRole('button', { name: 'show sections' }).click()
     await view.rerender(<Harness width={1100} height={600} />)
-    expect(getComputedStyle(slot('folio-contents')).position).toBe('static')
+    expect(getComputedStyle(slot('folio-contents')).position).not.toBe('absolute')
     expect(box('folio-contents').right).toBeLessThanOrEqual(box('folio-sheet').left)
   })
 })

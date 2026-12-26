@@ -67,6 +67,7 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
   },
   nameEnd: { textAlign: 'end' },
+  nameFacts: { display: 'flex', height: 24, alignItems: 'center', gap: 12, lineHeight: '24px' },
   bits: { display: 'flex', height: 10, gap: 2 },
   bit: { flexGrow: 1, flexBasis: '0%', borderRadius: 1.5, backgroundColor: marks.ahead },
   small: { height: 18, display: 'flex', alignItems: 'center' },
@@ -235,9 +236,16 @@ export function OutlineTable({
           headHeight !== undefined && styles.tall(headHeight),
         )}
       >
-        {columns.map(({ name, figure, unsaid }, at) => (
+        {columns.map(({ name, figure, unsaid, lead }, at) => (
           <div key={at} {...stylex.props(styles.headCell, seat(at))}>
-            <span {...stylex.props(styles.name, figure === true && styles.nameEnd)}>
+            <span
+              {...stylex.props(
+                styles.name,
+                // where a head says more than its name all of them begin where it does
+                facts ? styles.nameFacts : figure === true && styles.nameEnd,
+              )}
+            >
+              {facts && lead === 'box' && <Bone w={16} h={16} />}
               {unsaid === true ? null : (name ?? <Bone w={54} h={10} />)}
             </span>
             {facts && (

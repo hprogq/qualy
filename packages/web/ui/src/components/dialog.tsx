@@ -112,6 +112,9 @@ const styles = stylex.create({
     flexBasis: 'auto',
     minHeight: 0,
     gap: 24,
+    // It goes up and down and never sideways: what is wider than a window
+    // scrolls in a place of its own.
+    overflowX: 'hidden',
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     // The product's hairline thumb and no track, as the overlay scrollbars
@@ -120,9 +123,12 @@ const styles = stylex.create({
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
     // a margin traded for padding at net zero, so a focus ring at the scroll
-    // edge has room instead of being clipped
-    margin: -4,
-    padding: 4,
+    // edge has room instead of being clipped, and so has the ground of a line
+    // that reaches out past the words beside it
+    marginBlock: -4,
+    marginInline: -10,
+    paddingBlock: 4,
+    paddingInline: 10,
   },
   // The way out stays at the foot. On a phone the keys share one line at
   // the far end, as they do in the sheet a form rises in there: stacked,

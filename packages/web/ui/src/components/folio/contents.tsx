@@ -14,11 +14,14 @@ import { tokens } from '../../theme/tokens.stylex.ts'
 // towards the sheet, which it lies over by the width of the sheet's own
 // edge; above and below it the two edges run into one another in a curve, as
 // round as the line's own corners. No scrollbar stands between them: the list
-// goes on past its foot, and is seen to. Lines are as deep as they are nested, a rule down each level saying
-// what belongs to what, because a tree of units or questions may go five and
-// more levels down where indenting alone stops being readable.
+// goes on past its foot, and is seen to. Lines are as deep as they are nested,
+// a rule down each level saying what belongs to what, because a tree of units
+// or questions may go five and more levels down where indenting alone stops
+// being readable.
 
-const EDGE = tokens.border
+// the sheet's edge as it looks on the page, and opaque: where two pieces of it
+// meet they are one line, and not a darker one
+const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
 /** how round a line is, and the way its edge takes into the sheet's */
 const ROUND = 10
 /** the same with the edge itself */
@@ -115,20 +118,24 @@ const styles = stylex.create({
   tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
   // its ground is the mark under it, which is what goes from line to line
   chosen: { zIndex: 2, backgroundColor: { default: 'transparent', ':hover': 'transparent' } },
-  // One step over the sheet's own edge, and clipped where it meets the sheet;
-  // over and under it the corner between the two is filled with a curve.
+  // One shape with the sheet: a single line round three sides of it, over the
+  // sheet's own edge at the fourth, and above and below the curve by which the
+  // two go over into one another.
   mark: {
     position: 'absolute',
     zIndex: -1,
-    insetBlock: 0,
-    insetInlineStart: 0,
-    insetInlineEnd: -7,
-    borderStartStartRadius: ROUND,
-    borderEndStartRadius: ROUND,
+    boxSizing: 'border-box',
+    insetBlock: -1,
+    insetInlineStart: -1,
+    insetInlineEnd: -6,
+    borderWidth: 1,
+    borderInlineEndWidth: 0,
+    borderStyle: 'solid',
+    borderColor: EDGE,
+    borderStartStartRadius: TURN,
+    borderEndStartRadius: TURN,
     pointerEvents: 'none',
     backgroundColor: tokens.surface,
-    boxShadow: `-1px 0 0 0 ${EDGE}, 0 -1px 0 0 ${EDGE}, 0 1px 0 0 ${EDGE}`,
-    clipPath: 'inset(-11px 0 -11px -1px)',
     '::before': {
       content: '""',
       position: 'absolute',
@@ -137,7 +144,7 @@ const styles = stylex.create({
       width: TURN,
       height: TURN,
       // turned about a point outside both edges
-      backgroundImage: `radial-gradient(circle at 0 0, transparent 9.6px, ${EDGE} 10px, ${EDGE} 10.6px, ${tokens.surface} 11px)`,
+      backgroundImage: `radial-gradient(circle at 0 0, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, ${tokens.surface} 11.3px)`,
     },
     '::after': {
       content: '""',
@@ -146,7 +153,7 @@ const styles = stylex.create({
       insetBlockStart: '100%',
       width: TURN,
       height: TURN,
-      backgroundImage: `radial-gradient(circle at 0 100%, transparent 9.6px, ${EDGE} 10px, ${EDGE} 10.6px, ${tokens.surface} 11px)`,
+      backgroundImage: `radial-gradient(circle at 0 100%, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, ${tokens.surface} 11.3px)`,
     },
   },
   key: {

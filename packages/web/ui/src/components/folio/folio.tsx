@@ -59,7 +59,11 @@ const styles = stylex.create({
   },
   // The contents. Folded away in a narrow room, where the name of what is
   // open becomes the key that brings them back over the page.
+  // over the sheet, whose edge is drawn round it and so on the contents' last
+  // pixel: that is where the chosen line takes it away.
   contents: {
+    position: 'relative',
+    zIndex: 2,
     display: { default: 'flex', [at.narrow]: 'none' },
     width: 264,
     flexShrink: 0,
@@ -72,8 +76,8 @@ const styles = stylex.create({
   // while they stand over the page, and then they stand beside it again
   contentsOver: {
     display: 'flex',
-    position: { default: 'static', [at.narrow]: 'absolute' },
-    zIndex: 6,
+    position: { default: 'relative', [at.narrow]: 'absolute' },
+    zIndex: { default: 2, [at.narrow]: 6 },
     insetBlock: 0,
     insetInlineStart: 0,
     width: { default: 264, [at.narrow]: 292 },

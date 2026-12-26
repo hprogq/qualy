@@ -72,15 +72,15 @@ describe('the mark of the chosen one', () => {
     await expect.element(page.getByRole('tab', { name: 'First' })).toBeVisible()
     // it is there from the first frame, with nothing on its way
     expect(copies()).toHaveLength(0)
-    const { boxShadow: worn, backgroundColor: paper } = getComputedStyle(ground('First')!)
-    expect(worn).not.toBe('none')
+    const { borderTopWidth: worn, backgroundColor: paper } = getComputedStyle(ground('First')!)
+    expect(worn).toBe('1px')
     const seen = watching()
     const seat = line('Third').getBoundingClientRect()
     await press('button', 'Third')
     // the copy wears what the line did
     await expect.poll(() => seen).toEqual([paper])
     await expect.poll(() => copies().length).toBe(0)
-    expect(getComputedStyle(ground('Third')!).boxShadow).toBe(worn)
+    expect(getComputedStyle(ground('Third')!).borderTopWidth).toBe(worn)
     expect(ground('First')).toBeNull()
     // nothing moved for it: the lines are where they were
     expect(line('Third').getBoundingClientRect().top).toBe(seat.top)
