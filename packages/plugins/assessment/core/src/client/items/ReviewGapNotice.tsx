@@ -102,7 +102,6 @@ export function ReviewGapNotice({
   batchId,
   groups,
   blocked,
-  canAppoint,
   cannotSubmit = 0,
   cannotAppeal = 0,
 }: {
@@ -117,8 +116,6 @@ export function ReviewGapNotice({
         readonly units: number
       }
     | undefined
-  /** the reader may put people into the round's roles, so the way there is theirs */
-  canAppoint: boolean
   cannotSubmit?: number
   cannotAppeal?: number
 }) {
@@ -278,7 +275,7 @@ export function ReviewGapNotice({
             <Button variant="outline" onClick={() => setOpen(false)}>
               {m.items_stuckHide()}
             </Button>
-            {canAppoint && appointHref !== undefined && (
+            {appointHref !== undefined && (
               <Button asChild>
                 <PageLink
                   page="assessment/batch-access"

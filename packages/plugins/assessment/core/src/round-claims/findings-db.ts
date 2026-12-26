@@ -178,12 +178,18 @@ const laidTogether = (
     ),
     filed as (${places(on, 'held')}),
     judged as (${places(on, 'judged')}),
+    -- Everything read of a claim later on goes along with it from here, and no
+    -- step joins back to the claims: how many there are is not known before
+    -- they are read, and a planner that takes them for a handful goes through
+    -- all of them again for every row it has.
     filled as materialized (
-      select id, item, part, parts, kind = 'text' as wordy,
+      select id, item, fact, person, since, revision, determined_by, payload, determined_as,
+             part, parts, kind = 'text' as wordy,
              ${measuredAs(sql`filed`, figure)} as filed,
              ${measuredAs(sql`coalesce(determined, filed)`, figure)} as stands
         from (
-          select c.id, c.item, p.part, p.parts, p.kind,
+          select c.id, c.item, c.fact, c.person, c.since, c.revision, c.determined_by, c.payload,
+                 c.determined as determined_as, p.part, p.parts, p.kind,
                  nullif(btrim(c.payload ->> f.at), '') as filed,
                  nullif(btrim(c.determined ->> j.at), '') as determined
             from claims c
@@ -193,39 +199,43 @@ const laidTogether = (
         ) one
     ),
     named as materialized (
-      select f.id, w.as_filed, f.part, f.parts, f.wordy,
+      select f.id, f.item, f.fact, f.person, f.since, f.revision, f.determined_by, f.payload,
+             f.determined_as, w.as_filed, f.part, f.parts, f.wordy,
              case when f.part = w.as_filed then f.filed else f.stands end as said
         from filled f
         join (select distinct item, as_filed from compared) w on w.item = f.item
     ),
-    -- a name is worked out once, however many claims it stands on
+    -- a name is worked out once, however many claims it stands on, and looked
+    -- up by the words it was worked out from
     plain as materialized (
-      select one.said, ${plainly(sql`one.said`, thisYear)} as name
+      select jsonb_object_agg(one.said, ${plainly(sql`one.said`, thisYear)}) as names
         from (select distinct said from named where wordy and said is not null) one
     ),
     -- a claim that leaves one of them blank is laid beside no other; words are
     -- held against each other byte by byte, and never put in anybody's order
     alike as materialized (
-      select n.id, n.as_filed,
-             string_agg(coalesce(p.name, n.said), ${BETWEEN}::text order by n.part)
+      select n.id, n.as_filed, any_value(n.item) as item, any_value(n.fact) as fact,
+             any_value(n.person) as person, any_value(n.since) as since,
+             any_value(n.revision) as revision, any_value(n.determined_by) as determined_by,
+             any_value(n.payload) as payload, any_value(n.determined_as) as determined,
+             string_agg(case when n.wordy then (select names from plain) ->> n.said else n.said end,
+                        ${BETWEEN}::text order by n.part)
                collate "C" as name,
              (jsonb_agg(n.said order by n.part)::text) collate "C" as words
         from named n
-        left join plain p on n.wordy and p.said = n.said
        group by n.id, n.as_filed
       having count(n.said) = min(n.parts)
     ),
     said as (
       select one.*, (${measuredAs(sql`one.said`, sql`one.kind = 'number'`)}) collate "C" as value
         from (
-          select c.id, c.item, c.fact, c.person, c.since, a.name, a.words, o.col, o.kind,
-                 coalesce(nullif(btrim(c.determined ->> j.at), ''),
-                          nullif(btrim(c.payload ->> f.at), '')) as said
-            from claims c
-            join alike a on a.id = c.id
-            join compared o on o.item = c.item and o.as_filed = a.as_filed
-            left join filed f on f.item = c.item and f.name = o.col and f.revision = c.revision
-            left join judged j on j.item = c.item and j.name = o.col and j.revision = c.determined_by
+          select a.id, a.item, a.fact, a.person, a.since, a.name, a.words, o.col, o.kind,
+                 coalesce(nullif(btrim(a.determined ->> j.at), ''),
+                          nullif(btrim(a.payload ->> f.at), '')) as said
+            from alike a
+            join compared o on o.item = a.item and o.as_filed = a.as_filed
+            left join filed f on f.item = a.item and f.name = o.col and f.revision = a.revision
+            left join judged j on j.item = a.item and j.name = o.col and j.revision = a.determined_by
         ) one
        where one.said is not null
     )`

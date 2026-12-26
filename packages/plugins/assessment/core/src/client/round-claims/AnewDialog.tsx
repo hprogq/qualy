@@ -157,6 +157,7 @@ export function AnewDialog({
   return (
     <FormDialog
       open={open}
+      waits={read.isPending}
       title={m.staff_redetermineTitle()}
       description={subjectOf(claim).says}
       onClose={onClose}

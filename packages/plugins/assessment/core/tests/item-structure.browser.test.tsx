@@ -684,13 +684,12 @@ describe('review waiting for a reviewer', () => {
     expect(getComputedStyle(appoint).textDecorationLine).toBe('none')
   })
 
-  it('offers no way to appoint to a reader who cannot give out the roles', async () => {
+  it('tells a reader who does not manage the round so, and nothing of what waits', async () => {
     await open({ alerts: gaps, manage: false })
-    const notice = page.getByTestId('review-gap-notice')
-    await expect.element(notice).toBeVisible()
-    expect(notice.element().tagName).toBe('BUTTON')
-    await notice.click()
-    expect(page.getByTestId('review-gap-details').getByRole('link').elements()).toHaveLength(0)
+    await expect
+      .element(page.getByTestId('batch-standing-missing'))
+      .toHaveAttribute('data-requires', 'manage')
+    expect(page.getByTestId('review-gap-notice').elements()).toHaveLength(0)
   })
 
   it('pages blocked groups while keeping the complete waiting count', async () => {

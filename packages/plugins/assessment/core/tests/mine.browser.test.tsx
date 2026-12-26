@@ -306,10 +306,10 @@ describe('the record of what was done', () => {
       },
     })
     await until(() => expect(all('[data-day] [data-kind]')).toHaveLength(2))
-    await page.getByRole('button', { name: '更早的记录' }).click()
+    await page.getByRole('button', { name: '更早的动态' }).click()
     await until(() => expect(all('[data-day] [data-kind]')).toHaveLength(4))
     expect(asked.at(-1)).toMatchObject({ perspective: 'participant', cursor: 'next' })
-    await expect.element(page.getByRole('button', { name: '更早的记录' })).not.toBeInTheDocument()
+    await expect.element(page.getByRole('button', { name: '更早的动态' })).not.toBeInTheDocument()
 
     await page.getByRole('radio', { name: '补充与退回' }).click()
     await until(() => expect(asked.at(-1)).toMatchObject({ about: 'asked' }))
@@ -373,7 +373,7 @@ describe('the same page in the hand', () => {
     await show(mine)
     await shown()
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
-    for (const face of ['按项目', '操作记录']) {
+    for (const face of ['按项目', '申报动态']) {
       await page.getByRole('radio', { name: face }).click()
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
     }

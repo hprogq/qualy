@@ -10,6 +10,7 @@ import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Textarea } from '@qualy/ui/textarea'
 import { toast } from '@qualy/ui/toast'
+import { OutlineChoices } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
@@ -118,6 +119,8 @@ const NAMED = 4
 
 interface AskedProps {
   open: boolean
+  /** what it is about is still being asked for */
+  waits: boolean
   title: string
   about?: string | undefined
   act: string
@@ -130,6 +133,7 @@ interface AskedProps {
 }
 function Asked({
   open,
+  waits,
   title,
   about,
   act,
@@ -143,6 +147,7 @@ function Asked({
   return (
     <FormDialog
       open={open}
+      waits={waits}
       title={title}
       {...(about === undefined || about === '' ? {} : { description: about })}
       onClose={onClose}
@@ -310,6 +315,7 @@ export function DecideDialog({
   return (
     <Asked
       open={open}
+      waits={preview.isPending}
       title={accept ? m.access_acceptTitle() : m.access_refuseTitle()}
       about={only === null ? m.access_changesMany({ count: many }) : undefined}
       act={
@@ -330,6 +336,7 @@ export function DecideDialog({
       }}
       onClose={onClose}
     >
+      {only === null && preview.isPending && <OutlineChoices />}
       <ul data-testid="deciding" {...stylex.props(styles.lines)}>
         {only !== null ? (
           <li {...stylex.props(styles.line)}>
@@ -438,6 +445,7 @@ export function TurnOffDialog({
   return (
     <Asked
       open={open}
+      waits={(code === null && offered.isPending) || (codes.length > 0 && asked.isPending)}
       title={m.access_actOff()}
       about={namesOf(people)}
       act={m.access_markOff()}
@@ -456,6 +464,8 @@ export function TurnOffDialog({
             <span {...stylex.props(styles.name)}>{codeName(code)}</span>
           </li>
         </ul>
+      ) : offered.isPending ? (
+        <OutlineChoices />
       ) : (
         <div
           role="group"
@@ -510,7 +520,7 @@ const useAppointments = (work: Staff, appointments: ChosenAppointments, open: bo
 /** the first of them, and how many more there are */
 function Appointments({ told }: { told: Told | undefined }) {
   const when = useWhen()
-  if (told === undefined) return null
+  if (told === undefined) return <OutlineChoices rows={1} />
   const rest = told.many - told.appointments.length
   return (
     <ul data-testid="appointments" {...stylex.props(styles.lines)}>
@@ -562,6 +572,7 @@ export function RevokeDialog({
   return (
     <Asked
       open={open}
+      waits={asked.isPending}
       title={m.access_actDismissed()}
       act={m.access_revokeKey()}
       busy={act.isPending}
@@ -614,6 +625,7 @@ export function UntilDialog({
   return (
     <Asked
       open={open}
+      waits={asked.isPending}
       title={m.access_actExtended()}
       act={m.access_adjustKey()}
       busy={act.isPending}

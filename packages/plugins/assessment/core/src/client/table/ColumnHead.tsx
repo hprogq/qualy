@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, XIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, FunnelIcon, XIcon } from 'lucide-react'
 import { Popover, PopoverTrigger } from '@qualy/ui/popover'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { movedColumn, type TableOrder } from '../../claims-table/columns.ts'
@@ -44,8 +44,18 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
+  // it holds back some of the rows, or gives them their order
+  keyOn: { fontWeight: 600 },
   arrow: { width: 12, height: 12, flexShrink: 0, color: tokens.mutedForeground },
-  arrowOn: { color: tokens.foreground },
+  arrowOn: { width: 14, height: 14, strokeWidth: 2.5, color: tokens.foreground },
+  funnel: {
+    width: 12,
+    height: 12,
+    flexShrink: 0,
+    marginInlineStart: 3,
+    fill: 'currentColor',
+    color: tokens.foreground,
+  },
   strip: { marginBlockStart: 2 },
   sum: {
     display: 'flex',
@@ -81,6 +91,7 @@ export function ColumnHead({
   moves,
   words,
   onHide,
+  onReset,
   lead,
 }: {
   column: Column
@@ -94,6 +105,8 @@ export function ColumnHead({
   words: ColumnWords
   /** leaves the column out; none for one every row needs */
   onHide?: (() => void) | undefined
+  /** lets the columns share the room again; none where nobody moved any */
+  onReset?: (() => void) | undefined
   /** what stands before the name: the box that takes every row at once */
   lead?: ReactNode
 }) {
@@ -113,10 +126,23 @@ export function ColumnHead({
             <button
               type="button"
               data-testid="column-key"
-              {...stylex.props(styles.key, open && styles.keyOpen)}
+              {...stylex.props(
+                styles.key,
+                (narrowed || sorted) && styles.keyOn,
+                open && styles.keyOpen,
+              )}
             >
               <span {...stylex.props(styles.name)}>{column.name}</span>
-              <Arrow aria-hidden {...stylex.props(styles.arrow, sorted && styles.arrowOn)} />
+              {narrowed && (
+                <FunnelIcon
+                  role="img"
+                  aria-label={m.table_narrowed()}
+                  {...stylex.props(styles.funnel)}
+                />
+              )}
+              {(sorted || !narrowed) && (
+                <Arrow aria-hidden {...stylex.props(styles.arrow, sorted && styles.arrowOn)} />
+              )}
             </button>
           </PopoverTrigger>
           <ColumnWindow
@@ -127,6 +153,7 @@ export function ColumnHead({
             moves={moves}
             words={words}
             onHide={onHide}
+            onReset={onReset}
             onDone={() => setOpen(false)}
           />
         </Popover>

@@ -117,6 +117,7 @@ const about = ({ many, named }: DeedOn): string | undefined => {
 
 function Asked({
   open,
+  waits = false,
   title,
   description,
   reason,
@@ -133,6 +134,8 @@ function Asked({
   notes,
 }: {
   open: boolean
+  /** what it comes to is still being asked for */
+  waits?: boolean
   title: string
   description?: string | undefined
   reason: string
@@ -151,6 +154,7 @@ function Asked({
   return (
     <FormDialog
       open={open}
+      waits={waits}
       title={title}
       {...(description === undefined ? {} : { description })}
       onClose={onClose}
@@ -247,6 +251,7 @@ export function RemoveDialog({
   return (
     <Asked
       open={open}
+      waits={preview.isPending}
       title={many === 1 ? m.people_removeOne() : m.people_removeMany({ count: many })}
       description={about(chosen)}
       reasonName={m.people_removeReason()}

@@ -429,7 +429,7 @@ describe('what happened lately', () => {
 
   it('leads to the record of everything that was done', async () => {
     await show(base, { news: NEWS })
-    await page.getByRole('button', { name: '查看操作记录' }).click()
+    await page.getByRole('button', { name: '查看申报动态' }).click()
     await until(() => expect(addressNow()).toContain('/my-entries?open=log'))
   })
 
@@ -542,7 +542,7 @@ describe('in the hand', () => {
     await show(base, { news: [row(1, 'review-approved', CLAIMS.settled, CONTEST)] })
     await listed(3)
     await clearsTheBar(page.getByTestId('page-scroller').element(), () =>
-      page.getByRole('button', { name: '查看操作记录' }).element(),
+      page.getByRole('button', { name: '查看申报动态' }).element(),
     )
   })
 })

@@ -95,7 +95,12 @@ export function RecordFields({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void contract.refetch()}
-      skeleton={<OutlineForm />}
+      skeleton={
+        <>
+          <h3 {...stylex.props(styles.title)}>{m.office_content()}</h3>
+          <OutlineForm rows={2} />
+        </>
+      }
     >
       <h3 {...stylex.props(styles.title)}>{m.office_content()}</h3>
       <div data-testid="record-fields" {...stylex.props(styles.form)}>

@@ -40,7 +40,6 @@ const styles = stylex.create({
     order: { default: 0, [breakpoints.phone]: -1 },
     fontSize: 13,
     lineHeight: '19px',
-    textAlign: { default: 'end', [breakpoints.phone]: 'start' },
     color: tokens.mutedForeground,
   },
   key: { height: { default: 36, [breakpoints.phone]: 44 } },

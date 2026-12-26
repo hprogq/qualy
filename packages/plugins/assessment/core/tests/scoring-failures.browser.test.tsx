@@ -32,7 +32,7 @@ const batch = () => ({
     personal: true,
     review: true,
     record: true,
-    manage: false,
+    manage: true,
     redetermine: false,
     readAll: false,
     statistics: false,

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { ChevronsDownUpIcon, ChevronsUpDownIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { points } from '../claims/words.ts'
@@ -20,7 +21,8 @@ const styles = stylex.create({
   head: {
     position: { default: 'sticky', [breakpoints.phone]: 'static' },
     zIndex: 2,
-    insetBlockStart: 0,
+    // at the very top of what scrolls, over the room its body keeps there
+    insetBlockStart: { default: -14, [breakpoints.phone]: 0 },
     display: 'grid',
     gridTemplateColumns: { default: at.columns, [breakpoints.phone]: at.phone },
     alignItems: 'end',
@@ -37,19 +39,26 @@ const styles = stylex.create({
   // on a phone the tab over it says what it is
   name: { display: { default: 'block', [breakpoints.phone]: 'none' } },
   end: { display: { default: 'block', [breakpoints.phone]: 'none' }, textAlign: 'end' },
+  // its words begin where the names under it do
   all: {
+    display: 'inline-flex',
     justifySelf: 'start',
-    minHeight: { default: 24, [breakpoints.phone]: 44 },
-    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
-    color: tokens.surfaceMutedForeground,
-    textDecorationLine: 'underline',
-    textDecorationColor: tokens.border,
-    textUnderlineOffset: '4px',
+    height: { default: 26, [breakpoints.phone]: 44 },
+    marginInlineStart: -7,
+    marginBlockEnd: { default: -4, [breakpoints.phone]: 0 },
+    alignItems: 'center',
+    gap: 5,
+    paddingInlineStart: 7,
+    paddingInlineEnd: 9,
+    borderRadius: 7,
+    fontSize: { default: 13, [breakpoints.phone]: 14 },
+    color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     cursor: 'pointer',
     outline: 'none',
-    borderRadius: 4,
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
+  allGlyph: { width: 14, height: 14, color: tokens.mutedForeground },
   section: {
     // brought to from the band over the statement, it stands clear of the heads
     scrollMarginBlockStart: 40,
@@ -130,6 +139,11 @@ export function StatementTable({
             onClick={() => setOpen(new Set(anyShut ? keys : []))}
             {...stylex.props(styles.all)}
           >
+            {anyShut ? (
+              <ChevronsUpDownIcon aria-hidden {...stylex.props(styles.allGlyph)} />
+            ) : (
+              <ChevronsDownUpIcon aria-hidden {...stylex.props(styles.allGlyph)} />
+            )}
             {(anyShut ? m.score_openAll : m.score_foldAll)()}
           </button>
         )}

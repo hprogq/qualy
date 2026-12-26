@@ -15,6 +15,7 @@ const styles = stylex.create({
   window: { gap: 0, padding: 0, overflow: 'hidden' },
   foot: {
     display: 'flex',
+    flexWrap: 'wrap',
     gap: 4,
     padding: 8,
     borderBlockStartWidth: 1,
@@ -35,6 +36,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
+  whole: { flexBasis: '100%' },
   actOn: { fontWeight: 600, backgroundColor: tokens.surfaceMuted },
 })
 
@@ -46,6 +48,7 @@ export function ColumnWindow({
   moves,
   words,
   onHide,
+  onReset,
   onDone,
 }: {
   column: Column
@@ -56,6 +59,7 @@ export function ColumnWindow({
   moves: TableMoves
   words: ColumnWords
   onHide?: (() => void) | undefined
+  onReset?: (() => void) | undefined
   onDone: () => void
 }) {
   const put = (down: boolean) => {
@@ -94,6 +98,18 @@ export function ColumnWindow({
             {...stylex.props(styles.act)}
           >
             {m.table_hide()}
+          </button>
+        )}
+        {onReset !== undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              onReset()
+              onDone()
+            }}
+            {...stylex.props(styles.act, styles.whole)}
+          >
+            {m.table_widthReset()}
           </button>
         )}
       </div>

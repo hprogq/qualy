@@ -175,6 +175,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
             page !== undefined && (
               <>
                 <ClaimsTable
+                  table="waiting"
                   label={title}
                   columns={table.columns}
                   facts={page.facts}

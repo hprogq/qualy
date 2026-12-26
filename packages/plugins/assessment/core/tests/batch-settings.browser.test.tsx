@@ -832,7 +832,10 @@ describe('the settings inside the workspace shell', () => {
     expect(doc.scrollHeight).toBe(doc.clientHeight)
     expect(doc.scrollWidth).toBe(doc.clientWidth)
     // the chosen line lies over the sheet's own edge, so the two are one
-    const line = chosen()!.getBoundingClientRect()
+    const line = chosen()!
+      .closest('[data-line]')!
+      .querySelector('[data-line-mark]')!
+      .getBoundingClientRect()
     const sheet = document.querySelector('[data-slot="folio-sheet"]')!.getBoundingClientRect()
     expect(line.right).toBeGreaterThan(sheet.left)
     expect(line.right - sheet.left).toBeLessThan(2)

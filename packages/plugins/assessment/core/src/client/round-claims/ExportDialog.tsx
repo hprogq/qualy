@@ -166,6 +166,7 @@ export function ExportDialog({
   return (
     <FormDialog
       open={open}
+      waits={many === undefined}
       title={(ofActs ? m.records_exportActs : m.records_exportClaims)()}
       description={ofActs ? m.records_acts() : (item?.title ?? m.records_all())}
       restfulFocus

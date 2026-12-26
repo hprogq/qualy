@@ -180,6 +180,7 @@ export function ActsSheet({
           ) : (
             <>
               <ClaimsTable
+                table="claim-acts"
                 label={m.records_acts()}
                 columns={table.columns}
                 facts={page.facts}

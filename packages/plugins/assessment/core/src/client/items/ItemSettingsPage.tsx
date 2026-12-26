@@ -149,7 +149,13 @@ export default function ItemSettingsPage() {
   return (
     <>
       {open && <ScreenFill from="always" />}
-      <BatchScreen title={m.items_tab()} description={m.items_hint()} chrome="none" fill={open}>
+      <BatchScreen
+        title={m.items_tab()}
+        description={m.items_hint()}
+        chrome="none"
+        fill={open}
+        requires="manage"
+      >
         {(batch) => <Paper key={batch.id} batch={batch} question={question} />}
       </BatchScreen>
     </>
@@ -724,7 +730,6 @@ function Paper({ batch, question }: { batch: BatchDto; question: string }) {
                 batchId={batchId}
                 groups={alerts.data?.groups ?? []}
                 blocked={alerts.data?.blocked}
-                canAppoint={batch.capabilities.manage}
                 cannotSubmit={alerts.data?.unreachable.cannotSubmit ?? 0}
                 cannotAppeal={alerts.data?.unreachable.cannotAppeal ?? 0}
               />

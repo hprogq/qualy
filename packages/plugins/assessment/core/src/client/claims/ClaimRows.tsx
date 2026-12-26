@@ -59,21 +59,21 @@ const styles = stylex.create({
   refused: {
     gridTemplateColumns: {
       default: '22px minmax(0, 1fr) auto',
-      [room.wide]: '22px minmax(0, 1fr) minmax(0, 300px) 104px',
+      [room.wide]: '22px minmax(0, 1fr) minmax(0, 300px) 112px',
     },
   },
   settled: {
     minHeight: { default: 58, [room.wide]: 38 },
     gridTemplateColumns: {
       default: '22px minmax(0, 1fr) auto',
-      [room.wide]: '22px minmax(0, 1fr) minmax(0, 200px) 88px 104px',
+      [room.wide]: '22px minmax(0, 1fr) minmax(0, 200px) 88px 112px',
     },
   },
   // the question is the page's own heading: nothing says it again
   settledHere: {
     gridTemplateColumns: {
       default: '22px minmax(0, 1fr) auto',
-      [room.wide]: '22px minmax(0, 1fr) 88px 104px',
+      [room.wide]: '22px minmax(0, 1fr) 88px 112px',
     },
   },
   cell: { display: 'block', minWidth: 0 },

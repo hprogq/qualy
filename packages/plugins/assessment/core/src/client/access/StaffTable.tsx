@@ -107,7 +107,13 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  codeOn: { backgroundColor: tokens.surfaceMuted },
+  codeOn: {
+    backgroundColor: tokens.surfaceMuted,
+    boxShadow: {
+      default: `inset 0 0 0 1.5px ${tokens.foreground}`,
+      ':focus-visible': `0 0 0 2px ${tokens.focusRing}`,
+    },
+  },
   codeName: {
     display: 'flex',
     height: 32,

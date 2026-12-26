@@ -1,9 +1,16 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import {
+  columnWidth,
+  keepColumnWidths,
+  spareWidth,
+  useColumnsSized,
+} from '@qualy/ui/use-column-widths'
 import { movedColumn, type TableOrder } from '../../claims-table/columns.ts'
 import { type Column, type Facts, factsOf, isChoosable } from './column.ts'
+import { ColumnEdge } from './ColumnEdge.tsx'
 import { ColumnHead } from './ColumnHead.tsx'
 import type { ColumnWords } from './use-column-words.ts'
 import type { TableMoves } from './use-place.ts'
@@ -13,11 +20,16 @@ import * as m from '#messages'
 // and over every column what all of them hold. The first and the last column
 // stay where they are while the ones between go by, so a row never loses
 // whose it is.
+//
+// The columns share the room there is until a reader moves one of their edges.
+// From then on each is as wide as it stood, or as it was made: what is left
+// over stays empty before the last of them, and what there is no room for goes
+// by, which is what spreadsheets do and nobody has to be told.
 
 const styles = stylex.create({
   table: { width: '100%', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'fixed' },
-  wide: (width: number) => ({ minWidth: width }),
-  column: (width: number) => ({ width }),
+  wide: (width: string) => ({ minWidth: width }),
+  column: (width: string) => ({ width }),
   head: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -80,11 +92,15 @@ const styles = stylex.create({
   },
   end: { position: 'sticky', zIndex: 1 },
   // how far from the edge: as wide as the ones that stay behind it
-  endAt: (offset: number) => ({ insetInlineEnd: offset }),
+  endAt: (offset: string) => ({ insetInlineEnd: offset }),
   // the first of the ones that stay, towards the ones that go by
   endFirst: { paddingInlineStart: 14, boxShadow: `-1px 0 0 ${tokens.border}` },
   endLast: { paddingInlineEnd: 28 },
   over: { zIndex: 3 },
+  // the head says without being opened that a column holds back some of the rows
+  narrowed: { boxShadow: `inset 0 -2px 0 ${tokens.foreground}` },
+  // the room left over, once the columns are as wide as somebody made them
+  spare: { padding: 0 },
   // the table being read again: what is drawn is of the choice before
   stale: { opacity: 0.55 },
   body: {
@@ -94,13 +110,13 @@ const styles = stylex.create({
 })
 
 /** where each column stands, those that stay at an edge as far from it as the ones between take up */
-const seatsOf = (columns: readonly Column[]) => {
+const seatsOf = (columns: readonly Column[], widthOf: (column: Column) => string) => {
   const ends = columns.filter((column) => column.stays === 'end')
   return (column: Column) => {
     if (column.stays === 'start') return styles.start
     const at = ends.indexOf(column)
     if (at === -1) return null
-    const behind = ends.slice(at + 1).reduce((sum, one) => sum + one.width, 0)
+    const behind = `calc(${['0px', ...ends.slice(at + 1).map(widthOf)].join(' + ')})`
     return [
       styles.end,
       styles.endAt(behind),
@@ -109,6 +125,10 @@ const seatsOf = (columns: readonly Column[]) => {
     ]
   }
 }
+
+/** whether a column holds back some of the rows, by what it holds or by what it was determined as */
+const isNarrowedBy = ({ place }: TableMoves, { key }: Column) =>
+  place.filter[key] !== undefined || place.filter[movedColumn(key)] !== undefined
 
 /** the rows somebody has taken together, to do one thing with all of them */
 export interface RowPicks<Row> {
@@ -123,6 +143,7 @@ export interface RowPicks<Row> {
 }
 
 export function ClaimsTable<Row>({
+  table,
   label,
   columns,
   facts,
@@ -138,6 +159,8 @@ export function ClaimsTable<Row>({
   onHide,
   picks,
 }: {
+  /** which table it is, for its columns to be found as wide as they were left */
+  table: string
   label: string
   columns: readonly Column[]
   facts: readonly Facts[]
@@ -156,62 +179,85 @@ export function ClaimsTable<Row>({
   /** a box on every row, where several may be taken together */
   picks?: RowPicks<Row> | undefined
 }) {
-  const width = columns.reduce((sum, column) => sum + column.width, 0)
-  const seatOf = seatsOf(columns)
+  const own = useRef<HTMLTableElement | null>(null)
+  const sized = useColumnsSized(table)
+  const widthOf = (column: Column) => columnWidth(table, column.key, column.width)
+  const seatOf = seatsOf(columns, widthOf)
+  // before the ones that stay at the end, or after the last of them
+  const spareAt = columns.findIndex((column) => column.stays === 'end')
+  const spareBefore = (at: number) => at === spareAt
   return (
     <table
+      ref={own}
       aria-label={label}
       data-testid="claims-table"
-      {...stylex.props(styles.table, styles.wide(width))}
+      {...stylex.props(styles.table, styles.wide(`calc(${columns.map(widthOf).join(' + ')})`))}
     >
       <colgroup>
-        {columns.map((column) => (
-          <col key={column.key} {...stylex.props(styles.column(column.width))} />
+        {columns.map((column, at) => (
+          <Fragment key={column.key}>
+            {spareBefore(at) && <col {...stylex.props(styles.column(spareWidth(table)))} />}
+            <col {...stylex.props(styles.column(widthOf(column)))} />
+          </Fragment>
         ))}
+        {spareAt === -1 && <col {...stylex.props(styles.column(spareWidth(table)))} />}
       </colgroup>
       <thead>
         <tr>
-          {columns.map((column) => (
-            <th
-              key={column.key}
-              scope="col"
-              data-column={column.key}
-              aria-sort={
-                order.column !== column.key ? undefined : order.down ? 'descending' : 'ascending'
-              }
-              {...stylex.props(
-                styles.head,
-                seatOf(column),
-                column.stays !== undefined && styles.over,
-              )}
-            >
-              <ColumnHead
-                column={column}
-                facts={factsOf(facts, column.key)}
-                moved={
-                  column.judged === true
-                    ? factsOf(facts, movedColumn(column.key)).filled
-                    : undefined
+          {columns.map((column, at) => (
+            <Fragment key={column.key}>
+              {spareBefore(at) && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
+              <th
+                scope="col"
+                data-column={column.key}
+                aria-sort={
+                  order.column !== column.key ? undefined : order.down ? 'descending' : 'ascending'
                 }
-                people={people}
-                order={order}
-                moves={moves}
-                words={words}
-                onHide={isChoosable(column) ? () => onHide(column) : undefined}
-                {...(column.stays !== 'start' || picks === undefined || rows.length === 0
-                  ? {}
-                  : {
-                      lead: (
-                        <Checkbox
-                          aria-label={m.table_pickAll()}
-                          checked={picks.all ? true : picks.some ? 'indeterminate' : false}
-                          onCheckedChange={picks.toggleAll}
-                        />
-                      ),
-                    })}
-              />
-            </th>
+                {...stylex.props(
+                  styles.head,
+                  seatOf(column),
+                  column.stays !== undefined && styles.over,
+                  isNarrowedBy(moves, column) && styles.narrowed,
+                )}
+              >
+                <ColumnHead
+                  column={column}
+                  facts={factsOf(facts, column.key)}
+                  moved={
+                    column.judged === true
+                      ? factsOf(facts, movedColumn(column.key)).filled
+                      : undefined
+                  }
+                  people={people}
+                  order={order}
+                  moves={moves}
+                  words={words}
+                  onHide={isChoosable(column) ? () => onHide(column) : undefined}
+                  onReset={sized ? () => keepColumnWidths(table, null) : undefined}
+                  {...(column.stays !== 'start' || picks === undefined || rows.length === 0
+                    ? {}
+                    : {
+                        lead: (
+                          <Checkbox
+                            aria-label={m.table_pickAll()}
+                            checked={picks.all ? true : picks.some ? 'indeterminate' : false}
+                            onCheckedChange={picks.toggleAll}
+                          />
+                        ),
+                      })}
+                />
+                <ColumnEdge
+                  table={table}
+                  own={own}
+                  column={column.key}
+                  name={column.name}
+                  // one that stays at the end grows towards the ones before it
+                  side={column.stays === 'end' ? 'start' : 'end'}
+                />
+              </th>
+            </Fragment>
           ))}
+          {spareAt === -1 && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
         </tr>
       </thead>
       <tbody aria-busy={stale} {...stylex.props(styles.body, stale && styles.stale)}>
@@ -233,31 +279,35 @@ export function ClaimsTable<Row>({
             }}
             {...stylex.props(styles.row, picks?.has(row) === true && styles.rowPicked)}
           >
-            {columns.map((column) => (
-              <td
-                key={column.key}
-                {...stylex.props(
-                  styles.cell,
-                  column.kind === 'number' && column.left !== true && styles.figure,
-                  seatOf(column),
-                )}
-              >
-                {column.stays === 'start' && picks !== undefined ? (
-                  <div {...stylex.props(styles.picked)}>
-                    <span data-pick="" {...stylex.props(styles.pick)}>
-                      <Checkbox
-                        aria-label={m.table_pick({ name: picks.nameOf(row) })}
-                        checked={picks.has(row)}
-                        onCheckedChange={() => picks.toggle(row)}
-                      />
-                    </span>
-                    {cell(row, column)}
-                  </div>
-                ) : (
-                  cell(row, column)
-                )}
-              </td>
+            {columns.map((column, at) => (
+              <Fragment key={column.key}>
+                {spareBefore(at) && <td aria-hidden {...stylex.props(styles.cell, styles.spare)} />}
+                <td
+                  data-of={column.key}
+                  {...stylex.props(
+                    styles.cell,
+                    column.kind === 'number' && column.left !== true && styles.figure,
+                    seatOf(column),
+                  )}
+                >
+                  {column.stays === 'start' && picks !== undefined ? (
+                    <div {...stylex.props(styles.picked)}>
+                      <span data-pick="" {...stylex.props(styles.pick)}>
+                        <Checkbox
+                          aria-label={m.table_pick({ name: picks.nameOf(row) })}
+                          checked={picks.has(row)}
+                          onCheckedChange={() => picks.toggle(row)}
+                        />
+                      </span>
+                      {cell(row, column)}
+                    </div>
+                  ) : (
+                    cell(row, column)
+                  )}
+                </td>
+              </Fragment>
             ))}
+            {spareAt === -1 && <td aria-hidden {...stylex.props(styles.cell, styles.spare)} />}
           </tr>
         ))}
       </tbody>

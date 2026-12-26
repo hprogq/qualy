@@ -2,13 +2,11 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ShieldOffIcon } from 'lucide-react'
 import { ScreenFill, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Folio } from '@qualy/ui/folio'
-import { Blank } from '@qualy/ui/screen'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
@@ -46,7 +44,6 @@ const styles = stylex.create({
     flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
     flexDirection: 'column',
   },
-  refused: { minHeight: '22rem', borderWidth: 0 },
 })
 
 export default function OfficePage() {
@@ -55,20 +52,8 @@ export default function OfficePage() {
   return (
     <>
       <ScreenFill from="tablet" />
-      <BatchScreen title={m.record_tab()} chrome="none">
-        {(batch) =>
-          batch.capabilities.record ? (
-            <Body key={batch.id} batch={batch} />
-          ) : (
-            // whoever may not is told so, with whom to ask
-            <Blank
-              icon={<ShieldOffIcon aria-hidden />}
-              title={m.record_noStanding()}
-              description={m.record_noStandingHint()}
-              xstyle={styles.refused}
-            />
-          )
-        }
+      <BatchScreen title={m.record_tab()} chrome="none" requires="record">
+        {(batch) => <Body key={batch.id} batch={batch} />}
       </BatchScreen>
     </>
   )

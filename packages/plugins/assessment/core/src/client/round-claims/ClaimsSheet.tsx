@@ -179,6 +179,7 @@ export function ClaimsSheet({
               ) : (
                 <>
                   <ClaimsTable
+                    table="claims"
                     label={title}
                     columns={table.columns}
                     facts={page.facts}

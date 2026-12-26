@@ -49,7 +49,7 @@ const styles = stylex.create({
   no: { fontWeight: 600 },
   about: { color: tokens.mutedForeground },
   // what a step came to stays one word, however little room is left beside its name
-  outcome: { display: 'inline-block', marginInlineStart: 8, whiteSpace: 'nowrap' },
+  outcome: { display: 'inline-block', fontWeight: 400, whiteSpace: 'nowrap' },
   ending: { marginInlineStart: 'auto', color: tokens.mutedForeground },
   glyph: {
     width: 15,
@@ -79,7 +79,15 @@ const styles = stylex.create({
   },
   mark: { position: 'absolute', insetInlineStart: 0, insetBlockStart: 2 },
   line: { display: 'flex', alignItems: 'baseline', gap: 10 },
-  name: { minWidth: 0, fontWeight: 500, overflowWrap: 'anywhere' },
+  // the two keep a gap beside one another, and none before a line of its own
+  name: {
+    display: 'flex',
+    minWidth: 0,
+    flexWrap: 'wrap',
+    columnGap: 8,
+    fontWeight: 500,
+    overflowWrap: 'anywhere',
+  },
   nameNow: { fontWeight: 600 },
   nameAhead: { fontWeight: 400, color: tokens.mutedForeground },
   at: {

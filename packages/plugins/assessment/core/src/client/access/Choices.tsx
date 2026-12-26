@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon, XIcon } from 'lucide-react'
+import { ChevronDownIcon, FunnelIcon, XIcon } from 'lucide-react'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -31,6 +31,9 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   keyOpen: { backgroundColor: tokens.surfaceMuted },
+  // some of the rows are held back by it
+  keyOn: { fontWeight: 600 },
+  funnel: { width: 12, height: 12, flexShrink: 0, marginInlineStart: 3, fill: 'currentColor' },
   arrow: { width: 12, height: 12, flexShrink: 0, color: tokens.mutedForeground },
   window: { gap: 0, padding: 6, maxHeight: 420, overflowY: 'auto' },
   heading: {
@@ -145,10 +148,18 @@ export function ChoiceHead({
           <button
             type="button"
             data-testid="column-key"
-            {...stylex.props(styles.key, open && styles.keyOpen)}
+            {...stylex.props(styles.key, chosen.length > 0 && styles.keyOn, open && styles.keyOpen)}
           >
             <span {...stylex.props(styles.name)}>{name}</span>
-            <ChevronDownIcon aria-hidden {...stylex.props(styles.arrow)} />
+            {chosen.length > 0 ? (
+              <FunnelIcon
+                role="img"
+                aria-label={m.table_narrowed()}
+                {...stylex.props(styles.funnel)}
+              />
+            ) : (
+              <ChevronDownIcon aria-hidden {...stylex.props(styles.arrow)} />
+            )}
           </button>
         </PopoverTrigger>
         <PopoverContent

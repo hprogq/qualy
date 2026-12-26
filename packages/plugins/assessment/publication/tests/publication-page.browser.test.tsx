@@ -395,11 +395,15 @@ describe('what a result is made of', () => {
       },
     })
     const news = page.getByTestId('news')
-    await expect.element(news).toMatchTextContent('与预公示相比1.25 → 2.00')
-    await expect.element(news).toMatchTextContent('校运会百米1.25 → 2.00，申诉后重新认定')
-    await expect.element(news).toMatchTextContent('数据截止后校运会百米已提出申诉，不计入本次公示')
-    await expect.element(page.getByText('1 处变化')).toBeVisible()
-    await expect.element(page.getByTestId('moved')).toMatchTextContent('+0.75')
+    // only whether anything is different is said over the statement
+    await expect.element(news).toMatchTextContent('与「预公示」相比有 1 处变动，见下方标记')
+    await expect.element(news).toMatchTextContent('数据截止后有 1 处变动，不计入本次公示')
+    // what it is stands on the claim itself, and the group says how many there are
+    const race = page.getByTestId('statement-claim').filter({ hasText: '校运会百米' })
+    await expect.element(race.getByTestId('moved')).toHaveAttribute('data-how', 'changed')
+    await expect.element(race).toMatchTextContent('1.25')
+    await expect.element(race).toMatchTextContent('得分调整申诉后重新认定截止后已提出申诉')
+    await expect.element(page.getByTestId('moved-in')).toMatchTextContent('1 处变动')
     // a claim that does not count says so instead of a figure
     await expect
       .element(page.getByTestId('statement-claim').filter({ hasText: '图书馆志愿服务' }))

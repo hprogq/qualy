@@ -158,6 +158,8 @@ const styles = stylex.create({
     columnGap: { default: 30, [breakpoints.phone]: 26 },
     rowGap: 8,
     margin: 0,
+    // on the last line of what stands beside them, however many lines that has
+    alignSelf: 'flex-end',
     paddingInlineEnd: 6,
     // under the name on a phone, level with where the name begins
     flexBasis: { default: 'auto', [breakpoints.phone]: '100%' },

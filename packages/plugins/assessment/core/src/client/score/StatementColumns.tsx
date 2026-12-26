@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -19,7 +19,8 @@ import * as m from '#messages'
 
 // A statement that will not change any more, its groups side by side: each
 // with its questions, what they came to, and the claims behind them. Nothing
-// folds, since it is read once and as a whole.
+// folds, since it is read once and as a whole. What is different from another
+// statement is told where it is: how many in a group, and on the line itself.
 
 const styles = stylex.create({
   columns: {
@@ -88,10 +89,62 @@ const styles = stylex.create({
     fontSize: 13.5,
     color: tokens.surfaceMutedForeground,
   },
-  moved: { flexShrink: 0, fontSize: 12.5, fontWeight: 500 },
-  more: { color: tokens.successForeground },
+  // ---- what is different from the statement it is held against ----
+  // under the line it is about, which keeps its room and stays on one line
+  marked: { display: 'block', paddingBlockEnd: 7 },
+  within: {
+    display: 'flex',
+    minHeight: { default: 30, [breakpoints.phone]: 34 },
+    alignItems: 'center',
+    gap: 'inherit',
+  },
+  marks: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 8,
+    rowGap: 3,
+    fontSize: 12.5,
+    lineHeight: '20px',
+    color: tokens.mutedForeground,
+  },
+  // beside the ring of a claim, where its name begins
+  beside: { paddingInlineStart: 25 },
+  mark: {
+    display: 'inline-flex',
+    boxSizing: 'border-box',
+    height: 20,
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 5,
+    paddingInline: 6,
+    borderRadius: 5,
+    fontSize: 12,
+    lineHeight: '18px',
+    fontWeight: 400,
+    whiteSpace: 'nowrap',
+    color: tokens.foreground,
+    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+  },
+  dot: { width: 7, height: 7, flexShrink: 0, borderRadius: 2 },
+  added: { backgroundColor: tokens.success },
+  changed: { backgroundColor: marks.due },
+  gone: { backgroundColor: tokens.danger },
+  // it is no part of this statement any more, and stands there for that reason
+  goneName: { textDecorationLine: 'line-through', color: tokens.mutedForeground },
+  before: {
+    flexShrink: 0,
+    marginInlineStart: 'auto',
+    fontSize: 12.5,
+    textDecorationLine: 'line-through',
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  after: { marginInlineStart: 0 },
+  count: { flexShrink: 0, fontSize: 12.5, fontWeight: 400, color: tokens.mutedForeground },
   less: { color: tokens.danger },
   quiet: { color: tokens.mutedForeground },
+  claimName: { display: 'flex', minWidth: 0 },
   worth: { color: tokens.foreground },
   trimmed: { color: tokens.warningForeground, fontSize: 13.5 },
   rest: {
@@ -105,9 +158,21 @@ const styles = stylex.create({
 /** past this many claims on one question the rest are asked for */
 const FIRST = 20
 
+/** what is different about a claim, or a question where that is the claim itself */
+export interface StatementMark {
+  /** it counts now and did not, counts for something else, or does not count any more */
+  readonly how: 'added' | 'changed' | 'gone' | null
+  /** why, in a word */
+  readonly says: string | null
+  /** what it counted for before */
+  readonly fromCents: number | null
+  /** what has become of it since, which is no part of the statement */
+  readonly later?: string | undefined
+}
+
 interface Shared {
-  /** how much more or less a claim or a question counts for than before, by its id */
-  readonly moved: ReadonlyMap<string, number>
+  /** what is different from the statement it is held against, by a claim's or a question's id */
+  readonly marked: ReadonlyMap<string, StatementMark>
   readonly onOpen: (claim: string) => void
 }
 
@@ -122,18 +187,60 @@ const Cap = ({ cents }: { cents: number | null }) =>
     <span {...stylex.props(styles.of)}>{m.mine_outOf({ cap: points(cents / 100) })}</span>
   )
 
-function Moved({ cents }: { cents: number | undefined }) {
-  if (cents === undefined || cents === 0) return null
+const HOW = {
+  added: m.score_markAdded,
+  changed: m.score_markChanged,
+  gone: m.score_markGone,
+} as const
+
+/** a line, and under it what is different about it */
+function Marked({
+  mark,
+  beside = false,
+  children,
+}: {
+  mark: StatementMark
+  /** the line begins with a ring */
+  beside?: boolean
+  children: ReactNode
+}) {
   return (
-    <span
-      data-testid="moved"
-      {...stylex.props(styles.moved, cents > 0 ? styles.more : styles.less)}
-    >
-      {cents > 0 ? '+' : ''}
-      {points(cents / 100)}
-    </span>
+    <>
+      <span {...stylex.props(styles.within)}>{children}</span>
+      <span {...stylex.props(styles.marks, beside && styles.beside)}>
+        {mark.how !== null && (
+          <>
+            <span data-testid="moved" data-how={mark.how} {...stylex.props(styles.mark)}>
+              <span aria-hidden {...stylex.props(styles.dot, styles[mark.how])} />
+              {HOW[mark.how]()}
+            </span>
+            {mark.says !== null && <span>{mark.says}</span>}
+          </>
+        )}
+        {mark.later !== undefined && <span data-testid="moved-later">{mark.later}</span>}
+      </span>
+    </>
   )
 }
+
+/** what it counted for before, where that was something */
+const Before = ({ mark }: { mark: StatementMark | undefined }) =>
+  mark?.fromCents == null || mark.how === null ? null : (
+    <s {...stylex.props(styles.before)}>{points(mark.fromCents / 100)}</s>
+  )
+
+/** how many of the lines of a group are different */
+const markedIn = (rows: readonly StatementRow[], marked: Shared['marked']): number =>
+  rows.reduce(
+    (sum, row) =>
+      row.kind !== 'item'
+        ? sum
+        : sum +
+          [row.id, ...row.claims.map(({ id }) => id)].filter(
+            (id) => (marked.get(id)?.how ?? null) !== null,
+          ).length,
+    0,
+  )
 
 const noteOf = ({ standing, claims, counted }: ItemRow): string =>
   standing === 'granted'
@@ -167,48 +274,79 @@ function GroupLine({ row }: { row: GroupRow }) {
 function ClaimLine({
   claim,
   depth,
-  moved,
+  marked,
   onOpen,
 }: Shared & { claim: StatedClaim; depth: number }) {
+  const mark = marked.get(claim.id)
   const counts = claim.state === 'settled' && claim.worth !== null
+  const words = (
+    <>
+      <ClaimRing state={restingState(claim.state, true)} course={claim.course} size={16} />
+      <span {...stylex.props(styles.claimName, mark?.how === 'gone' && styles.goneName)}>
+        <ClaimName name={claim.name} question={claim.question} />
+      </span>
+      <Before mark={mark} />
+      <span
+        {...stylex.props(
+          styles.got,
+          mark?.fromCents != null && mark.how !== null && styles.after,
+          counts ? styles.worth : styles.quiet,
+        )}
+      >
+        {counts ? <Amount cents={Math.round(Number(claim.worth) * 100)} /> : claim.says}
+      </span>
+    </>
+  )
   return (
     <button
       type="button"
       data-testid="statement-claim"
       data-claim={claim.id}
       onClick={() => onOpen(claim.id)}
-      {...stylex.props(styles.line, styles.key, styles.claim, styles.keyInset(depth))}
+      {...stylex.props(
+        styles.line,
+        styles.key,
+        styles.claim,
+        styles.keyInset(depth),
+        mark !== undefined && styles.marked,
+      )}
     >
-      <ClaimRing state={restingState(claim.state, true)} course={claim.course} size={16} />
-      <ClaimName name={claim.name} question={claim.question} />
-      <Moved cents={moved.get(claim.id)} />
-      <span {...stylex.props(styles.got, counts ? styles.worth : styles.quiet)}>
-        {counts ? <Amount cents={Math.round(Number(claim.worth) * 100)} /> : claim.says}
-      </span>
+      {mark === undefined ? (
+        words
+      ) : (
+        <Marked mark={mark} beside>
+          {words}
+        </Marked>
+      )}
     </button>
   )
 }
 
-function ItemLines({ row, moved, onOpen }: Shared & { row: ItemRow }) {
+function ItemLines({ row, marked, onOpen }: Shared & { row: ItemRow }) {
   const [all, setAll] = useState(false)
   const depth = row.depth - 1
   const note = noteOf(row)
   const [sole, ...others] = row.claims
   // what the office put on record once is the question itself, and opens from it
   const itself = row.standing === 'recorded' && sole !== undefined && others.length === 0
-  const words = (
+  const mark = marked.get(row.id) ?? (itself ? marked.get(sole.id) : undefined)
+  const line = (
     <>
-      <span {...stylex.props(styles.cut)} title={row.title}>
+      <span
+        {...stylex.props(styles.cut, mark?.how === 'gone' && styles.goneName)}
+        title={row.title}
+      >
         {row.title}
       </span>
       {note !== '' && <span {...stylex.props(styles.note)}>{note}</span>}
-      <Moved cents={moved.get(row.id) ?? (itself ? moved.get(sole.id) : undefined)} />
       <span aria-hidden {...stylex.props(styles.leader)} />
+      <Before mark={mark} />
       <span {...stylex.props(styles.got)}>
         <Amount cents={row.cents} />
       </span>
     </>
   )
+  const words = mark === undefined ? line : <Marked mark={mark}>{line}</Marked>
   if (itself)
     return (
       <button
@@ -217,7 +355,12 @@ function ItemLines({ row, moved, onOpen }: Shared & { row: ItemRow }) {
         data-item={row.id}
         data-claim={sole.id}
         onClick={() => onOpen(sole.id)}
-        {...stylex.props(styles.line, styles.key, styles.keyInset(depth))}
+        {...stylex.props(
+          styles.line,
+          styles.key,
+          styles.keyInset(depth),
+          mark !== undefined && styles.marked,
+        )}
       >
         {words}
       </button>
@@ -228,12 +371,12 @@ function ItemLines({ row, moved, onOpen }: Shared & { row: ItemRow }) {
       <div
         data-testid="statement-item"
         data-item={row.id}
-        {...stylex.props(styles.line, styles.inset(depth))}
+        {...stylex.props(styles.line, styles.inset(depth), mark !== undefined && styles.marked)}
       >
         {words}
       </div>
       {shown.map((claim) => (
-        <ClaimLine key={claim.id} claim={claim} depth={depth + 1} moved={moved} onOpen={onOpen} />
+        <ClaimLine key={claim.id} claim={claim} depth={depth + 1} marked={marked} onOpen={onOpen} />
       ))}
       {shown.length < row.claims.length && (
         <button
@@ -279,7 +422,7 @@ const Line = ({ row, ...shared }: Shared & { row: StatementRow }) =>
     <ItemLines row={row} {...shared} />
   )
 
-export function StatementColumns({ statement, moved, onOpen }: Shared & { statement: Statement }) {
+export function StatementColumns({ statement, marked, onOpen }: Shared & { statement: Statement }) {
   const { sections, limit } = statement
   return (
     <div data-testid="statement">
@@ -290,6 +433,7 @@ export function StatementColumns({ statement, moved, onOpen }: Shared & { statem
           const top = first?.kind === 'group' && first.depth === 0 ? first : null
           const lines =
             top === null ? rows.map((row) => ({ ...row, depth: row.depth + 1 })) : inside
+          const many = markedIn(rows, marked)
           return (
             <section key={id ?? 'loose'} {...stylex.props(styles.part)}>
               {top !== null && (
@@ -297,6 +441,11 @@ export function StatementColumns({ statement, moved, onOpen }: Shared & { statem
                   <h3 {...stylex.props(styles.name, styles.cut)} title={top.name}>
                     {top.name}
                   </h3>
+                  {many > 0 && (
+                    <span data-testid="moved-in" {...stylex.props(styles.count)}>
+                      {m.score_changedIn({ count: many })}
+                    </span>
+                  )}
                   <span {...stylex.props(styles.got)}>
                     <span {...stylex.props(styles.large)}>
                       <Amount cents={top.cents} />
@@ -306,7 +455,7 @@ export function StatementColumns({ statement, moved, onOpen }: Shared & { statem
                 </div>
               )}
               {lines.map((row) => (
-                <Line key={`${row.kind} ${row.id}`} row={row} moved={moved} onOpen={onOpen} />
+                <Line key={`${row.kind} ${row.id}`} row={row} marked={marked} onOpen={onOpen} />
               ))}
             </section>
           )

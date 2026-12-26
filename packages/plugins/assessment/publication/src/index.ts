@@ -82,7 +82,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.navigation_manage),
-    visibility: permissionOf(MANAGE),
+    visibility: AUTHENTICATED,
   }),
   Ui.surfaces({
     collections: [

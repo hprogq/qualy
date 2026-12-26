@@ -139,6 +139,7 @@ export function OfficeExport({
   return (
     <FormDialog
       open={open}
+      waits={many === undefined}
       title={m.office_exportTitle()}
       description={item?.title ?? m.office_all()}
       restfulFocus

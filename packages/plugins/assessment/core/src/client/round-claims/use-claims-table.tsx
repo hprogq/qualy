@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { points } from '../claims/words.ts'
-import { useWhen } from '../batch/when.ts'
+import { Moment } from '../table/Moment.tsx'
 import { type Column, drawnOf, factsOf, fieldColumns, shownOf } from '../table/column.ts'
 import { FieldCell } from '../table/FieldCell.tsx'
 import { Marked } from '../table/Marked.tsx'
@@ -64,7 +64,6 @@ export function useClaimsTable({
   onOpen: (entryId: string) => void
 }) {
   const { place, items, now } = work
-  const when = useWhen()
   const all = useMemo((): readonly Column[] => {
     const unit = new Map((page?.units ?? []).map((one) => [one.id, one.name]))
     const question = new Map(items.map((item) => [item.id, item.title]))
@@ -81,7 +80,7 @@ export function useClaimsTable({
       key: 'filed',
       name: m.records_filed(),
       kind: 'moment',
-      width: 138,
+      width: 126,
       ...(optional === undefined ? {} : { optional }),
     })
     const ends: readonly Column[] = [
@@ -89,7 +88,7 @@ export function useClaimsTable({
         key: 'worth',
         name: m.records_score(),
         kind: 'number',
-        width: 84,
+        width: 96,
         stays: 'end',
         // over many questions a mean says nothing: how many of them count at all
         sum: ({ filled, scale }) =>
@@ -196,7 +195,11 @@ export function useClaimsTable({
             </>
           )
         case 'filed':
-          return <span {...stylex.props(styles.quiet)}>{when.moment(Date.parse(row.filedAt))}</span>
+          return (
+            <span {...stylex.props(styles.quiet)}>
+              <Moment at={row.filedAt} />
+            </span>
+          )
         case 'worth':
           return <Worth worth={row.worth} />
         case 'state':

@@ -74,6 +74,7 @@ const SOME = 'some'
 /** the window both are chosen in: all of them or some, and what is said of that */
 function Scoped({
   open,
+  waits,
   title,
   stage,
   every,
@@ -88,6 +89,7 @@ function Scoped({
   children,
 }: {
   open: boolean
+  waits: boolean
   title: string
   stage: Stage
   every: string
@@ -104,6 +106,7 @@ function Scoped({
   return (
     <FormDialog
       open={open}
+      waits={waits}
       size="medium"
       restfulFocus
       title={title}
@@ -198,6 +201,7 @@ export function ItemsDialog({
   return (
     <Scoped
       open={open}
+      waits={some && items.isPending}
       title={m.stages_itemScope()}
       stage={stage}
       every={m.stages_allItems()}
@@ -254,6 +258,7 @@ export function PeopleDialog({
   }
   const shell = {
     open,
+    waits: some && read.isPending,
     title: m.stages_peopleScope(),
     stage,
     every: m.stages_everybody(),

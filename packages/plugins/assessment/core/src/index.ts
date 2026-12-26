@@ -268,7 +268,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.navigation_phases),
-    visibility: permissionOf('assessment.batch.manage'),
+    visibility: AUTHENTICATED,
   }),
   Ui.page({
     id: 'assessment/batch-results',
@@ -317,7 +317,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.navigation_access),
-    visibility: permissionOf('assessment.batch.manage'),
+    visibility: AUTHENTICATED,
   }),
   Ui.page({
     id: 'assessment/batch-settings',
@@ -326,7 +326,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.navigation_settings),
-    visibility: permissionOf('assessment.batch.manage'),
+    visibility: AUTHENTICATED,
   }),
   // Taking part: one's own filings and where they stand. Anybody the round
   // admits may open these; what each contains is decided per reader.
@@ -349,7 +349,11 @@ const plugin = Plugin.define(
     visibility: AUTHENTICATED,
   }),
   // Handling other people's work: the queue, one submission, and recording
-  // administrative facts. Behind the permissions those acts answer to.
+  // administrative facts. Who may is decided per round, by the reads behind
+  // the page, and the screen of the round says so to anybody else. All pages
+  // of a round are therefore anybody's to open who is signed in: a page kept
+  // back by a tenant-wide permission would answer the same reader with an
+  // address that is not there, beside others that say whom to ask.
   Ui.page({
     id: 'assessment/batch-reviews',
     path: '/assessment/batches/:batchId/reviews',
@@ -357,7 +361,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.review_tab),
-    visibility: permissionOf('assessment.review.process'),
+    visibility: AUTHENTICATED,
   }),
   Ui.page({
     id: 'assessment/review-instance',
@@ -366,7 +370,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.review_detailTab),
-    visibility: permissionOf('assessment.review.process'),
+    visibility: AUTHENTICATED,
   }),
   Ui.page({
     id: 'assessment/batch-record',
@@ -375,7 +379,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     within: ROUND,
     title: text(m.record_tab),
-    visibility: permissionOf('assessment.entry.record'),
+    visibility: AUTHENTICATED,
   }),
   Ui.page({
     id: 'assessment/batch-items',
@@ -386,7 +390,7 @@ const plugin = Plugin.define(
     // the paper, and one question of it when the address opens one
     object: { type: 'assessment-item', param: 'question', in: 'query' },
     within: ROUND,
-    visibility: permissionOf('assessment.batch.manage'),
+    visibility: AUTHENTICATED,
   }),
   // What the rail offers inside a batch, and the bar that says which batch it
   // is. Both are contributions to the workspace shell: it renders them and

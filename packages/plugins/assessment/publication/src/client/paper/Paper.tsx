@@ -157,7 +157,7 @@ function Body({
       >
         <div {...stylex.props(styles.tabs, compact && styles.tabsPhone)}>
           {list === null ? (
-            <h3 {...stylex.props(styles.alone)}>{parts}</h3>
+            <h3 {...stylex.props(styles.alone)}>{m.tab_parts()}</h3>
           ) : (
             <FolioTabs
               label={m.page_title()}

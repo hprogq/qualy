@@ -3,7 +3,17 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '../batch/when.ts'
 import { dayKeyOf, useBatchZone } from '../batch/zone.ts'
 import { points } from '../claims/words.ts'
-import { chartOf, DAYS_AT, GROUND, type Point, spotAt, TALL, WIDE } from './chart.ts'
+import {
+  chartOf,
+  clearOf,
+  DAYS_AT,
+  GROUND,
+  type Point,
+  spotAt,
+  TALL,
+  WIDE,
+  widthOf,
+} from './chart.ts'
 import * as m from '#messages'
 
 // The total after every change to it, as one line: what it began at and what
@@ -48,7 +58,11 @@ export function TotalLine({
 }) {
   const zone = useBatchZone()
   const when = useWhen()
-  const chart = chartOf(over, (at) => dayKeyOf(at, zone))
+  const chart = chartOf(
+    over,
+    (at) => dayKeyOf(at, zone),
+    (at) => when.day(at),
+  )
   if (chart === null) return null
   const { spots } = chart
   const first = spots[0]!
@@ -96,10 +110,19 @@ export function TotalLine({
       ))}
       {said === undefined ? (
         <>
-          <text x={0} y={first.y - 9} {...stylex.props(styles.word)}>
+          <text
+            x={0}
+            y={clearOf(spots, 0, widthOf(points(first.total))) - 9}
+            {...stylex.props(styles.word)}
+          >
             {points(first.total)}
           </text>
-          <text x={WIDE} y={last.y - 9} textAnchor="end" {...stylex.props(styles.figure)}>
+          <text
+            x={WIDE}
+            y={clearOf(spots, WIDE - widthOf(points(last.total)), WIDE) - 9}
+            textAnchor="end"
+            {...stylex.props(styles.figure)}
+          >
             {points(last.total)}
           </text>
           {chart.days.map((day) => (
@@ -110,7 +133,7 @@ export function TotalLine({
               textAnchor={day.ends ? 'end' : 'start'}
               {...stylex.props(styles.word)}
             >
-              {when.day(day.at)}
+              {day.name}
             </text>
           ))}
         </>

@@ -2,9 +2,9 @@ import { type ReactNode, useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList, useLocale } from '@qualy/web-i18n'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../batch/when.ts'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { spanWord, stepWord } from '../claims/words.ts'
+import { Moment } from '../table/Moment.tsx'
 import { type Column, drawnOf, factsOf, shownOf } from '../table/column.ts'
 import { Marked } from '../table/Marked.tsx'
 import { type Part, PartDot } from '../table/PartBar.tsx'
@@ -69,7 +69,6 @@ export function useActsTable({
   onOpen: (act: RoundActDto) => void
 }) {
   const { items } = work
-  const when = useWhen()
   const listed = useList()
   const locale = useLocale()
   const all = useMemo((): readonly Column[] => {
@@ -210,7 +209,11 @@ export function useActsTable({
             </>
           )
         case 'done':
-          return <span {...stylex.props(styles.quiet)}>{when.moment(Date.parse(row.at))}</span>
+          return (
+            <span {...stylex.props(styles.quiet)}>
+              <Moment at={row.at} />
+            </span>
+          )
         case 'step':
           return at
         case 'moved':

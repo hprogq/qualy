@@ -7,6 +7,7 @@ import { ClaimRing } from '../claims/ClaimRing.tsx'
 import { points } from '../claims/words.ts'
 import { isStanding, LISTED_STATES } from '../round-claims/standing.ts'
 import { Worth } from '../round-claims/Worth.tsx'
+import { Moment } from '../table/Moment.tsx'
 import { type Column, drawnOf, factsOf, fieldColumns, shownOf } from '../table/column.ts'
 import { FieldCell } from '../table/FieldCell.tsx'
 import { Marked } from '../table/Marked.tsx'
@@ -223,7 +224,9 @@ export function useRecordsTable({
           return (row.act?.by === 'import' ? m.office_sourceImport : m.office_sourceRecord)()
         case 'recorded':
           return (
-            <span {...stylex.props(styles.quiet)}>{when.moment(Date.parse(row.recordedAt))}</span>
+            <span {...stylex.props(styles.quiet)}>
+              <Moment at={row.recordedAt} />
+            </span>
           )
         case 'worth':
           return <Worth worth={row.worth} />

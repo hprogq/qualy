@@ -14,7 +14,8 @@ import * as m from '#messages'
 // The server says of each act whether it is offered, held or not spoken of.
 // One that is held stays on its key, greyed, and why is said beside the keys
 // rather than on hover: a phone has no hover, and the reason is usually one
-// for several of them at once.
+// for several of them at once. It begins at the edge everything over it begins
+// at, and the keys stand at the other end.
 
 const styles = stylex.create({
   giveUp: { marginInlineStart: -10, color: tokens.surfaceMutedForeground },
@@ -26,11 +27,9 @@ const styles = stylex.create({
     order: { default: 0, [breakpoints.phone]: -1 },
     fontSize: 13,
     lineHeight: '19px',
-    textAlign: { default: 'end', [breakpoints.phone]: 'start' },
     color: tokens.mutedForeground,
     textWrap: 'pretty',
   },
-  space: { flexGrow: 1 },
   key: { height: { default: 36, [breakpoints.phone]: 44 } },
 })
 
@@ -97,7 +96,6 @@ export function OwnActs({
           : appeals.state === 'available' &&
             (byOffice(entry) ? m.claims_appealOnceRecorded : m.claims_appealOnce)()}
       </div>
-      <span {...stylex.props(styles.space)} />
       {key('appeal', 'appeal', m.entry_appeal(), appeals)}
       {key('withdraw', 'withdraw', m.entry_withdraw(), may('withdraw'))}
       {key(

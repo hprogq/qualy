@@ -178,6 +178,7 @@ export function RosterSheet({
                     <>
                       {(total > 0 || isSought(place)) && (
                         <ClaimsTable
+                          table="roster"
                           label={title}
                           columns={table.columns}
                           facts={page.facts}

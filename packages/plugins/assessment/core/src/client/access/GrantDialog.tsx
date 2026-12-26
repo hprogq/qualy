@@ -14,9 +14,9 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import { OutlineForm } from '@qualy/ui/outline'
+import { Bone, OutlineForm } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
-import { PeoplePicker } from '../choosing/PeoplePicker.tsx'
+import { PeoplePicker, PickerOutline } from '../choosing/PeoplePicker.tsx'
 import { WorkBody, WorkWindow } from '../choosing/WorkWindow.tsx'
 import type { Candidate, SourcesDto } from '../roster/adding.ts'
 import type { Begun, StaffDeed } from './deeds.ts'
@@ -341,6 +341,57 @@ function Granting({
   )
 }
 
+/** both halves before it is known whom there is and what they may be given */
+function GrantOutline({
+  words,
+  stops,
+  onClose,
+}: {
+  words: { readonly key: string }
+  stops: boolean
+  onClose: () => void
+}) {
+  const phone = useIsMobile()
+  return (
+    <WorkBody
+      first={{
+        name: m.access_whom(),
+        width: 400,
+        body: <PickerOutline title={m.access_whom()} />,
+      }}
+      second={
+        phone
+          ? null
+          : {
+              name: m.access_what(),
+              body: (
+                <div {...stylex.props(styles.what)}>
+                  <h3 {...stylex.props(styles.title)}>{m.access_what()}</h3>
+                  <OutlineForm
+                    names={[m.access_columnRole(), m.access_columnUntil(), m.access_noteLabel()]}
+                  />
+                  {stops && (
+                    <span {...stylex.props(styles.stops)}>
+                      <Bone w={16} h={16} />
+                      <Bone w={164} />
+                    </span>
+                  )}
+                </div>
+              ),
+            }
+      }
+      foot={{
+        says: null,
+        ready: false,
+        key: phone ? m.office_next() : words.key,
+        disabled: true,
+        onAct: () => {},
+      }}
+      onClose={onClose}
+    />
+  )
+}
+
 export function GrantDialog({
   open,
   work,
@@ -398,9 +449,11 @@ export function GrantDialog({
         : { title: m.access_grant(), key: m.access_grantKey() }
   const reads = [sources, options, ...(numbers.length > 0 ? [known] : [])]
   const failed = reads.find((read) => read.isError && read.data === undefined)
+  const waits = failed === undefined && reads.some((read) => read.data === undefined)
   return (
     <WorkWindow
       open={open}
+      waits={waits}
       testId="grant-dialog"
       width="940px"
       title={words.title}
@@ -414,7 +467,7 @@ export function GrantDialog({
       onClose={onClose}
     >
       <AsyncSection
-        pending={failed === undefined && reads.some((read) => read.data === undefined)}
+        pending={waits}
         error={failed === undefined ? null : failures.of(failed.error)}
         retrying={reads.some((read) => read.isFetching)}
         loadingLabel={commonMessages.state_loading()}
@@ -423,7 +476,7 @@ export function GrantDialog({
           for (const read of reads) if (read.isError) void read.refetch()
         }}
         xstyle={styles.fill}
-        skeleton={<OutlineForm rows={4} />}
+        skeleton={<GrantOutline words={words} stops={from !== undefined} onClose={onClose} />}
       >
         {sources.data !== undefined && options.data !== undefined && (
           <Granting

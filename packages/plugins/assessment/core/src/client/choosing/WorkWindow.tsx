@@ -9,6 +9,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
+import { useOpensAnswered } from '@qualy/ui/use-opens-answered'
 
 // The window larger work is done in: a head that says what is
 // done and on what, two halves side by side, and the act at the foot. In the
@@ -191,7 +192,8 @@ export function WorkBody({
 }
 
 export function WorkWindow({
-  open,
+  open: asked,
+  waits = false,
   testId,
   width,
   title,
@@ -200,6 +202,8 @@ export function WorkWindow({
   children,
 }: {
   open: boolean
+  /** what it cannot begin without is still being asked for: it opens with that */
+  waits?: boolean
   testId: string
   width: string
   title: string
@@ -209,6 +213,7 @@ export function WorkWindow({
   children: ReactNode
 }) {
   const phone = useIsMobile()
+  const open = useOpensAnswered(asked, waits)
   // it does not change shape while it is open, whatever is done to the window
   const [risen] = useState(phone)
   const Title = risen ? SheetTitle : DialogTitle

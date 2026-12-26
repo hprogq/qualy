@@ -16,7 +16,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { OutlineForm } from '@qualy/ui/outline'
+import { Bone, Wave } from '@qualy/ui/outline'
 import { publicationApi, type PublicationDetail, type PublicationSummary } from '../api.ts'
 import { sayFailure } from '../refusals.ts'
 import { MomentSlide } from './MomentSlide.tsx'
@@ -73,6 +73,14 @@ const styles = stylex.create({
     fontWeight: 600,
     fontVariantNumeric: 'tabular-nums',
   },
+  factWaits: {
+    display: 'flex',
+    height: 48,
+    flexDirection: 'column',
+    justifyContent: 'space-evenly',
+  },
+  // as tall as the scale of the round stands in it
+  momentWaits: { boxSizing: 'border-box', minHeight: 256 },
   stale: { opacity: 0.55 },
   due: { color: tokens.warningForeground },
   like: {
@@ -125,6 +133,35 @@ function useRested<T>(value: T, ms: number): T {
 
 /** as many of the stages before this one as there is room to name */
 const PICKS = 3
+
+/** choosing the moment, before it is known what there is to choose from */
+function MomentOutline() {
+  return (
+    <div {...stylex.props(styles.form)}>
+      <div {...stylex.props(styles.picks)}>
+        <span {...stylex.props(styles.picksName)}>{m.fact_asOf()}</span>
+        {[76, 128, 128, 128].map((wide, at) => (
+          <Wave key={at} at={at}>
+            <Bone w={wide} h={30} />
+          </Wave>
+        ))}
+      </div>
+      <div {...stylex.props(styles.moment, styles.momentWaits)}>
+        <Wave at={1}>
+          <Bone w={248} h={36} />
+        </Wave>
+      </div>
+      <div {...stylex.props(styles.facts)}>
+        {[52, 60, 44, 44, 84].map((wide, at) => (
+          <Wave key={at} at={at + 2} xstyle={styles.factWaits}>
+            <Bone w={wide} h={11} />
+            <Bone w={72} h={18} />
+          </Wave>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 export function MakeDialog({
   open,
@@ -183,6 +220,7 @@ export function MakeDialog({
     (at === null) === (asked === null) &&
     (at === null || new Date(at).toISOString() === asked)
   const count = counts.data
+  const waits = moments.isPending || (span !== null && counts.isPending)
 
   const make = useApiMutation({
     mutationFn: (): Effect.Effect<Made, MakeFailure> => {
@@ -256,6 +294,7 @@ export function MakeDialog({
   return (
     <FormDialog
       open={open}
+      waits={waits}
       size="large"
       title={again === undefined ? m.make_title() : m.make_againTitle()}
       restfulFocus
@@ -299,13 +338,13 @@ export function MakeDialog({
           </Field>
         )}
         <AsyncSection
-          pending={moments.isPending}
+          pending={waits}
           error={moments.isError ? failures.of(moments.error) : null}
           retrying={moments.isFetching}
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void moments.refetch()}
-          skeleton={<OutlineForm rows={3} />}
+          skeleton={<MomentOutline />}
         >
           {span === null ? (
             <p {...stylex.props(styles.warn)}>{m.error_moment({ reason: 'roundNotBegun' })}</p>

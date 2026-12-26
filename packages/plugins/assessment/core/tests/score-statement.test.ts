@@ -9,7 +9,7 @@ import {
   statementOf,
   type StatementRow,
 } from '../src/client/score/statement.ts'
-import { chartOf, spotAt, WIDE } from '../src/client/score/chart.ts'
+import { chartOf, widthOf, spotAt, WIDE } from '../src/client/score/chart.ts'
 import { ownStated } from '../src/client/score/own-stated.ts'
 import { moveTitle, moveWords, type ScoreMove, signed } from '../src/client/score/moves.ts'
 import { LOOSE, tieOf } from '../src/client/score/tie.ts'
@@ -352,6 +352,7 @@ describe('the line of a total', () => {
     const chart = chartOf(
       [point(0, 0, 0), point(1, 1, 80), point(2, 180, 82), point(3, 180, 81), point(4, 181, 90)],
       day,
+      day,
     )!
     // the beginning is left out, or the first large amount would flatten the rest
     expect(chart.spots.map(({ total, x }) => [total, x])).toEqual([
@@ -371,20 +372,28 @@ describe('the line of a total', () => {
   })
 
   it('draws the one change there is from where it began, and nothing where there is none', () => {
-    expect(chartOf([point(0, 0, 0), point(1, 3, 5)], day)!.spots).toHaveLength(2)
-    expect(chartOf([point(0, 0, 0)], day)).toBeNull()
-    expect(chartOf([], day)).toBeNull()
+    expect(chartOf([point(0, 0, 0), point(1, 3, 5)], day, day)!.spots).toHaveLength(2)
+    expect(chartOf([point(0, 0, 0)], day, day)).toBeNull()
+    expect(chartOf([], day, day)).toBeNull()
   })
 
   it('names no two days over each other, and marks no change it has no room for', () => {
-    const chart = chartOf(
-      Array.from({ length: 200 }, (_, n) => point(n, n, n % 7)),
-      day,
-    )!
-    expect(chart.marked).toBe(false)
-    const starts = chart.days.map(({ x, ends }) => (ends ? x - 62 : x))
-    expect(starts.slice(1).every((x, at) => x - starts[at]! >= 62)).toBe(true)
-    expect(chart.days.every(({ x }) => x <= WIDE)).toBe(true)
+    // in the longest a day is written in either language
+    for (const name of ['2024年12月27日', 'Dec 27, 2024'])
+      for (const changes of [200, 23, 9]) {
+        const chart = chartOf(
+          Array.from({ length: changes }, (_, n) =>
+            point(n, Math.floor(n / 6) + (n > 20 ? 5 : 0), n),
+          ),
+          day,
+          () => name,
+        )!
+        const wide = widthOf(name)
+        const starts = chart.days.map(({ x, ends }) => (ends ? x - wide : x))
+        expect(starts.slice(1).every((x, at) => x >= starts[at]! + wide)).toBe(true)
+        expect(starts.every((x) => x >= 0 && x + wide <= WIDE)).toBe(true)
+        expect(chart.marked).toBe(changes < 40)
+      }
   })
 })
 

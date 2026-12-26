@@ -164,6 +164,7 @@ const BannerSlot = createContext<HTMLElement | null>(null)
 const DENIED = {
   personal: m.batch_deniedPersonal,
   review: m.batch_deniedReview,
+  record: m.batch_deniedRecord,
   manage: m.batch_deniedManage,
   results: m.batch_deniedResults,
   claims: m.batch_deniedClaims,

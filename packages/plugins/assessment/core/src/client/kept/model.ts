@@ -11,9 +11,7 @@ import {
 } from '../claims/model.ts'
 import { offWord } from '../claims/state-words.ts'
 import { type HistoryDto, latestRoundOf } from '../claims/sheet/trail.ts'
-import { identityPartsOf, lineOf } from '../../entry/identity.ts'
 import type { EntryDto, ItemDto } from '../entry/model.ts'
-import { titleOf } from '../claims/words.ts'
 import { type Statement, type StatedClaim, statementOf } from '../score/statement.ts'
 
 // An account somebody kept - what a round came to at a moment - as its reader
@@ -85,19 +83,6 @@ const itemOf = ({ currentRevision: revision, ...item }: KeptItem): ItemDto => ({
     reviewPolicy: null,
   } as ItemDto['currentRevision'],
 })
-
-/** what a kept claim is called where one name is all there is room for */
-export const keptTitleOf = (claim: Pick<KeptClaim, 'currentRevision'>, item: KeptItem): string =>
-  titleOf(
-    lineOf(
-      identityPartsOf({
-        formConfig: item.currentRevision.formConfig,
-        displayConfig: item.currentRevision.displayConfig,
-        payload: claim.currentRevision?.payload,
-      }),
-    ),
-    item.title,
-  )
 
 const HELD = { state: 'hidden', reason: null } as const
 

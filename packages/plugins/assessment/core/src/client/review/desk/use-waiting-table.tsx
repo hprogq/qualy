@@ -5,7 +5,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ClaimName } from '../../claims/ClaimName.tsx'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
 import { spanWord } from '../../claims/words.ts'
-import { useWhen } from '../../batch/when.ts'
+import { Moment } from '../../table/Moment.tsx'
 import { type Column, drawnOf, factsOf, fieldColumns, shownOf } from '../../table/column.ts'
 import { FieldCell } from '../../table/FieldCell.tsx'
 import { Marked } from '../../table/Marked.tsx'
@@ -69,7 +69,6 @@ export function useWaitingTable({
   now: number
 }) {
   const { place, queue, batch, items } = work
-  const when = useWhen()
   const page = queue.data
   const all = useMemo((): readonly Column[] => {
     const unit = new Map((page?.units ?? []).map((one) => [one.id, one.name]))
@@ -171,7 +170,9 @@ export function useWaitingTable({
           )
         case 'filed':
           return (
-            <span {...stylex.props(styles.quiet)}>{when.moment(Date.parse(row.submittedAt))}</span>
+            <span {...stylex.props(styles.quiet)}>
+              <Moment at={row.submittedAt} />
+            </span>
           )
         case 'waited':
           return (

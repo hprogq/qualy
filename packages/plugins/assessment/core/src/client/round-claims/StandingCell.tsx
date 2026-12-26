@@ -9,6 +9,10 @@ import { useStandingAside } from './use-standing-aside.ts'
 
 const styles = stylex.create({
   cell: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 9 },
+  // how it stands comes first: a time beside it is left out whole, not cut, where
+  // there is no room for both
+  fits: { flexWrap: 'wrap', height: 22, overflow: 'hidden' },
+  state: { display: 'flex', minWidth: 0, maxWidth: '100%', alignItems: 'center', gap: 9 },
   words: {
     minWidth: 0,
     overflow: 'hidden',
@@ -42,19 +46,28 @@ export function StandingCell({ claim, now }: { claim: ClaimDto; now: number }) {
   const aside = asideOf(claim, now)
   const waits = claim.state === 'owner' || claim.state === 'stuck'
   return (
-    <span data-state={claim.state} {...stylex.props(styles.cell)}>
-      <ClaimRing state={RING_OF[claim.state]} course={claim.total === 0 ? null : claim} size={16} />
-      <span
-        {...stylex.props(
-          styles.words,
-          waits && styles.due,
-          (claim.state === 'off' || claim.state === 'gone') && styles.quiet,
-        )}
-      >
-        {/* while it is out the step says more than that it is */}
-        {claim.state === 'review' && claim.step !== null
-          ? stepWord(claim.step, listed)
-          : standingWord(claim)}
+    <span
+      data-state={claim.state}
+      {...stylex.props(styles.cell, aside?.why !== true && styles.fits)}
+    >
+      <span {...stylex.props(styles.state)}>
+        <ClaimRing
+          state={RING_OF[claim.state]}
+          course={claim.total === 0 ? null : claim}
+          size={16}
+        />
+        <span
+          {...stylex.props(
+            styles.words,
+            waits && styles.due,
+            (claim.state === 'off' || claim.state === 'gone') && styles.quiet,
+          )}
+        >
+          {/* while it is out the step says more than that it is */}
+          {claim.state === 'review' && claim.step !== null
+            ? stepWord(claim.step, listed)
+            : standingWord(claim)}
+        </span>
       </span>
       {aside !== null && (
         <span

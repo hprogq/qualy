@@ -1,11 +1,16 @@
 import type { BatchDto } from '../phase/model.ts'
 
 /**
- * Which of the reader's standings in a batch a screen of it is for. The
- * records page says its own no to a reader who may not record, with what to
- * do about it, so it is not one of these.
+ * Which of the reader's standings in a batch a screen of it is for.
  */
-export type BatchStanding = 'personal' | 'review' | 'manage' | 'results' | 'claims' | 'statistics'
+export type BatchStanding =
+  | 'personal'
+  | 'review'
+  | 'record'
+  | 'manage'
+  | 'results'
+  | 'claims'
+  | 'statistics'
 
 /** whether the server's projection of the reader in this batch includes a standing */
 export const holdsStanding = (

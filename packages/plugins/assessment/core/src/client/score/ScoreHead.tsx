@@ -48,7 +48,10 @@ const styles = stylex.create({
   },
   // a phone holds the names of four
   many: { display: { default: 'grid', [breakpoints.phone]: 'none' } },
-  columns: (columns: string) => ({ gridTemplateColumns: columns }),
+  // the narrowest still has room for what it came to beside its limit
+  columns: (wide: string, narrow: string) => ({
+    gridTemplateColumns: { default: wide, [breakpoints.phone]: narrow },
+  }),
   part: {
     display: 'block',
     minWidth: 0,
@@ -125,6 +128,9 @@ const noteOf = (own: OwnClaims, { waiting, drafts }: Statement): string | null =
   return drafts > 0 ? m.score_drafts({ count: drafts }) : null
 }
 
+const columnsOf = (parts: readonly BandPart[], least: number) =>
+  parts.map(({ capCents }) => `minmax(${String(least)}px, ${String(capCents)}fr)`).join(' ')
+
 function Band({ parts }: { parts: readonly BandPart[] }) {
   return (
     <div
@@ -132,9 +138,7 @@ function Band({ parts }: { parts: readonly BandPart[] }) {
       {...stylex.props(
         styles.band,
         parts.length > 4 && styles.many,
-        styles.columns(
-          parts.map(({ capCents }) => `minmax(76px, ${String(capCents)}fr)`).join(' '),
-        ),
+        styles.columns(columnsOf(parts, 100), columnsOf(parts, 76)),
       )}
     >
       {parts.map((part) => (

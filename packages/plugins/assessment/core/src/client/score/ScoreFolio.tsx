@@ -32,7 +32,8 @@ const styles = stylex.create({
   // a statement read across a whole wide window is a line of dots
   room: { width: '100%', maxWidth: 1240, marginInline: 'auto' },
   body: {
-    paddingBlockStart: { default: 28, [breakpoints.phone]: 16 },
+    // the sheet's own corner makes the rest of the room over it (FolioBody)
+    paddingBlockStart: { default: 14, [breakpoints.phone]: 16 },
     paddingBlockEnd: { default: 24, [breakpoints.phone]: 32 },
     paddingInline: { default: 40, [breakpoints.phone]: layout.pageGutter },
   },

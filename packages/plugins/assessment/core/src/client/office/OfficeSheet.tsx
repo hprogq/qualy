@@ -166,6 +166,7 @@ export function OfficeSheet({
               ) : (
                 <>
                   <ClaimsTable
+                    table="office"
                     label={title}
                     columns={table.columns}
                     facts={page.facts}

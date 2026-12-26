@@ -21,6 +21,7 @@ import { AddPane } from './AddPane.tsx'
 import { AddTree } from './AddTree.tsx'
 import { type Adding, useAdding } from './use-adding.ts'
 import type { Roster } from './use-roster.ts'
+import { UnitsOutline } from '../choosing/PeoplePicker.tsx'
 import * as m from '#messages'
 
 // Adding people to a round, in one place whichever way they are found: a unit
@@ -355,7 +356,22 @@ function Face({
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void sources.refetch()}
           xstyle={styles.people}
-          skeleton={<OutlineRows single lead="box" />}
+          skeleton={
+            <div {...stylex.props(styles.halves)}>
+              <div {...stylex.props(styles.units)}>
+                <div {...stylex.props(styles.unitHeads)}>
+                  <span>{m.table_units()}</span>
+                  <span>{m.people_stillFree()}</span>
+                </div>
+                <UnitsOutline />
+              </div>
+              {!phone && (
+                <div {...stylex.props(styles.people)}>
+                  <OutlineRows single lead="box" />
+                </div>
+              )}
+            </div>
+          }
         >
           <div {...stylex.props(styles.halves)}>
             {steps.tree && (

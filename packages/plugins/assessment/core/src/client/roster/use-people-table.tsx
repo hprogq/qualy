@@ -5,8 +5,8 @@ import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { groupColumn, PROGRESS } from '../../roster/progress.ts'
-import { useWhen } from '../batch/when.ts'
 import { points } from '../claims/words.ts'
+import { Moment } from '../table/Moment.tsx'
 import { type Column, drawnOf, factsOf, shownOf } from '../table/column.ts'
 import { Marked } from '../table/Marked.tsx'
 import type { Part } from '../table/PartBar.tsx'
@@ -85,7 +85,6 @@ export function usePeopleTable({
 }) {
   const { place, contents, labels, begun, now } = work
   const page = work.people.data
-  const when = useWhen()
   const numberName = useTerm(authTerms.businessNumber)
   const units = contents.data?.units
   const types = contents.data?.types
@@ -321,7 +320,9 @@ export function usePeopleTable({
         case 'joined': {
           const at = column.key === 'last' ? row.lastAt : row.joinedAt
           return at === null ? null : (
-            <span {...stylex.props(styles.quiet)}>{when.moment(Date.parse(at))}</span>
+            <span {...stylex.props(styles.quiet)}>
+              <Moment at={at} />
+            </span>
           )
         }
         case 'total':

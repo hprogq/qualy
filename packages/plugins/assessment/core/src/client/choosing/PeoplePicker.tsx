@@ -11,7 +11,7 @@ import { Checkbox } from '@qualy/ui/checkbox'
 import { SearchField } from '@qualy/ui/search-field'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { OutlineRows } from '@qualy/ui/outline'
+import { Bone, OutlineRows, Wave } from '@qualy/ui/outline'
 import { Marked } from '../table/Marked.tsx'
 import {
   branchesOf,
@@ -91,6 +91,21 @@ const styles = stylex.create({
     scrollbarColor: `${tokens.border} transparent`,
     paddingBlockEnd: 14,
     paddingInline: { default: 14, [breakpoints.phone]: 8 },
+  },
+  // nobody knows yet how many there are
+  waiting: {
+    overflow: 'hidden',
+    maskImage: 'linear-gradient(to bottom, #000 55%, transparent 98%)',
+  },
+  seek: {
+    display: 'block',
+    boxSizing: 'border-box',
+    height: { default: 36, [breakpoints.phone]: 44 },
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: tokens.border,
+    borderRadius: tokens.radiusMd,
+    backgroundColor: tokens.surface,
   },
   row: {
     display: 'flex',
@@ -748,6 +763,44 @@ function Pane<
         ),
       )}
     </>
+  )
+}
+
+/** how far in each line stands, as the units of a place usually do */
+const STEPS = [0, 0, 1, 2, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 2]
+
+/** the picker before anybody there is to choose from is known */
+export function PickerOutline({ title }: { title: string }) {
+  return (
+    <div data-slot="picker-outline" {...stylex.props(styles.root)}>
+      <div {...stylex.props(styles.top)}>
+        <div {...stylex.props(styles.told)}>
+          <h3 {...stylex.props(styles.title)}>{title}</h3>
+          <span {...stylex.props(styles.many)}>{m.choosing_nobody()}</span>
+        </div>
+        <span aria-hidden {...stylex.props(styles.seek)} />
+      </div>
+      <UnitsOutline />
+    </div>
+  )
+}
+
+/** the units of a place, one under the other, before they are known */
+export function UnitsOutline() {
+  return (
+    <div {...stylex.props(styles.list, styles.waiting)}>
+      {STEPS.map((depth, row) => (
+        <Wave key={row} at={row} xstyle={[styles.row, styles.inset(depth)]}>
+          <span {...stylex.props(styles.seat)}>
+            <Bone w={16} h={16} />
+          </span>
+          <span {...stylex.props(styles.open, styles.still)}>
+            <Bone w={[92, 118, 76, 134, 104][row % 5]!} />
+            <Bone w={[34, 30, 18, 22, 18][row % 5]!} end />
+          </span>
+        </Wave>
+      ))}
+    </div>
   )
 }
 
