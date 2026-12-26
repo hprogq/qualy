@@ -91,7 +91,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // requests of every document, the sign-in page's included.
     {
       name: 'document-parts',
-      test: /[\\/]packages[\\/]web[\\/](?:ui[\\/]src[\\/](?:hooks[\\/]use-exit|components[\\/](?:toast|button|dialog|dropdown-menu|sheet|alert-dialog|resource-state|admin[\\/]dialog))|runtime[\\/]src[\\/](?:surfaces[\\/](?:registry|component-boundary|slot-reference|surfaces)|feedback[\\/](?:ProblemReference|load-failure)|document[\\/]document-title))\.tsx?$/,
+      test: /[\\/]packages[\\/]web[\\/](?:ui[\\/]src[\\/](?:hooks[\\/]use-(?:exit|opens-answered|eased-arrival)|components[\\/](?:toast|button|dialog|dropdown-menu|sheet|alert-dialog|resource-state|admin[\\/]dialog))|runtime[\\/]src[\\/](?:surfaces[\\/](?:registry|component-boundary|slot-reference|surfaces)|feedback[\\/](?:ProblemReference|load-failure)|document[\\/]document-title))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -150,7 +150,16 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // fetched then.
     {
       name: 'round-frame',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|when|use-now|absence|capabilities|deadline-clock|admin-alerts|admin-alert-reads|BatchScreen)|desk[\\/](?:Unreadable|DeskBadge)|overview-reads|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]QueueBadge)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|front-says|here|when|use-now|absence|capabilities|deadline-clock|admin-alerts|admin-alert-reads|BatchScreen)|desk[\\/](?:Unreadable|DeskBadge)|overview-reads|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]QueueBadge)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // What a round allows and until when: said at the head of its rail, on its
+    // front page and beside the name of every page something is done on. The
+    // whole timetable opens from there, and is fetched then.
+    {
+      name: 'round-times',
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:times[\\/](?!TimesWindow)[A-Za-z.-]+|phase[\\/]operation-words)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -159,7 +168,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // a page that asks only what state it is in stands under that bar.
     {
       name: 'batch-marks',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|StatusBadge|zone|zone-label|BatchZone|progress|BatchProgress|calendar)|review[\\/]stage-words|table[\\/]place)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|zone|zone-label|BatchZone|progress|calendar)|review[\\/]stage-words|table[\\/]place)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -202,7 +211,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // and what it waits for. What opens one is fetched when one is opened.
     {
       name: 'claim-shape',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:claims[\\/](?:model|words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)|desk[\\/](?:stages|tasks))\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:claims[\\/](?:model|words|state-words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)|desk[\\/](?:stages|tasks))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
