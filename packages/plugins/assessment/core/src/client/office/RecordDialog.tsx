@@ -16,7 +16,7 @@ import { PeoplePicker } from '../choosing/PeoplePicker.tsx'
 import { pathOf } from '../claims/model.ts'
 import { administrativeItemsOf, type ItemDto } from '../entry/model.ts'
 import type { Chosen } from './deeds.ts'
-import { QuestionChoice } from './QuestionChoice.tsx'
+import { QuestionChoice, QuestionList } from './QuestionChoice.tsx'
 import { RecordFields } from './RecordFields.tsx'
 import { targetNote, whyRefused } from './refusal-words.ts'
 import type { Office } from './use-office.ts'
@@ -232,6 +232,8 @@ export function RecordDialog({
   // where there is only one there is nothing to choose
   const [chosen, setChosen] = useState(itemId ?? (all.length === 1 ? all[0]!.id : null))
   const item = all.find((one) => one.id === chosen)
+  const phone = useIsMobile()
+  const [asking, setAsking] = useState(false)
   return (
     <WorkWindow
       open={open}
@@ -239,9 +241,15 @@ export function RecordDialog({
       width="960px"
       title={m.office_recordTitle()}
       about={
-        <>
-          <QuestionChoice work={work} itemId={item?.id ?? null} onChoose={setChosen} />
-          {item !== undefined && (
+        item !== undefined &&
+        !asking && (
+          <>
+            <QuestionChoice
+              work={work}
+              itemId={item.id}
+              onChoose={setChosen}
+              onAsk={phone ? () => setAsking(true) : undefined}
+            />
             <span {...stylex.props(styles.more)}>
               {[
                 pathOf(item, work.groups).join(' / '),
@@ -254,17 +262,27 @@ export function RecordDialog({
                 .filter((one) => one !== '')
                 .join(m.records_comma())}
             </span>
-          )}
-        </>
+          </>
+        )
       }
       onClose={onClose}
     >
-      {item === undefined ? (
+      {item === undefined || asking ? (
         <WorkBody
           first={null}
           second={{
-            name: m.office_content(),
-            body: <p {...stylex.props(styles.first)}>{m.office_questionFirst()}</p>,
+            name: m.office_chooseQuestion(),
+            body: (
+              <QuestionList
+                wide
+                work={work}
+                itemId={item?.id ?? null}
+                onChoose={(next) => {
+                  setAsking(false)
+                  setChosen(next)
+                }}
+              />
+            ),
           }}
           foot={{
             says: m.office_wantsQuestion(),

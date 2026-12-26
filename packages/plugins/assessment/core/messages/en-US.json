@@ -3493,5 +3493,12 @@
   "records_moreValues": "{count, number} more",
   "records_differElse": "Other differences",
   "records_differIn": "{on}: {names}",
-  "records_differSaysLoose": "Claims with the same {by} and a different {on}. Editions, years and punctuation are ignored when grouping."
+  "records_differSaysLoose": "Claims with the same {by} and a different {on}. Editions, years and punctuation are ignored when grouping.",
+  "office_handRecorded": "{count, number} recorded",
+  "office_handOpen": "{count, number} without a record",
+  "office_handAll": "All {count, number} recorded",
+  "office_handNone": "None recorded",
+  "records_handReview": "{count, number} under review",
+  "records_handCheck": "To check",
+  "records_handNone": "No claims"
 }

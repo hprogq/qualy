@@ -79,9 +79,12 @@ function Count({ batchId }: { batchId: string }) {
   const batch = round.data?.batch
   const manage = batch?.capabilities.manage === true
   const alerts = useAdminAlerts(batchId, batch !== undefined && owesAdministration(batch))
-  const [waited] = useState(() => desk.data === undefined)
+  // what is counted comes from several places, and a part of it is no count:
+  // it stood at two and was five a moment later
+  const whole = desk.data !== undefined && plan.data !== undefined && !(manage && alerts.pending)
+  const [waited] = useState(() => !whole)
   // a round that is over asks nothing of anybody
-  if (batch === undefined || batch.status === 'archived') return null
+  if (batch === undefined || batch.status === 'archived' || !whole) return null
   const waiting = tasksOf({
     desk: desk.data,
     alerts: manage ? alerts : null,

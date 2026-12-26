@@ -1,8 +1,10 @@
 import * as stylex from '@stylexjs/stylex'
 import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
+import { CoverRing } from '@qualy/ui/ring'
 import { ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { HandQuestions, HandTiles } from '../contents/HandContents.tsx'
 import { QuestionLines } from '../contents/QuestionLines.tsx'
 import { type ItemDto, recordedOnly } from '../entry/model.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
@@ -35,6 +37,12 @@ const styles = stylex.create({
     lineHeight: '18px',
     color: tokens.surfaceMutedForeground,
     backgroundColor: tokens.surfaceMuted,
+  },
+  // what is not through yet is what is looked for
+  wanted: { fontWeight: 500, color: tokens.foreground },
+  tagDue: {
+    color: tokens.warningForeground,
+    backgroundColor: `color-mix(in oklab, ${marks.due} 16%, transparent)`,
   },
   heads: { display: 'flex', justifyContent: 'flex-end' },
   headAll: { width: 48, textAlign: 'end' },
@@ -73,16 +81,7 @@ export function FigureHeads() {
 }
 
 /** the lines of the contents: everything together, what reviewers did, and each question */
-export function ClaimsLines({
-  work,
-  go,
-  open = true,
-}: {
-  work: RoundClaims
-  go: ClaimsGo
-  /** the list stands beside its sheet, so the line of what is open is marked */
-  open?: boolean
-}) {
+export function ClaimsLines({ work, go }: { work: RoundClaims; go: ClaimsGo }) {
   const { place, contents } = work
   const toCheck = toCheckOn(work.findings.data)
   const inUse = work.items.filter((item) => item.status === 'active')
@@ -99,7 +98,7 @@ export function ClaimsLines({
         id="all"
         name={m.records_all()}
         figure={figures(inUse)}
-        chosen={open && place.view === 'claims' && place.itemId === null}
+        chosen={place.view === 'claims' && place.itemId === null}
         tall
         strong
         onPick={() => go.toClaims(null)}
@@ -110,13 +109,13 @@ export function ClaimsLines({
         figure={
           contents.data === undefined ? undefined : <Figures all={contents.data.acts} review={0} />
         }
-        chosen={open && place.view === 'acts'}
+        chosen={place.view === 'acts'}
         tall
         onPick={() => go.toActs()}
       />
       <QuestionLines
         tree={work.tree}
-        chosen={open && place.view === 'claims' ? place.itemId : null}
+        chosen={place.view === 'claims' ? place.itemId : null}
         quietOf={(item) => (work.counts.get(item.id)?.all ?? 0) === 0}
         figureOf={(item) => figures([item])}
         sumOf={figures}
@@ -125,6 +124,75 @@ export function ClaimsLines({
         }
         foldedMark={(items) =>
           items.some((item) => toCheck.has(item.id)) ? <CheckDot /> : undefined
+        }
+        // what the office records is kept on a page of its own; here it is only found
+        away={{ name: m.record_tab(), has: recordedOnly }}
+        onOpen={(item) => go.toClaims(item.id, place.tab)}
+      />
+    </>
+  )
+}
+
+/** the same where they are the page itself: how much of each question is through, and what is not */
+export function ClaimsHand({ work, go }: { work: RoundClaims; go: ClaimsGo }) {
+  const { place, contents } = work
+  const toCheck = toCheckOn(work.findings.data)
+  const known = contents.data !== undefined
+  const all = countOf(
+    work,
+    work.items.filter((item) => item.status === 'active'),
+  )
+  const under = (count: number) =>
+    count === 0 ? null : (
+      <span {...stylex.props(styles.wanted)}>{m.records_handReview({ count })}</span>
+    )
+  return (
+    <>
+      <HandTiles
+        tiles={[
+          {
+            id: 'all',
+            name: m.records_all(),
+            says: known ? m.records_many({ count: all.all }) : '',
+            onPick: () => go.toClaims(null),
+          },
+          {
+            id: 'acts',
+            name: m.records_acts(),
+            says: known ? m.records_many({ count: contents.data.acts }) : '',
+            onPick: () => go.toActs(),
+          },
+        ]}
+      />
+      <HandQuestions
+        tree={work.tree}
+        ringOf={(item) => {
+          const count = countOf(work, [item])
+          return (
+            <CoverRing
+              size={26}
+              full={count.all === 0 ? 0 : (count.all - count.review) / count.all}
+            />
+          )
+        }}
+        saysOf={(item) => {
+          if (!known) return null
+          const count = countOf(work, [item])
+          return count.all === 0 ? (
+            m.records_handNone()
+          ) : (
+            <>
+              <span>{m.records_many({ count: count.all })}</span>
+              {under(count.review)}
+            </>
+          )
+        }}
+        markOf={(item) =>
+          item.status === 'voided' ? (
+            <VoidedTag />
+          ) : toCheck.has(item.id) ? (
+            <span {...stylex.props(styles.tag, styles.tagDue)}>{m.records_handCheck()}</span>
+          ) : undefined
         }
         // what the office records is kept on a page of its own; here it is only found
         away={{ name: m.record_tab(), has: recordedOnly }}

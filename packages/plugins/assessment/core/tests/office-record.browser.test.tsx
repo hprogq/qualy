@@ -423,6 +423,30 @@ describe('the press that records it', () => {
 })
 
 describe('in the hand', () => {
+  it('asks for the question with the whole window, and is led back to it', async () => {
+    await open({}, '', 390)
+    const questions = () =>
+      dialog().getByRole('group', { name: '选择认定项目' }).getByRole('button').elements()
+    await expect.poll(() => questions().length).toBeGreaterThan(1)
+    // each on a line of its own: nothing lies over anything else, and all of it is in the window
+    const inside = dialog().element().getBoundingClientRect()
+    const rows = questions().map((row) => row.getBoundingClientRect())
+    rows.forEach((row, at) => {
+      expect(row.height).toBeGreaterThanOrEqual(44)
+      expect(row.left).toBeGreaterThanOrEqual(inside.left)
+      expect(row.right).toBeLessThanOrEqual(inside.right)
+      if (at > 0) expect(row.top).toBeGreaterThanOrEqual(rows[at - 1]!.bottom)
+    })
+    await dialog()
+      .getByRole('button', { name: /^早晚自习缺勤/ })
+      .click()
+    await expect.element(unit('选择软件 1 班')).toBeVisible()
+    await dialog().getByRole('button', { name: '选择认定项目' }).click()
+    await expect.poll(() => questions().length).toBeGreaterThan(1)
+    expect(questions().filter((row) => row.getAttribute('aria-pressed') === 'true')).toHaveLength(1)
+    expect(document.documentElement.scrollWidth).toBe(390)
+  })
+
   it('goes from whom to what, one at a time', async () => {
     const doors = recorded()
     await open({ stubs: doors }, `?item=${ABSENCE}`, 390)

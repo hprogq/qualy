@@ -441,6 +441,8 @@ describe('in the hand', () => {
     await phone()
     await expect.element(page.getByRole('heading', { name: '行政认定' })).toBeVisible()
     await expect.element(key('认定')).toBeVisible()
+    // how far a question has come is said beside its name, not under a heading above
+    await expect.element(line('早晚自习缺勤')).toMatchTextContent(/已认定|未认定/)
     await line('早晚自习缺勤').click()
     await expect.poll(() => said().get('item')).toBe(ABSENCE)
     const list = page.getByTestId('records-list')

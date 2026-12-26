@@ -3,7 +3,7 @@
 import { authTerms } from '@qualy/auth-contract/terms'
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { Bone, OutlineLines, OutlineTable } from '@qualy/ui/outline'
+import { Bone, OutlineTable } from '@qualy/ui/outline'
 import {
   FolioOutline,
   HandBlock,
@@ -11,6 +11,7 @@ import {
   OutlineKey,
   OutlineSeek,
 } from '../outline/FolioOutline.tsx'
+import { HandListOutline } from '../outline/HandListOutline.tsx'
 import type { OfficePlace } from './reads.ts'
 import * as m from '#messages'
 
@@ -60,7 +61,7 @@ export function OfficeOutline({
           <HandBlock row>
             <OutlineSeek hint={hint} />
           </HandBlock>
-          <OutlineLines hand />
+          <HandListOutline />
         </HandHead>
       }
     >

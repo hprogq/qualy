@@ -26,7 +26,7 @@ import { ActsPanel } from './ActsPanel.tsx'
 import { Deadline } from './Deadline.tsx'
 import type { OfficeDeed } from './deeds.ts'
 import { NoRecords } from './NoRecords.tsx'
-import { FigureHeads, OfficeLines } from './OfficeContents.tsx'
+import { OfficeHand } from './OfficeContents.tsx'
 import { OfficeSeek } from './OfficeSeek.tsx'
 import { OFFICE_ROWS, type OfficeTab } from './reads.ts'
 import { NothingRevoked, RevokedList } from './RevokedPanel.tsx'
@@ -65,7 +65,6 @@ const styles = stylex.create({
   },
   back: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
   glyph: { width: 19, height: 19 },
-  note: { fontSize: 13, color: tokens.mutedForeground },
   named: { paddingInline: layout.pageGutter },
   path: { fontSize: 13, lineHeight: '19px', color: tokens.mutedForeground },
   until: { paddingBlockStart: 4 },
@@ -81,12 +80,6 @@ const styles = stylex.create({
   // the unit is named in full before the field has room of its own
   unit: { display: 'flex', flexShrink: 0, maxWidth: '46%' },
   filterOn: { fontWeight: 600, boxShadow: `inset 0 0 0 1.5px ${tokens.foreground}` },
-  // the lines bring twelve and fourteen of their own
-  contents: {
-    paddingBlockStart: 8,
-    paddingInlineStart: `calc(${layout.pageGutter} - 12px)`,
-    paddingInlineEnd: `calc(${layout.pageGutter} - 14px)`,
-  },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -458,9 +451,6 @@ export function OfficePhone({
         <div {...stylex.props(styles.room)}>
           <div {...stylex.props(styles.head)}>
             <h1 {...stylex.props(styles.title)}>{m.record_tab()}</h1>
-            <span {...stylex.props(styles.note)}>
-              <FigureHeads />
-            </span>
           </div>
           <div {...stylex.props(styles.named)}>
             <Deadline work={work} />
@@ -476,8 +466,8 @@ export function OfficePhone({
               }}
             />
           </div>
-          <nav aria-label={m.office_contents()} {...stylex.props(styles.contents)}>
-            <OfficeLines work={work} go={go} open={false} />
+          <nav aria-label={m.office_contents()}>
+            <OfficeHand work={work} go={go} />
           </nav>
         </div>
         <Keys work={work} onDeed={onDeed} />

@@ -3493,5 +3493,12 @@
   "records_moreValues": "另 {count, number} 种",
   "records_differElse": "其他差异",
   "records_differIn": "{on}：{names}",
-  "records_differSaysLoose": "{by}相同、{on}认定不同的申报。分组时忽略届次、年份和标点的差别。"
+  "records_differSaysLoose": "{by}相同、{on}认定不同的申报。分组时忽略届次、年份和标点的差别。",
+  "office_handRecorded": "已认定 {count, number} 人",
+  "office_handOpen": "未认定 {count, number} 人",
+  "office_handAll": "{count, number} 人已全部认定",
+  "office_handNone": "尚未认定",
+  "records_handReview": "审核中 {count, number} 条",
+  "records_handCheck": "待核对",
+  "records_handNone": "暂无申报"
 }

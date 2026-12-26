@@ -129,6 +129,42 @@ export function ShareRing({
   )
 }
 
+/**
+ * How much of one thing there is already, beside its name: a small ring filled
+ * as far, and closed with a tick once nothing is left.
+ */
+export function CoverRing({ full, size }: { full: number; size: number }) {
+  if (full >= 1) return <Ring size={size} pieces={['settled']} mark="check" />
+  const { box, radius, weight } = SHAPE.small
+  const around = 2 * Math.PI * radius
+  const arc = (long: number, tone: 'settled' | 'ahead') => (
+    <circle
+      data-tone={tone}
+      cx={box / 2}
+      cy={box / 2}
+      r={radius}
+      strokeWidth={weight}
+      strokeDasharray={`${long.toFixed(2)} ${around.toFixed(2)}`}
+      transform={`rotate(-90 ${String(box / 2)} ${String(box / 2)})`}
+      {...stylex.props(styles[tone])}
+    />
+  )
+  return (
+    <svg
+      data-slot="ring"
+      viewBox={`0 0 ${String(box)} ${String(box)}`}
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden
+      {...stylex.props(styles.ring)}
+    >
+      {arc(around, 'ahead')}
+      {full > 0 && arc(around * Math.max(0.04, full), 'settled')}
+    </svg>
+  )
+}
+
 export function Ring({
   pieces,
   size,

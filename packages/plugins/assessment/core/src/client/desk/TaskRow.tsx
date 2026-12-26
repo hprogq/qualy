@@ -14,14 +14,17 @@ import * as m from '#messages'
 const DAY = 86_400_000
 
 const styles = stylex.create({
+  // in the hand the key stands beside all of it, in the middle: what it is,
+  // and until when under that
   row: {
     boxSizing: 'border-box',
-    display: 'flex',
+    display: { default: 'flex', [breakpoints.phone]: 'grid' },
+    gridTemplateColumns: { default: null, [breakpoints.phone]: 'minmax(0, 1fr) auto' },
     minHeight: 66,
     flexWrap: 'wrap',
     alignItems: 'center',
-    columnGap: 16,
-    rowGap: { default: 8, [breakpoints.phone]: 10 },
+    columnGap: { default: 16, [breakpoints.phone]: 12 },
+    rowGap: { default: 8, [breakpoints.phone]: 0 },
     marginInline: -12,
     paddingBlock: { default: 10, [breakpoints.phone]: 11 },
     paddingInline: 12,
@@ -70,19 +73,37 @@ const styles = stylex.create({
   left: {
     flexShrink: 0,
     minWidth: { default: 150, [breakpoints.phone]: 0 },
+    gridColumn: { default: null, [breakpoints.phone]: 1 },
     marginInlineStart: { default: 0, [breakpoints.phone]: 36 },
     whiteSpace: 'nowrap',
     textAlign: { default: 'end', [breakpoints.phone]: 'start' },
     fontVariantNumeric: 'tabular-nums',
   },
-  leftTop: { display: 'block', fontSize: 14, lineHeight: '21px', fontWeight: 500 },
+  // on one line in the hand, where every line counts
+  leftSome: { paddingBlockStart: { default: 0, [breakpoints.phone]: 2 } },
+  leftTop: {
+    display: { default: 'block', [breakpoints.phone]: 'inline' },
+    marginInlineEnd: { default: 0, [breakpoints.phone]: 8 },
+    fontSize: 14,
+    lineHeight: '21px',
+    fontWeight: 500,
+  },
   soon: { fontWeight: 600, color: tokens.warningForeground },
-  leftBy: { display: 'block', fontSize: 12.5, lineHeight: '18px', color: tokens.mutedForeground },
+  leftBy: {
+    display: { default: 'block', [breakpoints.phone]: 'inline' },
+    fontSize: 12.5,
+    lineHeight: '18px',
+    color: tokens.mutedForeground,
+  },
   keys: {
     display: 'flex',
     flexShrink: 0,
     width: { default: 180, [breakpoints.phone]: 'auto' },
+    gridRow: { default: null, [breakpoints.phone]: '1 / span 2' },
+    gridColumn: { default: null, [breakpoints.phone]: 2 },
     marginInlineStart: 'auto',
+    flexDirection: { default: 'row', [breakpoints.phone]: 'column' },
+    alignItems: { default: 'center', [breakpoints.phone]: 'stretch' },
     justifyContent: 'flex-end',
     gap: 4,
   },
@@ -149,7 +170,7 @@ export function TaskRow({
           {note !== null && note !== '' && <span {...stylex.props(styles.note)}>{note}</span>}
         </span>
       </button>
-      <span {...stylex.props(styles.left)}>
+      <span {...stylex.props(styles.left, left !== null && styles.leftSome)}>
         {left !== null && dueAt !== null && (
           <>
             <span {...stylex.props(styles.leftTop, left < DAY && styles.soon)}>

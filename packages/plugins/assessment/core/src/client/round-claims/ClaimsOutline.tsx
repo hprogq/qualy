@@ -4,7 +4,6 @@ import * as stylex from '@stylexjs/stylex'
 import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
 import {
   Bone,
-  OutlineLines,
   OutlineRows,
   OutlineStrip,
   OutlineTable,
@@ -22,6 +21,7 @@ import {
   OutlineSeek,
   OutlineTabs,
 } from '../outline/FolioOutline.tsx'
+import { HandListOutline } from '../outline/HandListOutline.tsx'
 import type { ClaimsPlace } from './reads.ts'
 import * as m from '#messages'
 
@@ -241,7 +241,7 @@ export function ClaimsOutline({
             <HandBlock row>
               <OutlineSeek hint={m.records_findHint()} />
             </HandBlock>
-            <OutlineLines hand />
+            <HandListOutline />
           </HandHead>
         ) : (
           <>

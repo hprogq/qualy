@@ -28,7 +28,7 @@ import { SpanKeys } from './ActsSheet.tsx'
 import { kindRing, kindsOn, kindsOver } from './checks/kinds.ts'
 import { QuestionChecks } from './checks/QuestionChecks.tsx'
 import { RoundChecks } from './checks/RoundChecks.tsx'
-import { ClaimsLines, FigureHeads } from './ClaimsContents.tsx'
+import { ClaimsHand } from './ClaimsContents.tsx'
 import type { Deed } from './deeds.ts'
 import { BasisKeys, FieldsPanel } from './FieldsPanel.tsx'
 import { FiltersRise } from '../table/FiltersRise.tsx'
@@ -83,12 +83,6 @@ const styles = stylex.create({
   },
   filter: { height: 44, flexShrink: 0, fontSize: 15 },
   filterOn: { fontWeight: 600, boxShadow: `inset 0 0 0 1.5px ${tokens.foreground}` },
-  // the lines bring twelve and fourteen of their own
-  contents: {
-    paddingBlockStart: 8,
-    paddingInlineStart: `calc(${layout.pageGutter} - 12px)`,
-    paddingInlineEnd: `calc(${layout.pageGutter} - 14px)`,
-  },
   tabs: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -672,9 +666,6 @@ export function ClaimsPhone({
         <div {...stylex.props(styles.room)}>
           <div {...stylex.props(styles.head)}>
             <h1 {...stylex.props(styles.title)}>{m.records_tab()}</h1>
-            <span {...stylex.props(styles.note)}>
-              <FigureHeads />
-            </span>
           </div>
           <div {...stylex.props(styles.tools)}>
             <Seek
@@ -684,8 +675,8 @@ export function ClaimsPhone({
               onWords={() => go.update({ item: EVERYTHING })}
             />
           </div>
-          <nav aria-label={m.records_contents()} {...stylex.props(styles.contents)}>
-            <ClaimsLines work={work} go={go} open={false} />
+          <nav aria-label={m.records_contents()}>
+            <ClaimsHand work={work} go={go} />
           </nav>
         </div>
       </FolioSheet>

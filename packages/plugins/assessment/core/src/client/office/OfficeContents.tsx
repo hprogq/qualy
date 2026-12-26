@@ -1,8 +1,10 @@
 import * as stylex from '@stylexjs/stylex'
 import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
+import { CoverRing } from '@qualy/ui/ring'
 import { ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { HandQuestions, HandTiles } from '../contents/HandContents.tsx'
+import { questionsIn } from '../contents/question-tree.ts'
 import { QuestionLines } from '../contents/QuestionLines.tsx'
 import type { ItemDto } from '../entry/model.ts'
 import { VoidedTag } from '../round-claims/ClaimsContents.tsx'
@@ -17,8 +19,9 @@ import * as m from '#messages'
 const styles = stylex.create({
   figures: { display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end' },
   figure: { width: 48, textAlign: 'end', color: tokens.mutedForeground },
+  open: { color: tokens.mutedForeground },
   // in the hand who has none yet is what is looked for
-  open: { color: { default: tokens.mutedForeground, [breakpoints.phone]: tokens.foreground } },
+  wanted: { fontWeight: 500, color: tokens.foreground },
   heads: { display: 'flex', justifyContent: 'flex-end' },
   head: { width: 48, textAlign: 'end', whiteSpace: 'nowrap' },
 })
@@ -33,16 +36,7 @@ export function FigureHeads() {
   )
 }
 
-export function OfficeLines({
-  work,
-  go,
-  open = true,
-}: {
-  work: Office
-  go: OfficeGo
-  /** the list stands beside its sheet, so the line of what is open is marked */
-  open?: boolean
-}) {
+export function OfficeLines({ work, go }: { work: Office; go: OfficeGo }) {
   const { place, contents, recorded, tree } = work
   const people = contents.data?.people
   const figures = (item: ItemDto) => {
@@ -63,7 +57,7 @@ export function OfficeLines({
       <ContentsLine
         id="all"
         name={m.office_all()}
-        chosen={open && place.view === 'records' && place.itemId === null}
+        chosen={place.view === 'records' && place.itemId === null}
         tall
         strong
         onPick={() => go.toRecords(null, place.tab === 'open' ? 'records' : place.tab)}
@@ -78,17 +72,79 @@ export function OfficeLines({
             </span>
           )
         }
-        chosen={open && place.view === 'acts'}
+        chosen={place.view === 'acts'}
         tall
         onPick={() => go.toActs()}
       />
       <QuestionLines
         tree={tree}
-        chosen={open && place.view === 'records' ? place.itemId : null}
+        chosen={place.view === 'records' ? place.itemId : null}
         quietOf={() => false}
         figureOf={figures}
         // people counted question by question come to no number of people
         sumOf={() => null}
+        markOf={(item) => (item.status === 'voided' ? <VoidedTag /> : undefined)}
+        onOpen={(item) => go.toRecords(item.id, place.view === 'records' ? place.tab : 'records')}
+      />
+    </>
+  )
+}
+
+/** the same where they are the page itself: how far each question has come, and what is left of it */
+export function OfficeHand({ work, go }: { work: Office; go: OfficeGo }) {
+  const { place, contents, recorded, tree } = work
+  const people = contents.data?.people
+  const all = [...tree.loose, ...tree.tops.flatMap(questionsIn)]
+  const told = (item: ItemDto) => {
+    const many = recorded.get(item.id) ?? 0
+    return { many, open: Math.max(0, (people ?? 0) - many) }
+  }
+  return (
+    <>
+      <HandTiles
+        tiles={[
+          {
+            id: 'all',
+            name: m.office_all(),
+            says: m.table_questions({ count: all.length }),
+            onPick: () => go.toRecords(null, place.tab === 'open' ? 'records' : place.tab),
+          },
+          {
+            id: 'acts',
+            name: m.office_acts(),
+            says: contents.data === undefined ? '' : m.records_many({ count: contents.data.acts }),
+            onPick: () => go.toActs(),
+          },
+        ]}
+      />
+      <HandQuestions
+        tree={tree}
+        ringOf={(item) => {
+          const { many } = told(item)
+          return (
+            <CoverRing size={26} full={people === undefined ? 0 : many / Math.max(1, people)} />
+          )
+        }}
+        saysOf={(item) => {
+          if (people === undefined) return null
+          const { many, open } = told(item)
+          // nobody waits for anything on a question that was withdrawn
+          const waits = item.status !== 'voided' && open > 0
+          return (
+            <>
+              <span>
+                {many === 0
+                  ? m.office_handNone()
+                  : open === 0
+                    ? m.office_handAll({ count: many })
+                    : m.office_handRecorded({ count: many })}
+              </span>
+              {waits && many > 0 && (
+                <span {...stylex.props(styles.wanted)}>{m.office_handOpen({ count: open })}</span>
+              )}
+            </>
+          )
+        }}
         markOf={(item) => (item.status === 'voided' ? <VoidedTag /> : undefined)}
         onOpen={(item) => go.toRecords(item.id, place.view === 'records' ? place.tab : 'records')}
       />

@@ -6,7 +6,7 @@ import { useIsMobile } from '@qualy/ui/use-mobile'
 import { administrativeItemsOf, type ItemDto } from '../entry/model.ts'
 import { ImportFile } from './ImportFile.tsx'
 import { ImportRows } from './ImportRows.tsx'
-import { QuestionChoice } from './QuestionChoice.tsx'
+import { QuestionChoice, QuestionList } from './QuestionChoice.tsx'
 import { useImport } from './use-import.ts'
 import type { Office } from './use-office.ts'
 import { WorkBody, WorkWindow } from '../choosing/WorkWindow.tsx'
@@ -122,21 +122,43 @@ export function ImportDialog({
   const all = administrativeItemsOf(work.items)
   const [chosen, setChosen] = useState(itemId ?? (all.length === 1 ? all[0]!.id : null))
   const item = all.find((one) => one.id === chosen)
+  const phone = useIsMobile()
+  const [asking, setAsking] = useState(false)
   return (
     <WorkWindow
       open={open}
       testId="import-dialog"
       width="1040px"
       title={m.office_importTitle()}
-      about={<QuestionChoice work={work} itemId={item?.id ?? null} onChoose={setChosen} />}
+      about={
+        item !== undefined &&
+        !asking && (
+          <QuestionChoice
+            work={work}
+            itemId={item.id}
+            onChoose={setChosen}
+            onAsk={phone ? () => setAsking(true) : undefined}
+          />
+        )
+      }
       onClose={onClose}
     >
-      {item === undefined ? (
+      {item === undefined || asking ? (
         <WorkBody
           first={null}
           second={{
-            name: m.office_listContent(),
-            body: <p {...stylex.props(styles.first)}>{m.office_questionFirst()}</p>,
+            name: m.office_chooseQuestion(),
+            body: (
+              <QuestionList
+                wide
+                work={work}
+                itemId={item?.id ?? null}
+                onChoose={(next) => {
+                  setAsking(false)
+                  setChosen(next)
+                }}
+              />
+            ),
           }}
           foot={{
             says: m.office_wantsQuestion(),

@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon, SearchIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { SearchField } from '@qualy/ui/search-field'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { questionsIn } from '../contents/question-tree.ts'
-import { administrativeItemsOf } from '../entry/model.ts'
+import { administrativeItemsOf, type ItemDto } from '../entry/model.ts'
 import type { Office } from './use-office.ts'
 import * as m from '#messages'
 
-// Which question is recorded on, to be chosen where that is not plain yet or
-// turned to another one.
+// Which question is recorded on. Until there is one the window is the list of
+// them; after that a key in its head turns it to another.
+
+/** a list this short needs no field to find anything in it */
+const SEEN_AT_ONCE = 8
 
 const styles = stylex.create({
   key: {
@@ -58,48 +61,91 @@ const styles = stylex.create({
     fontWeight: 400,
     color: tokens.mutedForeground,
   },
+  wanted: { fontWeight: 500, color: tokens.foreground },
+  // ---- the whole window ----
+  findWide: {
+    boxSizing: 'border-box',
+    width: '100%',
+    maxWidth: 680,
+    marginInline: 'auto',
+    paddingInline: { default: 20, [breakpoints.phone]: 16 },
+    borderBlockEndWidth: 0,
+  },
+  listWide: {
+    boxSizing: 'border-box',
+    width: '100%',
+    maxWidth: 680,
+    maxHeight: 'none',
+    minHeight: 0,
+    flexGrow: 1,
+    marginInline: 'auto',
+    paddingInline: { default: 12, [breakpoints.phone]: 4 },
+  },
+  lineWide: { minHeight: 60, gap: 14, paddingInline: 12, borderRadius: 10, fontSize: 15 },
+  told: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column' },
+  about: {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 13,
+    fontWeight: 400,
+    color: tokens.mutedForeground,
+  },
   none: { margin: 0, padding: 14, fontSize: 13, color: tokens.mutedForeground },
 })
 
-export function QuestionChoice({
-  work: { items, tree },
+/** the questions there are to record on, and the field that finds one of them */
+export function QuestionList({
+  work: { items, tree, recorded, contents },
   itemId,
   onChoose,
+  wide = false,
 }: {
-  work: Pick<Office, 'items' | 'tree'>
+  work: Pick<Office, 'items' | 'tree' | 'recorded' | 'contents'>
   itemId: string | null
   onChoose: (itemId: string) => void
+  /** it is all there is in the window, and says of each how far it has come */
+  wide?: boolean
 }) {
-  const [open, setOpen] = useState(itemId === null)
   const [words, setWords] = useState('')
   const all = administrativeItemsOf(items)
   const sought = words.trim().toLowerCase()
   const listed = all.filter(({ title }) => title.toLowerCase().includes(sought))
-  const chosen = all.find(({ id }) => id === itemId)
+  const people = contents.data?.people
   // told by the heading it is under in the contents
   const under = new Map(
     tree.tops.flatMap((top) => questionsIn(top).map(({ id }) => [id, top.name] as const)),
   )
+  const line = (item: ItemDto) => {
+    const group = under.get(item.id)
+    const many = recorded.get(item.id) ?? 0
+    return wide ? (
+      <>
+        <span {...stylex.props(styles.told)}>
+          <span {...stylex.props(styles.words)}>{item.title}</span>
+          {group !== undefined && <span {...stylex.props(styles.about)}>{group}</span>}
+        </span>
+        {people !== undefined && (
+          <span {...stylex.props(styles.group, many < people && styles.wanted)}>
+            {many < people
+              ? m.office_handOpen({ count: people - many })
+              : m.office_handAll({ count: people })}
+          </span>
+        )}
+        <ChevronRightIcon aria-hidden {...stylex.props(styles.glyph)} />
+      </>
+    ) : (
+      <>
+        <span {...stylex.props(styles.words)}>{item.title}</span>
+        <span {...stylex.props(styles.group)}>{group}</span>
+      </>
+    )
+  }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          aria-label={m.office_chooseQuestion()}
-          className={stylex.props(styles.key).className}
-        >
-          <span {...stylex.props(styles.words)}>{chosen?.title ?? m.office_chooseQuestion()}</span>
-          <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph)} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label={m.office_chooseQuestion()}
-        align="start"
-        width={320}
-        fitViewport
-        xstyle={styles.window}
-      >
-        <div {...stylex.props(styles.find)}>
+    <>
+      {/* a handful is seen at once */}
+      {(!wide || all.length > SEEN_AT_ONCE) && (
+        <div {...stylex.props(styles.find, wide && styles.findWide)}>
           <SearchField
             aria-label={m.office_findQuestion()}
             placeholder={m.office_findQuestion()}
@@ -107,29 +153,82 @@ export function QuestionChoice({
             input={{ value: words, onChange: (event) => setWords(event.currentTarget.value) }}
           />
         </div>
-        <div {...stylex.props(styles.list)}>
-          {listed.length === 0 && (
-            <p {...stylex.props(styles.none)}>
-              {all.length === 0 ? m.office_noQuestions() : m.office_noQuestion()}
-            </p>
-          )}
-          {listed.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={item.id === itemId}
-              onClick={() => {
-                setOpen(false)
-                setWords('')
-                if (item.id !== itemId) onChoose(item.id)
-              }}
-              {...stylex.props(styles.line, item.id === itemId && styles.lineOn)}
-            >
-              <span {...stylex.props(styles.words)}>{item.title}</span>
-              <span {...stylex.props(styles.group)}>{under.get(item.id)}</span>
-            </button>
-          ))}
-        </div>
+      )}
+      <div
+        role="group"
+        aria-label={m.office_chooseQuestion()}
+        {...stylex.props(styles.list, wide && styles.listWide)}
+      >
+        {listed.length === 0 && (
+          <p {...stylex.props(styles.none)}>
+            {all.length === 0 ? m.office_noQuestions() : m.office_noQuestion()}
+          </p>
+        )}
+        {listed.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={item.id === itemId}
+            onClick={() => onChoose(item.id)}
+            {...stylex.props(
+              styles.line,
+              wide && styles.lineWide,
+              item.id === itemId && styles.lineOn,
+            )}
+          >
+            {line(item)}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** the question it is about, and the way to another */
+export function QuestionChoice({
+  work,
+  itemId,
+  onChoose,
+  onAsk,
+}: {
+  work: Pick<Office, 'items' | 'tree' | 'recorded' | 'contents'>
+  itemId: string
+  onChoose: (itemId: string) => void
+  /** where a small window has no room to open, the whole of this one asks */
+  onAsk?: (() => void) | undefined
+}) {
+  const [open, setOpen] = useState(false)
+  const chosen = work.items.find(({ id }) => id === itemId)
+  const key = (
+    <Button
+      variant="outline"
+      aria-label={m.office_chooseQuestion()}
+      {...(onAsk === undefined ? {} : { onClick: onAsk })}
+      className={stylex.props(styles.key).className}
+    >
+      <span {...stylex.props(styles.words)}>{chosen?.title ?? m.office_chooseQuestion()}</span>
+      <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph)} />
+    </Button>
+  )
+  if (onAsk !== undefined) return key
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{key}</PopoverTrigger>
+      <PopoverContent
+        aria-label={m.office_chooseQuestion()}
+        align="start"
+        width={320}
+        fitViewport
+        xstyle={styles.window}
+      >
+        <QuestionList
+          work={work}
+          itemId={itemId}
+          onChoose={(next) => {
+            setOpen(false)
+            if (next !== itemId) onChoose(next)
+          }}
+        />
       </PopoverContent>
     </Popover>
   )
