@@ -306,7 +306,9 @@ export const hydrationPositions = async (browser: Browser, batch: string) => {
         ? page.locator('[data-shell-head]').getByRole('button', { name: '系统管理员' })
         : page.getByTestId('stage-key')
       const label = isList ? 'account trigger' : 'current-stage control'
-      const targets = isList ? [anchor] : [anchor, anchor.getByTestId('stage-left')]
+      const targets = isList
+        ? [anchor]
+        : [anchor, page.getByTestId('stage-left').filter({ visible: true })]
       let release!: () => void
       const scripts = new Promise<void>((resolve) => {
         release = resolve
