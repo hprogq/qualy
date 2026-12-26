@@ -108,6 +108,10 @@ export function MethodRenderer({
   )
 }
 
+/** when a page of this window last asked by itself; drawn anew it is another page, and would ask again */
+let askedAt = Number.NEGATIVE_INFINITY
+const ONCE_IN = 10_000
+
 /**
  * A sign-in page a server drew without its ways in: it could not read them,
  * so it handed over none of their renderers. Only such a page mounts this,
@@ -121,6 +125,8 @@ export function UnreadWaysIn({ header, waiting }: { header: ReactNode; waiting: 
   useEffect(() => {
     if (asked) return
     setAsked(true)
+    if (Date.now() - askedAt < ONCE_IN) return
+    askedAt = Date.now()
     void revalidator.revalidate()
   }, [asked, revalidator])
   if (!asked || revalidator.state !== 'idle') return <>{waiting}</>
