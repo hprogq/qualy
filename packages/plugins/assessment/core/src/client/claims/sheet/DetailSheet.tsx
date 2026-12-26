@@ -6,6 +6,7 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { useIsMobile } from '@qualy/ui/use-mobile'
 import { Button } from '@qualy/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
+import { usePressedFocus } from '@qualy/ui/use-pressed-focus'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -263,6 +264,7 @@ const useWalkKeys = (place: SheetPlace | null) => {
   const head = useRef<HTMLElement | null>(null)
   const now = useRef(place)
   now.current = place
+  const letGo = usePressedFocus()
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       const step = event.key.toLowerCase() === 'j' ? 1 : event.key.toLowerCase() === 'k' ? -1 : 0
@@ -274,12 +276,13 @@ const useWalkKeys = (place: SheetPlace | null) => {
       if (own === null || own.closest('[inert]') !== null) return
       if (event.target instanceof Element && event.target.closest(WRITES) !== null) return
       event.preventDefault()
+      letGo()
       if (step === 1) seat.onNext()
       else seat.onPrevious()
     }
     window.addEventListener('keydown', down)
     return () => window.removeEventListener('keydown', down)
-  }, [])
+  }, [letGo])
   return head
 }
 

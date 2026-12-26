@@ -390,6 +390,14 @@ export interface PreparedCalculator {
   readonly evaluate: (
     input: Record<string, unknown>,
   ) => Effect.Effect<string, CalculatorEvaluationError>
+  /**
+   * What a page needs to do the same arithmetic itself, as JSON, for the half
+   * of this calculator that runs there (`./client/calculators`). It only
+   * tells whoever is deciding what their values come to while they set them:
+   * the amount that counts is always the one `evaluate` gives. Absent where
+   * the arithmetic cannot leave the server.
+   */
+  readonly portable?: unknown
 }
 
 /**

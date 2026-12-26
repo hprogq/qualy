@@ -6,6 +6,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import type { Message } from '@qualy/i18n-contract'
 import type { ReviewDto } from '../dto.ts'
 import { type BenchAct, whyNot } from './acts.ts'
@@ -44,7 +45,13 @@ const styles = stylex.create({
     fontWeight: 600,
   },
   open: { backgroundColor: tokens.surfaceMuted },
-  blocked: { color: tokens.mutedForeground },
+  // told apart from the ones that may be pressed, and answering all the same
+  blocked: {
+    color: tokens.mutedForeground,
+    backgroundColor: { default: tokens.surfaceInset, ':hover': tokens.surfaceInset },
+    cursor: 'not-allowed',
+  },
+  capBlocked: { opacity: 0.55 },
   cap: { display: { default: 'inline-flex', [breakpoints.phone]: 'none' } },
   says: {
     minWidth: 0,
@@ -83,17 +90,15 @@ export function ActFoot({
       {KEYS.map(({ act, word, letter, strong = false }) => {
         const why = whyNot(review, act)
         const blocked = why !== undefined
-        return [
-          act === 'reject' && <span key="grow" {...stylex.props(styles.grow)} />,
+        const key = (
           <Button
             key={act}
             // the one that settles it is filled until some window is open:
             // then the key to press is in that window
-            variant={act === 'approve' && open === null ? 'default' : 'outline'}
+            variant={act === 'approve' && open === null && !blocked ? 'default' : 'outline'}
             aria-expanded={open === act}
-            // in reach all the same: pressed, it says why it does nothing
+            // in reach all the same: hovered or pressed, it says why it does nothing
             aria-disabled={blocked || undefined}
-            title={why}
             data-act={act}
             onClick={() => (why === undefined ? onAct(act) : toast.info(why))}
             className={
@@ -106,8 +111,19 @@ export function ActFoot({
             }
           >
             {word()}
-            <Kbd xstyle={styles.cap}>{letter}</Kbd>
-          </Button>,
+            <Kbd xstyle={[styles.cap, blocked && styles.capBlocked]}>{letter}</Kbd>
+          </Button>
+        )
+        return [
+          act === 'reject' && <span key="grow" {...stylex.props(styles.grow)} />,
+          blocked ? (
+            <Tooltip key={act}>
+              <TooltipTrigger asChild>{key}</TooltipTrigger>
+              <TooltipContent>{why}</TooltipContent>
+            </Tooltip>
+          ) : (
+            key
+          ),
         ]
       })}
     </footer>

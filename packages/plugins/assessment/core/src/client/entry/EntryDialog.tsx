@@ -800,7 +800,12 @@ function EntryDialogBody({
             />
             <Field label={m.entry_note()}>
               {(id) => (
-                <Textarea id={id} value={note} onChange={(event) => setNote(event.target.value)} />
+                <Textarea
+                  id={id}
+                  placeholder={m.entry_noteHint()}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
               )}
             </Field>
             <Feedback message={problem} />

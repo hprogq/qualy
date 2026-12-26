@@ -171,7 +171,6 @@ export function useRoster(batch: BatchDto) {
   return {
     batch,
     place,
-    line,
     now,
     /** adding people, taking them off and what the organization changed are for whoever runs the round */
     runs,

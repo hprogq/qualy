@@ -27,6 +27,7 @@
       "default": "./src/client/FormulaTemplatesPage.tsx"
     },
     "./client/api": "./src/client/api.ts",
+    "./client/browser": "./src/client/browser.ts",
     "./client/monaco-setup": "./src/client/code/monaco-setup.ts",
     "./db": "./src/db/entities.ts",
     "./language": "./src/language/index.ts",

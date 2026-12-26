@@ -55,7 +55,7 @@ const styles = stylex.create({
     minHeight: 0,
     flexGrow: 1,
     overflowY: 'auto',
-    overscrollBehavior: 'contain',
+    overscrollBehavior: 'none',
     paddingBlockEnd: 24,
     paddingInline: { default: 28, [breakpoints.phone]: 16 },
   },

@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import {
   DropdownMenu,
@@ -15,71 +15,72 @@ import { useLocale } from '@qualy/web-i18n'
 import { usePickerWords } from '@qualy/web-i18n/picker-words'
 import { AtomicValueField } from '@qualy/web-value-form/InputValueForm'
 import { useWhen } from '../../batch/when.ts'
-import { points } from '../../claims/words.ts'
+import { Long } from '../../claims/Long.tsx'
 import { AttachmentLink } from '../../entry/AttachmentLink.tsx'
 import type { Paper } from './papers.ts'
-import type { BenchNotice } from './notices.ts'
-import type { BenchRow } from './rows.ts'
+import type { AskedPart, BenchRow } from './rows.ts'
 import type { Passing } from './use-passing.ts'
+import { bench } from './widths.stylex.ts'
+import { worthWords } from './worth-words.ts'
+import type { WhyHere } from './why-here.ts'
 import * as m from '#messages'
 
 // The claim itself, field by field: what was answered, and beside it what the
-// reviewer determines it as. What it comes to stands at the foot, in sight
-// however long the form is; what has to be known first stands at the top.
+// reviewer determines out of it, named as it is reached. What was
+// handed in later stands after the form's own fields, as fields. What it all
+// comes to stands under them, in sight however long the form is.
 
 const styles = stylex.create({
-  // ---- what has to be known first ----
-  notice: {
-    marginBlockStart: 12,
-    paddingBlock: 12,
-    paddingInline: 16,
-    borderRadius: 12,
-    backgroundColor: tokens.surfaceInset,
-    boxShadow: `0 0 0 1px ${tokens.divider}`,
-  },
-  // the head of the fields has a ground of its own, and would lie on its edge
-  noticeLast: { marginBlockEnd: 8 },
-  noticeWarm: {
+  // ---- why it is here again, where the course of it has no place of its own ----
+  why: {
+    display: { default: 'none', [bench.narrow]: 'flex' },
+    boxSizing: 'border-box',
+    width: '100%',
+    minHeight: { default: 40, [breakpoints.phone]: 48 },
+    alignItems: 'center',
+    gap: 10,
+    marginBlockStart: 10,
+    marginBlockEnd: 4,
+    paddingBlock: 6,
+    paddingInline: 12,
+    borderRadius: 10,
+    textAlign: 'start',
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.surface})`,
-    boxShadow: `0 0 0 1px color-mix(in oklab, ${tokens.warning} 30%, transparent)`,
+    outline: 'none',
+    boxShadow: {
+      default: `inset 0 0 0 1px color-mix(in oklab, ${tokens.warning} 30%, transparent)`,
+      ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}`,
+    },
+    cursor: 'pointer',
   },
-  noticeHead: { display: 'flex', alignItems: 'baseline', gap: 12, fontWeight: 600 },
-  noticeAt: {
-    marginInlineStart: 'auto',
-    flexShrink: 0,
-    fontSize: 12.5,
-    fontWeight: 400,
-    color: tokens.mutedForeground,
-  },
-  noticeSays: { margin: 0, marginBlockStart: 3, textWrap: 'pretty', overflowWrap: 'anywhere' },
-  noticeFoot: { display: 'flex', alignItems: 'flex-end', gap: 12 },
-  noticeMore: {
+  whyTitle: { flexShrink: 0, fontWeight: 600 },
+  whySays: {
     minWidth: 0,
     flexGrow: 1,
-    margin: 0,
-    marginBlockStart: 3,
-    fontSize: 13,
-    lineHeight: '20px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
     color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
-    overflowWrap: 'anywhere',
   },
+  whyGlyph: { width: 15, height: 15, flexShrink: 0, color: tokens.mutedForeground },
   version: {
-    height: { default: 28, [breakpoints.phone]: 40 },
+    height: { default: 26, [breakpoints.phone]: 40 },
     flexShrink: 0,
-    marginBlockStart: 4,
-    marginBlockEnd: -4,
-    marginInlineEnd: -6,
-    gap: 5,
-    paddingInlineStart: 9,
-    paddingInlineEnd: 8,
-    fontSize: 13,
+    marginBlock: { default: 0, [breakpoints.phone]: -4 },
+    // under the word it goes with, where there is no room beside it
+    marginInlineStart: { default: 0, [breakpoints.phone]: -7 },
+    gap: 4,
+    paddingInline: 7,
+    fontSize: { default: 12.5, [breakpoints.phone]: 13 },
     fontWeight: 400,
+    color: tokens.surfaceMutedForeground,
   },
   versionGlyph: { width: 13, height: 13, color: tokens.mutedForeground },
   versionLine: { display: 'flex', width: '100%', minWidth: 190, alignItems: 'baseline', gap: 16 },
   versionAt: { marginInlineStart: 'auto', fontSize: 12.5, color: tokens.mutedForeground },
   // ---- the fields ----
+  // the version it is read against is chosen where what was filed is read
+  headFiled: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 4 },
   head: {
     position: 'sticky',
     insetBlockStart: 0,
@@ -109,18 +110,29 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
   },
-  // read against the version before it, what changed is told by its ground
-  moved: { backgroundColor: `color-mix(in oklab, ${tokens.warning} 7%, ${tokens.surface})` },
+  // read against the version before it, what changed says so by its name: a
+  // ground of its own was taken for the field that is being looked at
+  moved: {
+    display: 'inline-block',
+    marginBlockStart: 2,
+    paddingInline: 6,
+    borderRadius: 5,
+    fontSize: 12,
+    lineHeight: '19px',
+    fontWeight: 500,
+    color: tokens.warningForeground,
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 16%, transparent)`,
+  },
   plain: {
     gridTemplateColumns: {
-      default: '104px minmax(0, 1fr)',
-      [breakpoints.phone]: '88px minmax(0, 1fr)',
+      default: '96px minmax(0, 1fr)',
+      [breakpoints.phone]: '76px minmax(0, 1fr)',
     },
   },
   judged: {
     gridTemplateColumns: {
-      default: '104px minmax(0, 1fr) 36%',
-      [breakpoints.phone]: '80px minmax(0, 1fr) 124px',
+      default: '96px minmax(0, 1fr) minmax(172px, 40%)',
+      [breakpoints.phone]: '76px minmax(0, 1fr) 40%',
     },
   },
   across: { gridColumnStart: '2', gridColumnEnd: '-1' },
@@ -149,21 +161,37 @@ const styles = stylex.create({
     lineHeight: '18px',
     color: tokens.surfaceMutedForeground,
   },
+  // beside files the words go by the middle of their line, as the files' own names do
+  wasFiles: { alignItems: 'center', marginBlockStart: 6 },
   files: { display: 'flex', flexDirection: 'column', gap: 8 },
-  cell: { position: 'relative', display: 'flex', minWidth: 0, flexDirection: 'column', gap: 6 },
-  cellName: { fontSize: 12.5, lineHeight: '18px', color: tokens.mutedForeground },
+  cell: {
+    position: 'relative',
+    display: 'flex',
+    minWidth: 0,
+    flexDirection: 'column',
+    gap: 10,
+  },
+  cellName: {
+    paddingBlockEnd: 4,
+    fontSize: { default: 12.5, [breakpoints.phone]: 13 },
+    lineHeight: '18px',
+    color: tokens.mutedForeground,
+    overflowWrap: 'anywhere',
+  },
   first: {
     display: 'flex',
-    flexWrap: 'wrap',
+    minWidth: 0,
     alignItems: 'baseline',
     columnGap: 8,
     margin: 0,
-    marginBlockStart: -2,
+    marginBlockStart: 6,
     fontSize: { default: 12.5, [breakpoints.phone]: 13 },
     lineHeight: '18px',
     color: tokens.mutedForeground,
   },
+  firstSays: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   back: {
+    flexShrink: 0,
     padding: 0,
     fontSize: 'inherit',
     lineHeight: 'inherit',
@@ -175,43 +203,65 @@ const styles = stylex.create({
   },
   problem: {
     margin: 0,
-    marginBlockStart: -2,
+    marginBlockStart: 6,
     fontSize: { default: 12.5, [breakpoints.phone]: 13 },
     lineHeight: '18px',
     color: tokens.danger,
   },
-  // ---- what it comes to ----
-  foot: {
-    position: 'sticky',
-    insetBlockEnd: 0,
-    zIndex: 2,
-    marginBlockStart: -1,
-    marginInline: { default: -10, [breakpoints.phone]: `calc(-1 * ${layout.pageGutter})` },
-    paddingInline: { default: 10, [breakpoints.phone]: layout.pageGutter },
-    backgroundColor: tokens.surface,
+  // ---- what was handed in later ----
+  part: {
+    paddingBlockStart: 18,
+    paddingBlockEnd: 8,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
   },
+  partHead: { display: 'flex', alignItems: 'baseline', gap: 12 },
+  partName: { fontWeight: 600 },
+  partAt: {
+    flexShrink: 0,
+    marginInlineStart: 'auto',
+    fontSize: 12.5,
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  partAwaited: { color: tokens.warningForeground },
+  partAsk: {
+    marginBlockStart: 2,
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.surfaceMutedForeground,
+  },
+  // ---- what it comes to ----
   worth: {
     display: 'grid',
+    boxSizing: 'border-box',
     columnGap: 12,
     minHeight: 50,
     alignItems: 'center',
-    borderBlockStartWidth: 1.5,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.foreground,
+    paddingBlock: 6,
+    backgroundColor: tokens.surface,
   },
   worthName: { fontWeight: 600 },
   worthSays: {
+    minWidth: 0,
     gridColumnStart: '-2',
     gridColumnEnd: '-1',
-    paddingInlineStart: { default: 12, [breakpoints.phone]: 0 },
     fontSize: 18,
     lineHeight: '26px',
     fontWeight: 600,
     fontVariantNumeric: 'tabular-nums',
   },
-  worthPlain: { paddingInlineStart: 0 },
+  // whatever it says begins where the figure does
   worthQuiet: { fontSize: 14, lineHeight: '20px', fontWeight: 400, color: tokens.mutedForeground },
-  worthBad: { fontSize: 13, lineHeight: '18px', fontWeight: 400, color: tokens.danger },
+  worthBad: {
+    maxHeight: 96,
+    overflowY: 'auto',
+    fontSize: 13,
+    lineHeight: '18px',
+    fontWeight: 400,
+    color: tokens.danger,
+  },
 })
 
 /** the versions there are to read it against, and which it is read against now */
@@ -228,7 +278,7 @@ function VersionChoice({ comparison }: { comparison: Comparison }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           title={m.bench_compareHint()}
           data-testid="versus"
           data-versus={versus ?? 'none'}
@@ -238,7 +288,7 @@ function VersionChoice({ comparison }: { comparison: Comparison }) {
           <ChevronDownIcon aria-hidden {...stylex.props(styles.versionGlyph)} />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent>
         {versions.map((version) => (
           <DropdownMenuItem key={version.revisionNo} onSelect={() => choose(version.revisionNo)}>
             <span {...stylex.props(styles.versionLine)}>
@@ -253,41 +303,25 @@ function VersionChoice({ comparison }: { comparison: Comparison }) {
   )
 }
 
-export function Notices({
-  notices,
-  comparison,
-}: {
-  notices: readonly BenchNotice[]
-  comparison: Comparison | null
-}) {
-  const when = useWhen()
-  return notices.map((notice, index) => (
-    <div
-      key={notice.kind}
-      role="note"
-      data-testid="bench-notice"
-      data-notice={notice.kind}
-      {...stylex.props(
-        styles.notice,
-        notice.warm && styles.noticeWarm,
-        index === notices.length - 1 && styles.noticeLast,
-      )}
+/**
+ * Why the claim stands here again, in one line that leads to where it is told
+ * in full. Only where the course of it does not stand open beside the claim.
+ */
+export function WhyLine({ why, onCourse }: { why: WhyHere | null; onCourse: () => void }) {
+  if (why === null) return null
+  return (
+    <button
+      type="button"
+      data-testid="bench-why-line"
+      data-why={why.kind}
+      onClick={onCourse}
+      {...stylex.props(styles.why)}
     >
-      <div {...stylex.props(styles.noticeHead)}>
-        {notice.title}
-        <span {...stylex.props(styles.noticeAt)}>{when.moment(Date.parse(notice.at))}</span>
-      </div>
-      {notice.says.map((said) => (
-        <p key={said} {...stylex.props(styles.noticeSays)}>
-          {said}
-        </p>
-      ))}
-      <div {...stylex.props(styles.noticeFoot)}>
-        {notice.foot !== null && <p {...stylex.props(styles.noticeMore)}>{notice.foot}</p>}
-        {index === 0 && comparison !== null && <VersionChoice comparison={comparison} />}
-      </div>
-    </div>
-  ))
+      <span {...stylex.props(styles.whyTitle)}>{why.title}</span>
+      <span {...stylex.props(styles.whySays)}>{why.says[0] ?? why.foot}</span>
+      <ChevronRightIcon aria-hidden {...stylex.props(styles.whyGlyph)} />
+    </button>
+  )
 }
 
 function Determine({ row, passing }: { row: BenchRow; passing: Passing }) {
@@ -301,16 +335,25 @@ function Determine({ row, passing }: { row: BenchRow; passing: Passing }) {
         const changed = determination.changed.includes(id)
         return (
           <div key={id} data-determination={id} data-changed={changed || undefined}>
-            {row.determined.length > 1 && <div {...stylex.props(styles.cellName)}>{name}</div>}
+            {/* two made of one answer have to be told apart before either is reached */}
+            {row.determined.length > 1 && (
+              <div aria-hidden {...stylex.props(styles.cellName)}>
+                {name}
+              </div>
+            )}
             <AtomicValueField
               hideLabel
               label={m.bench_determinedAs({ name })}
+              // what it is called is said beside it as it is reached, and takes no line of its own
+              tip={name}
               schema={schema}
               name={id}
               draft={determination.drafts[id]}
               onDraft={(draft) => determination.set(id, draft)}
               locale={locale}
               disabled={determination.locked}
+              // one that is still empty as much as one that cannot be taken
+              invalid={problem !== undefined}
               words={words}
             />
             {typeof problem === 'string' && (
@@ -320,9 +363,12 @@ function Determine({ row, passing }: { row: BenchRow; passing: Passing }) {
             )}
             {changed && (
               <p {...stylex.props(styles.first)}>
-                {determination.saysFirst(id) === row.says
-                  ? m.bench_filedAs({ value: determination.saysFirst(id) })
-                  : m.bench_openedAs({ value: determination.saysFirst(id) })}
+                {/* what was filed stands beside it already; what an earlier step made of it does not */}
+                <span title={determination.saysFirst(id)} {...stylex.props(styles.firstSays)}>
+                  {determination.saysFirst(id) === row.says
+                    ? m.bench_differsFromFiled()
+                    : m.bench_openedAs({ value: determination.saysFirst(id) })}
+                </span>
                 <button
                   type="button"
                   onClick={() => determination.reset(id)}
@@ -366,15 +412,12 @@ function Row({
       role="row"
       data-field={row.key}
       data-changed={row.was !== null || undefined}
-      {...stylex.props(
-        styles.row,
-        judged ? styles.judged : styles.plain,
-        row.was !== null && styles.moved,
-      )}
+      {...stylex.props(styles.row, judged ? styles.judged : styles.plain)}
     >
-      <span role="rowheader" {...stylex.props(styles.name)}>
-        {row.name}
-      </span>
+      <div role="rowheader" {...stylex.props(styles.name)}>
+        <Long text={row.name} lines={4} room={6} />
+        {row.was !== null && <span {...stylex.props(styles.moved)}>{m.bench_fieldChanged()}</span>}
+      </div>
       <div role="cell" {...stylex.props(styles.says, across && styles.across)}>
         {row.papers !== null && row.papers.length > 0 ? (
           <div {...stylex.props(styles.files)}>{row.papers.map(paperOf)}</div>
@@ -385,17 +428,21 @@ function Row({
             {(row.papers === null ? m.claims_blank : m.bench_noFiles)()}
           </span>
         ) : (
-          row.says
+          <Long text={row.says} lines={6} room={across ? 24 : 12} />
         )}
         {row.was !== null && versus !== null && (
-          <div {...stylex.props(styles.was)}>
-            {row.was.files !== null
-              ? row.was.files.length === 0
-                ? m.bench_wasNoFiles({ no: versus })
-                : m.bench_wasFiles({ no: versus })
-              : row.was.says === ''
-                ? m.bench_wasBlank({ no: versus })
-                : m.bench_was({ no: versus, value: row.was.says })}
+          <div {...stylex.props(styles.was, row.was.files !== null && styles.wasFiles)}>
+            {row.was.files !== null ? (
+              row.was.files.length === 0 ? (
+                m.bench_wasNoFiles({ no: versus })
+              ) : (
+                m.bench_wasFiles({ no: versus })
+              )
+            ) : row.was.says === '' ? (
+              m.bench_wasBlank({ no: versus })
+            ) : (
+              <Long text={m.bench_was({ no: versus, value: row.was.says })} lines={3} room={13} />
+            )}
             {row.was.files !== null && oldFiles(row.was.files)}
           </div>
         )}
@@ -411,9 +458,66 @@ function Row({
   )
 }
 
+/** what was handed in when more was asked for: its pieces are fields like the others */
+function LaterPart({ part, paperOf }: { part: AskedPart; paperOf: (paper: Paper) => ReactNode }) {
+  const when = useWhen()
+  return (
+    <>
+      <div role="row" data-testid="bench-later" data-ask={part.id} {...stylex.props(styles.part)}>
+        <div role="cell">
+          <div {...stylex.props(styles.partHead)}>
+            <span {...stylex.props(styles.partName)}>
+              {part.no === null ? m.bench_later() : m.bench_laterNo({ no: part.no })}
+            </span>
+            <span {...stylex.props(styles.partAt, part.answeredAt === null && styles.partAwaited)}>
+              {part.answeredAt === null
+                ? m.bench_laterAwaited()
+                : when.moment(Date.parse(part.answeredAt))}
+            </span>
+          </div>
+          <div {...stylex.props(styles.partAsk)}>
+            <Long text={m.bench_askedFor({ what: part.instructions })} lines={3} room={30} />
+          </div>
+        </div>
+      </div>
+      {part.rows.map((row) => (
+        <div
+          key={row.key}
+          role="row"
+          data-field={row.key}
+          {...stylex.props(styles.row, styles.plain)}
+        >
+          <div role="rowheader" {...stylex.props(styles.name)}>
+            <Long text={row.name} lines={4} room={6} />
+          </div>
+          <div role="cell" {...stylex.props(styles.says)}>
+            {row.papers !== null && row.papers.length > 0 ? (
+              <div {...stylex.props(styles.files)}>{row.papers.map(paperOf)}</div>
+            ) : row.says === '' ? (
+              <span {...stylex.props(styles.quiet)}>
+                {(row.awaited
+                  ? m.bench_laterNotYet
+                  : row.papers === null
+                    ? m.claims_blank
+                    : m.bench_noFiles)()}
+              </span>
+            ) : (
+              <Long text={row.says} lines={6} room={24} />
+            )}
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+const isJudged = (passing: Passing, decides: boolean) =>
+  decides && passing.determination.fields.length > 0
+
 export function FiledTable({
   rows,
-  versus,
+  asked,
+  comparison,
   passing,
   decides,
   paperOf,
@@ -421,7 +525,9 @@ export function FiledTable({
   sharedNote,
 }: {
   rows: readonly BenchRow[]
-  versus: number | null
+  /** what was handed in later */
+  asked: readonly AskedPart[]
+  comparison: Comparison | null
   passing: Passing
   /** the reader is the one to decide: what it comes to is theirs to see */
   decides: boolean
@@ -429,13 +535,15 @@ export function FiledTable({
   oldFiles: (ids: readonly string[]) => ReactNode
   sharedNote: (row: BenchRow) => ReactNode
 }) {
-  const judged = decides && passing.determination.fields.length > 0
-  const { preview } = passing.determination
+  const judged = isJudged(passing, decides)
   return (
     <div role="table" aria-label={m.review_payloadTitle()} data-testid="bench-fields">
       <div role="row" {...stylex.props(styles.head, judged ? styles.judged : styles.plain)}>
         <span role="columnheader">{m.claims_field()}</span>
-        <span role="columnheader">{m.claims_filed()}</span>
+        <span role="columnheader" {...stylex.props(styles.headFiled)}>
+          {m.claims_filed()}
+          {comparison !== null && <VersionChoice comparison={comparison} />}
+        </span>
         {judged && <span role="columnheader">{m.claims_determined()}</span>}
       </div>
       {rows.map((row) => (
@@ -443,48 +551,44 @@ export function FiledTable({
           key={row.key}
           row={row}
           judged={judged}
-          versus={versus}
+          versus={comparison?.versus ?? null}
           passing={passing}
           shared={sharedNote(row)}
           paperOf={paperOf}
           oldFiles={oldFiles}
         />
       ))}
-      {decides && (
-        <div {...stylex.props(styles.foot)}>
-          <div
-            role="row"
-            data-testid="bench-worth"
-            data-worth={preview.kind === 'amount' ? preview.amount : preview.kind}
-            aria-live="polite"
-            {...stylex.props(styles.worth, judged ? styles.judged : styles.plain)}
-          >
-            <span role="rowheader" {...stylex.props(styles.worthName)}>
-              {m.bench_worth()}
-            </span>
-            <span
-              role="cell"
-              {...stylex.props(
-                styles.worthSays,
-                !judged && styles.worthPlain,
-                preview.kind === 'refused'
-                  ? styles.worthBad
-                  : preview.kind !== 'amount' && styles.worthQuiet,
-              )}
-            >
-              {preview.kind === 'amount'
-                ? points(preview.amount)
-                : preview.kind === 'refused'
-                  ? preview.reason
-                  : preview.kind === 'checking'
-                    ? m.bench_worthChecking()
-                    : preview.kind === 'unavailable'
-                      ? m.bench_worthUnavailable()
-                      : m.bench_worthOwed()}
-            </span>
-          </div>
-        </div>
-      )}
+      {asked.map((part) => (
+        <LaterPart key={part.id} part={part} paperOf={paperOf} />
+      ))}
+    </div>
+  )
+}
+
+/** what the claim comes to as it is determined now, under its fields and not among them */
+export function Worth({ passing, xstyle }: { passing: Passing; xstyle?: stylex.StyleXStyles }) {
+  const { preview } = passing.determination
+  const judged = isJudged(passing, true)
+  const worth = worthWords(passing.determination)
+  return (
+    <div
+      role="group"
+      aria-label={m.bench_worth()}
+      data-testid="bench-worth"
+      data-worth={preview.kind === 'amount' ? preview.amount : preview.kind}
+      {...stylex.props(styles.worth, judged ? styles.judged : styles.plain, xstyle)}
+    >
+      <span {...stylex.props(styles.worthName)}>{m.bench_worth()}</span>
+      <div
+        aria-live="polite"
+        {...stylex.props(
+          styles.worthSays,
+          worth.tone === 'quiet' && styles.worthQuiet,
+          worth.tone === 'bad' && styles.worthBad,
+        )}
+      >
+        {worth.says}
+      </div>
     </div>
   )
 }

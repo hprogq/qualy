@@ -38,6 +38,7 @@ import {
 import type { Sandbox, SandboxError } from '@qualy/plugin-sandbox/service'
 import { hashCanonicalJson, semanticHashOfInput } from '@qualy/value-schema/hash'
 import type { FormulaAnswer } from '../language/index.ts'
+import { FORMULA_REF } from './ref.ts'
 import { BindableFormulaCatalog, type FormulaNotBindable } from '../server/binding-catalog.ts'
 import { formulaRunner, type FormulaRun, type FormulaRunner } from '../server/programs.ts'
 import {
@@ -46,7 +47,7 @@ import {
   type FormulaRuntimeVersion,
 } from '../server/runtime-store.ts'
 
-export const FORMULA_REF = 'formula@1'
+export { FORMULA_REF }
 export const RUNTIME_REF_KIND = 'formula-version'
 const UUIDV7_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -372,7 +373,12 @@ export const formula1: CalculatorRegistration<
       verify: (frozen, context) => resolveFrozenWith(store, frozen, context).pipe(Effect.asVoid),
       prepare: (frozen, context) =>
         resolveFrozenWith(store, frozen, context).pipe(
-          Effect.map((version) => ({ evaluate: (input) => evaluate(version, input) })),
+          Effect.map((version) => ({
+            evaluate: (input) => evaluate(version, input),
+            // a program is a pure function, and the page that writes formulas
+            // runs them already
+            portable: { program: Buffer.from(version.program).toString('base64') },
+          })),
         ),
     }
   }),

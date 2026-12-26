@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
+import { Long } from '../Long.tsx'
 import { AttachmentLink } from '../../entry/AttachmentLink.tsx'
 import type { FieldLine, FieldTable } from './fields.ts'
 import * as m from '#messages'
@@ -49,7 +50,7 @@ const styles = stylex.create({
     },
   },
   name: { color: tokens.mutedForeground, overflowWrap: 'anywhere' },
-  says: { minWidth: 0, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', textWrap: 'pretty' },
+  says: { minWidth: 0, overflowWrap: 'anywhere' },
   quiet: { color: tokens.mutedForeground },
   files: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 8, paddingBlock: 2 },
   determined: { minWidth: 0, overflowWrap: 'anywhere' },
@@ -59,13 +60,6 @@ const styles = stylex.create({
     fontWeight: 500,
     whiteSpace: 'nowrap',
     color: tokens.warningForeground,
-  },
-  // three lines of a long answer, and the rest at a press
-  clamped: {
-    display: '-webkit-box',
-    WebkitBoxOrient: 'vertical',
-    WebkitLineClamp: 3,
-    overflow: 'hidden',
   },
   more: {
     marginBlockStart: 2,
@@ -79,8 +73,6 @@ const styles = stylex.create({
   },
 })
 
-/** an answer this long is told in three lines until it is asked for */
-const LONG = 120
 /** files past this many wait behind a press */
 const FEW_FILES = 4
 
@@ -103,21 +95,9 @@ function Says({ line }: { line: FieldLine }) {
       </div>
     )
   }
-  const says = line.says ?? ''
-  const long = says.length > LONG || says.split('\n').length > 3
   return (
     <div {...stylex.props(styles.says, line.quiet && styles.quiet)}>
-      <div {...stylex.props(long && !whole && styles.clamped)}>{says}</div>
-      {long && (
-        <button
-          type="button"
-          aria-expanded={whole}
-          onClick={() => setWhole(!whole)}
-          {...stylex.props(styles.more)}
-        >
-          {(whole ? m.claims_less : m.claims_more)()}
-        </button>
-      )}
+      <Long text={line.says ?? ''} lines={3} room={22} />
     </div>
   )
 }

@@ -7,6 +7,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { AttachmentLink } from '../../entry/AttachmentLink.tsx'
 import { useWhen } from '../../batch/when.ts'
 import { ActMark } from '../ActMark.tsx'
+import { Long } from '../Long.tsx'
 import {
   foldedOf,
   type HistoryDto,
@@ -17,8 +18,8 @@ import {
 } from './trail.ts'
 import * as m from '#messages'
 
-// The way a claim went, read down: one list of steps for each time it was
-// handed in, the latest open and the earlier ones a press away.
+// The way a claim went, the latest on top: one list of steps for each time it
+// was handed in, the last open and the earlier ones a press away.
 
 const styles = stylex.create({
   part: { marginBlockEnd: 8 },
@@ -94,9 +95,6 @@ const styles = stylex.create({
     fontSize: 13.5,
     lineHeight: '21px',
     color: tokens.surfaceMutedForeground,
-    overflowWrap: 'anywhere',
-    whiteSpace: 'pre-wrap',
-    textWrap: 'pretty',
   },
   who: {
     marginBlockStart: 2,
@@ -135,7 +133,17 @@ const SAID: Readonly<Partial<Record<TrailMark, () => string>>> = {
 /** what a reader who may know more is told under a row */
 type MoreOf = ((row: TrailRow) => ReactNode) | undefined
 
-function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }) {
+function Row({
+  row,
+  last,
+  toldAt,
+  more,
+}: {
+  row: TrailRow
+  last: boolean
+  toldAt: string | null
+  more: MoreOf
+}) {
   const { moment } = useWhen()
   const word = SAID[row.mark]?.()
   return (
@@ -166,16 +174,18 @@ function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }
         </span>
       </div>
       {row.who !== null && <div {...stylex.props(styles.who)}>{row.who}</div>}
-      {row.says.map((words) => (
-        <p key={words} {...stylex.props(styles.says)}>
-          {words}
-        </p>
+      {(row.at !== null && row.at === toldAt ? [] : row.says).map((words) => (
+        <div key={words} {...stylex.props(styles.says)}>
+          <Long text={words} lines={6} room={20} />
+        </div>
       ))}
       {row.pieces.map((piece) => (
         <div key={piece.label} {...stylex.props(styles.piece)}>
           <div {...stylex.props(styles.pieceName)}>{piece.label}</div>
           {piece.kind === 'text' ? (
-            <p {...stylex.props(styles.says)}>{piece.text}</p>
+            <div {...stylex.props(styles.says)}>
+              <Long text={piece.text} lines={6} room={20} />
+            </div>
           ) : (
             <div {...stylex.props(styles.files)}>
               {piece.ids.map((id) => (
@@ -190,14 +200,32 @@ function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }
   )
 }
 
-function Rows({ rows, more }: { rows: readonly TrailRow[]; more: MoreOf }) {
+function Rows({
+  rows,
+  toldAt,
+  more,
+}: {
+  rows: readonly TrailRow[]
+  toldAt: string | null
+  more: MoreOf
+}) {
   const [whole, setWhole] = useState(false)
-  const shown = whole ? rows.map((row) => ({ kind: 'row', row }) as const) : foldedOf(rows)
+  // the latest on top, as the rounds are: what is still ahead stands over
+  // where the claim is now, and what was done under it
+  const shown = (
+    whole ? rows.map((row) => ({ kind: 'row', row }) as const) : foldedOf(rows)
+  ).toReversed()
   return (
     <ol {...stylex.props(styles.list)}>
       {shown.map((one, index) =>
         one.kind === 'row' ? (
-          <Row key={one.row.key} row={one.row} last={index === shown.length - 1} more={more} />
+          <Row
+            key={one.row.key}
+            row={one.row}
+            last={index === shown.length - 1}
+            toldAt={toldAt}
+            more={more}
+          />
         ) : (
           <li key={one.key} data-fold={one.side} {...stylex.props(styles.row)}>
             {index < shown.length - 1 && <span aria-hidden {...stylex.props(styles.rule)} />}
@@ -218,11 +246,13 @@ function Part({
   part,
   alone,
   whole,
+  toldAt,
   more,
 }: {
   part: TrailPart
   alone: boolean
   whole: boolean
+  toldAt: string | null
   more: MoreOf
 }) {
   const [open, setOpen] = useState(whole || (part.round?.open ?? true))
@@ -230,7 +260,7 @@ function Part({
   if (round === null || alone)
     return (
       <section {...stylex.props(styles.part)}>
-        <Rows rows={part.rows} more={more} />
+        <Rows rows={part.rows} toldAt={toldAt} more={more} />
       </section>
     )
   return (
@@ -246,7 +276,7 @@ function Part({
         <span {...stylex.props(styles.ending)}>{round.ending}</span>
         <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, open && styles.turned)} />
       </button>
-      {open && <Rows rows={part.rows} more={more} />}
+      {open && <Rows rows={part.rows} toldAt={toldAt} more={more} />}
     </section>
   )
 }
@@ -256,6 +286,7 @@ export function TrailList({
   office,
   whole = false,
   title,
+  toldAt = null,
   more,
 }: {
   history: HistoryDto
@@ -263,6 +294,8 @@ export function TrailList({
   title?: string
   /** every time it was handed in stands open, not only the last */
   whole?: boolean
+  /** the act whose words stand over the list already, by when it was */
+  toldAt?: string | null
   more?: MoreOf
   /** the office recorded it, so there was never a review to tell of */
   office: {
@@ -307,7 +340,14 @@ export function TrailList({
         <p {...stylex.props(styles.none)}>{m.claims_notSent()}</p>
       ) : (
         told.map((part) => (
-          <Part key={part.key} part={part} alone={rounds <= 1} whole={whole} more={more} />
+          <Part
+            key={part.key}
+            part={part}
+            alone={rounds <= 1}
+            whole={whole}
+            toldAt={toldAt}
+            more={more}
+          />
         ))
       )}
     </div>

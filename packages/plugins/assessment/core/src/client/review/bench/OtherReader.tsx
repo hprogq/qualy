@@ -10,12 +10,15 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OtherClaimFiles } from '../../../attachment/contexts.ts'
 import { assessmentApi } from '../../api.ts'
 import { useWhen } from '../../batch/when.ts'
+import { Long } from '../../claims/Long.tsx'
 import { points } from '../../claims/words.ts'
 import { AttachmentScope } from '../../entry/AttachmentScope.tsx'
 import { answerOf, displayValueOf, fieldsOf } from '../../entry/model.ts'
 import type { OtherFilingDto } from '../dto.ts'
 import { OTHER_STATE_WORD } from './other-words.ts'
-import { PaperView } from './PaperPane.tsx'
+import { numbered } from './papers.ts'
+import { PaperKey, PaperView } from './PaperPane.tsx'
+import { showPaper } from './show-paper.ts'
 import { FiledOutline } from '../../outline/FaceOutline.tsx'
 import * as m from '#messages'
 
@@ -48,8 +51,19 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
     overflowWrap: 'anywhere',
   },
-  says: { minWidth: 0, margin: 0, flexGrow: 1, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' },
+  says: {
+    display: 'flex',
+    minWidth: 0,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 8,
+    margin: 0,
+    flexGrow: 1,
+    flexBasis: '0%',
+    overflowWrap: 'anywhere',
+  },
   answer: { fontWeight: 500 },
+  none: { fontWeight: 400, color: tokens.mutedForeground },
   twice: {
     display: 'flex',
     flexShrink: 0,
@@ -104,11 +118,41 @@ function Filing({
   const when = useWhen()
   const payload = (claim.payload ?? {}) as Record<string, unknown>
   const words = { yes: m.recognition_yes(), no: m.recognition_no() }
-  const said = fieldsOf(claim.form.formConfig).flatMap((field) => {
-    if (field.type === 'attachment') return []
-    const says = displayValueOf(field, answerOf(payload, field.key), words)
-    return says === '' ? [] : [{ key: field.key, name: field.label, says }]
-  })
+  const fields = fieldsOf(claim.form.formConfig)
+  const filesOf = (key: string): readonly string[] => {
+    const held = answerOf(payload, key)
+    return Array.isArray(held) ? held.map(String) : []
+  }
+  // every file under the field it answers: they may come from several, and
+  // below they lie one after the other
+  const papers = numbered([
+    ...fields.flatMap((field) =>
+      field.type === 'attachment'
+        ? filesOf(field.key).map((id) => ({ id, added: false, of: field.label }))
+        : [],
+    ),
+    ...claim.later.flatMap(({ label, files }) =>
+      files.map((id) => ({ id, added: true, of: label })),
+    ),
+    ...claim.files.map(({ id, added }) => ({ id, added, of: null })),
+  ]).filter(({ id }) => claim.files.some((file) => file.id === id))
+  const keysOf = (ids: readonly string[]) =>
+    papers
+      .filter(({ id }) => ids.includes(id))
+      .map(({ id, n }) => (
+        <PaperKey key={id} id={id} n={n} onPick={() => showPaper(n, 'other-papers')} />
+      ))
+  const said = fields.flatMap(
+    (field): readonly { key: string; name: string; says: ReactNode }[] => {
+      const line = { key: field.key, name: field.label }
+      if (field.type === 'attachment') {
+        const keys = keysOf(filesOf(field.key))
+        return keys.length === 0 ? [] : [{ ...line, says: keys }]
+      }
+      const says = displayValueOf(field, answerOf(payload, field.key), words)
+      return says === '' ? [] : [{ ...line, says: <Long text={says} lines={6} room={24} /> }]
+    },
+  )
   return (
     <AttachmentScope
       files={claim.files}
@@ -132,13 +176,41 @@ function Filing({
           ))}
           {claim.note !== null && claim.note !== '' && (
             <Line name={m.entry_note()} answer>
-              {claim.note}
+              <Long text={claim.note} lines={6} room={24} />
             </Line>
           )}
         </dl>
+        {claim.later.length > 0 && (
+          <dl data-testid="other-later" {...stylex.props(styles.list, styles.filed)}>
+            <Line name={m.bench_later()}>{null}</Line>
+            {claim.later.map(({ label, text, files }, index) => {
+              const keys = keysOf(files)
+              return (
+                <Line key={index} name={label} answer>
+                  {keys.length > 0 ? (
+                    keys
+                  ) : text === null || text === '' ? (
+                    <span {...stylex.props(styles.none)}>
+                      {(text === null ? m.bench_noFiles : m.claims_blank)()}
+                    </span>
+                  ) : (
+                    <Long text={text} lines={6} room={24} />
+                  )}
+                </Line>
+              )
+            })}
+          </dl>
+        )}
       </div>
-      {claim.files.map((file) => (
-        <PaperView key={file.id} id={file.id} added={file.added} same={file.same} />
+      {papers.map(({ id, n, of, added }) => (
+        <PaperView
+          key={id}
+          id={id}
+          n={n}
+          of={of}
+          added={added}
+          same={claim.files.some((file) => file.id === id && file.same)}
+        />
       ))}
     </AttachmentScope>
   )

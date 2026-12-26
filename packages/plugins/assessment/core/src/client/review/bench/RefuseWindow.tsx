@@ -115,7 +115,14 @@ export function RefuseWindow({
       <Words
         required
         label={m.bench_opinion()}
-        hint={m.bench_opinionHint()}
+        hint={(!review.actions.rejectionReturns
+          ? m.bench_refuseOpinionHint
+          : resubmits && revisit === null
+            ? m.bench_refuseHint
+            : m.bench_refuseFinalHint)()}
+        seenBy={(review.actions.rejectionReturns
+          ? m.bench_seenByParticipant
+          : m.bench_seenByReviewers)()}
         rows={2}
         boxRef={box}
         value={comment}

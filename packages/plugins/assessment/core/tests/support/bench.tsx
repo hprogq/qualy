@@ -487,6 +487,8 @@ export interface Scene {
   /** what each round is, by its id; the first claim where none is said */
   readonly reviews?: readonly ReviewDto[]
   readonly others?: readonly OtherDto[]
+  /** told of every read of them, with what was asked */
+  readonly onOthers?: (query: { readonly order?: string }) => void
   readonly shared?: readonly { readonly attachmentId: string; readonly entryId: string }[]
   /** answers of its own for single reads and writes */
   readonly stubs?: Record<string, unknown>
@@ -520,6 +522,7 @@ export const openScene = ({
   rows = [waitingOf(1), waitingOf(2), waitingOf(3)],
   reviews = [reviewOf()],
   others = [],
+  onOthers,
   shared = [],
   stubs = {},
   locale = 'zh-CN',
@@ -585,18 +588,43 @@ export const openScene = ({
               },
             ),
           ),
-        listOtherClaims: ({ query }: { query: { search?: string } }) => {
+        listOtherClaims: ({
+          query,
+        }: {
+          query: { search?: string; batchId?: string; order?: string }
+        }) => {
+          onOthers?.(query)
           const said = query.search ?? ''
-          const items = others.filter((one) => (one.name[0]?.value ?? '').includes(said))
+          const items = others.filter(
+            (one) =>
+              (one.name[0]?.value ?? '').includes(said) &&
+              (query.batchId === undefined || (one.batch?.id ?? BATCH_ID) === query.batchId),
+          )
           return Effect.succeed({
             items,
             page: 1,
             pageSize: 50,
             total: items.length,
             all: others.length,
+            batches: [
+              ...new Map(
+                others.map((one) => [
+                  one.batch?.id ?? BATCH_ID,
+                  {
+                    id: one.batch?.id ?? BATCH_ID,
+                    name: one.batch?.name ?? '2026 春季综测',
+                    many: others.filter(
+                      (other) => (other.batch?.id ?? BATCH_ID) === (one.batch?.id ?? BATCH_ID),
+                    ).length,
+                  },
+                ]),
+              ).values(),
+            ],
             shared,
           })
         },
+        // nothing to work the amount out by on the page, unless a case brings it
+        getReviewRule: () => Effect.fail(apiError('ASSESSMENT_REVIEW_NOT_FOUND')),
         previewDetermination: () => Effect.succeed({ issues: [], amount: '3.00', refusal: null }),
         listStagedAttachmentDescriptors: () => Effect.succeed({ attachments: [] }),
         ...stubs,

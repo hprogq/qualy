@@ -35,7 +35,7 @@ export interface ScoreTable {
   readonly amounts: readonly (readonly string[])[]
 }
 
-export const LOOKUP_REF = 'lookup@1'
+export { LOOKUP_REF } from './refs.ts'
 
 export const TABLE_AXES_MOST = 2
 export const TABLE_ROWS_MOST = 40

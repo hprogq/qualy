@@ -1,14 +1,21 @@
 import * as stylex from '@stylexjs/stylex'
-import { ArrowUpDownIcon, SearchIcon } from 'lucide-react'
+import { ChevronDownIcon, SearchIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@qualy/ui/dropdown-menu'
 import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OutlineRows } from '@qualy/ui/outline'
-import type { OtherState } from '../../../review/other-states.ts'
+import { OTHER_ORDERS, type OtherOrder, type OtherState } from '../../../review/other-states.ts'
 import { useWhen } from '../../batch/when.ts'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
 import type { ClaimState } from '../../claims/model.ts'
@@ -30,6 +37,7 @@ const styles = stylex.create({
     insetBlockStart: 0,
     zIndex: 3,
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     marginInline: -8,
@@ -41,17 +49,38 @@ const styles = stylex.create({
   find: { flexGrow: 1, flexShrink: 1, flexBasis: '0%', minWidth: 0 },
   input: { height: { default: 34, [breakpoints.phone]: 44 }, fontSize: 13.5 },
   glyph: { width: 14, height: 14 },
-  order: {
-    height: { default: 34, [breakpoints.phone]: 44 },
-    flexShrink: 0,
+  narrows: {
+    display: 'flex',
+    flexBasis: '100%',
+    alignItems: 'center',
+    gap: 8,
+    marginBlockStart: -4,
+  },
+  key: {
+    height: { default: 30, [breakpoints.phone]: 44 },
+    minWidth: 0,
+    flexShrink: 1,
     gap: 4,
-    marginInlineEnd: -8,
     paddingInline: 8,
     fontSize: 13,
     fontWeight: 400,
     color: tokens.surfaceMutedForeground,
   },
-  orderGlyph: { width: 13, height: 13, color: tokens.mutedForeground },
+  keyOn: { fontWeight: 600, color: tokens.foreground },
+  // its words stand under the edge of the search, and the arrow under its end
+  keyFirst: { marginInlineStart: -8 },
+  keyLast: { flexShrink: 0, marginInlineStart: 'auto', marginInlineEnd: -8 },
+  keyName: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  keyGlyph: { width: 13, height: 13, flexShrink: 0, color: tokens.mutedForeground },
+  menu: { maxWidth: 'min(360px, calc(100vw - 24px))' },
+  choice: { display: 'flex', width: '100%', minWidth: 0, alignItems: 'baseline', gap: 16 },
+  choiceName: { minWidth: 0, overflowWrap: 'anywhere', textWrap: 'pretty' },
+  choiceMany: {
+    marginInlineStart: 'auto',
+    fontSize: 12.5,
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
   row: {
     display: 'flex',
     boxSizing: 'border-box',
@@ -160,6 +189,83 @@ function Row({ claim, open, onOpen }: { claim: OtherClaimDto; open: boolean; onO
   )
 }
 
+/** no round holds every one of them, so none is what they all are chosen by */
+const EVERY = ''
+
+function OrderMenu({ others }: { others: Others }) {
+  const name = { near: m.bench_orderNear, latest: m.bench_orderLatest }
+  return (
+    <DropdownMenu align="end">
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          aria-label={m.bench_orderBy({ order: name[others.order]() })}
+          data-testid="others-order"
+          className={stylex.props(styles.key, styles.keyLast).className}
+        >
+          <span {...stylex.props(styles.keyName)}>{name[others.order]()}</span>
+          <ChevronDownIcon aria-hidden {...stylex.props(styles.keyGlyph)} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuRadioGroup
+          value={others.order}
+          onValueChange={(order) => others.setOrder(order as OtherOrder)}
+        >
+          {OTHER_ORDERS.map((order) => (
+            <DropdownMenuRadioItem key={order} value={order}>
+              {name[order]()}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function RoundMenu({ others }: { others: Others }) {
+  const { batches, batchId } = others
+  const here = batches.find(({ id }) => id === batchId)
+  const line = (name: string, many: number) => (
+    <span {...stylex.props(styles.choice)}>
+      <span {...stylex.props(styles.choiceName)}>{name}</span>
+      <span {...stylex.props(styles.choiceMany)}>{many}</span>
+    </span>
+  )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          title={here?.name}
+          data-testid="others-round"
+          className={
+            stylex.props(styles.key, styles.keyFirst, here !== undefined && styles.keyOn).className
+          }
+        >
+          <span {...stylex.props(styles.keyName)}>{here?.name ?? m.bench_everyRound()}</span>
+          <ChevronDownIcon aria-hidden {...stylex.props(styles.keyGlyph)} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className={stylex.props(styles.menu).className}>
+        <DropdownMenuRadioGroup
+          value={batchId ?? EVERY}
+          onValueChange={(id) => others.setBatchId(id === EVERY ? null : id)}
+        >
+          <DropdownMenuRadioItem value={EVERY}>
+            {line(m.bench_everyRound(), others.all)}
+          </DropdownMenuRadioItem>
+          {batches.map(({ id, name, many }) => (
+            <DropdownMenuRadioItem key={id} value={id}>
+              {line(name, many)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 export function OthersTab({
   others,
   openId,
@@ -186,16 +292,13 @@ export function OthersTab({
             className={stylex.props(styles.input).className}
             {...find}
           />
-          {all > 1 && (
-            <Button
-              variant="ghost"
-              title={m.bench_orderHint()}
-              onClick={() => others.setOrder(others.order === 'near' ? 'latest' : 'near')}
-              className={stylex.props(styles.order).className}
-            >
-              {(others.order === 'near' ? m.bench_orderNear : m.bench_orderLatest)()}
-              <ArrowUpDownIcon aria-hidden {...stylex.props(styles.orderGlyph)} />
-            </Button>
+          {others.batches.length > 1 ? (
+            <div {...stylex.props(styles.narrows)}>
+              <RoundMenu others={others} />
+              <OrderMenu others={others} />
+            </div>
+          ) : (
+            all > 1 && <OrderMenu others={others} />
           )}
         </div>
       )}

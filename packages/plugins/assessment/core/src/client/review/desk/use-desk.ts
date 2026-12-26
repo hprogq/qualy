@@ -144,7 +144,6 @@ export function useReviewDesk(batch: BatchDto) {
     place,
     /** the address as it stands, for the run that begins here */
     read,
-    line,
     desk,
     items: items.data?.items ?? [],
     groups: groups.data?.groups ?? [],

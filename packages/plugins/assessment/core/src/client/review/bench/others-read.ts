@@ -4,11 +4,17 @@ import type { OtherOrder } from '../../../review/other-states.ts'
 // for the server that reads the first of them on its behalf: the input is
 // part of the key the page finds them by.
 
-export const othersRead = (instanceId: string, search: string, order: OtherOrder) => ({
+export const othersRead = (
+  instanceId: string,
+  search: string,
+  order: OtherOrder,
+  batchId: string | null = null,
+) => ({
   params: { instanceId },
   query: {
     ...(search.trim() === '' ? {} : { search: search.trim() }),
     ...(order === 'near' ? {} : { order }),
+    ...(batchId === null ? {} : { batchId }),
   },
 })
 

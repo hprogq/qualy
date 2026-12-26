@@ -187,7 +187,6 @@ export function useOffice(batch: BatchDto) {
   return {
     batch,
     place,
-    line,
     /** when the office may record, as the round is planned; not known until the plan is read */
     window,
     /** it may now, and the round still takes changes */

@@ -11,6 +11,8 @@ export interface Paper {
   readonly id: string
   /** handed in later, in answer to an ask */
   readonly added: boolean
+  /** what it was asked as: the field it belongs to, or the piece of an ask */
+  readonly of: string | null
 }
 
 export const papersOf = (
@@ -20,15 +22,28 @@ export const papersOf = (
   const asked = fieldsOf(review.form.formConfig).flatMap((field) => {
     if (field.type !== 'attachment') return []
     const held = answerOf(payload, field.key)
-    return Array.isArray(held) ? held.map(String) : []
+    return Array.isArray(held) ? held.map((id) => ({ id: String(id), of: field.label })) : []
   })
-  const cited = review.revision.attachments.map((file) => file.attachmentId)
-  const own = [...new Set([...asked, ...cited])]
-  const added = review.supplements.flatMap((ask) =>
-    (ask.response?.attachments ?? []).map((file) => file.attachmentId),
-  )
-  return [
-    ...own.map((id) => ({ id, added: false })),
-    ...[...new Set(added)].filter((id) => !own.includes(id)).map((id) => ({ id, added: true })),
-  ].map((paper, index) => ({ ...paper, n: index + 1 }))
+  const cited = review.revision.attachments.map((file) => ({ id: file.attachmentId, of: null }))
+  const added = review.supplements.flatMap((ask) => {
+    const given = (ask.response?.payload ?? {}) as Record<string, unknown>
+    return [
+      ...ask.requirements.flatMap(({ key, label }) => {
+        const held = answerOf(given, key)
+        return Array.isArray(held) ? held.map((id) => ({ id: String(id), of: label })) : []
+      }),
+      ...(ask.response?.attachments ?? []).map((file) => ({ id: file.attachmentId, of: null })),
+    ]
+  })
+  return numbered([
+    ...[...asked, ...cited].map((file) => ({ ...file, added: false })),
+    ...added.map((file) => ({ ...file, added: true })),
+  ])
+}
+
+/** each file once, where it is first met, and numbered in that order */
+export const numbered = (files: readonly Omit<Paper, 'n'>[]): readonly Paper[] => {
+  const met = new Map<string, Omit<Paper, 'n'>>()
+  for (const file of files) if (!met.has(file.id)) met.set(file.id, file)
+  return [...met.values()].map((paper, index) => ({ ...paper, n: index + 1 }))
 }

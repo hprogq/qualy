@@ -110,6 +110,7 @@ export function AppealDialog({
               {...control}
               rows={4}
               autoFocus
+              placeholder={m.entry_appealReasonHint()}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />

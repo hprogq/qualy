@@ -1,4 +1,3 @@
-import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
 import { ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { QuestionLines } from '../../contents/QuestionLines.tsx'
 import type { ReviewDesk } from './use-desk.ts'
@@ -14,24 +13,11 @@ const figure = (many: number) => m.queue_many({ count: many })
 export function DeskContents({ work }: { work: ReviewDesk }) {
   const go = useDeskGo()
   const { place, desk } = work
-  const state = liveStateOf(work.line)
   const everything = place.view === 'waiting' && place.itemId === null
   const manyOf = (item: { readonly id: string }) => work.waiting.get(item.id) ?? 0
   return (
     <>
-      <ContentsHead
-        title={m.review_tab()}
-        note={
-          state === null ? undefined : (
-            <LiveMark
-              state={state}
-              {...(state === 'waiting' ? { hint: m.result_liveWaiting({ polling: 'yes' }) } : {})}
-            >
-              {m.result_live({ state })}
-            </LiveMark>
-          )
-        }
-      />
+      <ContentsHead title={m.review_tab()} />
       <ContentsList label={m.review_tab()}>
         <ContentsLine
           id="waiting"

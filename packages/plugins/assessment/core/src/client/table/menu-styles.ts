@@ -11,6 +11,14 @@ export const menu = stylex.create({
     fontSize: 13.5,
     fontWeight: 400,
   },
+  // the end of its arrow stands under the end of the keys over it
+  keyQuiet: {
+    height: { default: 28, [breakpoints.phone]: 44 },
+    marginInlineEnd: { default: 0, ':last-child': -8 },
+    paddingInline: 8,
+    fontSize: 13,
+    color: tokens.surfaceMutedForeground,
+  },
   keyName: {
     minWidth: 0,
     overflow: 'hidden',

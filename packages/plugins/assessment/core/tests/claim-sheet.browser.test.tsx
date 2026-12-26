@@ -177,7 +177,8 @@ describe('the way it went', () => {
       stubs: { getEntryHistory: () => Effect.succeed(answered) },
     })
     await ready()
-    expect(trail()).toEqual(['sent', 'asked', 'sent', 'passed', 'now'])
+    // the latest on top, within a round as among the rounds
+    expect(trail()).toEqual(['now', 'passed', 'sent', 'asked', 'sent'])
     const told = sheet().getByTestId('claim-trail')
     await expect.element(told.getByText('修改「时长」')).toBeVisible()
     await expect.element(told.getByText('名单第三行')).toBeVisible()
@@ -216,7 +217,7 @@ describe('the way it went', () => {
       },
     })
     await ready()
-    expect(trail()).toEqual(['sent', 'before', 'passed', 'now', 'ahead', 'after'])
+    expect(trail()).toEqual(['after', 'ahead', 'now', 'passed', 'before', 'sent'])
     await sheet().getByRole('button', { name: '已完成 4 个环节' }).click()
     await until(() => expect(trail()).toHaveLength(11))
   })

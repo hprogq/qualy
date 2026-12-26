@@ -6,9 +6,10 @@ import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
 import type { PaperZoom } from './paper-zoom.ts'
+import { PaperNumbers } from './PaperNumbers.tsx'
 import type { Paper } from './papers.ts'
 import { PaperView } from './PaperPane.tsx'
-import { showPaper } from './show-paper.ts'
+import { PAPER_ASKED } from './show-paper.ts'
 import { ZoomKeys } from './ZoomKeys.tsx'
 import * as m from '#messages'
 
@@ -76,25 +77,6 @@ const styles = stylex.create({
   tabMany: { flexShrink: 0, fontSize: 13, fontWeight: 400, color: tokens.mutedForeground },
   shut: { width: 24, height: 24, flexShrink: 0, marginInlineStart: 3, marginInlineEnd: -6 },
   shutGlyph: { width: 13, height: 13 },
-  numbers: {
-    display: 'flex',
-    minWidth: 0,
-    flexShrink: 1,
-    gap: 2,
-    marginInlineStart: -8,
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-  },
-  number: {
-    minWidth: 28,
-    height: 30,
-    flexShrink: 0,
-    paddingInline: 7,
-    fontSize: 13,
-    fontWeight: 400,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  numberOn: { fontWeight: 600, backgroundColor: tokens.surface, boxShadow: tokens.elevation1 },
   tools: { display: 'flex', flexShrink: 0, alignItems: 'center', marginInlineStart: 'auto' },
   body: { position: 'relative', minHeight: 0, flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
   sheet: {
@@ -129,29 +111,53 @@ export interface PaperLook {
   readonly wide: boolean
 }
 
-/** which paper is being read: the last whose head has gone past the middle of the pane */
+/** a paper is at the top of the pane once its head is this near to it */
+const AT_THE_TOP = 24
+
+/**
+ * Which paper is being read. The first at the start of them and the last at
+ * their end, however short they are: in between it is the last whose head has
+ * gone past a line that goes down the pane as the papers go up. One that was
+ * asked for by its number stays the one until the reader moves on.
+ */
 const useReading = (pane: HTMLElement | null, many: number) => {
   const [n, setN] = useState(1)
   useEffect(() => {
     if (pane === null || many < 2) return
     let frame = 0
+    let asked: number | null = null
     const look = () => {
       frame = 0
-      const middle = pane.getBoundingClientRect().top + pane.clientHeight / 2
+      if (asked !== null) return setN(asked)
+      const left = pane.scrollHeight - pane.clientHeight
+      const gone = left <= 0 ? 0 : Math.min(1, pane.scrollTop / left)
+      const line = pane.getBoundingClientRect().top + Math.max(AT_THE_TOP, gone * pane.clientHeight)
       const past = [...pane.querySelectorAll<HTMLElement>('[data-paper]')].filter(
-        (paper) => paper.getBoundingClientRect().top <= middle,
+        (paper) => paper.getBoundingClientRect().top <= line,
       )
-      // at the very end it is the last, however short it is
-      const end = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 2 && pane.scrollTop > 0
-      setN(end ? many : Math.max(1, past.length))
+      setN(Math.max(1, past.length))
     }
     const later = () => {
       if (frame === 0) frame = requestAnimationFrame(look)
     }
+    const choose = ({ detail }: CustomEvent<number>) => {
+      asked = detail
+      later()
+    }
+    const moves = () => {
+      asked = null
+    }
     look()
     pane.addEventListener('scroll', later, { passive: true })
+    pane.addEventListener(PAPER_ASKED, choose as EventListener)
+    // before the number that is pressed next is heard as one that was asked for
+    for (const way of ['wheel', 'pointerdown', 'keydown'] as const)
+      window.addEventListener(way, moves, { capture: true, passive: true })
     return () => {
       pane.removeEventListener('scroll', later)
+      pane.removeEventListener(PAPER_ASKED, choose as EventListener)
+      for (const way of ['wheel', 'pointerdown', 'keydown'] as const)
+        window.removeEventListener(way, moves, { capture: true })
       cancelAnimationFrame(frame)
     }
   }, [pane, many])
@@ -170,6 +176,7 @@ export function Middle({
   onShut,
   onLook,
   onSameAgain,
+  onRead,
 }: {
   papers: readonly Paper[]
   /** the other claim that stands open, and what it is called */
@@ -184,12 +191,16 @@ export function Middle({
   onLook: (look: PaperLook) => void
   /** where a refusal for being filed twice is on offer */
   onSameAgain: (() => void) | undefined
+  /** told which paper is being read, as they go by; null while another claim is */
+  onRead: (n: number | null) => void
 }) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null)
   const reading = useReading(pane, papers.length)
   // before it is painted: it has the size the claim before it was read at
   useLayoutEffect(() => (pane === null ? undefined : zoom.attach(pane)), [pane, zoom])
   const onPapers = showing === 'papers' || other === null
+  const read = onPapers ? reading : null
+  useEffect(() => onRead(read), [read, onRead])
   return (
     <div data-testid="bench-middle" {...stylex.props(styles.pane, look.wide && styles.wide)}>
       <div {...stylex.props(styles.bar)}>
@@ -231,22 +242,7 @@ export function Middle({
             </span>
           )}
         </div>
-        {onPapers && papers.length > 1 && (
-          <div {...stylex.props(styles.numbers)}>
-            {papers.map(({ n }) => (
-              <Button
-                key={n}
-                variant="ghost"
-                aria-label={m.bench_toPaper({ n })}
-                aria-current={n === reading || undefined}
-                onClick={() => showPaper(n)}
-                className={stylex.props(styles.number, n === reading && styles.numberOn).className}
-              >
-                {n}
-              </Button>
-            ))}
-          </div>
-        )}
+        {onPapers && papers.length > 1 && <PaperNumbers papers={papers} reading={reading} />}
         <div {...stylex.props(styles.tools)}>
           {onPapers && papers.length > 0 && <ZoomKeys zoom={zoom} />}
           <Button
@@ -274,7 +270,7 @@ export function Middle({
           {...stylex.props(styles.sheet, styles.papers, !onPapers && styles.away)}
         >
           {papers.map((paper) => (
-            <PaperView key={paper.id} id={paper.id} n={paper.n} added={paper.added} />
+            <PaperView key={paper.id} id={paper.id} n={paper.n} of={paper.of} added={paper.added} />
           ))}
           {papers.length === 0 && <p {...stylex.props(styles.none)}>{m.bench_noFiles()}</p>}
         </div>

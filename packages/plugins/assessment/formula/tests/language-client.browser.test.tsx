@@ -7,6 +7,7 @@ import {
   registerFormulaLanguage,
   type FormulaLanguageEntry,
 } from '../src/client/language/index.ts'
+import { localFormula } from '../src/client/language/local-calculator.ts'
 import { tryFormula } from '../src/client/language/try-formula.ts'
 import { workerCalls } from '../src/client/language/worker-calls.ts'
 import type { FormulaText } from '../src/language/index.ts'
@@ -109,5 +110,35 @@ describe('a formula that does not end', () => {
       { outcome: 'not-run' },
     ])
     expect(await tryFormula(fine!, [{ input }])).toEqual([{ outcome: 'amount', amount: '1' }])
+  })
+})
+
+describe('a published formula on the page a claim is judged on', () => {
+  const portableOf = (program: Uint8Array) => ({
+    program: btoa(String.fromCharCode(...program)),
+  })
+  const published = async (source: string) => {
+    const { program } = await compilerIn(openPlain)({ source, parameters })
+    return localFormula(portableOf(program!), parameters)!
+  }
+
+  it('says what it gives, or why it gives nothing', async () => {
+    const give = await published('give points')
+    // as the values are put together there: without a prototype
+    const input = Object.assign(Object.create(null) as Record<string, unknown>, { points: '2.50' })
+    expect(await give(input)).toEqual({ kind: 'amount', amount: '2.5' })
+    const refuse = await published('refuse only the first five')
+    expect(await refuse({ points: '1' })).toEqual({
+      kind: 'refused',
+      reason: 'only the first five',
+    })
+  })
+
+  it('leaves it to the server where it is no program, or stops by itself', async () => {
+    expect(localFormula(null, parameters)).toBeNull()
+    expect(localFormula({ program: 7 }, parameters)).toBeNull()
+    expect(await (await published('trap'))({ points: '1' })).toBeNull()
+    const broken = localFormula(portableOf(new Uint8Array([0, 1, 2, 3])), parameters)!
+    expect(await broken({ points: '1' })).toBeNull()
   })
 })

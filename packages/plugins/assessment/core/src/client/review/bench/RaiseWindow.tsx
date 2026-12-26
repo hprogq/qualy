@@ -102,6 +102,7 @@ export function RaiseWindow({
         required
         label={m.bench_raiseWhat()}
         hint={m.bench_raiseHint()}
+        seenBy={m.bench_seenByReviewers()}
         boxRef={box}
         value={comment}
         onChange={setComment}

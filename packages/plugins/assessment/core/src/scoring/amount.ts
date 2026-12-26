@@ -29,3 +29,35 @@ export const isAmount = (value: string): boolean => {
     compareDecimal(parts, parseDecimal(SCORE_AMOUNT_BOUND)!) <= 0
   )
 }
+
+/**
+ * A decimal string as the engine's own integer, scaled by 1e4.
+ *
+ * The only way amounts are ever compared or added: parsing to a float here
+ * would quietly open a second arithmetic besides the engine's, and the two
+ * would eventually disagree in front of a student.
+ */
+export const scaledAmount = (value: string): bigint => {
+  const match = /^(-?)(\d{1,8})(?:\.(\d{1,4}))?$/.exec(value)
+  if (!match) throw new Error(`not a decimal amount: ${value}`)
+  const sign = match[1] === '-' ? -1n : 1n
+  const whole = BigInt(match[2]!)
+  const fraction = BigInt((match[3] ?? '').padEnd(4, '0') || '0')
+  return sign * (whole * 10000n + fraction)
+}
+
+/**
+ * A scaled integer back as canonical text: at least two decimal places, and
+ * exactly as many more as the amount actually carries. `30000n` is `"3.00"`
+ * on every machine, every time - string equality is amount equality.
+ */
+export const formatAmount = (value: bigint): string => {
+  const sign = value < 0n ? '-' : ''
+  const magnitude = value < 0n ? -value : value
+  const whole = magnitude / 10000n
+  const fraction = (magnitude % 10000n)
+    .toString()
+    .padStart(4, '0')
+    .replace(/0{1,2}$/, '')
+  return `${sign}${whole}.${fraction.padEnd(2, '0')}`
+}

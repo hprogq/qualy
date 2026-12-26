@@ -8,12 +8,12 @@ import { titleOf } from '../../claims/words.ts'
 import type { OtherClaimDto, ReviewDto } from '../dto.ts'
 import type { WordedDecision } from '../decide/worded.ts'
 import type { BenchAct } from './acts.ts'
-import { noticesOf } from './notices.ts'
 import { papersOf } from './papers.ts'
-import { type BenchRow, rowsOf, type Version } from './rows.ts'
+import { askedOf, type BenchRow, rowsOf, type Version } from './rows.ts'
 import { firstFace, type SideFace } from './side.ts'
 import { useOthers } from './use-others.ts'
 import { usePassing } from './use-passing.ts'
+import { whyHere } from './why-here.ts'
 import * as m from '#messages'
 
 // One claim on the bench: everything that is read of it, and what the reader
@@ -87,8 +87,9 @@ export const useClaim = ({
     () => rowsOf({ review, papers, before, locale }),
     [review, papers, before, locale],
   )
-  const notices = useMemo(
-    () => noticesOf(review, history, listed, (at) => when.moment(Date.parse(at))),
+  const asked = useMemo(() => askedOf(review.supplements, papers), [review.supplements, papers])
+  const why = useMemo(
+    () => whyHere(review, history, listed, (at) => when.moment(Date.parse(at))),
     [review, history, listed, when],
   )
   const openOther = (entryId: string) => {
@@ -107,7 +108,10 @@ export const useClaim = ({
     passing,
     papers,
     rows,
-    notices,
+    /** what was handed in later, when more was asked for */
+    asked,
+    /** why it stands here again, or here at all */
+    why,
     comparison:
       versions.length === 0
         ? null

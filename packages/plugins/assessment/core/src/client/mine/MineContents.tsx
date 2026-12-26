@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
 import {
   ContentsAway,
   ContentsGroup,
@@ -13,7 +12,6 @@ import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { FreshDot } from '../claims/ClaimName.tsx'
 import type { ListedState } from '../claims/model.ts'
-import type { OwnClaims } from '../claims/own/use-own-claims.ts'
 import { points } from '../claims/words.ts'
 import { dots } from './dots.ts'
 import { ALL, heldWord, LOG, shareOf } from './figures.ts'
@@ -62,13 +60,11 @@ function Dots({ line }: { line: TreeItem }) {
 }
 
 export function MineContents({
-  own,
   sections,
   open,
   count,
   onOpen,
 }: {
-  own: OwnClaims
   sections: readonly TreeSection[]
   /** what is on the sheet: everything, what was done, or a question */
   open: string
@@ -76,22 +72,9 @@ export function MineContents({
   count: number
   onOpen: (id: string) => void
 }) {
-  const live = own.closed ? null : liveStateOf(own.live)
   return (
     <>
-      <ContentsHead
-        title={m.entry_tab()}
-        note={
-          live === null ? undefined : (
-            <LiveMark
-              state={live}
-              {...(live === 'waiting' ? { hint: m.result_liveWaiting({ polling: 'yes' }) } : {})}
-            >
-              {m.result_live({ state: live })}
-            </LiveMark>
-          )
-        }
-      />
+      <ContentsHead title={m.entry_tab()} />
       <ContentsList label={m.mine_contents()}>
         <ContentsLine
           id="all"

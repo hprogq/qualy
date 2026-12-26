@@ -69,6 +69,7 @@ export function EndDialog({
             value={reason}
             rows={3}
             maxLength={500}
+            placeholder={m.end_reasonWrite()}
             onChange={(event) => setReason(event.target.value)}
           />
         )}

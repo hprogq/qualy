@@ -51,6 +51,8 @@ export const useSpot = (end: WindowEnd) => {
   const grip = useRef<Reach | null>(null)
   const now = useRef(spot)
   now.current = spot
+  /** it is on its way back to its corner, which it is seen to go to */
+  const [gliding, setGliding] = useState(false)
   const within = (reach: Reach, event: PointerEvent): Spot => {
     const hold = (axis: 'x' | 'y', at: number) =>
       Math.round(Math.max(reach.least[axis], Math.min(reach.most[axis], at - reach.from[axis])))
@@ -80,10 +82,14 @@ export const useSpot = (end: WindowEnd) => {
       if (x !== 0 || y !== 0) setSpot((at) => ({ x: at.x + x, y: at.y + y }))
     }, []),
     moved: spot.x !== 0 || spot.y !== 0,
+    gliding,
     reset: useCallback(() => {
+      setGliding(true)
       setSpot(HOME)
       write(end, HOME)
     }, [end]),
+    /** it has arrived */
+    settled: useCallback(() => setGliding(false), []),
     /** the handlers of the bar it is taken by; `room` is what it stays inside */
     grip: {
       onPointerDown: (event: PointerEvent<HTMLElement>) => {
@@ -91,6 +97,7 @@ export const useSpot = (end: WindowEnd) => {
         const box = event.currentTarget.closest('[role="dialog"]')?.getBoundingClientRect()
         const room = event.currentTarget.closest('[data-bench]')?.getBoundingClientRect()
         if (box === undefined || room === undefined) return
+        setGliding(false)
         const at = now.current
         grip.current = {
           from: { x: event.clientX - at.x, y: event.clientY - at.y },

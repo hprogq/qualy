@@ -388,5 +388,6 @@
   "whole_people": "Results that differ",
   "whole_published": "Published total",
   "whole_wrong": "The published data does not match the records of the round. Check again for the details",
-  "within_unit": "Same {unit}"
+  "within_unit": "Same {unit}",
+  "end_reasonWrite": "Say why it ends early, such as a mistake in what was published"
 }

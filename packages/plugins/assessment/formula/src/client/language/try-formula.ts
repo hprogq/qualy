@@ -18,6 +18,9 @@ const run = workerCalls<ProgramCall, FormulaAnswer>(
   { withinMs: RUN_WITHIN_MS, idleMs: RUNNER_IDLE_MS },
 )
 
+/** one run of a program, on a thread that is ended when it does not come back */
+export const runProgram = run
+
 /**
  * What a formula makes of each example, worked out on this page. One that
  * expects nothing is only tried.

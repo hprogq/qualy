@@ -72,9 +72,16 @@ describe('the files of a claim', () => {
     const papers = papersOf(
       review({
         supplements: [
-          { response: { attachments: [{ attachmentId: 'late', position: 0 }] } },
-          { response: null },
           {
+            requirements: [{ key: 'list', label: 'List', kind: 'file', required: true }],
+            response: {
+              payload: { list: ['late'] },
+              attachments: [{ attachmentId: 'late', position: 0 }],
+            },
+          },
+          { requirements: [], response: null },
+          {
+            requirements: [],
             response: {
               attachments: [
                 { attachmentId: 'late', position: 0 },
@@ -85,12 +92,13 @@ describe('the files of a claim', () => {
         ],
       }),
     )
-    expect(papers.map(({ n, id, added }) => [n, id, added])).toEqual([
-      [1, 'file-1', false],
-      [2, 'file-2', false],
+    // each with the field it answers, or what it was asked for as
+    expect(papers.map(({ n, id, added, of }) => [n, id, added, of])).toEqual([
+      [1, 'file-1', false, 'Proof'],
+      [2, 'file-2', false, 'Proof'],
       // filed with the version though no field names it any more
-      [3, 'file-9', false],
-      [4, 'late', true],
+      [3, 'file-9', false, null],
+      [4, 'late', true, 'List'],
     ])
   })
 })

@@ -1,22 +1,19 @@
 import type { HistoryDto } from '../../claims/sheet/trail.ts'
-import { answerOf } from '../../entry/model.ts'
 import { changedFieldsOf } from '../../../entry/changes.ts'
 import type { ReviewDto } from '../dto.ts'
 import * as m from '#messages'
 
 // What a reader has to know before the first field: why the claim is here
-// again, or here at all, and what was asked for or came back.
+// again, or here at all.
 
-export interface BenchNotice {
-  readonly kind: 'asked' | 'appeal' | 'reopened' | 'raised' | 'added' | 'again'
+export interface WhyHere {
+  readonly kind: 'appeal' | 'reopened' | 'raised' | 'again'
   readonly title: string
   readonly at: string
   /** the words somebody wrote, a line each; none where they wrote none */
   readonly says: readonly string[]
-  /** what goes with it: who decided what before, what was asked for */
+  /** what goes with it: who decided what before, what is different now */
   readonly foot: string | null
-  /** somebody disputes something: it is read before anything else */
-  readonly warm: boolean
 }
 
 const DECIDED = ['approved', 'rejected']
@@ -37,13 +34,13 @@ const before = (review: ReviewDto, history: HistoryDto | undefined) =>
     .filter((round) => round.roundNo < review.roundNo)
     .toSorted((a, b) => b.roundNo - a.roundNo)[0]
 
-/** why it is here again, or here at all */
-const comes = (
+/** why it is here again, or here at all; null for one that stands here for the first time */
+export const whyHere = (
   review: ReviewDto,
   history: HistoryDto | undefined,
   listed: Listed,
   moment: Moment,
-): BenchNotice | null => {
+): WhyHere | null => {
   const last = (kind: string) => review.events.findLast((event) => event.kind === kind)
   const past = before(review, history)
   const appealed = last('appealed')
@@ -65,7 +62,6 @@ const comes = (
               at: moment(end.at),
               reason: end.reason ?? 'none',
             }),
-      warm: true,
     }
   }
   const raised = last('escalated')
@@ -76,7 +72,6 @@ const comes = (
       at: raised.at,
       says: words(raised.comment),
       foot: m.bench_raisedBy({ who: raised.actorName ?? 'none', reason: raised.reason ?? 'none' }),
-      warm: true,
     }
   if (past === undefined) return null
   const end = past.events.at(-1)
@@ -100,60 +95,5 @@ const comes = (
         ),
         foot:
           changed.length === 0 ? m.bench_unchanged() : m.bench_changed({ fields: listed(changed) }),
-        warm: false,
       }
 }
-
-/** the files by what they were asked for, and whatever was written as it was written */
-const cameBack = (
-  { requirements, response }: ReviewDto['supplements'][number],
-  listed: Listed,
-): readonly string[] => {
-  const payload = (response?.payload ?? {}) as Record<string, unknown>
-  const files: string[] = []
-  const written: string[] = []
-  for (const { key, label } of requirements) {
-    const value = answerOf(payload, key)
-    if (Array.isArray(value)) {
-      if (value.length > 0) files.push(label)
-    } else if (typeof value === 'string' && value.trim() !== '')
-      written.push(`${label}${m.queue_colon()}${value}`)
-  }
-  return [...(files.length === 0 ? [] : [m.bench_addedWhat({ what: listed(files) })]), ...written]
-}
-
-/** what was asked for in this round and not answered yet, or answered last */
-const materials = (review: ReviewDto, listed: Listed): BenchNotice | null => {
-  const ask = review.supplements.at(-1)
-  if (ask === undefined) return null
-  const wants = listed(ask.requirements.map((want) => want.label))
-  if (ask.status === 'open')
-    return {
-      kind: 'asked',
-      title: m.bench_awaiting(),
-      at: ask.requestedAt,
-      says: words(ask.instructions),
-      foot: m.bench_wants({ what: wants }),
-      warm: true,
-    }
-  return ask.response === null || ask.answeredAt === null
-    ? null
-    : {
-        kind: 'added',
-        title: m.bench_added(),
-        at: ask.answeredAt,
-        says: cameBack(ask, listed),
-        foot: m.bench_askedFor({ what: ask.instructions }),
-        warm: false,
-      }
-}
-
-export const noticesOf = (
-  review: ReviewDto,
-  history: HistoryDto | undefined,
-  listed: Listed,
-  moment: Moment,
-): readonly BenchNotice[] =>
-  [comes(review, history, listed, moment), materials(review, listed)].filter(
-    (notice) => notice !== null,
-  )

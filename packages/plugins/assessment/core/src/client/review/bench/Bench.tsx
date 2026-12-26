@@ -22,7 +22,7 @@ import { ActFoot, SaidFoot } from './BenchFoot.tsx'
 import type { Decided } from './decided.ts'
 import { ClaimHead } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
-import { FiledTable, Notices, OldFiles } from './FiledColumn.tsx'
+import { FiledTable, OldFiles, WhyLine, Worth } from './FiledColumn.tsx'
 import { Hand } from './Hand.tsx'
 import { type PaperLook, Middle } from './Middle.tsx'
 import type { PaperZoom } from './paper-zoom.ts'
@@ -65,14 +65,35 @@ const styles = stylex.create({
       default: `calc(100% - ${columns.side} - ${columns.papers})`,
       [bench.narrow]: `calc(100% - ${columns.papers})`,
     },
+    display: 'flex',
+    minHeight: 0,
     flexShrink: 0,
-    paddingBlockStart: 4,
+    flexDirection: 'column',
+  },
+  fields: {
+    boxSizing: 'border-box',
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    paddingBlockEnd: 12,
     paddingInlineStart: 28,
     paddingInlineEnd: 20,
     overflowY: 'auto',
-    overscrollBehavior: 'contain',
+    // what stands over it stays where it is: nothing in here bounces
+    overscrollBehavior: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
+    // reached by a press, for the arrows to scroll it, and by no key
+    outline: 'none',
+  },
+  worth: {
+    flexShrink: 0,
+    paddingInlineStart: 28,
+    paddingInlineEnd: 20,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.border,
   },
   // nothing came with it: the claim has the room of its papers as well
   filedAlone: { width: 'auto', maxWidth: 'none', flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
@@ -227,6 +248,8 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
   const { papers, others, passing } = claim
   /** the rules brought out over the papers, where they have no place of their own */
   const [out, setOut] = useState(false)
+  /** the paper that lies before the reader, marked where its field stands */
+  const [read, setRead] = useState<number | null>(1)
   const tabs = SIDE_FACES.filter((face) => review.context !== null || face === 'course').map(
     (face) => ({
       face,
@@ -245,6 +268,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
     }),
   )
   const middle = papers.length > 0 || claim.other !== null
+  const decides = !shut && review.capabilities.canDecide
   const showCourse = () => {
     claim.setFace('course')
     setOut(true)
@@ -293,6 +317,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       key={paper.id}
       id={paper.id}
       n={paper.n}
+      on={papers.length > 1 && paper.n === read}
       onPick={() => {
         claim.setReading('papers')
         showPaper(paper.n)
@@ -320,25 +345,29 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       />
       {notice}
       <div data-arrives="" {...stylex.props(styles.body)}>
-        <div
-          role="region"
-          aria-label={m.review_payloadTitle()}
-          data-filed=""
-          tabIndex={-1}
-          {...stylex.props(styles.filed, !middle && styles.filedAlone)}
-        >
-          <div {...stylex.props(!middle && styles.measure)}>
-            <Notices notices={claim.notices} comparison={claim.comparison} />
-            <FiledTable
-              rows={claim.rows}
-              versus={claim.comparison?.versus ?? null}
-              passing={passing}
-              decides={!shut && review.capabilities.canDecide}
-              paperOf={paperOf}
-              oldFiles={(ids) => <OldFiles ids={ids} />}
-              sharedNote={sharedNote}
-            />
+        <div {...stylex.props(styles.filed, !middle && styles.filedAlone)}>
+          <div
+            role="region"
+            aria-label={m.review_payloadTitle()}
+            data-filed=""
+            tabIndex={-1}
+            {...stylex.props(styles.fields)}
+          >
+            <div {...stylex.props(!middle && styles.measure)}>
+              <WhyLine why={claim.why} onCourse={showCourse} />
+              <FiledTable
+                rows={claim.rows}
+                asked={claim.asked}
+                comparison={claim.comparison}
+                passing={passing}
+                decides={decides}
+                paperOf={paperOf}
+                oldFiles={(ids) => <OldFiles ids={ids} />}
+                sharedNote={sharedNote}
+              />
+            </div>
           </div>
+          {decides && <Worth passing={passing} xstyle={styles.worth} />}
         </div>
         {middle && (
           <ColumnHandle
@@ -364,6 +393,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             onShow={claim.setReading}
             onShut={claim.shutOther}
             onLook={onLook}
+            onRead={setRead}
             onSameAgain={shut ? undefined : claim.refuseAsDuplicate}
           />
         )}
@@ -384,7 +414,9 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
               onOpen={openOther}
             />
           ) : (
-            claim.history !== undefined && <CourseTab review={review} history={claim.history} />
+            claim.history !== undefined && (
+              <CourseTab review={review} history={claim.history} why={claim.why} />
+            )
           )}
         </SideColumn>
       </div>

@@ -8,6 +8,7 @@ import {
   type FrozenCalculatorContract,
 } from '../plugin.ts'
 import { contractHashOf } from './contract.ts'
+import { type FrozenTable, picked } from './picked.ts'
 import { LOOKUP_REF, tableInputSchema, tableIssues, type ScoreTable } from './score-table.ts'
 
 // `lookup@1`: the amount a table gives for the options a record was
@@ -36,15 +37,6 @@ const configSchema = Schema.Struct({
   }),
 )
 
-type Amounts = Readonly<Record<string, string | Readonly<Record<string, string>>>>
-
-/** the table as it is executed */
-interface FrozenTable {
-  /** the parameters that pick an amount, the rows' first */
-  readonly by: readonly string[]
-  readonly amounts: Amounts
-}
-
 const frozenShape = Schema.Struct({
   by: Schema.Array(Schema.String),
   amounts: Schema.Record(
@@ -69,22 +61,6 @@ const executed = ({ axes, amounts }: ScoreTable): FrozenTable => {
       ]),
     ),
   }
-}
-
-/** the amount one set of determinations picks, or nothing where the table has no such cell */
-const picked = (
-  { by, amounts }: FrozenTable,
-  input: Readonly<Record<string, unknown>>,
-): string | undefined => {
-  let at: string | Amounts | undefined = amounts
-  for (const parameter of by) {
-    const value = input[parameter]
-    if (typeof value !== 'string' || typeof at !== 'object' || !Object.hasOwn(at, value)) {
-      return undefined
-    }
-    at = at[value]
-  }
-  return typeof at === 'string' ? at : undefined
 }
 
 /** every set of determinations a contract admits */
@@ -156,6 +132,7 @@ export const lookup1: CalculatorRegistration = {
     verify: (frozen) => Effect.asVoid(provenTable(frozen)),
     prepare: (frozen) =>
       Effect.map(provenTable(frozen), (table) => ({
+        portable: table,
         evaluate: (input) => {
           const amount = picked(table, input)
           return amount === undefined

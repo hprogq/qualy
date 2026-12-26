@@ -54,6 +54,17 @@ const styles = stylex.create({
     fontWeight: 500,
   },
   size: { flexShrink: 0, color: tokens.mutedForeground },
+  // which field of the claim it answers
+  of: {
+    minWidth: 48,
+    maxWidth: '50%',
+    flexShrink: 1,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontWeight: 500,
+  },
+  nameAfter: { flexShrink: 2, fontWeight: 400, color: tokens.surfaceMutedForeground },
   tag: {
     flexShrink: 0,
     paddingInline: 6,
@@ -201,12 +212,15 @@ function Document({
 export function PaperView({
   id,
   n,
+  of = null,
   added = false,
   same = false,
 }: {
   id: string
-  /** its number among the claim's files; none for another claim's */
-  n?: number
+  /** its number among the files of the claim it came with */
+  n: number
+  /** the field it answers, or what it was asked for as */
+  of?: string | null
   /** handed in later, when more was asked for */
   added?: boolean
   /** the claim being judged came with the same file */
@@ -222,8 +236,14 @@ export function PaperView({
   return (
     <figure ref={seat} data-testid="paper" data-paper={n} {...stylex.props(styles.paper)}>
       <figcaption {...stylex.props(styles.caption)}>
-        {n !== undefined && <span {...stylex.props(styles.number)}>{n}</span>}
-        <span title={name} {...stylex.props(styles.name)}>
+        <span {...stylex.props(styles.number)}>{n}</span>
+        {/* first what it was asked for as: its own name is whatever a phone gave it */}
+        {of !== null && (
+          <span title={of} {...stylex.props(styles.of)}>
+            {of}
+          </span>
+        )}
+        <span title={name} {...stylex.props(styles.name, of !== null && styles.nameAfter)}>
           {name}
         </span>
         {metadata !== undefined && (
@@ -302,7 +322,11 @@ const keyStyles = stylex.create({
     borderRadius: 5,
     backgroundColor: tokens.surfaceMuted,
     boxShadow: `0 0 0 1px ${tokens.border}`,
+    transitionProperty: 'box-shadow',
+    transitionDuration: '180ms',
   },
+  // it lies before the reader now, in the pane beside
+  thumbOn: { boxShadow: `0 0 0 2px ${tokens.foreground}` },
   image: { width: '100%', height: '100%', objectFit: 'cover' },
   glyph: { width: 18, height: 18, color: tokens.mutedForeground },
   n: {
@@ -332,7 +356,18 @@ const keyStyles = stylex.create({
 })
 
 /** a file where its field stands: small, by its number, and a press brings it into sight */
-export function PaperKey({ id, n, onPick }: { id: string; n: number; onPick: () => void }) {
+export function PaperKey({
+  id,
+  n,
+  on = false,
+  onPick,
+}: {
+  id: string
+  n: number
+  /** it is the one that is being read */
+  on?: boolean
+  onPick: () => void
+}) {
   const file = useAttachmentDescriptor(id)
   const { metadata } = file
   const name = metadata?.filename ?? m.entry_fileUnnamed()
@@ -342,10 +377,11 @@ export function PaperKey({ id, n, onPick }: { id: string; n: number; onPick: () 
       type="button"
       data-testid="paper-key"
       data-paper-key={n}
+      aria-current={on || undefined}
       onClick={onPick}
       {...stylex.props(keyStyles.key)}
     >
-      <span {...stylex.props(keyStyles.thumb)}>
+      <span {...stylex.props(keyStyles.thumb, on && keyStyles.thumbOn)}>
         {picture ? (
           <RecoveringImage
             src={file.thumbnailUrl}

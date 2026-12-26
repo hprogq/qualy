@@ -22,6 +22,7 @@ export function UnitsMenu({
   chosen,
   all,
   words,
+  quiet = false,
   onChoose,
 }: {
   units: readonly TableUnit[]
@@ -29,6 +30,8 @@ export function UnitsMenu({
   /** every claim there is, whichever unit is chosen */
   all: number
   words: ColumnWords
+  /** see `Menu` */
+  quiet?: boolean
   onChoose: (unitId: string | null) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -49,6 +52,7 @@ export function UnitsMenu({
       name={here?.name ?? m.table_allUnits()}
       chosen={chosen !== null}
       label={m.table_units()}
+      quiet={quiet}
       open={open}
       onOpen={setOpen}
     >
@@ -104,11 +108,14 @@ export function UnitsMenu({
 export function FieldsMenu({
   columns,
   shown,
+  quiet = false,
   onShow,
 }: {
   columns: readonly Column[]
   /** the keys of the fields that are shown */
   shown: readonly string[]
+  /** see `Menu` */
+  quiet?: boolean
   /** null goes back to what is shown until somebody chooses; `gone` is what is left out now */
   onShow: (fields: readonly string[] | null, gone: readonly string[]) => void
 }) {
@@ -148,6 +155,7 @@ export function FieldsMenu({
       name={m.table_fields()}
       says={m.table_fieldsShown({ shown: shown.length, all: choosable.length })}
       label={m.table_fields()}
+      quiet={quiet}
       open={open}
       onOpen={setOpen}
     >

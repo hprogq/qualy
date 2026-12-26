@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { usePressedFocus } from '@qualy/ui/use-pressed-focus'
 import type { BenchAct } from './acts.ts'
 import type { PaperScroll } from './show-paper.ts'
 
@@ -80,6 +81,7 @@ const boxOf = (target: EventTarget | null) =>
 export const useBenchKeys = (bench: BenchKeys) => {
   const now = useRef(bench)
   now.current = bench
+  const letGo = usePressedFocus()
   useEffect(() => {
     // An on-screen keyboard fires letters too, and none of them is a decision.
     if (!window.matchMedia('(pointer: fine)').matches) return
@@ -94,11 +96,17 @@ export const useBenchKeys = (bench: BenchKeys) => {
       pressed =
         target instanceof Element && target.closest('[data-filed], [data-bench-side]') !== null
     }
-    const before = () => {
+    const before = (event: KeyboardEvent) => {
       covered = document.querySelector(LAYERS) !== null
+      // Answered before anything on the page hears it: a tip that happens to
+      // be up beside a box takes the Escape for its own, and the box would
+      // keep the keyboard.
+      if (event.key !== 'Escape' || covered || event.isComposing) return
+      boxOf(event.target)?.blur()
+      if (now.current.close()) event.preventDefault()
     }
     const down = (event: KeyboardEvent) => {
-      const { listed, undo, close } = now.current
+      const { listed, undo } = now.current
       const letter = LETTERS[event.key.toLowerCase()]
       const plain = !event.metaKey && !event.ctrlKey && !event.altKey
       if (covered) {
@@ -112,17 +120,15 @@ export const useBenchKeys = (bench: BenchKeys) => {
       }
       if (event.defaultPrevented || event.isComposing) return
       const box = boxOf(event.target)
-      if (event.key === 'Escape') {
-        box?.blur()
-        if (close()) event.preventDefault()
-        return
-      }
+      if (event.key === 'Escape') return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
         // words being written have a step back of their own
         if ((box?.value ?? '') === '' && undo()) event.preventDefault()
         return
       }
       if (!plain || box !== null) return
+      // a letter is for the bench, not for the tab that was pressed before it
+      if (event.key.length === 1 && event.key !== ' ') letGo()
       const scroll = SCROLLS[event.key]
       if (scroll !== undefined) {
         if (pressed || event.target !== document.body) return
@@ -149,5 +155,5 @@ export const useBenchKeys = (bench: BenchKeys) => {
       window.removeEventListener('keydown', before, true)
       window.removeEventListener('keydown', down)
     }
-  }, [])
+  }, [letGo])
 }

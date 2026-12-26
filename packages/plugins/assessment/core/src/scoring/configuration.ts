@@ -15,6 +15,7 @@
 
 import { Effect, Schema } from 'effect'
 import type { AtomicSchema } from '@qualy/value-schema'
+import { FIXED_REF } from './refs.ts'
 
 /** the configuration language this build writes and reads */
 export const SCORING_CONFIGURATION_VERSION = 1
@@ -45,7 +46,7 @@ export interface ScoringConfiguration {
 }
 
 /** the arithmetic that gives every record the same amount */
-export const FIXED_REF = 'fixed@1'
+export { FIXED_REF }
 
 /** the folds the engine brings, whose settings are figures at most */
 export type PlainAggregator = {

@@ -388,5 +388,6 @@
   "whole_people": "结果不一致",
   "whole_published": "公示总分",
   "whole_wrong": "公示数据与批次记录不一致，请重新核对查看明细",
-  "within_unit": "同一{unit}"
+  "within_unit": "同一{unit}",
+  "end_reasonWrite": "请说明提前结束公示的原因，如公示内容有误"
 }

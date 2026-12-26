@@ -413,6 +413,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-assessment/api': 'the assessment read contract used by calculator slot prefetch',
   '@qualy/plugin-assessment/api/limits': 'how much one request of the contract may hold',
   '@qualy/plugin-assessment/api/results': 'an account as it goes over the wire, line by line',
+  '@qualy/plugin-assessment/client/calculators':
+    'the registry a way of scoring registers its half of a page into',
   '@qualy/plugin-assessment/client/note': 'the small markup a round is written about in, drawn',
   '@qualy/plugin-assessment/client/kept-claim':
     'a claim of an account somebody kept, in the drawer every page opens a claim in',

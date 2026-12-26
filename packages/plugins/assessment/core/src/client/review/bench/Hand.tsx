@@ -12,7 +12,7 @@ import { BasisTab } from './BasisTab.tsx'
 import type { BenchProps } from './Bench.tsx'
 import { ClaimFacts, ClaimHead } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
-import { FiledTable, Notices, OldFiles } from './FiledColumn.tsx'
+import { FiledTable, OldFiles, WhyLine, Worth } from './FiledColumn.tsx'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperCard, PaperCover, PaperView } from './PaperPane.tsx'
@@ -75,12 +75,23 @@ const styles = stylex.create({
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '0%',
-    paddingBlockEnd: 24,
     paddingInline: layout.pageGutter,
     overflowY: 'auto',
-    overscrollBehaviorY: 'contain',
+    // the head of the fields and what they come to stay where they are
+    overscrollBehaviorY: 'none',
     fontSize: 15,
     lineHeight: '23px',
+  },
+  // over the end of the fields while there are more of them, and under the last one after
+  worth: {
+    position: 'sticky',
+    insetBlockEnd: 0,
+    zIndex: 2,
+    marginInline: `calc(-1 * ${layout.pageGutter})`,
+    paddingInline: layout.pageGutter,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.border,
   },
   shared: {
     display: 'block',
@@ -321,6 +332,7 @@ export function Hand({
     )
   }
   const first = papers[0]
+  const decides = !shut && review.capabilities.canDecide
   return (
     <>
       {head(null)}
@@ -363,18 +375,20 @@ export function Hand({
       >
         {face === 'filed' ? (
           <>
-            <Notices notices={claim.notices} comparison={claim.comparison} />
+            <WhyLine why={claim.why} onCourse={() => setFace('course')} />
             <FiledTable
               rows={claim.rows}
-              versus={claim.comparison?.versus ?? null}
+              asked={claim.asked}
+              comparison={claim.comparison}
               passing={passing}
-              decides={!shut && review.capabilities.canDecide}
+              decides={decides}
               paperOf={(paper) => (
                 <PaperCard key={paper.id} id={paper.id} onPick={() => showPapers(paper)} />
               )}
               oldFiles={(ids) => <OldFiles ids={ids} />}
               sharedNote={sharedNote}
             />
+            {decides && <Worth passing={passing} xstyle={styles.worth} />}
           </>
         ) : face === 'basis' ? (
           <BasisTab review={review} />
@@ -383,7 +397,9 @@ export function Hand({
         ) : (
           <>
             <ClaimFacts review={review} history={claim.history} window={window} now={now} />
-            {claim.history !== undefined && <CourseTab review={review} history={claim.history} />}
+            {claim.history !== undefined && (
+              <CourseTab review={review} history={claim.history} why={claim.why} />
+            )}
           </>
         )}
       </div>
@@ -397,7 +413,7 @@ export function Hand({
       >
         <div data-papers="" {...stylex.props(styles.papers)}>
           {papers.map((paper) => (
-            <PaperView key={paper.id} id={paper.id} n={paper.n} added={paper.added} />
+            <PaperView key={paper.id} id={paper.id} n={paper.n} of={paper.of} added={paper.added} />
           ))}
         </div>
         <FiledStrip rows={claim.rows} />
@@ -410,7 +426,7 @@ export function Hand({
       >
         {other !== null && (
           <>
-            <div {...stylex.props(styles.other)}>
+            <div data-other-papers="" {...stylex.props(styles.other)}>
               <OtherReader
                 instanceId={review.id}
                 entryId={other.claim.entryId}

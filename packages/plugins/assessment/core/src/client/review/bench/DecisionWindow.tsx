@@ -41,6 +41,11 @@ const styles = stylex.create({
   },
   start: { insetInlineStart: 8, transformOrigin: '72px calc(100% + 40px)' },
   end: { insetInlineEnd: 8, transformOrigin: 'calc(100% - 100px) calc(100% + 40px)' },
+  gliding: {
+    transitionProperty: { default: 'translate', '@media (prefers-reduced-motion: reduce)': 'none' },
+    transitionDuration: '260ms',
+    transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  },
   at: (x: number, y: number) => ({ translate: `${String(x)}px ${String(y)}px` }),
   head: {
     display: 'flex',
@@ -273,7 +278,16 @@ export function DecisionWindow({
       tabIndex={-1}
       data-testid="decision"
       data-act={act}
-      {...stylex.props(styles.window, styles[spot.end], styles.at(spot.spot.x, spot.spot.y))}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === 'translate')
+          spot.settled()
+      }}
+      {...stylex.props(
+        styles.window,
+        styles[spot.end],
+        spot.gliding && styles.gliding,
+        styles.at(spot.spot.x, spot.spot.y),
+      )}
     >
       <div {...spot.grip} {...stylex.props(styles.head, styles.taken)}>
         <div {...stylex.props(styles.names)}>

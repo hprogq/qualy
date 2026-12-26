@@ -1,4 +1,5 @@
 import { Plugin } from '@qualy/plugin-kit'
+import { Browser } from '@qualy/plugin-kit/browser'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Api } from '@qualy/api-kit/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
@@ -72,6 +73,8 @@ const plugin = Plugin.define(
   Access.permissions('assessment-formula', permissions),
   // what formulas are written in: each language is a plugin of its own
   Formulas.provider,
+  // the arithmetic of a published formula, for a page that sets what it is told
+  Browser.module('./client/browser'),
   // what a question can be scored by: one published version, by its exact id
   ...Scoring.calculator(formula1),
   Scoring.authoringPolicy(formulaAuthoringPolicy),

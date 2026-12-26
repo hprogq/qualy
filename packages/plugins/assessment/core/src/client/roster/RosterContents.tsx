@@ -2,7 +2,6 @@ import * as stylex from '@stylexjs/stylex'
 import { SearchIcon } from 'lucide-react'
 import { ContentsGap, ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { Input } from '@qualy/ui/input'
-import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { type UnitTree } from '../table/use-unit-tree.ts'
@@ -184,25 +183,11 @@ export function UnitSeek({ tree }: { tree: UnitTree }) {
 }
 
 export function RosterContents({ work, go }: { work: Roster; go: RosterGo }) {
-  const { place } = work
   const tree = useRosterUnits(work)
-  const state = liveStateOf(work.line)
   return (
     <>
       <ContentsHead
         title={m.participantResults_tab()}
-        note={
-          state === null ? (
-            <FigureHeads narrowed={isSought(place)} />
-          ) : (
-            <LiveMark
-              state={state}
-              {...(state === 'waiting' ? { hint: m.result_liveWaiting({ polling: 'yes' }) } : {})}
-            >
-              {m.result_live({ state })}
-            </LiveMark>
-          )
-        }
         {...(tree.all.length <= READABLE ? {} : { tools: <UnitSeek tree={tree} /> })}
       />
       <ContentsList label={m.people_units()}>

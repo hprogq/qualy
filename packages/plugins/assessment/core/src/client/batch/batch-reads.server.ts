@@ -1,6 +1,7 @@
 import type { Effect } from 'effect'
 import { Schema } from 'effect'
 import type { HttpApi, HttpApiClient } from 'effect/http-api'
+import type { QueryKey } from '@tanstack/react-query'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { readApiExit } from '@qualy/web-rsc/request'
@@ -52,3 +53,9 @@ export const keyed = <A, E>(
   const key = queryKeyOf('assessment', endpoint, input)
   return { key, exit: readApiExit(assessmentApi, read, { key }) }
 }
+
+/** one read under a key of the page's own, for what it does not ask by its input alone */
+export const keyedAs = <A, E>(
+  key: QueryKey,
+  read: (client: AssessmentClient) => Effect.Effect<A, E>,
+) => ({ key, exit: readApiExit(assessmentApi, read, { key }) })

@@ -30,7 +30,7 @@ const title = () => page.getByRole('heading', { level: 1 })
 const act = (name: string) =>
   page.getByTestId('bench-acts').getByRole('button', { name: new RegExp(`^${name}`) })
 const said = (name: string) => page.getByRole('dialog', { name })
-const opinion = () => page.getByRole('textbox', { name: '审核意见' })
+const opinion = () => page.getByRole('textbox', { name: /^审核意见/ })
 const decide = () => page.getByTestId('decide')
 /** the five seconds, and a little for the page to hear the answer */
 const OUT = { timeout: 9_000 }
@@ -182,7 +182,10 @@ describe('passing a claim', () => {
     // from one window straight to another
     await act('不通过').click()
     await expect.element(said('同意通过')).not.toBeInTheDocument()
-    await expect.element(said('不同意通过')).toMatchTextContent('本环节给出的是审核意见')
+    await expect
+      .element(said('不同意通过'))
+      .toMatchTextContent('提交后由下一环节结合你的意见作出结论')
+    await expect.element(said('不同意通过')).toMatchTextContent('仅审核人可见')
     // advice is for whoever filed it, and this word never reaches them
     expect(page.getByRole('button', { name: '添加字段' }).elements()).toHaveLength(0)
   })
@@ -202,12 +205,12 @@ describe('passing a claim', () => {
       ],
     })
     await open({ reviews: [appeal] })
-    await expect.element(page.getByTestId('bench-notice')).toHaveAttribute('data-notice', 'appeal')
+    await expect.element(page.getByTestId('bench-why')).toHaveAttribute('data-why', 'appeal')
     await userEvent.keyboard('a')
-    await expect.element(said('通过')).toMatchTextContent('通过后作为本次申诉的结论。')
+    await expect.element(said('通过')).toMatchTextContent('本轮为终审，提交后将作为最终决定。')
     // the words have the keyboard, so it is left before a letter opens another
     await userEvent.keyboard('{Escape}r')
-    await expect.element(said('不通过')).toMatchTextContent('不通过后作为本次申诉的结论。')
+    await expect.element(said('不通过')).toMatchTextContent('本轮为终审，提交后将作为最终决定。')
   })
 })
 
@@ -403,7 +406,7 @@ describe('handing a claim on to be judged by others', () => {
         .map((one) => one.textContent),
     ).toEqual(['1学院评议', '2教务处 / 复核员'])
     await userEvent.keyboard('1')
-    await page.getByRole('textbox', { name: '需要核实的内容' }).fill('请核实主办单位')
+    await page.getByRole('textbox', { name: /^需要核实的内容/ }).fill('请核实主办单位')
     await decide().click()
     await expect
       .element(page.getByTestId('decision-staged'))
@@ -425,7 +428,7 @@ describe('asking for more', () => {
   const wants = () => page.getByRole('textbox', { name: '补充项名称' })
   const write = async () => {
     await userEvent.keyboard('s')
-    await page.getByRole('textbox', { name: '补充要求' }).fill('证书照片反光，无法辨识')
+    await page.getByRole('textbox', { name: /^补充要求/ }).fill('证书照片反光，无法辨识')
     await wants().first().fill('获奖证书')
   }
 
@@ -509,7 +512,7 @@ describe('the end of a run', () => {
     await decide().click()
     await expect.poll(addressNow).toContain(roundId(2))
     await userEvent.keyboard('s')
-    await page.getByRole('textbox', { name: '补充要求' }).fill('请补充')
+    await page.getByRole('textbox', { name: /^补充要求/ }).fill('请补充')
     await page.getByRole('textbox', { name: '补充项名称' }).fill('获奖证书')
     await decide().click()
     const end = page.getByTestId('run-done')

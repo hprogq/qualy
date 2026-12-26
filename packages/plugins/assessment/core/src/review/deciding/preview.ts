@@ -1,8 +1,10 @@
 import { Effect, Result } from 'effect'
+import { hashCanonicalJson } from '@qualy/value-schema/hash'
 import type { Principal } from '@qualy/rbac-contract'
 import { DeterminationRefused, ReviewNotFound, type ScoringUnavailable } from '../../errors.ts'
 import { itemOf, revisionOf } from '../../item/db.ts'
 import { ScoringRuntimeCatalog } from '../../plugin.ts'
+import type { ReviewRule } from '../../scoring/portable.ts'
 import { formatAmount } from '../../scoring/builtins.ts'
 import { evaluateRecognition } from '../../scoring/evaluate.ts'
 import { mapEvaluationFailure, mapRuntimeFailure } from '../../scoring/failure-boundary.ts'
@@ -33,6 +35,22 @@ export interface DeterminationPreviewing {
     ReviewNotFound | ScoringUnavailable,
     ScoringRuntimeCatalog
   >
+  /** what a page needs to say by itself what the values set on it come to */
+  readonly reviewRule: (
+    tenantId: string,
+    instanceId: string,
+    as: Principal,
+  ) => Effect.Effect<ReviewRule, ReviewNotFound>
+  /** the arithmetic that rule names, for as long as a page keeps it by its key */
+  readonly reviewCalculator: (
+    tenantId: string,
+    instanceId: string,
+    as: Principal,
+  ) => Effect.Effect<
+    { readonly key: string; readonly portable: unknown },
+    ReviewNotFound | ScoringUnavailable,
+    ScoringRuntimeCatalog
+  >
 }
 
 export const makeDeterminationPreview = (
@@ -41,14 +59,14 @@ export const makeDeterminationPreview = (
 ): DeterminationPreviewing => {
   const { withDb } = deps
 
-  const previewDetermination: DeterminationPreviewing['previewDetermination'] = Effect.fn(
-    'Assessment.previewDetermination',
-  )(function* (tenantId, instanceId, values, as) {
-    const runtime = yield* ScoringRuntimeCatalog
-    // Only whoever may decide gets an answer: the preview is the decision
-    // path's judgement, and a reader who could not decide learns nothing
-    // from it - not even that there is something here to judge.
-    const site = yield* dieQuery(
+  /**
+   * The round and what it is judged and scored by. Only whoever may decide
+   * gets an answer: the preview is the decision path's judgement, and a
+   * reader who could not decide learns nothing from it - not even that there
+   * is something here to judge.
+   */
+  const siteOf = Effect.fnUntraced(function* (tenantId: string, instanceId: string, as: Principal) {
+    return yield* dieQuery(
       withDb(
         Effect.gen(function* () {
           const row = yield* instanceOf(tenantId, instanceId)
@@ -73,6 +91,61 @@ export const makeDeterminationPreview = (
         }),
       ),
     )
+  })
+  type Site = Effect.Success<ReturnType<typeof siteOf>>
+
+  const placeOf = (tenantId: string, { row, livePlan }: Site) => ({
+    tenantId,
+    batchId: row.batchId,
+    itemId: row.itemId,
+    plan: livePlan,
+  })
+
+  /** the arithmetic of the question as it stands today, ready to be asked */
+  const preparedAt = Effect.fnUntraced(function* (tenantId: string, site: Site) {
+    const runtime = yield* ScoringRuntimeCatalog
+    return yield* runtime
+      .prepare(site.livePlan.calculator.ref, frozenCalculatorOf(site.livePlan), {
+        tenantId,
+        batchId: site.row.batchId,
+      })
+      .pipe(
+        Effect.catch((error) => mapRuntimeFailure('settlement', placeOf(tenantId, site), error)),
+      )
+  })
+
+  const reviewRule: DeterminationPreviewing['reviewRule'] = Effect.fn('Assessment.reviewRule')(
+    function* (tenantId, instanceId, as) {
+      const site = yield* siteOf(tenantId, instanceId, as)
+      const { plan, livePlan } = site
+      return {
+        admits: [
+          plan.recognitionSchemas,
+          ...(livePlan === plan ? [] : [livePlan.recognitionSchemas]),
+        ],
+        materialRange: deps.parseRange(site.row.batchMaterialRange),
+        parameters: livePlan.parameters,
+        inputSchema: livePlan.inputSchema,
+        calculator: {
+          ref: livePlan.calculator.ref,
+          key: hashCanonicalJson(livePlan.calculator),
+        },
+      }
+    },
+  )
+
+  const reviewCalculator: DeterminationPreviewing['reviewCalculator'] = Effect.fn(
+    'Assessment.reviewCalculator',
+  )(function* (tenantId, instanceId, as) {
+    const site = yield* siteOf(tenantId, instanceId, as)
+    const { portable } = yield* preparedAt(tenantId, site)
+    return { key: hashCanonicalJson(site.livePlan.calculator), portable: portable ?? null }
+  })
+
+  const previewDetermination: DeterminationPreviewing['previewDetermination'] = Effect.fn(
+    'Assessment.previewDetermination',
+  )(function* (tenantId, instanceId, values, as) {
+    const site = yield* siteOf(tenantId, instanceId, as)
     const range = deps.parseRange(site.row.batchMaterialRange)
     const issues = judgeRecognition(site.plan.recognitionSchemas, values, range)
     if (issues.length > 0) return { issues, amount: null, refusal: null }
@@ -87,18 +160,8 @@ export const makeDeterminationPreview = (
       site.plan.recognitionSchemas,
       values as RecognitionValues,
     )
-    const where = {
-      tenantId,
-      batchId: site.row.batchId,
-      itemId: site.row.itemId,
-      plan: site.livePlan,
-    }
-    const prepared = yield* runtime
-      .prepare(site.livePlan.calculator.ref, frozenCalculatorOf(site.livePlan), {
-        tenantId,
-        batchId: site.row.batchId,
-      })
-      .pipe(Effect.catch((error) => mapRuntimeFailure('settlement', where, error)))
+    const where = placeOf(tenantId, site)
+    const prepared = yield* preparedAt(tenantId, site)
     const evaluated = yield* Effect.result(
       evaluateRecognition(prepared, {
         itemId: site.row.itemId,
@@ -115,5 +178,5 @@ export const makeDeterminationPreview = (
     return yield* Effect.fail(evaluated.failure)
   })
 
-  return { previewDetermination }
+  return { previewDetermination, reviewRule, reviewCalculator }
 }

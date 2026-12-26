@@ -10,6 +10,7 @@ import { sql } from 'kysely'
 import { Effect, Exit, Fiber } from 'effect'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { toldBy } from '../src/scoring/portable.ts'
 import { Assessment } from '../src/server/index.ts'
 import { datedScoring, probeHold, probeLevelScoring, probeScoring } from './support/catalogs.ts'
 import {
@@ -200,7 +201,20 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
           const outage = yield* Effect.exit(ask(determination(g.item, 8).values))
           // the subject may read the round; the arithmetic's answer is not theirs
           const subject = yield* Effect.exit(ask(determination(g.item, 3).values, f.s1))
+          const reviewer = f.principal(f.reviewer)
+          const rule = yield* assessment.reviewRule(f.t, instanceId, reviewer)
+          const calculator = yield* assessment.reviewCalculator(f.t, instanceId, reviewer)
+          const ruleOfSubject = yield* Effect.exit(
+            assessment.reviewRule(f.t, instanceId, f.principal(f.s1)),
+          )
           return {
+            rule,
+            calculator,
+            ruleOfSubject: tagOf(ruleOfSubject),
+            told: {
+              whole: toldBy(rule, determination(g.item, 3).values as never),
+              missing: toldBy(rule, determined(g.item, { level: 'national' }) as never),
+            },
             accepted,
             refused,
             missing,
@@ -225,6 +239,12 @@ describe.runIf(postgresAvailable)('proving a determination before it is a fact',
       amount: null,
       refusal: null,
     })
+    // the page holds the values to the same contract, with the rule it is handed
+    expect(result.told.missing).toEqual({ kind: 'issues', issues: result.missing.issues })
+    expect(result.told.whole.kind).toBe('input')
+    // this arithmetic has no half for a page, and says so instead of failing
+    expect(result.calculator).toEqual({ key: result.rule.calculator.key, portable: null })
+    expect(result.ruleOfSubject?._tag).toBe('ASSESSMENT_REVIEW_NOT_FOUND')
     expect(result.outage?._tag).toBe('ASSESSMENT_SCORING_UNAVAILABLE')
     expect(result.subject?._tag).toBe('ASSESSMENT_REVIEW_NOT_FOUND')
     // a preview writes nothing: the claim is where it was, undetermined

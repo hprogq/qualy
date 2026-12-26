@@ -16,6 +16,7 @@ import {
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Button } from '@qualy/ui/button'
+import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from '@qualy/ui/sheet'
@@ -28,6 +29,7 @@ import { BatchProgress } from './BatchProgress.tsx'
 import { batchProgressControl } from './countdown.stylex.ts'
 import { BatchSwitcher } from './BatchSwitcher.tsx'
 import { useBatchAbsence } from './absence.ts'
+import { useBatchLive } from '../live.ts'
 import { batchWorkspaceCapabilities } from './capabilities.ts'
 import * as m from '#messages'
 
@@ -199,6 +201,16 @@ const styles = stylex.create({
     paddingBlock: { default: null, [breakpoints.phone]: 7 },
     height: { default: null, [breakpoints.phone]: 47 },
   },
+  // that the line holds is worth no room the stage and its clock need; that it
+  // is down is
+  line: { display: 'contents' },
+  lineHolds: {
+    display: {
+      default: 'contents',
+      '@container batch-progress (max-width: 359.98px)': 'none',
+      [breakpoints.phone]: 'none',
+    },
+  },
   // A row of its own, centred like the key beside it: as a block, the
   // stage line sat on its text baseline with a line's descent left under it,
   // and read higher than the words across from it.
@@ -265,6 +277,10 @@ const styles = stylex.create({
 // deleting ask twice and happen once, and a row of them across the top of
 // every section made each section look like the smaller subject.
 //
+// Whether the page still hears of what happens in the batch is said here too,
+// once for all its pages: they hold one line between them, and the stage and
+// the clock beside it are what moves with it on every one of them.
+//
 // It is also the one that says when there is no batch to be about: the
 // shell folds the rail and the band away and seats what this hands it where
 // the page would have been, keeping the product's own bar as the way out.
@@ -298,6 +314,12 @@ export default function BatchContextBar() {
     staleTime: 30_000,
     enabled: shaped,
   })
+  const [beat, setBeat] = useState(0)
+  const line = useBatchLive(batchId, ({ kinds }) => {
+    // caught up after a gap is not something that happened
+    if ([...kinds].some((kind) => kind !== 'sync')) setBeat((now) => now + 1)
+  })
+  const state = batch?.status === 'active' ? liveStateOf(line) : null
   const stages = plan.data?.timeline ?? []
   // Whether the strip has a stage and a clock to show at all. A round whose
   // stages are all behind it has neither - and the strip was left holding
@@ -358,6 +380,23 @@ export default function BatchContextBar() {
       </div>
 
       <div {...stylex.props(styles.tail)}>
+        {state !== null && (
+          <span
+            {...stylex.props(
+              styles.line,
+              (state === 'live' || state === 'connecting') && styles.lineHolds,
+            )}
+          >
+            <LiveMark
+              state={state}
+              beat={beat}
+              hint={m.batch_lineHint({ state })}
+              data-testid="live"
+            >
+              {m.batch_line({ state })}
+            </LiveMark>
+          </span>
+        )}
         {batch === undefined || plan.isPending ? (
           // only where the strip is a band of its own: across a desk this
           // column is the end of a line, and a line does not need an outline

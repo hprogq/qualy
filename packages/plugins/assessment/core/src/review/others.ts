@@ -13,7 +13,13 @@ import { dieQuery } from '../server/context.ts'
 import { instanceOf, type ReviewInstanceDetailRow } from './db.ts'
 import type { ReviewDeps } from './deps.ts'
 import { closenessOf } from './likeness.ts'
-import { filesOfClaims, type HandedFile, otherClaimsOf, type OtherClaimRow } from './others-db.ts'
+import {
+  answeredAsksOf,
+  filesOfClaims,
+  type HandedFile,
+  otherClaimsOf,
+  type OtherClaimRow,
+} from './others-db.ts'
 import type { OtherOrder, OtherState } from './other-states.ts'
 import type { ReviewStanding } from './standing.ts'
 import { walkOf } from './walk.ts'
@@ -48,6 +54,12 @@ export interface OtherClaimPage {
   /** how many there are for these words, and how many in all */
   readonly total: number
   readonly all: number
+  /** the rounds they were handed in in, the latest first, and how many in each */
+  readonly batches: readonly {
+    readonly id: string
+    readonly name: string
+    readonly many: number
+  }[]
   /** the files of the judged claim that were handed in with another, and with which */
   readonly shared: readonly { readonly attachmentId: string; readonly entryId: string }[]
 }
@@ -56,6 +68,13 @@ export interface OtherFiling extends OtherClaim {
   readonly form: { readonly itemType: string; readonly formConfig: unknown }
   readonly payload: unknown
   readonly note: string | null
+  /** what was handed in when more was asked for, a piece to each thing asked */
+  readonly later: readonly {
+    readonly label: string
+    /** what was written; null where files were asked for */
+    readonly text: string | null
+    readonly files: readonly string[]
+  }[]
   readonly files: readonly (HandedFile & {
     /** whether the judged claim came with the same file */
     readonly same: boolean
@@ -71,6 +90,8 @@ export interface OtherMethods {
       readonly limit?: string | undefined
       readonly search?: string | undefined
       readonly order?: OtherOrder | undefined
+      /** only those of one round */
+      readonly batchId?: string | undefined
     },
     as: Principal,
   ) => Effect.Effect<OtherClaimPage, ReviewNotFound, ScoringRuntimeCatalog>
@@ -247,10 +268,17 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
             const same = new Set(shared.map(({ entryId }) => entryId))
             const wordsOf = (claim: OtherClaimRow) => [claim.itemTitle, ...answersOf(claim)]
             const sought = (request.search ?? '').trim().toLowerCase()
+            const within =
+              request.batchId === undefined
+                ? claims
+                : claims.filter(({ batchId }) => batchId === request.batchId)
+            const batches = new Map<string, { id: string; name: string; many: number }>()
+            for (const { batchId: id, batchName: name } of claims)
+              batches.set(id, { id, name, many: (batches.get(id)?.many ?? 0) + 1 })
             const found =
               sought === ''
-                ? claims
-                : claims.filter((claim) =>
+                ? within
+                : within.filter((claim) =>
                     [...wordsOf(claim), claim.batchName].some((text) =>
                       text.toLowerCase().includes(sought),
                     ),
@@ -280,6 +308,7 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
               pageSize: limit,
               total: ordered.length,
               all: claims.length,
+              batches: [...batches.values()],
               shared,
             }
           }),
@@ -302,12 +331,24 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
               ...file,
               same: ownOf(file.attachmentId) !== undefined,
             }))
+            const later = (yield* answeredAsksOf(tenantId, entryId)).flatMap(
+              ({ requirements, payload }) =>
+                requirements.map(({ key, label, kind }) => {
+                  const given = ((payload ?? {}) as Record<string, unknown>)[key]
+                  return {
+                    label,
+                    text: kind === 'text' ? (typeof given === 'string' ? given : '') : null,
+                    files: Array.isArray(given) ? given.map(String) : [],
+                  }
+                }),
+            )
             const [line] = yield* said(tenantId, row, [claim], () => handed.some((f) => f.same))
             return {
               ...line!,
               form: { itemType: claim.itemType, formConfig: claim.formConfig },
               payload: claim.payload,
               note: claim.note,
+              later,
               files: handed,
             }
           }),

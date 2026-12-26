@@ -176,6 +176,7 @@ export function AskWindow({
         required
         label={m.bench_askWhat()}
         hint={m.bench_askHint()}
+        seenBy={m.bench_seenByParticipant()}
         most={INSTRUCTIONS_MAX}
         boxRef={box}
         value={instructions}
@@ -193,7 +194,7 @@ export function AskWindow({
                 <input
                   data-want=""
                   aria-label={m.supplement_pieceLabel()}
-                  placeholder={m.bench_askName({ kind })}
+                  placeholder={(want.kind === 'file' ? m.bench_askFileName : m.bench_askTextName)()}
                   maxLength={LABEL_MAX}
                   value={want.label}
                   onChange={(event) => edit(index, { label: event.target.value })}

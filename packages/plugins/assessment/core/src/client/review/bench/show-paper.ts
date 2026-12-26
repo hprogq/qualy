@@ -29,11 +29,18 @@ export const scrollPapers = ({ pages, lines, end }: PaperScroll, held: boolean):
   return true
 }
 
+/** the panes files lie in: the claim's own, and another claim's beside them */
+export type PaperPlace = 'papers' | 'other-papers'
+
+/** told to the pane with the number of the file that was asked for */
+export const PAPER_ASKED = 'qualy:paper-asked'
+
 /** brings a file into sight in the pane it lies in */
-export const showPaper = (n: number): void => {
-  const paper = document.querySelector<HTMLElement>(`[data-paper="${String(n)}"]`)
-  const pane = paper?.closest('[data-papers]')
-  if (paper == null || pane == null) return
+export const showPaper = (n: number, place: PaperPlace = 'papers'): void => {
+  const pane = document.querySelector<HTMLElement>(`[data-${place}]`)
+  const paper = pane?.querySelector<HTMLElement>(`[data-paper="${String(n)}"]`)
+  if (pane == null || paper == null) return
+  pane.dispatchEvent(new CustomEvent(PAPER_ASKED, { detail: n }))
   pane.scrollTo({
     top: pane.scrollTop + paper.getBoundingClientRect().top - pane.getBoundingClientRect().top - 14,
     behavior: scrollMotion(),

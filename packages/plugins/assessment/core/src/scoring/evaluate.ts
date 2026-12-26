@@ -17,7 +17,8 @@ import { Data, Effect } from 'effect'
 import { SCORE_AMOUNT_SCHEMA } from '@qualy/value-schema/score'
 import { validateValue } from '@qualy/value-schema/validate'
 import type { CalculatorFailureKind, PreparedCalculator } from '../plugin.ts'
-import { own, type ScoringPlan } from './plan.ts'
+import { inputOf } from './input.ts'
+import type { ScoringPlan } from './plan.ts'
 import { scaledAmount } from './builtins.ts'
 
 /**
@@ -67,24 +68,6 @@ export class ScoringEvaluationFailed extends Data.TaggedError(
 }> {}
 
 /**
- * The calculator's input for one entry, assembled from the plan alone.
- *
- * Constants come from the plan verbatim; recognized values come from the
- * entry's recognition, under the recognition id the plan named.
- */
-const inputFor = (plan: ScoringPlan, recognition: Readonly<Record<string, unknown>>) => {
-  // parameter names come from a calculator contract and recognition ids from
-  // a stored plan: a null prototype so neither can reach `constructor` or
-  // assign through `__proto__` on the way into the arithmetic
-  const input: Record<string, unknown> = Object.create(null)
-  for (const [parameter, binding] of Object.entries(plan.parameters)) {
-    input[parameter] =
-      binding.kind === 'constant' ? binding.value : own(recognition, binding.recognitionId)
-  }
-  return input
-}
-
-/**
  * One determination's amount: build the input, prove it against the frozen
  * contract, ask the calculator, prove the answer, scale it.
  *
@@ -103,7 +86,7 @@ export const evaluateRecognition = (
 ): Effect.Effect<EvaluatedRecognition, ScoringEvaluationFailed> =>
   Effect.gen(function* () {
     const plan = fact.plan
-    const input = inputFor(plan, fact.recognition)
+    const input = inputOf(plan.parameters, fact.recognition)
     const wrong = validateValue(plan.inputSchema, input)
     if (wrong.length > 0) {
       return yield* new ScoringEvaluationFailed({

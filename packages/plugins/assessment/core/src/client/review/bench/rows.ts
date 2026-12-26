@@ -32,6 +32,27 @@ export interface BenchRow {
   readonly determined: readonly Determined[]
 }
 
+/** one thing asked for later, as a field of the claim like the others */
+export interface AskedRow {
+  readonly key: string
+  readonly name: string
+  readonly says: string
+  readonly papers: readonly Paper[] | null
+  /** it has not come yet */
+  readonly awaited: boolean
+}
+
+/** what was asked for in this round, and what came back for it */
+export interface AskedPart {
+  readonly id: string
+  /** which time it was asked, from one; null where it was only once */
+  readonly no: number | null
+  readonly instructions: string
+  /** when it was answered; null while it is waited for */
+  readonly answeredAt: string | null
+  readonly rows: readonly AskedRow[]
+}
+
 /** an earlier version of the claim, with the form it answered */
 export interface Version {
   readonly revisionNo: number
@@ -125,4 +146,35 @@ export const rowsOf = ({
         determined: [one],
       })),
   ]
+}
+
+/**
+ * What was handed in when more was asked for, a field to each piece of it:
+ * a file belongs to what it was asked as, as any file belongs to its field.
+ */
+export const askedOf = (
+  supplements: ReviewDto['supplements'],
+  papers: readonly Paper[],
+): readonly AskedPart[] => {
+  const asks = supplements.filter((ask) => ask.status === 'open' || ask.response !== null)
+  return asks.map((ask, index): AskedPart => {
+    const payload = (ask.response?.payload ?? {}) as Record<string, unknown>
+    return {
+      id: ask.id,
+      no: asks.length > 1 ? index + 1 : null,
+      instructions: ask.instructions,
+      answeredAt: ask.response === null ? null : (ask.answeredAt ?? ask.response.respondedAt),
+      rows: ask.requirements.map(({ key, label, kind }): AskedRow => {
+        const value = answerOf(payload, key)
+        const files = Array.isArray(value) ? value.map(String) : []
+        return {
+          key: `${ask.id}:${key}`,
+          name: label,
+          says: typeof value === 'string' ? value : '',
+          papers: kind === 'file' ? papers.filter((paper) => files.includes(paper.id)) : null,
+          awaited: ask.response === null,
+        }
+      }),
+    }
+  })
 }

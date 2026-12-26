@@ -1,5 +1,4 @@
 import * as stylex from '@stylexjs/stylex'
-import { liveStateOf, LiveMark } from '@qualy/ui/live-mark'
 import { CoverRing } from '@qualy/ui/ring'
 import { ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -153,24 +152,9 @@ export function OfficeHand({ work, go }: { work: Office; go: OfficeGo }) {
 }
 
 export function OfficeContents({ work, go }: { work: Office; go: OfficeGo }) {
-  const state = liveStateOf(work.line)
   return (
     <>
-      <ContentsHead
-        title={m.record_tab()}
-        note={
-          state === null ? (
-            <FigureHeads />
-          ) : (
-            <LiveMark
-              state={state}
-              {...(state === 'waiting' ? { hint: m.result_liveWaiting({ polling: 'yes' }) } : {})}
-            >
-              {m.result_live({ state })}
-            </LiveMark>
-          )
-        }
-      />
+      <ContentsHead title={m.record_tab()} />
       <ContentsList label={m.record_tab()}>
         <OfficeLines work={work} go={go} />
       </ContentsList>

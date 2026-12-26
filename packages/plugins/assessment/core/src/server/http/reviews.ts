@@ -154,6 +154,18 @@ export const reviewHandlers = handlersOf({
     )
   }),
 
+  getReviewRule: Effect.fn('assessment.getReviewRule.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.reviewRule(principal.tenantId, params.instanceId, principal)
+  }),
+
+  getReviewCalculator: Effect.fn('assessment.getReviewCalculator.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return yield* assessment.reviewCalculator(principal.tenantId, params.instanceId, principal)
+  }),
+
   decideReview: Effect.fn('assessment.decideReview.handler')(function* ({ params, payload }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser

@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { db, epoch, msOf, uuids } from '../db/sql.ts'
 import type { OtherState } from './other-states.ts'
 import { OPEN_REVIEW_STATES } from './reviewers-db.ts'
+import { requirementsOf, type SupplementRequirement } from './supplement-db.ts'
 
 // What else the person whose claim is being judged has handed in: under any
 // question, in this round and in the ones before it.
@@ -134,6 +135,38 @@ export interface HandedFile {
   readonly attachmentId: string
   readonly added: boolean
 }
+
+/** what was handed in with a claim when more was asked for, ask by ask */
+export const answeredAsksOf = (tenantId: string, entryId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('ReviewSupplementResponse as re')
+        .innerJoin('ReviewSupplementRequest as sr', (join) =>
+          join.onRef('sr.tenantId', '=', 're.tenantId').onRef('sr.id', '=', 're.requestId'),
+        )
+        .innerJoin('ReviewInstance as ri', (join) =>
+          join.onRef('ri.tenantId', '=', 'sr.tenantId').onRef('ri.id', '=', 'sr.reviewInstanceId'),
+        )
+        .select(['sr.requirements', 're.payload'])
+        .where('re.tenantId', '=', tenantId)
+        .where('ri.entryId', '=', entryId)
+        .orderBy('ri.roundNo')
+        .orderBy('sr.requestNo')
+        .execute(),
+    )
+    .pipe(
+      Effect.map((rows) =>
+        rows.map(
+          (
+            row,
+          ): {
+            readonly requirements: readonly SupplementRequirement[]
+            readonly payload: unknown
+          } => ({ requirements: requirementsOf(row.requirements) ?? [], payload: row.payload }),
+        ),
+      ),
+    )
 
 /** the files handed in with each of these claims, in its order, by the claim */
 export const filesOfClaims = (

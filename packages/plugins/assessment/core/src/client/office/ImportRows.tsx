@@ -33,7 +33,7 @@ const styles = stylex.create({
     flexGrow: 1,
     overflowY: { default: 'auto', [breakpoints.phone]: 'visible' },
     overflowX: 'auto',
-    overscrollBehavior: 'contain',
+    overscrollBehavior: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
   },

@@ -8,10 +8,12 @@ import {
   LoadFailure,
   ScreenFill,
   ScreenFoot,
+  useApi,
   useApiQuery,
   useLoadFailure,
   usePageNavigate,
   usePageQueryState,
+  useRunApi,
   usePageRouteParams,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -41,7 +43,9 @@ import { usePathOf } from './bench/use-path.ts'
 import { useRun } from './bench/use-run.ts'
 import { usePaperLook } from './bench/use-paper-look.ts'
 import { useSpot } from './bench/use-spot.ts'
+import { askedKey, openingValues, previewKey } from './decide/opening.ts'
 import type { WordedDecision } from './decide/worded.ts'
+import type { ReviewDto } from './dto.ts'
 import { listOf } from './desk/run.ts'
 import { useDeskRefresh } from './desk/use-desk.ts'
 import { useTimetable } from './desk/window.ts'
@@ -118,6 +122,8 @@ function Desk({ batch }: { batch: BatchDto }) {
   const [said] = usePageQueryState('run')
   const query = useApiQuery(assessmentApi)
   const queryClient = useQueryClient()
+  const api = useApi(assessmentApi)
+  const runApi = useRunApi()
   const navigate = usePageNavigate()
   const now = useNow()
 
@@ -184,9 +190,25 @@ function Desk({ batch }: { batch: BatchDto }) {
   useEffect(() => {
     if (!ready || onwards === null) return
     const timer = setTimeout(() => {
-      void queryClient.prefetchQuery({
-        ...query.assessment.getReviewInstance.queryOptions({ params: { instanceId: onwards } }),
-        staleTime: 30_000,
+      const params = { instanceId: onwards }
+      const claim = query.assessment.getReviewInstance.queryOptions({ params })
+      void queryClient.prefetchQuery({ ...claim, staleTime: 30_000 }).then(() => {
+        const next = queryClient.getQueryData<{ readonly review: ReviewDto }>(
+          claim.queryKey,
+        )?.review
+        const values = next?.capabilities.canDecide === true ? openingValues(next) : null
+        if (values === null) return
+        // and what it comes to, which stands there with it
+        void queryClient.prefetchQuery({
+          queryKey: previewKey(onwards, askedKey(values)),
+          queryFn: () =>
+            runApi(api.assessment.previewDetermination({ params, payload: { values } })),
+          staleTime: 60_000,
+        })
+        void queryClient.prefetchQuery({
+          ...query.assessment.getReviewRule.queryOptions({ params }),
+          staleTime: 60_000,
+        })
       })
     }, 400)
     return () => clearTimeout(timer)

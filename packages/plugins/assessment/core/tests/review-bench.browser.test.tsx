@@ -313,10 +313,11 @@ describe('what somebody filed again', () => {
 
   it('is told with why it came back, and read against the version before it', async () => {
     await open(1440, 900, again())
-    const notice = page.getByTestId('bench-notice')
-    await expect.element(notice).toHaveAttribute('data-notice', 'again')
-    await expect.element(notice).toMatchTextContent('申报内容与证明材料不一致：证书为省部级')
-    await expect.element(notice).toMatchTextContent('重新提交时修改了获奖级别。')
+    // beside the claim, by the course that opens by itself, and over its fields nowhere
+    const course = page.getByTestId('bench-course')
+    await expect.element(course).toMatchTextContent('申报内容与证明材料不一致')
+    await expect.element(course).toMatchTextContent('证书为省部级')
+    await expect.element(page.getByTestId('bench-why-line')).not.toBeVisible()
     const row = document.querySelector<HTMLElement>('[data-field="level"]')!
     expect(row.dataset['changed']).toBe('true')
     expect(row.textContent).toContain('第 1 版为「国家级」')
@@ -327,6 +328,15 @@ describe('what somebody filed again', () => {
     await page.getByTestId('versus').click()
     await page.getByRole('menuitem', { name: /第 1 版/ }).click()
     await expect.poll(() => row.dataset['changed']).toBe('true')
+  })
+
+  it('says so in one line where its course has no place beside it, and leads there', async () => {
+    await open(1100, 800, again())
+    const line = page.getByTestId('bench-why-line')
+    await expect.element(line).toMatchTextContent('申报内容与证明材料不一致：证书为省部级')
+    await expect.element(page.getByTestId('bench-course')).not.toBeVisible()
+    await line.click()
+    await expect.element(page.getByTestId('bench-course')).toBeVisible()
   })
 
   it('opens the way it has come instead of the rules', async () => {
@@ -431,9 +441,9 @@ describe('a claim handed on to be judged by others', () => {
           }),
       },
     })
-    const notice = page.getByTestId('bench-notice')
-    await expect.element(notice).toHaveAttribute('data-notice', 'raised')
-    await expect.element(notice).toMatchTextContent('由张老师提出，原因为「材料真实性存疑」。')
+    const why = page.getByTestId('bench-why')
+    await expect.element(why).toHaveAttribute('data-why', 'raised')
+    await expect.element(why).toMatchTextContent('由张老师提出，原因为「材料真实性存疑」。')
     // the way it came opens by itself, with each member's own word
     const votes = page.getByTestId('course-vote')
     await expect.poll(() => votes.elements().length).toBe(2)
@@ -454,11 +464,23 @@ describe('what else the person handed in', () => {
     ...others[n - 1]!,
     form: {
       itemType: 'evidence',
-      formConfig: { fields: [{ key: 'what', type: 'text', label: '活动名称' }] },
+      formConfig: {
+        fields: [
+          { key: 'what', type: 'text', label: '活动名称' },
+          { key: 'proof', type: 'attachment', label: '获奖证书' },
+          { key: 'photo', type: 'attachment', label: '活动照片' },
+        ],
+      },
     },
-    payload: { what: others[n - 1]!.name[0]!.value },
+    payload: { what: others[n - 1]!.name[0]!.value, proof: [FILES[0]!.id], photo: [FILES[1]!.id] },
     note: null,
-    files: [{ ...FILES[0]!, added: false, same: true }],
+    later: [{ label: '公示名单', text: null, files: [FILES[2]!.id] }],
+    files: [
+      // as they were handed in, which is not the order of the fields
+      { ...FILES[1]!, added: false, same: false },
+      { ...FILES[0]!, added: false, same: true },
+      { ...FILES[2]!, added: true, same: false },
+    ],
   })
   const scene = (): Scene => ({
     batch: batchOf({ reviewReasons: REASONS }),
@@ -490,6 +512,42 @@ describe('what else the person handed in', () => {
     await expect.element(page.getByText('没有符合条件的申报')).toBeVisible()
   })
 
+  it('is narrowed to one round, and put in the order that is chosen from a list', async () => {
+    const asked = vi.fn()
+    await open(1440, 900, { ...scene(), onOthers: asked })
+    await side('其他申报').click()
+    const rows = page.getByTestId('other-claim')
+    await expect.poll(() => rows.elements().length).toBe(2)
+    await page.getByTestId('others-round').click()
+    await page.getByRole('menuitem', { name: /2025 秋季综测/ }).click()
+    await expect.poll(() => rows.elements().length).toBe(1)
+    await expect.element(page.getByTestId('others-round')).toMatchTextContent('2025 秋季综测')
+    // the key opens what there is to choose, and changes nothing by itself
+    await page.getByTestId('others-order').click()
+    expect(page.getByRole('menuitem').elements()).toHaveLength(2)
+    expect(asked.mock.lastCall?.[0].order).toBeUndefined()
+    await page.getByRole('menuitem', { name: '按提交时间' }).click()
+    await expect.poll(() => asked.mock.lastCall?.[0].order).toBe('latest')
+  })
+
+  it('says of every file which field it answers, wherever it lies', async () => {
+    await open(1440, 900, scene())
+    await named('该文件已用于另一条申报').click()
+    const reader = page.getByTestId('other-reader')
+    const lies = () =>
+      [...reader.element().querySelectorAll('[data-testid="paper"]')].map((paper) => [
+        paper.getAttribute('data-paper'),
+        ['获奖证书', '活动照片', '公示名单'].find((name) => paper.textContent.includes(name)),
+      ])
+    await expect.poll(lies).toEqual([
+      ['1', '获奖证书'],
+      ['2', '活动照片'],
+      ['3', '公示名单'],
+    ])
+    const keys = [...reader.element().querySelectorAll('[data-paper-key]')]
+    expect(keys.map((key) => key.getAttribute('data-paper-key'))).toEqual(['1', '2', '3'])
+  })
+
   it('opens whole beside the papers, which stay as they were', async () => {
     await open(1440, 900, scene())
     // straight from the file that came with both
@@ -513,7 +571,7 @@ describe('what else the person handed in', () => {
     const refusing = page.getByRole('dialog', { name: '不通过' })
     await expect.element(refusing.getByRole('radio', { name: '与已有申报重复' })).toBeChecked()
     await expect
-      .element(refusing.getByRole('textbox', { name: '审核意见' }))
+      .element(refusing.getByRole('textbox', { name: /^审核意见/ }))
       .toHaveValue(
         '与「2025 秋季综测」「创新实践」中的「数学建模训练营1」为同一活动，该申报已通过。',
       )
@@ -548,7 +606,7 @@ describe('a claim that is not the reader’s to decide', () => {
     expect(page.getByTestId('decision').elements()).toHaveLength(0)
   })
 
-  it('tells what was written in answer to an ask as it was written, beside the files of it', async () => {
+  it('has what came for an ask as fields after its own, each by what it was asked as', async () => {
     const [ask] = withFiles().supplements
     await open(1440, 900, {
       reviews: [
@@ -570,13 +628,18 @@ describe('a claim that is not the reader’s to decide', () => {
         }),
       ],
     })
-    const notice = page.getByTestId('bench-notice')
-    await expect.element(notice).toHaveAttribute('data-notice', 'added')
-    await expect.element(notice).toMatchTextContent('补充内容：公示名单截图')
-    await expect.element(notice).toMatchTextContent('补充说明：名单第 3 页有本人姓名')
-    await expect.element(notice).toMatchTextContent('补充要求：请上传公示名单截图')
-    // nothing came for the last of them, and it is not said to have come
-    await expect.element(notice).not.toMatchTextContent('其他材料')
+    await expect
+      .element(page.getByTestId('bench-later'))
+      .toMatchTextContent('补充要求：请上传公示名单截图')
+    const field = (key: string) =>
+      document.querySelector<HTMLElement>(`[data-field="${ask!.id}:${key}"]`)!
+    expect(field('list').textContent).toContain('公示名单截图')
+    // the file by the number it lies under among the papers
+    expect(field('list').querySelector('[data-paper-key]')?.getAttribute('data-paper-key')).toBe(
+      '3',
+    )
+    expect(field('note').textContent).toContain('名单第 3 页有本人姓名')
+    expect(field('more').textContent).toContain('未上传文件')
   })
 
   it('says whom it waits for and until when, and lets the ask be taken back', async () => {
@@ -603,9 +666,10 @@ describe('a claim that is not the reader’s to decide', () => {
     const foot = page.getByTestId('bench-said')
     await expect.element(foot).toMatchTextContent('等待周予安补充材料')
     await expect.element(foot).toMatchTextContent('截止')
-    await expect
-      .element(page.getByTestId('bench-notice'))
-      .toMatchTextContent('需要补充：公示名单截图')
+    // what is waited for stands among the fields already
+    const waited = document.querySelector<HTMLElement>('[data-field$=":list"]')!
+    expect(waited.textContent).toContain('公示名单截图')
+    expect(waited.textContent).toContain('未提交')
     await foot.getByRole('button', { name: '撤回补充请求' }).click()
     const sure = page.getByRole('alertdialog')
     await expect.element(sure).toMatchTextContent('周予安')
@@ -645,7 +709,7 @@ describe('a claim that is not the reader’s to decide', () => {
       },
     })
     await userEvent.keyboard('r')
-    await page.getByRole('textbox', { name: '审核意见' }).fill('证书缺少落款')
+    await page.getByRole('textbox', { name: /^审核意见/ }).fill('证书缺少落款')
     lost = true
     wake()
     const notice = page.getByTestId('review-gone')
@@ -797,6 +861,7 @@ describe('the bench in the hand', () => {
               form: { itemType: 'evidence', formConfig: { fields: [] } },
               payload: {},
               note: null,
+              later: [],
               files: [],
             },
           }),
@@ -818,9 +883,12 @@ describe('an act that may not be done now', () => {
     await open(1440, 900)
     const raise = named(/^提请复核/)
     await expect.element(raise).toHaveAttribute('aria-disabled', 'true')
-    await expect.element(raise).toHaveAttribute('title', '该项目未配置复核流程')
-    ;(raise.element() as HTMLElement).click()
+    await userEvent.hover(raise)
     const said = page.getByText('该项目未配置复核流程')
+    await expect.element(said).toBeVisible()
+    await userEvent.unhover(raise)
+    await expect.poll(() => said.elements().length).toBe(0)
+    ;(raise.element() as HTMLElement).click()
     await expect.element(said).toBeVisible()
     await userEvent.keyboard('e')
     await expect.poll(() => said.elements().length).toBe(2)

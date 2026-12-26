@@ -83,7 +83,8 @@ const styles = stylex.create({
     flexBasis: '0%',
     paddingInline: 24,
     overflowY: 'auto',
-    overscrollBehavior: 'contain',
+    // the search over the other claims stays where it is
+    overscrollBehavior: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
   },

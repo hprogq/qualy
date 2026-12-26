@@ -23,7 +23,7 @@ afterEach(async () => {
 })
 
 const said = (name: string) => page.getByRole('dialog', { name })
-const opinion = () => page.getByRole('textbox', { name: '审核意见' })
+const opinion = () => page.getByRole('textbox', { name: /^审核意见/ })
 const has = () => document.activeElement
 const answered = (outcome: string) =>
   vi.fn((_input: { payload: Record<string, unknown> }) =>
@@ -48,6 +48,69 @@ const form = (seed: Record<string, unknown>) => ({
 })
 const field = () =>
   document.querySelector<HTMLInputElement>('[data-filed] [data-determination="place"] input')!
+
+describe('the numbers of the papers', () => {
+  const many = 40
+  const papers = Array.from({ length: many }, (_, index) => ({
+    ...withFiles().files![0]!,
+    id: `99999999-9999-4999-8999-${String(index + 1).padStart(12, '0')}`,
+  }))
+  const crowded = (): Scene => {
+    const base = withFiles({ supplements: [], files: papers })
+    const payload = { ...(base.revision.payload as object), proof: papers.map(({ id }) => id) }
+    return { reviews: [{ ...base, revision: { ...base.revision, payload } }] }
+  }
+
+  it('keep the one that is read in sight and marked, however many there are', async () => {
+    await open(crowded())
+    const strip = page.getByTestId('paper-numbers').element() as HTMLElement
+    const mark = () => strip.querySelector('span[aria-hidden]')!.getBoundingClientRect()
+    const key = (n: number) =>
+      strip.querySelectorAll<HTMLElement>('button')[n - 1]!.getBoundingClientRect()
+    expect(strip.querySelectorAll('button')).toHaveLength(many)
+    // it goes on sideways, and takes no more height for it
+    expect(strip.scrollWidth).toBeGreaterThan(strip.clientWidth)
+    expect(strip.offsetHeight).toBe(strip.clientHeight)
+    expect(Math.round(mark().left)).toBe(Math.round(key(1).left))
+    document.querySelector('[data-papers]')!.scrollTo(0, 1e6)
+    await expect.poll(() => strip.querySelector('[aria-current]')?.textContent).toBe(String(many))
+    await expect.poll(() => Math.round(mark().left)).toBe(Math.round(key(many).left))
+    const seen = strip.getBoundingClientRect()
+    await expect.poll(() => key(many).right).toBeLessThanOrEqual(seen.right)
+    expect(key(many).left).toBeGreaterThanOrEqual(seen.left)
+    // one asked for by its number is the one, though it cannot come to the top
+    strip.querySelectorAll<HTMLElement>('button')[many - 3]!.click()
+    await expect
+      .poll(() => strip.querySelector('[aria-current]')?.textContent)
+      .toBe(String(many - 2))
+    // and is marked where its field stands
+    await expect
+      .poll(() => document.querySelector('[data-paper-key][aria-current]')?.textContent)
+      .toContain(String(many - 2))
+  })
+})
+
+describe('what was pressed before a key', () => {
+  it('is let go of by a letter, and wears no ring for it', async () => {
+    await open({ reviews: [withFiles()], rows: [waitingOf(1)] })
+    const tab = page.getByRole('tab', { name: /^评审依据/ })
+    await tab.click()
+    expect(has()).toBe(tab.element())
+    await userEvent.keyboard('1')
+    expect(has()).toBe(document.body)
+    // the column of the fields has the focus for the arrows alone
+    await page.getByRole('columnheader', { name: '申报内容' }).click()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(getComputedStyle(document.querySelector('[data-filed]')!).outlineStyle).toBe('none')
+    // where the keyboard itself went, it stays
+    ;(tab.element() as HTMLElement).focus()
+    await userEvent.keyboard('{ArrowRight}')
+    const next = page.getByRole('tab', { selected: true }).last().element()
+    expect(has()).toBe(next)
+    await userEvent.keyboard('1')
+    expect(has()).toBe(next)
+  })
+})
 
 describe('what has the keyboard', () => {
   it('is the word for the participant as a claim is passed, so it is written at once', async () => {

@@ -207,7 +207,6 @@ export function useRoundClaims(batch: BatchDto) {
   return {
     batch,
     place,
-    line,
     now,
     /** the question whose claims are read, and the ways they can be */
     item,

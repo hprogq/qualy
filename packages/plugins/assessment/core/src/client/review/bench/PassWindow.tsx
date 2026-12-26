@@ -5,7 +5,6 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { useList } from '@qualy/web-i18n'
-import { points } from '../../claims/words.ts'
 import { DraftNote } from '../DraftNote.tsx'
 import type { ReviewDto } from '../dto.ts'
 import { DecisionWindow, WhatFollows } from './DecisionWindow.tsx'
@@ -14,6 +13,7 @@ import { revisitOf, stageWord, stepAfter } from './route.ts'
 import type { Passing } from './use-passing.ts'
 import type { WindowSpot } from './use-spot.ts'
 import { Words } from './Words.tsx'
+import { worthWords } from './worth-words.ts'
 import * as m from '#messages'
 
 // Passing a claim: what it is determined as and what that comes to, why where
@@ -48,25 +48,46 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   name: { flexShrink: 0, maxWidth: '50%', color: tokens.mutedForeground },
-  says: { minWidth: 0, marginInlineStart: 'auto', textAlign: 'end', overflowWrap: 'anywhere' },
+  says: {
+    display: 'flex',
+    minWidth: 0,
+    flexGrow: 1,
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    justifyContent: 'flex-end',
+    columnGap: 6,
+    textAlign: 'end',
+  },
+  // a long answer is told in a few lines: the whole of it stands on the claim
+  few: {
+    display: '-webkit-box',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 3,
+    minWidth: 0,
+    overflow: 'hidden',
+    overflowWrap: 'anywhere',
+  },
   was: { color: tokens.mutedForeground },
+  // the arrow goes to the next line with what it leads to, never by itself
+  becomes: { display: 'flex', minWidth: 0, alignItems: 'baseline', gap: 6 },
   arrow: {
     width: 14,
     height: 14,
-    marginInline: 6,
-    verticalAlign: -2,
+    flexShrink: 0,
+    alignSelf: 'center',
     color: tokens.mutedForeground,
   },
   now: { fontWeight: 500 },
-  owed: { color: tokens.warningForeground },
+  owed: { color: tokens.danger },
   problem: {
     display: 'block',
+    flexBasis: '100%',
     fontSize: { default: 12.5, [breakpoints.phone]: 13 },
     lineHeight: '18px',
-    color: tokens.warningForeground,
+    color: tokens.danger,
   },
-  worth: { display: 'flex', alignItems: 'center', paddingBlock: 9, paddingInline: 14 },
-  worthName: { fontWeight: 500 },
+  worth: { display: 'flex', alignItems: 'baseline', gap: 16, paddingBlock: 9, paddingInline: 14 },
+  worthName: { flexShrink: 0, fontWeight: 500 },
   worthSays: {
     marginInlineStart: 'auto',
     fontSize: 18,
@@ -74,32 +95,22 @@ const styles = stylex.create({
     fontWeight: 600,
     fontVariantNumeric: 'tabular-nums',
   },
-  worthQuiet: { fontSize: 14, fontWeight: 400, color: tokens.mutedForeground },
+  worthQuiet: {
+    minWidth: 0,
+    fontSize: 14,
+    lineHeight: '20px',
+    fontWeight: 400,
+    textAlign: 'end',
+    overflowWrap: 'anywhere',
+    color: tokens.mutedForeground,
+  },
+  worthBad: { color: tokens.danger },
 })
-
-/** what the determination comes to, in the room a figure takes */
-const worthWords = (
-  preview: Passing['determination']['preview'],
-): { readonly says: string; readonly figure: boolean } => {
-  switch (preview.kind) {
-    case 'amount':
-      return { says: points(preview.amount), figure: true }
-    case 'checking':
-      return { says: m.bench_worthChecking(), figure: false }
-    case 'refused':
-    case 'issues':
-      return { says: m.bench_worthRefused(), figure: false }
-    case 'unavailable':
-      return { says: m.bench_worthUnavailable(), figure: false }
-    default:
-      return { says: m.bench_worthOwed(), figure: false }
-  }
-}
 
 function Values({ passing }: { passing: Passing }) {
   const { determination } = passing
   const phone = useIsBelow(768)
-  const worth = worthWords(determination.preview)
+  const worth = worthWords(determination)
   return (
     <div data-testid="pass-values" {...stylex.props(styles.values)}>
       {determination.fields.map(({ id }) => {
@@ -111,17 +122,24 @@ function Values({ passing }: { passing: Passing }) {
             <span {...stylex.props(styles.name)}>{determination.nameOf(id)}</span>
             <span {...stylex.props(styles.says)}>
               {changed && (
-                <>
-                  <span {...stylex.props(styles.was)}>{determination.saysFirst(id)}</span>
+                <span title={determination.saysFirst(id)} {...stylex.props(styles.few, styles.was)}>
+                  {determination.saysFirst(id)}
+                </span>
+              )}
+              <span {...stylex.props(styles.becomes)}>
+                {changed && (
                   <ArrowRightIcon
                     role="img"
                     aria-label={m.bench_changedTo()}
                     {...stylex.props(styles.arrow)}
                   />
-                </>
-              )}
-              <span {...stylex.props(styles.now, problem !== undefined && styles.owed)}>
-                {now === '' ? m.claims_blank() : now}
+                )}
+                <span
+                  title={now}
+                  {...stylex.props(styles.few, styles.now, problem !== undefined && styles.owed)}
+                >
+                  {now === '' ? m.claims_blank() : now}
+                </span>
               </span>
               {typeof problem === 'string' && (
                 <span {...stylex.props(styles.problem)}>{problem}</span>
@@ -154,14 +172,15 @@ function Values({ passing }: { passing: Passing }) {
         <span {...stylex.props(styles.worthName)}>{m.bench_worth()}</span>
         <span
           data-testid="pass-worth"
-          {...stylex.props(styles.worthSays, !worth.figure && styles.worthQuiet)}
+          {...stylex.props(
+            styles.worthSays,
+            worth.tone !== 'figure' && styles.worthQuiet,
+            worth.tone === 'bad' && styles.worthBad,
+          )}
         >
           {worth.says}
         </span>
       </div>
-      {determination.preview.kind === 'refused' && (
-        <p {...stylex.props(styles.problem)}>{determination.preview.reason}</p>
-      )}
     </div>
   )
 }
@@ -188,6 +207,9 @@ export function PassWindow({
   const next = stepAfter(review)
   const revisit = revisitOf(review)
   const changed = determination.changed.length > 0
+  const concludes = review.actions.approvalConcludes || review.chain.route === 'normal'
+  // the first to judge it changes what was filed, whoever comes after what was determined
+  const againstFiled = !review.events.some((event) => event.recognition !== undefined)
   const opinion = useRef<HTMLTextAreaElement | null>(null)
   const why = useRef<HTMLTextAreaElement | null>(null)
   /** what it cannot be passed without: a value that is not determined yet, or why one was changed */
@@ -210,9 +232,7 @@ export function PassWindow({
   return (
     <DecisionWindow
       act="approve"
-      title={(review.actions.approvalConcludes || review.chain.route === 'normal'
-        ? m.bench_pass
-        : m.bench_passAgree)()}
+      title={(concludes ? m.bench_pass : m.bench_passAgree)()}
       about={about}
       confirm={m.bench_pass()}
       ready={passing.ready}
@@ -230,7 +250,7 @@ export function PassWindow({
         <Words
           required
           label={m.bench_why()}
-          hint={m.bench_whyHint()}
+          hint={(againstFiled ? m.bench_whyHint : m.bench_whyAgainHint)()}
           rows={2}
           boxRef={why}
           value={passing.why}
@@ -239,7 +259,8 @@ export function PassWindow({
       )}
       <Words
         label={m.bench_opinion()}
-        hint={m.bench_opinionHint()}
+        hint={(concludes ? m.bench_passHint : m.bench_passOpinionHint)()}
+        seenBy={(concludes ? m.bench_seenByParticipant : m.bench_seenByReviewers)()}
         rows={changed ? 2 : 3}
         boxRef={opinion}
         value={passing.comment}

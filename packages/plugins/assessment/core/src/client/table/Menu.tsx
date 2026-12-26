@@ -15,6 +15,7 @@ export function Menu({
   children,
   label,
   align = 'end',
+  quiet = false,
 }: {
   name: ReactNode
   says?: ReactNode
@@ -24,11 +25,16 @@ export function Menu({
   children: ReactNode
   label: string
   align?: 'start' | 'end'
+  /** a word among the other ways to narrow a list, rather than a key with an edge of its own */
+  quiet?: boolean
 }) {
   return (
     <Popover open={open} onOpenChange={onOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className={stylex.props(menu.key).className}>
+        <Button
+          variant={quiet ? 'ghost' : 'outline'}
+          className={stylex.props(menu.key, quiet && menu.keyQuiet).className}
+        >
           <span {...stylex.props(menu.keyName, chosen && menu.keyOn)}>{name}</span>
           {says !== undefined && <span {...stylex.props(menu.quiet)}>{says}</span>}
           <ChevronDownIcon aria-hidden {...stylex.props(menu.glyph)} />

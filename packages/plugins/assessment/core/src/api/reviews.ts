@@ -555,11 +555,17 @@ export const reviewEndpoints = [
       search: Schema.optional(boundedText(200)),
       /** the ones standing closest to the claim first, which is what an absent one says, or the latest */
       order: Schema.optional(Schema.Literals(OTHER_ORDERS)),
+      /** only those handed in in one round */
+      batchId: Schema.optional(uuidInput),
     }),
     success: Schema.Struct({
       ...numberedPageOf(otherClaim).fields,
       /** how many there are in all, whatever was searched for */
       all: Schema.Number,
+      /** the rounds they were handed in in, the latest first, with how many in each */
+      batches: Schema.Array(
+        Schema.Struct({ id: Schema.String, name: Schema.String, many: Schema.Number }),
+      ),
       /** the files of this claim that were handed in with another one, too, and with which */
       shared: Schema.Array(Schema.Struct({ attachmentId: Schema.String, entryId: Schema.String })),
     }),
@@ -574,6 +580,14 @@ export const reviewEndpoints = [
         form: Schema.Struct({ itemType: Schema.String, formConfig: configJson }),
         payload: configJson,
         note: Schema.NullOr(Schema.String),
+        /** what was handed in when more was asked for, by what it was asked as */
+        later: Schema.Array(
+          Schema.Struct({
+            label: Schema.String,
+            text: Schema.NullOr(Schema.String),
+            files: Schema.Array(Schema.String),
+          }),
+        ),
         files: Schema.Array(
           Schema.Struct({
             ...contentDescriptor.fields,
@@ -604,6 +618,32 @@ export const reviewEndpoints = [
         refusal: Schema.NullOr(Schema.String),
       }),
       error: [ReviewNotFound, ScoringUnavailable, BadRequest],
+    },
+  ).middleware(Authenticated),
+  // the same rule, for the page to say it by itself while the values are
+  // being set: what is worked out there is shown and never written down
+  HttpApiEndpoint.get('getReviewRule', '/assessment/review/instances/:instanceId/rule', {
+    params: Schema.Struct({ instanceId: uuidInput }),
+    success: Schema.Struct({
+      admits: Schema.Array(configJson),
+      materialRange: Schema.Struct({ start: Schema.String, end: Schema.String }),
+      parameters: configJson,
+      inputSchema: configJson,
+      calculator: Schema.Struct({ ref: Schema.String, key: Schema.String }),
+    }),
+    error: [ReviewNotFound],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get(
+    'getReviewCalculator',
+    '/assessment/review/instances/:instanceId/rule/calculator',
+    {
+      params: Schema.Struct({ instanceId: uuidInput }),
+      success: Schema.Struct({
+        key: Schema.String,
+        /** what the calculator's half on the page runs by; null where it has none */
+        portable: configJson,
+      }),
+      error: [ReviewNotFound, ScoringUnavailable],
     },
   ).middleware(Authenticated),
   HttpApiEndpoint.post('decideReview', '/assessment/review/instances/:instanceId/decisions', {

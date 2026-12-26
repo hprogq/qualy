@@ -125,15 +125,7 @@ function Desk({ own, sections, scope, item, here, parts, query, asked, onLogged 
       wide
       opened={scope}
       label={m.mine_contents()}
-      contents={
-        <MineContents
-          own={own}
-          sections={sections}
-          open={scope}
-          count={listed.length}
-          onOpen={go}
-        />
-      }
+      contents={<MineContents sections={sections} open={scope} count={listed.length} onOpen={go} />}
     >
       <FolioSheet label={title}>
         <FolioHead

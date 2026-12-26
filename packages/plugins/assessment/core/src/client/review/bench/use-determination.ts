@@ -42,6 +42,7 @@ export const useDetermination = (
   const preview = useDeterminationPreview(
     review.id,
     !review.capabilities.canDecide ? null : form === null ? {} : values,
+    review.capabilities.canDecide && locked === null && fields.length > 0,
   )
   const nameOf = (id: string) => {
     const field = fields.find((one) => one.id === id)

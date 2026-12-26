@@ -311,6 +311,8 @@ export const FROZEN_ROUTES = [
   'GET /assessment/review/instances/{instanceId}/others/{entryId}',
   'POST /assessment/review/instances/{instanceId}/decisions',
   'POST /assessment/review/instances/{instanceId}/determination-previews',
+  'GET /assessment/review/instances/{instanceId}/rule',
+  'GET /assessment/review/instances/{instanceId}/rule/calculator',
   'POST /assessment/entries/{entryId}/appeals',
   'POST /assessment/entries/{entryId}/reopenings',
   'POST /assessment/entries/{entryId}/redeterminations',

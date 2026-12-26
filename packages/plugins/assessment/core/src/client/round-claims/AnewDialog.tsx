@@ -243,6 +243,7 @@ export function AnewDialog({
               {...control}
               rows={3}
               maxLength={500}
+              placeholder={m.records_anewReasonHint()}
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />

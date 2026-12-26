@@ -11,6 +11,7 @@ import {
   type Scene,
   waitingOf,
 } from './support/bench.tsx'
+import { type LocalCalculator, registerLocalCalculator } from '../src/client/calculators.ts'
 import { leaveDraft } from './support/drafts.tsx'
 
 // Determining what a claim is, beside what was filed.
@@ -75,7 +76,7 @@ const worth = () =>
 const passing = () => page.getByRole('dialog', { name: '通过' })
 const decide = () => page.getByTestId('decide')
 const why = () => page.getByRole('textbox', { name: '调整依据' })
-const opinion = () => page.getByRole('textbox', { name: '审核意见' })
+const opinion = () => page.getByRole('textbox', { name: /^审核意见/ })
 
 describe('determining a claim', () => {
   it('stands beside the answer it comes from, in the words of the form', async () => {
@@ -86,6 +87,10 @@ describe('determining a claim', () => {
     expect(row.textContent).not.toContain('national')
     expect(row.contains(trigger('rec-level'))).toBe(true)
     expect(trigger('rec-level').textContent).toContain('国家级')
+    // by a name of its own, which is said as it is reached
+    await userEvent.hover(trigger('rec-level'))
+    await expect.element(page.getByRole('tooltip', { name: '认定级别' })).toBeVisible()
+    await userEvent.unhover(trigger('rec-level'))
     // what no answer starts from has a row of its own, and says whose it is
     const own = document.querySelector<HTMLElement>('[data-field="determined:rec-place"]')!
     expect(own.textContent).toContain('由审核人填写')
@@ -113,6 +118,87 @@ describe('determining a claim', () => {
     await expect.element(decide()).toBeDisabled()
   })
 
+  it('marks a value that is still owed where it goes, and says that the determination is incomplete', async () => {
+    await open()
+    expect(box('rec-place').getAttribute('aria-invalid')).toBe('true')
+    expect(trigger('rec-level').getAttribute('aria-invalid')).not.toBe('true')
+    await expect.element(page.getByTestId('bench-worth')).toMatchTextContent('认定字段填写不完整')
+    await userEvent.fill(box('rec-place'), '2')
+    await expect.poll(() => box('rec-place').getAttribute('aria-invalid')).not.toBe('true')
+    await userEvent.fill(box('rec-place'), '40')
+    await expect.poll(() => box('rec-place').getAttribute('aria-invalid')).toBe('true')
+    await expect.element(page.getByTestId('bench-worth')).toMatchTextContent('认定字段填写有误')
+  })
+
+  describe('with its arithmetic on the page', () => {
+    const schemas = Object.fromEntries(form().fields.map(({ id, schema }) => [id, schema]))
+    const rule = {
+      admits: [schemas],
+      materialRange: { start: '2026-01-01', end: '2026-07-01' },
+      parameters: {
+        place: { kind: 'recognition', recognitionId: 'rec-place' },
+        base: { kind: 'constant', value: 100 },
+      },
+      inputSchema: {
+        type: 'object',
+        properties: { place: { type: 'integer' }, base: { type: 'integer' } },
+        required: ['place', 'base'],
+        additionalProperties: false,
+      },
+      calculator: { ref: 'plain@1', key: 'of-this-question' },
+    }
+    const told = (calculate: LocalCalculator, key: string) => {
+      const leave = registerLocalCalculator({
+        ref: 'plain@1',
+        load: () => Promise.resolve((portable) => (portable === 'by hand' ? calculate : null)),
+      })
+      const preview = vi.fn(() => Effect.succeed({ issues: [], amount: '9.00', refusal: null }))
+      return {
+        leave,
+        preview,
+        stubs: {
+          getReviewRule: () => Effect.succeed({ ...rule, calculator: { ...rule.calculator, key } }),
+          getReviewCalculator: () => Effect.succeed({ key, portable: 'by hand' }),
+          previewDetermination: preview,
+        },
+      }
+    }
+
+    it('is worked out there, and the server is asked nothing', async () => {
+      const calculate = vi.fn<LocalCalculator>(({ place, base }) =>
+        Promise.resolve(
+          place === 7
+            ? { kind: 'refused', reason: '仅认定前五名' }
+            : { kind: 'amount', amount: String(Number(base) - Number(place)) },
+        ),
+      )
+      const { leave, preview, stubs } = told(calculate, 'answers')
+      try {
+        await open({ stubs })
+        await userEvent.fill(box('rec-place'), '2')
+        await expect.poll(worth).toBe('98.00')
+        await userEvent.fill(box('rec-place'), '7')
+        await expect.poll(worth).toBe('refused')
+        await expect.element(page.getByText('仅认定前五名')).toBeVisible()
+        expect(preview).not.toHaveBeenCalled()
+      } finally {
+        leave()
+      }
+    })
+
+    it('is asked of the server where the page cannot come to an answer', async () => {
+      const { leave, preview, stubs } = told(() => Promise.resolve(null), 'gives up')
+      try {
+        await open({ stubs })
+        await userEvent.fill(box('rec-place'), '2')
+        await expect.poll(worth).toBe('9.00')
+        expect(preview).toHaveBeenCalledTimes(1)
+      } finally {
+        leave()
+      }
+    })
+  })
+
   it('takes a value nobody had said without a reason, and sends all of them', async () => {
     const decided = answered()
     await open({ stubs: { decideReview: decided } })
@@ -135,8 +221,8 @@ describe('determining a claim', () => {
     await open({ stubs: { decideReview: decided } })
     await userEvent.fill(box('rec-place'), '2')
     await choose('rec-level', '省部级')
-    // on the claim: what was filed, and the way back to it
-    await expect.poll(() => at('rec-level').textContent).toContain('申报为「国家级」')
+    // on the claim: that it differs from what stands beside it, and the way back
+    await expect.poll(() => at('rec-level').textContent).toContain('与申报内容不同')
     await userEvent.keyboard('a')
     // in the window: from what to what, and why
     await expect.element(passing()).toMatchTextContent('国家级')

@@ -136,6 +136,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
               )}
               {page !== undefined && !bare && (
                 <UnitsMenu
+                  quiet
                   units={page.units}
                   chosen={place.table.unitId}
                   all={page.units.reduce((sum, unit) => sum + unit.many, 0)}
@@ -144,7 +145,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
                 />
               )}
               {page !== undefined && !bare && page.fields.length > 0 && (
-                <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
+                <FieldsMenu quiet columns={table.all} shown={table.shown} onShow={moves.show} />
               )}
             </PartLines>
           </>

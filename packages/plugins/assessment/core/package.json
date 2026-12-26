@@ -42,6 +42,7 @@
       "default": "./src/client/batch/BatchContextBar.tsx"
     },
     "./client/browser": "./src/client/browser.ts",
+    "./client/calculators": "./src/client/calculators.ts",
     "./client/entry/MyEntriesPage": {
       "react-server": "./src/client/entry/MyEntriesPage.server.tsx",
       "default": "./src/client/entry/MyEntriesPage.tsx"

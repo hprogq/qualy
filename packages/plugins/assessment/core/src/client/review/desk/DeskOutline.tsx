@@ -32,8 +32,8 @@ const styles = stylex.create({
   wayOn: { fontWeight: 600, color: tokens.foreground },
   chips: { display: 'flex', gap: 8, overflow: 'hidden' },
   // the units it can be narrowed to stand at the end of the names over the strip
-  under: { position: 'relative', boxSizing: 'border-box', height: 72, paddingBlockStart: 4 },
-  units: { position: 'absolute', insetBlockStart: 0, insetInlineEnd: 0 },
+  under: { position: 'relative', boxSizing: 'border-box', height: 66, paddingBlockStart: 2 },
+  units: { position: 'absolute', insetBlockStart: 8, insetInlineEnd: 0 },
 })
 
 const VIEWS = ['waiting', 'asked', 'done'] as const
@@ -60,7 +60,7 @@ export function DeskOutline({
         <div {...stylex.props(styles.under)}>
           <OutlineStrip legend={3} />
           <span {...stylex.props(styles.units)}>
-            <Bone w={98} h={34} />
+            <Bone w={72} h={13} />
           </span>
         </div>
       }

@@ -1,9 +1,10 @@
 import { firstScreen } from '@qualy/web-rsc/first-screen'
 import { renderRequest } from '@qualy/web-rsc/request'
 import { settle } from '@qualy/web-rsc/queries'
-import { batchIdOf, keyed, namesRecord, readBatch } from '../batch/batch-reads.server.ts'
+import { batchIdOf, keyed, keyedAs, namesRecord, readBatch } from '../batch/batch-reads.server.ts'
 import { firstOthers } from './bench/others-read.ts'
 import { RUN_ROWS } from './bench/run-rows.ts'
+import { askedKey, openingValues, previewKey } from './decide/opening.ts'
 import { runRead } from './desk/run.ts'
 import ReviewInstancePage from './ReviewInstancePage.tsx'
 import { BenchOutline } from './bench/BenchOutline.tsx'
@@ -45,9 +46,23 @@ export default function ReviewInstance({
     const opened = settle(await read.exit)
     const claim =
       opened.kind === 'answer' ? { params: { entryId: opened.value.review.entryId } } : undefined
+    // whoever decides finds what it comes to beside it, and what it takes to
+    // say so again at the first change
+    const review = opened.kind === 'answer' ? opened.value.review : undefined
+    const values = review?.capabilities.canDecide === true ? openingValues(review) : null
     return {
       page,
       reads: [
+        ...(values === null
+          ? []
+          : [
+              keyedAs(previewKey(instanceId, askedKey(values)), (client) =>
+                client.assessment.previewDetermination({ ...round, payload: { values } }),
+              ),
+            ]),
+        ...(review?.capabilities.canDecide === true && review.recognitionForm !== null
+          ? [keyed('getReviewRule', round, (client) => client.assessment.getReviewRule(round))]
+          : []),
         read,
         keyed('getTimeline', batch, (client) => client.assessment.getTimeline(batch)),
         keyed('listItems', batch, (client) => client.assessment.listItems(batch)),

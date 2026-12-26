@@ -16,11 +16,13 @@ export const useOthers = (instanceId: string, enabled: boolean) => {
   const run = useRunApi()
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<OtherOrder>('near')
+  /** the round they are narrowed to; null for all of them */
+  const [batchId, setBatchId] = useState<string | null>(null)
   const first = useQuery({
     ...query.assessment.listOtherClaims.queryOptions(firstOthers(instanceId)),
     enabled,
   })
-  const asked = othersRead(instanceId, search, order)
+  const asked = othersRead(instanceId, search, order, batchId)
   const list = useInfiniteQuery({
     queryKey: [...query.assessment.listOtherClaims.key(asked), 'pages'],
     initialPageParam: 1,
@@ -35,7 +37,7 @@ export const useOthers = (instanceId: string, enabled: boolean) => {
       last.page * last.pageSize < last.total ? last.page + 1 : undefined,
     enabled,
     // what was read with the claim is the first page of the list it opens on
-    ...(first.data === undefined || search.trim() !== '' || order !== 'near'
+    ...(first.data === undefined || search.trim() !== '' || order !== 'near' || batchId !== null
       ? {}
       : { initialData: { pages: [first.data], pageParams: [1] } }),
     placeholderData: (before) => before,
@@ -48,6 +50,10 @@ export const useOthers = (instanceId: string, enabled: boolean) => {
   return {
     /** how many there are, whatever is searched for */
     all: first.data?.all ?? 0,
+    /** the rounds they come from, with how many in each */
+    batches: first.data?.batches ?? [],
+    batchId,
+    setBatchId,
     /** the files of the claim that came with another one, and with which */
     shared,
     list,
