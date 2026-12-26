@@ -40,9 +40,11 @@ const styles = stylex.create({
   headsLoose: { position: 'static' },
   head: {
     minHeight: 36,
-    borderBlockStyle: 'solid',
-    borderBlockWidth: 1,
-    borderBlockColor: tokens.border,
+    // one line, under it: held at the top of the page, a second one over it
+    // stood alone under the edge of the sheet
+    borderBlockEndStyle: 'solid',
+    borderBlockEndWidth: 1,
+    borderBlockEndColor: tokens.border,
     fontSize: 12.5,
     color: tokens.mutedForeground,
   },

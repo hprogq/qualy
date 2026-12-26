@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { UiSlot } from '@qualy/web-runtime'
 import { type StageFollowerContext, stageFollowerSlot } from '../../surfaces.ts'
 import type { Placed } from './arranging.ts'
@@ -5,29 +6,47 @@ import type { Stage } from './plan.ts'
 
 const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString())
 
-/** what runs along with one stage, where the stage itself is shown */
-export function Follower({
-  batchId,
-  stage,
-  shown,
-}: {
-  batchId: string
-  stage: Stage
-  shown: StageFollowerContext['shown']
-}) {
-  return (
-    <UiSlot
-      token={stageFollowerSlot}
-      context={{
-        batchId,
-        stageId: stage.id,
-        from: iso(stage.at),
-        until: iso(stage.until),
-        shown,
-      }}
-    />
-  )
-}
+const sameShown = (a: StageFollowerContext['shown'], b: StageFollowerContext['shown']) =>
+  a.kind === b.kind &&
+  (a.kind !== 'moved' || b.kind !== 'moved' || (a.from === b.from && a.until === b.until))
+
+/**
+ * What runs along with one stage, where the stage itself is shown.
+ *
+ * It is drawn again only when something about it is different. The chart is,
+ * as soon as it wakes, while this may still be on its way: drawn anew before it
+ * is there, it would give up its place and take its line along.
+ */
+export const Follower = memo(
+  function Follower({
+    batchId,
+    stage,
+    shown,
+  }: {
+    batchId: string
+    stage: Stage
+    shown: StageFollowerContext['shown']
+  }) {
+    return (
+      <UiSlot
+        token={stageFollowerSlot}
+        context={{
+          batchId,
+          stageId: stage.id,
+          from: iso(stage.at),
+          until: iso(stage.until),
+          shown,
+        }}
+      />
+    )
+  },
+  (a, b) =>
+    a.batchId === b.batchId &&
+    a.stage.id === b.stage.id &&
+    a.stage.at === b.stage.at &&
+    a.stage.until === b.stage.until &&
+    sameShown(a.shown, b.shown),
+)
 
 /** what runs along with the stages that move or go away, and so moves or goes with them */
 export function Followers({

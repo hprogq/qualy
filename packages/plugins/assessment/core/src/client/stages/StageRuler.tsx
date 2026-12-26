@@ -4,7 +4,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { useNow } from '../batch/use-now.ts'
-import { useWidthOf } from '../use-width-of.ts'
+import { useRoom } from '../use-room.ts'
 import type { Stage } from './plan.ts'
 import { rulerOf } from './ruler.ts'
 import { STANDING_WORDS, useStageTimes } from './words.ts'
@@ -13,8 +13,6 @@ import * as m from '#messages'
 // Where one stage stands among the others: all of them in one line, each as
 // wide as it lasts, with the days they begin on under it.
 
-/** what its room is taken to be until it can be measured, at a desk and in the hand */
-const ASSUMED = { desk: 860, hand: 326 } as const
 const HEIGHT = 28
 
 const styles = stylex.create({
@@ -98,10 +96,9 @@ export function StageRuler({
   /** how another one is opened from here; absent where the line only shows where things stand */
   onOpen?: ((id: string) => void) | undefined
 }) {
-  const [measure, measured] = useWidthOf()
+  const [measure, width] = useRoom((page, beside) => page - (hand ? 67 : beside ? 336 : 88))
   const { dayAlone, span, long } = useStageTimes()
   const now = useNow()
-  const width = measured === null || measured === 0 ? ASSUMED[hand ? 'hand' : 'desk'] : measured
   const ruler = useMemo(
     () => rulerOf(stages, hot, now, width, dayAlone),
     // the day of a moment is the same however often it is asked

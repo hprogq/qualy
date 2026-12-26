@@ -3552,5 +3552,12 @@
   "table_widthOf": "Width of {name}",
   "table_widthHint": "Drag to resize, double-click to fit",
   "table_widthReset": "Reset column widths",
-  "table_narrowed": "Filtered"
+  "table_narrowed": "Filtered",
+  "person_participant": "Participation",
+  "person_claims": "All claims",
+  "person_records": "All records",
+  "person_doer": "Done by",
+  "statistics_onlyUnit": "Statistics of this unit only",
+  "statistics_scopeClear": "Show everyone",
+  "person_unit": "Unit"
 }

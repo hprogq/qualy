@@ -154,7 +154,7 @@ describe('the way a claim went', () => {
       { kind: 'files', label: '原件', ids: ['x', 'y'] },
       { kind: 'text', label: '说明', text: '见附件' },
     ])
-    expect(latest!.rows[3]!.who).toBe('王老师')
+    expect(latest!.rows[3]!.who).toMatchObject({ name: '王老师' })
   })
 
   it('tells one press once, and what was done outside any round between them', () => {

@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { authTerms } from '@qualy/auth-contract/terms'
-import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { Button } from '@qualy/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useList } from '@qualy/web-i18n'
-import { PageLink, useApiQuery } from '@qualy/web-runtime'
+import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { assessmentApi } from '../../api.ts'
 import { stageStaffingNote } from '../../review/stage-words.ts'
+import { PersonKey } from '../../people/PersonKey.tsx'
 import * as m from '#messages'
 
 // Whose hands a claim is in at the step it stands at, or why it is in
@@ -32,44 +29,6 @@ const styles = stylex.create({
     lineHeight: '18px',
     color: tokens.mutedForeground,
   },
-  one: {
-    padding: 0,
-    font: 'inherit',
-    color: tokens.surfaceMutedForeground,
-    borderRadius: 4,
-    outline: 'none',
-    textDecorationLine: 'underline',
-    textDecorationColor: {
-      default: `color-mix(in oklab, ${tokens.foreground} 22%, transparent)`,
-      ':hover': tokens.foreground,
-    },
-    textUnderlineOffset: 3,
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
-  // ---- who one of them is ----
-  card: { gap: 10, padding: 16 },
-  name: { fontSize: 16, lineHeight: '24px', fontWeight: 600 },
-  facts: {
-    display: 'grid',
-    gridTemplateColumns: 'max-content minmax(0, 1fr)',
-    columnGap: 14,
-    rowGap: 6,
-    margin: 0,
-    fontSize: 13,
-    lineHeight: '20px',
-  },
-  fact: { color: tokens.mutedForeground },
-  value: {
-    display: 'flex',
-    minWidth: 0,
-    flexWrap: 'wrap',
-    columnGap: 8,
-    margin: 0,
-    overflowWrap: 'anywhere',
-    fontVariantNumeric: 'tabular-nums',
-  },
-  ways: { display: { default: 'flex', ':empty': 'none' }, gap: 8, paddingBlockStart: 2 },
   all: {
     padding: 0,
     color: tokens.surfaceMutedForeground,
@@ -80,14 +39,7 @@ const styles = stylex.create({
   nobody: { color: tokens.warningForeground },
 })
 
-/** the round it is in, for the way to its own staff */
-export interface RoundOf {
-  readonly id: string
-  /** the reader runs it, and opens its staff */
-  readonly manages: boolean
-}
-
-export function WhoseTurn({ entryId, round }: { entryId: string; round?: RoundOf | undefined }) {
+export function WhoseTurn({ entryId }: { entryId: string }) {
   const query = useApiQuery(assessmentApi)
   const listed = useList()
   const [whole, setWhole] = useState(false)
@@ -114,16 +66,16 @@ export function WhoseTurn({ entryId, round }: { entryId: string; round?: RoundOf
     <ul data-testid="whose-turn" {...stylex.props(styles.who)}>
       {named.map((one) => (
         <li key={one.id} data-testid="reviewer">
-          <Reviewer
-            {...one}
-            said={
-              twice(one.name) && one.businessNo !== null
-                ? `${one.name} ${one.businessNo}`
-                : one.name
-            }
+          <PersonKey
+            who={{ name: one.name, number: one.businessNo, userId: one.id }}
+            role={m.records_reviewer()}
             as={[listed(roleNames), nodeName ?? ''].filter((word) => word !== '')}
-            round={round}
-          />
+            reviews
+          >
+            {twice(one.name) && one.businessNo !== null
+              ? `${one.name} ${one.businessNo}`
+              : one.name}
+          </PersonKey>
         </li>
       ))}
       {named.length < reviewers.length && (
@@ -134,80 +86,6 @@ export function WhoseTurn({ entryId, round }: { entryId: string; round?: RoundOf
         </li>
       )}
     </ul>
-  )
-}
-
-/** one of them by name, and who that is a press away */
-function Reviewer({
-  id,
-  name,
-  businessNo,
-  said,
-  as,
-  round,
-}: {
-  id: string
-  name: string
-  businessNo: string | null
-  /** the name as it is told apart from the others */
-  said: string
-  /** what they review here as: the role, and where they hold it */
-  as: readonly string[]
-  round: RoundOf | undefined
-}) {
-  const number = useTerm(authTerms.businessNumber)
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={m.claims_reviewerOpen({ name: said })}
-          {...stylex.props(styles.one)}
-        >
-          {said}
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" width={244} aria-label={name} xstyle={styles.card}>
-        <div {...stylex.props(styles.name)}>{name}</div>
-        <dl {...stylex.props(styles.facts)}>
-          {businessNo !== null && (
-            <>
-              <dt {...stylex.props(styles.fact)}>{number}</dt>
-              <dd {...stylex.props(styles.value)}>{businessNo}</dd>
-            </>
-          )}
-          {as.length > 0 && (
-            <>
-              <dt {...stylex.props(styles.fact)}>{m.claims_reviewerAs()}</dt>
-              <dd {...stylex.props(styles.value)}>
-                {as.map((word) => (
-                  <span key={word}>{word}</span>
-                ))}
-              </dd>
-            </>
-          )}
-        </dl>
-        <div {...stylex.props(styles.ways)}>
-          {round?.manages === true && (
-            <Button variant="outline" size="sm" asChild>
-              <PageLink
-                page="assessment/batch-access"
-                params={{ batchId: round.id }}
-                search={{ person: id }}
-                unavailable={null}
-              >
-                {m.claims_reviewerAccess()}
-              </PageLink>
-            </Button>
-          )}
-          <Button variant="outline" size="sm" asChild>
-            <PageLink page="auth/user-detail" params={{ userId: id }} unavailable={null}>
-              {m.claims_reviewerUser()}
-            </PageLink>
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
   )
 }
 

@@ -219,9 +219,16 @@ describe('one claim', () => {
 
   it('leads to everything of whoever it is of', async () => {
     await open(`?item=${ITEM_ID}&claim=${entryId(1)}`)
-    await page.getByTestId('whose-claims').click()
+    const sheet = page.getByRole('dialog').first()
+    // whose it is is said, and not only named beside how it stands
+    await expect.element(sheet).toMatchTextContent('参评人周予安')
+    await sheet.getByRole('button', { name: '查看周予安' }).click()
+    // a name tells who that is, and moves nothing until one of the ways is taken
+    const card = page.getByRole('dialog', { name: '周予安' })
+    await expect.element(card.getByText('软件2023级2班')).toBeVisible()
+    expect(said().get('claim')).toBe(entryId(1))
+    await card.getByRole('link', { name: '全部申报' }).click()
     await expect.poll(() => said().get('who')).toBe(participantId(1))
-    expect(said().get('item')).toBe('all')
     expect(said().get('claim')).toBeNull()
   })
 

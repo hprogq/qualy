@@ -837,8 +837,7 @@ describe('the settings inside the workspace shell', () => {
       .querySelector('[data-line-mark]')!
       .getBoundingClientRect()
     const sheet = document.querySelector('[data-slot="folio-sheet"]')!.getBoundingClientRect()
-    expect(line.right).toBeGreaterThan(sheet.left)
-    expect(line.right - sheet.left).toBeLessThan(2)
+    expect(line.right).toBeCloseTo(sheet.left, 0)
   })
 
   it('folds the contents behind the open part where there is no room for both', async () => {

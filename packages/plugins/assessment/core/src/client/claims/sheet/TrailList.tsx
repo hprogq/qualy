@@ -16,6 +16,7 @@ import {
   type TrailPart,
   type TrailRow,
 } from './trail.ts'
+import { PersonKey } from '../../people/PersonKey.tsx'
 import * as m from '#messages'
 
 // The way a claim went, the latest on top: one list of steps for each time it
@@ -181,7 +182,21 @@ function Row({
             : moment(Date.parse(row.at))}
         </span>
       </div>
-      {row.who !== null && <div {...stylex.props(styles.who)}>{row.who}</div>}
+      {row.who !== null && (
+        <div {...stylex.props(styles.who)}>
+          <PersonKey
+            who={row.who}
+            role={
+              row.key === RECORDED
+                ? m.office_recordedBy()
+                : row.judged !== null
+                  ? m.records_reviewer()
+                  : m.person_doer()
+            }
+            reviews={row.judged !== null}
+          />
+        </div>
+      )}
       {(row.at !== null && row.at === toldAt ? [] : row.says).map((words) => (
         <div key={words} {...stylex.props(styles.says)}>
           <Long text={words} lines={6} room={20} />
@@ -311,7 +326,7 @@ export function TrailList({
     readonly batch: boolean
     readonly basis: string | null
     /** who recorded it, for whoever may be told */
-    readonly by?: string | null
+    readonly by?: TrailRow['who']
   } | null
 }) {
   const listed = useList()

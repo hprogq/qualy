@@ -174,7 +174,7 @@ describe('the scores of a round', () => {
       .toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('compare the units of one kind, and are of one of them on a press', async () => {
+  it('compare the units of one kind, and are of one of them once that is asked for', async () => {
     const { last } = await open()
     const units = part('单位')
     await expect.element(units.getByRole('radio', { name: '专业' })).toBeChecked()
@@ -184,12 +184,23 @@ describe('the scores of a round', () => {
     await units.getByRole('radio', { name: '班级' }).click()
     await expect.poll(() => units.getByRole('row').elements().length).toBe(4)
     await units.getByRole('button', { name: '网工 3 班' }).click()
+    // a press says what can be looked at of it, and moves nothing by itself
+    const card = page.getByRole('dialog', { name: '网工 3 班' })
+    await expect.element(card).toMatchTextContent('40 人')
+    expect(said().get('units')).toBeNull()
+    await card.getByRole('button', { name: '只统计该单位' }).click()
     // one class is all there is of its major, and is what was chosen
     await expect.poll(() => said().get('units')).toBe(NETWORK)
     await expect.poll(() => last('spread')).toEqual({ unitIds: [NETWORK] })
     await expect.element(part('总分分布')).toMatchTextContent('40 人')
     // people of one unit alone have nothing to be compared by
     await expect.element(units).not.toBeInTheDocument()
+    // whose they are now stays in sight, and so does the way back
+    const strip = page.getByTestId('scope-strip')
+    await expect.element(strip).toMatchTextContent('统计范围网络工程40 人')
+    await strip.getByRole('button', { name: '恢复全部' }).click()
+    await expect.poll(() => said().get('units')).toBeNull()
+    await expect.element(strip).not.toBeInTheDocument()
   })
 })
 

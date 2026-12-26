@@ -55,12 +55,14 @@ const recordLine = Schema.Struct({
   basis: Schema.NullOr(Schema.String),
   recordedAt: Schema.String,
   recordedBy: Schema.NullOr(Schema.String),
+  recordedById: Schema.NullOr(Schema.String),
   /** the act it came of, how many that recorded, and the row of the file it was in */
   act: Schema.NullOr(
     Schema.Struct({
       by: Schema.Literals(['record', 'import']),
       id: Schema.String,
       at: Schema.String,
+      byId: Schema.NullOr(Schema.String),
       byName: Schema.NullOr(Schema.String),
       many: Schema.Number,
       rowNo: Schema.NullOr(Schema.Number),

@@ -1,5 +1,4 @@
 import * as stylex from '@stylexjs/stylex'
-import { PopoverContent } from '@qualy/ui/popover'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { TableOrder } from '../../claims-table/columns.ts'
 import type { Column, Facts } from './column.ts'
@@ -12,7 +11,6 @@ import * as m from '#messages'
 // in its order, and to be left out.
 
 const styles = stylex.create({
-  window: { gap: 0, padding: 0, overflow: 'hidden' },
   foot: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -68,13 +66,7 @@ export function ColumnWindow({
   }
   const here = (down: boolean) => order.column === column.key && order.down === down
   return (
-    <PopoverContent
-      aria-label={column.name}
-      align="start"
-      width={332}
-      fitViewport
-      xstyle={styles.window}
-    >
+    <>
       <ColumnChoices column={column} facts={facts} moved={moved} moves={moves} words={words} />
       <div {...stylex.props(styles.foot)}>
         {[false, true].map((down) => (
@@ -113,6 +105,6 @@ export function ColumnWindow({
           </button>
         )}
       </div>
-    </PopoverContent>
+    </>
   )
 }

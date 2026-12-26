@@ -23,6 +23,7 @@ import { ScoresTab } from './ScoresTab.tsx'
 import { StatisticsHead } from './StatisticsHead.tsx'
 import { StatisticsOutline } from './StatisticsOutline.tsx'
 import { useStatisticsPlace } from './use-place.ts'
+import { ScopeStrip } from './ScopeStrip.tsx'
 import { useScope } from './use-scope.ts'
 import * as m from '#messages'
 
@@ -173,6 +174,7 @@ function Statistics({ batch }: { batch: BatchDto }) {
               }}
               compact={compact}
             />
+            <ScopeStrip scope={scope} />
             {body()}
           </div>
         </FolioBody>

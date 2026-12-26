@@ -22,6 +22,7 @@ import type { BatchDto } from '../phase/model.ts'
 import { BatchZone } from './BatchZone.tsx'
 import { useBatchAbsence } from './absence.ts'
 import { holdsStanding, type BatchStanding } from './capabilities.ts'
+import { BatchHere } from './here.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 
@@ -317,7 +318,9 @@ export function BatchScreen({
             {chrome === 'bare' && batch.status === 'draft' && (
               <p {...stylex.props(styles.draftNote, styles.bareNote)}>{m.batch_draftBanner()}</p>
             )}
-            <BatchZone zone={batch.timezone}>{children(batch)}</BatchZone>
+            <BatchZone zone={batch.timezone}>
+              <BatchHere value={batch}>{children(batch)}</BatchHere>
+            </BatchZone>
           </div>
         )}
       </AsyncSection>

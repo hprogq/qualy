@@ -128,7 +128,6 @@ function Body({ batch }: { batch: BatchDto }) {
           known={claim.known}
           place={claim.place}
           onClose={claim.close}
-          onWhom={(participantId) => go.toClaims(null, 'records', { who: participantId })}
           onDeed={ask}
           onDone={work.refresh}
         />

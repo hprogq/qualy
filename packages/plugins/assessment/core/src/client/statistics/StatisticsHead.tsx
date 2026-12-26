@@ -1,6 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon } from 'lucide-react'
-import { useList } from '@qualy/web-i18n'
 import { Button } from '@qualy/ui/button'
 import { FolioTabs } from '@qualy/ui/folio'
 import { Tabs } from '@qualy/ui/tabs'
@@ -103,7 +102,6 @@ export function StatisticsHead({
   compact: boolean
 }) {
   const when = useWhen()
-  const listed = useList()
   const stamp = (moment: string) => when.moment(Date.parse(moment))
   const copies = frame?.copies ?? []
   // the reviews are always told of the round as it stands
@@ -143,11 +141,6 @@ export function StatisticsHead({
       )}
     </span>
   )
-  const named = scope.names !== null && (
-    <span title={listed(scope.names)} {...stylex.props(styles.about, compact && styles.dates)}>
-      {m.statistics_scope()} <span {...stylex.props(styles.said)}>{listed(scope.names)}</span>
-    </span>
-  )
   const take = (
     <Button
       variant="outline"
@@ -172,14 +165,12 @@ export function StatisticsHead({
             {whom}
           </div>
           {dates}
-          {named}
         </>
       ) : (
         <div {...stylex.props(styles.row)}>
           <h1 {...stylex.props(styles.title)}>{m.statistics_title()}</h1>
           {source}
           {dates}
-          {named}
           <span {...stylex.props(styles.gap)} />
           {whom}
           {take}

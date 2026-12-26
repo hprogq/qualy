@@ -22,7 +22,10 @@
       "react-server": "./src/client/RoundNotice.server.tsx",
       "default": "./src/client/RoundNotice.tsx"
     },
-    "./client/StageFollower": "./src/client/StageFollower.tsx",
+    "./client/StageFollower": {
+      "react-server": "./src/client/StageFollower.server.tsx",
+      "default": "./src/client/StageFollower.tsx"
+    },
     "./client/WaitingNotice": "./src/client/WaitingNotice.tsx",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",

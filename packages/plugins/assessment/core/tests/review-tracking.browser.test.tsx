@@ -5,6 +5,8 @@ import { page, userEvent } from 'vitest/browser'
 import { WhoseTurn } from '../src/client/claims/sheet/WhoseTurn.tsx'
 import { ReviewRouteTest } from '../src/client/items/editor/ReviewRouteTest.tsx'
 import { draftOf } from '../src/client/items/editor/draft/reading.ts'
+import { BatchHere } from '../src/client/batch/here.ts'
+import { managedBatch } from './support/claims-pages.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const entryId = '11111111-1111-4111-8111-111111111111'
@@ -79,9 +81,18 @@ describe('review tracking entry point', () => {
       }),
       children: (
         <>
-          <WhoseTurn entryId={entryId} round={{ id: 'round-id', manages: true }} />
+          <BatchHere value={managedBatch({ id: 'round-id' })}>
+            <WhoseTurn entryId={entryId} />
+          </BatchHere>
           <div data-testid="reads-only">
-            <WhoseTurn entryId={entryId} round={{ id: 'round-id', manages: false }} />
+            <BatchHere
+              value={managedBatch({
+                id: 'round-id',
+                capabilities: { ...managedBatch().capabilities, manage: false },
+              })}
+            >
+              <WhoseTurn entryId={entryId} />
+            </BatchHere>
           </div>
         </>
       ),

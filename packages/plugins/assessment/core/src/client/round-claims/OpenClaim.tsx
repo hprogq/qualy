@@ -39,6 +39,7 @@ import { RING_OF, standingWord } from './standing.ts'
 import { StuckNotice } from './StuckNotice.tsx'
 import type { ClaimDto } from './use-round-claims.ts'
 import { FiledOutline, TrailOutline } from '../outline/FaceOutline.tsx'
+import { PersonKey } from '../people/PersonKey.tsx'
 import * as m from '#messages'
 
 // One claim of the round in full, for whoever answers for it: everything its
@@ -46,21 +47,6 @@ import * as m from '#messages'
 // it at the foot - sent back, looked at again, or determined anew.
 
 const styles = stylex.create({
-  who: {
-    padding: 0,
-    fontWeight: 500,
-    color: 'inherit',
-    textDecorationLine: 'underline',
-    textDecorationColor: {
-      default: `color-mix(in oklab, ${tokens.foreground} 24%, transparent)`,
-      ':hover': tokens.foreground,
-    },
-    textUnderlineOffset: 4,
-    borderRadius: 4,
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
   quiet: { color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
   says: {
     minWidth: 0,
@@ -93,7 +79,6 @@ export function OpenClaim({
   place,
   over = false,
   onClose,
-  onWhom,
   onDeed,
   onDone,
 }: {
@@ -108,8 +93,6 @@ export function OpenClaim({
   /** it was opened from its owner's drawer, which stays beneath */
   over?: boolean
   onClose: () => void
-  /** everything of its owner's */
-  onWhom: (participantId: string) => void
   onDeed: (deed: Deed) => void
   onDone: () => void
 }) {
@@ -312,15 +295,16 @@ export function OpenClaim({
               : 'quiet',
         whose: (
           <>
-            <button
-              type="button"
-              data-testid="whose-claims"
-              title={m.records_everythingOf({ name: row.participantName })}
-              onClick={() => onWhom(row.participantId)}
-              {...stylex.props(styles.who)}
-            >
-              {row.participantName}
-            </button>
+            <span {...stylex.props(styles.quiet)}>{m.records_participant()}</span>
+            <PersonKey
+              who={{
+                name: row.participantName,
+                number: row.businessNo,
+                unit: row.unitName,
+                participantId: row.participantId,
+              }}
+              role={m.records_participant()}
+            />
             {row.unitName !== null && <span {...stylex.props(styles.quiet)}>{row.unitName}</span>}
             {row.businessNo !== null && (
               <span {...stylex.props(styles.quiet)}>{row.businessNo}</span>
@@ -349,14 +333,7 @@ export function OpenClaim({
           history === undefined ? null : (
             <TrailList
               history={history}
-              more={({ mark }) =>
-                mark === 'now' ? (
-                  <WhoseTurn
-                    entryId={id}
-                    round={{ id: batch.id, manages: batch.capabilities.manage }}
-                  />
-                ) : null
-              }
+              more={({ mark }) => (mark === 'now' ? <WhoseTurn entryId={id} /> : null)}
               office={
                 row.recorded
                   ? {

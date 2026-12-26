@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -18,6 +18,9 @@ import { tones } from './marks.stylex.ts'
 import { part, table } from './part-styles.ts'
 import { marksAlong, POINT_STEPS } from './pieces.ts'
 import { FIRST_UNITS, type StatisticsPlace, unitsRead } from './reads.ts'
+import { holdsStanding } from '../batch/capabilities.ts'
+import { useBatchHere } from '../batch/here.ts'
+import { WayKey, WayLink, Ways } from '../people/Ways.tsx'
 import { StripBits } from './StripBits.tsx'
 import type { Scope } from './use-scope.ts'
 import { sheet } from './widths.stylex.ts'
@@ -25,7 +28,8 @@ import * as m from '#messages'
 
 // The units of one kind beside one another, all along the axis the totals are
 // told along, with the line of the quota through every one of them. A press on
-// one makes the page about its people.
+// one says what can be looked at of it: the page for its people alone, or who
+// they are and what they filed.
 
 const styles = stylex.create({
   levels: { marginInlineStart: 0 },
@@ -34,10 +38,6 @@ const styles = stylex.create({
   sorts: { marginInlineStart: 'auto' },
   sortsPhone: { width: '100%' },
   table: { marginBlockStart: 12 },
-  line: {
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceInset },
-    cursor: 'pointer',
-  },
   name: {
     height: 40,
     paddingBlock: 0,
@@ -53,6 +53,12 @@ const styles = stylex.create({
     textAlign: 'start',
     borderRadius: 4,
     outline: 'none',
+    textDecorationLine: 'underline',
+    textDecorationColor: {
+      default: `color-mix(in oklab, ${tokens.foreground} 22%, transparent)`,
+      ':hover': tokens.foreground,
+    },
+    textUnderlineOffset: 4,
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
@@ -278,6 +284,59 @@ const useNamed = (scope: Scope) => (unit: UnitDto) => {
   return unit.people < all ? m.statistics_unitPart({ name }) : name
 }
 
+/** a unit by name, and what can be looked at of it a press away */
+function UnitKey({ unit, name, scope }: { unit: UnitDto; name: string; scope: Scope }) {
+  const batch = useBatchHere()
+  const [open, setOpen] = useState(false)
+  const key = useRef<HTMLButtonElement | null>(null)
+  const shut = () => setOpen(false)
+  const search = { unit: unit.unitId }
+  const params = { batchId: batch?.id ?? '' }
+  return (
+    <Ways
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <button
+          ref={key}
+          type="button"
+          data-testid="unit-key"
+          {...stylex.props(styles.key, table.clip)}
+        >
+          {name}
+        </button>
+      }
+      name={name}
+      facts={[
+        { name: m.statistics_headcount(), says: m.statistics_peopleMany({ count: unit.people }) },
+        { name: m.statistics_median(), says: score(unit.median) },
+      ]}
+    >
+      <WayKey
+        onPick={() => {
+          const body = key.current?.closest('[data-slot="folio-body"]')
+          shut()
+          scope.only(unit.unitId)
+          // everything above is about them now, and that is where it is read from
+          ;(body ?? window).scrollTo({ top: 0 })
+        }}
+      >
+        {m.statistics_onlyUnit()}
+      </WayKey>
+      {batch !== null && holdsStanding(batch.capabilities, 'results') && (
+        <WayLink page="assessment/batch-results" params={params} search={search} onGone={shut}>
+          {m.participantResults_tab()}
+        </WayLink>
+      )}
+      {batch !== null && holdsStanding(batch.capabilities, 'claims') && (
+        <WayLink page="assessment/batch-claims" params={params} search={search} onGone={shut}>
+          {m.records_tab()}
+        </WayLink>
+      )}
+    </Ways>
+  )
+}
+
 function Table({
   told,
   name,
@@ -345,27 +404,13 @@ function Table({
         {told.items.map((unit) => {
           const share = unit.inside === null ? 0 : unit.inside / Math.max(1, unit.people)
           return (
-            <tr
-              key={unit.unitId}
-              onClick={() => scope.only(unit.unitId)}
-              {...stylex.props(styles.line)}
-            >
+            <tr key={unit.unitId}>
               <th
                 scope="row"
                 title={named(unit)}
                 {...stylex.props(table.head, table.cell, table.clip, styles.name)}
               >
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    // the line under it answers as well, and once is enough
-                    event.stopPropagation()
-                    scope.only(unit.unitId)
-                  }}
-                  {...stylex.props(styles.key, table.clip)}
-                >
-                  {named(unit)}
-                </button>
+                <UnitKey unit={unit} name={named(unit)} scope={scope} />
               </th>
               <td {...stylex.props(table.cell, table.end, table.soft)}>{whole(unit.people)}</td>
               <td {...stylex.props(table.cell, scaleHead.cell)}>
@@ -427,13 +472,7 @@ function Cards({ told, cut, scope }: { told: UnitsDto; cut: number | null; scope
       {told.items.map((unit) => (
         <li key={unit.unitId} {...stylex.props(styles.card)}>
           <div {...stylex.props(styles.cardHead)}>
-            <button
-              type="button"
-              onClick={() => scope.only(unit.unitId)}
-              {...stylex.props(styles.key, table.clip)}
-            >
-              {named(unit)}
-            </button>
+            <UnitKey unit={unit} name={named(unit)} scope={scope} />
             <span {...stylex.props(part.quiet, styles.people)}>
               {m.statistics_peopleMany({ count: unit.people })}
             </span>

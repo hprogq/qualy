@@ -34,6 +34,7 @@ import { whyRefused } from './refusal-words.ts'
 import { OFFICE_STATE, RING_OF, waitsOn } from './standing.ts'
 import type { Office, RecordDto } from './use-office.ts'
 import { FiledOutline, TrailOutline } from '../outline/FaceOutline.tsx'
+import { PersonKey } from '../people/PersonKey.tsx'
 import * as m from '#messages'
 
 // One record of the office in full: whose it is, what was determined and why,
@@ -41,6 +42,7 @@ import * as m from '#messages'
 // put it right.
 
 const styles = stylex.create({
+  // the act it came of, which opens in the list of them
   who: {
     padding: 0,
     fontWeight: 500,
@@ -244,7 +246,19 @@ export function OpenRecord({
       row.worth !== null && Number(row.worth) < 0 ? 'less' : undefined,
     ),
     ...fact(m.office_recordedAt(), when.moment(Date.parse(row.recordedAt))),
-    ...fact(m.office_recordedBy(), row.recordedBy),
+    ...(row.recordedBy === null
+      ? []
+      : [
+          {
+            name: m.office_recordedBy(),
+            value: (
+              <PersonKey
+                who={{ name: row.recordedBy, userId: row.recordedById }}
+                role={m.office_recordedBy()}
+              />
+            ),
+          },
+        ]),
   ]
   const { revoke } = row
   const redo = row.corrections.redetermine
@@ -305,15 +319,17 @@ export function OpenRecord({
         tone: row.state === 'settled' ? 'settled' : waitsOn(row.state) ? 'due' : 'quiet',
         whose: (
           <>
-            <button
-              type="button"
-              data-testid="whose-records"
-              title={m.office_everythingOf({ name: row.participantName })}
-              onClick={() => onWhom(row)}
-              {...stylex.props(styles.who)}
-            >
-              {row.participantName}
-            </button>
+            <span {...stylex.props(styles.quiet)}>{m.records_participant()}</span>
+            <PersonKey
+              who={{
+                name: row.participantName,
+                number: row.businessNo,
+                unit: row.unitName,
+                participantId: row.participantId,
+              }}
+              role={m.records_participant()}
+              own={[{ name: m.person_records(), go: () => onWhom(row) }]}
+            />
             {row.unitName !== null && <span {...stylex.props(styles.quiet)}>{row.unitName}</span>}
             {row.businessNo !== null && (
               <span {...stylex.props(styles.quiet)}>{row.businessNo}</span>
@@ -346,19 +362,12 @@ export function OpenRecord({
             <TrailList
               history={history}
               title={m.office_trail()}
-              more={({ mark }) =>
-                mark === 'now' ? (
-                  <WhoseTurn
-                    entryId={id}
-                    round={{ id: batch.id, manages: batch.capabilities.manage }}
-                  />
-                ) : null
-              }
+              more={({ mark }) => (mark === 'now' ? <WhoseTurn entryId={id} /> : null)}
               office={{
                 at: entry?.createdAt ?? row.act?.at ?? row.recordedAt,
                 batch: row.act?.by === 'import',
                 basis: null,
-                by: row.act?.byName ?? null,
+                by: row.act?.byName == null ? null : { name: row.act.byName, userId: row.act.byId },
               }}
             />
           ),

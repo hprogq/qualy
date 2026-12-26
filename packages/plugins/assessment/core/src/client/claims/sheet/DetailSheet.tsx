@@ -340,7 +340,7 @@ export function DetailFrame({
 
 export interface SheetFact {
   readonly name: string
-  readonly value: string
+  readonly value: ReactNode
   /** said louder: little time is left, or points are taken away */
   readonly tone?: 'due' | 'less' | undefined
 }

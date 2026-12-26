@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, FunnelIcon, XIcon } from 'lucide-react'
-import { Popover, PopoverTrigger } from '@qualy/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { movedColumn, type TableOrder } from '../../claims-table/columns.ts'
 import { Bits } from './Bits.tsx'
@@ -18,6 +18,7 @@ import * as m from '#messages'
 // was narrowed to, with the way back beside it.
 
 const styles = stylex.create({
+  window: { gap: 0, padding: 0, overflow: 'hidden' },
   top: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 12 },
   key: {
     display: 'flex',
@@ -145,17 +146,25 @@ export function ColumnHead({
               )}
             </button>
           </PopoverTrigger>
-          <ColumnWindow
-            column={column}
-            facts={facts}
-            moved={moved}
-            order={order}
-            moves={moves}
-            words={words}
-            onHide={onHide}
-            onReset={onReset}
-            onDone={() => setOpen(false)}
-          />
+          <PopoverContent
+            aria-label={column.name}
+            align="start"
+            width={332}
+            fitViewport
+            xstyle={styles.window}
+          >
+            <ColumnWindow
+              column={column}
+              facts={facts}
+              moved={moved}
+              order={order}
+              moves={moves}
+              words={words}
+              onHide={onHide}
+              onReset={onReset}
+              onDone={() => setOpen(false)}
+            />
+          </PopoverContent>
         </Popover>
       </div>
       <div {...stylex.props(styles.strip)}>

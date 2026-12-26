@@ -21,7 +21,7 @@ const styles = stylex.create({
   sheet: {
     display: 'flex',
     flexDirection: 'column',
-    paddingBlockStart: { default: 26, [breakpoints.phone]: 16 },
+    paddingBlockStart: { default: 12, [breakpoints.phone]: 16 },
     paddingInline: { default: 40, [breakpoints.phone]: layout.pageGutter },
   },
   title: {
@@ -31,7 +31,7 @@ const styles = stylex.create({
     fontWeight: 600,
     letterSpacing: '-0.015em',
   },
-  total: { display: 'flex', alignItems: 'end', gap: 12, paddingBlock: '14px 14px' },
+  total: { display: 'flex', alignItems: 'end', gap: 12, paddingBlock: '24px 14px' },
   totalWord: { fontSize: 15, lineHeight: '22px', color: tokens.mutedForeground },
   bars: { display: 'flex', gap: 5 },
   bar: { height: 14, borderRadius: 3, backgroundColor: marks.ahead },
@@ -56,8 +56,8 @@ const styles = stylex.create({
     flexDirection: 'column',
     boxSizing: 'border-box',
     marginInlineEnd: 16,
-    paddingBlockStart: 38,
-    paddingInlineStart: 34,
+    paddingBlockStart: 46,
+    paddingInlineStart: 20,
   },
   besideTitle: { margin: 0, fontSize: 15, lineHeight: '22px', fontWeight: 600 },
   steps: {

@@ -435,7 +435,6 @@ export function OpenPerson({
         place={place}
         over
         onClose={opened.up}
-        onWhom={opened.up}
         onDeed={onDeed}
         onDone={work.refresh}
       />

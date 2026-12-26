@@ -8,6 +8,7 @@ import type { RecordingAct } from '../round-claims/claims-db.ts'
 /** the act a record came of, and where in it */
 export interface RecordedIn extends RecordingAct {
   readonly at: number
+  readonly byId: string | null
   readonly byName: string | null
   /** how many it recorded */
   readonly many: number
@@ -18,6 +19,7 @@ export interface RecordedIn extends RecordingAct {
 export interface RecordFacts {
   readonly basis: string | null
   readonly recordedBy: string | null
+  readonly recordedById: string | null
   /** null for one recorded alone, before there were acts of several */
   readonly act: RecordedIn | null
 }
@@ -63,8 +65,10 @@ export const recordFactsOf = (tenantId: string, entryIds: readonly string[]) =>
             .select([
               'e.id as entryId',
               'er.note as basis',
+              'who.id as recorderId',
               'who.displayName as recorder',
               'rec.id as anewId',
+              'anew.id as anewById',
               'anew.displayName as anewName',
               'op.id as operationId',
               'op.recordedCount',
@@ -87,12 +91,14 @@ export const recordFactsOf = (tenantId: string, entryIds: readonly string[]) =>
                   {
                     basis: row.basis,
                     recordedBy: row.anewId === null ? row.recorder : row.anewName,
+                    recordedById: row.anewId === null ? row.recorderId : row.anewById,
                     act:
                       row.operationId !== null
                         ? {
                             by: 'record',
                             id: row.operationId,
                             at: Number(row.operationMs),
+                            byId: row.recorderId,
                             byName: row.recorder,
                             many: row.recordedCount ?? 0,
                             rowNo: null,
@@ -102,6 +108,7 @@ export const recordFactsOf = (tenantId: string, entryIds: readonly string[]) =>
                               by: 'import',
                               id: row.importId,
                               at: Number(row.importMs),
+                              byId: row.recorderId,
                               byName: row.recorder,
                               many: row.importedCount ?? 0,
                               rowNo: row.rowNo,

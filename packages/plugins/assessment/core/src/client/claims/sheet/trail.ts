@@ -41,7 +41,7 @@ export interface TrailRow {
   /** the reason and the words that came with it */
   readonly says: readonly string[]
   /** who acted, where this reader is told */
-  readonly who: string | null
+  readonly who: { readonly name: string; readonly userId: string | null } | null
   /** the judgment it tells of, and the step it was made at */
   readonly judged: {
     readonly at: string
@@ -51,6 +51,12 @@ export interface TrailRow {
   } | null
   readonly pieces: readonly TrailPiece[]
 }
+
+const whoOf = (event: {
+  readonly actorId: string | null
+  readonly actorName: string | null
+}): TrailRow['who'] =>
+  event.actorName === null ? null : { name: event.actorName, userId: event.actorId }
 
 export interface TrailPart {
   readonly key: string
@@ -210,7 +216,7 @@ const rowsOf = (
     const row = {
       key: event.id,
       at: event.at,
-      who: event.byRound ? null : event.actorName,
+      who: event.byRound ? null : whoOf(event),
       says: said(
         event.reason,
         event.comment,
@@ -381,7 +387,7 @@ export const trailOf = (
                 one.event === null && Math.abs(one.at - at) <= A_PRESS ? one.says : [],
               ),
             ),
-            who: act.mark === 'sent' ? null : event.actorName,
+            who: act.mark === 'sent' ? null : whoOf(event),
           },
         ],
       },

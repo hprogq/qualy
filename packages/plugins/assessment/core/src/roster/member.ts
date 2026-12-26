@@ -26,6 +26,7 @@ export interface MemberAct {
   readonly id: string
   readonly kind: ParticipantEventKind
   readonly at: number
+  readonly byId: string | null
   readonly byName: string | null
   readonly reason: string | null
   /** they were added with everybody of their unit */
@@ -161,10 +162,11 @@ export const makeMemberMethods = (
                   reviewers:
                     reading === 'whole' ? yield* reviewersOf(tenantId, batchId, participantId) : [],
                   record: acts.map(
-                    ({ id, kind, occurredAt, byName, reason, byUnit }, at): MemberAct => ({
+                    ({ id, kind, occurredAt, byId, byName, reason, byUnit }, at): MemberAct => ({
                       id,
                       kind,
                       at: occurredAt,
+                      byId,
                       byName,
                       reason,
                       byUnit,

@@ -14,7 +14,12 @@ export interface RecordLine extends ClaimLine, RecordFacts {
   readonly revoke: ActionAvailability
 }
 
-const NO_FACTS: RecordFacts = { basis: null, recordedBy: null, act: null }
+const NO_FACTS: RecordFacts = {
+  basis: null,
+  recordedBy: null,
+  recordedById: null,
+  act: null,
+}
 
 export const makeRecordLines = (
   deps: Pick<

@@ -274,7 +274,16 @@ export const recordOf = (n: number, over: Partial<RecordDto> = {}): RecordDto =>
   basis: '年级考勤通报',
   recordedAt: ago(n * DAY),
   recordedBy: '蔡老师',
-  act: { by: 'record', id: actId(1), at: ago(n * DAY), byName: '蔡老师', many: 3, rowNo: null },
+  recordedById: null,
+  act: {
+    by: 'record',
+    id: actId(1),
+    at: ago(n * DAY),
+    byId: null,
+    byName: '蔡老师',
+    many: 3,
+    rowNo: null,
+  },
   revoke: available,
   ...over,
 })
@@ -295,7 +304,15 @@ export const RECORDS: readonly RecordDto[] = [
     cells: { 'field:name': '优秀团员', 'field:level': 'provincial' },
     worth: '2.00',
     basis: '校团委表彰决定',
-    act: { by: 'import', id: actId(2), at: ago(3 * DAY), byName: '张老师', many: 2, rowNo: 7 },
+    act: {
+      by: 'import',
+      id: actId(2),
+      at: ago(3 * DAY),
+      byId: null,
+      byName: '张老师',
+      many: 2,
+      rowNo: 7,
+    },
   }),
 ]
 

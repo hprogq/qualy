@@ -3552,5 +3552,12 @@
   "table_widthOf": "「{name}」列宽",
   "table_widthHint": "拖动调整列宽，双击适应内容",
   "table_widthReset": "恢复默认列宽",
-  "table_narrowed": "已筛选"
+  "table_narrowed": "已筛选",
+  "person_participant": "参评详情",
+  "person_claims": "全部申报",
+  "person_records": "全部认定",
+  "person_doer": "操作人",
+  "statistics_onlyUnit": "只统计该单位",
+  "statistics_scopeClear": "恢复全部",
+  "person_unit": "单位"
 }

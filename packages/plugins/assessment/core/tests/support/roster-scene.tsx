@@ -389,6 +389,7 @@ export const memberOf = (person: PersonDto, over: Partial<MemberDto> = {}): Memb
         id: `added-${person.participantId}`,
         kind: 'included',
         at: person.joinedAt,
+        byId: null,
         byName: '蔡昕',
         reason: null,
         byUnit: true,

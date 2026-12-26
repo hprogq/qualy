@@ -13,6 +13,7 @@ import type { ClaimDto } from '../round-claims/use-round-claims.ts'
 import { useStandingAside } from '../round-claims/use-standing-aside.ts'
 import { moveSaid, PERSON_CHANGE } from './change-words.ts'
 import type { MemberDto } from './use-roster.ts'
+import { PersonKey } from '../people/PersonKey.tsx'
 import * as m from '#messages'
 
 // What is going on with somebody: the claims that wait, on whom and since
@@ -211,7 +212,16 @@ function Record({ record }: { record: MemberDto['record'] }) {
                 <span {...stylex.props(styles.at)}>{when.moment(Date.parse(act.at))}</span>
               </div>
               <div {...stylex.props(styles.by)}>
-                <span>{act.byName ?? m.records_nobody()}</span>
+                <span>
+                  {act.byName === null ? (
+                    m.records_nobody()
+                  ) : (
+                    <PersonKey
+                      who={{ name: act.byName, userId: act.byId }}
+                      role={m.person_doer()}
+                    />
+                  )}
+                </span>
                 {why !== null && <span {...stylex.props(styles.why)}>{why}</span>}
                 {act.reason !== null && <span {...stylex.props(styles.why)}>{act.reason}</span>}
               </div>

@@ -622,6 +622,7 @@ export const rosterEndpoints = [
             id: Schema.String,
             kind: rosterActs,
             at: Schema.String,
+            byId: Schema.NullOr(Schema.String),
             byName: Schema.NullOr(Schema.String),
             reason: Schema.NullOr(Schema.String),
             /** they were added with everybody of their unit */
