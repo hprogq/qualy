@@ -49,6 +49,7 @@ const bound = (over: Partial<NonNullable<OwnWay['bound']>> = {}): NonNullable<Ow
   boundAt: '2099-01-01T00:00:00.000Z',
   lastUsedAt: null,
   hasCredential: false,
+  temporary: false,
   ...over,
 })
 

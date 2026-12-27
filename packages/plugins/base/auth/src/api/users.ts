@@ -171,6 +171,8 @@ export const userEntrance = Schema.Struct({
       boundAt: Schema.String,
       lastUsedAt: Schema.NullOr(Schema.String),
       hasCredential: Schema.Boolean,
+      /** set for them, and to be replaced by their own at the next sign-in with it */
+      temporary: Schema.Boolean,
     }),
   ),
 })
@@ -352,6 +354,8 @@ export const userEndpoints = [
     params: Schema.Struct({ userId: uuidInput, providerId: uuidInput }),
     payload: Schema.Struct({
       secret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+      // good for one sign-in, at which the person puts their own in its place
+      temporary: Schema.optional(Schema.Boolean),
     }),
     success: Schema.Struct({ id: Schema.String }),
     error: [

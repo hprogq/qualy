@@ -175,6 +175,17 @@ default-src 'self'; script-src 'self' 'sha256-pKAg+of2SxxrkLJX27pRnCgcyN5Ud1dmuO
     输入时的评估接口:`POST /auth/password-resets/assessments`(凭重置 token)、`POST /iam/self/password-assessments`、
     `POST /iam/users/{userId}/auth-bindings/{providerId}/assessments`(与设置密码同一套管理权限),停止输入约 350ms 后调用;
   - 登录输入不做策略校验(服务端),前端登录表单只拦明显不合长度的输入。
+- **一次性密码(2026-12-27,用户裁决)**:管理员设置或重置密码时可以勾选「要求下次登录时修改密码」,默认不勾选。
+  - 标记是 `user_auth_bindings.credential_temporary`,随摘要一起写。本人改密、凭邮件链接重置和 `qualy auth set-password` 写入的都不是一次性的。
+  - **一次性密码得不到会话**:驱动核对通过后调用 `beginRenewal`,以 `AUTH_CREDENTIAL_RENEWAL_REQUIRED` 带回一张票据;
+    `completeLogin` 遇到一次性凭据按缺陷失败,哪个驱动都绕不过去。没有采用「先建立会话,再逐个接口拦截」,那样每个接口都要记得拦。
+  - 票据由 secrets 能力密封,写明是哪个绑定、哪份凭据(摘要的摘要),10 分钟内有效,不落库。凭据一换——用票据、管理员再次重置、
+    邮件链接——票据就指向不存在的凭据,所以最多用一次。它只在登录页的内存里,不进地址栏。
+  - 接口:输入时评估 `POST /auth/credential-renewals/assessments`,设置 `POST /auth/credential-renewals`,两者按人计入 `passwordAssessment`。
+    新密码的规则与其他设置密码的地方相同,并且不能与被替换的相同(`AUTH_CREDENTIAL_UNCHANGED`,设置它的人知道它)。
+    写入后结束该人全部会话、审计 `auth.binding.write`(actor 为本人),随即经 `completeLogin` 登录。
+  - 第一步不写登录记录:密码正确,但还没有人登录。账户不可用时按原因记一次失败,回答与密码错误相同。
+  - 只在使用密码登录时要求。以统一身份认证等方式登录的人不受影响,其密码一直保持待修改。
 - 登录失败统一 INVALID_CREDENTIALS;未知用户走固定 dummy hash 校验拉平时序;
 - 密码、Cookie、raw token 禁止进入日志/错误详情/STATUS/迁移。
 
@@ -420,8 +431,8 @@ redirect_uri)→ `GET /user` → `subject = String(user.id)`、展示名 = `user
   不进 `session_auth_grants`,不写日志。GitHub Enterprise Server 在高级设置里填地址(`/api/v3/user`),它是身份命名空间
   (`identityNamespaceKeys: ['enterpriseUrl']`),有过绑定后不可再改。
 - **登录**:按 subject 找绑定,找到就 `completeLogin`(同时用当前 login 刷新绑定的展示名——GitHub 改名常有);找不到是
-  `AUTH_EXTERNAL_ACCOUNT_UNBOUND`,提示先用别的方式登录再到「我的 → 登录方式」绑定。**绝不按 email 或 login 自动匹配或建号。**
-- **绑定**:从「我的 → 登录方式」先发起受身份声明保护的准备请求，再同源导航到 `start?intent=bind`。
+  `AUTH_EXTERNAL_ACCOUNT_UNBOUND`,提示先用别的方式登录再到「我的 → 登录与安全」绑定。**绝不按 email 或 login 自动匹配或建号。**
+- **绑定**:从「我的 → 登录与安全」先发起受身份声明保护的准备请求，再同源导航到 `start?intent=bind`。
   准备凭证只放在短期 HttpOnly cookie 中，单次消费并绑定入口与会话；正式 flow 也钉住发起人与会话，回来后由 core 的
   `bindSubject` 写入(人来自已消费的 flow,不来自回调参数)。
   失败回到发起页并带码:`AUTH_BINDING_SUBJECT_TAKEN` / `AUTH_BINDING_ALREADY_BOUND` 等。自助入口接口给出 `bindHref`
@@ -507,7 +518,7 @@ smtp 后端对着 Mailpit 跑同一套,CI 设 `QUALY_REQUIRE_MAILPIT_TESTS=1`,�
   无密码者重新认证三件事的钥匙;把一个填错的地址手动标记为已验证,等于把找回密码的链接交给陌生人,而管理员本来就能直接设置 / 重置密码,
   这个开关没有收益。管理员侧只能看到验证状态、代发链接;更换地址照旧清空验证状态并作废全部未用链接(`users.update`)。
 - 界面:`/reset-password`(无 token 时问邮箱,有 token 时设新密码)、`/confirm-email`(打开即兑换,按 token 去重只请求一次)两个 PUBLIC 页;
-  本地登录表单的「忘记密码？」;「我的 → 账号安全」(改 / 设密码、验证邮箱、改邮箱)。
+  本地登录表单的「忘记密码？」;「我的 → 登录与安全」(改 / 设密码、验证邮箱、改邮箱)。
 
 ## 近期重新认证(2026-09-25 定,用户裁决 #3)
 

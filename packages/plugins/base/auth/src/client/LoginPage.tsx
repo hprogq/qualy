@@ -3,10 +3,11 @@
 import * as stylex from '@stylexjs/stylex'
 import { CircleCheckIcon, LockIcon, WifiOffIcon } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { LoginMethod } from '@qualy/auth-contract/login'
 import { Skeleton } from '@qualy/ui/skeleton'
+import { Spinner } from '@qualy/ui/spinner'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLocale } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -38,6 +39,9 @@ import { DEPTH, EASE, type RenderedSignIn, type View } from './sign-in/model.ts'
 import { pageStyles } from './sign-in/page-styles.ts'
 import { BackButton, Block } from './sign-in/parts.tsx'
 import { returnPathFrom, startHref } from './sign-in/return-path.ts'
+
+// asked for by the one sign-in in many that ends in it
+const Renewal = lazy(() => import('./sign-in/Renewal.tsx'))
 
 // The sign-in page: which workspace this is, and the ways into it.
 //
@@ -150,7 +154,7 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
   const signedIn = present.isFetchedAfterMount ? present.isSuccess : rendered?.signedIn === true
   // where the visitor was when they were sent here to sign in: an address
   // inside this application and not this page itself, or nowhere
-  const here = useLocation().pathname
+  const { pathname: here, key: visit } = useLocation()
   const next = returnPathFrom(params, here)
   const destination: SessionDestination =
     next === undefined ? { kind: 'home' } : { kind: 'return-path', path: next }
@@ -243,8 +247,19 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
   const chosen = methods.find(
     (method) => method.mode === 'component' && method.code === params.get('method'),
   )
+  // What the form came to when its password was one set for a single sign-in.
+  // It belongs to the state of the page it was typed in: going back, or
+  // anywhere else, leaves it behind.
+  const [renewal, setRenewal] = useState<{ ticket: string; visit: string } | null>(null)
+  const renewing = chosen !== undefined && renewal?.visit === visit ? renewal.ticket : undefined
   const view: View =
-    chosen !== undefined ? 'method' : params.get('view') === 'more' ? 'more' : 'home'
+    renewing !== undefined
+      ? 'renewal'
+      : chosen !== undefined
+        ? 'method'
+        : params.get('view') === 'more'
+          ? 'more'
+          : 'home'
 
   // which way the column slides: deeper forwards, shallower back
   const last = useRef<View>(view)
@@ -391,6 +406,18 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
         </div>
       )
     }
+    if (renewing !== undefined) {
+      return (
+        <Suspense fallback={<Spinner aria-label={commonMessages.state_loading()} />}>
+          <Renewal
+            ticket={renewing}
+            rule={context.data?.passwordRule ?? null}
+            onBack={() => setRenewal(null)}
+            onAuthenticated={onAuthenticated}
+          />
+        </Suspense>
+      )
+    }
     if (view === 'method' && chosen !== undefined && chosen.mode === 'component') {
       return (
         <div {...stylex.props(pageStyles.panel)}>
@@ -415,6 +442,7 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
           <MethodRenderer
             method={chosen}
             onAuthenticated={onAuthenticated}
+            onRenewal={(ticket) => setRenewal({ ticket, visit })}
             prefill={demoAccounts[Number(params.get('demo') ?? -1)]}
           />
         </div>
@@ -501,11 +529,13 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
       <AnimatePresence initial={false} mode="wait" custom={direction}>
         <motion.div
           key={
-            params.has('method')
-              ? `method:${params.get('method')}`
-              : params.get('view') === 'more'
-                ? 'more'
-                : 'home'
+            renewing !== undefined
+              ? 'renewal'
+              : params.has('method')
+                ? `method:${params.get('method')}`
+                : params.get('view') === 'more'
+                  ? 'more'
+                  : 'home'
           }
           custom={direction}
           variants={{

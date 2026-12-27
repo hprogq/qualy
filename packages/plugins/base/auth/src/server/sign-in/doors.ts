@@ -149,7 +149,7 @@ export const bindingForUser = (tenantId: string, providerId: string, userId: str
   db.query((k) =>
     k
       .selectFrom('UserAuthBinding')
-      .select(['id', 'userId', 'credentialHash'])
+      .select(['id', 'userId', 'credentialHash', 'credentialTemporary as temporary'])
       .where('tenantId', '=', tenantId)
       .where('authProviderId', '=', providerId)
       .where('userId', '=', userId)
@@ -194,7 +194,7 @@ export const bindingBySubject = (tenantId: string, providerId: string, subject: 
           ),
         ]),
       )
-      .select(['b.id', 'b.userId', 'b.credentialHash'])
+      .select(['b.id', 'b.userId', 'b.credentialHash', 'b.credentialTemporary as temporary'])
       .executeTakeFirst(),
   )
 
@@ -329,7 +329,7 @@ export const currentProofBinding = (input: {
   db.query((k) =>
     k
       .selectFrom('UserAuthBinding')
-      .select('credentialHash')
+      .select(['credentialHash', 'credentialTemporary as temporary'])
       .where('tenantId', '=', input.tenantId)
       .where('authProviderId', '=', input.providerId)
       .where('userId', '=', input.userId)

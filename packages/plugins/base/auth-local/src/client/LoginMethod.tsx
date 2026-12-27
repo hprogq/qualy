@@ -167,6 +167,7 @@ function Said({ id, children }: { id: string; children: ReactNode }) {
 export default function LocalLoginMethod({
   method,
   onAuthenticated,
+  onRenewal,
   prefill,
 }: LoginMethodRendererProps) {
   const api = useApi(authLocalApi)
@@ -210,6 +211,9 @@ export default function LocalLoginMethod({
         : null
   const ready = address !== null && typed >= PASSWORD_MIN_LENGTH && typed <= PASSWORD_MAX_LENGTH
 
+  // the address let somebody in: kept, or let go of, as the box says
+  const proven = () => remember(keep && !onSharedDevice() ? address : null)
+
   const login = useApiMutation(
     {
       mutationFn: (input: { email: string; proof?: CaptchaProof }) =>
@@ -222,7 +226,7 @@ export default function LocalLoginMethod({
           },
         }),
       onSuccess: () => {
-        remember(keep && !onSharedDevice() ? address : null)
+        proven()
         onAuthenticated()
       },
       // signed in, the button stays pressed until the next page takes the
@@ -241,6 +245,12 @@ export default function LocalLoginMethod({
       onError: (failure) => {
         if (failure._tag === 'CAPTCHA_REQUIRED') {
           setPrompt({ provider: failure.provider, challenge: failure.challenge })
+          return
+        }
+        // the right password, set for this one sign-in: what follows is the page's
+        if (failure._tag === 'AUTH_CREDENTIAL_RENEWAL_REQUIRED') {
+          proven()
+          onRenewal(failure.ticket)
           return
         }
         setLimited(false)

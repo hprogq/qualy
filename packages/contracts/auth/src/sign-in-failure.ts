@@ -73,6 +73,17 @@ export class ReauthenticationRequired extends Schema.TaggedError<Reauthenticatio
 ) {}
 
 /**
+ * What was proven is right, and was set by somebody else for one sign-in: it
+ * opens no session. The ticket is for putting the person's own in its place,
+ * which is what signs them in.
+ */
+export class CredentialRenewalRequired extends Schema.TaggedError<CredentialRenewalRequired>()(
+  'AUTH_CREDENTIAL_RENEWAL_REQUIRED',
+  { ticket: Schema.String },
+  { httpApiStatus: 403, identifier: 'CredentialRenewalRequired' },
+) {}
+
+/**
  * A page of this application, told why the person is back on it.
  *
  * For a flow that did not start at the sign-in page - binding an account

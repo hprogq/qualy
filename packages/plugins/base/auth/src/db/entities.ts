@@ -331,6 +331,9 @@ export const UserAuthBinding = defineEntity({
     displayLabel: p.string().length(255).nullable(),
     // the driver's digest of a secret the person proves at the door
     credentialHash: p.text().nullable(),
+    // set by somebody else for one sign-in: it opens no session, only the
+    // way to put the person's own in its place
+    credentialTemporary: p.boolean().default(false),
     boundAt: p.datetime().defaultRaw('now()'),
     lastUsedAt: p.datetime().nullable(),
     // A binding is withdrawn, never erased: who could sign in as whom, and

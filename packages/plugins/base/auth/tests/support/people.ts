@@ -164,5 +164,6 @@ export const bound = (over: Partial<NonNullable<Entrance['bound']>> = {}) => ({
   boundAt: '2026-01-05T08:00:00.000Z',
   lastUsedAt: null,
   hasCredential: false,
+  temporary: false,
   ...over,
 })

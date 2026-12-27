@@ -57,6 +57,7 @@ export const entrancesOf = (tenantId: string, userId: string, userTypeId: string
         'b.boundAt',
         'b.lastUsedAt',
         eb('b.credentialHash', 'is not', null).as('hasCredential'),
+        'b.credentialTemporary',
         eb
           .selectFrom('SignInEvent as e')
           .select((e) => e.fn.max('e.occurredAt').as('at'))

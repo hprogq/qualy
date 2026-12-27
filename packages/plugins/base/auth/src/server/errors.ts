@@ -297,6 +297,13 @@ export class AuthBindingCredentialInvalid extends Schema.TaggedError<AuthBinding
   { httpApiStatus: 422, identifier: 'AuthBindingCredentialInvalid' },
 ) {}
 
+/** the credential put in place of one set for a single sign-in is that same one */
+export class CredentialUnchanged extends Schema.TaggedError<CredentialUnchanged>()(
+  'AUTH_CREDENTIAL_UNCHANGED',
+  {},
+  { httpApiStatus: 422, identifier: 'CredentialUnchanged' },
+) {}
+
 /**
  * The door finds people by a field this person has not got yet.
  *

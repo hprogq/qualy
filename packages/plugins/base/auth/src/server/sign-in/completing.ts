@@ -151,6 +151,10 @@ export const makeCompleteLogin = (
               binding.credentialHash !== input.bindingCredentialHash
             ) {
               refused = 'invalid-credentials'
+            } else if (binding.temporary) {
+              return yield* Effect.die(
+                new Error('a credential set for one sign-in opens no session: it is renewed first'),
+              )
             }
           }
           if (refused !== undefined) {

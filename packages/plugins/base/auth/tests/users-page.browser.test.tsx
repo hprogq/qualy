@@ -595,7 +595,34 @@ describe('how somebody comes in', () => {
     await expect.poll(() => putUserAuthBinding.mock.calls.length).toBe(1)
     expect((putUserAuthBinding.mock.calls[0] as unknown as [object])[0]).toEqual({
       params: { userId: person(1), providerId: DOOR.local },
-      payload: { secret: again },
+      payload: { secret: again, temporary: false },
+    })
+  })
+
+  it('makes one good for a single sign-in when that is asked for', async () => {
+    const putUserAuthBinding = vi.fn(() => Effect.succeed({ id: 'b-1' }))
+    await open(
+      {
+        listUserEntrances: () =>
+          Effect.succeed({
+            entrances: [entrance({ bound: bound({ hasCredential: true, temporary: true }) })],
+            manageable: true,
+          }),
+        putUserAuthBinding,
+      },
+      at,
+    )
+    // what the last one was set for is said where it is changed
+    await holds(panel().getByTestId('person-ways'), '下次登录时须修改密码')
+    await panel().getByRole('button', { name: '重置密码' }).click()
+    const dialog = page.getByRole('dialog', { name: '重置「学生1」的登录密码' })
+    const once = dialog.getByRole('checkbox', { name: '要求下次登录时修改密码' })
+    await expect.element(once).not.toBeChecked()
+    await once.click()
+    await dialog.getByRole('button', { name: '重置密码' }).click()
+    await expect.poll(() => putUserAuthBinding.mock.calls.length).toBe(1)
+    expect((putUserAuthBinding.mock.calls[0] as unknown as [object])[0]).toMatchObject({
+      payload: { temporary: true },
     })
   })
 

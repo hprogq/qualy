@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
 import { TooManyAttempts } from '@qualy/auth-contract/session'
+import { CredentialRenewalRequired } from '@qualy/auth-contract/sign-in-failure'
 import { CaptchaRequired } from '@qualy/plugin-captcha/contract'
 import { InvalidCredentials } from '@qualy/plugin-auth-local/api'
 import { registerCaptchaProvider, type CaptchaClientState } from '@qualy/plugin-captcha/client'
@@ -876,6 +877,93 @@ describe('the password form on its way and on its way out', () => {
       enabledAgain: false,
       sessionsAfter: 0,
     })
+  })
+})
+
+describe('a password set for one sign-in', () => {
+  const begin = async (auth: Record<string, unknown>) => {
+    let signedIn = false
+    await renderScreen({
+      client: fakeClient({
+        app: {
+          getManifest: () =>
+            Effect.sync(() =>
+              signedIn
+                ? { ...emptyManifest(), viewer: 'authenticated' as const, identity: 'u1' }
+                : emptyManifest(),
+            ),
+        },
+        auth: {
+          getSession: () =>
+            Effect.suspend(() =>
+              signedIn
+                ? Effect.succeed({
+                    user: { id: 'u1', displayName: '张三', email: null, tenantId: 't1' },
+                  })
+                : Effect.fail(apiError('AUTH_REQUIRED', undefined)),
+            ),
+          listLoginMethods: context([password]),
+          createCredentialRenewalAssessment: () =>
+            Effect.succeed({ checks: { length: true, impersonal: true, unguessable: true } }),
+          ...auth,
+        },
+        authLocal: {
+          login: () => Effect.fail(new CredentialRenewalRequired({ ticket: 'sealed' })),
+        },
+      }),
+      registry: {
+        login: { local: lazy(() => import('@qualy/plugin-auth-local/client/LoginMethod')) },
+      },
+      route: '/login?method=password',
+      children: <LoginPage />,
+    })
+    await page.getByLabelText('邮箱').fill('zhang@school.edu')
+    await page.getByLabelText('密码').fill('handed over by the office')
+    await page.getByTestId('local-submit').click()
+    await expect.element(page.getByRole('heading', { name: '设置新密码' })).toBeVisible()
+    return { signIn: () => void (signedIn = true) }
+  }
+  const own = 'quiet river stones at dusk'
+
+  it('is followed by one of their own, and then they are in', async () => {
+    const renew = vi.fn()
+    const session = await begin({
+      createCredentialRenewal: (input: unknown) =>
+        Effect.sync(() => {
+          renew(input)
+          session.signIn()
+          return { ok: true as const }
+        }),
+    })
+    // the ticket is nobody's to read off the address
+    expect(addressNow()).toBe('/login?method=password')
+    const submit = page.getByRole('button', { name: '设置并登录' })
+    await page.getByLabelText('新密码', { exact: true }).fill(own)
+    await page.getByLabelText('再次输入新密码').fill('something else entirely')
+    await submit.click()
+    await expect.element(page.getByTestId('password-mismatch')).toBeVisible()
+    expect(renew).not.toHaveBeenCalled()
+    await page.getByLabelText('再次输入新密码').fill(own)
+    await submit.click()
+    await expect.poll(addressNow).toBe('/')
+    expect(renew.mock.calls).toEqual([[{ payload: { ticket: 'sealed', secret: own } }]])
+  })
+
+  it('says why one will not do, and lets them go back and sign in again', async () => {
+    const answers = ['AUTH_CREDENTIAL_UNCHANGED', 'AUTH_FLOW_REJECTED']
+    await begin({
+      createCredentialRenewal: () =>
+        Effect.suspend(() => Effect.fail(apiError(answers.shift()!, undefined))),
+    })
+    await page.getByLabelText('新密码', { exact: true }).fill(own)
+    await page.getByLabelText('再次输入新密码').fill(own)
+    const submit = page.getByRole('button', { name: '设置并登录' })
+    await submit.click()
+    await expect.element(page.getByRole('alert')).toHaveTextContent('新密码不能与当前密码相同')
+    await submit.click()
+    await expect.element(page.getByRole('alert')).toHaveTextContent('操作已超时，请返回后重新登录')
+    await page.getByRole('button', { name: '返回', exact: true }).click()
+    await expect.element(page.getByTestId('local-submit')).toBeVisible()
   })
 })
 

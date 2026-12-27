@@ -337,6 +337,7 @@ export const userHandlers = handlersOf({
                   boundAt: instant(entrance.boundAt) ?? '',
                   lastUsedAt: instant(entrance.lastUsedAt),
                   hasCredential: entrance.hasCredential === true,
+                  temporary: entrance.credentialTemporary === true,
                 },
         })),
       },
@@ -366,7 +367,7 @@ export const userHandlers = handlersOf({
       principal.tenantId,
       params.userId,
       params.providerId,
-      { secret: payload.secret },
+      { secret: payload.secret, temporary: payload.temporary === true },
       principal,
     )
     return { id }

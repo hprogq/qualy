@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { CopyIcon, RefreshCwIcon } from 'lucide-react'
 import { Feedback, Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { Checkbox } from '@qualy/ui/checkbox'
 import { ToldNote } from '@qualy/ui/folio'
 import { Input } from '@qualy/ui/input'
 import { Segmented } from '@qualy/ui/screen'
@@ -57,6 +58,7 @@ const styles = stylex.create({
     letterSpacing: '0.02em',
     overflowWrap: 'anywhere',
   },
+  once: { display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' },
 })
 
 export function PasswordDialog({
@@ -82,6 +84,8 @@ export function PasswordDialog({
   const [way, setWay] = useState<'made' | 'typed'>('made')
   const [made, setMade] = useState(() => madeUp(least))
   const [typed, setTyped] = useState('')
+  // good for one sign-in, at which they put their own in its place
+  const [temporary, setTemporary] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // said in red once a press found something wrong, for as long as it is
   const [refused, setRefused] = useState(false)
@@ -103,7 +107,7 @@ export function PasswordDialog({
     mutationFn: () =>
       api.identity.putUserAuthBinding({
         params: { userId, providerId: entrance.providerId },
-        payload: { secret: way === 'made' ? made : typed },
+        payload: { secret: way === 'made' ? made : typed, temporary },
       }),
     onMutate: () => setProblem(null),
     onSuccess: async () => {
@@ -235,6 +239,10 @@ export function PasswordDialog({
               />
             </>
           )}
+          <label {...stylex.props(styles.once)}>
+            <Checkbox checked={temporary} onCheckedChange={(next) => setTemporary(next === true)} />
+            {m.password_temporary()}
+          </label>
         </form>
       </FormDialog>
       {reauthentication.dialog}

@@ -115,9 +115,11 @@ export function PersonWays({
       const value = user[resolution.field]
       if (value === null) return missing(resolution.field)
       if (binding?.mode === 'managed')
-        return bound?.hasCredential === true
-          ? m.ways_withPassword({ account: value })
-          : m.ways_withoutPassword({ account: value })
+        return bound?.hasCredential !== true
+          ? m.ways_withoutPassword({ account: value })
+          : bound.temporary
+            ? m.ways_withTemporary({ account: value })
+            : m.ways_withPassword({ account: value })
       return resolution.field === 'email'
         ? m.ways_byEmail({ value })
         : m.ways_byNumber({ number, value })

@@ -96,6 +96,21 @@ export const sessionApiHandlers = HttpApiBuilder.group(local, 'auth', (handlers)
       }),
     )
     .handle(
+      'createCredentialRenewalAssessment',
+      Effect.fn('auth.createCredentialRenewalAssessment.handler')(function* ({ payload }) {
+        const signIn = yield* SignIn
+        return { checks: yield* signIn.assessRenewal(payload) }
+      }),
+    )
+    .handle(
+      'createCredentialRenewal',
+      Effect.fn('auth.createCredentialRenewal.handler')(function* ({ payload }) {
+        const signIn = yield* SignIn
+        yield* signIn.renew(payload)
+        return { ok: true as const }
+      }),
+    )
+    .handle(
       'createEmailVerificationRedemption',
       Effect.fn('auth.createEmailVerificationRedemption.handler')(function* ({ payload }) {
         const flows = yield* EmailFlows

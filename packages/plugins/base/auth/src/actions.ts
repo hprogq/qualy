@@ -304,6 +304,8 @@ export const BindingWritten = AuditAction.define({
     bindingId: id,
     /** a first binding, or the replacement of the one that stood */
     replaced: Schema.Boolean,
+    /** set for one sign-in, at which the person puts their own in its place */
+    temporary: Schema.optional(Schema.Boolean),
     endedSessions: Schema.Number,
   }),
 })

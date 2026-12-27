@@ -18,6 +18,8 @@ export const FROZEN_ROUTES = [
   'POST /auth/password-resets/inspections',
   'POST /auth/password-resets/assessments',
   'POST /auth/password-resets/redemptions',
+  'POST /auth/credential-renewals',
+  'POST /auth/credential-renewals/assessments',
   'POST /auth/email-verifications/redemptions',
   'POST /auth/email-changes/redemptions',
   'PUT /auth/providers/{providerId}/audience',

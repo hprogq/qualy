@@ -91,6 +91,7 @@ export const doorsOf = (tenantId: string, userId: string, userTypeId: string | n
         'b.boundAt',
         'b.lastUsedAt',
         eb('b.credentialHash', 'is not', null).as('hasCredential'),
+        'b.credentialTemporary',
         eb
           .selectFrom('SignInEvent as e')
           .select((e) => e.fn.max('e.occurredAt').as('at'))
@@ -263,6 +264,7 @@ export const make = Effect.fn('Iam.self.make')(function* () {
                     boundAt: door.boundAt!,
                     lastUsedAt: door.lastUsedAt,
                     hasCredential: door.hasCredential === true,
+                    temporary: door.credentialTemporary === true,
                   },
             // letting it go ends the session this is asked from
             thisSession: door.bindingId !== null && inHand?.authBindingId === door.bindingId,

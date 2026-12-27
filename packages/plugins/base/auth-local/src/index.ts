@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Redacted } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { type LoginDriver, LoginSessions } from '@qualy/auth-contract/login'
 import { Login } from '@qualy/auth-contract/plugin'
@@ -18,6 +18,7 @@ import {
 } from './password.ts'
 import { acceptable, assessPassword } from './strength.ts'
 import { TooManyAttempts } from '@qualy/auth-contract/session'
+import { CredentialRenewalRequired } from '@qualy/auth-contract/sign-in-failure'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -174,6 +175,18 @@ const handlers = HttpApiBuilder.group(local, 'authLocal', (handlers) =>
       // account's own state is asked about - a disabled account refused next
       // was still opened by the right password, not attacked
       yield* sessions.clearIdentifierRisk({ provider: resolved, identifier })
+      if (binding.temporary) {
+        // right, and good for one thing: putting a password of their own in its place
+        const ticket = yield* sessions.beginRenewal({
+          tenantId: resolved.tenantId,
+          providerId: resolved.providerId,
+          userId: person.userId,
+          bindingId: binding.id,
+          credentialHash: binding.credentialHash,
+        })
+        if (ticket === undefined) return yield* new InvalidCredentials()
+        return yield* new CredentialRenewalRequired({ ticket: Redacted.value(ticket) })
+      }
       const user = yield* sessions.completeLogin({
         tenantId: resolved.tenantId,
         providerId: resolved.providerId,

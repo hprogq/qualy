@@ -18,6 +18,7 @@ import { signInDeps } from './sign-in/deps.ts'
 import { makeFinding } from './sign-in/finding.ts'
 import { makeSignInPage } from './sign-in/page.ts'
 import { makeRedirects } from './sign-in/redirects.ts'
+import { makeRenewing } from './sign-in/renewing.ts'
 import { makeTrying } from './sign-in/trying.ts'
 import type { AnonymousTenantResolver } from './tenancy.ts'
 
@@ -35,15 +36,18 @@ export const make = Effect.fn('Auth.signIn.make')(function* () {
   const basics = signInBasics(deps)
   const finding = makeFinding(deps, basics)
   const redirects = makeRedirects(deps, basics, finding)
+  const completing = makeCompleteLogin(deps, basics)
+  const { beginRenewal, assessRenewal, renew } = makeRenewing(deps, basics, completing)
   const sessions: LoginSessionsShape = {
     ...finding,
     ...redirects,
     ...makeTrying(deps, basics, { ...finding, ...redirects }),
     ...makeAttempts(deps, basics),
     ...makeBindSubject(deps, basics),
-    ...makeCompleteLogin(deps, basics),
+    ...completing,
+    beginRenewal,
   }
-  return { sessions, ...makeSignInPage(deps, basics) }
+  return { sessions, assessRenewal, renew, ...makeSignInPage(deps, basics) }
 })
 
 export class SignIn extends Context.Service<SignIn, Effect.Success<ReturnType<typeof make>>>()(

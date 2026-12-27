@@ -51,6 +51,11 @@ export type LoginPresentationDeclaration =
 export interface LoginMethodRendererProps {
   method: LoginMethod & { mode: 'component' }
   onAuthenticated: () => void
+  /**
+   * What was typed is right and was set for one sign-in: the page takes the
+   * ticket, asks for a credential of the person's own and signs them in.
+   */
+  onRenewal: (ticket: string) => void
   /** a demonstration account picked on the sign-in page, for a form that takes an address and password */
   prefill?: { readonly email: string; readonly password: string }
 }
@@ -757,6 +762,11 @@ export interface FoundBinding {
   readonly id: string
   readonly userId: string
   readonly credentialHash: string | null
+  /**
+   * Set by somebody else for one sign-in. Once it is proven the driver asks
+   * for `beginRenewal` instead of a session, which it could not have.
+   */
+  readonly temporary: boolean
 }
 
 /**
@@ -985,6 +995,24 @@ export interface LoginSessionsShape {
     },
   ) => Effect.Effect<void>
   /**
+   * The driver proved a temporary credential: a ticket for putting the
+   * person's own in its place, which the driver sends back as an
+   * `AUTH_CREDENTIAL_RENEWAL_REQUIRED` refusal.
+   *
+   * It names the credential that was proven and is worth nothing once that
+   * is replaced, however that came about, or after a few minutes. Undefined
+   * when the account may not come in after all, which is recorded here as
+   * `completeLogin` records it and answered as uniformly.
+   */
+  readonly beginRenewal: (input: {
+    tenantId: string
+    providerId: string
+    userId: string
+    bindingId: string
+    /** the exact credential the driver verified */
+    credentialHash: string
+  }) => Effect.Effect<Redacted.Redacted<string> | undefined>
+  /**
    * The driver proved the user; create a session, or reauthenticate the
    * initiating session without replacing the browser cookie.
    *
@@ -998,7 +1026,9 @@ export interface LoginSessionsShape {
    * the door it came through. On success the session (which remembers this
    * door and this binding), the binding's last-used stamp and the sign-in
    * event commit as one transaction. Reauthentication updates the initiating
-   * session's proof and grants instead. The only place a session is ever created.
+   * session's proof and grants instead. The only place a session is ever
+   * created, and never for a temporary credential: a driver that asks for one
+   * without looking is broken.
    */
   readonly completeLogin: (input: {
     tenantId: string

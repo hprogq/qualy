@@ -1,4 +1,5 @@
 import { TooManyAttemptsResponse } from '@qualy/auth-contract/session'
+import { CredentialRenewalRequired } from '@qualy/auth-contract/sign-in-failure'
 import { CaptchaProof, CaptchaRequired } from '@qualy/plugin-captcha/contract'
 import { Schema } from 'effect'
 import { HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
@@ -49,6 +50,12 @@ export const authLocalApiGroup = HttpApiGroup.make('authLocal').add(
       captcha: Schema.optional(CaptchaProof),
     }),
     success: Schema.Struct({ user: signedInUser }),
-    error: [InvalidCredentials, TooManyAttemptsResponse, CaptchaRequired],
+    error: [
+      InvalidCredentials,
+      TooManyAttemptsResponse,
+      CaptchaRequired,
+      // only ever answered to the right password
+      CredentialRenewalRequired,
+    ],
   }),
 )

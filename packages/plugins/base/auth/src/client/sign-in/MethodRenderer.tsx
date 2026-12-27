@@ -39,10 +39,12 @@ const styles = stylex.create({
 export function MethodRenderer({
   method,
   onAuthenticated,
+  onRenewal,
   prefill,
 }: {
   method: LoginMethod & { mode: 'component' }
   onAuthenticated: () => void
+  onRenewal: (ticket: string) => void
   prefill: { readonly email: string; readonly publicPassword: string } | undefined
 }) {
   // Two ways a driver can fail to draw its form, one thing to say about
@@ -73,6 +75,7 @@ export function MethodRenderer({
         props={{
           method,
           onAuthenticated,
+          onRenewal,
           ...(prefill === undefined
             ? {}
             : { prefill: { email: prefill.email, password: prefill.publicPassword } }),

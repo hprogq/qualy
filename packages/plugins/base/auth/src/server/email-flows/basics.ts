@@ -2,17 +2,15 @@ import { Effect, Option } from 'effect'
 import { TooManyAttempts } from '@qualy/auth-contract/session'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { transaction } from '@qualy/plugin-database/server'
-import type { Principal } from '@qualy/rbac-contract'
-import { BindingWritten } from '../../actions.ts'
-import { actorOf } from '../audit-actor.ts'
 import { db, lockTenant } from '../db.ts'
 import { ChallengeInvalid, MailNotSent } from '../errors.ts'
 import type { HardLimitRule } from '../limiter.ts'
 import { type MailPurpose, noticeFor } from '../mail.ts'
+import { makeWriteOwnCredential } from '../own-credential.ts'
 import { doorsOf } from '../self.ts'
-import { insertChallenge, openChallenge, retireChallenges, spend } from './challenges.ts'
+import { insertChallenge, openChallenge, spend } from './challenges.ts'
 import type { EmailDeps } from './deps.ts'
-import { credentialOf, endSessions, type Person, tenantSlug } from './people.ts'
+import { credentialOf, type Person, tenantSlug } from './people.ts'
 
 // What the parts of these flows do alike.
 
@@ -166,56 +164,7 @@ export const emailBasics = (deps: EmailDeps) => {
         ),
       )
 
-  const writeCredential = Effect.fn('Auth.email.writeCredential')(function* (
-    tenantId: string,
-    person: Person,
-    door: { readonly id: string },
-    credentialHash: string,
-    keep: string | undefined,
-    actor: Principal,
-  ) {
-    const standing = yield* credentialOf(tenantId, person.id, door.id)
-    const bindingId =
-      standing === undefined
-        ? (yield* db.query((k) =>
-            k
-              .insertInto('UserAuthBinding')
-              .values({
-                tenantId,
-                userId: person.id,
-                authProviderId: door.id,
-                subject: null,
-                credentialHash,
-              })
-              .returning('id')
-              .executeTakeFirstOrThrow(),
-          )).id
-        : (yield* db.query((k) =>
-            k
-              .updateTable('UserAuthBinding')
-              .set({ credentialHash })
-              .where('tenantId', '=', tenantId)
-              .where('id', '=', standing.id)
-              .returning('id')
-              .executeTakeFirstOrThrow(),
-          )).id
-    const endedSessions = yield* endSessions(tenantId, person.id, keep)
-    // a move to another address asked for in a session that just ended
-    // must not outlive it in somebody's inbox
-    yield* retireChallenges(tenantId, person.id, ['change'])
-    yield* audit.record(BindingWritten, {
-      tenantId,
-      actor: yield* actorOf(tenantId, actor),
-      target: { id: person.id, label: person.displayName },
-      ...(person.primaryOrgNodeId === null ? {} : { organizationId: person.primaryOrgNodeId }),
-      details: {
-        providerId: door.id,
-        bindingId,
-        replaced: standing !== undefined,
-        endedSessions,
-      },
-    })
-  })
+  const writeCredential = makeWriteOwnCredential(audit)
 
   const inLock = <A, E, R>(tenantId: string, body: Effect.Effect<A, E, R>) =>
     withDb(

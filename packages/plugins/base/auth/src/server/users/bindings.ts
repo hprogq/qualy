@@ -82,13 +82,14 @@ export const makeUserBindings = (
      * password. Everything that decides whether the write may happen is asked
      * again inside the lock. Replacing a credential ends the sessions: a
      * changed password that leaves the old session alive has not locked
-     * anybody out.
+     * anybody out. A temporary one opens no session itself: the person who
+     * proves it puts their own in its place first (sign-in/renewing.ts).
      */
     putBinding: Effect.fn('Iam.users.putBinding')(function* (
       tenantId: string,
       userId: string,
       providerId: string,
-      input: { secret: string },
+      input: { secret: string; /** good for one sign-in */ temporary?: boolean },
       as: Principal,
     ) {
       // authority first, so somebody without it learns nothing about the
@@ -145,6 +146,7 @@ export const makeUserBindings = (
                       // binding holds the credential and nothing else
                       subject: null,
                       credentialHash: prepared.credentialHash,
+                      credentialTemporary: input.temporary === true,
                     })
                     .returning('id')
                     .executeTakeFirstOrThrow(),
@@ -152,7 +154,10 @@ export const makeUserBindings = (
               : (yield* db.query((k) =>
                   k
                     .updateTable('UserAuthBinding')
-                    .set({ credentialHash: prepared.credentialHash })
+                    .set({
+                      credentialHash: prepared.credentialHash,
+                      credentialTemporary: input.temporary === true,
+                    })
                     .where('tenantId', '=', tenantId)
                     .where('id', '=', standing.id)
                     .returning('id')
@@ -168,7 +173,13 @@ export const makeUserBindings = (
             actor: yield* actorOf(tenantId, as),
             target: { id: user.id, label: user.displayName },
             organizationId: user.primaryOrgNodeId!,
-            details: { providerId, bindingId, replaced: standing !== undefined, endedSessions },
+            details: {
+              providerId,
+              bindingId,
+              replaced: standing !== undefined,
+              temporary: input.temporary === true,
+              endedSessions,
+            },
           })
           return bindingId
         }),
@@ -283,7 +294,7 @@ export const makeUserBindings = (
               : (yield* db.query((k) =>
                   k
                     .updateTable('UserAuthBinding')
-                    .set({ credentialHash: prepared.credentialHash })
+                    .set({ credentialHash: prepared.credentialHash, credentialTemporary: false })
                     .where('tenantId', '=', tenantId)
                     .where('id', '=', standing.id)
                     .returning('id')

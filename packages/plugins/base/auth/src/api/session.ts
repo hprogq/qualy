@@ -21,6 +21,7 @@ import { CaptchaProof, CaptchaRequired } from '@qualy/plugin-captcha/contract'
 import {
   AuthBindingCredentialInvalid,
   ChallengeInvalid,
+  CredentialUnchanged,
   SecretChecks,
   UserEmailConflict,
 } from '../server/errors.ts'
@@ -71,6 +72,9 @@ const signedInUser = Schema.Struct({
   }),
   tenant: Schema.Struct({ id: Schema.String, slug: Schema.String, name: Schema.String }),
 })
+
+/** sealed by the server and handed back as it is */
+const renewalTicket = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
 
 export const sessionApiGroup = HttpApiGroup.make('auth')
   .add(
@@ -184,6 +188,38 @@ export const sessionApiGroup = HttpApiGroup.make('auth')
       }),
       success: Schema.Struct({ ok: Schema.Literal(true) }),
       error: [ChallengeInvalid, AuthBindingCredentialInvalid, TooManyAttemptsResponse],
+    }),
+  )
+  .add(
+    // What a password set by an administrator for one sign-in is exchanged
+    // for: the ticket came back with the sign-in it could not complete.
+    HttpApiEndpoint.post(
+      'createCredentialRenewalAssessment',
+      '/auth/credential-renewals/assessments',
+      {
+        payload: Schema.Struct({
+          ticket: renewalTicket,
+          secret: Schema.String.check(Schema.isMaxLength(1024)),
+        }),
+        success: Schema.Struct({ checks: SecretChecks }),
+        error: [SignInFlowRejected, TooManyAttemptsResponse],
+      },
+    ),
+  )
+  .add(
+    // the person's own password, set in its place, and the session it opens
+    HttpApiEndpoint.post('createCredentialRenewal', '/auth/credential-renewals', {
+      payload: Schema.Struct({
+        ticket: renewalTicket,
+        secret: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+      }),
+      success: Schema.Struct({ ok: Schema.Literal(true) }),
+      error: [
+        SignInFlowRejected,
+        AuthBindingCredentialInvalid,
+        CredentialUnchanged,
+        TooManyAttemptsResponse,
+      ],
     }),
   )
   .add(
