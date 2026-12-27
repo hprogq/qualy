@@ -13,14 +13,15 @@ import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { useExit } from '../hooks/use-exit.ts'
+import { useModalLayer } from '../hooks/use-modal-layer.ts'
 import { Button } from './button.tsx'
 import { XIcon } from 'lucide-react'
 
 // The Qualy dialog keeps its compound shape over the widget library's modal.
-// The library owns the portal, the focus trap, the scroll lock, the Escape
-// policy (window listener that ignores marked elements - what lets an inner
-// popover or select answer first) and the exit transition; the adapter owns
-// the product's prop shape and the title/description accessibility wiring.
+// The library owns the portal, the focus trap, the scroll lock and the exit
+// transition; the adapter owns the product's prop shape, the title/description
+// accessibility wiring, and how windows stand over one another, the Escape that
+// closes the highest with it (hooks/use-modal-layer.ts).
 
 // The entrance is a CSS insertion animation rather than the widget's own
 // transition: its transition machine treats a modal that mounts already open
@@ -304,6 +305,7 @@ function DialogContent({
   const { open, setOpen, descriptionId, hasDescription } = useDialog()
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const { shown, closing } = useExit(open, EXIT_MS, contentRef)
+  const height = useModalLayer(open && shown, () => setOpen(false))
   // Compensation, not preference: the library hard-codes aria-describedby
   // after spreading props (undefined without its own Body element), so the
   // association with the product's description paragraph is written on the
@@ -341,7 +343,9 @@ function DialogContent({
       // see lib/use-focus-back.ts
       returnFocus={false}
       lockScroll
-      closeOnEscape={!closing}
+      zIndex={height}
+      // see hooks/use-modal-layer.ts
+      closeOnEscape={false}
       closeOnClickOutside={!closing}
       // motion has one owner and it is not the widget: the entrance is the
       // stylesheet's insertion animation, the exit the data-closing styles,

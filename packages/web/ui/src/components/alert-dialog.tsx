@@ -12,6 +12,7 @@ import { veil } from '../lib/veil.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { useExit } from '../hooks/use-exit.ts'
+import { useModalLayer } from '../hooks/use-modal-layer.ts'
 import { Button } from './button.tsx'
 
 // An interruption that demands an answer: same modal substrate as the
@@ -257,6 +258,7 @@ function AlertDialogContent({
   const { open, setOpen, descriptionId, hasDescription } = useAlert()
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const { shown, closing } = useExit(open, EXIT_MS, contentRef)
+  const height = useModalLayer(open && shown, () => setOpen(false))
   const [hasMedia, setHasMedia] = React.useState(false)
   const layout = React.useMemo<AlertLayout>(
     () => ({ roomy: size === 'default', hasMedia, setHasMedia }),
@@ -300,7 +302,9 @@ function AlertDialogContent({
       // see lib/use-focus-back.ts
       returnFocus={false}
       lockScroll
-      closeOnEscape={!closing}
+      zIndex={height}
+      // see hooks/use-modal-layer.ts
+      closeOnEscape={false}
       // an alert is answered, not dismissed by a stray click on the page
       closeOnClickOutside={false}
       transitionProps={{ duration: 0 }}

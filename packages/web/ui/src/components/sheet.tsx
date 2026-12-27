@@ -15,6 +15,7 @@ import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { useExit } from '../hooks/use-exit.ts'
+import { useModalLayer } from '../hooks/use-modal-layer.ts'
 import { useHydrating } from '../hooks/use-hydrating.ts'
 import { Button } from './button.tsx'
 import { XIcon } from 'lucide-react'
@@ -271,27 +272,6 @@ function SheetClose({
   )
 }
 
-/**
- * Whether a photo viewer is standing over the sheet.
- *
- * The viewer portals to <body> and answers Escape itself; while it is up,
- * that Escape must not also close the sheet under it. The viewer mounts
- * imperatively (no prop reaches this component), so its presence is watched
- * on the body and fed to the drawer's own closeOnEscape switch.
- */
-function usePhotoViewerOpen(active: boolean): boolean {
-  const [viewerOpen, setViewerOpen] = React.useState(false)
-  React.useEffect(() => {
-    if (!active) return
-    const read = () => setViewerOpen(document.querySelector('.PhotoView-Portal') !== null)
-    read()
-    const observer = new MutationObserver(read)
-    observer.observe(document.body, { childList: true })
-    return () => observer.disconnect()
-  }, [active])
-  return viewerOpen
-}
-
 /** how long the exit plays; the closing transition in theme.css matches it */
 const EXIT_MS = 200
 
@@ -412,7 +392,6 @@ function SheetContent({
   const hydrating = useHydrating()
   const [there, setThere] = React.useState(hydrating && open)
   if (there && !open) setThere(false)
-  const photoOpen = usePhotoViewerOpen(open)
   const dragHandlers = useDragDismiss(
     side === 'bottom',
     closing,
@@ -422,6 +401,7 @@ function SheetContent({
   // the page behind a modal leaves the conversation entirely - once the panel
   // is there, and no longer than it is open
   const standing = open && shown
+  const height = useModalLayer(standing, () => setOpen(false))
   React.useEffect(() => {
     if (!standing) return
     return retainInertBackground(() => contentRef.current)
@@ -435,7 +415,9 @@ function SheetContent({
       // see lib/use-focus-back.ts
       returnFocus={false}
       lockScroll
-      closeOnEscape={!photoOpen && !closing}
+      zIndex={height}
+      // see hooks/use-modal-layer.ts
+      closeOnEscape={false}
       closeOnClickOutside
       // motion has one owner and it is not the widget: entrances are CSS
       // insertion animations, exits are the data-closing transition, and
