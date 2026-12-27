@@ -8,12 +8,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./client/ActLogSlot": "./src/client/ActLogSlot.tsx",
     "./client/AuditEventsPage": {
       "react-server": "./src/client/AuditEventsPage.server.tsx",
       "default": "./src/client/AuditEventsPage.tsx"
     },
     "./client/UserAuditPage": "./src/client/UserAuditPage.tsx",
-    "./client/log": "./src/client/log.ts",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",

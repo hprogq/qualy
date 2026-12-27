@@ -50,6 +50,8 @@ export interface TermView {
   readonly categoryId: string
   readonly label: Text
   readonly description: Text | null
+  /** where the word is read */
+  readonly seenIn: Text | null
   readonly order: number
   readonly maxLength: number
   readonly defaults: Readonly<Record<string, string>>
@@ -75,6 +77,8 @@ export class SettingsStore extends Context.Service<
       settingId: string,
       input: { readonly version: number; readonly override: Readonly<Record<string, string>> },
       as: Principal,
+      /** the language what was done is written down in */
+      locale: SupportedLocale,
     ) => Effect.Effect<
       { readonly id: string; readonly override: LocalizedTextOverride; readonly version: number },
       SettingNotFound | SettingVersionConflict | SettingValueInvalid | AccessDenied
@@ -163,6 +167,7 @@ const make = Effect.gen(function* () {
           categoryId: term.categoryId,
           label: term.label,
           description: term.description ?? null,
+          seenIn: term.seenIn ?? null,
           order: term.order,
           maxLength: term.maxLength,
           defaults: defaultsOf(term),
@@ -173,17 +178,8 @@ const make = Effect.gen(function* () {
     } satisfies TerminologyView
   })
 
-  /** what a term is called after a write: the first override that says anything, else its default */
-  const termWord = (
-    termDefaults: LocalizedText,
-    override: Readonly<Record<string, string | undefined>>,
-  ): string => {
-    const spoken = Object.values(override).find((word) => (word ?? '') !== '')
-    return spoken ?? Object.values(termDefaults).find((word) => word !== '') ?? ''
-  }
-
   const writeTerm: SettingsStore['Service']['writeTerm'] = Effect.fn('Settings.writeTerm')(
-    function* (tenantId, settingId, input, as) {
+    function* (tenantId, settingId, input, as, locale) {
       yield* rbac.require(as, MANAGE)
       const term = termById.get(settingId)
       if (term === undefined) return yield* new SettingNotFound()
@@ -203,6 +199,14 @@ const make = Effect.gen(function* () {
           Effect.gen(function* () {
             yield* lockTenant(tenantId)
             yield* rbac.require(as, MANAGE)
+            const before = yield* db.query((k) =>
+              k
+                .selectFrom('TenantSettingValue')
+                .select('value')
+                .where('tenantId', '=', tenantId)
+                .where('settingId', '=', settingId)
+                .executeTakeFirst(),
+            )
             // the row moves only from the version the writer read: a second
             // administrator saving over the first is told, not overwritten
             const version =
@@ -231,17 +235,24 @@ const make = Effect.gen(function* () {
                       .executeTakeFirst(),
                   )
             if (version === undefined) return yield* new SettingVersionConflict()
-            yield* audit.record(TermOverrideUpdated, {
-              tenantId,
-              actor: { kind: 'user', userId: as.userId },
-              // the word the tenant now uses, or the default it went back
-              // to: "auth/business-number" is this plugin's key for the term,
-              // and told a reader of the trail nothing
-              target: { id: settingId, label: termWord(defaultsOf(term), next) },
-              details: {
-                locales: Object.keys(next) as ('zh-CN' | 'en-US')[],
-              },
+            const said = (words: Readonly<Record<string, string | undefined>>, one: string) =>
+              (words[one] ?? '') === ''
+                ? (defaultsOf(term) as Record<string, string>)[one]!
+                : words[one]!
+            const was = before === undefined ? {} : wordsOf(before.value)
+            const changes = Object.keys(defaultsOf(term)).flatMap((one) => {
+              const [from, to] = [said(was, one), said(next, one)]
+              return from === to ? [] : [{ field: one, from, to }]
             })
+            // writing the same word again is no change of it
+            if (changes.length > 0) {
+              yield* audit.record(TermOverrideUpdated, {
+                tenantId,
+                actor: { kind: 'user', userId: as.userId },
+                target: { id: settingId, label: render(term.label, { locale }) },
+                details: { changes },
+              })
+            }
             return { id: settingId, override: next, version: version.version }
           }),
         ),
@@ -325,6 +336,7 @@ export const settingsApiHandlers = HttpApiBuilder.group(local, 'settings', (hand
           `${params.namespace}/${params.name}`,
           { version: payload.version, override: payload.override },
           principal,
+          yield* requestLocale,
         )
       }),
     ),

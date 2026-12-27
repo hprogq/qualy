@@ -42,9 +42,9 @@ export default function UserAuditPage() {
       <ActLog
         key={by ? 'by' : 'about'}
         inset
-        of={by ? { by: userId } : { kind: PERSON, id: userId }}
+        {...(by ? { by: userId } : { kind: PERSON, id: userId })}
         // what was done to them is all about them: their name on every line says nothing
-        named={by}
+        unnamed={!by}
         none={(by ? m.userEvents_emptyBy : m.userEvents_emptyAbout)()}
       />
     </div>

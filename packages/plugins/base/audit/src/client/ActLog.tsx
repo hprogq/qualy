@@ -12,6 +12,7 @@ import { OutlineLog } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import type { ActLogContext } from '@qualy/ui-contract'
 import type { AuditActView } from '../api.ts'
 import { ActDrawer } from './ActDrawer.tsx'
 import { auditApi } from './api.ts'
@@ -85,26 +86,8 @@ const styles = stylex.create({
   more: { display: 'flex', justifyContent: 'center', paddingBlockStart: 14 },
 })
 
-/** which acts a page is told: upon some kinds of thing, upon one thing, or by one person */
-export type ActsAbout =
-  | { readonly kinds: readonly string[] }
-  | { readonly kind: string; readonly id: string }
-  | { readonly by: string }
-
-export function ActLog({
-  of,
-  inset = false,
-  named = true,
-  none,
-}: {
-  of: ActsAbout
-  /** it stands in a part of a page rather than on a sheet of its own */
-  inset?: boolean
-  /** what each act was done to is said; a page about one thing says that itself */
-  named?: boolean
-  /** what is said where nothing was done yet */
-  none?: string
-}) {
+export function ActLog(of: ActLogContext) {
+  const { inset = false, unnamed = false, none } = of
   const api = useApi(auditApi)
   const query = useApiQuery(auditApi)
   const run = useRunApi()
@@ -158,7 +141,7 @@ export function ActLog({
               <span {...stylex.props(styles.said)}>
                 <span {...stylex.props(styles.act)}>{actWord(act)}</span>
                 {act.outcome !== 'success' && <Ended of={act} />}
-                {(named || act.many > 1) && <Targets act={act} sought="" />}
+                {(!unnamed || act.many > 1) && <Targets act={act} sought="" />}
                 {act.changes.length > 0 && (
                   <span {...stylex.props(styles.changes)}>
                     <ChangeWords changes={act.changes} />

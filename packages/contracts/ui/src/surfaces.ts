@@ -95,6 +95,7 @@ export interface UiSlotContextTypes {
   'account-shell/header': undefined
   'iam/resource-grant-renderer': ResourceGrantContext
   'iam/person-card': PersonCardContext
+  'audit/act-log': ActLogContext
   'iam/people-picker': PeoplePickerContext
   'iam/people-picker-view': PeoplePickerViewContext
   'iam/people-import-picker': PeopleImportContext
@@ -506,6 +507,32 @@ export interface PersonCardContext {
   userId: string
   displayName: string
   businessNo?: string | null
+}
+
+/**
+ * What was done to the things a page is about, told on that page.
+ *
+ * The plugin that keeps the trail owns this, and it is there for whoever may
+ * read the trail and nobody else: a page asks whether it is offered before it
+ * makes room for it (`useSlotOffered`), and never learns what an event is.
+ */
+export const actLog = defineUiSlot({
+  key: 'audit/act-log',
+  cardinality: 'one',
+})
+
+/** which acts: upon some kinds of thing, upon one thing, or by one person */
+export type ActLogContext = (
+  | { readonly kinds: readonly string[] }
+  | { readonly kind: string; readonly id: string }
+  | { readonly by: string }
+) & {
+  /** it stands in a part of a page rather than on a sheet of its own */
+  readonly inset?: boolean
+  /** what each act was done to is left out: the page is about that one thing */
+  readonly unnamed?: boolean
+  /** what is said where nothing was done yet */
+  readonly none?: string
 }
 
 /**

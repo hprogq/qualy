@@ -46,6 +46,8 @@ export interface LocalizedTextSettingDefinition {
   readonly categoryId: string
   readonly label: Text
   readonly description?: Text
+  /** where the word is read, for whoever is about to choose another */
+  readonly seenIn?: Text
   readonly order: number
   /** the product's own word: a message of the declaring plugin, said in each locale */
   readonly default: Text
@@ -77,6 +79,8 @@ export const defineTerm = (definition: {
   readonly categoryId: string
   readonly label: Text
   readonly description?: Text
+  /** where the word is read, for whoever is about to choose another */
+  readonly seenIn?: Text
   readonly order: number
   readonly default: Text
   readonly maxLength?: number
@@ -90,6 +94,7 @@ export const defineTerm = (definition: {
   categoryId: definition.categoryId,
   label: definition.label,
   ...(definition.description === undefined ? {} : { description: definition.description }),
+  ...(definition.seenIn === undefined ? {} : { seenIn: definition.seenIn }),
   order: definition.order,
   default: definition.default,
 })

@@ -26,6 +26,7 @@ export const authTermDefinitions = {
     categoryId: authTermCategories.identity.id,
     label: text(m.settings_term_businessNumber),
     description: text(m.settings_term_businessNumberDescription),
+    seenIn: text(m.settings_term_businessNumberSeenIn),
     default: text(m.settings_term_businessNumberDefault),
     order: 10,
   }),

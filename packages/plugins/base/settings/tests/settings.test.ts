@@ -246,6 +246,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
                   personId.id,
                   { version: 0, override: { 'zh-CN': '原编号' } },
                   t.admin,
+                  'zh-CN',
                 )
               }
               const held = yield* Deferred.make<void>()
@@ -273,6 +274,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
                   personId.id,
                   { version, override: { 'zh-CN': '已失权写入' } },
                   t.admin,
+                  'zh-CN',
                 ),
               ).pipe(Effect.forkChild)
               yield* Effect.promise(() =>
@@ -314,6 +316,41 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
     120_000,
   )
 
+  it('writes down what a word was and is, and nothing where it stays the same', async () => {
+    const db = await createTestContext('settings-record')
+    try {
+      const rows = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const store = yield* SettingsStore
+            const t = yield* seed('recorded')
+            const write = (version: number, override: Record<string, string>) =>
+              store.writeTerm(t.tenant, personId.id, { version, override }, t.admin, 'zh-CN')
+            yield* write(0, { 'zh-CN': '工号' })
+            // the same words again, and then the product's own
+            yield* write(1, { 'zh-CN': '工号', 'en-US': '' })
+            yield* write(2, {})
+            return (yield* runSql<{ label: string; details: unknown }>(sql`
+              select target_label as label, details from audit_events
+               where tenant_id = ${t.tenant} and action_code = 'settings.term.update'
+               order by id`)).rows
+          }),
+        ),
+      )
+      const own = rows[0]!.details as { changes: { from: string }[] }
+      const word = own.changes[0]!.from
+      expect(rows.map(({ details }) => details)).toEqual([
+        { changes: [{ field: 'zh-CN', from: word, to: '工号' }] },
+        { changes: [{ field: 'zh-CN', from: '工号', to: word }] },
+      ])
+      // named by what the term is, not by the word it goes by now
+      expect(new Set(rows.map(({ label }) => label)).size).toBe(1)
+    } finally {
+      await db.dispose()
+    }
+  })
+
   it('keeps each tenant to its own words and falls back per locale', async () => {
     const db = await createTestContext('settings-words')
     try {
@@ -330,6 +367,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
               personId.id,
               { version: 0, override: { 'zh-CN': ' 统一编号 ' } },
               a.admin,
+              'zh-CN',
             )
             return {
               written,
@@ -377,6 +415,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
               personId.id,
               { version: 0, override: { 'zh-CN': '工号' } },
               t.admin,
+              'zh-CN',
             )
             const stale = yield* Effect.exit(
               store.writeTerm(
@@ -384,6 +423,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
                 personId.id,
                 { version: 0, override: { 'zh-CN': '编号' } },
                 t.admin,
+                'zh-CN',
               ),
             )
             const behind = yield* Effect.exit(
@@ -392,6 +432,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
                 personId.id,
                 { version: 5, override: { 'zh-CN': '编号' } },
                 t.admin,
+                'zh-CN',
               ),
             )
             const reset = yield* store.writeTerm(
@@ -399,15 +440,28 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
               personId.id,
               { version: first.version, override: { 'zh-CN': '' } },
               t.admin,
+              'zh-CN',
             )
             const rows = yield* runSql<{ version: number; value: unknown }>(
               sql`select version, value from tenant_setting_values where tenant_id = ${t.tenant}`,
             )
             const unknown = yield* Effect.exit(
-              store.writeTerm(t.tenant, 'probe/nothing', { version: 0, override: {} }, t.admin),
+              store.writeTerm(
+                t.tenant,
+                'probe/nothing',
+                { version: 0, override: {} },
+                t.admin,
+                'zh-CN',
+              ),
             )
             const denied = yield* Effect.exit(
-              store.writeTerm(t.tenant, personId.id, { version: 2, override: {} }, t.reader),
+              store.writeTerm(
+                t.tenant,
+                personId.id,
+                { version: 2, override: {} },
+                t.reader,
+                'zh-CN',
+              ),
             )
             const tooLong = yield* Effect.exit(
               store.writeTerm(
@@ -415,6 +469,7 @@ describe.runIf(postgresAvailable)('tenant terminology', () => {
                 personId.id,
                 { version: 2, override: { 'zh-CN': 'x'.repeat(65) } },
                 t.admin,
+                'zh-CN',
               ),
             )
             return { first, stale, behind, reset, rows: rows.rows, unknown, denied, tooLong }

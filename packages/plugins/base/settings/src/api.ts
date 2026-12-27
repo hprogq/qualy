@@ -28,6 +28,8 @@ const termView = Schema.Struct({
   categoryId: Schema.String,
   label: Schema.String,
   description: Schema.NullOr(Schema.String),
+  /** where the word is read */
+  seenIn: Schema.NullOr(Schema.String),
   order: Schema.Number,
   maxLength: Schema.Number,
   defaults: localizedWords,
@@ -75,3 +77,5 @@ export const settingsApiGroup = HttpApiGroup.make('settings')
       ],
     }).middleware(Authenticated),
   )
+
+export type TermView = typeof termView.Type

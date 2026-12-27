@@ -29,6 +29,14 @@ export function useUiCollection<TContribution, TResolved>(
   return (manifest.collections[token.key] ?? []) as TResolved[]
 }
 
+/**
+ * Whether anything is offered at a slot to this viewer: for a page that makes
+ * room for it, or names it among what it holds, only where there is any.
+ */
+export function useSlotOffered<K extends UiSlotKey>(token: UiSlotToken<K>): boolean {
+  return (useManifest().slots[token.key]?.length ?? 0) > 0
+}
+
 // renders every contribution of a slot surface, each item isolated behind
 // its own suspense and error boundary; context is runtime state handed down
 // by the surrounding layout or page, never serialized into the manifest.

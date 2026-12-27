@@ -5,6 +5,7 @@ import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import {
+  actLog,
   APP_SHELL,
   PUBLIC,
   USER_DETAIL_SHELL,
@@ -51,6 +52,14 @@ const plugin = Plugin.define(
       order: 60,
       group: 'audit/records',
     },
+  }),
+  // What was done to the things some other page is about, for that page to
+  // show: the trail itself decides who may see it, as it does here
+  Ui.slot({
+    key: actLog.key,
+    id: 'audit/act-log',
+    component: Ui.react('./client/ActLogSlot'),
+    visibility: permissionOf('audit.event.read'),
   }),
   // One person's part of the trail, as a section of their record: filed
   // into the user-detail shell the way any plugin that keeps something per

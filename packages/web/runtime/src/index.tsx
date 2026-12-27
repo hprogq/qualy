@@ -114,7 +114,7 @@ export {
   usePageQueryUpdate,
   usePageRouteParams,
 } from './routing/page-hooks.ts'
-export { PluginSurface, UiSlot, useUiCollection } from './surfaces/surfaces.tsx'
+export { PluginSurface, UiSlot, useSlotOffered, useUiCollection } from './surfaces/surfaces.tsx'
 
 export { prepareDocumentEntrance } from './document/entrance.ts'
 export * from './document/assistant.ts'
