@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import { toast } from '@qualy/ui/toast'
 import type { SheetDraft } from '@qualy/ui-contract'
 import { useList } from '@qualy/web-i18n'
 import { useApi, useApiMutation } from '@qualy/web-runtime'
+import { useListOrAny } from '@qualy/web-table/use-list-or-any'
 import { useTurned } from '@qualy/web-table/use-turned'
 import { authApi } from '../../api.ts'
 import { typeRefusalWords } from './refusal-words.ts'
@@ -25,36 +25,31 @@ import * as m from '#messages'
 export const useTypeDrafts = (rules: TypeRules, refresh: () => Promise<unknown>) => {
   const api = useApi(authApi)
   const listed = useList()
-  const units = useTurned()
-  const ways = useTurned()
-  // kinds that were told to stand anywhere, or no longer anywhere
-  const [open, setOpen] = useState<ReadonlyMap<string, boolean>>(new Map())
   const typeOf = (id: string) => rules.userTypes.find((type) => type.id === id)
+  const units = useListOrAny({
+    every: rules.orgTypes.map(({ id }) => id),
+    wasOpen: (id) => typeOf(id)?.placementPolicy.mode === 'unrestricted',
+    was: (id, orgTypeId) => {
+      const type = typeOf(id)
+      return type !== undefined && standsAt(type, orgTypeId)
+    },
+  })
+  const ways = useTurned()
   const wayOf = (id: string) => rules.ways.find((way) => way.id === id)
-  const wasOpen = (type: UserType) => type.placementPolicy.mode === 'unrestricted'
-  const isOpen = (type: UserType) =>
-    open.get(type.id) ??
-    (wasOpen(type) && !units.pairs.some(([userTypeId]) => userTypeId === type.id))
-
-  const turned = units.pairs.map(([userTypeId, orgTypeId]) => ({ userTypeId, orgTypeId }))
   const doors = ways.pairs.map(([userTypeId, providerId]) => ({ userTypeId, providerId }))
-  const stood = ({ userTypeId, orgTypeId }: (typeof turned)[number]) => {
-    const type = typeOf(userTypeId)
-    return type !== undefined && standsAt(type, orgTypeId)
-  }
   const taken = ({ userTypeId, providerId }: (typeof doors)[number]) => {
     const way = wayOf(providerId)
     return way !== undefined && takes(way, userTypeId)
   }
   const changes: RuleChanges = {
     units: {
-      allow: turned.filter((pair) => !stood(pair)),
-      forbid: turned.filter(stood),
-      everywhere: [...open].map(([userTypeId, on]) => ({ userTypeId, on })),
+      allow: units.allow.map(([userTypeId, orgTypeId]) => ({ userTypeId, orgTypeId })),
+      forbid: units.forbid.map(([userTypeId, orgTypeId]) => ({ userTypeId, orgTypeId })),
+      everywhere: units.switched.map(([userTypeId, on]) => ({ userTypeId, on })),
     },
     ways: { allow: doors.filter((pair) => !taken(pair)), forbid: doors.filter(taken) },
   }
-  const count = units.count + ways.count + open.size
+  const count = units.count + ways.count
 
   /** what the changes come to for people: who can come in now, and who no longer can */
   const says = (): string[] => {
@@ -86,7 +81,6 @@ export const useTypeDrafts = (rules: TypeRules, refresh: () => Promise<unknown>)
   const drop = () => {
     units.drop()
     ways.drop()
-    setOpen(new Map())
   }
   const change = useApiMutation({
     mutationFn: () => api.identity.changeUserTypeRules({ payload: changes }),
@@ -109,12 +103,11 @@ export const useTypeDrafts = (rules: TypeRules, refresh: () => Promise<unknown>)
   }
   return {
     draft,
-    units,
     ways,
-    isOpen,
+    isOpen: (type: UserType) => units.open(type.id),
     /** whether the rule holds as it would be saved */
-    stands: (type: UserType, orgTypeId: string) =>
-      isOpen(type) || standsAt(type, orgTypeId) !== units.has(type.id, orgTypeId),
+    stands: (type: UserType, orgTypeId: string) => units.on(type.id, orgTypeId),
+    unitMoved: (type: UserType, orgTypeId: string) => units.moved(type.id, orgTypeId),
     lets: (type: UserType, wayId: string) => {
       const way = wayOf(wayId)
       return way !== undefined && takes(way, type.id) !== ways.has(type.id, wayId)
@@ -122,18 +115,7 @@ export const useTypeDrafts = (rules: TypeRules, refresh: () => Promise<unknown>)
     turnUnit: (type: UserType, orgTypeId: string) => units.turn(type.id, orgTypeId),
     turnWay: (type: UserType, wayId: string) => ways.turn(type.id, wayId),
     /** any kind of unit, or only the ones it is said to stand at */
-    turnOpen: (type: UserType) => {
-      for (const [userTypeId, orgTypeId] of units.pairs) {
-        if (userTypeId === type.id) units.turn(userTypeId, orgTypeId)
-      }
-      const now = !isOpen(type)
-      setOpen((held) => {
-        const next = new Map(held)
-        if (now === wasOpen(type)) next.delete(type.id)
-        else next.set(type.id, now)
-        return next
-      })
-    },
+    turnOpen: (type: UserType) => units.turnOpen(type.id),
     /** how many people are signed in now through a way the changes shut to them */
     signedOut: doors.filter(taken).reduce((sum, pair) => {
       const way = wayOf(pair.providerId)

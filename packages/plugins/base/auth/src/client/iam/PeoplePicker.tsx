@@ -24,13 +24,14 @@ type Sources = ApiResult<typeof authApi, 'identity', 'getPeopleUnits'>
 type Unit = Sources['units'][number]
 type Person = ApiResult<typeof authApi, 'identity', 'findPeople'>['people'][number]
 
-const isBare = (unit: Unit) => unit.people.length === 0
-
-/** the units that have somebody at them or below them */
-const peopled = (units: readonly Unit[]): readonly Unit[] => {
+/** the units that have somebody to choose at them or below them */
+const peopled = (
+  units: readonly Unit[],
+  free: (unit: Unit) => { readonly free: number },
+): readonly Unit[] => {
   const kept = new Set<string>()
   for (const unit of units.toReversed()) {
-    if (kept.has(unit.id) || !isBare(unit)) {
+    if (kept.has(unit.id) || free(unit).free > 0) {
       kept.add(unit.id)
       if (unit.parentId !== null) kept.add(unit.parentId)
     }
@@ -59,9 +60,10 @@ function Choosing({ sources, context }: { sources: Sources; context: PeoplePicke
       }),
     }
   }, [kinds])
-  const units = useMemo(() => peopled(sources.units), [sources.units])
+  const units = useMemo(() => peopled(sources.units, hereOf), [sources.units, hereOf])
   const choosing = useChoosing<Unit, Person, { readonly free: number }>({
     units,
+    named: sources.units,
     hereOf,
     rule,
     most: MAX_NUMBERS,
@@ -123,7 +125,7 @@ function Choosing({ sources, context }: { sources: Sources; context: PeoplePicke
             : m.choose_otherKind(),
       })}
       may={rule.goes}
-      bare={isBare}
+      bare={(unit) => hereOf(unit).free === 0}
       inUnit={inUnit}
       found={found}
       byNumber={byNumber}

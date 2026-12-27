@@ -94,9 +94,7 @@ export function AllTypes({
             turned={{
               has: (row, col) => {
                 if (col.startsWith(WAY)) return drafts.ways.has(row, col.slice(WAY.length))
-                const type = byId.get(row)!
-                const kind = col.slice(UNIT.length)
-                return drafts.stands(type, kind) !== standsAt(type, kind)
+                return drafts.unitMoved(byId.get(row)!, col.slice(UNIT.length))
               },
             }}
             may={(_, col) =>

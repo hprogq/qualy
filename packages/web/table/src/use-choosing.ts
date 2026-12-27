@@ -37,6 +37,7 @@ export const useChoosing = <
   Here extends { readonly free: number },
 >({
   units,
+  named = units,
   hereOf,
   rule,
   people = [],
@@ -45,6 +46,8 @@ export const useChoosing = <
   most,
 }: {
   units: readonly Unit[]
+  /** every unit somebody who is found may stand at, where those are more than the ones to choose from */
+  named?: readonly Unit[]
   /** how many go along with a unit, and what else is counted of it; the same function until that changes */
   hereOf: (unit: Unit) => Here
   /** the same rule until it is another one */
@@ -69,7 +72,7 @@ export const useChoosing = <
     () => countsOf(units, hereOf, selection, rule),
     [units, hereOf, selection, rule],
   )
-  const labels = useMemo(() => unitLabels(units), [units])
+  const labels = useMemo(() => unitLabels(named), [named])
   const [at, setAt] = useState<string | null>(null)
   const [words, setWords] = useState('')
   const [pasted, setPasted] = useState<readonly string[]>(numbers.slice(0, most))

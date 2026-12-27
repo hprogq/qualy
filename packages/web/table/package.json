@@ -48,6 +48,7 @@
     "./use-choosing": "./src/use-choosing.ts",
     "./use-column-words": "./src/use-column-words.ts",
     "./use-find": "./src/use-find.ts",
+    "./use-list-or-any": "./src/use-list-or-any.ts",
     "./use-picks": "./src/use-picks.ts",
     "./use-place": "./src/use-place.ts",
     "./use-turned": "./src/use-turned.ts",

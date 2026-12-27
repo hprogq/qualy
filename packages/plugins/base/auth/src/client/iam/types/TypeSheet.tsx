@@ -112,7 +112,7 @@ export function TypeSheet({
       key: kind.id,
       name: kind.name,
       on: drafts.stands(type, kind.id),
-      moved: drafts.units.has(type.id, kind.id),
+      moved: drafts.unitMoved(type, kind.id),
       many: people,
       why:
         people > 0

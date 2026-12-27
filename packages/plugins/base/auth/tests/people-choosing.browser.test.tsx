@@ -118,7 +118,7 @@ describe('choosing people out of the directory', () => {
     await expect.element(page.getByRole('button', { name: /软件学院/ })).toBeVisible()
     expect(unitRow(unit(2)).element().textContent).toContain('3')
     // forty stand there, and none of them of the kind that is wanted
-    expect(unitRow(unit(3)).element().textContent).toContain('0')
+    expect(document.querySelector(`[data-unit="${unit(3)}"]`)).toBeNull()
     expect(document.querySelector(`[data-unit="${unit(4)}"]`)).toBeNull()
   })
 
@@ -126,7 +126,7 @@ describe('choosing people out of the directory', () => {
     await open([STAFF])
     await page.getByRole('checkbox', { name: '选择软件学院' }).click()
     await expect.poll(() => chosen.count).toBe(3)
-    await page.getByRole('button', { name: /直属人员/ }).click()
+    await page.getByRole('button', { name: /软件学院/ }).click()
     await page.getByRole('checkbox', { name: '选择教师2' }).click()
     await expect.poll(() => chosen.count).toBe(2)
     expect(await chosen.people()).toEqual([who(1), who(3)])
@@ -154,6 +154,8 @@ describe('choosing people out of the directory', () => {
     expect(personRow(who(4))!.querySelector('input, [role="checkbox"]')).toBeNull()
     await page.getByRole('searchbox').fill('学生')
     await expect.poll(() => personRow(who(5))?.textContent).toContain('用户类型不符')
+    // and where they stand, though nobody is chosen there
+    expect(personRow(who(5))!.textContent).toContain('一班')
   })
 
   it('takes whom a pasted list names, and says which numbers are nobody’s', async () => {
