@@ -35,6 +35,7 @@ import {
   drawerSignOut,
   sidebarUser,
   ACCOUNT_SHELL,
+  accountAside,
   accountHeader,
   accountNavigation,
   primaryNavigation,
@@ -152,25 +153,27 @@ const plugin = Plugin.define(
       },
     ],
   }),
-  // The reader's own account: who they are, and how they sign in. An entry
-  // of its own at the end of the top bar for anybody signed in; the pages
-  // are about the reader and nobody else, so a session is all they ask for.
+  // The reader's own account. An entry of its own at the end of the top bar
+  // for anybody signed in; the pages are about the reader and nobody else, so
+  // a session is all they ask for. The first of them is the sections
+  // themselves on a phone.
+  Ui.page({
+    id: 'auth/account',
+    path: '/account',
+    component: Ui.react('./client/account/AccountHomePage'),
+    layout: ACCOUNT_SHELL,
+    title: text(m.account_home),
+    visibility: AUTHENTICATED,
+  }),
   Ui.page({
     id: 'auth/account-profile',
-    path: '/account',
+    path: '/account/profile',
     component: Ui.react('./client/account/AccountProfilePage'),
     layout: ACCOUNT_SHELL,
     title: text(m.account_profile),
     visibility: AUTHENTICATED,
   }),
-  Ui.page({
-    id: 'auth/account-logins',
-    path: '/account/logins',
-    component: Ui.react('./client/account/AccountLoginsPage'),
-    layout: ACCOUNT_SHELL,
-    title: text(m.account_logins),
-    visibility: AUTHENTICATED,
-  }),
+  // how they come in, how well that is kept, and where they are signed in
   Ui.page({
     id: 'auth/account-security',
     path: '/account/security',
@@ -179,8 +182,7 @@ const plugin = Plugin.define(
     title: text(m.account_security),
     visibility: AUTHENTICATED,
   }),
-  // what happened to the reader's account: sign-ins and changes, a page of
-  // its own, apart from the security page's state of things now
+  // what has happened to it, apart from how it stands now
   Ui.page({
     id: 'auth/account-activity',
     path: '/account/activity',
@@ -213,6 +215,13 @@ const plugin = Plugin.define(
     component: Ui.react('./client/account/AccountHeader'),
     visibility: AUTHENTICATED,
   }),
+  Ui.slot({
+    key: accountAside.key,
+    id: 'auth/account-safety',
+    component: Ui.react('./client/account/SafetyAside'),
+    order: 10,
+    visibility: AUTHENTICATED,
+  }),
   Ui.surfaces({
     collections: [
       {
@@ -221,7 +230,7 @@ const plugin = Plugin.define(
         value: {
           id: 'auth/account',
           label: text(m.navigation_account),
-          target: { kind: 'page', pageId: 'auth/account-profile' },
+          target: { kind: 'page', pageId: 'auth/account' },
           icon: 'user-round',
           // after every application, whatever they are numbered
           order: 10_000,
@@ -259,20 +268,8 @@ const plugin = Plugin.define(
           id: 'auth/account/activity',
           label: text(m.activity_title),
           target: { kind: 'page', pageId: 'auth/account-activity' },
-          icon: 'calendar-clock',
-          order: 25,
-        },
-        visibility: AUTHENTICATED,
-      },
-      {
-        collection: accountNavigation,
-        id: 'auth/account/logins',
-        value: {
-          id: 'auth/account/logins',
-          label: text(m.account_logins),
-          target: { kind: 'page', pageId: 'auth/account-logins' },
-          icon: 'key-round',
-          order: 10,
+          icon: 'history',
+          order: 30,
         },
         visibility: AUTHENTICATED,
       },

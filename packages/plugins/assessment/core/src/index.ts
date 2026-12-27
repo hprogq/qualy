@@ -4,7 +4,7 @@ import { People } from '@qualy/auth-contract/plugin'
 import { OrgUsage } from '@qualy/org-contract/plugin'
 import { batchesAtNode, batchesInMove } from './server/node-usage.ts'
 import { roundsInChange } from './server/people-usage.ts'
-import { CLAIMS_SIDE, ROUNDS_SIDE } from './person-sides.ts'
+import { ACCOUNT_ROUNDS, CLAIMS_SIDE, ROUNDS_SIDE } from './person-sides.ts'
 import { Plugin } from '@qualy/plugin-kit'
 import { Browser } from '@qualy/plugin-kit/browser'
 import { Cli } from '@qualy/plugin-kit/cli'
@@ -19,7 +19,9 @@ import {
   APP_SHELL,
   AUTHENTICATED,
   PUBLIC,
+  accountAside,
   accountNavigation,
+  accountNavigationFigure,
   WORKSPACE_SHELL,
   navigationGroups,
   permissionOf,
@@ -649,6 +651,19 @@ const plugin = Plugin.define(
   }),
   // the rounds the reader is in, under their own account: no permission
   // beyond being signed in, since the api answers about nobody else
+  Ui.slot({
+    key: accountNavigationFigure.key,
+    id: 'assessment/account-batches',
+    component: Ui.react('./client/person/MyRoundsFigure'),
+    visibility: AUTHENTICATED,
+  }),
+  Ui.slot({
+    key: accountAside.key,
+    id: 'assessment/account-batches',
+    component: Ui.react('./client/person/MyRoundsAside'),
+    order: 30,
+    visibility: AUTHENTICATED,
+  }),
   Ui.page({
     id: 'assessment/account-batches',
     path: '/account/batches',
@@ -673,9 +688,9 @@ const plugin = Plugin.define(
       },
       {
         collection: accountNavigation,
-        id: 'assessment/account-batches',
+        id: ACCOUNT_ROUNDS,
         value: {
-          id: 'assessment/account-batches',
+          id: ACCOUNT_ROUNDS,
           label: text(m.person_batchesTab),
           target: { kind: 'page', pageId: 'assessment/account-batches' },
           icon: 'graduation-cap',

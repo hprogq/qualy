@@ -1,8 +1,9 @@
-import { Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 import { sql } from 'kysely'
 import { transaction, withDatabase } from '@qualy/plugin-database/server'
 import { Audit } from '@qualy/audit-contract/effect'
-import { pageWindow } from '@qualy/api-kit/schema'
+import { BadRequest, pageWindow } from '@qualy/api-kit/schema'
+import { daysUpTo, isZone } from '@qualy/date-format/days'
 import type { Principal } from '@qualy/rbac-contract'
 import { SessionsEnded, UserSessionsEnded } from '../actions.ts'
 import { actorOf } from './audit-actor.ts'
@@ -88,6 +89,33 @@ const signInsOf = (tenantId: string, userId: string, filter: SignInFilter, page:
     )
     return { rows, total, page: window.page }
   })
+
+/** as many days as sign-ins are counted for */
+const SIGN_IN_DAYS = 30
+
+/** how often somebody came in as the reader on each of these days, and how often that failed */
+const signInsByDay = (tenantId: string, userId: string, days: readonly number[]) =>
+  db.query((k) =>
+    k
+      .selectFrom((from) =>
+        from
+          .selectFrom('SignInEvent')
+          .where('tenantId', '=', tenantId)
+          .where('userId', '=', userId)
+          .where('occurredAt', '>=', new Date(days[0]!))
+          .select((eb) => [
+            eb.ref('outcome').$castTo<'success' | 'failure'>().as('outcome'),
+            sql<number>`width_bucket(
+              extract(epoch from ${eb.ref('occurredAt')})::float8,
+              ${days.map((at) => at / 1000)}::float8[]
+            ) - 1`.as('day'),
+          ])
+          .as('attempt'),
+      )
+      .select(['attempt.outcome', 'attempt.day', sql<number>`count(*)::int`.as('times')])
+      .groupBy(['attempt.outcome', 'attempt.day'])
+      .execute(),
+  )
 
 /** the reader's sessions that have not run out, newest first */
 const sessionsOf = (tenantId: string, userId: string, page: NewestFirst) =>
@@ -292,6 +320,26 @@ export const make = Effect.fn('Iam.selfSecurity.make')(function* () {
     },
     signIns: (principal: Principal, filter: SignInFilter, page: NumberedPage) =>
       withDb(signInsOf(principal.tenantId, principal.userId, filter, page)).pipe(Effect.orDie),
+    /** the same as counts, for each of the last days as the reader counts them */
+    signInDays: Effect.fn('Iam.selfSecurity.signInDays')(function* (
+      principal: Principal,
+      zone: string,
+    ) {
+      if (!isZone(zone)) return yield* new BadRequest({ message: `not a time zone: ${zone}` })
+      const starts = daysUpTo(yield* Clock.currentTimeMillis, SIGN_IN_DAYS, zone)
+      const rows = yield* withDb(signInsByDay(principal.tenantId, principal.userId, starts)).pipe(
+        Effect.orDie,
+      )
+      const timesOf = (day: number, outcome: 'success' | 'failure') =>
+        rows.find((row) => row.day === day && row.outcome === outcome)?.times ?? 0
+      return {
+        starts: starts.slice(0, -1),
+        days: Array.from({ length: SIGN_IN_DAYS }, (_, day) => ({
+          succeeded: timesOf(day, 'success'),
+          failed: timesOf(day, 'failure'),
+        })),
+      }
+    }),
     /** what was done to the reader's account, as the trail tells it to them */
     accountChanges: (
       principal: Principal,

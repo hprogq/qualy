@@ -5,15 +5,15 @@
 
 ## 七概念
 
-| 概念            | 定义                                                                                                                    | 现状                                                                                                                                                                                                                            |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Component       | 构建内可懒加载的 React renderer,key 为 `<plugin>/<Name>`                                                                | plugins.gen 聚合,生成期命名空间校验                                                                                                                                                                                             |
-| Page            | 一个可路由主内容单元 = 恰好一个主 Component;`{ id, path, component, layout }`                                           | id 必填(`org/tree` 式),layout 引用契约而非实现                                                                                                                                                                                  |
-| Layout Contract | 语义布局协议(含版本):`app-shell/v1`、`workspace-shell/v1`、`user-detail-shell/v1`、`account-shell/v1`、`blank-shell/v1` | 定义于 @qualy/ui-contract                                                                                                                                                                                                       |
-| Layout Provider | 契约的具体实现,由布局插件 registerLayout 注册                                                                           | @qualy/plugin-layout-default 提供两个默认实现                                                                                                                                                                                   |
-| Collection      | 结构化数据表面,布局统一渲染(导航/未来面包屑)                                                                            | `app-shell/navigation-primary`、`workspace-shell/navigation`、`iam/user-detail-navigation`、`account-shell/navigation`(pageId 引用,manifest 期解析 path,页面消失项自动脱落);`iam/resource-grant-presenters`(键控 renderer 映射) |
-| Slot            | 松耦合 renderer 表面,cardinality one/many                                                                               | `app-shell/header-actions`、`app-shell/user-menu`、`workspace-shell/context`、`iam/user-detail-header`、`account-shell/header`、`iam/resource-grant-renderer`                                                                   |
-| Theme           | 视觉 token,与结构布局分离                                                                                               | CSS variables 已就绪(@qualy/ui/theme.css),Provider 注册缓建                                                                                                                                                                     |
+| 概念            | 定义                                                                                            | 现状                                                                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Component       | 构建内可懒加载的 React renderer,key 为 `<plugin>/<Name>`                                        | plugins.gen 聚合,生成期命名空间校验                                                                                                                                                               |
+| Page            | 一个可路由主内容单元 = 恰好一个主 Component;`{ id, path, component, layout }`                   | id 必填(`org/tree` 式),layout 引用契约而非实现                                                                                                                                                    |
+| Layout Contract | 语义布局协议(含版本):`app-shell/v1`、`workspace-shell/v1`、`account-shell/v1`、`blank-shell/v1` | 定义于 @qualy/ui-contract                                                                                                                                                                         |
+| Layout Provider | 契约的具体实现,由布局插件 registerLayout 注册                                                   | @qualy/plugin-layout-default 提供两个默认实现                                                                                                                                                     |
+| Collection      | 结构化数据表面,布局统一渲染(导航/未来面包屑)                                                    | `app-shell/navigation-primary`、`workspace-shell/navigation`、`account-shell/navigation`(pageId 引用,manifest 期解析 path,页面消失项自动脱落);`iam/resource-grant-presenters`(键控 renderer 映射) |
+| Slot            | 松耦合 renderer 表面,cardinality one/many                                                       | `app-shell/header-actions`、`app-shell/user-menu`、`workspace-shell/context`、`account-shell/header`、`account-shell/navigation-figure`、`iam/account-aside`、`iam/resource-grant-renderer`       |
+| Theme           | 视觉 token,与结构布局分离                                                                       | CSS variables 已就绪(@qualy/ui/theme.css),Provider 注册缓建                                                                                                                                       |
 
 ## 两个壳,一条边界(2026-08-12 扩展)
 
@@ -55,7 +55,7 @@ pageId 上网。
 - 更改用户前由各插件说明影响,走服务端:插件向 `People.changeReporter` 登记,返回要说明的条目(角色、批次、待审核的申报),
   auth 只负责收集和排列。
 
-**键控 renderer**:角色页的任职人员与「我的」的角色页把 `resource == null` 的组织授权与 `resource != null` 的专项授权分开(判据是
+**键控 renderer**:角色页的任职人员与用户中心的角色页把 `resource == null` 的组织授权与 `resource != null` 的专项授权分开(判据是
 资源而不是 `validUntil`——时间范围与资源范围是正交维度)。专项授权由资源拥有者解释:插件向
 `iam/resource-grant-presenters` 登记 `{namespace, type, renderer}`,页面按资源类型**精确查一个** renderer 并以
 `PluginSurface` 渲染 `iam/resource-grant-renderer` 槽位中那一个 item(不是 `UiSlot` 全渲染——三个拥有者会各被问
@@ -63,17 +63,25 @@ pageId 上网。
 无权读取就退化为「来自一个测评批次」。**通用 `DELETE /iam/role-grants/{id}` 拒绝资源限定的授权**
 (`GRANT_RESOURCE_BOUND`):它经资源拥有者的业务流程(如 assessment 的 removeStaff)撤销,拥有者保留着指向它的记录。
 
-## 「我的」的壳(2026-09-23 扩展)
+## 用户中心的壳(2026-12-27 重做)
 
-「我的」是**当前登录用户自己的**一级入口,不是用户详情页换个路由:布局契约 `account-shell/v1`(layout-default 实现,
-与批次工作区同一个 RailShell:上方 Banner 槽位 `account-shell/header`,左侧导航面 `account-shell/navigation`)。
+用户中心是**当前登录用户自己的**一级入口,不是用户详情换个路由:布局契约 `account-shell/v1` 由 layout-default 实现,
+应用栏之外是一条与资源库相同的侧栏(`SideNav`),侧栏上方是本人信息,右侧是一张纸。
 
-- **只接受本人数据或自助操作**:挂进来的页面只读写当前登录用户自己的东西(资料、登录方式、自己的参评 / 材料),
+- **只接受本人数据或自助操作**:挂进来的页面只读写当前登录用户自己的内容(资料、登录方式、自己的角色和批次),
   不出现任何管理控件,可见性一律 `AUTHENTICATED`,不要求任何权限;背后是 `/iam/self/*` 这类不带用户 id 的自助接口,
-  与 `/iam/users/{userId}/*` 管理接口分权。与用户详情**共享展示组件**(邮箱与验证状态、入口的「账号」列),不共享路由与授权。
-- 顶栏入口是 auth 往 `app-shell/navigation-primary` 放的一个**无分组**条目(无分组即「一页一个应用」,order 很大所以排在最后);
-  没有 auth 的装配就没有「我的」。`accountNavigation.key` 在 `navigationCollections` 里,pageId → path 照常解析。
-- 其他插件要加「我的 → …」:声明 `layout: ACCOUNT_SHELL` 的页面并往 `account-shell/navigation` 放条目,不改 layout-default 或 auth。
+  与 `/iam/users/{userId}/*` 管理接口分权。与用户页**共享展示组件**(登录记录的行、批次的行、单位与角色的图),不共享路由与授权。
+- **四处可以注册**,插件只依赖 `@qualy/ui-contract` 中的契约,不改 layout-default 或 auth:
+  - `account-shell/navigation`:侧栏的一项,可以带 `group`;不带分组的排在最前。对应页面声明 `layout: ACCOUNT_SHELL`。
+  - `account-shell/navigation-figure`:条目末尾的数字。每个注册者都收到条目 id,只为自己的条目返回内容。
+  - `account-shell/header`:侧栏上方的本人信息,由 auth 提供。
+  - `iam/account-aside`:个人资料右侧的概况,每个插件一段,与页面读取同一份数据。
+- 分组的取用顺序由 `filedEntries(entries, groups)` 统一给出,侧栏与手机目录共用;没有条目的分组不显示。
+- 顶栏入口是 auth 放到 `app-shell/navigation-primary` 的一个**无分组**条目,没有 auth 的装配就没有用户中心。
+- `/account` 是目录:手机上列出全部条目,电脑上直接显示第一项,侧栏同时选中它。手机上各页面标题前的返回按钮由壳通过
+  `FolioBack` 提供,页面自己不写。
+- 侧栏、插槽和页面在首屏由服务端一起读取:插槽的服务端入口导出 `prefetch`,同一次请求中同一份数据只读一次。
+  页面自带的 `QueryHydration` 对壳的插槽不可见,插槽需要的数据必须由插槽自己的 `prefetch` 给出,否则水合时两边内容不一致。
 
 ## 工作区侧栏借给打开的对象(2026-09-26 扩展)
 
@@ -86,8 +94,8 @@ pageId 上网。
 - 协议在 `@qualy/web-runtime`(与 `ScreenFootScope` / `ScreenFillScope` 同类):壳挂 `ScreenAsideScope offered`,
   页面用 `<ScreenAside>` 把内容放进壳的侧栏位置,`useScreenAsideOffered()` 告诉页面此刻有没有可借的栏。
   认领按计数(路由切换时新旧两屏重叠),在绘制前认领,侧栏不会先闪一帧导航再换。
-- layout-default 的 RailShell 只在工作区形态、宽度 ≥ 1024 时出借(侧栏自 2026-12-27 起从 768 开始与页面并列);借出期间画 280px 的栏并不再画导航,
-  归还即恢复。「我的」不出借(分区本就在页面自己的量度里)。
+- layout-default 的 WorkspaceShell 只在宽度 ≥ 1024 时出借(侧栏自 2026-12-27 起从 768 开始与页面并列);借出期间画 280px 的栏并不再画导航,
+  归还即恢复。用户中心不出借。
 - 借出的栏是一个地标:`<ScreenAside label>` 给它起名(参评人详情用参评人姓名),壳把名字挂在 `<aside>` 上;
   页面自己在 main 里另放一个(可视隐藏的)标题说明这是谁的哪一半账户,按地标或按标题导航都找得到当前的人。
 - 借出期间 main 不再保留滚动条槽位(`scrollbar-gutter` 回到 auto):借栏的页面自己铺满高度、在内部各栏滚动,
@@ -164,8 +172,8 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
 
 用户试用时打开一个不存在的用户详情 / 批次地址:壳照常画出横幅、侧栏与底栏,只在横幅或内容区里挂一句
 红色提示,侧栏还留着一串永远等不到能力集的骨架条。问题在于壳没有「它围绕的那个对象不在了」这个概念,
-而页头、各分区各自对同一个失败再报一次。裁决:给围绕单个对象的壳(`workspace-shell/v1`、
-`user-detail-shell/v1`,实现是 layout-default 的 RailShell)增加一项**可选能力**「主体缺席」,
+而页头、各分区各自对同一个失败再报一次。裁决:给围绕单个对象的壳(`workspace-shell/v1`,
+实现是 layout-default 的 WorkspaceShell)增加一项**可选能力**「主体缺席」,
 与工作区能力过滤、侧栏出借同类,协议在 `@qualy/web-runtime`(`subject.tsx`),契约 ID 不变。
 
 - **谁说**:对象的读取者,也就是填上下文槽位的那个贡献(批次的 RoundHead、用户的
@@ -217,7 +225,7 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
 ## 增补裁决:满屏工作台放弃滚动条槽(2026-09-26)
 
 用户反馈:我的申报与审核详情在 PC 端右侧留着一条滚动条槽,而这两页只在各自的窗格里滚动,整屏滚动条永远不会出现。
-RailShell 挂 `ScreenFillScope`,页面用
+WorkspaceShell 挂 `ScreenFillScope`,页面用
 `useClaimScreenFill(宽度条件)` 声明自己在内部滚动(我的申报、审核详情在各自页面加这一行,骨架阶段也要声明),
 壳即把 main 的 `scrollbar-gutter` 回到 auto(只改槽位不改 overflow,极矮窗口仍可滚动);AppShell 的满屏声明同样放弃槽位。
 普通页面照旧保留槽位,居中量度在页面之间不跳。
@@ -259,7 +267,6 @@ RailShell 挂 `ScreenFillScope`,页面用
 - **`workspace-shell/context` 只挂载一次**,位置在侧栏一列的顶部。外壳通过 `WorkspaceContextForms`
   交给贡献者三个类名(展开的侧栏、收起的侧栏、手机页头),贡献者把三种样子都画出来,由样式决定显示哪一种:
   服务端渲染时不知道宽度,而同一个贡献者还负责发布工作区能力和主体缺席,不能挂载三次。
-  `user-detail-shell/v1` 与 `account-shell/v1` 仍是横幅。
 - **页面切换的交叉过渡**由浏览器用前后两页的图片完成。图片不受滚动区裁剪,并且画在所有没有命名的
   元素之上,所以凡是压在页面上面的部分都要有自己的 `view-transition-name`:顶栏、侧栏或手机页头、
   底栏(`layout-default/over-page.styles.ts`),以及浮层和提示的容器(`apps/web/src/app.css`)。

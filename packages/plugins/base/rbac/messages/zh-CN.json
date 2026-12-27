@@ -1,9 +1,7 @@
 {
   "account_title": "角色与权限",
-  "account_empty": "暂无角色",
+  "account_empty": "暂无权限",
   "account_all": "拥有系统中的全部权限",
-  "account_more": "另外 {count} 项",
-  "account_fewer": "收起",
   "permission_roleRead": "查看角色",
   "audit_roleCreate": "新建角色",
   "audit_roleUpdate": "修改角色信息",
@@ -17,10 +15,6 @@
   "audit_grantRevoke": "撤销角色",
   "grants_confined": "专项授权",
   "grants_confinedPlain": "仅在特定业务对象内生效（{namespace} {type}）",
-  "grants_tenantWide": "全机构范围",
-  "grants_atSubtree": "{node}及其下属单位",
-  "grants_atNode": "{node}",
-  "grants_validUntil": "有效至 {when}",
   "grants_validFrom": "{when} 起生效",
   "grants_administratorBody": "获得后可使用全部功能，并能授予和撤销任何角色",
   "action_grant": "授予",
@@ -298,5 +292,12 @@
   "person_within": "仅在指定业务中有效的角色",
   "person_give": "授予角色",
   "give_atOwn": "所属单位",
-  "give_atOwnSays": "在其所属单位任职"
+  "give_atOwnSays": "在其所属单位任职",
+  "account_note": "由机构授予，如有疑问请联系所属单位",
+  "account_always": "长期有效",
+  "account_permissions": "拥有的权限",
+  "account_permissionsMany": "{count, number} 项",
+  "account_other": "其他",
+  "account_roles": "担任角色",
+  "account_look": "查看"
 }

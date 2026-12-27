@@ -1,9 +1,7 @@
 {
   "account_title": "Roles and permissions",
-  "account_empty": "No roles yet",
+  "account_empty": "No permissions",
   "account_all": "Everything this system can grant",
-  "account_more": "{count} more",
-  "account_fewer": "Show fewer",
   "permission_roleRead": "View roles",
   "audit_roleCreate": "Create role",
   "audit_roleUpdate": "Edit a role",
@@ -17,10 +15,6 @@
   "audit_grantRevoke": "Take a role back",
   "grants_confined": "Within one object",
   "grants_confinedPlain": "Holds within one {namespace} {type} only",
-  "grants_tenantWide": "Across the whole institution",
-  "grants_atSubtree": "{node} and everything under it",
-  "grants_atNode": "{node}",
-  "grants_validUntil": "Until {when}",
   "grants_validFrom": "From {when}",
   "grants_administratorBody": "They will be able to do everything, including granting and revoking any role",
   "action_grant": "Grant",
@@ -298,5 +292,12 @@
   "person_within": "Roles held within one thing only",
   "person_give": "Give a role",
   "give_atOwn": "Own unit",
-  "give_atOwnSays": "Held at the unit they stand at"
+  "give_atOwnSays": "Held at the unit they stand at",
+  "account_note": "Given by your institution; please contact your unit with any questions",
+  "account_always": "No end date",
+  "account_permissions": "What you may do",
+  "account_permissionsMany": "{count, number}",
+  "account_other": "Other",
+  "account_roles": "Roles",
+  "account_look": "View"
 }

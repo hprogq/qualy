@@ -1,152 +1,112 @@
 'use client'
-import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
-import { useApiQuery } from '@qualy/web-runtime'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { UserRoundIcon } from 'lucide-react'
-import { Avatar, AvatarFallback } from '@qualy/ui/avatar'
+import { rail as at } from '@qualy/ui/rail/widths.stylex'
 import { Skeleton } from '@qualy/ui/skeleton'
-import { initialsOf } from '@qualy/ui/person'
-import { Tag } from '@qualy/ui/screen'
-import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { authTerms } from '@qualy/auth-contract/terms'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useApiQuery } from '@qualy/web-runtime'
+import { useQuery } from '@qualy/web-runtime/query'
 import { authApi } from '../api.ts'
-
-import { PersonFacts, type PersonFact } from '../iam/person-facts.tsx'
+import { PersonFigure } from './PersonFigure.tsx'
 import * as m from '#messages'
 
-// Who is signed in, above every page of their own account: the name, the
-// kind of person they are filed as, their number and the unit they stand
-// at. Read from the session rather than from the address - there is nobody
-// else it could be about.
+// Who is signed in, at the head of the sections of their own account: the
+// name, their number and the unit they stand at. In a rail that has folded
+// there is room for the round alone.
+
+const FACE = 44
+/** a name, a number and a unit, which it stands as high as whether or not it has them all */
+const LINES = 62
 
 const styles = stylex.create({
   who: {
     display: 'flex',
-    minWidth: 0,
-    alignItems: 'center',
-    columnGap: { default: 16, [breakpoints.phone]: 12 },
-  },
-  portrait: {
-    width: { default: 52, [breakpoints.phone]: 44 },
-    height: { default: 52, [breakpoints.phone]: 44 },
+    minHeight: LINES,
     flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: { default: 'flex-start', [at.slim]: 'center' },
+    gap: 12,
+    paddingBlock: '24px 10px',
+    paddingInlineStart: { default: 20, [at.slim]: 0 },
+    paddingInlineEnd: { default: 14, [at.slim]: 0 },
   },
-  portraitFace: {
-    backgroundColor: tokens.surfaceMuted,
-    color: tokens.surfaceMutedForeground,
-    fontSize: 19,
-    fontWeight: 600,
-  },
-  // held at the height of a name and a unit, so the outline, the header and
-  // a header with no unit all stand the same
-  text: {
-    display: 'flex',
-    minWidth: 0,
-    minHeight: 56,
-    flexGrow: 1,
-    flexDirection: 'column',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  nameRow: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  words: { minWidth: 0, display: { default: 'block', [at.slim]: 'none' } },
   name: {
     margin: 0,
-    minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    fontSize: 22,
-    lineHeight: 1.3,
+    fontSize: 16,
+    lineHeight: '24px',
     fontWeight: 600,
-    letterSpacing: '-0.025em',
+    letterSpacing: '-0.01em',
   },
-  // what the banner says when the reader's own record would not come: in
-  // the banner's own place and measure, not an alert standing in for it
-  unread: {
-    margin: 0,
-    minWidth: 0,
-    fontSize: 14,
+  under: {
+    display: 'block',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 13,
+    lineHeight: '19px',
     color: tokens.mutedForeground,
   },
-  unreadGlyph: { width: 22, height: 22, color: tokens.mutedForeground },
-  boneName: { width: 160, height: 24, borderRadius: 6 },
-  boneMeta: { width: '100%', maxWidth: 240, height: 14, borderRadius: 4 },
+  unread: {
+    display: 'grid',
+    width: FACE,
+    height: FACE,
+    flexShrink: 0,
+    placeItems: 'center',
+    borderRadius: '50%',
+    color: tokens.mutedForeground,
+    backgroundColor: tokens.surfaceMuted,
+  },
+  bones: { display: 'grid', gap: 8 },
 })
 
 export default function AccountHeader() {
   const query = useApiQuery(authApi)
-
-  const businessNoWord = useTerm(authTerms.businessNumber)
   const self = useQuery(query.self.getSelf.queryOptions())
-
-  const me = self.data
-  // One line and no retry of its own: the page under it reads the same
-  // record, or has its own to read, and says the failure with the one retry
-  // a reader should see. Two for one reading was one too many.
-  if (me === undefined && self.isError) {
+  const own = self.data
+  // The page beside it reads the same, and says what went wrong with the one
+  // key there is to try again.
+  if (own === undefined && self.isError) {
     return (
       <div data-testid="account-header" data-state="unread" {...stylex.props(styles.who)}>
-        <Avatar className={stylex.props(styles.portrait).className}>
-          <AvatarFallback className={stylex.props(styles.portraitFace).className}>
-            <UserRoundIcon aria-hidden {...stylex.props(styles.unreadGlyph)} />
-          </AvatarFallback>
-        </Avatar>
-        <div {...stylex.props(styles.text)}>
-          <p {...stylex.props(styles.unread)}>{m.account_headerUnread()}</p>
-        </div>
+        <span {...stylex.props(styles.unread)}>
+          <UserRoundIcon aria-hidden size={20} />
+        </span>
+        <span {...stylex.props(styles.words, styles.under)}>{m.account_headerUnread()}</span>
       </div>
     )
   }
-  // The line the directory shows over their record, as far as it is theirs:
-  // their number and their unit. A number they do not have is left out
-  // rather than said missing, since it is not theirs to fill in; their
-  // address is the security page's, where it can be proven.
-  const facts: PersonFact[] =
-    me === undefined
-      ? []
-      : [
-          ...(me.businessNo === null
-            ? []
-            : [{ key: 'business-no', label: businessNoWord, value: me.businessNo }]),
-          ...(me.unit === null
-            ? []
-            : [
-                {
-                  key: 'unit',
-                  label: m.person_placement(),
-                  value: me.unit.name,
-                  title: me.unitLineage.map((step) => step.name).join(' / '),
-                },
-              ]),
-        ]
+  if (own === undefined) {
+    return (
+      <div aria-hidden data-testid="account-header" {...stylex.props(styles.who)}>
+        <Skeleton width={FACE} height={FACE} radius={FACE / 2} />
+        <span {...stylex.props(styles.words)}>
+          <span {...stylex.props(styles.bones)}>
+            <Skeleton height={15} width={72} radius={4} />
+            <Skeleton height={11} width={116} radius={4} />
+          </span>
+        </span>
+      </div>
+    )
+  }
   return (
     <div data-testid="account-header" {...stylex.props(styles.who)}>
-      {me === undefined ? (
-        <>
-          <Skeleton circle className={stylex.props(styles.portrait).className} />
-          <div {...stylex.props(styles.text)}>
-            <Skeleton className={stylex.props(styles.boneName).className} />
-            <Skeleton className={stylex.props(styles.boneMeta).className} />
-          </div>
-        </>
-      ) : (
-        <>
-          <Avatar className={stylex.props(styles.portrait).className}>
-            <AvatarFallback className={stylex.props(styles.portraitFace).className}>
-              {initialsOf(me.displayName)}
-            </AvatarFallback>
-          </Avatar>
-          <div {...stylex.props(styles.text)}>
-            <div {...stylex.props(styles.nameRow)}>
-              <h1 {...stylex.props(styles.name)}>{me.displayName}</h1>
-              <Tag>{me.userType.name}</Tag>
-            </div>
-            {facts.length > 0 && <PersonFacts facts={facts} />}
-          </div>
-        </>
-      )}
+      <PersonFigure name={own.displayName} size={FACE} />
+      <div {...stylex.props(styles.words)}>
+        <p {...stylex.props(styles.name)}>{own.displayName}</p>
+        {own.businessNo !== null && <span {...stylex.props(styles.under)}>{own.businessNo}</span>}
+        {own.unit !== null && (
+          <span
+            title={own.unitLineage.map(({ name }) => name).join(' / ')}
+            {...stylex.props(styles.under)}
+          >
+            {own.unit.name}
+          </span>
+        )}
+      </div>
     </div>
   )
 }

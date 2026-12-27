@@ -1,18 +1,17 @@
-import { readApiExit, type SurfacePrefetch } from '@qualy/web-rsc/request'
-import { serverQueries, settle } from '@qualy/web-rsc/queries'
-import { queryKeyOf } from '@qualy/web-runtime/query-key'
-import { accessApi } from './api.ts'
+import { answersOf } from '@qualy/web-rsc/queries'
+import type { SurfacePrefetch } from '@qualy/web-rsc/request'
+import { ownRolesRead } from './account/own-roles.server.ts'
+import type { OwnRole } from './account/own-roles.ts'
 import { grantReferences } from './grant-references.server.ts'
 
 export { default } from './AccountRolesPage.tsx'
 
 export const prefetch: SurfacePrefetch = async ({ manifest }) => {
-  const result = settle(await readApiExit(accessApi, (client) => client.access.listSelfRoles({})))
-  if (result.kind !== 'answer') return undefined
-  const queries = serverQueries()
-  queries.hold(queryKeyOf('access', 'listSelfRoles', {}), result.value)
+  const { state, coming } = await answersOf([ownRolesRead()])
+  const told = state.queries[0]?.state.data as { readonly roles: readonly OwnRole[] } | undefined
   return {
-    hydration: queries.dehydrated(),
-    slotReferences: grantReferences(manifest, result.value.roles),
+    hydration: state,
+    coming,
+    slotReferences: grantReferences(manifest, told?.roles ?? []),
   }
 }

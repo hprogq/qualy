@@ -4,6 +4,7 @@ import { siteRegistrationContext } from './server/site-registration.ts'
 import {
   ACCOUNT_SHELL,
   accountHeader,
+  accountNavigationFigure,
   APP_SHELL,
   BLANK_SHELL,
   drawerAccount,
@@ -23,11 +24,10 @@ import {
 // the description is the whole entry. The four application shells come
 // from one module (see client/shells.ts), so they load as one, and each
 // names the slots it renders so the runtime fetches them beside it: the top
-// bar's two, and for the rail shells the drawer's three - mounted ahead of
-// being opened - with the strip above the rail and the live badges in it.
+// bar's two, what stands at the head of the rail and beside its entries, and
+// for a round the drawer's three, mounted ahead of being opened.
 
 const TOP_BAR = [headerActions, sidebarUser, appDock]
-const RAIL = [...TOP_BAR, drawerIdentity, drawerAccount, drawerSignOut]
 
 const plugin = Plugin.define(
   '@qualy/plugin-layout-default',
@@ -41,12 +41,19 @@ const plugin = Plugin.define(
   Ui.layout({
     contract: WORKSPACE_SHELL,
     component: Ui.react('./client/shells', 'WorkspaceShell'),
-    slots: [...RAIL, workspaceContext, workspaceNavigationBadge],
+    slots: [
+      ...TOP_BAR,
+      drawerIdentity,
+      drawerAccount,
+      drawerSignOut,
+      workspaceContext,
+      workspaceNavigationBadge,
+    ],
   }),
   Ui.layout({
     contract: ACCOUNT_SHELL,
     component: Ui.react('./client/shells', 'AccountShell'),
-    slots: [...RAIL, accountHeader],
+    slots: [...TOP_BAR, accountHeader, accountNavigationFigure],
   }),
   Ui.layout({
     contract: BLANK_SHELL,

@@ -52,9 +52,6 @@
   "batch_filterAll": "All",
   "batch_noMatch": "No matching batches",
   "batch_switcherOnlyThis": "This is the only batch you are in.",
-  "record_pages": "Record pages",
-  "record_pageSummary": "{from}–{to} of {total}",
-  "record_total": "{total, plural, one {# item} other {# items}}",
   "batch_pageOfTotal": "Page {page} of {pages}",
   "batch_submissionsCount": "{count, plural, one {# submission} other {# submissions}}",
   "batch_toRevise": "{count, plural, one {# to revise} other {# to revise}}",
@@ -3521,5 +3518,7 @@
   "change_reviewsMany": "The claims waiting for {count, number} of them need other reviewers",
   "person_roundsShown": "{from, number}–{to, number} of {total, number}",
   "person_claimsShown": "{from, number}–{to, number} of {total, number}",
-  "person_all": "See all"
+  "person_all": "See all",
+  "person_phaseColumn": "Current phase",
+  "person_ownRoundsNone": "Rounds you join will be listed here"
 }

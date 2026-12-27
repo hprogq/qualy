@@ -1,7 +1,7 @@
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { NavLink, useLocation } from 'react-router'
-import { appNavigationBadge, type ResolvedNavigationItem } from '@qualy/ui-contract'
-import { UiSlot } from '@qualy/web-runtime'
+import type { ResolvedNavigationItem } from '@qualy/ui-contract'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { Rail, RailEntry, RailFold, RailList } from '@qualy/ui/rail'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
@@ -17,7 +17,8 @@ import * as m from '#messages'
 // The open application's sections, down the side of a window wide enough to
 // spare the column: the same rail a round has, under the headings its plugins
 // file them by, and the page beside it a sheet of paper the open one is part
-// of. A phone keeps them as a row under the page's own words.
+// of. A phone has them elsewhere: as a row under the page's own words, or on a
+// page of their own.
 
 const SLIM = '@media (min-width: 768px) and (max-width: 1279.98px)'
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
@@ -51,9 +52,11 @@ const styles = stylex.create({
     overflowY: 'auto',
     overscrollBehaviorY: 'none',
     scrollbarWidth: 'none',
-    // for the first entry to turn into the paper as any other does
-    paddingBlock: '26px 12px',
+    paddingBlockEnd: 12,
   },
+  // for the first entry to turn into the paper as any other does
+  first: { paddingBlockStart: 26 },
+  under: { paddingBlockStart: 12 },
   // slim, a group's name becomes the line between it and the group above
   heading: {
     margin: 0,
@@ -72,19 +75,31 @@ const styles = stylex.create({
   fold: { display: { default: 'block', [SLIM]: 'none' } },
 })
 
-function SideLink({ item, exact }: { item: ResolvedNavigationItem; exact: boolean }) {
-  const { pathname } = useLocation()
+interface Ends {
+  /** what stands at the end of an entry's line, given which entry it is */
+  end?: (id: string) => ReactNode
+  /** it must not be missed where there is no line either */
+  rides?: boolean
+}
+
+function SideLink({
+  item,
+  exact,
+  here,
+  end,
+  rides = false,
+}: { item: ResolvedNavigationItem; exact: boolean; here: string } & Ends) {
   const to = item.target.kind === 'page' ? item.target.path : ''
   const navigation = useSectionNavigation(to, exact)
-  const chosen = navigation.selected(isHere(pathname, to, exact))
+  const chosen = navigation.selected(isHere(here, to, exact))
   return (
     <RailEntry
       id={item.id}
       icon={<NamedIcon name={item.icon} className={stylex.props(styles.icon).className} />}
       label={item.label}
       chosen={chosen}
-      end={<UiSlot token={appNavigationBadge} context={{ navigationId: item.id }} />}
-      rides
+      end={end?.(item.id)}
+      rides={rides}
       link={(key) => (
         <NavLink
           to={to}
@@ -98,14 +113,32 @@ function SideLink({ item, exact }: { item: ResolvedNavigationItem; exact: boolea
   )
 }
 
-export function SideNav({ groups, label }: { groups: readonly SectionGroup[]; label: string }) {
+export function SideNav({
+  groups,
+  label,
+  head,
+  here,
+  ...ends
+}: {
+  groups: readonly SectionGroup[]
+  label: string
+  /** what stands over the entries */
+  head?: ReactNode
+  /** the path whose entry is open, where it is not the address itself */
+  here?: string
+} & Ends) {
+  const { pathname } = useLocation()
   const paths = groups.flatMap((group) =>
     group.items.flatMap((item) => (item.target.kind === 'page' ? [item.target.path] : [])),
   )
   return (
     <SectionNavigation value={paths}>
       <Rail label={label} testId="side-nav" xstyle={styles.rail}>
-        <RailList label={label} xstyle={styles.entries}>
+        {head}
+        <RailList
+          label={label}
+          xstyle={[styles.entries, head === undefined ? styles.first : styles.under]}
+        >
           {groups.flatMap((group) => [
             ...(group.label === undefined
               ? []
@@ -120,6 +153,8 @@ export function SideNav({ groups, label }: { groups: readonly SectionGroup[]; la
                   key={item.id}
                   item={item}
                   exact={hasEntriesBelow(item.target.path, paths)}
+                  here={here ?? pathname}
+                  {...ends}
                 />
               ) : (
                 <RailEntry

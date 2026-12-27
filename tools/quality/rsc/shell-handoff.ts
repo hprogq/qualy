@@ -14,7 +14,7 @@ export async function acceptShellHandoff({
   try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${site}/account/batches`, { waitUntil: 'networkidle' })
-    await page.getByTestId('person-batch').first().click()
+    await page.getByTestId('own-rounds').locator('tbody tr').first().click()
     await page.getByTestId('round-head').waitFor()
     await page.route('**/account/batches.rsc*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 300))
@@ -36,7 +36,7 @@ export async function acceptShellHandoff({
       requestAnimationFrame(sample)
     })()`)
     await page.goBack()
-    await page.getByTestId('person-batches').waitFor()
+    await page.getByTestId('own-rounds').waitFor()
     const frames = await page.evaluate<
       { workspace: boolean; bar: boolean; name?: string; bones: boolean }[]
     >(`(() => {

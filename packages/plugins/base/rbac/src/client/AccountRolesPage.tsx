@@ -1,179 +1,161 @@
 'use client'
-import { useQuery } from '@qualy/web-runtime/query'
-import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { useApiQuery, useDocumentNow, useLoadFailure } from '@qualy/web-runtime'
-import type { ApiResult } from '@qualy/web-runtime/api'
-
 import { AsyncSection } from '@qualy/ui/admin'
-import { Skeleton } from '@qualy/ui/skeleton'
-import { Button } from '@qualy/ui/button'
-import { Card, CardEmpty, SectionHead, Tag } from '@qualy/ui/screen'
+import { FolioBody, FolioHead, FolioPage, FolioPart, FolioSheet } from '@qualy/ui/folio'
+import { OutlineForm } from '@qualy/ui/outline'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-
-import { accessApi } from './api.ts'
-import { GrantOrigin } from './GrantOrigin.tsx'
-import { GRANT_FRESH_MS } from './grant-presenter.ts'
-import { useMoment } from './when.ts'
+import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { ScreenFill, useApiQuery, useLoadFailure, usePageTitle } from '@qualy/web-runtime'
+import { useQuery } from '@qualy/web-runtime/query'
+import { type UnitStep, UnitSteps } from '@qualy/web-table/unit-steps'
+import { permissionsOf } from './account/own-roles.ts'
+import { RoleLine } from './account/RoleLine.tsx'
+import { accessApi } from './api.ts'
+import { GRANT_FRESH_MS } from './grant-presenter.ts'
+import { GrantOrigin } from './GrantOrigin.tsx'
 import * as m from '#messages'
 
-// The reader's own roles, read-only: each role they hold, where it holds and
-// for how long, and what it lets them do, by name. What a reader can act on
-// here is nothing - who holds what is decided elsewhere - so it answers the
-// one question somebody brings: why can I do this, or why can I not.
+// The reader's own roles, read only: where they stand with what they hold at
+// each unit, what they hold inside one thing alone, and what all of the first
+// lets them do. Who holds what is decided elsewhere, so it answers the one
+// question somebody brings: why can I do this, or why can I not.
 
 const styles = stylex.create({
-  page: { display: 'flex', flexDirection: 'column', gap: 12 },
-  row: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-    paddingInline: 16,
-    paddingBlock: 14,
-    borderBottomWidth: { default: 1, ':last-child': 0 },
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  head: { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12, rowGap: 4 },
-  name: { fontSize: 14.5, fontWeight: 600 },
-  where: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    columnGap: 10,
+  said: { margin: 0 },
+  quiet: { color: tokens.mutedForeground },
+  groups: { margin: 0 },
+  group: {
+    display: 'grid',
+    gridTemplateColumns: {
+      default: '132px minmax(0, 1fr)',
+      [breakpoints.phone]: 'minmax(0, 1fr)',
+    },
+    columnGap: 16,
     rowGap: 2,
-    fontSize: 12.5,
-    color: tokens.mutedForeground,
+    paddingBlock: 11,
+    borderBlockEndWidth: { default: 1, ':last-child': 0 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
   },
-  powers: { display: 'flex', flexWrap: 'wrap', gap: 6 },
-  toggle: { alignSelf: 'flex-start', marginInlineStart: -8 },
+  names: { margin: 0, textWrap: 'pretty' },
 })
 
-type Role = ApiResult<typeof accessApi, 'access', 'listSelfRoles'>['roles'][number]
-
 export default function AccountRolesPage() {
+  usePageTitle(m.account_title())
   const query = useApiQuery(accessApi)
-
-  const describe = useLoadFailure()
-  const roles = useQuery({
+  const failures = useLoadFailure()
+  const listed = useList()
+  const read = useQuery({
     ...query.access.listSelfRoles.queryOptions({}),
     staleTime: GRANT_FRESH_MS,
   })
-  const items = roles.data?.roles ?? []
-  return (
-    <div {...stylex.props(styles.page)}>
-      <SectionHead title={m.account_title()} />
-      <AsyncSection
-        pending={roles.isPending}
-        error={roles.isError ? describe.of(roles.error) : null}
-        // on the page's own ground, where the list would have stood in a
-        // card, and under the section's heading
-        framed
-        headingLevel={3}
-        retrying={roles.isFetching}
-        loadingLabel={commonMessages.state_loading()}
-        retryLabel={commonMessages.action_retry()}
-        onRetry={() => void roles.refetch()}
-        skeleton={
-          <Card>
-            <div aria-hidden data-testid="account-roles-skeleton">
-              {[0, 1].map((row) => (
-                <div key={row} {...stylex.props(styles.row)}>
-                  <div {...stylex.props(styles.head)}>
-                    <Skeleton height={20} width={128} />
-                    <Skeleton height={16} width={160} />
-                  </div>
-                  <div {...stylex.props(styles.powers)}>
-                    {[0, 1, 2].map((power) => (
-                      <Skeleton key={power} height={22} width={80} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        }
-      >
-        <Card data-testid="account-roles">
-          {items.length === 0 ? (
-            <CardEmpty>{m.account_empty()}</CardEmpty>
-          ) : (
-            items.map((role) => <RoleRow key={role.grantId} role={role} />)
-          )}
-        </Card>
-      </AsyncSection>
-    </div>
+  const roles = read.data?.roles ?? []
+  const units = read.data?.units ?? []
+  const own = roles.filter(({ resource }) => resource === null)
+  const within = roles.filter(({ resource }) => resource !== null)
+  const at = (unitId: string) =>
+    own.filter(({ target }) => target.kind === 'org-node' && target.orgNodeId === unitId)
+  const whole = own.filter(({ target }) => target.kind === 'tenant')
+  const known = new Set(units.map(({ id }) => id))
+  const elsewhere = new Map(
+    own.flatMap(({ target }) =>
+      target.kind === 'org-node' && !known.has(target.orgNodeId)
+        ? [[target.orgNodeId, target.orgNodeName] as const]
+        : [],
+    ),
   )
-}
-
-/** how many of a role's powers show before the rest are asked for */
-const SHOWN = 8
-
-function RoleRow({ role }: { role: Role }) {
-  const moment = useMoment()
-  const [open, setOpen] = useState(false)
-  const where =
-    role.target.kind === 'tenant'
-      ? m.grants_tenantWide()
-      : role.target.coverage === 'subtree'
-        ? m.grants_atSubtree({ node: role.target.orgNodeName })
-        : m.grants_atNode({ node: role.target.orgNodeName })
-  const powers = open ? role.permissions : role.permissions.slice(0, SHOWN)
-  const now = useDocumentNow()
+  const under = (of: typeof own) =>
+    of.length === 0 ? {} : { under: of.map((role) => <RoleLine key={role.grantId} role={role} />) }
+  const steps: readonly UnitStep[] = [
+    ...(whole.length === 0 ? [] : [{ id: 'whole', name: m.role_wholeTenant(), ...under(whole) }]),
+    ...units.map((unit, k) => ({
+      ...unit,
+      own: k === units.length - 1,
+      apart: k === 0 && whole.length > 0,
+      ...under(at(unit.id)),
+    })),
+    ...[...elsewhere].map(([id, name]) => ({ id, name, apart: true, ...under(at(id)) })),
+  ]
+  const everything = own.some(({ allPermissions }) => allPermissions)
+  const permissions = permissionsOf(own)
+  const many = permissions.reduce((sum, { names }) => sum + names.length, 0)
   return (
-    <div
-      data-testid="account-role"
-      data-confined={role.resource !== null}
-      data-all={role.allPermissions}
-      {...stylex.props(styles.row)}
-    >
-      <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.name)}>{role.roleName}</span>
-        <span {...stylex.props(styles.where)}>
-          {role.resource === null ? (
-            <span>{where}</span>
-          ) : (
-            <GrantOrigin
-              grant={{
-                id: role.grantId,
-                roleName: role.roleName,
-                resource: role.resource,
-                validFrom: role.validFrom,
-                validUntil: role.validUntil,
-              }}
-            />
-          )}
-          {role.validFrom !== null && new Date(role.validFrom).getTime() > now && (
-            <span>{m.grants_validFrom({ when: moment(role.validFrom) })}</span>
-          )}
-          {role.validUntil !== null && (
-            <span>{m.grants_validUntil({ when: moment(role.validUntil) })}</span>
-          )}
-        </span>
-      </div>
-      {role.allPermissions ? (
-        <span {...stylex.props(styles.where)}>{m.account_all()}</span>
-      ) : role.permissions.length === 0 ? null : (
-        <>
-          <div {...stylex.props(styles.powers)}>
-            {powers.map((power) => (
-              <Tag key={power.code}>{power.name}</Tag>
-            ))}
-          </div>
-          {role.permissions.length > SHOWN && (
-            <Button
-              size="xs"
-              variant="ghost"
-              className={stylex.props(styles.toggle).className}
-              onClick={() => setOpen((was) => !was)}
+    <>
+      <ScreenFill from="tablet" />
+      <FolioPage title={m.account_title()} opened="">
+        <FolioSheet>
+          <FolioHead ruled page={m.account_title()} title={m.account_title()} />
+          <FolioBody data-testid="account-roles">
+            <AsyncSection
+              pending={read.isPending}
+              error={read.isError ? failures.of(read.error) : null}
+              retrying={read.isFetching}
+              headingLevel={3}
+              loadingLabel={commonMessages.state_loading()}
+              retryLabel={commonMessages.action_retry()}
+              onRetry={() => void read.refetch()}
+              skeleton={
+                <FolioPart name={m.person_places()}>
+                  <OutlineForm rows={4} />
+                </FolioPart>
+              }
             >
-              {open
-                ? m.account_fewer()
-                : m.account_more({ count: role.permissions.length - SHOWN })}
-            </Button>
-          )}
-        </>
-      )}
-    </div>
+              <FolioPart name={m.person_places()} note={m.account_note()}>
+                <UnitSteps steps={steps} />
+              </FolioPart>
+              {within.length > 0 && (
+                <FolioPart ruled name={m.person_within()}>
+                  {within.map((role) => (
+                    <RoleLine
+                      key={role.grantId}
+                      role={role}
+                      where={
+                        <GrantOrigin
+                          grant={{
+                            id: role.grantId,
+                            roleName: role.roleName,
+                            resource: role.resource,
+                            validFrom: role.validFrom,
+                            validUntil: role.validUntil,
+                          }}
+                        />
+                      }
+                    />
+                  ))}
+                </FolioPart>
+              )}
+              <FolioPart
+                ruled
+                last
+                name={m.account_permissions()}
+                {...(everything || many === 0
+                  ? {}
+                  : { note: m.account_permissionsMany({ count: many }) })}
+                data-testid="account-permissions"
+              >
+                {everything ? (
+                  <p {...stylex.props(styles.said)}>{m.account_all()}</p>
+                ) : permissions.length === 0 ? (
+                  <p {...stylex.props(styles.said, styles.quiet)}>{m.account_empty()}</p>
+                ) : (
+                  <dl {...stylex.props(styles.groups)}>
+                    {permissions.map(({ group, names }) => (
+                      <div key={group} {...stylex.props(styles.group)}>
+                        <dt {...stylex.props(styles.quiet)}>
+                          {group === '' ? m.account_other() : group}
+                        </dt>
+                        <dd {...stylex.props(styles.names)}>{listed(names)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </FolioPart>
+            </AsyncSection>
+          </FolioBody>
+        </FolioSheet>
+      </FolioPage>
+    </>
   )
 }

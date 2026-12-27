@@ -1,7 +1,7 @@
 {
   "shell_sideNav": "Sections",
-  "person_sections": "Sections of this record",
-  "person_account": "Account",
+  "account_sections": "Your account",
+  "account_back": "Back to your account",
   "shell_toggleSidebar": "Toggle sidebar",
   "shell_nav": "Navigation",
   "shell_allSections": "All",

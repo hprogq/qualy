@@ -17,7 +17,7 @@ export {
   ContentsList,
   ContentsPart,
 } from './contents.tsx'
-export { FolioHead, FolioLine, FolioNotice, FolioTabs } from './head.tsx'
+export { FolioBack, FolioHead, FolioLine, FolioNotice, FolioTabs } from './head.tsx'
 export { FolioAside, FolioBody, FolioFoot, FolioSplit, FootSpace } from './body.tsx'
 export { FolioRise, RiseLine, RiseLines } from './rise.tsx'
 export { FolioPage } from './page.tsx'

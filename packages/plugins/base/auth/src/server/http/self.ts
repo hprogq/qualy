@@ -155,6 +155,13 @@ export const selfApiHandlers = HttpApiBuilder.group(local, 'self', (handlers) =>
       }),
     )
     .handle(
+      'getSelfSignInDays',
+      Effect.fn('iam.getSelfSignInDays.handler')(function* ({ query }) {
+        const iam = yield* Iam
+        return yield* iam.selfSecurity.signInDays(yield* CurrentUser, query.zone)
+      }),
+    )
+    .handle(
       'listSelfAccountChanges',
       Effect.fn('iam.listSelfAccountChanges.handler')(function* ({ query }) {
         const iam = yield* Iam

@@ -440,4 +440,40 @@ describe.runIf(postgresAvailable)('the roles on offer, as served', () => {
       await db.dispose()
     }
   })
+
+  it('are told to whoever holds them, with where they stand and what each lets them do', async () => {
+    const db = await createTestContext('rbac-self-roles-http')
+    try {
+      const f = ok(await seed(db.url))
+      const ask = serve(db.url, f.tenant)
+      const own = async (userId: string) => {
+        const { status, body } = await ask('/iam/self/roles', userId)
+        expect(status).toBe(200)
+        return body as {
+          units: { id: string; name: string; kind: string }[]
+          roles: { roleName: string; permissions: { code: string; group: string | null }[] }[]
+        }
+      }
+      const dean = await own(f.dean)
+      expect(dean.units).toEqual([{ id: f.root, name: 'Root', kind: 'U' }])
+      expect(dean.roles.map(({ roleName }) => roleName).toSorted()).toEqual([
+        'college-admin',
+        'emeritus',
+      ])
+      const office = dean.roles.find(({ roleName }) => roleName === 'college-admin')!
+      expect(office.permissions.map(({ code }) => code).toSorted()).toEqual([
+        'iam.grant.manage',
+        'org.tree.manage',
+      ])
+      // told under what it is about, as every page that lists permissions has it
+      expect(
+        office.permissions.find(({ code }) => code === 'iam.grant.manage')?.group,
+      ).not.toBeNull()
+      // nobody's roles but one's own: somebody with none is told where they stand
+      expect(await own(f.li)).toMatchObject({ units: [{ id: f.root }], roles: [] })
+    } finally {
+      await letGo()
+      await db.dispose()
+    }
+  })
 })

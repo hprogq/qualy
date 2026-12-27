@@ -1,9 +1,9 @@
 'use client'
 
-import { type ReactNode, useState } from 'react'
+import { createContext, type ReactNode, use, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
-import { ChevronDownIcon, TriangleAlertIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronLeftIcon, TriangleAlertIcon } from 'lucide-react'
 
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
@@ -95,6 +95,21 @@ const styles = stylex.create({
     gap: 10,
     minHeight: 44,
   },
+  // the way back, its arrow at the page's own margin
+  back: {
+    display: 'grid',
+    width: 40,
+    height: 44,
+    flexShrink: 0,
+    placeItems: 'center start',
+    marginInlineStart: -5,
+    marginInlineEnd: -20,
+    borderRadius: tokens.radiusMd,
+    color: 'inherit',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+  },
+  backGlyph: { width: 24, height: 24 },
   pageName: {
     flexShrink: 0,
     fontSize: 22,
@@ -211,6 +226,15 @@ const styles = stylex.create({
 })
 
 /**
+ * The way back a page on a phone has before its name, given by whatever stands
+ * around the page: a link to where it is reached from, handed what is written
+ * on it. There is none where the page is not under another.
+ */
+export const FolioBack = createContext<
+  ((key: { readonly className: string; readonly children: ReactNode }) => ReactNode) | null
+>(null)
+
+/**
  * The name of what is open, with what may be done about it.
  *
  * `page` is what the contents beside the sheet are headed with; a phone, which
@@ -249,9 +273,14 @@ export function FolioHead({
 }) {
   const { over, setOver, contentsId, choose } = useFolio()
   const opens = onChoose ?? choose
+  const back = use(FolioBack)
   return (
     <header data-slot="folio-head" {...stylex.props(styles.head, ruled && styles.ruled)}>
       <div {...stylex.props(styles.page)}>
+        {back?.({
+          className: stylex.props(styles.back).className ?? '',
+          children: <ChevronLeftIcon aria-hidden {...stylex.props(styles.backGlyph)} />,
+        })}
         <h1 {...stylex.props(styles.pageName)}>{page}</h1>
         {opens !== undefined && (
           <button

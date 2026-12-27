@@ -537,6 +537,10 @@ export const accessApiGroup = HttpApiGroup.make('access')
     // else by - and nothing of the machinery: no codes to act on, no rules.
     HttpApiEndpoint.get('listSelfRoles', '/iam/self/roles', {
       success: Schema.Struct({
+        /** where the reader stands, from the top of the organization down */
+        units: Schema.Array(
+          Schema.Struct({ id: Schema.String, name: Schema.String, kind: Schema.String }),
+        ),
         roles: Schema.Array(
           Schema.Struct({
             grantId: Schema.String,
@@ -550,7 +554,13 @@ export const accessApiGroup = HttpApiGroup.make('access')
             validUntil: Schema.NullOr(Schema.String),
             /** carries everything this assembly can grant, which a list would only bury */
             allPermissions: Schema.Boolean,
-            permissions: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+            permissions: Schema.Array(
+              Schema.Struct({
+                code: Schema.String,
+                name: Schema.String,
+                group: Schema.NullOr(Schema.String),
+              }),
+            ),
           }),
         ),
       }),

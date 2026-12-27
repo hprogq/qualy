@@ -3,7 +3,7 @@
   "entry_held": "{why, select, phase {当前阶段「{phase}」不能{acts}} archived {批次已归档，不能{acts}} unstarted {批次尚未开始，暂不能{acts}} idle {当前没有进行中的阶段，不能{acts}} item {当前阶段本项目的申报不能{acts}} people {当前阶段只对部分参评人开放{acts}} other {当前阶段不能{acts}}}",
   "entry_heldAct": "{act, select, edit {修改} submit {提交} withdraw {撤回} abandon {放弃} appeal {申诉} return {退回修改} reopen {发起复查} redetermine {重新认定} other {操作}}",
   "person_batchColumn": "批次",
-  "person_anchorColumn": "参评组织",
+  "person_anchorColumn": "参评单位",
   "person_membershipColumn": "参评状态",
   "person_includedColumn": "加入时间",
   "review_draftRestored": "已恢复 {when} 在本机填写、尚未提交的内容",
@@ -52,9 +52,6 @@
   "batch_filterAll": "全部",
   "batch_noMatch": "未找到匹配的批次",
   "batch_switcherOnlyThis": "你目前只参加了一个批次。",
-  "record_pages": "记录分页",
-  "record_pageSummary": "第 {from}–{to} 条，共 {total} 条",
-  "record_total": "共 {total} 条",
   "batch_pageOfTotal": "第 {page} / {pages} 页",
   "batch_submissionsCount": "{count} 份申报",
   "batch_toRevise": "{count} 份待修改",
@@ -3521,5 +3518,7 @@
   "change_reviewsMany": "{count, number} 名审核人的待审核申报需要由其他人处理",
   "person_roundsShown": "第 {from, number}–{to, number} 个，共 {total, number} 个",
   "person_claimsShown": "第 {from, number}–{to, number} 条，共 {total, number} 条",
-  "person_all": "查看全部"
+  "person_all": "查看全部",
+  "person_phaseColumn": "当前阶段",
+  "person_ownRoundsNone": "加入批次后将在此显示"
 }

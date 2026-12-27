@@ -30,12 +30,11 @@ export const BLANK_SHELL: LayoutContractId = 'blank-shell/v1'
 /**
  * The shell for the signed-in person's own things: the same applications
  * across the top, then who they are and a rail of what the product keeps
- * about them, one page each.
+ * about them, one page each. On a phone the application's first page is that
+ * rail, and every other page has the way back to it.
  *
- * The user-detail shell's twin, and deliberately not the same contract: that
- * one opens somebody's record for whoever may administer them, this one is
- * only ever about the reader. A page filed here shows the current user's own
- * data or lets them act on their own account, and nothing else - never
+ * It is only ever about the reader. A page filed here shows the current user's
+ * own data or lets them act on their own account, and nothing else - never
  * another person, never an administrative control - so it asks for no
  * permission beyond being signed in.
  */
@@ -79,6 +78,8 @@ export interface UiSlotContextTypes {
   'app-shell/navigation-badge': NavigationBadgeContext
   'workspace-shell/navigation-badge': NavigationBadgeContext
   'account-shell/header': undefined
+  'account-shell/navigation-figure': NavigationBadgeContext
+  'iam/account-aside': undefined
   'iam/resource-grant-renderer': ResourceGrantContext
   'iam/person-card': PersonCardContext
   'iam/person-section': PersonContext
@@ -382,10 +383,28 @@ export interface NavigationBadgeContext {
   readonly navigationId: string
 }
 
-/** who the reader is, above the account rail, said by whoever owns sessions */
+/** who the reader is, at the head of the account's rail, said by whoever owns sessions */
 export const accountHeader = defineUiSlot({
   key: 'account-shell/header',
   cardinality: 'one',
+})
+
+/**
+ * How many there are of what a section of the account holds, at the end of its
+ * line: a plain figure, and nothing where there are none.
+ */
+export const accountNavigationFigure = defineUiSlot({
+  key: 'account-shell/navigation-figure',
+  cardinality: 'many',
+})
+
+/**
+ * What a plugin keeps of the reader, in short, beside who they are: a part
+ * under a name of its own (`AsidePart`), which leads to its page.
+ */
+export const accountAside = defineUiSlot({
+  key: 'iam/account-aside',
+  cardinality: 'many',
 })
 
 /**

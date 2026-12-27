@@ -3,8 +3,9 @@ import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
 import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import { sql } from 'kysely'
-import { Cause, Effect, Exit, Layer } from 'effect'
+import { Cause, Clock, Effect, Exit, Layer } from 'effect'
 import { describe, expect, it } from 'vitest'
+import { daysUpTo } from '@qualy/date-format/days'
 import {
   createTestContext,
   databaseFor,
@@ -249,6 +250,10 @@ describe.runIf(postgresAvailable)('the reader’s own account', () => {
         unit: { id: f.root, name: 'Root' },
         preferredLocale: 'en-US',
       })
+      // where they stand, each unit with the kind of unit it is
+      expect(answer.profile.unitLineage).toEqual([
+        { id: f.root, name: 'Root', typeName: expect.any(String) },
+      ])
       expect(
         answer.entrances.map((entrance) => ({
           type: entrance.type,
@@ -504,6 +509,53 @@ describe.runIf(postgresAvailable)('the reader’s own devices and sign-ins', () 
       expect(answer.refused.rows.map((row) => row.outcome)).toEqual(['failure'])
       // within a stretch of days: from its first instant, up to its last
       expect(at(answer.early.rows)).toEqual(['2026-09-02', '2026-09-01'])
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('counts them for each of the last days, as the reader’s own calendar has them', async () => {
+    const db = await createTestContext('self-sign-in-days')
+    try {
+      const f = await seed(db.url)
+      const answer = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            // where a day begins eight hours before it does elsewhere
+            const zone = 'Asia/Shanghai'
+            const days = daysUpTo(yield* Clock.currentTimeMillis, 30, zone)
+            const attempt = (userId: string, at: number, outcome: string) =>
+              runSql(sql`
+                insert into sign_in_events (tenant_id, occurred_at, provider_id, provider_type, provider_code, user_id, outcome)
+                values (${f.tenant}, ${new Date(at).toISOString()}::timestamptz, ${f.local}, 'local', 'local', ${userId}, ${outcome})`)
+            const minute = 60_000
+            // the first minute of today, and the last of yesterday
+            yield* attempt(f.ada, days[29]! + minute, 'success')
+            yield* attempt(f.ada, days[29]! - minute, 'success')
+            yield* attempt(f.ada, days[29]! - minute, 'failure')
+            // before the first of them, and somebody else's
+            yield* attempt(f.ada, days[0]! - minute, 'success')
+            yield* attempt(f.lin, days[29]! + minute, 'success')
+            const iam = yield* Iam
+            const me = f.as(f.ada, f.adaByPassword)
+            return {
+              days,
+              told: yield* iam.selfSecurity.signInDays(me, zone),
+              nowhere: yield* Effect.result(iam.selfSecurity.signInDays(me, 'Nowhere/At_All')),
+            }
+          }),
+        ),
+      )
+      expect(answer.told.starts).toEqual(answer.days.slice(0, -1))
+      expect(answer.told.days).toHaveLength(30)
+      expect(answer.told.days.slice(-3)).toEqual([
+        { succeeded: 0, failed: 0 },
+        { succeeded: 1, failed: 1 },
+        { succeeded: 1, failed: 0 },
+      ])
+      expect(answer.told.days.reduce((sum, day) => sum + day.succeeded, 0)).toBe(2)
+      expect(tagOf(answer.nowhere)).toBe('BAD_REQUEST')
     } finally {
       await db.dispose()
     }

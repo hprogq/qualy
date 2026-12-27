@@ -2,6 +2,7 @@ import { Schema } from 'effect'
 import { HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
 import {
   BadRequest,
+  boundedText,
   numberedPageOf,
   numberedPageQuery,
   pageOf,
@@ -44,8 +45,10 @@ import { userEntrance } from './users.ts'
  */
 const selfEntrance = Schema.Struct({
   providerId: Schema.String,
+  code: Schema.String,
   name: Schema.String,
   type: Schema.String,
+  icon: userEntrance.fields.icon,
   resolution: userEntrance.fields.resolution,
   binding: userEntrance.fields.binding,
   lastSignInAt: userEntrance.fields.lastSignInAt,
@@ -78,8 +81,10 @@ export const selfApiGroup = HttpApiGroup.make('self')
         emailVerified: Schema.Boolean,
         userType: Schema.Struct({ id: Schema.String, name: Schema.String }),
         unit: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
-        /** the units above theirs and theirs, root first */
-        unitLineage: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+        /** the units above theirs and theirs, root first, each with the kind of unit it is */
+        unitLineage: Schema.Array(
+          Schema.Struct({ id: Schema.String, name: Schema.String, typeName: Schema.String }),
+        ),
         /** a password they hold, one they could set, or no password way in for them */
         passwordStatus: Schema.Literals(['set', 'unset', 'unavailable']),
         /** the account preference, not necessarily this device's language */
@@ -237,6 +242,19 @@ export const selfApiGroup = HttpApiGroup.make('self')
         ...numberedPageQuery,
       }),
       success: numberedPageOf(signInAttempt),
+      error: [BadRequest],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // the same attempts as counts, for each of the last days on the calendar
+    // of whoever reads them
+    HttpApiEndpoint.get('getSelfSignInDays', '/iam/self/sign-in-days', {
+      query: Schema.Struct({ zone: boundedText(64) }),
+      success: Schema.Struct({
+        /** when each day began, the last of them today */
+        starts: Schema.Array(Schema.Number),
+        days: Schema.Array(Schema.Struct({ succeeded: Schema.Number, failed: Schema.Number })),
+      }),
       error: [BadRequest],
     }).middleware(Authenticated),
   )

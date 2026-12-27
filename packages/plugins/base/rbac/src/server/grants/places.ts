@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { sql } from 'kysely'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { unitsAsRead } from '@qualy/org-contract'
 import { scopeCoverage } from '@qualy/rbac-contract'
@@ -50,6 +51,29 @@ const unitsToGiveAt = (tenantId: string, roleId: string, manage: GrantScope['man
       .execute(),
   )
 
+/** the units from the top of the organization down to somebody's own, each with its kind */
+const unitsDownTo = (tenantId: string, userId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('User as u')
+      .innerJoin('OrgNode as own', (join) =>
+        join.onRef('own.tenantId', '=', 'u.tenantId').onRef('own.id', '=', 'u.primaryOrgNodeId'),
+      )
+      .innerJoin('OrgNode as n', (join) =>
+        join
+          .onRef('n.tenantId', '=', 'own.tenantId')
+          .on((eb) => sql<boolean>`${eb.ref('n.path')} @> ${eb.ref('own.path')}`),
+      )
+      .innerJoin('OrgType as t', (join) =>
+        join.onRef('t.tenantId', '=', 'n.tenantId').onRef('t.id', '=', 'n.orgTypeId'),
+      )
+      .select(['n.id', 'n.name', 't.name as kind'])
+      .where('u.tenantId', '=', tenantId)
+      .where('u.id', '=', userId)
+      .orderBy('n.depth')
+      .execute(),
+  )
+
 export const makeGrantPlaces = ({ withDb }: GrantsDeps) => ({
   /**
    * The units the caller may give roles at, as they are read down a page, and
@@ -79,6 +103,10 @@ export const makeGrantPlaces = ({ withDb }: GrantsDeps) => ({
       }).pipe(Effect.catchTag('QueryFailed', Effect.die)),
     )
   }),
+
+  /** where somebody stands, from the top down, for their own roles to be told along it */
+  standing: (tenantId: string, userId: string) =>
+    withDb(unitsDownTo(tenantId, userId).pipe(Effect.orDie)),
 
   /** the roles somebody holds in the organization, by which they may appoint others */
   heldBy: (tenantId: string, userId: string) =>

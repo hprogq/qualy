@@ -19,6 +19,7 @@ import { sameOriginPath } from './same-origin.ts'
 import { lineageOf } from './sign-in/sessions.ts'
 import { makeDemoGuard } from './demo-guard.ts'
 import { preferredLocaleOf } from './locale.ts'
+import { iconOf } from './login-icons.ts'
 import { retireChallenges } from './email-flows/challenges.ts'
 
 // The signed-in person's own account, as they read it.
@@ -82,6 +83,7 @@ export const doorsOf = (tenantId: string, userId: string, userTypeId: string | n
         'p.code',
         'p.name',
         'p.type',
+        'p.icon',
         'p.config',
         'b.id as bindingId',
         'b.subject',
@@ -218,7 +220,7 @@ export const make = Effect.fn('Iam.self.make')(function* () {
           row.unitPath === null
             ? []
             : (yield* withDb(lineageOf(principal.tenantId, row.unitPath)).pipe(Effect.orDie)).map(
-                (step) => ({ id: step.id, name: step.name }),
+                ({ id, name, typeName }) => ({ id, name, typeName }),
               ),
       }
     }),
@@ -244,8 +246,10 @@ export const make = Effect.fn('Iam.self.make')(function* () {
           )
           return found.map(({ door, driver }) => ({
             providerId: door.id,
+            code: door.code,
             name: door.name,
             type: door.type,
+            icon: iconOf(door.icon, driver.icon),
             resolution: driver.resolution,
             binding: driver.binding ?? null,
             lastSignInAt: door.lastSignInAt,

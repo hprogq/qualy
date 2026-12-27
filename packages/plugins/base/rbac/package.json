@@ -20,6 +20,11 @@
     },
     "./client/TypeRoles": "./src/client/TypeRoles.tsx",
     "./client/UnitDuties": "./src/client/UnitDuties.tsx",
+    "./client/account/RolesAside": "./src/client/account/RolesAside.tsx",
+    "./client/account/RolesFigure": {
+      "react-server": "./src/client/account/RolesFigure.server.tsx",
+      "default": "./src/client/account/RolesFigure.tsx"
+    },
     "./client/api": "./src/client/api.ts",
     "./client/person/PeopleKey": "./src/client/person/PeopleKey.tsx",
     "./client/person/PermissionsSide": "./src/client/person/PermissionsSide.tsx",

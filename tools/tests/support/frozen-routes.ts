@@ -100,6 +100,7 @@ export const FROZEN_ROUTES = [
   'PUT /iam/self/reauthentication',
   'POST /iam/self/reauthentication-codes',
   'GET /iam/self/sign-ins',
+  'GET /iam/self/sign-in-days',
   'GET /iam/self/account-changes',
   'GET /iam/self/sessions',
   'DELETE /iam/self/sessions/{sessionId}',

@@ -16,6 +16,7 @@ import {
   usePageRouteParams,
   usePageTitle,
 } from '@qualy/web-runtime'
+import { FolioHead } from '@qualy/ui/folio'
 import { Screen } from '@qualy/ui/screen'
 import { PageLoading } from '@qualy/ui/spinner'
 import '@qualy/ui/fonts.css'
@@ -656,28 +657,6 @@ describe('the workspace shell', () => {
     }
   })
 
-  it('leaves the account\u2019s sections a row under the banner, and the modules at the foot', async () => {
-    await page.viewport(390, 844)
-    await renderScreen({
-      client: fakeClient({ app: { getManifest: () => Effect.succeed(manifest()) } }),
-      routes: [{ path: '/account', element: <AccountShell /> }],
-      route: '/account',
-    })
-
-    // an account is parts of one thing read across, not a place to live in
-    const chips = page.getByTestId('person-chips')
-    await expect.element(chips).toBeVisible()
-    await expect.element(chips.getByRole('link', { name: '个人资料' })).toBeVisible()
-    // the same chip an application's sections are drawn with
-    const chip = chips.getByRole('link', { name: '个人资料' }).element()
-    expect(chip.getBoundingClientRect().height).toBe(34)
-    expect(getComputedStyle(chip).fontSize).toBe('13.5px')
-    // so one's own account is not somewhere the product disappears from
-    await expect
-      .element(page.getByTestId('bottom-bar').getByRole('link', { name: '测评' }))
-      .toBeVisible()
-  })
-
   it('keeps the control that closes the rail inside the rail, and offers it back', async () => {
     await page.viewport(1280, 800)
     await shell(
@@ -723,8 +702,112 @@ const slowPage = () => {
 }
 
 describe('the account shell', () => {
-  it('holds the banner at the height it will have, while who is signed in is on the way', async () => {
+  const account = (route: string, over: Partial<ReturnType<typeof manifest>> = {}) => ({
+    client: fakeClient({
+      app: {
+        getManifest: () =>
+          Effect.succeed({
+            ...manifest(),
+            collections: {
+              ...manifest().collections,
+              'app-shell/navigation-primary': [
+                ...manifest().collections['app-shell/navigation-primary'],
+                {
+                  id: 'auth/account',
+                  label: text('我的'),
+                  target: { kind: 'page' as const, pageId: 'auth/account', path: '/account' },
+                  order: 10_000,
+                },
+              ],
+              'account-shell/navigation': [
+                {
+                  id: 'probe/rounds',
+                  label: text('参评批次'),
+                  target: {
+                    kind: 'page' as const,
+                    pageId: 'probe/rounds',
+                    path: '/account/rounds',
+                  },
+                  group: 'probe/group',
+                  order: 0,
+                },
+                {
+                  id: 'auth/account/logins',
+                  label: text('登录与安全'),
+                  target: { kind: 'page' as const, pageId: 'auth/logins', path: '/account/logins' },
+                  order: 20,
+                },
+                {
+                  id: 'auth/account/profile',
+                  label: text('个人资料'),
+                  target: { kind: 'page' as const, pageId: 'auth/own', path: '/account/profile' },
+                  order: 0,
+                },
+              ],
+              'app-shell/navigation-groups': [
+                ...manifest().collections['app-shell/navigation-groups'],
+                { id: 'probe/group', label: text('测评记录'), order: 5 },
+              ],
+            },
+            ...over,
+          }),
+      },
+    }),
+    route,
+    children: (
+      <Routes>
+        <Route element={<AccountShell />}>
+          <Route path="/account/*" element={<FolioHead page="这一页" title="这一页" />} />
+        </Route>
+      </Routes>
+    ),
+  })
+  const entries = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="side-nav"] [data-rail-entry]')].map(
+      (entry) => [entry.dataset['railEntry'], entry.dataset['railChosen'] !== undefined],
+    )
+
+  it('has the sections beside the page, whoever files them, the first of them open at its own address', async () => {
+    await page.viewport(1280, 800)
+    const { unmount } = await renderScreen(account('/account'))
+    // what nobody filed under a heading, and then each heading with its own
+    await expect.poll(entries).toEqual([
+      ['auth/account/profile', true],
+      ['auth/account/logins', false],
+      ['probe/rounds', false],
+    ])
+    await expect.element(page.getByTestId('side-nav').getByText('测评记录')).toBeVisible()
+    // where the sections stand beside it, no page needs a way back to them
+    expect(page.getByRole('link', { name: '返回用户中心' }).elements()).toHaveLength(0)
+    await unmount()
+    await renderScreen(account('/account/logins'))
+    await expect.poll(entries).toEqual([
+      ['auth/account/profile', false],
+      ['auth/account/logins', true],
+      ['probe/rounds', false],
+    ])
+  })
+
+  it('has them on a page of their own on a phone, and on every other the way back to it', async () => {
     await page.viewport(390, 844)
+    const { unmount } = await renderScreen(account('/account/logins'))
+    const back = page.getByRole('link', { name: '返回用户中心' })
+    await expect.element(back).toBeVisible()
+    await expect.element(back).toHaveAttribute('href', '/account')
+    await expect.element(page.getByTestId('side-nav')).not.toBeVisible()
+    // one's own account is not somewhere the product disappears from
+    await expect
+      .element(page.getByTestId('bottom-bar').getByRole('link', { name: '测评' }))
+      .toBeVisible()
+    await unmount()
+    await renderScreen(account('/account'))
+    await expect.element(page.getByRole('heading', { level: 1, name: '这一页' })).toBeVisible()
+    expect(back.elements()).toHaveLength(0)
+    await page.viewport(1280, 800)
+  })
+
+  it('keeps the sections where they are while who the reader is is on the way', async () => {
+    await page.viewport(1280, 800)
     const me = {
       id: USER_ID,
       displayName: '张三',
@@ -733,10 +816,7 @@ describe('the account shell', () => {
       emailVerified: false,
       userType: { id: 'ut', name: '学生' },
       unit: { id: 'n', name: '示例学院' },
-      unitLineage: [
-        { id: 'r', name: '示例大学' },
-        { id: 'n', name: '示例学院' },
-      ],
+      unitLineage: [{ id: 'n', name: '示例学院', typeName: '学院' }],
       passwordStatus: 'unset',
     }
     let arrive!: () => void
@@ -751,79 +831,36 @@ describe('the account shell', () => {
             ).then(resolve)
         }),
     )
+    const { route, children } = account('/account')
+    const base = manifest()
     await renderScreen({
       client: fakeClient({
         app: {
           getManifest: () =>
             Effect.succeed({
-              ...manifest(),
+              ...base,
               slots: { 'account-shell/header': [{ id: 'auth/account-header', order: 0 }] },
             }),
         },
         self: { getSelf: () => Effect.succeed(me) },
       }),
       registry: { slots: { 'account-shell/header': { 'auth/account-header': header } } },
-      routes: [{ path: '/account', element: <AccountShell /> }],
-      route: '/account',
+      route,
+      children,
     })
-    const outline = page.getByTestId('self-bones')
-    await expect.element(outline).toBeInTheDocument()
-    const held = outline.element().getBoundingClientRect()
+    await expect.element(page.getByTestId('account-head-bones')).toBeInTheDocument()
+    const first = () =>
+      document.querySelector('[data-testid="side-nav"] [data-rail-entry]')!.getBoundingClientRect()
+        .top
+    const held = first()
     arrive()
-    await expect.element(page.getByRole('heading', { name: '张三' })).toBeVisible()
-    const shown = page.getByTestId('account-header').element().getBoundingClientRect()
-    // the outline stood where the header now stands, at its height: nothing
-    // under the banner moves when the person arrives
-    expect(shown.top).toBeCloseTo(held.top, 0)
-    expect(Math.abs(shown.height - held.height)).toBeLessThanOrEqual(2)
-    await page.viewport(1280, 800)
-  })
-})
-
-describe('the account\u2019s row of sections', () => {
-  it('brings a chip pressed at the edge into view, though the row is not drawn again', async () => {
-    await page.viewport(390, 844)
-    const sections = Array.from({ length: 8 }, (_, n) => ({
-      id: `probe/section-${String(n)}`,
-      label: text(`第${String(n)}部分资料`),
-      target: {
-        kind: 'page' as const,
-        pageId: `probe/section-${String(n)}`,
-        path: `/account/s${String(n)}`,
-      },
-      order: n,
-    }))
-    await renderScreen({
-      client: fakeClient({
-        app: {
-          getManifest: () =>
-            Effect.succeed({
-              ...manifest(),
-              collections: { ...manifest().collections, 'account-shell/navigation': sections },
-            }),
-        },
-      }),
-      routes: [{ path: '/account/*', element: <AccountShell /> }],
-      route: '/account/s0',
-    })
-    const row = page.getByTestId('person-chips')
-    await expect.element(row).toBeVisible()
-    const seat = row.element() as HTMLElement
-    const edge = seat.getBoundingClientRect().right
-    const cut = [...seat.querySelectorAll('a')].find(
-      (chip) => chip.getBoundingClientRect().right > edge,
-    )!
-    expect(cut).toBeDefined()
-    expect(seat.scrollLeft).toBe(0)
-    cut.click()
-    await vi.waitFor(() => expect(cut.getAttribute('aria-current')).toBe('page'))
-    await vi.waitFor(() => expect(cut.getBoundingClientRect().right).toBeLessThanOrEqual(edge + 1))
-    await page.viewport(1280, 800)
+    await expect.element(page.getByTestId('account-header').getByText('20990001')).toBeVisible()
+    expect(Math.abs(first() - held)).toBeLessThanOrEqual(1)
   })
 })
 
 describe('one of the account\u2019s sections', () => {
-  it('has the room under the banner to fill, so a failure stands in its middle', async () => {
+  it('has the room beside the sections to fill, so a failure stands in its middle', async () => {
     await page.viewport(1280, 800)
     await renderScreen({
       client: fakeClient({ app: { getManifest: () => Effect.succeed(manifest()) } }),

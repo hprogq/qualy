@@ -124,8 +124,15 @@ export const grantHandlers = handlersOf({
     const found = yield* access.grants.held(principal.tenantId, principal.userId)
     const catalog = yield* rbac.listPermissions()
     const locale = yield* requestLocale
-    const names = new Map(
-      catalog.map((definition) => [definition.code, render(definition.name, { locale })]),
+    const said = new Map(
+      catalog.map(({ code, name, group }) => [
+        code,
+        {
+          code,
+          name: render(name, { locale }),
+          group: group === undefined ? null : render(group, { locale }),
+        },
+      ]),
     )
     const now = Date.now()
     // a grant that has run out holds nothing; one not begun yet is shown
@@ -141,6 +148,7 @@ export const grantHandlers = handlersOf({
       carried.set(roleId, role.active)
     }
     return {
+      units: yield* access.grants.standing(principal.tenantId, principal.userId),
       roles: standing.map((row) => {
         const shaped = toGrantShape(row)
         const codes = carried.get(row.roleId) ?? []
@@ -152,10 +160,7 @@ export const grantHandlers = handlersOf({
           validFrom: shaped.validFrom,
           validUntil: shaped.validUntil,
           allPermissions: catalog.length > 0 && codes.length >= catalog.length,
-          permissions: codes.flatMap((code) => {
-            const name = names.get(code)
-            return name === undefined ? [] : [{ code, name }]
-          }),
+          permissions: codes.flatMap((code) => said.get(code) ?? []),
         }
       }),
     }

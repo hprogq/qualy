@@ -9,6 +9,27 @@
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
+    "./client/account/AccountActivityPage": {
+      "react-server": "./src/client/account/AccountActivityPage.server.tsx",
+      "default": "./src/client/account/AccountActivityPage.tsx"
+    },
+    "./client/account/AccountHeader": {
+      "react-server": "./src/client/account/AccountHeader.server.tsx",
+      "default": "./src/client/account/AccountHeader.tsx"
+    },
+    "./client/account/AccountHomePage": {
+      "react-server": "./src/client/account/AccountHomePage.server.tsx",
+      "default": "./src/client/account/AccountHomePage.tsx"
+    },
+    "./client/account/AccountProfilePage": {
+      "react-server": "./src/client/account/AccountProfilePage.server.tsx",
+      "default": "./src/client/account/AccountProfilePage.tsx"
+    },
+    "./client/account/AccountSecurityPage": {
+      "react-server": "./src/client/account/AccountSecurityPage.server.tsx",
+      "default": "./src/client/account/AccountSecurityPage.tsx"
+    },
+    "./client/account/SafetyAside": "./src/client/account/SafetyAside.tsx",
     "./client/DrawerAccount": "./src/client/DrawerAccount.tsx",
     "./client/DrawerIdentity": "./src/client/DrawerIdentity.tsx",
     "./client/DrawerSignOut": "./src/client/DrawerSignOut.tsx",
@@ -20,11 +41,6 @@
       "react-server": "./src/client/UserMenu.server.tsx",
       "default": "./src/client/UserMenu.tsx"
     },
-    "./client/account/AccountActivityPage": "./src/client/account/AccountActivityPage.tsx",
-    "./client/account/AccountHeader": "./src/client/account/AccountHeader.tsx",
-    "./client/account/AccountLoginsPage": "./src/client/account/AccountLoginsPage.tsx",
-    "./client/account/AccountProfilePage": "./src/client/account/AccountProfilePage.tsx",
-    "./client/account/AccountSecurityPage": "./src/client/account/AccountSecurityPage.tsx",
     "./client/api": "./src/client/api.ts",
     "./client/iam/LoginMethodsPage": {
       "react-server": "./src/client/iam/LoginMethodsPage.server.tsx",

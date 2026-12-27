@@ -57,6 +57,11 @@
       "react-server": "./src/client/person/MyBatchesPage.server.tsx",
       "default": "./src/client/person/MyBatchesPage.tsx"
     },
+    "./client/person/MyRoundsAside": "./src/client/person/MyRoundsAside.tsx",
+    "./client/person/MyRoundsFigure": {
+      "react-server": "./src/client/person/MyRoundsFigure.server.tsx",
+      "default": "./src/client/person/MyRoundsFigure.tsx"
+    },
     "./client/person/ClaimsSide": "./src/client/person/ClaimsSide.tsx",
     "./client/person/RoundsAside": "./src/client/person/RoundsAside.tsx",
     "./client/person/RoundsSide": "./src/client/person/RoundsSide.tsx",

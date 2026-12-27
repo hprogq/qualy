@@ -6,67 +6,37 @@ import { Effect } from 'effect'
 import { KeyRoundIcon } from 'lucide-react'
 import { deviceWords } from '@qualy/auth-contract/user-agent'
 import { AsyncSection, ConfirmDialog } from '@qualy/ui/admin'
-import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { FolioBody, FolioPart, HandLine } from '@qualy/ui/folio'
+import { FolioBody, FolioPart } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { ResourceState } from '@qualy/ui/resource-state'
-import { Tag } from '@qualy/ui/screen'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import type { PersonContext } from '@qualy/ui-contract'
 import { assertNever } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApi, useApiMutation, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runtime'
-import type { ApiResult } from '@qualy/web-runtime/api'
 import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
-import { useWhen } from '@qualy/web-runtime/when'
 import { ListFoot } from '@qualy/web-table/list-foot'
-import { PlainTable } from '@qualy/web-table/plain-table'
 import { authApi } from '../../api.ts'
+import { ATTEMPTS } from '../../records/attempts.ts'
+import { AttemptsOutline, AttemptsTable } from '../../records/AttemptsTable.tsx'
+import { SessionLine } from '../../records/SessionLine.tsx'
 import { personRead } from './reads.ts'
 import * as m from '#messages'
 
 // Where somebody is signed in now, which can be ended for them, and every
 // attempt to come in as them, the refused ones too.
 
-/** as many attempts as a page of them has */
-const ROWS = 20
 export const signInsRead = (userId: string, page: number, limit: number) => ({
   params: { userId },
   query: { page: String(page), limit: String(limit) },
 })
 
-type Attempt = ApiResult<typeof authApi, 'identity', 'listUserSignIns'>['items'][number]
-
 const styles = stylex.create({
-  session: {
-    display: 'flex',
-    minHeight: 52,
-    alignItems: 'center',
-    gap: 14,
-    paddingBlock: 8,
-    borderBlockEndWidth: { default: 1, ':last-child': 0 },
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-  },
-  words: { minWidth: 0, flexGrow: 1 },
-  device: { display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 },
-  under: { display: 'flex', flexWrap: 'wrap', columnGap: 14, fontSize: 13, lineHeight: '19px' },
-  quiet: { color: tokens.mutedForeground },
-  soft: { color: tokens.surfaceMutedForeground },
-  bad: { color: tokens.warningForeground },
   none: { margin: 0, fontSize: 14, color: tokens.mutedForeground },
-  // the table under it begins with a line of its own
-  over: { paddingBlockEnd: 0 },
-  cut: { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
 })
-
-/** what an attempt came to */
-export const attemptWords = (outcome: Attempt['outcome']): string =>
-  outcome === 'success' ? m.signIn_success() : m.signIn_failure()
 
 function Sessions({ userId, name }: { userId: string; name: string }) {
   const api = useApi(authApi)
@@ -74,7 +44,6 @@ function Sessions({ userId, name }: { userId: string; name: string }) {
   const query = useApiQuery(authApi)
   const queries = useQueryClient()
   const failures = useLoadFailure()
-  const when = useWhen()
   const [ending, setEnding] = useState<{ id: string | null; device: string } | null>(null)
   const sessions = useInfiniteQuery({
     queryKey: [
@@ -143,45 +112,30 @@ function Sessions({ userId, name }: { userId: string; name: string }) {
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void sessions.refetch()}
       >
-        <div {...stylex.props(styles.over)}>
+        <div>
           {items.length === 0 && <p {...stylex.props(styles.none)}>{m.person_sessionsNone()}</p>}
-          {items.map((session) => {
-            const device = deviceWords(session.userAgent)
-            return (
-              <div key={session.id} data-session={session.id} {...stylex.props(styles.session)}>
-                <span {...stylex.props(styles.words)}>
-                  <span {...stylex.props(styles.device)}>
-                    {device ?? m.sessions_unknownDevice()}
-                    {session.current && <Tag>{m.sessions_current()}</Tag>}
-                  </span>
-                  <span {...stylex.props(styles.under, styles.quiet)}>
-                    <span>{session.entrance?.name ?? m.sessions_entranceGone()}</span>
-                    {session.clientIp !== null && <span>{session.clientIp}</span>}
-                    <span>
-                      {m.sessions_active({
-                        when: when.lately(Date.parse(session.lastUsedAt ?? session.createdAt)),
-                      })}
-                    </span>
-                  </span>
-                </span>
-                {!session.current && (
-                  <button
-                    type="button"
-                    disabled={end.isPending}
-                    onClick={() =>
-                      setEnding({
-                        id: session.id,
-                        device: device ?? m.sessions_unknownDeviceInline(),
-                      })
-                    }
-                    {...stylex.props(linkStyles.link)}
-                  >
-                    {m.person_sessionEnd()}
-                  </button>
-                )}
-              </div>
-            )
-          })}
+          {items.map((session) => (
+            <SessionLine
+              key={session.id}
+              session={session}
+              here={m.sessions_current()}
+              act={
+                <button
+                  type="button"
+                  disabled={end.isPending}
+                  onClick={() =>
+                    setEnding({
+                      id: session.id,
+                      device: deviceWords(session.userAgent) ?? m.sessions_unknownDeviceInline(),
+                    })
+                  }
+                  {...stylex.props(linkStyles.link)}
+                >
+                  {m.person_sessionEnd()}
+                </button>
+              }
+            />
+          ))}
           {sessions.hasNextPage && (
             <Button
               variant="ghost"
@@ -222,13 +176,12 @@ function Sessions({ userId, name }: { userId: string; name: string }) {
 export default function SignInsSide({ context: { userId, name } }: { context: PersonContext }) {
   const query = useApiQuery(authApi)
   const failures = useLoadFailure()
-  const when = useWhen()
   const [page, setPage] = useState(1)
   const person = useQuery(query.identity.getUser.queryOptions(personRead(userId)))
   // reading somebody is not reading how they come in
   const allowed = person.data?.accountManageable === true
   const attempts = useQuery({
-    ...query.identity.listUserSignIns.queryOptions(signInsRead(userId, page, ROWS)),
+    ...query.identity.listUserSignIns.queryOptions(signInsRead(userId, page, ATTEMPTS)),
     enabled: allowed,
     placeholderData: (before) => before,
   })
@@ -247,19 +200,6 @@ export default function SignInsSide({ context: { userId, name } }: { context: Pe
   }
   const rows = attempts.data?.items ?? []
   const total = attempts.data?.total ?? 0
-  const columns = [
-    { key: 'at', name: m.signIns_time(), width: 158 },
-    { key: 'ended', name: m.signIns_outcome(), width: 84 },
-    { key: 'door', name: m.loginMethods_title(), width: 160 },
-    { key: 'device', name: m.signIns_device() },
-    { key: 'ip', name: m.signIns_ip(), width: 148 },
-  ]
-  const ended = ({ outcome }: Attempt) => (
-    <span {...stylex.props(outcome === 'success' ? styles.quiet : styles.bad)}>
-      {attemptWords(outcome)}
-    </span>
-  )
-  const door = ({ entrance }: Attempt) => entrance?.name ?? m.sessions_entranceGone()
   return (
     <>
       <FolioBody data-testid="person-sign-ins">
@@ -278,66 +218,18 @@ export default function SignInsSide({ context: { userId, name } }: { context: Pe
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void attempts.refetch()}
-          skeleton={<OutlineTable exact columns={columns} />}
+          skeleton={<AttemptsOutline />}
         >
           {total === 0 ? (
             <Nothing icon={KeyRoundIcon} title={m.signIns_empty()} />
           ) : (
-            <>
-              <AtWidth from={768}>
-                <PlainTable
-                  label={m.activity_signIns()}
-                  width={640}
-                  rows={rows}
-                  rowKey={({ id }) => id}
-                  stale={attempts.isPlaceholderData}
-                  columns={columns}
-                  cell={(attempt, column) => {
-                    switch (column) {
-                      case 'at':
-                        return when.lately(Date.parse(attempt.occurredAt))
-                      case 'ended':
-                        return ended(attempt)
-                      case 'door':
-                        return <span {...stylex.props(styles.cut)}>{door(attempt)}</span>
-                      case 'device':
-                        return (
-                          <span
-                            title={attempt.userAgent ?? undefined}
-                            {...stylex.props(styles.cut, styles.soft)}
-                          >
-                            {deviceWords(attempt.userAgent) ?? m.sessions_unknownDevice()}
-                          </span>
-                        )
-                      default:
-                        return <span {...stylex.props(styles.soft)}>{attempt.clientIp}</span>
-                    }
-                  }}
-                />
-              </AtWidth>
-              <AtWidth below={768}>
-                {rows.map((attempt) => (
-                  <HandLine
-                    key={attempt.id}
-                    name={door(attempt)}
-                    under={deviceWords(attempt.userAgent) ?? m.sessions_unknownDevice()}
-                    end={
-                      <>
-                        {when.lately(Date.parse(attempt.occurredAt))}
-                        <br />
-                        {ended(attempt)}
-                      </>
-                    }
-                  />
-                ))}
-              </AtWidth>
-            </>
+            <AttemptsTable rows={rows} stale={attempts.isPlaceholderData} />
           )}
         </AsyncSection>
       </FolioBody>
       <ListFoot
         page={attempts.data?.page ?? page}
-        size={ROWS}
+        size={ATTEMPTS}
         total={total}
         moves={{ go: ({ page: next }) => setPage(next ?? 1) }}
         label={m.activity_signIns()}

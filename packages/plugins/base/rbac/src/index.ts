@@ -13,7 +13,9 @@ import {
   ACCOUNT_SHELL,
   APP_SHELL,
   AUTHENTICATED,
+  accountAside,
   accountNavigation,
+  accountNavigationFigure,
   permissionOf,
   unitAside,
   userTypePart,
@@ -22,6 +24,7 @@ import {
   personSection,
   personSections,
 } from '@qualy/ui-contract'
+import { ACCOUNT_ROLES } from './account.ts'
 import { accessApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
@@ -105,14 +108,27 @@ const plugin = Plugin.define(
     visibility: AUTHENTICATED,
   }),
   Ui.collection(accountNavigation, {
-    id: 'rbac/account/roles',
+    id: ACCOUNT_ROLES,
     value: {
-      id: 'rbac/account/roles',
+      id: ACCOUNT_ROLES,
       label: text(m.account_title),
       target: { kind: 'page', pageId: 'rbac/account-roles' },
-      icon: 'id-card',
-      order: 2,
+      icon: 'key-round',
+      order: 40,
     },
+    visibility: AUTHENTICATED,
+  }),
+  Ui.slot({
+    key: accountNavigationFigure.key,
+    id: 'rbac/account-roles',
+    component: Ui.react('./client/account/RolesFigure'),
+    visibility: AUTHENTICATED,
+  }),
+  Ui.slot({
+    key: accountAside.key,
+    id: 'rbac/account-roles',
+    component: Ui.react('./client/account/RolesAside'),
+    order: 20,
     visibility: AUTHENTICATED,
   }),
   // who holds a duty over a unit, beside the unit on the organization's page

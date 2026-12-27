@@ -49,81 +49,12 @@ export const styles = stylex.create({
       },
     },
   },
-  contextBar: {
-    position: 'relative',
-    display: {
-      default: 'flex',
-      [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 'none',
-    },
-    flexShrink: 0,
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.border,
-    backgroundColor: tokens.background,
-    paddingInline: {
-      default: 16,
-      [breakpoints.phone]: 8,
-    },
-  },
   // the corner of the window's head in a hand
   headAccount: {
     display: { default: 'none', [breakpoints.phone]: 'flex' },
     alignItems: 'center',
     gap: 8,
     paddingInlineEnd: 16,
-  },
-  contextBanner: {
-    minHeight: 120,
-    overflow: 'hidden',
-    // the same room held as the column under it holds for its scrollbar, so
-    // the banner's measure and the page's are centred on the same line
-    scrollbarGutter: {
-      default: 'stable',
-      // a phone's scrollbar floats over the page, and a window that narrow
-      // holds no strip for one either
-      [breakpoints.phone]: 'auto',
-      // a screen that fills the room says so in its html (ScreenFill)
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
-      // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls. A
-      // narrower window has no such column, and the rules above decide:
-      // a screen may be both, and fills the room there as well
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [breakpoints.desktop]: 'auto',
-      },
-    },
-    paddingTop: 14,
-    paddingBottom: 20,
-    paddingInline: { default: 24, [breakpoints.phone]: 16 },
-  },
-  // the hairlines every other band in the product opens on, gathered in the
-  // far corner and gone before they reach the words
-  hairlines: {
-    position: 'absolute',
-    inset: 0,
-    pointerEvents: 'none',
-    opacity: 0.06,
-    color: tokens.foreground,
-    backgroundImage: 'repeating-linear-gradient(-45deg, currentColor 0 1px, transparent 1px 24px)',
-    maskImage: 'radial-gradient(130% 115% at 100% 0%, black, transparent 62%)',
-  },
-  // the banner keeps the measure the pages under it are read at
-  contextSeatBanner: {
-    position: 'relative',
-    display: 'flex',
-    width: '100%',
-    maxWidth: '72rem',
-    marginInline: 'auto',
-    flexDirection: 'column',
-  },
-  contextSeat: {
-    minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
   },
   body: {
     display: 'flex',
@@ -602,11 +533,6 @@ export const styles = stylex.create({
   folded: {
     display: 'none',
   },
-  // the column a person's sections stand in, holding no inset of its own
-  // once they have gone: what stands there instead keeps its own
-  personMainBare: {
-    paddingInline: 0,
-  },
   // where the record's pages would have been, for what its owner shows
   // instead: the whole of the room under the product's own bar
   absence: {
@@ -635,186 +561,12 @@ export const styles = stylex.create({
       },
     },
   },
-  // Around one person the rail is part of the page rather than of the
-  // window: the banner above is held to a measure, and a rail out at the
-  // window's edge left the sections two hand-widths from what they open. So
-  // the sections stand inside the same measure, beside their content.
-  bannerBones: { display: 'flex', alignItems: 'center', gap: 16, paddingTop: 34 },
-  bannerBoneWords: { display: 'flex', flexDirection: 'column', gap: 10 },
-  // the reader's own banner has no way back above the name, and a smaller
-  // portrait on a phone: its outline is drawn to that, or the page opened
-  // with a gap over the name and dropped when the name arrived
-  selfBones: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: { default: 16, [breakpoints.phone]: 12 },
-  },
-  selfBoneFace: {
-    width: { default: 52, [breakpoints.phone]: 44 },
-    height: { default: 52, [breakpoints.phone]: 44 },
-    flexShrink: 0,
-    borderRadius: 9999,
-  },
-  // the height of the name's line, a gap and the unit's line, which is what
-  // the header stands at once it arrives
-  selfBoneWords: {
-    display: 'flex',
-    minWidth: 0,
-    minHeight: 56,
-    flexGrow: 1,
-    flexDirection: 'column',
-    justifyContent: 'center',
-    gap: 6,
-  },
   railBones: {
     display: 'flex',
     flexDirection: 'column',
     gap: 18,
     paddingInline: 12,
     paddingBlock: 14,
-  },
-  // The inset is the column's and the measure is the seat's, the way the
-  // banner above holds them: with the inset inside a seat of the same
-  // measure, a wide window drew the page one inset in from the banner.
-  // A column the section fills: a section that failed to load says so in
-  // the middle of the room it would have had, not against the banner.
-  personMain: {
-    display: 'flex',
-    flexDirection: 'column',
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    overflowY: {
-      default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'hidden',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 'hidden',
-        [breakpoints.phone]: 'auto',
-      },
-    },
-    // The scrollbar's room is held whether or not the page needs it: a page
-    // long enough to scroll lost a scrollbar's width, and the centred
-    // measure moved left by that much from one page to the next. Where the
-    // scrollbar floats over the page - every phone - it holds nothing.
-    scrollbarGutter: {
-      default: 'stable',
-      // a phone's scrollbar floats over the page, and a window that narrow
-      // holds no strip for one either
-      [breakpoints.phone]: 'auto',
-      // a screen that fills the room says so in its html (ScreenFill)
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
-      // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls. A
-      // narrower window has no such column, and the rules above decide:
-      // a screen may be both, and fills the room there as well
-      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
-        default: null,
-        [breakpoints.desktop]: 'auto',
-      },
-    },
-    backgroundColor: tokens.background,
-    paddingInline: { default: 24, [breakpoints.phone]: 16 },
-  },
-  personSeat: {
-    display: 'flex',
-    flexGrow: 1,
-    width: '100%',
-    maxWidth: '72rem',
-    marginInline: 'auto',
-    alignItems: 'stretch',
-    gap: 28,
-    paddingTop: 20,
-    // clear of the bar a narrow window carries at its foot
-    paddingBottom: { default: 24, [breakpoints.phone]: 84 },
-  },
-  personNav: {
-    alignSelf: 'flex-start',
-    position: 'sticky',
-    top: 20,
-    display: { default: 'none', [breakpoints.desktop]: 'flex' },
-    width: 200,
-    flexShrink: 0,
-    flexDirection: 'column',
-    gap: 18,
-    paddingTop: 2,
-  },
-  personGroup: { display: 'flex', flexDirection: 'column', gap: 2 },
-  // the sections as one line, scrolled sideways: the whole record's shape
-  // at a glance, where a phone has the width for a row and not a column
-  chipRow: {
-    display: { default: 'none', '@media (max-width: 1023.98px)': 'flex' },
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 14,
-    // bled back out to the window's edges: the banner holds its words to a
-    // measure, but a row that scrolls has to start and end at the screen or
-    // the last chip looks like the last section
-    marginInline: { default: -24, [breakpoints.phone]: -16 },
-    paddingInline: { default: 24, [breakpoints.phone]: 16 },
-    paddingBottom: 2,
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-  },
-  personHeading: {
-    margin: 0,
-    paddingInline: 12,
-    paddingBottom: 6,
-    fontSize: 11,
-    fontWeight: 600,
-    letterSpacing: '0.06em',
-    color: tokens.mutedForeground,
-  },
-  personList: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 2,
-    margin: 0,
-    padding: 0,
-    listStyle: 'none',
-  },
-  personEntry: {
-    fontWeight: 400,
-    display: 'flex',
-    height: 34,
-    minWidth: 0,
-    alignItems: 'center',
-    gap: 8,
-    paddingInline: 12,
-    borderRadius: 8,
-    fontSize: 13.5,
-    textDecoration: 'none',
-    transitionProperty: 'color',
-    transitionDuration: { default: '150ms', '@media (prefers-reduced-motion: reduce)': '0ms' },
-  },
-  personEntryIdle: {
-    transitionDuration: '0ms',
-    color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
-    backgroundColor: {
-      default: 'transparent',
-      ':hover': `color-mix(in oklab, ${tokens.surfaceMuted} 70%, transparent)`,
-    },
-  },
-  personEntryActive: {
-    color: tokens.foreground,
-    backgroundColor: tokens.surfaceMuted,
-  },
-  personWord: {
-    minWidth: 0,
-    flexGrow: 1,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  personContent: {
-    display: 'flex',
-    minWidth: 0,
-    flexDirection: 'column',
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
   },
   drawerPanel: {
     maxHeight: '82dvh',

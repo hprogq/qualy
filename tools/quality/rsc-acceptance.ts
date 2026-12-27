@@ -363,7 +363,7 @@ const checks = async () => {
       name: "the reader's rounds",
       who: 'student',
       address: '/account/batches',
-      content: 'person-batches',
+      content: 'own-rounds',
       reads: [/^\/assessment\/me\/batches(?:\?|$)/],
     }),
   )
