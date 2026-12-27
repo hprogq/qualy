@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { UsersIcon } from 'lucide-react'
-import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
+import { LoadFailure, ScreenFill, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { getApiErrorCode } from '@qualy/web-i18n/format'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
@@ -50,9 +50,12 @@ const AGAIN = 1_500
 
 export default function StatisticsPage() {
   return (
-    <BatchScreen title={m.statistics_title()} size="full" chrome="none" fill requires="statistics">
-      {(batch) => <Statistics key={batch.id} batch={batch} />}
-    </BatchScreen>
+    <>
+      <ScreenFill from="tablet" />
+      <BatchScreen title={m.statistics_title()} chrome="none" requires="statistics">
+        {(batch) => <Statistics key={batch.id} batch={batch} />}
+      </BatchScreen>
+    </>
   )
 }
 

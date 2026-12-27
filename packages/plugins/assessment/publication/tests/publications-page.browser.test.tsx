@@ -791,6 +791,19 @@ describe('on a phone', () => {
     await expect.poll(() => of('change').at(-1)?.['audience']).toMatchObject({ order: 'rank' })
   })
 
+  it('ends above the bar at the foot of the window, and not under it', async () => {
+    await open({ size: [390, 500] })
+    await expect.element(page.getByTestId('publication-to-confirm')).toBeVisible()
+    const room = page.getByTestId('page-room').element() as HTMLElement
+    room.style.paddingBottom = '56px'
+    const sheet = room.querySelector('[data-slot="folio"]')!
+    await expect.poll(() => sheet.getBoundingClientRect().height).toBeGreaterThan(500)
+    room.scrollTop = room.scrollHeight
+    expect(sheet.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      room.getBoundingClientRect().bottom - 55,
+    )
+  })
+
   it('opens a check in the place of the list of them', async () => {
     await open({ size: [390, 844] }, '?tab=checks')
     await page.getByRole('button', { name: /计分规则/ }).click()

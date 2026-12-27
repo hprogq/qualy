@@ -515,12 +515,17 @@ const silent = Object.fromEntries(
 export const moment = (said: string) => new RegExp(`(2026年)?${said.replaceAll('+', '\\+')}`)
 
 /** the room the shell of the product gives a page: a window's height at a desk, as much as it takes on a phone */
+/** the room the shell gives a page: it scrolls within it at a desk, and with it in the hand */
 const Room = ({ children }: { children: React.ReactNode }) => (
   <div
+    data-testid="page-room"
     style={{
       display: 'flex',
+      height: '100dvh',
+      boxSizing: 'border-box',
       flexDirection: 'column',
-      ...(window.innerWidth < 768 ? { minHeight: '100dvh' } : { height: '100dvh' }),
+      overflowX: 'hidden',
+      overflowY: 'auto',
     }}
   >
     {children}

@@ -441,14 +441,18 @@ export const openStatistics = async ({
     routes: [
       {
         path: '/assessment/batches/:batchId/statistics',
-        // the room the shell gives a page, which scrolls within it
+        // the room the shell gives a page, which scrolls within it at a desk
+        // and with it in the hand
         element: (
           <div
+            data-testid="page-scroller"
             style={{
               display: 'flex',
               height: '100dvh',
+              boxSizing: 'border-box',
               flexDirection: 'column',
-              overflow: 'hidden',
+              overflowX: 'hidden',
+              overflowY: 'auto',
             }}
           >
             <StatisticsPage />

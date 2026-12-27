@@ -6,6 +6,7 @@ import { BatchScreen } from '@qualy/plugin-assessment/client/round'
 import { useWhen } from '@qualy/web-runtime/when'
 import {
   LoadFailure,
+  ScreenFill,
   useApiMutation,
   useApiQuery,
   useApi,
@@ -40,9 +41,12 @@ const OWN = { kind: 'own' } as const
 
 export default function PublicationPage() {
   return (
-    <BatchScreen title={m.page_title()} size="full" chrome="none" requires="personal">
-      {(batch) => <Publications batchId={batch.id} />}
-    </BatchScreen>
+    <>
+      <ScreenFill from="tablet" />
+      <BatchScreen title={m.page_title()} chrome="none" requires="personal">
+        {(batch) => <Publications batchId={batch.id} />}
+      </BatchScreen>
+    </>
   )
 }
 

@@ -3,6 +3,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon } from 'lucide-react'
 import { state_loading } from '@qualy/web-i18n/messages'
+import { ScreenFill } from '@qualy/web-runtime'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
 import {
@@ -298,31 +299,34 @@ export function StatisticsOutline({ tab }: { tab: StatisticsTab }) {
 export function StatisticsPageOutline({ tab }: { tab: StatisticsTab }) {
   const names = [m.statistics_tabScores(), m.statistics_tabItems(), m.statistics_tabReviews()]
   return (
-    <Folio>
-      <FolioSheet alone label={m.statistics_title()}>
-        <FolioBody>
-          <div {...stylex.props(styles.page)}>
-            <header {...stylex.props(styles.head)}>
-              <div {...stylex.props(styles.row)}>
-                <h1 {...stylex.props(styles.title)}>{m.statistics_title()}</h1>
-                <span {...stylex.props(styles.grow)} />
-                <OutlineKey icon={DownloadIcon} name={m.statistics_export()} />
-              </div>
-              <div {...stylex.props(styles.pair)}>
-                <Bone w="100%" h={44} />
-                <Bone w="100%" h={44} />
-              </div>
-              <div {...stylex.props(styles.dates)}>
-                <Bone w={168} h={11} />
-              </div>
-              <div {...stylex.props(styles.tabs)}>
-                <OutlineTabs names={names} chosen={STATISTICS_TABS.indexOf(tab)} />
-              </div>
-            </header>
-            <StatisticsOutline tab={tab} />
-          </div>
-        </FolioBody>
-      </FolioSheet>
-    </Folio>
+    <>
+      <ScreenFill from="tablet" />
+      <Folio>
+        <FolioSheet alone label={m.statistics_title()}>
+          <FolioBody>
+            <div {...stylex.props(styles.page)}>
+              <header {...stylex.props(styles.head)}>
+                <div {...stylex.props(styles.row)}>
+                  <h1 {...stylex.props(styles.title)}>{m.statistics_title()}</h1>
+                  <span {...stylex.props(styles.grow)} />
+                  <OutlineKey icon={DownloadIcon} name={m.statistics_export()} />
+                </div>
+                <div {...stylex.props(styles.pair)}>
+                  <Bone w="100%" h={44} />
+                  <Bone w="100%" h={44} />
+                </div>
+                <div {...stylex.props(styles.dates)}>
+                  <Bone w={168} h={11} />
+                </div>
+                <div {...stylex.props(styles.tabs)}>
+                  <OutlineTabs names={names} chosen={STATISTICS_TABS.indexOf(tab)} />
+                </div>
+              </header>
+              <StatisticsOutline tab={tab} />
+            </div>
+          </FolioBody>
+        </FolioSheet>
+      </Folio>
+    </>
   )
 }

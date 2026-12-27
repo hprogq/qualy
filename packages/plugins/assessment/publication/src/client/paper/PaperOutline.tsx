@@ -2,6 +2,7 @@
 
 import * as stylex from '@stylexjs/stylex'
 import { state_loading } from '@qualy/web-i18n/messages'
+import { ScreenFill } from '@qualy/web-runtime'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
 import { Bone, Outline, OutlineRing, OutlineStrip, Wave } from '@qualy/ui/outline'
@@ -148,6 +149,7 @@ export function PaperParts() {
 export function PaperOutline() {
   return (
     <Outline label={state_loading()} xstyle={styles.whole}>
+      <ScreenFill from="tablet" />
       <Folio>
         <FolioSheet alone label={m.page_title()}>
           <FolioBody>

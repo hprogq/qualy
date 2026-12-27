@@ -7,6 +7,7 @@ import { BatchScreen } from '@qualy/plugin-assessment/client/round'
 import { useWalk } from '@qualy/web-table/use-walk'
 import {
   LoadFailure,
+  ScreenFill,
   useApi,
   useApiMutation,
   useApiQuery,
@@ -98,9 +99,12 @@ const TAB: Readonly<Record<ManageTab, () => string>> = {
 
 export default function PublicationsPage() {
   return (
-    <BatchScreen title={m.manage_title()} size="full" chrome="none" fill requires="manage">
-      {(batch) => <Publications batchId={batch.id} />}
-    </BatchScreen>
+    <>
+      <ScreenFill from="tablet" />
+      <BatchScreen title={m.manage_title()} chrome="none" requires="manage">
+        {(batch) => <Publications batchId={batch.id} />}
+      </BatchScreen>
+    </>
   )
 }
 
