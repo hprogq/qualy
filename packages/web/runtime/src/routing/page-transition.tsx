@@ -1,6 +1,9 @@
 'use client'
-import { ViewTransition, type ReactNode } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, ViewTransition } from 'react'
+import * as stylex from '@stylexjs/stylex'
 import { FreshPage } from '@qualy/ui/fresh-page'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { movePageEdge, usePageEdges } from '@qualy/ui/use-page-edge'
 
 // Going from one page to the next.
 //
@@ -19,11 +22,69 @@ import { FreshPage } from '@qualy/ui/fresh-page'
 // it, is said where the document's own styles are (apps/web/src/app.css,
 // `qualy-page`): the pictures belong to no component a style could be put on.
 
+// One box round whatever a page begins with. A picture is taken of a box, and
+// of each of several apart: a page that began with two shapes to choose from
+// (`AtWidth`, which has none of its own) had no picture at all, and was gone
+// before the next one had come. It stands in the column of its shell as the
+// page would by itself, held to the room of a screen that says it fills it
+// (`ScreenFill`) and as long as any other.
+const styles = stylex.create({
+  page: {
+    display: 'flex',
+    minWidth: 0,
+    minHeight: {
+      default: 'auto',
+      ':has([data-screen-fill="always"])': 0,
+      ':has([data-screen-fill="tablet"])': { default: 0, [breakpoints.phone]: 'auto' },
+    },
+    flexDirection: 'column',
+    flexGrow: 1,
+    flexShrink: {
+      default: 0,
+      ':has([data-screen-fill="always"])': 1,
+      ':has([data-screen-fill="tablet"])': { default: 1, [breakpoints.phone]: 0 },
+    },
+  },
+})
+
+// The page that is left is taken apart where its contents end and its sheet
+// begins, for that edge to go over to where the next one has it
+// (@qualy/ui/use-page-edge); the one that comes stays whole. A picture of a part
+// is lost with the part, and all of the crossing with it, and a page may well
+// put itself in the place of its outline while it lasts. So a page that comes
+// says that it does, until its picture is taken.
+const COMES = 'data-comes'
+/** by then it has been, however long the browser took over the page */
+const TAKEN_MS = 1_000
+
+const CROSSING = ':active-view-transition'
+/** a browser that has no word for it takes no page apart either (app.css) */
+const crossing = () =>
+  CSS.supports(`selector(${CROSSING})`) && document.documentElement.matches(CROSSING)
+
+const taken = (page: Element | null): void => page?.removeAttribute(COMES)
+
+const cross = (): void => {
+  taken(document.querySelector(`[${COMES}]`))
+  movePageEdge()
+}
+
 /** what fills the frames, by which page it is: another page crosses over with this one */
 export function PageTransition({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const page = box.current
+    if (!crossing()) return
+    page?.setAttribute(COMES, '')
+    const later = setTimeout(() => taken(page), TAKEN_MS)
+    return () => clearTimeout(later)
+  }, [])
+  usePageEdges()
   return (
-    <ViewTransition name="qualy-page" share="qualy-page" default="none">
-      <FreshPage>{children}</FreshPage>
+    <ViewTransition name="qualy-page" share="qualy-page" default="none" onShare={cross}>
+      <div ref={box} data-slot="page" {...stylex.props(styles.page)}>
+        <FreshPage>{children}</FreshPage>
+      </div>
     </ViewTransition>
   )
 }

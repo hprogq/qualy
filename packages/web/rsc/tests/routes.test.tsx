@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { isValidElement, type ReactElement } from 'react'
 import { matchRoutes, RouterContextProvider, type RouteObject } from 'react-router'
 import type { Manifest } from '@qualy/web-runtime'
@@ -6,6 +6,9 @@ import { serverQueries } from '../src/queries.ts'
 import { PageTransition } from '@qualy/web-runtime/page-transition'
 import { serverRoutes, type RouteFrames } from '../src/routes.tsx'
 import { withRenderRequest, type RenderRequest } from '../src/request.ts'
+
+// the browser's: to the server it is a reference, and nothing of it runs there
+vi.mock('@qualy/web-runtime/page-transition', () => ({ PageTransition: () => null }))
 
 const Frame = () => null
 const frames: RouteFrames = {

@@ -14,6 +14,7 @@ import {
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
+import { usePageEdge } from '../../hooks/use-page-edge.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { folio as at } from './widths.stylex.ts'
@@ -171,6 +172,8 @@ export function Folio({
   const [over, setOver] = useState(false)
   const contentsId = useId()
   const list = useRef<HTMLElement | null>(null)
+  const frame = useRef<HTMLDivElement | null>(null)
+  usePageEdge(frame)
   useEffect(() => setOver(false), [opened])
   const close = useCallback(() => setOver(false), [])
   useEffect(() => {
@@ -198,7 +201,10 @@ export function Folio({
   return (
     <FolioCtx value={state}>
       <div data-slot="folio" {...stylex.props(styles.root, xstyle)}>
-        <div {...stylex.props(styles.frame, contents !== undefined && styles.frameBeside)}>
+        <div
+          ref={frame}
+          {...stylex.props(styles.frame, contents !== undefined && styles.frameBeside)}
+        >
           {over && (
             <button
               type="button"

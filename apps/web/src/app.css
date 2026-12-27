@@ -40,6 +40,34 @@
 ::view-transition-new(.qualy-page) {
   animation-duration: 180ms;
 }
+@media (min-width: 768px) {
+  /* cut at the corners as the paper is that it lies on, where there is one */
+  :root:not(
+      :has([data-screen-cover], [data-screen-aside])
+    )::view-transition-image-pair(qualy-page) {
+    overflow: clip;
+    border-radius: 15px 15px 0 0;
+  }
+  /* Only the page that is left, in the two parts between which the edge goes
+     over (@qualy/web-runtime/page-transition). */
+  html:active-view-transition [data-slot='page']:not([data-comes]) [data-slot='folio-contents'] {
+    view-transition-name: qualy-contents;
+  }
+  html:active-view-transition
+    [data-slot='page']:not([data-comes])
+    [data-slot='folio-contents']
+    + [data-slot='folio-sheet'] {
+    view-transition-name: qualy-sheet;
+  }
+}
+::view-transition-old(qualy-contents),
+::view-transition-old(qualy-sheet) {
+  animation-duration: 180ms;
+}
+/* its own edge is a line round it, of which only the one at the contents shows */
+::view-transition-old(qualy-sheet) {
+  clip-path: inset(0 0 0 -1px round 0 15px 0 0);
+}
 /* The pictures lie over everything the browser has not been told of, and are
    not cut where the page scrolls under a bar. So whatever stands over a page
    is a picture of its own, in the order it is painted in: the bars and what
