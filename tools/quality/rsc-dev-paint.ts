@@ -11,6 +11,8 @@ type Paint = {
   scheme: string | undefined
   widgetScheme: string | undefined
   heading?: { width: number; font: string } | undefined
+  /** whether an outline, or a mark that something is on its way, stands on the page */
+  waiting: boolean
   nodes: {
     id: number
     x: number
@@ -23,7 +25,8 @@ type Paint = {
     direction: string
     maxWidth: string
     grid: string
-    ancestry: unknown[]
+    /** itself and what it is in, wherever one of them is not simply there */
+    ancestry: { opacity: string; transform: string }[]
   }[]
 }
 
@@ -141,7 +144,7 @@ export async function traceDevelopmentPaint(
         if (signature !== previousSheets) { record('sheets', sheets); previousSheets = signature }
         const heading = document.querySelector('main h1')
         const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-slot="folio-body"], [data-slot="folio-line"], [data-testid="roster-body"], [data-testid="claims-table"] [data-row], [data-testid="result-empty"], [data-testid="score-total"], [data-testid="statement"], [data-testid="statement-group"], [data-testid="statement-item"]')]
-        globalThis.__paint.push({ at: performance.now(), readyState: document.readyState, fonts: document.fonts.status, heading: heading?.checkVisibility() ? { width: heading.getBoundingClientRect().width, font: getComputedStyle(heading).font } : undefined, scheme: document.documentElement.dataset.mode, widgetScheme: document.documentElement.dataset.mantineColorScheme, nodes: nodes.slice(0, 32).map(node => {
+        globalThis.__paint.push({ at: performance.now(), readyState: document.readyState, fonts: document.fonts.status, heading: heading?.checkVisibility() ? { width: heading.getBoundingClientRect().width, font: getComputedStyle(heading).font } : undefined, waiting: document.querySelector('[data-slot="outline"], [data-slot="waits"]') !== null, scheme: document.documentElement.dataset.mode, widgetScheme: document.documentElement.dataset.mantineColorScheme, nodes: nodes.slice(0, 32).map(node => {
           const r = node.getBoundingClientRect()
           const ancestry = []
           for (let parent = node; parent; parent = parent.parentElement) {
@@ -165,14 +168,17 @@ export async function traceDevelopmentPaint(
     // A lull in requests is not a frame of the route, especially when a
     // cold client reference still has to render. Keep the pre-paint trace
     // running and require samples of the actual content, not a later probe
-    // of the DOM in isolation.
+    // of the DOM in isolation - and of all of it there as a whole, with
+    // nothing left half way in.
     const painted = await page.waitForFunction(
       (test) => {
         const frames = (globalThis as unknown as { __paint: Paint[] }).__paint.slice(-2)
         return (
           frames.length === 2 &&
-          frames.every((frame) =>
-            frame.nodes.some((node) => node.visible && (test === null || node.test === test)),
+          frames.every(
+            ({ nodes }) =>
+              nodes.some((node) => node.visible && (test === null || node.test === test)) &&
+              nodes.every((node) => !node.visible || node.ancestry.length === 0),
           )
         )
       },
@@ -240,13 +246,34 @@ export async function traceDevelopmentPaint(
             [before.display, before.direction, before.maxWidth, before.grid],
             `${name}: visible content changed its layout rules: ${JSON.stringify({ before, node })}`,
           )
-        assert.deepEqual(
-          node.ancestry,
-          [],
-          `${name}: no replayed entrance over visible server content`,
-        )
       }
     assert.ok(first.size > 0, `${name}: actual content was sampled`)
+    // What is on the page once stays as it is: the browser taking it over
+    // never fades it out and in again. Only what takes the place of an outline
+    // has a way in, and that way leads up to the whole of it.
+    const strengths = new Map<number, number>()
+    for (const [at, { nodes }] of samples.entries())
+      for (const { id, visible, ancestry } of nodes) {
+        if (!visible) continue
+        const told = JSON.stringify({ id, ancestry })
+        assert.ok(
+          ancestry.every(({ transform }) => transform === 'none'),
+          `${name}: content is never moved into its place: ${told}`,
+        )
+        const strength = ancestry.reduce((so, { opacity }) => so * Number(opacity), 1)
+        const before = strengths.get(id)
+        if (before === undefined)
+          assert.ok(
+            strength === 1 || samples[at - 1]?.waiting === true,
+            `${name}: nothing comes in where no outline stood: ${told}`,
+          )
+        else
+          assert.ok(
+            strength >= before,
+            `${name}: no replayed entrance over visible content: ${told}`,
+          )
+        strengths.set(id, strength)
+      }
     if (name === 'cold-roster')
       assert.equal(
         new Set(
