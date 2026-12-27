@@ -50,7 +50,7 @@ export const peopleAtNode: NodeUsageReporter<Orm> = {
               count: Number(count),
               clearable: true,
               examples: named.map((row) => row.displayName),
-              target: { pageId: 'auth/users', search: { anchor: orgNodeId, scope: 'self' } },
+              target: { pageId: 'auth/users', search: { unit: orgNodeId } },
             },
           ]
         }),

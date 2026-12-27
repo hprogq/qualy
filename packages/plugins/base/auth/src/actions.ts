@@ -35,7 +35,7 @@ export const UserCreated = AuditAction.define({
 export const UserUpdated = AuditAction.define({
   code: 'auth.user.update',
   target: 'auth.user',
-  version: 1,
+  version: 2,
   area: usersArea,
   name: text(m.audit_userUpdate),
   subject: text(m.auditSubject_userUpdate),
@@ -45,19 +45,28 @@ export const UserUpdated = AuditAction.define({
     businessNo: text(m.audit_fieldNumber),
     email: text(m.audit_fieldEmail),
   },
-  details: Schema.Struct({
-    fields: Schema.Array(Schema.Literals(['displayName', 'userTypeId', 'businessNo', 'email'])),
-  }),
+  // a number and a mailbox are named and not told
+  details: Schema.Struct({ changes: auditChanges }),
 })
 
 export const UserMoved = AuditAction.define({
   code: 'auth.user.move',
   target: 'auth.user',
-  version: 1,
+  version: 2,
   area: usersArea,
   name: text(m.audit_userMove),
   subject: text(m.auditSubject_userMove),
-  details: Schema.Struct({ fromOrgNodeId: id, toOrgNodeId: id }),
+  fields: { unit: text(m.audit_fieldUnit) },
+  details: Schema.Struct({ fromOrgNodeId: id, toOrgNodeId: id, changes: auditChanges }),
+})
+
+/** people were taken out as a file: how many of them */
+export const UsersExported = AuditAction.define({
+  code: 'auth.user.export',
+  version: 1,
+  area: usersArea,
+  name: text(m.audit_userExport),
+  details: Schema.Struct({ rows: Schema.Number }),
 })
 
 export const UserEnabled = AuditAction.define({
@@ -346,6 +355,7 @@ export const userActions = [
   UserEnabled,
   UserDisabled,
   UserDeleted,
+  UsersExported,
   UserTypeCreated,
   UserTypeUpdated,
   UserTypeEnabled,

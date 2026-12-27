@@ -27,7 +27,6 @@
   "person_membershipActive": "参评中",
   "person_membershipExcluded": "已移出名单",
   "person_anchorGone": "所在单位已不存在",
-  "person_columnBatch": "批次",
   "person_columnItem": "项目",
   "person_columnStatus": "状态",
   "person_columnSource": "来源",
@@ -3513,5 +3512,14 @@
   "audit_areaRounds": "测评批次",
   "audit_areaExports": "测评数据导出",
   "unitMove_batches": "测评批次",
-  "unitMove_batchesSays": "以下批次的参评名单会列出组织变更，处理前仍按原单位进行"
+  "unitMove_batchesSays": "以下批次的参评名单会列出组织变更，处理前仍按原单位进行",
+  "change_rounds": "测评批次",
+  "change_roundsMoved": "{count, number} 个进行中的批次将在参评名单中提示组织变更",
+  "change_roundsKept": "保留在 {count, number} 个进行中批次的参评名单中",
+  "change_reviews": "待审核",
+  "change_reviewsOne": "{count, number} 条待审核的申报需要由其他审核人处理",
+  "change_reviewsMany": "{count, number} 名审核人的待审核申报需要由其他人处理",
+  "person_roundsShown": "第 {from, number}–{to, number} 个，共 {total, number} 个",
+  "person_claimsShown": "第 {from, number}–{to, number} 条，共 {total, number} 条",
+  "person_all": "查看全部"
 }

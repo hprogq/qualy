@@ -17,12 +17,15 @@ const unitsToGiveAt = (tenantId: string, roleId: string, manage: GrantScope['man
       .innerJoin('Role as r', (join) =>
         join.onRef('r.tenantId', '=', 'n.tenantId').on('r.id', '=', roleId),
       )
+      .innerJoin('OrgType as t', (join) =>
+        join.onRef('t.tenantId', '=', 'n.tenantId').onRef('t.id', '=', 'n.orgTypeId'),
+      )
       .select((eb) => [
         'n.id',
         'n.name',
         'n.parentId',
         'n.sortOrder',
-        'n.orgTypeId',
+        't.name as orgTypeName',
         admitsOrgType(
           {
             tenantId: eb.ref('r.tenantId'),
@@ -65,7 +68,13 @@ export const makeGrantPlaces = ({ withDb }: GrantsDeps) => ({
         if (!role) return yield* new RoleNotFound()
         if (role.kind === 'tenant') return []
         return unitsAsRead(yield* unitsToGiveAt(tenantId, roleId, scope.manage), locale).map(
-          ({ id, name, parentId, orgTypeId, fits }) => ({ id, name, parentId, orgTypeId, fits }),
+          ({ id, name, parentId, orgTypeName, fits }) => ({
+            id,
+            name,
+            parentId,
+            orgTypeName,
+            fits,
+          }),
         )
       }).pipe(Effect.catchTag('QueryFailed', Effect.die)),
     )

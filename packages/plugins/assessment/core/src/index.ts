@@ -1,7 +1,10 @@
 import { Layer } from 'effect'
 import { attachmentReadContexts } from './attachment/read-context-registration.ts'
+import { People } from '@qualy/auth-contract/plugin'
 import { OrgUsage } from '@qualy/org-contract/plugin'
 import { batchesAtNode, batchesInMove } from './server/node-usage.ts'
+import { roundsInChange } from './server/people-usage.ts'
+import { CLAIMS_SIDE, ROUNDS_SIDE } from './person-sides.ts'
 import { Plugin } from '@qualy/plugin-kit'
 import { Browser } from '@qualy/plugin-kit/browser'
 import { Cli } from '@qualy/plugin-kit/cli'
@@ -16,17 +19,17 @@ import {
   APP_SHELL,
   AUTHENTICATED,
   PUBLIC,
-  USER_DETAIL_SHELL,
   accountNavigation,
   WORKSPACE_SHELL,
   navigationGroups,
   permissionOf,
   resourceGrantPresenters,
   resourceGrantRenderer,
-  userDetailNavigation,
+  personAside,
+  personSection,
+  personSections,
   workspaceContext,
   workspaceNavigation,
-  userDetailNavigationBadge,
   workspaceNavigationBadge,
 } from '@qualy/ui-contract'
 import { compositeForeignKeys, entities } from './db/entities.ts'
@@ -102,6 +105,7 @@ const plugin = Plugin.define(
   scoringRuntimeProvider,
   OrgUsage.reporter(batchesAtNode),
   OrgUsage.moveReporter(batchesInMove),
+  People.changeReporter(roundsInChange),
   scoringAuthoringPolicyProvider,
   Kept.provider,
   ...builtinCalculators.flatMap((calculator) => [...Scoring.calculator(calculator)]),
@@ -601,30 +605,47 @@ const plugin = Plugin.define(
         component: Ui.react('./client/batch/AdminAlertBadge'),
         visibility: permissionOf('assessment.batch.manage'),
       },
+    ],
+  }),
+  // What the rounds keep about one person, among the sides of them: the ones
+  // they take part in and what they filed. The page of a person knows nothing
+  // of rounds, and each answer is of the rounds the reader may look into.
+  Ui.surfaces({
+    collections: [
       {
-        // how much this plugin holds about the open person, beside the
-        // section that holds it
-        key: userDetailNavigationBadge.key,
-        id: 'assessment/person-sections',
-        component: Ui.react('./client/person/SectionBadge'),
+        collection: personSections,
+        id: ROUNDS_SIDE,
+        value: { id: ROUNDS_SIDE, label: text(m.person_batchesTab), order: 10 },
+        visibility: permissionOf('assessment.batch.manage'),
+      },
+      {
+        collection: personSections,
+        id: CLAIMS_SIDE,
+        value: { id: CLAIMS_SIDE, label: text(m.person_entriesTab), order: 12 },
         visibility: permissionOf('assessment.batch.manage'),
       },
     ],
-  }),
-  // What this plugin knows about one person, as sections of their record:
-  // the rounds they took part in and what they filed. Two pages of this
-  // plugin's own, filed under a section of the person's rail; the person's
-  // page knows nothing of rounds and this plugin nothing of the banner
-  // above. Behind the round permission: a person's claims are the business
-  // of whoever runs the rounds, and the api narrows each list to the rounds
-  // the reader may actually see.
-  Ui.page({
-    id: 'assessment/user-batches',
-    path: '/organization/users/:userId/assessment/batches',
-    component: Ui.react('./client/person/UserBatchesPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.person_batchesTab),
-    visibility: permissionOf('assessment.batch.manage'),
+    slots: [
+      {
+        key: personSection.key,
+        id: ROUNDS_SIDE,
+        component: Ui.react('./client/person/RoundsSide'),
+        visibility: permissionOf('assessment.batch.manage'),
+      },
+      {
+        key: personSection.key,
+        id: CLAIMS_SIDE,
+        component: Ui.react('./client/person/ClaimsSide'),
+        visibility: permissionOf('assessment.batch.manage'),
+      },
+      {
+        key: personAside.key,
+        id: ROUNDS_SIDE,
+        component: Ui.react('./client/person/RoundsAside'),
+        order: 10,
+        visibility: permissionOf('assessment.batch.manage'),
+      },
+    ],
   }),
   // the rounds the reader is in, under their own account: no permission
   // beyond being signed in, since the api answers about nobody else
@@ -636,26 +657,8 @@ const plugin = Plugin.define(
     title: text(m.person_batchesTab),
     visibility: AUTHENTICATED,
   }),
-  Ui.page({
-    id: 'assessment/user-entries',
-    path: '/organization/users/:userId/assessment/entries',
-    component: Ui.react('./client/person/UserEntriesPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.person_entriesTab),
-    visibility: permissionOf('assessment.batch.manage'),
-  }),
   Ui.surfaces({
     collections: [
-      {
-        collection: navigationGroups,
-        id: 'assessment/user-detail',
-        value: {
-          id: 'assessment/user-detail',
-          label: text(m.navGroup_userDetail),
-          order: 20,
-        },
-        visibility: PUBLIC,
-      },
       // a heading of its own in the reader's account: the rounds they are in
       // are not a fact about their account
       {
@@ -680,32 +683,6 @@ const plugin = Plugin.define(
           group: 'assessment/account',
         },
         visibility: AUTHENTICATED,
-      },
-      {
-        collection: userDetailNavigation,
-        id: 'assessment/user-batches/rail',
-        value: {
-          id: 'assessment/user-batches/rail',
-          label: text(m.person_batchesTab),
-          target: { kind: 'page', pageId: 'assessment/user-batches' },
-          icon: 'graduation-cap',
-          order: 10,
-          group: 'assessment/user-detail',
-        },
-        visibility: permissionOf('assessment.batch.manage'),
-      },
-      {
-        collection: userDetailNavigation,
-        id: 'assessment/user-entries/rail',
-        value: {
-          id: 'assessment/user-entries/rail',
-          label: text(m.person_entriesTab),
-          target: { kind: 'page', pageId: 'assessment/user-entries' },
-          icon: 'file-text',
-          order: 20,
-          group: 'assessment/user-detail',
-        },
-        visibility: permissionOf('assessment.batch.manage'),
       },
       // A grant confined to one round, explained: authorization knows it
       // names an `assessment/batch`, and this is the plugin that knows what

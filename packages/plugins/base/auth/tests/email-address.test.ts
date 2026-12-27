@@ -24,6 +24,7 @@ import { identityApiGroup } from '../src/api.ts'
 import { lockTenant } from '../src/server/db.ts'
 import { EmailFlows } from '../src/server/email-flows.ts'
 import { identityApiHandlers } from '../src/server/http/identity.ts'
+import { PeopleChangeCatalog } from '@qualy/auth-contract/changes'
 import { Iam } from '../src/server/index.ts'
 import { HARD_LIMITS } from '../src/server/limiter.ts'
 import { noticeFor } from '../src/server/mail.ts'
@@ -49,6 +50,9 @@ import { reauthenticated } from './support/reauthenticated.ts'
 
 /** where the administrator's screen reaches the api, for the one case that goes over http */
 const adminPort = 3237
+
+/** no other plugin keeps anything of these people */
+const nobodyElse = Layer.succeed(PeopleChangeCatalog, { effectsOf: () => Effect.succeed([]) })
 
 describe.runIf(postgresAvailable)('an email address', () => {
   it('is proven by a link to it, and only while it is still the address on file', async () => {
@@ -699,6 +703,7 @@ describe.runIf(postgresAvailable)('an email address', () => {
         ),
         { middleware: requestContext() },
       ).pipe(
+        Layer.provide(nobodyElse),
         Layer.provide(services),
         Layer.provide(NodeHttpServer.layer(createServer, { port: adminPort })),
       )
@@ -791,6 +796,7 @@ describe.runIf(postgresAvailable)('an email address', () => {
         ),
         { middleware: requestContext() },
       ).pipe(
+        Layer.provide(nobodyElse),
         Layer.provide(services),
         Layer.provide(NodeHttpServer.layer(createServer, { port: adminPort })),
       )
@@ -852,6 +858,7 @@ describe.runIf(postgresAvailable)('an email address', () => {
         ),
         { middleware: requestContext() },
       ).pipe(
+        Layer.provide(nobodyElse),
         Layer.provide(services),
         Layer.provide(NodeHttpServer.layer(createServer, { port: adminPort })),
       )

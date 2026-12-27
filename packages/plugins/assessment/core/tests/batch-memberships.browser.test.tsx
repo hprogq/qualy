@@ -1,5 +1,4 @@
 import MyBatchesPage from '../src/client/person/MyBatchesPage.tsx'
-import UserEntriesPage from '../src/client/person/UserEntriesPage.tsx'
 import { describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
@@ -152,18 +151,6 @@ describe('the rounds a person is in', () => {
 // page's own ground, in a frame of their own, with another try only where
 // another try could answer differently. A failed page can be retried directly.
 describe('a person’s list that could not be read', () => {
-  const USER_ID = '88888888-8888-4888-8888-888888888888'
-  const claim = (n: number) => ({
-    id: `99999999-9999-4999-8999-${String(n).padStart(12, '0')}`,
-    batchId: '11111111-1111-4111-8111-111111111111',
-    batchName: '2026 春季综测',
-    itemId: '44444444-4444-4444-8444-444444444444',
-    itemTitle: 'CET-6',
-    status: 'approved' as const,
-    source: 'self' as const,
-    createdAt: '2026-03-01T00:00:00.000Z',
-    updatedAt: '2026-03-01T00:00:00.000Z',
-  })
   const state = () => document.querySelector<HTMLElement>('[data-slot="resource-state"]')
 
   it('says the rounds could not be read, framed on the page, and asks again', async () => {
@@ -193,110 +180,5 @@ describe('a person’s list that could not be read', () => {
     reads.fail = false
     await page.getByRole('button', { name: '重试' }).click()
     await expect.element(page.getByTestId('person-batch')).toBeVisible()
-  })
-
-  it('offers no other try at claims the reader may not read', async () => {
-    await page.viewport(1280, 800)
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        assessment: { listUserEntries: () => Effect.fail(apiError('ACCESS_DENIED')) },
-      }),
-      path: '/organization/users/:userId/assessment/entries',
-      route: `/organization/users/${USER_ID}/assessment/entries`,
-      children: <UserEntriesPage />,
-    })
-    await expect.poll(() => state()?.dataset['state']).toBe('denied')
-    expect(page.getByRole('button', { name: '重试' }).elements()).toHaveLength(0)
-  })
-
-  it('shows a retryable failure for the requested page and retries that page', async () => {
-    const reads = { fail: true }
-    await page.viewport(1280, 800)
-    await renderScreen({
-      client: fakeClient({
-        app: { getManifest: () => Effect.succeed(emptyManifest()) },
-        assessment: {
-          listUserEntries: (request: { query?: Record<string, unknown> }) =>
-            request.query?.['page'] === '1' || reads.fail === false
-              ? Effect.succeed({
-                  items: [claim(1), claim(2)],
-                  total: 4,
-                  page: Number(request.query?.['page']),
-                  pageSize: 2,
-                })
-              : Effect.fail(apiError('SOMETHING_ELSE')),
-        },
-      }),
-      path: '/organization/users/:userId/assessment/entries',
-      route: `/organization/users/${USER_ID}/assessment/entries`,
-      children: <UserEntriesPage />,
-    })
-    await expect.poll(() => page.getByTestId('person-entry').elements().length).toBe(2)
-    await page.getByRole('button', { name: '2', exact: true }).click()
-    await expect.poll(() => state()?.dataset['state']).toBe('failed')
-    reads.fail = false
-    await page.getByRole('button', { name: '重试' }).click()
-    await expect.element(page.getByTestId('person-entries-pager')).toHaveAttribute('data-page', '2')
-    expect(page.getByTestId('person-entry').elements()).toHaveLength(2)
-  })
-})
-
-// A batch is named in full - year, term, college and what kind of round it
-// is - and a column cannot hold every such name. It ends in an ellipsis on
-// one line, the whole name its title and the link's own text.
-describe('the batch column of a person’s claims', () => {
-  it('holds a long batch name to one line, with the whole name a hover away', async () => {
-    await page.viewport(1280, 800)
-    const long = '2025-2026-2 计算机科学与技术学院本科生综合素质考核（含推荐免试研究生评价）'
-    await renderScreen({
-      client: fakeClient({
-        // the batch page is known, as it is to an administrator: the name is a link
-        app: {
-          getManifest: () =>
-            Effect.succeed({
-              ...emptyManifest(),
-              pages: [
-                { id: 'assessment/batch', path: '/assessment/batches/:batchId', layout: 'blank' },
-              ],
-            }),
-        },
-        assessment: {
-          listUserEntries: () =>
-            Effect.succeed({
-              items: [
-                {
-                  id: '99999999-9999-4999-8999-000000000001',
-                  batchId: '11111111-1111-4111-8111-111111111111',
-                  batchName: long,
-                  itemId: '44444444-4444-4444-8444-444444444444',
-                  itemTitle: 'CET-6',
-                  status: 'approved' as const,
-                  source: 'self' as const,
-                  createdAt: '2026-03-01T00:00:00.000Z',
-                  updatedAt: '2026-03-01T00:00:00.000Z',
-                },
-              ],
-              total: 1,
-              page: 1,
-              pageSize: 50,
-            }),
-        },
-      }),
-      path: '/organization/users/:userId/assessment/entries',
-      route: '/organization/users/88888888-8888-4888-8888-888888888888/assessment/entries',
-      children: <UserEntriesPage />,
-    })
-    await expect.element(page.getByTestId('person-entry')).toBeVisible()
-    const cell = page.getByTestId('person-entry').element().firstElementChild as HTMLElement
-    const shown = cell.firstElementChild as HTMLElement
-    expect(shown.textContent).toBe(long)
-    expect(cell.getAttribute('title')).toBe(long)
-    // one line, clipped, and inside its column
-    expect(getComputedStyle(shown).whiteSpace).toBe('nowrap')
-    expect(shown.scrollWidth).toBeGreaterThan(shown.clientWidth)
-    expect(shown.getBoundingClientRect().right).toBeLessThanOrEqual(
-      cell.getBoundingClientRect().right + 0.5,
-    )
   })
 })

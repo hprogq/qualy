@@ -48,6 +48,11 @@
 
 ## 授予角色时列出的角色（2026-09-26 用户裁决 #5）
 
+> 2026-12-27 起界面一次为多人授予角色，读取 `POST /iam/role-offers`，原 `GET /iam/role-grant-options` 已删除。裁决 #5 不变：读者自己
+> 担任却不能任命的角色（`authority`）、已停止新增授权的角色（`closed`）列在可授予的角色之后，写明原因；读者既不担任也不能任命的不列。
+> 与所选人员有关的原因改为人数：每个角色返回 `unfit`，即类型不适用或已停用的人数，全部不适用时该角色不能选择。任职单位在选定角色之后
+> 选择，不再先问覆盖范围。以下保留当时的判定过程，写入路径仍按此执行。
+
 - `GET /iam/role-grant-options` 在 `roles`（此刻可授予的）之外带 `refused`：**读者能任命、但不适合这个人或这个组织**的角色，
   各附原因 `user-type`（用户类型不适用）、`org-type`（组织类型不适用）、`person-disabled`（该用户已停用）、`self-escalation`（自授会扩权）、
   `unavailable`（并发中被停用或删除）；以及**读者自己持有、却没有任命边**的角色，原因 `authority`（「你没有任命该角色的权限」）。
@@ -83,4 +88,4 @@
   因此 2,000 项约 1 秒，此前逐条写入需要 35 秒，并且一直占用租户锁。审计相应增加 `recordAll`，仍是每项一条。
 - 角色减少权限或停用时写入 `role_permission_withdrawals`（角色、权限、时间、操作人），`role_permissions.created_by` 记录是谁增加的。批次据此判断接受过的权限之后是否被收回（assessment-design §32.124）。
 - `GET /iam/users/{userId}/role-grants` 带 `grantable: { tenant, organization }`（读者是否在任何地方持有 `iam.tenant-grant.manage` /
-  `iam.grant.manage`）：两者皆无时页面不给「授予角色」，只能授予一种范围时表单不给范围切换。
+  `iam.grant.manage`）：两者皆无时页面不显示「授予角色」。

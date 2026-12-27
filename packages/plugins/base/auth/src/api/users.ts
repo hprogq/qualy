@@ -38,6 +38,7 @@ import {
   UserTypeNotFound,
   UserVersionConflict,
 } from '../server/errors.ts'
+import { loginMethodIcon } from './providers.ts'
 import {
   emailInput,
   recordPeriod,
@@ -123,8 +124,10 @@ const userDetail = Schema.Struct({
  */
 export const userEntrance = Schema.Struct({
   providerId: Schema.String,
+  code: Schema.String,
   name: Schema.String,
   type: Schema.String,
+  icon: loginMethodIcon,
   status: resourceStatus,
   /** whether this person's user type may come through it at all */
   admits: Schema.Boolean,

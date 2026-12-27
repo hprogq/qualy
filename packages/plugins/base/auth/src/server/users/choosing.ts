@@ -8,7 +8,7 @@ import { MAX_NAMED } from '../../api/people.ts'
 import { db, type Db } from '../db.ts'
 import type { UsersAuthority } from './authority.ts'
 import type { UsersDeps } from './deps.ts'
-import { orgTypesOf } from './rows.ts'
+import { orgTypesOf, typesOfPeople } from './rows.ts'
 
 // People as they are chosen for something, within whatever the caller may
 // read. Counting and naming are of people in service; looking for somebody
@@ -36,7 +36,8 @@ const within = (k: Db, tenantId: string, read: AuthorizationScope) =>
 
 const uuids = (ids: readonly string[]) => sql<string>`any(${[...ids]}::uuid[])`
 
-const unitsWithin = (tenantId: string, read: AuthorizationScope) =>
+/** the units within reach, whoever stands at them */
+export const unitsWithin = (tenantId: string, read: AuthorizationScope) =>
   db.query((k) =>
     k
       .selectFrom('OrgNode as n')
@@ -63,17 +64,6 @@ const countsWithin = (tenantId: string, read: AuthorizationScope) =>
         eb.cast<number>(eb.fn.countAll(), 'integer').as('many'),
       ])
       .groupBy(['n.id', 'u.userTypeId'])
-      .execute(),
-  )
-
-const typesOfPeople = (tenantId: string) =>
-  db.query((k) =>
-    k
-      .selectFrom('UserType')
-      .select(['id', 'name'])
-      .where('tenantId', '=', tenantId)
-      .orderBy('sortOrder')
-      .orderBy('name')
       .execute(),
   )
 

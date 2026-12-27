@@ -1,6 +1,8 @@
 import { Plugin } from '@qualy/plugin-kit'
+import { People } from '@qualy/auth-contract/plugin'
 import { OrgUsage } from '@qualy/org-contract/plugin'
 import { grantsAtNode, grantsInMove, rolesOfUnitType } from './server/node-usage.ts'
+import { rolesInChange } from './server/people-usage.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
@@ -11,12 +13,14 @@ import {
   ACCOUNT_SHELL,
   APP_SHELL,
   AUTHENTICATED,
-  USER_DETAIL_SHELL,
   accountNavigation,
   permissionOf,
   unitAside,
   userTypePart,
-  userDetailNavigation,
+  peopleActs,
+  personPlaces,
+  personSection,
+  personSections,
 } from '@qualy/ui-contract'
 import { accessApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
@@ -29,6 +33,9 @@ import type * as M from '#messages'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
+
+/** the side of a person this plugin keeps: what they may do */
+const PERMISSIONS_SIDE = 'rbac/permissions'
 
 // The plugin, as one description: authorization itself, its tables, its own
 // codes - declared like any contributor's, into the registry its service
@@ -55,28 +62,37 @@ const plugin = Plugin.define(
       group: 'org/people',
     },
   }),
-  // What one person has been granted, as a section of their record. The
-  // page is this plugin's because the grants are: the user screen used to
-  // read this api directly, which was the one edge between the two plugins
-  // that neither contract admitted.
-  Ui.page({
-    id: 'rbac/user-role-grants',
-    path: '/organization/users/:userId/role-grants',
-    component: Ui.react('./client/UserRoleGrantsPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.userDetail_roleGrants),
+  // The roles somebody holds, on the units they stand under; a key that gives
+  // one to several people at once; and what all of it lets a person do.
+  Ui.slot({
+    key: personPlaces.key,
+    id: 'rbac/person-roles',
+    component: Ui.react('./client/person/PersonRoles'),
     visibility: permissionOf('iam.grant.read'),
   }),
-  Ui.collection(userDetailNavigation, {
-    id: 'rbac/user-detail/role-grants',
-    value: {
-      id: 'rbac/user-detail/role-grants',
-      label: text(m.userDetail_roleGrants),
-      target: { kind: 'page', pageId: 'rbac/user-role-grants' },
-      icon: 'shield-check',
-      order: 30,
-    },
-    visibility: permissionOf('iam.grant.read'),
+  Ui.slot({
+    key: peopleActs.key,
+    id: 'rbac/give-role',
+    component: Ui.react('./client/person/PeopleKey'),
+    visibility: permissionOf('iam.grant.manage'),
+  }),
+  Ui.surfaces({
+    collections: [
+      {
+        collection: personSections,
+        id: PERMISSIONS_SIDE,
+        value: { id: PERMISSIONS_SIDE, label: text(m.person_permissions), order: 30 },
+        visibility: permissionOf('iam.authorization.inspect'),
+      },
+    ],
+    slots: [
+      {
+        key: personSection.key,
+        id: PERMISSIONS_SIDE,
+        component: Ui.react('./client/person/PermissionsSide'),
+        visibility: permissionOf('iam.authorization.inspect'),
+      },
+    ],
   }),
   // the reader's own roles, under their own account: read-only, and asked of
   // nobody but the one signed in, so being signed in is the whole authority
@@ -116,6 +132,7 @@ const plugin = Plugin.define(
   OrgUsage.reporter(grantsAtNode),
   OrgUsage.typeReporter(rolesOfUnitType),
   OrgUsage.moveReporter(grantsInMove),
+  People.changeReporter(rolesInChange),
   Access.permissions('rbac', permissions),
   Audit.actions('rbac', accessActions),
   // rbac owns the catalog: contributors declare, this compiles the value

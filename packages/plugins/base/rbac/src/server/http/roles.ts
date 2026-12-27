@@ -2,7 +2,8 @@ import { Effect } from 'effect'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { codeFrom } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
-import { Rbac } from '@qualy/rbac-contract/effect'
+import type { Principal } from '@qualy/rbac-contract'
+import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { render } from '@qualy/text'
 import type { RoleRow as RoleProjection } from '../db.ts'
 import { Access } from '../index.ts'
@@ -40,6 +41,29 @@ const toRoleShape = (
       : role.anchorMode === 'unrestricted'
         ? { mode: 'unrestricted' as const }
         : { mode: 'allow-list' as const, orgTypeIds: role.allowedOrgTypes },
+})
+
+/** which roles a caller may give to somebody somewhere, among all there are */
+const rolesOf = Effect.fnUntraced(function* (principal: Principal) {
+  const access = yield* Access
+  const read = yield* access.roles.rules(principal.tenantId, principal)
+  const scope = yield* access.grantScopeFor(principal)
+  const held = yield* access.grants.heldBy(principal.tenantId, principal.userId)
+  return {
+    ...read,
+    /** the same three questions a grant is asked, as far as they go without a place */
+    grantable: ({ id, kind, systemKey }: RoleProjection) =>
+      (kind === 'tenant'
+        ? scope.tenantGrants.manage
+        : scope.manage.tenantWide || scope.manage.anchors.length > 0) &&
+      (scope.administrator ||
+        (systemKey === null &&
+          read.roles.some((one) => held.has(one.role.id) && one.appoints.includes(id)))),
+    /** held by the caller themselves, whatever they may give */
+    holds: ({ id }: RoleProjection) => held.has(id),
+    /** whether they may give anything to anybody at all */
+    gives: scope.tenantGrants.manage || scope.manage.tenantWide || scope.manage.anchors.length > 0,
+  }
 })
 
 export const roleHandlers = handlersOf({
@@ -80,21 +104,10 @@ export const roleHandlers = handlersOf({
   }),
 
   getRoleRules: Effect.fn('access.getRoleRules.handler')(function* () {
-    const access = yield* Access
     const rbac = yield* Rbac
     const principal = yield* CurrentUser
     yield* rbac.require(principal, 'iam.role.read')
-    const { roles, userTypes, orgTypes } = yield* access.roles.rules(principal.tenantId, principal)
-    const scope = yield* access.grantScopeFor(principal)
-    const held = yield* access.grants.heldBy(principal.tenantId, principal.userId)
-    /** the same three questions a grant is asked, as far as they go without a place */
-    const grantable = ({ id, kind, systemKey }: RoleProjection) =>
-      (kind === 'tenant'
-        ? scope.tenantGrants.manage
-        : scope.manage.tenantWide || scope.manage.anchors.length > 0) &&
-      (scope.administrator ||
-        (systemKey === null &&
-          roles.some((one) => held.has(one.role.id) && one.appoints.includes(id))))
+    const { roles, userTypes, orgTypes, grantable } = yield* rolesOf(principal)
     return {
       userTypes,
       orgTypes,
@@ -107,6 +120,43 @@ export const roleHandlers = handlersOf({
         canManage: yield* rbac.hasPermission(principal, 'iam.role.manage'),
         canAppoint: yield* rbac.hasPermission(principal, 'iam.role.appointment.manage'),
       },
+    }
+  }),
+
+  offerRoles: Effect.fn('access.offerRoles.handler')(function* ({ payload }) {
+    const access = yield* Access
+    const principal = yield* CurrentUser
+    const { roles, orgTypes, grantable, holds, gives } = yield* rolesOf(principal)
+    if (!gives) return yield* new AccessDenied({ reason: 'cannot give roles' })
+    const people = yield* access.grants.kindsOf(principal.tenantId, payload.userIds)
+    const placeName = new Map(orgTypes.map(({ id, name }) => [id, name]))
+    // one they hold themselves, or could give were it open, is one they will
+    // look for: it is there, and says why it is not theirs to give
+    const refusalOf = (role: RoleProjection) =>
+      role.assignable ? (grantable(role) ? null : ('authority' as const)) : ('closed' as const)
+    return {
+      roles: roles
+        .map(({ role }) => role)
+        .filter((role) => role.status === 'active' && (grantable(role) || holds(role)))
+        .map((role) => {
+          const administrator = role.systemKey !== null
+          const anybody = administrator || role.eligibilityMode === 'unrestricted'
+          return {
+            id: role.id,
+            name: role.name,
+            kind: role.kind,
+            administrator,
+            places:
+              role.anchorMode === 'allow-list'
+                ? role.allowedOrgTypes.flatMap((id) => placeName.get(id) ?? [])
+                : null,
+            unfit: people.filter(
+              ({ userTypeId, enabled }) =>
+                !enabled || !(anybody || role.allowedUserTypes.includes(userTypeId ?? '')),
+            ).length,
+            refusal: refusalOf(role),
+          }
+        }),
     }
   }),
 

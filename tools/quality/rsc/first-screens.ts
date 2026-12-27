@@ -415,16 +415,18 @@ export const shellFirstPaint = async (browser: Browser) => {
               .first()
               .waitFor()
           const rowsBefore = address === '/organization/tree' ? await treeRows() : null
+          // the units among the contents, each with how many stand there
+          const units = '[data-slot="folio-line"][data-line*="-"]'
           const userTreeRows = () =>
-            inPage<readonly { name: string; tally: string }[]>(
+            inPage<readonly { name: string; says: string }[]>(
               page,
-              `[...document.querySelectorAll('[data-testid="unit-tree"] [data-node-name]')].map(row => ({
-                name: row.getAttribute('data-node-name'),
-                tally: row.querySelector('[data-tally]')?.textContent,
+              `[...document.querySelectorAll('${units}')].map(row => ({
+                name: row.querySelector('[data-line-key] > span').textContent,
+                says: row.textContent,
               }))`,
             )
           if (address === '/organization/users' && width >= 1280) {
-            await page.getByTestId('unit-tree').waitFor()
+            await page.locator(units).first().waitFor()
           }
           const usersBefore =
             address === '/organization/users' && width >= 1280 ? await userTreeRows() : null

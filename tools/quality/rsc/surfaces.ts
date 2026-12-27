@@ -1,4 +1,4 @@
-import type { Browser } from 'playwright'
+import type { Browser, Locator, Page } from 'playwright'
 import { LIVE_CLOSE, LIVE_SUBPROTOCOL } from '@qualy/api-kit/live-socket'
 import { RECENT_LOGIN_METHOD_COOKIE } from '@qualy/auth-contract/recent-method'
 import { SLOT_REFERENCE_PATH, slotReferenceHref } from '@qualy/ui-contract'
@@ -170,80 +170,75 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
     check,
   })
 
-  const address = `/organization/users/${userId}/role-grants`
-  const plain = await fetch(site + address, { headers: { cookie } })
-  const html = await plain.text()
+  // whoever holds it reads where it was given on the page of their own roles
+  const student = await signIn('student')
+  const own = '/account/roles'
+  const html = await (await fetch(site + own, { headers: { cookie: student } })).text()
   check(
     'the batch grant presenter renders its own element in the first HTML',
     html.includes(`data-testid="grant-origin-batch" data-batch-id="${batch}"`),
   )
   const release = await pageOf()
-  const headers = {
-    cookie,
+  const headersOf = async (whose: string) => ({
+    cookie: whose,
     [RELEASE_HEADER]: release.release,
     [PROTOCOL_HEADER]: release.protocol,
-    [IDENTITY_HEADER]: (await manifestOf(cookie)).identity!,
-  }
-  const pickerHref = slotReferenceHref({
-    kind: 'slot',
-    slot: 'iam/org-node-picker',
-    id: 'auth/org-node-picker',
+    [IDENTITY_HEADER]: (await manifestOf(whose)).identity!,
   })
-  const picker = await fetch(site + pickerHref, { headers })
-  const pickerFlight = await picker.text()
+  const [headers, studentHeaders] = [await headersOf(cookie), await headersOf(student)]
+  // a side another plugin draws of a person, which waits to be opened
+  const side = { kind: 'slot', slot: 'iam/person-section', id: 'rbac/permissions' } as const
+  const sideHref = slotReferenceHref(side)
+  const sideAnswer = await fetch(site + sideHref, { headers })
+  const sideFlight = await sideAnswer.text()
   check(
     'an authorized slot endpoint returns a private component reference',
-    picker.ok &&
-      picker.headers.get('cache-control') === 'private, no-store' &&
-      picker.headers.get('content-type')?.startsWith('text/x-component') === true,
+    sideAnswer.ok &&
+      sideAnswer.headers.get('cache-control') === 'private, no-store' &&
+      sideAnswer.headers.get('content-type')?.startsWith('text/x-component') === true,
   )
   // Compare import rows observed on the dedicated endpoints. The row index
   // belongs to each response, so only the reference metadata is compared.
   const reference = (body: string) => /^[\da-f]+:(I.+)$/m.exec(body)?.[1]
-  const moduleMarker = reference(pickerFlight)
-  const flight = await fetch(`${site}${address}.rsc?_routes=qualy%3Adocument`, {
-    headers: { ...headers, accept: 'text/x-component' },
-  })
-  const flightText = await flight.text()
+  const flightOf = async (address: string, whose: Record<string, string>) => {
+    const answer = await fetch(site + address, {
+      headers: { ...whose, accept: 'text/x-component' },
+    })
+    return { status: answer.status, ok: answer.ok, text: await answer.text() }
+  }
   const batchHref = slotReferenceHref({
     kind: 'slot',
     slot: 'iam/resource-grant-renderer',
     id: 'assessment/batch-grant',
   })
-  const batchFlight = await (await fetch(site + batchHref, { headers })).text()
-  const batchMarker = reference(batchFlight)
+  const batchMarker = reference(
+    await (await fetch(site + batchHref, { headers: studentHeaders })).text(),
+  )
+  const ownFlight = await flightOf(`${own}.rsc?_routes=qualy%3Adocument`, studentHeaders)
   check(
-    'the grants Flight carries the selected renderer and omits the unopened picker',
-    flight.ok &&
-      batchMarker !== undefined &&
-      flightText.includes(batchMarker) &&
-      moduleMarker !== undefined &&
-      !flightText.includes(moduleMarker),
-    {
-      status: flight.status,
-      selectedReference: batchMarker !== undefined,
-      pickerReference: moduleMarker !== undefined,
-      selectedOnPage: batchMarker !== undefined && flightText.includes(batchMarker),
-      pickerOnPage: moduleMarker !== undefined && flightText.includes(moduleMarker),
-    },
+    'the Flight of a page with grants carries the renderer they need',
+    ownFlight.ok && batchMarker !== undefined && ownFlight.text.includes(batchMarker),
+    { status: ownFlight.status, selectedReference: batchMarker !== undefined },
+  )
+  const sideMarker = reference(sideFlight)
+  const people = '/organization/users'
+  const peopleFlight = await flightOf(
+    `${people}.rsc?person=${userId}&_routes=qualy%3Adocument`,
+    headers,
+  )
+  check(
+    'the Flight of a person omits the side nobody opened',
+    peopleFlight.ok && sideMarker !== undefined && !peopleFlight.text.includes(sideMarker),
+    { status: peopleFlight.status, sideReference: sideMarker !== undefined },
   )
 
-  const student = await signIn('student')
-  const denied = await fetch(site + pickerHref, {
-    headers: {
-      ...headers,
-      cookie: student,
-      [IDENTITY_HEADER]: (await manifestOf(student)).identity!,
-    },
-  })
+  const denied = await fetch(site + sideHref, { headers: studentHeaders })
   check(
-    'the slot endpoint checks the current viewer’s authorization',
+    'the slot endpoint checks the current viewer\u2019s authorization',
     denied.status === 404 && denied.headers.get('cache-control') === 'private, no-store',
   )
 
-  const context = await signedInContext(browser, 'admin', { timezoneId: 'America/Los_Angeles' })
-  try {
-    const page = await context.newPage()
+  const watched = async (page: Page) => {
     const loaded: string[] = []
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -251,37 +246,55 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
       const url = new URL(request.url())
       if (url.pathname === SLOT_REFERENCE_PATH) loaded.push(url.search)
     })
-    await page.goto(site + address)
+    return { loaded, errors }
+  }
+  const comes = (what: Locator) =>
+    what.waitFor({ timeout: 10_000 }).then(
+      () => true,
+      () => false,
+    )
+  const holder = await signedInContext(browser, 'student', { timezoneId: 'America/Los_Angeles' })
+  try {
+    const page = await holder.newPage()
+    const { loaded, errors } = await watched(page)
+    await page.goto(site + own)
     await hydrated(page)
     // the grant over the acceptance batch, of however many the person holds
-    const presenter = page.locator(`[data-testid="grant-origin-batch"][data-batch-id="${batch}"]`)
-    const linked = await presenter
-      .getByRole('link', { name: 'RSC acceptance' })
-      .waitFor({ timeout: 10_000 })
-      .then(
-        () => true,
-        () => false,
-      )
+    const linked = await comes(
+      page
+        .locator(`[data-testid="grant-origin-batch"][data-batch-id="${batch}"]`)
+        .getByText('RSC acceptance'),
+    )
     check(
-      'GrantOrigin hydrates the batch link from its seeded renderer',
+      'GrantOrigin hydrates the batch from its seeded renderer',
       linked && loaded.length === 0 && errors.length === 0,
       { loaded, errors },
     )
-    const open = page.getByRole('button', { name: /Grant a role|授予角色/ })
-    await open.click()
-    const anchor = page.getByTestId('grant-anchor')
-    const interactive = await anchor
-      .getByRole('button')
-      .first()
-      .waitFor({ timeout: 10_000 })
-      .then(
-        () => true,
-        () => false,
-      )
+  } finally {
+    await holder.close()
+  }
+  const context = await signedInContext(browser, 'admin', { timezoneId: 'America/Los_Angeles' })
+  try {
+    const page = await context.newPage()
+    const { loaded, errors } = await watched(page)
+    await page.goto(`${site}${people}?person=${userId}`, { waitUntil: 'networkidle' })
+    await hydrated(page)
+    const before = loaded.length
+    const tab = page
+      .getByTestId('person-panel')
+      .getByRole('tab', { name: /^(?:Permissions|权限)$/ })
+    const waited = !loaded.includes(new URL(sideHref, site).search)
+    await tab.click()
+    const drawn = await comes(page.getByTestId('person-permissions'))
+    const asked = loaded.slice(before)
     check(
-      'opening the role dialog fetches and mounts only the needed picker',
-      interactive && loaded.length === 1 && loaded[0] === new URL(pickerHref, site).search,
-      { loaded, errors },
+      'opening a side of somebody fetches and mounts only that side',
+      waited &&
+        drawn &&
+        asked.length === 1 &&
+        asked[0] === new URL(sideHref, site).search &&
+        errors.length === 0,
+      { loaded, asked, errors },
     )
   } finally {
     await context.close()

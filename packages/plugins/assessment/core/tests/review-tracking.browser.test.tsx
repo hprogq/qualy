@@ -62,8 +62,8 @@ describe('review tracking entry point', () => {
               ...emptyManifest(),
               pages: [
                 {
-                  id: 'auth/user-detail',
-                  path: '/organization/users/:userId',
+                  id: 'auth/users',
+                  path: '/organization/users',
                   layout: 'app-shell',
                 },
                 {
@@ -108,13 +108,13 @@ describe('review tracking entry point', () => {
       .poll(links)
       .toEqual([
         '/assessment/batches/round-id/access?person=reviewer-id',
-        '/organization/users/reviewer-id',
+        '/organization/users?person=reviewer-id',
       ])
     await userEvent.keyboard('{Escape}')
     await expect.poll(links).toEqual([])
     // the staff of a round is opened by whoever runs it
     await page.getByTestId('reads-only').getByRole('button').click()
-    await expect.poll(links).toEqual(['/organization/users/reviewer-id'])
+    await expect.poll(links).toEqual(['/organization/users?person=reviewer-id'])
   })
 
   it('draws nothing for a concluded review', async () => {

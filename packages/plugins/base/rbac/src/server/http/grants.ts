@@ -1,11 +1,10 @@
 import { Effect } from 'effect'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { requestLocale } from '@qualy/api-kit/locale'
-import { BadRequest, cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { render } from '@qualy/text'
-import { GrantUserNotFound } from '../errors.ts'
 import type { GrantRow } from '../grants/rows.ts'
 import { Access } from '../index.ts'
 import { handlersOf } from './handler.ts'
@@ -50,74 +49,6 @@ const toGrantShape = (row: GrantRow) => ({
 const instantOf = (until: string | null | undefined) => (until == null ? null : Date.parse(until))
 
 export const grantHandlers = handlersOf({
-  getRoleGrantOptions: Effect.fn('access.getRoleGrantOptions.handler')(function* ({ query }) {
-    const access = yield* Access
-    const principal = yield* CurrentUser
-    // the two shapes of the question, checked rather than repaired: a
-    // node without a stated coverage is a caller bug, and answering it
-    // with a silent "self" hid exactly that bug
-    if (query.target === 'tenant' && (query.orgNodeId ?? query.coverage) !== undefined) {
-      return yield* new BadRequest({ message: 'a tenant target names no node' })
-    }
-    if (query.target === 'org-node' && (!query.orgNodeId || !query.coverage)) {
-      return yield* new BadRequest({ message: 'an org target names its node and coverage' })
-    }
-    const target =
-      query.target === 'tenant'
-        ? ({ kind: 'tenant' } as const)
-        : ({
-            kind: 'org-node',
-            orgNodeId: query.orgNodeId!,
-            coverage: query.coverage!,
-          } as const)
-    // Where the reader may not give authority of this reach, that is the
-    // whole answer: it is the same for every office, and naming offices
-    // one by one would put it as "you cannot appoint these", which is
-    // not what stands in the way. Asked before the person is looked up,
-    // as the write asks it, so somebody who administers no grants here
-    // learns nothing about who is there.
-    const reach = yield* access.grants.reach(principal, target)
-    if (reach !== 'within') return { reach, holder: null, roles: [], refused: [] }
-    const considered = yield* access.grants.options(
-      principal.tenantId,
-      { userId: query.userId, target },
-      principal,
-    )
-    const displayName = yield* access.grants.holder(principal.tenantId, query.userId)
-    if (displayName === null) return yield* new GrantUserNotFound()
-    return {
-      reach,
-      holder: { displayName },
-      roles: considered
-        .filter((role) => role.refusal === null)
-        .map(({ id, code, name, kind, administrator }) => ({
-          id,
-          code,
-          name,
-          kind,
-          administrator,
-        })),
-      // the offices the reader could fill, that do not fit this person
-      // or this place, each with why, and the ones the reader holds
-      // without being the one to fill them or that are closed to new
-      // grants; an office neither held nor theirs to fill is no part of
-      // their question and is left out
-      refused: considered.flatMap((role) =>
-        role.refusal === null || (role.refusal === 'authority' && !role.held)
-          ? []
-          : [
-              {
-                id: role.id,
-                code: role.code,
-                name: role.name,
-                kind: role.kind,
-                refusal: role.refusal,
-              },
-            ],
-      ),
-    }
-  }),
-
   listRoleGrants: Effect.fn('access.listRoleGrants.handler')(function* ({ query }) {
     const access = yield* Access
     const principal = yield* CurrentUser
@@ -245,7 +176,11 @@ export const grantHandlers = handlersOf({
       query.orgNodeId,
     )
     return {
-      permissions: explained.map((one) => ({ ...one, name: render(one.name, { locale }) })),
+      permissions: explained.map((one) => ({
+        ...one,
+        name: render(one.name, { locale }),
+        group: one.group === null ? null : render(one.group, { locale }),
+      })),
     }
   }),
 
@@ -255,26 +190,6 @@ export const grantHandlers = handlersOf({
     const principal = yield* CurrentUser
     yield* rbac.require(principal, 'iam.authorization.inspect')
     return yield* access.diagnostics.evaluate(principal.tenantId, payload)
-  }),
-
-  createRoleGrant: Effect.fn('access.createRoleGrant.handler')(function* ({ payload }) {
-    const access = yield* Access
-    const principal = yield* CurrentUser
-    // every check lives in the service, on the locked connection: which
-    // grants this caller may touch, which role, whether the person is
-    // eligible, and how much power the role carries
-    return {
-      id: yield* access.grants.grant(
-        principal.tenantId,
-        {
-          userId: payload.userId,
-          roleId: payload.roleId,
-          target: payload.target,
-          validUntil: instantOf(payload.validUntil),
-        },
-        principal,
-      ),
-    }
   }),
 
   getRolePlaces: Effect.fn('access.getRolePlaces.handler')(function* ({ params }) {
@@ -326,18 +241,6 @@ export const grantHandlers = handlersOf({
       payload.grantIds,
       instantOf(payload.validUntil),
       principal,
-    )
-    return { ok: true as const }
-  }),
-
-  deleteRoleGrant: Effect.fn('access.deleteRoleGrant.handler')(function* ({ params }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    // not orDie: revoking the last administrator's grant is a declared 409
-    // on this endpoint, and a defect would answer 500 with no code
-    yield* access.grants.revoke(principal.tenantId, params.grantId, principal, (tenantId) =>
-      rbac.assertTenantKeepsAdministrator(tenantId),
     )
     return { ok: true as const }
   }),

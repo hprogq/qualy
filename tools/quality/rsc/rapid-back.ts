@@ -77,8 +77,8 @@ export async function acceptRapidBack({
 }
 
 /**
- * The same, across two documents: one person's page reached inside the app,
- * then another typed into the address bar - a document of its own - and the
+ * The same, across two documents: somebody opened inside the app, then
+ * somebody else typed into the address bar - a document of its own - and the
  * back key pressed faster than either can arrive. The reader must end on the
  * page the history stands on, drawn whole.
  */
@@ -125,13 +125,13 @@ export async function acceptRapidBackAcrossDocuments({
   try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${site}/organization/users`, { waitUntil: 'networkidle' })
-    const first = `/organization/users/${people[0]}`
+    const beside = (person: string) => `/organization/users?person=${person}`
     // inside the app, as the list's own row would take the reader there
-    await page.evaluate(`window.__reactRouterDataRouter.navigate('${first}')`)
-    await page.waitForURL(`**${first}`)
+    await page.evaluate(`window.__reactRouterDataRouter.navigate('${beside(people[0])}')`)
+    await page.waitForURL((url) => url.searchParams.get('person') === people[0])
     await page.waitForLoadState('networkidle')
     // the address bar: a document of its own
-    await page.goto(`${site}/organization/users/${people[1]}`, { waitUntil: 'networkidle' })
+    await page.goto(site + beside(people[1]), { waitUntil: 'networkidle' })
     for (let press = 0; press < 3; press += 1) {
       await page.evaluate('history.back()').catch(() => undefined)
       await page.waitForTimeout(30)
@@ -181,13 +181,10 @@ export async function acceptRapidBackAcrossDocuments({
 export async function acceptAddressMovedWhileTakenOver({
   context,
   site,
-  person,
   check,
 }: {
   context: BrowserContext
   site: string
-  /** somebody the reader may open */
-  person: string
   check: (name: string, ok: boolean, detail?: unknown) => void
 }) {
   try {
@@ -199,7 +196,7 @@ export async function acceptAddressMovedWhileTakenOver({
         await page.setViewportSize({ width: 1440, height: 900 })
         // the router reads and then writes this name as it is made
         await page.addInitScript(`(() => {
-          if (location.pathname !== '/organization/users/${person}' || sessionStorage.getItem('moved')) return
+          if (location.pathname !== '/organization/roles' || sessionStorage.getItem('moved')) return
           const move = () => {
             if (sessionStorage.getItem('moved')) return
             sessionStorage.setItem('moved', '1')
@@ -217,7 +214,7 @@ export async function acceptAddressMovedWhileTakenOver({
             },
           })
         })()`)
-        await page.goto(`${site}/organization/users/${person}`, { waitUntil: 'commit' })
+        await page.goto(`${site}/organization/roles`, { waitUntil: 'commit' })
         const read = () =>
           page
             .evaluate<{ pathname: string; outlines: number; people: number; moved: boolean }>(`({
@@ -226,7 +223,7 @@ export async function acceptAddressMovedWhileTakenOver({
               outlines: [...document.querySelectorAll('main [data-slot="skeleton"]')].filter((one) =>
                 one.checkVisibility(),
               ).length,
-              people: document.querySelectorAll('main [data-testid="roster-row"]').length,
+              people: document.querySelectorAll('[data-testid="people-body"] tbody tr').length,
             })`)
             .catch(() => ({ pathname: '', outlines: -1, people: 0, moved: false }))
         let seen = await read()

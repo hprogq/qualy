@@ -174,19 +174,10 @@ const grantShape = Schema.Struct({
 const permissionSourceShape = Schema.Struct({
   roleId: Schema.String,
   roleCode: Schema.String,
+  roleName: Schema.String,
   grantId: Schema.String,
   target: grantTargetShape,
 })
-
-/** tenant-wide authority has nowhere to anchor; org authority needs one */
-const grantTarget = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal('tenant') }),
-  Schema.Struct({
-    kind: Schema.Literal('org-node'),
-    orgNodeId: uuidInput,
-    coverage: Schema.Literals(['self', 'subtree']),
-  }),
-])
 
 /** until when a role is held: the instant it ends, or null for no end */
 const until = Schema.NullOr(
@@ -194,6 +185,8 @@ const until = Schema.NullOr(
     Schema.makeFilter<string>((value) => !Number.isNaN(Date.parse(value)) || 'must be an instant'),
   ),
 )
+/** as many people as are given a role at one time */
+export const MAX_GIVEN = 500
 const grantIdsInput = Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(500))
 
 export const accessApiGroup = HttpApiGroup.make('access')
@@ -358,70 +351,34 @@ export const accessApiGroup = HttpApiGroup.make('access')
     }).middleware(Authenticated),
   )
   .add(
-    // Which roles this caller may actually grant to this person at this place.
-    // Every rule is re-checked on write; this exists so a screen does not have
-    // to reimplement eligibility and then disagree with the server about it.
-    HttpApiEndpoint.get('getRoleGrantOptions', '/iam/role-grant-options', {
-      // the target is said, never inferred: an absent node used to mean
-      // "tenant" and an absent coverage quietly became "self", so a caller
-      // that forgot a parameter got an answer to a different question
-      query: Schema.Struct({
-        userId: uuidInput,
-        target: Schema.Literals(['tenant', 'org-node']),
-        orgNodeId: Schema.optional(uuidInput),
-        coverage: Schema.optional(coverage),
+    // The roles the caller may give, as they are chosen from for some people:
+    // where each can be held, and how many of them cannot hold it. With them the
+    // ones they hold themselves or would give were it open, and why they cannot.
+    // Everything is judged again when one is given.
+    HttpApiEndpoint.post('offerRoles', '/iam/role-offers', {
+      payload: Schema.Struct({
+        userIds: Schema.Array(uuidInput).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(MAX_GIVEN),
+        ),
       }),
       success: Schema.Struct({
-        /**
-         * Whether the caller may give authority of this reach here at all,
-         * which is one answer for every office: `unit-only` may give it over
-         * the unit alone, `outside` not here. Anything but `within` comes
-         * with no offices, since none of them is what stands in the way.
-         */
-        reach: Schema.Literals(['within', 'unit-only', 'outside']),
-        /** who would receive it, named for the question asked again before the administrator role */
-        holder: Schema.NullOr(Schema.Struct({ displayName: Schema.String })),
-        /** what may be given this person here, now */
         roles: Schema.Array(
           Schema.Struct({
             id: Schema.String,
-            code: Schema.String,
             name: Schema.String,
             kind: roleKind,
-            /**
-             * The tenant's administrator role, which carries everything: a
-             * form does not choose it on the reader's behalf, and asks again
-             * before giving it.
-             */
+            /** the one that carries everything, which is asked about once more */
             administrator: Schema.Boolean,
-          }),
-        ),
-        /**
-         * Offices the caller could fill that do not fit this person or this
-         * place, each with why, and offices the caller holds but may not
-         * fill (`authority`) or nobody may be newly given (`closed`). An
-         * office neither held nor the caller's to fill is not among them: it
-         * is no part of the caller's question.
-         */
-        refused: Schema.Array(
-          Schema.Struct({
-            id: Schema.String,
-            code: Schema.String,
-            name: Schema.String,
-            kind: roleKind,
-            refusal: Schema.Literals([
-              'user-type',
-              'org-type',
-              'person-disabled',
-              'self-escalation',
-              'authority',
-              'closed',
-              'unavailable',
-            ]),
+            /** the kinds of unit it can be held at, by name; null for any, or for none at all */
+            places: Schema.NullOr(Schema.Array(Schema.String)),
+            unfit: Schema.Number,
+            /** closed to new grants, or not the caller's to appoint; null where they may give it */
+            refusal: Schema.NullOr(Schema.Literals(['closed', 'authority'])),
           }),
         ),
       }),
-      error: [GrantUserNotFound, GrantNodeNotFound, BadRequest, AccessDenied],
+      error: [AccessDenied],
     }).middleware(Authenticated),
   )
   .add(
@@ -482,29 +439,6 @@ export const accessApiGroup = HttpApiGroup.make('access')
     }).middleware(Authenticated),
   )
   .add(
-    HttpApiEndpoint.post('createRoleGrant', '/iam/role-grants', {
-      payload: Schema.Struct({
-        userId: uuidInput,
-        roleId: uuidInput,
-        target: grantTarget,
-        validUntil: Schema.optional(until),
-      }),
-      success: Schema.Struct({ id: Schema.String }),
-      error: [
-        GrantTermInvalid,
-        RoleNotFound,
-        GrantExists,
-        GrantUserNotFound,
-        GrantNodeNotFound,
-        GrantNotEligible,
-        GrantEscalationRefused,
-        GrantRuleRefused,
-        TenantAdminRequired,
-        AccessDenied,
-      ],
-    }).middleware(Authenticated),
-  )
-  .add(
     // the units the caller may give roles at, as they are read down a page,
     // and at which of them this one can be held
     HttpApiEndpoint.get('getRolePlaces', '/iam/roles/:roleId/places', {
@@ -516,7 +450,7 @@ export const accessApiGroup = HttpApiGroup.make('access')
             name: Schema.String,
             /** null where the part the caller may give at begins */
             parentId: Schema.NullOr(Schema.String),
-            orgTypeId: Schema.String,
+            orgTypeName: Schema.String,
             fits: Schema.Boolean,
           }),
         ),
@@ -531,7 +465,10 @@ export const accessApiGroup = HttpApiGroup.make('access')
     HttpApiEndpoint.post('giveRole', '/iam/role-grant-batches', {
       payload: Schema.Struct({
         roleId: uuidInput,
-        userIds: Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+        userIds: Schema.Array(uuidInput).check(
+          Schema.isMinLength(1),
+          Schema.isMaxLength(MAX_GIVEN),
+        ),
         at: Schema.Union([
           Schema.Struct({ kind: Schema.Literal('tenant') }),
           Schema.Struct({
@@ -594,22 +531,6 @@ export const accessApiGroup = HttpApiGroup.make('access')
     }).middleware(Authenticated),
   )
   .add(
-    HttpApiEndpoint.delete('deleteRoleGrant', '/iam/role-grants/:grantId', {
-      params: Schema.Struct({ grantId: uuidInput }),
-      success: Schema.Struct({ ok: Schema.Literal(true) }),
-      error: [
-        GrantNotFound,
-        GrantResourceBound,
-        RoleNotFound,
-        TenantAdminRequired,
-        // somebody else's grant is taken back only by whoever could appoint it
-        GrantRuleRefused,
-        LastAdministrator,
-        AccessDenied,
-      ],
-    }).middleware(Authenticated),
-  )
-  .add(
     // The reader's own roles, read-only and in the reader's terms: each role,
     // where it holds, for how long, and what it lets them do by name. No
     // permission beyond the session - there is no user id to name anybody
@@ -646,6 +567,7 @@ export const accessApiGroup = HttpApiGroup.make('access')
           Schema.Struct({
             code: Schema.String,
             name: Schema.String,
+            group: Schema.NullOr(Schema.String),
             target: permissionTarget,
             sources: Schema.Array(permissionSourceShape),
           }),

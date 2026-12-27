@@ -15,6 +15,7 @@ import { makeReadiness } from './readiness.ts'
 
 export interface WayIn {
   readonly id: string
+  readonly name: string
   /** the kinds of people it takes; null where it takes everybody */
   readonly takes: readonly string[] | null
   readonly by: 'email' | 'businessNo' | 'binding'
@@ -41,6 +42,7 @@ export const makeWaysIn = Effect.gen(function* () {
       if (by === null) continue
       ways.push({
         id: row.id,
+        name: row.name,
         takes: row.audienceMode === 'unrestricted' ? null : row.userTypeIds,
         by,
       })
@@ -84,11 +86,16 @@ export const PERSON_STATES = ['active', 'never', 'shut', 'disabled'] as const
  */
 export type PersonState = (typeof PERSON_STATES)[number]
 
-export const stateOf = (person: PersonRefs, ways: readonly WayIn[]) => sql<PersonState>`case
-  when not ${person.enabled} then 'disabled'
-  when not ${getsIn(person, ways)} then 'shut'
-  when not exists (
+export const stateOf = (
+  person: PersonRefs,
+  ways: readonly WayIn[],
+  /** whether they ever came in, where that was read beside them */
+  came: Expression<boolean> = sql<boolean>`exists (
     select 1 from sign_in_events as came
      where came.tenant_id = ${person.tenantId} and came.user_id = ${person.id}
-       and came.outcome = 'success') then 'never'
+       and came.outcome = 'success')`,
+) => sql<PersonState>`case
+  when not ${person.enabled} then 'disabled'
+  when not ${getsIn(person, ways)} then 'shut'
+  when not ${came} then 'never'
   else 'active' end`

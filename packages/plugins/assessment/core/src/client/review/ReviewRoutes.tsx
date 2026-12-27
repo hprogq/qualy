@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
 import type { ApiResult } from '@qualy/web-runtime/api'
-import { PageLink } from '@qualy/web-runtime'
+import { ObjectLink } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
 import { stagePlace, stageStaffingNote } from './stage-words.ts'
@@ -55,14 +55,13 @@ export function ReviewerList({ people }: { people: Stage['reviewers'] }) {
         )
         return (
           <li key={person.id} data-testid="reviewer">
-            <PageLink
-              page="auth/user-detail"
-              params={{ userId: person.id }}
+            <ObjectLink
+              object={{ type: 'auth.user', id: person.id }}
               unavailable={<span>{words}</span>}
               {...stylex.props(peopleStyles.link)}
             >
               {words}
-            </PageLink>
+            </ObjectLink>
           </li>
         )
       })}

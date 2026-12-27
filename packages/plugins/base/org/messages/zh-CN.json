@@ -13,7 +13,6 @@
   "audit_ruleDelete": "取消上下级关系",
   "permission_treeManage": "管理组织结构",
   "state_unsaved": "有未保存的更改",
-  "action_discard": "放弃更改",
   "action_create": "创建",
   "action_delete": "删除",
   "action_save": "保存",

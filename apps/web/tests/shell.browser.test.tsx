@@ -30,7 +30,6 @@ import { apiError, emptyManifest, fakeClient, renderScreen } from './support/har
 
 const AppShell = (await layoutComponents['app-shell/v1']!()).default
 const WorkspaceShell = (await layoutComponents['workspace-shell/v1']!()).default
-const UserDetailShell = (await layoutComponents['user-detail-shell/v1']!()).default
 const AccountShell = (await layoutComponents['account-shell/v1']!()).default
 
 const BATCH_ID = '11111111-1111-4111-8111-111111111111'
@@ -48,7 +47,6 @@ const manifest = (entryLabel = '参评名单') => ({
       { id: 'app/assessment', label: text('测评'), order: 10, icon: 'list-checks' },
       { id: 'app/organization', label: text('组织与权限'), order: 40, icon: 'users' },
       { id: 'batch/admin', label: text('批次管理'), order: 30 },
-      { id: 'assessment/user-detail', label: text('测评'), order: 20 },
     ],
     'app-shell/navigation-primary': [
       {
@@ -133,33 +131,18 @@ const manifest = (entryLabel = '参评名单') => ({
         order: 20,
       },
     ],
-    'iam/user-detail-navigation': [
+    'account-shell/navigation': [
       {
-        id: 'auth/user-detail/profile',
-        label: text('基本资料'),
-        target: { kind: 'page', pageId: 'auth/user-detail', path: '/organization/users/:userId' },
+        id: 'auth/account/profile',
+        label: text('个人资料'),
+        target: { kind: 'page', pageId: 'auth/account-profile', path: '/account' },
         order: 0,
       },
       {
-        id: 'auth/user-detail/identities',
+        id: 'auth/account/logins',
         label: text('登录方式'),
-        target: {
-          kind: 'page',
-          pageId: 'auth/user-identities',
-          path: '/organization/users/:userId/identities',
-        },
+        target: { kind: 'page', pageId: 'auth/account-logins', path: '/account/logins' },
         order: 20,
-      },
-      {
-        id: 'assessment/user-batches/rail',
-        label: text('参评批次'),
-        target: {
-          kind: 'page',
-          pageId: 'assessment/user-batches',
-          path: '/organization/users/:userId/assessment/batches',
-        },
-        group: 'assessment/user-detail',
-        order: 10,
       },
     ],
   },
@@ -673,23 +656,23 @@ describe('the workspace shell', () => {
     }
   })
 
-  it('leaves a person\u2019s sections a row under the banner, and the modules at the foot', async () => {
+  it('leaves the account\u2019s sections a row under the banner, and the modules at the foot', async () => {
     await page.viewport(390, 844)
     await renderScreen({
       client: fakeClient({ app: { getManifest: () => Effect.succeed(manifest()) } }),
-      routes: [{ path: '/organization/users/:userId/identities', element: <UserDetailShell /> }],
-      route: `/organization/users/${USER_ID}/identities`,
+      routes: [{ path: '/account', element: <AccountShell /> }],
+      route: '/account',
     })
 
-    // a record is parts of one thing read across, not a place to live in
+    // an account is parts of one thing read across, not a place to live in
     const chips = page.getByTestId('person-chips')
     await expect.element(chips).toBeVisible()
-    await expect.element(chips.getByRole('link', { name: '基本资料' })).toBeVisible()
+    await expect.element(chips.getByRole('link', { name: '个人资料' })).toBeVisible()
     // the same chip an application's sections are drawn with
-    const chip = chips.getByRole('link', { name: '基本资料' }).element()
+    const chip = chips.getByRole('link', { name: '个人资料' }).element()
     expect(chip.getBoundingClientRect().height).toBe(34)
     expect(getComputedStyle(chip).fontSize).toBe('13.5px')
-    // so reading somebody's file is not somewhere the product disappears from
+    // so one's own account is not somewhere the product disappears from
     await expect
       .element(page.getByTestId('bottom-bar').getByRole('link', { name: '测评' }))
       .toBeVisible()
@@ -738,90 +721,6 @@ const slowPage = () => {
   const Page = lazy(() => arrived)
   return { Page, release, arrived }
 }
-
-describe('the user-detail shell', () => {
-  it('fills the rail with the person of the route, sections and all, under the banner slot', async () => {
-    await page.viewport(1280, 800)
-    await renderScreen({
-      client: fakeClient({
-        app: {
-          getManifest: () =>
-            Effect.succeed({
-              ...manifest(),
-              slots: { 'iam/user-detail-header': [{ id: 'auth/user-detail-header', order: 0 }] },
-            }),
-        },
-        identity: {
-          getUser: () =>
-            Effect.succeed({
-              user: {
-                id: USER_ID,
-                businessNo: '2023123456',
-                email: null,
-                emailVerifiedAt: null,
-                displayName: '郭航旗',
-                status: 'active',
-                version: 1,
-                userType: { id: 'ut-1', code: 'student', name: '学生' },
-                primaryOrgNode: { id: 'n-1', name: '软件学院' },
-                manageable: false,
-              },
-              orgPath: [
-                { id: 'n-0', name: '示例大学', orgTypeName: '学校' },
-                { id: 'n-1', name: '软件学院', orgTypeName: '学院' },
-              ],
-              placement: { mode: 'unrestricted' },
-              roles: [],
-              lastSignInAt: null,
-            }),
-          // the banner's edit form reads these once opened; the fake client
-          // has to know the endpoint for the query to be composed at all
-          getUserOptions: () => Effect.succeed({ truncated: false, nodes: [], userTypes: [] }),
-        },
-      }),
-      registry: {
-        slots: {
-          'iam/user-detail-header': {
-            'auth/user-detail-header': lazy(
-              () =>
-                slotComponents['iam/user-detail-header']![
-                  'auth/user-detail-header'
-                ]!() as Promise<never>,
-            ),
-          },
-        },
-      },
-      routes: [{ path: '/organization/users/:userId/identities', element: <UserDetailShell /> }],
-      route: `/organization/users/${USER_ID}/identities`,
-    })
-    // the person's own sections stand loose above the ones other plugins
-    // file under a group of their own, every path filled with the person
-    await expect
-      .element(page.getByRole('link', { name: '基本资料' }))
-      .toHaveAttribute('href', `/organization/users/${USER_ID}`)
-    await expect
-      .element(page.getByRole('link', { name: '参评批次' }))
-      .toHaveAttribute('href', `/organization/users/${USER_ID}/assessment/batches`)
-    // filed under the section its plugin registered, whose label the rail draws
-    const filed = page.getByRole('link', { name: '参评批次' }).element()
-    expect(filed.closest('section')?.querySelector('p')?.textContent).toBe('测评')
-    // the banner is whoever owns people saying who this is
-    await expect.element(page.getByTestId('user-detail-header')).toBeVisible()
-    await expect.element(page.getByText('郭航旗', { exact: false })).toBeVisible()
-    // the applications stay above it: a person is somewhere inside the product
-    await expect.element(page.getByRole('link', { name: '组织与权限' })).toBeVisible()
-    // the banner and the page under it start at one edge, on a window wider
-    // than the measure as well as on one that is not
-    const edgeOf = async (testId: string) =>
-      page.getByTestId(testId).element().getBoundingClientRect().left
-    for (const width of [1440, 1100]) {
-      await page.viewport(width, 800)
-      await vi.waitFor(async () =>
-        expect(await edgeOf('person-sections')).toBeCloseTo(await edgeOf('user-detail-header'), 0),
-      )
-    }
-  })
-})
 
 describe('the account shell', () => {
   it('holds the banner at the height it will have, while who is signed in is on the way', async () => {
@@ -881,7 +780,7 @@ describe('the account shell', () => {
   })
 })
 
-describe('a record\u2019s row of sections', () => {
+describe('the account\u2019s row of sections', () => {
   it('brings a chip pressed at the edge into view, though the row is not drawn again', async () => {
     await page.viewport(390, 844)
     const sections = Array.from({ length: 8 }, (_, n) => ({
@@ -890,7 +789,7 @@ describe('a record\u2019s row of sections', () => {
       target: {
         kind: 'page' as const,
         pageId: `probe/section-${String(n)}`,
-        path: `/organization/users/:userId/s${String(n)}`,
+        path: `/account/s${String(n)}`,
       },
       order: n,
     }))
@@ -900,12 +799,12 @@ describe('a record\u2019s row of sections', () => {
           getManifest: () =>
             Effect.succeed({
               ...manifest(),
-              collections: { ...manifest().collections, 'iam/user-detail-navigation': sections },
+              collections: { ...manifest().collections, 'account-shell/navigation': sections },
             }),
         },
       }),
-      routes: [{ path: '/organization/users/:userId/*', element: <UserDetailShell /> }],
-      route: `/organization/users/${USER_ID}/s0`,
+      routes: [{ path: '/account/*', element: <AccountShell /> }],
+      route: '/account/s0',
     })
     const row = page.getByTestId('person-chips')
     await expect.element(row).toBeVisible()
@@ -923,7 +822,7 @@ describe('a record\u2019s row of sections', () => {
   })
 })
 
-describe('a record\u2019s section', () => {
+describe('one of the account\u2019s sections', () => {
   it('has the room under the banner to fill, so a failure stands in its middle', async () => {
     await page.viewport(1280, 800)
     await renderScreen({
@@ -1719,9 +1618,9 @@ describe('a shell whose record is gone', () => {
   // Whoever fills the band reads the record and says when it is not there,
   // handing over what to show instead; the shell folds away everything
   // bound to the record and keeps the product's own bar as the way out.
-  // The probe below does what the owner of people does with the answer to
-  // "who is this" - the shell knows nothing about people.
-  const answers = { record: (): Promise<{ name: string }> => Promise.resolve({ name: '郭航旗' }) }
+  // The probe below does what the owner of rounds does with the answer to
+  // "which is this" - the shell knows nothing about rounds.
+  const answers = { record: (): Promise<{ name: string }> => Promise.resolve({ name: '春季综测' }) }
   const asked = vi.fn()
 
   function Owner({ missing }: { missing: string }) {
@@ -1756,13 +1655,10 @@ describe('a shell whose record is gone', () => {
       </div>
     )
   }
-  const OwnerOfPeople = lazy(() =>
-    Promise.resolve({ default: () => <Owner missing="USER_NOT_FOUND" /> }),
-  )
   const OwnerOfBatches = lazy(() =>
     Promise.resolve({ default: () => <Owner missing="BATCH_NOT_FOUND" /> }),
   )
-  const mountAt = (route: string, slot: string, shellElement: ReactNode, path: string) =>
+  const batchAt = (route: string) =>
     renderScreen({
       client: fakeClient({
         app: {
@@ -1770,38 +1666,23 @@ describe('a shell whose record is gone', () => {
             Effect.succeed({
               ...settledManifest(),
               pages: [{ id: 'auth/users', path: '/organization/users', layout: 'app-shell/v1' }],
-              slots: { [slot]: [{ id: 'probe/owner', order: 0 }] },
+              slots: { 'workspace-shell/context': [{ id: 'probe/owner', order: 0 }] },
             }),
         },
       }),
-      registry: {
-        slots: {
-          [slot]: { 'probe/owner': slot.startsWith('iam') ? OwnerOfPeople : OwnerOfBatches },
-        },
-      },
+      registry: { slots: { 'workspace-shell/context': { 'probe/owner': OwnerOfBatches } } },
       route,
       children: (
         <Routes>
-          <Route element={shellElement}>
-            <Route path={path} element={<div data-testid="section-page">section</div>} />
+          <Route element={<WorkspaceShell />}>
+            <Route
+              path="/assessment/batches/:recordId/phases"
+              element={<div data-testid="section-page">section</div>}
+            />
           </Route>
         </Routes>
       ),
     })
-  const personAt = (route: string) =>
-    mountAt(
-      route,
-      'iam/user-detail-header',
-      <UserDetailShell />,
-      '/organization/users/:recordId/identities',
-    )
-  const batchAt = (route: string) =>
-    mountAt(
-      route,
-      'workspace-shell/context',
-      <WorkspaceShell />,
-      '/assessment/batches/:recordId/phases',
-    )
   const stateOf = () =>
     page
       .getByTestId('subject-absence')
@@ -1809,20 +1690,13 @@ describe('a shell whose record is gone', () => {
       .querySelector('[data-state]')
       ?.getAttribute('data-state')
 
-  it('folds a person’s banner and sections away, and says so where the page would be', async () => {
+  it('says so where the page would be, with the way out and no other try', async () => {
     await page.viewport(1280, 800)
-    answers.record = () => Promise.reject(apiError('USER_NOT_FOUND'))
-    await personAt(`/organization/users/${USER_ID}/identities`)
+    answers.record = () => Promise.reject(apiError('BATCH_NOT_FOUND'))
+    await batchAt(`/assessment/batches/${BATCH_ID}/phases`)
     await expect.element(page.getByTestId('subject-absence')).toBeVisible()
     expect(stateOf()).toBe('missing')
-    // the product's own bar is the way out; nothing bound to the person stays
-    await expect.element(page.getByRole('link', { name: 'Qualy' })).toBeVisible()
-    expect(page.getByTestId('person-sections').elements()).toHaveLength(0)
-    expect(page.getByTestId('section-page').elements()).toHaveLength(0)
-    // the band is folded rather than taken down: its owner is still there
-    const band = page.getByTestId('shell-context')
-    await expect.element(band).toHaveAttribute('data-folded', 'true')
-    expect(band.element().checkVisibility()).toBe(false)
+    // whoever reads the record is still there, to read it again
     expect(page.getByTestId('subject-owner').elements()).toHaveLength(1)
     // what another try cannot change offers none, and the way back instead
     expect(page.getByRole('button', { name: '重试' }).elements()).toHaveLength(0)
@@ -1837,7 +1711,7 @@ describe('a shell whose record is gone', () => {
   it('knows an address that names nobody without asking the server', async () => {
     await page.viewport(1280, 800)
     asked.mockClear()
-    await personAt('/organization/users/not-an-id/identities')
+    await batchAt('/assessment/batches/not-an-id/phases')
     await expect.element(page.getByTestId('subject-absence')).toBeVisible()
     expect(stateOf()).toBe('missing')
     expect(asked).not.toHaveBeenCalled()
@@ -1846,14 +1720,13 @@ describe('a shell whose record is gone', () => {
   it('unfolds once another try finds the record', async () => {
     await page.viewport(1280, 800)
     answers.record = () => Promise.reject(apiError('SERVICE_UNAVAILABLE'))
-    await personAt(`/organization/users/${USER_ID}/identities`)
+    await batchAt(`/assessment/batches/${BATCH_ID}/phases`)
     await expect.element(page.getByTestId('subject-absence')).toBeVisible()
     expect(stateOf()).toBe('unavailable')
-    answers.record = () => Promise.resolve({ name: '郭航旗' })
+    answers.record = () => Promise.resolve({ name: '春季综测' })
     await page.getByRole('button', { name: '重试' }).click()
     await expect.element(page.getByTestId('section-page')).toBeVisible()
-    await expect.element(page.getByTestId('person-sections')).toBeVisible()
-    await expect.element(page.getByTestId('shell-context')).not.toHaveAttribute('data-folded')
+    await expect.element(page.getByTestId('workspace-rail')).not.toHaveAttribute('data-folded')
     expect(page.getByTestId('subject-absence').elements()).toHaveLength(0)
   })
 

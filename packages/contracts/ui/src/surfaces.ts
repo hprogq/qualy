@@ -25,18 +25,6 @@ export const APP_SHELL: LayoutContractId = 'app-shell/v1'
  */
 export const WORKSPACE_SHELL: LayoutContractId = 'workspace-shell/v1'
 
-/**
- * The shell for one person: the same applications across the top, then the
- * person - who they are, said by whoever owns people - and a rail of every
- * part of the product that has something to say about them, one page each.
- *
- * Its own contract rather than the workspace's because what is open is not a
- * place somebody works in for a while but a record somebody looks up. The
- * rail is registered, not enumerated: a plugin that keeps something per
- * person declares a page whose path carries `:userId` and files an entry
- * here, and a build without that plugin simply has no such entry.
- */
-export const USER_DETAIL_SHELL: LayoutContractId = 'user-detail-shell/v1'
 export const BLANK_SHELL: LayoutContractId = 'blank-shell/v1'
 
 /**
@@ -90,11 +78,14 @@ export interface UiSlotContextTypes {
   'workspace-shell/context': WorkspaceContextForms
   'app-shell/navigation-badge': NavigationBadgeContext
   'workspace-shell/navigation-badge': NavigationBadgeContext
-  'user-detail-shell/navigation-badge': NavigationBadgeContext
-  'iam/user-detail-header': undefined
   'account-shell/header': undefined
   'iam/resource-grant-renderer': ResourceGrantContext
   'iam/person-card': PersonCardContext
+  'iam/person-section': PersonContext
+  'iam/person-aside': PersonContext
+  'iam/person-places': PersonPlacesContext
+  'iam/people-acts': PeopleActsContext
+  'iam/people-view': PeopleViewContext
   'audit/act-log': ActLogContext
   'org/unit-aside': UnitAsideContext
   'auth/user-type-part': UserTypePartContext
@@ -247,20 +238,6 @@ export const workspaceNavigation = defineUiCollection<NavigationItem, ResolvedNa
 })
 
 /**
- * The sections of one person's record.
- *
- * Entries name pages whose paths carry `:userId`, filled in by the shell from
- * where the reader is - the same arrangement as the workspace rail. Auth
- * files the person's own sections here; anything else that keeps something
- * per person (the rounds they took part in, what they were granted) files
- * its own, under a group of its own.
- */
-export const userDetailNavigation = defineUiCollection<NavigationItem, ResolvedNavigationItem>({
-  key: 'iam/user-detail-navigation',
-  schema: navigationItemSchema,
-})
-
-/**
  * The sections of the reader's own account.
  *
  * Whoever owns sessions files the profile and the ways in; a plugin that
@@ -289,7 +266,6 @@ export const navigationGroups = defineUiCollection<NavigationGroup, ResolvedNavi
 export const navigationCollections: readonly NamespacedId[] = [
   primaryNavigation.key,
   workspaceNavigation.key,
-  userDetailNavigation.key,
   accountNavigation.key,
 ]
 
@@ -401,39 +377,10 @@ export const appNavigationBadge = defineUiSlot({
   cardinality: 'many',
 })
 
-/**
- * The same, beside a section of one person's record.
- *
- * Its own token rather than the workspace's: the two rails hold different
- * entries, and one slot for both would put a round's queue count beside
- * somebody's profile.
- */
-export const userDetailNavigationBadge = defineUiSlot({
-  key: 'user-detail-shell/navigation-badge',
-  cardinality: 'many',
-})
-
 /** what the shell hands a badge: which rail entry it is standing beside */
 export interface NavigationBadgeContext {
   readonly navigationId: string
 }
-
-/**
- * Who the open person is, said by whoever owns people.
- *
- * The user-detail shell renders this above its rail and knows nothing about
- * people: the contribution reads the person from the route it is mounted at,
- * the same way the pages beside it do. Nothing else is handed down - the one
- * thing every section shares is the id in the address, and a richer context
- * would be a second, unwritten contract about what a person is.
- *
- * A person who is not there, or not the reader's to see, is said here too
- * (web-runtime's `SubjectAbsence`), once, rather than by every section.
- */
-export const userDetailHeader = defineUiSlot({
-  key: 'iam/user-detail-header',
-  cardinality: 'one',
-})
 
 /** who the reader is, above the account rail, said by whoever owns sessions */
 export const accountHeader = defineUiSlot({
@@ -509,6 +456,83 @@ export interface PersonCardContext {
   userId: string
   displayName: string
   businessNo?: string | null
+}
+
+/**
+ * One more side of somebody, under a tab of its own where they are opened:
+ * whoever keeps something per person - the rounds they took part in, what was
+ * done to their account - files one here, and draws it at the slot below under
+ * the same id. There may be as many as there are plugins with something to say.
+ */
+export interface PersonSection {
+  readonly id: NamespacedId
+  readonly label: Text
+  readonly order: number
+}
+const filedSchema = Schema.Struct({ id: namespaced, label: TextSchema, order: Schema.Number })
+export const personSections = defineUiCollection<PersonSection>({
+  key: 'iam/person-sections',
+  schema: filedSchema,
+})
+export const personSection = defineUiSlot({ key: 'iam/person-section', cardinality: 'many' })
+
+/** somebody who is open, as whatever another plugin keeps about them is told it */
+export interface PersonContext {
+  readonly userId: string
+  readonly name: string
+  /** leads to one of their sides, by its id */
+  readonly onSection: (id: NamespacedId) => void
+  /** something about them has changed, and is to be read again wherever it is told */
+  readonly onChanged: () => void
+}
+
+/**
+ * A few lines of what another plugin keeps about somebody, in the column beside
+ * who they are: a part under a name of its own, which leads to the side with
+ * all of it. Nothing where there is nothing to say.
+ */
+export const personAside = defineUiSlot({ key: 'iam/person-aside', cardinality: 'many' })
+
+/**
+ * Where somebody stands and what they hold there. The units are the
+ * directory's, and what is held at one is told by whoever gives it; with
+ * nobody to give anything, the directory tells the units by themselves.
+ */
+export const personPlaces = defineUiSlot({ key: 'iam/person-places', cardinality: 'one' })
+export interface PersonPlacesContext extends PersonContext {
+  /** the way down to where they stand, as far as the reader sees it, each with the kind of unit it is */
+  readonly units: readonly { readonly id: string; readonly name: string; readonly kind: string }[]
+  /** puts them at another unit; left out where the reader may not */
+  readonly onMove?: (() => void) | undefined
+}
+
+/**
+ * What else may be done with the people taken together in the list, a key to
+ * each at its foot. They are judged again, one by one, by whatever does it.
+ */
+export const peopleActs = defineUiSlot({ key: 'iam/people-acts', cardinality: 'many' })
+export interface PeopleActsContext {
+  readonly people: readonly { readonly id: string; readonly name: string }[]
+  /** it was done: they are let go of, and the list is read again */
+  readonly onDone: () => void
+}
+
+/**
+ * Another list about people as a whole, among the contents of their page: the
+ * files they came in, for one. It is drawn at the slot below under the same
+ * id, with a head of its own.
+ */
+export const peopleViews = defineUiCollection<PersonSection>({
+  key: 'iam/people-views',
+  schema: filedSchema,
+})
+export const peopleView = defineUiSlot({ key: 'iam/people-view', cardinality: 'many' })
+export interface PeopleViewContext {
+  /** the page it is on */
+  readonly page: string
+  readonly title: string
+  /** what a phone calls the way to the contents */
+  readonly contentsLabel: string
 }
 
 /**
@@ -757,6 +781,8 @@ export const usersPageActions = defineUiSlot({
 export interface UsersPageActionsContext {
   /** the unit the list is anchored at, or null while none is chosen */
   readonly anchorNodeId: string | null
+  /** there are other people now, and the list is to be read again */
+  readonly onChanged: () => void
 }
 
 export const orgNodePicker = defineUiSlot({

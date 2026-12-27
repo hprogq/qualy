@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
-import UsersPage from '../src/client/iam/UsersPage.tsx'
 import OrgNodePicker from '../src/client/iam/OrgNodePicker.tsx'
 import OrgNodePickerView from '../src/client/iam/OrgNodePickerView.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -21,7 +20,6 @@ const nameOf = new Map(nodes.map((node) => [node.id, node.name]))
 const choose = () => {}
 
 const screens = {
-  users: () => <UsersPage />,
   single: () => <OrgNodePicker context={{ value: [], single: true, onChange: choose }} />,
   multi: () => <OrgNodePicker context={{ value: [], onChange: choose }} />,
   'supplied-single': () => (
@@ -56,18 +54,11 @@ describe.each([
                 orgTypes: [],
                 userTypes: [],
               }),
-            listUsers: () =>
-              Effect.succeed({ items: [], total: 0, page: 1, pageSize: 20, nextCursor: null }),
           },
         }),
         children: screen(),
       })
       const read = () => {
-        if (mode === 'users') {
-          return [...document.querySelectorAll('[data-node-name]')].map((row) =>
-            row.getAttribute('data-node-name'),
-          )
-        }
         if (mode.includes('multi')) {
           return page
             .getByRole('checkbox')

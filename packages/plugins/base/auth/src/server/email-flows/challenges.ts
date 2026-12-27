@@ -15,13 +15,19 @@ export const retireChallenges = (
   tenantId: string,
   userId: string,
   purposes: readonly MailPurpose[],
+) => retireChallengesOf(tenantId, [userId], purposes)
+
+export const retireChallengesOf = (
+  tenantId: string,
+  userIds: readonly string[],
+  purposes: readonly MailPurpose[],
 ) =>
   db.query((k) =>
     k
       .updateTable('UserEmailChallenge')
       .set({ consumedAt: sql<Date>`now()` })
       .where('tenantId', '=', tenantId)
-      .where('userId', '=', userId)
+      .where('userId', '=', sql<string>`any(${[...userIds]}::uuid[])`)
       .where('purpose', 'in', [...purposes])
       .where('consumedAt', 'is', null)
       .execute(),

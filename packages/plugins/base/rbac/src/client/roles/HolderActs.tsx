@@ -13,17 +13,21 @@ import * as m from '#messages'
 
 // What is done with several who hold a role: until when they do, or no longer.
 
-function Dating({
+/** until when some roles are held from now on */
+export function TermDialog({
   grantIds,
+  until = null,
   onDone,
   onClose,
 }: {
   grantIds: readonly string[]
+  /** until when they are held now, where that is one answer */
+  until?: string | null
   onDone: () => Promise<unknown>
   onClose: () => void
 }) {
   const api = useApi(accessApi)
-  const term = useTerm('day')
+  const term = useTerm('day', until)
   const set = useApiMutation({
     mutationFn: () =>
       api.access.setRoleGrantTerms({
@@ -94,7 +98,7 @@ export function HolderActs({
   })
   return (
     <>
-      {asking === 'date' && <Dating grantIds={grantIds} onDone={onDone} onClose={onClose} />}
+      {asking === 'date' && <TermDialog grantIds={grantIds} onDone={onDone} onClose={onClose} />}
       <ConfirmDialog
         open={asking === 'revoke'}
         tone="destructive"

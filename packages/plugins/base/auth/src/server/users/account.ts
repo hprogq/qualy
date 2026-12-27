@@ -17,7 +17,8 @@ import { requireReauthenticated } from '../reauthentication.ts'
 import type { UsersAuthority } from './authority.ts'
 import type { UsersDeps } from './deps.ts'
 import { credentialAtDoorsOf, deleteSessionsAtDoors, deleteUserSessions } from './doors.ts'
-import { insertUser, setUserEnabled, setUserPlacement, storedEmail, updateUser } from './writes.ts'
+import { orgNodeName } from './rows.ts'
+import { insertUser, setUsers, storedEmail, updateUser } from './writes.ts'
 
 // A person's account: made, changed, moved, put out of service, deleted.
 
@@ -215,9 +216,9 @@ export const makeUserAccounts = (
             actor: yield* actorOf(tenantId, as),
             target: { id: user.id, label: user.displayName },
             details: {
-              fields: (['displayName', 'userTypeId', 'businessNo', 'email'] as const).filter(
-                (field) => fields[field] !== undefined,
-              ),
+              changes: (['displayName', 'userTypeId', 'businessNo', 'email'] as const)
+                .filter((field) => fields[field] !== undefined)
+                .map((field) => ({ field, from: null, to: null })),
             },
           })
           // a type change can move the last administrator onto a type that
@@ -262,13 +263,23 @@ export const makeUserAccounts = (
           yield* requireOrgNode(tenantId, primaryOrgNodeId)
           // a transfer may not put someone where their kind of person may not be
           yield* requirePlacement(tenantId, user.userTypeId!, primaryOrgNodeId)
-          yield* setUserPlacement(tenantId, user.id, primaryOrgNodeId)
+          yield* setUsers(tenantId, [user.id], { primaryOrgNodeId })
           yield* audit.record(UserMoved, {
             tenantId,
             actor: yield* actorOf(tenantId, as),
             target: { id: user.id, label: user.displayName },
             organizationId: primaryOrgNodeId,
-            details: { fromOrgNodeId: user.primaryOrgNodeId!, toOrgNodeId: primaryOrgNodeId },
+            details: {
+              fromOrgNodeId: user.primaryOrgNodeId!,
+              toOrgNodeId: primaryOrgNodeId,
+              changes: [
+                {
+                  field: 'unit',
+                  from: yield* orgNodeName(tenantId, user.primaryOrgNodeId!),
+                  to: yield* orgNodeName(tenantId, primaryOrgNodeId),
+                },
+              ],
+            },
           })
         }),
       )
@@ -300,7 +311,7 @@ export const makeUserAccounts = (
           // either way: putting somebody back in service hands them back
           // everything they hold, as surely as a grant would
           yield* requireAccount(tenantId, user.id, as)
-          yield* setUserEnabled(tenantId, user.id, enabled)
+          yield* setUsers(tenantId, [user.id], { enabled })
           yield* audit.record(enabled ? UserEnabled : UserDisabled, {
             tenantId,
             actor: yield* actorOf(tenantId, as),

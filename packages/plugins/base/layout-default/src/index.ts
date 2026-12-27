@@ -13,9 +13,6 @@ import {
   appNavigationBadge,
   headerActions,
   sidebarUser,
-  USER_DETAIL_SHELL,
-  userDetailHeader,
-  userDetailNavigationBadge,
   WORKSPACE_SHELL,
   workspaceContext,
   workspaceNavigationBadge,
@@ -45,11 +42,6 @@ const plugin = Plugin.define(
     contract: WORKSPACE_SHELL,
     component: Ui.react('./client/shells', 'WorkspaceShell'),
     slots: [...RAIL, workspaceContext, workspaceNavigationBadge],
-  }),
-  Ui.layout({
-    contract: USER_DETAIL_SHELL,
-    component: Ui.react('./client/shells', 'UserDetailShell'),
-    slots: [...RAIL, userDetailHeader, userDetailNavigationBadge],
   }),
   Ui.layout({
     contract: ACCOUNT_SHELL,

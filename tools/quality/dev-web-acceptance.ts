@@ -206,13 +206,16 @@ export const acquire = (prepared, context) => web.acquire({
     'select id, primary_org_node_id as org, user_type_id as type from users where email=$1',
     ['student@example.edu'],
   )
-  const detailUrl = `${site}/organization/users/${student.id}`
-  const detailHtml = await context.request.get(detailUrl)
-  assert.equal(detailHtml.status(), 200)
-  const before = (await detailHtml.text()).match(
-    /data-testid="user-detail-header"[^>]*>\s*<a[^>]*href="([^"]+)"/,
+  // somebody opened beside the list by the address alone: the server draws
+  // them, and the browser takes them over as they are
+  const beside = `${site}/organization/users?person=${student.id}`
+  const besideHtml = await context.request.get(beside)
+  assert.equal(besideHtml.status(), 200)
+  assert.match(
+    await besideHtml.text(),
+    /data-testid="person-panel"/,
+    'The server draws whoever the address opens',
   )
-  assert.equal(before?.[1], '/organization/users', 'The server link must not read tab storage')
   const person = await context.newPage()
   try {
     const mismatches: string[] = []
@@ -220,14 +223,9 @@ export const acquire = (prepared, context) => web.acquire({
       if (/hydrat(?:ed|ion)/i.test(message.text())) mismatches.push(message.text())
     })
     person.on('pageerror', (error) => mismatches.push(error.message))
-    await person.addInitScript(
-      (id) => sessionStorage.setItem('qualy.users.roster', `?anchor=${id}`),
-      student.id,
-    )
-    await person.goto(detailUrl)
-    const href = `/organization/users?anchor=${student.id}`
-    await person.locator(`[data-testid="user-detail-header"] a[href="${href}"]`).waitFor()
-    assert.deepEqual(mismatches, [], 'Restoring the roster must not mismatch during hydration')
+    await person.goto(beside)
+    await person.getByTestId('person-panel').getByTestId('person-ways').waitFor()
+    assert.deepEqual(mismatches, [], 'Taking somebody over beside the list must not mismatch')
   } finally {
     await person.close()
   }
@@ -335,8 +333,8 @@ export const acquire = (prepared, context) => web.acquire({
   try {
     await traceDevelopmentPaint(
       record,
-      `${site}/organization/users/${student.id}/assessment/batches`,
-      'cold-user-batches',
+      `${site}/organization/users?person=${student.id}&side=assessment%2Frounds`,
+      'cold-person-rounds',
       'dark',
     )
   } finally {

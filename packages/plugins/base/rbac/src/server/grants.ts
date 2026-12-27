@@ -6,11 +6,13 @@ import { makeGrantAuthority } from './grants/authority.ts'
 import { grantsDeps } from './grants/deps.ts'
 import { makeGranting } from './grants/granting.ts'
 import { makeGrantOptions } from './grants/options.ts'
+import { makeHoldings } from './grants/holdings.ts'
 import { makeGrantPlaces } from './grants/places.ts'
 import { makeGrantReading } from './grants/reading.ts'
 import { makeRevoking } from './grants/revoking.ts'
 import { makeGrantSurvey } from './grants/surveying.ts'
 import { makeGrantTerms } from './grants/terms.ts'
+import { makeWithdrawing } from './grants/withdrawing.ts'
 
 // Handing a role to somebody, and taking it back.
 //
@@ -36,12 +38,14 @@ export const make = Effect.fn('Rbac.grants.make')(function* (
   const authority = makeGrantAuthority(deps)
   const choosing = makeGrantOptions(deps, authority)
   const questions = makeGrantQuestions(deps, authority, choosing)
+  const withdrawing = makeWithdrawing(deps)
   return {
-    mayConferHoldings: authority.mayConferHoldings,
+    mayConferHoldingsOf: authority.mayConferHoldingsOf,
     options: choosing.options,
     ...makeGrantReading(deps, authority),
     ...makeGranting(deps, authority, questions),
-    ...makeRevoking(deps, authority, questions),
+    ...makeRevoking(withdrawing, authority, questions),
+    ...makeHoldings(deps, withdrawing),
     ...makeGrantTerms(deps, authority),
     ...makeGrantPlaces(deps),
     survey: makeGrantSurvey(authority, questions),

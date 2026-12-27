@@ -24,7 +24,7 @@ export const targetOf = (grant: {
     : { kind: 'org-node', orgNodeId: grant.orgNodeId, coverage: grant.coverage! }
 
 /**
- * Every grant one person holds in force, general or confined to one
+ * Every grant these people hold in force, general or confined to one
  * resource, whatever the state of its role.
  *
  * A grant of a role disabled for now is kept (ruled 2026-09-25): it confers
@@ -33,7 +33,7 @@ export const targetOf = (grant: {
  * confined one is kept because it is authority inside its resource. A grant
  * revoked or past its term is not held.
  */
-export const conferredOn = (tenantId: string, userId: string) =>
+export const conferredOnAny = (tenantId: string, userIds: readonly string[]) =>
   db.query((k) =>
     k
       .selectFrom('RoleGrant as g')
@@ -41,12 +41,13 @@ export const conferredOn = (tenantId: string, userId: string) =>
         join.onRef('r.tenantId', '=', 'g.tenantId').onRef('r.id', '=', 'g.roleId'),
       )
       .select((eb) => [
+        'g.userId',
         'g.roleId',
         'g.orgNodeId',
         eb.ref('g.coverage').$castTo<'self' | 'subtree' | null>().as('coverage'),
       ])
       .where('g.tenantId', '=', tenantId)
-      .where('g.userId', '=', userId)
+      .where('g.userId', '=', sql<string>`any(${[...userIds]}::uuid[])`)
       .where((eb) =>
         inForce({
           revokedAt: eb.ref('g.revokedAt'),

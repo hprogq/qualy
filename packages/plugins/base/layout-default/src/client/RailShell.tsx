@@ -102,9 +102,7 @@ function RailEntry({
   icon?: string
   to: string
   /** the slot a live count beside this entry is contributed to, when the shell has one */
-  badge:
-    | UiSlotToken<'workspace-shell/navigation-badge' | 'user-detail-shell/navigation-badge'>
-    | undefined
+  badge: UiSlotToken<'workspace-shell/navigation-badge'> | undefined
   /**
    * Whether only this exact path counts as being here.
    *
@@ -225,9 +223,7 @@ function PersonEntry({
   label: ResolvedNavigationItem['label']
   to: string
   exact: boolean
-  badge:
-    | UiSlotToken<'workspace-shell/navigation-badge' | 'user-detail-shell/navigation-badge'>
-    | undefined
+  badge: UiSlotToken<'workspace-shell/navigation-badge'> | undefined
 }) {
   const navigation = useSectionNavigation(to, exact)
   return (
@@ -275,9 +271,7 @@ function DrawerEntry({
   label: ResolvedNavigationItem['label']
   to: string
   exact: boolean
-  badge:
-    | UiSlotToken<'workspace-shell/navigation-badge' | 'user-detail-shell/navigation-badge'>
-    | undefined
+  badge: UiSlotToken<'workspace-shell/navigation-badge'> | undefined
 }) {
   const navigation = useSectionNavigation(to, exact)
   return (
@@ -327,11 +321,9 @@ export interface RailShellProps {
   /** the collection whose entries fill the rail */
   navigation: UiCollectionToken<NavigationItem, ResolvedNavigationItem>
   /** the slot that says what is open, at the head of the rail or as a banner over the page */
-  context: UiSlotToken<
-    'workspace-shell/context' | 'iam/user-detail-header' | 'account-shell/header'
-  >
+  context: UiSlotToken<'workspace-shell/context' | 'account-shell/header'>
   /** the slot a live count beside a rail entry is contributed to */
-  badge?: UiSlotToken<'workspace-shell/navigation-badge' | 'user-detail-shell/navigation-badge'>
+  badge?: UiSlotToken<'workspace-shell/navigation-badge'>
   /**
    * What is open stands as a banner across the page, as tall as it needs.
    *

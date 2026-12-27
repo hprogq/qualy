@@ -701,6 +701,7 @@ export const explainRows = (tenantId: string, userId: string, orgNodeId: string 
         'p.name',
         'r.id as roleId',
         'r.code as roleCode',
+        'r.name as roleName',
         'held.grantId',
         'held.orgNodeId',
         'anchor.name as orgNodeName',

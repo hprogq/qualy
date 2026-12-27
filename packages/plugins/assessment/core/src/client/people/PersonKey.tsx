@@ -79,7 +79,7 @@ export function PersonKey({
   const batch = useBatchHere()
   const number = useTerm(authTerms.businessNumber)
   const [open, setOpen] = useState(false)
-  const users = usePageAvailable('auth/user-detail')
+  const users = usePageAvailable('auth/users')
   const shut = () => setOpen(false)
   const { participantId, userId } = who
   const can = batch?.capabilities
@@ -137,7 +137,7 @@ export function PersonKey({
   }
   if (userId != null && users)
     ways.push(
-      <WayLink key="user" page="auth/user-detail" params={{ userId }} onGone={shut}>
+      <WayLink key="user" page="auth/users" search={{ person: userId }} onGone={shut}>
         {m.claims_reviewerUser()}
       </WayLink>,
     )

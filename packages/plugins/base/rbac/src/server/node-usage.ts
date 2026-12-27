@@ -83,8 +83,8 @@ export const grantsAtNode: NodeUsageReporter<Orm> = {
                 ? {}
                 : {
                     target: {
-                      pageId: 'rbac/user-role-grants',
-                      params: { userId: named[0].userId },
+                      pageId: 'auth/users',
+                      search: { person: named[0].userId },
                     },
                   }),
             },

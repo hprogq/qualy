@@ -89,6 +89,19 @@ export const usersByBusinessNo = (tenantId: string, businessNos: readonly string
           ),
   )
 
+/** what a unit is called, or null where there is none */
+export const orgNodeName = (tenantId: string, orgNodeId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('OrgNode')
+        .select('name')
+        .where('tenantId', '=', tenantId)
+        .where('id', '=', orgNodeId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row?.name ?? null))
+
 export const orgNodeExists = (tenantId: string, orgNodeId: string) =>
   db.query((k) =>
     k
@@ -366,6 +379,18 @@ export const placeableNodes = (
     return found.execute()
   })
 
+/** the kinds of people there are, in their own order */
+export const typesOfPeople = (tenantId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('UserType')
+      .select(['id', 'name'])
+      .where('tenantId', '=', tenantId)
+      .orderBy('sortOrder')
+      .orderBy('name')
+      .execute(),
+  )
+
 /** how many living people stand right at each unit within reach, the empty ones left out */
 export const headcountsWithin = (tenantId: string, read: AuthorizationScope) =>
   db.query((k) =>
@@ -432,7 +457,8 @@ export const placementPolicyOf = (tenantId: string, userTypeId: string) =>
       .executeTakeFirst(),
   )
 
-export const assignableUserTypes = (tenantId: string) =>
+/** the kinds of people somebody may be given: in service, and not the platform's own */
+export const typesToGive = (tenantId: string) =>
   db.query((k) =>
     k
       .selectFrom('UserType as t')

@@ -11,5 +11,4 @@
 // none of these.
 export { default as AppShell } from './AppShell.tsx'
 export { default as WorkspaceShell } from './WorkspaceShell.tsx'
-export { default as UserDetailShell } from './UserDetailShell.tsx'
 export { default as AccountShell } from './AccountShell.tsx'

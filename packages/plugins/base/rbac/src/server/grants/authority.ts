@@ -28,7 +28,7 @@ import {
   type UnrevokedGrant,
   userForGrant,
 } from './rows.ts'
-import { conferredOn, targetOf } from './writes.ts'
+import { conferredOnAny, targetOf } from './writes.ts'
 
 // Whether somebody may touch the grants of a place, appoint a role, and take
 // it back again.
@@ -186,26 +186,30 @@ export const makeGrantAuthority = (deps: GrantsDeps) => {
    * questions are the grant path's own, through `mayConfer`, so this answer
    * and a grant's cannot drift apart.
    */
-  const mayConferHoldings = Effect.fn('Rbac.grants.mayConferHoldings')(function* (
+  const mayConferHoldingsOf = Effect.fn('Rbac.grants.mayConferHoldingsOf')(function* (
     actor: Principal,
     tenantId: string,
-    userId: string,
+    userIds: readonly string[],
   ) {
-    for (const held of yield* conferredOn(tenantId, userId)) {
-      const target: GrantTarget =
-        held.orgNodeId === null
-          ? { kind: 'tenant' }
-          : { kind: 'org-node', orgNodeId: held.orgNodeId, coverage: held.coverage! }
-      const conferrable = yield* mayConfer(actor, tenantId, held.roleId, target).pipe(
-        Effect.as(true),
-        Effect.catchTag(
-          ['ACCESS_DENIED', 'TENANT_ADMIN_REQUIRED', 'GRANT_RULE_REFUSED', 'ROLE_NOT_FOUND'],
-          () => Effect.succeed(false),
-        ),
-      )
-      if (!conferrable) return false
+    const beyond = new Set<string>()
+    // a role at a place is one question, however many of them hold it there
+    const said = new Map<string, boolean>()
+    for (const held of yield* conferredOnAny(tenantId, userIds)) {
+      const asked = [held.roleId, held.orgNodeId, held.coverage].join(' ')
+      let conferrable = said.get(asked)
+      if (conferrable === undefined) {
+        conferrable = yield* mayConfer(actor, tenantId, held.roleId, targetOf(held)).pipe(
+          Effect.as(true),
+          Effect.catchTag(
+            ['ACCESS_DENIED', 'TENANT_ADMIN_REQUIRED', 'GRANT_RULE_REFUSED', 'ROLE_NOT_FOUND'],
+            () => Effect.succeed(false),
+          ),
+        )
+        said.set(asked, conferrable)
+      }
+      if (!conferrable) beyond.add(held.userId)
     }
-    return true
+    return new Set(userIds.filter((id) => !beyond.has(id)))
   })
 
   /**
@@ -331,7 +335,7 @@ export const makeGrantAuthority = (deps: GrantsDeps) => {
     mayAppointRole,
     mayAdministerRole,
     mayConfer,
-    mayConferHoldings,
+    mayConferHoldingsOf,
     mayTakeBack,
     mayTakeBackConfined,
     eligible,

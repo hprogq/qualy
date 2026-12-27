@@ -13,7 +13,6 @@
   "audit_ruleDelete": "Disallow a type under another",
   "permission_treeManage": "Manage the organization",
   "state_unsaved": "Unsaved changes",
-  "action_discard": "Discard",
   "action_create": "Create",
   "action_delete": "Delete",
   "action_save": "Save",

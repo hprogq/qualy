@@ -227,7 +227,6 @@ const checks = async () => {
     await acceptAddressMovedWhileTakenOver({
       context: await signedInContext(browser, 'admin'),
       site,
-      person: people.first,
       check,
     })
   }

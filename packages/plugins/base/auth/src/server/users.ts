@@ -1,12 +1,21 @@
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
+import { authTerms } from '@qualy/auth-contract/terms'
+import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
+import { TenantSettings } from '@qualy/settings-contract/effect'
+import { render } from '@qualy/text'
+import { authTermDefinitions } from '../terms.ts'
 import { makeUserAccounts } from './users/account.ts'
 import { makeUsersAuthority } from './users/authority.ts'
+import { makePeopleChanging } from './users/changing.ts'
 import { makePeopleChoosing } from './users/choosing.ts'
+import { makePeopleExport } from './users/exporting.ts'
+import { makePeopleFrame } from './users/frame.ts'
 import { makeUserBindings } from './users/bindings.ts'
 import { usersDeps } from './users/deps.ts'
 import { makeUserProvisioning } from './users/provisioning.ts'
 import { makeUserReading } from './users/reading.ts'
+import { makePeopleSought, makePeopleTable } from './users/table.ts'
 
 // People, and where they stand.
 //
@@ -20,6 +29,14 @@ import { makeUserReading } from './users/reading.ts'
 export const make = Effect.fn('Iam.users.make')(function* () {
   const deps = yield* usersDeps
   const authority = makeUsersAuthority(deps)
+  const sought = yield* makePeopleSought(deps, authority)
+  // the words are the settings plugin's to say; without it the term is called
+  // what it is declared as
+  const settings = yield* Effect.serviceOption(TenantSettings)
+  const numberWord = (tenantId: string, locale: SupportedLocale) =>
+    Option.isSome(settings)
+      ? settings.value.resolveTerm(tenantId, authTerms.businessNumber, locale)
+      : Effect.succeed(render(authTermDefinitions.businessNumber.default, { locale }))
   const { administered, requireAccount } = authority
 
   return {
@@ -28,6 +45,10 @@ export const make = Effect.fn('Iam.users.make')(function* () {
     ...makeUserBindings(deps, authority),
     ...makeUserAccounts(deps, authority),
     ...makePeopleChoosing(deps, authority),
+    ...makePeopleTable(deps, sought),
+    ...makePeopleExport(deps, sought, numberWord),
+    ...(yield* makePeopleChanging(deps, authority)),
+    ...(yield* makePeopleFrame(deps, authority)),
     /**
      * Whether the caller may act on this person's account on their behalf -
      * a living person they administer, whose account is theirs to - asked on

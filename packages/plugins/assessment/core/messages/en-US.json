@@ -27,7 +27,6 @@
   "person_membershipActive": "Taking part",
   "person_membershipExcluded": "Taken off the list",
   "person_anchorGone": "Unit no longer exists",
-  "person_columnBatch": "Round",
   "person_columnItem": "Item",
   "person_columnStatus": "Status",
   "person_columnSource": "Source",
@@ -3513,5 +3512,14 @@
   "audit_areaRounds": "Assessment rounds",
   "audit_areaExports": "Assessment exports",
   "unitMove_batches": "Assessment rounds",
-  "unitMove_batchesSays": "The rosters of these rounds will list the change; until it is handled, the original units apply"
+  "unitMove_batchesSays": "The rosters of these rounds will list the change; until it is handled, the original units apply",
+  "change_rounds": "Rounds",
+  "change_roundsMoved": "{count, plural, one {# round under way} other {# rounds under way}} will show the move on the roster",
+  "change_roundsKept": "They stay on the roster of {count, plural, one {# round} other {# rounds}} under way",
+  "change_reviews": "Reviews",
+  "change_reviewsOne": "{count, plural, one {# claim waits} other {# claims wait}} for another reviewer",
+  "change_reviewsMany": "The claims waiting for {count, number} of them need other reviewers",
+  "person_roundsShown": "{from, number}–{to, number} of {total, number}",
+  "person_claimsShown": "{from, number}–{to, number} of {total, number}",
+  "person_all": "See all"
 }

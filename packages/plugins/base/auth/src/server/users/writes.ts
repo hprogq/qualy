@@ -58,23 +58,22 @@ export const updateUser = (
       .execute(),
   )
 
-export const setUserPlacement = (tenantId: string, userId: string, primaryOrgNodeId: string) =>
+/** the same change of several people */
+export const setUsers = (
+  tenantId: string,
+  userIds: readonly string[],
+  fields: {
+    readonly userTypeId?: string
+    readonly primaryOrgNodeId?: string
+    readonly enabled?: boolean
+  },
+) =>
   db.query((k) =>
     k
       .updateTable('User')
-      .set({ primaryOrgNodeId, ...bump })
+      .set({ ...fields, ...bump })
       .where('tenantId', '=', tenantId)
-      .where('id', '=', userId)
-      .execute(),
-  )
-
-export const setUserEnabled = (tenantId: string, userId: string, enabled: boolean) =>
-  db.query((k) =>
-    k
-      .updateTable('User')
-      .set({ enabled, ...bump })
-      .where('tenantId', '=', tenantId)
-      .where('id', '=', userId)
+      .where('id', '=', sql<string>`any(${[...userIds]}::uuid[])`)
       .execute(),
   )
 

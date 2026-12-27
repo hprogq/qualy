@@ -429,10 +429,40 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
       },
     ),
 
-    mayConferHoldings: Effect.fn('Rbac.mayConferHoldings')(function* (input) {
-      return yield* bound(() =>
-        grants.mayConferHoldings(input.actor, input.tenantId, input.userId),
+    mayConferHoldings: Effect.fn('Rbac.mayConferHoldings')(function* ({ actor, tenantId, userId }) {
+      const within = yield* bound(() =>
+        grants.mayConferHoldingsOf(actor, tenantId, [userId]),
       )().pipe(Effect.orDie)
+      return within.has(userId)
+    }),
+
+    mayConferHoldingsOf: Effect.fn('Rbac.mayConferHoldingsOf')(function* ({
+      actor,
+      tenantId,
+      userIds,
+    }) {
+      return yield* bound(() => grants.mayConferHoldingsOf(actor, tenantId, userIds))().pipe(
+        Effect.orDie,
+      )
+    }),
+
+    listHeldRoles: (tenantId, read) => grants.heldRoles(tenantId, read),
+
+    holdingsOf: Effect.fn('Rbac.holdingsOf')(function* ({ tenantId, userIds, which }) {
+      return (yield* grants.holdingsOf(tenantId, userIds, which)).map(
+        ({ grantId, userId, roleName }) => ({ grantId, userId, roleName }),
+      )
+    }),
+
+    takeBackHoldings: Effect.fn('Rbac.takeBackHoldings')(function* ({
+      tenantId,
+      actor,
+      userIds,
+      which,
+    }) {
+      return yield* bound(() => grants.takeBackHoldings(tenantId, actor, userIds, which))().pipe(
+        Effect.orDie,
+      )
     }),
 
     require: Effect.fn('Rbac.require')(function* (principal, code) {

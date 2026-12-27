@@ -46,8 +46,10 @@ export const entrancesOf = (tenantId: string, userId: string, userTypeId: string
       )
       .select((eb) => [
         'p.id as providerId',
+        'p.code',
         'p.name',
         'p.type',
+        'p.icon',
         'p.enabled',
         'b.id as bindingId',
         'b.subject',
@@ -176,14 +178,31 @@ export const deleteSessionsAtDoors = (tenantId: string, userId: string, types: r
     .pipe(Effect.map((found) => found.length))
 
 /** a disabled user loses access now, not when their session happens to expire */
-export const deleteUserSessions = (tenantId: string, userId: string) =>
+export const deleteSessionsOf = (tenantId: string, userIds: readonly string[]) =>
   db
     .query((k) =>
       k
         .deleteFrom('Session')
         .where('tenantId', '=', tenantId)
-        .where('userId', '=', userId)
+        .where('userId', '=', sql<string>`any(${[...userIds]}::uuid[])`)
         .returning('id')
         .execute(),
     )
     .pipe(Effect.map((found) => found.length))
+
+export const deleteUserSessions = (tenantId: string, userId: string) =>
+  deleteSessionsOf(tenantId, [userId])
+
+/** how many sessions these people are signed in by now */
+export const sessionsOf = (tenantId: string, userIds: readonly string[]) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('Session')
+        .select((eb) => eb.cast<number>(eb.fn.countAll(), 'integer').as('many'))
+        .where('tenantId', '=', tenantId)
+        .where('userId', '=', sql<string>`any(${[...userIds]}::uuid[])`)
+        .where('expiresAt', '>', sql<Date>`now()`)
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map(({ many }) => many))

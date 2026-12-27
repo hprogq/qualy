@@ -3,12 +3,13 @@ import { pageWindow } from '@qualy/api-kit/schema'
 import type { Principal } from '@qualy/rbac-contract'
 import { UserNotFound } from '../errors.ts'
 import { preferredLocaleOf } from '../locale.ts'
+import { iconOf } from '../login-icons.ts'
 import type { UsersAuthority } from './authority.ts'
 import type { UsersDeps } from './deps.ts'
 import { entrancesOf, lastSignInOf } from './doors.ts'
 import {
   ancestryOf,
-  assignableUserTypes,
+  typesToGive,
   headcountsWithin,
   listUsers,
   oneUser,
@@ -150,6 +151,7 @@ export const makeUserReading = (
         const entrances = yield* Effect.forEach(found, (entrance) =>
           Effect.map(drivers.forType(entrance.type), (registered) => ({
             ...entrance,
+            icon: iconOf(entrance.icon, registered?.driver.icon),
             resolution: registered?.driver.resolution,
             binding: registered?.driver.binding,
           })),
@@ -193,7 +195,7 @@ export const makeUserReading = (
         const nodes = yield* placeableNodes(principal.tenantId, held, search, limit).pipe(
           Effect.orDie,
         )
-        const userTypes = yield* assignableUserTypes(principal.tenantId).pipe(Effect.orDie)
+        const userTypes = yield* typesToGive(principal.tenantId).pipe(Effect.orDie)
         const orgTypes = yield* orgTypesOf(principal.tenantId).pipe(Effect.orDie)
         return {
           nodes: nodes.slice(0, limit).map((row) => ({

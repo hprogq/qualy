@@ -1,7 +1,7 @@
 import type { Effect } from 'effect'
 import { selectKey } from '@qualy/i18n-contract'
 import type { UseCaseApiFailure } from '@qualy/web-i18n'
-import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
+import type { ClientOf } from '@qualy/web-runtime/api'
 import type { accessApi } from '../api.ts'
 import * as m from '#messages'
 
@@ -11,11 +11,10 @@ export type GrantRefusal = UseCaseApiFailure<
   Effect.Error<ReturnType<Calls['giveRole' | 'takeRolesBack' | 'setRoleGrantTerms']>>
 >
 /** why one person cannot be given a role there */
-export type WhyNot = ApiResult<
-  typeof accessApi,
-  'access',
-  'getRoleGrantOptions'
->['refused'][number]['refusal']
+export type WhyNot = Extract<
+  GrantRefusal,
+  { _tag: 'GRANTS_REFUSED' }
+>['refusals'][number]['refusal']
 
 export const whyNotWords = (why: WhyNot): string => {
   switch (why) {

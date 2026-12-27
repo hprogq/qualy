@@ -1,5 +1,6 @@
 import type { Role, RoleKind } from '../rules/role-rules.ts'
 import type { RoleDrafts } from '../rules/use-role-drafts.ts'
+import type { Giving } from './use-giving.ts'
 import * as m from '#messages'
 
 /** how far a role reaches, in a word */
@@ -33,3 +34,7 @@ export const neverWords = (
       return m.role_neverCircle({ name: role.name, target: target.name })
   }
 }
+
+/** what the key that gives it says: to all of them, or to the ones who are left */
+export const givingKey = ({ refused, left }: Giving): string =>
+  refused.length > 0 && left > 0 ? m.role_giveRest({ count: left }) : m.action_grant()

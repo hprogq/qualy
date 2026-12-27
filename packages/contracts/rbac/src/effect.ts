@@ -154,6 +154,17 @@ export interface RbacShape {
   ) => Effect.Effect<readonly UserRoleHolding[]>
 
   /**
+   * Which roles anybody holds in the organization now, one line to a person
+   * and a role however many units it is held at. Trimmed like one person's:
+   * a role held at a unit the reader does not reach is not told. What is
+   * confined to one object is no office in the organization and is left out.
+   */
+  readonly listHeldRoles: (
+    tenantId: string,
+    read: AuthorizationScope,
+  ) => Effect.Effect<readonly HeldRole[]>
+
+  /**
    * The roles that can be held at any of these units, whoever is to hold
    * them: what each carries, at what kinds of unit it may be held, and
    * whether this caller may give it at one of them.
@@ -299,6 +310,37 @@ export interface RbacShape {
     userId: string
   }) => Effect.Effect<boolean>
 
+  /** of these people, everybody of whom that is so: the same question for many at once */
+  readonly mayConferHoldingsOf: (input: {
+    tenantId: string
+    actor: Principal
+    userIds: readonly string[]
+  }) => Effect.Effect<ReadonlySet<string>>
+
+  /**
+   * The roles these people hold that a change of theirs is about: every one,
+   * the ones held at the unit each of them belongs to, or the ones another
+   * user type could not hold. What is confined to one object is that object's
+   * owner's to change, and is not among them.
+   */
+  readonly holdingsOf: (input: {
+    tenantId: string
+    userIds: readonly string[]
+    which: HoldingsAsked
+  }) => Effect.Effect<readonly PersonHolding[]>
+
+  /**
+   * Takes back the same ones, attributed to the actor, and answers how many
+   * they were. Asked under the caller's lock, once `mayConferHoldingsOf` has
+   * said that everything these people hold is the actor's to give.
+   */
+  readonly takeBackHoldings: (input: {
+    tenantId: string
+    actor: Principal
+    userIds: readonly string[]
+    which: HoldingsAsked
+  }) => Effect.Effect<number>
+
   /**
    * After the caller's own writes, the tenant must still have an administrator
    * in good standing: an enabled holder of the administrator role, of an
@@ -383,6 +425,27 @@ export interface RoleToGive {
   /** the kinds of unit it may be held at */
   readonly orgTypeIds: readonly string[]
   readonly refusal: GrantRefusal | null
+}
+
+/** somebody holds a role in the organization, whatever the units they hold it at */
+export interface HeldRole {
+  readonly userId: string
+  readonly roleId: string
+  readonly roleName: string
+}
+
+/** which of the roles somebody holds are asked about */
+export type HoldingsAsked =
+  | { readonly kind: 'all' }
+  /** at the unit they belong to */
+  | { readonly kind: 'own-unit' }
+  /** the ones people of another type could not hold */
+  | { readonly kind: 'unfit'; readonly userTypeId: string }
+
+export interface PersonHolding {
+  readonly grantId: string
+  readonly userId: string
+  readonly roleName: string
 }
 
 /** one duty somebody holds, and the place it applies */

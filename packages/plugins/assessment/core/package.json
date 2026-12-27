@@ -57,12 +57,9 @@
       "react-server": "./src/client/person/MyBatchesPage.server.tsx",
       "default": "./src/client/person/MyBatchesPage.tsx"
     },
-    "./client/person/SectionBadge": {
-      "react-server": "./src/client/person/SectionBadge.server.tsx",
-      "default": "./src/client/person/SectionBadge.tsx"
-    },
-    "./client/person/UserBatchesPage": "./src/client/person/UserBatchesPage.tsx",
-    "./client/person/UserEntriesPage": "./src/client/person/UserEntriesPage.tsx",
+    "./client/person/ClaimsSide": "./src/client/person/ClaimsSide.tsx",
+    "./client/person/RoundsAside": "./src/client/person/RoundsAside.tsx",
+    "./client/person/RoundsSide": "./src/client/person/RoundsSide.tsx",
     "./client/seats": "./src/client/times/seats.ts",
     "./client/kept-claim": "./src/client/kept/KeptClaimSheet.tsx",
     "./client/note": "./src/client/batch/NoteMarkdown.tsx",

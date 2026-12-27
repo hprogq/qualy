@@ -140,7 +140,7 @@ export async function traceDevelopmentPaint(
         const signature = JSON.stringify(sheets)
         if (signature !== previousSheets) { record('sheets', sheets); previousSheets = signature }
         const heading = document.querySelector('main h1')
-        const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-slot="folio-body"], [data-slot="folio-line"], [data-testid="person-batches"], [data-testid="roster-body"], [data-testid="claims-table"] [data-row], [data-testid="result-empty"], [data-testid="score-total"], [data-testid="statement"], [data-testid="statement-group"], [data-testid="statement-item"]')]
+        const nodes = [...document.querySelectorAll('[data-slot="page-container"], [data-slot="folio-body"], [data-slot="folio-line"], [data-testid="roster-body"], [data-testid="claims-table"] [data-row], [data-testid="result-empty"], [data-testid="score-total"], [data-testid="statement"], [data-testid="statement-group"], [data-testid="statement-item"]')]
         globalThis.__paint.push({ at: performance.now(), readyState: document.readyState, fonts: document.fonts.status, heading: heading?.checkVisibility() ? { width: heading.getBoundingClientRect().width, font: getComputedStyle(heading).font } : undefined, scheme: document.documentElement.dataset.mode, widgetScheme: document.documentElement.dataset.mantineColorScheme, nodes: nodes.slice(0, 32).map(node => {
           const r = node.getBoundingClientRect()
           const ancestry = []
@@ -176,7 +176,7 @@ export async function traceDevelopmentPaint(
           )
         )
       },
-      name === 'cold-user-batches' ? 'person-batches' : null,
+      name === 'cold-person-rounds' ? 'person-rounds' : null,
       { timeout: 10_000 },
     )
     await painted.dispose()

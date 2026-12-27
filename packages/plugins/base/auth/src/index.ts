@@ -5,7 +5,7 @@ import { Plugin } from '@qualy/plugin-kit'
 import { Cli } from '@qualy/plugin-kit/cli'
 import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
-import { Login } from '@qualy/auth-contract/plugin'
+import { Login, People } from '@qualy/auth-contract/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
@@ -14,25 +14,26 @@ import { authTermCategories, authTermDefinitions } from './terms.ts'
 import { SIGN_IN_PAGE, SIGN_IN_PAGE_PATH } from '@qualy/auth-contract/sign-in-failure'
 import { CONFIRM_EMAIL_PATH, RESET_PASSWORD_PATH } from './constants.ts'
 import { userActions } from './actions.ts'
+import { SIGN_INS_SIDE } from './sides.ts'
 import {
   APP_SHELL,
   AUTHENTICATED,
   BLANK_SHELL,
   PUBLIC,
-  USER_DETAIL_SHELL,
   orgNodePicker,
   orgNodePickerView,
   peopleImportPicker,
   peoplePicker,
   peoplePickerView,
   permissionOf,
+  personAside,
   personCard,
+  personSection,
+  personSections,
   drawerAccount,
   drawerIdentity,
   drawerSignOut,
   sidebarUser,
-  userDetailHeader,
-  userDetailNavigation,
   ACCOUNT_SHELL,
   accountHeader,
   accountNavigation,
@@ -113,6 +114,9 @@ const plugin = Plugin.define(
     component: Ui.react('./client/iam/UsersPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.user.read'),
+    // somebody is read beside the list they stand in, with whatever every
+    // plugin keeps about them: a link to them opens them there
+    object: { type: 'auth.user', param: 'person', in: 'query' },
     navigation: {
       label: text(m.navigation_users),
       icon: 'users',
@@ -120,102 +124,30 @@ const plugin = Plugin.define(
       group: 'org/people',
     },
   }),
-  // a detail screen is reachable from the list rather than from the
-  // navigation, so it declares no entry
-  // One person, as a record with sections. The shell is the user-detail
-  // one: it puts the banner above and the sections down the side, and any
-  // plugin that keeps something per person files a section of its own. Auth
-  // owns the banner and the three sections the directory itself answers for.
-  Ui.page({
-    id: 'auth/user-detail',
-    path: '/organization/users/:userId',
-    component: Ui.react('./client/iam/UserProfilePage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.users_profile),
-    visibility: permissionOf('auth.user.read'),
-    object: { type: 'auth.user', param: 'userId' },
-  }),
-  Ui.page({
-    id: 'auth/user-organization',
-    path: '/organization/users/:userId/organization',
-    component: Ui.react('./client/iam/UserOrganizationPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.users_placement),
-    visibility: permissionOf('auth.user.read'),
-  }),
-  Ui.page({
-    id: 'auth/user-identities',
-    path: '/organization/users/:userId/identities',
-    component: Ui.react('./client/iam/UserIdentitiesPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.person_tabIdentities),
-    visibility: permissionOf('auth.user.read'),
-  }),
-  // where they are signed in and every attempt to come in as them: security
-  // data, so read by whoever administers their account, and only them
-  Ui.page({
-    id: 'auth/user-activity',
-    path: '/organization/users/:userId/activity',
-    component: Ui.react('./client/iam/UserActivityPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.activity_title),
-    visibility: permissionOf('auth.user.manage'),
-  }),
-  Ui.slot({
-    key: userDetailHeader.key,
-    id: 'auth/user-detail-header',
-    component: Ui.react('./client/iam/UserDetailHeader'),
-    visibility: permissionOf('auth.user.read'),
-  }),
+  // How somebody comes in, among the sides of them. It is security data, so it
+  // is there for whoever may administer accounts, and read only of the ones
+  // they do.
   Ui.surfaces({
     collections: [
       {
-        collection: userDetailNavigation,
-        id: 'auth/user-detail/profile',
-        value: {
-          id: 'auth/user-detail/profile',
-          label: text(m.users_profile),
-          target: { kind: 'page', pageId: 'auth/user-detail' },
-          icon: 'id-card',
-          order: 0,
-        },
-        visibility: permissionOf('auth.user.read'),
+        collection: personSections,
+        id: SIGN_INS_SIDE,
+        value: { id: SIGN_INS_SIDE, label: text(m.activity_signIns), order: 40 },
+        visibility: permissionOf('auth.user.manage'),
+      },
+    ],
+    slots: [
+      {
+        key: personSection.key,
+        id: SIGN_INS_SIDE,
+        component: Ui.react('./client/iam/users/SignInsSide'),
+        visibility: permissionOf('auth.user.manage'),
       },
       {
-        collection: userDetailNavigation,
-        id: 'auth/user-detail/organization',
-        value: {
-          id: 'auth/user-detail/organization',
-          label: text(m.users_placement),
-          target: { kind: 'page', pageId: 'auth/user-organization' },
-          icon: 'building-2',
-          order: 10,
-        },
-        visibility: permissionOf('auth.user.read'),
-      },
-      {
-        collection: userDetailNavigation,
-        id: 'auth/user-detail/identities',
-        value: {
-          id: 'auth/user-detail/identities',
-          label: text(m.person_tabIdentities),
-          target: { kind: 'page', pageId: 'auth/user-identities' },
-          icon: 'key-round',
-          order: 20,
-        },
-        visibility: permissionOf('auth.user.read'),
-      },
-      {
-        collection: userDetailNavigation,
-        id: 'auth/user-detail/activity',
-        value: {
-          id: 'auth/user-detail/activity',
-          label: text(m.activity_title),
-          target: { kind: 'page', pageId: 'auth/user-activity' },
-          icon: 'calendar-clock',
-          // after the ways in, before the roles another plugin files at 30
-          order: 25,
-        },
+        key: personAside.key,
+        id: SIGN_INS_SIDE,
+        component: Ui.react('./client/iam/users/SignInsAside'),
+        order: 20,
         visibility: permissionOf('auth.user.manage'),
       },
     ],
@@ -458,6 +390,8 @@ const plugin = Plugin.define(
   Access.permissions('auth', permissions),
   // auth owns the sign-in registry: drivers declare, this interprets
   Login.provider,
+  // and interprets what every plugin says of a change of people
+  People.changeProvider,
   Api.group(identityApiGroup, identityApiHandlers),
   Api.group(sessionApiGroup, sessionApiHandlers),
   Api.group(selfApiGroup, selfApiHandlers),

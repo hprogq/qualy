@@ -13,7 +13,8 @@
       "react-server": "./src/client/AuditEventsPage.server.tsx",
       "default": "./src/client/AuditEventsPage.tsx"
     },
-    "./client/UserAuditPage": "./src/client/UserAuditPage.tsx",
+    "./client/PersonActs": "./src/client/PersonActs.tsx",
+    "./client/PersonActsAside": "./src/client/PersonActsAside.tsx",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",

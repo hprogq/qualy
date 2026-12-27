@@ -36,24 +36,26 @@
 `navigationCollections` 列出的每一个导航面——新增导航面必须同时进这张表,否则条目带着未解析的
 pageId 上网。
 
-## 第三个壳:用户详情(2026-09-20 扩展)
+## 用户详情的分区(2026-12-27 改写)
 
-用户详情原是 auth 的一张页面自己包办 Banner、登录方式与角色授权,并直接读 rbac 的接口——那是插件化之后
-不该存在的边。现在它是一个**布局契约** `user-detail-shell/v1`,与批次工作区同一种结构:
+> 2026-09-20 起用户详情曾是一个布局契约 `user-detail-shell/v1`,各插件各交一张页面。2026-12-27 用户详情并入用户页,
+> 在列表右侧打开,该契约连同 `iam/user-detail-*` 的槽位和导航面一并删除;由插件注册的原则不变。
 
-- 顶部同一排应用;下面是 **Banner 槽位** `iam/user-detail-header`(cardinality one,auth 提供:头像、姓名、
-  编号、类型、所在单位、状态与整体动作);左侧是 **导航面** `iam/user-detail-navigation`(条目 path 带 `:userId`,
-  由壳用当前路由填充,分组沿用 `navigationGroups`);右侧是页面。
-- **每一节都是一张真正的 `Ui.page`**,由拥有那部分事实的插件声明并向导航面登记:auth 的基本资料 / 组织归属 /
-  登录方式,rbac 的角色授权(`/organization/users/:userId/role-grants`),assessment 的参评批次 / 申报记录
-  (`/organization/users/:userId/assessment/...`,分组 `assessment/user-detail`)。装配里没有某个插件,它的
-  条目就不在 manifest 里,用户详情照常工作;auth 不写任何 `if (assessmentInstalled)`。
-- 各节只共享地址里的 `userId`,不共享 `getUser()` 的数据:TanStack 自己去重,而一份跨插件的「用户是什么」
-  的隐性契约正是要避免的东西。
-- 实现上 layout-default 只有**一个** `RailShell`(导航面、上下文槽位、徽标槽位、是否为 Banner 作为 props),
-  `WorkspaceShell` 与 `UserDetailShell` 是两个薄封装;不存在第三份壳代码。
+用户页(auth)打开一名用户时,抽屉里除「概况」外的每个分区都由拥有那部分事实的插件注册,auth 不写任何
+`if (assessmentInstalled)`,装配里没有某个插件就没有它的分区:
 
-**键控 renderer**:角色授权页把 `resource == null` 的组织授权与 `resource != null` 的专项授权分开(判据是
+- **`iam/person-sections`**(集合)登记分区的 id、名称和次序,可见性由登记者声明;**`iam/person-section`**(槽位)里 id 相同的
+  一个组件负责渲染。打开某个分区时才加载它,用 `PluginSurface` 精确取一个,不用 `UiSlot`。
+- **`iam/person-aside`**(槽位)是概况右侧的摘要,每个插件一段,自带标题和「查看全部」。
+- **`iam/person-places`**(槽位)是概况中的单位与角色:auth 传入各级单位的名称和类型,rbac 画出每级担任的角色;没有 rbac 时
+  auth 只列单位。
+- 分区只得到 `PersonContext`(用户 id、姓名、切换分区、通知有变化),需要的事实各自去读,跨插件的「用户是什么」不成为隐性契约。
+- 同一页面另有两处可以注册:`iam/people-views` 与 `iam/people-view` 是目录中关于全体用户的一项(如导入记录);
+  `iam/people-acts` 是勾选多人后可以进行的操作(如授予角色)。
+- 更改用户前由各插件说明影响,走服务端:插件向 `People.changeReporter` 登记,返回要说明的条目(角色、批次、待审核的申报),
+  auth 只负责收集和排列。
+
+**键控 renderer**:角色页的任职人员与「我的」的角色页把 `resource == null` 的组织授权与 `resource != null` 的专项授权分开(判据是
 资源而不是 `validUntil`——时间范围与资源范围是正交维度)。专项授权由资源拥有者解释:插件向
 `iam/resource-grant-presenters` 登记 `{namespace, type, renderer}`,页面按资源类型**精确查一个** renderer 并以
 `PluginSurface` 渲染 `iam/resource-grant-renderer` 槽位中那一个 item(不是 `UiSlot` 全渲染——三个拥有者会各被问
@@ -61,10 +63,10 @@ pageId 上网。
 无权读取就退化为「来自一个测评批次」。**通用 `DELETE /iam/role-grants/{id}` 拒绝资源限定的授权**
 (`GRANT_RESOURCE_BOUND`):它经资源拥有者的业务流程(如 assessment 的 removeStaff)撤销,拥有者保留着指向它的记录。
 
-## 第四个壳:「我的」(2026-09-23 扩展)
+## 「我的」的壳(2026-09-23 扩展)
 
 「我的」是**当前登录用户自己的**一级入口,不是用户详情页换个路由:布局契约 `account-shell/v1`(layout-default 实现,
-与用户详情同一个 RailShell:上方 Banner 槽位 `account-shell/header`,左侧导航面 `account-shell/navigation`)。
+与批次工作区同一个 RailShell:上方 Banner 槽位 `account-shell/header`,左侧导航面 `account-shell/navigation`)。
 
 - **只接受本人数据或自助操作**:挂进来的页面只读写当前登录用户自己的东西(资料、登录方式、自己的参评 / 材料),
   不出现任何管理控件,可见性一律 `AUTHENTICATED`,不要求任何权限;背后是 `/iam/self/*` 这类不带用户 id 的自助接口,
@@ -85,7 +87,7 @@ pageId 上网。
   页面用 `<ScreenAside>` 把内容放进壳的侧栏位置,`useScreenAsideOffered()` 告诉页面此刻有没有可借的栏。
   认领按计数(路由切换时新旧两屏重叠),在绘制前认领,侧栏不会先闪一帧导航再换。
 - layout-default 的 RailShell 只在工作区形态、宽度 ≥ 1024 时出借(侧栏自 2026-12-27 起从 768 开始与页面并列);借出期间画 280px 的栏并不再画导航,
-  归还即恢复。用户详情 / 「我的」两壳不出借(分区本就在页面自己的量度里)。
+  归还即恢复。「我的」不出借(分区本就在页面自己的量度里)。
 - 借出的栏是一个地标:`<ScreenAside label>` 给它起名(参评人详情用参评人姓名),壳把名字挂在 `<aside>` 上;
   页面自己在 main 里另放一个(可视隐藏的)标题说明这是谁的哪一半账户,按地标或按标题导航都找得到当前的人。
 - 借出期间 main 不再保留滚动条槽位(`scrollbar-gutter` 回到 auto):借栏的页面自己铺满高度、在内部各栏滚动,

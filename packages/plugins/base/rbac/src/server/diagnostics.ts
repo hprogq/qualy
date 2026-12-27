@@ -24,6 +24,7 @@ export { AccessTargetRequired }
 export interface PermissionSource {
   readonly roleId: string
   readonly roleCode: string
+  readonly roleName: string
   readonly grantId: string
   readonly target:
     | { readonly kind: 'tenant' }
@@ -39,6 +40,8 @@ export interface EffectivePermission {
   readonly code: string
   /** the permission's own label, still a message: this answer reaches a screen */
   readonly name: Text
+  /** what it is listed under, beside others of its kind */
+  readonly group: Text | null
   readonly target: 'tenant' | 'org-node'
   readonly sources: readonly PermissionSource[]
 }
@@ -67,7 +70,13 @@ export const make = Effect.fn('Rbac.diagnostics.make')(function* (
 
     const out = new Map<
       string,
-      { code: string; name: Text; target: 'tenant' | 'org-node'; sources: PermissionSource[] }
+      {
+        code: string
+        name: Text
+        group: Text | null
+        target: 'tenant' | 'org-node'
+        sources: PermissionSource[]
+      }
     >()
     for (const row of found) {
       // the catalog is the authority on what a code means; a stored row that
@@ -83,6 +92,7 @@ export const make = Effect.fn('Rbac.diagnostics.make')(function* (
         entry = {
           code: definition.code,
           name: definition.name,
+          group: definition.group ?? null,
           target: definition.target,
           sources: [],
         }
@@ -91,6 +101,7 @@ export const make = Effect.fn('Rbac.diagnostics.make')(function* (
       entry.sources.push({
         roleId: row.roleId,
         roleCode: row.roleCode,
+        roleName: row.roleName,
         grantId: row.grantId,
         target:
           row.orgNodeId === null

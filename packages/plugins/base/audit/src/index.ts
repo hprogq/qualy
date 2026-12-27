@@ -7,11 +7,13 @@ import { Audit } from '@qualy/audit-contract/plugin'
 import {
   actLog,
   APP_SHELL,
-  USER_DETAIL_SHELL,
   permissionOf,
-  userDetailNavigation,
+  personAside,
+  personSection,
+  personSections,
 } from '@qualy/ui-contract'
 import { auditActions } from './actions.ts'
+import { ACTS_SIDE } from './sides.ts'
 import { auditApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
@@ -59,30 +61,28 @@ const plugin = Plugin.define(
     component: Ui.react('./client/ActLogSlot'),
     visibility: permissionOf('audit.event.read'),
   }),
-  // One person's part of the trail, as a section of their record: filed
-  // into the user-detail shell the way any plugin that keeps something per
-  // person files one, for whoever may read the trail
-  Ui.page({
-    id: 'audit/user-events',
-    path: '/organization/users/:userId/audit',
-    component: Ui.react('./client/UserAuditPage'),
-    layout: USER_DETAIL_SHELL,
-    title: text(m.userEvents_title),
-    visibility: permissionOf('audit.event.read'),
-  }),
+  // somebody's part of the trail, among the sides of them
   Ui.surfaces({
     collections: [
       {
-        collection: userDetailNavigation,
-        id: 'audit/user-detail/events',
-        value: {
-          id: 'audit/user-detail/events',
-          label: text(m.userEvents_title),
-          target: { kind: 'page', pageId: 'audit/user-events' },
-          icon: 'clipboard-list',
-          // after every section about who the person is and what they hold
-          order: 40,
-        },
+        collection: personSections,
+        id: ACTS_SIDE,
+        value: { id: ACTS_SIDE, label: text(m.userEvents_title), order: 50 },
+        visibility: permissionOf('audit.event.read'),
+      },
+    ],
+    slots: [
+      {
+        key: personSection.key,
+        id: ACTS_SIDE,
+        component: Ui.react('./client/PersonActs'),
+        visibility: permissionOf('audit.event.read'),
+      },
+      {
+        key: personAside.key,
+        id: ACTS_SIDE,
+        component: Ui.react('./client/PersonActsAside'),
+        order: 30,
         visibility: permissionOf('audit.event.read'),
       },
     ],

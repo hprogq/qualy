@@ -20,11 +20,10 @@
     },
     "./client/TypeRoles": "./src/client/TypeRoles.tsx",
     "./client/UnitDuties": "./src/client/UnitDuties.tsx",
-    "./client/UserRoleGrantsPage": {
-      "react-server": "./src/client/UserRoleGrantsPage.server.tsx",
-      "default": "./src/client/UserRoleGrantsPage.tsx"
-    },
     "./client/api": "./src/client/api.ts",
+    "./client/person/PeopleKey": "./src/client/person/PeopleKey.tsx",
+    "./client/person/PermissionsSide": "./src/client/person/PermissionsSide.tsx",
+    "./client/person/PersonRoles": "./src/client/person/PersonRoles.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",

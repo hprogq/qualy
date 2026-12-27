@@ -1,54 +1,20 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { LastAdministrator } from '@qualy/rbac-contract/effect'
-import { GrantRevoked } from '../../actions.ts'
-import { revokeGrants } from '../db.ts'
 import { GrantNotFound, GrantResourceBound } from '../errors.ts'
 import type { GrantQuestions } from './asking.ts'
 import type { GrantAuthority } from './authority.ts'
-import type { GrantsDeps } from './deps.ts'
-import { grantLabels, oneGrant, unrevokedGrants } from './rows.ts'
+import { oneGrant, unrevokedGrants } from './rows.ts'
+import type { Withdrawing } from './withdrawing.ts'
 import { targetOf } from './writes.ts'
 
 // Taking a role back.
 
 export const makeRevoking = (
-  { audit, actorOf }: GrantsDeps,
+  { withdraw }: Withdrawing,
   { write, mayTakeBack }: GrantAuthority,
   { againstTakingBack }: GrantQuestions,
 ) => {
-  /**
-   * Withdrawn, not deleted: who held what, where and until when, and who took
-   * it back, is history the row keeps.
-   */
-  const withdraw = Effect.fn('Rbac.grants.withdraw')(function* (
-    tenantId: string,
-    grants: readonly {
-      readonly id: string
-      readonly userId: string
-      readonly roleId: string
-      readonly orgNodeId: string | null
-    }[],
-    actor: Principal,
-  ) {
-    yield* revokeGrants(
-      tenantId,
-      grants.map(({ id }) => id),
-      actor.userId,
-    )
-    const labelOf = yield* grantLabels(tenantId, grants)
-    yield* audit.recordAll(
-      GrantRevoked,
-      grants.map((grant) => ({
-        tenantId,
-        actor: actorOf(actor),
-        target: { id: grant.id, label: labelOf(grant) },
-        ...(grant.orgNodeId === null ? {} : { organizationId: grant.orgNodeId }),
-        details: { userId: grant.userId, roleId: grant.roleId },
-      })),
-    )
-  })
-
   return {
     revoke: Effect.fn('Rbac.grants.revoke')(function* (
       tenantId: string,

@@ -179,7 +179,7 @@ describe('the people picker', () => {
     await expect.poll(() => rows().length).toBe(20)
 
     const table = page.getByRole('table')
-    for (const name of ['姓名', '学工号', '所属组织', '类型']) {
+    for (const name of ['姓名', '学工号', '所属单位', '类型']) {
       await expect.element(table.getByRole('columnheader', { name })).toBeVisible()
     }
     // the way down to the unit they stand at, from under the unit being
@@ -419,7 +419,7 @@ describe('the people picker over long words', () => {
     })
     await expect.poll(() => rows().length).toBe(2)
 
-    const unitHead = page.getByRole('columnheader', { name: '所属组织' }).element()
+    const unitHead = page.getByRole('columnheader', { name: '所属单位' }).element()
     expect(unitHead.getBoundingClientRect().width).toBeGreaterThanOrEqual(150)
 
     for (const row of rows()) {
@@ -593,6 +593,6 @@ describe('the people picker over a list read forwards', () => {
     await expect.element(page.getByRole('checkbox', { name: '甲' })).toBeVisible()
     expect(page.getByRole('checkbox', { name: '全选本页' }).elements()).toHaveLength(0)
     // nor a unit column for rows that name none
-    expect(page.getByRole('columnheader', { name: '所属组织' }).elements()).toHaveLength(0)
+    expect(page.getByRole('columnheader', { name: '所属单位' }).elements()).toHaveLength(0)
   })
 })

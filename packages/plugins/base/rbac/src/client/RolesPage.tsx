@@ -187,15 +187,7 @@ function OneRole({
         onHeld={onHeld}
         onGive={onGive}
       />
-      {giving && (
-        <GiveRole
-          open
-          role={role}
-          rules={rules}
-          onDone={refresh}
-          onClose={() => setGiving(false)}
-        />
-      )}
+      {giving && <GiveRole open role={role} onDone={refresh} onClose={() => setGiving(false)} />}
     </>
   )
 }

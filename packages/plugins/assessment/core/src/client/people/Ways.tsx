@@ -123,7 +123,7 @@ export function WayLink({
   onGone,
 }: {
   page: `${string}/${string}`
-  params: Record<string, string>
+  params?: Record<string, string>
   search?: Record<string, string>
   children: ReactNode
   onGone: () => void

@@ -1877,6 +1877,12 @@ importers:
       '@qualy/settings-contract':
         specifier: workspace:*
         version: link:../../../contracts/settings
+      '@qualy/spreadsheet':
+        specifier: workspace:*
+        version: link:../../../core/spreadsheet
+      '@qualy/table':
+        specifier: workspace:*
+        version: link:../../../core/table
       '@qualy/telemetry':
         specifier: workspace:*
         version: link:../../../core/telemetry

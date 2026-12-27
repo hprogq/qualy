@@ -211,6 +211,26 @@ export class UserConflict extends Schema.TaggedError<UserConflict>()(
   { httpApiStatus: 409, identifier: 'UserConflict' },
 ) {}
 
+const personRefusal = Schema.Literals(['gone', 'system', 'authority', 'placement', 'roles'])
+export type PersonRefusal = Schema.Schema.Type<typeof personRefusal>
+/** somebody who cannot be changed so, and why */
+export const refusedPerson = Schema.Struct({
+  userId: Schema.String,
+  /** empty for somebody who is not there, or out of the caller's reach */
+  displayName: Schema.String,
+  refusal: personRefusal,
+})
+
+/**
+ * Some of the people cannot be changed so, each with why. Nobody was: whoever
+ * asked decides whether to leave them out.
+ */
+export class PeopleRefused extends Schema.TaggedError<PeopleRefused>()(
+  'PEOPLE_REFUSED',
+  { refusals: Schema.Array(refusedPerson) },
+  { httpApiStatus: 409, identifier: 'PeopleRefused' },
+) {}
+
 export const userConstraints: Record<string, () => UserPlacementNotFound> = {
   fk_users_primary_org_node: () => new UserPlacementNotFound(),
 }

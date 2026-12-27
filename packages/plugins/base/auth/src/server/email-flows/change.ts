@@ -176,7 +176,7 @@ export const makeEmailChange = (
             ...(person.primaryOrgNodeId === null
               ? {}
               : { organizationId: person.primaryOrgNodeId }),
-            details: { fields: ['email'] },
+            details: { changes: [{ field: 'email', from: null, to: null }] },
           })
           // the address they could show was theirs is the one to tell
           return person.emailVerifiedAt === null ? null : person.email

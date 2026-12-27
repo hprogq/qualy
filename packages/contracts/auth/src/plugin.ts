@@ -1,4 +1,4 @@
-import { Layer } from 'effect'
+import { Effect, Layer } from 'effect'
 import {
   ExtensionPoint,
   Plugin,
@@ -6,6 +6,11 @@ import {
   type PluginFeature,
 } from '@qualy/plugin-kit'
 import type { BrowserSurface, ClientComponentRef } from '@qualy/ui-contract'
+import {
+  PeopleChangeCatalog,
+  type PeopleChangeReport,
+  type PeopleChangeReporter,
+} from './changes.ts'
 import { loginDriversLayer, registerLoginDriver, type LoginDriver } from './login.ts'
 
 // The sign-in capability's face in the descriptor model. A driver's
@@ -57,5 +62,35 @@ export const Login = {
         Layer.empty,
         ...drivers.map((driver) => registerLoginDriver(driver.value, driver.pluginId)),
       ).pipe(Layer.provideMerge(loginDriversLayer)),
+  }),
+}
+
+export const PeopleChangeReporters = ExtensionPoint.make<PeopleChangeReporter<any>>(
+  '@qualy/auth-contract/people-change-reporters',
+  { phase: 'runtime' },
+)
+
+export const People = {
+  /** declares what of this plugin's changes when people do */
+  changeReporter: <R>(reporter: PeopleChangeReporter<R>): PluginFeature =>
+    Plugin.contribute(PeopleChangeReporters, reporter as PeopleChangeReporter<any>),
+
+  /** auth's interpretation: every reporter bound once, asked together */
+  changeProvider: Plugin.provideExtension(PeopleChangeReporters, {
+    compile: (contributions) =>
+      Layer.effect(
+        PeopleChangeCatalog,
+        Effect.gen(function* () {
+          const bound: PeopleChangeReport[] = []
+          for (const { value } of contributions) bound.push(yield* value.bind)
+          return PeopleChangeCatalog.of({
+            effectsOf: (input) =>
+              Effect.map(
+                Effect.forEach(bound, (report) => report(input)),
+                (answers) => answers.flat().toSorted((a, b) => a.order - b.order),
+              ),
+          })
+        }),
+      ),
   }),
 }

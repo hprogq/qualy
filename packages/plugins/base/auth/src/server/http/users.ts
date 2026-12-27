@@ -1,11 +1,13 @@
 import { Effect } from 'effect'
+import { HttpServerResponse } from 'effect/http'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { PeopleChangeCatalog } from '@qualy/auth-contract/changes'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
-import { renderTexts } from '@qualy/text'
+import { render, renderTexts } from '@qualy/text'
 import { EmailFlows } from '../email-flows.ts'
 import { Iam } from '../index.ts'
 import { recipientLocaleOf } from '../locale.ts'
@@ -55,6 +57,14 @@ const told = <A, E, R>(read: Effect.Effect<A | null, E, R>) =>
       : Effect.succeed(answer),
   )
 
+/** held anywhere at all: which people it is held over is decided for each of them */
+const requireUserManage = Effect.fn('iam.requireUserManage')(function* (principal: Principal) {
+  const rbac = yield* Rbac
+  if (!(yield* rbac.hasPermission(principal, 'auth.user.manage'))) {
+    return yield* new AccessDenied({ reason: 'permission not held' })
+  }
+})
+
 export const userHandlers = handlersOf({
   getHeadcounts: Effect.fn('iam.getHeadcounts.handler')(function* () {
     const { users } = yield* Iam
@@ -86,6 +96,62 @@ export const userHandlers = handlersOf({
   namePeople: Effect.fn('iam.namePeople.handler')(function* ({ payload }) {
     const { users } = yield* Iam
     return yield* told(users.namePeople(yield* CurrentUser, payload))
+  }),
+
+  getPeopleFrame: Effect.fn('iam.getPeopleFrame.handler')(function* () {
+    const { users } = yield* Iam
+    return yield* told(users.frame(yield* CurrentUser, yield* requestLocale))
+  }),
+
+  listPeople: Effect.fn('iam.listPeople.handler')(function* ({ query }) {
+    const { users } = yield* Iam
+    return yield* told(users.table(yield* CurrentUser, query))
+  }),
+
+  exportPeople: Effect.fn('iam.exportPeople.handler')(function* ({ payload }) {
+    const { users } = yield* Iam
+    const file = users.exportPeople(yield* CurrentUser, payload, yield* requestLocale)
+    return HttpServerResponse.uint8Array(yield* told(file), {
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      headers: { 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' },
+    })
+  }),
+
+  planPeopleChange: Effect.fn('iam.planPeopleChange.handler')(function* ({ payload }) {
+    const { users } = yield* Iam
+    const principal = yield* CurrentUser
+    yield* requireUserManage(principal)
+    const locale = yield* requestLocale
+    const catalog = yield* PeopleChangeCatalog
+    const { tenantId } = principal
+    const { refusals, changing, effects } = yield* users.planChange(tenantId, payload, principal)
+    const others =
+      changing.length === 0
+        ? []
+        : yield* catalog.effectsOf({
+            tenantId,
+            actor: principal,
+            userIds: changing,
+            change: payload.change,
+          })
+    const all = [...effects, ...others].toSorted((one, other) => one.order - other.order)
+    return {
+      refusals,
+      changing: changing.length,
+      effects: all.map(({ key, label, says, due }) => ({
+        key,
+        label: render(label, { locale }),
+        says: render(says, { locale }),
+        due: due === true,
+      })),
+    }
+  }),
+
+  changePeople: Effect.fn('iam.changePeople.handler')(function* ({ payload }) {
+    const { users } = yield* Iam
+    const principal = yield* CurrentUser
+    yield* requireUserManage(principal)
+    return yield* users.changePeople(principal.tenantId, payload, principal)
   }),
 
   getUserOptions: Effect.fn('iam.getUserOptions.handler')(function* ({ query }) {
@@ -336,8 +402,10 @@ export const userHandlers = handlersOf({
         manageable: found.manageable,
         entrances: found.entrances.map((entrance) => ({
           providerId: entrance.providerId,
+          code: entrance.code,
           name: entrance.name,
           type: entrance.type,
+          icon: entrance.icon,
           status: entrance.enabled ? ('active' as const) : ('disabled' as const),
           // Kysely types a boolean expression as SqlBool, which is a
           // number on some drivers; the wire says boolean

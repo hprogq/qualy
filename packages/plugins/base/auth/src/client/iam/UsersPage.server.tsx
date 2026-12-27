@@ -1,45 +1,53 @@
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
 import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
-import { answersOf, settle, within } from '@qualy/web-rsc/queries'
+import { answersOf } from '@qualy/web-rsc/queries'
 import { authApi } from '../api.ts'
-import { usersFilterOf } from './users-place.ts'
+import { peoplePlaceOf, peopleRead, personRead } from './users/reads.ts'
 import UsersPage from './UsersPage.tsx'
 
-// The roster of people as a server draws it (docs/adr/0012-rsc-data-mode.md):
-// the units the reader may see, and the page of people at the unit the
-// address names - the first of them until another is picked - read as the
-// page reads them and handed to it, which goes on from there. Units that
-// miss the html leave the people to the page, which asks once it has them.
+// The people as a server draws them (docs/adr/0012-rsc-data-mode.md): the
+// units they stand at, the page of them the address says, and whoever it says
+// is open beside it.
 
-const optionsRead = { query: {} }
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export default async function Users() {
   const search = renderRequest().url.searchParams
-  const optionsKey = queryKeyOf('identity', 'getUserOptions', optionsRead)
-  const options = {
-    key: optionsKey,
-    exit: readApiExit(authApi, (client) => client.identity.getUserOptions(optionsRead), {
-      key: optionsKey,
-    }),
-  }
-  const known = await within(options.exit)
-  const units = known === undefined ? undefined : settle(known)
-  const nodes = units?.kind === 'answer' ? units.value.nodes : []
-  const people =
-    nodes.length === 0
-      ? []
-      : [
-          (() => {
-            const read = { query: usersFilterOf((key) => search.get(key) ?? '', nodes).filter }
-            const key = queryKeyOf('identity', 'listUsers', read)
-            return {
-              key,
-              exit: readApiExit(authApi, (client) => client.identity.listUsers(read), { key }),
-            }
-          })(),
+  const place = peoplePlaceOf((key) => search.get(key) ?? '')
+  const frame = queryKeyOf('identity', 'getPeopleFrame', undefined)
+  const read = peopleRead(place, place.personId)
+  const list = queryKeyOf('identity', 'listPeople', read)
+  const person = personRead(place.personId)
+  const detail = queryKeyOf('identity', 'getUser', person)
+  const ways = queryKeyOf('identity', 'listUserEntrances', person)
+  const handed = await answersOf([
+    {
+      key: frame,
+      exit: readApiExit(authApi, (client) => client.identity.getPeopleFrame(), { key: frame }),
+    },
+    {
+      // whose units the figures of the contents are of, whatever is open
+      key: list,
+      exit: readApiExit(authApi, (client) => client.identity.listPeople(read), { key: list }),
+    },
+    ...(ID.test(place.personId)
+      ? [
+          {
+            key: detail,
+            exit: readApiExit(authApi, (client) => client.identity.getUser(person), {
+              key: detail,
+            }),
+          },
+          {
+            key: ways,
+            exit: readApiExit(authApi, (client) => client.identity.listUserEntrances(person), {
+              key: ways,
+            }),
+          },
         ]
-  const handed = await answersOf([options, ...people])
+      : []),
+  ])
   return (
     <QueryHydration {...handed}>
       <UsersPage />
