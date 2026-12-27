@@ -16,15 +16,15 @@ export function ChangeWords({ changes }: { changes: AuditActView['changes'] }) {
       {changes.map(({ name, from, to }, index) => (
         <span key={index} {...stylex.props(styles.change)}>
           <span {...stylex.props((from !== null || to !== null) && styles.soft)}>{name}</span>
-          {(from !== null || to !== null) && (
+          {from !== null && (
             <>
-              {from !== null && <span {...stylex.props(styles.was)}>{from}</span>}
+              <span {...stylex.props(styles.was)}>{from}</span>
               <span aria-hidden {...stylex.props(styles.was)}>
                 →
               </span>
-              <span>{to}</span>
             </>
           )}
+          {to !== null && <span>{to}</span>}
         </span>
       ))}
     </span>

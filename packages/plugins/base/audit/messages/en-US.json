@@ -104,5 +104,6 @@
   "source_system": "System",
   "log_none": "No changes yet",
   "log_more": "Load more",
-  "days_placeholder": "Start date to end date"
+  "days_placeholder": "Start date to end date",
+  "change_between": ", "
 }

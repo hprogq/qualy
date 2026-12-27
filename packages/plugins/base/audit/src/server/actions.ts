@@ -1,11 +1,16 @@
 import type { AuditChange } from '@qualy/audit-contract/action'
 import type { RegisteredAuditAction } from '@qualy/audit-contract/effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { render } from '@qualy/text'
+import { render, type Text, text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
 
 // What the declared actions say of the events recorded under them, in the
 // language of whoever reads: their names, the part of the product they belong
 // to, and what an event changed.
+
+// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
+const m = messageRefs<typeof M>(import.meta.url)
 
 /** a field that was changed, by the name people know it by; what it was and is where that was kept */
 export interface ChangeSaid {
@@ -20,6 +25,16 @@ const isChange = (one: unknown): one is AuditChange =>
 export const wordsOf = (catalog: readonly RegisteredAuditAction[], locale: SupportedLocale) => {
   const byCode = new Map(catalog.map(({ action }) => [action.code, action]))
   const areas = new Map(catalog.map(({ action: { area } }) => [area.id, area]))
+  /** the product's own words for something, which may be gone since it was recorded */
+  const worded = (said: Text) => {
+    try {
+      return render(said, { locale })
+    } catch {
+      return said.kind === 'message' ? said.ref.key : ''
+    }
+  }
+  const sideOf = (side: AuditChange['from']) =>
+    side === null || typeof side === 'string' ? side : worded(side)
   return {
     /** null for a code no loaded plugin declares any more */
     nameOf: (code: string): string | null => {
@@ -51,10 +66,21 @@ export const wordsOf = (catalog: readonly RegisteredAuditAction[], locale: Suppo
       }
       const { changes, fields: named } = details
       if (Array.isArray(changes)) {
-        return changes.filter(isChange).map(({ field, from, to }) => ({
+        // things added to one rule, or taken from it, one after another: said
+        // of the rule once, with all of them
+        const said: { field: string; from: string | null; to: string[] }[] = []
+        for (const { field, ...sides } of changes.filter(isChange)) {
+          const [from, to] = [sideOf(sides.from), sideOf(sides.to)]
+          const last = said.at(-1)
+          if (last?.field === field && from === null && last.from === null && to !== null) {
+            last.to.push(to)
+          } else said.push({ field, from, to: to === null ? [] : [to] })
+        }
+        const between = render(text(m.change_between), { locale })
+        return said.map(({ field, from, to }) => ({
           name: called(field),
           from,
-          to,
+          to: to.length === 0 ? null : to.join(between),
         }))
       }
       return Array.isArray(named)

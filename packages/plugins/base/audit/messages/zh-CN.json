@@ -104,5 +104,6 @@
   "source_system": "系统",
   "log_none": "暂无变更记录",
   "log_more": "加载更多",
-  "days_placeholder": "开始日期 至 结束日期"
+  "days_placeholder": "开始日期 至 结束日期",
+  "change_between": "、"
 }

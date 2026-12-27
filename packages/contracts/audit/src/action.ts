@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import type { Text } from '@qualy/text'
+import { type Text, TextSchema } from '@qualy/text'
 
 /**
  * What a details schema may be: plain data in, plain JSON out, no services on
@@ -34,14 +34,14 @@ export const AuditArea = { define: (area: AuditArea): AuditArea => area }
 /**
  * What an operation changed, each with what it was and what it is, for a
  * details schema to hold under `changes`. What the fields are called is the
- * action's to say (`fields`); a side that says nothing is null.
+ * action's to say (`fields`); a side that says nothing is null. What a side
+ * says is kept as it was called then - a name people gave - or, for something
+ * the product itself has words for, as those words, said in the language of
+ * whoever reads the record.
  */
+const changeSide = Schema.NullOr(Schema.Union([Schema.String, TextSchema]))
 export const auditChanges = Schema.Array(
-  Schema.Struct({
-    field: Schema.String,
-    from: Schema.NullOr(Schema.String),
-    to: Schema.NullOr(Schema.String),
-  }),
+  Schema.Struct({ field: Schema.String, from: changeSide, to: changeSide }),
 )
 export type AuditChange = (typeof auditChanges.Type)[number]
 
