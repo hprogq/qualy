@@ -20,10 +20,14 @@ export const clearsTheBar = async (shell: Element, last: () => Element) => {
   box.style.flexBasis = 'auto'
   box.style.height = `${String(box.getBoundingClientRect().height - bar)}px`
   const scroller = scrollerIn(shell)
-  scroller.scrollTop = scroller.scrollHeight
-  await new Promise((resolve) => requestAnimationFrame(resolve))
-  expect(scroller.scrollTop).toBeGreaterThan(0)
   const end = shell.getBoundingClientRect().bottom
+  // on to its end for as long as more of it comes
+  await expect
+    .poll(() => {
+      scroller.scrollTop = scroller.scrollHeight
+      return last().getBoundingClientRect().bottom
+    })
+    .toBeLessThanOrEqual(end + 1)
+  expect(scroller.scrollTop).toBeGreaterThan(0)
   expect(scroller.getBoundingClientRect().bottom).toBeLessThanOrEqual(end + 0.5)
-  expect(last().getBoundingClientRect().bottom).toBeLessThanOrEqual(end + 1)
 }
