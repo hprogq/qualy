@@ -40,7 +40,6 @@ afterEach(() => {
   window.qualyPresses?.release()
   delete window.qualyPresses
   sign()?.remove()
-  document.documentElement.removeAttribute('data-press-held')
   document.body.innerHTML = ''
 })
 
@@ -51,13 +50,40 @@ describe('what is pressed before the page can hear it', () => {
     await userEvent.click(nodes.add)
     await userEvent.click(nodes.add)
     expect(sign()).not.toBeNull()
-    expect(document.documentElement.hasAttribute('data-press-held')).toBe(true)
     heard.length = 0
     takeOver(nodes.add)
     // once, however often it was pressed while nothing heard it
     await vi.waitFor(() => expect(heard).toEqual(['add passed on']))
     expect(sign()).toBeNull()
-    expect(document.documentElement.hasAttribute('data-press-held')).toBe(false)
+  })
+
+  it('is tinted in its own shape, and round its words where it has none', async () => {
+    const { nodes } = page()
+    Object.assign(nodes.add.style, { borderRadius: '18px', width: '160px', height: '44px' })
+    Object.assign(nodes.link.style, { display: 'block', width: '300px', height: '80px' })
+    start()
+    // where the document's own styles would put it
+    const drawn = () => {
+      const { left, top, width, height, borderRadius } = (sign() as HTMLElement).style
+      const [x, y, w, h] = [left, top, width, height].map(Number.parseFloat)
+      return { left: x, top: y, width: w, height: h, round: borderRadius }
+    }
+    await userEvent.click(nodes.add)
+    const { left, top } = nodes.add.getBoundingClientRect()
+    expect(drawn()).toEqual({ left, top, width: 160, height: 44, round: '18px' })
+    await userEvent.click(nodes.link)
+    const words = document.createRange()
+    words.selectNodeContents(nodes.link)
+    const says = words.getBoundingClientRect()
+    const { round, ...tint } = drawn()
+    expect(round).toBe('10px')
+    for (const [side, at] of Object.entries({
+      left: says.left - 10,
+      top: says.top - 6,
+      width: says.width + 20,
+      height: says.height + 12,
+    }))
+      expect(tint[side as keyof typeof tint]).toBeCloseTo(at, 2)
   })
 
   it('keeps the last thing pressed, and lets go of the one before it', async () => {

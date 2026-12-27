@@ -49,10 +49,10 @@ const EARLY_DOCUMENT = `${REVEAL_AT_ONCE}(function(){var root=document.documentE
 // pre-paint attributes are already intentionally outside React's ownership.
 const BROWSER_NOTICE_CSS = `
 [data-redrawing] body { display: none; }
-[data-press-held], [data-press-held] * { cursor: progress !important; }
-#qualy-press-held { position: fixed; z-index: 2147483000; pointer-events: none; background: linear-gradient(100deg, rgb(128 128 128 / 0.14) 30%, rgb(128 128 128 / 0.42) 50%, rgb(128 128 128 / 0.14) 70%) 0 0 / 300% 100%; animation: qualy-press-held 1100ms linear infinite; }
-@keyframes qualy-press-held { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) { #qualy-press-held { animation: none; background: rgb(128 128 128 / 0.28); } }
+#qualy-press-held { position: fixed; z-index: 2147483000; box-sizing: border-box; pointer-events: none; background: rgb(128 128 128 / 0.18); animation: qualy-press-held 120ms ease-out, qualy-press-waits 850ms ease-in-out 250ms infinite alternate; }
+@keyframes qualy-press-held { from { opacity: 0; } }
+@keyframes qualy-press-waits { to { opacity: 0.42; } }
+@media (prefers-reduced-motion: reduce) { #qualy-press-held { animation: none; } }
 #qualy-browser-notice { display: none; }
 [data-browser-unsupported] #root { display: none; }
 [data-browser-unsupported] #qualy-browser-notice { display: flex; position: fixed; inset: 0; width: 100%; max-width: none; margin: 0; padding: 24px; flex-direction: column; align-items: center; justify-content: center; background: #fafafa; color: #1b1b1b; }

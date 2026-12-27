@@ -16,13 +16,12 @@ declare global {
  * a key did nothing however often it was pressed, and a link drew the whole
  * document again.
  *
- * So the press is kept. What was pressed says so at once - it breathes, and
- * the pointer shows that something is under way - and as soon as react has
- * taken it over it is pressed again, by this, as the reader pressed it: a
- * link then goes to its page inside the frames that stand. Only the last
- * press is kept; the one before it was let go of when the reader pressed
- * something else. Pressed twice, or waited for too long, a link does what a
- * link does without any script.
+ * So the press is kept. What was pressed says so at once - it is tinted, and
+ * the tint breathes - and as soon as react has taken it over it is pressed
+ * again, by this, as the reader pressed it: a link then goes to its page inside
+ * the frames that stand. Only the last press is kept; the one before it was let
+ * go of when the reader pressed something else. Pressed twice, or waited for too
+ * long, a link does what a link does without any script.
  *
  * Runs before anything of ours has been fetched. This function must not close
  * over imports.
@@ -39,7 +38,6 @@ export function holdPresses(root: HTMLElement): void {
     held = null
     sign?.remove()
     sign = null
-    root.removeAttribute('data-press-held')
   }
   const place = (target: HTMLElement) => {
     if (sign === null) {
@@ -48,13 +46,25 @@ export function holdPresses(root: HTMLElement): void {
       sign.setAttribute('aria-hidden', 'true')
       root.append(sign)
     }
-    const { left, top, width, height } = target.getBoundingClientRect()
+    // A key is tinted in its own shape. What has none - a cell of a bar, a line
+    // of a list, a word that is a link - would be a square nobody drew, and is
+    // tinted round what it says instead.
+    const own = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0
+    const box = target.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(target)
+    const says = range.getBoundingClientRect()
+    const shaped = own >= 6 || says.width === 0
+    const left = Math.min(shaped ? box.left : Infinity, says.left - 10)
+    const right = Math.max(shaped ? box.right : 0, says.right + 10)
+    const top = shaped ? box.top : says.top - 6
+    const bottom = shaped ? box.bottom : says.bottom + 6
     Object.assign(sign.style, {
       left: `${left}px`,
       top: `${top}px`,
-      width: `${width}px`,
-      height: `${height}px`,
-      borderRadius: getComputedStyle(target).borderRadius,
+      width: `${right - left}px`,
+      height: `${bottom - top}px`,
+      borderRadius: `${own >= 6 ? own : 10}px`,
     })
   }
   const pass = ({ target, x, y }: { target: HTMLElement; x: number; y: number }) => {
@@ -108,7 +118,6 @@ export function holdPresses(root: HTMLElement): void {
     event.preventDefault()
     const waiting = held !== null
     held = { target, href, x: event.clientX, y: event.clientY, at: Date.now() }
-    root.setAttribute('data-press-held', '')
     place(target)
     if (!waiting) requestAnimationFrame(look)
   }
