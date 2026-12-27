@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { useRef, type ReactNode } from 'react'
 import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { marks } from '@qualy/ui/theme/marks.stylex'
+import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { PageLink } from '@qualy/web-runtime'
 import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, XIcon } from 'lucide-react'
@@ -138,7 +139,15 @@ const styles = stylex.create({
   },
   ground: { backgroundColor: 'transparent' },
   foot: {
-    display: 'grid',
+    // what it can be asked is only there with somebody to ask (AskKey): a foot
+    // that holds nothing else is not there without them either
+    display: {
+      default: 'grid',
+      ':not(:has(> :not([data-asks])))': {
+        default: 'none',
+        [stylex.when.ancestor(':has([data-assistant-key])', layoutPreferenceRoot)]: 'grid',
+      },
+    },
     flexShrink: 0,
     gridTemplateColumns: 'repeat(auto-fit, minmax(0, 1fr))',
     gridAutoFlow: 'column',

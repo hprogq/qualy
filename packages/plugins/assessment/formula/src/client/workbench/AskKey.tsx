@@ -81,6 +81,7 @@ export function AskKey({
   return (
     <button
       type="button"
+      data-asks=""
       data-testid={`formula-ask-${ask}`}
       aria-label={shortens ? label() : undefined}
       data-hint={hint}
