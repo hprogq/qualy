@@ -168,6 +168,8 @@
   "login_rendererMissing": "This sign-in method is currently unavailable",
   "action_signIn": "Sign in",
   "action_signOut": "Sign out",
+  "signOut_title": "Sign out?",
+  "signOut_says": "You will need to sign in again to continue.",
   "session_noBusinessNo": "No {businessNo}",
   "preference_appearance": "Appearance",
   "preference_language": "Language",

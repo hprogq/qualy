@@ -224,6 +224,7 @@ export const ownSessionChanges = async (browser: Browser) => {
     await inPage(page, 'window.__same = true')
     await account.click()
     await page.getByRole('menuitem', { name: /^(Sign out|退出登录)$/ }).click()
+    await page.getByTestId('confirm-accept').click()
     await page.waitForURL(`${site}/login`, { timeout: 12_000 })
     await hydrated(page)
     check('animates the new document after signing out', (await entrances(page)) === 1)

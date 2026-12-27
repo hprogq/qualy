@@ -2,7 +2,7 @@
 import { formatPlatformFailure as formatError, isAuthenticationError } from '@qualy/web-i18n'
 import { useChooseLocale } from './locale-choice.tsx'
 import { useState, type ReactNode } from 'react'
-import { PageLink, useApi, useRunApi, useSessionTransition } from '@qualy/web-runtime'
+import { PageLink } from '@qualy/web-runtime'
 
 import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { authTerms } from '@qualy/auth-contract/terms'
@@ -12,7 +12,6 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Avatar, AvatarFallback } from '@qualy/ui/avatar'
 import { Badge } from '@qualy/ui/badge'
 import { Button } from '@qualy/ui/button'
-import { toast } from '@qualy/ui/toast'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,12 +21,12 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 
-import { authApi } from './api.ts'
 import { useIdentity } from './identity.ts'
 import { LocaleChoicePicker, ThemeChoicePicker } from './identity-bits.tsx'
 import { initialsOf } from './initials.ts'
 import { UserRoundIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { useSignOut } from './account/use-sign-out.tsx'
 import * as m from '#messages'
 
 // The account at the end of the top bar: an avatar and a name, opening a menu
@@ -221,11 +220,8 @@ const styles = stylex.create({
 })
 
 export default function UserMenu() {
-  const api = useApi(authApi)
-  const run = useRunApi()
-
   const businessNo = useTerm(authTerms.businessNumber)
-  const endSession = useSessionTransition()
+  const signOut = useSignOut()
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuDismissed, setMenuDismissed] = useState(false)
   // one identity, told once: surfaces that remount (the drawer, this menu
@@ -371,13 +367,10 @@ export default function UserMenu() {
             <DropdownMenuItem
               variant="destructive"
               onSelect={() => {
-                // only the server can end the session: the cookie is HttpOnly,
-                // so a failed request leaves the identity intact and must say
-                // so instead of pretending to have signed the user out - as a
-                // notice of its own, not words squeezed into the top bar
-                void run(api.auth.endSession())
-                  .then(() => endSession({ destination: { kind: 'page', page: 'auth/login' } }))
-                  .catch((error: unknown) => toast.error(formatError(error)))
+                // the menu gives way to the question, as it does to the one above
+                setMenuDismissed(true)
+                setMenuOpen(false)
+                signOut.ask()
               }}
             >
               {m.action_signOut()}
@@ -386,6 +379,7 @@ export default function UserMenu() {
         )}
       </DropdownMenu>
       {confirmation}
+      {signOut.confirmation}
     </div>
   )
 }

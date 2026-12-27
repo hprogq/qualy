@@ -33,7 +33,7 @@ import { ProfileSheet } from './ProfileSheet.tsx'
 import { safetyOf } from './safety.ts'
 import { safetySays } from './safety-words.ts'
 import { SafetyRing } from './SafetyRing.tsx'
-import { useSignOut } from './use-sign-out.ts'
+import { useSignOut } from './use-sign-out.tsx'
 import * as m from '#messages'
 
 // The first page of the reader's own account. Where the sections stand beside
@@ -175,7 +175,7 @@ function Home() {
   const failures = useLoadFailure()
   const entries = useUiCollection(accountNavigation)
   const groups = useUiCollection(navigationGroups)
-  const signOut = useSignOut()
+  const { ask, confirmation } = useSignOut()
   const read = useQuery(query.self.getSelf.queryOptions())
   const own = read.data
   return (
@@ -215,11 +215,12 @@ function Home() {
         <Sections key={id} heading={label} items={items} />
       ))}
       <div {...stylex.props(styles.tile)}>
-        <button type="button" onClick={signOut} {...stylex.props(styles.row)}>
+        <button type="button" onClick={ask} {...stylex.props(styles.row)}>
           <LogOutIcon aria-hidden {...stylex.props(styles.glyph)} />
           {m.action_signOut()}
         </button>
       </div>
+      {confirmation}
     </div>
   )
 }
@@ -228,7 +229,7 @@ export default function AccountHomePage() {
   usePageTitle(m.account_home())
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <AtWidth below={768}>
         <Home />
       </AtWidth>

@@ -87,6 +87,9 @@ describe('the account menu', () => {
     })
     await page.getByRole('button', { name: /张三/ }).click()
     await page.getByRole('menuitem', { name: '退出登录' }).click()
+    // the menu gives way to the question
+    await expect.element(page.getByRole('menu')).not.toBeInTheDocument()
+    await page.getByTestId('confirm-accept').click()
     await vi.waitFor(() => expect(end).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(document.querySelector('[data-sonner-toast]')).not.toBeNull())
     expect(document.querySelector('[role="alert"]:not([data-sonner-toast] *)')).toBeNull()

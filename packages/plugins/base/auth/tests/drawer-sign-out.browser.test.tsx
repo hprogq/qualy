@@ -26,14 +26,14 @@ const session = {
 
 const mount = async (standalone: boolean) => {
   const end = vi.fn(() => Effect.succeed(undefined))
-  await renderScreen({
+  const { unmount } = await renderScreen({
     client: fakeClient({
       app: { getManifest: () => Effect.succeed(emptyManifest()) },
       auth: { getSession: () => Effect.succeed(session), endSession: end },
     }),
     children: <DrawerSignOut {...(standalone ? { context: { standalone: true } } : {})} />,
   })
-  return { end }
+  return { end, unmount }
 }
 
 describe('the way out of a session', () => {
@@ -50,6 +50,22 @@ describe('the way out of a session', () => {
     await expect.element(way).toHaveAttribute('data-slot', 'button')
     await expect.element(way).toHaveAttribute('data-variant', 'default')
     await way.click()
+    await page.getByTestId('confirm-accept').click()
     await vi.waitFor(() => expect(end).toHaveBeenCalledTimes(1))
+  })
+
+  it('is asked about first, wherever it stands: a stray press ends nothing', async () => {
+    for (const standalone of [false, true]) {
+      const { end, unmount } = await mount(standalone)
+      const way = page.getByRole('button', { name: '退出登录' })
+      await way.click()
+      const question = page.getByRole('alertdialog')
+      await expect.element(question).toBeVisible()
+      await page.getByTestId('confirm-dismiss').click()
+      await expect.element(question).not.toBeInTheDocument()
+      expect(end).not.toHaveBeenCalled()
+      await expect.element(way).toBeVisible()
+      await unmount()
+    }
   })
 })

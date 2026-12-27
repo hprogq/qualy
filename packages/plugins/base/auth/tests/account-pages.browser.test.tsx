@@ -214,6 +214,7 @@ describe('the account on a phone', () => {
       .element(home.getByRole('link', { name: /^80 分 账号安全评分/ }))
       .toHaveAttribute('href', '/account/security')
     await home.getByRole('button', { name: '退出登录' }).click()
+    await page.getByTestId('confirm-accept').click()
     await vi.waitFor(() => expect(leave).toHaveBeenCalledTimes(1))
   })
 

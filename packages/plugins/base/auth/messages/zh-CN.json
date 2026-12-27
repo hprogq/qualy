@@ -168,6 +168,8 @@
   "login_rendererMissing": "该登录方式暂不可用",
   "action_signIn": "登录",
   "action_signOut": "退出登录",
+  "signOut_title": "退出登录？",
+  "signOut_says": "退出后需要重新登录才能继续使用。",
   "session_noBusinessNo": "未绑定{businessNo}",
   "preference_appearance": "外观",
   "preference_language": "语言",

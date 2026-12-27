@@ -1,13 +1,10 @@
 'use client'
-import { formatPlatformFailure as formatError } from '@qualy/web-i18n'
 import { LogOutIcon } from 'lucide-react'
-import { useApi, useRunApi, useSessionTransition } from '@qualy/web-runtime'
 import { type DrawerSignOutContext } from '@qualy/ui-contract'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { toast } from '@qualy/ui/toast'
-import { authApi } from './api.ts'
+import { useSignOut } from './account/use-sign-out.tsx'
 import { useIdentity } from './identity.ts'
 import * as m from '#messages'
 
@@ -40,33 +37,29 @@ const styles = stylex.create({
 
 // the slot hands its context over as one prop; the drawer gives none
 export default function DrawerSignOut({ context }: { context?: DrawerSignOutContext }) {
-  const api = useApi(authApi)
-  const run = useRunApi()
-
-  const endSession = useSessionTransition()
   const me = useIdentity()
+  const { ask, confirmation } = useSignOut()
   if (!me.isSuccess) return null
-  // only the server can end the session: the cookie is HttpOnly, so a failed
-  // request leaves the identity intact and must say so instead of pretending
-  // to have signed the user out
-  const signOut = () =>
-    void run(api.auth.endSession())
-      .then(() => endSession({ destination: { kind: 'page', page: 'auth/login' } }))
-      .catch((error: unknown) => toast.error(formatError(error)))
   // the one thing left to do on a screen with nothing else: its action,
   // drawn as every other screen's is
   if (context?.standalone === true) {
     return (
-      <Button onClick={signOut}>
-        <LogOutIcon aria-hidden />
-        {m.action_signOut()}
-      </Button>
+      <>
+        <Button onClick={ask}>
+          <LogOutIcon aria-hidden />
+          {m.action_signOut()}
+        </Button>
+        {confirmation}
+      </>
     )
   }
   return (
-    <button type="button" {...stylex.props(styles.wayOut)} onClick={signOut}>
-      <LogOutIcon aria-hidden className={stylex.props(styles.glyph).className} />
-      {m.action_signOut()}
-    </button>
+    <>
+      <button type="button" {...stylex.props(styles.wayOut)} onClick={ask}>
+        <LogOutIcon aria-hidden className={stylex.props(styles.glyph).className} />
+        {m.action_signOut()}
+      </button>
+      {confirmation}
+    </>
   )
 }
