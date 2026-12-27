@@ -28,6 +28,8 @@ export const FROZEN_ROUTES = [
   'PATCH /auth/providers/{providerId}',
   'DELETE /auth/providers/{providerId}',
   'DELETE /auth/providers/{providerId}/secrets/{key}',
+  'POST /auth/providers/{providerId}/trials',
+  'GET /auth/providers/{providerId}/trials/{trialId}',
   'PUT /auth/providers/{providerId}/status',
   'PUT /auth/provider-order',
   'PUT /auth/provider-recommendation',

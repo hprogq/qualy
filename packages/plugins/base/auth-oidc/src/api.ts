@@ -39,8 +39,10 @@ export const authOidcApiGroup = HttpApiGroup.make('authOidc')
       params: Schema.Struct({ providerCode }),
       query: Schema.Struct({
         // `reauthenticate`: a sign-in the provider is asked to make afresh,
-        // whatever session it keeps, to show the person is there now
-        intent: Schema.optional(Schema.Literals(['bind', 'reauthenticate'])),
+        // whatever session it keeps, to show the person is there now.
+        // `trial`: whoever administers the entrance trying it, which ends in
+        // what was found and never in a session
+        intent: Schema.optional(Schema.Literals(['bind', 'reauthenticate', 'trial'])),
         returnTo: Schema.optional(Schema.String.check(Schema.isMaxLength(RETURN_PATH_MAX_LENGTH))),
       }),
       success: HttpApiSchema.Empty(302),

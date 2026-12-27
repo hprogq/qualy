@@ -12,13 +12,14 @@ type Finding = Pick<
 >
 
 export const makeFinding = (
-  { drivers, readiness }: SignInDeps,
+  { drivers, flows, readiness }: SignInDeps,
   { bound, defaultTenant, resolved }: SignInBasics,
 ): Finding => ({
   resolveProvider: bound(
     Effect.fn('Auth.signIn.resolveProvider')(function* (input: {
       providerCode: string
       expectedType: string
+      returning?: string
     }) {
       const tenant = yield* defaultTenant()
       if (!tenant) return undefined
@@ -30,7 +31,17 @@ export const makeFinding = (
         input.expectedType,
       ).pipe(Effect.orDie)
       if (!provider || !(yield* readiness(provider)).ready) return undefined
-      return resolved(tenant, provider)
+      const serves =
+        provider.enabled ||
+        (input.returning !== undefined &&
+          (yield* flows
+            .trialIsOut({
+              tenantId: tenant.id,
+              providerId: provider.id,
+              state: input.returning,
+            })
+            .pipe(Effect.orDie)))
+      return serves ? resolved(tenant, provider) : undefined
     }),
   ),
 

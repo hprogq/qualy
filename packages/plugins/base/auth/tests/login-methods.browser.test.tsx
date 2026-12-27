@@ -15,6 +15,7 @@ type DetailDto = ApiResult<typeof authApi, 'identity', 'getAuthProvider'>
 type KindDto = ApiResult<typeof authApi, 'identity', 'listAuthProviderKinds'>['kinds'][number]
 type UserTypeDto = ApiResult<typeof authApi, 'identity', 'listUserTypes'>['userTypes'][number]
 type ActivityDto = ApiResult<typeof authApi, 'identity', 'getAuthProviderActivity'>
+type TrialDto = ApiResult<typeof authApi, 'identity', 'getAuthProviderTrial'>
 
 const PASSWORD_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const CAS_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -53,6 +54,7 @@ const detail = (row: ProviderDto, over: Partial<Omit<DetailDto, 'provider'>> = {
   provider: row,
   missing: [],
   callbackUrl: null,
+  triable: false,
   config: {},
   secrets: [],
   usage: usage(),
@@ -206,6 +208,7 @@ const at = (
         getAuthProvider: () => Effect.succeed(detail(open)),
         listAuthProviderKinds: () => Effect.succeed({ kinds: [casKind] }),
         getAuthProviderActivity: () => Effect.succeed(activity(CAS_ID)),
+        getAuthProviderTrial: () => Effect.never,
         listUserTypes: () =>
           Effect.succeed({
             userTypes: [
@@ -639,6 +642,156 @@ describe('a way in, from added to gone', () => {
         page.getByRole('link', { name: '登录记录' }).element().getAttribute('href') ?? '',
       ),
     ).toBe(`/trail?view=sign-ins&f={"door":["${CAS_ID}"]}`)
+  })
+})
+
+describe('a way in, tried with an account of one’s own', () => {
+  const TRIAL_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+  const trial = (over: Partial<TrialDto> = {}): TrialDto => ({
+    triedAt: '2026-12-27T01:30:00.000Z',
+    at: 'person',
+    reason: null,
+    detail: null,
+    tookMs: 88,
+    told: [
+      { name: 'user', value: 'zhangsan' },
+      { name: 'employeeNumber', value: 'T2016004' },
+    ],
+    finds: 'businessNo',
+    by: 'T2016004',
+    person: { id: 'p', displayName: '张三', businessNo: 'T2016004' },
+    ...over,
+  })
+  const tried = (row: ProviderDto) => () => Effect.succeed(detail(row, { triable: true }))
+  const back = (over: Partial<TrialDto>, row = cas({ status: 'disabled' })) =>
+    at(`?provider=${CAS_ID}&trial=${TRIAL_ID}`, [row], {
+      getAuthProvider: tried(row),
+      getAuthProviderTrial: () => Effect.succeed(trial(over)),
+    })
+  const steps = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="trial-steps"] > li')].map((step) => [
+      step.dataset['step'],
+      step.dataset['state'],
+      step.lastElementChild!.textContent,
+    ])
+
+  it('says what is about to happen, and goes where the server says', async () => {
+    const begin = vi.fn(() => Effect.succeed({ href: '#away' }))
+    const row = cas({ status: 'disabled' })
+    await at(`?provider=${CAS_ID}`, [row], { getAuthProvider: tried(row), tryAuthProvider: begin })
+    await button('测试登录').click()
+    const window_ = page.getByRole('dialog', { name: '测试「统一身份认证」' })
+    await expect.element(window_).toBeVisible()
+    expect(begin).not.toHaveBeenCalled()
+    await window_.getByRole('button', { name: '开始测试' }).click()
+    await vi.waitFor(() => expect(begin).toHaveBeenCalledWith({ params: { providerId: CAS_ID } }))
+    try {
+      await expect.poll(() => window.location.hash).toBe('#away')
+    } finally {
+      window.location.hash = ''
+    }
+  })
+
+  it('is offered where there is another side to go to, to whoever arranges or configures it', async () => {
+    const lone = await at(`?provider=${PASSWORD_ID}`, [provider()])
+    await expect.element(page.getByRole('heading', { name: '账号密码' })).toBeVisible()
+    await expect.element(page.getByTestId('door-sheet')).toBeVisible()
+    expect(button('测试登录').elements()).toHaveLength(0)
+    await lone.unmount()
+    // what is not finished has nothing to try yet
+    const row = cas({ status: 'disabled', setup: 'incomplete' })
+    await at(
+      `?provider=${CAS_ID}`,
+      [row],
+      { getAuthProvider: tried(row) },
+      { capabilities: { canManage: false, canManageTrust: true } },
+    )
+    await expect.element(button('测试登录')).toBeDisabled()
+    expect(button('启用').elements()).toHaveLength(0)
+  })
+
+  it('says step by step how far it got, and what the other side said', async () => {
+    await back({})
+    const window_ = page.getByRole('dialog', { name: '测试「统一身份认证」' })
+    await expect.element(window_).toBeVisible()
+    expect(steps()).toEqual([
+      ['departure', 'done', '完成'],
+      ['return', 'done', '完成'],
+      ['proof', 'done', '88 毫秒'],
+      ['person', 'done', '张三 T2016004'],
+    ])
+    await expect
+      .element(window_.getByText('测试通过，启用后用户可以使用此方式登录。'))
+      .toBeVisible()
+    await expect.element(window_.getByText('学工号 T2016004')).toBeVisible()
+    await expect.element(window_.getByText('employeeNumber')).toBeVisible()
+    // read, it leaves the address, and the page as it was
+    await window_.getByRole('button', { name: '完成' }).click()
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull()
+    expect(addressNow()).toBe(`/doors?provider=${CAS_ID}`)
+  })
+
+  it('stops at the step that went wrong, with what to look at', async () => {
+    const cases: [Partial<TrialDto>, string[], string][] = [
+      [
+        { at: 'departure', reason: 'external-unavailable', detail: 'timeout' },
+        ['failed', 'unreached', 'unreached', 'unreached'],
+        '无法连接对方的认证服务，请检查服务器地址和网络。',
+      ],
+      [
+        { at: 'return', reason: 'external-rejected' },
+        ['done', 'failed', 'unreached', 'unreached'],
+        '对方没有返回登录凭据。请确认已完成登录，并检查对方登记的回调地址。',
+      ],
+      [
+        { at: 'proof', reason: 'external-rejected', detail: 'INVALID_SERVICE' },
+        ['done', 'done', 'failed', 'unreached'],
+        '对方未确认此次登录，请检查连接配置和对方登记的回调地址。',
+      ],
+      [
+        { reason: 'user-not-found', by: null },
+        ['done', 'done', 'done', 'failed'],
+        '返回的信息中没有可用于识别用户的内容，请对照下列信息检查连接配置。',
+      ],
+      [
+        { reason: 'user-not-found' },
+        ['done', 'done', 'done', 'failed'],
+        '没有学工号为 T2016004 的用户，请检查连接配置或用户信息。',
+      ],
+      // an account nobody has bound is where every such way in begins
+      [
+        { reason: 'binding-not-found', finds: 'subject', by: '1024' },
+        ['done', 'done', 'done', 'open'],
+        '对方账号已通过验证，尚未绑定用户。启用后，用户可以在用户中心绑定自己的账号。',
+      ],
+    ]
+    for (const [over, states, says] of cases) {
+      const { unmount } = await back({ person: null, ...over })
+      await expect.element(page.getByTestId('trial-verdict')).toMatchTextContent(says)
+      expect(steps().map(([, state]) => state)).toEqual(states)
+      if (over.detail != null) {
+        await expect.element(page.getByTestId('trial-facts')).toMatchTextContent(over.detail)
+      }
+      await unmount()
+    }
+  })
+
+  it('says a result nobody can read any more is gone, and tries again', async () => {
+    const begin = vi.fn(() => Effect.succeed({ href: '#away' }))
+    const row = cas()
+    await at(`?provider=${CAS_ID}&trial=${TRIAL_ID}`, [row], {
+      getAuthProvider: tried(row),
+      getAuthProviderTrial: () => Effect.fail(apiError('AUTH_PROVIDER_TRIAL_NOT_FOUND')),
+      tryAuthProvider: begin,
+    })
+    await expect.element(page.getByText('测试结果已过期，请重新测试。')).toBeVisible()
+    await button('重新测试').click()
+    try {
+      await vi.waitFor(() => expect(begin).toHaveBeenCalledOnce())
+      await expect.poll(() => window.location.hash).toBe('#away')
+    } finally {
+      window.location.hash = ''
+    }
   })
 })
 

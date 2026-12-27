@@ -18,7 +18,7 @@ import type { SignInDeps } from './deps.ts'
 import { sessionHeldBy } from './sessions.ts'
 
 // Setting out to somebody else's page and coming back from it, in the same
-// browser and, to bind a way in, in the same session.
+// browser and, to bind a way in or to try one, in the same session.
 
 const BIND_PREPARATION = 'qualy:bind-preparation:v1'
 
@@ -28,6 +28,21 @@ const sameSecret = (left: string, right: string) =>
     createHash('sha256').update(left).digest(),
     createHash('sha256').update(right).digest(),
   )
+
+/**
+ * Whether the browser followed a link of this application's own to get here:
+ * a departure somebody was prepared for is not begun by another site.
+ */
+export const setOutHere = (request: HttpServerRequest.HttpServerRequest, origin: string) => {
+  const site = request.headers['sec-fetch-site']
+  if (site !== undefined) return site === 'same-origin'
+  if (request.headers.referer === undefined) return false
+  try {
+    return new URL(request.headers.referer).origin === origin
+  } catch {
+    return false
+  }
+}
 
 type Redirects = Pick<
   LoginSessionsShape,
@@ -80,10 +95,10 @@ export const makeRedirects = (
       ),
     /**
      * The way back is taken up only in the browser that set out, and a bind
-     * only in the session that began it: a return address anybody else
-     * forwards - to sign somebody into the sender's account, or to bind the
-     * sender's account to somebody - carries no cookie of theirs. The flow
-     * is burned first either way, so a forwarded state is spent.
+     * or a trial only in the session that began it: a return address anybody
+     * else forwards - to sign somebody into the sender's account, or to bind
+     * the sender's account to somebody - carries no cookie of theirs. The
+     * flow is burned first either way, so a forwarded state is spent.
      */
     consumeFlow: (input) =>
       Effect.gen(function* () {
@@ -97,7 +112,7 @@ export const makeRedirects = (
         if (carried === undefined || !sameSecret(carried, input.state)) {
           return yield* new AuthFlowRejected({ reason: 'browser-mismatch' })
         }
-        if (flow.purpose === 'bind') {
+        if (flow.purpose !== 'login') {
           const token = request.cookies[config.sessionCookieName]
           const held =
             token !== undefined &&
@@ -150,17 +165,8 @@ export const makeRedirects = (
     takePreparedBinding: (input) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
-        const site = request.headers['sec-fetch-site']
-        let sameOrigin = site === 'same-origin'
-        if (site === undefined && request.headers.referer !== undefined) {
-          try {
-            sameOrigin = new URL(request.headers.referer).origin === input.origin
-          } catch {
-            sameOrigin = false
-          }
-        }
         const state = request.cookies[flowCookie]
-        if (!sameOrigin || !state)
+        if (!setOutHere(request, input.origin) || !state)
           return yield* new AuthFlowRejected({ reason: 'browser-mismatch' })
         const flow = yield* redirects.consumeFlow({ provider: input.provider, state })
         if (

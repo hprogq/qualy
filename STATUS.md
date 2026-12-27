@@ -30,7 +30,7 @@
 
 接下来按以下顺序推进，每一步完成后更新本节：
 
-1. **资源库、组织与权限、用户中心的页面**（[方案](docs/plans/administration-pages.md)）：各页均已按用户审阅后的意见重做，只剩登录方式的「测试登录」；施工时作出、设计稿中没有的做法列在方案各节，等待用户过目。
+1. **资源库、组织与权限、用户中心的页面**（[方案](docs/plans/administration-pages.md)）：各页均已按用户审阅后的意见重做；施工时作出、设计稿中没有的做法列在方案各节，等待用户过目。
 2. **成绩、统计与导出**（[方案](docs/plans/results-and-statistics.md)）：批次的页面已全部改用同一套版面，框架、概览和时间安排也已重做（§32.128），只剩项目配置，设计稿等待用户确认后施工。施工时作出、裁决中没有写明的做法列在方案各节，等待用户过目。
 3. **归档与打印**：批次归档时生成可以长期保存的文件，参评人和工作人员可以打印结果。归档时如果从未公示过，提醒管理员。还没有设计。
 4. **评审依据第一版**（[方案](docs/plans/scoring-basis.md)，范围已裁决，见 §32.121；尚有问题待用户确认）：审核要点、业务字典和章程绑定到项目，供审核人和 AI 对照，不接入计分。AI 核对提示需要指明依据的是哪一条，所以排在它前面。
@@ -49,6 +49,7 @@
 - 浏览器协议升到第 8 版，发布前打开的页面会要求刷新。审核工作的接口已更换：`/assessment/review/inbox`、`/assessment/review/supplement-requests` 和 `siblings` 由 `/assessment/batches/:batchId/review/*` 和 `/assessment/review/instances/:instanceId/others` 取代；参评名单的 `participant-accounts`、`participant-scores` 等接口由 `/assessment/batches/:batchId/roster/*` 取代；行政认定的 `administrative-entries`、`administrative-records`、`administrative-record-previews` 和导入历史接口由 `/assessment/batches/:batchId/office/*` 取代；逐个设定阶段时间的 `phases/:phaseId/schedule` 由一次提交全部未开始阶段的 `phases/arrangement` 取代；人员权限的 `access/sync`、`staff-options` 和逐人停用、撤销的接口由 `/assessment/batches/:batchId/access/*` 取代，参评名单的 `participant-candidates` 随之删除。
 - 公示的设置改为多级名次（§32.119 ⑤），并记录首次查看（§32.123 ②），带来迁移 `20261225214001_publication-settings.sql`，需要维护窗口。它把已有公示和操作记录中的排名设置换成新的写法，并增加首次查看的表。公示的接口随之更换：`/assessment/publications/:publicationId/mine` 的内容改变，`accounts/:participantId` 取消，新增 `units`、`results`、`checks`、`since`、`uncounted`、`ties`、`exports`、`views` 和三个 `preview` 接口。
 - 组织变更的处理（§32.124）带来迁移 `20261225193617_access-handling.sql`，需要维护窗口。它把批次已经接受、但角色当时已经不包含的权限登记为已收回，以后组织再次授予时需要重新接受。
+- 测试登录带来迁移 `20261227093032_login-trials.sql`，只放宽 `auth_flows` 的两条约束，没有数据变化。
 - 新增权限「查看统计」（`assessment.statistics.view`，§32.121 ⑥），没有迁移。机构在角色中授予后，已有批次在人员权限中接受才生效；管理批次的人不需要它。
 
 ## 最近验证的代码状态

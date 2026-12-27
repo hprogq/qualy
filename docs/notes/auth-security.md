@@ -287,13 +287,24 @@ default-src 'self'; script-src 'self' 'sha256-pKAg+of2SxxrkLJX27pRnCgcyN5Ud1dmuO
 - **Cookie 仍是 host-only**(`__Host-` 前缀),永不设父域 Domain;公开 Auth URL 第一版保持不带租户段。
 - **驱动声明 `callback`** 即表示「会把人送走、还要送回来」:该类型的入口未配置公开地址时 readiness 不通过(`{kind:'public-origin'}`),
   因而不能启用;生产启动时若发现这样的入口在用,拒启并点名(开发告警)。`GET /auth/providers/{id}` 的 `callbackUrl` 就是拼好的绝对地址,给管理员填到对方系统里。
-- **一次性 flow**(`auth_flows`):32 字节随机 state 只存 sha256;10 分钟有效;purpose = `login | bind`,bind 必须钉住发起时的用户与会话
-  (`chk_auth_flows_bind`,会话被删即级联删 flow)。`consumeFlow` 在**一个事务内**条件消费(`consumed_at is null and expires_at > now()`),
-  然后校验同一入口、bind 校验会话仍存活;**规则内的拒绝提交「已烧毁」**并返回 `AuthFlowRejected { reason }`
+- **一次性 flow**(`auth_flows`):32 字节随机 state 只存 sha256;10 分钟有效;purpose = `login | bind | trial`,bind 与 trial 必须钉住发起时的用户与会话
+  (`chk_auth_flows_owner`,会话被删即级联删 flow)。`consumeFlow` 在**一个事务内**条件消费(`consumed_at is null and expires_at > now()`),
+  然后校验同一入口、bind 与 trial 校验会话仍存活;**规则内的拒绝提交「已烧毁」**并返回 `AuthFlowRejected { reason }`
   (`unknown | expired | consumed | provider-mismatch | session-mismatch`),只有缺陷整体回滚。
   payload(verifier、nonce)经 secrets 的 `seal/open` 封装,AAD 固定为该 flow 自己的身份,挪到另一条 flow 上就打不开。
   入口删除把未消费的 flow 标记为已消费;人被删除时其会话消失,挂在会话上的 flow 随之级联删除。
   返回路径只接受本应用内的路径(`safeReturnPath`),绝对 URL、协议相对 URL 一律丢弃。
+- **测试登录**(purpose = `trial`,2026-12-27):管理登录方式的人用自己的账号走完整个流程,入口未启用时也可以。
+  - 走的是登录的同一条路:同一个 start / callback 路由、同一套协议校验;只在最后一步不同,由 `concludeTrial` 记下结果,
+    **不建立也不改变会话,不写登录记录,不记审计**(没有改变任何配置)。
+  - 发起是一次写请求 `POST /auth/providers/{id}/trials`,权限与保存登录方式相同(`auth.provider.manage` 或 `auth.provider.trust.manage`),
+    并要求必填配置完整;它与绑定一样先准备一条 flow,`start?intent=trial` 只接受本站发起、由这个浏览器准备过的那一条。
+  - 未启用的入口对其他人仍然不可用:`resolveProvider` 只有在带回的 state 属于该入口一条未用过的 trial 时才放行。
+  - 驱动报告走到哪一步(`departure | return | proof`)、对方给出的错误代码、对方返回的属性和用来识别用户的值;
+    这个人是谁、是否停用、是否在适用范围内由核心回答。登录时这些原因不告诉登录者,测试时要告诉管理员,这是两者唯一的差别。
+  - 结果封存在同一条 flow 的 `payload_sealed`(另一个 AAD),最多 40 项属性、每项 200 字;只有发起测试的会话能读,
+    一小时后不再可读,行随 flow 一起清理。
+  - 驱动声明 `trial` 才能测试;平台自带的邮箱密码没有另一方,不提供。
 
 ## 出站、限流、上游凭据与入口字段(2026-09-23 定案)
 

@@ -18,6 +18,7 @@ import { signInDeps } from './sign-in/deps.ts'
 import { makeFinding } from './sign-in/finding.ts'
 import { makeSignInPage } from './sign-in/page.ts'
 import { makeRedirects } from './sign-in/redirects.ts'
+import { makeTrying } from './sign-in/trying.ts'
 import type { AnonymousTenantResolver } from './tenancy.ts'
 
 // the configuration a host hands this layer comes from the same place
@@ -33,9 +34,11 @@ export const make = Effect.fn('Auth.signIn.make')(function* () {
   const deps = yield* signInDeps
   const basics = signInBasics(deps)
   const finding = makeFinding(deps, basics)
+  const redirects = makeRedirects(deps, basics, finding)
   const sessions: LoginSessionsShape = {
     ...finding,
-    ...makeRedirects(deps, basics, finding),
+    ...redirects,
+    ...makeTrying(deps, basics, { ...finding, ...redirects }),
     ...makeAttempts(deps, basics),
     ...makeBindSubject(deps, basics),
     ...makeCompleteLogin(deps, basics),

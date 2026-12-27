@@ -437,6 +437,13 @@ export class ProviderConfigIncomplete extends Schema.TaggedError<ProviderConfigI
   { httpApiStatus: 409, identifier: 'AuthProviderConfigIncomplete' },
 ) {}
 
+/** no trial by that id of this entrance, tried in the session that asks and lately enough */
+export class ProviderTrialNotFound extends Schema.TaggedError<ProviderTrialNotFound>()(
+  'AUTH_PROVIDER_TRIAL_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AuthProviderTrialNotFound' },
+) {}
+
 /** the platform's own entrance is administered, never deleted */
 export class ProviderIsSystem extends Schema.TaggedError<ProviderIsSystem>()(
   'AUTH_PROVIDER_IS_SYSTEM',

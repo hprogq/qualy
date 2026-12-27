@@ -502,12 +502,15 @@ export const AuthFlow = defineEntity({
     /** sha256 of the state the other server carries; never the state itself */
     stateHash: p.character().length(64).unique('uq_auth_flows_state'),
     purpose: p.string().length(15),
-    /** a bind belongs to the person who began it, in the session they began it in */
+    /** a bind or a trial belongs to the person who began it, in the session they began it in */
     userId: p.uuid().nullable(),
     sessionId: p.uuid().nullable(),
     /** where in the application they asked to be returned to, if anywhere safe */
     returnPath: p.string().length(2048).nullable(),
-    /** what the driver has to remember, sealed under this flow */
+    /**
+     * What the driver has to remember, sealed under this flow; and once a
+     * trial has come back, what it found
+     */
     payloadSealed: p.text().nullable(),
     /**
      * The device the person said they were on when the flow left: the one
@@ -520,11 +523,11 @@ export const AuthFlow = defineEntity({
     createdAt: p.datetime().defaultRaw('now()'),
   },
   checks: [
-    { name: 'chk_auth_flows_purpose', expression: `purpose IN ('login', 'bind')` },
+    { name: 'chk_auth_flows_purpose', expression: `purpose IN ('login', 'bind', 'trial')` },
     { name: 'chk_auth_flows_device', expression: `device IN ('personal', 'shared')` },
     {
-      name: 'chk_auth_flows_bind',
-      expression: `(purpose = 'bind') = (user_id IS NOT NULL AND session_id IS NOT NULL)`,
+      name: 'chk_auth_flows_owner',
+      expression: `(purpose <> 'login') = (user_id IS NOT NULL AND session_id IS NOT NULL)`,
     },
   ],
   indexes: [

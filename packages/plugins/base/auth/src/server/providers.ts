@@ -5,6 +5,7 @@ import { makeProvidersAuthority } from './providers/authority.ts'
 import { makeConfiguring } from './providers/configuring.ts'
 import { providersDeps } from './providers/deps.ts'
 import { makeProviderReading } from './providers/reading.ts'
+import { makeProviderTrying } from './providers/trying.ts'
 
 // The ways into a tenant, administered.
 //
@@ -28,6 +29,7 @@ export const makeProviders = Effect.fn('Auth.makeProviders')(function* () {
     ...makeArranging(deps, authority),
     ...makeProviderReading(deps),
     ...makeProviderActivity(deps),
+    ...makeProviderTrying(deps, authority),
   }
 })
 

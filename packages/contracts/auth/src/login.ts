@@ -395,6 +395,16 @@ export interface LoginDriver {
    * as a reauthentication method.
    */
   readonly reauthenticate?: (provider: { readonly code: string }) => string
+  /**
+   * Where whoever administers this entrance is sent to try it, as a
+   * same-origin path of one of the driver's own routes: the whole way out and
+   * back with an account of their own, whether or not the entrance is in
+   * service, ending in what was found and never in a session. That route
+   * takes the trial the browser was prepared for, starts its flow as one, and
+   * hands what came back to `concludeTrial`. Absent means there is nothing on
+   * another side to try.
+   */
+  readonly trial?: (provider: { readonly code: string }) => string
 }
 
 /**
@@ -624,11 +634,18 @@ export interface StartedFlow {
   readonly expiresAt: Date
 }
 
+/**
+ * What a flow is for: signing in, binding an account to whoever is signed in,
+ * or trying the entrance, which is a sign-in up to the point of making a
+ * session and ends in what it found.
+ */
+export type FlowPurpose = 'login' | 'bind' | 'trial'
+
 /** a flow taken up exactly once */
 export interface ConsumedFlow {
   readonly flowId: string
-  readonly purpose: 'login' | 'bind'
-  /** whose flow it was, for a bind */
+  readonly purpose: FlowPurpose
+  /** whose flow it was, for a bind or a trial */
   readonly userId?: string
   readonly sessionId?: string
   /** where the person asked to be returned to, if anywhere safe */
@@ -663,6 +680,39 @@ export type SignInFailureReason =
   | 'provider-unavailable'
   /** the entrance stopped admitting the person's kind while the proof was being made */
   | 'audience-excluded'
+
+/** one thing the other side said of an account, by its own name for it */
+export interface TrialFact {
+  readonly name: string
+  readonly value: string
+}
+
+/** what a trial came to, as far as the driver can tell */
+export type TrialFinding =
+  | {
+      /** it got no further than the other side */
+      readonly kind: 'stopped'
+      /**
+       * Where: before anybody could be sent there, when they came back with
+       * nothing to check, or when what they brought was checked.
+       */
+      readonly at: 'departure' | 'return' | 'proof'
+      readonly reason: Extract<
+        SignInFailureReason,
+        'external-rejected' | 'external-unavailable' | 'external-invalid' | 'provider-unavailable'
+      >
+      /** the other side's own word for it, for whoever configures the entrance */
+      readonly detail?: string
+    }
+  | {
+      /** the other side vouched for somebody */
+      readonly kind: 'vouched'
+      /**
+       * What this entrance finds people by, as the answer has it: a number,
+       * an address, an account's id. Undefined where the answer holds none.
+       */
+      readonly by: string | undefined
+    }
 
 export interface SignedInUser {
   readonly id: string
@@ -734,6 +784,50 @@ export interface LoginSessionsShape {
     origin: string
   }) => Effect.Effect<void, AuthFlowRejected, HttpServerRequest>
   /**
+   * Prepare a trial of this entrance for this document's authenticated
+   * session, in service or not, and answer where to go: the path its driver
+   * declares. Who may try one is the caller's to have asked.
+   */
+  readonly prepareTrial: (input: {
+    tenantId: string
+    userId: string
+    sessionId: string
+    providerId: string
+  }) => Effect.Effect<
+    string,
+    SignInMethodUnavailable | SignInFlowRejected | TooManyAttempts,
+    HttpServerRequest
+  >
+  /**
+   * Spend the browser's prepared trial before starting the provider redirect.
+   * Answers the entrance it is of, which may be out of service, and the
+   * trial itself, for a departure that fails to be concluded with.
+   */
+  readonly takePreparedTrial: (input: {
+    providerCode: string
+    expectedType: string
+  }) => Effect.Effect<
+    { readonly provider: ResolvedProvider; readonly flow: ConsumedFlow },
+    AuthFlowRejected,
+    HttpServerRequest
+  >
+  /**
+   * Ends a trial in what it found, and answers where to send the browser.
+   *
+   * The questions a sign-in would have asked next are asked here - who that
+   * is, whether they may come in, whether this entrance is for their kind -
+   * and only answered: no session is made or touched, and nothing goes on
+   * the record of sign-ins. What was found is kept with the flow, sealed,
+   * for the session that tried it and nobody else.
+   */
+  readonly concludeTrial: (input: {
+    provider: ResolvedProvider
+    flow: ConsumedFlow
+    found: TrialFinding
+    /** what the other side said of the account, by its own names */
+    told?: readonly TrialFact[]
+  }) => Effect.Effect<string>
+  /**
    * Where this entrance's kind expects to be called back, absolute.
    *
    * Built from the deployment's public address and the path the driver
@@ -750,12 +844,12 @@ export interface LoginSessionsShape {
    * any other flow's. A bind pins the session it began in, so an account
    * bound on the way back is bound for the person who asked, in the session
    * they asked from - and begins only in a session that showed it is them
-   * a moment ago.
+   * a moment ago. A trial is pinned the same way.
    */
   readonly startFlow: (input: {
     provider: ResolvedProvider
-    purpose: 'login' | 'bind'
-    /** for a bind: who is doing it, and from which session */
+    purpose: FlowPurpose
+    /** for a bind or a trial: who is doing it, and from which session */
     binding?: { userId: string; sessionId: string }
     returnPath?: string
     payload?: FlowPayload
@@ -771,7 +865,7 @@ export interface LoginSessionsShape {
    * entrance is refused - and burned in the same breath, so a state that
    * reaches the wrong route is spent rather than left for a second attempt.
    * So is one that comes back to a browser other than the one that set out,
-   * and a bind that comes back outside the session it began in.
+   * and a bind or a trial that comes back outside the session it began in.
    */
   readonly consumeFlow: (input: {
     provider: ResolvedProvider
@@ -837,6 +931,12 @@ export interface LoginSessionsShape {
   readonly resolveProvider: (input: {
     providerCode: string
     expectedType: string
+    /**
+     * The state somebody came back with, if that is what this is. An
+     * entrance out of service is nobody's way in, but it answers to the
+     * return of a trial that set out from it.
+     */
+    returning?: string
   }) => Effect.Effect<ResolvedProvider | undefined>
   /**
    * The living person whose own field holds this value, when this door's

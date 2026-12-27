@@ -14,5 +14,8 @@ export const LOCAL_PROVIDER_CODE = 'local'
 /** where a link to set a new password lands, as the page declares it */
 export const RESET_PASSWORD_PATH = '/reset-password'
 
+/** the ways into the workspace, administered; where a trial of one comes back to */
+export const LOGIN_METHODS_PATH = '/organization/login-methods'
+
 /** where a link that proves or moves an email address lands */
 export const CONFIRM_EMAIL_PATH = '/confirm-email'

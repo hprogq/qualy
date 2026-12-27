@@ -50,7 +50,9 @@ export const authCasApiGroup = HttpApiGroup.make('authCas')
       // where to land once signed in; anything but a path inside this
       // application is dropped when the flow starts
       query: Schema.Struct({
-        intent: Schema.optional(Schema.Literal('reauthenticate')),
+        // `trial`: whoever administers the entrance trying it, which ends in
+        // what was found and never in a session
+        intent: Schema.optional(Schema.Literals(['reauthenticate', 'trial'])),
         returnTo: Schema.optional(Schema.String.check(Schema.isMaxLength(RETURN_PATH_MAX_LENGTH))),
       }),
       success: HttpApiSchema.Empty(302),

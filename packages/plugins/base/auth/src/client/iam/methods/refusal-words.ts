@@ -17,13 +17,18 @@ export type DoorRefusal = UseCaseApiFailure<
         | 'setAuthProviderOrder'
         | 'setRecommendedAuthProvider'
         | 'deleteAuthProvider'
-        | 'deleteAuthProviderSecret']
+        | 'deleteAuthProviderSecret'
+        | 'tryAuthProvider']
     >
   >
 >
 
 export const doorRefusalWords = (refusal: DoorRefusal): string => {
   switch (refusal._tag) {
+    case 'AUTH_FLOW_REJECTED':
+      return m.trial_unread()
+    case 'AUTH_METHOD_UNAVAILABLE':
+      return m.trial_unfinished()
     case 'AUTH_PROVIDER_ARRANGEMENT_INVALID':
       return m.error_providerArrangementInvalid()
     case 'AUTH_PROVIDER_CONFIG_INCOMPLETE':

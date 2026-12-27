@@ -93,6 +93,7 @@ export const makeProviderReading = (deps: ProvidersDeps) => {
                 )
           return {
             callbackUrl,
+            triable: driver?.trial !== undefined,
             provider: yield* viewOf(provider, answer.ready),
             missing: answer.missing as ReadinessGap[],
             // every setting as its box shows it, defaults included, so the

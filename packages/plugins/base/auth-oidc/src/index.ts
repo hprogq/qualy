@@ -6,6 +6,7 @@ import {
   type BindingRejection,
   type EntranceField,
   type LoginDriver,
+  type TrialFinding,
 } from '@qualy/auth-contract/login'
 import { AuthOutbound } from '@qualy/auth-contract/outbound'
 import { Login } from '@qualy/auth-contract/plugin'
@@ -195,6 +196,8 @@ export const driver: LoginDriver = {
   provesPresence: () => true,
   reauthenticate: ({ code }) =>
     urls.authOidc.start({ params: { providerCode: code }, query: { intent: 'reauthenticate' } }),
+  trial: ({ code }) =>
+    urls.authOidc.start({ params: { providerCode: code }, query: { intent: 'trial' } }),
 }
 
 const away = (location: string, status: 302 | 303 = 302) =>
@@ -292,21 +295,36 @@ const handlers = HttpApiBuilder.group(local, 'authOidc', (handlers) =>
       'start',
       Effect.fn('authOidc.start')(function* ({ params, query }) {
         const sessions = yield* LoginSessions
-        const provider = yield* sessions.resolveProvider({
-          providerCode: params.providerCode,
-          expectedType: 'oidc',
-        })
-        if (provider === undefined) return failed(new SignInMethodUnavailable())
+        const entrance = { providerCode: params.providerCode, expectedType: 'oidc' }
         const viewer = (yield* CurrentViewer).principal
         const binding = query.intent === 'bind'
         const afresh = query.intent === 'reauthenticate'
-        if ((binding || afresh) && viewer === undefined) return failed(new AuthRequired())
+        const trying = query.intent === 'trial'
+        if ((binding || afresh || trying) && viewer === undefined) return failed(new AuthRequired())
+        const trial = trying
+          ? yield* sessions.takePreparedTrial(entrance).pipe(Effect.option)
+          : undefined
+        if (trial?._tag === 'None') return failed(new SignInFlowRejected())
+        const provider = trial?.value.provider ?? (yield* sessions.resolveProvider(entrance))
+        if (provider === undefined) return failed(new SignInMethodUnavailable())
         const configured = yield* configurationOf(provider)
         if (configured === undefined) return failed(new SignInMethodUnavailable())
         if (configured.kind === 'failed') {
           yield* Effect.logWarning('oidc provider could not be configured').pipe(
             Effect.annotateLogs({ provider: provider.code, reason: configured.failure.reason }),
           )
+          if (trial !== undefined) {
+            const path = yield* sessions.concludeTrial({
+              ...trial.value,
+              found: {
+                kind: 'stopped',
+                at: 'departure',
+                reason: 'external-unavailable',
+                detail: configured.failure.reason,
+              },
+            })
+            return away(path, 303)
+          }
           return failed(new OidcUnavailable())
         }
         const callback = yield* sessions.callbackUrl(provider).pipe(Effect.option)
@@ -331,8 +349,8 @@ const handlers = HttpApiBuilder.group(local, 'authOidc', (handlers) =>
         const started = yield* sessions
           .startFlow({
             provider,
-            purpose: binding ? 'bind' : 'login',
-            ...(binding
+            purpose: binding ? 'bind' : trying ? 'trial' : 'login',
+            ...(binding || trying
               ? { binding: { userId: viewer!.userId, sessionId: viewer!.sessionId } }
               : {}),
             ...(query.returnTo === undefined ? {} : { returnPath: query.returnTo }),
@@ -372,6 +390,7 @@ const handlers = HttpApiBuilder.group(local, 'authOidc', (handlers) =>
         const provider = yield* sessions.resolveProvider({
           providerCode: params.providerCode,
           expectedType: 'oidc',
+          ...(query.state === undefined ? {} : { returning: query.state }),
         })
         if (provider === undefined) return failed(new SignInMethodUnavailable())
         if (query.state === undefined) return failed(new SignInFlowRejected())
@@ -394,16 +413,48 @@ const handlers = HttpApiBuilder.group(local, 'authOidc', (handlers) =>
           )
             return failed(new SignInFlowRejected())
         }
-        const back = (failure: { readonly _tag: string }) =>
-          flow.purpose === 'bind'
-            ? away(failureLocation(flow.returnPath ?? '/', failure), 303)
-            : failed(failure)
+        // A trial ends in what it found. A bind goes back to where it was
+        // asked from, a sign-in to the door, and a sign-in that was checked
+        // and did not hold is recorded.
+        const back = Effect.fnUntraced(function* (
+          found: Omit<Extract<TrialFinding, { kind: 'stopped' }>, 'kind' | 'at'>,
+          failure: { readonly _tag: string },
+          recorded = false,
+        ) {
+          if (flow.purpose === 'trial') {
+            const path = yield* sessions.concludeTrial({
+              provider,
+              flow,
+              found: {
+                kind: 'stopped',
+                at: query.error === undefined ? 'proof' : 'return',
+                ...found,
+                ...(query.error === undefined ? {} : { detail: query.error }),
+              },
+            })
+            return away(path, 303)
+          }
+          if (flow.purpose === 'bind') {
+            return away(failureLocation(flow.returnPath ?? '/', failure), 303)
+          }
+          if (recorded) yield* sessions.failAttempt(provider, { reason: found.reason })
+          return failed(failure)
+        })
 
         const configured = yield* configurationOf(provider)
-        if (configured === undefined) return back(new SignInMethodUnavailable())
-        if (configured.kind === 'failed') return back(new OidcUnavailable())
+        if (configured === undefined) {
+          return yield* back({ reason: 'provider-unavailable' }, new SignInMethodUnavailable())
+        }
+        if (configured.kind === 'failed') {
+          return yield* back(
+            { reason: 'external-unavailable', detail: configured.failure.reason },
+            new OidcUnavailable(),
+          )
+        }
         const callback = yield* sessions.callbackUrl(provider).pipe(Effect.option)
-        if (callback._tag === 'None') return back(new SignInMethodUnavailable())
+        if (callback._tag === 'None') {
+          return yield* back({ reason: 'provider-unavailable' }, new SignInMethodUnavailable())
+        }
         // the address the provider sent the person back to, under the public
         // origin it was issued with: the library reads the response from it
         // and checks the redirect it was issued to
@@ -422,12 +473,24 @@ const handlers = HttpApiBuilder.group(local, 'authOidc', (handlers) =>
           yield* Effect.logWarning('oidc provider did not name an account').pipe(
             Effect.annotateLogs({ provider: provider.code, reason: answer.reason }),
           )
-          if (flow.purpose === 'login') {
-            yield* sessions.failAttempt(provider, {
+          return yield* back(
+            {
               reason: answer.kind === 'rejected' ? 'external-rejected' : 'external-unavailable',
-            })
-          }
-          return back(answer.kind === 'rejected' ? new OidcRejected() : new OidcUnavailable())
+              detail: answer.reason,
+            },
+            answer.kind === 'rejected' ? new OidcRejected() : new OidcUnavailable(),
+            true,
+          )
+        }
+
+        if (flow.purpose === 'trial') {
+          const path = yield* sessions.concludeTrial({
+            provider,
+            flow,
+            found: { kind: 'vouched', by: answer.subject },
+            told: answer.told,
+          })
+          return away(path, 303)
         }
 
         if (flow.purpose === 'bind') {
@@ -439,7 +502,10 @@ const handlers = HttpApiBuilder.group(local, 'authOidc', (handlers) =>
               ...(answer.label === undefined ? {} : { displayLabel: answer.label }),
             })
             .pipe(Effect.result)
-          if (bound._tag === 'Failure') return back(bindFailure(bound.failure.reason))
+          if (bound._tag === 'Failure') {
+            const failure = bindFailure(bound.failure.reason)
+            return away(failureLocation(flow.returnPath ?? '/', failure), 303)
+          }
           return away(flow.returnPath ?? '/', 303)
         }
 

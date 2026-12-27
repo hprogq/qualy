@@ -12,7 +12,7 @@ import { Audit } from '@qualy/audit-contract/plugin'
 import { Settings } from '@qualy/settings-contract/plugin'
 import { authTermCategories, authTermDefinitions } from './terms.ts'
 import { SIGN_IN_PAGE, SIGN_IN_PAGE_PATH } from '@qualy/auth-contract/sign-in-failure'
-import { CONFIRM_EMAIL_PATH, RESET_PASSWORD_PATH } from './constants.ts'
+import { CONFIRM_EMAIL_PATH, LOGIN_METHODS_PATH, RESET_PASSWORD_PATH } from './constants.ts'
 import { userActions } from './actions.ts'
 import { SIGN_INS_SIDE } from './sides.ts'
 import {
@@ -291,7 +291,7 @@ const plugin = Plugin.define(
   }),
   Ui.page({
     id: 'auth/login-methods',
-    path: '/organization/login-methods',
+    path: LOGIN_METHODS_PATH,
     component: Ui.react('./client/iam/LoginMethodsPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.provider.read'),

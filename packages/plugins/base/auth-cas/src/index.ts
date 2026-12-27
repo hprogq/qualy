@@ -1,7 +1,12 @@
 import { Effect, Redacted } from 'effect'
 import { HttpServerResponse } from 'effect/http'
 import { HttpApiBuilder, HttpApiClient } from 'effect/http-api'
-import { LoginSessions, type EntranceField, type LoginDriver } from '@qualy/auth-contract/login'
+import {
+  LoginSessions,
+  type EntranceField,
+  type LoginDriver,
+  type TrialFinding,
+} from '@qualy/auth-contract/login'
 import { Login } from '@qualy/auth-contract/plugin'
 import { AuthRequired, CurrentViewer } from '@qualy/auth-contract/session'
 import {
@@ -23,6 +28,7 @@ import {
   CasTicketRejected,
   CasUpstreamUnavailable,
 } from './api.ts'
+import type { CasPrincipal } from './protocol/response.ts'
 import { settingsFrom, settingsOf } from './protocol/settings.ts'
 import {
   businessNoOf,
@@ -207,11 +213,19 @@ export const driver: LoginDriver = {
   provesPresence: ({ config }) => settingsOf(config)?.renew === true,
   reauthenticate: ({ code }) =>
     urls.authCas.start({ params: { providerCode: code }, query: { intent: 'reauthenticate' } }),
+  trial: ({ code }) =>
+    urls.authCas.start({ params: { providerCode: code }, query: { intent: 'trial' } }),
 }
 
 /** the person is sent somewhere; every answer here is one */
 const away = (location: string, status: 302 | 303 = 302) =>
   HttpServerResponse.redirect(location, { status })
+
+/** what the server said of somebody, as it named each thing */
+const toldOf = ({ principal, attributes }: CasPrincipal) => [
+  { name: 'user', value: principal },
+  ...Object.entries(attributes).map(([name, values]) => ({ name, value: values.join(', ') })),
+]
 
 /** back to the sign-in page, which says why */
 const failed = (failure: { readonly _tag: string; readonly retryAfterSeconds?: number }) =>
@@ -223,17 +237,20 @@ const handlers = HttpApiBuilder.group(local, 'authCas', (handlers) =>
       'start',
       Effect.fn('authCas.start')(function* ({ params, query }) {
         const sessions = yield* LoginSessions
-        const provider = yield* sessions.resolveProvider({
-          providerCode: params.providerCode,
-          expectedType: 'cas',
-        })
+        const entrance = { providerCode: params.providerCode, expectedType: 'cas' }
+        const trying = query.intent === 'trial'
+        const afresh = query.intent === 'reauthenticate'
+        const viewer = (yield* CurrentViewer).principal
+        if ((afresh || trying) && viewer === undefined) return failed(new AuthRequired())
+        const prepared = trying
+          ? yield* sessions.takePreparedTrial(entrance).pipe(Effect.option)
+          : undefined
+        if (prepared?._tag === 'None') return failed(new SignInFlowRejected())
+        const provider = prepared?.value.provider ?? (yield* sessions.resolveProvider(entrance))
         const settings = provider === undefined ? undefined : settingsOf(provider.config)
         if (provider === undefined || settings === undefined) {
           return failed(new SignInMethodUnavailable())
         }
-        const afresh = query.intent === 'reauthenticate'
-        const viewer = (yield* CurrentViewer).principal
-        if (afresh && viewer === undefined) return failed(new AuthRequired())
         if (afresh && !settings.renew) return failed(new SignInMethodUnavailable())
         const callback = yield* sessions.callbackUrl(provider).pipe(Effect.option)
         if (callback._tag === 'None') return failed(new SignInMethodUnavailable())
@@ -243,7 +260,10 @@ const handlers = HttpApiBuilder.group(local, 'authCas', (handlers) =>
         const started = yield* sessions
           .startFlow({
             provider,
-            purpose: 'login',
+            purpose: trying ? 'trial' : 'login',
+            ...(trying
+              ? { binding: { userId: viewer!.userId, sessionId: viewer!.sessionId } }
+              : {}),
             ...(query.returnTo === undefined ? {} : { returnPath: query.returnTo }),
             payload: (state) => {
               service = serviceFor(callback.value, Redacted.value(state))
@@ -275,6 +295,7 @@ const handlers = HttpApiBuilder.group(local, 'authCas', (handlers) =>
         const provider = yield* sessions.resolveProvider({
           providerCode: params.providerCode,
           expectedType: 'cas',
+          ...(query.flow === undefined ? {} : { returning: query.flow }),
         })
         const settings = provider === undefined ? undefined : settingsOf(provider.config)
         if (provider === undefined || settings === undefined) {
@@ -310,37 +331,69 @@ const handlers = HttpApiBuilder.group(local, 'authCas', (handlers) =>
             return failed(new SignInFlowRejected())
           if (!settings.renew) return failed(new SignInMethodUnavailable())
         }
+        /** a trial ends in what it found; a sign-in goes on the record and says why */
+        const stopped = (
+          found: Extract<TrialFinding, { kind: 'stopped' }>,
+          failure: { readonly _tag: string },
+        ) =>
+          flow.purpose === 'trial'
+            ? Effect.map(sessions.concludeTrial({ provider, flow, found }), (path) =>
+                away(path, 303),
+              )
+            : Effect.as(sessions.failAttempt(provider, { reason: found.reason }), failed(failure))
         // a return without a ticket - the person gave up, or the server
         // declined to sign them in - and anything that is not a service
         // ticket are refused without asking the server
         if (query.ticket === undefined || !isServiceTicket(query.ticket)) {
-          yield* sessions.failAttempt(provider, { reason: 'external-rejected' })
-          return failed(new CasTicketRejected())
+          return yield* stopped(
+            { kind: 'stopped', at: 'return', reason: 'external-rejected' },
+            new CasTicketRejected(),
+          )
         }
         const answer = yield* validateTicket(settings, service, query.ticket)
         if (answer.kind === 'unavailable') {
           yield* Effect.logWarning('cas validation did not answer').pipe(
             Effect.annotateLogs({ provider: provider.code, reason: answer.reason }),
           )
-          yield* sessions.failAttempt(provider, { reason: 'external-unavailable' })
-          return failed(new CasUpstreamUnavailable())
+          return yield* stopped(
+            {
+              kind: 'stopped',
+              at: 'proof',
+              reason: 'external-unavailable',
+              detail: answer.reason,
+            },
+            new CasUpstreamUnavailable(),
+          )
         }
         if (answer.kind === 'unreadable') {
           yield* Effect.logWarning(
             'cas validation answered in a form this driver cannot read',
           ).pipe(Effect.annotateLogs({ provider: provider.code }))
-          yield* sessions.failAttempt(provider, { reason: 'external-invalid' })
-          return failed(new CasResponseInvalid())
+          return yield* stopped(
+            { kind: 'stopped', at: 'proof', reason: 'external-invalid' },
+            new CasResponseInvalid(),
+          )
         }
         if (answer.kind === 'failure') {
           // the server's own code, which says nothing about the person
           yield* Effect.logInfo('cas refused a ticket').pipe(
             Effect.annotateLogs({ provider: provider.code, code: answer.code }),
           )
-          yield* sessions.failAttempt(provider, { reason: 'external-rejected' })
-          return failed(new CasTicketRejected())
+          return yield* stopped(
+            { kind: 'stopped', at: 'proof', reason: 'external-rejected', detail: answer.code },
+            new CasTicketRejected(),
+          )
         }
         const businessNo = businessNoOf(answer.principal, settings.identity)
+        if (flow.purpose === 'trial') {
+          const path = yield* sessions.concludeTrial({
+            provider,
+            flow,
+            found: { kind: 'vouched', by: businessNo },
+            told: toldOf(answer.principal),
+          })
+          return away(path, 303)
+        }
         const person =
           businessNo === undefined
             ? undefined

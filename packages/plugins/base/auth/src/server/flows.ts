@@ -7,6 +7,7 @@ import {
   AuthFlowRejected,
   type ConsumedFlow,
   type FlowPayload,
+  type FlowPurpose,
   type FlowRejection,
   type ResolvedProvider,
   type StartedFlow,
@@ -21,8 +22,8 @@ import { deviceAtStart, recordFlowDevice } from './sign-in-device.ts'
 // the moment it comes back.
 //
 // What a flow has to guarantee is narrow and absolute: it is taken up at most
-// once, by the entrance that started it, before it expires, and - for a bind -
-// in the session it began in. Everything else a protocol needs (a verifier, a
+// once, by the entrance that started it, before it expires, and - for a bind
+// or a trial - in the session it began in. Everything else a protocol needs (a verifier, a
 // nonce) travels in a payload the driver seals and nobody else can open.
 //
 // The state is a secret: 32 random bytes handed to the other server, stored
@@ -52,10 +53,17 @@ const payloadRef = (flow: {
   key: `${flow.providerId}:${flow.purpose}`,
 })
 
+/** the identity what a trial found is sealed under */
+export const findingRef = (flow: {
+  tenantId: string
+  flowId: string
+  providerId: string
+}): SecretRef => payloadRef({ ...flow, purpose: 'trial:found' })
+
 // where somebody asked to be returned to: one rule with the browser's
 export { safeReturnPath }
 
-/** a live session of this person, which is what a bind may be pinned to */
+/** a live session of this person, which is what a bind or a trial is pinned to */
 const liveSession = (tenantId: string, userId: string, sessionId: string) =>
   db
     .query((k) =>
@@ -100,7 +108,7 @@ export const makeFlows = Effect.fn('Auth.makeFlows')(function* () {
 
   const startFlow = (input: {
     provider: ResolvedProvider
-    purpose: 'login' | 'bind'
+    purpose: FlowPurpose
     binding?: { userId: string; sessionId: string }
     returnPath?: string
     payload?: FlowPayload
@@ -108,20 +116,19 @@ export const makeFlows = Effect.fn('Auth.makeFlows')(function* () {
     withDb(
       transaction(
         Effect.gen(function* () {
-          if (input.purpose === 'bind') {
+          const owner = input.purpose === 'login' ? undefined : input.binding
+          if (input.purpose !== 'login') {
             if (
-              input.binding === undefined ||
-              !(yield* liveSession(
-                input.provider.tenantId,
-                input.binding.userId,
-                input.binding.sessionId,
-              ))
+              owner === undefined ||
+              !(yield* liveSession(input.provider.tenantId, owner.userId, owner.sessionId))
             ) {
               return yield* new AuthFlowRejected({ reason: 'session-mismatch' })
             }
             // another way in is a way in for whoever holds the session: it
             // begins only in one that showed it is its owner's a moment ago
-            yield* requireReauthenticated(input.provider.tenantId, input.binding.sessionId)
+            if (input.purpose === 'bind') {
+              yield* requireReauthenticated(input.provider.tenantId, owner.sessionId)
+            }
           }
           yield* sweep
           // what the person said of their device, read where they set out
@@ -157,8 +164,8 @@ export const makeFlows = Effect.fn('Auth.makeFlows')(function* () {
                 authProviderId: input.provider.providerId,
                 stateHash: digest(Redacted.value(state)),
                 purpose: input.purpose,
-                userId: input.purpose === 'bind' ? input.binding!.userId : null,
-                sessionId: input.purpose === 'bind' ? input.binding!.sessionId : null,
+                userId: owner?.userId ?? null,
+                sessionId: owner?.sessionId ?? null,
                 returnPath: safeReturnPath(input.returnPath) ?? null,
                 payloadSealed: sealed,
                 device,
@@ -231,8 +238,8 @@ export const makeFlows = Effect.fn('Auth.makeFlows')(function* () {
           ) {
             return { ok: false as const, reason: 'provider-mismatch' as const }
           }
-          const purpose = row.purpose as 'login' | 'bind'
-          if (purpose === 'bind') {
+          const purpose = row.purpose as FlowPurpose
+          if (purpose !== 'login') {
             const held =
               row.userId !== null &&
               row.sessionId !== null &&
@@ -282,16 +289,72 @@ export const makeFlows = Effect.fn('Auth.makeFlows')(function* () {
       ),
     )
 
-  return { startFlow, consumeFlow }
+  /** whether this is the state of a trial that is out, begun at this entrance */
+  const trialIsOut = (input: { tenantId: string; providerId: string; state: string }) =>
+    db
+      .query((k) =>
+        k
+          .selectFrom('AuthFlow')
+          .select('id')
+          .where('stateHash', '=', digest(input.state))
+          .where('tenantId', '=', input.tenantId)
+          .where('authProviderId', '=', input.providerId)
+          .where('purpose', '=', 'trial')
+          .where('consumedAt', 'is', null)
+          .where('expiresAt', '>', sql<Date>`now()`)
+          .executeTakeFirst(),
+      )
+      .pipe(Effect.map((row) => row !== undefined))
+
+  /**
+   * What a trial found, kept in the place of what it carried: nothing opens
+   * that again once the flow is taken up. How long it has been since then is
+   * how long the other side took to be asked.
+   */
+  const keepFinding = (
+    of: { tenantId: string; providerId: string; flowId: string },
+    write: (tookMs: number) => string,
+  ): Effect.Effect<void> =>
+    withDb(
+      Effect.gen(function* () {
+        const taken = yield* db.query((k) =>
+          k
+            .selectFrom('AuthFlow')
+            .select(
+              sql<number>`round(extract(epoch from clock_timestamp() - consumed_at) * 1000)::int`.as(
+                'tookMs',
+              ),
+            )
+            .where('tenantId', '=', of.tenantId)
+            .where('authProviderId', '=', of.providerId)
+            .where('id', '=', of.flowId)
+            .where('purpose', '=', 'trial')
+            .where('consumedAt', 'is not', null)
+            .executeTakeFirst(),
+        )
+        if (taken === undefined) return yield* Effect.die(new Error('no such trial to conclude'))
+        const sealed = yield* secrets.seal(findingRef(of), Redacted.make(write(taken.tookMs)))
+        yield* db.query((k) =>
+          k
+            .updateTable('AuthFlow')
+            .set({ payloadSealed: sealed })
+            .where('tenantId', '=', of.tenantId)
+            .where('id', '=', of.flowId)
+            .execute(),
+        )
+      }),
+    ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error)))
+
+  return { startFlow, consumeFlow, trialIsOut, keepFinding }
 })
 
 /**
  * Every open flow of a door, ended because the door is gone.
  *
  * A door is only ever soft-deleted, so nothing ends these for us. A person's
- * flows need no such call: a flow that belongs to somebody is a bind, a bind
- * is pinned to the session it began in, and deleting a person deletes their
- * sessions - which takes the flows with them.
+ * flows need no such call: a flow that belongs to somebody is a bind or a
+ * trial, both are pinned to the session they began in, and deleting a person
+ * deletes their sessions - which takes the flows with them.
  */
 export const endFlowsOfProvider = (tenantId: string, providerId: string) =>
   db.query((k) =>

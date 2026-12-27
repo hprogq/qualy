@@ -31,6 +31,7 @@ import { ArrangeSheet } from './methods/ArrangeSheet.tsx'
 import { DoorActs } from './methods/DoorActs.tsx'
 import { type Door, groupsOf, inService, triedOf } from './methods/doors.ts'
 import { DoorSheet } from './methods/DoorSheet.tsx'
+import { DoorTrial } from './methods/DoorTrial.tsx'
 import { NewDoor } from './methods/NewDoor.tsx'
 import * as m from '#messages'
 
@@ -53,6 +54,7 @@ export default function LoginMethodsPage() {
   const zone = useReaderZone()
   const [view] = usePageQueryState('view', '', { history: 'push' })
   const [doorId] = usePageQueryState('provider', '', { history: 'push' })
+  const [trialId] = usePageQueryState('trial', '')
   const write = usePageQueryUpdate()
   const doors = useQuery(query.identity.listAuthProviders.queryOptions())
   const log = view === LOG && readable
@@ -75,7 +77,7 @@ export default function LoginMethodsPage() {
       queries.invalidateQueries({ queryKey: ['audit'] }),
     ])
   const show = (next: { provider?: string; view?: string }) =>
-    write({ provider: '', view: '', ...next }, { history: 'push' })
+    write({ provider: '', view: '', trial: '', ...next }, { history: 'push' })
   const { canManage = false, canManageTrust = false } = doors.data?.capabilities ?? {}
   const { primary, secondary, resting } = groupsOf(rows)
   const lines = (some: readonly Door[]) =>
@@ -161,16 +163,28 @@ export default function LoginMethodsPage() {
                     </span>
                   ),
                 })}
-            {...(door !== undefined && canManage
+            {...(door !== undefined && (canManage || canManageTrust)
               ? {
                   tools: (
-                    <DoorActs
-                      key={door.id}
-                      door={door}
-                      detail={detail.data}
-                      refresh={refresh}
-                      onGone={() => show({})}
-                    />
+                    <>
+                      {detail.data?.triable === true && (
+                        <DoorTrial
+                          key={`try:${door.id}`}
+                          door={door}
+                          trialId={trialId}
+                          onClose={() => write({ trial: '' })}
+                        />
+                      )}
+                      {canManage && (
+                        <DoorActs
+                          key={door.id}
+                          door={door}
+                          detail={detail.data}
+                          refresh={refresh}
+                          onGone={() => show({})}
+                        />
+                      )}
+                    </>
                   ),
                 }
               : !log && canManageTrust && (kinds.data?.kinds.length ?? 0) > 0

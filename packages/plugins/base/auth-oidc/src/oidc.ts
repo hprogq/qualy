@@ -202,6 +202,8 @@ export type OidcAnswer =
       readonly label: string | undefined
       /** when the provider says the person last authenticated, in seconds; absent when it does not say */
       readonly authTime?: number
+      /** what the provider said of the account, by its own names */
+      readonly told: readonly { readonly name: string; readonly value: string }[]
     }
   | { readonly kind: 'rejected'; readonly reason: string }
   | { readonly kind: 'unavailable'; readonly reason: string }
@@ -227,6 +229,31 @@ const labelOf = (claims: Readonly<Record<string, unknown>>) => {
   }
   return undefined
 }
+
+/** what an ID Token carries about itself rather than about the account */
+const OF_THE_TOKEN = new Set([
+  'iss',
+  'aud',
+  'azp',
+  'exp',
+  'iat',
+  'nbf',
+  'jti',
+  'nonce',
+  'sid',
+  'at_hash',
+  'c_hash',
+  's_hash',
+])
+
+/** what was said of the account, each thing once and as text */
+const toldOf = (claims: Readonly<Record<string, unknown>>) =>
+  Object.entries(claims)
+    .filter(([name, value]) => !OF_THE_TOKEN.has(name) && value !== undefined && value !== null)
+    .map(([name, value]) => ({
+      name,
+      value: typeof value === 'string' ? value : JSON.stringify(value),
+    }))
 
 /**
  * The account a callback names: the code traded with the verifier, the ID
@@ -254,11 +281,13 @@ export const identify = async (
   const claims = tokens.claims()
   const subject = claims?.sub
   if (typeof subject !== 'string' || subject === '') return { kind: 'rejected', reason: 'no-sub' }
-  let label = labelOf(claims as Record<string, unknown>)
+  let told = claims as Record<string, unknown>
+  let label = labelOf(told)
   if (label === undefined && config.serverMetadata().userinfo_endpoint !== undefined) {
     try {
       const info = await client.fetchUserInfo(config, tokens.access_token, subject)
       label = labelOf(info)
+      told = { ...info, ...told }
     } catch {
       // a name is a courtesy; the sign-in stands on the ID Token
     }
@@ -268,6 +297,7 @@ export const identify = async (
     kind: 'account',
     subject,
     label,
+    told: toldOf(told),
     ...(typeof authTime === 'number' && Number.isFinite(authTime) ? { authTime } : {}),
   }
 }

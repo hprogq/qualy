@@ -4,6 +4,7 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { renderTexts } from '@qualy/text'
 import { Iam } from '../index.ts'
+import { SignIn } from '../sign-in.ts'
 import { handlersOf } from './handler.ts'
 
 // The ways into a tenant, administered.
@@ -63,6 +64,27 @@ export const providerHandlers = handlersOf({
     return renderTexts(yield* iam.providers.detail(principal.tenantId, params.providerId), {
       locale: yield* requestLocale,
     })
+  }),
+
+  tryAuthProvider: Effect.fn('iam.tryAuthProvider.handler')(function* ({ params }) {
+    const iam = yield* Iam
+    const { sessions } = yield* SignIn
+    const principal = yield* CurrentUser
+    yield* iam.providers.triable(principal, params.providerId)
+    return {
+      href: yield* sessions.prepareTrial({
+        tenantId: principal.tenantId,
+        userId: principal.userId,
+        sessionId: principal.sessionId,
+        providerId: params.providerId,
+      }),
+    }
+  }),
+
+  getAuthProviderTrial: Effect.fn('iam.getAuthProviderTrial.handler')(function* ({ params }) {
+    const iam = yield* Iam
+    const principal = yield* CurrentUser
+    return yield* iam.providers.trial(principal, params.providerId, params.trialId)
   }),
 
   deleteAuthProvider: Effect.fn('iam.deleteAuthProvider.handler')(function* ({ params, query }) {

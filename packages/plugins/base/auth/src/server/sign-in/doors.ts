@@ -42,11 +42,60 @@ export const providerByCode = (tenantId: string, providerCode: string, expectedT
   db.query((k) =>
     k
       .selectFrom('AuthProvider')
-      .select(['id', 'tenantId', 'type', 'code', 'version', 'config'])
+      .select(['id', 'tenantId', 'type', 'code', 'version', 'config', 'enabled'])
       .where('tenantId', '=', tenantId)
       .where('code', '=', providerCode)
       .where('type', '=', expectedType)
-      .where('enabled', '=', true)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst(),
+  )
+
+/** one entrance by its id, in service or not */
+export const providerById = (tenantId: string, providerId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('AuthProvider')
+      .select(['id', 'tenantId', 'type', 'code', 'version', 'config'])
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', providerId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst(),
+  )
+
+/** what an entrance finds a person by: a fact of their own, or an account they bound */
+export type Named =
+  | { readonly by: 'email' | 'businessNo'; readonly value: string }
+  | { readonly by: 'subject'; readonly value: string }
+
+/**
+ * The living person a proof names at one entrance, with what stands between
+ * them and coming in. Whether the entrance is for their kind is left to
+ * `doorAdmits`: a sign-in may not tell the two apart, and a trial has to.
+ */
+export const personNamed = (tenantId: string, providerId: string, named: Named) =>
+  db.query((k) =>
+    k
+      .selectFrom('User as u')
+      .innerJoin('UserType as t', (join) =>
+        join.onRef('t.tenantId', '=', 'u.tenantId').onRef('t.id', '=', 'u.userTypeId'),
+      )
+      .where('u.tenantId', '=', tenantId)
+      .where('u.deletedAt', 'is', null)
+      .where((eb) =>
+        named.by === 'subject'
+          ? eb.exists(
+              eb
+                .selectFrom('UserAuthBinding as b')
+                .select('b.id')
+                .whereRef('b.tenantId', '=', 'u.tenantId')
+                .whereRef('b.userId', '=', 'u.id')
+                .where('b.authProviderId', '=', providerId)
+                .where('b.subject', '=', named.value)
+                .where('b.revokedAt', 'is', null),
+            )
+          : eb(named.by === 'email' ? 'u.email' : 'u.businessNo', '=', named.value),
+      )
+      .select(['u.id', 'u.displayName', 'u.businessNo', 'u.enabled', 't.enabled as typeEnabled'])
       .executeTakeFirst(),
   )
 

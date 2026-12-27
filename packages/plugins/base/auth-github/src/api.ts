@@ -39,7 +39,9 @@ export const authGithubApiGroup = HttpApiGroup.make('authGithub')
       params: Schema.Struct({ providerCode }),
       query: Schema.Struct({
         // `bind` from somebody's own account: the account goes to them
-        intent: Schema.optional(Schema.Literal('bind')),
+        // `trial`: whoever administers the entrance trying it, which ends in
+        // what was found and never in a session
+        intent: Schema.optional(Schema.Literals(['bind', 'trial'])),
         returnTo: Schema.optional(Schema.String.check(Schema.isMaxLength(RETURN_PATH_MAX_LENGTH))),
       }),
       success: HttpApiSchema.Empty(302),

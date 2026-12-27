@@ -10,7 +10,8 @@ import {
   uuidInput,
 } from '@qualy/api-kit/schema'
 import { BUILTIN_LOGIN_ICONS } from '@qualy/auth-contract/login-icons'
-import { Authenticated } from '@qualy/auth-contract/session'
+import { Authenticated, TooManyAttempts } from '@qualy/auth-contract/session'
+import { SignInFlowRejected, SignInMethodUnavailable } from '@qualy/auth-contract/sign-in-failure'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import {
   ProviderArrangementInvalid,
@@ -21,6 +22,7 @@ import {
   ProviderIsSystem,
   ProviderKindUnavailable,
   ProviderNotFound,
+  ProviderTrialNotFound,
   ProviderVersionConflict,
   readinessGapSchema,
   RecoveryChannelRequired,
@@ -179,6 +181,8 @@ export const providerEndpoints = [
       missing: Schema.Array(readinessGapSchema),
       /** where its kind expects to be called back, for whoever configures the other end */
       callbackUrl: Schema.NullOr(Schema.String),
+      /** whether there is another side to go to and come back from, to try it */
+      triable: Schema.Boolean,
       config: Schema.Record(Schema.String, Schema.String),
       // `readable` false: stored, and it does not open under this
       // deployment's key; kept until somebody types it again
@@ -198,6 +202,48 @@ export const providerEndpoints = [
       }),
     }),
     error: [ProviderNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // Trying a door with an account of one's own, in service or not: answers
+  // where the browser goes from here. It comes back to the page of the ways
+  // in with the trial's id, by which what was found is read.
+  HttpApiEndpoint.post('tryAuthProvider', '/auth/providers/:providerId/trials', {
+    params: Schema.Struct({ providerId: uuidInput }),
+    success: Schema.Struct({ href: Schema.String }),
+    error: [
+      ProviderNotFound,
+      ProviderKindUnavailable,
+      ProviderConfigIncomplete,
+      SignInMethodUnavailable,
+      SignInFlowRejected,
+      TooManyAttempts,
+      AccessDenied,
+    ],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('getAuthProviderTrial', '/auth/providers/:providerId/trials/:trialId', {
+    params: Schema.Struct({ providerId: uuidInput, trialId: uuidInput }),
+    success: Schema.Struct({
+      triedAt: Schema.String,
+      /** how far it got; `person` when the other side vouched for somebody */
+      at: Schema.Literals(['departure', 'return', 'proof', 'person']),
+      /** why a sign-in would have ended there; null when it would have gone through */
+      reason: Schema.NullOr(Schema.String),
+      /** the other side's own word for it */
+      detail: Schema.NullOr(Schema.String),
+      tookMs: Schema.NullOr(Schema.Number),
+      /** what the other side said of the account, by its own names */
+      told: Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
+      /** what this door finds people by, and what the answer had for it */
+      finds: Schema.Literals(['email', 'businessNo', 'subject']),
+      by: Schema.NullOr(Schema.String),
+      person: Schema.NullOr(
+        Schema.Struct({
+          id: Schema.String,
+          displayName: Schema.String,
+          businessNo: Schema.NullOr(Schema.String),
+        }),
+      ),
+    }),
+    error: [ProviderTrialNotFound, AccessDenied],
   }).middleware(Authenticated),
   HttpApiEndpoint.delete('deleteAuthProvider', '/auth/providers/:providerId', {
     params: Schema.Struct({ providerId: uuidInput }),

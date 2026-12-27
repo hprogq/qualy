@@ -6,6 +6,7 @@ import {
   type BindingRejection,
   type EntranceField,
   type LoginDriver,
+  type TrialFinding,
 } from '@qualy/auth-contract/login'
 import { Login } from '@qualy/auth-contract/plugin'
 import { AuthRequired, CurrentViewer } from '@qualy/auth-contract/session'
@@ -100,6 +101,8 @@ export const driver: LoginDriver = {
       urls.authGithub.start({ params: { providerCode: code }, query: { intent: 'bind' } }),
   },
   callback: ({ code }) => urls.authGithub.callback({ params: { providerCode: code }, query: {} }),
+  trial: ({ code }) =>
+    urls.authGithub.start({ params: { providerCode: code }, query: { intent: 'trial' } }),
 }
 
 const away = (location: string, status: 302 | 303 = 302) =>
@@ -141,18 +144,21 @@ const handlers = HttpApiBuilder.group(local, 'authGithub', (handlers) =>
       'start',
       Effect.fn('authGithub.start')(function* ({ params, query }) {
         const sessions = yield* LoginSessions
-        const provider = yield* sessions.resolveProvider({
-          providerCode: params.providerCode,
-          expectedType: 'github',
-        })
+        const entrance = { providerCode: params.providerCode, expectedType: 'github' }
+        // a bind and a trial are for whoever is signed in, in the session they are in
+        const viewer = (yield* CurrentViewer).principal
+        const binding = query.intent === 'bind'
+        const trying = query.intent === 'trial'
+        if ((binding || trying) && viewer === undefined) return failed(new AuthRequired())
+        const trial = trying
+          ? yield* sessions.takePreparedTrial(entrance).pipe(Effect.option)
+          : undefined
+        if (trial?._tag === 'None') return failed(new SignInFlowRejected())
+        const provider = trial?.value.provider ?? (yield* sessions.resolveProvider(entrance))
         const settings = provider === undefined ? undefined : settingsOf(provider.config)
         if (provider === undefined || settings === undefined) {
           return failed(new SignInMethodUnavailable())
         }
-        // a bind is for whoever is signed in, in the session they are in
-        const viewer = (yield* CurrentViewer).principal
-        const binding = query.intent === 'bind'
-        if (binding && viewer === undefined) return failed(new AuthRequired())
         const callback = yield* sessions.callbackUrl(provider).pipe(Effect.option)
         if (callback._tag === 'None') return failed(new SignInMethodUnavailable())
         if (binding) {
@@ -166,8 +172,8 @@ const handlers = HttpApiBuilder.group(local, 'authGithub', (handlers) =>
         const started = yield* sessions
           .startFlow({
             provider,
-            purpose: binding ? 'bind' : 'login',
-            ...(binding
+            purpose: binding ? 'bind' : trying ? 'trial' : 'login',
+            ...(binding || trying
               ? { binding: { userId: viewer!.userId, sessionId: viewer!.sessionId } }
               : {}),
             ...(query.returnTo === undefined ? {} : { returnPath: query.returnTo }),
@@ -204,6 +210,7 @@ const handlers = HttpApiBuilder.group(local, 'authGithub', (handlers) =>
         const provider = yield* sessions.resolveProvider({
           providerCode: params.providerCode,
           expectedType: 'github',
+          ...(query.state === undefined ? {} : { returning: query.state }),
         })
         const settings = provider === undefined ? undefined : settingsOf(provider.config)
         if (provider === undefined || settings === undefined) {
@@ -217,22 +224,45 @@ const handlers = HttpApiBuilder.group(local, 'authGithub', (handlers) =>
           return failed(new SignInFlowRejected())
         }
         const flow = taken.success
-        // a bind goes back to where it was asked from, a sign-in to the door
-        const back = (failure: { readonly _tag: string }) =>
-          flow.purpose === 'bind'
-            ? away(failureLocation(flow.returnPath ?? '/', failure), 303)
-            : failed(failure)
+        // A trial ends in what it found. A bind goes back to where it was
+        // asked from, a sign-in to the door, and only a sign-in is recorded:
+        // unless it was this side that could not go on.
+        const back = Effect.fnUntraced(function* (
+          found: Extract<TrialFinding, { kind: 'stopped' }>,
+          failure: { readonly _tag: string },
+        ) {
+          if (flow.purpose === 'trial') {
+            return away(yield* sessions.concludeTrial({ provider, flow, found }), 303)
+          }
+          if (flow.purpose === 'bind') {
+            return away(failureLocation(flow.returnPath ?? '/', failure), 303)
+          }
+          if (found.reason !== 'provider-unavailable') {
+            yield* sessions.failAttempt(provider, { reason: found.reason })
+          }
+          return failed(failure)
+        })
+        const unavailable = () =>
+          back(
+            { kind: 'stopped', at: 'proof', reason: 'provider-unavailable' },
+            new SignInMethodUnavailable(),
+          )
 
         if (query.error !== undefined || query.code === undefined) {
-          if (flow.purpose === 'login') {
-            yield* sessions.failAttempt(provider, { reason: 'external-rejected' })
-          }
-          return back(new GithubRejected())
+          return yield* back(
+            {
+              kind: 'stopped',
+              at: 'return',
+              reason: 'external-rejected',
+              ...(query.error === undefined ? {} : { detail: query.error }),
+            },
+            new GithubRejected(),
+          )
         }
         const clientSecret = yield* provider.secret('clientSecret').pipe(Effect.option)
-        if (clientSecret._tag === 'None') return back(new SignInMethodUnavailable())
+        if (clientSecret._tag === 'None') return yield* unavailable()
         const callback = yield* sessions.callbackUrl(provider).pipe(Effect.option)
-        if (callback._tag === 'None') return back(new SignInMethodUnavailable())
+        if (callback._tag === 'None') return yield* unavailable()
 
         const answer = yield* identify(settings.endpoints, {
           clientId: settings.clientId,
@@ -249,19 +279,38 @@ const handlers = HttpApiBuilder.group(local, 'authGithub', (handlers) =>
               reason: answer.reason,
             }),
           )
-          if (flow.purpose === 'login') {
-            yield* sessions.failAttempt(provider, {
+          return yield* back(
+            {
+              kind: 'stopped',
+              at: 'proof',
               reason: answer.kind === 'rejected' ? 'external-rejected' : 'external-unavailable',
-            })
-          }
-          return back(answer.kind === 'rejected' ? new GithubRejected() : new GithubUnavailable())
+              detail: answer.reason,
+            },
+            answer.kind === 'rejected' ? new GithubRejected() : new GithubUnavailable(),
+          )
+        }
+
+        if (flow.purpose === 'trial') {
+          const path = yield* sessions.concludeTrial({
+            provider,
+            flow,
+            found: { kind: 'vouched', by: answer.subject },
+            told: [
+              { name: 'id', value: answer.subject },
+              { name: 'login', value: answer.login },
+            ],
+          })
+          return away(path, 303)
         }
 
         if (flow.purpose === 'bind') {
           const bound = yield* sessions
             .bindSubject({ provider, flow, subject: answer.subject, displayLabel: answer.login })
             .pipe(Effect.result)
-          if (bound._tag === 'Failure') return back(bindFailure(bound.failure.reason))
+          if (bound._tag === 'Failure') {
+            const failure = bindFailure(bound.failure.reason)
+            return away(failureLocation(flow.returnPath ?? '/', failure), 303)
+          }
           return away(flow.returnPath ?? '/', 303)
         }
 
