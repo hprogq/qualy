@@ -5,7 +5,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Button } from '@qualy/ui/button'
 import { useLocale } from '@qualy/web-i18n'
 import type { LocalDraft } from '../draft/local-draft.ts'
-import { shortWhen } from '../library/library-styles.ts'
+import { shortWhen } from '../words/when-words.ts'
 import { workbenchStyles as w } from './workbench-styles.ts'
 import * as m from '#messages'
 

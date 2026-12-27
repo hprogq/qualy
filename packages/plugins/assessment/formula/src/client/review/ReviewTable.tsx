@@ -1,23 +1,13 @@
 import * as stylex from '@stylexjs/stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLocale } from '@qualy/web-i18n'
 import { CheckIcon } from 'lucide-react'
-import type { ProposedExample } from '../../surfaces.ts'
-import type { DraftExample } from '../draft/content.ts'
 import { writtenIn } from '../examples/edits.ts'
 import { ExampleGrid, type GridRow } from '../examples/ExampleGrid.tsx'
 import type { ParameterMark } from '../parameters/ParameterLines.tsx'
-import {
-  choiceOf,
-  decided,
-  shownOf,
-  written,
-  type Decision,
-  type ReviewRow,
-} from './candidate-review.ts'
+import { choiceOf, decided, shownOf, written, type Decision } from './candidate-review.ts'
+import { asDraft, rowOf } from './review-row.tsx'
 import type { CandidateReview } from './use-candidate-review.ts'
 import * as m from '#messages'
 
@@ -26,39 +16,9 @@ import * as m from '#messages'
 // taken, left, or written by the author themselves - in the line itself.
 
 const styles = stylex.create({
-  did: {
-    display: 'inline-flex',
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 6,
-    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
-    lineHeight: '18px',
-    fontWeight: 400,
-    color: tokens.surfaceMutedForeground,
-  },
-  piece: { width: 8, height: 8, flexShrink: 0, borderRadius: 2 },
-  change: { backgroundColor: tokens.foreground },
-  remove: { backgroundColor: marks.past },
-  add: { backgroundColor: marks.settled },
   choice: { display: 'inline-flex', alignItems: 'center', gap: 4 },
   tick: { color: marks.settled },
 })
-
-const KINDS = {
-  change: m.review_parameterChanged,
-  remove: m.review_parameterRemoved,
-  add: m.review_parameterAdded,
-} as const
-
-/** what the proposal does with an example */
-export function DidMark({ kind }: { readonly kind: Exclude<ReviewRow['kind'], 'keep'> }) {
-  return (
-    <span data-testid="formula-review-kind" data-kind={kind} {...stylex.props(styles.did)}>
-      <span aria-hidden {...stylex.props(styles.piece, styles[kind])} />
-      {KINDS[kind]()}
-    </span>
-  )
-}
 
 const DECISIONS: readonly (readonly [Decision, () => string])[] = [
   ['accepted', m.review_take],
@@ -106,28 +66,6 @@ export function DecisionKeys({
       ))}
     </ToggleGroup>
   )
-}
-
-const asDraft = (key: string, example: ProposedExample): DraftExample => ({ key, ...example })
-
-/** one row as the table draws it; what is taken away still says what it was */
-export const rowOf = (
-  review: CandidateReview,
-  row: ReviewRow,
-  index: number,
-): Omit<GridRow, 'acts'> => {
-  const decision = choiceOf(row, review.choices)
-  const shown = shownOf(row, review.choices)
-  return {
-    key: row.key,
-    index,
-    example: asDraft(row.key, (shown ?? row.before ?? row.after)!),
-    tried: review.tried.get(row.key),
-    gone: shown === null,
-    was: row.kind === 'change' && decision !== 'rejected' ? row.before : null,
-    writable: decision === 'custom',
-    ...(row.kind === 'keep' ? {} : { aside: <DidMark kind={row.kind} /> }),
-  }
 }
 
 export function ReviewTable({

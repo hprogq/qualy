@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormulaLanguageClient } from '../language/index.ts'
-import { linesOf } from './CodeLines.tsx'
+import { linesOf } from './lines.ts'
 import { highlightFormulaSource, inkOf, type SourceInk } from './source-highlight.ts'
 
 /**

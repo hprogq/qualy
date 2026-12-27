@@ -1,10 +1,9 @@
 import { Effect } from 'effect'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { page } from 'vitest/browser'
 import type { ListedFormula } from '../src/api.ts'
 import FormulaListPage from '../src/client/FormulaListPage.tsx'
-import FormulaTemplatesPage from '../src/client/FormulaTemplatesPage.tsx'
-import { PARAMETERS, SOURCE, parametersOf, speakPlain } from './support/language.tsx'
+import { PARAMETERS, parametersOf, speakPlain } from './support/language.tsx'
 import { formulaServer, type FormulaServer } from './support/server.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
@@ -244,54 +243,4 @@ it('is one list on a phone, each a press away from its page', async () => {
   await rows().getByRole('link').click()
   await expect.element(page.getByTestId('editor-page')).toBeInTheDocument()
   expect(addressNow()).toBe(`/formulas/${server.id}`)
-})
-
-describe('the formulas of others', () => {
-  const template = (at: number) => ({
-    versionId: `version-${String(at)}`,
-    functionId: `formula-${String(at)}`,
-    functionName: `模板 ${String(at)}`,
-    description: null,
-    versionNo: 1,
-    releaseName: '初版',
-    publishedAt: '2026-10-01T00:00:00.000Z',
-    authorUserId: 'author',
-    authorName: '林知远',
-    parameters: PARAMETERS,
-    source: SOURCE,
-    sourceStatus: 'active',
-  })
-
-  it('come a page at a time, and from the first one once they are looked for', async () => {
-    const list = vi.fn(({ query }: { query: Record<string, string> }) => {
-      const at = Number(query['page'])
-      return Effect.succeed(
-        pageOf([template(at)], { total: query['search'] === undefined ? 151 : 1, page: at }),
-      )
-    })
-    await open({ listFormulaTemplates: list }, { route: '?page=2', Page: FormulaTemplatesPage })
-    const pager = page.getByTestId('formula-pager')
-    await expect.element(pager).toHaveAttribute('data-page', '2')
-    await pager.getByRole('button', { name: '4', exact: true }).click()
-    await expect.element(pager).toHaveAttribute('data-page', '4')
-    await page.getByRole('searchbox').fill('竞赛')
-    await expect.poll(() => list.mock.lastCall?.[0].query).toEqual({ page: '1', search: '竞赛' })
-    expect(addressNow()).not.toContain('page=')
-    await userEvent.keyboard('{Escape}')
-  })
-
-  it('keep every key within the narrowest window', async () => {
-    await page.viewport(320, 740)
-    await open(
-      { listFormulaTemplates: pageOf([template(4)], { page: 4, total: 151 }) },
-      { route: '?page=999', Page: FormulaTemplatesPage },
-    )
-    const pager = page.getByTestId('formula-pager')
-    await expect.element(pager).toHaveAttribute('data-page', '4')
-    for (const button of pager.getByRole('button').elements()) {
-      const bounds = button.getBoundingClientRect()
-      expect(bounds.left).toBeGreaterThanOrEqual(0)
-      expect(bounds.right).toBeLessThanOrEqual(320)
-    }
-  })
 })

@@ -399,6 +399,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-llm/api': 'the feature notice and user acknowledgement contract',
   '@qualy/plugin-assessment-formula/api':
     'the author archive operation for undoing a new private draft',
+  '@qualy/plugin-assessment-formula/line-diff': 'which lines of a source another one adds or drops',
   '@qualy/plugin-assessment-formula/language': 'what a language formulas are written in implements',
   '@qualy/plugin-assessment-formula/language/client':
     'the registry such a language registers its half of a page into',

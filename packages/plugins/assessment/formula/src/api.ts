@@ -258,7 +258,40 @@ const templateSummary = Schema.Struct({
  * page that showed only the summary would leave a reader deciding whether to
  * copy something they cannot look at.
  */
-const templateDetail = Schema.Struct({ ...templateSummary.fields, ...contentView.fields })
+const templateDetail = Schema.Struct({
+  ...templateSummary.fields,
+  ...contentView.fields,
+  releaseNotes: Schema.NullOr(Schema.String),
+  /** the newest version of it this reader is offered, which may be another */
+  newestVersionNo: Schema.Number,
+  /** how many of its versions they are offered */
+  versionCount: Schema.Number,
+  /** how many formulas of theirs were started from it, whichever version */
+  copyCount: Schema.Number,
+})
+export type FormulaTemplate = typeof templateSummary.Type
+export type FormulaTemplateDetail = typeof templateDetail.Type
+
+/** one version of a formula somebody offers */
+const templateVersion = Schema.Struct({
+  versionId: Schema.String,
+  versionNo: Schema.Number,
+  releaseName: Schema.String,
+  releaseNotes: Schema.NullOr(Schema.String),
+  publishedAt: Schema.String,
+})
+export type FormulaTemplateVersion = typeof templateVersion.Type
+
+/** a formula of the reader's own that was started from it */
+const templateCopy = Schema.Struct({
+  functionId: Schema.String,
+  name: Schema.String,
+  status: Schema.Literals(['active', 'archived']),
+  /** the version it was started from, whether or not it is still offered */
+  versionNo: Schema.Number,
+  releaseName: Schema.String,
+})
+export type FormulaTemplateCopy = typeof templateCopy.Type
 
 /** a published version's audience, and what it looked like when read */
 const versionSharing = Schema.Struct({
@@ -675,8 +708,9 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
     }).middleware(Authenticated),
   )
   .add(
-    // published versions other authors have offered to where this reader
-    // stands. Never their own: those are already in their own library
+    // the formulas other authors have offered to where this reader stands,
+    // each by its newest version. Never their own: those are already in
+    // their own library
     HttpApiEndpoint.get('listFormulaTemplates', '/assessment/formula-templates', {
       query: Schema.Struct({ ...numberedPageQuery, search: Schema.optional(boundedText(200)) }),
       success: numberedPageOf(templateSummary),
@@ -692,6 +726,32 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
       success: Schema.Struct({ template: templateDetail }),
       error: [FormulaTemplateNotFound, AccessDenied],
     }).middleware(Authenticated),
+  )
+  .add(
+    // the versions of that formula they are offered, the newest first
+    HttpApiEndpoint.get(
+      'listFormulaTemplateVersions',
+      '/assessment/formula-templates/:versionId/versions',
+      {
+        params: Schema.Struct({ versionId: id }),
+        query: Schema.Struct({ ...numberedPageQuery }),
+        success: numberedPageOf(templateVersion),
+        error: [FormulaTemplateNotFound, AccessDenied],
+      },
+    ).middleware(Authenticated),
+  )
+  .add(
+    // what this reader started from it, from whichever version
+    HttpApiEndpoint.get(
+      'listFormulaTemplateCopies',
+      '/assessment/formula-templates/:versionId/copies',
+      {
+        params: Schema.Struct({ versionId: id }),
+        query: Schema.Struct({ ...numberedPageQuery }),
+        success: numberedPageOf(templateCopy),
+        error: [FormulaTemplateNotFound, AccessDenied],
+      },
+    ).middleware(Authenticated),
   )
   .add(
     // forking a template into a draft of your own. A copy, not a

@@ -12,44 +12,41 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 import { FolioHead } from '@qualy/ui/folio'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
-import { displayTitle, inputOrder, kindOf, type NormalizedInputSchema } from '@qualy/value-schema'
-import { useList, useLocale } from '@qualy/web-i18n'
+import { useLocale } from '@qualy/web-i18n'
 import {
   LoadFailure,
+  numberedPages,
   PageLink,
   useApi,
   useApiMutation,
   useApiQuery,
   useLoadFailure,
   usePageNavigate,
+  useRunApi,
+  isRecordId,
 } from '@qualy/web-runtime'
-import { useQuery } from '@qualy/web-runtime/query'
-import { ChevronRightIcon, CopyIcon, MoreHorizontalIcon } from 'lucide-react'
+import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
+import { ChevronRightIcon, MoreHorizontalIcon } from 'lucide-react'
 import type { FormulaDetail, ListedFormula } from '../../api.ts'
 import { formulaApi } from '../api.ts'
-import { CodeLines, Line, linesOf } from '../code/CodeLines.tsx'
-import { useSourceInk } from '../code/use-source-ink.ts'
 import { contentOf, isBlank } from '../draft/content.ts'
 import { forgetFormulaLocally } from '../draft/local-store.ts'
 import { UsesPanel } from '../history/UsesPanel.tsx'
-import { releaseWords } from '../history/Course.tsx'
+import { releaseWords } from '../history/history-words.ts'
 import { useCompilation } from '../language/use-compilation.ts'
 import { languageClient, useFormulaLanguage } from '../language/use-language.ts'
 import { useOutcomes } from '../language/use-outcomes.ts'
-import { useShortWhen } from '../library/library-styles.ts'
-import { constraintRules } from '../words/constraint-words.ts'
-import { kindWords } from '../words/kind-words.ts'
+import { useShortWhen } from '../words/when-words.ts'
 import { refusalWords } from '../words/refusal-words.ts'
 import { standingOf } from '../workbench/draft-standing.ts'
 import { FormulaDetailsDialog } from '../workbench/FormulaDetailsDialog.tsx'
-import { IconKey } from '../workbench/IconKey.tsx'
 import { PanelHead } from '../workbench/PanelHead.tsx'
 import { VerdictLine } from '../workbench/WorkHead.tsx'
-import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
+import { lineStyles as l } from './line-styles.ts'
+import { MoreKey } from './MoreKey.tsx'
+import { CodeHalf, Halves, ParameterList, Waiting } from './parts.tsx'
 import { formulaRead } from './reads.ts'
 import { StandingTag } from './standing.tsx'
 import * as m from '#messages'
@@ -58,118 +55,7 @@ import * as m from '#messages'
 // has to be told, what was published of it and where it is at work. It is
 // written on in a page of its own.
 
-const TWO = '@container folio (min-width: 1040px)'
-
 const styles = stylex.create({
-  two: {
-    display: 'flex',
-    minHeight: 0,
-    flexGrow: 1,
-    flexDirection: { default: 'column', [TWO]: 'row' },
-    fontSize: 14,
-    lineHeight: '22px',
-  },
-  says: {
-    display: 'flex',
-    minWidth: 0,
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    flexDirection: 'column',
-  },
-  gets: {
-    display: 'flex',
-    boxSizing: 'border-box',
-    width: { default: '100%', [TWO]: 468 },
-    maxWidth: { default: null, [TWO]: '46%' },
-    height: { default: '44%', [TWO]: 'auto' },
-    minHeight: 0,
-    flexShrink: 0,
-    flexDirection: 'column',
-    borderInlineStartWidth: { default: 0, [TWO]: 1 },
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.divider,
-    borderTopWidth: { default: 1, [TWO]: 0 },
-    borderTopStyle: 'solid',
-    borderTopColor: tokens.border,
-  },
-  codeHead: {
-    display: 'flex',
-    boxSizing: 'border-box',
-    height: 46,
-    flexShrink: 0,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingInline: '28px 14px',
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  codeTitle: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
-  code: { minHeight: 0, flexGrow: 1, overflow: 'auto', overscrollBehavior: 'contain' },
-  none: { margin: 0, padding: '14px 28px', fontSize: 13, color: tokens.mutedForeground },
-  getsHead: { paddingInline: { default: '28px 14px', [TWO]: '24px 14px' } },
-  scroll: {
-    minHeight: 0,
-    flexGrow: 1,
-    margin: 0,
-    padding: 0,
-    overflowY: 'auto',
-    listStyle: 'none',
-  },
-  given: {
-    display: 'grid',
-    minHeight: 42,
-    gridTemplateColumns: 'minmax(0, 1.05fr) minmax(0, 1.15fr) minmax(0, 1.2fr)',
-    alignItems: 'center',
-    gap: 12,
-    marginInline: { default: 28, [TWO]: 24 },
-    paddingBlock: 6,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-  },
-  cut: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  title: { fontWeight: 500 },
-  key: { fontSize: 12.5, color: tokens.mutedForeground },
-  rules: { color: tokens.surfaceMutedForeground },
-  release: {
-    display: 'flex',
-    minHeight: 56,
-    alignItems: 'center',
-    gap: 12,
-    marginInline: { default: 28, [TWO]: 24 },
-    paddingBlock: 8,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
-    color: 'inherit',
-    textDecoration: 'none',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    borderRadius: { default: null, ':focus-visible': 6 },
-  },
-  releaseWords: { minWidth: 0, flexGrow: 1 },
-  releaseName: {
-    display: 'block',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    fontWeight: 500,
-    textDecorationLine: { default: 'none', [stylex.when.ancestor(':hover')]: 'underline' },
-    textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 30%, transparent)`,
-    textUnderlineOffset: 3,
-  },
-  releaseUnder: {
-    display: 'block',
-    fontSize: 13,
-    lineHeight: '20px',
-    color: tokens.mutedForeground,
-  },
-  when: { flexShrink: 0, fontSize: 13, color: tokens.mutedForeground },
-  onward: { flexShrink: 0, color: tokens.mutedForeground },
-  waiting: { display: 'flex', flexDirection: 'column', gap: 14, padding: '20px 28px' },
   about: {
     display: { default: 'inline', [breakpoints.phone]: 'none' },
     minWidth: 0,
@@ -198,76 +84,48 @@ function DraftVerdict({ formula }: { readonly formula: FormulaDetail }) {
   return stays && verdict?.tone !== 'working' ? <VerdictLine verdict={verdict} /> : null
 }
 
-function Parameters({ parameters }: { readonly parameters: NormalizedInputSchema }) {
-  const locale = useLocale()
-  const list = useList()
-  const names = inputOrder(parameters)
-  if (names.length === 0) return <p {...stylex.props(styles.none)}>{m.parameters_empty()}</p>
-  return (
-    <ul data-testid="formula-parameters" {...stylex.props(styles.scroll)}>
-      {names.map((name) => {
-        const schema = parameters.properties[name]!
-        const kind = kindOf(schema)
-        const rules = constraintRules(schema, locale, true)
-        const words =
-          kind === 'choice'
-            ? list(rules)
-            : kind === 'boolean'
-              ? kindWords(kind)
-              : [kindWords(kind), ...rules.slice(0, 1)].join(m.words_and())
-        return (
-          <li key={name} {...stylex.props(styles.given)}>
-            <span
-              title={displayTitle(schema, name, locale)}
-              {...stylex.props(styles.cut, styles.title)}
-            >
-              {displayTitle(schema, name, locale)}
-            </span>
-            <span title={name} {...stylex.props(w.code, styles.cut, styles.key)}>
-              {name}
-            </span>
-            <span title={words} {...stylex.props(styles.cut, styles.rules)}>
-              {words}
-            </span>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 function Releases({ functionId, count }: { readonly functionId: string; readonly count: number }) {
+  const api = useApi(formulaApi)
   const query = useApiQuery(formulaApi)
+  const run = useRunApi()
   const locale = useLocale()
   const when = useShortWhen()
-  const read = useQuery({
-    ...query.assessmentFormula.listFormulaVersions.queryOptions({
-      params: { functionId },
-      query: { page: '1', limit: '50' },
-    }),
+  const params = { functionId }
+  const read = useInfiniteQuery({
+    queryKey: [...query.assessmentFormula.listFormulaVersions.key({ params, query: {} }), 'pages'],
+    ...numberedPages,
+    queryFn: ({ pageParam }) =>
+      run(
+        api.assessmentFormula.listFormulaVersions({ params, query: { page: String(pageParam) } }),
+      ),
     enabled: count > 0,
   })
-  if (count === 0) return <p {...stylex.props(styles.none)}>{m.editor_versionsEmpty()}</p>
+  if (count === 0) return <p {...stylex.props(l.none)}>{m.editor_versionsEmpty()}</p>
   return (
-    <ul data-testid="formula-versions" {...stylex.props(styles.scroll)}>
-      {(read.data?.items ?? []).map((version) => (
-        <li key={version.versionId}>
-          <PageLink
-            page="assessment-formula/editor"
-            params={{ functionId }}
-            search={{ view: `release-${String(version.versionNo)}` }}
-            className={stylex.props(styles.release, stylex.defaultMarker()).className}
-          >
-            <span {...stylex.props(styles.releaseWords)}>
-              <span {...stylex.props(styles.releaseName)}>{version.releaseName}</span>
-              <span {...stylex.props(styles.releaseUnder)}>{releaseWords(version)}</span>
-            </span>
-            <span {...stylex.props(styles.when)}>{when(version.publishedAt, locale)}</span>
-            <ChevronRightIcon size={16} aria-hidden {...stylex.props(styles.onward)} />
-          </PageLink>
-        </li>
-      ))}
-    </ul>
+    <div {...stylex.props(l.list)}>
+      <ul data-testid="formula-versions" {...stylex.props(l.lines)}>
+        {(read.data?.pages ?? []).flatMap(({ items }) =>
+          items.map((version) => (
+            <li key={version.versionId}>
+              <PageLink
+                page="assessment-formula/editor"
+                params={{ functionId }}
+                search={{ view: `release-${String(version.versionNo)}` }}
+                className={stylex.props(l.line, l.leads, stylex.defaultMarker()).className}
+              >
+                <span {...stylex.props(l.words)}>
+                  <span {...stylex.props(l.name)}>{version.releaseName}</span>
+                  <span {...stylex.props(l.under)}>{releaseWords(version)}</span>
+                </span>
+                <span {...stylex.props(l.when)}>{when(version.publishedAt, locale)}</span>
+                <ChevronRightIcon size={16} aria-hidden {...stylex.props(l.onward)} />
+              </PageLink>
+            </li>
+          )),
+        )}
+      </ul>
+      <MoreKey read={read} />
+    </div>
   )
 }
 
@@ -292,14 +150,15 @@ export function FormulaSheet({
   const [side, setSide] = useState<Side>('parameters')
   const [renaming, setRenaming] = useState(false)
   const [asking, setAsking] = useState<'archive' | 'delete' | null>(null)
-  const read = useQuery(
-    query.assessmentFormula.getFormulaFunction.queryOptions(formulaRead(functionId)),
-  )
+  // an address that cannot name a formula is not asked about
+  const shaped = isRecordId(functionId)
+  const read = useQuery({
+    ...query.assessmentFormula.getFormulaFunction.queryOptions(formulaRead(functionId)),
+    enabled: shaped,
+  })
   const formula = read.data?.function
   const client = languageClient(useFormulaLanguage(formula?.draft.language ?? ''))
   const source = formula?.draft.source ?? ''
-  const ink = useSourceInk(source, client)
-  const lines = useMemo(() => linesOf(source), [source])
   const refresh = () => queryClient.invalidateQueries({ queryKey: query.assessmentFormula.key() })
 
   const setStatus = useApiMutation({
@@ -328,14 +187,18 @@ export function FormulaSheet({
     onSettled: refresh,
   })
 
-  const absent = loadFailure.subject(read, {
-    missing: ['ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND'],
-    copy: { missing: { title: m.editor_goneTitle(), description: m.editor_goneHint() } },
-  })
+  const missing = { title: m.editor_goneTitle(), description: m.editor_goneHint() }
+  const absent = shaped
+    ? loadFailure.subject(read, {
+        missing: ['ASSESSMENT_FORMULA_FUNCTION_NOT_FOUND'],
+        copy: { missing },
+      })
+    : loadFailure.missing({ copy: { missing } })
   if (absent !== null) {
     return (
       <LoadFailure
         failure={absent}
+        back={{ page: 'assessment-formula/list', label: m.editor_goneBack() }}
         onRetry={() => void read.refetch()}
         retrying={read.isFetching}
       />
@@ -349,24 +212,11 @@ export function FormulaSheet({
       params: { functionId },
       ...(view === undefined ? {} : { search: { view } }),
     })
-  const copy = () => {
-    void navigator.clipboard
-      ?.writeText(source)
-      .then(() => toast.success(m.release_copied()))
-      .catch(() => toast.error(m.release_copyFailed()))
-  }
   const download = () => {
     const filename = fileNameOf([name], `.${client?.extension ?? 'txt'}`)
     downloadText({ filename, text: source, type: 'text/plain;charset=utf-8' })
     toast.success(m.editor_downloaded({ file: filename }))
   }
-  const waiting = (
-    <div role="status" {...stylex.props(styles.waiting)}>
-      {['42%', '66%', '54%', '70%', '38%'].map((width, index) => (
-        <Skeleton key={index} height={11} width={width} radius={4} />
-      ))}
-    </div>
-  )
   return (
     <>
       <FolioHead
@@ -374,7 +224,7 @@ export function FormulaSheet({
         page={m.list_title()}
         title={
           <span {...stylex.props(styles.named)}>
-            <span {...stylex.props(styles.cut)}>{name}</span>
+            <span {...stylex.props(l.cut)}>{name}</span>
             {listed !== undefined && <StandingTag formula={listed} />}
           </span>
         }
@@ -440,55 +290,34 @@ export function FormulaSheet({
           </>
         }
       />
-      <div {...stylex.props(styles.two)}>
-        <section aria-label={m.editor_source()} {...stylex.props(styles.says)}>
-          <div {...stylex.props(styles.codeHead)}>
-            <h3 {...stylex.props(styles.codeTitle)}>{m.editor_source()}</h3>
-            <IconKey label={m.list_copyCode()} disabled={isBlank(source)} onClick={copy}>
-              <CopyIcon size={16} aria-hidden />
-            </IconKey>
-          </div>
-          <div data-testid="formula-source" {...stylex.props(styles.code)}>
-            {formula === undefined ? (
-              waiting
-            ) : isBlank(source) ? (
-              <p {...stylex.props(styles.none)}>{m.trial_blank()}</p>
-            ) : (
-              <CodeLines aria-label={m.editor_source()}>
-                {lines.map((text, index) => (
-                  <Line key={index} number={index + 1} text={text} ink={ink?.[index]} />
-                ))}
-              </CodeLines>
-            )}
-          </div>
-        </section>
-        <section {...stylex.props(styles.gets)}>
-          <PanelHead<Side>
-            label={m.list_about()}
-            on={side}
-            onTab={setSide}
-            xstyle={styles.getsHead}
-            tabs={[
-              {
-                key: 'parameters',
-                label: m.parameters_label(),
-                count: Object.keys((formula?.draft ?? listed)?.parameters.properties ?? {}).length,
-              },
-              { key: 'versions', label: m.version_label(), count: read.data?.versionCount },
-              { key: 'uses', label: m.uses_title(), count: listed?.uses.count },
-            ]}
-          />
-          {side === 'uses' ? (
-            <UsesPanel functionId={functionId} versionNo={null} />
-          ) : formula === undefined || read.data === undefined ? (
-            waiting
-          ) : side === 'versions' ? (
-            <Releases functionId={functionId} count={read.data.versionCount} />
-          ) : (
-            <Parameters parameters={formula.draft.parameters} />
-          )}
-        </section>
-      </div>
+      <Halves
+        code={<CodeHalf source={formula?.draft.source} client={client} testId="formula-source" />}
+      >
+        <PanelHead<Side>
+          label={m.list_about()}
+          on={side}
+          onTab={setSide}
+          xstyle={l.tabs}
+          tabs={[
+            {
+              key: 'parameters',
+              label: m.parameters_label(),
+              count: Object.keys((formula?.draft ?? listed)?.parameters.properties ?? {}).length,
+            },
+            { key: 'versions', label: m.version_label(), count: read.data?.versionCount },
+            { key: 'uses', label: m.uses_title(), count: listed?.uses.count },
+          ]}
+        />
+        {side === 'uses' ? (
+          <UsesPanel functionId={functionId} versionNo={null} />
+        ) : formula === undefined || read.data === undefined ? (
+          <Waiting />
+        ) : side === 'versions' ? (
+          <Releases functionId={functionId} count={read.data.versionCount} />
+        ) : (
+          <ParameterList parameters={formula.draft.parameters} />
+        )}
+      </Halves>
       {formula !== undefined && (
         <FormulaDetailsDialog
           open={renaming}

@@ -24,7 +24,6 @@
       "react-server": "./src/client/FormulaListPage.server.tsx",
       "default": "./src/client/FormulaListPage.tsx"
     },
-    "./client/FormulaTemplatePage": "./src/client/FormulaTemplatePage.tsx",
     "./client/FormulaTemplatesPage": {
       "react-server": "./src/client/FormulaTemplatesPage.server.tsx",
       "default": "./src/client/FormulaTemplatesPage.tsx"

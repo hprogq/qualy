@@ -29,7 +29,9 @@ import {
   picksOf,
   type InputColumn,
 } from './columns.ts'
-import { ExampleRow, cellProblems, expectedProblem, sizeOf, type GridRow } from './ExampleRow.tsx'
+import { cellProblems, expectedProblem } from './example-problems.ts'
+import { ExampleRow, type GridRow } from './ExampleRow.tsx'
+import { sizeOf } from '../grid/column-size.ts'
 import * as m from '#messages'
 
 // Examples as a table that is written in: a line to each, a column to every

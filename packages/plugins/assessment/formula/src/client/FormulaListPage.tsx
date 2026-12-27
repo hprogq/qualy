@@ -1,13 +1,10 @@
 'use client'
-import * as stylex from '@stylexjs/stylex'
 import { useState, type ReactNode } from 'react'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { Folio, FolioBody, FolioFoot, FolioHead, FolioSheet, FootSpace } from '@qualy/ui/folio'
+import { Folio, FolioBody, FolioHead, FolioSheet } from '@qualy/ui/folio'
 import { Hints } from '@qualy/ui/hints'
 import { Nothing } from '@qualy/ui/nothing'
-import { Pager } from '@qualy/ui/pager'
-import { Skeleton } from '@qualy/ui/skeleton'
 import {
   LoadFailure,
   PageLink,
@@ -26,31 +23,16 @@ import { FormulaContents } from './list/FormulaContents.tsx'
 import { FormulaSheet } from './list/FormulaSheet.tsx'
 import { FormulaTable } from './list/FormulaTable.tsx'
 import { ListPhone } from './list/ListPhone.tsx'
+import { ListWaiting } from './list/ListWaiting.tsx'
 import { NewFormulaDialog } from './list/NewFormulaDialog.tsx'
-import { activeRead, archivedRead, listPlaceOf, searchRead } from './list/reads.ts'
-import { LibrarySearch } from './library/LibrarySearch.tsx'
+import { activeRead, archivedRead, listPlaceOf, tableRead } from './list/reads.ts'
+import { StandingTag } from './list/standing.tsx'
+import { ListPages, TableFoot } from './list/TablePages.tsx'
+import { LibrarySearch } from './list/LibrarySearch.tsx'
 import * as m from '#messages'
 
 // The formulas one has written: all of them by name beside the page, and on it
 // either the lot side by side or the one that is open.
-
-const styles = stylex.create({
-  waiting: { display: 'flex', flexDirection: 'column', gap: 26, padding: '22px 28px' },
-  row: { display: 'flex', alignItems: 'center', gap: 24 },
-  spring: { flexGrow: 1 },
-})
-
-const waiting = (
-  <div role="status" {...stylex.props(styles.waiting)}>
-    {['34%', '46%', '28%', '40%', '36%', '44%'].map((width, index) => (
-      <span key={index} {...stylex.props(styles.row)}>
-        <Skeleton height={12} width={width} radius={4} />
-        <span {...stylex.props(styles.spring)} />
-        <Skeleton height={12} width={92} radius={4} />
-      </span>
-    ))}
-  </div>
-)
 
 export default function FormulaListPage() {
   const query = useApiQuery(formulaApi)
@@ -70,15 +52,17 @@ export default function FormulaListPage() {
   const list = query.assessmentFormula.listFormulaFunctions
   const active = useQuery(list.queryOptions(activeRead))
   const archived = useQuery(list.queryOptions(archivedRead))
-  const found = useQuery({
-    ...list.queryOptions(searchRead(place)),
-    enabled: search !== '',
+  const listed = useQuery({
+    ...list.queryOptions(tableRead(place)),
     meta: { search },
     placeholderData: (before, was) => (was?.meta?.['search'] === search ? before : undefined),
   })
   const [inUse, putAway] = [active.data?.items ?? [], archived.data?.items ?? []]
-  const listed = search === '' ? active : found
   const formulas = listed.data?.items ?? []
+  const onPage = (page: number) => write({ page: page === 1 ? '' : String(page) })
+  // the archived ones come after the last of those in use
+  const ended =
+    listed.data !== undefined && listed.data.page * listed.data.pageSize >= listed.data.total
   const pick = (formula: string) => write({ formula, search: '', page: '' })
   const onSearch = (next: string) => write({ search: next, page: '', formula: '' })
 
@@ -99,7 +83,7 @@ export default function FormulaListPage() {
         />
       )
     }
-    if (listed.data === undefined) return waiting
+    if (listed.data === undefined) return <ListWaiting />
     return search === '' ? (
       <Nothing
         fills
@@ -142,25 +126,7 @@ export default function FormulaListPage() {
         {formulas.length === 0 ? nothing : <FormulaTable formulas={formulas} onOpen={pick} />}
       </FolioBody>
       {listed.data !== undefined && formulas.length > 0 && (
-        <FolioFoot label={m.pagination_label()}>
-          <FootSpace>
-            {m.list_shown({
-              from: (listed.data.page - 1) * listed.data.pageSize + 1,
-              to: (listed.data.page - 1) * listed.data.pageSize + formulas.length,
-              total: listed.data.total,
-            })}
-          </FootSpace>
-          {search !== '' && listed.data.total > listed.data.pageSize && (
-            <Pager
-              label={m.pagination_label()}
-              page={listed.data.page}
-              pageSize={listed.data.pageSize}
-              total={listed.data.total}
-              disabled={listed.isFetching}
-              onPage={(page) => write({ page: page === 1 ? '' : String(page) })}
-            />
-          )}
-        </FolioFoot>
+        <TableFoot of={listed.data} busy={listed.isFetching} onPage={onPage} />
       )}
     </>
   )
@@ -170,12 +136,33 @@ export default function FormulaListPage() {
       <ScreenFill from="tablet" />
       <AtWidth below={768}>
         <ListPhone
+          title={m.list_title()}
           titleRef={titleRef}
-          formulas={search === '' ? [...inUse, ...putAway] : formulas}
+          testId={{ list: 'formula-list', row: 'formula-row' }}
+          rows={[...formulas, ...(search === '' && ended ? putAway : [])].map((one) => ({
+            id: one.id,
+            name: one.name,
+            about: one.description,
+            tag: <StandingTag formula={one} />,
+          }))}
+          linkOf={(functionId, children, className) => (
+            <PageLink
+              page="assessment-formula/editor"
+              params={{ functionId }}
+              className={className}
+            >
+              {children}
+            </PageLink>
+          )}
           search={search}
           onSearch={onSearch}
           onNew={() => setCreating(true)}
           empty={nothing}
+          pages={
+            listed.data !== undefined && (
+              <ListPages of={listed.data} busy={listed.isFetching} onPage={onPage} />
+            )
+          }
         />
       </AtWidth>
       <AtWidth from={768}>

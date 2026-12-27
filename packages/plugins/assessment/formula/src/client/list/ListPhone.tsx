@@ -1,19 +1,17 @@
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
+import { Screen } from '@qualy/ui/screen'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { PageLink } from '@qualy/web-runtime'
 import { ChevronRightIcon, PlusIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { ListedFormula } from '../../api.ts'
-import { LibraryScreen } from '../library/library.tsx'
-import { LibrarySearch } from '../library/LibrarySearch.tsx'
-import { StandingTag } from './standing.tsx'
+import { LibrarySearch } from './LibrarySearch.tsx'
 import * as m from '#messages'
 
-// One's formulas in the hand: a line to each, and the formula itself a press
-// away.
+// Formulas in the hand, one's own or the ones others offer: a line to each, and
+// the formula itself a press away.
 
 const styles = stylex.create({
+  screen: { display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0 },
   page: { display: 'flex', flexDirection: 'column', gap: 14, paddingBlockEnd: 24 },
   card: {
     margin: 0,
@@ -39,6 +37,16 @@ const styles = stylex.create({
     textDecoration: 'none',
     outline: 'none',
   },
+  key: {
+    boxSizing: 'border-box',
+    width: 'calc(100% - 16px)',
+    borderInlineWidth: 0,
+    borderBlockEndWidth: 0,
+    paddingInlineStart: 0,
+    backgroundColor: 'transparent',
+    font: 'inherit',
+    textAlign: 'start',
+  },
   words: { minWidth: 0, flexGrow: 1 },
   head: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 8 },
   name: {
@@ -62,66 +70,102 @@ const styles = stylex.create({
   onward: { flexShrink: 0, color: tokens.mutedForeground },
 })
 
+export interface PhoneLine {
+  readonly id: string
+  readonly name: string
+  readonly about: string | null
+  /** a word on how it stands, beside its name */
+  readonly tag?: ReactNode
+  /** whose it is, at the end of the line under the name */
+  readonly aside?: string | null
+}
+
 export function ListPhone({
+  title,
   titleRef,
-  formulas,
+  testId,
+  rows,
+  onOpen,
+  linkOf,
   search,
   onSearch,
   onNew,
   empty,
+  pages,
 }: {
+  readonly title: string
   readonly titleRef: (node: HTMLElement | null) => void
-  readonly formulas: readonly ListedFormula[]
+  readonly testId: { readonly list: string; readonly row: string }
+  readonly rows: readonly PhoneLine[]
+  /** shows one on this page */
+  readonly onOpen?: (id: string) => void
+  /** or leads to a page of its own */
+  readonly linkOf?: (id: string, children: ReactNode, className: string) => ReactNode
   readonly search: string
   readonly onSearch: (search: string) => void
-  readonly onNew: () => void
+  readonly onNew?: (() => void) | undefined
   /** what stands in the place of a list with nothing in it, or on its way */
   readonly empty: ReactNode
+  /** the way to the rest of a long list */
+  readonly pages?: ReactNode
 }) {
   return (
-    <LibraryScreen
-      title={m.list_title()}
-      titleRef={titleRef}
-      actions={
-        <Button aria-label={m.list_new()} onClick={onNew} size="icon">
-          <PlusIcon />
-        </Button>
-      }
-    >
-      <div {...stylex.props(styles.page)}>
-        <LibrarySearch value={search} onSearch={onSearch} />
-        {formulas.length === 0 ? (
-          empty
-        ) : (
-          <ul data-testid="formula-list" {...stylex.props(styles.card)}>
-            {formulas.map((formula) => (
-              <li
-                key={formula.id}
-                data-testid="formula-row"
-                data-status={formula.status}
-                {...stylex.props(stylex.defaultMarker())}
-              >
-                <PageLink
-                  page="assessment-formula/editor"
-                  params={{ functionId: formula.id }}
-                  className={stylex.props(styles.line).className}
-                >
-                  <span {...stylex.props(styles.words)}>
-                    <span {...stylex.props(styles.head)}>
-                      <span {...stylex.props(styles.name)}>{formula.name}</span>
-                      <StandingTag formula={formula} />
+    <div {...stylex.props(styles.screen)}>
+      <Screen
+        title={title}
+        titleRef={titleRef}
+        actions={
+          onNew === undefined ? undefined : (
+            <Button aria-label={m.list_new()} onClick={onNew} size="icon">
+              <PlusIcon />
+            </Button>
+          )
+        }
+      >
+        <div {...stylex.props(styles.page)}>
+          <LibrarySearch value={search} onSearch={onSearch} />
+          {rows.length === 0 ? (
+            empty
+          ) : (
+            <ul data-testid={testId.list} {...stylex.props(styles.card)}>
+              {rows.map(({ id, name, about, tag, aside }) => {
+                const line = (
+                  <>
+                    <span {...stylex.props(styles.words)}>
+                      <span {...stylex.props(styles.head)}>
+                        <span {...stylex.props(styles.name)}>{name}</span>
+                        {tag}
+                      </span>
+                      <span {...stylex.props(styles.about)}>
+                        {aside === undefined || aside === null
+                          ? (about ?? m.editor_descriptionNone())
+                          : [aside, ...(about === null ? [] : [about])].join(m.words_and())}
+                      </span>
                     </span>
-                    <span {...stylex.props(styles.about)}>
-                      {formula.description ?? m.editor_descriptionNone()}
-                    </span>
-                  </span>
-                  <ChevronRightIcon size={16} aria-hidden {...stylex.props(styles.onward)} />
-                </PageLink>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </LibraryScreen>
+                    <ChevronRightIcon size={16} aria-hidden {...stylex.props(styles.onward)} />
+                  </>
+                )
+                return (
+                  <li key={id} data-testid={testId.row} {...stylex.props(stylex.defaultMarker())}>
+                    {linkOf === undefined ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpen?.(id)}
+                        {...stylex.props(styles.line, styles.key)}
+                      >
+                        {line}
+                      </button>
+                    ) : (
+                      linkOf(id, line, stylex.props(styles.line).className ?? '')
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {pages}
+        </div>
+      </Screen>
+    </div>
   )
 }

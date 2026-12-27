@@ -112,16 +112,6 @@ const plugin = Plugin.define(
     },
   }),
   Ui.page({
-    // reached from the library rather than from the navigation, so it
-    // declares no entry of its own
-    id: 'assessment-formula/template',
-    path: '/library/formula-templates/:versionId',
-    component: Ui.react('./client/FormulaTemplatePage'),
-    layout: APP_SHELL,
-    title: text(m.templates_title),
-    visibility: permissionOf('assessment.formula.author'),
-  }),
-  Ui.page({
     id: 'assessment-formula/editor',
     path: '/library/formulas/:functionId',
     object: { type: 'formula', param: 'functionId' },

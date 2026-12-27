@@ -1,229 +1,184 @@
 'use client'
-import { LibrarySearch } from './library/LibrarySearch.tsx'
-import { FormulaPager } from './library/FormulaPager.tsx'
-import { useLocale } from '@qualy/web-i18n'
-import * as stylex from '@stylexjs/stylex'
-import { useQuery } from '@qualy/web-runtime/query'
+import type { ReactNode } from 'react'
+import { AtWidth } from '@qualy/ui/at-width'
+import { Folio, FolioBody, FolioHead, FolioSheet } from '@qualy/ui/folio'
+import { Hints } from '@qualy/ui/hints'
+import { Nothing } from '@qualy/ui/nothing'
 import {
-  PageLink,
+  LoadFailure,
+  ScreenFill,
+  isRecordId,
   useApiQuery,
   useLoadFailure,
   usePageQueryState,
   usePageQueryUpdate,
-  usePageNavigate,
   usePageTitle,
 } from '@qualy/web-runtime'
-
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@qualy/ui/empty'
-import { AsyncSection } from '@qualy/ui/admin'
-import { ChevronRightIcon, LibraryIcon } from 'lucide-react'
-import { inputOrder } from '@qualy/value-schema'
+import { useQuery } from '@qualy/web-runtime/query'
+import { LibraryIcon } from 'lucide-react'
 import { formulaApi } from './api.ts'
-import { libraryQueryOf } from './library/list-place.ts'
-
-import { LibraryScreen, LibrarySkeleton, ParameterChips } from './library/library.tsx'
-import { libraryStyles as l, useShortWhen } from './library/library-styles.ts'
-import * as commonMessages from '@qualy/web-i18n/messages'
+import { ListPhone } from './list/ListPhone.tsx'
+import { ListWaiting } from './list/ListWaiting.tsx'
+import { ListPages, TableFoot } from './list/TablePages.tsx'
+import { LibrarySearch } from './list/LibrarySearch.tsx'
+import { TemplateContents } from './templates/TemplateContents.tsx'
+import { TemplatePhone } from './templates/TemplatePhone.tsx'
+import { TemplateSheet } from './templates/TemplateSheet.tsx'
+import { TemplateTable } from './templates/TemplateTable.tsx'
+import { offeredRead, tableRead, templatePlaceOf, templateRead } from './templates/reads.ts'
 import * as m from '#messages'
 
-// Formulas other people have offered you.
-//
-// Everything here belongs to somebody else, and the only thing to do with
-// one is start your own from it - on the template's own page, where the
-// source can be read first. A row therefore carries what decides whether a
-// template is worth opening: what it takes (the parameters are the first
-// thing that says whether it fits a question of mine), who wrote it, and
-// which version of theirs it is.
-
-const styles = stylex.create({
-  columns: {
-    gridTemplateColumns: {
-      default: 'minmax(0, 1fr) 9rem 7rem 6rem 1.25rem',
-      [breakpoints.phone]: 'minmax(0, 1fr) 1.25rem',
-    },
-  },
-  words: { gap: 6 },
-  version: {
-    display: { default: null, [breakpoints.phone]: 'none' },
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    fontSize: 13,
-    fontVariantNumeric: 'tabular-nums',
-    color: tokens.foreground,
-  },
-  author: { fontSize: 13 },
-  takes: { display: 'flex', minWidth: 0, flexWrap: 'wrap', alignItems: 'center', gap: 6 },
-})
+// The formulas others offer: all of them by name beside the page, and on it
+// either the lot side by side or one to be read, and to start one's own from.
 
 export default function FormulaTemplatesPage() {
   const query = useApiQuery(formulaApi)
-  const locale = useLocale()
-  const shortWhen = useShortWhen()
   const failure = useLoadFailure()
   const titleRef = usePageTitle(m.templates_title())
-  const navigate = usePageNavigate()
-
-  const [pageParam, setPageParam] = usePageQueryState('page')
-  const [search] = usePageQueryState('search')
+  const [templateParam] = usePageQueryState('template', '', { history: 'push' })
+  const [searchParam] = usePageQueryState('search')
+  const [pageParam] = usePageQueryState('page')
   const write = usePageQueryUpdate()
-  const templates = useQuery({
-    // the question as the server drawing the page asks it too (list-place.ts)
-    ...query.assessmentFormula.listFormulaTemplates.queryOptions({
-      query: libraryQueryOf((key) => (key === 'page' ? pageParam : key === 'search' ? search : '')),
-    }),
-    meta: { formulaSearch: search },
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.meta?.['formulaSearch'] === search ? previous : undefined,
+  const place = templatePlaceOf(
+    (key) => ({ template: templateParam, search: searchParam, page: pageParam })[key] ?? '',
+  )
+  const { template: chosen, search } = place
+  const list = query.assessmentFormula.listFormulaTemplates
+  const offered = useQuery(list.queryOptions(offeredRead))
+  const listed = useQuery({
+    ...list.queryOptions(tableRead(place)),
+    meta: { search },
+    placeholderData: (before, was) => (was?.meta?.['search'] === search ? before : undefined),
   })
-  const items = templates.data?.items ?? []
+  const all = offered.data?.items ?? []
+  const templates = listed.data?.items ?? []
+  const onPage = (page: number) => write({ page: page === 1 ? '' : String(page) })
+  const pick = (template: string) => write({ template, search: '', page: '' }, { history: 'push' })
+  const onSearch = (next: string) => write({ search: next, page: '', template: '' })
+
+  // any version of a formula is that formula, in the contents
+  const open = useQuery({
+    ...query.assessmentFormula.getFormulaTemplate.queryOptions(templateRead(chosen)),
+    enabled: isRecordId(chosen),
+    // one that is not in the list is an earlier version of what is open
+    placeholderData: (before) => before,
+  }).data?.template
+  const known = all.find(({ versionId }) => versionId === chosen)
+  const functionId = known?.functionId ?? (chosen === '' ? undefined : open?.functionId) ?? ''
+
+  const nothing = ((): ReactNode => {
+    if (listed.isError) {
+      return (
+        <LoadFailure
+          size="section"
+          failure={failure.of(listed.error)}
+          onRetry={() => void listed.refetch()}
+          retrying={listed.isFetching}
+        />
+      )
+    }
+    if (listed.data === undefined) return <ListWaiting />
+    return search === '' ? (
+      <Nothing
+        fills
+        icon={LibraryIcon}
+        title={m.templates_empty()}
+        says={m.templates_emptyHint()}
+        data-testid="template-list-empty"
+      />
+    ) : (
+      <Nothing
+        fills
+        state="narrowed"
+        title={m.binding_noMatchTitle()}
+        says={m.binding_noMatchHint()}
+        data-testid="template-list-empty"
+      />
+    )
+  })()
 
   return (
-    <LibraryScreen title={m.templates_title()} description={m.templates_hint()} titleRef={titleRef}>
-      <div {...stylex.props(l.page)}>
-        <section
-          data-formula-results
-          tabIndex={-1}
-          aria-label={m.pagination_label()}
-          aria-busy={templates.isFetching}
-          {...stylex.props(l.section)}
-        >
-          <div {...stylex.props(l.sectionHead)}>
-            <span {...stylex.props(l.sectionLabel)}>{m.templates_offered()}</span>
-            <span {...stylex.props(l.spring)} />
-            <PageLink
-              page="assessment-formula/list"
-              unavailable={null}
-              className={stylex.props(l.elsewhere).className}
-            >
-              {m.templates_mine()}
-              <ChevronRightIcon size={14} aria-hidden />
-            </PageLink>
-          </div>
-
-          <LibrarySearch value={search} onSearch={(search) => write({ search, page: '' })} />
-
-          <AsyncSection
-            pending={templates.isPending}
-            error={templates.isError ? failure.of(templates.error) : null}
-            framed
-            retrying={templates.isFetching}
-            loadingLabel={commonMessages.state_loading()}
-            retryLabel={commonMessages.action_retry()}
-            onRetry={() => void templates.refetch()}
-            skeleton={<LibrarySkeleton columns={styles.columns} middle={2} />}
+    <>
+      <ScreenFill from="tablet" {...(chosen === '' ? {} : { cover: 'phone' })} />
+      <AtWidth below={768}>
+        {chosen === '' ? (
+          <ListPhone
+            title={m.templates_title()}
+            titleRef={titleRef}
+            testId={{ list: 'template-list', row: 'template-row' }}
+            rows={templates.map((one) => ({
+              id: one.versionId,
+              name: one.functionName,
+              about: one.description,
+              aside: one.authorName,
+            }))}
+            onOpen={pick}
+            search={search}
+            onSearch={onSearch}
+            empty={nothing}
+            pages={
+              listed.data !== undefined && (
+                <ListPages of={listed.data} busy={listed.isFetching} onPage={onPage} />
+              )
+            }
+          />
+        ) : (
+          <TemplatePhone
+            key={functionId}
+            versionId={chosen}
+            onBack={() => pick('')}
+            onVersion={pick}
+          />
+        )}
+      </AtWidth>
+      <AtWidth from={768}>
+        <Hints>
+          <Folio
+            wide
+            opened={functionId}
+            label={m.templates_title()}
+            contents={
+              <TemplateContents
+                offered={all}
+                total={offered.data?.total ?? 0}
+                chosen={functionId}
+                onPick={pick}
+              />
+            }
           >
-            <div {...stylex.props(l.sheet)}>
-              {items.length === 0 ? (
-                <Empty data-testid="template-list-empty">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <LibraryIcon />
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      {search.trim() ? m.binding_noMatchTitle() : m.templates_empty()}
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      {search.trim() ? m.binding_noMatchHint() : m.templates_emptyHint()}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
+            <FolioSheet>
+              {chosen !== '' ? (
+                <TemplateSheet
+                  key={functionId}
+                  versionId={chosen}
+                  listed={known}
+                  onVersion={pick}
+                />
               ) : (
                 <>
-                  <div {...stylex.props(l.grid, l.headRow, styles.columns)}>
-                    <span>{m.templates_nameColumn()}</span>
-                    <span>{m.version_label()}</span>
-                    <span>{m.templates_authorColumn()}</span>
-                    <span {...stylex.props(l.end)}>{m.templates_publishedColumn()}</span>
-                    <span />
-                  </div>
-                  {items.map((row, index) => {
-                    const archived = row.sourceStatus === 'archived'
-                    const author = row.authorName ?? m.templates_authorUnknown()
-                    const published = shortWhen(row.publishedAt, locale)
-                    const version =
-                      row.releaseName ?? m.history_releaseOrdinal({ number: row.versionNo })
-                    return (
-                      <div
-                        key={row.versionId}
-                        data-testid="template-row"
-                        data-version-id={row.versionId}
-                        data-source-status={row.sourceStatus}
-                        onClick={(event) => {
-                          if ((event.target as HTMLElement).closest('a') !== null) return
-                          navigate('assessment-formula/template', {
-                            params: { versionId: row.versionId },
-                          })
-                        }}
-                        {...stylex.props(
-                          l.grid,
-                          l.row,
-                          l.divided,
-                          index === 0 && l.firstOnPhone,
-                          styles.columns,
-                        )}
-                      >
-                        <span {...stylex.props(l.words, styles.words)}>
-                          <span {...stylex.props(l.nameLine)}>
-                            <PageLink
-                              page="assessment-formula/template"
-                              params={{ versionId: row.versionId }}
-                              className={stylex.props(l.name, archived && l.retired).className}
-                            >
-                              {row.functionName}
-                            </PageLink>
-                            {archived && (
-                              <span {...stylex.props(l.tag)}>{m.templates_sourceArchived()}</span>
-                            )}
-                          </span>
-                          <span {...stylex.props(styles.takes)}>
-                            {inputOrder(row.parameters).length === 0 ? (
-                              <span {...stylex.props(l.chipLabel, l.lineNone)}>
-                                {m.parameters_none()}
-                              </span>
-                            ) : (
-                              <>
-                                <span {...stylex.props(l.chipLabel)}>{m.parameters_label()}</span>
-                                <ParameterChips parameters={row.parameters} />
-                              </>
-                            )}
-                          </span>
-                          <span {...stylex.props(l.phoneMeta)}>
-                            <span>{version}</span>
-                            <span>{author}</span>
-                            <span>{published}</span>
-                          </span>
-                        </span>
-                        <span {...stylex.props(styles.version, archived && l.retired)}>
-                          {version}
-                        </span>
-                        <span
-                          data-testid="template-author"
-                          {...stylex.props(l.cell, styles.author)}
-                        >
-                          {author}
-                        </span>
-                        <span {...stylex.props(l.cell, l.end)}>{published}</span>
-                        <ChevronRightIcon size={14} aria-hidden {...stylex.props(l.glyph)} />
-                      </div>
-                    )
-                  })}
+                  <FolioHead
+                    ruled
+                    page={m.templates_title()}
+                    title={m.templates_all()}
+                    contentsLabel={m.templates_title()}
+                    tools={<LibrarySearch value={search} onSearch={onSearch} />}
+                  />
+                  <FolioBody>
+                    {templates.length === 0 ? (
+                      nothing
+                    ) : (
+                      <TemplateTable templates={templates} onOpen={pick} />
+                    )}
+                  </FolioBody>
+                  {listed.data !== undefined && templates.length > 0 && (
+                    <TableFoot of={listed.data} busy={listed.isFetching} onPage={onPage} />
+                  )}
                 </>
               )}
-            </div>
-          </AsyncSection>
-          {templates.data && (
-            <FormulaPager
-              result={templates.data}
-              busy={templates.isFetching}
-              onPage={(page) => setPageParam(page === 1 ? '' : String(page))}
-            />
-          )}
-        </section>
-      </div>
-    </LibraryScreen>
+            </FolioSheet>
+          </Folio>
+        </Hints>
+      </AtWidth>
+    </>
   )
 }

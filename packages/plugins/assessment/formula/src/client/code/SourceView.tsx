@@ -1,7 +1,8 @@
 import type * as stylex from '@stylexjs/stylex'
 import { useMemo } from 'react'
 import { languageClient, useFormulaLanguage } from '../language/use-language.ts'
-import { CodeLines, Line, linesOf } from './CodeLines.tsx'
+import { CodeLines, Line } from './CodeLines.tsx'
+import { linesOf } from './lines.ts'
 import { useSourceInk } from './use-source-ink.ts'
 
 // Source to be read, not edited: numbered lines and the code itself.

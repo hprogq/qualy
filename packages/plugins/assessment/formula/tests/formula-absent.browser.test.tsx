@@ -1,6 +1,5 @@
 import FormulaEditorPage from '../src/client/FormulaEditorPage.tsx'
 import FormulaListPage from '../src/client/FormulaListPage.tsx'
-import TemplatePage from '../src/client/FormulaTemplatePage.tsx'
 import TemplatesPage from '../src/client/FormulaTemplatesPage.tsx'
 import CalculatorEditor from '../src/client/CalculatorEditor.tsx'
 import type { ReactNode } from 'react'
@@ -24,7 +23,6 @@ const PAGES = [
   { id: 'assessment-formula/list', path: '/assessment/formulas' },
   { id: 'assessment-formula/editor', path: '/assessment/formulas/:functionId' },
   { id: 'assessment-formula/templates', path: '/assessment/formula-templates' },
-  { id: 'assessment-formula/template', path: '/assessment/formula-templates/:versionId' },
 ].map((one) => ({ ...one, layout: 'admin' }))
 
 type Stub = (...args: never[]) => unknown
@@ -48,20 +46,23 @@ const formula = (getFormulaFunction: Stub, route = `/assessment/formulas/${FN_ID
 
 const templateAt = (
   getFormulaTemplate: Stub,
-  route = `/assessment/formula-templates/${VERSION_ID}`,
+  route = `/assessment/formula-templates?template=${VERSION_ID}`,
 ) =>
   renderScreen({
     client: fakeClient({
       app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
-      assessmentFormula: { getFormulaTemplate },
+      assessmentFormula: {
+        getFormulaTemplate,
+        listFormulaTemplates: { items: [], total: 0, page: 1, pageSize: 200 },
+      },
     }),
     route,
-    path: '/assessment/formula-templates/:versionId',
-    children: <TemplatePage />,
+    path: '/assessment/formula-templates',
+    children: <TemplatesPage />,
   })
 
 /** the state the page stands in place of itself */
-const state = () => page.getByRole('heading', { level: 1 })
+const state = () => page.getByRole('heading', { level: 1 }).last()
 const seatOf = () => state().element().closest('[data-slot="resource-state"]')
 
 describe('a formula the reader cannot open', () => {
@@ -103,8 +104,7 @@ describe('a template the reader cannot open', () => {
   it('stands a whole-page answer with the way back to the templates', async () => {
     await page.viewport(1280, 800)
     await templateAt(() => Effect.fail(apiError('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')))
-    await expect.element(state()).toBeVisible()
-    expect(seatOf()?.getAttribute('data-state')).toBe('missing')
+    await expect.poll(() => seatOf()?.getAttribute('data-state')).toBe('missing')
     expect(seatOf()?.querySelectorAll('button')).toHaveLength(0)
     expect(seatOf()?.querySelector('a[data-way-back]')?.getAttribute('href')).toBe(
       '/assessment/formula-templates',
@@ -116,7 +116,7 @@ describe('a template the reader cannot open', () => {
   it('knows an address that names no template without asking', async () => {
     await page.viewport(390, 844)
     const asked = vi.fn(() => Effect.fail(apiError('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')))
-    await templateAt(asked, '/assessment/formula-templates/abc')
+    await templateAt(asked, '/assessment/formula-templates?template=abc')
     await expect.element(state()).toBeVisible()
     expect(seatOf()?.getAttribute('data-state')).toBe('missing')
     expect(asked).not.toHaveBeenCalled()
@@ -211,7 +211,10 @@ describe('a formula library that could not be read', () => {
   it('offers no other try for templates the reader may not read', async () => {
     await page.viewport(390, 844)
     await library(
-      { listFormulaTemplates: () => Effect.fail(apiError('ACCESS_DENIED')) },
+      {
+        listFormulaTemplates: () => Effect.fail(apiError('ACCESS_DENIED')),
+        getFormulaTemplate: () => Effect.never,
+      },
       '/assessment/formula-templates',
       <TemplatesPage />,
     )

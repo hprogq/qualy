@@ -30,6 +30,9 @@ import { one, seedFormulaFixture } from './support/stack.ts'
 // telling them apart from one that does not exist would let anybody holding
 // a uuid learn whether it does.
 
+/** the first thing these formulas have to be told */
+const PARAMETER = Object.keys(IDENTITY.parameters.properties)[0]!
+
 describe.runIf(postgresAvailable)('discovering a shared formula', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
 
@@ -111,6 +114,80 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
       releaseName: 'first',
       parameters: IDENTITY.parameters,
     })
+  })
+
+  it('is one line to a formula, by the newest version offered, with the others behind it', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('tpl-versions')
+          const templates = yield* FormulaTemplateLibrary
+          const author = f.principal(f.authorA)
+          const { functionId, versionId: first } = yield* publishedFormula(author, '竞赛加分')
+          yield* save(author, functionId, 2, DOUBLED)
+          const second = yield* publish(author, functionId, 3, 'second')
+          yield* save(author, functionId, 3, {
+            ...DOUBLED,
+            examples: DOUBLED.examples.map((one) => ({ ...one, name: `${one.name} again` })),
+          })
+          // published last, and offered to nobody
+          yield* publish(author, functionId, 4, 'third')
+          yield* offer(author, first, f.root)
+          yield* offer(author, second.versionId, f.root)
+          const reader = { userId: f.authorB, nodeId: f.collegeA }
+          const copy = (versionId: string, name: string) =>
+            templates.copyTemplate(f.t, versionId, f.principal(f.authorB), { name })
+          yield* copy(first, '早先的副本')
+          yield* copy(second.versionId, '后来的副本')
+          const before = {
+            listed: yield* templates.listTemplates(f.t, reader),
+            opened: yield* templates.getTemplate(f.t, first, reader),
+            versions: yield* templates.listVersions(f.t, first, reader),
+            copies: yield* templates.listCopies(f.t, second.versionId, reader),
+            page: yield* templates.listVersions(f.t, first, reader, { limit: 1, page: 2 }),
+            // what one reader started from it is nothing to another
+            others: yield* templates.listCopies(f.t, first, {
+              userId: f.bystander,
+              nodeId: f.collegeA,
+            }),
+          }
+          // a version taken back is no version of it any more, and what was
+          // started from it still says where it came from
+          yield* withdraw(second.versionId)
+          return {
+            first,
+            second: second.versionId,
+            ...before,
+            after: yield* templates.listTemplates(f.t, reader),
+            left: yield* templates.listVersions(f.t, first, reader),
+            kept: yield* templates.listCopies(f.t, first, reader),
+            refused: yield* Effect.flip(templates.listVersions(f.t, second.versionId, reader)),
+          }
+        }),
+      ),
+    )
+    expect(outcome.listed.total).toBe(1)
+    expect(outcome.listed.items.map((row) => row.versionId)).toEqual([outcome.second])
+    expect(outcome.opened).toMatchObject({
+      versionId: outcome.first,
+      releaseName: 'first',
+      newestVersionNo: 2,
+      versionCount: 2,
+      copyCount: 2,
+    })
+    expect(outcome.versions.items.map((row) => row.releaseName)).toEqual(['second', 'first'])
+    expect(outcome.copies.items.map((row) => [row.name, row.versionNo])).toEqual([
+      ['后来的副本', 2],
+      ['早先的副本', 1],
+    ])
+    expect(outcome.others).toMatchObject({ total: 0, items: [] })
+    expect(outcome.page).toMatchObject({ total: 2, page: 2, pageSize: 1 })
+    expect(outcome.page.items.map((row) => row.versionId)).toEqual([outcome.first])
+    expect(outcome.after.items.map((row) => row.versionId)).toEqual([outcome.first])
+    expect(outcome.left.total).toBe(1)
+    expect(outcome.kept.items.map((row) => row.releaseName)).toEqual(['second', 'first'])
+    expect(outcome.refused._tag).toBe('ASSESSMENT_FORMULA_TEMPLATE_NOT_FOUND')
   })
 
   it('keeps offering what an archived function published, and says so', async () => {
@@ -212,6 +289,7 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
             last: yield* listed({ limit: 2, page: 999 }),
             searched: yield* listed({ search: '公式 4', page: 999 }),
             literal: yield* listed({ search: '%' }),
+            parameter: yield* listed({ search: PARAMETER }),
           }
         }),
       ),
@@ -227,6 +305,8 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
       items: [{ functionName: '公式 4' }],
     })
     expect(outcome.literal).toMatchObject({ total: 0, page: 1, items: [] })
+    // by what it has to be told as well
+    expect(outcome.parameter.total).toBe(5)
     // the template stands; the name it cannot resolve is simply absent
     expect(outcome.whole.items.map((row) => [row.authorUserId, row.authorName])).toEqual(
       outcome.planted.map(() => [outcome.author.userId, null]),

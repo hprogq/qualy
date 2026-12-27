@@ -28,6 +28,7 @@ import { contentSha256, readContent, type GivenContent } from './content.ts'
 import { appendRevision } from './history.ts'
 import { draftColumns, draftOf, functionDetailDto, listedDto, type PageRequest } from './rows.ts'
 import type { Uses } from './uses.ts'
+import { namesParameter } from './search.ts'
 
 /** what a save changes; what it does not name stays as it is */
 export interface DraftPatch {
@@ -48,12 +49,7 @@ const speaksOf = (eb: ExpressionBuilder<Schema, 'FormulaFunction'>, like: string
   eb.or([
     eb('FormulaFunction.name', 'ilike', like),
     eb('FormulaFunction.description', 'ilike', like),
-    sql<boolean>`exists (
-      select 1
-        from jsonb_each(${sql.ref('assessment_formula_functions.draft_parameters')} -> 'properties')
-          as parameter (name, said)
-       where parameter.name ilike ${like} or parameter.said ->> 'title' ilike ${like}
-    )`,
+    namesParameter(sql.ref('assessment_formula_functions.draft_parameters'), like),
   ])
 
 /** the versions of these formulas, by the formula */

@@ -1,14 +1,12 @@
 import * as stylex from '@stylexjs/stylex'
-import { Button } from '@qualy/ui/button'
 import { Nothing } from '@qualy/ui/nothing'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { LoadFailure, PageLink, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
-import { useQuery } from '@qualy/web-runtime/query'
-import { useState } from 'react'
+import { LoadFailure, PageLink, useLoadFailure } from '@qualy/web-runtime'
 import { ChevronRightIcon } from 'lucide-react'
-import { formulaApi } from '../api.ts'
+import { MoreKey } from '../list/MoreKey.tsx'
+import { useUses } from './use-uses.ts'
 import * as m from '#messages'
 
 // The questions a formula, or one of its versions, scores: each by its name
@@ -65,24 +63,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   waiting: { display: 'flex', flexDirection: 'column', gap: 20, padding: '20px 24px' },
-  more: { marginBlock: 8, marginInlineStart: 14 },
 })
-
-export const useUses = (functionId: string, versionNo: number | null, page: number) => {
-  const query = useApiQuery(formulaApi)
-  return useQuery({
-    ...query.assessmentFormula.listFormulaUses.queryOptions({
-      params: { functionId },
-      query: {
-        page: String(page),
-        ...(versionNo === null ? {} : { versionNo: String(versionNo) }),
-      },
-    }),
-    placeholderData: (before, was) =>
-      was?.meta?.['of'] === `${functionId}/${String(versionNo)}` ? before : undefined,
-    meta: { of: `${functionId}/${String(versionNo)}` },
-  })
-}
 
 export function UsesPanel({
   functionId,
@@ -93,9 +74,8 @@ export function UsesPanel({
   readonly versionNo: number | null
 }) {
   const loadFailure = useLoadFailure()
-  const [page, setPage] = useState(1)
-  const read = useUses(functionId, versionNo, page)
-  if (read.isError) {
+  const read = useUses(functionId, versionNo)
+  if (read.isLoadingError) {
     return (
       <LoadFailure
         size="section"
@@ -114,7 +94,8 @@ export function UsesPanel({
       </div>
     )
   }
-  const { items, elsewhere, total, pageSize } = read.data
+  const items = read.data.pages.flatMap((page) => page.items)
+  const elsewhere = read.data.pages[0]?.elsewhere ?? 0
   if (items.length === 0 && elsewhere === 0) {
     return <Nothing small fills title={m.uses_none()} says={m.uses_noneHint()} />
   }
@@ -147,18 +128,9 @@ export function UsesPanel({
           )
         })}
       </ul>
+      <MoreKey read={read} />
       {elsewhere > 0 && (
         <p {...stylex.props(styles.note)}>{m.uses_elsewhere({ count: elsewhere })}</p>
-      )}
-      {total > page * pageSize && (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setPage(page + 1)}
-          className={stylex.props(styles.more).className}
-        >
-          {m.uses_next()}
-        </Button>
       )}
     </div>
   )

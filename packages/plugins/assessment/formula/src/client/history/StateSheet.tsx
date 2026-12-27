@@ -17,7 +17,8 @@ import type { LanguageState } from '../language/use-language.ts'
 import { PanelHead } from '../workbench/PanelHead.tsx'
 import { ChangesView } from './ChangesView.tsx'
 import { ScoresPanel } from './ScoresPanel.tsx'
-import { UsesPanel, useUses } from './UsesPanel.tsx'
+import { UsesPanel } from './UsesPanel.tsx'
+import { useUses } from './use-uses.ts'
 import { useScores, type Frozen } from './use-scores.ts'
 import * as m from '#messages'
 
@@ -173,7 +174,7 @@ export function StateSheet({
   const view =
     asked !== null && views.includes(asked) ? asked : before === null ? 'whole' : 'before'
   const [side, setSide] = useState<'scores' | 'uses'>('scores')
-  const uses = useUses(functionId, shown.versionNo, 1)
+  const uses = useUses(functionId, shown.versionNo).data?.pages[0]
   const pair =
     view === 'before'
       ? { from: before?.content, to: shown.content }
@@ -315,10 +316,7 @@ export function StateSheet({
                       {
                         key: 'uses' as const,
                         label: m.uses_title(),
-                        count:
-                          uses.data === undefined
-                            ? undefined
-                            : uses.data.total + uses.data.elsewhere,
+                        count: uses === undefined ? undefined : uses.total + uses.elsewhere,
                       },
                     ]),
               ]}

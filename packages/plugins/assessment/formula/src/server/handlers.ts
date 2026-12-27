@@ -19,7 +19,7 @@ import { isoInstant } from './instant.ts'
 import { LanguageTools } from './languages.ts'
 import { FormulaLibrary } from './library.ts'
 import { readText } from './library/content.ts'
-import { FormulaTemplateLibrary, type TemplateSummary } from './template-library.ts'
+import { FormulaTemplateLibrary } from './template-library.ts'
 
 /** one batch's options are their own query: a cursor from another round's
  *  page describes a position in a different list */
@@ -30,9 +30,10 @@ const bindingOptionDto = (version: BindableFormulaVersion) => ({
   publishedAt: isoInstant(version.publishedAt),
 })
 
-const templateDto = <T extends TemplateSummary>(template: T) => ({
-  ...template,
-  publishedAt: isoInstant(template.publishedAt),
+/** anything that says when it was published, as it goes over the wire */
+const publishedDto = <T extends { readonly publishedAt: Date }>(row: T) => ({
+  ...row,
+  publishedAt: isoInstant(row.publishedAt),
 })
 
 /** where a reader of templates stands, which is what decides what reaches them */
@@ -271,7 +272,7 @@ export const formulaApiHandlers = HttpApiBuilder.group(local, 'assessmentFormula
             search: query.search,
           },
         )
-        return { ...page, items: page.items.map(templateDto) }
+        return { ...page, items: page.items.map(publishedDto) }
       }),
     )
     .handle(
@@ -286,7 +287,38 @@ export const formulaApiHandlers = HttpApiBuilder.group(local, 'assessmentFormula
           params.versionId,
           yield* viewerOf(principal),
         )
-        return { template: templateDto(template) }
+        return { template: publishedDto(template) }
+      }),
+    )
+    .handle(
+      'listFormulaTemplateVersions',
+      Effect.fn('assessmentFormula.templateVersions.handler')(function* ({ params, query }) {
+        const templates = yield* FormulaTemplateLibrary
+        const library = yield* FormulaLibrary
+        const principal = yield* CurrentUser
+        yield* library.requireAuthor(principal)
+        const page = yield* templates.listVersions(
+          principal.tenantId,
+          params.versionId,
+          yield* viewerOf(principal),
+          { page: pageNumber(query.page), limit: pageSize(query.limit, DEFAULT_PAGE_SIZE) },
+        )
+        return { ...page, items: page.items.map(publishedDto) }
+      }),
+    )
+    .handle(
+      'listFormulaTemplateCopies',
+      Effect.fn('assessmentFormula.templateCopies.handler')(function* ({ params, query }) {
+        const templates = yield* FormulaTemplateLibrary
+        const library = yield* FormulaLibrary
+        const principal = yield* CurrentUser
+        yield* library.requireAuthor(principal)
+        return yield* templates.listCopies(
+          principal.tenantId,
+          params.versionId,
+          yield* viewerOf(principal),
+          { page: pageNumber(query.page), limit: pageSize(query.limit, DEFAULT_PAGE_SIZE) },
+        )
       }),
     )
     .handle(

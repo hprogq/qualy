@@ -78,7 +78,7 @@
 
 ## 公式页
 
-`src/client` 按用途分目录：`language`（语言登记、编译、运行、服务端兜底）、`code`（编辑器与只读代码）、`draft`（草稿、保存、本机暂存）、`examples` 和 `grid`（示例表格）、`parameters`、`trial`（试运行）、`history`（版本记录与两个状态的对比）、`review`（AI 建议）、`workbench`（编辑器的框架）、`phone`（手机上的同一套内容）、`list`（公式列表）、`library`（公式模板）。
+`src/client` 按用途分目录：`language`（语言登记、编译、运行、服务端兜底）、`code`（编辑器与只读代码）、`draft`（草稿、保存、本机暂存）、`examples` 和 `grid`（示例表格）、`parameters`、`trial`（试运行）、`history`（版本记录与两个状态的对比）、`review`（AI 建议）、`workbench`（编辑器的框架）、`phone`（手机上的同一套内容）、`list`（公式列表，以及它与公式模板共用的部分）、`templates`（公式模板）。
 
 编辑器左侧是公式自己的导航：公式代码、示例、版本记录、参数，有建议时多一项 AI 建议。地址里的 `view` 记录当前位置，刷新、返回和链接都回到同一处。底栏的高度、左右两栏的宽度、侧栏是否折叠保存在浏览器里，首帧就按保存的尺寸绘制。
 

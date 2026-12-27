@@ -1,13 +1,14 @@
 import * as stylex from '@stylexjs/stylex'
 import { memo, type ReactNode } from 'react'
-import { columnProperty } from '@qualy/ui/use-column-widths'
 import { kindOf, type NormalizedInputSchema } from '@qualy/value-schema'
 import { exampleName, type DraftExample } from '../draft/content.ts'
+import { sizeOf } from '../grid/column-size.ts'
 import { gridStyles as g } from '../grid/grid-styles.ts'
 import { amountOf, type Tried } from '../language/use-outcomes.ts'
 import { amountWords } from '../words/amount-words.ts'
-import { outcomeWords, reasonWords } from '../words/report-words.ts'
+import { outcomeWords } from '../words/report-words.ts'
 import { EXPECTED, NAME, cellWords, type InputColumn } from './columns.ts'
+import { cellProblems, expectedProblem } from './example-problems.ts'
 import { ExampleMark } from './ExampleMark.tsx'
 import * as m from '#messages'
 
@@ -26,33 +27,6 @@ export interface GridRow {
   readonly aside?: ReactNode
   readonly acts: ReactNode
   readonly writable: boolean
-}
-
-/** a table's own width of a column, or what the column asks for by itself */
-export const sizeOf = (table: string, column: string) => {
-  const kept = columnProperty(table, column)
-  return g.sized(`var(${kept}, auto)`, `var(${kept}, none)`)
-}
-
-/** what is wrong with each parameter of an example, in words */
-export const cellProblems = (tried: Tried | undefined): ReadonlyMap<string, string> =>
-  new Map(
-    tried?.outcome?.outcome !== 'invalid'
-      ? []
-      : tried.outcome.problems.flatMap((problem) =>
-          // what is not there yet is no mistake: the mark before the name says so
-          problem.at === 'input' && problem.parameter !== undefined && problem.reason !== 'required'
-            ? [[problem.parameter, reasonWords(problem)] as const]
-            : [],
-        ),
-  )
-
-export const expectedProblem = (tried: Tried | undefined): string | undefined => {
-  const problem =
-    tried?.outcome?.outcome === 'invalid'
-      ? tried.outcome.problems.find((one) => one.at === 'expected')
-      : undefined
-  return problem === undefined ? undefined : reasonWords(problem)
 }
 
 const isPicked = ({ schema }: InputColumn): boolean =>

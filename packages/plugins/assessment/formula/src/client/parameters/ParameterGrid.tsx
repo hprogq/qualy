@@ -15,7 +15,7 @@ import {
 import { useList, useLocale } from '@qualy/web-i18n'
 import { CopyIcon, GripVerticalIcon, PlusIcon } from 'lucide-react'
 import type { FormulaPlace } from '../../language/index.ts'
-import { sizeOf } from '../examples/ExampleRow.tsx'
+import { sizeOf } from '../grid/column-size.ts'
 import { RemoveKey } from '../examples/RowActs.tsx'
 import { BoxEditor, PickEditor, type Move } from '../grid/CellEditor.tsx'
 import { GridSeat } from '../grid/GridSeat.tsx'

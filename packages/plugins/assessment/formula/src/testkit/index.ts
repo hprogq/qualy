@@ -6,7 +6,7 @@
  * those instead.
  */
 
-import { scoringUsesLayer } from '@qualy/plugin-assessment/server/scoring-uses'
+import { scoringUsesLayer } from '@qualy/plugin-assessment/testkit'
 import { sandboxInProcess } from '@qualy/plugin-sandbox/testkit'
 import { Layer } from 'effect'
 import { FormulaLanguages, type FormulaLanguage } from '../language/plugin.ts'

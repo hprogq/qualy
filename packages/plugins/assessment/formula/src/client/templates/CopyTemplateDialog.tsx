@@ -1,11 +1,11 @@
-import { useApiMutation, useApi, useApiQuery } from '@qualy/web-runtime'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-
+import { Feedback, Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 import { Textarea } from '@qualy/ui/textarea'
-import { Feedback, Field, FormDialog } from '@qualy/ui/admin'
+import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
+import type { FormulaTemplate } from '../../api.ts'
 import { formulaApi } from '../api.ts'
 import { refusalWords } from '../words/refusal-words.ts'
 import * as m from '#messages'
@@ -16,39 +16,33 @@ import * as m from '#messages'
 // invented by the server: what they are about to own should be called what
 // they mean to call it, and "copy of" is a word nobody asked for.
 
-export function CopyTemplateDialog({
-  versionId,
-  suggestedName,
-  suggestedDescription,
-  onClose,
-  onCopied,
-}: {
-  readonly versionId: string | null
-  readonly suggestedName: string
-  readonly suggestedDescription?: string | null
+interface CopyTemplateProps {
+  readonly open: boolean
+  readonly template: Pick<FormulaTemplate, 'versionId' | 'functionName' | 'description'>
   readonly onClose: () => void
   readonly onCopied: (functionId: string) => void
-}) {
+}
+
+export function CopyTemplateDialog(props: CopyTemplateProps) {
+  // every opening begins from what the template is called
+  const [opening, setOpening] = useState({ open: props.open, count: 0 })
+  if (opening.open !== props.open) {
+    setOpening({ open: props.open, count: opening.count + (props.open ? 1 : 0) })
+  }
+  return <Copying key={`${props.template.versionId}/${String(opening.count)}`} {...props} />
+}
+
+function Copying({ open, template, onClose, onCopied }: CopyTemplateProps) {
   const api = useApi(formulaApi)
   const query = useApiQuery(formulaApi)
   const queryClient = useQueryClient()
-
-  const [name, setName] = useState(suggestedName)
-  const [description, setDescription] = useState(suggestedDescription ?? '')
+  const [name, setName] = useState(template.functionName)
+  const [description, setDescription] = useState(template.description ?? '')
   const [failure, setFailure] = useState<string | null>(null)
-
-  // the dialog opens on a row, so what it offers has to be that row's
-  useEffect(() => {
-    if (versionId === null) return
-    setName(suggestedName)
-    setDescription(suggestedDescription ?? '')
-    setFailure(null)
-  }, [versionId, suggestedName, suggestedDescription])
-
   const copy = useApiMutation({
     mutationFn: () =>
       api.assessmentFormula.copyFormulaTemplate({
-        params: { versionId: versionId ?? '' },
+        params: { versionId: template.versionId },
         payload: {
           name: name.trim(),
           ...(description.trim() === '' ? {} : { description: description.trim() }),
@@ -61,29 +55,41 @@ export function CopyTemplateDialog({
     },
     onError: (error) => setFailure(refusalWords(error)),
   })
-
+  const ready = name.trim() !== '' && !copy.isPending
   return (
     <FormDialog
-      open={versionId !== null}
+      open={open}
       title={m.templates_copyTitle()}
       onClose={onClose}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="outline" onClick={onClose}>
             {m.common_cancel()}
           </Button>
           <Button
-            disabled={name.trim() === '' || copy.isPending}
-            onClick={() => copy.mutate()}
             data-testid="template-copy-confirm"
+            disabled={!ready}
+            onClick={() => copy.mutate()}
           >
-            {m.templates_copy()}
+            {m.templates_copyConfirm()}
           </Button>
         </>
       }
     >
-      <Field label={m.field_name()} required>
-        {(id) => <Input id={id} value={name} onChange={(event) => setName(event.target.value)} />}
+      <Field label={m.field_formulaName()} required>
+        {(id) => (
+          <Input
+            id={id}
+            value={name}
+            maxLength={255}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing || !ready) return
+              event.preventDefault()
+              copy.mutate()
+            }}
+          />
+        )}
       </Field>
       <Field label={m.field_description()}>
         {(id) => (
@@ -91,6 +97,7 @@ export function CopyTemplateDialog({
             id={id}
             rows={3}
             value={description}
+            maxLength={2000}
             onChange={(event) => setDescription(event.target.value)}
           />
         )}
