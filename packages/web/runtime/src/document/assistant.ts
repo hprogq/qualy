@@ -21,6 +21,8 @@ export interface AssistantReview {
   readonly object: OpenObject
   /** in the shape its own plugin declared */
   readonly detail: unknown
+  /** the reader pressed to look at it; otherwise its page only says that it waits */
+  readonly asked: boolean
 }
 export type AssistantReported = 'applied' | 'declined' | 'stale'
 /** what the reader is to begin with, put in the input for them to finish */
@@ -38,7 +40,9 @@ interface State {
   readonly open: boolean
   readonly location?: Location | undefined
   readonly request?: Request | undefined
-  /** for as long as it is looked at */
+  /** the thing whose page shows by itself what waits to be decided about it */
+  readonly place?: OpenObject | undefined
+  /** for as long as it is looked at, or stands where it waits */
   readonly review?: AssistantReview | undefined
   /** what a page made of one, until whichever panel is on the screen takes it up */
   readonly report?:
@@ -95,6 +99,22 @@ export function reportReview(review: AssistantReview, status: AssistantReported)
  */
 export function leaveReview(review: AssistantReview) {
   if (state.review === review) updateAssistant({ review: undefined })
+}
+/**
+ * For the page of a thing that has a place of its own for what waits to be
+ * decided about it: a change of the assistant's is put up there without
+ * anybody pressing for it, once. The page only says that it waits, and goes on
+ * showing what it showed.
+ */
+export function useReviewPlace(object: OpenObject) {
+  const { type, id } = object
+  useEffect(() => {
+    const place = { type, id }
+    updateAssistant({ place })
+    return () => {
+      if (state.place === place) updateAssistant({ place: undefined })
+    }
+  }, [type, id])
 }
 /**
  * For whoever goes on on the page after a press in the panel: where the panel

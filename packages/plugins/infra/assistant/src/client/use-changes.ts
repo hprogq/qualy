@@ -27,7 +27,7 @@ const reached = new WeakSet<AssistantReview>()
 
 export function useChanges(id: string, thread: Thread | undefined, refresh: () => unknown) {
   const api = useApi(client).assistant
-  const { review, report, location } = useAssistant()
+  const { review, report, location, place } = useAssistant()
   const visit = useObjectVisit()
   const opened = useOpenObject()
   const paramsOf = (of: string, change: number) => ({ id: of, change: String(change) })
@@ -58,23 +58,25 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     onSettled: refresh,
   })
   const look = useApiMutation({
-    mutationFn: ({ change }: { change: number; object: AssistantReview['object'] }) =>
-      api.getChange({ params: paramsOf(id, change) }),
-    onSuccess: ({ detail }, { change, object }) => {
+    mutationFn: ({
+      change,
+    }: {
+      change: number
+      object: AssistantReview['object']
+      asked: boolean
+    }) => api.getChange({ params: paramsOf(id, change) }),
+    onSuccess: ({ detail }, { change, object, asked }) => {
       // its plugin would not know it any more: it is decided on its card
-      if (detail === null) return fail()
-      updateAssistant({
-        review: {
-          conversationId: id,
-          change,
-          object,
-          detail,
-        },
-      })
+      if (detail === null) return asked ? fail() : undefined
+      updateAssistant({ review: { conversationId: id, change, object, detail, asked } })
+      if (!asked) return
       if (!isOpen(object)) visit(object)?.()
       uncoverPage()
     },
-    onError: failed,
+    // nobody waits for what they did not ask for: its card is where it was
+    onError: (error, { asked }) => {
+      if (asked) failed(error)
+    },
   })
   const isOpen = ({ type, id }: { readonly type: string; readonly id: string | null }) =>
     opened?.type === type && opened.id === id
@@ -95,6 +97,30 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     if (here) reached.add(review)
     if (!waits || (!here && reached.has(review))) updateAssistant({ review: undefined })
   }, [review, here, waits])
+  // Where the open page has a place for it, what waits about its object is put
+  // up there by itself. Once for as long as that page is open: what its reader
+  // put down there does not come back while that is carried out.
+  const offered = useRef<string>(undefined)
+  const offer =
+    place && isOpen(place)
+      ? thread?.entries.findLast(
+          (entry): entry is ChangeEntry =>
+            entry.kind === 'change' &&
+            entry.status === 'pending' &&
+            entry.detail &&
+            entry.lines.length === 1 &&
+            entry.lines[0].object.type === place.type &&
+            entry.lines[0].object.id === place.id,
+        )
+      : undefined
+  useEffect(() => {
+    if (!place) offered.current = undefined
+    if (!place || !offer || review || look.isPending) return
+    const mark = `${id}/${String(offer.change)}`
+    if (offered.current === mark) return
+    offered.current = mark
+    look.mutate({ change: offer.change, object: place, asked: false })
+  })
   // what its page made of it, taken once
   const taken = useRef<typeof report>(undefined)
   useEffect(() => {
@@ -130,11 +156,16 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
             : null,
         deciding: said(change),
         revoking: revoke.isPending,
-        reviewing: here && waits && review.change === change,
+        // what only stands where it waits is still to be looked at
+        reviewing: here && waits && review.asked && review.change === change,
         onReview:
           entry.detail && about && visit(about)
             ? () => {
-                if (!look.isPending) look.mutate({ change, object: about })
+                // it is there already, and only has to be turned to
+                if (here && waits && review.change === change) {
+                  updateAssistant({ review: { ...review, asked: true } })
+                  uncoverPage()
+                } else if (!look.isPending) look.mutate({ change, object: about, asked: true })
               }
             : null,
         onDecide: (said: Said) => decide.mutate({ of: id, change, ...said }),

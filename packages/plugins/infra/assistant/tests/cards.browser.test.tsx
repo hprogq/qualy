@@ -6,13 +6,14 @@ import { addressNow, apiError, type FakeManifest } from '@qualy/testkit/browser'
 import { Button } from '@qualy/ui/button'
 import type { AssistantCardContext } from '@qualy/ui-contract'
 import {
-  PageLink,
   leaveReview,
+  PageLink,
   reportReview,
+  type AssistantReported,
   updateAssistant,
   useAssistant,
   useAssistantLocation,
-  type AssistantReported,
+  useReviewPlace,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import Panel from '../src/client/Panel.tsx'
@@ -585,6 +586,55 @@ describe('a change the assistant asks for', () => {
       expect(decideChange).toHaveBeenCalledTimes(status === 'applied' ? 0 : 1)
     },
   )
+
+  it('is put up by itself on a page that has a place for it, once, and its card goes on asking', async () => {
+    const of = talk({ ...done, entries: [change(1, { ...drawn, detail: true })] })
+    const getChange = vi.fn(() => Effect.succeed({ detail: 'the detail' }))
+    const decideChange = decided(of, () => ({ status: 'declined', choices: [] }))
+    const Waiting = () => {
+      const { review } = useAssistant()
+      useReviewPlace({ type: 'booking', id: 'b-1' })
+      return (
+        <>
+          <p data-testid="waits">
+            {review ? `${String(review.detail)} ${String(review.asked)}` : ''}
+          </p>
+          <button type="button" onClick={() => review && reportReview(review, 'declined')}>
+            不用了
+          </button>
+        </>
+      )
+    }
+    const pages = onPages({ getChange, decideChange }, '/bookings/b-1')
+    await show(of, {
+      ...pages,
+      routes: [
+        pages.routes[0]!,
+        {
+          path: '/bookings/:bookingId',
+          element: (
+            <div key="booking">
+              <Waiting />
+              <Panel />
+            </div>
+          ),
+        },
+      ],
+    })
+    await resume(of)
+    const waits = page.getByTestId('waits')
+    await expect.element(waits).toHaveTextContent('the detail false')
+    await expect.element(key('允许')).toBeEnabled()
+    // pressed for, it is the same one, and is turned to
+    await key('在页面中核对').click()
+    await expect.element(waits).toHaveTextContent('the detail true')
+    await expect.element(cards.first()).toMatchTextContent('在页面上核对')
+    expect(getChange).toHaveBeenCalledOnce()
+    await page.getByRole('button', { name: '不用了' }).click()
+    await expect.element(cards.first()).toMatchTextContent('未允许')
+    expect(decideChange).toHaveBeenCalledOnce()
+    await expect.element(waits).toHaveTextContent('')
+  })
 
   it('is no longer looked at once its page is left, or another conversation is opened', async () => {
     const of = talk({ ...done, entries: [change(1, { ...drawn, detail: true })] })
