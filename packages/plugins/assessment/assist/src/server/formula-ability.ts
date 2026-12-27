@@ -26,7 +26,7 @@ import {
   saidParameters,
 } from '../formula/parameters.ts'
 import { FormulaCard, FormulaChange, NAMED } from '../formula-card.ts'
-import { lineDiff } from '../line-diff.ts'
+import { lineDiff } from '@qualy/plugin-assessment-formula/line-diff'
 
 // What the assistant can do with a person's formulas: find, read and try
 // them, and submit a new draft, a change to one or its publication.
@@ -223,6 +223,13 @@ const change = formulas.operation('change', {
       }),
     ),
     examples,
+    // what was submitted before there was one is still to be read
+    summary: S.optional(
+      boundedText(80).annotate({
+        description:
+          'What it does to the scoring, as a heading: one short sentence without a full stop, in the language the person writes in. Always given.',
+      }),
+    ),
   },
   result: S.Struct({
     functionId: S.String,
@@ -366,8 +373,6 @@ const whole = ({
 })
 
 const versionOf = (revision: number) => String(revision)
-/** where a saved draft says it came from */
-const refOf = (conversationId: string) => 'assistant:' + conversationId.toLowerCase()
 
 export const formulaTools = Assistant.tools(
   formulas,
@@ -502,8 +507,8 @@ export const formulaTools = Assistant.tools(
       },
       change: {
         prepare: Effect.fn('Formulas.change')(function* (
-          { functionId, baseRevision, source, ...said },
-          { principal, conversationId },
+          { functionId, baseRevision, source, summary, ...said },
+          { principal },
         ) {
           const draft = yield* draftOf(functionId, principal)
           if (movedFrom(draft, baseRevision))
@@ -548,6 +553,7 @@ export const formulaTools = Assistant.tools(
               shown: changes.slice(0, NAMED).map(({ name, was, now }) => ({ name, was, now })),
             },
             detail: {
+              ...(summary === undefined ? {} : { summary }),
               baseRevision,
               base: whole(draft),
               formula: whole({ source, parameters: tried.parameters, examples }),
@@ -560,7 +566,6 @@ export const formulaTools = Assistant.tools(
                   source,
                   parameters,
                   examples,
-                  ref: refOf(conversationId),
                 },
                 principal,
               )
@@ -577,29 +582,39 @@ export const formulaTools = Assistant.tools(
               ),
           } as const
         }),
-        // the author may review it in the editor instead, and save it there
+        // The author may review it in the editor instead, and save it there.
+        // Nothing says of a save where it came from, so it is told by what it
+        // holds: this text over that revision, or some of these examples where
+        // the text stays as it was.
         standing: Effect.fn('Formulas.standing')(function* (
-          { functionId, baseRevision, source, parameters },
-          { principal, conversationId },
+          { functionId, baseRevision, source, parameters, examples },
+          { principal },
         ) {
           const draft = yield* draftOf(functionId, principal)
-          const revision = baseRevision + 1
-          const saved = yield* library.savedFrom(
+          const saved = yield* library.savedOver(
             draft.functionId,
-            revision,
-            refOf(conversationId),
+            baseRevision,
             { source, parameters: parameters && parametersFrom(parameters).parameters },
             principal,
           )
-          if (saved)
-            return {
-              object: target(draft, revision),
-              result: {
-                functionId: draft.functionId,
-                revision,
-                examples: saved.edited ? ('settled' as const) : ('as-submitted' as const),
-              },
-            }
+          if (saved) {
+            const wanted = examplesFrom(saved.parameters, examples)
+            const settled = exampleChanges(saved.examples, wanted).length
+            const { before } = saved
+            const taken =
+              before === null ||
+              !before.same ||
+              exampleChanges(before.examples, wanted).length > settled
+            if (settled === 0 || taken)
+              return {
+                object: target(draft, baseRevision + 1),
+                result: {
+                  functionId: draft.functionId,
+                  revision: baseRevision + 1,
+                  examples: settled === 0 ? ('as-submitted' as const) : ('settled' as const),
+                },
+              }
+          }
           return movedFrom(draft, baseRevision) ? 'moved' : 'applies'
         }),
       },

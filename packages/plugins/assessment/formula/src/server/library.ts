@@ -6,6 +6,7 @@ import { makeFunctions } from './library/functions.ts'
 import { makeHistory } from './library/history.ts'
 import { makeProving } from './library/proving.ts'
 import { makePublications } from './library/publication.ts'
+import { makeUses } from './library/uses.ts'
 import { makeVersions } from './library/versions.ts'
 
 // A person's own scoring formulas: the drafts they keep, how a draft is
@@ -18,9 +19,10 @@ const make = Effect.gen(function* () {
   const authority = yield* makeAuthority
   const allowance = yield* makeAllowance
   const proving = yield* makeProving(authority, allowance)
-  const functions = yield* makeFunctions(authority, allowance)
-  const history = yield* makeHistory(authority, allowance)
-  const versions = yield* makeVersions(authority)
+  const uses = yield* makeUses(authority)
+  const functions = yield* makeFunctions(authority, allowance, uses)
+  const versions = yield* makeVersions(authority, uses)
+  const history = yield* makeHistory(authority, allowance, versions)
   const publications = yield* makePublications(authority, allowance, proving)
 
   // the database is provided once, here: the parts stay plain effects that
@@ -46,18 +48,20 @@ const make = Effect.gen(function* () {
      */
     chargeDraftWrite: allowance.chargeDraftWrite,
     evaluate: provided(proving.evaluate),
+    trial: provided(proving.trial),
     listFunctions: provided(functions.listFunctions),
     createFunction: provided(functions.createFunction),
     getFunction: provided(functions.getFunction),
     updateDraft: provided(functions.updateDraft),
     setStatus: provided(functions.setStatus),
     deleteFunction: provided(functions.deleteFunction),
-    listDraftRevisions: provided(history.listDraftRevisions),
+    listHistory: provided(history.listHistory),
     getDraftRevision: provided(history.getDraftRevision),
     restoreDraft: provided(history.restoreDraft),
     listVersions: provided(versions.listVersions),
     getVersion: provided(versions.getVersion),
     updateVersionInfo: provided(versions.updateVersionInfo),
+    listUses: provided(uses.listUses),
     publication: provided(publications.publication),
     publish: provided(publications.publish),
   }

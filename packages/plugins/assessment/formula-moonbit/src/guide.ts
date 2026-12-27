@@ -25,7 +25,7 @@ fn score(given : Input) -> Decimal raise Refusal {
 }
 \`\`\`
 
-Define \`fn score(given : Input) -> Decimal raise Refusal\` exactly like this. \`Input\` and an enum for every choice are made from the parameters: never declare them, and import nothing.
+Define \`fn score(given : Input) -> Decimal raise Refusal\` with exactly these types. The argument may have another name, and a formula that gives it one keeps it. \`Input\` and an enum for every choice are made from the parameters: never declare them, and import nothing.
 
 Names: a parameter keeps its name as a field, \`given.award_level\`. The enum of a choice joins the words of its name, \`AwardLevel\`, and so do its options: \`second_best\` is \`SecondBest\`, written without quotes. A word that begins with a digit keeps its underscore, \`top_3\` being \`Top_3\`. A name the language keeps for itself ends with one, \`given.type_\`.
 

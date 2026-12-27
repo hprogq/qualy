@@ -67,7 +67,7 @@ describe.runIf(postgresAvailable)('forking a template', () => {
             reader,
             versionId,
             copy: yield* library.getFunction(functionId, reader),
-            history: yield* library.listDraftRevisions(functionId, {}, reader),
+            history: yield* library.listHistory(functionId, {}, reader),
           }
         }),
       ),

@@ -5,6 +5,7 @@ import {
   DECIMAL_MAXIMUM,
   DECIMAL_MINIMUM,
   ENUM_LABELS,
+  I18N,
   INPUT_ORDER,
   IN_MATERIAL_RANGE,
   MAX_SCALE,
@@ -190,6 +191,18 @@ export const suggestedOption = (label: string, others: readonly OptionForm[]): s
         (name) => !others.some((one) => one.name === name),
       ) ?? '')
 
+/** the same parameter as one of another kind, which is held to nothing yet */
+export const asKind = (form: ParameterForm, kind: AtomicKind): ParameterForm => {
+  const next = { ...form, kind }
+  return kind === 'choice' && form.options.length === 0 ? withOption(withOption(next)) : next
+}
+
+/** what a line added to the table begins with: most of what a rule is told is an amount */
+export const plainForm = (parameters: NormalizedInputSchema): ParameterForm => {
+  const form = { ...EMPTY, kind: 'decimal' as const }
+  return { ...form, name: suggestedName(form, parameters) }
+}
+
 export const withOption = (form: ParameterForm): ParameterForm => ({
   ...form,
   options: [
@@ -332,6 +345,8 @@ export const settle = (
   form: ParameterForm,
   parameters: NormalizedInputSchema,
   was: string | null,
+  /** its words may still be missing, which a draft can be saved with and not published */
+  wordless = false,
 ):
   | { readonly name: string; readonly parameters: NormalizedInputSchema }
   | { readonly problems: ReadonlyMap<FormField, string> } => {
@@ -359,8 +374,9 @@ export const settle = (
     const input = placed(parameters, was, name, schema)
     const path = `properties.${name}`
     const issues = keptParameterIssues(input)
-    // without its words a parameter could be saved, but never be published
-    const spoken = issues.length === 0 ? parameterWordIssues(normalizeInputSchema(input)) : []
+    // without its words a parameter can be saved, but never be published
+    const spoken =
+      issues.length === 0 && !wordless ? parameterWordIssues(normalizeInputSchema(input)) : []
     for (const { path: at, reason } of [...issues, ...spoken]) {
       if (at === path) {
         if (reason === 'bounds-inverted') say(form.kind === 'text' ? 'longest' : 'most', reason)
@@ -400,6 +416,39 @@ export const withOrder = (
   to: number,
 ): NormalizedInputSchema =>
   normalizeInputSchema(asInput(reordered(entriesOf(parameters), from, to)))
+
+/** a parameter once more, right under it, by names of its own */
+export const withCopy = (
+  parameters: NormalizedInputSchema,
+  of: string,
+): { readonly parameters: NormalizedInputSchema; readonly copy: string } => {
+  const entries = entriesOf(parameters)
+  const at = entries.findIndex(([name]) => name === of)
+  const [, schema] = entries[at]!
+  // rank_2 after rank, and rank_3 after both
+  const [, stem = of] = /^(.*?)(?:_\d+)?$/.exec(of) ?? []
+  const copy = firstFree(stem, new Set([stem, ...Object.keys(parameters.properties)]))
+  const titles = new Set(entries.map(([, one]) => one.title?.trim() ?? ''))
+  const title = schema.title?.trim() ?? ''
+  let number = 2
+  while (titles.has(`${title} ${String(number)}`)) number += 1
+  // what it is called in another language would be the name of two of them
+  const { [I18N]: i18n = {}, ...rest } = schema
+  const words = Object.entries(i18n).flatMap(([locale, { title: _title, ...entry }]) =>
+    Object.keys(entry).length === 0 ? [] : [[locale, entry] as const],
+  )
+  const twin = {
+    ...rest,
+    ...(title === '' ? {} : { title: `${title} ${String(number)}` }),
+    ...(words.length === 0 ? {} : { [I18N]: Object.fromEntries(words) }),
+  } as AtomicSchema
+  return {
+    copy,
+    parameters: normalizeInputSchema(
+      asInput([...entries.slice(0, at + 1), [copy, twin], ...entries.slice(at + 1)]),
+    ),
+  }
+}
 
 /**
  * The examples after a parameter got another name, or its options did. What an

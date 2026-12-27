@@ -8,6 +8,7 @@ import {
   expectedVersion,
   numberedPageOf,
   numberedPageQuery,
+  pageOf,
   pageQuery,
   positiveIntParam,
   trimmedName,
@@ -40,7 +41,8 @@ import {
   FormulaVersionNotFound,
   FormulaVersionUnchanged,
 } from './server/errors.ts'
-import { exampleReport } from './wire.ts'
+import type { FormulaChanges } from './changes.ts'
+import { exampleOutcome, exampleReport, formulaProblems } from './wire.ts'
 
 /**
  * Every identifier this contract names addresses a uuid column.
@@ -101,6 +103,22 @@ const functionView = Schema.Struct({
 })
 
 const functionDetail = Schema.Struct({ ...functionView.fields, draft: contentView })
+
+/** a formula among the others of its author */
+const listedFunction = Schema.Struct({
+  ...functionView.fields,
+  parameters: parametersView,
+  /** how the draft stands against what was last published */
+  standing: Schema.Literals(['unpublished', 'ahead', 'same']),
+  uses: Schema.Struct({
+    /** the questions scored by any of its versions */
+    count: Schema.Number,
+    /** what the first of them are called, in the rounds this reader may open */
+    names: Schema.Array(Schema.String),
+  }),
+})
+export type ListedFormula = typeof listedFunction.Type
+
 /** a formula with the draft it is at, as its author's page reads it */
 export type FormulaDetail = typeof functionDetail.Type
 
@@ -119,7 +137,10 @@ const versionView = Schema.Struct({
   publishedAt: Schema.String,
   /** how many units it is offered to; only where a screen lists versions */
   sharedCount: Schema.optional(Schema.Number),
+  /** and how many questions are scored by it */
+  usedCount: Schema.optional(Schema.Number),
 })
+export type FormulaVersionView = typeof versionView.Type
 
 /**
  * One published version of one function, as its address names it. The number
@@ -173,9 +194,41 @@ const draftRevisionView = Schema.Struct({
   ),
   /** the revision of this function it was restored from */
   sourceDraftRevisionNo: Schema.NullOr(Schema.Number),
-  /** a neighbour's candidate the save applied, and whether its author changed it first */
-  candidate: Schema.NullOr(Schema.Struct({ ref: Schema.String, edited: Schema.Boolean })),
 })
+
+const tally = Schema.Struct({
+  added: Schema.Number,
+  changed: Schema.Number,
+  removed: Schema.Number,
+})
+const changesView = Schema.Struct({
+  code: Schema.Number,
+  parameters: tally,
+  parametersMoved: Schema.Boolean,
+  examples: tally,
+}) satisfies Schema.Schema<FormulaChanges>
+
+/** one saved state in the history of a formula, with what was published from it */
+const historyEntry = Schema.Struct({
+  ...draftRevisionView.fields,
+  /** against the state before it; null for the first there is */
+  changes: Schema.NullOr(changesView),
+  versions: Schema.Array(versionView),
+})
+export type FormulaHistoryEntry = typeof historyEntry.Type
+
+/** a question scored by one of the versions, in a round this reader may open */
+const useView = Schema.Struct({
+  versionNo: Schema.Number,
+  releaseName: Schema.String,
+  batch: Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    status: Schema.Literals(['draft', 'active', 'archived']),
+  }),
+  item: Schema.Struct({ id: Schema.String, title: Schema.String }),
+})
+export type FormulaUse = typeof useView.Type
 
 const draftRevisionDetail = Schema.Struct({ ...draftRevisionView.fields, ...contentView.fields })
 export type FormulaRevisionDetail = typeof draftRevisionDetail.Type
@@ -232,8 +285,13 @@ const bindingOptionView = Schema.Struct({
 export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
   .add(
     HttpApiEndpoint.get('listFormulaFunctions', '/assessment/formula-functions', {
-      query: Schema.Struct({ ...numberedPageQuery, search: Schema.optional(boundedText(200)) }),
-      success: numberedPageOf(functionView),
+      query: Schema.Struct({
+        ...numberedPageQuery,
+        search: Schema.optional(boundedText(200)),
+        /** only the ones in use, or only the ones put away; both unless it says */
+        status: Schema.optional(Schema.Literals(['active', 'archived'])),
+      }),
+      success: numberedPageOf(listedFunction),
       error: [AccessDenied],
     }).middleware(Authenticated),
   )
@@ -312,6 +370,38 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
     ).middleware(Authenticated),
   )
   .add(
+    // A text compiled and run on what it is told, and nothing of it kept. A
+    // page does this by itself with the very same compiler; it is asked for
+    // where the browser runs no programs, or the compiler could not be had.
+    HttpApiEndpoint.post('tryFormula', '/assessment/formula-languages/:language/trials', {
+      params: Schema.Struct({ language: languageId }),
+      payload: Schema.Struct({
+        source: sourceText,
+        parameters: givenParameters,
+        examples: Schema.Array(
+          Schema.Struct({
+            input: Schema.Unknown,
+            expected: Schema.optionalKey(boundedText(63)),
+          }),
+        ).check(Schema.isMaxLength(EXAMPLES_LIMIT)),
+      }),
+      success: Schema.Struct({
+        problems: formulaProblems,
+        /** what became of each, in their order; null where the source is no formula */
+        outcomes: Schema.NullOr(Schema.Array(exampleOutcome)),
+      }),
+      error: [
+        FormulaSourceTooLarge,
+        FormulaParametersInvalid,
+        FormulaExamplesTooLarge,
+        FormulaLanguageMissing,
+        FormulaCompileUnavailable,
+        FormulaAuthoringBusy,
+        AccessDenied,
+      ],
+    }).middleware(Authenticated),
+  )
+  .add(
     HttpApiEndpoint.get('getFormulaFunction', '/assessment/formula-functions/:functionId', {
       params: Schema.Struct({ functionId: id }),
       success: Schema.Struct({
@@ -357,16 +447,6 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
             examples: formulaExamples,
           }),
         ),
-        /** a candidate another plugin proposed and the author put into the editor */
-        candidate: Schema.optional(
-          Schema.Struct({
-            ref: Schema.String.check(
-              Schema.isMaxLength(128),
-              Schema.isPattern(/^[a-z][a-z-]*:[0-9a-f-]{36}$/),
-            ),
-            edited: Schema.Boolean,
-          }),
-        ),
       }),
       success: Schema.Struct({ function: functionDetail }),
       error: [
@@ -395,18 +475,27 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
     ).middleware(Authenticated),
   )
   .add(
-    // every saved state of the draft, newest first: restorable but never
-    // editable
-    HttpApiEndpoint.get(
-      'listFormulaDraftRevisions',
-      '/assessment/formula-functions/:functionId/draft/revisions',
-      {
-        params: Schema.Struct({ functionId: id }),
-        query: Schema.Struct({ ...numberedPageQuery }),
-        success: numberedPageOf(draftRevisionView),
-        error: [FormulaFunctionNotFound, AccessDenied],
-      },
-    ).middleware(Authenticated),
+    // what became of it, newest first: every saved state that is kept, what
+    // it changed in the one before, and what was published from it
+    HttpApiEndpoint.get('listFormulaHistory', '/assessment/formula-functions/:functionId/history', {
+      params: Schema.Struct({ functionId: id }),
+      query: Schema.Struct(pageQuery),
+      success: pageOf(historyEntry),
+      error: [BadRequest, FormulaFunctionNotFound, AccessDenied],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // the questions scored by it, or by one of its versions
+    HttpApiEndpoint.get('listFormulaUses', '/assessment/formula-functions/:functionId/uses', {
+      params: Schema.Struct({ functionId: id }),
+      query: Schema.Struct({ ...numberedPageQuery, versionNo: Schema.optional(positiveIntParam) }),
+      success: Schema.Struct({
+        ...numberedPageOf(useView).fields,
+        /** how many more there are, in rounds this reader may not open */
+        elsewhere: Schema.Number,
+      }),
+      error: [FormulaFunctionNotFound, AccessDenied],
+    }).middleware(Authenticated),
   )
   .add(
     HttpApiEndpoint.get(

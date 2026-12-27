@@ -15,7 +15,10 @@ import {
 } from '@qualy/value-schema'
 import { fieldName, memberName, typeName } from './names.ts'
 
-/** what a formula has to define, and the name of what it is given */
+/**
+ * What a formula has to define. What it calls all it is given is its author's
+ * to choose, and `given` is only what one is begun with (`./uses.ts`).
+ */
 export const ENTRY = 'fn score(given : Input) -> Decimal raise Refusal'
 
 const VALUE_TYPES = {

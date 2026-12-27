@@ -194,7 +194,7 @@ const open = (
           Effect.succeed({ version: { ...now.draft, versionNo: 1, releaseName: '规则 1' } }),
         listFormulaShareOptions: { nodes: [], truncated: false },
         listFormulaVersions: { items: [], total: 0, page: 1, pageSize: 50 },
-        listFormulaDraftRevisions: { items: [], total: 0, page: 1, pageSize: 50 },
+        listFormulaHistory: { items: [], nextCursor: null },
       },
     }),
     registry: {
@@ -275,7 +275,8 @@ beforeAll(() => {
         () =>
           new Worker(new URL('./support/plain.worker.tsx', import.meta.url), { type: 'module' }),
       ),
-      starter: () => 'give 0\n',
+      bare: 'give 0\n',
+      demonstration: () => 'give 0\n',
       extension: 'plain',
       grammar: async () => ({
         name: 'plain-formula',
@@ -304,6 +305,7 @@ const RESEARCH = {
 }
 const parameters = PARAMETERS as unknown as FormulaChange['base']['parameters']
 const detail: FormulaChange = {
+  summary: '科研成果按双倍基础分计分',
   baseRevision: 3,
   base: { source: BEFORE, parameters, examples: [SAMPLE] },
   formula: { source: AFTER, parameters, examples: [SAMPLE, RESEARCH] },
@@ -437,17 +439,15 @@ describe('a change looked at in the editor', () => {
     const { wrote, checkChange, decideChange } = await open({ card: changed, detail })
     await review()
     await expect.element(apply).toBeEnabled()
-    // it is decided in one place, and the card says how, step by step
+    // by what its author says it does
+    await expect
+      .element(page.getByTestId('formula-review-actions'))
+      .toMatchTextContent('科研成果按双倍基础分计分')
+    // it is decided in one place, and the card says where
     await expect.element(button('允许')).not.toBeInTheDocument()
-    await vi.waitFor(() => {
-      const how = [...document.querySelectorAll('[data-testid="formula-review-steps"] li')].map(
-        (one) => one.textContent,
-      )
-      expect(how).toHaveLength(3)
-      expect(how[0]).toContain('代码变更')
-      expect(how[1]).toContain('示例变更')
-      expect(how[2]).toContain('应用')
-    })
+    await expect
+      .element(page.getByTestId('formula-review-where'))
+      .toMatchTextContent('请在编辑器的「AI 建议」中核对')
     await page.viewport(390, 820)
     await page.getByTestId('assistant-panel').getByRole('button', { name: '收起对话' }).click()
     const bar = page.getByTestId('assistant-bar')
@@ -468,9 +468,10 @@ describe('a change looked at in the editor', () => {
       {
         expectedDraftRevision: 3,
         draft: { source: AFTER, examples: [SAMPLE, RESEARCH] },
-        candidate: { ref: 'assistant:' + CONVERSATION, edited: false },
       },
     ])
+    // nothing of the save says where it came from
+    expect(wrote.saves[0]).not.toHaveProperty('candidate')
     expect(checkChange).toHaveBeenCalledExactlyOnceWith({
       params: { id: CONVERSATION, change: '1' },
     })
@@ -482,18 +483,33 @@ describe('a change looked at in the editor', () => {
     const { wrote } = await open({ card: changed, detail })
     await review()
     // every change comes taken; the author leaves this one out
-    const line = page.getByTestId('formula-review-row').first()
+    const line = page.getByRole('radiogroup', { name: `如何处理示例 ${RESEARCH.name}` })
     await expect.element(line.getByRole('radio', { name: '接受' })).toBeChecked()
     await line.getByRole('radio', { name: '拒绝' }).click()
     await expect.element(line.getByRole('radio', { name: '拒绝' })).toBeChecked()
     await apply.click()
     await expect.element(card).toMatchTextContent('已完成')
-    expect(wrote.saves).toMatchObject([
-      {
-        draft: { examples: [SAMPLE] },
-        candidate: { ref: 'assistant:' + CONVERSATION, edited: true },
-      },
-    ])
+    expect(wrote.saves).toMatchObject([{ draft: { examples: [SAMPLE] } }])
+  })
+
+  it('waits there by itself, and its card goes on asking', async () => {
+    const { wrote, decideChange } = await open({ card: changed, detail })
+    const waits = page.getByTestId('rail-proposal')
+    await expect.element(waits).toMatchTextContent('AI 建议')
+    await expect.element(page.getByTestId('formula-proposal-waits')).toMatchTextContent('待接受')
+    // the page is where it was, and either place decides
+    expect((await draftModel()).getValue()).toBe(BEFORE)
+    await expect.element(button('允许')).toBeEnabled()
+    // folded beside an open panel, the rail has its answers on the page of it
+    await page.viewport(1700, 900)
+    await waits.hover()
+    await page.getByTestId('formula-proposal-close').click()
+    await expect.element(card).toMatchTextContent('未允许')
+    expect(decideChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ payload: { decision: 'decline' } }),
+    )
+    await expect.element(waits).not.toBeInTheDocument()
+    expect(wrote.saves).toEqual([])
   })
 
   it('is said no to from there', async () => {

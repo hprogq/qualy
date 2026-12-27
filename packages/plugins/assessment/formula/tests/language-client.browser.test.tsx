@@ -22,6 +22,9 @@ const parameters = normalizeInputSchema({
   additionalProperties: false,
 })
 
+/** a page that works it out by itself has no need of the server */
+const nobody = () => Promise.reject(new Error('the server was asked'))
+
 const openPlain = () =>
   new Worker(new URL('./support/plain.worker.tsx', import.meta.url), { type: 'module' })
 
@@ -47,11 +50,15 @@ describe('a compiler in a worker', () => {
     const { program, problems } = await compile({ source: 'give points', parameters })
     expect(problems).toEqual([])
     expect(
-      await tryFormula({ program: program!, parameters }, [
-        { input: { points: '2.50' } },
-        { input: { points: 'two' } },
-        { input: { points: '1' }, expected: '1.00' },
-      ]),
+      await tryFormula(
+        { program: program!, parameters, source: '', language: 'plain' },
+        [
+          { input: { points: '2.50' } },
+          { input: { points: 'two' } },
+          { input: { points: '1' }, expected: '1.00' },
+        ],
+        nobody,
+      ),
     ).toEqual([
       { outcome: 'amount', amount: '2.5' },
       { outcome: 'invalid', problems: [expect.objectContaining({ parameter: 'points' })] },
@@ -101,15 +108,17 @@ describe('a formula that does not end', () => {
     const [endless, fine] = await Promise.all(
       ['loop', 'give 1'].map(async (source) => {
         const { program } = await compile({ source, parameters })
-        return { program: program!, parameters }
+        return { program: program!, parameters, source, language: 'plain' }
       }),
     )
     const input = { points: '1' }
-    expect(await tryFormula(endless!, [{ input }, { input }])).toEqual([
+    expect(await tryFormula(endless!, [{ input }, { input }], nobody)).toEqual([
       { outcome: 'failed', failure: { kind: 'overrun' } },
       { outcome: 'not-run' },
     ])
-    expect(await tryFormula(fine!, [{ input }])).toEqual([{ outcome: 'amount', amount: '1' }])
+    expect(await tryFormula(fine!, [{ input }], nobody)).toEqual([
+      { outcome: 'amount', amount: '1' },
+    ])
   })
 })
 

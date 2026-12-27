@@ -36,32 +36,7 @@ const s = stylex.create({
   // as tall as a finger needs on a phone, said by the stylesheet so the
   // first frame already is
   key: { flex: '1 1 0', minWidth: 0, height: { default: 32, [breakpoints.phone]: 40 } },
-  steps: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6,
-    marginTop: 12,
-    marginBottom: 0,
-    padding: 0,
-    listStyle: 'none',
-    fontSize: 13,
-    lineHeight: 1.5,
-    color: t.mutedForeground,
-  },
-  step: { display: 'flex', alignItems: 'flex-start', gap: 8 },
-  number: {
-    display: 'grid',
-    placeItems: 'center',
-    flexShrink: 0,
-    width: 18,
-    height: 18,
-    marginTop: 1,
-    borderRadius: 999,
-    fontSize: 11,
-    fontWeight: 600,
-    color: t.foreground,
-    boxShadow: `inset 0 0 0 1px ${t.border}`,
-  },
+  where: { margin: 0, marginTop: 12, fontSize: 13, lineHeight: 1.6, color: t.mutedForeground },
 })
 const client = Api.local(formulaApiGroup)
 
@@ -73,7 +48,12 @@ export default function FormulaCard({ context }: { context: AssistantCardContext
   const { part, object, status, review, reviewing } = context
   const card = context.card as Contents
   if (part === 'contents') {
-    if (reviewing) return <HowTo />
+    if (reviewing)
+      return (
+        <p data-testid="formula-review-where" {...stylex.props(s.where)}>
+          {m.cardReviewing()}
+        </p>
+      )
     return card.kind === 'change' ? <Changed card={card} /> : <InFull card={card} />
   }
   if (status === 'pending' && review && !reviewing)
@@ -200,20 +180,6 @@ function Example({ name, was, now }: { name: string; was?: string; now: string |
     </span>
   )
 }
-
-/** on the page where it is looked at: what to do there, in the order it is done */
-const HowTo = () => (
-  <ol data-testid="formula-review-steps" {...stylex.props(s.steps)}>
-    {[m.cardStepCode(), m.cardStepExamples(), m.cardStepDecide()].map((words, i) => (
-      <li key={i} {...stylex.props(s.step)}>
-        <span aria-hidden {...stylex.props(s.number)}>
-          {i + 1}
-        </span>
-        {words}
-      </li>
-    ))}
-  </ol>
-)
 
 /**
  * The way to a formula that was saved. A new one can also be taken back, for

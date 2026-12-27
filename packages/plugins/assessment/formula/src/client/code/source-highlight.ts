@@ -20,13 +20,35 @@ import type { HighlightAnswer, HighlightAsk } from './source-highlight.worker.ts
 export interface SourceToken {
   readonly text: string
   readonly color?: string
-  /** the reader's medium weight, which the theme asks for by TextMate's bold bit */
-  readonly strong?: boolean
 }
 
-type Waiting = (lines: readonly (readonly SourceToken[])[] | null) => void
+export type SourceInk = readonly (readonly SourceToken[])[]
+
+type Waiting = (lines: SourceInk | null) => void
 
 const waiting = new Map<number, Waiting>()
+/** what was coloured lately, for a source that is looked at again */
+const REMEMBERED = 24
+const remembered = new Map<
+  string,
+  { readonly by: FormulaLanguageClient; readonly ink: SourceInk }
+>()
+
+/** a source's colours, where they were worked out before */
+export const inkOf = (source: string, language: FormulaLanguageClient): SourceInk | undefined => {
+  const known = remembered.get(source)
+  return known?.by === language ? known.ink : undefined
+}
+
+const remember = (source: string, language: FormulaLanguageClient, ink: SourceInk) => {
+  remembered.delete(source)
+  remembered.set(source, { by: language, ink })
+  for (const oldest of remembered.keys()) {
+    if (remembered.size <= REMEMBERED) break
+    remembered.delete(oldest)
+  }
+}
+
 const handedOver = new Set<LanguageRegistration>()
 let asked = 0
 let worker: Worker | null = null
@@ -75,13 +97,18 @@ const open = (): Worker | null => {
 export const highlightFormulaSource = async (
   source: string,
   language: FormulaLanguageClient,
-): Promise<readonly (readonly SourceToken[])[] | null> => {
+): Promise<SourceInk | null> => {
+  const known = inkOf(source, language)
+  if (known !== undefined) return known
   const grammar = await language.grammar().catch(() => null)
   const started = grammar === null ? null : open()
   if (grammar === null || started === null) return null
   const id = ++asked
-  return new Promise<readonly (readonly SourceToken[])[] | null>((resolve) => {
-    waiting.set(id, resolve)
+  return new Promise<SourceInk | null>((resolve) => {
+    waiting.set(id, (ink) => {
+      if (ink !== null) remember(source, language, ink)
+      resolve(ink)
+    })
     const ask: HighlightAsk = {
       id,
       source,

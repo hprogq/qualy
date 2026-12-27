@@ -1,6 +1,6 @@
 import type { LocalCalculator } from '@qualy/plugin-assessment/client/calculators'
 import type { InputSchema, NormalizedInputSchema } from '@qualy/value-schema'
-import { runProgram } from './try-formula.ts'
+import { runProgram, runsPrograms } from './try-formula.ts'
 
 const bytesOf = (base64: string): Uint8Array =>
   Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
@@ -15,7 +15,7 @@ export const localFormula = (
   inputSchema: InputSchema,
 ): LocalCalculator | null => {
   const { program: held } = (portable ?? {}) as { program?: unknown }
-  if (typeof held !== 'string' || typeof WebAssembly === 'undefined') return null
+  if (typeof held !== 'string' || !runsPrograms()) return null
   const program = bytesOf(held)
   const parameters = inputSchema as NormalizedInputSchema
   return async (input) => {

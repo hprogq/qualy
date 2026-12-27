@@ -6,6 +6,7 @@
  * those instead.
  */
 
+import { scoringUsesLayer } from '@qualy/plugin-assessment/server/scoring-uses'
 import { sandboxInProcess } from '@qualy/plugin-sandbox/testkit'
 import { Layer } from 'effect'
 import { FormulaLanguages, type FormulaLanguage } from '../language/plugin.ts'
@@ -38,10 +39,10 @@ export const plainLanguageLayer = Layer.merge(
 )
 
 /** the services without a sandbox and without a language, for a suite that brings its own */
-export { servicesLayer as formulaServicesLayer }
+export const formulaServicesLayer = servicesLayer.pipe(Layer.provide(scoringUsesLayer))
 
 /**
  * The services with the made-up language. The suite brings what they stand on:
- * rbac, audit, and a database holding this plugin's tables.
+ * rbac, audit, and a database holding this plugin's tables and the rounds'.
  */
-export const formulaTestLayer = servicesLayer.pipe(Layer.provideMerge(plainLanguageLayer))
+export const formulaTestLayer = formulaServicesLayer.pipe(Layer.provideMerge(plainLanguageLayer))

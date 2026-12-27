@@ -17,6 +17,7 @@ import { EXPORTED, givenSource, wireSource } from './given.ts'
 import type { Library } from './library.ts'
 import { ASKS_OUTSIDE, problemsOf } from './problems.ts'
 import type { Compiler } from './start.ts'
+import { usesIn } from './uses.ts'
 
 export { libraryFrom, type Library } from './library.ts'
 export { startedCompiler, type Compiler } from './start.ts'
@@ -93,8 +94,9 @@ export const compileFormula = (
     source,
     given: `/${PACKAGE}/${GIVEN}`,
   })
+  const uses = usesIn({ source, parameters })
   if (built.core === undefined || problems.some(({ severity }) => severity === 'error')) {
-    return { program: null, problems, toolchain }
+    return { program: null, problems, toolchain, uses }
   }
   const linked = compiler.linkCore({
     coreFiles: [...library.packages.map(library.codeOf), built.core],
@@ -113,8 +115,8 @@ export const compileFormula = (
   const program = withFixedMemory(linked.result, pagesFor(parameters))
   const issues = inspectProgram(program)
   if (issues.includes('asks-for-imports')) {
-    return { program: null, problems: [ASKS_OUTSIDE, ...problems], toolchain }
+    return { program: null, problems: [ASKS_OUTSIDE, ...problems], toolchain, uses }
   }
   if (issues.length > 0) throw new Error(`the linked formula is no program: ${issues.join(', ')}`)
-  return { program, problems, toolchain }
+  return { program, problems, toolchain, uses }
 }

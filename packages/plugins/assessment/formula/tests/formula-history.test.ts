@@ -185,7 +185,7 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
             renamed,
             reworded,
             trail: trail.map((row) => row.action_code),
-            revisions: yield* library.listDraftRevisions(created.id, {}, as),
+            revisions: yield* library.listHistory(created.id, {}, as),
             second: yield* library.getDraftRevision(created.id, 2, as),
             first: yield* library.getDraftRevision(created.id, 1, as),
           }
@@ -217,35 +217,93 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
     ])
   })
 
-  it("keeps which neighbour's candidate a save applied, and whether its author changed it", async () => {
-    const ref = 'assistant:01930000-0000-7000-8000-0000000000aa'
+  it('tells of every state what it changed, and what was published from it', async () => {
+    const { value } = PARAMETERS.properties
     const outcome = ok(
       await run(
         db.url,
         Effect.gen(function* () {
-          const f = yield* seedFormulaFixture('fh-candidate')
+          const f = yield* seedFormulaFixture('fh-line')
           const library = yield* FormulaLibrary
           const as = f.principal(f.admin)
-          const { id } = yield* createFormula(as, '认定分值')
-          yield* save(as, id, 1, IDENTITY, { candidate: { ref, edited: false } })
-          yield* save(as, id, 2, DOUBLED, { candidate: { ref, edited: true } })
+          const { id } = yield* draftedFormula(as, '认定分值')
+          yield* publish(as, id, 2, '春季规则', '首次发布')
+          yield* publish(as, id, 2, '春季规则').pipe(Effect.flip)
+          yield* save(as, id, 2, {
+            source: '# 说明\nwhen value is 3: give 6\ngive value\n# 完',
+            parameters: {
+              ...PARAMETERS,
+              properties: { value: { ...value, title: '得分' }, more: { type: 'boolean' } },
+              required: ['value', 'more'],
+            },
+            examples: [
+              { name: 'three', input: { value: '3', more: true }, expected: '6' },
+              { name: 'four', input: { value: '4', more: true }, expected: '4' },
+            ],
+          })
           yield* save(as, id, 3, IDENTITY)
-          return {
-            revisions: yield* library.listDraftRevisions(id, {}, as),
-            second: yield* library.getDraftRevision(id, 2, as),
-          }
+          yield* restore(as, id, 4, { kind: 'draft-revision', revisionNo: 3 })
+          return yield* library.listHistory(id, {}, as)
         }),
       ),
     )
+    expect(outcome.nextCursor).toBeNull()
     expect(
-      outcome.revisions.items.map((row) => [row.revisionNo, row.origin, row.candidate]),
+      outcome.items.map(({ revisionNo, origin, changes, versions }) => ({
+        revisionNo,
+        origin,
+        changes,
+        versions: versions.map((one) => [one.releaseName, one.sharedCount, one.usedCount]),
+      })),
     ).toEqual([
-      [4, 'saved', null],
-      [3, 'saved', { ref, edited: true }],
-      [2, 'saved', { ref, edited: false }],
-      [1, 'created', null],
+      {
+        revisionNo: 5,
+        origin: 'restored-from-draft',
+        changes: {
+          // both sides of the one line that stays
+          code: 2,
+          parameters: { added: 1, changed: 1, removed: 0 },
+          parametersMoved: false,
+          examples: { added: 1, changed: 1, removed: 0 },
+        },
+        versions: [],
+      },
+      {
+        revisionNo: 4,
+        origin: 'saved',
+        changes: {
+          code: 2,
+          parameters: { added: 0, changed: 1, removed: 1 },
+          parametersMoved: false,
+          examples: { added: 0, changed: 1, removed: 1 },
+        },
+        versions: [],
+      },
+      {
+        revisionNo: 3,
+        origin: 'saved',
+        changes: {
+          code: 2,
+          parameters: { added: 1, changed: 1, removed: 0 },
+          parametersMoved: false,
+          examples: { added: 1, changed: 1, removed: 0 },
+        },
+        versions: [],
+      },
+      {
+        revisionNo: 2,
+        origin: 'saved',
+        changes: {
+          code: 1,
+          parameters: { added: 1, changed: 0, removed: 0 },
+          parametersMoved: false,
+          examples: { added: 1, changed: 0, removed: 0 },
+        },
+        versions: [['春季规则', 0, 0]],
+      },
+      // nothing came before it
+      { revisionNo: 1, origin: 'created', changes: null, versions: [] },
     ])
-    expect(outcome.second.candidate).toEqual({ ref, edited: false })
   })
 
   it('publishes once per content, whatever the publication is called', async () => {
@@ -353,7 +411,7 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
               yield* Effect.flip(restore(as, id, 5, { ...version, versionNo: 9 })),
               yield* Effect.flip(restore(as, id, 5, revision(99))),
             ].map(({ _tag }) => _tag),
-            revisions: yield* library.listDraftRevisions(id, {}, as),
+            revisions: yield* library.listHistory(id, {}, as),
             version: yield* library.getVersion(id, 1, as),
           }
         }),
@@ -590,8 +648,8 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
     expect(outcome.other.draftRevision).toBe(1)
   })
 
-  it('pages the revisions newest first without repeats or gaps', async () => {
-    const pages = ok(
+  it('reads the history on from where it stopped, whatever was saved meanwhile', async () => {
+    const outcome = ok(
       await run(
         db.url,
         Effect.gen(function* () {
@@ -599,17 +657,38 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
           const library = yield* FormulaLibrary
           const as = f.principal(f.admin)
           const { id } = yield* createFormula(as, '分页')
+          const { id: other } = yield* createFormula(as, '另一个')
           for (const n of [1, 2, 3, 4]) yield* save(as, id, n, written(`give ${String(n)}`))
-          return yield* Effect.forEach(['1', '2', '999'], (page) =>
-            library.listDraftRevisions(id, { limit: '2', page }, as),
-          )
+          const first = yield* library.listHistory(id, { limit: '2' }, as)
+          yield* save(as, id, 5, written('give 9'))
+          const next = (cursor: string | null) =>
+            library.listHistory(id, { limit: '2', cursor: cursor! }, as)
+          const second = yield* next(first.nextCursor)
+          return {
+            pages: [first, second, yield* next(second.nextCursor)],
+            elsewhere: yield* Effect.flip(
+              library.listHistory(other, { cursor: first.nextCursor! }, as),
+            ),
+            forged: yield* Effect.flip(library.listHistory(id, { cursor: 'x' }, as)),
+          }
         }),
       ),
     )
-    expect(pages.flatMap(({ items }) => items.map((row) => row.revisionNo))).toEqual([
-      5, 4, 3, 2, 1,
+    expect(
+      outcome.pages.map(({ items }) => items.map((row) => [row.revisionNo, row.changes?.code])),
+    ).toEqual([
+      [
+        [5, 1],
+        [4, 1],
+      ],
+      [
+        [3, 1],
+        [2, 1],
+      ],
+      [[1, undefined]],
     ])
-    expect(pages[2]).toMatchObject({ page: 3, total: 5, pageSize: 2 })
+    expect(outcome.pages[2]!.nextCursor).toBeNull()
+    expect([outcome.elsewhere._tag, outcome.forged._tag]).toEqual(['BAD_REQUEST', 'BAD_REQUEST'])
   })
 
   it('leaves an archived formula readable, and takes no change to it', async () => {

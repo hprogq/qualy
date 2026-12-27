@@ -7,23 +7,28 @@
 
 import type { LanguageRegistration } from 'shiki/core'
 import type { languages } from 'monaco-editor/editor'
-import type { NormalizedInputSchema } from '@qualy/value-schema'
 import type { FormulaCompilation, FormulaProblem, FormulaText } from '../../language/index.ts'
 
 export interface FormulaLanguageClient {
   /** the same program the server would make of it; what is wrong is an answer, not a rejection */
   readonly compile: (formula: FormulaText) => Promise<FormulaCompilation>
-  /**
-   * The shortest formula there is with these parameters, to begin from; one
-   * that is only told a number is worth that number.
-   */
-  readonly starter: (parameters: NormalizedInputSchema) => string
+  /** what a formula is begun with where its author wants nothing else: the one thing every one has to have */
+  readonly bare: string
+  /** the rule of `DEMONSTRATION`, for somebody to read and to make their own */
+  readonly demonstration: () => string
   /** what a file of it ends in, without the dot */
   readonly extension: string
   /** how its words are told apart, for reading and for writing */
   readonly grammar: () => Promise<LanguageRegistration>
   readonly editing: languages.LanguageConfiguration
-  /** a problem in the reader's language; undefined where the compiler's own words have to do */
+  /** how `source` says one of its parameters, for a page that writes it in; left out where it has no one way */
+  readonly given?: (parameter: string, source: string) => string
+  /** the source with one of its parameters called otherwise, wherever it reads it */
+  readonly renamed?: (formula: FormulaText, was: string, name: string) => string
+  /**
+   * A problem the plugin itself finds, in the reader's language; undefined for
+   * the compiler's, which are said in the compiler's own words.
+   */
   readonly problemWords?: (problem: FormulaProblem, formula: FormulaText) => string | undefined
   /** what a language server says, with the parts of it that are known in the reader's language */
   readonly helpWords?: (markdown: string) => string

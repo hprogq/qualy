@@ -7,6 +7,7 @@ import { normalizeInputSchema, type InputSchema } from '@qualy/value-schema'
 import { compileFormula } from '../src/compiler/index.ts'
 import { RESERVED } from '../src/compiler/names.ts'
 import { LIBRARY, freshCompiler, readLibrary } from '../src/compiler/node.ts'
+import { demonstrationSource } from '../src/compiler/starter.ts'
 
 const library = readLibrary(LIBRARY)
 const compile = (formula: FormulaText) => compileFormula(freshCompiler(), library, formula)
@@ -78,6 +79,7 @@ all.iter().fold(init=dec("0"), (sum, one) => sum + one)`),
       deep: `fn down(n : Int64) -> Int64 { down(n + 1) + 1 }\n${score('whole(down(0))')}`,
       third: score('dec("1") / dec("3")'),
       precise: score('dec("0.00001")'),
+      demonstration: demonstrationSource({ worth: '每次的分值', most: '最高 6 分' }),
       broken: { source: score('let base = dec("1")\nbase + 1'), line: 3 },
     },
   }))

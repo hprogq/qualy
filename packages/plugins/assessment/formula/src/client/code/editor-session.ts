@@ -8,6 +8,8 @@
  * editor lease (see editor-lease.ts).
  */
 
+import * as stylex from '@stylexjs/stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { FormulaPlace } from '../../language/index.ts'
 import { languageOf, type CodeLanguage } from './code-language.ts'
 import { whenEditorLeaseEnds } from './editor-lease.ts'
@@ -18,6 +20,8 @@ export interface SourceProblem {
   readonly severity: 'error' | 'warning'
   readonly at: FormulaPlace | null
   readonly words: string
+  /** the compiler's number for it, where it is the compiler's */
+  readonly code?: string
 }
 
 export interface EditorSession {
@@ -32,8 +36,10 @@ export interface EditorSession {
   readonly speak: (language: CodeLanguage, ask: Asker) => void
   /** the whole text replaced as ONE undoable step, never a reset of the history */
   readonly replace: (value: string) => void
-  /** what the compiler says, under the words it says it about */
+  /** what the compiler says, under the words it says it about and along their line */
   readonly mark: (problems: readonly SourceProblem[]) => void
+  /** places pointed out from elsewhere on the page */
+  readonly light: (places: readonly FormulaPlace[]) => void
   readonly dispose: () => void
 }
 
@@ -48,6 +54,26 @@ export interface EditorSessionOptions {
 
 const sessions = new Map<string, EditorSession>()
 
+const DANGER = `color-mix(in oklab, ${tokens.danger} 6%, transparent)`
+const LIT = `color-mix(in oklab, ${tokens.foreground} 11%, transparent)`
+
+const styles = stylex.create({
+  faulty: { backgroundColor: DANGER },
+  // over the ink the editor gives its numbers
+  faultyNumber: { color: `${tokens.danger} !important` },
+  lit: { borderRadius: 3, backgroundColor: LIT, boxShadow: `0 0 0 2px ${LIT}` },
+})
+
+/** the editor takes a class by name, and knows nothing of who styles it */
+const classOf = (style: stylex.StyleXStyles): string => stylex.props(style).className ?? ''
+
+const rangeOf = ({ line, column, endLine, endColumn }: FormulaPlace): monaco.IRange => ({
+  startLineNumber: line,
+  startColumn: column,
+  endLineNumber: endLine,
+  endColumn,
+})
+
 const createSession = ({ key, lease, value }: EditorSessionOptions): EditorSession => {
   const model = monaco.editor.createModel(
     value,
@@ -57,6 +83,8 @@ const createSession = ({ key, lease, value }: EditorSessionOptions): EditorSessi
   // an empty text takes the line ends of the system it is opened on
   if (!value.includes('\r')) model.setEOL(monaco.editor.EndOfLineSequence.LF)
   const listener = model.onDidChangeContent(() => session.onChange?.(model.getValue()))
+  let faulty: string[] = []
+  let lit: string[] = []
 
   const session: EditorSession = {
     model,
@@ -73,28 +101,55 @@ const createSession = ({ key, lease, value }: EditorSessionOptions): EditorSessi
       model.pushEditOperations([], [{ range: model.getFullModelRange(), text: next }], () => null)
       model.pushStackElement()
     },
-    mark: (problems) =>
+    mark: (problems) => {
+      if (model.isDisposed()) return
       monaco.editor.setModelMarkers(
         model,
         'formula',
-        problems.flatMap(({ severity, at, words }) =>
+        problems.flatMap(({ severity, at, words, code }) =>
           at === null
             ? []
             : [
                 {
+                  ...rangeOf(at),
+                  ...(code === undefined ? {} : { code }),
                   severity:
                     severity === 'error'
                       ? monaco.MarkerSeverity.Error
                       : monaco.MarkerSeverity.Warning,
-                  startLineNumber: at.line,
-                  startColumn: at.column,
-                  endLineNumber: at.endLine,
-                  endColumn: at.endColumn,
                   message: words,
                 },
               ],
         ),
-      ),
+      )
+      const lines = new Set(
+        problems.flatMap(({ severity, at }) =>
+          severity === 'error' && at !== null ? [at.line] : [],
+        ),
+      )
+      faulty = model.deltaDecorations(
+        faulty,
+        [...lines].map((line) => ({
+          range: { startLineNumber: line, startColumn: 1, endLineNumber: line, endColumn: 1 },
+          options: {
+            isWholeLine: true,
+            className: classOf(styles.faulty),
+            marginClassName: classOf(styles.faulty),
+            lineNumberClassName: classOf(styles.faultyNumber),
+          },
+        })),
+      )
+    },
+    light: (places) => {
+      if (model.isDisposed()) return
+      lit = model.deltaDecorations(
+        lit,
+        places.map((place) => ({
+          range: rangeOf(place),
+          options: { className: classOf(styles.lit) },
+        })),
+      )
+    },
     dispose: () => {
       stopWaiting()
       listener.dispose()
@@ -126,6 +181,12 @@ export const showPlace = (
   editor.focus()
 }
 
+/** the editor that draws a session's text, while one does */
+const editorOf = (session: EditorSession): monaco.editor.IStandaloneCodeEditor | undefined =>
+  monaco.editor
+    .getEditors()
+    .find((one): one is monaco.editor.IStandaloneCodeEditor => one.getModel() === session.model)
+
 /**
  * Puts the caret on a place of a session's text and scrolls it into view: at
  * once where an editor draws it, and otherwise as soon as one does.
@@ -134,9 +195,31 @@ export const revealInSession = (key: string, line: number, column: number): void
   const session = sessions.get(key)
   if (session === undefined) return
   const place = { lineNumber: line, column }
-  const editor = monaco.editor
-    .getEditors()
-    .find((one): one is monaco.editor.IStandaloneCodeEditor => one.getModel() === session.model)
+  const editor = editorOf(session)
   if (editor === undefined) session.wanted = place
   else showPlace(editor, place)
+}
+
+/** writes something where the caret stands, in place of what is selected, and goes on from there */
+export const insertInSession = (key: string, text: string): void => {
+  const session = sessions.get(key)
+  const editor = session === undefined ? undefined : editorOf(session)
+  const at = editor?.getSelection()
+  if (editor === undefined || at === null || at === undefined) return
+  editor.pushUndoStop()
+  editor.executeEdits('formula', [{ range: at, text, forceMoveMarkers: true }])
+  editor.pushUndoStop()
+  editor.revealPositionInCenterIfOutsideViewport(editor.getPosition()!)
+  editor.focus()
+}
+
+/** lays the whole text out the way its language does; answers whether it was asked at all */
+export const layOutSession = async (key: string): Promise<boolean> => {
+  const session = sessions.get(key)
+  const editor = session === undefined ? undefined : editorOf(session)
+  const action = editor?.getAction('editor.action.formatDocument')
+  if (editor === undefined || action === null || action === undefined) return false
+  editor.focus()
+  await action.run()
+  return true
 }

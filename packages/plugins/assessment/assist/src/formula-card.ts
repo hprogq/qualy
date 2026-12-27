@@ -49,6 +49,8 @@ const Whole = S.Struct({
 
 /** a change in full, for the formula's own page to be read over in */
 export const FormulaChange = S.Struct({
+  /** what it does, in the words of whoever proposed it */
+  summary: S.optionalKey(S.String),
   baseRevision: S.Int,
   base: Whole,
   formula: Whole,

@@ -201,7 +201,7 @@ describe.runIf(postgresAvailable)('a formula another plugin proposes', () => {
     })
   })
 
-  it('is saved over the revision it was made from, once, and tells later whose it was', async () => {
+  it('is saved over the revision it was made from, once, and can be told by what it holds', async () => {
     const outcome = ok(
       await run(
         db.url,
@@ -211,7 +211,6 @@ describe.runIf(postgresAvailable)('a formula another plugin proposes', () => {
           // what its author did since does not stand in the way: only the
           // revision counts
           yield* save(as, functionId, 1, noted('by hand'))
-          const ref = 'assistant:one'
           const next = {
             ...noted('next'),
             examples: [
@@ -219,7 +218,7 @@ describe.runIf(postgresAvailable)('a formula another plugin proposes', () => {
               { name: 'four', input: { value: '4' }, expected: '4' },
             ],
           }
-          const change = { functionId, baseRevision: 2, ref, ...next }
+          const change = { functionId, baseRevision: 2, ...next }
           const theirs = yield* Effect.flip(candidates.saveDraft(change, other))
           const stale = yield* Effect.flip(candidates.saveDraft({ ...change, baseRevision: 1 }, as))
           const twice = yield* Effect.all(
@@ -228,33 +227,42 @@ describe.runIf(postgresAvailable)('a formula another plugin proposes', () => {
           )
           const third = yield* library.getDraftRevision(functionId, 3, as)
 
-          const savedAs = (
-            formula: { source: string; parameters?: unknown },
-            { from = ref, revision = 3, who = as } = {},
-          ) => candidates.savedFrom(functionId, revision, from, formula, who)
+          const over = (
+            text: { source: string; parameters?: unknown },
+            { base = 2, who = as } = {},
+          ) =>
+            Effect.map(
+              candidates.savedOver(functionId, base, text, who),
+              (saved) =>
+                saved && {
+                  examples: saved.examples.map(({ name }) => name),
+                  before: saved.before && {
+                    same: saved.before.same,
+                    examples: saved.before.examples.map(({ name }) => name),
+                  },
+                },
+            )
           const recognized = {
-            whole: yield* savedAs(next),
+            whole: yield* over(next),
             // said without its parameters it is looked at for its source,
             // and said in another order it is still the same
-            sourceAlone: yield* savedAs({ source: next.source }),
-            reordered: yield* savedAs({
+            sourceAlone: yield* over({ source: next.source }),
+            reordered: yield* over({
               source: next.source,
               parameters: Object.fromEntries(Object.entries(PARAMETERS).toReversed()),
             }),
-            otherSource: yield* savedAs(IDENTITY),
-            otherParameters: yield* savedAs({
+            otherSource: yield* over(IDENTITY),
+            otherParameters: yield* over({
               source: next.source,
               parameters: { ...PARAMETERS, properties: {}, required: [] },
             }),
-            otherRef: yield* savedAs(next, { from: 'assistant:two' }),
-            otherPerson: yield* savedAs(next, { who: other }),
-            otherRevision: yield* savedAs(next, { revision: 9 }),
+            otherPerson: yield* over(next, { who: other }),
+            otherRevision: yield* over(next, { base: 8 }),
           }
 
-          // settled in the editor, with examples of the author's own
-          const settled = noted('settled')
-          yield* save(as, functionId, 3, settled, { candidate: { ref, edited: true } })
-          const edited = yield* savedAs(settled, { revision: 4 })
+          // the same text, with examples of the author's own
+          yield* save(as, functionId, 3, { ...next, examples: IDENTITY.examples })
+          const settled = yield* over(next, { base: 3 })
           yield* library.setStatus(functionId, 'archived', as)
           const archived = yield* Effect.flip(
             candidates.saveDraft({ ...change, baseRevision: 4 }, as),
@@ -266,7 +274,7 @@ describe.runIf(postgresAvailable)('a formula another plugin proposes', () => {
             saved: twice.flatMap((exit) => (Exit.isSuccess(exit) ? [exit.value] : [])),
             third,
             recognized,
-            edited,
+            settled,
           }
         }),
       ),
@@ -281,20 +289,21 @@ describe.runIf(postgresAvailable)('a formula another plugin proposes', () => {
     expect(outcome.third).toMatchObject({
       source: next.source,
       examples: next.examples,
-      candidate: { ref: 'assistant:one', edited: false },
     })
-    const asIs = { edited: false }
+    const asIs = { examples: ['three', 'four'], before: { same: false, examples: ['three'] } }
     expect(outcome.recognized).toEqual({
       whole: asIs,
       sourceAlone: asIs,
       reordered: asIs,
       otherSource: null,
       otherParameters: null,
-      otherRef: null,
       otherPerson: null,
       otherRevision: null,
     })
-    expect(outcome.edited).toEqual({ edited: true })
+    expect(outcome.settled).toEqual({
+      examples: ['three'],
+      before: { same: true, examples: ['three', 'four'] },
+    })
   })
 
   it('is worked out as it would be published, and written when it is said to be', async () => {

@@ -157,7 +157,6 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
                 parameters: parametersFrom(PARAMETERS).parameters,
                 examples: examplesAt(5).slice(0, 1),
               },
-              candidate: { ref: 'assistant:' + id, edited: true },
             },
             admin,
           )

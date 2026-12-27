@@ -20,14 +20,13 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   group: { display: 'flex', flexDirection: 'column', gap: 6 },
-  title: { fontSize: 14, fontWeight: 500 },
   columns: {
     display: 'grid',
-    gridTemplateColumns: '20px minmax(0, 1fr) minmax(0, 1fr) 28px',
-    columnGap: 8,
+    gridTemplateColumns: '16px minmax(0, 1fr) minmax(0, 1fr) 28px',
+    columnGap: 6,
     alignItems: 'start',
   },
-  heads: { fontSize: 11.5, color: tokens.mutedForeground },
+  heads: { fontSize: 12.5, lineHeight: '18px', color: tokens.mutedForeground },
   seat: { display: 'flex', height: 36, alignItems: 'center' },
   lifted: { opacity: 0.6 },
   before: { boxShadow: `inset 0 2px 0 0 ${tokens.primary}` },
@@ -69,11 +68,10 @@ export function OptionsEditor({
   }
   return (
     <div data-testid="parameter-options" {...stylex.props(styles.group)}>
-      <span {...stylex.props(styles.title)}>{m.parameter_options()}</span>
       {options.length === 0 ? null : (
         <div aria-hidden {...stylex.props(styles.columns, styles.heads)}>
           <span />
-          <span>{m.parameter_title()}</span>
+          <span>{m.parameter_options()}</span>
           <span>{m.parameter_optionValue()}</span>
           <span />
         </div>

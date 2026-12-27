@@ -209,11 +209,11 @@ export type RevisionOrigin = (typeof REVISION_ORIGINS)[number]
  * `origin` says how the revision came to be. `sourceVersionId` and
  * `sourceDraftRevisionNo` name what it was restored or copied from, and like
  * the function's own provenance carry no foreign key: they are facts about
- * how this state arose, not live references. `candidateRef` names a
- * neighbour's candidate the author put into the editor before this save, by
- * the neighbour's own reference, and `candidateEdited` whether the author
- * changed it before saving. The neighbour may have let the candidate go
- * since; the revision reads and restores the same.
+ * how this state arose, not live references.
+ *
+ * `candidateRef` and `candidateEdited` said once that a save had put in what a
+ * neighbour proposed. Whether it did proves nothing - the same can be copied
+ * out of a proposal and typed in - so nothing writes or reads them any more.
  */
 export const FormulaDraftRevision = defineEntity({
   name: 'FormulaDraftRevision',

@@ -12,7 +12,16 @@ import { emptyContent } from '../src/content.ts'
 import { EXAMPLES, PARAMETERS, SOURCE, speakPlain } from './support/language.tsx'
 import { formulaServer, type FormulaServer } from './support/server.tsx'
 import { apiError } from './support/screen.tsx'
-import { draftModel, isDrawn, openFormula, reread, typeInto } from './support/workbench.tsx'
+import {
+  draftModel,
+  goTo,
+  isDrawn,
+  openFormula,
+  reread,
+  says,
+  tableOf,
+  typeInto,
+} from './support/workbench.tsx'
 
 // The draft in the workbench: its text and undo history outlive whatever
 // draws them, what is unsaved is never lost to anything but its author's word,
@@ -27,8 +36,8 @@ afterEach(async () => {
   await page.viewport(1280, 800)
 })
 
-const saveState = page.getByTestId('formula-save-state')
-const isState = (state: string) => expect.element(saveState).toHaveAttribute('data-state', state)
+const isState = (state: string) =>
+  expect.element(page.getByTestId('formula-state')).toHaveAttribute('data-state', state)
 const confirm = () => page.getByTestId('confirm-accept').click()
 /** edits kept in this browser by a visit there was before */
 const keep = (server: FormulaServer, keptBy: string, source: string, minutesAgo = 1) =>
@@ -48,9 +57,9 @@ describe('the text of a draft', () => {
     await openFormula(formulaServer())
     const model = await draftModel()
     typeInto(model, '# typed\n')
-    await page.getByRole('tab', { name: /试运行/ }).click()
+    await page.getByTestId('formula-tab-trial').click()
     await expect.poll(() => isDrawn(model)).toBe(false)
-    await page.getByRole('tab', { name: /代码/ }).click()
+    await page.getByTestId('formula-tab-code').click()
     await expect.poll(() => isDrawn(model)).toBe(true)
     expect(model.getValue()).toBe('# typed\n' + SOURCE)
     await model.undo()
@@ -63,12 +72,10 @@ describe('the text of a draft', () => {
     await openFormula(server)
     const model = await draftModel()
     typeInto(model, '# typed\n')
-    await page.getByTestId('formula-versions-open').click()
-    await page.getByRole('tab', { name: '草稿记录' }).click()
-    await page.getByTestId('formula-revision').click()
-    await expect.element(page.getByTestId('formula-revision-view')).toBeVisible()
+    await goTo('versions')
+    await expect.element(page.getByTestId('formula-state-sheet')).toBeVisible()
     await expect.poll(() => isDrawn(model)).toBe(false)
-    await page.getByTestId('formula-back-to-draft').click()
+    await goTo('code')
     await expect.poll(() => isDrawn(model)).toBe(true)
     await model.undo()
     expect(model.getValue()).toBe(SOURCE)
@@ -76,40 +83,41 @@ describe('the text of a draft', () => {
 })
 
 describe('a formula nobody has written yet', () => {
-  it('begins from a minimal example, which is worth publishing as it is', async () => {
-    const server = formulaServer({ draftRevision: 1, draft: emptyContent('plain') })
-    await openFormula(server)
+  const blank = () => formulaServer({ draftRevision: 1, draft: emptyContent('plain') })
+
+  it('can begin from a whole one, which is worth publishing as it is', async () => {
+    await openFormula(blank())
     await expect.element(page.getByTestId('formula-empty-source')).toBeVisible()
-    await page.getByRole('button', { name: '载入最小示例' }).click()
+    await expect.element(page.getByTestId('formula-publish-open')).toBeDisabled()
+    await page.getByTestId('formula-begin-demonstration').click()
     const model = await draftModel()
-    expect(model.getValue()).toBe('# to begin from\ngive points\n')
-    // it can be read, tried and published as it is
-    await expect.element(page.getByTestId('formula-gate')).toMatchTextContent('全部示例通过')
+    await says('3 条示例全部通过')
+    // it is still there a moment later: the page did not begin anew
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(model.isDisposed()).toBe(false)
+    expect(model.getValue()).toContain('give times')
     await expect.element(page.getByTestId('formula-publish-open')).toBeEnabled()
     // emptied again, it does not go back to asking how to begin
     model.setValue('')
-    await expect.element(page.getByTestId('formula-gate')).toMatchTextContent('尚未编写公式')
+    await expect.element(page.getByTestId('formula-verdict')).not.toBeInTheDocument()
     await expect.element(page.getByTestId('formula-empty-source')).not.toBeInTheDocument()
   })
 
-  it('or from nothing, and then has an editor however empty it is', async () => {
-    await openFormula(formulaServer({ draftRevision: 1, draft: emptyContent('plain') }))
-    await expect.element(page.getByTestId('formula-publish-open')).toBeDisabled()
-    await page.getByRole('button', { name: '从空白开始' }).click()
-    expect((await draftModel()).getValue()).toBe('')
-    await expect.element(page.getByTestId('formula-gate')).toMatchTextContent('尚未编写公式')
+  it('or from the one thing every formula has to have', async () => {
+    await openFormula(blank())
+    await page.getByTestId('formula-begin-blank').click()
+    expect((await draftModel()).getValue()).toBe('give 0\n')
+    await says('暂无示例，发布前至少需要一条')
   })
 
-  it('takes the place of what is written only when its author says so', async () => {
-    await openFormula(formulaServer())
-    const model = await draftModel()
-    await page.getByTestId('formula-more').click()
-    await page.getByRole('menuitem', { name: '载入最小示例' }).click()
+  it('is asked about before what is in its tables makes way', async () => {
+    await openFormula(formulaServer({ draft: { ...emptyContent('plain'), examples: EXAMPLES } }))
+    await page.getByTestId('formula-begin-demonstration').click()
+    await page.getByTestId('confirm-dismiss').click()
+    await expect.element(page.getByTestId('formula-empty-source')).toBeVisible()
+    await page.getByTestId('formula-begin-demonstration').click()
     await confirm()
-    // for the parameters there are, which stay as they are
-    await expect.poll(() => model.getValue()).toBe('# to begin from\ngive count\n')
-    await model.undo()
-    expect(model.getValue()).toBe(SOURCE)
+    await says('3 条示例全部通过')
   })
 })
 
@@ -118,11 +126,12 @@ describe('saving', () => {
     const server = formulaServer()
     await openFormula(server)
     const model = await draftModel()
-    await expect.element(page.getByTestId('formula-save')).toBeDisabled()
+    // there is a key for it only while there is something to save
+    await expect.element(page.getByTestId('formula-save')).not.toBeInTheDocument()
     typeInto(model, '# more\n')
-    await isState('dirty')
+    await isState('unsaved')
     await userEvent.keyboard('{Control>}s{/Control}')
-    await isState('clean')
+    await isState('unpublished')
     expect(server.wrote).toEqual([
       {
         to: 'updateFormulaDraft',
@@ -140,14 +149,14 @@ describe('saving', () => {
   it('calls an example nobody named by its place', async () => {
     const server = formulaServer()
     await openFormula(server)
-    await draftModel()
-    await page.getByTestId('formula-test-case').first().click()
-    const name = page.getByTestId('formula-case-editor').getByRole('textbox', { name: '名称' })
-    await name.clear()
-    await page.getByRole('button', { name: '完成' }).click()
-    await expect.element(page.getByTestId('formula-test-case').first()).toMatchTextContent('示例 1')
+    await says('2 条示例全部通过')
+    const table = tableOf('formula-example')
+    await table.press(0, 'name:')
+    await userEvent.clear(table.here())
+    await userEvent.keyboard('{Tab}')
+    await expect.poll(() => table.cell(0, 'name:').textContent).toBe('示例 1')
     await page.getByTestId('formula-save').click()
-    await isState('clean')
+    await isState('unpublished')
     expect(server.now.draft.examples[0]!.name).toBe('示例 1')
   })
 
@@ -163,7 +172,7 @@ describe('saving', () => {
     await expect
       .element(page.getByTestId('formula-failure'))
       .toMatchTextContent('代码过大，无法保存。')
-    await isState('dirty')
+    await isState('unsaved')
     expect(model.getValue()).toBe('# long\n' + SOURCE)
   })
 })
@@ -173,7 +182,7 @@ describe('edits this browser kept', () => {
     const server = formulaServer()
     const view = await openFormula(server)
     typeInto(await draftModel(), '# typed\n')
-    await isState('dirty')
+    await isState('unsaved')
     expect(await keptSources(server)).toEqual([])
     await view.unmount()
     await expect.poll(() => keptSources(server)).toEqual(['# typed\n' + SOURCE])
@@ -194,7 +203,7 @@ describe('edits this browser kept', () => {
     await take.click()
     await confirm()
     await expect.poll(() => model.getValue()).toBe('give 7\n')
-    await isState('dirty')
+    await isState('unsaved')
     await expect.poll(() => keptSources(server)).toEqual(['give 7\n'])
   })
 
@@ -218,7 +227,7 @@ describe('edits this browser kept', () => {
     await keep(server, 'another-tab', 'give 9\n')
     typeInto(model, '# and on\n')
     await page.getByTestId('formula-save').click()
-    await isState('clean')
+    await isState('unpublished')
     await expect.poll(() => keptSources(server)).toEqual(['give 9\n'])
     await forgetLocalDraft(server.id, 'another-tab')
   })
@@ -241,12 +250,10 @@ describe('edits this browser kept', () => {
     await openFormula(moved)
     await page.getByTestId('formula-local-draft-take').click()
     await expect.element(page.getByTestId('formula-remote-moved')).toBeVisible()
-    await page.getByTestId('formula-save').click()
-    await expect.element(page.getByTestId('formula-failure')).toBeVisible()
-    expect(moved.wrote).toEqual([])
+    await expect.element(page.getByTestId('formula-save')).toBeDisabled()
     await page.getByRole('button', { name: '保留我的修改并覆盖保存' }).click()
     await page.getByTestId('formula-save').click()
-    await isState('clean')
+    await isState('unpublished')
     expect(moved.now.draft.source).toBe('give 7\n')
   })
 })
@@ -261,7 +268,7 @@ describe('a draft saved from somewhere else', () => {
     await expect.poll(() => model.getValue()).toBe('give 4\n')
     await expect.element(page.getByText('已切换到修订 4')).toBeVisible()
     await expect.element(page.getByTestId('formula-remote-moved')).not.toBeInTheDocument()
-    await isState('clean')
+    await isState('unpublished')
   })
 
   it('leaves unsaved edits alone until their author gives them up', async () => {
@@ -269,14 +276,14 @@ describe('a draft saved from somewhere else', () => {
     await openFormula(server)
     const model = await draftModel()
     typeInto(model, '# mine\n')
-    await isState('dirty')
+    await isState('unsaved')
     server.saveElsewhere({ source: 'give 4\n' })
     reread()
     await expect.element(page.getByTestId('formula-remote-moved')).toBeVisible()
     expect(model.getValue()).toBe('# mine\n' + SOURCE)
     await page.getByRole('button', { name: '放弃本地修改并刷新' }).click()
     await expect.poll(() => model.getValue()).toBe('give 4\n')
-    await isState('clean')
+    await isState('unpublished')
   })
 })
 
@@ -305,9 +312,11 @@ describe('the formula as a whole', () => {
     await page.getByRole('menuitem', { name: '归档公式' }).click()
     await confirm()
     await expect.poll(() => server.now.status).toBe('archived')
-    await expect.element(page.getByTestId('formula-parameter-add')).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('formula-details-open')).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('formula-publish-open')).toBeDisabled()
+    await isState('archived')
+    for (const key of ['parameter-add', 'details-open', 'publish-open', 'example-add']) {
+      await expect.element(page.getByTestId(`formula-${key}`)).not.toBeInTheDocument()
+    }
+    await page.getByRole('textbox', { name: '次数' }).fill('4')
   })
 
   it('stays on screen with what nobody saved when it goes away', async () => {
@@ -315,7 +324,7 @@ describe('the formula as a whole', () => {
     await openFormula(server)
     const model = await draftModel()
     typeInto(model, '# mine\n')
-    await isState('dirty')
+    await isState('unsaved')
     server.takeAway()
     reread()
     await expect.element(page.getByTestId('formula-gone')).toBeVisible()
@@ -333,35 +342,30 @@ describe('the assistant', () => {
     )
   }
 
-  it('is asked about the draft as it was saved', async () => {
+  it('is asked about the draft as it is saved, which happens first', async () => {
     updateAssistant({ available: true })
     const server = formulaServer()
     try {
       await openFormula(server, {
-        beside: <Asked />,
-        slots: {
-          'app-shell/header-actions': {
-            'probe/key': () => <i data-assistant-key="" data-testid="shell-key" />,
-          },
-        },
+        beside: (
+          <>
+            <Asked />
+            {/* the shell's own key, which says that there is an assistant */}
+            <i data-assistant-key="" />
+          </>
+        ),
       })
       const model = await draftModel()
-      await page.getByTestId('formula-ask').click()
       await page.getByTestId('formula-ask-check').click()
       await expect.element(page.getByTestId('asked')).toHaveTextContent(server.id)
-      // the same menu on its own once the shell's bar is back
-      await page.getByTestId('formula-layout').click()
-      await page.getByTestId('formula-navigation').click()
-      await userEvent.keyboard('{Escape}')
-      await expect.element(page.getByTestId('workbench-shell-tools')).not.toBeInTheDocument()
-      await expect.element(page.getByTestId('formula-ask')).toHaveTextContent('AI 操作')
-      // with something unsaved, what it would read is not what is on screen
+      expect(server.wrote).toEqual([])
+      updateAssistant({ request: undefined })
+      // what it reads is what is on screen
       typeInto(model, '# mine\n')
-      await isState('dirty')
-      await page.getByTestId('formula-ask').click()
-      await expect
-        .element(page.getByTestId('formula-ask-check'))
-        .toHaveAttribute('aria-disabled', 'true')
+      await isState('unsaved')
+      await page.getByTestId('formula-ask-explain').click()
+      await expect.element(page.getByTestId('asked')).toHaveTextContent(server.id)
+      expect(server.wrote.map(({ to }) => to)).toEqual(['updateFormulaDraft'])
     } finally {
       updateAssistant({ available: false, open: false, request: undefined })
     }

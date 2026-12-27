@@ -1,7 +1,7 @@
 import TemplatesPage from '../src/client/FormulaTemplatesPage.tsx'
 import TemplatePage from '../src/client/FormulaTemplatePage.tsx'
 import { Effect } from 'effect'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { parametersOf, speakPlain } from './support/language.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -199,16 +199,12 @@ describe('the formula template library', () => {
     expect(code()).toBe(RICH_SOURCE.replace(/\n$/, ''))
 
     // and once the colour is here, the text is exactly the source
-    await vi.waitFor(
-      () => {
-        const source = document.querySelector('[data-testid="template-source"]')
-        if (source?.getAttribute('data-state') !== 'read')
-          throw new Error('still waiting for colour')
-        if (source.querySelectorAll('code span[style]').length === 0)
-          throw new Error('nothing coloured')
-      },
-      { timeout: 20_000 },
-    )
+    await expect
+      .poll(
+        () => document.querySelectorAll('[data-testid="template-source"] code span[style]').length,
+        { timeout: 20_000 },
+      )
+      .toBeGreaterThan(0)
     expect(code()).toBe(RICH_SOURCE.replace(/\n$/, ''))
     // the angle brackets are characters, not elements somebody built
     expect(document.querySelectorAll('[data-testid="template-source"] code div')).toHaveLength(0)

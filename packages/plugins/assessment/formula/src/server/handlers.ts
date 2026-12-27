@@ -140,6 +140,14 @@ export const formulaApiHandlers = HttpApiBuilder.group(local, 'assessmentFormula
       }),
     )
     .handle(
+      'tryFormula',
+      Effect.fn('assessmentFormula.try.handler')(function* ({ params, payload }) {
+        const library = yield* FormulaLibrary
+        const principal = yield* CurrentUser
+        return yield* library.trial({ language: params.language, ...payload }, principal)
+      }),
+    )
+    .handle(
       'listFormulaVersions',
       Effect.fn('assessmentFormula.listVersions.handler')(function* ({ params, query }) {
         const library = yield* FormulaLibrary
@@ -192,11 +200,19 @@ export const formulaApiHandlers = HttpApiBuilder.group(local, 'assessmentFormula
       }),
     )
     .handle(
-      'listFormulaDraftRevisions',
-      Effect.fn('assessmentFormula.listRevisions.handler')(function* ({ params, query }) {
+      'listFormulaHistory',
+      Effect.fn('assessmentFormula.listHistory.handler')(function* ({ params, query }) {
         const library = yield* FormulaLibrary
         const principal = yield* CurrentUser
-        return yield* library.listDraftRevisions(params.functionId, query, principal)
+        return yield* library.listHistory(params.functionId, query, principal)
+      }),
+    )
+    .handle(
+      'listFormulaUses',
+      Effect.fn('assessmentFormula.listUses.handler')(function* ({ params, query }) {
+        const library = yield* FormulaLibrary
+        const principal = yield* CurrentUser
+        return yield* library.listUses(params.functionId, query, principal)
       }),
     )
     .handle(

@@ -1,9 +1,12 @@
 import type { NormalizedInputSchema } from '@qualy/value-schema'
+import { canonicalJson } from '../../canonical.ts'
 import type { FormulaExample } from '../../examples.ts'
 import * as m from '#messages'
 
 // What the editor holds of a formula: its source, its parameters and its
 // examples, saved or not.
+
+export { canonicalJson } from '../../canonical.ts'
 
 export interface DraftExample {
   /** this page's own, for its row, its form and what became of it */
@@ -44,10 +47,17 @@ export const draftExample = ({ name, input, expected }: FormulaExample): DraftEx
   expected,
 })
 
-export const contentOf = ({ source, parameters, examples }: SavedContent): DraftContent => ({
+/** `of` names the state it is, whose examples then go by the same keys on a server and in a browser */
+export const contentOf = (
+  { source, parameters, examples }: SavedContent,
+  of: string | null = null,
+): DraftContent => ({
   source,
   parameters,
-  examples: examples.map(draftExample),
+  examples: examples.map((one, index) => ({
+    ...draftExample(one),
+    ...(of === null ? {} : { key: `${of}-${String(index)}` }),
+  })),
 })
 
 /** what an example goes by: the name it was given, or its place among the others */
@@ -65,16 +75,6 @@ export const savedForm = ({ source, parameters, examples }: DraftContent): Saved
 })
 
 export const isBlank = (source: string): boolean => source.trim() === ''
-
-/** JSON with every object's keys in one order: a database does not keep the one they had */
-export const canonicalJson = (value: unknown): string =>
-  JSON.stringify(value, (_key, held: unknown) =>
-    held !== null && typeof held === 'object' && !Array.isArray(held)
-      ? Object.fromEntries(
-          Object.entries(held).sort(([one], [other]) => (one < other ? -1 : one > other ? 1 : 0)),
-        )
-      : held,
-  )
 
 /**
  * A short mark of a content, equal for equal contents. Telling two drafts

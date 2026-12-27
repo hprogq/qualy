@@ -3,31 +3,36 @@ import { expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { UiProvider } from '@qualy/ui/provider'
-import { LazyDiffViewer } from '../src/client/code/lazy-editors.ts'
+import { LazyCodeEditor } from '../src/client/code/lazy-editors.ts'
 
 // This document must start without a prior static import of the editor.
-it('registers actions and draws folded lines in the document language', async () => {
+it('registers its actions in the language of the document', async () => {
   document.documentElement.dataset['locale'] = 'zh-CN'
-  const rest = Array.from({ length: 36 }, (_, i) => `// line ${i}`).join('\n')
   await render(
     <UiProvider scheme="dark">
-      <div style={{ width: 960, height: 480 }}>
+      <div style={{ display: 'flex', width: 960, height: 480 }}>
         <Suspense>
-          <LazyDiffViewer
+          <LazyCodeEditor
+            lease="locale"
             language={{ id: 'plain', client: null }}
-            original={`const score = 1\n${rest}`}
-            modified={`const score = 2\n${rest}`}
-            label="Changes"
+            value={'const score = 1\n'}
+            onChange={() => {}}
+            seed={0}
+            readOnly={false}
+            label="Code"
+            problems={[]}
+            lit={[]}
+            ask={() => Promise.resolve(null)}
           />
         </Suspense>
       </div>
     </UiProvider>,
   )
-  const viewer = page.getByTestId('formula-diff-viewer')
-  await expect.element(viewer).toBeVisible()
-  await vi.waitFor(() => expect(viewer.element().textContent).toMatch(/隐藏/))
+  await expect.element(page.getByTestId('formula-code-editor')).toBeVisible()
   const { monaco } = await import('../src/client/code/monaco-setup.ts')
-  // A late translation can still affect dynamic fold labels. Find, in
-  // contrast, captures its title once when its module first runs.
-  expect(monaco.editor.getEditors()[0]?.getAction('actions.find')?.label).toBe('查找')
+  // A late translation can still affect what is written out later. This action,
+  // in contrast, takes its title once when its module first runs.
+  await vi.waitFor(() =>
+    expect(monaco.editor.getEditors()[0]?.getAction('actions.find')?.label).toBe('查找'),
+  )
 })

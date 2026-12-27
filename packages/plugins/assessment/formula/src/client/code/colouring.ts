@@ -3,6 +3,7 @@ import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
 import { INITIAL, type StateStack } from 'shiki/textmate'
 import type { languages } from 'monaco-editor/editor'
 import type { FormulaLanguageClient } from '../language/index.ts'
+import { INKS, type InkOf } from './palette.ts'
 
 // A language's words told apart in the editor, by the grammar its plugin
 // brings: the same one a source is coloured by where it is only read.
@@ -10,33 +11,16 @@ import type { FormulaLanguageClient } from '../language/index.ts'
 /** a line that takes longer is left as far as it got */
 const LINE_WITHIN_MS = 200
 
-/** what a TextMate scope is to Monaco's themes, the more particular ones first */
-const CLASSES: readonly (readonly [scope: string, token: string])[] = [
-  ['comment', 'comment'],
-  ['meta.embedded', ''],
-  ['string', 'string'],
-  ['constant.character', 'string'],
-  ['constant.numeric', 'number'],
-  ['constant.language', 'keyword'],
-  ['keyword.operator', 'delimiter'],
-  ['storage.type.function.arrow', 'delimiter'],
-  ['keyword', 'keyword'],
-  ['storage', 'keyword'],
-  ['variable.language', 'keyword'],
-  ['entity.name.type', 'type'],
-  ['entity.name.class', 'type'],
-  ['support.type', 'type'],
-  ['support.class', 'type'],
-  ['punctuation', 'delimiter'],
-]
+/** the longest name first, which is the one that says the most */
+const KNOWN = INKS.toSorted(([one], [other]) => other.length - one.length)
 
-/** the innermost scope that means something decides */
-export const tokenClass = (scopes: readonly string[]): string => {
+/** what a word is drawn as, by the innermost of its scopes that is known */
+export const inkFor = (scopes: readonly string[]): InkOf => {
   for (const scope of scopes.toReversed()) {
-    const known = CLASSES.find(([prefix]) => scope === prefix || scope.startsWith(`${prefix}.`))
+    const known = KNOWN.find(([name]) => scope === name || scope.startsWith(`${name}.`))
     if (known !== undefined) return known[1]
   }
-  return ''
+  return 'text'
 }
 
 class LineState implements languages.IState {
@@ -70,7 +54,7 @@ export const colouringOf = async (
         endState: new LineState(read.ruleStack),
         tokens: read.tokens.map(({ startIndex, scopes }) => ({
           startIndex,
-          scopes: tokenClass(scopes),
+          scopes: inkFor(scopes),
         })),
       }
     },

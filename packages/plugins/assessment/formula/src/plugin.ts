@@ -4,7 +4,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
 import type { FormulaContent } from './content.ts'
-import type { ExampleOutcome } from './examples.ts'
+import type { ExampleOutcome, FormulaExample } from './examples.ts'
 import type { FormulaProblem } from './language/index.ts'
 import type { FormulaLanguageDeclaration } from './language/plugin.ts'
 import type { FormulaNotOffered } from './server/binding-catalog.ts'
@@ -80,6 +80,18 @@ export interface TriedFormula {
   readonly problems: readonly FormulaProblem[]
   /** what became of each example, in their order */
   readonly outcomes: readonly ExampleOutcome[]
+}
+
+/** a text as the author saved it over another state of the draft */
+export interface SavedText {
+  readonly parameters: NormalizedInputSchema
+  readonly examples: readonly FormulaExample[]
+  /** the state it was saved over; null where that is no longer kept */
+  readonly before: {
+    /** its text was this one already, so that the save was about its examples */
+    readonly same: boolean
+    readonly examples: readonly FormulaExample[]
+  } | null
 }
 
 export interface WrittenDraft {
@@ -163,13 +175,12 @@ export class FormulaCandidates extends Context.Service<
     /**
      * Saves over the revision a change was made from, and over no other: with
      * anything saved since, nothing happens. Whoever calls has the author's
-     * word for it, and `ref` says in the draft's history where it came from.
+     * word for it; the draft's history has a save of theirs like any other.
      */
     readonly saveDraft: (
       given: Omit<GivenContent, 'language'> & {
         readonly functionId: string
         readonly baseRevision: number
-        readonly ref: string
       },
       as: Principal,
     ) => Effect.Effect<
@@ -183,17 +194,16 @@ export class FormulaCandidates extends Context.Service<
       | FormulaAuthoringBusy
     >
     /**
-     * Whether the author saved this very formula as that revision, from what
-     * `ref` names; `edited` when they settled its examples otherwise. One said
-     * without its parameters is only looked at for its source.
+     * What the author's next save after that revision holds, if its text is
+     * this one, however it came to be; null where it is another or there is
+     * none. A text said without its parameters is only looked at for its source.
      */
-    readonly savedFrom: (
+    readonly savedOver: (
       functionId: string,
-      revision: number,
-      ref: string,
-      formula: { readonly source: string; readonly parameters?: unknown },
+      baseRevision: number,
+      text: { readonly source: string; readonly parameters?: unknown },
       as: Principal,
-    ) => Effect.Effect<{ readonly edited: boolean } | null>
+    ) => Effect.Effect<SavedText | null>
     readonly readDraft: (
       functionId: string,
       as: Principal,

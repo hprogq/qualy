@@ -19,6 +19,7 @@ import {
   type FormulaCompilation,
   type FormulaText,
 } from '../language/index.ts'
+import { DEMONSTRATION } from '../language/demonstration.ts'
 import { runFormula } from '../language/run.ts'
 
 export interface LanguageUnderTest {
@@ -40,6 +41,8 @@ export interface LanguageUnderTest {
     readonly third: string
     /** an amount of more places than a score has */
     readonly precise: string
+    /** the rule of `DEMONSTRATION`, as the language shows it to somebody new to it */
+    readonly demonstration: string
     /** does not compile, for a reason on the given line */
     readonly broken: { readonly source: string; readonly line: number }
   }
@@ -153,6 +156,17 @@ export const languageContract = (subject: () => LanguageUnderTest): readonly Lan
         ),
     },
     {
+      name: 'shows itself with a rule that comes to what is said of it',
+      run: () =>
+        answers(
+          { source: subject().sources.demonstration, parameters: DEMONSTRATION.parameters },
+          Object.values(DEMONSTRATION.examples).map(({ input: told, expected }) => [
+            told,
+            amount(expected),
+          ]),
+        ),
+    },
+    {
       name: 'needs nothing to be given',
       run: () =>
         answers({ source: subject().sources.constant, parameters: NOTHING }, [[{}, amount('1.5')]]),
@@ -231,6 +245,33 @@ export const languageContract = (subject: () => LanguageUnderTest): readonly Lan
         assert(
           problems.some(({ severity, at }) => severity === 'error' && at?.line === line),
           `line ${String(line)} is not among ${JSON.stringify(problems)}`,
+        )
+      },
+    },
+    {
+      name: 'says where it reads what it is given, if it says so at all',
+      run: async () => {
+        const { kinds: source, constant } = subject().sources
+        const { uses } = await subject().compile({ source, parameters: KINDS })
+        if (uses === undefined) return
+        const lines = source.split(/\r\n|\r|\n/)
+        for (const name of Object.keys(KINDS.properties)) {
+          const places = uses[name] ?? []
+          assert(places.length > 0, `it does not say where it reads ${name}`)
+          assert(
+            places.every(
+              ({ line, column, endLine, endColumn }) =>
+                endLine >= line && lines[line - 1]!.slice(column - 1) !== '' && endColumn > 0,
+            ),
+            `it reads ${name} where there is nothing: ${JSON.stringify(places)}`,
+          )
+        }
+        const nowhere = await subject().compile({ source: constant, parameters: KINDS })
+        assert(Object.keys(nowhere.uses ?? {}).length === 0, 'it reads what it never looks at')
+        assert(
+          nowhere.problems.filter(({ unused }) => unused !== undefined).length ===
+            Object.keys(KINDS.properties).length,
+          'it does not say that nothing it is given is used',
         )
       },
     },

@@ -11,25 +11,32 @@ const withEditorLanguage = async <T>(load: () => Promise<T>): Promise<T> => {
   return load()
 }
 
-const loadEditors = () => withEditorLanguage(() => import('./editors.ts'))
+const loadEditor = () =>
+  withEditorLanguage(() => import('./CodeEditor.tsx')).then(({ CodeEditor }) => ({
+    default: CodeEditor,
+  }))
+
+const editing = () => withEditorLanguage(() => import('./editor-session.ts'))
 
 /** takes the caret to a place of the draft's source, whether or not an editor draws it yet */
 export const revealInDraft = async (lease: string, line: number, column: number) => {
-  const { revealInSession } = await withEditorLanguage(() => import('./editor-session.ts'))
+  const { revealInSession } = await editing()
   revealInSession(`${lease}/draft`, line, column)
 }
 
-export const LazyCodeEditor = lazy(() =>
-  loadEditors().then(({ CodeEditor }) => ({ default: CodeEditor })),
-)
+/** writes something into the draft's source where the caret stands */
+export const insertInDraft = async (lease: string, text: string) => {
+  const { insertInSession } = await editing()
+  insertInSession(`${lease}/draft`, text)
+}
 
-export const LazySourceViewer = lazy(() =>
-  loadEditors().then(({ SourceViewer }) => ({ default: SourceViewer })),
-)
+/** lays the draft's source out; answers whether there was an editor to do it in */
+export const layOutDraft = async (lease: string): Promise<boolean> => {
+  const { layOutSession } = await editing()
+  return layOutSession(`${lease}/draft`)
+}
 
-export const LazyDiffViewer = lazy(() =>
-  loadEditors().then(({ DiffViewer }) => ({ default: DiffViewer })),
-)
+export const LazyCodeEditor = lazy(loadEditor)
 
 /**
  * Where an editor stands while it arrives. Monaco needs a window, so the

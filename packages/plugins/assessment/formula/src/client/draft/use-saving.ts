@@ -21,16 +21,7 @@ export type RestoreFrom =
   | { readonly kind: 'draft-revision'; readonly revisionNo: number }
 
 /** the part of the page that holds what a publication was refused for */
-export type RefusedFor = 'compile' | 'parameters' | 'examples'
-
-/** a proposal taken as the next revision, and what became of it */
-export interface TakenProposal {
-  readonly ref: string
-  /** its author did not take all of it, or changed some of it */
-  readonly edited: boolean
-  readonly content: SavedContent
-  readonly onSaved: () => void
-}
+export type RefusedFor = 'problems' | 'parameters' | 'examples'
 
 /** something this page finds itself and says in its own words */
 class Finding extends Error {}
@@ -61,28 +52,21 @@ export const useSaving = ({
     readonly examples: readonly ExampleReport[]
   } | null>(null)
 
-  const written = (content: SavedContent, taken?: TakenProposal) =>
+  const written = (content: SavedContent) =>
     api.assessmentFormula.updateFormulaDraft({
       params: { functionId },
-      payload: {
-        expectedDraftRevision: draft.base.revision,
-        draft: content,
-        ...(taken === undefined ? {} : { candidate: { ref: taken.ref, edited: taken.edited } }),
-      },
+      payload: { expectedDraftRevision: draft.base.revision, draft: content },
     })
 
   const save = useApiMutation({
-    mutationFn: (taken: TakenProposal | null) =>
-      taken === null ? written(savedForm(draft.content)) : written(taken.content, taken),
+    /** what is on the page, or something else in its place */
+    mutationFn: (instead: SavedContent | null) => written(instead ?? savedForm(draft.content)),
     onMutate: () => setFailure(null),
-    onSuccess: ({ function: formula }: { function: SavedDraft }, taken) => {
+    onSuccess: ({ function: formula }: { function: SavedDraft }, instead) => {
       // this page's own save: the revision it made is already the editor's,
       // so the read below takes nothing over what was typed meanwhile
-      if (taken === null) draft.saved(formula)
-      else {
-        draft.adopt(formula)
-        taken.onSaved()
-      }
+      if (instead === null) draft.saved(formula)
+      else draft.adopt(formula)
       toast.success(m.editor_saved())
     },
     onError: (error) => setFailure(refusalWords(error)),
@@ -149,7 +133,7 @@ export const useSaving = ({
         return setNameProblem(refusalWords(error))
       }
       refuse(refusalWords(error))
-      if (error._tag === 'ASSESSMENT_FORMULA_SOURCE_FAULTY') onRefused('compile')
+      if (error._tag === 'ASSESSMENT_FORMULA_SOURCE_FAULTY') onRefused('problems')
       if (error._tag === 'ASSESSMENT_FORMULA_PARAMETERS_INVALID') onRefused('parameters')
       if (error._tag === 'ASSESSMENT_FORMULA_EXAMPLES_FAILED') {
         setReport({ mark: contentMark(savedForm(draft.content)), examples: error.report })
@@ -178,12 +162,27 @@ export const useSaving = ({
     onSettled: () => refresh(),
   })
 
+  const busy = save.isPending || publish.isPending || restore.isPending
   return {
     failure,
     setFailure,
     save,
     restore,
     publish,
+    /** saves what is on the page; answers with the revision that made, or null when it did not go in */
+    saveNow: async (): Promise<number | null> => {
+      if (busy) return null
+      // the draft moved under these edits: saving waits for the choice the
+      // notice offers, rather than writing over it unasked
+      if (draft.moved) {
+        setFailure(m.editor_remoteMovedSaveHeld())
+        return null
+      }
+      return save.mutateAsync(null).then(
+        ({ function: formula }) => formula.draftRevision,
+        () => null,
+      )
+    },
     publishOpen,
     nameProblem,
     openPublish: () => {
@@ -196,7 +195,7 @@ export const useSaving = ({
       report !== null && report.mark === contentMark(savedForm(draft.content))
         ? report.examples
         : null,
-    busy: save.isPending || publish.isPending || restore.isPending,
+    busy,
   }
 }
 

@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Effect } from 'effect'
 import type { ReactNode } from 'react'
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
+import { page } from 'vitest/browser'
 import { monaco } from '../../src/client/code/monaco-setup.ts'
 import FormulaEditorPage from '../../src/client/FormulaEditorPage.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './screen.tsx'
@@ -44,7 +45,11 @@ export const openFormula = (
             ...emptyManifest(),
             pages: [
               { id: 'assessment-formula/list', path: '/assessment/formulas' },
-              { id: 'assessment-formula/editor', path: '/assessment/formulas/:functionId' },
+              {
+                id: 'assessment-formula/editor',
+                path: '/assessment/formulas/:functionId',
+                object: { type: 'formula', param: 'functionId' },
+              },
             ].map((one) => ({ ...one, layout: 'admin' })),
             slots: Object.fromEntries(
               Object.entries(slots).map(([slot, contributions]) => [
@@ -97,3 +102,33 @@ export const typeInto = (model: monaco.editor.ITextModel, text: string) => {
 
 export const isDrawn = (model: monaco.editor.ITextModel) =>
   monaco.editor.getEditors().some((editor) => editor.getModel() === model)
+
+/** how the formula stands, as the line over the work says it */
+export const says = (words: string) =>
+  expect.element(page.getByTestId('formula-verdict')).toMatchTextContent(words)
+
+/** to a part of the formula, by the rail beside it */
+export const goTo = (part: 'code' | 'examples' | 'versions' | 'parameters' | 'proposal') =>
+  page.getByTestId(`rail-${part}`).click()
+
+/** a table of examples or of parameters, by the place a cell has in it */
+export const tableOf = (row: string) => {
+  const rows = () => page.getByTestId(row).elements() as readonly HTMLElement[]
+  const cell = (at: number, column: string): HTMLElement => {
+    const found = rows()[at]?.querySelector<HTMLElement>(`[data-cell="${column}"]`)
+    if (found === undefined || found === null) throw new Error(`no ${column} on line ${at}`)
+    return found
+  }
+  return {
+    rows,
+    cell,
+    /** what is written in now: a box, or the key of a list */
+    here: () => document.activeElement as HTMLInputElement,
+    press: async (at: number, column: string) => {
+      cell(at, column).dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, cancelable: true }),
+      )
+      await expect.poll(() => cell(at, column).contains(document.activeElement)).toBe(true)
+    },
+  }
+}

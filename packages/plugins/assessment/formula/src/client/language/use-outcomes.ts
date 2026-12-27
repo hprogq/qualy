@@ -4,6 +4,7 @@ import { exampleProblems, passes, type ExampleOutcome, type ExampleReport } from
 import { canonicalJson } from '../draft/content.ts'
 import { tryFormula, type FormulaProgram } from './try-formula.ts'
 import type { Compilation } from './use-compilation.ts'
+import { useServerTrial } from './use-server-trial.ts'
 
 // What a formula makes of its examples, kept up with both by itself.
 //
@@ -63,6 +64,7 @@ export const useOutcomes = (
   cases: readonly Case[],
 ): ReadonlyMap<string, Tried> => {
   const program = compilation.state === 'done' ? compilation.compiled.program : null
+  const askServer = useServerTrial()
   const [answers, setAnswers] = useState<{
     readonly program: FormulaProgram | null
     /** by what was asked */
@@ -107,6 +109,7 @@ export const useOutcomes = (
     tryFormula(
       program,
       wanted.map(({ input, expected }) => ({ input, ...(expected === '' ? {} : { expected }) })),
+      askServer,
     ).then(keep, () => keep(wanted.map(() => ({ outcome: 'not-run' }))))
     return () => {
       live = false

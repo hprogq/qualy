@@ -87,7 +87,20 @@ export const makeProving = Effect.fnUntraced(function* (
     )
   })
 
-  return { compile, tryExamples, evaluate }
+  /**
+   * The same for a page that cannot do it itself: the browser it is in runs no
+   * programs, or the compiler never reached it. A source that is no formula yet
+   * is an answer there like any other.
+   */
+  const trial = (...asked: Parameters<typeof evaluate>) =>
+    evaluate(...asked).pipe(
+      Effect.map(({ problems, outcomes }) => ({ problems, outcomes })),
+      Effect.catchTag('ASSESSMENT_FORMULA_SOURCE_FAULTY', ({ problems }) =>
+        Effect.succeed({ problems, outcomes: null }),
+      ),
+    )
+
+  return { compile, tryExamples, evaluate, trial }
 })
 
 export type Proving = Effect.Success<ReturnType<typeof makeProving>>

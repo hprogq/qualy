@@ -3,7 +3,7 @@ import { page, userEvent } from 'vitest/browser'
 import { monaco } from '../src/client/code/monaco-setup.ts'
 import { SOURCE, speakPlain } from './support/language.tsx'
 import { formulaServer } from './support/server.tsx'
-import { draftModel, openFormula } from './support/workbench.tsx'
+import { draftModel, openFormula, says } from './support/workbench.tsx'
 
 // The source editor: its language comes with the plugin of the language, and
 // what is known of a text is asked of the server, which may well not answer.
@@ -32,8 +32,10 @@ describe('the source', () => {
     const kinds = () =>
       monaco.editor
         .tokenize('# why\ngive 3', 'plain')
-        .map((line) => line.map(({ type }) => type).filter((type) => type !== ''))
-    await expect.poll(kinds).toEqual([['comment'], ['keyword', 'number']])
+        .map((line) =>
+          line.map(({ type }) => type).filter((type) => type !== '' && type !== 'text'),
+        )
+    await expect.poll(kinds).toEqual([['comment'], ['control', 'number']])
   })
 
   it('goes with the page: no text, no mark and no editor stays behind', async () => {
@@ -121,7 +123,29 @@ describe('help while writing', () => {
     editor.focus()
     await userEvent.keyboard('give 1')
     await expect.poll(() => editor.getValue()).toBe(SOURCE + 'give 1')
-    await expect.element(page.getByTestId('formula-gate')).toMatchTextContent('全部示例通过')
+    await says('2 条示例全部通过')
     expect(document.querySelectorAll('[data-sonner-toast], [data-toast]')).toHaveLength(0)
+  })
+})
+
+describe('the box that looks something up', () => {
+  it('says what its keys are beside them, and lets every one be pressed', async () => {
+    await openFormula(formulaServer())
+    const editor = await editorOf()
+    editor.focus()
+    editor.trigger('test', 'actions.find', {})
+    const box = () => document.querySelector<HTMLElement>('.find-widget')!
+    await expect.poll(() => box()?.classList.contains('visible')).toBe(true)
+    const key = box().querySelector<HTMLElement>('.codicon-widget-close')!
+    await userEvent.hover(key)
+    const words = key.getAttribute('aria-label')!
+    // the page's own words for it, and none of the editor's over the keys
+    await expect
+      .poll(() => [...document.querySelectorAll('[role="tooltip"]')].map((one) => one.textContent))
+      .toContain(words)
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    expect(document.querySelector('.workbench-hover-container')).toBeNull()
+    const { left, top, width, height } = key.getBoundingClientRect()
+    expect(key.contains(document.elementFromPoint(left + width / 2, top + height / 2))).toBe(true)
   })
 })

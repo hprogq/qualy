@@ -40,8 +40,6 @@ export interface ProposedFormula {
 export type FormulaReviewEnd = 'applied' | 'declined' | 'stale'
 
 export interface FormulaProposal {
-  /** the contributor's own reference, kept with the revision that takes it */
-  readonly ref: string
   /** what the page calls it while it is read over; the contributor's words */
   readonly title: string
   /** the revision it was made from, which is the only one it goes in onto */
@@ -49,6 +47,8 @@ export interface FormulaProposal {
   readonly base: ProposedFormula
   /** examples go by their names: one of the same name is the same example */
   readonly formula: ProposedFormula
+  /** somebody asked to see it, and the page turns to it; otherwise it only says that it waits */
+  readonly asked: boolean
   readonly onEnd: (how: FormulaReviewEnd) => void
 }
 

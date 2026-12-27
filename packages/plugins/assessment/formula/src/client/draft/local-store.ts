@@ -1,23 +1,17 @@
-// What the formula subsystem keeps in THIS browser, and nothing else.
-//
-// One database, two stores. They are one bounded context - a person's local
-// working data for formulas - and keeping them together buys a single
-// connection, a single schema version, and the ability to clear one formula's
-// local data in one transaction. Keeping them in separate STORES is what
-// keeps their indexes, their shapes and their cleanup apart; a single
-// all-purpose store keyed by a `type` field would blur exactly what the
-// separation is for.
+// What the formula subsystem keeps in THIS browser, and nothing else: the
+// edits to a draft that nobody has saved yet.
 //
 // Nothing here is authoritative: the server holds the draft everyone else
-// sees, and a try is a question somebody asked their own browser. So every
-// operation is best effort - private windows, blocked site data and quota
-// refusals all read as "nothing kept", never as an error on screen. What does
-// NOT belong here is a preference the first paint needs (the theme, the
-// locale, the workbench's column widths): those stay in localStorage, which
-// answers synchronously.
+// sees. So every operation is best effort - private windows, blocked site data
+// and quota refusals all read as "nothing kept", never as an error on screen.
+// What does NOT belong here is a preference the first paint needs (the theme,
+// the locale, the widths of an editor's columns): those stay in localStorage,
+// which answers synchronously.
 
 const DATABASE = 'qualy-formula-local'
-const VERSION = 3
+const VERSION = 4
+/** the version the drafts have had their shape since */
+const DRAFTS_SINCE = 3
 
 /**
  * Unsaved edits to a formula's draft, one row per formula and page.
@@ -29,13 +23,6 @@ const VERSION = 3
 export const DRAFTS = 'pageDrafts'
 /** a formula's kept edits, whichever pages kept them */
 export const DRAFTS_BY_FUNCTION = 'draftsByFunctionId'
-/** one row per try somebody ran, against the draft or a frozen source */
-export const TRY_RECORDS = 'tryRecords'
-/** the tries of one source in the order they were run */
-export const BY_SCOPE_AND_TIME = 'byScopeAndTime'
-/** every try of one formula, whichever source it was run against */
-export const BY_FUNCTION = 'byFunctionId'
-
 let opening: Promise<IDBDatabase | null> | null = null
 
 const database = (): Promise<IDBDatabase | null> => {
@@ -46,17 +33,16 @@ const database = (): Promise<IDBDatabase | null> => {
         return
       }
       const request = indexedDB.open(DATABASE, VERSION)
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = ({ oldVersion }) => {
         const db = request.result
-        // what an earlier version kept has another shape, and nobody waits for it
-        for (const store of [...db.objectStoreNames]) db.deleteObjectStore(store)
+        const kept = oldVersion >= DRAFTS_SINCE
+        // what an earlier version kept otherwise is not read any more
+        for (const store of [...db.objectStoreNames]) {
+          if (!kept || store !== DRAFTS) db.deleteObjectStore(store)
+        }
+        if (kept) return
         const drafts = db.createObjectStore(DRAFTS, { keyPath: ['functionId', 'keptBy'] })
         drafts.createIndex(DRAFTS_BY_FUNCTION, 'functionId')
-        const tries = db.createObjectStore(TRY_RECORDS, { keyPath: 'id' })
-        tries.createIndex(BY_SCOPE_AND_TIME, ['scopeKey', 'at'])
-        // and by formula, so deleting one can take everything this browser
-        // holds for it without knowing which sources were ever opened
-        tries.createIndex(BY_FUNCTION, 'functionId')
       }
       // Blocked means another tab still holds an older version open. This
       // request is NOT over - it stays pending and succeeds once that tab
@@ -136,14 +122,11 @@ export const inStores = <T>(
   )
 
 /**
- * Everything this browser holds for one formula, in one transaction.
+ * Everything this browser holds for one formula.
  *
  * Called when the formula itself is deleted on the server, which is
- * permanent: leaving the kept source, the examples and the inputs somebody
- * tried behind would leave work on the device that nothing can reach any
- * more and that the person believes they deleted. Both stores go together -
- * the reason they share a database - so there is no state where the draft is
- * gone and its try records are not.
+ * permanent: leaving kept edits behind would leave work on the device that
+ * nothing can reach any more and that the person believes they deleted.
  *
  * Best effort, like everything else here, and deliberately AFTER the server
  * has agreed: clearing first would take a person's crash recovery away on a
@@ -151,20 +134,15 @@ export const inStores = <T>(
  */
 export const forgetFormulaLocally = (functionId: string): Promise<void> =>
   inStores(
-    [DRAFTS, TRY_RECORDS],
+    [DRAFTS],
     'readwrite',
     (open) => {
-      for (const [store, index] of [
-        [DRAFTS, DRAFTS_BY_FUNCTION],
-        [TRY_RECORDS, BY_FUNCTION],
-      ] as const) {
-        const cursor = open(store).index(index).openCursor(IDBKeyRange.only(functionId))
-        cursor.onsuccess = () => {
-          const at = cursor.result
-          if (at === null) return
-          at.delete()
-          at.continue()
-        }
+      const cursor = open(DRAFTS).index(DRAFTS_BY_FUNCTION).openCursor(IDBKeyRange.only(functionId))
+      cursor.onsuccess = () => {
+        const at = cursor.result
+        if (at === null) return
+        at.delete()
+        at.continue()
       }
     },
     undefined,

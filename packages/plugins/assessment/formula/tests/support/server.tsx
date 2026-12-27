@@ -1,7 +1,15 @@
 import type { LanguageAnswer, LanguageQuestion } from '@qualy/sandbox/language'
 import { Effect } from 'effect'
 import type { FormulaContent } from '../../src/content.ts'
-import type { FormulaDetail, FormulaRevisionDetail, FormulaVersionDetail } from '../../src/api.ts'
+import type {
+  FormulaDetail,
+  FormulaHistoryEntry,
+  FormulaRevisionDetail,
+  FormulaUse,
+  FormulaVersionDetail,
+  ListedFormula,
+} from '../../src/api.ts'
+import { formulaChanges } from '../../src/changes.ts'
 import { PLAIN, compilePlain } from '../../src/testkit/plain.ts'
 import { apiError } from './screen.tsx'
 import { EXAMPLES, PARAMETERS, SOURCE } from './language.tsx'
@@ -54,6 +62,9 @@ export const formulaServer = (
   }
   const versions: FormulaVersionDetail[] = []
   const revisions: FormulaRevisionDetail[] = []
+  /** which save each version was published from, by its number */
+  const publishedFrom = new Map<number, number>()
+  const uses: FormulaUse[] = []
   /** every request that changes something, in the order it came */
   const wrote: { readonly to: string; readonly payload: unknown }[] = []
   /** what answers in place of the server, by the request's name, once each */
@@ -116,12 +127,39 @@ export const formulaServer = (
       program: programIn({ ...formula.draft, ...more }),
     }
     versions.push(version)
+    publishedFrom.set(version.versionNo, revisions.length)
     formula = {
       ...formula,
       latestVersionNo: version.versionNo,
       latestReleaseName: version.releaseName,
     }
     return version
+  }
+  const history = (): readonly FormulaHistoryEntry[] =>
+    revisions
+      .map((revision, at): FormulaHistoryEntry => {
+        const before = revisions[at - 1]
+        return {
+          ...revision,
+          changes: before === undefined ? null : formulaChanges(before, revision),
+          versions: versions.filter(({ versionNo }) => publishedFrom.get(versionNo) === at + 1),
+        }
+      })
+      .toReversed()
+  /** as its author's list has it */
+  const listed = (): ListedFormula => {
+    const last = versions.at(-1)
+    return {
+      ...formula,
+      parameters: formula.draft.parameters,
+      standing:
+        last === undefined
+          ? 'unpublished'
+          : formulaChanges(last, formula.draft).code === 0
+            ? 'same'
+            : 'ahead',
+      uses: { count: uses.length, names: uses.map(({ item }) => item.title) },
+    }
   }
   return {
     get id() {
@@ -132,6 +170,7 @@ export const formulaServer = (
     },
     versions,
     revisions,
+    uses,
     wrote,
     /** the draft saved from somewhere else */
     saveElsewhere: (draft: Partial<Draft>) => move({ ...formula.draft, ...draft }),
@@ -156,7 +195,6 @@ export const formulaServer = (
         savedAt: NOW,
         sourceVersion: null,
         sourceDraftRevisionNo: null,
-        candidate: null,
         ...more,
       }
       revisions.push(revision)
@@ -260,8 +298,37 @@ export const formulaServer = (
         },
         true,
       ),
-      listFormulaDraftRevisions: answers('listFormulaDraftRevisions', () =>
-        page(revisions.toReversed()),
+      listFormulaHistory: answers('listFormulaHistory', () => ({
+        items: history(),
+        nextCursor: null,
+      })),
+      listFormulaUses: answers(
+        'listFormulaUses',
+        ({ query }: { query: { versionNo?: string } }) => ({
+          ...page(
+            uses.filter(
+              ({ versionNo }) =>
+                query.versionNo === undefined || String(versionNo) === query.versionNo,
+            ),
+          ),
+          elsewhere: 0,
+        }),
+      ),
+      listFormulaFunctions: answers(
+        'listFormulaFunctions',
+        ({ query }: { query: { status?: string } }) =>
+          page(query.status === undefined || query.status === formula.status ? [listed()] : []),
+      ),
+      createFormulaFunction: answers(
+        'createFormulaFunction',
+        ({ payload }: { payload: { name: string; description?: string } }) => {
+          formula = { ...formula, name: payload.name, description: payload.description ?? null }
+          return { function: formula }
+        },
+        true,
+      ),
+      tryFormula: answers('tryFormula', () =>
+        Effect.fail(apiError('ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE')),
       ),
       getFormulaDraftRevision: answers(
         'getFormulaDraftRevision',
@@ -274,6 +341,10 @@ export const formulaServer = (
           return Effect.isEffect(found) ? found : { revision: found }
         },
       ),
+      getFormulaVersionSharing: answers('getFormulaVersionSharing', () => ({
+        scopes: [],
+        token: 'token-1',
+      })),
       listFormulaShareOptions: answers('listFormulaShareOptions', () => ({
         nodes: [],
         truncated: false,

@@ -20,10 +20,29 @@ import * as m from '#messages'
 // What one parameter is: its words, its name in the source, its kind, and
 // whatever that kind can be held to.
 
-const KINDS: readonly AtomicKind[] = ['choice', 'integer', 'decimal', 'boolean', 'text', 'date']
+export const KINDS: readonly AtomicKind[] = [
+  'choice',
+  'integer',
+  'decimal',
+  'boolean',
+  'text',
+  'date',
+]
 
 const styles = stylex.create({
-  pair: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 },
+  // two to a line where there is room for two
+  seat: { containerType: 'inline-size', containerName: 'fields' },
+  fields: {
+    display: 'grid',
+    gridTemplateColumns: {
+      default: 'repeat(2, minmax(0, 1fr))',
+      '@container fields (max-width: 339.98px)': 'minmax(0, 1fr)',
+    },
+    columnGap: 10,
+    rowGap: 14,
+    alignItems: 'start',
+  },
+  whole: { gridColumn: '1 / -1' },
   code: { fontSize: 12.5 },
   check: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5 },
   more: {
@@ -46,39 +65,30 @@ const styles = stylex.create({
 /** the fields that are one line of text */
 type Line = Exclude<keyof ParameterForm, 'kind' | 'options' | 'inMaterialRange'>
 
-export function ParameterFields({
-  form,
-  problemOf,
-  disabled,
-  onChange,
-  onName,
-}: {
+interface LineMore {
+  readonly hint?: string
+  readonly placeholder?: string
+  readonly inputMode?: 'numeric' | 'decimal'
+  readonly maxLength?: number
+  readonly code?: boolean
+  readonly required?: boolean
+  readonly put?: (text: string) => void
+}
+
+interface FieldsProps {
   readonly form: ParameterForm
   readonly problemOf: (field: FormField) => string | undefined
-  readonly disabled: boolean
+  readonly disabled?: boolean
   readonly onChange: (next: ParameterForm) => void
-  /** its author names it themselves, and the name stops following the title */
-  readonly onName: (name: string) => void
-}) {
+}
+
+/** a line of text and a day of the form, each under its name and over what is wrong with it */
+const useFields = ({ form, problemOf, disabled = false, onChange }: FieldsProps) => {
   const locale = useLocale()
   const words = usePickerWords()
-  // the one setting most texts never need: folded until it holds something
-  const [more, setMore] = useState(form.pattern !== '')
-
-  const line = (
-    field: Line,
-    label: string,
-    more: {
-      readonly hint?: string
-      readonly placeholder?: string
-      readonly inputMode?: 'numeric' | 'decimal'
-      readonly maxLength?: number
-      readonly code?: boolean
-      readonly required?: boolean
-      readonly put?: (text: string) => void
-    } = {},
-  ) => (
+  const line = (field: Line, label: string, more: LineMore = {}) => (
     <Field
+      key={field}
       label={label}
       error={problemOf(field)}
       {...(more.required === true ? { required: true } : {})}
@@ -105,9 +115,8 @@ export function ParameterFields({
       )}
     </Field>
   )
-
   const day = (field: 'earliest' | 'latest', label: string) => (
-    <Field label={label} error={problemOf(field)}>
+    <Field key={field} label={label} error={problemOf(field)}>
       {(id) => (
         <DatePicker
           id={id}
@@ -122,101 +131,143 @@ export function ParameterFields({
       )}
     </Field>
   )
+  return { line, day }
+}
 
+export function ParameterFields({
+  onName,
+  ...props
+}: FieldsProps & {
+  /** its author names it themselves, and the name stops following the title */
+  readonly onName: (name: string) => void
+}) {
+  const { form, disabled = false, onChange } = props
+  const { line } = useFields(props)
   return (
-    <>
-      {line('title', m.parameter_title(), {
-        required: true,
-        maxLength: 255,
-        hint: m.parameter_titleHint(),
-      })}
-      {line('name', m.parameter_name(), {
-        required: true,
-        maxLength: 64,
-        code: true,
-        hint: m.parameter_nameHint(),
-        put: onName,
-      })}
-      <Field label={m.parameters_kind()}>
-        {(id) => (
-          <Select
-            value={form.kind}
+    <div {...stylex.props(styles.seat)}>
+      <div {...stylex.props(styles.fields)}>
+        {line('title', m.parameter_title(), { required: true, maxLength: 255 })}
+        {line('name', m.parameter_name(), {
+          required: true,
+          maxLength: 64,
+          code: true,
+          put: onName,
+        })}
+        <Field label={m.parameters_kind()}>
+          {(id) => (
+            <Select
+              value={form.kind}
+              disabled={disabled}
+              onValueChange={(kind) => onChange({ ...form, kind: kind as AtomicKind })}
+            >
+              <SelectTrigger id={id} data-testid="parameter-kind">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {KINDS.map((kind) => (
+                  <SelectItem key={kind} value={kind}>
+                    {kindWords(kind)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        </Field>
+        {line('hint', m.field_description(), {
+          maxLength: 2000,
+          placeholder: m.parameter_hintPlaceholder(),
+        })}
+        <Accepted {...props} />
+      </div>
+    </div>
+  )
+}
+
+/** what may be filled in, by itself: a parameter's place in the table asks for nothing else */
+export function ParameterRules(props: FieldsProps) {
+  return (
+    <div {...stylex.props(styles.seat)}>
+      <div {...stylex.props(styles.fields)}>
+        <Accepted {...props} />
+      </div>
+    </div>
+  )
+}
+
+/** what may be filled in, which is asked another way of every kind */
+function Accepted(props: FieldsProps) {
+  const { form, problemOf, disabled = false, onChange } = props
+  const { line, day } = useFields(props)
+  // the one setting most texts never need: folded until it holds something
+  const [more, setMore] = useState(form.pattern !== '')
+  const whole = stylex.props(styles.whole)
+  switch (form.kind) {
+    case 'choice':
+      return (
+        <div {...whole}>
+          <OptionsEditor
+            form={form}
+            problemOf={problemOf}
             disabled={disabled}
-            onValueChange={(kind) => onChange({ ...form, kind: kind as AtomicKind })}
-          >
-            <SelectTrigger id={id} data-testid="parameter-kind">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {KINDS.map((kind) => (
-                <SelectItem key={kind} value={kind}>
-                  {kindWords(kind)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </Field>
-      {form.kind === 'choice' ? (
-        <OptionsEditor form={form} problemOf={problemOf} disabled={disabled} onChange={onChange} />
-      ) : null}
-      {form.kind === 'integer' || form.kind === 'decimal' ? (
-        <div {...stylex.props(styles.pair)}>
-          {line('least', m.parameter_least(), {
-            placeholder: m.constraint_none(),
-            inputMode: form.kind === 'integer' ? 'numeric' : 'decimal',
-          })}
-          {line('most', m.parameter_most(), {
-            placeholder: m.constraint_none(),
-            inputMode: form.kind === 'integer' ? 'numeric' : 'decimal',
-          })}
+            onChange={onChange}
+          />
         </div>
-      ) : null}
-      {form.kind === 'decimal'
-        ? line('places', m.parameter_places(), { inputMode: 'numeric', required: true })
-        : null}
-      {form.kind === 'text' ? (
+      )
+    case 'integer':
+    case 'decimal': {
+      const inputMode = form.kind === 'integer' ? 'numeric' : 'decimal'
+      const any = { placeholder: m.constraint_none(), inputMode } as const
+      return (
         <>
-          <div {...stylex.props(styles.pair)}>
-            {line('shortest', m.parameter_shortest(), {
-              placeholder: m.constraint_none(),
-              inputMode: 'numeric',
-            })}
-            {line('longest', m.parameter_longest(), {
-              placeholder: m.constraint_none(),
-              inputMode: 'numeric',
-            })}
-          </div>
-          <Collapsible open={more || problemOf('pattern') !== undefined} onOpenChange={setMore}>
-            <CollapsibleTrigger asChild>
-              <button type="button" {...stylex.props(styles.more)}>
-                <ChevronRightIcon
-                  size={12}
-                  aria-hidden
-                  {...stylex.props(styles.moreGlyph, more && styles.moreGlyphOpen)}
-                />
-                {m.parameter_more()}
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div {...stylex.props(styles.moreBody)}>
-                {line('pattern', m.parameter_pattern(), {
-                  code: true,
-                  placeholder: '^[A-Z]{2}-[0-9]{4}$',
-                  hint: m.parameter_patternHint(),
-                })}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
+          {line('least', m.parameter_least(), any)}
+          {line('most', m.parameter_most(), any)}
+          {form.kind === 'decimal' &&
+            line('places', m.parameter_places(), { inputMode: 'numeric', required: true })}
         </>
-      ) : null}
-      {form.kind === 'date' ? (
+      )
+    }
+    case 'text':
+      return (
         <>
-          <div {...stylex.props(styles.pair)}>
-            {day('earliest', m.parameter_earliest())}
-            {day('latest', m.parameter_latest())}
+          {line('shortest', m.parameter_shortest(), {
+            placeholder: m.constraint_none(),
+            inputMode: 'numeric',
+          })}
+          {line('longest', m.parameter_longest(), {
+            placeholder: m.constraint_none(),
+            inputMode: 'numeric',
+          })}
+          <div {...whole}>
+            <Collapsible open={more || problemOf('pattern') !== undefined} onOpenChange={setMore}>
+              <CollapsibleTrigger asChild>
+                <button type="button" {...stylex.props(styles.more)}>
+                  <ChevronRightIcon
+                    size={12}
+                    aria-hidden
+                    {...stylex.props(styles.moreGlyph, more && styles.moreGlyphOpen)}
+                  />
+                  {m.parameter_more()}
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div {...stylex.props(styles.moreBody)}>
+                  {line('pattern', m.parameter_pattern(), {
+                    code: true,
+                    placeholder: '^[A-Z]{2}-[0-9]{4}$',
+                    hint: m.parameter_patternHint(),
+                  })}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </div>
-          <label {...stylex.props(styles.check)}>
+        </>
+      )
+    case 'date':
+      return (
+        <>
+          {day('earliest', m.parameter_earliest())}
+          {day('latest', m.parameter_latest())}
+          <label {...stylex.props(styles.check, styles.whole)}>
             <Checkbox
               checked={form.inMaterialRange}
               disabled={disabled}
@@ -225,11 +276,8 @@ export function ParameterFields({
             {m.parameter_inMaterialRange()}
           </label>
         </>
-      ) : null}
-      {line('hint', m.field_description(), {
-        maxLength: 2000,
-        placeholder: m.parameter_hintPlaceholder(),
-      })}
-    </>
-  )
+      )
+    case 'boolean':
+      return null
+  }
 }

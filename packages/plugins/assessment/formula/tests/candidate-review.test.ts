@@ -3,9 +3,6 @@ import { describe, expect, it } from 'vitest'
 import {
   UNTOUCHED,
   choiceOf,
-  inputChanges,
-  isEdited,
-  isFormatMove,
   rowsOf,
   takenExamples,
   type ReviewChoices,
@@ -42,12 +39,12 @@ const rows = rowsOf({ base, formula: formula(added, changed, short) })
 const by = (name: string) => rows.find(({ before, after }) => (before ?? after)!.name === name)!.key
 
 describe('a proposal’s examples', () => {
-  it('are told apart by their names: kept, changed, dropped, then the new ones', () => {
+  it('are told apart by their names: changed, dropped and new, then the ones it leaves alone', () => {
     expect(rows.map(({ kind, before, after }) => [kind, (before ?? after)!.name])).toEqual([
-      ['keep', '短'],
       ['change', '长'],
       ['remove', '旧的'],
       ['add', '新的'],
+      ['keep', '短'],
     ])
   })
 
@@ -60,7 +57,7 @@ describe('a proposal’s examples', () => {
     const twice = [example('同名', 1, '1'), example('同名', 2, '2')]
     expect(
       rowsOf({ base: formula(...twice), formula: formula(twice[0]!) }).map(({ kind }) => kind),
-    ).toEqual(['keep', 'remove'])
+    ).toEqual(['remove', 'keep'])
   })
 })
 
@@ -69,7 +66,6 @@ describe('the author’s choices', () => {
 
   it('take everything until something is said', () => {
     expect(takenExamples(rows, UNTOUCHED)).toEqual([short, changed, added])
-    expect(isEdited(rows, UNTOUCHED)).toBe(false)
   })
 
   it('leave a line as it was where they reject it', () => {
@@ -77,17 +73,15 @@ describe('the author’s choices', () => {
       decisions: { [by('长')]: 'rejected', [by('旧的')]: 'rejected', [by('新的')]: 'rejected' },
     })
     expect(takenExamples(rows, choices)).toEqual([short, long, gone])
-    expect(isEdited(rows, choices)).toBe(true)
   })
 
   it('put their own in place of either side, also where nothing was proposed', () => {
     const mine = example('长', 21, '7')
     const choices = choose({
       decisions: { [by('长')]: 'custom', [by('短')]: 'custom' },
-      edits: { [by('长')]: mine, [by('短')]: null },
+      edits: { [by('长')]: mine },
     })
-    expect(takenExamples(rows, choices)).toEqual([mine, added])
-    expect(isEdited(rows, choices)).toBe(true)
+    expect(takenExamples(rows, choices)).toEqual([short, mine, added])
   })
 
   it('count as their own only once something is written', () => {
@@ -96,40 +90,11 @@ describe('the author’s choices', () => {
     // what they wrote is kept while they look at another choice
     const kept = choose({ decisions: { [line.key]: 'accepted' }, edits: { [line.key]: long } })
     expect(choiceOf(line, kept)).toBe('accepted')
-    expect(choiceOf(rows[0]!, UNTOUCHED)).toBeNull()
-  })
-})
-
-describe('what a change moves', () => {
-  it('is said parameter by parameter, a new and a missing one included', () => {
-    expect(inputChanges({ a: 1, b: 'x', c: true }, { b: 'y', a: 1, d: 2 })).toEqual([
-      { parameter: 'b', before: 'x', after: 'y' },
-      { parameter: 'd', before: undefined, after: 2 },
-      { parameter: 'c', before: true, after: undefined },
-    ])
-  })
-
-  it('is only its form where text that stopped fitting is rewritten to fit', () => {
-    const was = example('编号', 1, '1', 'A-0001')
-    const change = (after: ProposedExample) =>
-      rowsOf({ base: formula(was), formula: formula(after) })[0]!
-    expect(isFormatMove(change({ ...was, input: { code: 'A1', hours: 1 } }), parameters)).toBe(true)
-    // another amount, another number, or a text that was fine as it was
     expect(
-      isFormatMove(change({ ...was, input: { code: 'A1', hours: 1 }, expected: '2' }), parameters),
-    ).toBe(false)
-    expect(isFormatMove(change({ ...was, input: { code: 'A1', hours: 2 } }), parameters)).toBe(
-      false,
-    )
-    const fits = example('编号', 1, '1', 'A1')
-    expect(
-      isFormatMove(
-        rowsOf({
-          base: formula(fits),
-          formula: formula({ ...fits, input: { code: 'B1', hours: 1 } }),
-        })[0]!,
-        parameters,
+      choiceOf(
+        rows.find(({ kind }) => kind === 'keep')!,
+        UNTOUCHED,
       ),
-    ).toBe(false)
+    ).toBeNull()
   })
 })

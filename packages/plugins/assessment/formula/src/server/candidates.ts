@@ -1,6 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { BadRequest, carriesUnstorableText } from '@qualy/api-kit/schema'
 import { FormulaLanguages, type FormulaLanguage } from '../language/plugin.ts'
+import type { FormulaContent } from '../content.ts'
 import { FormulaCandidates, type ScoringFormula, type WrittenDraft } from '../plugin.ts'
 import { decodeFormulaConfig, FORMULA_REF } from '../scoring/formula-calculator.ts'
 import { BindableFormulaCatalog, type BindableFormulaVersion } from './binding-catalog.ts'
@@ -52,30 +53,32 @@ const make = Effect.gen(function* () {
         Effect.flatMap((content) => library.createFunction({ name, content }, as)),
         Effect.map(written),
       ),
-    saveDraft: ({ functionId, baseRevision, source, parameters, examples, ref }, as) =>
+    saveDraft: ({ functionId, baseRevision, source, parameters, examples }, as) =>
       storable({ source, parameters, examples }).pipe(
         Effect.flatMap((draft) =>
-          library.updateDraft(
-            functionId,
-            { expectedDraftRevision: baseRevision, draft, candidate: { ref, edited: false } },
-            as,
-          ),
+          library.updateDraft(functionId, { expectedDraftRevision: baseRevision, draft }, as),
         ),
         Effect.map(written),
       ),
     evaluate: (given, as) =>
       storable(given).pipe(Effect.flatMap((formula) => library.evaluate(formula, as))),
-    savedFrom: Effect.fnUntraced(function* (functionId, revision, ref, given, as) {
-      const saved = yield* library
-        .getDraftRevision(functionId, revision, as)
-        .pipe(Effect.orElseSucceed(() => null))
-      if (saved?.savedBy !== as.userId || saved.candidate?.ref !== ref) return null
+    savedOver: Effect.fnUntraced(function* (functionId, baseRevision, given, as) {
+      const stateAt = (revision: number) =>
+        library.getDraftRevision(functionId, revision, as).pipe(Effect.orElseSucceed(() => null))
+      const saved = yield* stateAt(baseRevision + 1)
+      if (saved?.savedBy !== as.userId) return null
       // read the way they are kept, so that the same said otherwise is the same
       const { source, parameters = saved.parameters } = given
       const text = yield* readText({ source, parameters }).pipe(Effect.orElseSucceed(() => null))
-      return text !== null && contentSha256({ ...saved, ...text }) === contentSha256(saved)
-        ? { edited: saved.candidate.edited }
-        : null
+      const holds = (state: FormulaContent) =>
+        text !== null && contentSha256({ ...state, ...text }) === contentSha256(state)
+      if (!holds(saved)) return null
+      const before = yield* stateAt(baseRevision)
+      return {
+        parameters: saved.parameters,
+        examples: saved.examples,
+        before: before && { same: holds(before), examples: before.examples },
+      }
     }),
     readDraft: Effect.fnUntraced(function* (functionId, as) {
       const { function: saved } = yield* library.getFunction(functionId, as)

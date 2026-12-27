@@ -21,6 +21,7 @@ import { seed, stackFor } from './support/stack.ts'
 const once = example('一次', 1, '2')
 const twice = example('两次', 2, '4')
 const silver = example('银奖', 1, '2', 'silver')
+const thrice = example('三次', 3, '6')
 const [count, grade] = PARAMETERS
 /** what is kept of them */
 const { parameters: kept } = parametersFrom(PARAMETERS)
@@ -42,19 +43,13 @@ const seeded = Effect.fn('test.seeded')(function* (slug: string) {
     functionId: string,
     expectedDraftRevision: number,
     source: string,
-    more: { examples?: readonly (typeof once)[]; ref?: string; edited?: boolean } = {},
-  ) => {
-    const { examples = [once, twice], ref, edited = false } = more
-    return library.updateDraft(
+    examples: readonly (typeof once)[] = [once, twice],
+  ) =>
+    library.updateDraft(
       functionId,
-      {
-        expectedDraftRevision,
-        draft: { source, parameters: kept, examples },
-        ...(ref === undefined ? {} : { candidate: { ref, edited } }),
-      },
+      { expectedDraftRevision, draft: { source, parameters: kept, examples } },
       admin,
     )
-  }
   const me = by(admin)
   return { t, admin, bystander, tools, library, conversationId, draft, save, by, me }
 })
@@ -311,7 +306,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
   it('submits a change against the revision that was read, and saves it over no other', () =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, library, admin, me, conversationId } = yield* seeded('ability-change')
+        const { tools, draft, library, admin, me } = yield* seeded('ability-change')
         const functionId = yield* draft('志愿服务', [once, twice, silver])
         const given = {
           functionId,
@@ -375,7 +370,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
           result: { functionId, revision: 2, examples: 'as-submitted' },
         })
         expect(yield* library.getDraftRevision(functionId, 2, admin)).toMatchObject({
-          candidate: { ref: 'assistant:' + conversationId, edited: false },
+          origin: 'saved',
           source: given.source,
         })
         // worked out before, and too late by now
@@ -429,12 +424,12 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
           code: 'published-already',
           details: { version: 1, name: '首个版本' },
         })
-        yield* save(functionId, 1, sourceOf(3), { examples: [once] })
+        yield* save(functionId, 1, sourceOf(3), [once])
         expect(yield* Effect.flip(prepare({ revision: 2, name: '每次三分' }))).toMatchObject({
           code: 'examples-failed',
           details: [{ name: '一次', passed: false, expected: '2', amount: '3' }],
         })
-        yield* save(functionId, 2, sourceOf(2, '同样的分值'), { examples: [once] })
+        yield* save(functionId, 2, sourceOf(2, '同样的分值'), [once])
         expect(yield* Effect.flip(prepare({ revision: 3 }))).toMatchObject({
           code: 'version-name-taken',
         })
@@ -442,14 +437,12 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
     ))
 
   it.each([
-    ['as it was submitted', false, 'as-submitted'],
-    ['with examples its author settled otherwise', true, 'settled'],
-  ] as const)('knows a change that was saved in the editor, %s', (_, edited, examples) =>
+    ['as it was submitted', ['3', undefined], 'as-submitted'],
+    ['with examples its author settled otherwise', ['3', '6'], 'settled'],
+  ] as const)('knows a change that was saved in the editor, %s', (_, [first, second], examples) =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, save, me, conversationId } = yield* seeded(
-          'ability-editor-' + examples,
-        )
+        const { tools, draft, save, me } = yield* seeded('ability-editor-' + examples)
         const functionId = yield* draft()
         const given = {
           functionId,
@@ -460,7 +453,10 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
         }
         const standing = tools.standing('change_formula_draft', given, me)
         expect(yield* standing).toBe('applies')
-        yield* save(functionId, 1, given.source, { ref: 'assistant:' + conversationId, edited })
+        yield* save(functionId, 1, given.source, [
+          { ...once, expected: first },
+          ...(second === undefined ? [] : [{ ...twice, expected: second }]),
+        ])
         const done = {
           object: { id: functionId, name: '志愿服务', version: '2' },
           result: { functionId, revision: 2, examples },
@@ -474,22 +470,48 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
   )
 
   it.each([
-    ['the same source, but not out of this conversation', sourceOf(3), 'assistant:another'],
-    ['something of its author’s own', sourceOf(5), undefined],
-  ])('takes nothing else for it: %s', (_, source, ref) =>
+    ['another source', sourceOf(5), [once]],
+    ['the source it had, and an example of its author’s own', sourceOf(2), [once, twice, thrice]],
+  ] as const)('takes nothing else for it: %s', (_, source, examples) =>
     run(
       Effect.gen(function* () {
-        const { tools, draft, save, me } = yield* seeded('ability-other-' + (ref ? 'ref' : 'own'))
+        const { tools, draft, save, me } = yield* seeded('ability-other-' + String(examples.length))
         const functionId = yield* draft()
-        yield* save(functionId, 1, source, ref === undefined ? {} : { ref })
+        yield* save(functionId, 1, source, examples)
         expect(
           yield* tools.standing(
             'change_formula_draft',
-            { functionId, baseRevision: 1, source: sourceOf(3), examples: [once] },
+            {
+              functionId,
+              baseRevision: 1,
+              // it only adds an example where the source stays as it is
+              source: examples.length > 1 ? source : sourceOf(3),
+              examples: [once, twice, example('五次', 5, '10')],
+            },
             me,
           ),
         ).toBe('moved')
       }),
     ),
   )
+
+  it('knows a change that is only about examples by the ones of it that are there', () =>
+    run(
+      Effect.gen(function* () {
+        const { tools, draft, save, me } = yield* seeded('ability-examples')
+        const functionId = yield* draft()
+        yield* save(functionId, 1, sourceOf(2), [once, twice, thrice])
+        const standing = tools.standing(
+          'change_formula_draft',
+          {
+            functionId,
+            baseRevision: 1,
+            source: sourceOf(2),
+            examples: [once, twice, thrice, example('四次', 4, '8')],
+          },
+          me,
+        )
+        expect(yield* standing).toMatchObject({ result: { revision: 2, examples: 'settled' } })
+      }),
+    ))
 })

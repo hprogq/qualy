@@ -37,7 +37,7 @@ const formula = (getFormulaFunction: Stub, route = `/assessment/formulas/${FN_ID
         getFormulaFunction,
         getFormulaVersion: () => Effect.fail(apiError('ASSESSMENT_FORMULA_VERSION_NOT_FOUND')),
         listFormulaVersions: { items: [], total: 0, page: 1, pageSize: 50 },
-        listFormulaDraftRevisions: { items: [], total: 0, page: 1, pageSize: 50 },
+        listFormulaHistory: { items: [], nextCursor: null },
         listFormulaShareOptions: { nodes: [], truncated: false },
       },
     }),
@@ -237,14 +237,14 @@ describe('a formula that goes away while it is open', () => {
       const model = await draftModel()
       typeInto(model, '# mine\n')
       await expect
-        .element(page.getByTestId('formula-save-state'))
-        .toHaveAttribute('data-state', 'dirty')
+        .element(page.getByTestId('formula-state'))
+        .toHaveAttribute('data-state', 'unsaved')
       server.takeAway()
       reread()
       await expect.element(page.getByTestId('formula-gone')).toBeVisible()
       expect(document.querySelector('[data-slot="resource-state"]')).toBeNull()
       expect(model.getValue()).toContain('# mine\n')
-      await expect.element(page.getByTestId('formula-publish-open')).toBeDisabled()
+      await expect.element(page.getByTestId('formula-save')).toBeDisabled()
       await vi.waitFor(() => {
         const notice = page.getByTestId('formula-gone').element()
         const edge = notice.getBoundingClientRect().right

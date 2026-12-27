@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { normalizeInputSchema, type InputSchema } from '@qualy/value-schema'
 import { compileFormula } from '../src/compiler/index.ts'
 import { LIBRARY, freshCompiler, readLibrary } from '../src/compiler/node.ts'
-import { starterSource } from '../src/compiler/starter.ts'
+import { BARE, demonstrationSource } from '../src/compiler/starter.ts'
 import { GUIDE } from '../src/guide.ts'
 
 // What people and assistants are shown to begin from has to be a formula.
@@ -54,30 +54,15 @@ describe('the guide', () => {
   })
 })
 
-describe('the formula to begin from', () => {
-  const names = Object.keys(kinds) as (keyof typeof kinds)[]
-
-  it.each([[], ...names.map((name) => [name])])('compiles with one parameter: %s', (...only) => {
-    const properties = Object.fromEntries(only.map((name) => [name, kinds[name]]))
-    // a text says nothing about how much
+describe('what a formula is begun with', () => {
+  it('is a formula already, with nothing wrong in it', () => {
+    expect(problemsOf(BARE, {})).toEqual([])
+    const said = { worth: 'What one is worth', most: 'Six at most' }
     expect(
-      problemsOf(starterSource({ type: 'object', properties } as InputSchema), properties),
-    ).toEqual(
-      only
-        .filter((name) => name === 'words' || name === 'held_on')
-        .map((name) => `The parameter \`${name}\` is never used.`),
-    )
-  })
-
-  it('has a line for every option of the first choice', () => {
-    expect(starterSource({ type: 'object', properties: kinds } as unknown as InputSchema)).toBe(
-      `fn score(given : Input) -> Decimal raise Refusal {
-  match given.award_level {
-    National => dec("0")
-    SecondBest => dec("0")
-  }
-}
-`,
-    )
+      problemsOf(demonstrationSource(said), {
+        level: { type: 'string', enum: ['national', 'provincial', 'municipal'] },
+        times: { type: 'integer', minimum: 1, maximum: 20 },
+      }),
+    ).toEqual([])
   })
 })

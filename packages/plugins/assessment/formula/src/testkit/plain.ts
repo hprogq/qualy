@@ -19,6 +19,7 @@ import {
   FORMULA_STATUS,
   parameterOrder,
   type FormulaCompilation,
+  type FormulaPlace,
   type FormulaProblem,
   type FormulaText,
 } from '../language/index.ts'
@@ -79,7 +80,7 @@ export const compilePlain = ({ source, parameters }: FormulaText): FormulaCompil
   const problems: FormulaProblem[] = []
   const data: { at: number; bytes: Uint8Array }[] = []
   const run: number[] = []
-  const read = new Set<string>()
+  const uses: Record<string, FormulaPlace[]> = {}
   let free = TEXTS_AT
 
   const text = (value: string): readonly number[] => {
@@ -99,25 +100,23 @@ export const compilePlain = ({ source, parameters }: FormulaText): FormulaCompil
   source.split('\n').forEach((line, index) => {
     const words = line.trim()
     if (words === '' || words.startsWith('#')) return
-    const wrong = (code: string, message: string, about = words) => {
+    const placeOf = (about: string): FormulaPlace => {
       const column = line.indexOf(about) + 1
-      problems.push({
-        severity: 'error',
-        at: { line: index + 1, column, endLine: index + 1, endColumn: column + about.length },
-        code,
-        message,
-      })
+      return { line: index + 1, column, endLine: index + 1, endColumn: column + about.length }
     }
+    const wrong = (code: string, message: string, about = words) =>
+      problems.push({ severity: 'error', at: placeOf(about), code, message })
     const parameter = (name: string): number => {
       const at = order.indexOf(name)
       if (at < 0) wrong('no-parameter', `There is no parameter called ${name}.`, name)
-      read.add(name)
+      else (uses[name] ??= []).push(placeOf(name))
       return Math.max(at, 0)
     }
 
     const [, asked, is, verb, rest] = LINE.exec(words) ?? []
     if (verb === undefined || (rest === undefined) === (verb === 'give' || verb === 'refuse')) {
-      return wrong('no-rule', 'This line says nothing a formula can do.')
+      wrong('no-rule', 'This line says nothing a formula can do.')
+      return
     }
     const does = (): readonly number[] => {
       if (verb === 'loop') return [...op.loop, ...op.br(0), ...op.end]
@@ -133,7 +132,7 @@ export const compilePlain = ({ source, parameters }: FormulaText): FormulaCompil
   })
 
   const toolchain = { plain: '1' }
-  if (problems.length > 0) return { program: null, problems, toolchain }
+  if (problems.length > 0) return { program: null, problems, toolchain, uses }
   if (run.length === 0) {
     const nothing = { severity: 'error', at: null, code: 'empty', message: 'It says nothing.' }
     return { program: null, problems: [nothing as FormulaProblem], toolchain }
@@ -141,13 +140,15 @@ export const compilePlain = ({ source, parameters }: FormulaText): FormulaCompil
   return {
     program: programOf({ run: [...run, ...op.constant(2)], locals: 1, data }),
     problems: order
-      .filter((name) => !read.has(name))
+      .filter((name) => !(name in uses))
       .map((name) => ({
         severity: 'warning',
         at: null,
         code: 'never-read',
         message: `Nothing is done with ${name}.`,
+        unused: name,
       })),
     toolchain,
+    uses,
   }
 }

@@ -2,7 +2,6 @@ import type { SourceProblem } from '../code/editor-session.ts'
 import type { FormulaLanguageClient } from '../language/index.ts'
 import type { Compilation } from '../language/use-compilation.ts'
 import { isError, problemWords } from '../words/compile-words.ts'
-import type { Tone } from './workbench-parts.tsx'
 import * as m from '#messages'
 
 /** how compiling stands, for whoever says it in a word */
@@ -21,14 +20,9 @@ export const compileStateOf = (compilation: Compilation): CompileState => {
   }
 }
 
-export const compileTone = (state: CompileState): Tone =>
-  ({
-    blank: 'quiet',
-    passed: 'good',
-    failed: 'bad',
-    working: 'working',
-    unavailable: 'warn',
-  })[state] as Tone
+/** how many things keep the source from being a formula */
+export const errorsOf = (compilation: Compilation): number =>
+  compilation.state === 'done' ? compilation.compiled.problems.filter(isError).length : 0
 
 /** the state in words, for a line that has room for one sentence */
 export const compileWords = (compilation: Compilation): string => {
@@ -42,11 +36,21 @@ export const compileWords = (compilation: Compilation): string => {
     case 'unavailable':
       return m.compile_unavailable()
     case 'done': {
-      const errors = compilation.compiled.problems.filter(isError).length
-      return errors === 0 ? m.editor_compileReady() : m.editor_compileFailedCount({ count: errors })
+      const errors = errorsOf(compilation)
+      return errors === 0 ? m.editor_compileReady() : m.verdict_errors({ count: errors })
     }
   }
 }
+
+/** the parameters the source never reads */
+export const unusedOf = (compilation: Compilation): ReadonlySet<string> =>
+  new Set(
+    compilation.state === 'done'
+      ? compilation.compiled.problems.flatMap(({ unused }) =>
+          unused === undefined ? [] : [unused],
+        )
+      : [],
+  )
 
 /** what was found, in the reader's words and in the order it stands in the source */
 export const problemsOf = (
@@ -58,5 +62,5 @@ export const problemsOf = (
     : compilation.compiled.problems.map((problem) => ({
         severity: problem.severity,
         at: problem.at,
-        words: problemWords(problem, compilation.compiled, language),
+        ...problemWords(problem, compilation.compiled, language),
       }))

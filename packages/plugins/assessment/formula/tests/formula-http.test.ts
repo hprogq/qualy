@@ -80,7 +80,8 @@ describe.runIf(postgresAvailable)('formulas over http', () => {
             params,
             query: { page: '99', limit: '1' },
           }),
-          revisions: yield* client.listFormulaDraftRevisions({ params, query: {} }),
+          history: yield* client.listFormulaHistory({ params, query: {} }),
+          uses: yield* client.listFormulaUses({ params, query: { versionNo: '1' } }),
           first: (yield* client.getFormulaDraftRevision({ params: { ...params, revisionNo: '1' } }))
             .revision,
           read: yield* client.getFormulaFunction({ params }),
@@ -109,13 +110,24 @@ describe.runIf(postgresAvailable)('formulas over http', () => {
       }),
     ).toEqual({ outcome: 'amount', amount: '7.5' })
     expect(outcome.versions).toMatchObject({ total: 1, page: 1, pageSize: 1 })
-    expect(outcome.revisions).toMatchObject({
-      total: 2,
-      pageSize: DEFAULT_PAGE_SIZE,
+    expect(outcome.history).toMatchObject({
+      nextCursor: null,
       items: [
-        { revisionNo: 2, origin: 'saved' },
-        { revisionNo: 1, origin: 'created' },
+        {
+          revisionNo: 2,
+          origin: 'saved',
+          changes: { code: 1, examples: { added: 1 } },
+          versions: [{ versionNo: 1, usedCount: 0, sharedCount: 0 }],
+        },
+        { revisionNo: 1, origin: 'created', changes: null, versions: [] },
       ],
+    })
+    expect(outcome.uses).toEqual({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: DEFAULT_PAGE_SIZE,
+      elsewhere: 0,
     })
     expect(outcome.first).toMatchObject({ source: '', examples: [] })
     expect(outcome.read).toMatchObject({ versionCount: 1, copiedFrom: null })
@@ -224,6 +236,38 @@ describe.runIf(postgresAvailable)('formulas over http', () => {
       { _tag: 'ASSESSMENT_FORMULA_LANGUAGE_MISSING', language: 'latin' },
       { _tag: 'ASSESSMENT_FORMULA_HELP_UNAVAILABLE' },
     ])
+  })
+
+  it('tries a text for a page that cannot do it itself, and keeps nothing of it', async () => {
+    const answers = await run(
+      Effect.gen(function* () {
+        const f = yield* seedFormulaFixture('fh-try')
+        const browserOf = yield* served
+        const { client } = yield* browserOf(f.principal(f.authorA))
+        const reader = yield* browserOf(f.principal(f.bystander))
+        const examples = IDENTITY.examples.map(({ input, expected }) => ({ input, expected }))
+        const asked = (by: typeof client, source: string, language: string = PLAIN.id) =>
+          by.tryFormula({
+            params: { language },
+            payload: { source, parameters: PARAMETERS, examples },
+          })
+        return {
+          fine: yield* asked(client, IDENTITY.source),
+          faulty: yield* asked(client, 'give nothing'),
+          missing: yield* Effect.flip(asked(client, IDENTITY.source, 'latin')),
+          // it is for those who may write formulas
+          reader: yield* Effect.flip(asked(reader.client, IDENTITY.source)),
+          kept: yield* client.listFormulaFunctions({ query: { page: '1' } }),
+        }
+      }),
+    )
+    expect(answers).toMatchObject({
+      fine: { problems: [], outcomes: [{ outcome: 'amount', amount: '3' }] },
+      faulty: { problems: [{ severity: 'error', code: 'no-parameter' }], outcomes: null },
+      missing: { _tag: 'ASSESSMENT_FORMULA_LANGUAGE_MISSING', language: 'latin' },
+      reader: { _tag: 'ACCESS_DENIED' },
+      kept: { items: [] },
+    })
   })
 
   it('refuses an address that can name nothing, before the database has to', async () => {

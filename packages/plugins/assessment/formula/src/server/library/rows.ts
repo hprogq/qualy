@@ -25,6 +25,13 @@ export interface FunctionRow {
   readonly latestReleaseName: string | null
 }
 
+/** a function among a person's others: what it is told, and whether it says what it last published */
+export interface ListedRow extends FunctionRow {
+  readonly draftParameters: NormalizedInputSchema
+  /** null before any publication */
+  readonly ahead: boolean | null
+}
+
 export interface DraftRow {
   readonly draftLanguage: string
   readonly draftSource: string
@@ -98,8 +105,6 @@ export interface RevisionRow {
   readonly sourceVersionNo: number | null
   readonly sourceReleaseName: string | null
   readonly sourceDraftRevisionNo: number | null
-  readonly candidateRef: string | null
-  readonly candidateEdited: boolean | null
 }
 
 /** a numbered page as a request names it */
@@ -124,6 +129,18 @@ export const functionDto = (row: FunctionRow) => ({
   latestVersionNo: row.latestVersionNo,
   latestReleaseName: row.latestReleaseName,
   updatedAt: isoInstant(row.updatedAt),
+})
+
+/** how a draft stands against what was last published */
+export type DraftStanding = 'unpublished' | 'ahead' | 'same'
+
+const standingOf = ({ ahead }: ListedRow): DraftStanding =>
+  ahead === null ? 'unpublished' : ahead ? 'ahead' : 'same'
+
+export const listedDto = (row: ListedRow) => ({
+  ...functionDto(row),
+  parameters: row.draftParameters,
+  standing: standingOf(row),
 })
 
 export const functionDetailDto = (row: FunctionDetailRow) => ({
@@ -166,10 +183,6 @@ export const revisionViewDto = (row: RevisionRow) => ({
       ? null
       : { versionNo: row.sourceVersionNo, releaseName: row.sourceReleaseName },
   sourceDraftRevisionNo: row.sourceDraftRevisionNo,
-  candidate:
-    row.candidateRef === null
-      ? null
-      : { ref: row.candidateRef, edited: row.candidateEdited === true },
 })
 
 export const revisionDetailDto = (row: RevisionRow & FormulaContent) => ({

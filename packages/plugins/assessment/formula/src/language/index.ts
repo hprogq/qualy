@@ -44,7 +44,12 @@ export interface FormulaProblem {
   /** the language's own code for it, for whoever has better words */
   readonly code: string
   readonly message: string
+  /** the parameter it finds fault with, where it is one that is never read */
+  readonly unused?: string
 }
+
+/** where a source reads each of its parameters, by the parameter's name */
+export type FormulaUses = Readonly<Record<string, readonly FormulaPlace[]>>
 
 /** what the compiling was done with, kept beside a published version */
 export type FormulaToolchain = Readonly<Record<string, string>>
@@ -54,6 +59,8 @@ export interface FormulaCompilation {
   readonly program: Uint8Array | null
   readonly problems: readonly FormulaProblem[]
   readonly toolchain: FormulaToolchain
+  /** for a page that points a parameter out; a language that cannot tell leaves it out */
+  readonly uses?: FormulaUses
 }
 
 /** nobody reads further, and a compiler can have thousands of them to say */

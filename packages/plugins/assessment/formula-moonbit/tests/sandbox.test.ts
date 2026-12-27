@@ -71,7 +71,10 @@ describe('the compiler in the sandbox', () => {
   }
 
   it('makes the very program the author has tried', async () => {
-    const here = compileFormula(freshCompiler(), readLibrary(LIBRARY), { source, parameters })
+    const { uses: _forThePage, ...here } = compileFormula(freshCompiler(), readLibrary(LIBRARY), {
+      source,
+      parameters,
+    })
     const there = await compile({ source, parameters })
     expect(there).toEqual({ ...here, program: Buffer.from(here.program!).toString('base64') })
   })

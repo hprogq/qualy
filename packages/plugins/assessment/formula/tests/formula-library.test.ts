@@ -8,17 +8,20 @@ import { FormulaLibrary } from '../src/server/library.ts'
 import { FormulaRuntimeStore } from '../src/server/runtime-store.ts'
 import {
   createFormula,
+  DOUBLED,
+  type Draft,
   draftedFormula,
   IDENTITY,
+  plainOver,
   ok,
   PARAMETERS,
-  plainOver,
-  publish,
   refusalOf,
+  restore,
   run,
   save,
+  publish,
+  publishedFormula,
   written,
-  type Draft,
 } from './support/library.ts'
 import { seedFormulaFixture } from './support/stack.ts'
 
@@ -114,6 +117,56 @@ describe.runIf(postgresAvailable)('the formula library', () => {
     expect(outcome.searched).toMatchObject({ total: 1, page: 1, pageSize: 1 })
     expect(outcome.searched.items.map((row) => row.name)).toEqual(['Two'])
     expect(outcome.literal).toMatchObject({ total: 0, page: 1, items: [] })
+  })
+
+  it('says how each draft stands, and finds one by what it is told', async () => {
+    const outcome = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seedFormulaFixture('fx-standing')
+          const library = yield* FormulaLibrary
+          const as = f.principal(f.admin)
+          yield* createFormula(as, 'empty', { description: '按次数给分' })
+          const { functionId: same } = yield* publishedFormula(as, 'same')
+          const { functionId: ahead } = yield* publishedFormula(as, 'ahead')
+          yield* save(as, ahead, 2, DOUBLED)
+          const { functionId: back } = yield* publishedFormula(as, 'back')
+          yield* save(as, back, 2, DOUBLED)
+          yield* restore(as, back, 3, { kind: 'published-version', versionNo: 1 })
+          yield* library.setStatus(same, 'archived', as)
+          const names = (given: { search?: string; status?: 'active' | 'archived' }) =>
+            Effect.map(library.listFunctions(given, as), ({ items }) =>
+              items.map(({ name }) => name).toSorted(),
+            )
+          return {
+            all: (yield* library.listFunctions({}, as)).items,
+            active: yield* names({ status: 'active' }),
+            archived: yield* names({ status: 'archived' }),
+            // a parameter by what people call it, and by its name in the source
+            titled: yield* names({ search: '分值' }),
+            named: yield* names({ search: 'VALUE', status: 'active' }),
+            described: yield* names({ search: '按次' }),
+            // what a schema is written in is nobody's to search
+            inside: yield* names({ search: 'properties' }),
+          }
+        }),
+      ),
+    )
+    expect(Object.fromEntries(outcome.all.map((row) => [row.name, row.standing]))).toEqual({
+      empty: 'unpublished',
+      same: 'same',
+      ahead: 'ahead',
+      // another revision, and it says what was published
+      back: 'same',
+    })
+    expect(outcome.all.every(({ uses }) => uses.count === 0 && uses.names.length === 0)).toBe(true)
+    expect(outcome.active).toEqual(['ahead', 'back', 'empty'])
+    expect(outcome.archived).toEqual(['same'])
+    expect(outcome.titled).toEqual(['ahead', 'back', 'same'])
+    expect(outcome.named).toEqual(['ahead', 'back'])
+    expect(outcome.described).toEqual(['empty'])
+    expect(outcome.inside).toEqual([])
   })
 
   it('begins no formula in a language that is not here', async () => {
@@ -344,7 +397,7 @@ describe.runIf(postgresAvailable)('the formula library', () => {
           // one the author thought better of: a draft and its revisions, and
           // nothing anybody could have been scored by
           const { id } = yield* draftedFormula(as, '试一下')
-          const revisions = yield* library.listDraftRevisions(id, {}, as)
+          const revisions = yield* library.listHistory(id, {}, as)
           // the revision this caller was looking at, like every other write
           const stale = yield* Effect.flip(library.deleteFunction(id, 1, as))
           const removed = yield* library.deleteFunction(id, 2, as)
@@ -451,7 +504,8 @@ describe.runIf(postgresAvailable)('the formula library', () => {
               yield* Effect.flip(publish(b, mine.id, 1, 'first')),
               yield* Effect.flip(library.listVersions(mine.id, {}, b)),
               yield* Effect.flip(library.getVersion(mine.id, 1, b)),
-              yield* Effect.flip(library.listDraftRevisions(mine.id, {}, b)),
+              yield* Effect.flip(library.listHistory(mine.id, {}, b)),
+              yield* Effect.flip(library.listUses(mine.id, {}, b)),
               yield* Effect.flip(library.getDraftRevision(mine.id, 1, b)),
               yield* Effect.flip(
                 library.restoreDraft(mine.id, { expectedDraftRevision: 1, from }, b),

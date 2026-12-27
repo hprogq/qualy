@@ -14,8 +14,8 @@ import {
 } from '@qualy/plugin-assessment/testkit'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { sandboxInProcess, sandboxTestLayer } from '@qualy/plugin-sandbox/testkit'
-import { languagesOf, PLAIN, PLAIN_PLUGIN } from '../src/testkit/index.ts'
-import { ok, publish, publishedFormula, save, written } from './support/library.ts'
+import { FormulaLibrary, languagesOf, PLAIN, PLAIN_PLUGIN } from '../src/testkit/index.ts'
+import { IDENTITY, ok, publish, publishedFormula, save, written } from './support/library.ts'
 import {
   createQuestion,
   openQuestion,
@@ -172,6 +172,89 @@ describe.runIf(postgresAvailable)('formula scoring, end to end', () => {
     // a continuation is never re-asked: the question keeps working
     expect(outcome.renamed).toBe('公式题（改名）')
     expect(outcome.afresh).toEqual([refused])
+  })
+
+  it('says which questions run which version, and names none of a round its author may not open', async () => {
+    const outcome = ok(
+      await runScoring(
+        db.url,
+        Effect.gen(function* () {
+          const round = yield* openRound('fs-uses')
+          const { f, as, batchId } = round
+          const assessment = yield* Assessment
+          const library = yield* FormulaLibrary
+          const { functionId, versionId } = yield* publishedFormula(as, '照实给分')
+          yield* save(as, functionId, 2, { ...IDENTITY, source: '# again\ngive value' })
+          const second = yield* publish(as, functionId, 3, 'second')
+          const { functionId: idle } = yield* publishedFormula(as, '没人用')
+          const kept = yield* createQuestion(round, '竞赛', versionId, as)
+          yield* createQuestion(round, '论文', second.versionId, as)
+          // withdrawn, and scored by another version by now
+          const gone = yield* openQuestion(round, '作废', versionId)
+          yield* assessment.setItemStatus(
+            f.t,
+            gone.id,
+            { status: 'voided', reason: 'asked by mistake' },
+            as,
+          )
+          const moved = yield* createQuestion(round, '改用', versionId, as)
+          yield* assessment.updateItem(
+            f.t,
+            moved.id,
+            { config: scoredBy(second.versionId, moved.valueId), reason: 'the newer one' },
+            as,
+          )
+          const told = Effect.gen(function* () {
+            return {
+              all: yield* library.listUses(functionId, {}, as),
+              first: yield* library.listUses(functionId, { versionNo: '1' }, as),
+              paged: yield* library.listUses(functionId, { limit: '2', page: '2' }, as),
+              listed: Object.fromEntries(
+                (yield* library.listFunctions({}, as)).items.map((row) => [row.id, row.uses]),
+              ),
+              history: (yield* library.listHistory(functionId, {}, as)).items.flatMap((row) =>
+                row.versions.map((one) => [one.versionNo, one.usedCount]),
+              ),
+            }
+          })
+          const before = yield* told
+          // the author keeps the formula and loses the round: neither running it
+          // any more, nor in it
+          yield* runSql(sql`
+            delete from batch_participants where batch_id = ${batchId} and user_id = ${as.userId}`)
+          yield* runSql(sql`
+            delete from role_grants g using roles r
+             where r.id = g.role_id and r.system_key = 'tenant-admin'
+               and g.tenant_id = ${f.t} and g.user_id = ${as.userId}`)
+          return { batchId, functionId, idle, kept, before, after: yield* told }
+        }),
+      ),
+    )
+    const { before, after, functionId, idle } = outcome
+    const batch = { id: outcome.batchId, name: 'fs-uses', status: 'active' }
+    expect(before.all).toMatchObject({ total: 3, elsewhere: 0 })
+    expect(before.all.items.map(({ versionNo, item }) => [versionNo, item.title])).toEqual([
+      [1, '竞赛'],
+      [2, '论文'],
+      [2, '改用'],
+    ])
+    expect(before.first.items).toEqual([
+      { versionNo: 1, releaseName: 'first', batch, item: { id: outcome.kept.id, title: '竞赛' } },
+    ])
+    expect(before.paged.items.map(({ item }) => item.title)).toEqual(['改用'])
+    expect(before.listed).toEqual({
+      [functionId]: { count: 3, names: ['竞赛', '论文', '改用'] },
+      [idle]: { count: 0, names: [] },
+    })
+    expect(before.history).toEqual([
+      [2, 2],
+      [1, 1],
+    ])
+    // how many there are is no secret; what they are called is the round's
+    expect(after.all).toMatchObject({ items: [], total: 0, elsewhere: 3 })
+    expect(after.first).toMatchObject({ items: [], elsewhere: 1 })
+    expect(after.listed[functionId]).toEqual({ count: 3, names: [] })
+    expect(after.history).toEqual(before.history)
   })
 
   it('goes on scoring by a formula whose language has left the product', async () => {

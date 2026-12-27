@@ -8,7 +8,10 @@ import {
   keepOver,
   opened,
   put,
+  redo,
+  rewrite,
   saved,
+  undo,
   type DraftState,
   type SavedDraft,
 } from './draft-state.ts'
@@ -25,11 +28,20 @@ const KEEP_AFTER_MS = 800
 export interface Draft extends DraftState {
   /** there is something here that the server does not have */
   readonly dirty: boolean
-  readonly edit: (change: (now: DraftContent) => Partial<DraftContent>) => void
+  /** `typing` names the place something is typed into, all of which is one step back */
+  readonly edit: (
+    change: (now: DraftContent) => Partial<DraftContent>,
+    typing?: string | null,
+  ) => void
+  /** the same where it changes the source, which the editor then takes over */
+  readonly rewrite: (change: (now: DraftContent) => Partial<DraftContent>) => void
+  /** back and forth through what was done to the parameters and the examples */
+  readonly undo: () => void
+  readonly redo: () => void
   /** another content in place of this one, which can be undone in the source */
   readonly put: (content: DraftContent) => void
-  /** leaves the ways to begin for the editor */
-  readonly begin: () => void
+  /** leaves the ways to begin for the editor, with `source` in it */
+  readonly begin: (source: string) => void
   /** the server's draft in place of what is here */
   readonly adopt: (from: SavedDraft) => void
   /** what a save of this page answered with */
@@ -119,9 +131,12 @@ export const useDraft = (
   return {
     ...state,
     dirty,
-    edit: (change) => setState((now) => edit(now, change(now.content))),
+    edit: (change, typing = null) => setState((now) => edit(now, change(now.content), typing)),
+    rewrite: (change) => setState((now) => rewrite(now, change(now.content))),
+    undo: () => setState(undo),
+    redo: () => setState(redo),
     put: (content) => setState((now) => put(now, content)),
-    begin: () => setState((now) => ({ ...now, begun: true })),
+    begin: (source) => setState((now) => rewrite(now, { source })),
     adopt: (from) => setState((now) => adopt(now, from)),
     saved: (answer) => setState((now) => saved(now, answer)),
     discard: () => setState((now) => adopt(now, formula)),

@@ -6,8 +6,8 @@ import { apiError } from './support/screen.tsx'
 import { formulaServer } from './support/server.tsx'
 import { openFormula } from './support/workbench.tsx'
 
-// Offering one published version to somebody, and taking it back, from the
-// list of units beside the publication's line in the versions.
+// Offering one published version to somebody, and taking it back, from the page
+// of the version.
 //
 // The two directions are not symmetric on purpose. Widening needs the
 // permission where it widens to, so an author who no longer holds it is
@@ -37,6 +37,7 @@ const open = (
 ) => {
   const scopes = had.scopes ?? []
   const server = formulaServer()
+  server.revision()
   // the list counts what the version is offered to, so the two agree
   server.published({ releaseName: '2026 秋季正式规则', sharedCount: scopes.length })
   Object.assign(server.client, {
@@ -58,11 +59,9 @@ const open = (
 
 const sharing = () => page.getByTestId('formula-sharing')
 
-/** opens the publication's audience, which lives beside its line in the versions */
+/** opens the publication's audience, which is a key of its page */
 const openSharing = async () => {
-  await page.getByTestId('formula-versions-open').click()
-  await expect.element(page.getByTestId('formula-versions')).toBeVisible()
-  await page.getByTestId('formula-release-share').click()
+  await page.getByTestId('formula-state-share').click()
   await expect.element(sharing()).toBeVisible()
 }
 
@@ -111,9 +110,9 @@ describe('managing a published version’s audience', () => {
 
   it('says a version nobody was offered is not shared', async () => {
     await open({ scopes: [], options: [{ id: DEPARTMENT, name: '计算机系', depth: 2 }] })
-    await page.getByTestId('formula-versions-open').click()
-    await expect.element(page.getByTestId('formula-versions')).toBeVisible()
-    expect(document.querySelectorAll('[data-testid="formula-release-shared"]').length).toBe(0)
+    await expect
+      .poll(() => document.querySelector('[data-slot="folio-contents"]')?.textContent)
+      .toContain('未被使用，未共享')
   }, 30_000)
 
   // Offered to nobody, and nowhere this author may offer it: there is nothing

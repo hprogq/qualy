@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import type { ExpressionBuilder } from 'kysely'
+import { type ExpressionBuilder, sql } from 'kysely'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { query, type Schema } from '../db.ts'
@@ -37,6 +37,27 @@ export const latestOf = (eb: ExpressionBuilder<Schema, 'FormulaFunction'>) => {
       .as('latestReleaseName'),
   ] as const
 }
+
+/**
+ * Whether the draft says something else than the newest publication; null where
+ * there is none. Asked of what both say and not of their numbers: a draft that
+ * was put back is another revision of the same.
+ */
+export const aheadOf = (eb: ExpressionBuilder<Schema, 'FormulaFunction'>) =>
+  eb
+    .selectFrom('FormulaVersion as v')
+    .whereRef('v.tenantId', '=', 'FormulaFunction.tenantId')
+    .whereRef('v.functionId', '=', 'FormulaFunction.id')
+    .orderBy('v.versionNo', 'desc')
+    .limit(1)
+    .select(
+      sql<boolean>`(${eb.ref('v.source' as never)}, ${eb.ref('v.parameters' as never)}, ${eb.ref('v.examples' as never)})
+        is distinct from
+        (${eb.ref('FormulaFunction.draftSource')}, ${eb.ref('FormulaFunction.draftParameters')}, ${eb.ref('FormulaFunction.draftExamples')})`.as(
+        'ahead',
+      ),
+    )
+    .as('ahead')
 
 /** one function with its newest publication, whoever wrote it */
 export const foundRow = (tenantId: string, functionId: string) =>

@@ -6,7 +6,7 @@ import { Audit } from '@qualy/audit-contract/effect'
 import { transaction, withDatabase } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { FormulaVersionInfoChanged } from '../../actions.ts'
-import { query } from '../db.ts'
+import { query, type Scoped } from '../db.ts'
 import {
   FormulaReleaseNameTaken,
   FormulaVersionInfoConflict,
@@ -14,6 +14,7 @@ import {
 } from '../errors.ts'
 import { actorOf, type Authority } from './authority.ts'
 import { versionDetailDto, versionViewDto, type PageRequest } from './rows.ts'
+import type { Uses } from './uses.ts'
 
 /** one published version with the names a screen shows beside it */
 export const publishedVersion = (
@@ -46,10 +47,83 @@ export const publishedVersion = (
     ).executeTakeFirst()
   })
 
+/** the versions of a formula as a list has them, each with how many units it is offered to */
+const listed = (k: Scoped, tenantId: string, functionId: string) =>
+  k
+    .selectFrom('FormulaVersion as v')
+    .leftJoin('User as u', (join) =>
+      join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.publishedBy'),
+    )
+    .select([
+      'v.id as id',
+      'v.versionNo as versionNo',
+      'v.releaseName as releaseName',
+      'v.releaseNotes as releaseNotes',
+      'v.publishedBy as publishedBy',
+      'u.displayName as publishedByName',
+      'v.publishedAt as publishedAt',
+      // the label's own revision: a list this is relabelled from must
+      // hand the rewrite the revision it read, or the second rewrite
+      // in a row reads as somebody else's
+      'v.metadataRevision as metadataRevision',
+      'v.draftRevision as draftRevision',
+    ])
+    // how wide each publication's audience is, so the list of versions
+    // can say it without a request per row
+    .select((eb) =>
+      eb
+        .selectFrom('FormulaShareScope as s')
+        .whereRef('s.tenantId', '=', 'v.tenantId')
+        .whereRef('s.versionId', '=', 'v.id')
+        .select(eb.fn.countAll<string>().as('count'))
+        .as('sharedCount'),
+    )
+    .where('v.tenantId', '=', tenantId)
+    .where('v.functionId', '=', functionId)
+    .orderBy('v.versionNo', 'desc')
+
+type Listed = Awaited<ReturnType<ReturnType<typeof listed>['execute']>>[number]
+
 /** what was published: read, and called something else */
-export const makeVersions = Effect.fnUntraced(function* ({ authoringRow, heldRow }: Authority) {
+export const makeVersions = Effect.fnUntraced(function* (
+  { authoringRow, heldRow }: Authority,
+  { usesOf }: Uses,
+) {
   const withDb = yield* withDatabase
   const audit = yield* Audit
+
+  /** as a page is told of them, with how many questions run each */
+  const told = Effect.fnUntraced(function* (as: Principal, rows: readonly Listed[]) {
+    const uses = yield* usesOf(
+      as,
+      rows.map(({ id }) => id),
+    )
+    return rows.map((row) => ({
+      ...versionViewDto(row),
+      sharedCount: Number(row.sharedCount),
+      usedCount: uses.countOf([row.id]),
+    }))
+  })
+
+  /** what was published from each of these saved states */
+  const versionsFrom = Effect.fnUntraced(function* (
+    as: Principal,
+    functionId: string,
+    revisions: readonly number[],
+  ) {
+    const rows =
+      revisions.length === 0
+        ? []
+        : yield* query((k) =>
+            listed(k, as.tenantId, functionId).where('v.draftRevision', 'in', revisions).execute(),
+          )
+    const byRevision = new Map<number, Effect.Success<ReturnType<typeof told>>>()
+    for (const [at, view] of (yield* told(as, rows)).entries()) {
+      const { draftRevision } = rows[at]!
+      byRevision.set(draftRevision, [...(byRevision.get(draftRevision) ?? []), view])
+    }
+    return byRevision
+  })
 
   const listVersions = Effect.fn('FormulaLibrary.listVersions')(
     function* (functionId: string, page: PageRequest, as: Principal) {
@@ -66,46 +140,10 @@ export const makeVersions = Effect.fnUntraced(function* ({ authoringRow, heldRow
       const total = Number(counted.count)
       const window = pageWindow(pageNumber(page.page), size, total)
       const rows = yield* query((k) =>
-        k
-          .selectFrom('FormulaVersion as v')
-          .leftJoin('User as u', (join) =>
-            join.onRef('u.tenantId', '=', 'v.tenantId').onRef('u.id', '=', 'v.publishedBy'),
-          )
-          .select([
-            'v.id as id',
-            'v.versionNo as versionNo',
-            'v.releaseName as releaseName',
-            'v.releaseNotes as releaseNotes',
-            'v.publishedBy as publishedBy',
-            'u.displayName as publishedByName',
-            'v.publishedAt as publishedAt',
-            // the label's own revision: a list this is relabelled from must
-            // hand the rewrite the revision it read, or the second rewrite
-            // in a row reads as somebody else's
-            'v.metadataRevision as metadataRevision',
-          ])
-          // how wide each publication's audience is, so the list of versions
-          // can say it without a request per row
-          .select((eb) =>
-            eb
-              .selectFrom('FormulaShareScope as s')
-              .whereRef('s.tenantId', '=', 'v.tenantId')
-              .whereRef('s.versionId', '=', 'v.id')
-              .select(eb.fn.countAll<string>().as('count'))
-              .as('sharedCount'),
-          )
-          .where('v.tenantId', '=', as.tenantId)
-          .where('v.functionId', '=', functionId)
-          .orderBy('v.versionNo', 'desc')
-          .limit(size)
-          .offset(window.offset)
-          .execute(),
+        listed(k, as.tenantId, functionId).limit(size).offset(window.offset).execute(),
       )
       return {
-        items: rows.map((row) => ({
-          ...versionViewDto(row),
-          sharedCount: Number(row.sharedCount),
-        })),
+        items: yield* told(as, rows),
         total,
         page: window.page,
         pageSize: size,
@@ -219,5 +257,7 @@ export const makeVersions = Effect.fnUntraced(function* ({ authoringRow, heldRow
     return versionDetailDto(updated)
   })
 
-  return { listVersions, getVersion, updateVersionInfo }
+  return { listVersions, versionsFrom, getVersion, updateVersionInfo }
 })
+
+export type Versions = Effect.Success<ReturnType<typeof makeVersions>>

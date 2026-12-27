@@ -1,74 +1,62 @@
 import { parameterWordIssues } from '../../parameter-words.ts'
-import { exampleName, type DraftContent } from '../draft/content.ts'
-import { amountOf, settled, type Tried } from '../language/use-outcomes.ts'
+import type { DraftContent } from '../draft/content.ts'
+import { settled, type Tried } from '../language/use-outcomes.ts'
 import type { Compilation } from '../language/use-compilation.ts'
-import { compileStateOf, compileTone, compileWords, type CompileState } from './compile-state.ts'
-import type { PublishCheck } from './PublishDialog.tsx'
+import { compileStateOf, compileWords, errorsOf } from './compile-state.ts'
 import type { Tone } from './workbench-parts.tsx'
 import * as m from '#messages'
 
-// Where the draft stands on its way to a publication, read once for the tabs,
-// for the line at the foot and for the dialog that publishes it.
+// Where the draft stands on its way to a publication: read once, for the line
+// in the head, for the key that publishes and for the dialog behind it.
 
-interface Standing {
+export interface Verdict {
   readonly tone: Tone
   readonly words: string
-  /** as it is, it cannot be published */
-  readonly blocks: boolean
+  /** what of the formula it is about, for whoever presses it */
+  readonly about: 'problems' | 'examples' | 'parameters' | null
 }
 
 export interface DraftStanding {
-  readonly compile: Standing & { readonly state: CompileState }
-  readonly parameters: Standing
-  readonly examples: Standing & {
-    /** the amount an example came to, where taking it for the expected one would settle it */
-    readonly adopt: { readonly key: string; readonly amount: string } | null
-  }
+  /** the first thing standing in the way, or that nothing does; null while nothing is written */
+  readonly verdict: Verdict | null
+  /** it would be refused as it stands */
+  readonly blocks: boolean
+  /** examples that do not come to what they should */
+  readonly failing: number
+  /** examples that ask or expect nothing yet, or not what the parameters take */
+  readonly unfinished: number
+  readonly checks: readonly StandingCheck[]
 }
 
-const examplesStanding = (
-  { examples }: DraftContent,
-  tried: ReadonlyMap<string, Tried>,
-): DraftStanding['examples'] => {
-  const rows = examples.map((example, index) => ({
-    key: example.key,
-    name: exampleName(example, index),
-    tried: tried.get(example.key),
-  }))
-  const first = (verdict: Tried['verdict']) => rows.find((row) => row.tried?.verdict === verdict)
-  const stand = (tone: Tone, words: string, adopt: DraftStanding['examples']['adopt'] = null) => ({
-    tone,
-    words,
-    adopt,
-    blocks: tone !== 'good',
-  })
-  const adoptable = ({ key, tried: one }: (typeof rows)[number]) => {
-    const amount = amountOf(one?.outcome ?? null)
-    return amount === undefined ? null : { key, amount }
-  }
+/** one thing a publication is held to, as the dialog that publishes lists it */
+export interface StandingCheck {
+  readonly key: 'compile' | 'parameters' | 'examples'
+  readonly tone: Tone
+  readonly words: string
+}
 
-  if (rows.length === 0) return stand('quiet', m.examples_empty())
-  const fix = first('fix')
-  if (fix !== undefined) return stand('bad', m.examples_needsFixing({ name: fix.name }))
-  if (!settled(tried)) return stand('working', m.examples_working())
-  const failed = first('failed')
-  if (failed !== undefined) {
-    const adopt = adoptable(failed)
-    return stand(
-      'bad',
-      adopt === null
-        ? m.examples_failed({ name: failed.name })
-        : m.examples_failedActual({ name: failed.name, actual: adopt.amount }),
-      adopt,
-    )
+export const examplesTally = (tried: ReadonlyMap<string, Tried>) => {
+  const count = (...verdicts: readonly Tried['verdict'][]) =>
+    [...tried.values()].filter(({ verdict }) => verdicts.includes(verdict)).length
+  return { failing: count('failed'), unfinished: count('fix', 'unexpected') }
+}
+
+const examplesCheck = (
+  { examples }: DraftContent,
+  compiled: boolean,
+  tried: ReadonlyMap<string, Tried>,
+): StandingCheck => {
+  const check = (tone: Tone, words: string): StandingCheck => ({ key: 'examples', tone, words })
+  const { failing, unfinished } = examplesTally(tried)
+  if (examples.length === 0) return check('warn', m.examples_empty())
+  if (unfinished > 0 && failing === 0) {
+    return check('warn', m.examples_unfinishedCount({ count: unfinished }))
   }
-  const open = first('unexpected')
-  if (open !== undefined) {
-    return stand('warn', m.examples_noExpectationSummary({ name: open.name }), adoptable(open))
-  }
-  return first('not-run') === undefined
-    ? stand('good', m.examples_allPassed())
-    : stand('quiet', m.examples_notRunAll())
+  if (!compiled) return check('quiet', m.examples_notRunAll())
+  if (!settled(tried)) return check('working', m.examples_working())
+  return failing > 0
+    ? check('bad', m.examples_failingCount({ count: failing }))
+    : check('good', m.examples_passedCount({ count: examples.length }))
 }
 
 export const standingOf = (
@@ -78,40 +66,66 @@ export const standingOf = (
 ): DraftStanding => {
   const state = compileStateOf(compilation)
   const unworded = parameterWordIssues(content.parameters).length
+  const errors = errorsOf(compilation)
+  const compile: StandingCheck = {
+    key: 'compile',
+    tone: {
+      blank: 'quiet',
+      passed: 'good',
+      failed: 'bad',
+      working: 'working',
+      unavailable: 'warn',
+    }[state] as Tone,
+    words: state === 'passed' ? m.publish_checkCompiled() : compileWords(compilation),
+  }
+  const parameters: StandingCheck = {
+    key: 'parameters',
+    tone: unworded > 0 ? 'warn' : 'good',
+    words: unworded > 0 ? m.publish_checkUnworded({ count: unworded }) : m.publish_checkWorded(),
+  }
+  const examples = examplesCheck(content, state === 'passed', tried)
+  const { failing, unfinished } = examplesTally(tried)
+  const verdict = ((): Verdict | null => {
+    if (state === 'blank') return null
+    if (state !== 'passed') {
+      return {
+        tone: compile.tone,
+        words: errors > 0 ? m.verdict_errors({ count: errors }) : compile.words,
+        about: state === 'working' ? null : 'problems',
+      }
+    }
+    if (unworded > 0) return { ...parameters, about: 'parameters' }
+    return { ...examples, about: 'examples' }
+  })()
   return {
-    compile: {
-      state,
-      tone: compileTone(state),
-      words: compileWords(compilation),
-      // a compiler that did not arrive says nothing about the source, and the
-      // server has one of its own
-      blocks: state === 'blank' || state === 'failed',
-    },
-    parameters: {
-      tone: unworded > 0 ? 'warn' : 'good',
-      words: unworded > 0 ? m.publish_checkUnworded({ count: unworded }) : m.publish_checkWorded(),
-      blocks: unworded > 0,
-    },
-    examples: examplesStanding(content, tried),
+    verdict,
+    failing,
+    unfinished,
+    checks: [compile, parameters, examples],
+    // a compiler that did not arrive says nothing about the source, and the
+    // server has one of its own and tries the examples itself
+    blocks:
+      state === 'blank' ||
+      state === 'failed' ||
+      unworded > 0 ||
+      content.examples.length === 0 ||
+      (state !== 'unavailable' && examples.tone !== 'good'),
   }
 }
 
-export const publishChecks = (
-  { compile, parameters, examples }: DraftStanding,
-  dirty: boolean,
-): readonly PublishCheck[] => {
-  // without a compiler here nothing is known of the examples, and the server
-  // tries them before it publishes anything
-  const unknown = compile.state === 'unavailable'
-  return [
-    {
-      key: 'saved',
-      tone: dirty ? 'quiet' : 'good',
-      words: (dirty ? m.publish_checkUnsaved : m.editor_draftClean)(),
-      blocks: false,
-    },
-    { key: 'compile', ...compile },
-    { key: 'parameters', ...parameters },
-    { key: 'examples', ...examples, blocks: examples.blocks && !unknown },
-  ]
+/** what stands in the way of publishing the draft, in words; null where nothing does */
+export const stopsOf = (
+  { blocks, verdict }: DraftStanding,
+  draft: {
+    readonly blank: boolean
+    /** it is what was published last */
+    readonly unchanged: boolean
+    /** it moved, or is gone, and nothing of it can be saved */
+    readonly held: boolean
+  },
+): string | null => {
+  if (draft.blank) return m.publish_blankHint()
+  if (draft.held) return m.publish_heldHint()
+  if (blocks) return verdict?.words ?? m.publish_blankHint()
+  return draft.unchanged ? m.publish_unchangedHint() : null
 }

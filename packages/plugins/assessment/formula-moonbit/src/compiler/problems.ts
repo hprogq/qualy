@@ -13,6 +13,7 @@ import type { FormulaPlace, FormulaProblem } from '@qualy/plugin-assessment-form
 import { isDateString } from '@qualy/value-schema'
 import { ENTRY } from './given.ts'
 import { parameterOf } from './names.ts'
+import { argumentOf } from './uses.ts'
 
 interface Diagnostic {
   readonly level: string
@@ -26,9 +27,11 @@ interface Diagnostic {
 const PARTIAL_MATCH = 11
 const FIELD_NEVER_READ = 7
 
-/** what `ENTRY` brings on whoever writes it as asked: a formula need not refuse, nor look at `given` */
-const askedFor = ({ error_code, message }: Diagnostic): boolean =>
-  error_code === 24 || (error_code === 2 && message.includes("'given'"))
+/** what `ENTRY` brings on whoever writes it as asked: a formula need not refuse, nor look at what it is given */
+const askedFor =
+  (argument: string) =>
+  ({ error_code, message }: Diagnostic): boolean =>
+    error_code === 24 || (error_code === 2 && message.includes(`'${argument}'`))
 
 const PLACE = /^(\d+):(\d+)-(\d+):(\d+)$/
 
@@ -112,6 +115,7 @@ const neverRead = ({ error_code, message }: Diagnostic): readonly FormulaProblem
       at: null,
       code: 'parameter-unused',
       message: `The parameter \`${parameter}\` is never used.`,
+      unused: parameter,
     },
   ]
 }
@@ -129,9 +133,10 @@ export const problemsOf = (
   { authored, source, given }: Files,
 ): readonly FormulaProblem[] => {
   const all = diagnostics.map((one) => JSON.parse(one) as Diagnostic)
+  const brought = askedFor(argumentOf(source))
   const own = [
     ...all
-      .filter((one) => one.path === authored && !askedFor(one))
+      .filter((one) => one.path === authored && !brought(one))
       .map(problemOf(source.split(/\r\n|\r|\n/))),
     ...unreadable(source),
   ]

@@ -16,17 +16,34 @@ export const EDITOR_OPTIONS = {
   stickyScroll: { enabled: false },
   // the page owns the wheel once the editor has nothing left to scroll;
   // without this the editor pins the page under the cursor
-  scrollbar: { alwaysConsumeMouseWheel: false },
-  // 16px on a touch screen, because anything smaller makes iOS Safari zoom
-  // the page the moment the editor takes focus - and the page it zooms has
-  // a fixed workbench in it, which never comes back. On a pointer device
-  // the smaller size fits more of the formula on screen.
+  scrollbar: {
+    alwaysConsumeMouseWheel: false,
+    useShadows: false,
+    verticalScrollbarSize: 10,
+    horizontalScrollbarSize: 10,
+  },
+  overviewRulerLanes: 0,
+  overviewRulerBorder: false,
+  hideCursorInOverviewRuler: true,
+  renderLineHighlight: 'none',
+  // The lines stand where `CodeLines` puts them while this is on its way: the
+  // numbers in a gutter of the same width, the text as far from the edge and
+  // from the head, in the same face and at the same height.
+  fontFamily: 'ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace',
   fontSize: 13,
-  // Room for four digits. The gutter reserves this much and right-aligns
-  // the number in it, so a formula that runs past line 99 had its leading
-  // digits pushed off the left edge of the pane rather than widening it.
-  lineNumbersMinChars: 4,
+  lineHeight: 22,
+  fontLigatures: false,
+  tabSize: 2,
+  padding: { top: 12, bottom: 20 },
+  glyphMargin: false,
+  lineNumbersMinChars: 5,
+  // with the sixteen the marks for folding take
+  lineDecorationsWidth: 7,
   scrollBeyondLastLine: false,
+  // dots for every space that is selected say nothing to whoever writes a formula
+  renderWhitespace: 'none',
+  // by its whole name: it is a setting of the texts, which the editor only passes on
+  'bracketPairColorization.enabled': false,
   fixedOverflowWidgets: true,
 } as const
 
@@ -54,10 +71,15 @@ export const useSessionView = (
     setSession(opened)
     const editor = monaco.editor.create(container, {
       ...EDITOR_OPTIONS,
-      ...(window.matchMedia('(pointer: coarse)').matches ? { fontSize: 16 } : {}),
+      // Anything smaller on a touch screen makes iOS Safari zoom the page the
+      // moment the editor takes the focus, and the page never comes back.
+      ...(window.matchMedia('(pointer: coarse)').matches ? { fontSize: 16, lineHeight: 26 } : {}),
       ...optionsRef.current,
       model: opened.model,
     })
+    // a key of the editor's own to bring up a keyboard, over the text; on a
+    // phone a press into the text does
+    editor.getContribution('editor.contrib.iPadShowKeyboard')?.dispose()
     if (opened.viewState !== null) editor.restoreViewState(opened.viewState)
     if (opened.wanted !== null) showPlace(editor, opened.wanted)
     opened.wanted = null

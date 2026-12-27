@@ -16,6 +16,7 @@ export const formulaProblem = Schema.Struct({
   code: Schema.String,
   /** the compiler's own words: content for whoever wrote the formula, never copy */
   message: Schema.String,
+  unused: Schema.optionalKey(Schema.String),
 }) satisfies Schema.Schema<FormulaProblem>
 
 export const formulaProblems = Schema.Array(formulaProblem).check(

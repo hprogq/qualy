@@ -43,7 +43,7 @@ export const libraryStyles = stylex.create({
   },
   // the sections of the open application, under this page's own words
   under: {
-    display: { default: 'flex', [breakpoints.desktop]: 'none' },
+    display: { default: 'none', [breakpoints.phone]: 'flex' },
     minWidth: 0,
     alignItems: 'center',
     marginTop: 10,

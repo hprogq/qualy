@@ -1,5 +1,5 @@
 import type { NormalizedInputSchema } from '@qualy/value-schema'
-import { inputOrder, normalizeInputSchema } from '@qualy/value-schema'
+import { normalizeInputSchema } from '@qualy/value-schema'
 import {
   compilerIn,
   registerFormulaLanguage,
@@ -14,8 +14,12 @@ export const plainClient: FormulaLanguageClient = {
   compile: compilerIn(
     () => new Worker(new URL('./plain.worker.tsx', import.meta.url), { type: 'module' }),
   ),
-  // worth the first number it is told, as every language's is
-  starter: (parameters) => `# to begin from\ngive ${inputOrder(parameters)[0] ?? '0'}\n`,
+  bare: 'give 0\n',
+  // it cannot count, but comes to the same wherever the demonstration looks
+  demonstration: () =>
+    '# how it is done\nwhen level is national: give 3\nwhen level is municipal: give times\ngive 6\n',
+  given: (parameter) => parameter,
+  renamed: ({ source }, was, name) => source.replace(new RegExp(`\\b${was}\\b`, 'g'), name),
   extension: 'plain',
   grammar: async () => ({
     // `plain` itself is what the highlighter calls a text in no language

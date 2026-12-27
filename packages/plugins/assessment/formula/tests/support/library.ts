@@ -11,7 +11,6 @@ import { Effect, Exit, Layer } from 'effect'
 import { sql } from 'kysely'
 import { emptyContent } from '../../src/content.ts'
 import type { GivenContent } from '../../src/server/library/content.ts'
-import type { DraftPatch } from '../../src/server/library/functions.ts'
 import type { RestoreSource } from '../../src/server/library/rows.ts'
 import { FormulaLibrary } from '../../src/server/library.ts'
 import { formulaServicesLayer, PLAIN, plainLanguageLayer } from '../../src/testkit/index.ts'
@@ -102,11 +101,10 @@ export const save = (
   functionId: string,
   expectedDraftRevision: number,
   draft: Draft,
-  more: Pick<DraftPatch, 'candidate'> = {},
 ) =>
   Effect.gen(function* () {
     const library = yield* FormulaLibrary
-    return yield* library.updateDraft(functionId, { expectedDraftRevision, draft, ...more }, as)
+    return yield* library.updateDraft(functionId, { expectedDraftRevision, draft }, as)
   })
 
 /** a formula of this person's, with this as its draft at revision 2 */

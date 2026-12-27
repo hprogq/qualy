@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { sql } from 'kysely'
+import { sql, type ExpressionBuilder } from 'kysely'
 import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
 import { likeContains, pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
 import { Audit } from '@qualy/audit-contract/effect'
@@ -14,7 +14,7 @@ import {
 } from '../../actions.ts'
 import type { FormulaContent } from '../../content.ts'
 import { FormulaLanguages } from '../../language/plugin.ts'
-import { query, type Scoped } from '../db.ts'
+import { query, type Schema, type Scoped } from '../db.ts'
 import {
   FormulaDetailsConflict,
   FormulaDraftConflict,
@@ -23,10 +23,11 @@ import {
   FormulaLanguageMissing,
 } from '../errors.ts'
 import type { Allowance } from './allowance.ts'
-import { actorOf, foundRow, latestOf, type Authority } from './authority.ts'
+import { actorOf, aheadOf, foundRow, latestOf, type Authority } from './authority.ts'
 import { contentSha256, readContent, type GivenContent } from './content.ts'
 import { appendRevision } from './history.ts'
-import { draftColumns, draftOf, functionDetailDto, functionDto, type PageRequest } from './rows.ts'
+import { draftColumns, draftOf, functionDetailDto, listedDto, type PageRequest } from './rows.ts'
+import type { Uses } from './uses.ts'
 
 /** what a save changes; what it does not name stays as it is */
 export interface DraftPatch {
@@ -37,21 +38,64 @@ export interface DraftPatch {
   readonly description?: string | null | undefined
   /** the whole of it, in the language it is written in already */
   readonly draft?: Omit<GivenContent, 'language'> | undefined
-  /** a neighbour's candidate this save applies, and whether the author changed it first */
-  readonly candidate?: { readonly ref: string; readonly edited: boolean } | undefined
 }
+
+/** as many questions as a row has room to name */
+const USES_NAMED = 6
+
+/** a formula's name, what is said about it, or a parameter by either of its names */
+const speaksOf = (eb: ExpressionBuilder<Schema, 'FormulaFunction'>, like: string) =>
+  eb.or([
+    eb('FormulaFunction.name', 'ilike', like),
+    eb('FormulaFunction.description', 'ilike', like),
+    sql<boolean>`exists (
+      select 1
+        from jsonb_each(${sql.ref('assessment_formula_functions.draft_parameters')} -> 'properties')
+          as parameter (name, said)
+       where parameter.name ilike ${like} or parameter.said ->> 'title' ilike ${like}
+    )`,
+  ])
+
+/** the versions of these formulas, by the formula */
+const versionIdsOf = (tenantId: string, functionIds: readonly string[]) =>
+  (functionIds.length === 0
+    ? Effect.succeed([])
+    : query((k) =>
+        k
+          .selectFrom('FormulaVersion')
+          .select(['id', 'functionId'])
+          .where('tenantId', '=', tenantId)
+          .where('functionId', 'in', functionIds)
+          .execute(),
+      )
+  ).pipe(
+    Effect.map((rows) => {
+      const byFunction = new Map<string, string[]>()
+      for (const { id, functionId } of rows) {
+        byFunction.set(functionId, [...(byFunction.get(functionId) ?? []), id])
+      }
+      return byFunction
+    }),
+  )
 
 /** a person's own formulas, and the draft each of them holds */
 export const makeFunctions = Effect.fnUntraced(function* (
   { requireAuthor, holdAuthor, authoringRow, heldRow }: Authority,
   { chargeDraftWrite }: Allowance,
+  { usesOf }: Uses,
 ) {
   const withDb = yield* withDatabase
   const audit = yield* Audit
   const languages = yield* FormulaLanguages
 
   const listFunctions = Effect.fn('FormulaLibrary.listFunctions')(
-    function* (page: PageRequest & { readonly search?: string | undefined }, as: Principal) {
+    function* (
+      page: PageRequest & {
+        readonly search?: string | undefined
+        readonly status?: 'active' | 'archived' | undefined
+      },
+      as: Principal,
+    ) {
       yield* requireAuthor(as)
       const size = pageSize(page.limit, DEFAULT_PAGE_SIZE)
       const search = page.search?.trim() ?? ''
@@ -60,9 +104,14 @@ export const makeFunctions = Effect.fnUntraced(function* (
           .selectFrom('FormulaFunction')
           .where('FormulaFunction.tenantId', '=', as.tenantId)
           .where('FormulaFunction.createdBy', '=', as.userId)
-        return search === ''
-          ? own
-          : own.where('FormulaFunction.name', 'ilike', likeContains(search))
+          .$if(page.status !== undefined, (all) =>
+            all.where(
+              'FormulaFunction.archivedAt',
+              page.status === 'archived' ? 'is not' : 'is',
+              null,
+            ),
+          )
+        return search === '' ? own : own.where((eb) => speaksOf(eb, likeContains(search)))
       }
       const counted = yield* query((k) =>
         matching(k)
@@ -83,15 +132,37 @@ export const makeFunctions = Effect.fnUntraced(function* (
             'FormulaFunction.detailsRevision',
             'FormulaFunction.archivedAt',
             'FormulaFunction.updatedAt',
+            'FormulaFunction.draftParameters',
           ])
           .select(latestOf)
+          .select(aheadOf)
           .orderBy('FormulaFunction.updatedAt', 'desc')
           .orderBy('FormulaFunction.id', 'desc')
           .limit(size)
           .offset(window.offset)
           .execute(),
       )
-      return { items: rows.map(functionDto), total, page: window.page, pageSize: size }
+      const versions = yield* versionIdsOf(
+        as.tenantId,
+        rows.map(({ id }) => id),
+      )
+      const uses = yield* usesOf(as, [...versions.values()].flat())
+      return {
+        items: rows.map((row) => {
+          const ids = versions.get(row.id) ?? []
+          return {
+            ...listedDto(row),
+            uses: {
+              count: uses.countOf(ids),
+              // the same question of another round goes by the same name
+              names: [...new Set(uses.of(ids).map(({ item }) => item.title))].slice(0, USES_NAMED),
+            },
+          }
+        }),
+        total,
+        page: window.page,
+        pageSize: size,
+      }
     },
     (effect) => transaction(effect, { isolation: 'repeatable read', readOnly: true }),
   )
@@ -280,7 +351,6 @@ export const makeFunctions = Effect.fnUntraced(function* (
               content,
               savedBy: userId,
               origin: 'saved',
-              candidate: patch.candidate,
             })
           }
           // what a formula is called leaves no trace of its own, so a rename

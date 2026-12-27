@@ -1,9 +1,10 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
-import { pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
+import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
+import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import { transaction, withDatabase } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
+import { formulaChanges } from '../../changes.ts'
 import type { FormulaContent } from '../../content.ts'
 import type { RevisionOrigin } from '../../db/entities.ts'
 import { query, type Scoped } from '../db.ts'
@@ -24,9 +25,9 @@ import {
   functionDetailDto,
   revisionDetailDto,
   revisionViewDto,
-  type PageRequest,
   type RestoreSource,
 } from './rows.ts'
+import type { Versions } from './versions.ts'
 
 /**
  * How much of one formula's older draft history is kept.
@@ -117,7 +118,6 @@ const pruneRevisions = (tenantId: string, functionId: string) =>
  */
 export const appendRevision = ({
   content,
-  candidate,
   ...revision
 }: {
   readonly tenantId: string
@@ -128,19 +128,21 @@ export const appendRevision = ({
   readonly origin: RevisionOrigin
   readonly sourceVersionId?: string
   readonly sourceDraftRevisionNo?: number
-  readonly candidate?: { readonly ref: string; readonly edited: boolean } | undefined
 }) =>
   query((k) =>
     k
       .insertInto('FormulaDraftRevision')
-      .values({
-        ...revision,
-        ...contentColumns(content),
-        candidateRef: candidate?.ref ?? null,
-        candidateEdited: candidate?.edited ?? null,
-      })
+      .values({ ...revision, ...contentColumns(content) })
       .execute(),
   ).pipe(Effect.andThen(pruneRevisions(revision.tenantId, revision.functionId)))
+
+/** the columns of a saved state that hold what was written */
+const CONTENT = [
+  'r.language as language',
+  'r.source as source',
+  'r.parameters as parameters',
+  'r.examples as examples',
+] as const
 
 /** the saved states of one draft, each with who saved it and what it was restored from */
 const revisionsOf = (k: Scoped, tenantId: string, functionId: string) =>
@@ -161,8 +163,6 @@ const revisionsOf = (k: Scoped, tenantId: string, functionId: string) =>
       'v.versionNo as sourceVersionNo',
       'v.releaseName as sourceReleaseName',
       'r.sourceDraftRevisionNo as sourceDraftRevisionNo',
-      'r.candidateRef as candidateRef',
-      'r.candidateEdited as candidateEdited',
     ])
     .where('r.tenantId', '=', tenantId)
     .where('r.functionId', '=', functionId)
@@ -209,31 +209,56 @@ const stateAt = Effect.fnUntraced(function* (
 export const makeHistory = Effect.fnUntraced(function* (
   { authoringRow, heldRow }: Authority,
   { chargeDraftWrite }: Allowance,
+  { versionsFrom }: Versions,
 ) {
   const withDb = yield* withDatabase
 
-  const listDraftRevisions = Effect.fn('FormulaLibrary.listDraftRevisions')(
-    function* (functionId: string, page: PageRequest, as: Principal) {
+  /**
+   * What became of a formula, newest first: every saved state that is kept,
+   * with what it changed in the one before, and what was published from it.
+   */
+  const listHistory = Effect.fn('FormulaLibrary.listHistory')(
+    function* (
+      functionId: string,
+      asked: { readonly cursor?: string | undefined; readonly limit?: string | undefined },
+      as: Principal,
+    ) {
       yield* authoringRow(functionId, as)
-      const size = pageSize(page.limit, DEFAULT_PAGE_SIZE)
-      const counted = yield* query((k) =>
-        k
-          .selectFrom('FormulaDraftRevision')
-          .where('tenantId', '=', as.tenantId)
-          .where('functionId', '=', functionId)
-          .select((eb) => eb.fn.countAll<string>().as('count'))
-          .executeTakeFirstOrThrow(),
-      )
-      const total = Number(counted.count)
-      const window = pageWindow(pageNumber(page.page), size, total)
-      const rows = yield* query((k) =>
-        revisionsOf(k, as.tenantId, functionId)
+      const fingerprint = `assessment-formula-history:${functionId}`
+      const cursor = readQueryCursor(asked.cursor, fingerprint, ['text'])
+      const before = cursor && Number(cursor[0])
+      if (cursor === null || (before !== undefined && !Number.isSafeInteger(before))) {
+        return yield* cursorUnusable()
+      }
+      const size = pageSize(asked.limit, DEFAULT_PAGE_SIZE)
+      const states = yield* query((k) => {
+        const kept = revisionsOf(k, as.tenantId, functionId).select(CONTENT)
+        return (before === undefined ? kept : kept.where('r.revisionNo', '<', before))
           .orderBy('r.revisionNo', 'desc')
-          .limit(size)
-          .offset(window.offset)
-          .execute(),
+          .limit(size + 1)
+          .execute()
+      })
+      const shown = states.slice(0, size)
+      const published = yield* versionsFrom(
+        as,
+        functionId,
+        shown.map(({ revisionNo }) => revisionNo),
       )
-      return { items: rows.map(revisionViewDto), total, page: window.page, pageSize: size }
+      return {
+        items: shown.map((state, at) => {
+          const older = states[at + 1]
+          return {
+            ...revisionViewDto(state),
+            changes:
+              older === undefined ? null : formulaChanges(contentOf(older), contentOf(state)),
+            versions: published.get(state.revisionNo) ?? [],
+          }
+        }),
+        nextCursor:
+          states.length > size
+            ? encodeQueryCursor(fingerprint, [String(shown.at(-1)!.revisionNo)])
+            : null,
+      }
     },
     (effect) => transaction(effect, { isolation: 'repeatable read', readOnly: true }),
   )
@@ -246,12 +271,7 @@ export const makeHistory = Effect.fnUntraced(function* (
     yield* authoringRow(functionId, as)
     const row = yield* query((k) =>
       revisionsOf(k, as.tenantId, functionId)
-        .select([
-          'r.language as language',
-          'r.source as source',
-          'r.parameters as parameters',
-          'r.examples as examples',
-        ])
+        .select(CONTENT)
         .where('r.revisionNo', '=', revisionNo)
         .executeTakeFirst(),
     )
@@ -310,5 +330,5 @@ export const makeHistory = Effect.fnUntraced(function* (
     return functionDetailDto(restored)
   })
 
-  return { listDraftRevisions, getDraftRevision, restoreDraft }
+  return { listHistory, getDraftRevision, restoreDraft }
 })
