@@ -134,7 +134,11 @@ export function DoorSheet({
                   tools: (
                     <label {...stylex.props(styles.anywhere)}>
                       {m.doors_anyType()}
-                      <Switch checked={draft.open} onCheckedChange={draft.turnOpen} />
+                      <Switch
+                        aria-label={m.doors_anyType()}
+                        checked={draft.open}
+                        onCheckedChange={draft.turnOpen}
+                      />
                     </label>
                   ),
                 }

@@ -8,8 +8,9 @@ import * as stylex from '@stylexjs/stylex'
 // choice that only counts once a form is saved is a checkbox.
 //
 // Underneath is a real input with the switch role, so Space and a label's
-// click are the native ones. The track has no words of its own: the caller
-// names it, with a label or `aria-label`.
+// click are the native ones. The track has no words of its own and is a label
+// itself, the nearest one there is: the caller names it with `aria-label`,
+// whether or not a label stands around it for the press.
 
 const styles = stylex.create({
   // the press reaches past the track, which alone is too thin for a thumb

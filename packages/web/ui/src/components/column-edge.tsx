@@ -1,6 +1,6 @@
 'use client'
 
-import { type RefObject, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 
 import { tokens } from '../theme/tokens.stylex.ts'
@@ -119,6 +119,23 @@ export function ColumnEdge({
   alone?: boolean
 }) {
   const [held, setHeld] = useState(false)
+  const edge = useRef<HTMLButtonElement | null>(null)
+  // said to whoever moves it by ear, and written where it is said: how wide a
+  // column stands is the table's to work out, and nothing is drawn from it here.
+  // After the commit: the table is known to itself only then
+  useEffect(() => {
+    const [button, element] = [edge.current, own.current]
+    if (button === null || element === null) return
+    const say = () => {
+      const width = standing(element)[column]
+      if (width !== undefined) button.setAttribute('aria-valuenow', String(width))
+    }
+    say()
+    const watch = new ResizeObserver(say)
+    const head = element.querySelector(`thead [data-column="${CSS.escape(column)}"]`)
+    if (head !== null) watch.observe(head)
+    return () => watch.disconnect()
+  }, [own, column])
   const grab = useRef<{
     readonly x: number
     readonly widths: Record<string, number>
@@ -154,10 +171,13 @@ export function ColumnEdge({
   }
   return (
     <button
+      ref={edge}
       type="button"
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
+      aria-valuemin={COLUMN_LEAST}
+      aria-valuemax={COLUMN_MOST}
       data-hint={hint}
       data-hint-late=""
       data-testid="column-edge"

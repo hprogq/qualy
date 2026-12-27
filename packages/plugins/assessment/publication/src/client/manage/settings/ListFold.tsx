@@ -155,6 +155,7 @@ export function ListFold({
       <label {...stylex.props(styles.number)}>
         <span {...stylex.props(styles.numberName)}>{m.list_numbers({ businessNo: number })}</span>
         <Switch
+          aria-label={m.list_numbers({ businessNo: number })}
           checked={numbers}
           onCheckedChange={(next: boolean) =>
             onChange({

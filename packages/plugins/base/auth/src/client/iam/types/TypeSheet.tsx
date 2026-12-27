@@ -175,7 +175,11 @@ export function TypeSheet({
                 tools: (
                   <label {...stylex.props(styles.anywhere)}>
                     {m.types_anyUnit()}
-                    <Switch checked={open} onCheckedChange={() => drafts.turnOpen(type)} />
+                    <Switch
+                      aria-label={m.types_anyUnit()}
+                      checked={open}
+                      onCheckedChange={() => drafts.turnOpen(type)}
+                    />
                   </label>
                 ),
               })}

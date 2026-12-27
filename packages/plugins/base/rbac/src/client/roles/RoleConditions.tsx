@@ -62,7 +62,11 @@ function Half({
             tools: (
               <label {...stylex.props(styles.any)}>
                 {any}
-                <Switch checked={open} onCheckedChange={() => half.turnOpen(role.id)} />
+                <Switch
+                  aria-label={any}
+                  checked={open}
+                  onCheckedChange={() => half.turnOpen(role.id)}
+                />
               </label>
             ),
           }

@@ -67,6 +67,10 @@ describe('how wide a column is', () => {
     const before = { person: wide('person'), called: wide('called'), filed: wide('filed') }
     drag(edge('申报内容').element() as HTMLElement, 90)
     await expect.poll(() => wide('called')).toBe(before.called + 90)
+    // and is said to whoever moves it by ear
+    await expect
+      .element(edge('申报内容'))
+      .toHaveAttribute('aria-valuenow', String(before.called + 90))
     expect(wide('person')).toBe(before.person)
     expect(wide('filed')).toBe(before.filed)
     // what there is no room for goes by in the table, never in the window

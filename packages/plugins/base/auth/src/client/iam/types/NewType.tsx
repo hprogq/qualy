@@ -136,7 +136,11 @@ export function NewType({
           {() => (
             <>
               <label {...stylex.props(styles.anywhere)}>
-                <Switch checked={anywhere} onCheckedChange={setAnywhere} />
+                <Switch
+                  aria-label={m.types_anyUnitNew()}
+                  checked={anywhere}
+                  onCheckedChange={setAnywhere}
+                />
                 {m.types_anyUnitNew()}
               </label>
               {!anywhere && (
