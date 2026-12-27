@@ -124,6 +124,8 @@ const roleWithPeople = Schema.Struct({
   /** the roles its holders may appoint people to */
   appoints: Schema.Array(Schema.String),
   people: Schema.Number,
+  /** whether the caller may give it to somebody somewhere */
+  grantable: Schema.Boolean,
   byUserType: peopleOfKind,
   byOrgType: peopleOfKind,
 })
@@ -671,19 +673,48 @@ export const accessApiGroup = HttpApiGroup.make('access')
     }).middleware(Authenticated),
   )
   .add(
-    // One role given to several people at once: at one place, or to each where
-    // they stand. All of them or nobody, saying who cannot hold it and why.
+    // the units the caller may give roles at, as they are read down a page,
+    // and at which of them this one can be held
+    HttpApiEndpoint.get('getRolePlaces', '/iam/roles/:roleId/places', {
+      params: Schema.Struct({ roleId: uuidInput }),
+      success: Schema.Struct({
+        units: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            /** null where the part the caller may give at begins */
+            parentId: Schema.NullOr(Schema.String),
+            orgTypeId: Schema.String,
+            fits: Schema.Boolean,
+          }),
+        ),
+      }),
+      error: [RoleNotFound, AccessDenied],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // One role given to several people at once: at the places that are named, or
+    // to each where they stand. All of them or nobody, saying who cannot hold
+    // it and why.
     HttpApiEndpoint.post('giveRole', '/iam/role-grant-batches', {
       payload: Schema.Struct({
         roleId: uuidInput,
         userIds: Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
         at: Schema.Union([
-          grantTarget,
+          Schema.Struct({ kind: Schema.Literal('tenant') }),
+          Schema.Struct({
+            kind: Schema.Literal('org-nodes'),
+            orgNodeIds: Schema.Array(uuidInput).check(
+              Schema.isMinLength(1),
+              Schema.isMaxLength(50),
+            ),
+            coverage,
+          }),
           Schema.Struct({ kind: Schema.Literal('own-unit'), coverage }),
         ]),
         validUntil: until,
       }),
-      /** how many hold it now who did not, and how many did already */
+      /** how many people were given it, and how many held it there already */
       success: Schema.Struct({ given: Schema.Number, already: Schema.Number }),
       error: [
         GrantsRefused,

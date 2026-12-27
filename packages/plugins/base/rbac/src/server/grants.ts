@@ -6,6 +6,7 @@ import { makeGrantAuthority } from './grants/authority.ts'
 import { grantsDeps } from './grants/deps.ts'
 import { makeGranting } from './grants/granting.ts'
 import { makeGrantOptions } from './grants/options.ts'
+import { makeGrantPlaces } from './grants/places.ts'
 import { makeGrantReading } from './grants/reading.ts'
 import { makeRevoking } from './grants/revoking.ts'
 import { makeGrantSurvey } from './grants/surveying.ts'
@@ -42,6 +43,7 @@ export const make = Effect.fn('Rbac.grants.make')(function* (
     ...makeGranting(deps, authority, questions),
     ...makeRevoking(deps, authority, questions),
     ...makeGrantTerms(deps, authority),
+    ...makeGrantPlaces(deps),
     survey: makeGrantSurvey(authority, questions),
   }
 })

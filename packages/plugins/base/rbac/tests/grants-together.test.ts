@@ -78,7 +78,7 @@ const world = Effect.gen(function* () {
   ) => access.grants.giveMany(f.tenant, { roleId, userIds, at, validUntil }, as)
   yield* give(
     [lead],
-    { kind: 'org-node', orgNodeId: f.child, coverage: 'subtree' },
+    { kind: 'org-nodes', orgNodeIds: [f.child], coverage: 'subtree' },
     { roleId: dean },
   )
   const leading: Principal = { tenantId: f.tenant, userId: lead, sessionId: 's' }
@@ -129,7 +129,15 @@ describe.runIf(postgresAvailable)('a role given to several people', () => {
         const own = { kind: 'own-unit', coverage: 'self' } as const
         const first = yield* w.give([w.bea, w.cid], own, { validUntil: until })
         const again = yield* w.give([w.bea, w.cid, w.lead], own)
-        return { first, again, until, held: yield* w.held(), found: yield* w.held('no-Cid') }
+        const held = yield* w.held()
+        const found = yield* w.held('no-Cid')
+        // at two units, one of which is nothing new
+        const both = yield* w.give([w.cid], {
+          kind: 'org-nodes',
+          orgNodeIds: [w.root, w.child],
+          coverage: 'self',
+        })
+        return { first, again, until, held, found, both, after: (yield* w.held('no-Cid')).rows }
       }),
     )
     expect(answer.first).toEqual({ given: 2, already: 0 })
@@ -142,21 +150,47 @@ describe.runIf(postgresAvailable)('a role given to several people', () => {
     // found by the number as well as by the name
     expect(answer.found.rows.map(({ name }) => name)).toEqual(['Cid'])
     expect(answer.found.total).toBe(1)
+    expect(answer.both).toEqual({ given: 1, already: 0 })
+    expect(answer.after.map(({ at }) => at).toSorted()).toEqual(['Child', 'Root'])
+  })
+
+  it('is offered at the units the giver reaches, saying where it can be held', async () => {
+    const answer = await at('grants-places', (w) =>
+      Effect.gen(function* () {
+        const places = (as: Principal, roleId = w.tutor) =>
+          Effect.gen(function* () {
+            const scope = yield* w.access.grantScopeFor(as)
+            const units = yield* w.access.grants.places(w.tenant, roleId, scope, 'en-US')
+            return units.map(({ name, parentId, fits }) => ({ name, top: parentId === null, fits }))
+          })
+        yield* runSql(sql`delete from role_allowed_org_types where role_id = ${w.dean}`)
+        return {
+          all: yield* places(w.principal),
+          lead: yield* places(w.leading),
+          unfit: yield* places(w.leading, w.dean),
+          tenant: yield* places(w.principal, w.role),
+        }
+      }),
+    )
+    expect(answer.all).toEqual([
+      { name: 'Root', top: true, fits: true },
+      { name: 'Child', top: false, fits: true },
+    ])
+    // where a giver's own part begins is at the top of what they are shown
+    expect(answer.lead).toEqual([{ name: 'Child', top: true, fits: true }])
+    expect(answer.unfit).toEqual([{ name: 'Child', top: true, fits: false }])
+    expect(answer.tenant).toEqual([])
   })
 
   it('goes to all of them or to nobody, and says who cannot hold it and why', async () => {
     const answer = await at('grants-refused', (w) =>
       Effect.gen(function* () {
-        const refused = yield* Effect.result(
-          w.give([w.cid, w.gone], { kind: 'org-node', orgNodeId: w.child, coverage: 'self' }),
-        )
+        const at = (...orgNodeIds: readonly string[]) =>
+          ({ kind: 'org-nodes', orgNodeIds, coverage: 'self' }) as const
+        const refused = yield* Effect.result(w.give([w.cid, w.gone], at(w.child)))
         // the unit above is out of the lead's reach, whoever it is for
         const outside = yield* Effect.result(
-          w.give(
-            [w.bea],
-            { kind: 'org-node', orgNodeId: w.root, coverage: 'self' },
-            { as: w.leading },
-          ),
+          w.give([w.bea], at(w.child, w.root), { as: w.leading }),
         )
         const over = yield* Effect.result(
           w.give([w.cid], { kind: 'own-unit', coverage: 'self' }, { validUntil: Date.now() - 1 }),

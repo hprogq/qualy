@@ -323,6 +323,70 @@ describe.runIf(postgresAvailable)('the grant form, as served', () => {
     }
   })
 
+  it('says of every role whether the reader may give it to somebody somewhere', async () => {
+    const db = await createTestContext('rbac-role-rules-grantable-http')
+    try {
+      const f = ok(await seed(db.url))
+      // reading what roles there are is apart from giving them
+      ok(
+        await Effect.runPromiseExit(
+          Effect.gen(function* () {
+            const read = one<{ id: string }>(
+              yield* runSql(sql`
+                insert into permissions (code, plugin, name, target_kind)
+                values ('iam.role.read', 'rbac', 'iam.role.read', 'tenant')
+                on conflict (code) do update set code = excluded.code returning id`),
+            ).id
+            const reader = one<{ id: string }>(
+              yield* runSql(sql`
+                insert into roles (tenant_id, code, name, kind, status, permission_mode,
+                                   eligibility_mode)
+                values (${f.tenant}, 'reader', 'reader', 'tenant', 'active', 'explicit',
+                        'unrestricted') returning id`),
+            ).id
+            yield* runSql(sql`
+              insert into role_permissions (tenant_id, role_id, permission_id)
+              values (${f.tenant}, ${reader}, ${read})`)
+            for (const userId of [f.dean, f.desk, f.li]) {
+              yield* runSql(sql`
+                insert into role_grants (tenant_id, user_id, role_id)
+                values (${f.tenant}, ${userId}, ${reader})`)
+            }
+          }).pipe(Effect.provide(databaseFor(db.url, { entities: closure }))),
+        ),
+      )
+      const ask = serve(db.url, f.tenant)
+      const grantable = async (userId: string) => {
+        const { body } = await ask('/iam/role-rules', userId)
+        return (body as { roles: { code: string; grantable: boolean }[] }).roles
+          .filter((role) => role.grantable)
+          .map((role) => role.code)
+          .toSorted()
+      }
+      expect(await grantable(f.dean)).toEqual(['counsellor', 'retired'])
+      // administers grants of the whole tenant, and appoints nothing
+      expect(await grantable(f.desk)).toEqual([])
+      expect(await grantable(f.li)).toEqual([])
+      expect(await grantable(f.head)).toEqual([
+        'admin',
+        'college-admin',
+        'counsellor',
+        'emeritus',
+        'foreign',
+        'reader',
+        'retired',
+        'shelved',
+        'tenant-desk',
+      ])
+      // and where: within the reach of whoever gives, or not at all
+      const places = await ask(`/iam/roles/${f.li}/places`, f.li)
+      expect(places.status).toBe(403)
+    } finally {
+      await letGo()
+      await db.dispose()
+    }
+  })
+
   it('marks the administrator role among the roles on offer', async () => {
     const db = await createTestContext('rbac-grant-administrator-http')
     try {

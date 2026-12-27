@@ -277,6 +277,27 @@ export const grantHandlers = handlersOf({
     }
   }),
 
+  getRolePlaces: Effect.fn('access.getRolePlaces.handler')(function* ({ params }) {
+    const access = yield* Access
+    const principal = yield* CurrentUser
+    const scope = yield* access.grantScopeFor(principal)
+    if (
+      !scope.tenantGrants.manage &&
+      !scope.manage.tenantWide &&
+      scope.manage.anchors.length === 0
+    ) {
+      return yield* new AccessDenied({ reason: 'cannot give roles' })
+    }
+    return {
+      units: yield* access.grants.places(
+        principal.tenantId,
+        params.roleId,
+        scope,
+        yield* requestLocale,
+      ),
+    }
+  }),
+
   giveRole: Effect.fn('access.giveRole.handler')(function* ({ payload }) {
     const access = yield* Access
     const principal = yield* CurrentUser

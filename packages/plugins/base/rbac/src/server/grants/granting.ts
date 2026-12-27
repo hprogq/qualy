@@ -19,6 +19,17 @@ import { closeLapsedGrants, grantConstraints, insertGrants } from './writes.ts'
 
 // Handing roles to people.
 
+/** where a role is given to several people at once */
+export type GivenAt =
+  | { readonly kind: 'tenant' }
+  | {
+      readonly kind: 'org-nodes'
+      readonly orgNodeIds: readonly string[]
+      readonly coverage: 'self' | 'subtree'
+    }
+  /** to each at the unit they stand at */
+  | { readonly kind: 'own-unit'; readonly coverage: 'self' | 'subtree' }
+
 export const makeGranting = (
   { audit, actorOf }: GrantsDeps,
   { write }: GrantAuthority,
@@ -109,19 +120,18 @@ export const makeGranting = (
   })
 
   /**
-   * One role given to several people at once: at one place, or each where they
-   * stand. All of them or nobody - one who cannot hold it there is named with
-   * why, and it is for whoever asked to leave them out. Somebody who holds it
-   * there already is no refusal: there is nothing left to do for them.
+   * One role given to several people at once: at the places that are named, or
+   * to each where they stand. All of them or nobody - one who cannot hold it
+   * there is named with why, and it is for whoever asked to leave them out.
+   * Somebody who holds it there already is no refusal: there is nothing left
+   * to do for them.
    */
   const giveMany = Effect.fn('Rbac.grants.giveMany')(function* (
     tenantId: string,
     input: {
       readonly roleId: string
       readonly userIds: readonly string[]
-      readonly at:
-        | GrantTarget
-        | { readonly kind: 'own-unit'; readonly coverage: 'self' | 'subtree' }
+      readonly at: GivenAt
       readonly validUntil: number | null
     },
     actor: Principal,
@@ -136,48 +146,46 @@ export const makeGranting = (
         const people = new Map(
           (yield* peopleForGrants(tenantId, userIds)).map((person) => [person.id, person]),
         )
-        const refusals: GrantsRefused['refusals'][number][] = []
-        const refuse = (userId: string, refusal: RoleRefusal) =>
-          refusals.push({
-            userId,
-            displayName: people.get(userId)?.displayName ?? '',
-            refusal,
-          })
-        const asked: AskedGrant[] = []
-        for (const userId of userIds) {
-          const unit = people.get(userId)?.primaryOrgNodeId ?? null
-          if (!people.has(userId) || (at.kind === 'own-unit' && unit === null)) {
-            refuse(userId, 'unavailable')
-          } else {
-            asked.push({
-              userId,
-              roleId,
-              target:
-                at.kind === 'own-unit'
-                  ? { kind: 'org-node', orgNodeId: unit!, coverage: at.coverage }
-                  : at,
-            })
-          }
+        /** where somebody would hold it; nowhere, where they are not there or stand nowhere */
+        const targetsOf = (userId: string): readonly GrantTarget[] => {
+          const person = people.get(userId)
+          if (person === undefined) return []
+          if (at.kind === 'tenant') return [at]
+          const units =
+            at.kind === 'org-nodes' ? [...new Set(at.orgNodeIds)] : [person.primaryOrgNodeId]
+          return units.flatMap((orgNodeId) =>
+            orgNodeId === null ? [] : [{ kind: 'org-node', orgNodeId, coverage: at.coverage }],
+          )
         }
+        const asked = userIds.flatMap((userId): AskedGrant[] =>
+          targetsOf(userId).map((target) => ({ userId, roleId, target })),
+        )
         const failures = yield* against(tenantId, asked, actor)
-        asked.forEach(({ userId }, n) => {
-          const failure = failures[n]
-          if (failure) refuse(userId, wordOf(failure))
+        const refusals = userIds.flatMap((userId): GrantsRefused['refusals'][number][] => {
+          const failure = failures.find((one, n) => one !== null && asked[n]!.userId === userId)
+          const refusal: RoleRefusal | null = failure
+            ? wordOf(failure)
+            : asked.some((one) => one.userId === userId)
+              ? null
+              : 'unavailable'
+          const displayName = people.get(userId)?.displayName ?? ''
+          return refusal === null ? [] : [{ userId, displayName, refusal }]
         })
         if (refusals.length > 0) return yield* new GrantsRefused({ refusals })
-        const standing = new Set(
-          (yield* standingGrants(tenantId, roleId, userIds)).map((grant) =>
-            [grant.userId, grant.orgNodeId, grant.coverage].join(' '),
-          ),
-        )
+        const placeOf = (one: {
+          readonly userId: string
+          readonly orgNodeId: string | null
+          readonly coverage: string | null
+        }) => [one.userId, one.orgNodeId, one.coverage].join(' ')
+        const standing = new Set((yield* standingGrants(tenantId, roleId, userIds)).map(placeOf))
         const wanting = asked.filter(
           ({ userId, target }) =>
             !standing.has(
-              [
+              placeOf({
                 userId,
-                target.kind === 'org-node' ? target.orgNodeId : null,
-                target.kind === 'org-node' ? target.coverage : null,
-              ].join(' '),
+                orgNodeId: target.kind === 'org-node' ? target.orgNodeId : null,
+                coverage: target.kind === 'org-node' ? target.coverage : null,
+              }),
             ),
         )
         if (wanting.length > 0) {
@@ -188,7 +196,8 @@ export const makeGranting = (
             actor,
           )
         }
-        return { given: wanting.length, already: asked.length - wanting.length }
+        const given = new Set(wanting.map(({ userId }) => userId)).size
+        return { given, already: userIds.length - given }
       }),
     )
   })

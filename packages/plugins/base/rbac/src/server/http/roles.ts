@@ -109,12 +109,23 @@ export const roleHandlers = handlersOf({
     const principal = yield* CurrentUser
     yield* rbac.require(principal, 'iam.role.read')
     const { roles, userTypes, orgTypes } = yield* access.roles.rules(principal.tenantId, principal)
+    const scope = yield* access.grantScopeFor(principal)
+    const held = yield* access.grants.heldBy(principal.tenantId, principal.userId)
+    /** the same three questions a grant is asked, as far as they go without a place */
+    const grantable = ({ id, kind, systemKey }: RoleProjection) =>
+      (kind === 'tenant'
+        ? scope.tenantGrants.manage
+        : scope.manage.tenantWide || scope.manage.anchors.length > 0) &&
+      (scope.administrator ||
+        (systemKey === null &&
+          roles.some((one) => held.has(one.role.id) && one.appoints.includes(id))))
     return {
       userTypes,
       orgTypes,
       roles: roles.map(({ role, permissions, ...facts }) => ({
         ...toRoleShape(role, permissions),
         ...facts,
+        grantable: grantable(role),
       })),
       capabilities: {
         canManage: yield* rbac.hasPermission(principal, 'iam.role.manage'),

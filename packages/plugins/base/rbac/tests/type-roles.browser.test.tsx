@@ -39,6 +39,7 @@ const role = (over: Partial<Role> & Pick<Role, 'id' | 'name'>): Role => ({
   anchorPolicy: { mode: 'unrestricted' },
   appoints: [],
   people: 0,
+  grantable: true,
   byUserType: [],
   byOrgType: [],
   ...over,
