@@ -136,6 +136,28 @@ describe('a page asked for before the press', () => {
     expect(fetch).toHaveBeenCalledOnce()
   })
 
+  it('is found again where the browser makes another object of its body each time', async () => {
+    // as WebKit does, once the garbage it was among is cleared away
+    const forgetful = () => {
+      const response = new Response('drawn')
+      let read = false
+      Object.defineProperty(response, 'body', {
+        configurable: true,
+        get: () => {
+          const first = !read
+          read = true
+          return new Response(first ? 'drawn' : '').body
+        },
+      })
+      return response
+    }
+    const { decode, handed } = pages(forgetful)
+    askEarly('/rounds/a/claims')
+    const response = await handed.fetch(new Request(CLAIMS))
+    expect(await handed.decode(response.body!)).toBe('drawn')
+    expect(decode).toHaveBeenCalledOnce()
+  })
+
   it('is asked for whole where it stands in other frames, with its query as it is', () => {
     const { ahead } = pages()
     askEarly('/rounds/b?tab=x#part')

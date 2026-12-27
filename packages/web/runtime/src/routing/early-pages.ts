@@ -78,11 +78,17 @@ export const withEarlyPages = <D>(options: {
       response: options
         .ahead(new Request(key, { signal: given.signal }))
         .then((response) => {
-          if (response === undefined || response.body === null) return undefined
+          if (response === undefined) return undefined
+          const { body } = response
+          if (body === null) return undefined
           // read as it comes, so that the code it names is fetched as well
-          const payload = decode(response.body)
+          const payload = decode(body)
           payload.catch(() => {})
-          decoded.set(response.body, payload)
+          // The router brings it back by its body, which has to be this one
+          // then: WebKit makes another object of it once the first is let go
+          // of, and the page would have been read twice, the second time empty.
+          decoded.set(body, payload)
+          Object.defineProperty(response, 'body', { value: body })
           return response
         })
         .catch(() => undefined),
