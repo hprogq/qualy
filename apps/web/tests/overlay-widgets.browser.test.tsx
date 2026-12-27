@@ -16,7 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
-import { ConfirmDialog, SidePanel } from '@qualy/ui/admin'
+import { ConfirmDialog, FormDialog, SidePanel } from '@qualy/ui/admin'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@qualy/ui/sheet'
@@ -443,6 +443,32 @@ describe('dialog accessibility wiring', () => {
     await expect.element(dialog).toHaveAccessibleDescription('It leaves this folder for good.')
     const el = dialog.element()
     expect(el.getAttribute('aria-modal')).toBe('true')
+  })
+
+  // the ring on the first button reads as a choice already made
+  it('rests on itself where it is asked to, on a desk and in the hand', async () => {
+    for (const width of [1280, 390]) {
+      await page.viewport(width, 800)
+      const { unmount } = await mount(
+        <FormDialog
+          open
+          restfulFocus
+          title="What was found"
+          onClose={() => {}}
+          footer={<Button variant="outline">Again</Button>}
+        >
+          Nothing to fill in
+        </FormDialog>,
+      )
+      const dialog = page.getByRole('dialog', { name: 'What was found' })
+      await expect.element(dialog).toBeVisible()
+      await expect
+        .poll(() => dialog.element().contains(document.activeElement), { timeout: 2_000 })
+        .toBe(true)
+      expect(document.activeElement).not.toBeInstanceOf(HTMLButtonElement)
+      await unmount()
+    }
+    await page.viewport(1280, 800)
   })
 
   it('the confirm is an alertdialog resting on the safe answer', async () => {

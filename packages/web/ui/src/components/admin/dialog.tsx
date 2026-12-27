@@ -152,6 +152,7 @@ export function FormDialog({
             edge it came in from */}
         <SheetContent
           side="bottom"
+          restfulFocus={restfulFocus}
           data-slot="dialog-content"
           xstyle={[styles.panelBelow, whole && styles.panelWhole]}
         >
