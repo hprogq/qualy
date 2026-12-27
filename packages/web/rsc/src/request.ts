@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ComponentType } from 'react'
-import { Cause, Effect, Exit, Option, type Schema } from 'effect'
+import { Cause, Context, Effect, Exit, Option, type Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest, type HttpClientError } from 'effect/http'
 import {
   HttpApiClient,
@@ -153,21 +153,54 @@ export const renderRequest = (): RenderRequest => {
 }
 
 /**
+ * Who is reading. A client is made out of a whole api - every endpoint's codecs, a
+ * few milliseconds each time - and is the same for everybody, so there is one of it
+ * for each api, and the reader is told to it with every read.
+ */
+const Reading = Context.Reference<RenderRequest | undefined>('@qualy/web-rsc/Reading', {
+  defaultValue: () => undefined,
+})
+
+/**
  * The transport a render reads through: the viewer's cookie, the document's
  * language and the build's identity, and nothing else. In particular not the
  * activity mark: a render is not the reader pressing anything, and counted as
  * use it would keep a shared device's session alive for whoever comes next.
  */
-const asTheViewer = (request: RenderRequest) =>
-  HttpClient.mapRequest(
-    HttpClientRequest.setHeaders({
-      ...(request.cookie === undefined ? {} : { cookie: request.cookie }),
-      ...(request.identity === undefined ? {} : { [QUALY_IDENTITY_HEADER]: request.identity }),
-      [QUALY_LOCALE_HEADER]: request.locale,
-      [QUALY_CLIENT_RELEASE_HEADER]: request.release.releaseId,
-      [QUALY_CLIENT_PROTOCOL_HEADER]: String(request.release.clientProtocol),
-    }),
+const asTheViewer = HttpClient.mapRequestEffect((asked: HttpClientRequest.HttpClientRequest) =>
+  Effect.gen(function* () {
+    const request = yield* Reading
+    // nobody reads outside of a document, and nothing may go out as nobody's
+    if (request === undefined)
+      return yield* Effect.die(new Error('read outside a document request'))
+    return asked.pipe(
+      HttpClientRequest.prependUrl(request.apiOrigin),
+      HttpClientRequest.setHeaders({
+        ...(request.cookie === undefined ? {} : { cookie: request.cookie }),
+        ...(request.identity === undefined ? {} : { [QUALY_IDENTITY_HEADER]: request.identity }),
+        [QUALY_LOCALE_HEADER]: request.locale,
+        [QUALY_CLIENT_RELEASE_HEADER]: request.release.releaseId,
+        [QUALY_CLIENT_PROTOCOL_HEADER]: String(request.release.clientProtocol),
+      }),
+    )
+  }),
+)
+
+const clients = new WeakMap<object, unknown>()
+
+const clientOf = <ApiId extends string, Groups extends HttpApiGroup.Constraint>(
+  api: HttpApi.HttpApi<ApiId, Groups>,
+): HttpApiClient.Client<Groups> => {
+  const made = clients.get(api) as HttpApiClient.Client<Groups> | undefined
+  if (made !== undefined) return made
+  const client = Effect.runSync(
+    HttpApiClient.make(api, { transformClient: asTheViewer }).pipe(
+      Effect.provide(FetchHttpClient.layer),
+    ) as Effect.Effect<HttpApiClient.Client<Groups>>,
   )
+  clients.set(api, client)
+  return client
+}
 
 /** the network, telling the request's listener what cookies each response set */
 const listened = (request: RenderRequest): typeof globalThis.fetch => {
@@ -194,12 +227,8 @@ const reading = <ApiId extends string, Groups extends HttpApiGroup.Constraint, A
   onSent?: () => void,
 ) => {
   const network = listened(request)
-  return HttpApiClient.make(api, {
-    baseUrl: request.apiOrigin,
-    transformClient: asTheViewer(request),
-  }).pipe(
-    Effect.flatMap(read),
-    Effect.provide(FetchHttpClient.layer),
+  return read(clientOf(api)).pipe(
+    Effect.provideService(Reading, request),
     Effect.provideService(
       FetchHttpClient.Fetch,
       onSent === undefined
