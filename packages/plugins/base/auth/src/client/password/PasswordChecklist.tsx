@@ -1,4 +1,3 @@
-import { motion, useReducedMotion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, CircleIcon } from 'lucide-react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -30,7 +29,17 @@ const styles = stylex.create({
   met: { color: tokens.foreground },
   bad: { color: tokens.danger },
   mark: { position: 'relative', display: 'inline-flex', flexShrink: 0, width: 14, height: 14 },
-  tick: { position: 'absolute', inset: 0 },
+  tick: {
+    position: 'absolute',
+    inset: 0,
+    opacity: 0,
+    transform: 'scale(0.4)',
+    transitionProperty: 'opacity, transform',
+    transitionDuration: { default: '260ms', '@media (prefers-reduced-motion: reduce)': '0s' },
+    // past its size and back, as a tick that is put there is
+    transitionTimingFunction: 'cubic-bezier(0.34, 1.7, 0.5, 1)',
+  },
+  ticked: { opacity: 1, transform: 'scale(1)' },
   advice: { margin: 0, paddingInlineStart: 21, fontSize: 12.5, color: tokens.mutedForeground },
 })
 
@@ -79,7 +88,6 @@ function Rule({
   refused: boolean
   children: string
 }) {
-  const still = useReducedMotion() === true
   const met = state === 'met'
   const bad = refused && state === 'unmet'
   return (
@@ -92,14 +100,9 @@ function Rule({
     >
       <span aria-hidden {...stylex.props(styles.mark)}>
         <CircleIcon size={14} strokeWidth={2} />
-        <motion.span
-          {...stylex.props(styles.tick)}
-          initial={false}
-          animate={met ? { scale: 1, opacity: 1 } : { scale: 0.4, opacity: 0 }}
-          transition={still ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 16 }}
-        >
+        <span {...stylex.props(styles.tick, met && styles.ticked)}>
           <CheckIcon size={14} strokeWidth={2.6} />
-        </motion.span>
+        </span>
       </span>
       {children}
     </li>

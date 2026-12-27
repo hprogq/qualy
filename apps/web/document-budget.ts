@@ -38,6 +38,9 @@ const STAFF_BADGES = [
 // requests went, and part of the bytes that came are what a pool brings along.
 // On 2026-12-27 org-tree was measured anew, 56 / 506755: the structure is drawn
 // as a chart and as a table now, with whatever stands at a unit beside it.
+// Later that day an animation library and the one that draws toasts stopped
+// being part of every page: login 42 / 411090, batches 54 / 458370,
+// batch-overview 56 / 465159, my-entries 64 / 491734, org-tree 54 / 460033.
 //
 // Each is held to what it was measured at and a little: five requests, 3% of
 // the bytes, four of the smallest files. A budget further off lets a page
@@ -47,7 +50,7 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'login',
     surfaces: ['page:auth/login', 'layout:blank-shell/v1', 'login:local'],
     requests: 47,
-    brotli: 413 * 1024,
+    brotli: 414 * 1024,
     small1: 12,
     small2: 17,
   },
@@ -55,8 +58,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'batches',
     surfaces: ['page:assessment/batches', 'layout:app-shell/v1'],
     slots: TOP_BAR_SLOTS,
-    requests: 65,
-    brotli: 501 * 1024,
+    requests: 59,
+    brotli: 461 * 1024,
     small1: 12,
     small2: 21,
   },
@@ -64,8 +67,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'batch-overview',
     surfaces: ['page:assessment/batch', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...STAFF_BADGES, ...RAIL_SLOTS],
-    requests: 65,
-    brotli: 501 * 1024,
+    requests: 61,
+    brotli: 468 * 1024,
     small1: 12,
     small2: 20,
   },
@@ -73,8 +76,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'my-entries',
     surfaces: ['page:assessment/batch-my-entries', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...RAIL_SLOTS],
-    requests: 80,
-    brotli: 566 * 1024,
+    requests: 69,
+    brotli: 495 * 1024,
     small1: 14,
     small2: 23,
   },
@@ -82,8 +85,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'org-tree',
     surfaces: ['page:org/page', 'layout:app-shell/v1'],
     slots: [...TOP_BAR_SLOTS, 'slot:app-shell/navigation-badge:llm/attention'],
-    requests: 61,
-    brotli: 510 * 1024,
+    requests: 59,
+    brotli: 463 * 1024,
     small1: 13,
     small2: 19,
   },

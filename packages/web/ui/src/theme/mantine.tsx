@@ -1,7 +1,6 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { MotionConfig } from 'motion/react'
 import {
   ActionIcon,
   Button,
@@ -109,8 +108,8 @@ export const qualyMantineTheme = createTheme({
   // --- accessibility ---
   // Mantine ships this off; a reader who asked the OS for less motion gets
   // it from every layer of this product, and this is the widget layer's
-  // half of that contract (StyleX has its reduced-motion block, Motion has
-  // MotionConfig in the provider below).
+  // half of that contract (StyleX has its reduced-motion block; the pages
+  // before signing in, which move with an animation library, say it to that).
   respectReducedMotion: true,
   // rings for the keyboard, silence for the mouse - the stock behaviour,
   // pinned because it is a decision rather than an accident
@@ -278,22 +277,16 @@ export function UiProvider({
   children: ReactNode
 }) {
   return (
-    // One reduced-motion contract over all three motion systems: the widget
-    // library has respectReducedMotion, StyleX has its media block, and this
-    // is Motion's half - `user` drops movement and keeps the fades, so a
-    // screen still tells the reader that something changed.
-    <MotionConfig reducedMotion="user">
-      <MantineProvider
-        theme={qualyMantineTheme}
-        forceColorScheme={scheme}
-        cssVariablesResolver={cssVariables}
-        // ThemeProvider and the document boot script own the root attributes.
-        // The widget provider must not overwrite their early theme with its
-        // SSR snapshot while a deferred client boundary is still hydrating.
-        getRootElement={documentOwnedRoot}
-      >
-        {children}
-      </MantineProvider>
-    </MotionConfig>
+    <MantineProvider
+      theme={qualyMantineTheme}
+      forceColorScheme={scheme}
+      cssVariablesResolver={cssVariables}
+      // ThemeProvider and the document boot script own the root attributes.
+      // The widget provider must not overwrite their early theme with its
+      // SSR snapshot while a deferred client boundary is still hydrating.
+      getRootElement={documentOwnedRoot}
+    >
+      {children}
+    </MantineProvider>
   )
 }

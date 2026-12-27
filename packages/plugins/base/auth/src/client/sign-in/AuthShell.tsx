@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { motion } from 'motion/react'
+import { motion, MotionConfig } from 'motion/react'
 import { useEntryMotion } from '@qualy/ui/reveal'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, ChevronDownIcon, GlobeIcon, MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
@@ -291,54 +291,57 @@ export function AuthShell({
   const Colophon = useColophon()
   const noted = Colophon !== null
   return (
-    <div data-testid="auth-shell" {...stylex.props(styles.frame)}>
-      <aside {...stylex.props(styles.product)}>
-        <span aria-hidden {...stylex.props(styles.lines)} />
-        <Mark size={640} xstyle={styles.ghost} />
-        <Wordmark height={20} xstyle={styles.productWordmark} />
-        {Colophon !== null && (
-          <footer {...stylex.props(styles.productColophon)}>
-            <Colophon align="start" />
-          </footer>
-        )}
-      </aside>
-      <main {...stylex.props(styles.column)}>
-        <div {...stylex.props(styles.bar)}>
-          <span {...stylex.props(styles.barWordmark)}>
-            <Wordmark height={16} title="Qualy" />
-          </span>
-          <span {...stylex.props(styles.spacer)} />
-          <ThemeMenu />
-          <LanguageMenu />
-        </div>
-        <div
-          {...stylex.props(
-            styles.body,
-            footer === undefined && (noted ? styles.bodyBareNoted : styles.bodyBare),
+    // these pages move with a library of their own, and are asked for less here
+    <MotionConfig reducedMotion="user">
+      <div data-testid="auth-shell" {...stylex.props(styles.frame)}>
+        <aside {...stylex.props(styles.product)}>
+          <span aria-hidden {...stylex.props(styles.lines)} />
+          <Mark size={640} xstyle={styles.ghost} />
+          <Wordmark height={20} xstyle={styles.productWordmark} />
+          {Colophon !== null && (
+            <footer {...stylex.props(styles.productColophon)}>
+              <Colophon align="start" />
+            </footer>
           )}
-        >
-          {/* The column arrives rather than appears: a page reached from
+        </aside>
+        <main {...stylex.props(styles.column)}>
+          <div {...stylex.props(styles.bar)}>
+            <span {...stylex.props(styles.barWordmark)}>
+              <Wordmark height={16} title="Qualy" />
+            </span>
+            <span {...stylex.props(styles.spacer)} />
+            <ThemeMenu />
+            <LanguageMenu />
+          </div>
+          <div
+            {...stylex.props(
+              styles.body,
+              footer === undefined && (noted ? styles.bodyBareNoted : styles.bodyBare),
+            )}
+          >
+            {/* The column arrives rather than appears: a page reached from
               another one in this frame keeps the frame still and brings in
               only what changed. */}
-          <motion.div
-            {...stylex.props(styles.content, noted && styles.contentNoted)}
-            initial={enter ? { opacity: 0, y: 6 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
-          >
-            {children}
-          </motion.div>
-          {footer !== undefined && (
-            <div {...stylex.props(styles.foot, noted && styles.footNoted)}>{footer}</div>
+            <motion.div
+              {...stylex.props(styles.content, noted && styles.contentNoted)}
+              initial={enter ? { opacity: 0, y: 6 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
+            >
+              {children}
+            </motion.div>
+            {footer !== undefined && (
+              <div {...stylex.props(styles.foot, noted && styles.footNoted)}>{footer}</div>
+            )}
+          </div>
+          {Colophon !== null && (
+            <footer {...stylex.props(styles.colophon)}>
+              <Colophon align="center" />
+            </footer>
           )}
-        </div>
-        {Colophon !== null && (
-          <footer {...stylex.props(styles.colophon)}>
-            <Colophon align="center" />
-          </footer>
-        )}
-        {overlay !== undefined && <div {...stylex.props(styles.overlay)}>{overlay}</div>}
-      </main>
-    </div>
+          {overlay !== undefined && <div {...stylex.props(styles.overlay)}>{overlay}</div>}
+        </main>
+      </div>
+    </MotionConfig>
   )
 }

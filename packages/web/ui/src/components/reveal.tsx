@@ -1,17 +1,114 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+'use client'
+
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import * as stylex from '@stylexjs/stylex'
-
 import { clsx } from 'clsx'
 
 import { useEnters } from '../hooks/use-enters.ts'
 import { useHydrating } from '../hooks/use-hydrating.ts'
+import { useLingering } from '../hooks/use-lingering.ts'
+import { useStill } from '../hooks/use-still.ts'
+
+// How a part of a page comes, goes and changes its size.
+//
+// All of it is the stylesheet's to play: these say when, and which way. An
+// animation library did it before, some forty kilobytes of script that every
+// page of the product waited for so that a handful of them could fade.
+
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+const SETTLE = 'cubic-bezier(0.22, 0.61, 0.36, 1)'
+
+const fade = stylex.keyframes({ from: { opacity: 0 } })
+const rise = stylex.keyframes({ from: { opacity: 0, transform: 'translateY(8px)' } })
+const arrive = stylex.keyframes({
+  from: { opacity: 0, transform: 'translate(var(--drill-x, 0), var(--drill-y, 0))' },
+})
+const appear = stylex.keyframes({
+  from: { opacity: 0, transform: 'translateY(12px) scale(0.98)' },
+})
+const vanish = stylex.keyframes({ to: { opacity: 0, transform: 'translateY(8px) scale(0.98)' } })
+const fadeOut = stylex.keyframes({ to: { opacity: 0 } })
+const FOLDED = 'inset(-8px -8px -8px calc(100% - var(--unfold-from, 36px)) round 18px)'
+const OPENED = 'inset(-8px -8px -8px -8px round 18px)'
+const unfold = stylex.keyframes({
+  from: { opacity: 0, clipPath: FOLDED },
+  to: { opacity: 1, clipPath: OPENED },
+})
+const fold = stylex.keyframes({
+  from: { opacity: 1, clipPath: OPENED },
+  to: { opacity: 0, clipPath: FOLDED },
+})
+
+const styles = stylex.create({
+  reveal: {
+    animationName: { default: rise, [REDUCE]: 'none' },
+    animationDuration: '240ms',
+    animationTimingFunction: 'ease-out',
+    animationFillMode: 'backwards',
+  },
+  flat: { animationName: { default: fade, [REDUCE]: 'none' } },
+  after: (delay: string) => ({ animationDelay: delay }),
+  // ---- as tall as what is in it ----
+  resizing: {
+    overflow: 'hidden',
+    transitionProperty: 'height',
+    transitionDuration: { default: '200ms', [REDUCE]: '0s' },
+    transitionTimingFunction: SETTLE,
+  },
+  // ---- one screen of the same kind after another ----
+  // The viewport stays still; clipping the translated pane itself would
+  // still let its transformed bounds enlarge the parent scrollport.
+  viewport: { overflowX: 'clip', minWidth: 0, display: 'flex', flexDirection: 'column' },
+  pane: {
+    display: 'flex',
+    flexDirection: 'column',
+    flexGrow: 1,
+    minWidth: 0,
+    minHeight: 0,
+  },
+  // asked for less motion: the travel goes, the crossfade stays, because an
+  // instant swap is the thing that loses the reader
+  arrives: {
+    animationName: { default: arrive, [REDUCE]: fade },
+    animationDuration: '200ms',
+    animationTimingFunction: SETTLE,
+    animationFillMode: 'backwards',
+  },
+  // ---- something that comes and goes where it stands ----
+  appears: {
+    animationName: { default: appear, [REDUCE]: 'none' },
+    animationDuration: '180ms',
+    animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    animationFillMode: 'backwards',
+  },
+  vanishes: {
+    animationName: { default: vanish, [REDUCE]: fadeOut },
+    animationDuration: '180ms',
+    animationTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
+    animationFillMode: 'forwards',
+    pointerEvents: 'none',
+  },
+  // ---- something that opens out of the key that asked for it ----
+  unfolds: {
+    animationName: { default: unfold, [REDUCE]: fade },
+    animationDuration: { default: '220ms', [REDUCE]: '120ms' },
+    animationTimingFunction: SETTLE,
+    animationFillMode: 'backwards',
+  },
+  folds: {
+    animationName: { default: fold, [REDUCE]: fadeOut },
+    animationDuration: { default: '140ms', [REDUCE]: '80ms' },
+    animationTimingFunction: 'ease-in',
+    animationFillMode: 'forwards',
+    pointerEvents: 'none',
+  },
+})
 
 /** Play an entrance only for content added to an already interactive page. */
 export function useEntryMotion(): boolean {
   const enters = useEnters()
-  return useReducedMotion() !== true && enters
+  return !useStill() && enters
 }
 
 /** A short fade and lift for newly opened screen content. */
@@ -23,6 +120,7 @@ export function Reveal({
   children,
 }: {
   className?: string
+  /** in seconds */
   delay?: number
   /** Disable translation when a descendant needs viewport positioning. */
   lift?: boolean
@@ -30,86 +128,19 @@ export function Reveal({
   enter?: boolean
   children: ReactNode
 }) {
-  const animateEntry = useEntryMotion() && enter
+  const enters = useEnters()
+  const [plays] = useState(enters && enter)
+  const sx = stylex.props(
+    plays && styles.reveal,
+    plays && !lift && styles.flat,
+    plays && delay > 0 && styles.after(`${String(delay)}s`),
+  )
   return (
-    <motion.div
-      data-reveal=""
-      className={className}
-      initial={animateEntry ? (lift ? { opacity: 0, y: 8 } : { opacity: 0 }) : false}
-      animate={lift ? { opacity: 1, y: 0 } : { opacity: 1 }}
-      transition={{ duration: 0.24, delay, ease: 'easeOut' }}
-    >
+    <div data-reveal="" {...sx} className={clsx(sx.className, className)}>
       {children}
-    </motion.div>
+    </div>
   )
 }
-
-/**
- * A band that slides to its new place rather than appearing in it.
- *
- * The row of sections under a page's own words belongs to the application,
- * but every page draws it again - so crossing from one page to the next it
- * is built from nothing, and any difference in where it lands reads as the
- * page jumping. Named, it is the SAME band to the animator whichever page
- * drew it, and the animator moves it from where it was to where it is now.
- *
- * Nothing moves for a reader who has asked for less motion: there the band
- * simply is where it is.
- */
-export function Settling({
-  name,
-  className,
-  children,
-}: {
-  /** the name that makes two drawings of it one band */
-  name: string
-  className?: string
-  children: ReactNode
-}) {
-  const reduced = useReducedMotion() === true
-  const hydrating = useHydrating()
-  // A move only from a drawing that is on screen as this one arrives: the
-  // page being left, replaced in the same commit. Arriving from a page that
-  // had no band, or after a loading screen stood between the two, there is
-  // nothing on screen to move FROM - and the animator, remembering where
-  // some earlier drawing had been, slid the band in from there: from the
-  // top of the page, or from below the fold as the page settled.
-  //
-  // And only that move. Once the band is where it belongs, anything else
-  // that shifts it - the band's words arriving and taking another line -
-  // puts it there at once rather than springing it down the page.
-  const [moving, setMoving] = useState(() => !hydrating && (onScreen.get(name) ?? 0) > 0)
-  useLayoutEffect(() => {
-    onScreen.set(name, (onScreen.get(name) ?? 0) + 1)
-    return () => {
-      onScreen.set(name, (onScreen.get(name) ?? 1) - 1)
-    }
-  }, [name])
-  useEffect(() => {
-    if (!moving) return
-    const done = setTimeout(() => setMoving(false), SETTLE_MS)
-    return () => clearTimeout(done)
-  }, [moving])
-  return (
-    <motion.div
-      layoutId={reduced ? undefined : name}
-      layout={reduced ? false : 'position'}
-      className={className}
-      transition={moving ? SLIDE : STILL}
-      onLayoutAnimationComplete={() => setMoving(false)}
-    >
-      {children}
-    </motion.div>
-  )
-}
-
-const SLIDE = { type: 'spring', stiffness: 520, damping: 44, mass: 0.7 } as const
-const STILL = { duration: 0 } as const
-/** longer than the slide takes, for a move the animator never started */
-const SETTLE_MS = 600
-
-/** how many drawings of each band are on screen right now */
-const onScreen = new Map<string, number>()
 
 // A box that follows its own content's height instead of snapping to it.
 //
@@ -119,7 +150,6 @@ const onScreen = new Map<string, number>()
 // of the two would leave a hole under the shorter one. So it travels the
 // difference, in the same beat as whatever replaced the content.
 export function Resizing({ className, children }: { className?: string; children: ReactNode }) {
-  const reduced = useReducedMotion()
   const [content, setContent] = useState<HTMLDivElement | null>(null)
   const [height, setHeight] = useState<number | null>(null)
 
@@ -132,16 +162,14 @@ export function Resizing({ className, children }: { className?: string; children
     return () => watch.disconnect()
   }, [content])
 
+  const sx = stylex.props(styles.resizing)
   return (
-    <motion.div
-      className={className}
-      style={{ overflow: 'hidden' }}
-      initial={false}
-      animate={{ height: height ?? 'auto' }}
-      transition={{ duration: reduced === true ? 0 : 0.2, ease: [0.22, 0.61, 0.36, 1] }}
+    <div
+      className={clsx(sx.className, className)}
+      style={{ ...sx.style, ...(height === null ? {} : { height }) }}
     >
       <div ref={setContent}>{children}</div>
-    </motion.div>
+    </div>
   )
 }
 
@@ -161,37 +189,24 @@ export function Resizing({ className, children }: { className?: string; children
 export type DrillMove = 'in' | 'out' | 'next' | 'previous' | 'none'
 
 /** how far the arriving screen starts from where it settles */
-const OFFSET: Record<DrillMove, { axis: 'x' | 'y'; from: number }> = {
-  in: { axis: 'x', from: 26 },
-  out: { axis: 'x', from: -26 },
-  next: { axis: 'y', from: 18 },
-  previous: { axis: 'y', from: -18 },
-  none: { axis: 'x', from: 0 },
+const OFFSET: Record<Exclude<DrillMove, 'none'>, CSSProperties> = {
+  in: { '--drill-x': '26px' } as CSSProperties,
+  out: { '--drill-x': '-26px' } as CSSProperties,
+  next: { '--drill-y': '18px' } as CSSProperties,
+  previous: { '--drill-y': '-18px' } as CSSProperties,
 }
 
-interface Going {
-  axis: 'x' | 'y'
-  from: number
-  fade: boolean
+/** one screen; the way it came is settled as it is put there */
+function Pane({ move, children }: { move: DrillMove; children: ReactNode }) {
+  const hydrating = useHydrating()
+  const [came] = useState<DrillMove>(hydrating ? 'none' : move)
+  const sx = stylex.props(styles.pane, came !== 'none' && styles.arrives)
+  return (
+    <div {...sx} style={{ ...sx.style, ...(came === 'none' ? {} : OFFSET[came]) }}>
+      {children}
+    </div>
+  )
 }
-
-const drilling = {
-  enter: (going: Going) => ({ opacity: going.fade ? 0 : 1, [going.axis]: going.from }),
-  settled: { opacity: 1, x: 0, y: 0 },
-}
-
-const drillStyles = stylex.create({
-  // The viewport stays still; clipping the translated pane itself would
-  // still let its transformed bounds enlarge the parent scrollport.
-  viewport: { overflowX: 'clip', minWidth: 0, display: 'flex', flexDirection: 'column' },
-  pane: {
-    display: 'flex',
-    flexDirection: 'column',
-    flexGrow: 1,
-    minWidth: 0,
-    minHeight: 0,
-  },
-})
 
 export function Drill({
   move,
@@ -206,17 +221,6 @@ export function Drill({
   className?: string
   children: ReactNode
 }) {
-  // asked for less motion: the travel goes, the crossfade stays, because an
-  // instant swap is the thing that loses the reader
-  const reduced = useReducedMotion() === true
-  const hydrating = useHydrating()
-  const going: Going =
-    move === 'none'
-      ? { ...OFFSET.none, fade: false }
-      : reduced
-        ? { ...OFFSET.none, fade: true }
-        : { ...OFFSET[move], fade: true }
-
   // Only what arrives is drawn. The screen being left is gone in the same
   // commit, which is what keeps the two out of each other's way: held on
   // screen together they show through one another and fight over how tall
@@ -225,83 +229,62 @@ export function Drill({
   // renders into, sits empty for the length of the exit. The direction it
   // comes from is enough to say which way the reader went.
   return (
-    <div className={clsx(stylex.props(drillStyles.viewport).className, className)}>
-      <motion.div
-        key={drillKey}
-        custom={going}
-        {...stylex.props(drillStyles.pane)}
-        variants={drilling}
-        initial={hydrating ? false : 'enter'}
-        animate="settled"
-        transition={{ duration: move === 'none' ? 0 : 0.2, ease: [0.22, 0.61, 0.36, 1] }}
-      >
+    <div className={clsx(stylex.props(styles.viewport).className, className)}>
+      <Pane key={drillKey} move={move}>
         {children}
-      </motion.div>
+      </Pane>
     </div>
   )
+}
+
+/** what is on the page for as long as it takes to go, and whether it came onto it */
+const useStay = (show: boolean, ms: number, onGone?: () => void) => {
+  const [there, setThere] = useState(show)
+  // what was there from the start did not come
+  const [came, setCame] = useState(false)
+  if (show && !there) {
+    setThere(true)
+    setCame(true)
+  }
+  const gone = useRef(onGone)
+  useEffect(() => {
+    gone.current = onGone
+  })
+  useEffect(() => {
+    if (show || !there) return
+    const timer = window.setTimeout(() => {
+      setThere(false)
+      gone.current?.()
+    }, ms)
+    return () => window.clearTimeout(timer)
+  }, [show, there, ms])
+  return { there: there || show, came, leaving: there && !show }
 }
 
 // Something that comes and goes where it stands: a bar that offers to undo,
 // a strip that says what just happened.
 //
 // Not a dialog and not a toast - it belongs to the screen it is on and to a
-// moment that ends. Wrapped in presence so the going is drawn too; without
-// it the thing simply is not there any more, which reads as a glitch.
+// moment that ends. It is held for as long as it takes to go, as it last was,
+// so the going is drawn too; without that the thing simply is not there any
+// more, which reads as a glitch.
 export function Appear({
   show,
   className,
-  collapse = false,
-  gap,
   children,
 }: {
   show: boolean
   className?: string
-  /**
-   * Whether the room it takes goes with it.
-   *
-   * Fading alone leaves the space behind until the animation ends, and then
-   * drops it all at once - everything below jumps up a line the moment the
-   * fade finishes. Collapsing animates the height too, so the page closes
-   * over it. Only for something in normal flow: on an absolutely positioned
-   * element there is no room to give back.
-   */
-  collapse?: boolean
-  /**
-   * The gap of the flex or grid column it collapses in.
-   *
-   * A child folded to no height still has the column's gap on its far side,
-   * and gives that back only when it is removed - the last few pixels of the
-   * close then drop in one step. Named here, the fold draws the gap in with
-   * it, so there is nothing left to drop.
-   */
-  gap?: number
   children: ReactNode
 }) {
-  const reduced = useReducedMotion()
-  const still = reduced === true
-  const folded = { height: 0, ...(gap === undefined ? {} : { marginTop: -gap }) }
-  const open = { height: 'auto', ...(gap === undefined ? {} : { marginTop: 0 }) }
+  const { there, came, leaving } = useStay(show, 180)
+  const drawn = useLingering(show ? children : null)
+  if (!there) return null
+  const sx = stylex.props(came && !leaving && styles.appears, leaving && styles.vanishes)
   return (
-    <AnimatePresence initial={false}>
-      {show && (
-        <motion.div
-          className={className}
-          style={collapse ? { overflow: 'hidden' } : undefined}
-          initial={{
-            opacity: 0,
-            ...(collapse ? folded : { y: still ? 0 : 12, scale: still ? 1 : 0.98 }),
-          }}
-          animate={{ opacity: 1, ...(collapse ? open : { y: 0, scale: 1 }) }}
-          exit={{
-            opacity: 0,
-            ...(collapse ? folded : { y: still ? 0 : 8, scale: still ? 1 : 0.98 }),
-          }}
-          transition={{ duration: still ? 0 : 0.18, ease: [0.4, 0, 0.2, 1] }}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div {...sx} inert={leaving} className={clsx(sx.className, className)}>
+      {drawn}
+    </div>
   )
 }
 
@@ -336,31 +319,43 @@ export function Unfold({
   className?: string
   children: ReactNode
 }) {
-  const reduced = useReducedMotion() === true
-  const folded = reduced
-    ? { opacity: 0 }
-    : {
-        opacity: 0,
-        clipPath: `inset(-8px -8px -8px calc(100% - ${String(from)}px) round 18px)`,
-      }
+  const { there, came, leaving } = useStay(show, 140, onClosed)
+  // where it stood in the row, for as long as it is folding over it
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  const [seat, setSeat] = useState<CSSProperties>({})
+  useEffect(() => {
+    if (box === null) return
+    const measure = () => {
+      if (getComputedStyle(box).position === 'absolute') return
+      setSeat({
+        position: 'absolute',
+        top: box.offsetTop,
+        left: box.offsetLeft,
+        width: box.offsetWidth,
+        height: box.offsetHeight,
+      })
+    }
+    const watch = new ResizeObserver(measure)
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [box])
+  if (!there) return null
+  const sx = stylex.props(came && !leaving && styles.unfolds, leaving && styles.folds)
   return (
-    <AnimatePresence
-      initial={false}
-      mode="popLayout"
-      {...(onClosed === undefined ? {} : { onExitComplete: onClosed })}
+    <div
+      ref={setBox}
+      {...sx}
+      inert={leaving}
+      className={clsx(sx.className, className)}
+      style={
+        {
+          ...sx.style,
+          '--unfold-from': `${String(from)}px`,
+          ...(leaving ? seat : {}),
+        } as CSSProperties
+      }
     >
-      {show && (
-        <motion.div
-          key="unfold"
-          className={className}
-          initial={folded}
-          animate={{ opacity: 1, clipPath: 'inset(-8px -8px -8px -8px round 18px)' }}
-          exit={{ ...folded, transition: { duration: reduced ? 0.08 : 0.14, ease: 'easeIn' } }}
-          transition={{ duration: reduced ? 0.12 : 0.22, ease: [0.22, 0.61, 0.36, 1] }}
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>
+      {children}
+    </div>
   )
 }

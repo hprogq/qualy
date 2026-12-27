@@ -1,7 +1,7 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { motion } from 'motion/react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
+import { useStill } from '../hooks/use-still.ts'
 
 // A value that changes while you are looking at it.
 //
@@ -62,6 +62,13 @@ const pieces = (value: string): string[] => {
 // Memoised on the value, which is the whole input: a caller that re-renders
 // on a clock would otherwise walk this tree every tick whether or not a single
 // character moved.
+const comes = stylex.keyframes({
+  from: { opacity: 0, transform: 'translateY(5px)', filter: 'blur(4px)' },
+})
+const goes = stylex.keyframes({
+  to: { opacity: 0, transform: 'translateY(-5px)', filter: 'blur(4px)' },
+})
+
 const styles = stylex.create({
   box: {
     display: 'inline-block',
@@ -93,6 +100,18 @@ const styles = stylex.create({
     left: 0,
     display: 'inline-block',
     whiteSpace: 'pre',
+  },
+  comes: {
+    animationName: comes,
+    animationDuration: '220ms',
+    animationTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)',
+    animationFillMode: 'backwards',
+  },
+  goes: {
+    animationName: goes,
+    animationDuration: '220ms',
+    animationTimingFunction: 'cubic-bezier(0.32, 0.72, 0, 1)',
+    animationFillMode: 'forwards',
   },
 })
 
@@ -137,30 +156,10 @@ export const Ticker = memo(function Ticker({
   )
 })
 
-// Whether the reader has asked for less motion, as the media query says it
-// now. Motion's own hook keeps the answer it read first for the whole page,
-// so a reader who changes the setting later went on seeing figures turn over.
-const REDUCE = '(prefers-reduced-motion: reduce)'
-const subscribe = (changed: () => void) => {
-  const query = window.matchMedia(REDUCE)
-  query.addEventListener('change', changed)
-  return () => query.removeEventListener('change', changed)
-}
-const useStill = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(REDUCE).matches,
-    // the first value is drawn without moving whatever this says
-    () => false,
-  )
-
-const SWAP = { duration: 0.22, ease: [0.32, 0.72, 0, 1] } as const
-
 /**
  * One position of the value, and the character leaving it.
  *
- * The two are tracked here rather than by AnimatePresence so that the one on
- * its way out is positioned from the first frame: an exit that becomes
+ * The one on its way out is positioned from the first frame: an exit that becomes
  * absolute a frame later is a frame in which the line is twice as wide, and
  * whatever laid the line out has already measured it by then.
  */
@@ -187,27 +186,18 @@ function Piece({
 
   return (
     <span {...stylex.props(styles.seat)}>
-      <motion.span
-        key={shown}
-        className={stylex.props(styles.glyph).className}
-        initial={still || !changed ? false : { opacity: 0, y: 5, filter: 'blur(4px)' }}
-        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-        transition={still ? { duration: 0 } : SWAP}
-      >
+      <span key={shown} {...stylex.props(styles.glyph, !still && changed && styles.comes)}>
         {shown}
-      </motion.span>
+      </span>
       {leaving !== null && !still && (
-        <motion.span
+        <span
           key={leaving}
           aria-hidden
-          className={stylex.props(styles.leavingGlyph).className}
-          initial={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          animate={{ opacity: 0, y: -5, filter: 'blur(4px)' }}
-          transition={SWAP}
-          onAnimationComplete={() => setLeaving(null)}
+          onAnimationEnd={() => setLeaving(null)}
+          {...stylex.props(styles.leavingGlyph, styles.goes)}
         >
           {leaving}
-        </motion.span>
+        </span>
       )}
     </span>
   )

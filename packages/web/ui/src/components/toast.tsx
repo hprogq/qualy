@@ -1,5 +1,7 @@
-import { useEffect, useState, type CSSProperties } from 'react'
-import { Toaster as Sonner, toast } from 'sonner'
+'use client'
+
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
+import type { ExternalToast } from 'sonner'
 import { Portal } from './portal.tsx'
 
 // What just happened, said where the eye already is.
@@ -12,9 +14,70 @@ import { Portal } from './portal.tsx'
 // The words never come from here: every caller formats its own, because this
 // package holds no copy.
 //
-// No close button: these say what already happened and leave on their own, so
-// dismissing one saves nobody anything, and sonner puts it over the first
-// characters of the line it is meant to help you read.
+// No page opens with a toast, so what draws them is not among what a page
+// waits for: it is fetched once the page is there and has nothing else to do,
+// or by the first toast if that comes sooner.
+
+type Stack = typeof import('./toast-stack.tsx')
+
+let stack: Stack | undefined
+let coming: Promise<void> | undefined
+const told = new Set<() => void>()
+
+type Kind = 'success' | 'error' | 'info' | 'message'
+type Id = string | number
+
+/** what was said before there was anything to say it with, in its order */
+const waiting = new Map<Id, (here: Stack) => void>()
+
+const fetchStack = (): Promise<void> =>
+  (coming ??= import('./toast-stack.tsx').then(
+    (here) => {
+      stack = here
+      for (const say of waiting.values()) say(here)
+      waiting.clear()
+      for (const tell of told) tell()
+    },
+    (failed: unknown) => {
+      // asked for again by the next one
+      coming = undefined
+      throw failed
+    },
+  ))
+
+const subscribe = (tell: () => void) => {
+  told.add(tell)
+  return () => told.delete(tell)
+}
+
+let given = 0
+
+const raise =
+  (kind: Kind) =>
+  (words: ReactNode, options?: ExternalToast): Id => {
+    // known to whoever raised it before there is anything to draw it with
+    const id = options?.id ?? `toast-${String((given += 1))}`
+    const say = (here: Stack) => void here.toast[kind](words, { ...options, id })
+    if (stack !== undefined) say(stack)
+    else {
+      waiting.set(id, say)
+      void fetchStack()
+    }
+    return id
+  }
+
+export const toast = Object.assign(raise('message'), {
+  success: raise('success'),
+  error: raise('error'),
+  info: raise('info'),
+  message: raise('message'),
+  /** takes one away, or all of them; one that was not said yet is not said */
+  dismiss: (id?: Id): void => {
+    if (id === undefined) waiting.clear()
+    else waiting.delete(id)
+    stack?.toast.dismiss(id)
+  },
+})
 
 export function Toaster() {
   // Into a portal container of its own, not into the page.
@@ -35,28 +98,27 @@ export function Toaster() {
     setInto(host)
     return () => host.remove()
   }, [])
-
+  const here = useSyncExternalStore(
+    subscribe,
+    () => stack,
+    () => undefined,
+  )
+  useEffect(() => {
+    if (here !== undefined) return
+    const go = () => void fetchStack().catch(() => {})
+    // no idle callback in some browsers: a moment after everything else, then
+    if (typeof window.requestIdleCallback !== 'function') {
+      const later = window.setTimeout(go, 1500)
+      return () => window.clearTimeout(later)
+    }
+    const idle = window.requestIdleCallback(go, { timeout: 4000 })
+    return () => window.cancelIdleCallback(idle)
+  }, [here])
+  if (here === undefined) return null
+  const Drawn = here.ToastStack
   return (
     <Portal into={into}>
-      <Sonner
-        position="top-center"
-        // the viewer's theme is on the document already, and sonner's own
-        // theme prop would fight it
-        theme="system"
-        // sonner's own surface, told to use this application's: without it the
-        // library paints its own greens and reds, which belong to no palette
-        // here and read as a banner rather than a remark
-        style={
-          {
-            '--normal-bg': 'var(--q-surface-elevated)',
-            '--normal-text': 'var(--q-foreground)',
-            '--normal-border': 'var(--q-border)',
-          } as CSSProperties
-        }
-        toastOptions={{ duration: 4000 }}
-      />
+      <Drawn />
     </Portal>
   )
 }
-
-export { toast }
