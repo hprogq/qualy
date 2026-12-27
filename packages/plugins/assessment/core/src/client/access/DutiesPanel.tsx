@@ -177,7 +177,7 @@ export function DutiesPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void duties.refetch()}
-          skeleton={<WaitingPlain columns={columns} boxes={!over} height={51} />}
+          skeleton={<WaitingPlain columns={columns} boxes={!over} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (

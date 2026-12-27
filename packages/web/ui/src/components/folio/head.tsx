@@ -6,6 +6,7 @@ import type { StyleXStyles } from '@stylexjs/stylex'
 import { ChevronDownIcon, ChevronLeftIcon, TriangleAlertIcon } from 'lucide-react'
 
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
+import { useAhead } from '../../hooks/use-ahead.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { Button } from '../button.tsx'
@@ -354,6 +355,7 @@ export function FolioTabs({
   tabs,
   chosen,
   label,
+  onAhead,
 }: {
   tabs: readonly {
     readonly value: string
@@ -364,13 +366,17 @@ export function FolioTabs({
   }[]
   chosen: string
   label: string
+  /** somebody seems about to open one: what it shows can be read by then */
+  onAhead?: ((value: string) => void) | undefined
 }) {
+  const ahead = useAhead('data-tab', onAhead)
   return (
-    <TabsList aria-label={label} xstyle={styles.tabList}>
+    <TabsList aria-label={label} xstyle={styles.tabList} {...ahead}>
       {tabs.map((tab) => (
         <TabsTrigger
           key={tab.value}
           value={tab.value}
+          data-tab={tab.value}
           xstyle={[styles.tab, tab.value === chosen && styles.tabChosen]}
         >
           {tab.name}

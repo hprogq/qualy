@@ -4,6 +4,8 @@ import { Checkbox } from '@qualy/ui/checkbox'
 import { ColumnEdge } from '@qualy/ui/column-edge'
 import { Hints } from '@qualy/ui/hints'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useAhead } from '@qualy/ui/use-ahead'
+import { useArrival } from '@qualy/ui/use-arrival'
 import {
   columnWidth,
   keepColumnWidths,
@@ -157,6 +159,7 @@ export function DataTable<Row>({
   rowKey,
   cell,
   onOpen,
+  onAhead,
   stale = false,
   onHide,
   picks,
@@ -175,6 +178,8 @@ export function DataTable<Row>({
   cell: (row: Row, column: Column) => ReactNode
   /** a press anywhere on a row; the row's own link is in one of its cells */
   onOpen: (row: Row) => void
+  /** somebody seems about to open a row: what it opens can be read by then */
+  onAhead?: ((row: Row) => void) | undefined
   /** the rows are of the choice before this one */
   stale?: boolean
   onHide: (column: Column) => void
@@ -184,6 +189,16 @@ export function DataTable<Row>({
   const own = useRef<HTMLTableElement | null>(null)
   const sized = useColumnsSized(table)
   useDayFieldsReady(columns)
+  const arrival = useArrival()
+  const ahead = useAhead(
+    'data-row',
+    onAhead === undefined || stale
+      ? undefined
+      : (key) => {
+          const row = rows.find((one) => rowKey(one) === key)
+          if (row !== undefined) onAhead(row)
+        },
+  )
   const widthOf = (column: Column) => columnWidth(table, column.key, column.width)
   const seatOf = seatsOf(columns, widthOf)
   // before the ones that stay at the end, or after the last of them
@@ -269,7 +284,11 @@ export function DataTable<Row>({
             {spareAt === -1 && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
           </tr>
         </thead>
-        <tbody aria-busy={stale} {...stylex.props(styles.body, stale && styles.stale)}>
+        <tbody
+          aria-busy={stale}
+          {...ahead}
+          {...stylex.props(styles.body, arrival, stale && styles.stale)}
+        >
           {rows.map((row) => (
             <tr
               key={rowKey(row)}

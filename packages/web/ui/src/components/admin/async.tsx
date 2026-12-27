@@ -5,6 +5,7 @@ import type { StyleXStyles } from '@stylexjs/stylex'
 import { clsx } from 'clsx'
 import { Alert, AlertDescription } from '../alert.tsx'
 import { Button } from '../button.tsx'
+import { Waits } from '../outline/bone.tsx'
 import { ResourceState, type ResourceFailure } from '../resource-state.tsx'
 import { Spinner } from '../spinner.tsx'
 
@@ -99,24 +100,14 @@ export function AsyncSection({
     if (active === null || active === document.body) retryButton.current?.focus()
   }, [failedAgain])
   if (pending) {
-    if (skeleton) {
-      const sx = stylex.props(xstyle)
-      return (
-        <div
-          role="status"
-          aria-label={loadingLabel}
-          {...sx}
-          className={clsx(sx.className, className)}
-        >
-          {skeleton}
-        </div>
-      )
-    }
-    const sx = stylex.props(styles.waiting, xstyle)
-    return (
-      <div {...sx} className={clsx(sx.className, className)}>
+    return skeleton ? (
+      <Waits label={loadingLabel} xstyle={xstyle} className={className}>
+        {skeleton}
+      </Waits>
+    ) : (
+      <Waits xstyle={[styles.waiting, xstyle]} className={className}>
         <Spinner aria-label={loadingLabel} />
-      </div>
+      </Waits>
     )
   }
   if (error) {

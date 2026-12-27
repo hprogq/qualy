@@ -98,7 +98,7 @@ export function RevokedPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void revoked.refetch()}
-          skeleton={<WaitingPlain columns={columns} height={59} />}
+          skeleton={<WaitingPlain columns={columns} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (

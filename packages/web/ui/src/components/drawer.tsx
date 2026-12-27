@@ -28,6 +28,13 @@ import * as m from '@qualy/web-i18n/messages'
 //
 // The frame and what stands in it are told apart, because one drawer may show
 // two things after another: somebody, and one of their claims.
+//
+// A side is drawn out of sight as soon as somebody seems about to open it, and
+// stays once it was open: what it reads is there by the press, and coming back
+// to it finds it as it was left.
+
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+const settle = stylex.keyframes({ from: { opacity: 0.2 } })
 
 const styles = stylex.create({
   panel: {
@@ -76,7 +83,12 @@ const styles = stylex.create({
     overflowY: { default: 'hidden', [breakpoints.phone]: 'auto' },
     overscrollBehaviorY: 'contain',
     outline: 'none',
+    // begins again each time it comes into sight
+    animationName: { default: settle, [REDUCE]: 'none' },
+    animationDuration: '160ms',
+    animationTimingFunction: 'ease-out',
   },
+  sideAway: { display: 'none' },
   // the way back to what this was opened from, before what it is about
   up: {
     display: 'inline-flex',
@@ -460,6 +472,21 @@ export function DetailFace({
   }, [id])
   const sided = sides.length > 0
   const open = sides.find((one) => one.id === side)
+  /** the sides that are drawn whether or not they are open, and of which thing */
+  const [near, setNear] = useState<{ readonly of: string; readonly sides: readonly string[] }>({
+    of: id,
+    sides: [],
+  })
+  const drawn = near.of === id ? near.sides : []
+  const draw = (value: string) => {
+    if (value === GLANCE || drawn.includes(value)) return
+    setNear({ of: id, sides: [...drawn, value] })
+  }
+  const openId = open?.id
+  useEffect(() => {
+    if (openId !== undefined) draw(openId)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, openId])
   const mainHalf = (
     <div ref={mainAt} tabIndex={-1} data-half="main" {...stylex.props(styles.filed)}>
       <PartsHeld value={true}>{main.content}</PartsHeld>
@@ -580,6 +607,7 @@ export function DetailFace({
                   { value: GLANCE, name: main.name },
                   ...sides.map(({ id: value, name }) => ({ value, name })),
                 ]}
+                onAhead={draw}
               />
             </div>
           </Tabs>
@@ -609,17 +637,21 @@ export function DetailFace({
           </AtWidth>
         )}
       </header>
-      {open !== undefined ? (
-        <div
-          // another of them, or of another one, is read from its beginning
-          key={`${id} ${open.id}`}
-          tabIndex={-1}
-          data-side={open.id}
-          {...stylex.props(styles.side)}
-        >
-          <AmongColumns value={true}>{open.content}</AmongColumns>
-        </div>
-      ) : (
+      {sides.map(
+        (one) =>
+          (one === open || drawn.includes(one.id)) && (
+            <div
+              // the same side of another one is read from its beginning
+              key={`${id} ${one.id}`}
+              tabIndex={-1}
+              data-side={one.id}
+              {...stylex.props(styles.side, one !== open && styles.sideAway)}
+            >
+              <AmongColumns value={true}>{one.content}</AmongColumns>
+            </div>
+          ),
+      )}
+      {open === undefined && (
         <>
           <AtWidth from={768}>
             <div {...stylex.props(styles.halves)}>

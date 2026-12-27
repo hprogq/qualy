@@ -1,6 +1,8 @@
+import { AtWidth } from '@qualy/ui/at-width'
+import { HandWaits } from '@qualy/ui/folio'
 import { OutlineTable } from '@qualy/ui/outline'
 import type { Column } from './column.ts'
-import type { PlainColumn } from './PlainTable.tsx'
+import { type PlainColumn, PlainWaiting } from './PlainTable.tsx'
 
 // The tables of a sheet before their rows are here: the same columns, under
 // the same names, as wide as they are going to stand.
@@ -23,32 +25,30 @@ export function WaitingClaims({ columns }: { columns: readonly Column[] }) {
   )
 }
 
-/** a table of a few plain columns */
+/** a table of a few plain columns, and in the hand the lines there are instead */
 export function WaitingPlain({
   columns,
-  boxes = false,
-  tall = false,
-  height,
+  width = 640,
+  rows = 7,
+  ...of
 }: {
   columns: readonly PlainColumn[]
+  /** the least it is drawn in, as of the table itself */
+  width?: number
+  rows?: number
   /** rows may be taken together */
   boxes?: boolean
   /** a head with more in it than a word */
   tall?: boolean
-  height?: number
 }) {
   return (
-    <OutlineTable
-      exact
-      {...(height === undefined ? {} : { height })}
-      {...(tall ? { headHeight: 48 } : {})}
-      columns={columns.map(({ name, width, figure, spoken }, at) => ({
-        name,
-        ...(width === undefined ? {} : { width }),
-        ...(figure === true ? { figure: true } : {}),
-        ...(spoken === true ? { unsaid: true } : {}),
-        ...(at === 0 && boxes ? { lead: 'box' as const } : {}),
-      }))}
-    />
+    <>
+      <AtWidth from={768}>
+        <PlainWaiting columns={columns} width={width} rows={rows} {...of} />
+      </AtWidth>
+      <AtWidth below={768}>
+        <HandWaits rows={rows} />
+      </AtWidth>
+    </>
   )
 }

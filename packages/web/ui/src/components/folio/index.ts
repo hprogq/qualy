@@ -24,11 +24,14 @@ export { FolioPage } from './page.tsx'
 export { SaveFoot } from './save-foot.tsx'
 export {
   AsidePart,
+  AsideWaits,
   FactList,
+  FactWaits,
   FolioLines,
   FolioNote,
   FolioPart,
   HandLine,
+  HandWaits,
   LineOf,
   ToldNote,
 } from './parts.tsx'

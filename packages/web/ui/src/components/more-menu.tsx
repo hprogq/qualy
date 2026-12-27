@@ -29,12 +29,15 @@ export function MoreMenu({
   label,
   groups,
   outlined = false,
+  disabled = false,
   testId,
 }: {
   label: string
   groups: readonly (readonly (MoreAct | false)[])[]
   /** a key among other keys has an edge of its own */
   outlined?: boolean
+  /** nobody knows yet whether any of it may be done */
+  disabled?: boolean
   testId?: string
 }) {
   const shown = groups
@@ -47,6 +50,7 @@ export function MoreMenu({
         <Button
           variant={outlined ? 'outline' : 'ghost'}
           size={outlined ? 'icon' : 'icon-sm'}
+          disabled={disabled}
           aria-label={label}
           data-testid={testId}
         >

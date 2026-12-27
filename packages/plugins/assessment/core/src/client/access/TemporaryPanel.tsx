@@ -292,7 +292,7 @@ export function TemporaryPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void temporary.refetch()}
-          skeleton={<WaitingPlain columns={columns} boxes tall height={59} />}
+          skeleton={<WaitingPlain columns={columns} boxes tall />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (

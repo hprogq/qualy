@@ -32,7 +32,12 @@ export const useWalk = ({
   walked: Walked | null
   onOpen: (id: string) => void
   onTurn: (page: number) => void
-}): { readonly place: SheetPlace | null; readonly forget: () => void } => {
+}): {
+  readonly place: SheetPlace | null
+  /** the ones beside it on this page, which are the ones most likely to be opened next */
+  readonly near: readonly string[]
+  readonly forget: () => void
+} => {
   /** the end of the page that is being turned to, until its rows are here */
   const landing = useRef<{ readonly page: number; readonly at: 'first' | 'last' } | null>(null)
   const ids = walked?.ids ?? []
@@ -69,6 +74,7 @@ export const useWalk = ({
             onPrevious: () => step(-1),
             onNext: () => step(1),
           },
+    near: at === -1 ? [] : [ids[at + 1], ids[at - 1]].filter((id) => id !== undefined),
     forget: () => {
       landing.current = null
     },

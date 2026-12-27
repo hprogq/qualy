@@ -3,7 +3,10 @@ import * as stylex from '@stylexjs/stylex'
 import { InfoIcon, TriangleAlertIcon } from 'lucide-react'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
+import { useArrival } from '../../hooks/use-arrival.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
+import { Bone, Words } from '../outline/bone.tsx'
+import { waveAt } from '../outline/wave.ts'
 
 // What a sheet about one thing is made of: parts under names of their own,
 // facts, and lines. The column at its side is made of the same.
@@ -15,6 +18,9 @@ const styles = stylex.create({
     paddingBlockStart: 22,
     paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
   },
+  // under a name, whose line is as tall as a key at the end of it, so that a
+  // part with something to do stands as far from the next as one without
+  named: { paddingBlockStart: 20 },
   ruled: {
     marginBlockStart: 24,
     borderBlockStartWidth: 1,
@@ -48,12 +54,12 @@ const styles = stylex.create({
   toldSays: { minWidth: 0, flexGrow: 1 },
   head: {
     display: 'flex',
-    minHeight: 28,
+    minHeight: 32,
     flexWrap: 'wrap',
     alignItems: 'center',
     columnGap: 10,
     rowGap: 6,
-    marginBlockEnd: 12,
+    marginBlockEnd: 10,
   },
   name: { margin: 0, fontSize: 15, lineHeight: '22px', fontWeight: 600 },
   note: { fontSize: 13, color: tokens.mutedForeground },
@@ -64,6 +70,15 @@ const styles = stylex.create({
   besideHead: { display: 'flex', alignItems: 'baseline', gap: 10, marginBlockEnd: 10 },
   besideName: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
   besideTools: { fontSize: 13 },
+  asideLine: {
+    paddingBlock: 8,
+    borderBlockEndWidth: { default: 1, ':last-child': 0 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+    fontSize: 14,
+    lineHeight: '20px',
+  },
+  asideUnder: { fontSize: 13, lineHeight: '19px' },
   facts: {
     display: 'grid',
     gridTemplateColumns: 'auto minmax(0, 1fr)',
@@ -134,6 +149,10 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   handStill: { cursor: 'default', backgroundColor: 'transparent' },
+  fades: {
+    overflow: 'hidden',
+    maskImage: 'linear-gradient(to bottom, #000 38%, transparent 96%)',
+  },
   handWords: { display: 'block', minWidth: 0, flexGrow: 1 },
   handTop: {
     display: 'flex',
@@ -236,11 +255,14 @@ export function FolioPart({
   'data-testid'?: string
 }) {
   const held = use(PartsHeld)
+  const arrival = useArrival()
   return (
     <section
       {...marks}
       {...stylex.props(
         styles.part,
+        arrival,
+        name !== undefined && styles.named,
         held && styles.held,
         ruled && styles.ruled,
         last && styles.last,
@@ -271,8 +293,9 @@ export function AsidePart({
   first?: boolean
   children: ReactNode
 }) {
+  const arrival = useArrival()
   return (
-    <section {...stylex.props(styles.beside, !first && styles.besideNext)}>
+    <section {...stylex.props(styles.beside, arrival, !first && styles.besideNext)}>
       {name !== undefined && (
         <div {...stylex.props(styles.besideHead)}>
           <h3 {...stylex.props(styles.besideName)}>{name}</h3>
@@ -282,6 +305,20 @@ export function AsidePart({
       )}
       {children}
     </section>
+  )
+}
+
+/** a few lines of the column at the side before they are here, each with a word under it */
+export function AsideWaits({ rows = 2 }: { rows?: number }) {
+  return (
+    <div aria-hidden>
+      {Array.from({ length: rows }, (_, row) => (
+        <div key={row} {...stylex.props(styles.asideLine, waveAt(row))}>
+          <Words w={[148, 112, 168][row % 3]!} />
+          <Words w={[96, 128, 84][row % 3]!} h={9} xstyle={styles.asideUnder} />
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -304,6 +341,18 @@ export function FactList({
           </div>
         ))}
     </dl>
+  )
+}
+
+/** the same with the values still on their way: their names stand where they are going to */
+export function FactWaits({ names }: { names: readonly string[] }) {
+  return (
+    <FactList
+      of={names.map((name, at) => [
+        name,
+        <Words key={name} w={[112, 76, 148, 60, 96][at % 5]!} xstyle={waveAt(at)} />,
+      ])}
+    />
   )
 }
 
@@ -365,6 +414,7 @@ export function HandLine({
   onOpen?: (() => void) | undefined
   [mark: `data-${string}`]: string | undefined
 }) {
+  const arrival = useArrival()
   const said = (
     <>
       {lead}
@@ -383,12 +433,53 @@ export function HandLine({
     </>
   )
   return onOpen === undefined ? (
-    <div {...marks} {...stylex.props(styles.hand, styles.handStill)}>
+    <div {...marks} {...stylex.props(styles.hand, styles.handStill, arrival)}>
       {said}
     </div>
   ) : (
-    <button type="button" {...marks} onClick={onOpen} {...stylex.props(styles.hand)}>
+    <button type="button" {...marks} onClick={onOpen} {...stylex.props(styles.hand, arrival)}>
       {said}
     </button>
+  )
+}
+
+/** such rows before they are here */
+export function HandWaits({
+  rows = 7,
+  lead,
+  end = true,
+}: {
+  rows?: number
+  /** what stands before the name of each */
+  lead?: 'box' | 'ring'
+  end?: boolean
+}) {
+  return (
+    <div aria-hidden data-slot="hand-waits" {...stylex.props(styles.fades)}>
+      {Array.from({ length: rows }, (_, row) => (
+        <div key={row} {...stylex.props(styles.hand, styles.handStill, waveAt(row))}>
+          {lead !== undefined && (
+            <Bone
+              w={lead === 'box' ? 16 : 20}
+              h={lead === 'box' ? 16 : 20}
+              round={lead === 'ring'}
+            />
+          )}
+          <span {...stylex.props(styles.handWords)}>
+            <span {...stylex.props(styles.handTop)}>
+              <Words w={[132, 96, 164, 118, 148, 88][row % 6]!} h={11} />
+            </span>
+            <span {...stylex.props(styles.handUnder)}>
+              <Words w={[92, 140, 76, 112, 84, 128][row % 6]!} h={9} />
+            </span>
+          </span>
+          {end && (
+            <span {...stylex.props(styles.handEnd)}>
+              <Words w={[46, 58, 40][row % 3]!} h={9} end />
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
   )
 }

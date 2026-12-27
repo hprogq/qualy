@@ -1,6 +1,7 @@
 // What stands for something until it is here: its own shape, with grey where
 // a word or a figure goes (bone.tsx says how one is made).
-export { Bone, Outline, Wave } from './bone.tsx'
+export { Bone, Outline, Waits, Wave, Words } from './bone.tsx'
+export { waveAt } from './wave.ts'
 export { OutlineColumns, OutlineLegend, OutlineRing, OutlineStrip } from './charts.tsx'
 export {
   OutlineChoices,

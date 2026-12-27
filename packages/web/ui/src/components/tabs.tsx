@@ -6,6 +6,7 @@ import { Tabs as MTabs } from '@mantine/core'
 
 import { tokens } from '../theme/tokens.stylex.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
+import type { AheadHandlers } from '../hooks/use-ahead.ts'
 import { useSlidingMark } from '../hooks/use-sliding-mark.ts'
 import { seatOf } from '../lib/xstyle.ts'
 
@@ -216,7 +217,7 @@ function TabsList({
 }: Seat & {
   children: React.ReactNode
   'aria-label'?: string
-}) {
+} & AheadHandlers) {
   const { value, variant } = React.use(TabsCtx)
   const list = React.useRef<HTMLDivElement>(null)
   useSlidingMark(list, variant === 'line' ? { mark: '[data-slot="tabs-line"]' } : {})
@@ -265,6 +266,7 @@ function TabsTrigger({
   disabled?: boolean
   children: React.ReactNode
   'aria-label'?: string
+  'data-tab'?: string
   /** Style the widget's label wrapper when a caller needs bounded text. */
   labelXstyle?: stylex.StyleXStyles
 }) {

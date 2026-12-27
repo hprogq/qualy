@@ -193,7 +193,7 @@ export function MovedPanel({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void moved.refetch()}
-          skeleton={<WaitingPlain columns={columns} boxes={may} height={59} />}
+          skeleton={<WaitingPlain columns={columns} boxes={may} />}
           xstyle={styles.fill}
         >
           {page === undefined ? null : page.total === 0 ? (
