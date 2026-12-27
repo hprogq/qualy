@@ -80,7 +80,6 @@ export function SaveFoot({
   useLayoutEffect(
     () => () => {
       // asked as it goes: on a phone the bar is not where it was drawn first
-      // eslint-disable-next-line react-hooks/exhaustive-deps
       const bar = words.current?.parentElement
       const sheet = bar?.closest('[data-slot="folio-sheet"]')
       if (bar == null || sheet == null) return
