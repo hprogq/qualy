@@ -126,7 +126,8 @@
     "./provider": "./src/theme/mantine.tsx",
     "./theme/breakpoints.stylex": "./src/theme/breakpoints.stylex.ts",
     "./theme/layout.stylex": "./src/theme/layout.stylex.ts",
-    "./fonts.css": "./src/styles/fonts.css"
+    "./fonts.css": "./src/styles/fonts.css",
+    "./fresh-page": "./src/components/outline/fresh-page.tsx"
   },
   "peerDependencies": {
     "react": "catalog:",

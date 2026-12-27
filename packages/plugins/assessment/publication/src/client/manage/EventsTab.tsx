@@ -7,7 +7,7 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { OutlineLog } from '@qualy/ui/outline'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { publicationApi, type PublicationDetail, type PublicationStage } from '../api.ts'
 import { type EventLine, useEventLines } from './use-event-lines.ts'
 import * as m from '#messages'
@@ -71,6 +71,7 @@ const styles = stylex.create({
     fontSize: { default: 'inherit', [breakpoints.phone]: 13 },
   },
   foot: { display: 'flex', justifyContent: 'center', paddingBlockStart: 14 },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
 })
 
 const PAGE = '20'
@@ -172,16 +173,10 @@ export function EventsTab({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void events.refetch()}
-        skeleton={<OutlineLog />}
+        skeleton={<EventsWait />}
       >
         <div role="table" aria-label={m.tab_events()} data-testid="publication-events">
-          <div role="row" {...stylex.props(styles.head, styles.columns)}>
-            {[m.event_when(), m.event_act(), m.event_what(), m.event_who()].map((name) => (
-              <span key={name} role="columnheader">
-                {name}
-              </span>
-            ))}
-          </div>
+          <Heads />
           {rows.map(({ id, kind, at, act, lines, who }) => (
             <div
               key={id}
@@ -223,6 +218,54 @@ export function EventsTab({
           </div>
         )}
       </AsyncSection>
+    </div>
+  )
+}
+
+function Heads() {
+  return (
+    <div role="row" {...stylex.props(styles.head, styles.columns)}>
+      {[m.event_when(), m.event_act(), m.event_what(), m.event_who()].map((name) => (
+        <span key={name} role="columnheader">
+          {name}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** a few of them before they are here */
+function EventsWait() {
+  return (
+    <>
+      <Heads />
+      <div aria-hidden {...stylex.props(styles.waits)}>
+        {[0, 1, 2, 3, 4].map((at) => (
+          <div key={at} {...stylex.props(styles.row, styles.columns, waveAt(at))}>
+            <span {...stylex.props(styles.when)}>
+              <Words w={112} />
+            </span>
+            <span {...stylex.props(styles.act)}>
+              <Words w={56} />
+            </span>
+            <span {...stylex.props(styles.lines)}>
+              <Words w={[232, 168, 204][at % 3]!} />
+            </span>
+            <span {...stylex.props(styles.who)}>
+              <Words w={40} />
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/** the same for the whole page on its way */
+export function EventsOutline() {
+  return (
+    <div {...stylex.props(styles.page)}>
+      <EventsWait />
     </div>
   )
 }

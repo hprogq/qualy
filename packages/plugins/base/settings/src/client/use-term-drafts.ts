@@ -5,7 +5,7 @@ import { toast } from '@qualy/ui/toast'
 import { useApi, useLeaveGuard, useManifestRefresh, useRunApi } from '@qualy/web-runtime'
 import type { TermView } from '../api.ts'
 import { settingsApi } from './api.ts'
-import { TERMINOLOGY_KEY } from './terms.ts'
+import { TERMINOLOGY_KEY } from './terminology-key.ts'
 import * as m from '#messages'
 
 type Words = Readonly<Partial<Record<SupportedLocale, string>>>

@@ -10,7 +10,6 @@ import {
   FolioSheet,
   SaveFoot,
 } from '@qualy/ui/folio'
-import { OutlineForm } from '@qualy/ui/outline'
 import { actLog, type ActLogContext } from '@qualy/ui-contract'
 import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -28,6 +27,7 @@ import { AllTypes } from './types/AllTypes.tsx'
 import { NewType } from './types/NewType.tsx'
 import { TypeActs } from './types/TypeActs.tsx'
 import { TypeSheet } from './types/TypeSheet.tsx'
+import { TypesWaiting } from './types/TypesWaiting.tsx'
 import { useRuleDrafts } from './types/use-rule-drafts.ts'
 import { useStructure } from './use-structure.ts'
 import * as m from '#messages'
@@ -197,16 +197,14 @@ export default function TypesPage() {
       <ScreenFill from="tablet" />
       {shape !== undefined ? (
         <Types shape={shape} refresh={refresh} />
+      ) : failure === null ? (
+        <TypesWaiting />
       ) : (
         <FolioPage title={m.types_title()} opened="">
           <FolioSheet>
             <FolioHead ruled page={m.types_title()} title={m.types_title()} />
             <FolioBody inset>
-              {failure === null ? (
-                <OutlineForm rows={5} />
-              ) : (
-                <LoadFailure failure={failure} retrying={reading} onRetry={() => void refresh()} />
-              )}
+              <LoadFailure failure={failure} retrying={reading} onRetry={() => void refresh()} />
             </FolioBody>
           </FolioSheet>
         </FolioPage>

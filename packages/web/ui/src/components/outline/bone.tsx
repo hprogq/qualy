@@ -128,7 +128,8 @@ export function Words({
   xstyle?: StyleXStyles
 }) {
   return (
-    <span aria-hidden {...stylex.props(styles.words, end && styles.wordsEnd, xstyle)}>
+    // a line whatever the words it stands for are drawn in
+    <span aria-hidden {...stylex.props(xstyle, styles.words, end && styles.wordsEnd)}>
       {'\u200b'}
       <Bone w={w} h={h} />
     </span>

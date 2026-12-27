@@ -6,6 +6,7 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { FolioBody, FolioPart, FolioSplit } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { MoreMenu } from '@qualy/ui/more-menu'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { Tag } from '@qualy/ui/screen'
 import { Switch } from '@qualy/ui/switch'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -114,7 +115,13 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
     backgroundColor: tokens.surfaceInset,
   },
-  stageHead: { display: 'flex', alignItems: 'center', gap: 6, marginBlockEnd: 14 },
+  stageHead: {
+    display: 'flex',
+    minHeight: 32,
+    alignItems: 'center',
+    gap: 6,
+    marginBlockEnd: 14,
+  },
   stageName: { margin: 0, marginInlineEnd: 'auto', fontSize: 14, fontWeight: 600 },
   look: {
     display: 'grid',
@@ -409,6 +416,41 @@ export function ArrangeSheet({
           <Look icon={MoonIcon} name={m.doors_dark()} on={dark} onPick={() => setDark(true)} />
         </div>
         <SignInPreview tenant={tenant} doors={shown} hand={hand} dark={dark} />
+      </aside>
+    </FolioSplit>
+  )
+}
+
+/** the same before the ways in are here: its parts by name, and a row to each */
+export function ArrangeWaits() {
+  const tenant = useIdentity().data?.user?.tenant.name ?? null
+  const rows = (many: number) => (
+    <div {...stylex.props(styles.rows)}>
+      {Array.from({ length: many }, (_, at) => (
+        <div key={at} {...stylex.props(styles.row, styles.bare, waveAt(at))}>
+          <Bone w={20} h={20} />
+          <span>
+            <Words w={[72, 58][at % 2]!} h={11} />
+            <Words w={[112, 148][at % 2]!} h={9} xstyle={styles.under} />
+          </span>
+          <Bone w={34} h={18} />
+        </div>
+      ))}
+    </div>
+  )
+  return (
+    <FolioSplit>
+      <FolioBody>
+        <FolioPart name={m.doors_primary()}>{rows(2)}</FolioPart>
+        <FolioPart ruled last name={m.doors_secondary()} note={m.doors_secondaryNote()}>
+          {rows(1)}
+        </FolioPart>
+      </FolioBody>
+      <aside aria-label={m.doors_preview()} {...stylex.props(styles.stage)}>
+        <div {...stylex.props(styles.stageHead)}>
+          <h3 {...stylex.props(styles.stageName)}>{m.doors_preview()}</h3>
+        </div>
+        <SignInPreview tenant={tenant} doors={[]} hand={false} dark={false} />
       </aside>
     </FolioSplit>
   )

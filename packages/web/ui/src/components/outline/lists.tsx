@@ -85,7 +85,6 @@ const styles = stylex.create({
   },
   words: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column', gap: 9 },
   handFlush: { paddingInline: 0, borderBlockEndWidth: 0 },
-  logged: { minHeight: 60 },
   // ---- a form ----
   form: { display: 'flex', flexDirection: 'column', gap: 22 },
   field: { display: 'flex', flexDirection: 'column', gap: 10 },
@@ -348,24 +347,6 @@ export function OutlineChoices({ rows = 2 }: { rows?: number }) {
         <Wave key={row} at={row} xstyle={styles.choice}>
           <Bone w={16} h={16} />
           <Bone w={varied(row, 1, 22, 40)} />
-        </Wave>
-      ))}
-    </div>
-  )
-}
-
-/** a history: what was done, the thing it was done to under it, and when */
-export function OutlineLog({ rows = 7 }: { rows?: number }) {
-  return (
-    <div data-slot="outline-log" {...stylex.props(styles.rows, styles.fade)}>
-      {Array.from({ length: rows }, (_, row) => (
-        <Wave key={row} at={row} xstyle={[styles.handRow, styles.logged]}>
-          <Bone w={8} h={8} round />
-          <span {...stylex.props(styles.words)}>
-            <Bone w={varied(row, 1, 24, 52)} />
-            <Bone w={varied(row, 3, 14, 34)} h={10} />
-          </span>
-          <Bone w={82} h={10} end />
         </Wave>
       ))}
     </div>

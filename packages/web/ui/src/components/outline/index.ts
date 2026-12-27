@@ -7,7 +7,6 @@ export {
   OutlineChoices,
   OutlineForm,
   OutlineLines,
-  OutlineLog,
   OutlineRows,
   OutlineTable,
   type OutlineColumn,

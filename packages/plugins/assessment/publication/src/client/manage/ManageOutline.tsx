@@ -8,7 +8,6 @@ import {
   Bone,
   Outline,
   OutlineForm,
-  OutlineLog,
   OutlineRing,
   OutlineRows,
   OutlineStrip,
@@ -17,6 +16,7 @@ import {
 } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { EventsOutline } from './EventsTab.tsx'
 import { type ManageTab, TABS } from './tabs.ts'
 import * as m from '#messages'
 
@@ -213,7 +213,7 @@ function Under({ tab }: { tab: ManageTab }) {
         <OutlineForm rows={4} />
       </div>
     )
-  if (tab === 'events') return <OutlineLog />
+  if (tab === 'events') return <EventsOutline />
   return (
     <>
       <BandOutline />

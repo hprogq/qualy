@@ -5,7 +5,7 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { OutlineLog } from '@qualy/ui/outline'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { useWhen } from '@qualy/web-runtime/when'
 import * as m from '#messages'
 
@@ -61,6 +61,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   more: { display: 'flex', justifyContent: 'center', paddingBlockStart: 14 },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
 })
 
 /** one thing that is different, with what it was where that can be said */
@@ -114,7 +115,7 @@ export function ChangeList({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void read.refetch()}
-      skeleton={<OutlineLog rows={5} />}
+      skeleton={<ChangesWait />}
     >
       {changes.map(({ id, at, what, lines, reason, by, kind }) => (
         <div key={id} data-testid={testId} data-act={kind} {...stylex.props(styles.row)}>
@@ -161,5 +162,27 @@ export function ChangeList({
         </div>
       )}
     </AsyncSection>
+  )
+}
+
+/** the same before they are here, every other with a line under what was done */
+function ChangesWait() {
+  return (
+    <div aria-hidden {...stylex.props(styles.waits)}>
+      {[96, 132, 84, 116, 104, 88].map((width, at) => (
+        <div key={at} {...stylex.props(styles.row, waveAt(at))}>
+          <span {...stylex.props(styles.when)}>
+            <Words w={112} />
+          </span>
+          <div {...stylex.props(styles.said)}>
+            <Words w={width} />
+            {at % 2 === 0 && <Words w={width * 1.8} h={9} xstyle={styles.line} />}
+          </div>
+          <span {...stylex.props(styles.who)}>
+            <Words w={40} end />
+          </span>
+        </div>
+      ))}
+    </div>
   )
 }

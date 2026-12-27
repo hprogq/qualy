@@ -3,8 +3,8 @@ import { CalendarIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { DateRangePicker } from '@qualy/ui/date-range-picker'
 import { dayBegan, dayKeyOf } from '@qualy/ui/instant'
+import { Words } from '@qualy/ui/outline'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -12,7 +12,7 @@ import { useLocale } from '@qualy/web-i18n'
 import { usePickerWords } from '@qualy/web-i18n/picker-words'
 import { useDocumentNow } from '@qualy/web-runtime'
 import { useWhen } from '@qualy/web-runtime/when'
-import { DayBars, type OnDay } from '@qualy/web-table/day-bars'
+import { DayBars, DayBarsWait, type OnDay } from '@qualy/web-table/day-bars'
 import type { TrailState } from './use-trail.ts'
 import * as m from '#messages'
 
@@ -72,9 +72,10 @@ export function DaysBand({
     return (
       <div {...stylex.props(styles.band)}>
         <div {...stylex.props(styles.over)}>
-          <Skeleton height={13} width={220} radius={4} />
+          <span {...stylex.props(styles.which)}>{m.trail_days()}</span>
+          <Words w={168} />
         </div>
-        <Skeleton height={82} radius={6} />
+        <DayBarsWait days={90} />
       </div>
     )
   }

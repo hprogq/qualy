@@ -21,7 +21,11 @@ export const useStructure = () => {
   const headcounts = useQuery({ ...query.identity.getHeadcounts.queryOptions(), retry: false })
   const shape = useMemo(
     () =>
-      tree.data === undefined || types.data === undefined || rules.data === undefined
+      tree.data === undefined ||
+      types.data === undefined ||
+      rules.data === undefined ||
+      // refused is an answer as well: what is drawn by them is drawn once
+      headcounts.isPending
         ? undefined
         : shapeOf({
             locale,
@@ -31,7 +35,7 @@ export const useStructure = () => {
             rules: rules.data.rules,
             headcounts: headcounts.data?.units ?? null,
           }),
-    [locale, tree.data, types.data, rules.data, headcounts.data],
+    [locale, tree.data, types.data, rules.data, headcounts.data, headcounts.isPending],
   )
   const error = [tree, types, rules].find((read) => read.isError && read.data === undefined)?.error
   return {

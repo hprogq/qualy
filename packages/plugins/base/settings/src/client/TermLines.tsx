@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { supportedLocales } from '@qualy/i18n-contract'
 import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -86,6 +87,15 @@ const styles = stylex.create({
     fontSize: 13,
     color: tokens.mutedForeground,
   },
+  // the field is there whatever goes into it
+  box: {
+    boxSizing: 'border-box',
+    height: { default: 36, [breakpoints.phone]: 44 },
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: tokens.border,
+    borderRadius: tokens.radiusMd,
+  },
   // a heading says it over the column; without one the line says it itself
   ownIs: { display: { default: 'none', [PHONE]: 'inline', [breakpoints.phone]: 'inline' } },
 })
@@ -153,5 +163,30 @@ export function TermLines({ term, drafts }: { term: TermView; drafts: TermDrafts
         })}
       </div>
     </section>
+  )
+}
+
+/** a few terms before their words are here, each with a line to every language */
+export function TermsWait({ terms = 3 }: { terms?: number }) {
+  return (
+    <div aria-hidden>
+      {Array.from({ length: terms }, (_, at) => (
+        <div key={at} {...stylex.props(styles.term, waveAt(at))}>
+          <div {...stylex.props(styles.about)}>
+            <Words w={[64, 88, 72][at % 3]!} h={12} xstyle={styles.name} />
+            <Words w={[168, 140, 184][at % 3]!} h={9} xstyle={styles.says} />
+          </div>
+          <div {...stylex.props(styles.words)}>
+            {supportedLocales.map((locale) => (
+              <div key={locale} lang={locale} {...stylex.props(styles.line)}>
+                <span {...stylex.props(styles.tongue)}>{localeNames[locale]}</span>
+                <span {...stylex.props(styles.box)} />
+                <Words w={62} h={9} xstyle={styles.own} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }

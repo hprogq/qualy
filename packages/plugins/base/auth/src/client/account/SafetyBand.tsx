@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { KeyRoundIcon, MailIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
+import { OutlineRing, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -112,5 +113,20 @@ export function SafetyBand({ safety, own, acts }: { safety: Safety; own: Own; ac
         </div>
       )}
     </section>
+  )
+}
+
+/** the same before anybody knows how the account is kept */
+export function SafetyWaits() {
+  return (
+    <div aria-hidden {...stylex.props(styles.ground)}>
+      <div {...stylex.props(styles.band)}>
+        <OutlineRing size={92} />
+        <div {...stylex.props(styles.words)}>
+          <span {...stylex.props(styles.title)}>{m.safety_title()}</span>
+          <Words w={220} h={10} xstyle={styles.says} />
+        </div>
+      </div>
+    </div>
   )
 }

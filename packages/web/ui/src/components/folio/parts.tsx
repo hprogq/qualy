@@ -143,6 +143,7 @@ const styles = stylex.create({
     backgroundColor: { default: 'transparent', ':active': tokens.hoverSurface },
     fontFamily: 'inherit',
     textAlign: 'start',
+    textDecoration: 'none',
     color: 'inherit',
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
@@ -402,6 +403,7 @@ export function HandLine({
   end,
   lead,
   onOpen,
+  link,
   ...marks
 }: {
   name: ReactNode
@@ -412,6 +414,10 @@ export function HandLine({
   lead?: ReactNode
   /** what a press on it opens; one with nothing to open is only read */
   onOpen?: (() => void) | undefined
+  /** or it leads to a page of its own: the link, handed what is written on it */
+  link?:
+    | ((key: { readonly className: string; readonly children: ReactNode }) => ReactNode)
+    | undefined
   [mark: `data-${string}`]: string | undefined
 }) {
   const arrival = useArrival()
@@ -432,6 +438,13 @@ export function HandLine({
       {end !== undefined && <span {...stylex.props(styles.handEnd)}>{end}</span>}
     </>
   )
+  if (link !== undefined) {
+    return (
+      <div {...marks}>
+        {link({ className: stylex.props(styles.hand, arrival).className ?? '', children: said })}
+      </div>
+    )
+  }
   return onOpen === undefined ? (
     <div {...marks} {...stylex.props(styles.hand, styles.handStill, arrival)}>
       {said}

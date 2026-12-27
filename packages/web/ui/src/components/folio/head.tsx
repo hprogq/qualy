@@ -11,6 +11,7 @@ import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { AtWidth } from '../at-width.tsx'
 import { Button } from '../button.tsx'
+import { Bone } from '../outline/bone.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '../popover.tsx'
 import { TabsList, TabsTrigger } from '../tabs.tsx'
 import { useFolio } from './folio.tsx'
@@ -49,6 +50,9 @@ const styles = stylex.create({
     rowGap: 10,
   },
   named: {
+    // what is said beside the name says less where there is less room for it
+    containerType: { default: 'inline-size', [breakpoints.phone]: 'normal' },
+    containerName: 'folio-name',
     minWidth: 0,
     flexGrow: 1,
     flexShrink: 1,
@@ -166,6 +170,10 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.border,
   },
   spacer: { flexGrow: 1 },
+  keyWaits: {
+    height: { default: 36, [breakpoints.phone]: 40 },
+    borderRadius: tokens.radiusMd,
+  },
   tabList: { alignSelf: 'stretch', gap: { default: 26, [breakpoints.phone]: 20 } },
   tab: { height: 50, paddingInline: 0, fontWeight: 400 },
   tabChosen: { fontWeight: 600 },
@@ -455,4 +463,13 @@ export function FolioNotice({
       </PopoverContent>
     </Popover>
   )
+}
+
+/**
+ * The room of a key that most who come here have, for as long as nobody knows
+ * whether this reader does: on a phone the keys are a row of their own, and
+ * everything under it went down by one when they came.
+ */
+export function KeyWaits({ w = 104 }: { w?: number }) {
+  return <Bone w={w} h={36} xstyle={styles.keyWaits} />
 }

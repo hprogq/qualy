@@ -2,6 +2,7 @@ import TypesPage from '../src/client/TypesPage.tsx'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
+import { later, standing } from '@qualy/testkit/browser'
 import { addressNow, apiError } from './support/screen.tsx'
 import { open, TYPES, UNITS, units, write } from './support/world.tsx'
 
@@ -42,6 +43,20 @@ describe('what may stand under what', () => {
       },
     })
     await expect.poll(() => button('保存').elements().length).toBe(0)
+  })
+
+  it('stands in its own shape while it is read', async () => {
+    const tree = later({ roots: [UNITS.root], nodes: units() })
+    await at('/', { org: { getTree: tree.read } })
+    await expect.element(page.getByRole('status', { name: '加载中' })).toBeInTheDocument()
+    const parts = [
+      page.getByRole('heading', { level: 2, name: '全部类型' }),
+      page.getByRole('heading', { level: 3, name: '层级关系' }),
+    ]
+    const before = standing(...parts)
+    tree.come()
+    await expect.element(tick('学院', '部门')).toBeVisible()
+    expect(standing(...parts)).toEqual(before)
   })
 
   it('offers no pair that would close a circle, by the ticks as they are turned', async () => {

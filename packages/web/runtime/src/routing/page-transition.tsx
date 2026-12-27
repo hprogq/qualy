@@ -1,5 +1,6 @@
 'use client'
 import { ViewTransition, type ReactNode } from 'react'
+import { FreshPage } from '@qualy/ui/fresh-page'
 
 // Going from one page to the next.
 //
@@ -22,7 +23,7 @@ import { ViewTransition, type ReactNode } from 'react'
 export function PageTransition({ children }: { children: ReactNode }) {
   return (
     <ViewTransition name="qualy-page" share="qualy-page" default="none">
-      {children}
+      <FreshPage>{children}</FreshPage>
     </ViewTransition>
   )
 }

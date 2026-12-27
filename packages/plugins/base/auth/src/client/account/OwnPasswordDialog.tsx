@@ -45,7 +45,9 @@ export function OwnPasswordDialog({
   // said in red once a press found something wrong, for as long as it is
   const [refused, setRefused] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const rule = useQuery(query.auth.listLoginMethods.queryOptions()).data?.passwordRule ?? null
+  const rule =
+    useQuery({ ...query.auth.listLoginMethods.queryOptions(), enabled: open }).data?.passwordRule ??
+    null
   const checks = usePasswordChecks({
     password: fresh,
     min: rule?.minLength ?? 0,

@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronRightIcon } from 'lucide-react'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { aboveOf, type OrgNode, type OrgShape, withinOf } from '../shape.ts'
 import { type Block, partitionOf, TALL } from './partition.ts'
@@ -129,6 +130,8 @@ const styles = stylex.create({
   more: { width: 13, height: 13, flexShrink: 0, opacity: 0.6 },
   moreTall: { position: 'absolute', insetInlineEnd: 6, insetBlockStart: 9 },
   wire: { position: 'absolute', height: 1, backgroundColor: ink(16) },
+  still: { cursor: 'default', backgroundColor: ink(5) },
+  headStill: { display: 'flex', height: 26, alignItems: 'center' },
 })
 
 const share = (of: number) => `${String(Math.round(of * 1e6) / 1e4)}%`
@@ -270,6 +273,49 @@ export function StructureChart({
             </button>,
           ]
         })}
+      </div>
+    </div>
+  )
+}
+
+/** how many units stand in each column of a drawing nobody has the units of yet */
+const COLUMNS = [1, 2, 3, 5, 11]
+
+/** the same drawing before the units are here */
+export function ChartWaits() {
+  return (
+    <div aria-hidden {...stylex.props(styles.whole)}>
+      <div {...stylex.props(styles.heads)}>
+        {COLUMNS.map((_, at) => (
+          <span key={at} {...stylex.props(styles.head, styles.at(share(at / COLUMNS.length)))}>
+            <span {...stylex.props(styles.headStill, waveAt(at))}>
+              <Words w={[30, 42, 34][at % 3]!} />
+            </span>
+          </span>
+        ))}
+      </div>
+      <div {...stylex.props(styles.field, styles.least(LEAST))}>
+        {COLUMNS.flatMap((many, column) =>
+          Array.from({ length: many }, (_, at) => (
+            <span
+              key={`${String(column)} ${String(at)}`}
+              {...stylex.props(
+                styles.block,
+                styles.still,
+                styles.place(
+                  share(column / COLUMNS.length),
+                  share(1 / COLUMNS.length),
+                  share(at / many),
+                  share(1 / many),
+                ),
+                many < 5 && styles.tall,
+                waveAt(column + at),
+              )}
+            >
+              <Words w={[58, 74, 46, 66][(column + at) % 4]!} />
+            </span>
+          )),
+        )}
       </div>
     </div>
   )

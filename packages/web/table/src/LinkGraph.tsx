@@ -1,5 +1,6 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { Link } from '@qualy/table/ranks'
 import { layersOf } from './layers.ts'
@@ -72,6 +73,7 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
     color: tokens.mutedForeground,
   },
+  still: { cursor: 'default', backgroundColor: tokens.surface },
 })
 
 export interface GraphNode {
@@ -157,6 +159,45 @@ export function LinkGraph({
             </button>
           )
         })}
+      </div>
+    </div>
+  )
+}
+
+/** the same before anybody knows what leads to what: as many boxes one after the other */
+export function LinkWaits({
+  boxes = 7,
+  wide = 96,
+  between = 30,
+}: {
+  boxes?: number
+  wide?: number
+  between?: number
+}) {
+  const width = boxes * wide + (boxes - 1) * between
+  return (
+    <div aria-hidden {...stylex.props(styles.roll)}>
+      <div {...stylex.props(styles.field, styles.size(width, TALL))}>
+        <svg width={width} height={TALL} {...stylex.props(styles.lines)}>
+          <path
+            d={`M0 ${String(TALL / 2)}H${String(width)}`}
+            {...stylex.props(styles.line, styles.lineDim)}
+          />
+        </svg>
+        {Array.from({ length: boxes }, (_, at) => (
+          <div
+            key={at}
+            {...stylex.props(
+              styles.box,
+              styles.still,
+              styles.place(at * (wide + between), 0, wide, TALL),
+              waveAt(at),
+            )}
+          >
+            <Words w={[34, 48, 40][at % 3]!} xstyle={styles.name} />
+            <Words w={[52, 44, 58][at % 3]!} h={8} xstyle={styles.under} />
+          </div>
+        ))}
       </div>
     </div>
   )

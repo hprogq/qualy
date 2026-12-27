@@ -12,7 +12,7 @@ import { SearchSelect } from '@qualy/ui/search-select'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { OutlineLog } from '@qualy/ui/outline'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import type { ActivityAbout } from '../../entry/activity-kinds.ts'
 import { assessmentApi } from '../api.ts'
 import { byDay, useDayName } from '../batch/days.ts'
@@ -126,6 +126,8 @@ const styles = stylex.create({
   },
   none: { margin: 0, paddingBlock: 64, textAlign: 'center', color: tokens.mutedForeground },
   more: { paddingBlockStart: 20, textAlign: 'center' },
+  still: { cursor: 'default', backgroundColor: 'transparent' },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
 })
 
 export function LogTools({ own, asked }: { own: OwnClaims; asked: LogQuery }) {
@@ -251,7 +253,7 @@ export function LogPanel({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void log.refetch()}
-      skeleton={<OutlineLog />}
+      skeleton={<DaysWait />}
     >
       {rows.length === 0 && (
         <p data-testid="log-none" {...stylex.props(styles.none)}>
@@ -324,4 +326,39 @@ function useTold(ids: string, tell: (ids: readonly string[]) => void) {
   useEffect(() => {
     told.current(ids === '' ? [] : ids.split(','))
   }, [ids])
+}
+
+/** the same before it is here: a few days of a few things each */
+function DaysWait() {
+  return (
+    <div aria-hidden {...stylex.props(styles.waits)}>
+      {[2, 1, 4].map((many, day) => (
+        <div key={day} {...stylex.props(styles.day)}>
+          <div {...stylex.props(styles.dayName)}>
+            <Words w={108} xstyle={waveAt(day * 2)} />
+          </div>
+          {Array.from({ length: many }, (_, at) => (
+            <div key={at} {...stylex.props(styles.row, styles.still, waveAt(day * 2 + at))}>
+              <span {...stylex.props(styles.at)}>
+                <Words w={34} />
+              </span>
+              <span {...stylex.props(styles.mark)}>
+                <Bone w={18} h={18} round />
+              </span>
+              <span {...stylex.props(styles.what)}>
+                <Words w={62} />
+              </span>
+              <span {...stylex.props(styles.claim)}>
+                <Words w={[156, 124, 172][(day + at) % 3]!} />
+                <Words w={72} h={8} xstyle={styles.question} />
+              </span>
+              <span {...stylex.props(styles.says)}>
+                <Words w={[188, 96, 144][(day + at) % 3]!} h={9} />
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
 }

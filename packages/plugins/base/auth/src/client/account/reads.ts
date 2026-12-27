@@ -17,3 +17,6 @@ export const signInsRead = (
 export const changesRead = (page: number, limit: number) => ({
   query: { page: String(page), limit: String(limit) },
 })
+
+/** the days are the reader's own */
+export const signInDaysRead = (zone: string) => ({ query: { zone } })

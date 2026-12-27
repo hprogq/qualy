@@ -8,7 +8,6 @@ import {
   FolioPage,
   FolioSheet,
 } from '@qualy/ui/folio'
-import { OutlineLines } from '@qualy/ui/outline'
 import { actLog, type ActLogContext } from '@qualy/ui-contract'
 import {
   LoadFailure,
@@ -29,6 +28,7 @@ import { binPage } from './reads.ts'
 import type { OrgShape } from './shape.ts'
 import type { UnitAct } from './structure/acts.ts'
 import { BinSheet } from './structure/BinSheet.tsx'
+import { StructureWaiting } from './structure/StructureWaiting.tsx'
 import { UnitDialogs } from './structure/UnitDialogs.tsx'
 import { UnitSheet } from './structure/UnitSheet.tsx'
 import { treeUnits } from './structure/units-of.ts'
@@ -192,6 +192,8 @@ export default function OrgPage() {
       <ScreenFill from="tablet" />
       {shape !== undefined ? (
         <Structure shape={shape} refresh={refresh} />
+      ) : failure === null ? (
+        <StructureWaiting />
       ) : (
         <FolioPage title={m.navigation_organization()} opened="">
           <FolioSheet>
@@ -201,11 +203,7 @@ export default function OrgPage() {
               title={m.navigation_organization()}
             />
             <FolioBody inset>
-              {failure === null ? (
-                <OutlineLines />
-              ) : (
-                <LoadFailure failure={failure} retrying={reading} onRetry={() => void refresh()} />
-              )}
+              <LoadFailure failure={failure} retrying={reading} onRetry={() => void refresh()} />
             </FolioBody>
           </FolioSheet>
         </FolioPage>

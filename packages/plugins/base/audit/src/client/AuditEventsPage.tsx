@@ -1,5 +1,11 @@
 'use client'
-import { ContentsGap, ContentsHeading, ContentsLine, FolioPage } from '@qualy/ui/folio'
+import {
+  ContentsGap,
+  ContentsHeading,
+  ContentsLine,
+  ContentsWaits,
+  FolioPage,
+} from '@qualy/ui/folio'
 import { ScreenFill, usePageTitle } from '@qualy/web-runtime'
 import { ActDrawer } from './ActDrawer.tsx'
 import { ActsSheet } from './ActsSheet.tsx'
@@ -44,10 +50,11 @@ export default function AuditEventsPage() {
               chosen={place.view === SIGN_INS}
               onPick={() => show(SIGN_INS)}
             />
-            {areas.length > 0 && (
+            {(areas.length > 0 || summary.isPending) && (
               <>
                 <ContentsGap />
                 <ContentsHeading>{m.trail_byArea()}</ContentsHeading>
+                {summary.isPending && <ContentsWaits />}
                 {areas.map(({ id, name, many }) => (
                   <ContentsLine
                     key={id}

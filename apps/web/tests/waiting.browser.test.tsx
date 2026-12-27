@@ -4,7 +4,8 @@ import { commands, page, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { AsyncSection } from '@qualy/ui/admin'
 import { DetailFace, DetailFrame } from '@qualy/ui/drawer'
-import { FolioPart, HandLine, HandWaits } from '@qualy/ui/folio'
+import { ContentsLine, ContentsWaits, FolioPart, HandLine, HandWaits } from '@qualy/ui/folio'
+import { FreshPage } from '@qualy/ui/fresh-page'
 import { Outline, Waits, Words } from '@qualy/ui/outline'
 import { UiProvider } from '@qualy/ui/provider'
 import '../src/app.css'
@@ -67,6 +68,36 @@ describe('a part of a page on its way', () => {
     )
   })
 
+  it('says with the first of a page what is missing of it, and later what begins to wait on it', async () => {
+    function Page() {
+      const [more, setMore] = useState(false)
+      return (
+        <FreshPage>
+          <Section pending name="with the page" />
+          <button type="button" onClick={() => setMore(true)}>
+            more
+          </button>
+          {more && <Section pending name="on the page" />}
+        </FreshPage>
+      )
+    }
+    function Site() {
+      const [gone, setGone] = useState(false)
+      return (
+        <UiProvider scheme="light">
+          <button type="button" onClick={() => setGone(true)}>
+            go
+          </button>
+          {gone && <Page />}
+        </UiProvider>
+      )
+    }
+    await render(<Site />)
+    await page.getByRole('button', { name: 'go' }).click()
+    const waits = () => [...document.querySelectorAll('[data-slot="waits"]')]
+    expect(waits().map((one) => getComputedStyle(one).animationName)).toEqual(['none'])
+  })
+
   it('comes in where grey stood for it, and is simply there where none did', async () => {
     function Page() {
       const [pending, setPending] = useState(true)
@@ -89,6 +120,33 @@ describe('a part of a page on its way', () => {
     expect(comesIn(page.getByTestId('part read').element())).toBe(true)
     await page.getByRole('button', { name: 'more' }).click()
     expect(comesIn(page.getByTestId('part more').element())).toBe(false)
+  })
+
+  it('has the lines of the contents stand where the lines are going to', async () => {
+    await page.viewport(1280, 800)
+    await render(
+      <UiProvider scheme="light">
+        <div data-testid="waits">
+          <ContentsWaits depths={[0, 1, 2]} />
+        </div>
+        <div data-testid="lines">
+          {[0, 1, 2].map((depth) => (
+            <ContentsLine
+              key={depth}
+              name={String(depth)}
+              depth={depth}
+              figure={depth}
+              chosen={false}
+              onPick={() => {}}
+            />
+          ))}
+        </div>
+      </UiProvider>,
+    )
+    const [waits, lines] = ['waits', 'lines'].map(
+      (id) => page.getByTestId(id).element().getBoundingClientRect().height,
+    )
+    expect(waits).toBe(lines)
   })
 
   it('is as tall as the lines it stands for', async () => {

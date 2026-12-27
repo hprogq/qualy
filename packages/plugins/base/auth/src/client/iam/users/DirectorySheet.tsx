@@ -9,6 +9,7 @@ import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioHead, FolioNote, FolioSheet, HandLine } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { Nothing } from '@qualy/ui/nothing'
+import { Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -93,10 +94,13 @@ const styles = stylex.create({
 export function DirectorySheet({
   directory,
   frame,
+  waits,
   onAct,
 }: {
   directory: Directory
   frame: PeopleFrame
+  /** the units and kinds are still on their way: whoever is here already is told with them */
+  waits: boolean
   onAct: (act: PeopleAct) => void
 }) {
   const { place, moves, list, write, clear, open, ahead, refresh } = directory
@@ -109,7 +113,7 @@ export function DirectorySheet({
   const [making, setMaking] = useState(false)
   const [finding, setFinding] = useState(false)
   const { table, numbers } = place
-  const page = list.data
+  const page = waits ? undefined : list.data
   const people = page?.items ?? []
   const total = page?.total ?? 0
   const sought = table.search.trim()
@@ -259,7 +263,7 @@ export function DirectorySheet({
     <FolioSheet>
       <FolioHead
         page={m.users_title()}
-        title={title}
+        title={waits && table.unitId !== null ? <Words w={104} h={16} /> : title}
         contentsLabel={m.people_choose()}
         {...(line.length > 1
           ? {
@@ -334,7 +338,7 @@ export function DirectorySheet({
           </FolioNote>
         )}
         <AsyncSection
-          pending={list.isPending && !list.isError}
+          pending={(waits || list.isPending) && !list.isError}
           error={list.isError && page === undefined ? failures.of(list.error) : null}
           retrying={list.isFetching}
           headingLevel={2}

@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 
@@ -145,6 +146,20 @@ export function TickCards({
           </button>
         )
       })}
+    </div>
+  )
+}
+
+/** as many of them before anybody knows what they are of */
+export function TickCardsWait({ cards = 6 }: { cards?: number }) {
+  return (
+    <div aria-hidden {...stylex.props(styles.cards)}>
+      {Array.from({ length: cards }, (_, at) => (
+        <div key={at} {...stylex.props(styles.card, styles.still, waveAt(at))}>
+          <span {...stylex.props(styles.seat)} />
+          <Words w={[54, 70, 46][at % 3]!} xstyle={styles.name} />
+        </div>
+      ))}
     </div>
   )
 }

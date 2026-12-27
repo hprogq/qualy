@@ -1,9 +1,18 @@
 import * as stylex from '@stylexjs/stylex'
 import { useState } from 'react'
 import { ConfirmDialog, Field } from '@qualy/ui/admin'
-import { FolioBody, FolioNote, FolioPart, FolioSplit, SaveFoot } from '@qualy/ui/folio'
+import {
+  AsidePart,
+  FactWaits,
+  FolioAside,
+  FolioBody,
+  FolioNote,
+  FolioPart,
+  FolioSplit,
+  SaveFoot,
+} from '@qualy/ui/folio'
 import { Input } from '@qualy/ui/input'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { OutlineForm } from '@qualy/ui/outline'
 import { Switch } from '@qualy/ui/switch'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -11,11 +20,11 @@ import { toast } from '@qualy/ui/toast'
 import { useList, useLocale } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApi, useApiMutation, useSheetDrafts } from '@qualy/web-runtime'
-import { TickCards } from '@qualy/web-table/tick-cards'
+import { TickCards, TickCardsWait } from '@qualy/web-table/tick-cards'
 import { authApi } from '../../api.ts'
 import { gapped } from '../../sign-in/gapped.ts'
 import { CopyLine } from './CopyLine.tsx'
-import { DoorAside } from './DoorAside.tsx'
+import { DoorAside, UsageWaits } from './DoorAside.tsx'
 import type { Activity, Door, DoorDetail, UserTypeRow } from './doors.ts'
 import type { EntranceKind } from './form-values.ts'
 import { IconChoice } from './IconChoice.tsx'
@@ -49,7 +58,6 @@ const styles = stylex.create({
     rowGap: 18,
   },
   connection: { display: 'flex', flexDirection: 'column', gap: 18 },
-  bones: { display: 'flex', flexDirection: 'column', gap: 12 },
 })
 
 export function DoorSheet({
@@ -159,10 +167,7 @@ export function DoorSheet({
           {(connected || detail === undefined || detail.callbackUrl !== null) && (
             <FolioPart ruled name={m.doors_connection()}>
               {detail === undefined ? (
-                <div {...stylex.props(styles.bones)}>
-                  <Skeleton height={38} />
-                  <Skeleton height={38} />
-                </div>
+                <OutlineForm rows={2} />
               ) : (
                 <div {...stylex.props(styles.connection)}>
                   {detail.callbackUrl !== null && (
@@ -236,5 +241,29 @@ export function DoorSheet({
         onConfirm={() => void save().then(() => setAsking(false))}
       />
     </>
+  )
+}
+
+/** one door before anybody knows which it is */
+export function DoorWaits() {
+  return (
+    <FolioSplit>
+      <FolioBody>
+        <FolioPart name={m.doors_audience()}>
+          <TickCardsWait cards={5} />
+        </FolioPart>
+        <FolioPart ruled name={m.doors_connection()}>
+          <OutlineForm rows={2} />
+        </FolioPart>
+      </FolioBody>
+      <FolioAside label={m.doors_usage()}>
+        <AsidePart first name={m.doors_lately()}>
+          <UsageWaits />
+        </AsidePart>
+        <AsidePart name={m.doors_standing()}>
+          <FactWaits names={[m.doors_sessions(), m.doors_code(), m.types_createdAt()]} />
+        </AsidePart>
+      </FolioAside>
+    </FolioSplit>
   )
 }

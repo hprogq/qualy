@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { entrance } from '@qualy/ui/entrance'
 import { OutlineLegend } from '@qualy/ui/outline'
@@ -164,6 +164,8 @@ export function PartStrip({
   pieces?: number
 }) {
   const enters = useEnters()
+  // one that stood grey until it was known takes on its colours where it stands
+  const [whole] = useState(parts.length > 0)
   const given = allotted(
     parts.map(({ many }) => many),
     pieces,
@@ -172,7 +174,7 @@ export function PartStrip({
     Array.from({ length: given[at]! }, (_, index) => ({ ...part, first: index === 0 })),
   )
   return (
-    <div aria-hidden {...stylex.props(styles.strip, enters && entrance.drawn)}>
+    <div aria-hidden {...stylex.props(styles.strip, enters && whole && entrance.drawn)}>
       {drawn.length === 0
         ? Array.from({ length: pieces }, (_, at) => (
             <span key={at} {...stylex.props(styles.piece, styles.none)} />

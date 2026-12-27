@@ -11,7 +11,7 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { OutlineLog } from '@qualy/ui/outline'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import type { Message } from '@qualy/i18n-contract'
 import { REVIEW_ACTS, type ReviewAct } from '../../../review/act-kinds.ts'
 import { byDay, useDayName } from '../../batch/days.ts'
@@ -151,6 +151,7 @@ const styles = stylex.create({
   quiet: { color: tokens.mutedForeground },
   more: { marginBlockStart: 14, marginInlineStart: -10 },
   fill: { flexGrow: 1 },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
 })
 
 const ACT_WORD: Readonly<Record<ReviewAct, Message>> = {
@@ -367,7 +368,7 @@ export function ActsList({ work }: { work: ReviewDesk }): ReactNode {
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void acts.refetch()}
       xstyle={styles.fill}
-      skeleton={<OutlineLog />}
+      skeleton={<DaysWait />}
     >
       <ActDays work={work} />
       {none && (
@@ -416,5 +417,43 @@ export function ActsSheet({ work }: { work: ReviewDesk }) {
         <ActsList work={work} />
       </FolioBody>
     </FolioSheet>
+  )
+}
+
+/** the same before they are here: a few days of a few acts each */
+function DaysWait() {
+  return (
+    <div aria-hidden {...stylex.props(styles.waits)}>
+      {[3, 4].map((many, day) => (
+        <div key={day}>
+          <div {...stylex.props(styles.dayHead)}>
+            <Words w={148} xstyle={waveAt(day * 3)} />
+          </div>
+          {Array.from({ length: many }, (_, at) => (
+            <div key={at} {...stylex.props(styles.row, waveAt(day * 3 + at))}>
+              <span {...stylex.props(styles.time)}>
+                <Words w={34} />
+              </span>
+              <span {...stylex.props(styles.mark)}>
+                <Bone w={18} h={18} round />
+              </span>
+              <span {...stylex.props(styles.act)}>
+                <Words w={48} />
+              </span>
+              <span {...stylex.props(styles.who)}>
+                <Words w={112} />
+              </span>
+              <div {...stylex.props(styles.claim)}>
+                <Words w={[176, 132, 204][(day + at) % 3]!} />
+                <Words w={76} h={8} xstyle={styles.item} />
+              </div>
+              <span {...stylex.props(styles.state)}>
+                <Words w={36} end />
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }

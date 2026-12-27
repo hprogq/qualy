@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
-import { OutlineColumns, Words } from '@qualy/ui/outline'
+import { Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { DayBars } from '@qualy/web-table/day-bars'
+import { DayBars, DayBarsWait } from '@qualy/web-table/day-bars'
 import * as m from '#messages'
 
 // How much AI was used lately: a few figures, and a column of small pieces to
@@ -67,10 +67,7 @@ export function Days({
   height?: number
 }) {
   return starts === undefined || days === undefined ? (
-    <>
-      <OutlineColumns height={height} columns={30} />
-      <Words w={48} h={9} xstyle={axis.line} />
-    </>
+    <DayBarsWait height={height} />
   ) : (
     <DayBars
       today
@@ -81,6 +78,3 @@ export function Days({
     />
   )
 }
-
-// as tall as the days named under the columns
-const axis = stylex.create({ line: { marginBlockStart: 6, fontSize: 12, lineHeight: '18px' } })

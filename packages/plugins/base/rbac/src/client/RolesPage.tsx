@@ -17,7 +17,6 @@ import {
   FolioTabs,
   SaveFoot,
 } from '@qualy/ui/folio'
-import { OutlineForm } from '@qualy/ui/outline'
 import { Segmented, Status, Tag } from '@qualy/ui/screen'
 import { Tabs } from '@qualy/ui/tabs'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -43,6 +42,7 @@ import { NewRole } from './roles/NewRole.tsx'
 import { permissionsRead } from './roles/reads.ts'
 import { RoleActs } from './roles/RoleActs.tsx'
 import { RoleSheet, type RoleTab } from './roles/RoleSheet.tsx'
+import { RolesWaiting } from './roles/RolesWaiting.tsx'
 import { useStanding } from './roles/use-standing.ts'
 import { kindWords } from './roles/words.ts'
 import type { Permission, Role, RoleKind, RoleRules } from './rules/role-rules.ts'
@@ -433,20 +433,18 @@ export default function RolesPage() {
       <ScreenFill from="tablet" />
       {ordered !== undefined && permissions.data !== undefined ? (
         <Roles rules={ordered} permissions={permissions.data.permissions} refresh={refresh} />
+      ) : !failed.isError ? (
+        <RolesWaiting />
       ) : (
         <FolioPage title={m.roles_title()} opened="">
           <FolioSheet>
             <FolioHead ruled page={m.roles_title()} title={m.roles_title()} />
             <FolioBody inset>
-              {failed.isError ? (
-                <LoadFailure
-                  failure={failures.of(failed.error)}
-                  retrying={failed.isFetching}
-                  onRetry={() => void failed.refetch()}
-                />
-              ) : (
-                <OutlineForm rows={5} />
-              )}
+              <LoadFailure
+                failure={failures.of(failed.error)}
+                retrying={failed.isFetching}
+                onRetry={() => void failed.refetch()}
+              />
             </FolioBody>
           </FolioSheet>
         </FolioPage>

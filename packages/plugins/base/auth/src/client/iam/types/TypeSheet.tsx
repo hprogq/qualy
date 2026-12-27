@@ -8,6 +8,7 @@ import {
   FolioPart,
   FolioSplit,
 } from '@qualy/ui/folio'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { Status } from '@qualy/ui/screen'
 import { Switch } from '@qualy/ui/switch'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -268,5 +269,23 @@ export function TypeSheet({
         </AsidePart>
       </FolioAside>
     </FolioSplit>
+  )
+}
+
+/** the ways in of a type before they are here, each on a line as tall as it is going to be */
+export function WaysWait() {
+  return (
+    <div aria-hidden>
+      {[62, 84].map((width, at) => (
+        <div key={at} {...stylex.props(styles.way, waveAt(at))}>
+          <Bone w={20} h={20} />
+          <span>
+            <Words w={width} />
+            <Words w={width * 2} h={9} xstyle={styles.under} />
+          </span>
+          <Bone w={34} h={18} />
+        </div>
+      ))}
+    </div>
   )
 }

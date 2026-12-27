@@ -11,7 +11,7 @@ import {
   FolioSplit,
 } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
-import { OutlineForm } from '@qualy/ui/outline'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { Tag } from '@qualy/ui/screen'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -141,6 +141,23 @@ function Facts({ own }: { own: Own }) {
   )
 }
 
+/** the same by name, before anybody knows who it is */
+function FactsWait() {
+  const number = useTerm(authTerms.businessNumber)
+  return (
+    <dl {...stylex.props(styles.facts)}>
+      {[m.account_name(), number, m.field_userType(), m.person_placement()].map((name, at) => (
+        <div key={name} {...stylex.props(styles.fact, waveAt(at))}>
+          <dt {...stylex.props(styles.what)}>{name}</dt>
+          <dd {...stylex.props(styles.value)}>
+            <Words w={[76, 104, 64, 176][at]!} />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /** the sheet about who the reader is; the page's own name is what a phone heads it with */
 export function ProfileSheet() {
   const query = useApiQuery(authApi)
@@ -162,9 +179,19 @@ export function ProfileSheet() {
             retryLabel={commonMessages.action_retry()}
             onRetry={() => void read.refetch()}
             skeleton={
-              <FolioPart name={m.account_basics()}>
-                <OutlineForm rows={5} />
-              </FolioPart>
+              <>
+                <FolioPart name={m.account_basics()} note={m.account_basicsNote()}>
+                  <FactsWait />
+                </FolioPart>
+                <FolioPart ruled name={m.users_email()}>
+                  <div aria-hidden {...stylex.props(styles.mailbox)}>
+                    <Words w={168} />
+                  </div>
+                </FolioPart>
+                <FolioPart ruled last name={m.account_preferences()}>
+                  <Words w={96} />
+                </FolioPart>
+              </>
             }
           >
             {own !== undefined && (

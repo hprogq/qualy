@@ -2,6 +2,7 @@ import TerminologyPage from '../src/client/TerminologyPage.tsx'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
+import { later } from '@qualy/testkit/browser'
 import { termRef } from '@qualy/settings-contract'
 import { useTerm } from '../src/client/terms.ts'
 import { TERMS_CONTEXT } from '../src/terms-context.ts'
@@ -95,6 +96,20 @@ const saved = (version = 3) =>
 
 describe('the terminology screen', () => {
   beforeEach(() => page.viewport(1280, 800))
+
+  it('has a line to each language before the words are here, where they are going to stand', async () => {
+    const terms = later(terminology())
+    await open({ getTerminology: terms.read })
+    const first = () => {
+      const [line] = page.getByText('简体中文').elements()
+      return line!.getBoundingClientRect().left
+    }
+    await expect.element(page.getByText('简体中文').first()).toBeVisible()
+    const before = first()
+    terms.come()
+    await expect.element(field('简体中文')).toBeVisible()
+    expect(first()).toBe(before)
+  })
 
   it("has a line to each language, with the product's own word beside it", async () => {
     await open({ getTerminology: () => Effect.succeed(terminology({ 'zh-CN': '工号' }, 1)) })

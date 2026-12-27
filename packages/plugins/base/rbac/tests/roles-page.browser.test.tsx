@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { later, standing } from '@qualy/testkit/browser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { addressNow } from '@qualy/testkit/browser'
@@ -221,6 +222,28 @@ afterEach(() => {
 })
 
 describe('all the roles', () => {
+  it('stands in its own shape while it is read, of one role or of them all', async () => {
+    await page.viewport(1440, 900)
+    const all = later(rules())
+    const { unmount } = await open('/roles', {}, { getRoleRules: all.read })
+    await expect.element(page.getByRole('status', { name: '加载中' })).toBeInTheDocument()
+    const parts = [
+      page.getByRole('heading', { level: 2, name: '全部角色' }),
+      page.getByRole('tab', { name: '权限总表' }),
+    ]
+    const before = standing(...parts)
+    all.come()
+    await expect.element(page.getByRole('table', { name: '权限总表' })).toBeVisible()
+    expect(standing(...parts)).toEqual(before)
+    await unmount()
+    // the one an address names is not called by the name of all of them
+    await open(`/roles?role=${ROLE.tutor}&tab=people`, {}, { getRoleRules: () => Effect.never })
+    await expect
+      .element(page.getByRole('tab', { name: '任职人员' }))
+      .toHaveAttribute('aria-selected', 'true')
+    expect(page.getByRole('heading', { level: 2, name: '全部角色' }).elements()).toHaveLength(0)
+  })
+
   it('stand by how far they reach, with how many hold each', async () => {
     await open()
     const contents = page.getByRole('navigation')

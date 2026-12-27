@@ -1,15 +1,14 @@
 'use client'
 import { useMemo, useState } from 'react'
-import { AsyncSection } from '@qualy/ui/admin'
 import {
   ContentsGap,
   ContentsLine,
+  ContentsWaits,
   FolioBody,
   FolioHead,
   FolioPage,
   FolioSheet,
 } from '@qualy/ui/folio'
-import { OutlineLines } from '@qualy/ui/outline'
 import {
   actLog,
   type ActLogContext,
@@ -20,8 +19,8 @@ import {
   personPlaces,
   personSection,
 } from '@qualy/ui-contract'
-import * as commonMessages from '@qualy/web-i18n/messages'
 import {
+  LoadFailure,
   PluginSurface,
   ScreenFill,
   UiSlot,
@@ -52,7 +51,21 @@ const AT_FIRST = 40
 /** so few units are found by reading down them */
 const FEW = 12
 
-function People({ directory, frame }: { directory: Directory; frame: PeopleFrame }) {
+/** as deep as units usually stand, for as long as nobody knows them */
+const DEPTHS = [0, 1, 2, 3, 4, 4, 4, 4, 3, 2, 3, 4, 4, 1, 1]
+/** what the page is drawn with before anybody has said what there is to people */
+const NOBODY: PeopleFrame = { units: [], orgTypes: [], userTypes: [], ways: [] }
+
+function People({
+  directory,
+  frame,
+  waits,
+}: {
+  directory: Directory
+  frame: PeopleFrame
+  /** the units and kinds are still on their way */
+  waits: boolean
+}) {
   const { place, list, show } = directory
   const readable = useSlotOffered(actLog)
   // whoever is opened is a press away, and so is what other plugins say of them
@@ -79,7 +92,16 @@ function People({ directory, frame }: { directory: Directory; frame: PeopleFrame
         title={m.users_title()}
         opened={whole ? (unitId ?? '') : place.view}
         note={narrowed && whole ? m.people_noteMatching() : m.people_note()}
-        {...(frame.units.length > FEW ? { tools: <UnitSeek tree={tree} /> } : {})}
+        {...(frame.units.length > FEW || waits
+          ? {
+              tools: (
+                // it looks through lines that are not here yet
+                <div inert={waits}>
+                  <UnitSeek tree={tree} />
+                </div>
+              ),
+            }
+          : {})}
         lines={
           <>
             {tree.found === null && (
@@ -115,6 +137,7 @@ function People({ directory, frame }: { directory: Directory; frame: PeopleFrame
                 <ContentsGap />
               </>
             )}
+            {waits && <ContentsWaits depths={DEPTHS} />}
             <UnitTreeLines
               tree={tree}
               chosen={unitId}
@@ -165,11 +188,20 @@ function People({ directory, frame }: { directory: Directory; frame: PeopleFrame
             </FolioBody>
           </FolioSheet>
         ) : (
-          <DirectorySheet directory={directory} frame={frame} onAct={setAct} />
+          <DirectorySheet directory={directory} frame={frame} waits={waits} onAct={setAct} />
         )}
       </FolioPage>
-      <PersonPanel directory={directory} frame={frame} onAct={setAct} />
-      <PeopleDialogs frame={frame} act={act} directory={directory} onClose={() => setAct(null)} />
+      {!waits && (
+        <>
+          <PersonPanel directory={directory} frame={frame} onAct={setAct} />
+          <PeopleDialogs
+            frame={frame}
+            act={act}
+            directory={directory}
+            onClose={() => setAct(null)}
+          />
+        </>
+      )}
     </>
   )
 }
@@ -182,25 +214,22 @@ export default function UsersPage() {
   return (
     <>
       <ScreenFill from="tablet" />
-      {frame.data !== undefined ? (
-        <People directory={directory} frame={frame.data} />
+      {frame.data !== undefined || !frame.isError ? (
+        <People
+          directory={directory}
+          frame={frame.data ?? NOBODY}
+          waits={frame.data === undefined}
+        />
       ) : (
         <FolioPage title={m.users_title()} opened="">
           <FolioSheet>
             <FolioHead ruled page={m.users_title()} title={m.users_title()} />
             <FolioBody inset>
-              <AsyncSection
-                pending={frame.isPending}
-                error={frame.isError ? failures.of(frame.error) : null}
+              <LoadFailure
+                failure={failures.of(frame.error)}
                 retrying={frame.isFetching}
-                headingLevel={2}
-                loadingLabel={commonMessages.state_loading()}
-                retryLabel={commonMessages.action_retry()}
                 onRetry={() => void frame.refetch()}
-                skeleton={<OutlineLines />}
-              >
-                {null}
-              </AsyncSection>
+              />
             </FolioBody>
           </FolioSheet>
         </FolioPage>

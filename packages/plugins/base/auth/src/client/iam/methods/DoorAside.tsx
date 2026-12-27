@@ -1,11 +1,11 @@
 import * as stylex from '@stylexjs/stylex'
 import { AsidePart, FactList, FolioAside } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
-import { Skeleton } from '@qualy/ui/skeleton'
+import { Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { PageLink } from '@qualy/web-runtime'
 import { useWhen } from '@qualy/web-runtime/when'
-import { DayBars } from '@qualy/web-table/day-bars'
+import { DayBars, DayBarsWait } from '@qualy/web-table/day-bars'
 import { type Activity, type Door, type DoorDetail, triedOf } from './doors.ts'
 import { signInReasonWords } from './refusal-words.ts'
 import * as m from '#messages'
@@ -37,8 +37,6 @@ const styles = stylex.create({
   reason: { display: 'contents' },
   reasonName: { color: tokens.surfaceMutedForeground },
   times: { margin: 0, fontVariantNumeric: 'tabular-nums' },
-  bones: { display: 'flex', flexDirection: 'column', gap: 10 },
-  bone: { width: '70%', height: 16 },
 })
 
 function Figure({ of, what, due = false }: { of: number; what: string; due?: boolean }) {
@@ -49,6 +47,25 @@ function Figure({ of, what, due = false }: { of: number; what: string; due?: boo
         {m.figure({ count: of })}
       </dd>
     </div>
+  )
+}
+
+/** how often it was used, before it has been counted */
+export function UsageWaits() {
+  return (
+    <>
+      <dl {...stylex.props(styles.figures)}>
+        {[m.doors_succeeded(), m.doors_people(), m.doors_failed()].map((what) => (
+          <div key={what} {...stylex.props(styles.one)}>
+            <dt {...stylex.props(styles.what)}>{what}</dt>
+            <dd {...stylex.props(styles.figure)}>
+              <Words w={28} h={13} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <DayBarsWait height={60} />
+    </>
   )
 }
 
@@ -88,10 +105,7 @@ export function DoorAside({
               })}
         >
           {activity === undefined ? (
-            <div {...stylex.props(styles.bones)}>
-              <Skeleton className={stylex.props(styles.bone).className} />
-              <Skeleton height={60} />
-            </div>
+            <UsageWaits />
           ) : mine === undefined ? (
             <span {...stylex.props(styles.quiet)}>{m.doors_noSignIns()}</span>
           ) : (

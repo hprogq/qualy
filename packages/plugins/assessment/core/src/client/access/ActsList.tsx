@@ -7,7 +7,7 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { OutlineLog } from '@qualy/ui/outline'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { useActSaid } from './act-words.ts'
 import { KindKeys } from './KindKeys.tsx'
@@ -88,6 +88,8 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   more: { display: 'flex', justifyContent: 'center', paddingBlock: 18 },
+  still: { cursor: 'default', backgroundColor: 'transparent' },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
 })
 
 export function ActsList({
@@ -129,7 +131,7 @@ export function ActsList({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void acts.refetch()}
-        skeleton={<OutlineLog />}
+        skeleton={<ActsWait />}
       >
         {all === undefined ? null : all.length === 0 ? (
           <NothingHere
@@ -182,5 +184,27 @@ export function ActsList({
         )}
       </AsyncSection>
     </>
+  )
+}
+
+/** the same before they are here */
+function ActsWait() {
+  return (
+    <div aria-hidden {...stylex.props(styles.list, styles.waits)}>
+      {[148, 196, 124, 172, 156, 188].map((width, at) => (
+        <div key={at} {...stylex.props(styles.one, styles.still, waveAt(at))}>
+          <span {...stylex.props(styles.at)}>
+            <Words w={116} />
+          </span>
+          <span {...stylex.props(styles.words)}>
+            <Words w={width} />
+            <Words w={width * 1.4} h={9} xstyle={styles.under} />
+          </span>
+          <span {...stylex.props(styles.by)}>
+            <Words w={40} end />
+          </span>
+        </div>
+      ))}
+    </div>
   )
 }

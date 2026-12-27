@@ -5,6 +5,7 @@ import {
   ContentsHead,
   ContentsLine,
   ContentsList,
+  ContentsWaits,
 } from '@qualy/ui/folio'
 import type { ListedFormula } from '../../api.ts'
 import { StandingMark } from './standing.tsx'
@@ -18,8 +19,9 @@ export function FormulaContents({
   chosen,
   onPick,
 }: {
-  readonly active: readonly ListedFormula[]
-  readonly total: number
+  /** missing for as long as they are on their way */
+  readonly active: readonly ListedFormula[] | undefined
+  readonly total: number | undefined
   readonly archived: readonly ListedFormula[]
   /** empty for all of them */
   readonly chosen: string
@@ -47,13 +49,13 @@ export function FormulaContents({
         <ContentsLine
           id="all"
           name={m.list_all()}
-          figure={total}
+          {...(total === undefined ? {} : { figure: total })}
           chosen={chosen === ''}
           tall
           onPick={() => onPick('')}
         />
         <ContentsGap />
-        {active.map(line)}
+        {active === undefined ? <ContentsWaits figures={false} /> : active.map(line)}
         {archived.length > 0 && (
           <>
             <ContentsAway

@@ -144,7 +144,7 @@ export function ActsSheet({ trail, title }: { trail: TrailState; title: string }
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
-          skeleton={<WaitingClaims columns={columns} />}
+          skeleton={<WaitingClaims columns={columns} boxes={false} />}
         >
           {total === 0 ? (
             narrowed ? (

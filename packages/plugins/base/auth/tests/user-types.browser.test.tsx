@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
+import { later, standing } from '@qualy/testkit/browser'
 import type { authApi } from '@qualy/plugin-auth/client/api'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import UserTypesPage from '../src/client/iam/UserTypesPage.tsx'
@@ -147,6 +148,18 @@ const nothing = { allow: [], forbid: [] }
 
 describe('every kind of person at once', () => {
   beforeEach(() => page.viewport(1440, 900))
+
+  it('stands in its own shape while it is read', async () => {
+    await page.viewport(1440, 900)
+    const all = later(rules())
+    await open('', { getUserTypeRules: all.read })
+    await expect.element(page.getByRole('status', { name: '加载中' })).toBeInTheDocument()
+    const title = page.getByRole('heading', { level: 2, name: '全部类型' })
+    const before = standing(title)
+    all.come()
+    await expect.element(page.getByRole('table')).toBeVisible()
+    expect(standing(title)).toEqual(before)
+  })
 
   it('saves where people may stand and how they sign in together', async () => {
     const change = write()

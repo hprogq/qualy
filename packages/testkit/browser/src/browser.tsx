@@ -379,3 +379,19 @@ function Address() {
 
 /** what the address holds right now, for a test that just pressed something */
 export const addressNow = () => document.querySelector('[data-testid="address"]')?.textContent ?? ''
+
+/** an answer that comes when the test says so: `read` waits for `come` */
+export const later = <A,>(answer: A) => {
+  let come = () => {}
+  const there = new Promise<void>((go) => {
+    come = go
+  })
+  return {
+    read: () => Effect.promise(() => there.then(() => answer)),
+    come: () => come(),
+  }
+}
+
+/** where some of what is on the page stands, to be asked again once more of it is there */
+export const standing = (...of: readonly Locator[]) =>
+  of.map((one) => Math.round(one.element().getBoundingClientRect().top))

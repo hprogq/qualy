@@ -5,7 +5,7 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { FolioPage } from '@qualy/ui/folio'
 import { NamedIcon } from '@qualy/ui/named-icon'
-import { OutlineLines } from '@qualy/ui/outline'
+import { Bone, Words } from '@qualy/ui/outline'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import {
@@ -187,7 +187,15 @@ function Home() {
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
-        skeleton={<OutlineLines hand />}
+        skeleton={
+          <div aria-hidden {...stylex.props(styles.who)}>
+            <Bone w={56} h={56} round />
+            <div {...stylex.props(styles.words)}>
+              <Words w={92} h={15} xstyle={styles.name} />
+              <Words w={132} h={10} xstyle={styles.under} />
+            </div>
+          </div>
+        }
       >
         {own !== undefined && (
           <div {...stylex.props(styles.who)}>

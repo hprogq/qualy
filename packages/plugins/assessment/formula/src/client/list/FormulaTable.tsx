@@ -11,7 +11,7 @@ export function FormulaTable({
   formulas,
   onOpen,
 }: {
-  readonly formulas: readonly ListedFormula[]
+  readonly formulas: readonly ListedFormula[] | undefined
   readonly onOpen: (formula: string) => void
 }) {
   const list = useList()
@@ -21,7 +21,7 @@ export function FormulaTable({
     <LibraryTable
       name={m.binding_colFormula()}
       testId={{ table: 'formula-list', row: 'formula-row' }}
-      rows={formulas.map((one) => ({ ...one, tag: <StandingTag formula={one} /> }))}
+      rows={formulas?.map((one) => ({ ...one, tag: <StandingTag formula={one} /> }))}
       rowMarks={(one) => ({
         'data-status': one.status,
         'data-published': one.latestVersionNo ?? undefined,
@@ -31,7 +31,7 @@ export function FormulaTable({
         {
           key: 'parameters',
           name: m.parameters_label(),
-          width: 212,
+          width: 184,
           yields: 'sooner',
           cell: (one) => <Few {...namesOf(one)} />,
           said: (one) => namesOf(one).words,
@@ -39,7 +39,7 @@ export function FormulaTable({
         {
           key: 'uses',
           name: m.uses_title(),
-          width: 178,
+          width: 148,
           yields: 'later',
           cell: ({ uses: { count, names } }) =>
             names.length > 0 ? list(names) : count > 0 ? m.release_usedBy({ count }) : null,
@@ -48,14 +48,14 @@ export function FormulaTable({
         {
           key: 'version',
           name: m.list_latestColumn(),
-          width: 156,
+          width: 104,
           cell: (one) => one.latestReleaseName,
           said: (one) => one.latestReleaseName ?? undefined,
         },
         {
           key: 'when',
           name: m.list_updatedColumn(),
-          width: 160,
+          width: 148,
           cell: (one) => when.lately(Date.parse(one.updatedAt)),
         },
       ]}

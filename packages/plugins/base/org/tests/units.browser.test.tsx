@@ -2,6 +2,7 @@ import OrgPage from '../src/client/OrgPage.tsx'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
+import { later, standing } from '@qualy/testkit/browser'
 import { addressNow, apiError } from './support/screen.tsx'
 import { open, TYPES, UNITS, units, write } from './support/world.tsx'
 
@@ -124,6 +125,18 @@ describe('the whole organization', () => {
     const wanted = { payload: { nodeIds: [UNITS.one, UNITS.two], parentId: other } }
     expect(await asked(move)).toEqual(wanted)
     expect(preview.mock.calls.at(-1)?.[0]).toEqual(wanted)
+  })
+
+  it('says what is known of it while the units are on their way, and moves none of that when they come', async () => {
+    const tree = later({ roots: [UNITS.root], nodes: units() })
+    await at('/', { org: { getTree: tree.read } })
+    await expect.element(page.getByRole('status', { name: '加载中' })).toBeInTheDocument()
+    const title = page.getByRole('heading', { level: 2, name: '全部单位' })
+    const chart = page.getByRole('tab', { name: '结构图' })
+    const before = standing(title, chart)
+    tree.come()
+    await expect.element(page.getByRole('group', { name: '组织结构图' })).toBeVisible()
+    expect(standing(title, chart)).toEqual(before)
   })
 
   it('says that it cannot be read now, with a way to ask again', async () => {

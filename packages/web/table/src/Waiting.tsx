@@ -8,20 +8,34 @@ import { type PlainColumn, PlainWaiting } from './PlainTable.tsx'
 // the same names, as wide as they are going to stand.
 
 /** a table that says over every column what all of it holds */
-export function WaitingClaims({ columns }: { columns: readonly Column[] }) {
+export function WaitingClaims({
+  columns,
+  boxes = true,
+}: {
+  columns: readonly Column[]
+  /** rows may be taken together, and somebody is named in each */
+  boxes?: boolean
+}) {
   return (
-    <OutlineTable
-      facts
-      columns={columns.map(({ key, name, width, kind, left, stays }, at) => ({
-        name,
-        width,
-        figure: kind === 'number' && left !== true,
-        ...(at === 0 ? { lead: 'box' as const, beside: true } : {}),
-        ...(stays === 'end' && key !== 'worth' && kind !== 'number'
-          ? { lead: 'ring' as const }
-          : {}),
-      }))}
-    />
+    <>
+      <AtWidth from={768}>
+        <OutlineTable
+          facts
+          columns={columns.map(({ key, name, width, kind, left, stays }, at) => ({
+            name,
+            width,
+            figure: kind === 'number' && left !== true,
+            ...(at === 0 && boxes ? { lead: 'box' as const, beside: true } : {}),
+            ...(stays === 'end' && key !== 'worth' && kind === 'state'
+              ? { lead: 'ring' as const }
+              : {}),
+          }))}
+        />
+      </AtWidth>
+      <AtWidth below={768}>
+        <HandWaits rows={9} />
+      </AtWidth>
+    </>
   )
 }
 

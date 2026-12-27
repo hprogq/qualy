@@ -1,6 +1,7 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon } from 'lucide-react'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { Turned } from './use-turned.ts'
 import * as m from '#messages'
@@ -163,6 +164,9 @@ const styles = stylex.create({
   },
   fresh: { color: tokens.successForeground },
   gone: { fontSize: 12.5, color: tokens.warningForeground },
+  mid: { justifyContent: 'center' },
+  beside: { display: 'flex' },
+  fades: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
 })
 
 export interface TickRow {
@@ -411,6 +415,72 @@ export function TickTable({
               })}
             </tr>
           </Fragment>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** the same table before anybody knows what goes with what: only what the rows are is written */
+export function TickWaits({
+  corner,
+  rows = 8,
+  cols = 8,
+  first = 176,
+  least = 56,
+  under = false,
+}: {
+  corner: string
+  rows?: number
+  cols?: number
+  first?: number
+  least?: number
+  /** a few words stand under the name of each row */
+  under?: boolean
+}) {
+  const each = Array.from({ length: cols }, (_, col) => col)
+  return (
+    <table
+      aria-hidden
+      {...stylex.props(styles.table, styles.least(first + cols * least), styles.fades)}
+    >
+      <colgroup>
+        <col {...stylex.props(styles.first(first))} />
+        {each.map((col) => (
+          <col key={col} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr>
+          <th {...stylex.props(styles.corner)}>{corner}</th>
+          {each.map((col) => (
+            <th key={col} {...stylex.props(styles.col)}>
+              <Words w={[32, 28, 36][col % 3]!} xstyle={[styles.mid, waveAt(col)]} />
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {Array.from({ length: rows }, (_, row) => (
+          <tr key={row} {...stylex.props(waveAt(row))}>
+            <th {...stylex.props(styles.row)}>
+              <Words w={[62, 84, 54, 72][row % 4]!} />
+              {under && (
+                <Words
+                  w={[34, 28, 40][row % 3]!}
+                  h={8}
+                  xstyle={[styles.under, styles.underRow, styles.beside]}
+                />
+              )}
+            </th>
+            {each.map((col) => (
+              <td key={col} {...stylex.props(styles.cell)}>
+                <span {...stylex.props(styles.still)}>
+                  {(row * 5 + col * 3) % 7 < 2 && <Bone w={16} h={10} />}
+                </span>
+              </td>
+            ))}
+          </tr>
         ))}
       </tbody>
     </table>

@@ -9,7 +9,7 @@ export function TemplateTable({
   templates,
   onOpen,
 }: {
-  readonly templates: readonly FormulaTemplate[]
+  readonly templates: readonly FormulaTemplate[] | undefined
   readonly onOpen: (versionId: string) => void
 }) {
   const when = useWhen()
@@ -18,13 +18,13 @@ export function TemplateTable({
     <LibraryTable
       name={m.binding_colFormula()}
       testId={{ table: 'template-list', row: 'template-row' }}
-      rows={templates.map((one) => ({ ...one, id: one.versionId, name: one.functionName }))}
+      rows={templates?.map((one) => ({ ...one, id: one.versionId, name: one.functionName }))}
       onOpen={onOpen}
       columns={[
         {
           key: 'parameters',
           name: m.parameters_label(),
-          width: 212,
+          width: 184,
           yields: 'sooner',
           cell: (one) => <Few {...namesOf(one)} />,
           said: (one) => namesOf(one).words,
@@ -40,14 +40,14 @@ export function TemplateTable({
         {
           key: 'version',
           name: m.list_latestColumn(),
-          width: 176,
+          width: 104,
           cell: (one) => one.releaseName,
           said: (one) => one.releaseName,
         },
         {
           key: 'when',
           name: m.templates_publishedColumn(),
-          width: 160,
+          width: 148,
           cell: (one) => when.lately(Date.parse(one.publishedAt)),
         },
       ]}

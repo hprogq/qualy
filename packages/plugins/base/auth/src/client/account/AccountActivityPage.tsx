@@ -15,9 +15,9 @@ import {
   HandLine,
 } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
+import { Words } from '@qualy/ui/outline'
 import { Nothing } from '@qualy/ui/nothing'
 import { AtWidth } from '@qualy/ui/at-width'
-import { Skeleton } from '@qualy/ui/skeleton'
 import { Tabs } from '@qualy/ui/tabs'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -34,14 +34,14 @@ import {
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useReaderZone, useWhen } from '@qualy/web-runtime/when'
-import { DayBars, type DayRange } from '@qualy/web-table/day-bars'
+import { DayBars, DayBarsWait, type DayRange } from '@qualy/web-table/day-bars'
 import { ListFoot } from '@qualy/web-table/list-foot'
 import { PlainTable } from '@qualy/web-table/plain-table'
 import { WaitingPlain } from '@qualy/web-table/waiting'
 import { authApi } from '../api.ts'
 import { ATTEMPTS } from '../records/attempts.ts'
 import { AttemptsOutline, AttemptsTable } from '../records/AttemptsTable.tsx'
-import { changesRead, signInsRead } from './reads.ts'
+import { changesRead, signInDaysRead, signInsRead } from './reads.ts'
 import * as m from '#messages'
 
 // What has happened to the reader's account: every time somebody came in as
@@ -85,7 +85,7 @@ function SignIns() {
   const [outcome, setOutcome] = useState<Outcome>('all')
   const [range, setRange] = useState<DayRange | null>(null)
   const [page, setPage] = useState(1)
-  const counted = useQuery(query.self.getSelfSignInDays.queryOptions({ query: { zone } }))
+  const counted = useQuery(query.self.getSelfSignInDays.queryOptions(signInDaysRead(zone)))
   const starts = counted.data?.starts ?? []
   const days = (counted.data?.days ?? []).map(({ succeeded, failed }) => ({
     many: succeeded + failed,
@@ -127,6 +127,7 @@ function SignIns() {
                         to: day(starts[range[1]]!),
                       })}
               </span>
+              {counted.data === undefined && <Words w={72} />}
               {counted.data !== undefined && range === null && (
                 <>
                   <span {...stylex.props(styles.soft)}>
@@ -156,7 +157,7 @@ function SignIns() {
               </ToggleGroup>
             </div>
             {counted.data === undefined ? (
-              <Skeleton height={70} radius={6} />
+              <DayBarsWait height={46} />
             ) : (
               <DayBars
                 height={46}

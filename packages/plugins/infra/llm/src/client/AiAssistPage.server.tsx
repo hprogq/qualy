@@ -15,7 +15,7 @@ import { AGREEMENT, CHANGES } from './stage.ts'
 const reads = readsOf(llmApi, 'llmFeatures')
 
 export default function AiAssist() {
-  return firstScreen(<OverviewWaiting />, async () => {
+  return firstScreen(<OverviewWaiting whole />, async () => {
     const { url, zone } = renderRequest()
     const view = url.searchParams.get('view') ?? ''
     const changes = changesRead()

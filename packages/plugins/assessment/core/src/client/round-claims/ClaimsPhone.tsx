@@ -11,7 +11,7 @@ import { Ring } from '@qualy/ui/ring'
 import { Tabs } from '@qualy/ui/tabs'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { OutlineLog, OutlineRows } from '@qualy/ui/outline'
+import { Bone, OutlineRows, waveAt, Words } from '@qualy/ui/outline'
 import { useWhen } from '@qualy/web-runtime/when'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
@@ -182,6 +182,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
   kindName: { display: 'block', fontSize: 15, fontWeight: 600 },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
   chevron: { width: 17, height: 17, flexShrink: 0, color: tokens.mutedForeground },
   toKinds: {
     alignSelf: 'flex-start',
@@ -252,6 +253,27 @@ function ActLine({ row, onOpen }: { row: RoundActDto; onOpen: () => void }) {
         <span {...stylex.props(styles.stands)}>{when.moment(Date.parse(row.at))}</span>
       </span>
     </button>
+  )
+}
+
+/** such rows before they are here, with a ring or a dot before each */
+function RowsWait({ mark }: { mark: number }) {
+  return (
+    <div aria-hidden {...stylex.props(styles.waits)}>
+      {[148, 112, 176, 128, 160, 104, 140, 168].map((width, at) => (
+        <div key={at} {...stylex.props(styles.row, waveAt(at))}>
+          <Bone w={mark} h={mark} round />
+          <span {...stylex.props(styles.main)}>
+            <Words w={width} xstyle={styles.name} />
+            <Words w={width * 0.8} h={9} xstyle={styles.under} />
+          </span>
+          <span {...stylex.props(styles.end)}>
+            <Words w={34} end xstyle={styles.worth} />
+            <Words w={48} h={9} end xstyle={styles.stands} />
+          </span>
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -424,7 +446,7 @@ function Claims({
             loadingLabel={commonMessages.state_loading()}
             retryLabel={commonMessages.action_retry()}
             onRetry={() => void reading.refetch()}
-            skeleton={tab === 'fields' ? <FieldsOutline /> : <OutlineRows lead="ring" />}
+            skeleton={tab === 'fields' ? <FieldsOutline /> : <RowsWait mark={24} />}
           >
             {page === undefined ? null : total === 0 ? (
               <NoClaims work={work} go={go} onClear={isNarrowed(place.table) ? clear : undefined} />
@@ -610,7 +632,7 @@ function Acts({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void acts.refetch()}
-        skeleton={<OutlineLog />}
+        skeleton={<RowsWait mark={8} />}
       >
         {page === undefined ? null : total === 0 ? (
           <NothingHere

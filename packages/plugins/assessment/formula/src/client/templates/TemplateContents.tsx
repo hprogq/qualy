@@ -1,4 +1,10 @@
-import { ContentsGap, ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
+import {
+  ContentsGap,
+  ContentsHead,
+  ContentsLine,
+  ContentsList,
+  ContentsWaits,
+} from '@qualy/ui/folio'
 import type { FormulaTemplate } from '../../api.ts'
 import * as m from '#messages'
 
@@ -9,8 +15,9 @@ export function TemplateContents({
   chosen,
   onPick,
 }: {
-  readonly offered: readonly FormulaTemplate[]
-  readonly total: number
+  /** missing for as long as they are on their way */
+  readonly offered: readonly FormulaTemplate[] | undefined
+  readonly total: number | undefined
   /** the formula that is open, whichever version of it; empty for all of them */
   readonly chosen: string
   readonly onPick: (versionId: string) => void
@@ -22,13 +29,14 @@ export function TemplateContents({
         <ContentsLine
           id="all"
           name={m.templates_all()}
-          figure={total}
+          {...(total === undefined ? {} : { figure: total })}
           chosen={chosen === ''}
           tall
           onPick={() => onPick('')}
         />
         <ContentsGap />
-        {offered.map((one) => (
+        {offered === undefined && <ContentsWaits />}
+        {offered?.map((one) => (
           <ContentsLine
             key={one.functionId}
             id={one.functionId}

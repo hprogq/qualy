@@ -23,11 +23,10 @@ import { FormulaContents } from './list/FormulaContents.tsx'
 import { FormulaSheet } from './list/FormulaSheet.tsx'
 import { FormulaTable } from './list/FormulaTable.tsx'
 import { ListPhone } from './list/ListPhone.tsx'
-import { ListWaiting } from './list/ListWaiting.tsx'
 import { NewFormulaDialog } from './list/NewFormulaDialog.tsx'
 import { activeRead, archivedRead, listPlaceOf, tableRead } from './list/reads.ts'
 import { StandingTag } from './list/standing.tsx'
-import { ListPages, TableFoot } from './list/TablePages.tsx'
+import { TableFoot } from './list/TablePages.tsx'
 import { Seek } from '@qualy/web-table/seek'
 import * as m from '#messages'
 
@@ -37,7 +36,7 @@ import * as m from '#messages'
 export default function FormulaListPage() {
   const query = useApiQuery(formulaApi)
   const failure = useLoadFailure()
-  const titleRef = usePageTitle(m.list_title())
+  usePageTitle(m.list_title())
   const navigate = usePageNavigate()
   const [creating, setCreating] = useState(false)
   const [formulaParam] = usePageQueryState('formula', '', { history: 'push' })
@@ -59,6 +58,7 @@ export default function FormulaListPage() {
   })
   const [inUse, putAway] = [active.data?.items ?? [], archived.data?.items ?? []]
   const formulas = listed.data?.items ?? []
+  const waits = listed.data === undefined && !listed.isError
   const onPage = (page: number) => write({ page: page === 1 ? '' : String(page) })
   // the archived ones come after the last of those in use
   const ended =
@@ -83,7 +83,6 @@ export default function FormulaListPage() {
         />
       )
     }
-    if (listed.data === undefined) return <ListWaiting />
     return search === '' ? (
       <Nothing
         fills
@@ -108,6 +107,10 @@ export default function FormulaListPage() {
     )
   })()
 
+  const foot = listed.data !== undefined && formulas.length > 0 && (
+    <TableFoot of={listed.data} busy={listed.isFetching} onPage={onPage} />
+  )
+
   const all = (
     <>
       <FolioHead
@@ -123,11 +126,13 @@ export default function FormulaListPage() {
         }
       />
       <FolioBody>
-        {formulas.length === 0 ? nothing : <FormulaTable formulas={formulas} onOpen={pick} />}
+        {formulas.length === 0 && !waits ? (
+          nothing
+        ) : (
+          <FormulaTable formulas={waits ? undefined : formulas} onOpen={pick} />
+        )}
       </FolioBody>
-      {listed.data !== undefined && formulas.length > 0 && (
-        <TableFoot of={listed.data} busy={listed.isFetching} onPage={onPage} />
-      )}
+      {foot}
     </>
   )
 
@@ -137,14 +142,17 @@ export default function FormulaListPage() {
       <AtWidth below={768}>
         <ListPhone
           title={m.list_title()}
-          titleRef={titleRef}
           testId={{ list: 'formula-list', row: 'formula-row' }}
-          rows={[...formulas, ...(search === '' && ended ? putAway : [])].map((one) => ({
-            id: one.id,
-            name: one.name,
-            about: one.description,
-            tag: <StandingTag formula={one} />,
-          }))}
+          rows={
+            waits
+              ? undefined
+              : [...formulas, ...(search === '' && ended ? putAway : [])].map((one) => ({
+                  id: one.id,
+                  name: one.name,
+                  about: one.description,
+                  tag: <StandingTag formula={one} />,
+                }))
+          }
           linkOf={(functionId, children, className) => (
             <PageLink
               page="assessment-formula/editor"
@@ -158,11 +166,7 @@ export default function FormulaListPage() {
           onSearch={onSearch}
           onNew={() => setCreating(true)}
           empty={nothing}
-          pages={
-            listed.data !== undefined && (
-              <ListPages of={listed.data} busy={listed.isFetching} onPage={onPage} />
-            )
-          }
+          foot={foot}
         />
       </AtWidth>
       <AtWidth from={768}>
@@ -173,8 +177,8 @@ export default function FormulaListPage() {
             label={m.list_title()}
             contents={
               <FormulaContents
-                active={inUse}
-                total={active.data?.total ?? 0}
+                active={active.data?.items}
+                total={active.data?.total}
                 archived={putAway}
                 chosen={chosen}
                 onPick={pick}

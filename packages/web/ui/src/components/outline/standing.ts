@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { createContext, use, useLayoutEffect, useState } from 'react'
 
 import { useEnters } from '../../hooks/use-enters.ts'
 
@@ -25,10 +25,14 @@ export const useStands = (): void => {
   }, [])
 }
 
+/** whether the page around has only just been put there (`FreshPage`) */
+export const Fresh = createContext<{ readonly current: boolean }>({ current: false })
+
 /** an outline that begins the waiting on a page that is there already */
 export const useBegins = (): boolean => {
   const enters = useEnters()
-  const [begins] = useState(() => enters && standing === 0)
+  const fresh = use(Fresh)
+  const [begins] = useState(() => enters && standing === 0 && !fresh.current)
   return begins
 }
 

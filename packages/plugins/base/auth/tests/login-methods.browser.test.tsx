@@ -4,6 +4,7 @@ import { page, userEvent } from 'vitest/browser'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import type { authApi } from '@qualy/plugin-auth/client/api'
 import { Effect } from 'effect'
+import { later, standing } from '@qualy/testkit/browser'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // The ways into the workspace: how the sign-in page has them, dragged into
@@ -246,6 +247,22 @@ const secret = () => document.querySelector<HTMLInputElement>('input[name="entra
 beforeEach(() => page.viewport(1440, 900))
 
 describe('the ways in', () => {
+  it('stands in its own shape while it is read', async () => {
+    await page.viewport(1440, 900)
+    const doors = later(doorsOf([provider(), cas()]))
+    await at('', [provider(), cas()], { listAuthProviders: doors.read })
+    await expect.element(page.getByRole('status', { name: '加载中' })).toBeInTheDocument()
+    const parts = [
+      page.getByRole('heading', { level: 2, name: '登录页' }),
+      page.getByRole('heading', { level: 3, name: '主要登录方式' }),
+      page.getByRole('heading', { level: 3, name: '预览' }),
+    ]
+    const before = standing(...parts)
+    doors.come()
+    await expect.element(page.getByTestId('door-row').first()).toBeVisible()
+    expect(standing(...parts)).toEqual(before)
+  })
+
   it('could not be shown to this reader, with nothing to try again', async () => {
     await at('', [provider()], {
       listAuthProviders: () => Effect.fail(apiError('ACCESS_DENIED')),

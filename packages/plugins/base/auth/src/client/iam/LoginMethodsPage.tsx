@@ -5,14 +5,17 @@ import {
   ContentsGap,
   ContentsHeading,
   ContentsLine,
+  ContentsWaits,
   FolioBody,
   FolioHead,
   FolioPage,
   FolioSheet,
+  KeyWaits,
 } from '@qualy/ui/folio'
-import { OutlineForm } from '@qualy/ui/outline'
+import { Outline, Words } from '@qualy/ui/outline'
 import { Dot, Status, Tag } from '@qualy/ui/screen'
 import { actLog, type ActLogContext } from '@qualy/ui-contract'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import {
   LoadFailure,
   ScreenFill,
@@ -27,10 +30,10 @@ import {
 import { useQuery } from '@qualy/web-runtime/query'
 import { useReaderZone } from '@qualy/web-runtime/when'
 import { authApi } from '../api.ts'
-import { ArrangeSheet } from './methods/ArrangeSheet.tsx'
+import { ArrangeSheet, ArrangeWaits } from './methods/ArrangeSheet.tsx'
 import { DoorActs } from './methods/DoorActs.tsx'
 import { type Door, groupsOf, inService, triedOf } from './methods/doors.ts'
-import { DoorSheet } from './methods/DoorSheet.tsx'
+import { DoorSheet, DoorWaits } from './methods/DoorSheet.tsx'
 import { DoorTrial } from './methods/DoorTrial.tsx'
 import { NewDoor } from './methods/NewDoor.tsx'
 import * as m from '#messages'
@@ -107,7 +110,7 @@ export default function LoginMethodsPage() {
         title={m.doors_title()}
         {...(activity.data === undefined ? {} : { note: m.doors_lately() })}
         opened={log ? LOG : (door?.id ?? '')}
-        {...(doors.data === undefined
+        {...(doors.isError && doors.data === undefined
           ? {}
           : {
               lines: (
@@ -117,7 +120,7 @@ export default function LoginMethodsPage() {
                     tall
                     strong
                     name={m.doors_page()}
-                    chosen={!log && door === undefined}
+                    chosen={!log && (doors.data === undefined ? doorId === '' : door === undefined)}
                     onPick={() => show({})}
                   />
                   {readable && (
@@ -130,6 +133,7 @@ export default function LoginMethodsPage() {
                   )}
                   <ContentsGap />
                   <ContentsHeading>{m.doors_serving()}</ContentsHeading>
+                  {doors.data === undefined && <ContentsWaits depths={[0, 0, 0]} />}
                   {lines([...primary, ...secondary])}
                   {resting.length > 0 && (
                     <>
@@ -145,7 +149,15 @@ export default function LoginMethodsPage() {
           <FolioHead
             ruled
             page={m.doors_title()}
-            title={log ? m.log() : (door?.name ?? m.doors_page())}
+            title={
+              log ? (
+                m.log()
+              ) : doors.data === undefined && doorId !== '' ? (
+                <Words w={88} h={16} />
+              ) : (
+                (door?.name ?? m.doors_page())
+              )
+            }
             contentsLabel={m.doors_choose()}
             {...(door === undefined
               ? {}
@@ -163,53 +175,51 @@ export default function LoginMethodsPage() {
                     </span>
                   ),
                 })}
-            {...(door !== undefined && (canManage || canManageTrust)
-              ? {
-                  tools: (
-                    <>
-                      {detail.data?.triable === true && (
-                        <DoorTrial
-                          key={`try:${door.id}`}
-                          door={door}
-                          trialId={trialId}
-                          onClose={() => write({ trial: '' })}
-                        />
-                      )}
-                      {canManage && (
-                        <DoorActs
-                          key={door.id}
-                          door={door}
-                          detail={detail.data}
-                          refresh={refresh}
-                          onGone={() => show({})}
-                        />
-                      )}
-                    </>
-                  ),
-                }
-              : !log && canManageTrust && (kinds.data?.kinds.length ?? 0) > 0
+            {...(!log && doors.isPending
+              ? { tools: <KeyWaits w={132} /> }
+              : door !== undefined && (canManage || canManageTrust)
                 ? {
                     tools: (
-                      <NewDoor
-                        kinds={kinds.data!.kinds}
-                        refresh={refresh}
-                        onMade={(id) => show({ provider: id })}
-                      />
+                      <>
+                        {detail.data?.triable === true && (
+                          <DoorTrial
+                            key={`try:${door.id}`}
+                            door={door}
+                            trialId={trialId}
+                            onClose={() => write({ trial: '' })}
+                          />
+                        )}
+                        {canManage && (
+                          <DoorActs
+                            key={door.id}
+                            door={door}
+                            detail={detail.data}
+                            refresh={refresh}
+                            onGone={() => show({})}
+                          />
+                        )}
+                      </>
                     ),
                   }
-                : {})}
+                : !log && canManageTrust && (kinds.data?.kinds.length ?? 0) > 0
+                  ? {
+                      tools: (
+                        <NewDoor
+                          kinds={kinds.data!.kinds}
+                          refresh={refresh}
+                          onMade={(id) => show({ provider: id })}
+                        />
+                      ),
+                    }
+                  : {})}
           />
-          {doors.data === undefined ? (
+          {doors.data === undefined && doors.isError ? (
             <FolioBody inset>
-              {doors.isError ? (
-                <LoadFailure
-                  failure={failures.of(doors.error)}
-                  retrying={doors.isFetching}
-                  onRetry={() => void doors.refetch()}
-                />
-              ) : (
-                <OutlineForm rows={5} />
-              )}
+              <LoadFailure
+                failure={failures.of(doors.error)}
+                retrying={doors.isFetching}
+                onRetry={() => void doors.refetch()}
+              />
             </FolioBody>
           ) : log ? (
             <FolioBody>
@@ -218,6 +228,10 @@ export default function LoginMethodsPage() {
                 context={{ kinds: ['auth.provider'] } satisfies ActLogContext}
               />
             </FolioBody>
+          ) : doors.data === undefined ? (
+            <Outline label={commonMessages.state_loading()}>
+              {doorId === '' ? <ArrangeWaits /> : <DoorWaits />}
+            </Outline>
           ) : door === undefined ? (
             <ArrangeSheet
               doors={rows}

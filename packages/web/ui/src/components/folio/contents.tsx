@@ -8,6 +8,8 @@ import { useAhead } from '../../hooks/use-ahead.ts'
 import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
+import { Words } from '../outline/bone.tsx'
+import { waveAt } from '../outline/wave.ts'
 
 // The contents of a folio: a heading, and lines to choose one from.
 //
@@ -117,6 +119,8 @@ const styles = stylex.create({
     },
   },
   tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
+  still: { cursor: 'default', backgroundColor: 'transparent' },
+  unnamed: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
   small: {
     minHeight: { default: 30, [breakpoints.phone]: 40 },
     fontSize: { default: 13, [breakpoints.phone]: 14 },
@@ -526,6 +530,40 @@ export function ContentsLine({
           {figure}
         </span>
       )}
+    </div>
+  )
+}
+
+/** how wide the names of lines are that nobody has yet, one after the other */
+const UNNAMED = [84, 66, 98, 72, 90, 60, 78]
+
+/**
+ * Lines nobody has the names of yet, each as deep as it is likely to stand;
+ * they fade out, since nobody knows how many there are.
+ */
+export function ContentsWaits({
+  depths = [0, 0, 0, 0, 0, 0],
+  figures = true,
+}: {
+  depths?: readonly number[]
+  /** something is counted at the end of each */
+  figures?: boolean
+}) {
+  return (
+    <div aria-hidden data-slot="folio-lines-wait" {...stylex.props(styles.unnamed)}>
+      {depths.map((depth, at) => (
+        <div key={at} {...stylex.props(styles.line, styles.still, waveAt(at))}>
+          {rules(depth)}
+          <span {...stylex.props(styles.words)}>
+            <Words w={UNNAMED[at % UNNAMED.length]!} xstyle={styles.name} />
+          </span>
+          {figures && (
+            <span {...stylex.props(styles.figure)}>
+              <Words w={[22, 18, 26][at % 3]!} />
+            </span>
+          )}
+        </div>
+      ))}
     </div>
   )
 }

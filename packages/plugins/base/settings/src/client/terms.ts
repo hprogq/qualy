@@ -3,6 +3,7 @@ import { useApi, useDocumentContext, useRunApi } from '@qualy/web-runtime'
 import type { TermRef } from '@qualy/settings-contract'
 import { TERMS_CONTEXT } from '../terms-context.ts'
 import { settingsApi } from './api.ts'
+import { TERMINOLOGY_KEY } from './terminology-key.ts'
 
 // The word a tenant uses, read from a screen.
 //
@@ -10,9 +11,6 @@ import { settingsApi } from './api.ts'
 // every declared term, said in the page's language, so a screen reads a
 // term synchronously and never waits or flickers for it. The terminology
 // screen alone asks the api, for everything a term is in every language.
-
-/** where the terminology screen keeps what it edits; invalidated after a save */
-export const TERMINOLOGY_KEY = ['settings', 'terminology'] as const
 
 export function useTerminology() {
   const api = useApi(settingsApi)

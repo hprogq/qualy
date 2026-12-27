@@ -26,10 +26,9 @@ import {
   FootSpace,
 } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineLog } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Seek } from '@qualy/web-table/seek'
-import { TermLines, TermsHead } from './TermLines.tsx'
+import { TermLines, TermsHead, TermsWait } from './TermLines.tsx'
 import { useTerminology } from './terms.ts'
 import { useTermDrafts } from './use-term-drafts.ts'
 import * as m from '#messages'
@@ -156,7 +155,12 @@ export default function TerminologyPage() {
                 loadingLabel={commonMessages.state_loading()}
                 retryLabel={commonMessages.action_retry()}
                 onRetry={() => void read.refetch()}
-                skeleton={<OutlineLog rows={4} />}
+                skeleton={
+                  <>
+                    <TermsHead />
+                    <TermsWait />
+                  </>
+                }
               >
                 {listed.length === 0 ? (
                   <Nothing

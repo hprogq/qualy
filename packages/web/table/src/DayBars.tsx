@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { OutlineColumns, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '@qualy/web-runtime/when'
@@ -211,6 +212,16 @@ export function DayBars({
         ))}
         <span {...stylex.props(styles.mark, styles.last)}>{m.today()}</span>
       </div>
+    </div>
+  )
+}
+
+/** the same before anybody knows how many there were: as tall, with room for its days under it */
+export function DayBarsWait({ days = 30, height = 58 }: { days?: number; height?: number }) {
+  return (
+    <div aria-hidden>
+      <OutlineColumns height={height} columns={days} />
+      <Words w={52} h={9} xstyle={styles.axis} />
     </div>
   )
 }

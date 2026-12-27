@@ -16,7 +16,7 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { OutlineLog } from '@qualy/ui/outline'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
 import { useWhen } from '@qualy/web-runtime/when'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
@@ -120,6 +120,9 @@ const styles = stylex.create({
     transitionDuration: '160ms',
   },
   turned: { transform: 'rotate(180deg)' },
+  still: { cursor: 'default', backgroundColor: 'transparent' },
+  noGlyph: { backgroundColor: 'transparent' },
+  waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
   more: {
     paddingBlockStart: 2,
     paddingBlockEnd: 18,
@@ -434,7 +437,7 @@ export function ActsPanel({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void acts.refetch()}
-      skeleton={<OutlineLog />}
+      skeleton={<LinesWait />}
     >
       {rows.length === 0 ? (
         <NothingHere
@@ -471,5 +474,30 @@ export function ActsPanel({
         </div>
       )}
     </AsyncSection>
+  )
+}
+
+/** the same before they are here */
+function LinesWait() {
+  return (
+    <div aria-hidden {...stylex.props(styles.list, styles.waits)}>
+      {[164, 212, 138, 188, 152, 204, 170].map((width, at) => (
+        <div key={at} {...stylex.props(styles.one, waveAt(at))}>
+          <div {...stylex.props(styles.line, styles.still)}>
+            <span {...stylex.props(styles.seat, styles.noGlyph)}>
+              <Bone w={32} h={32} round />
+            </span>
+            <span {...stylex.props(styles.said)}>
+              <Words w={width} />
+              <Words w={width * 0.7} h={9} xstyle={styles.under} />
+            </span>
+            <span {...stylex.props(styles.when)}>
+              <Words w={104} h={9} end />
+              <Words w={40} h={9} end />
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }

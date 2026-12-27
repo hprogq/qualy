@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
@@ -66,6 +67,26 @@ export function AccountLine({
         {under !== undefined && <span {...stylex.props(styles.under)}>{under}</span>}
       </span>
       {acts !== undefined && <span {...stylex.props(styles.acts)}>{acts}</span>}
+    </div>
+  )
+}
+
+/** a few of them before anybody knows how they stand; the names there are, are written */
+export function AccountLinesWait({ names }: { names: readonly (string | null)[] }) {
+  return (
+    <div aria-hidden>
+      {names.map((name, at) => (
+        <div key={at} {...stylex.props(styles.line, waveAt(at))}>
+          <span {...stylex.props(styles.glyph)}>
+            <Bone w={18} h={18} />
+          </span>
+          <span {...stylex.props(styles.words)}>
+            <span {...stylex.props(styles.name)}>{name ?? <Words w={72} />}</span>
+            <Words w={[132, 168, 148][at % 3]!} h={9} xstyle={styles.under} />
+          </span>
+          <Bone w={64} h={24} />
+        </div>
+      ))}
     </div>
   )
 }

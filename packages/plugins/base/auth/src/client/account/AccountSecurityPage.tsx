@@ -6,6 +6,7 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import {
   AsidePart,
+  AsideWaits,
   FolioAside,
   FolioBody,
   FolioHead,
@@ -16,7 +17,6 @@ import {
   FolioSplit,
 } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
-import { OutlineForm } from '@qualy/ui/outline'
 import { Tag } from '@qualy/ui/screen'
 import { formatPlatformFailure } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -32,13 +32,14 @@ import {
 import { useQuery } from '@qualy/web-runtime/query'
 import { authApi } from '../api.ts'
 import { LatestAttempts } from '../records/LatestAttempts.tsx'
-import { AccountLine } from './AccountLine.tsx'
+import { SessionsWaiting } from '../records/SessionLine.tsx'
+import { AccountLine, AccountLinesWait } from './AccountLine.tsx'
 import { mayTakePassword, type Own } from './own.ts'
 import { OwnSessions } from './OwnSessions.tsx'
 import { OwnWays } from './OwnWays.tsx'
 import { LATEST, signInsRead } from './reads.ts'
 import { safetyOf } from './safety.ts'
-import { SafetyBand } from './SafetyBand.tsx'
+import { SafetyBand, SafetyWaits } from './SafetyBand.tsx'
 import { type OwnActs, useOwnActs } from './use-own-acts.tsx'
 import * as m from '#messages'
 
@@ -163,7 +164,7 @@ function Kept({ own, acts }: { own: Own; acts: OwnActs }) {
 function Lately() {
   const query = useApiQuery(authApi)
   const latest = useQuery(query.self.listSelfSignIns.queryOptions(signInsRead(1, LATEST)))
-  if (latest.data === undefined) return null
+  if (latest.isError && latest.data === undefined) return null
   return (
     <AsidePart
       first
@@ -178,7 +179,11 @@ function Lately() {
         </PageLink>
       }
     >
-      <LatestAttempts items={latest.data.items} />
+      {latest.data === undefined ? (
+        <AsideWaits rows={LATEST} />
+      ) : (
+        <LatestAttempts items={latest.data.items} />
+      )}
     </AsidePart>
   )
 }
@@ -213,9 +218,18 @@ export default function AccountSecurityPage() {
                   void found.refetch()
                 }}
                 skeleton={
-                  <FolioPart name={m.account_kept()}>
-                    <OutlineForm rows={4} />
-                  </FolioPart>
+                  <>
+                    <SafetyWaits />
+                    <FolioPart name={m.account_kept()}>
+                      <AccountLinesWait names={[m.account_password(), m.users_email()]} />
+                    </FolioPart>
+                    <FolioPart ruled name={m.account_logins()}>
+                      <AccountLinesWait names={[null]} />
+                    </FolioPart>
+                    <FolioPart ruled last name={m.account_devices()}>
+                      <SessionsWaiting />
+                    </FolioPart>
+                  </>
                 }
               >
                 {own !== undefined && ways !== undefined && (

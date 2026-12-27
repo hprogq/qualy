@@ -15,7 +15,6 @@ import {
   SaveFoot,
 } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
-import { OutlineForm } from '@qualy/ui/outline'
 import { Dot, Status, Tag } from '@qualy/ui/screen'
 import { actLog, type ActLogContext } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -41,6 +40,7 @@ import { NewType } from './types/NewType.tsx'
 import { TypeActs } from './types/TypeActs.tsx'
 import { peopleAt, type TypeRules, type UserType } from './types/type-rules.ts'
 import { TypeSheet } from './types/TypeSheet.tsx'
+import { TypesWaiting } from './types/TypesWaiting.tsx'
 import { useTypeDrafts } from './types/use-type-drafts.ts'
 import * as m from '#messages'
 
@@ -278,20 +278,18 @@ export default function UserTypesPage() {
       <ScreenFill from="tablet" />
       {read.data !== undefined ? (
         <Types rules={read.data} refresh={refresh} />
+      ) : !read.isError ? (
+        <TypesWaiting />
       ) : (
         <FolioPage title={m.types_title()} opened="">
           <FolioSheet>
             <FolioHead ruled page={m.types_title()} title={m.types_title()} />
             <FolioBody inset>
-              {read.isError ? (
-                <LoadFailure
-                  failure={failures.of(read.error)}
-                  retrying={read.isFetching}
-                  onRetry={() => void read.refetch()}
-                />
-              ) : (
-                <OutlineForm rows={5} />
-              )}
+              <LoadFailure
+                failure={failures.of(read.error)}
+                retrying={read.isFetching}
+                onRetry={() => void read.refetch()}
+              />
             </FolioBody>
           </FolioSheet>
         </FolioPage>
