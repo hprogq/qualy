@@ -5,7 +5,6 @@ export const layoutPreferenceKey = 'qualy.ui'
 export const layoutPreferenceVersion = 1
 export const layoutPreferenceSpec = {
   'workspace-rail-folded': { initial: false },
-  'users-tree-width': { initial: 300, min: 240, max: 520 },
   // the two columns beside what is read on a page of three; none chosen
   // leaves each the share its page gives it
   'lead-column-width': { initial: null, min: 320, max: 1200 },
@@ -26,14 +25,8 @@ export type LayoutPreference = keyof typeof layoutPreferenceSpec
 export type LayoutPreferences = {
   readonly [Key in LayoutPreference]: (typeof layoutPreferenceSpec)[Key]['initial'] extends boolean
     ? boolean
-    : (typeof layoutPreferenceSpec)[Key]['initial'] extends null
-      ? number | null
-      : number
+    : number | null
 }
-/** a width that is always one */
-export type LayoutWidth = {
-  [Key in LayoutPreference]: LayoutPreferences[Key] extends number ? Key : never
-}[LayoutPreference]
 /** a size that is the page's to give until the reader chooses one */
 export type LayoutShare = {
   [Key in LayoutPreference]: null extends LayoutPreferences[Key] ? Key : never

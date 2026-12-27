@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict'
 import type { BrowserContext, Page } from 'playwright'
 
-/** what of a page stands where a reader's kept preferences put it */
-type Layout = {
-  rail: number | undefined
-  side: number | undefined
-  main: number | undefined
-  handle: number | undefined
-}
+/** either shell's rail, which folds in the one as it was folded in the other */
+const RAIL = '[data-testid="workspace-rail"], [data-testid="side-nav"]'
+/** as wide as a folded one stands */
+const FOLDED = 88
 
 /** Let the inline document script and CSS run, but hold the client runtime. */
 async function firstPaint(
   context: BrowserContext,
   url: string,
   ready: (page: Page) => Promise<unknown>,
-  expected: { rail?: number; side?: number },
 ) {
   const page = await context.newPage()
   const errors: string[] = []
@@ -52,24 +48,13 @@ async function firstPaint(
         [...document.querySelectorAll(selector)].find(
           (node) => node.checkVisibility() && node.getBoundingClientRect().width > 0,
         )
-      globalThis.__layout = () => {
-        const rail = shown('[data-testid="workspace-rail"]')
-        const split = shown('[data-split]')
-        if (!rail && !split) return null
-        const handle = split?.querySelector('[data-testid="split-handle"]')
-        return {
-          rail: rail?.getBoundingClientRect().width,
-          side: split?.firstElementChild.getBoundingClientRect().width,
-          main: split?.lastElementChild.getBoundingClientRect().left,
-          handle: handle?.getBoundingClientRect().left,
-        }
-      }
+      globalThis.__railWidth = () => shown(${JSON.stringify(RAIL)})?.getBoundingClientRect().width
       const frames = []
       let running = true
       const read = () => {
         if (!running) return
-        const frame = globalThis.__layout()
-        if (frame) frames.push(frame)
+        const frame = globalThis.__railWidth()
+        if (frame !== undefined) frames.push(frame)
         requestAnimationFrame(read)
       }
       globalThis.__finishLayoutTrace = () => { running = false; return frames }
@@ -87,25 +72,14 @@ async function firstPaint(
         void requested.then(() => clearTimeout(timer))
       }),
     ])
-    const drawn = page.locator(
-      expected.side === undefined ? '[data-testid="workspace-rail"]' : '[data-split]',
-    )
-    await drawn.filter({ visible: true }).first().waitFor()
-    const before = await page.evaluate<Layout>('globalThis.__layout()')
-    assert.equal(before.rail, expected.rail)
-    assert.equal(before.side, expected.side)
-    if (expected.side !== undefined) {
-      const handle = page.getByTestId('split-handle')
-      assert.equal(await handle.getAttribute('aria-valuenow'), null)
-      assert.equal(await handle.isVisible(), true)
-      assert.equal(await handle.isEnabled(), false)
-    }
+    await page.locator(RAIL).filter({ visible: true }).first().waitFor()
+    assert.equal(await page.evaluate<number>('globalThis.__railWidth()'), FOLDED)
     release()
     await ready(page)
     await page.waitForLoadState('networkidle')
-    const frames = await page.evaluate<Layout[]>('globalThis.__finishLayoutTrace()')
+    const frames = await page.evaluate<number[]>('globalThis.__finishLayoutTrace()')
     assert.ok(frames.length > 1)
-    for (const frame of frames) assert.deepEqual(frame, before)
+    assert.deepEqual([...new Set(frames)], [FOLDED])
     assert.equal(await page.evaluate<number>('globalThis.__layoutPrefReads()'), 1)
     assert.deepEqual(errors, [])
   } finally {
@@ -114,15 +88,11 @@ async function firstPaint(
   }
 }
 
-/** `page` stands in a round, whose rail folds; the users have a tree of their own width */
-export async function checkLayoutPreferences(page: Page, roundUrl: string, usersUrl: string) {
+/** `page` stands in a round, whose rail folds; the other address stands in the other shell */
+export async function checkLayoutPreferences(page: Page, roundUrl: string, otherUrl: string) {
   await page.setViewportSize({ width: 1600, height: 1000 })
   const toggle = { name: 'Toggle sidebar' }
   await page.getByTestId('workspace-rail').getByRole('button', toggle).click()
-  await page.goto(usersUrl, { waitUntil: 'networkidle' })
-  await page.getByTestId('split-handle').press('ArrowRight')
-  await page.locator('[data-testid="split-handle"][aria-valuenow="316"]').waitFor()
-
   const context = await page
     .context()
     .browser()!
@@ -132,22 +102,15 @@ export async function checkLayoutPreferences(page: Page, roundUrl: string, users
       storageState: await page.context().storageState(),
     })
   try {
-    await firstPaint(
-      context,
-      roundUrl,
-      (next) =>
+    for (const url of [roundUrl, otherUrl]) {
+      await firstPaint(context, url, (next) =>
         next
-          .getByTestId('workspace-rail')
+          .locator(RAIL)
+          .filter({ visible: true })
           .getByRole('button', { ...toggle, expanded: false })
           .waitFor(),
-      { rail: 88 },
-    )
-    await firstPaint(
-      context,
-      usersUrl,
-      (next) => next.locator('[data-testid="split-handle"][aria-valuenow="316"]').waitFor(),
-      { side: 316 },
-    )
+      )
+    }
     console.log('layout preferences: one read, first paint and delayed hydration passed')
   } finally {
     await context.close()

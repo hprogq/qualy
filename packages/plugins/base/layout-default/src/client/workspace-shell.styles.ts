@@ -485,7 +485,7 @@ export const styles = stylex.create({
     flexBasis: '0%',
     flexDirection: 'column',
     // the page's room, for what a page sizes to it in its html, before any
-    // script could measure it (StickyFill)
+    // script could measure it
     containerType: 'size',
     overflowY: {
       default: 'auto',

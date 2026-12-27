@@ -12,7 +12,6 @@ export {
   layoutPreferenceSpec,
   type LayoutPreferences,
   type LayoutShare,
-  type LayoutWidth,
 } from '../lib/layout-preference-spec.ts'
 
 const listeners = new Set<() => void>()

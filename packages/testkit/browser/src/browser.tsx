@@ -28,6 +28,7 @@ import { UiProvider } from '@qualy/ui/provider'
 import {
   bootLayoutPreferences,
   layoutPreferenceKey,
+  layoutPreferenceSpec,
   layoutPreferenceVersion,
   type LayoutPreferences,
 } from '@qualy/ui/layout-preference-spec'
@@ -182,6 +183,10 @@ export function bootTestLayoutPreferences(values: Partial<LayoutPreferences> = {
 }
 
 export function runTestLayoutBootstrap() {
+  // a document begins with nothing of another's on its root
+  for (const key of Object.keys(layoutPreferenceSpec)) {
+    document.documentElement.style.removeProperty(`--q-${key}`)
+  }
   bootLayoutPreferences(document.documentElement)
   bootColumnWidths(document.documentElement)
 }

@@ -94,7 +94,7 @@ const styles = stylex.create({
       },
     },
     // the page's room, for what a page sizes to it in its html, before any
-    // script could measure it (StickyFill)
+    // script could measure it
     containerType: 'size',
   },
   // Reserved from the first paint, by the scroller alone: the head runs to the
