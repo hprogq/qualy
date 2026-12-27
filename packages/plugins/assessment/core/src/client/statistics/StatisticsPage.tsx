@@ -51,7 +51,7 @@ const AGAIN = 1_500
 export default function StatisticsPage() {
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <BatchScreen title={m.statistics_title()} chrome="none" requires="statistics">
         {(batch) => <Statistics key={batch.id} batch={batch} />}
       </BatchScreen>
@@ -94,6 +94,9 @@ function Statistics({ batch }: { batch: BatchDto }) {
   })
   const scope = useScope(frame.data, at)
   const shown = tab === 'scores' ? spread : tab === 'items' ? items : reviews
+  // said on in the head while the next side of the page is on its way
+  const [asOf, setAsOf] = useState(shown.data?.asOf)
+  if (shown.data !== undefined && shown.data.asOf !== asOf) setAsOf(shown.data.asOf)
   // a copy somebody took back while it was being read
   const { go } = at
   const gone = [frame.error, shown.error].some(
@@ -170,7 +173,7 @@ function Statistics({ batch }: { batch: BatchDto }) {
               frame={frame.data}
               at={at}
               scope={scope}
-              asOf={shown.data?.asOf}
+              asOf={failed || batch.status === 'draft' ? undefined : (asOf ?? null)}
               onExport={() => {
                 setTurn((before) => before + 1)
                 setTaking(true)

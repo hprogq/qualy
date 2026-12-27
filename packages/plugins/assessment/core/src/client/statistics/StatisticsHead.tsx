@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { FolioTabs } from '@qualy/ui/folio'
+import { Bone } from '@qualy/ui/outline'
 import { Tabs } from '@qualy/ui/tabs'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '@qualy/web-runtime/when'
@@ -64,6 +65,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   said: { color: tokens.foreground, fontVariantNumeric: 'tabular-nums' },
+  asked: { display: 'inline-flex', verticalAlign: 'middle' },
   gap: { flexGrow: 1 },
   pair: {
     display: 'grid',
@@ -71,7 +73,7 @@ const styles = stylex.create({
     gap: 8,
     marginBlockStart: 8,
   },
-  dates: { marginBlockStart: 8, whiteSpace: 'normal' },
+  dates: { display: 'block', marginBlockStart: 8, whiteSpace: 'normal' },
   tabs: { display: 'flex', marginBlockStart: 4 },
   glyph: { width: 15, height: 15 },
 })
@@ -96,8 +98,8 @@ export function StatisticsHead({
   frame: FrameDto | undefined
   at: StatisticsAt
   scope: Scope
-  /** as of when what is on the page is; undefined while nothing is */
-  asOf: string | undefined
+  /** as of when what is on the page is: null while that is being asked, undefined where it says nothing */
+  asOf: string | null | undefined
   onExport: () => void
   compact: boolean
 }) {
@@ -132,12 +134,15 @@ export function StatisticsHead({
   const whom = (scope.lines.length > 1 || (frame !== undefined && !scope.all)) && (
     <ScopeMenu scope={scope} compact={compact} />
   )
-  const dates = (
-    <span {...stylex.props(styles.about, compact && styles.dates)}>
-      {asOf !== undefined && (
-        <>
-          {m.statistics_asOf()} <span {...stylex.props(styles.said)}>{stamp(asOf)}</span>
-        </>
+  const dates = asOf !== undefined && (
+    <span data-testid="statistics-as-of" {...stylex.props(styles.about, compact && styles.dates)}>
+      {m.statistics_asOf()}{' '}
+      {asOf === null ? (
+        <span {...stylex.props(styles.asked)}>
+          <Bone w={96} h={11} />
+        </span>
+      ) : (
+        <span {...stylex.props(styles.said)}>{stamp(asOf)}</span>
       )}
     </span>
   )
