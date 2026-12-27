@@ -55,6 +55,7 @@ const PAGES = {
       <Sheet>alone</Sheet>
     </Folio>
   ),
+  long: <div style={{ height: 2400, flexShrink: 0 }}>long</div>,
 } as const
 type Name = keyof typeof PAGES
 
@@ -67,7 +68,16 @@ function Site({ first }: { first: Name }) {
           {`to ${name}`}
         </button>
       ))}
-      <div style={{ display: 'flex', flexDirection: 'column', height: 480, width: 1200 }}>
+      <div
+        data-testid="room"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          height: 480,
+          width: 1200,
+          overflow: 'auto',
+        }}
+      >
         <PageTransition key={at}>{PAGES[at]}</PageTransition>
       </div>
     </UiProvider>
@@ -91,6 +101,7 @@ const edgeBefore = () => {
 
 /** goes to a page, and holds the crossing where a test wants to look at it */
 const cross = async (to: Name) => {
+  const before = new Set(document.getAnimations())
   const real = document.startViewTransition.bind(document)
   const begun = new Promise<ViewTransition>((resolve, reject) => {
     vi.spyOn(document, 'startViewTransition').mockImplementationOnce((given) => {
@@ -102,8 +113,15 @@ const cross = async (to: Name) => {
   })
   await page.getByRole('button', { name: `to ${to}` }).click()
   const crossing = await begun
+  // Of this crossing only: what the last one left behind stays as it is. And one
+  // that is held past its end is not told of by the document any more.
+  const all = new Set<Animation>()
+  const gather = () => {
+    for (const one of document.getAnimations()) if (!before.has(one)) all.add(one)
+    return all
+  }
   const at = (ms: number) => {
-    for (const one of document.getAnimations()) {
+    for (const one of gather()) {
       one.pause()
       one.currentTime = ms
     }
@@ -112,7 +130,7 @@ const cross = async (to: Name) => {
   return {
     at,
     over: async () => {
-      for (const one of document.getAnimations()) one.finish()
+      for (const one of gather()) one.finish()
       await crossing.finished
     },
   }
@@ -198,13 +216,12 @@ describe('one page in the place of another', () => {
     await render(<Site first="shaped" />)
     const { at, over } = await cross('narrow')
     at(90)
-    // one group, the one page letting go of the place the other takes
+    // under one name, the one page letting go of the place the other takes
     const pictures = document
       .getAnimations()
       .map((one) => (one.effect as KeyframeEffect).pseudoElement ?? '')
       .filter((one) => /\(qualy-page/.test(one))
     expect([...new Set(pictures)].sort()).toEqual([
-      '::view-transition-group(qualy-page)',
       '::view-transition-new(qualy-page)',
       '::view-transition-old(qualy-page)',
     ])
@@ -213,6 +230,43 @@ describe('one page in the place of another', () => {
     // cut at its corners as the paper is that it lies on
     expect(looks('image-pair(qualy-page)').borderTopRightRadius).toBe('15px')
     await over()
+  })
+
+  it('leaves each of the two where it is on the screen, however far down it was read', async () => {
+    await render(<Site first="long" />)
+    const room = page.getByTestId('room').element()
+    room.scrollTop = 900
+    const { top } = room.getBoundingClientRect()
+    const { at, over } = await cross('narrow')
+    // the page that comes begins at its top
+    expect(document.querySelector('[data-slot="page"]')!.getBoundingClientRect().top).toBe(top)
+    for (const ms of [0, 90, 170]) {
+      at(ms)
+      const group = along(looks('group(qualy-page)').transform).f
+      const before = looks('old(qualy-page)')
+      expect(group).toBeCloseTo(top, 0)
+      expect(group + Number.parseFloat(before.translate.split(' ')[1]!)).toBeCloseTo(top - 900, 0)
+      // and as large as it was
+      expect([before.width, before.height].map(Number.parseFloat)).toEqual([room.clientWidth, 2400])
+    }
+    await over()
+  })
+
+  it('begins each crossing afresh, whatever the last one moved', async () => {
+    await render(<Site first="wide" />)
+    await (await cross('narrow')).over()
+    moved = []
+    // its edge is where the one before has it
+    const next = await cross('outlined')
+    expect(moved).toHaveLength(0)
+    expect([edge(), Math.round(edgeBefore())]).toEqual([264, 264])
+    await next.over()
+    await (await cross('long')).over()
+    page.getByTestId('room').element().scrollTop = 900
+    await (await cross('narrow')).over()
+    const last = await cross('alone')
+    expect(looks('old(qualy-page)').translate).toBe('0px')
+    await last.over()
   })
 
   it('leaves the edge where it is for contents that come or go', async () => {

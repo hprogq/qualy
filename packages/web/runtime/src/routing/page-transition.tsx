@@ -64,8 +64,36 @@ const crossing = () =>
 
 const taken = (page: Element | null): void => page?.removeAttribute(COMES)
 
+// Each of the two stays where it is on the screen. By itself the browser takes
+// the one to where the other is, and a page that was left far down flew past
+// from there, with a white one after it.
+const stay = (): void => {
+  const html = document.documentElement
+  const both = '::view-transition-group(qualy-page)'
+  const way = document
+    .getAnimations()
+    .find(({ effect }) => effect instanceof KeyframeEffect && effect.pseudoElement === both)
+  const [first] = (way?.effect as KeyframeEffect | undefined)?.getKeyframes() ?? []
+  if (way === undefined || typeof first?.['transform'] !== 'string') return
+  way.cancel()
+  const { transform, width } = getComputedStyle(html, both)
+  const was = new DOMMatrix(first['transform'])
+  const now = new DOMMatrix(transform)
+  const there = {
+    translate: `${String(was.e - now.e)}px ${String(was.f - now.f)}px`,
+    width: String(first['width'] ?? width),
+  }
+  // for as long as anything is seen of it (app.css), and no longer: the next page
+  // that is left has a picture of the same name
+  html.animate([there, there], {
+    duration: 200,
+    pseudoElement: '::view-transition-old(qualy-page)',
+  })
+}
+
 const cross = (): void => {
   taken(document.querySelector(`[${COMES}]`))
+  stay()
   movePageEdge()
 }
 
