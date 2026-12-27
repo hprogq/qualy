@@ -14,7 +14,24 @@ export async function acceptShellHandoff({
   try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${site}/account/batches`, { waitUntil: 'networkidle' })
-    await page.getByTestId('own-rounds').locator('tbody tr').first().click()
+    const own = page.getByTestId('own-rounds')
+    const into = async () => {
+      await own.locator('tbody tr').first().click()
+      await page.getByTestId('round-head').waitFor()
+    }
+    const asked: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('.rsc')) asked.push(request.url())
+    })
+    // what was left a moment ago is still here, and nobody is asked for it
+    await into()
+    asked.length = 0
+    await page.goBack()
+    await own.waitFor()
+    check('goes back to a page that was left a moment ago by itself', asked.length === 0, asked)
+    // a new document holds nothing of it: the server is asked, and takes its time
+    await into()
+    await page.reload({ waitUntil: 'networkidle' })
     await page.getByTestId('round-head').waitFor()
     await page.route('**/account/batches.rsc*', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 300))
@@ -36,7 +53,7 @@ export async function acceptShellHandoff({
       requestAnimationFrame(sample)
     })()`)
     await page.goBack()
-    await page.getByTestId('own-rounds').waitFor()
+    await own.waitFor()
     const frames = await page.evaluate<
       { workspace: boolean; bar: boolean; name?: string; bones: boolean }[]
     >(`(() => {
