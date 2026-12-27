@@ -57,10 +57,11 @@ const styles = stylex.create({
   // for the first entry to turn into the paper as any other does
   first: { paddingBlockStart: 26 },
   under: { paddingBlockStart: 12 },
-  // slim, a group's name becomes the line between it and the group above
+  // slim, a group's name becomes the line between it and the group above,
+  // which the first of them does not have
   heading: {
     margin: 0,
-    marginBlock: { default: 0, [at.slim]: 8 },
+    marginBlock: { default: 0, [at.slim]: { default: 8, ':first-child': 0 } },
     marginInline: { default: 0, [at.slim]: '10px 20px' },
     paddingBlock: { default: '16px 5px', ':first-child': '0 5px', [at.slim]: 0 },
     paddingInline: { default: 12, [at.slim]: 0 },
@@ -68,7 +69,10 @@ const styles = stylex.create({
     lineHeight: { default: '16px', [at.slim]: '1px' },
     fontWeight: 500,
     color: { default: tokens.mutedForeground, [at.slim]: 'transparent' },
-    backgroundColor: { default: 'transparent', [at.slim]: tokens.border },
+    backgroundColor: {
+      default: 'transparent',
+      [at.slim]: { default: tokens.border, ':first-child': 'transparent' },
+    },
   },
   icon: { width: '100%', height: '100%' },
   // nothing to fold where the window has folded it already
