@@ -4,6 +4,7 @@ import { type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 
+import { useAhead } from '../../hooks/use-ahead.ts'
 import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -380,11 +381,27 @@ export function ContentsHead({
 }
 
 /** the lines, scrolling in their own room */
-export function ContentsList({ children, label }: { children: ReactNode; label?: string }) {
+export function ContentsList({
+  children,
+  label,
+  onAhead,
+}: {
+  children: ReactNode
+  label?: string
+  /** somebody seems about to pick a line, by its id: what it opens can be read by then */
+  onAhead?: ((id: string) => void) | undefined
+}) {
   const list = useRef<HTMLElement>(null)
+  const ahead = useAhead('data-line', onAhead)
   useSlidingMark(list, { chosen: '[data-chosen]', mark: '[data-line-mark]', whole: true })
   return (
-    <nav ref={list} aria-label={label} data-slot="folio-lines" {...stylex.props(styles.scroller)}>
+    <nav
+      ref={list}
+      aria-label={label}
+      data-slot="folio-lines"
+      {...ahead}
+      {...stylex.props(styles.scroller)}
+    >
       <div {...stylex.props(styles.list)}>{children}</div>
     </nav>
   )

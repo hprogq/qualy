@@ -89,6 +89,7 @@ export function DayBars({
   height = 58,
   says,
   range = null,
+  today = false,
   onRange,
 }: {
   days: readonly OnDay[]
@@ -98,6 +99,8 @@ export function DayBars({
   /** how many there were on a day, in the words of whatever they are */
   says: (day: OnDay) => string
   range?: DayRange | null
+  /** the last of them, which is not over yet, is told apart */
+  today?: boolean
   /** without it no days can be chosen, and the picture is only looked at */
   onRange?: (range: DayRange | null) => void
 }) {
@@ -183,7 +186,7 @@ export function DayBars({
                     {...stylex.props(
                       styles.piece,
                       styles.tall(tall),
-                      over === day && styles.under,
+                      (over === day || (today && day === days.length - 1)) && styles.under,
                       piece >= pieces - wrong && styles.failed,
                     )}
                   />

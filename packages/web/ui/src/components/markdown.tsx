@@ -128,6 +128,8 @@ const doc = stylex.create({
     fontSize: '1.6em',
     fontWeight: 600,
     lineHeight: 1.35,
+    // whatever ground its words are set in, a document's own names are its ink
+    color: tokens.foreground,
   },
   heading: {
     margin: 0,
@@ -136,8 +138,10 @@ const doc = stylex.create({
     fontSize: '1.2em',
     fontWeight: 600,
     lineHeight: 1.4,
+    color: tokens.foreground,
   },
   sub: { fontSize: '1em' },
+  strong: { fontWeight: 600, color: tokens.foreground },
   p: { margin: 0, marginBlockEnd: { default: '0.75em', ':last-child': 0 } },
   // the lines under the title that say which document this is
   meta: { marginBlockEnd: 0, fontSize: '0.9em', color: tokens.surfaceMutedForeground },
@@ -343,6 +347,7 @@ const documentComponents: Components = {
   h1: ({ children }) => <h3 {...stylex.props(doc.title)}>{children}</h3>,
   h2: ({ children }) => <h4 {...stylex.props(doc.heading)}>{children}</h4>,
   h3: ({ children }) => <h5 {...stylex.props(doc.heading, doc.sub)}>{children}</h5>,
+  strong: ({ children }) => <strong {...stylex.props(doc.strong)}>{children}</strong>,
   p: ({ children, ...rest }) => {
     const said = rest as { 'data-place'?: Exclude<Place, 'sheet'>; 'data-number'?: string }
     const place = said['data-place']

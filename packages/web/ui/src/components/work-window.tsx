@@ -121,7 +121,7 @@ const styles = stylex.create({
 
 export interface WorkFoot {
   /** what is still to be done, or what the act comes to once nothing is */
-  readonly says: string | null
+  readonly says: ReactNode
   readonly ready: boolean
   readonly key: string
   readonly disabled: boolean

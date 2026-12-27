@@ -29,6 +29,10 @@ const styles = stylex.create({
   dotOk: { backgroundColor: tokens.success },
   dotWarn: { backgroundColor: tokens.warning },
   dotBad: { backgroundColor: tokens.danger },
+  // not on, and nothing wrong with that: a place kept for it
+  dotOff: {
+    boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 38%, transparent)`,
+  },
   tag: {
     display: 'inline-flex',
     flexShrink: 0,
@@ -49,7 +53,7 @@ const styles = stylex.create({
   },
 })
 
-export type DotTone = 'ok' | 'warn' | 'bad'
+export type DotTone = 'ok' | 'warn' | 'bad' | 'off'
 
 /** the dot of a state by itself, where the word for it is said elsewhere */
 export function Dot({ tone, label }: { tone: DotTone; label?: string }) {
@@ -62,6 +66,7 @@ export function Dot({ tone, label }: { tone: DotTone; label?: string }) {
         tone === 'ok' && styles.dotOk,
         tone === 'warn' && styles.dotWarn,
         tone === 'bad' && styles.dotBad,
+        tone === 'off' && styles.dotOff,
       )}
     />
   )
@@ -72,7 +77,8 @@ export function Dot({ tone, label }: { tone: DotTone; label?: string }) {
  *
  * Nothing is marked while nothing is wrong: `plain` is the word alone, so a
  * column of "enabled" stays quiet and the one "disabled" in it is what is
- * seen. Amber is for what wants attention, red for what is off or failed.
+ * seen. Amber is for what wants attention, red for what is off or failed,
+ * and an empty ring for what has simply not been turned on.
  */
 export function Status({
   tone = 'plain',

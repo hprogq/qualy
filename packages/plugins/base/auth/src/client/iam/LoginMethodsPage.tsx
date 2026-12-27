@@ -150,7 +150,7 @@ export default function LoginMethodsPage() {
             {...(door === undefined
               ? {}
               : {
-                  note: (
+                  standing: (
                     <span {...stylex.props(styles.told)}>
                       <Tag>{door.kindLabel ?? door.type}</Tag>
                       {inService(door) ? (

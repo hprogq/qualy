@@ -9,6 +9,7 @@ import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { useAhead } from '../../hooks/use-ahead.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
+import { AtWidth } from '../at-width.tsx'
 import { Button } from '../button.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '../popover.tsx'
 import { TabsList, TabsTrigger } from '../tabs.tsx'
@@ -150,6 +151,8 @@ const styles = stylex.create({
     flexBasis: { default: 'auto', [breakpoints.phone]: '100%' },
   },
   under: { marginBlockStart: 12 },
+  // in the hand how it stands is said beside the keys, which are at the far end
+  stands: { marginInlineEnd: 'auto', fontSize: 14 },
   // ---- a line across the sheet ----
   line: {
     display: 'flex',
@@ -246,6 +249,7 @@ export function FolioHead({
   title,
   crumb,
   note,
+  standing,
   tools,
   onChoose,
   chooseLabel,
@@ -257,8 +261,10 @@ export function FolioHead({
   title: ReactNode
   /** what it belongs to, above its name */
   crumb?: ReactNode
-  /** a few words after the name */
+  /** a few words after the name, which a phone has no room for */
   note?: ReactNode
+  /** how it stands, after the name; a phone says it beside the keys */
+  standing?: ReactNode
   /** the field that searches and the keys that act on all of it */
   tools?: ReactNode
   /** opens the contents on a phone, where they come from below */
@@ -313,10 +319,20 @@ export function FolioHead({
                 <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph)} />
               </Button>
             )}
+            {standing !== undefined && <AtWidth from={768}>{standing}</AtWidth>}
             {note !== undefined && <span {...stylex.props(styles.note)}>{note}</span>}
           </div>
         </div>
-        {tools !== undefined && <div {...stylex.props(styles.tools)}>{tools}</div>}
+        {(tools !== undefined || standing !== undefined) && (
+          <div {...stylex.props(styles.tools)}>
+            {standing !== undefined && (
+              <AtWidth below={768}>
+                <span {...stylex.props(styles.stands)}>{standing}</span>
+              </AtWidth>
+            )}
+            {tools}
+          </div>
+        )}
       </div>
       {children !== undefined && children !== false && (
         <div {...stylex.props(styles.under)}>{children}</div>

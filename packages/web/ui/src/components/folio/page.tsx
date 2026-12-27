@@ -22,6 +22,7 @@ export function FolioPage({
   lines,
   opened,
   wide = false,
+  onAhead,
   children,
 }: {
   title: string
@@ -34,6 +35,8 @@ export function FolioPage({
   /** what is open, as a word that changes when it does */
   opened: string
   wide?: boolean | 'dated'
+  /** somebody seems about to pick a line of the contents, by its id */
+  onAhead?: (id: string) => void
   children: ReactNode
 }) {
   const [risen, setRisen] = useState(false)
@@ -58,7 +61,9 @@ export function FolioPage({
               {...(note === undefined ? {} : { note })}
               {...(tools === undefined ? {} : { tools })}
             />
-            <ContentsList label={title}>{lines}</ContentsList>
+            <ContentsList label={title} onAhead={onAhead}>
+              {lines}
+            </ContentsList>
           </>
         }
       >
