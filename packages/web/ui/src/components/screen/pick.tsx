@@ -1,57 +1,11 @@
 import * as stylex from '@stylexjs/stylex'
 
-import { a11yStyles } from '../../lib/visually-hidden.tsx'
 import type { StyleXStyles } from '@stylexjs/stylex'
 import { tokens } from '../../theme/tokens.stylex.ts'
-import { breakpoints } from '../../theme/breakpoints.stylex.ts'
+
 import { Checkbox } from '../checkbox.tsx'
 
 const styles = stylex.create({
-  emptyNote: {
-    fontSize: '0.875rem',
-    lineHeight: '1.25rem',
-    color: tokens.mutedForeground,
-  },
-  fields: {
-    minWidth: 0,
-  },
-  grid: {
-    display: 'grid',
-    minWidth: 0,
-    gap: 8,
-  },
-  gridTwo: {
-    gridTemplateColumns: {
-      default: 'repeat(2, minmax(0, 1fr))',
-      [breakpoints.phone]: 'none',
-    },
-  },
-  gridThree: {
-    gridTemplateColumns: {
-      default: 'repeat(2, minmax(0, 1fr))',
-      [breakpoints.phone]: 'none',
-      [breakpoints.desktop]: 'repeat(3, minmax(0, 1fr))',
-    },
-  },
-  cell: {
-    display: 'flex',
-    minWidth: 0,
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: tokens.radiusLg,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    paddingInline: 12,
-    paddingBlock: 10,
-    fontSize: '0.875rem',
-    lineHeight: 1,
-    fontWeight: 400,
-    userSelect: 'none',
-    transitionProperty: 'color, background-color, border-color',
-    transitionDuration: '150ms',
-    transitionTimingFunction: 'cubic-bezier(0.4, 0, 0.2, 1)',
-  },
   cellLive: {
     cursor: 'pointer',
     backgroundColor: {
@@ -62,18 +16,7 @@ const styles = stylex.create({
   cellDisabled: {
     color: tokens.mutedForeground,
   },
-  cellPicked: {
-    borderColor: `color-mix(in oklab, ${tokens.primary} 40%, transparent)`,
-    // the pointer still answers over a picked cell, exactly as before
-    backgroundColor: {
-      default: `color-mix(in oklab, ${tokens.primary} 5%, transparent)`,
-      ':hover': `color-mix(in oklab, ${tokens.surfaceMuted} 70%, transparent)`,
-    },
-  },
-  // a disabled cell keeps its tint and stops answering the pointer
-  cellPickedStill: {
-    backgroundColor: `color-mix(in oklab, ${tokens.primary} 5%, transparent)`,
-  },
+
   cellName: {
     minWidth: 0,
     overflow: 'hidden',
@@ -174,78 +117,6 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
 })
-
-/**
- * A set of things to tick, each its own bordered cell.
- *
- * Cells rather than a bare column of boxes because these lists are short and
- * the tick is a decision about a named thing - the border is what makes the
- * name and its tally read as one object. The tally is optional and says how
- * much is riding on the box: unticking something nobody uses is not the same
- * decision as unticking something forty people stand under.
- */
-export function PickGrid({
-  legend,
-  options,
-  selected,
-  onChange,
-  emptyLabel,
-  disabled = false,
-  columns = 3,
-  xstyle,
-}: {
-  legend: string
-  options: readonly { value: string; label: string; tally?: React.ReactNode }[]
-  selected: readonly string[]
-  onChange: (next: string[]) => void
-  emptyLabel: string
-  disabled?: boolean
-  columns?: 2 | 3
-  xstyle?: StyleXStyles
-}) {
-  if (options.length === 0) {
-    return <p {...stylex.props(styles.emptyNote, xstyle)}>{emptyLabel}</p>
-  }
-  return (
-    <fieldset {...stylex.props(styles.fields, xstyle)}>
-      <legend {...stylex.props(a11yStyles.visuallyHidden)}>{legend}</legend>
-      <div {...stylex.props(styles.grid, columns === 2 ? styles.gridTwo : styles.gridThree)}>
-        {options.map((option) => {
-          const on = selected.includes(option.value)
-          return (
-            <label
-              key={option.value}
-              data-picked={on}
-              {...stylex.props(
-                styles.cell,
-                disabled ? styles.cellDisabled : styles.cellLive,
-                on && styles.cellPicked,
-                on && disabled && styles.cellPickedStill,
-              )}
-            >
-              <Checkbox
-                checked={on}
-                disabled={disabled}
-                onCheckedChange={() =>
-                  onChange(
-                    on
-                      ? selected.filter((value) => value !== option.value)
-                      : [...selected, option.value],
-                  )
-                }
-              />
-              <span {...stylex.props(styles.cellName)}>{option.label}</span>
-              <span {...stylex.props(styles.spacer)} />
-              {option.tally !== undefined && (
-                <span {...stylex.props(styles.tally)}>{option.tally}</span>
-              )}
-            </label>
-          )
-        })}
-      </div>
-    </fieldset>
-  )
-}
 
 /**
  * One named group of tick boxes, in a box of its own, with a select-all.

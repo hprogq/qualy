@@ -98,8 +98,6 @@ const styles = stylex.create({
     backgroundColor: tokens.surfaceInset,
     flexWrap: 'wrap',
   },
-  unsaved: { fontSize: 12, color: tokens.warningForeground },
-  footNote: { minWidth: 0, fontSize: 12, color: tokens.mutedForeground },
 })
 
 export function DetailSheet({
@@ -183,18 +181,4 @@ export function DetailSheet({
       </SheetContent>
     </Sheet>
   )
-}
-
-/** said at the near end of a foot while something changed has not been saved */
-export function UnsavedMark({ children }: { children: ReactNode }) {
-  return (
-    <span {...stylex.props(styles.unsaved)} data-testid="unsaved-mark">
-      {children}
-    </span>
-  )
-}
-
-/** a quiet sentence at the near end of a foot */
-export function FootNote({ children }: { children: ReactNode }) {
-  return <span {...stylex.props(styles.footNote)}>{children}</span>
 }

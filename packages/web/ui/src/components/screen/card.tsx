@@ -54,16 +54,7 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   cardSub: { fontSize: 11.5, fontVariantNumeric: 'tabular-nums', color: tokens.mutedForeground },
-  cardHint: {
-    margin: 0,
-    paddingInline: 16,
-    paddingBottom: 12,
-    fontSize: 11.5,
-    lineHeight: 1.6,
-    color: tokens.mutedForeground,
-    textWrap: 'pretty',
-  },
-  cardHintTop: { paddingTop: 10 },
+
   cardFoot: {
     display: 'flex',
     flexShrink: 0,
@@ -88,35 +79,6 @@ const styles = stylex.create({
     paddingBlock: 14,
     fontSize: 13,
     color: tokens.mutedForeground,
-  },
-  // ---- facts -----------------------------------------------------------
-  factStrip: {
-    display: 'grid',
-    margin: 0,
-    gap: 18,
-    paddingInline: 16,
-    paddingBlock: 14,
-    gridTemplateColumns: {
-      default: 'repeat(2, minmax(0, 1fr))',
-      [breakpoints.desktop]: 'repeat(5, minmax(0, 1fr))',
-    },
-  },
-  factStripFour: {
-    gridTemplateColumns: {
-      default: 'repeat(2, minmax(0, 1fr))',
-      [breakpoints.desktop]: 'repeat(4, minmax(0, 1fr))',
-    },
-  },
-  fact: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 3 },
-  factLabel: { fontSize: 11, color: tokens.mutedForeground },
-  factValue: { display: 'flex', minWidth: 0, alignItems: 'baseline', gap: 8, margin: 0 },
-  factWord: {
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    fontSize: 13.5,
-    fontVariantNumeric: 'tabular-nums',
   },
 })
 
@@ -167,11 +129,6 @@ export function CardHead({
   )
 }
 
-/** the small print under a card's content: what a control means, where else it is set */
-export function CardHint({ children, top = false }: { children: ReactNode; top?: boolean }) {
-  return <p {...stylex.props(styles.cardHint, top && styles.cardHintTop)}>{children}</p>
-}
-
 /** what a card says when it has nothing to list */
 export function CardEmpty({ children }: { children: ReactNode }) {
   return <p {...stylex.props(styles.cardEmpty)}>{children}</p>
@@ -200,45 +157,5 @@ export function CardFoot({
     >
       {children}
     </div>
-  )
-}
-
-/** pushes what follows to the far end of a head or a foot */
-export function Spacer() {
-  return <span {...stylex.props(surfaceStyles.spacer)} />
-}
-
-/**
- * What is true of the open thing, on one strip: a small grey word over the
- * fact it names, and beside the fact - where there is one - the way to change
- * it. The way on belongs there rather than in a toolbar: "change type" means
- * nothing until the type it would change is in front of you.
- */
-export function FactStrip({
-  items,
-  columns = 5,
-  testId,
-}: {
-  items: readonly { label: string; value: ReactNode; action?: ReactNode }[]
-  columns?: 4 | 5
-  testId?: string
-}) {
-  return (
-    <Card>
-      <dl
-        {...stylex.props(styles.factStrip, columns === 4 && styles.factStripFour)}
-        data-testid={testId}
-      >
-        {items.map((item) => (
-          <div key={item.label} {...stylex.props(styles.fact)}>
-            <dt {...stylex.props(styles.factLabel)}>{item.label}</dt>
-            <dd {...stylex.props(styles.factValue)}>
-              <span {...stylex.props(styles.factWord)}>{item.value}</span>
-              {item.action}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </Card>
   )
 }

@@ -4,7 +4,6 @@ import { UiProvider } from '@qualy/ui/provider'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
 import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@qualy/ui/alert-dialog'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@qualy/ui/sheet'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@qualy/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import '../src/app.css'
 
@@ -89,29 +88,6 @@ it('holds a sheet to a reading measure', async () => {
   )
   await settle()
   expect(widthOf('sheet-content')).toBeCloseTo(384, 0)
-})
-
-it('holds a hover card to its own measure rather than its text', async () => {
-  await render(
-    <UiProvider scheme="light">
-      <HoverCard openDelay={0}>
-        <HoverCardTrigger asChild>
-          <button type="button">who</button>
-        </HoverCardTrigger>
-        <HoverCardContent>
-          <p>short</p>
-        </HoverCardContent>
-      </HoverCard>
-    </UiProvider>,
-  )
-  await settle()
-  const trigger = [...document.querySelectorAll('button')].find(
-    (node) => node.textContent === 'who',
-  )!
-  trigger.dispatchEvent(new MouseEvent('mouseenter'))
-  trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-  await settle()
-  expect(widthOf('hover-card-content')).toBeCloseTo(288, 0)
 })
 
 it('holds a popover to its own measure rather than its text', async () => {

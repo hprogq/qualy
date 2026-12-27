@@ -47,25 +47,6 @@ const styles = stylex.create({
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     color: tokens.mutedForeground,
   },
-  // ---- a row of words with a rule between them -------------------------
-  metaLine: {
-    display: 'flex',
-    minWidth: 0,
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: 8,
-    rowGap: 2,
-    fontSize: 12,
-    fontVariantNumeric: 'tabular-nums',
-    color: tokens.mutedForeground,
-  },
-  metaItem: { display: 'contents' },
-  metaRule: {
-    width: 1,
-    height: 10,
-    flexShrink: 0,
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 12%, transparent)`,
-  },
 })
 
 export type DotTone = 'ok' | 'warn' | 'bad'
@@ -120,19 +101,4 @@ export function Status({
 /** a small word in a box: a kind, a provenance - never a state, which is a dot */
 export function Tag({ outline = false, children }: { outline?: boolean; children: ReactNode }) {
   return <span {...stylex.props(styles.tag, outline && styles.tagOutline)}>{children}</span>
-}
-
-/** a few quiet words with a hairline between them, under a name */
-export function MetaLine({ items }: { items: readonly ReactNode[] }) {
-  const said = items.filter((item) => item !== null && item !== undefined && item !== '')
-  return (
-    <span {...stylex.props(styles.metaLine)}>
-      {said.map((item, index) => (
-        <span key={index} {...stylex.props(styles.metaItem)}>
-          {index > 0 && <span aria-hidden {...stylex.props(styles.metaRule)} />}
-          <span>{item}</span>
-        </span>
-      ))}
-    </span>
-  )
 }

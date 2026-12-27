@@ -152,35 +152,4 @@ function ScrollArea({
   )
 }
 
-/**
- * The same scroll container for a box that is only as tall as its content,
- * up to the height its own seat allows.
- */
-function ScrollAreaAutosize({
-  className,
-  style,
-  xstyle,
-  children,
-  viewportProps,
-  ...props
-}: Omit<React.ComponentProps<typeof MScrollArea.Autosize>, 'viewportProps'> & Seat & Viewport) {
-  return (
-    <MScrollArea.Autosize
-      data-slot="scroll-area"
-      scrollbarSize={10}
-      viewportProps={viewportOf(viewportProps, overflowOf(props.scrollbars))}
-      classNames={{
-        scrollbar: stylex.props(styles.bar).className,
-        thumb: stylex.props(styles.thumb).className,
-      }}
-      // a box that scrolls only down keeps its rows to its own width
-      styles={props.scrollbars === 'y' ? { content: { minWidth: '100%' } } : undefined}
-      {...props}
-      {...seatOf(stylex.props(xstyle), className, style)}
-    >
-      {children}
-    </MScrollArea.Autosize>
-  )
-}
-
-export { ScrollArea, ScrollAreaAutosize }
+export { ScrollArea }

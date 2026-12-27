@@ -1,26 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
-import {
-  BandAction,
-  BandActions,
-  BandFootScope,
-  Card,
-  CardHead,
-  Screen,
-  Segmented,
-  Status,
-} from '@qualy/ui/screen'
+import { Button } from '@qualy/ui/button'
+import { BandFootScope, Card, CardHead, Screen, Segmented, Status } from '@qualy/ui/screen'
 import { emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
 
 // Every band the same height, so the row of sections hanging under it does
 // not move when the reader crosses from one page of an application to the
 // next.
 //
-// The two things that used to make one band taller than another are a page
-// with no description and a page whose actions wrapped on to a second row.
-// Both are pinned here, at a phone's width, where the room is tightest and
-// the wrapping happened.
+// What used to make one band taller than another is a page with no
+// description, and a switch beside its name. Both are pinned here, at a
+// phone's width, where the room is tightest.
 
 const band = () => document.querySelector('[data-slot="page-container"]')!.parentElement!
 
@@ -48,36 +39,7 @@ const draw = (
     ),
   })
 
-const one = (label: string) => (
-  <BandActions
-    moreLabel="更多操作"
-    primary={
-      <BandAction variant="primary" onSelect={() => undefined}>
-        {label}
-      </BandAction>
-    }
-  />
-)
-
-const several = (label: string) => (
-  <BandActions
-    moreLabel="更多操作"
-    primary={
-      <BandAction variant="primary" onSelect={() => undefined}>
-        {label}
-      </BandAction>
-    }
-    rest={
-      <>
-        <BandAction onSelect={() => undefined}>查找用户</BandAction>
-        <BandAction onSelect={() => undefined}>导入记录</BandAction>
-        <BandAction variant="outline" onSelect={() => undefined}>
-          导入用户
-        </BandAction>
-      </>
-    }
-  />
-)
+const one = (label: string) => <Button size="sm">{label}</Button>
 
 // a page whose name has a view switch beside it: the shape that used to
 // push the band taller than the rest
@@ -95,7 +57,6 @@ const switcher = (
 
 const shapes: [string, string | undefined, React.ReactNode, React.ReactNode?][] = [
   ['组织架构', '名称与上下级。', one('新建组织')],
-  ['用户', '按组织管理。', several('新建用户')],
   ['角色', '谁能做什么。', one('新建角色')],
   ['用户类型', '谁站在哪里。', one('新建用户类型')],
   // the one this was really about: a page with no description, and no actions

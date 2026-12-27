@@ -1,15 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from 'react'
-import { ArrowLeftIcon, EllipsisIcon } from 'lucide-react'
+import { type ReactNode } from 'react'
+
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -18,13 +8,6 @@ import { PageContainer } from '../page-container.tsx'
 import { Settling } from '../reveal.tsx'
 import { useBandFoot } from './band-foot.tsx'
 import { Tabs, TabsList, TabsTrigger } from '../tabs.tsx'
-import { Button } from '../button.tsx'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../dropdown-menu.tsx'
 
 const styles = stylex.create({
   band: {
@@ -171,24 +154,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 10,
   },
-  back: {
-    display: 'inline-flex',
-    alignSelf: 'flex-start',
-    alignItems: 'center',
-    gap: 6,
-    height: 26,
-    marginLeft: -8,
-    paddingInline: 8,
-    borderWidth: 0,
-    borderRadius: 8,
-    fontFamily: 'inherit',
-    fontSize: 13,
-    textDecoration: 'none',
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
-    cursor: 'pointer',
-  },
-  backIcon: { width: 15, height: 15, flexShrink: 0 },
+
   stack: {
     display: 'flex',
     flexDirection: 'column',
@@ -197,38 +163,7 @@ const styles = stylex.create({
   // the page arrives as one thing, a beat after its heading: the cards of a
   // page are read at a glance, so they do not queue up one behind another
   arrival: { display: 'flex', minWidth: 0, flexDirection: 'column', flexGrow: 1, gap: 14 },
-  // the two halves of a band's actions: laid out beside the primary one
-  // across, folded behind a single press narrow
-  bandWide: {
-    display: { default: 'contents', [breakpoints.phone]: 'none' },
-  },
-  bandNarrow: {
-    display: { default: 'none', [breakpoints.phone]: 'inline-flex' },
-  },
-  /** the main act sits at the end of the row, after the ones it leads */
-  primarySeat: { display: 'flex', alignItems: 'center', order: 1 },
 })
-
-/**
- * The way back at the top of a band.
- *
- * Whatever does the going is handed in: a page link knows where "back" is
- * and this package does not, so the link arrives as `as` and leaves wearing
- * the band's own look.
- */
-export function BandBack<P extends { className?: string; children?: ReactNode }>({
-  as: Component,
-  children,
-  ...props
-}: { as: ComponentType<P>; children: ReactNode } & Omit<P, 'className' | 'children'>) {
-  const Link = Component as ComponentType<{ className?: string; children?: ReactNode }>
-  return (
-    <Link {...props} className={stylex.props(styles.back).className ?? ''}>
-      <ArrowLeftIcon aria-hidden {...stylex.props(styles.backIcon)} />
-      {children}
-    </Link>
-  )
-}
 
 export function Screen({
   title,
@@ -355,148 +290,5 @@ export function Segmented<T extends string>({
         ))}
       </TabsList>
     </Tabs>
-  )
-}
-
-/**
- * The acts a page offers, laid out for the width they are offered at.
- *
- * Across a band there is room for four presses in a row. On a phone there
- * is room for one, and the other three wrapped onto a second line of the
- * heading - the page's name pushed up by a toolbar nobody came for. So the
- * page says which one it is offering and which are the rest: the first
- * stands, the rest fold into one press that opens them as a menu, where a
- * thumb reaches them and each one has a full line to say its name on.
- *
- * Both halves are the caller's own elements. This decides where they go,
- * never what they are - a page that wants its second act visible passes it
- * as part of `primary`, and one with nothing to fold passes no `rest`.
- */
-export function BandActions({
-  primary,
-  rest,
-  moreLabel,
-}: {
-  primary?: ReactNode
-  /** folded behind one press narrow, laid out beside `primary` wide */
-  rest?: ReactNode
-  /** the spoken name of the press that opens them */
-  moreLabel: string
-}) {
-  const offered = (node: ReactNode) => node !== undefined && node !== null && node !== false
-  // The actions are rendered ONCE, in the band, and the menu is a list of
-  // ways to reach them - not a second copy of them.
-  //
-  // A copy is what the menu held before, and an action is not a command: it
-  // is a control that owns a dialog. Choosing a row closed the menu, the row
-  // went with it, and the dialog's own state went with the row - which
-  // showed as the dialog flashing open and vanishing. The band's seat is
-  // hidden narrow rather than unmounted, so what an action owns stays put
-  // and only the way in moves.
-  const [ids, setIds] = useState<readonly string[]>([])
-  const entries = useRef(new Map<string, () => FoldedRow>())
-  const register = useCallback((id: string, read: () => FoldedRow) => {
-    entries.current.set(id, read)
-    setIds((now) => (now.includes(id) ? now : [...now, id]))
-    return () => {
-      entries.current.delete(id)
-      setIds((now) => now.filter((other) => other !== id))
-    }
-  }, [])
-  const rows = ids.flatMap((id) => {
-    const read = entries.current.get(id)
-    return read === undefined ? [] : [{ id, ...read() }]
-  })
-  return (
-    <>
-      {/* Every action, primary included, is drawn here and hidden narrow -
-          never unmounted, because what an action owns is drawn here too. */}
-      {(offered(rest) || offered(primary)) && (
-        <span {...stylex.props(styles.bandWide)}>
-          <Register value={register}>
-            {rest}
-            {offered(primary) && <span {...stylex.props(styles.primarySeat)}>{primary}</span>}
-          </Register>
-        </span>
-      )}
-      {rows.length > 0 && (
-        <span {...stylex.props(styles.bandNarrow)}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="icon-sm" variant="ghost" aria-label={moreLabel}>
-                <EllipsisIcon aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-            {/* one row each, in the order the band lays them out */}
-            <DropdownMenuContent align="end">
-              {rows.map((row) => (
-                <DropdownMenuItem key={row.id} data-testid={row.testId} onSelect={row.onSelect}>
-                  {row.icon}
-                  {row.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </span>
-      )}
-    </>
-  )
-}
-
-interface FoldedRow {
-  icon?: ReactNode
-  label: ReactNode
-  onSelect: () => void
-  testId?: string
-}
-
-/** how an action tells the band it is there, so the band can offer it narrow */
-const Register = createContext<((id: string, read: () => FoldedRow) => () => void) | null>(null)
-
-/**
- * One action of a band: a button where the band has room for it, a row of
- * the menu where it does not.
- *
- * Which of the two it is is not the caller's to know - the band folds at a
- * width, and a contribution from another plugin cannot be told about it any
- * other way. So the action says what it is and what it does, and the band
- * decides where the way in goes. It is drawn here either way, because
- * whatever this action owns - a dialog, a sheet - is drawn here too, and a
- * menu row that carried it would take it away on being chosen.
- */
-export function BandAction({
-  icon,
-  onSelect,
-  variant = 'ghost',
-  testId,
-  children,
-}: {
-  icon?: ReactNode
-  onSelect: () => void
-  /** how it is drawn where the band has room; ignored in the menu */
-  variant?: 'primary' | 'ghost' | 'outline'
-  testId?: string
-  children: ReactNode
-}) {
-  const register = useContext(Register)
-  const id = useId()
-  // read at the menu's render rather than captured at this one, so a label
-  // or a handler that changes is not frozen into the row
-  const latest = useRef<FoldedRow>({ icon, label: children, onSelect, testId })
-  latest.current = { icon, label: children, onSelect, testId }
-  useEffect(() => {
-    if (register === null) return
-    return register(id, () => latest.current)
-  }, [register, id])
-  return (
-    <Button
-      size="sm"
-      {...(variant === 'primary' ? {} : { variant })}
-      data-testid={testId}
-      onClick={onSelect}
-    >
-      {icon}
-      {children}
-    </Button>
   )
 }

@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { initialsOf } from '@qualy/ui/person'
+import { initialsOf } from '@qualy/ui/initials'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 // Who somebody is at a glance: the first of their name, in a round.

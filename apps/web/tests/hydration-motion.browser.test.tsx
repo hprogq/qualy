@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { Drill, Portion, Reveal, Stagger, useEntryMotion } from '@qualy/ui/reveal'
+import { Drill, Reveal, useEntryMotion } from '@qualy/ui/reveal'
 import { UiProvider } from '@qualy/ui/provider'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { usePendingNavigation } from '@qualy/web-runtime'
@@ -18,22 +18,15 @@ function Example() {
   const [view, setView] = useState(0)
   return (
     <div>
-      <style>{'[data-portion-test] > span { display: block; height: 4px }'}</style>
       <button type="button" onClick={() => setView(view + 1)}>
         Open next view
       </button>
       <Reveal key={view}>
         <span data-entry="reveal">Content</span>
       </Reveal>
-      <Stagger>
-        <span data-entry="stagger">First item</span>
-      </Stagger>
       <Drill move="in" drillKey="first">
         <span data-entry="drill">Details</span>
       </Drill>
-      <div data-portion-test="" style={{ width: 200 }}>
-        <Portion share={60} />
-      </div>
     </div>
   )
 }
@@ -45,7 +38,6 @@ it('keeps server-rendered entrances visible and animates newly opened content', 
   document.body.append(host)
   host.innerHTML = renderToString(content)
   const entries = [...host.querySelectorAll('[data-entry]')].map((node) => node.parentElement!)
-  const widths = host.querySelector('[data-portion-test] > span')!.getBoundingClientRect().width
   const errors: unknown[] = []
   const root = hydrateRoot(host, content, { onRecoverableError: (error) => errors.push(error) })
   try {
@@ -57,9 +49,6 @@ it('keeps server-rendered entrances visible and animates newly opened content', 
         samples.push(Number(getComputedStyle(element).opacity))
         expect(new DOMMatrixReadOnly(getComputedStyle(element).transform).m42).toBe(0)
       }
-      expect(host.querySelector('[data-portion-test] > span')!.getBoundingClientRect().width).toBe(
-        widths,
-      )
     }
     expect(samples.length).toBeGreaterThan(0)
     expect(Math.min(...samples)).toBe(1)

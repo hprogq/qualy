@@ -4,7 +4,7 @@
 //
 // One public module (`@qualy/ui/admin`), split by migration unit: page
 // structure, async states, form fields, overlays.
-export { BannerBack, PageHeader, Panel } from './page.tsx'
+export { PageHeader, Panel } from './page.tsx'
 export { AsyncSection, Feedback } from './async.tsx'
 export {
   RequiredMark,

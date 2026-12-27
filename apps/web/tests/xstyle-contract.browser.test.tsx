@@ -3,7 +3,6 @@ import { render } from 'vitest-browser-react'
 import * as stylex from '@stylexjs/stylex'
 import { UiProvider } from '@qualy/ui/provider'
 import { Empty } from '@qualy/ui/empty'
-import { PersonCell } from '@qualy/ui/person'
 import { Blank } from '@qualy/ui/screen'
 import '../src/app.css'
 
@@ -15,7 +14,6 @@ import '../src/app.css'
 
 const caller = stylex.create({
   tighter: { padding: 24 },
-  wider: { gap: 20 },
   shorter: { minHeight: '10rem' },
 })
 
@@ -34,15 +32,6 @@ describe('xstyle composes over component base styles', () => {
     await expect.poll(computed('[data-slot="empty"]', 'padding-top')).toBe('24px')
     // properties the caller left alone still come from the base
     expect(computed('[data-slot="empty"]', 'border-top-style')()).toBe('dashed')
-  })
-
-  it('the row gap of a person cell obeys the caller', async () => {
-    await mount(
-      <div data-cell>
-        <PersonCell name="张明远" xstyle={caller.wider} />
-      </div>,
-    )
-    await expect.poll(computed('[data-cell] > span', 'gap')).toBe('20px')
   })
 
   it('an override rides through a composed component to its substrate', async () => {

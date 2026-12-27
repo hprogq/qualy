@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { UiProvider } from '@qualy/ui/provider'
-import { ScrollArea, ScrollAreaAutosize } from '@qualy/ui/scroll-area'
+import { ScrollArea } from '@qualy/ui/scroll-area'
 import '../src/app.css'
 
 // A screen may scroll an area as it opens - to the part an address names, to
@@ -36,39 +36,29 @@ function Later({ children }: { children: React.ReactNode }) {
 }
 
 /** an area that is taken 300 pixels down as it opens */
-function Opened({ autosize = false }: { autosize?: boolean }) {
+function Opened() {
   const viewport = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     viewport.current!.scrollTop = 300
   }, [])
-  const rows = (
-    <div style={{ containerType: 'inline-size' }}>
-      <section style={{ display: 'flex', flexDirection: 'column' }}>
-        {Array.from({ length: 60 }, (_, index) => (
-          <span key={index}>row {index}</span>
-        ))}
-      </section>
-    </div>
-  )
-  return autosize ? (
-    <ScrollAreaAutosize scrollbars="y" viewportRef={viewport} mah={200}>
-      {rows}
-    </ScrollAreaAutosize>
-  ) : (
+  return (
     <ScrollArea scrollbars="y" viewportRef={viewport} style={{ height: 200 }}>
-      {rows}
+      <div style={{ containerType: 'inline-size' }}>
+        <section style={{ display: 'flex', flexDirection: 'column' }}>
+          {Array.from({ length: 60 }, (_, index) => (
+            <span key={index}>row {index}</span>
+          ))}
+        </section>
+      </div>
     </ScrollArea>
   )
 }
 
 describe('an area scrolled as it opens', () => {
-  it.each([
-    { kind: 'of a height of its own', autosize: false },
-    { kind: 'as tall as what it holds', autosize: true },
-  ])('stays where it was put: $kind', async ({ autosize }) => {
+  it('stays where it was put', async () => {
     await mount(
       <Later>
-        <Opened autosize={autosize} />
+        <Opened />
       </Later>,
     )
     await expect.poll(() => document.querySelector(PORT)).not.toBeNull()
