@@ -116,6 +116,8 @@ export {
   usePageRouteParams,
 } from './routing/page-hooks.ts'
 export { PluginSurface, UiSlot, useSlotOffered, useUiCollection } from './surfaces/surfaces.tsx'
+export { useSlotsAhead } from './surfaces/slots-ahead.ts'
+export { useReadAhead } from './data/read-ahead.ts'
 
 export { prepareDocumentEntrance } from './document/entrance.ts'
 export * from './document/assistant.ts'

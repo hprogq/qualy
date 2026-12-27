@@ -237,6 +237,27 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
     'the slot endpoint checks the current viewer\u2019s authorization',
     denied.status === 404 && denied.headers.get('cache-control') === 'private, no-store',
   )
+  // one of them is theirs and one is not: each is answered for itself
+  const mixed = await fetch(
+    site +
+      slotReferenceHref(side, {
+        kind: 'slot',
+        slot: 'iam/resource-grant-renderer',
+        id: 'assessment/batch-grant',
+      }),
+    { headers: studentHeaders },
+  )
+  const mixedFlight = await mixed.text()
+  check(
+    'an item that is not the viewer\u2019s is refused beside the ones that are',
+    mixed.ok &&
+      batchMarker !== undefined &&
+      mixedFlight.includes(batchMarker) &&
+      sideMarker !== undefined &&
+      !mixedFlight.includes(sideMarker) &&
+      mixedFlight.includes('"denied"'),
+    { status: mixed.status },
+  )
 
   const watched = async (page: Page) => {
     const loaded: string[] = []
@@ -280,23 +301,25 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
     await page.goto(`${site}${people}?person=${userId}`, { waitUntil: 'networkidle' })
     await hydrated(page)
     const before = loaded.length
+    const sidesOf = (searches: readonly string[]) =>
+      searches.filter((search) =>
+        new URLSearchParams(search).getAll('slot').includes('iam/person-section'),
+      )
+    // ahead of any press, and all of them in one request
+    const ahead = sidesOf(loaded)
     const tab = page
       .getByTestId('person-panel')
       .getByRole('tab', { name: /^(?:Permissions|权限)$/ })
-    const waited = !loaded.includes(new URL(sideHref, site).search)
     await tab.click()
     const drawn = await comes(page.getByTestId('person-permissions'))
-    // the side itself, and after it whatever draws what stands in it
+    // what draws what stands in it may still be asked for, and no side again
     const asked = loaded.slice(before)
-    const sides = asked.filter(
-      (search) => new URLSearchParams(search).get('slot') === 'iam/person-section',
-    )
     check(
-      'opening a side of somebody fetches and mounts only that side',
-      waited &&
+      'the sides of somebody are fetched together, before one of them is opened',
+      ahead.length === 1 &&
+        new URLSearchParams(ahead[0]).getAll('id').includes(side.id) &&
         drawn &&
-        asked[0] === new URL(sideHref, site).search &&
-        sides.length === 1 &&
+        sidesOf(asked).length === 0 &&
         errors.length === 0,
       { loaded, asked, errors },
     )

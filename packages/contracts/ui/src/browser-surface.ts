@@ -44,5 +44,31 @@ export const SLOT_REFERENCE_PATH = '/__qualy/surfaces'
 
 export type SlotSurface = Extract<BrowserSurface, { readonly kind: 'slot' }>
 
-export const slotReferenceHref = ({ slot, id }: SlotSurface): string =>
-  `${SLOT_REFERENCE_PATH}?${new URLSearchParams({ slot, id }).toString()}`
+/** as many as one request may name */
+export const SLOT_REFERENCES_MAX = 24
+
+/** where the components of some items are asked for: a `slot` and an `id` to each, in order */
+export const slotReferenceHref = (...surfaces: readonly SlotSurface[]): string =>
+  `${SLOT_REFERENCE_PATH}?${new URLSearchParams(
+    surfaces.flatMap(({ slot, id }) => [
+      ['slot', slot],
+      ['id', id],
+    ]),
+  ).toString()}`
+
+/** what is asked for there, or nothing where the address says something else */
+export const slotSurfacesOf = (search: URLSearchParams): readonly SlotSurface[] | undefined => {
+  const [slots, ids] = [search.getAll('slot'), search.getAll('id')]
+  return slots.length === 0 ||
+    slots.length > SLOT_REFERENCES_MAX ||
+    slots.length !== ids.length ||
+    search.size !== slots.length * 2
+    ? undefined
+    : slots.map((slot, at) => ({ kind: 'slot', slot, id: ids[at]! }))
+}
+
+/** how each of them was answered, in the order they were asked for */
+export type SlotAnswer<Component> =
+  | { readonly kind: 'found'; readonly component: Component }
+  | { readonly kind: 'denied' }
+  | { readonly kind: 'missing' }

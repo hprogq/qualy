@@ -12,6 +12,7 @@ import {
 } from '@tanstack/react-query'
 import { useHydrating } from '../document/hydrating.ts'
 import { HandedReads, handedOptions } from './query-hydration.tsx'
+import { aheadOptions } from './read-ahead.ts'
 
 // Preserve TanStack's overloads, including defined initial data, select and
 // heterogeneous query tuples. The implementation only decorates observers;
@@ -20,7 +21,7 @@ export const useQuery: typeof observeQuery = ((options: UseQueryOptions, client?
   const cache = useQueryClient(client)
   const reads = useContext(HandedReads)
   const hydrating = useHydrating()
-  const result = observeQuery(handedOptions(options, reads, cache), client)
+  const result = observeQuery(aheadOptions(handedOptions(options, reads, cache)), client)
   return responseResult(result, options, reads, hydrating)
 }) as typeof observeQuery
 

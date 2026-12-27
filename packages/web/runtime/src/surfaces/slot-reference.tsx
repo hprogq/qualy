@@ -1,14 +1,11 @@
 import { useQuery } from '@qualy/web-runtime/query'
-import type { SlotSurface } from '@qualy/ui-contract'
+import type { SlotAnswer, SlotSurface } from '@qualy/ui-contract'
 import { PluginComponent, type PluginComponentProps } from './component-boundary.tsx'
 import { identityOfManifest } from '../session/document-identity.ts'
 import { resolveSurface, withSurfaces, type RegisteredComponent } from './registry.ts'
 import { useRuntime, type Manifest } from '../runtime-context.tsx'
 
-export type SlotReference =
-  | { readonly kind: 'found'; readonly component: RegisteredComponent }
-  | { readonly kind: 'denied' }
-  | { readonly kind: 'missing' }
+export type SlotReference = SlotAnswer<RegisteredComponent>
 
 export type LoadSlotReference = (
   surface: SlotSurface,
@@ -26,6 +23,19 @@ export const staleSlotReference = (key: readonly unknown[], manifest: Manifest):
     typeof key[2] !== 'string' ||
     key[3] !== projectionOf(manifest, key[2]))
 
+/** the reading of one reference, the same ahead of its use as where it is used */
+export const slotReferenceRead = (
+  manifest: Manifest,
+  { slot, id }: SlotSurface,
+  load: LoadSlotReference,
+) => ({
+  queryKey: [QUERY, identityOfManifest(manifest), slot, projectionOf(manifest, slot), id],
+  queryFn: ({ signal }: { readonly signal: AbortSignal }) =>
+    load({ kind: 'slot', slot, id }, signal),
+  staleTime: Infinity,
+  retry: false,
+})
+
 export function SlotReferenceComponent({
   surface,
   load,
@@ -39,16 +49,13 @@ export function SlotReferenceComponent({
   const allowed = manifest.slots[slot]?.some((item) => item.id === id) === true
   const seeded = resolveSurface(registry, surface)
   const reference = useQuery({
-    queryKey: [QUERY, identityOfManifest(manifest), slot, projectionOf(manifest, slot), id],
-    queryFn: ({ signal }) => load(surface, signal),
+    ...slotReferenceRead(manifest, surface, load),
     // Delivered references belong to this document too. A new route trims
     // its own registry; chrome still on screen must not fetch itself again
     // while that route replaces the outgoing layout.
     initialData:
       !allowed || seeded === undefined ? undefined : { kind: 'found' as const, component: seeded },
     enabled: allowed && seeded === undefined,
-    staleTime: Infinity,
-    retry: false,
   })
 
   if (!allowed) return <>{props.missing}</>

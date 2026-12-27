@@ -8,7 +8,12 @@ import { Api } from '@qualy/api-kit/local'
 import { appApiGroup } from '@qualy/app-contract'
 import { ANONYMOUS_IDENTITY, QUALY_IDENTITY_HEADER, QUALY_REQUEST_ID_HEADER } from '@qualy/api-kit'
 import { localeOfRequest } from '@qualy/api-kit/locale'
-import { primaryNavigation, SLOT_REFERENCE_PATH } from '@qualy/ui-contract'
+import {
+  primaryNavigation,
+  SLOT_REFERENCE_PATH,
+  type SlotAnswer,
+  slotSurfacesOf,
+} from '@qualy/ui-contract'
 import { SIGN_IN_PAGE } from '@qualy/auth-contract/sign-in-failure'
 import { withDocumentLocale } from '@qualy/web-rsc/document-locale'
 import {
@@ -201,22 +206,30 @@ const renderServer = async (
   })
 }
 
-const renderSlotReference = async (scope: RenderRequest, manifest: Manifest) => {
-  const { searchParams } = scope.url
-  const [slot] = searchParams.getAll('slot')
-  const [id] = searchParams.getAll('id')
-  if (searchParams.size !== 2 || slot === undefined || id === undefined) {
-    return new Response(null, { status: 400, headers: PRIVATE })
+/**
+ * The components of the items somebody is about to see, by the manifest of
+ * whoever asks. One that is not theirs, or not in this build, is answered as
+ * that beside the others; an answer with none in it says so by its status.
+ */
+const renderSlotReferences = async (scope: RenderRequest, manifest: Manifest) => {
+  const asked = slotSurfacesOf(scope.url.searchParams)
+  if (asked === undefined) return new Response(null, { status: 400, headers: PRIVATE })
+  const answers = await Promise.all(
+    asked.map(async (surface): Promise<SlotAnswer<unknown>> => {
+      const { slot, id } = surface
+      const items = Object.hasOwn(manifest.slots, slot) ? manifest.slots[slot] : undefined
+      if (items?.some((item) => item.id === id) !== true) return { kind: 'denied' }
+      const component = await loadSurface(surface)
+      return component === undefined ? { kind: 'missing' } : { kind: 'found', component }
+    }),
+  )
+  if (!answers.some(({ kind }) => kind === 'found')) {
+    const status = answers.some(({ kind }) => kind === 'missing') ? 409 : 404
+    return new Response(null, { status, headers: PRIVATE })
   }
-  const items = Object.hasOwn(manifest.slots, slot) ? manifest.slots[slot] : undefined
-  if (items?.some((item) => item.id === id) !== true) {
-    return new Response(null, { status: 404, headers: PRIVATE })
-  }
-  const component = await loadSurface({ kind: 'slot', slot, id })
-  if (component === undefined) return new Response(null, { status: 409, headers: PRIVATE })
-  // The raw reference is a field of the result. Nothing renders the
-  // component here, and the request can never supply its props.
-  return new Response(renderToReadableStream({ component }, { signal: scope.signal }), {
+  // The raw references are fields of the result. Nothing renders the
+  // components here, and the request can never supply their props.
+  return new Response(renderToReadableStream(answers, { signal: scope.signal }), {
     headers: { ...PRIVATE, 'content-type': 'text/x-component' },
   })
 }
@@ -310,7 +323,7 @@ async function handle(
     if (slotReference) {
       return withCookies(
         await withDocumentLocale(scope.locale, () =>
-          withRenderRequest(scope, () => renderSlotReference(scope, manifest)),
+          withRenderRequest(scope, () => renderSlotReferences(scope, manifest)),
         ),
         clearings,
       )
