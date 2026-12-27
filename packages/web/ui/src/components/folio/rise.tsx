@@ -47,6 +47,16 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.border,
   },
+  // what looks through the lines belongs to the head, and the rule goes under both
+  headOver: { borderBlockEndWidth: 0 },
+  tools: {
+    flexShrink: 0,
+    paddingBlock: '2px 12px',
+    paddingInline: layout.pageGutter,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+  },
   title: {
     minWidth: 0,
     overflow: 'hidden',
@@ -74,6 +84,9 @@ const styles = stylex.create({
     fontSize: 15,
     lineHeight: '22px',
   },
+  // Lines of contents: their words stand where the title does, and the ground of the
+  // chosen one goes past them by what a line keeps for itself (contents.tsx).
+  lines: { paddingBlockStart: 8, paddingInline: `calc(${layout.pageGutter} - 10px)` },
   foot: {
     display: 'flex',
     flexShrink: 0,
@@ -121,18 +134,22 @@ export function FolioRise({
   open,
   title,
   note,
+  tools,
   onClose,
   children,
   foot,
   footActing = false,
   short = false,
   cards = false,
+  lines = false,
   flush = false,
 }: {
   open: boolean
   title: ReactNode
   /** a few words after the name */
   note?: ReactNode
+  /** a field that looks through what it holds: it stays while that scrolls */
+  tools?: ReactNode
   onClose: () => void
   children: ReactNode
   /** what stays in reach under what scrolls */
@@ -142,9 +159,12 @@ export function FolioRise({
   short?: boolean
   /** it is made up of cards */
   cards?: boolean
+  /** it holds lines of contents to choose one from */
+  lines?: boolean
   /** what it holds brings margins of its own, and scrolls in a place of its own */
   flush?: boolean
 }) {
+  const over = tools !== undefined && tools !== null && tools !== false
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
       <SheetContent
@@ -158,7 +178,7 @@ export function FolioRise({
           <span aria-hidden {...stylex.props(styles.bar)}>
             <span {...stylex.props(styles.handle)} />
           </span>
-          <div {...stylex.props(styles.head)}>
+          <div {...stylex.props(styles.head, over && styles.headOver)}>
             <SheetTitle className={stylex.props(styles.title).className}>{title}</SheetTitle>
             {note !== undefined && <span {...stylex.props(styles.note)}>{note}</span>}
             <Button
@@ -172,7 +192,15 @@ export function FolioRise({
             </Button>
           </div>
         </div>
-        <div data-slot="folio-rise-body" {...stylex.props(styles.body, flush && styles.flush)}>
+        {over && (
+          <div data-slot="folio-rise-tools" {...stylex.props(styles.tools)}>
+            {tools}
+          </div>
+        )}
+        <div
+          data-slot="folio-rise-body"
+          {...stylex.props(styles.body, lines && styles.lines, flush && styles.flush)}
+        >
           {children}
         </div>
         {foot !== undefined && foot !== null && foot !== false && (

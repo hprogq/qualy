@@ -166,8 +166,6 @@ const styles = stylex.create({
     fontSize: 13,
     color: tokens.mutedForeground,
   },
-  units: { marginInlineStart: -12, marginInlineEnd: -14 },
-  find: { paddingInlineStart: 12, paddingInlineEnd: 14, paddingBlockEnd: 8 },
 })
 
 function PersonLine({ row, work, onOpen }: { row: PersonDto; work: Roster; onOpen: () => void }) {
@@ -455,17 +453,16 @@ export function RosterPhone({
         )}
         {tab === 'changes' && <ChangesList work={work} go={go} />}
       </div>
-      <FolioRise open={rise === 'units'} title={m.table_units()} onClose={() => setRise(null)}>
-        <div {...stylex.props(styles.units)}>
-          {tree.all.length > READABLE && (
-            <div {...stylex.props(styles.find)}>
-              <UnitSeek tree={tree} />
-            </div>
-          )}
-          {contents.data !== undefined && (
-            <UnitLines work={work} go={go} tree={tree} rises onChosen={() => setRise(null)} />
-          )}
-        </div>
+      <FolioRise
+        open={rise === 'units'}
+        title={m.table_units()}
+        {...(tree.all.length > READABLE ? { tools: <UnitSeek tree={tree} /> } : {})}
+        lines
+        onClose={() => setRise(null)}
+      >
+        {contents.data !== undefined && (
+          <UnitLines work={work} go={go} tree={tree} rises onChosen={() => setRise(null)} />
+        )}
       </FolioRise>
       <FiltersRise
         open={rise === 'filters'}

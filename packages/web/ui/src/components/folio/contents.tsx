@@ -84,6 +84,8 @@ const styles = stylex.create({
     paddingBlockStart: TURN + 1,
     paddingBlockEnd: 28,
     paddingInlineStart: 8,
+    // where they are a page of their own there is no sheet to reach
+    paddingInlineEnd: { default: 0, [breakpoints.phone]: 8 },
   },
   list: { display: 'flex', flexDirection: 'column', gap: 0 },
   gap: {
@@ -91,7 +93,7 @@ const styles = stylex.create({
     height: { default: 12, [breakpoints.phone]: 9 },
     flexShrink: 0,
     marginBlockEnd: { default: 0, [breakpoints.phone]: 8 },
-    marginInline: { default: 0, [breakpoints.phone]: 12 },
+    marginInline: { default: 0, [breakpoints.phone]: 10 },
     borderBlockEndWidth: { default: 0, [breakpoints.phone]: 1 },
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
@@ -99,8 +101,8 @@ const styles = stylex.create({
   heading: {
     paddingBlockStart: 12,
     paddingBlockEnd: 4,
-    paddingInlineStart: 12,
-    paddingInlineEnd: 14,
+    paddingInlineStart: { default: 12, [breakpoints.phone]: 10 },
+    paddingInlineEnd: { default: 14, [breakpoints.phone]: 10 },
     fontSize: 12.5,
     lineHeight: '18px',
     color: tokens.mutedForeground,
@@ -114,12 +116,14 @@ const styles = stylex.create({
     zIndex: 0,
     display: 'flex',
     boxSizing: 'border-box',
-    // it ends short of the sheet: only the chosen one reaches it
-    width: 'calc(100% - 6px)',
+    // It ends short of the sheet: only the chosen one reaches it. On a phone the lines
+    // stand in a sheet of their own, as far from one edge of it as from the other
+    // (rise.tsx).
+    width: { default: 'calc(100% - 6px)', [breakpoints.phone]: '100%' },
     minHeight: { default: 34, [breakpoints.phone]: 46 },
     alignItems: 'stretch',
-    paddingInlineStart: 12,
-    paddingInlineEnd: 8,
+    paddingInlineStart: { default: 12, [breakpoints.phone]: 10 },
+    paddingInlineEnd: { default: 8, [breakpoints.phone]: 10 },
     borderRadius: ROUND,
     fontSize: { default: 14, [breakpoints.phone]: 15 },
     lineHeight: { default: '20px', [breakpoints.phone]: '22px' },

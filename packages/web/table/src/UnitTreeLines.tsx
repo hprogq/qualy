@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ContentsLine } from '@qualy/ui/folio'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { UnitTree } from './use-unit-tree.ts'
 import * as m from '#messages'
@@ -12,7 +13,7 @@ const styles = stylex.create({
   none: {
     margin: 0,
     paddingBlock: 12,
-    paddingInline: 12,
+    paddingInline: { default: 12, [breakpoints.phone]: 10 },
     fontSize: 13,
     color: tokens.mutedForeground,
   },

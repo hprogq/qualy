@@ -23,7 +23,8 @@ const styles = stylex.create({
     columnGap: { default: 6, [breakpoints.phone]: 4 },
     rowGap: 2,
     marginInline: { default: -8, [breakpoints.phone]: 0 },
-    paddingInline: { default: 0, [breakpoints.phone]: 8 },
+    // the marks stand on the page's gutter, over the strip
+    paddingInline: { default: 0, [breakpoints.phone]: `calc(${layout.pageGutter} - 8px)` },
     overflowX: { default: 'visible', [breakpoints.phone]: 'auto' },
     scrollbarWidth: 'none',
   },

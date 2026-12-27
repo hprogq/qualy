@@ -1,14 +1,7 @@
 import { type ReactNode, useCallback, useState } from 'react'
-import * as stylex from '@stylexjs/stylex'
 import { ContentsHead, ContentsList } from './contents.tsx'
 import { ChooseCtx, Folio } from './folio.tsx'
 import { FolioRise } from './rise.tsx'
-
-const styles = stylex.create({
-  // the lines bring margins of their own
-  risen: { marginBlockStart: -8, marginInlineStart: -8, marginInlineEnd: -14 },
-  tools: { paddingBlock: '14px 4px', paddingInline: '20px 16px' },
-})
 
 /**
  * A whole page of the folio: what it holds by name on the left, or from below
@@ -73,6 +66,8 @@ export function FolioPage({
         open={risen}
         title={title}
         {...(note === undefined ? {} : { note })}
+        {...(tools === undefined ? {} : { tools })}
+        lines
         onClose={() => setRisen(false)}
       >
         <div
@@ -81,9 +76,7 @@ export function FolioPage({
             const line = (event.target as Element).closest('[data-line-key]')
             if (line !== null) setRisen(false)
           }}
-          {...stylex.props(styles.risen)}
         >
-          {tools !== undefined && <div {...stylex.props(styles.tools)}>{tools}</div>}
           {lines}
         </div>
       </FolioRise>

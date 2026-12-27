@@ -178,8 +178,6 @@ const styles = stylex.create({
   many: { marginInlineStart: 4, fontWeight: 600, color: tokens.foreground },
   stages: { paddingBlockStart: 12 },
   pages: { paddingBlock: 12, paddingInline: layout.pageGutter },
-  units: { marginInlineStart: -12, marginInlineEnd: -14 },
-  find: { paddingInlineStart: 12, paddingInlineEnd: 14, paddingBlockEnd: 8 },
   filters: { marginInline: -10 },
   done: { height: 46, width: '100%', marginBlockStart: 14 },
 })
@@ -597,17 +595,16 @@ export function StaffPhone({
         )}
         {acts && <ActsList work={work} go={go} onOpen={(id) => opened.open({ kind: 'act', id })} />}
       </div>
-      <FolioRise open={rise === 'units'} title={m.table_units()} onClose={() => setRise(null)}>
-        <div {...stylex.props(styles.units)}>
-          {tree.all.length > READABLE && (
-            <div {...stylex.props(styles.find)}>
-              <UnitSeek tree={tree} />
-            </div>
-          )}
-          {contents.data !== undefined && (
-            <UnitLines work={work} go={go} tree={tree} rises onChosen={() => setRise(null)} />
-          )}
-        </div>
+      <FolioRise
+        open={rise === 'units'}
+        title={m.table_units()}
+        {...(tree.all.length > READABLE ? { tools: <UnitSeek tree={tree} /> } : {})}
+        lines
+        onClose={() => setRise(null)}
+      >
+        {contents.data !== undefined && (
+          <UnitLines work={work} go={go} tree={tree} rises onChosen={() => setRise(null)} />
+        )}
       </FolioRise>
       <FolioRise open={rise === 'filters'} title={m.records_filter()} onClose={() => setRise(null)}>
         {counts !== undefined && (
