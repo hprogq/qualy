@@ -286,5 +286,7 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
   批次内由页面在 HTML 中声明（`FolioSheet` 的 `level`，带 `data-screen-under`），外框的样式表据此收起批次页头，
   脚本运行之前就已正确。返回是指向目录的链接，从目录打开的则退回那一步（`useStepInto`），骨架里的返回同样可用。
 - **手机窗口底部的按钮**同高(46)并平分宽度(`KeysInHand`)。
+- **窗口关闭时保持关闭前的内容。** 打开的是谁由地址或页面状态决定,关闭的一刻就没有了,而离场动画还要走一拍;
+  Sheet、Dialog 和 AlertDialog 在这一拍里画的是打开时的内容(`useAsItWas`),调用者可以照常立即清空自己的状态。
 - 换页没有过渡动画,见 [ADR 0012](../adr/0012-rsc-data-mode.md)「换页时没有过渡」。浮层和提示的容器与窗口同大
   (`apps/web/src/app.css`),否则提示文字会窄到一字一行。

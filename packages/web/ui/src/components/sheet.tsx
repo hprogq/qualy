@@ -14,7 +14,7 @@ import { veil } from '../lib/veil.ts'
 import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
-import { useExit } from '../hooks/use-exit.ts'
+import { useAsItWas, useExit } from '../hooks/use-exit.ts'
 import { useModalLayer } from '../hooks/use-modal-layer.ts'
 import { useHydrating } from '../hooks/use-hydrating.ts'
 import { Button } from './button.tsx'
@@ -360,29 +360,32 @@ function useDragDismiss(
   }
 }
 
-function SheetContent({
-  className,
-  xstyle,
-  children,
-  side = 'right',
-  showCloseButton = true,
-  restfulFocus = false,
-  over = false,
-  ...props
-}: React.ComponentProps<'div'> & {
-  side?: 'top' | 'right' | 'bottom' | 'left'
-  showCloseButton?: boolean
-  /** Focus the panel on open without spotlighting its first control. */
-  restfulFocus?: boolean
-  /**
-   * It was opened from another sheet and lies over it: the page is veiled
-   * already, and what is left in sight of the one below stays sharp.
-   */
-  over?: boolean
-  /** the formal StyleX extension seat */
-  xstyle?: stylex.StyleXStyles
-}) {
+function SheetContent(
+  given: React.ComponentProps<'div'> & {
+    side?: 'top' | 'right' | 'bottom' | 'left'
+    showCloseButton?: boolean
+    /** Focus the panel on open without spotlighting its first control. */
+    restfulFocus?: boolean
+    /**
+     * It was opened from another sheet and lies over it: the page is veiled
+     * already, and what is left in sight of the one below stays sharp.
+     */
+    over?: boolean
+    /** the formal StyleX extension seat */
+    xstyle?: stylex.StyleXStyles
+  },
+) {
   const { open, setOpen } = useSheet()
+  const {
+    className,
+    xstyle,
+    children,
+    side = 'right',
+    showCloseButton = true,
+    restfulFocus = false,
+    over = false,
+    ...props
+  } = useAsItWas(given, open)
   // a STABLE ref object - the focus trap re-runs its focus routine when
   // the content ref identity changes
   const contentRef = React.useRef<HTMLDivElement>(null)

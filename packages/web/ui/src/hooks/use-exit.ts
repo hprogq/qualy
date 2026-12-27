@@ -52,3 +52,17 @@ export function useExit(
   }, [open])
   return { shown, closing }
 }
+
+/**
+ * What a layer shows, which on its way out is what it showed while it was open.
+ *
+ * What is open is said by the address, or by the page, and no more from the moment
+ * it closes: where it stood in its list, the tab it was read under, all of it where
+ * nobody had kept it. In the beat a layer takes to leave, the reader saw it come
+ * apart.
+ */
+export function useAsItWas<T>(now: T, open: boolean): T {
+  const was = useRef(now)
+  if (open) was.current = now
+  return open ? now : was.current
+}

@@ -2,10 +2,13 @@ import { Fragment, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
+import { AlertDialog, AlertDialogContent, AlertDialogTitle } from '@qualy/ui/alert-dialog'
+import { Dialog, DialogContent, DialogTitle } from '@qualy/ui/dialog'
 import { UiProvider } from '@qualy/ui/provider'
 import { ContentsLine, ContentsList, FolioBody, FolioSheet, SaveFoot } from '@qualy/ui/folio'
 import { FreshPage } from '@qualy/ui/fresh-page'
 import { Appear, Unfold } from '@qualy/ui/reveal'
+import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { toast, Toaster } from '@qualy/ui/toast'
 import '../src/app.css'
 
@@ -51,6 +54,73 @@ describe('something that comes and goes where it stands', () => {
     await render(<Bar first="there" />)
     expect(played(box())).toBe(false)
   })
+})
+
+// What a window is about is mostly said by the page, or by its address, and no
+// more from the moment it is closed; it is on screen for a beat after that.
+describe('a window that goes away', () => {
+  const NAMES = ['first', 'second', 'third']
+  const parts = {
+    drawer: { Frame: Sheet, Content: SheetContent, Title: SheetTitle },
+    window: { Frame: Dialog, Content: DialogContent, Title: DialogTitle },
+    question: { Frame: AlertDialog, Content: AlertDialogContent, Title: AlertDialogTitle },
+  } as const
+
+  function List({ as }: { as: keyof typeof parts }) {
+    const [open, setOpen] = useState<string | null>(null)
+    const { Frame, Content, Title } = parts[as]
+    return (
+      <UiProvider scheme="light">
+        {NAMES.map((name) => (
+          <button key={name} type="button" onClick={() => setOpen(name)}>
+            {name}
+          </button>
+        ))}
+        <Frame open={open !== null} onOpenChange={() => setOpen(null)}>
+          <Content data-testid="about">
+            <Title>{open ?? 'nobody'}</Title>
+            {open !== null && (
+              <p>
+                {NAMES.indexOf(open) + 1} / {NAMES.length}
+              </p>
+            )}
+            <button type="button" onClick={() => setOpen(null)}>
+              put away
+            </button>
+          </Content>
+        </Frame>
+      </UiProvider>
+    )
+  }
+  const words = () => page.getByTestId('about').element().textContent
+  const settled = () =>
+    vi.waitFor(() =>
+      expect(
+        page
+          .getByTestId('about')
+          .element()
+          .getAnimations()
+          .every(({ playState }) => playState === 'finished'),
+      ).toBe(true),
+    )
+
+  for (const as of ['drawer', 'window', 'question'] as const)
+    it(`says to the end what it said while it was open: a ${as}`, async () => {
+      await moving()
+      await render(<List as={as} />)
+      await page.getByRole('button', { name: 'second' }).click()
+      await settled()
+      const said = words()
+      expect(said).toContain('2 / 3')
+      await page.getByRole('button', { name: 'put away' }).click()
+      // on its way out, and as it was
+      expect(page.getByTestId('about').element().hasAttribute('data-closing')).toBe(true)
+      expect(words()).toBe(said)
+      await expect.element(page.getByTestId('about')).not.toBeInTheDocument()
+      // and it is about something else the next time
+      await page.getByRole('button', { name: 'third' }).click()
+      expect(words()).toContain('3 / 3')
+    })
 })
 
 describe('what is added to a page that is there', () => {

@@ -11,7 +11,7 @@ import { seatOf } from '../lib/xstyle.ts'
 import { veil } from '../lib/veil.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
-import { useExit } from '../hooks/use-exit.ts'
+import { useAsItWas, useExit } from '../hooks/use-exit.ts'
 import { useModalLayer } from '../hooks/use-modal-layer.ts'
 import { Button } from './button.tsx'
 
@@ -247,15 +247,13 @@ function AlertDialogTrigger({
   )
 }
 
-function AlertDialogContent({
-  className,
-  size = 'default',
-  children,
-  ...props
-}: React.ComponentProps<'div'> & {
-  size?: 'default' | 'sm'
-}) {
+function AlertDialogContent(
+  given: React.ComponentProps<'div'> & {
+    size?: 'default' | 'sm'
+  },
+) {
   const { open, setOpen, descriptionId, hasDescription } = useAlert()
+  const { className, size = 'default', children, ...props } = useAsItWas(given, open)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const { shown, closing } = useExit(open, EXIT_MS, contentRef)
   const height = useModalLayer(open && shown, () => setOpen(false))

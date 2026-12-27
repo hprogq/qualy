@@ -12,7 +12,7 @@ import { veil } from '../lib/veil.ts'
 import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
-import { useExit } from '../hooks/use-exit.ts'
+import { useAsItWas, useExit } from '../hooks/use-exit.ts'
 import { useModalLayer } from '../hooks/use-modal-layer.ts'
 import { Button } from './button.tsx'
 import { XIcon } from 'lucide-react'
@@ -265,44 +265,47 @@ function DialogClose({
   )
 }
 
-function DialogContent({
-  className,
-  xstyle,
-  children,
-  showCloseButton = true,
-  size = '32rem',
-  /**
-   * Open with focus resting on the dialog itself rather than its first
-   * control - for a dialog whose first control is a choice made by key,
-   * where the default focus ring reads as "this one is chosen".
-   */
-  restfulFocus = false,
-  ...props
-}: React.ComponentProps<'div'> & {
-  showCloseButton?: boolean
-  /**
-   * How wide the panel is, as any CSS size. It has to be said here rather
-   * than as a compiled `max-width`: the widget sizes the panel with
-   * `flex-basis`, which a max-width can narrow but never widen - six dialogs
-   * asking for 42 to 56rem all sat at the widget's own 440px default.
-   */
-  size?: string | number
-  restfulFocus?: boolean
-  /**
-   * The caller's own styles for the panel, merged rather than appended.
-   *
-   * A compiled class handed through `className` is CONCATENATED with this
-   * component's, and two classes setting one property are decided by the
-   * order the stylesheet happens to be in - not by who asked last. A caller
-   * asking for `display: flex` lost to the panel's own `display: grid`, and
-   * the flex sizing it had written for its child then did nothing, which is
-   * how a document lightbox ended up with an iframe collapsed to its
-   * intrinsic height inside an 85vh panel. Through this seat StyleX merges by
-   * property and the caller wins.
-   */
-  xstyle?: stylex.StyleXStyles
-}) {
+function DialogContent(
+  given: React.ComponentProps<'div'> & {
+    showCloseButton?: boolean
+    /**
+     * How wide the panel is, as any CSS size. It has to be said here rather
+     * than as a compiled `max-width`: the widget sizes the panel with
+     * `flex-basis`, which a max-width can narrow but never widen - six dialogs
+     * asking for 42 to 56rem all sat at the widget's own 440px default.
+     */
+    size?: string | number
+    restfulFocus?: boolean
+    /**
+     * The caller's own styles for the panel, merged rather than appended.
+     *
+     * A compiled class handed through `className` is CONCATENATED with this
+     * component's, and two classes setting one property are decided by the
+     * order the stylesheet happens to be in - not by who asked last. A caller
+     * asking for `display: flex` lost to the panel's own `display: grid`, and
+     * the flex sizing it had written for its child then did nothing, which is
+     * how a document lightbox ended up with an iframe collapsed to its
+     * intrinsic height inside an 85vh panel. Through this seat StyleX merges by
+     * property and the caller wins.
+     */
+    xstyle?: stylex.StyleXStyles
+  },
+) {
   const { open, setOpen, descriptionId, hasDescription } = useDialog()
+  const {
+    className,
+    xstyle,
+    children,
+    showCloseButton = true,
+    size = '32rem',
+    /**
+     * Open with focus resting on the dialog itself rather than its first
+     * control - for a dialog whose first control is a choice made by key,
+     * where the default focus ring reads as "this one is chosen".
+     */
+    restfulFocus = false,
+    ...props
+  } = useAsItWas(given, open)
   const contentRef = React.useRef<HTMLDivElement | null>(null)
   const { shown, closing } = useExit(open, EXIT_MS, contentRef)
   const height = useModalLayer(open && shown, () => setOpen(false))
