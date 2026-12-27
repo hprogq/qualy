@@ -1,5 +1,5 @@
 import { Dock } from './Dock.tsx'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
 import type { ResolvedNavigationItem } from '@qualy/ui-contract'
@@ -16,9 +16,8 @@ import { overPage } from './over-page.styles.ts'
 import { type AppEntry, SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
 import { AppFooter } from './AppFooter.tsx'
-import { BandFootScope } from '@qualy/ui/screen'
 
-import { shell, shellPage, shellRoot } from './shell.stylex.ts'
+import { shell, shellRoot } from './shell.stylex.ts'
 
 // What stands around the pages of an application: the applications across the
 // top, its sections beside the page or under its words, the page below. The
@@ -249,18 +248,13 @@ const styles = stylex.create({
       },
     },
   },
-  // A page with no band of its own still needs its sections: they stand
-  // above its content, in the flow, rather than in a bar of chrome.
+  // the sections of the open application stand over the page, in the flow
   looseSections: {
     display: {
       default: 'none',
       [breakpoints.phone]: 'flex',
       // a tool that takes a phone's whole window has its own way back
       [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'none',
-      },
-      [stylex.when.ancestor(':has([data-band-foot])', shellPage)]: {
         default: 'none',
         [breakpoints.phone]: 'none',
       },
@@ -308,7 +302,7 @@ interface AppFrameProps {
   activeApp: string | undefined
   /** what stands beside the page, where the window is wide enough; the page is a sheet then */
   side?: ReactNode
-  /** the sections as a phone has them, in a row under the page's own words; fewer than two are none */
+  /** the sections as a phone has them, in a row over the page; fewer than two are none */
   sections?: readonly ResolvedNavigationItem[]
 }
 
@@ -337,17 +331,6 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
   // rotation, and then quietly wrong by eight pixels.
   const [barHeight, setBarHeight] = useState(0)
   const sectioned = sections.length >= 2
-  // The page stands under what the band's foot holds, and a new element there
-  // is a change to it: while its own script is on its way it would give up
-  // what the server drew for its outline. This shell is drawn again as soon
-  // as its bars are measured, so what it hands down stays the same for as long
-  // as the sections do.
-  const said = JSON.stringify(sections)
-  const foot = useMemo(
-    () => (sectioned ? <SectionChips items={sections} /> : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sectioned, said],
-  )
   useEffect(() => {
     const bars = head.current
     if (bars === null) return
@@ -432,19 +415,16 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
         <div {...stylex.props(styles.frame)}>
           {side !== undefined && <div {...stylex.props(styles.side)}>{side}</div>}
           <div {...stylex.props(styles.column, side !== undefined && styles.paper)}>
-            <div {...stylex.props(styles.page, shellPage)}>
-              {/* The sections hang under the page's own words rather than
-                  standing in a bar above them: a second band of chrome is
-                  one more thing to look past on a screen that has little
-                  enough room for what the reader came for. */}
-              <BandFootScope value={foot}>
-                {sectioned && (
-                  <div {...stylex.props(styles.looseSections)}>
-                    <SectionChips items={sections} />
-                  </div>
-                )}
-                <Outlet />
-              </BandFootScope>
+            <div {...stylex.props(styles.page)}>
+              {/* above the page and not in a bar of its own: a second band
+                  of chrome is one more thing to look past on a screen that
+                  has little enough room for what the reader came for */}
+              {sectioned && (
+                <div {...stylex.props(styles.looseSections)}>
+                  <SectionChips items={sections} />
+                </div>
+              )}
+              <Outlet />
             </div>
             <div {...stylex.props(styles.foot)}>
               <AppFooter />

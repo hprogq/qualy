@@ -16,8 +16,7 @@ import {
   usePageRouteParams,
   usePageTitle,
 } from '@qualy/web-runtime'
-import { FolioHead } from '@qualy/ui/folio'
-import { Screen } from '@qualy/ui/screen'
+import { FolioHead, FolioPage, FolioSheet } from '@qualy/ui/folio'
 import { PageLoading } from '@qualy/ui/spinner'
 import '@qualy/ui/fonts.css'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
@@ -311,18 +310,20 @@ describe('the application shell', () => {
     await vi.waitFor(() => expect(head.hasAttribute('data-scrolled')).toBe(false))
   })
 
-  it('draws the sections under the band a page arrives with, and nowhere while it is on its way', async () => {
+  it('keeps the sections over the page where they are while another is on its way', async () => {
     await page.viewport(390, 844)
     let release!: () => void
-    const Banded = lazy(
+    const Coming = lazy(
       () =>
         new Promise<{ default: () => ReactNode }>((resolve) => {
           release = () =>
             resolve({
               default: () => (
-                <Screen title="用户管理">
-                  <div data-testid="banded-page" />
-                </Screen>
+                <FolioPage title="用户管理" opened="">
+                  <FolioSheet>
+                    <FolioHead ruled page="用户管理" title="用户管理" />
+                  </FolioSheet>
+                </FolioPage>
               ),
             })
         }),
@@ -337,7 +338,7 @@ describe('the application shell', () => {
               path="/organization/users"
               element={
                 <Suspense fallback={<PageLoading />}>
-                  <Banded />
+                  <Coming />
                 </Suspense>
               }
             />
@@ -346,27 +347,24 @@ describe('the application shell', () => {
       ),
     })
     await expect.element(page.getByRole('link', { name: 'Qualy' })).toBeVisible()
-    // on its way: nobody knows yet where the sections go, so nobody draws them
     await expect.element(page.getByRole('status')).toBeInTheDocument()
-    const visibleChips = () =>
-      [...document.querySelectorAll('[data-testid="section-chips"]')].filter((row) =>
-        row.checkVisibility(),
-      )
-    expect(visibleChips()).toHaveLength(0)
+    const chips = page.getByTestId('section-chips')
+    await expect.element(chips).toBeVisible()
+    const before = chips.element().getBoundingClientRect()
     release()
-    await expect.element(page.getByTestId('banded-page')).toBeInTheDocument()
-    // arrived: one row, under the band's own words
-    await vi.waitFor(() => expect(visibleChips()).toHaveLength(1))
-    const heading = page.getByRole('heading', { name: '用户管理' }).element()
-    const chips = visibleChips()[0]!
-    expect(chips.getBoundingClientRect().top).toBeGreaterThan(
-      heading.getBoundingClientRect().bottom,
-    )
+    const heading = page.getByRole('heading', { name: '用户管理' }).first()
+    await expect.element(heading).toBeVisible()
+    const after = chips.element().getBoundingClientRect()
+    expect(after.top).toBe(before.top)
+    expect(after.bottom).toBeLessThanOrEqual(heading.element().getBoundingClientRect().top)
     // it scrolls to the screen's edge, while its first chip starts where the words do
     const main = document.querySelector('main')!
-    expect(chips.getBoundingClientRect().left).toBeCloseTo(main.getBoundingClientRect().left, 0)
-    const first = chips.querySelector('a')!
-    expect(first.getBoundingClientRect().left).toBeCloseTo(heading.getBoundingClientRect().left, 0)
+    expect(after.left).toBeCloseTo(main.getBoundingClientRect().left, 0)
+    const first = chips.element().querySelector('a')!
+    expect(first.getBoundingClientRect().left).toBeCloseTo(
+      heading.element().getBoundingClientRect().left,
+      0,
+    )
     await page.viewport(1280, 800)
   })
 

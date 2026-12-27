@@ -60,7 +60,7 @@ function Spinner({ className, style, xstyle, ...rest }: SpinnerProps) {
 /** Local content can wait without replacing the document with a boot screen. */
 function PageLoading() {
   return (
-    <div {...stylex.props(styles.page)} role="status" data-band-foot="">
+    <div {...stylex.props(styles.page)} role="status">
       <Loader size={24} xstyle={styles.lateArrival} />
       <VisuallyHidden>{state_loading()}</VisuallyHidden>
     </div>

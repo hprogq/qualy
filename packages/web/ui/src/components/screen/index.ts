@@ -1,9 +1,7 @@
-// The shape an administration screen had before it became a sheet: a band that
-// names the page, and white cards under it. What is left of it is what the
-// settings of a round's items are still drawn with, and the small marks every
-// page shares.
-export { Screen, Segmented } from './shell.tsx'
-export { BandFootScope, useBandFoot } from './band-foot.tsx'
+// What is left of the shape an administration screen had before it became a
+// sheet: the white cards the settings of a round's items are still drawn with,
+// and the small marks every page shares.
+export { Segmented } from './segmented.tsx'
 export { ColophonScope, useColophon, type Colophon, type ColophonProps } from './colophon.tsx'
 export { Facts } from './sections.tsx'
 export { PickList } from './pick.tsx'
