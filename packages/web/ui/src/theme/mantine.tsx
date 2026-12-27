@@ -16,6 +16,8 @@ import {
   type VariantColorsResolver,
 } from '@mantine/core'
 
+import { useUnfolding } from '../hooks/use-unfolding.ts'
+
 // The bridge between the Qualy theme and the widget library. The product's
 // --q-* tokens (styles/tokens.css) stay the single palette source: this file
 // only teaches Mantine to read them, it never introduces colors of its own.
@@ -276,6 +278,7 @@ export function UiProvider({
   scheme: 'light' | 'dark'
   children: ReactNode
 }) {
+  useUnfolding()
   return (
     <MantineProvider
       theme={qualyMantineTheme}

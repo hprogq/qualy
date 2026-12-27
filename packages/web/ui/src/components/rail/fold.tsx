@@ -7,6 +7,7 @@ import { useHydrating } from '../../hooks/use-hydrating.ts'
 import type { LayoutPreferences } from '../../lib/layout-preference-spec.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { setLayoutPreference, useLayoutPreference } from '../layout-preferences.tsx'
+import { turnRail } from './turn.ts'
 import { rail as at } from './widths.stylex.ts'
 
 const styles = stylex.create({
@@ -60,7 +61,10 @@ export function RailFold({
         data-hint={label}
         aria-expanded={hydrating ? undefined : !folded}
         disabled={hydrating}
-        onClick={() => setLayoutPreference(preference, !folded)}
+        onClick={({ currentTarget }) => {
+          turnRail(currentTarget.closest('aside'))
+          setLayoutPreference(preference, !folded)
+        }}
         {...stylex.props(styles.key)}
       >
         <PanelLeftIcon aria-hidden {...stylex.props(styles.glyph)} />

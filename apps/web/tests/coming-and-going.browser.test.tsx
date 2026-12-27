@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { UiProvider } from '@qualy/ui/provider'
-import { ContentsLine, FolioBody, SaveFoot } from '@qualy/ui/folio'
+import { ContentsLine, ContentsList, FolioBody, FolioSheet, SaveFoot } from '@qualy/ui/folio'
 import { FreshPage } from '@qualy/ui/fresh-page'
 import { Appear, Unfold } from '@qualy/ui/reveal'
 import { toast, Toaster } from '@qualy/ui/toast'
@@ -103,6 +103,139 @@ describe('what is added to a page that is there', () => {
     expect(played(line('first'))).toBe(false)
     expect(played(page.getByTestId('body').element())).toBe(true)
     expect(played(document.querySelector('[data-slot="folio-foot"]')!)).toBe(true)
+  })
+})
+
+describe('the lines under one that is unfolded', () => {
+  function Lines() {
+    const [open, setOpen] = useState(false)
+    const line = (id: string, fold?: Parameters<typeof ContentsLine>[0]['fold']) => (
+      <ContentsLine id={id} name={id} chosen={false} onPick={() => {}} {...(fold && { fold })} />
+    )
+    return (
+      <UiProvider scheme="light">
+        <div style={{ display: 'flex', width: 260, height: 400, flexDirection: 'column' }}>
+          <ContentsList label="units">
+            {line('over')}
+            {line('folds', { open, label: 'unfold', onToggle: () => setOpen(!open) })}
+            {open && ['one', 'two'].map((id) => <Fragment key={id}>{line(id)}</Fragment>)}
+            {line('below')}
+          </ContentsList>
+        </div>
+      </UiProvider>
+    )
+  }
+  const line = (id: string) => document.querySelector<HTMLElement>(`[data-line="${id}"]`)!
+  const ways = (id: string) =>
+    line(id)
+      .getAnimations()
+      .filter((way) => !(way instanceof CSSAnimation) && !(way instanceof CSSTransition))
+  const press = async () => {
+    ;(page.getByRole('button', { name: 'unfold' }).element() as HTMLElement).click()
+    await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)))
+  }
+
+  it('make room for what comes out, and close up again', async () => {
+    await moving()
+    await render(<Lines />)
+    const stood = line('below').getBoundingClientRect().top
+    await press()
+    const [away] = ways('below')
+    expect(ways('over')).toHaveLength(0)
+    // from where it stood, and not from where it is going to stand
+    away!.pause()
+    away!.currentTime = 0
+    expect(line('below').getBoundingClientRect().top).toBeCloseTo(stood, 0)
+    away!.finish()
+    const under = line('below').getBoundingClientRect().top
+    expect(under).toBeGreaterThan(stood + 60)
+    await press()
+    const [back] = ways('below')
+    back!.pause()
+    back!.currentTime = 0
+    expect(line('below').getBoundingClientRect().top).toBeCloseTo(under, 0)
+    back!.finish()
+    expect(line('below').getBoundingClientRect().top).toBeCloseTo(stood, 0)
+  })
+
+  it('are simply there for whoever wants less motion', async () => {
+    await render(<Lines />)
+    await press()
+    expect(ways('below')).toHaveLength(0)
+  })
+})
+
+describe('whatever else is unfolded', () => {
+  function Parts() {
+    const [open, setOpen] = useState(false)
+    return (
+      <UiProvider scheme="light">
+        <section>
+          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+            more
+          </button>
+          {open && <p data-testid="more" style={{ height: 80 }} />}
+        </section>
+        <p data-testid="after">after</p>
+      </UiProvider>
+    )
+  }
+
+  it('comes in after what stands under it has made room', async () => {
+    await moving()
+    await render(<Parts />)
+    ;(page.getByRole('button', { name: 'more' }).element() as HTMLElement).click()
+    await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go)))
+    const of = (id: string) =>
+      page
+        .getByTestId(id)
+        .element()
+        .getAnimations()
+        .map((way) => (way.effect as KeyframeEffect).getKeyframes()[0]!)
+    expect(of('more').map(({ opacity }) => opacity)).toEqual(['0'])
+    expect(of('after').map(({ translate }) => translate)).toEqual(['0px -80px'])
+  })
+})
+
+describe('the bar of what is not saved', () => {
+  function Sheet() {
+    const [changed, setChanged] = useState(true)
+    return (
+      <UiProvider scheme="light">
+        <div style={{ display: 'flex', width: 600, height: 300 }}>
+          <FolioSheet label="sheet">
+            <FolioBody>body</FolioBody>
+            {changed && (
+              <SaveFoot
+                says="1 change"
+                dropLabel="drop"
+                saveLabel="save"
+                saving={false}
+                onDrop={() => setChanged(false)}
+                onSave={() => {}}
+              />
+            )}
+          </FolioSheet>
+        </div>
+      </UiProvider>
+    )
+  }
+  const bars = () => document.querySelectorAll<HTMLElement>('[data-slot="folio-foot"]')
+
+  it('goes back down as it last was, and takes no press on the way', async () => {
+    await moving()
+    await render(<Sheet />)
+    ;(page.getByRole('button', { name: 'drop' }).element() as HTMLElement).click()
+    await expect.poll(() => bars()[0]?.inert).toBe(true)
+    expect(bars()).toHaveLength(1)
+    expect(bars()[0]!.textContent).toContain('1 change')
+    await expect.poll(() => bars().length).toBe(0)
+  })
+
+  it('is gone at once for whoever wants less motion', async () => {
+    await render(<Sheet />)
+    await page.getByRole('button', { name: 'drop' }).click()
+    expect(bars()).toHaveLength(0)
   })
 })
 

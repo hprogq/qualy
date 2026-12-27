@@ -255,10 +255,15 @@ export function RailEntry({
     className: stylex.props(styles.key).className ?? '',
     children: (
       <>
-        <span aria-hidden {...stylex.props(styles.icon)}>
+        <span aria-hidden data-rail-part="" {...stylex.props(styles.icon)}>
           {icon}
         </span>
-        <span {...stylex.props(styles.label, chosen && styles.labelChosen, words)}>{label}</span>
+        <span
+          data-rail-part="name"
+          {...stylex.props(styles.label, chosen && styles.labelChosen, words)}
+        >
+          {label}
+        </span>
       </>
     ),
   }
@@ -284,7 +289,9 @@ export function RailEntry({
         link(key)
       )}
       {end !== undefined && end !== null && (
-        <span {...stylex.props(styles.end, rides && styles.rides)}>{end}</span>
+        <span data-rail-part="" {...stylex.props(styles.end, rides && styles.rides)}>
+          {end}
+        </span>
       )}
     </div>
   )

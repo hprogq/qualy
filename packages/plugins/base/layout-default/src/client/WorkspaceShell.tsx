@@ -1,9 +1,10 @@
 import { Dock } from './Dock.tsx'
 import { styles } from './workspace-shell.styles.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
-import { type ReactNode, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
+import { turnRail } from '@qualy/ui/rail'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
@@ -121,8 +122,11 @@ function RailEntry({
             {navigation.selected(isActive) && (
               <span aria-hidden data-rail-mark="" {...stylex.props(styles.entryMark)} />
             )}
-            <NamedIcon name={icon} className={stylex.props(styles.entryIcon).className} />
+            <span aria-hidden data-rail-part="" {...stylex.props(styles.entryIcon)}>
+              <NamedIcon name={icon} className={stylex.props(styles.entryGlyph).className} />
+            </span>
             <span
+              data-rail-part="name"
               {...stylex.props(
                 styles.entryLabel,
                 navigationInk.label,
@@ -133,7 +137,7 @@ function RailEntry({
             </span>
             {/* a live number the manifest cannot carry: whoever owns the page
                 answers for it, and an entry nobody answers for shows nothing */}
-            <span {...stylex.props(styles.badgeSeat)}>
+            <span data-rail-part="" {...stylex.props(styles.badgeSeat)}>
               <UiSlot token={workspaceNavigationBadge} context={{ navigationId: id }} />
             </span>
           </>
@@ -214,8 +218,6 @@ function Workspace() {
   const absent = subject.absent
   const railFolded = useLayoutPreference('workspace-rail-folded')
   const hydrating = useHydrating()
-  // folded or unfolded by hand while the page stands: only that is a movement
-  const [turned, setTurned] = useState(false)
 
   // an entry carrying a capability token waits for the open workspace to
   // publish its set, and renders only while the set holds it; a gated entry
@@ -273,8 +275,8 @@ function Workspace() {
       aria-expanded={hydrating ? undefined : !railFolded}
       disabled={hydrating}
       {...stylex.props(styles.toggleButton)}
-      onClick={() => {
-        setTurned(true)
+      onClick={({ currentTarget }) => {
+        turnRail(currentTarget.closest('aside'))
         setLayoutPreference('workspace-rail-folded', !railFolded)
       }}
     >
@@ -283,14 +285,11 @@ function Workspace() {
   )
 
   // Folded, every entry keeps its name, under its icon: a rail of bare icons
-  // was one people had to learn. The column narrows, and the entries come up
-  // in their other shape rather than being squeezed into it.
+  // was one people had to learn. The column narrows, and the entries go over
+  // into their other shape rather than being squeezed into it.
   const rail = (
     <RailLines>
-      <div
-        key={turned ? String(railFolded) : 'first'}
-        {...stylex.props(styles.fadeGroup, turned && styles.turned)}
-      >
+      <div {...stylex.props(styles.groups)}>
         {loose.length > 0 && (
           <ul {...stylex.props(styles.entryList)}>
             {loose.map((item) => (
@@ -364,7 +363,7 @@ function Workspace() {
           data-folded={absent || undefined}
           {...stylex.props(styles.aside, absent && styles.folded, overPage.subject)}
         >
-          <div data-testid="shell-context" {...stylex.props(styles.railHead)}>
+          <div data-testid="shell-context" data-rail-heads="" {...stylex.props(styles.railHead)}>
             <UiSlot
               token={workspaceContext}
               context={FORMS}

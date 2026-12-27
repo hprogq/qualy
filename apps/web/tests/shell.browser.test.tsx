@@ -1350,6 +1350,36 @@ describe('a folded workspace rail', () => {
     ).toBe(false)
   })
 
+  // The entries are the same ones in both shapes, and are seen to go over from
+  // where they were: a rail that went blank and came back was another rail.
+  it('takes every icon and name over to its other place as it is pressed', async () => {
+    await page.viewport(1280, 800)
+    await commands.emulateMedia({ reducedMotion: 'no-preference' })
+    try {
+      await mount()
+      const toggle = page.getByRole('button', { name: '收起或展开侧边栏' })
+      await expect.element(toggle).toBeEnabled()
+      const entry = page.getByTestId('workspace-rail').getByRole('link', { name: '阶段安排' })
+      const kept = entry.element()
+      const parts = () => [...kept.querySelectorAll('[data-rail-part]')]
+      const icon = () => parts()[0]!.getBoundingClientRect()
+      const stood = icon()
+      ;(toggle.element() as HTMLElement).click()
+      const going = () => parts()[0]!.getAnimations()
+      await expect.poll(() => going().length).toBe(1)
+      expect(entry.element()).toBe(kept)
+      // its way begins where it was seen last, and ends in its other place
+      going()[0]!.pause()
+      going()[0]!.currentTime = 0
+      expect(icon().top + icon().height / 2).toBeCloseTo(stood.top + stood.height / 2, 0)
+      expect(parts()[1]!.getAnimations()).toHaveLength(1)
+      going()[0]!.finish()
+      await expect.poll(() => Math.abs(icon().top - stood.top)).toBeGreaterThan(4)
+    } finally {
+      await commands.emulateMedia({ reducedMotion: 'reduce' })
+    }
+  })
+
   // Folding takes the width, not the words: every section keeps its name,
   // under its icon.
   it('keeps every section by name while folded', async () => {

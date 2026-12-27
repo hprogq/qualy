@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useJoins } from '../../hooks/use-joins.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -30,6 +30,26 @@ const styles = stylex.create({
 })
 
 /**
+ * Saved or dropped, the bar goes back down under the edge it came from: a copy
+ * of it as it last was, since the bar itself is gone the moment nothing is left
+ * to save. On a phone it lies over the page rather than in a sheet, and goes.
+ */
+const sinks = (sheet: HTMLElement, bar: HTMLElement): void => {
+  const copy = bar.cloneNode(true) as HTMLElement
+  copy.inert = true
+  copy.setAttribute('aria-hidden', 'true')
+  Object.assign(copy.style, { position: 'absolute', inset: 'auto 0 0', animationName: 'none' })
+  sheet.append(copy)
+  const way = copy.animate([{}, { opacity: 0, transform: 'translateY(100%)' }], {
+    duration: 180,
+    easing: 'cubic-bezier(0.4, 0, 1, 0.6)',
+  })
+  const gone = () => copy.remove()
+  way.addEventListener('finish', gone)
+  way.addEventListener('cancel', gone)
+}
+
+/**
  * The bar of a sheet with changes on it: how many there are, what they come
  * to, and the two keys that end them. All of them are saved together.
  */
@@ -56,9 +76,23 @@ export function SaveFoot({
   onSave: () => void
 }) {
   const joins = useJoins()
+  const words = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const bar = words.current?.parentElement
+    return () => {
+      const sheet = bar?.parentElement
+      if (bar == null || sheet == null) return
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (getComputedStyle(bar).position === 'sticky') return
+      // by then it is known whether the sheet is still there, and the bar is not
+      queueMicrotask(() => {
+        if (sheet.isConnected && !bar.isConnected) sinks(sheet, bar)
+      })
+    }
+  }, [])
   return (
     <FolioFoot acting label={says} xstyle={joins && styles.rises}>
-      <span {...stylex.props(styles.words)}>
+      <span ref={words} {...stylex.props(styles.words)}>
         <span role="status" {...stylex.props(styles.changed)}>
           {says}
         </span>

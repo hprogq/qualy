@@ -122,10 +122,13 @@ const styles = stylex.create({
     },
   },
   tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
-  // unfolded, or found: it was not there a moment ago
+  // unfolded, or found: it was not there a moment ago; those under it make
+  // room first (use-unfolding.ts)
   joins: {
     animationName: { default: appear, '@media (prefers-reduced-motion: reduce)': 'none' },
     animationDuration: '160ms',
+    animationDelay: '50ms',
+    animationFillMode: 'backwards',
     animationTimingFunction: 'ease-out',
   },
   still: { cursor: 'default', backgroundColor: 'transparent' },

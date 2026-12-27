@@ -30,6 +30,7 @@ const styles = stylex.create({
     paddingInlineStart: { default: 20, [at.slim]: 0 },
     paddingInlineEnd: { default: 14, [at.slim]: 0 },
   },
+  face: { display: 'inline-grid', flexShrink: 0 },
   words: { minWidth: 0, display: { default: 'block', [at.slim]: 'none' } },
   name: {
     margin: 0,
@@ -94,8 +95,10 @@ export default function AccountHeader() {
   }
   return (
     <div data-testid="account-header" {...stylex.props(styles.who)}>
-      <PersonFigure name={own.displayName} size={FACE} />
-      <div {...stylex.props(styles.words)}>
+      <span data-rail-part="" {...stylex.props(styles.face)}>
+        <PersonFigure name={own.displayName} size={FACE} />
+      </span>
+      <div data-rail-part="" {...stylex.props(styles.words)}>
         <p {...stylex.props(styles.name)}>{own.displayName}</p>
         {own.businessNo !== null && <span {...stylex.props(styles.under)}>{own.businessNo}</span>}
         {own.unit !== null && (

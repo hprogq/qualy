@@ -16,9 +16,6 @@ const REDUCE = '@media (prefers-reduced-motion: reduce)'
 /** the edge of the paper, opaque: where two pieces of it meet they are one line, and not a darker one */
 const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
 
-/** an entry of a rail that was folded or unfolded by hand comes up in its other shape */
-const comeUp = stylex.keyframes({ from: { opacity: 0 } })
-
 export const styles = stylex.create({
   root: {
     display: 'flex',
@@ -206,12 +203,7 @@ export const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
   toggleGlyph: { width: 16, height: 16 },
-  fadeGroup: { display: 'flex', flexDirection: 'column' },
-  turned: {
-    animationName: { default: comeUp, [REDUCE]: 'none' },
-    animationDuration: '260ms',
-    animationTimingFunction: 'ease-out',
-  },
+  groups: { display: 'flex', flexDirection: 'column' },
   // A count rides the icon's corner while the names stand under the icons: a
   // number waiting on somebody is the one thing a folded rail must not drop.
   badgeSeat: {
@@ -400,7 +392,10 @@ export const styles = stylex.create({
     color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
   },
+  // the seat of the icon, which takes the size of it
+  entryGlyph: { width: '100%', height: '100%' },
   entryIcon: {
+    display: 'grid',
     width: {
       default: 16,
       [SLIM]: 18,
