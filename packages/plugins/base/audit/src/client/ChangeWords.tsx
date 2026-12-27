@@ -1,6 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { AuditActView } from '../api.ts'
+import * as m from '#messages'
 
 const styles = stylex.create({
   changes: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 2 },
@@ -24,7 +25,7 @@ export function ChangeWords({ changes }: { changes: AuditActView['changes'] }) {
               </span>
             </>
           )}
-          {to !== null && <span>{to}</span>}
+          {to !== null ? <span>{to}</span> : from !== null && <span>{m.change_nothing()}</span>}
         </span>
       ))}
     </span>

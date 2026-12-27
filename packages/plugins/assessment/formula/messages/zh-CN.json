@@ -538,5 +538,11 @@
   "templates_version": "{release}，{when}发布",
   "list_more": "加载更多",
   "templates_copiedOlder": "复制自「{release}」，已有更新的版本",
-  "audit_areaFormulas": "计分公式"
+  "audit_areaFormulas": "计分公式",
+  "audit_fieldName": "名称",
+  "audit_fieldDescription": "说明",
+  "audit_fieldVersionName": "版本名称",
+  "audit_fieldVersionNotes": "版本说明",
+  "audit_fieldSharedWith": "增加共享单位",
+  "audit_fieldNoLongerShared": "取消共享单位"
 }

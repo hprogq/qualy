@@ -357,8 +357,13 @@ export const makeFunctions = Effect.fnUntraced(function* (
               actor: actorOf(as),
               target: { id: functionId, label: name ?? locked.name },
               details: {
-                ...(name === undefined ? {} : { name: { from: locked.name, to: name } }),
-                descriptionChanged: description !== undefined,
+                changes: [
+                  ...(name === undefined ? [] : [{ field: 'name', from: locked.name, to: name }]),
+                  // what it said before may be long, and is said to have changed
+                  ...(description === undefined
+                    ? []
+                    : [{ field: 'description', from: null, to: null }]),
+                ],
               },
             })
           }

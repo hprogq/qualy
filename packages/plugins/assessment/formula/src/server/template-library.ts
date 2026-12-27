@@ -513,12 +513,38 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
                 .where('v.id', '=', versionId)
                 .executeTakeFirstOrThrow(),
             )
+            const units = yield* query((k) =>
+              k
+                .selectFrom('OrgNode')
+                .select(['id', 'name'])
+                .where('tenantId', '=', tenantId)
+                .where('id', 'in', [...added, ...removed])
+                .execute(),
+            )
+            const nameOf = new Map(units.map(({ id, name }) => [id, name]))
             yield* audit.record(FormulaVersionSharingChanged, {
               tenantId,
               actor: actorOf(as),
               // both of them: a formula has many versions, and one may be called like another's
               target: { id: functionId, label: `${named.formula} ${named.release}` },
-              details: { versionId, addedOrgNodeIds: added, removedOrgNodeIds: removed },
+              details: {
+                versionId,
+                addedOrgNodeIds: added,
+                removedOrgNodeIds: removed,
+                // as the units were called then, whatever becomes of them
+                changes: [
+                  ...added.map((id) => ({
+                    field: 'added',
+                    from: null,
+                    to: nameOf.get(id) ?? null,
+                  })),
+                  ...removed.map((id) => ({
+                    field: 'removed',
+                    from: null,
+                    to: nameOf.get(id) ?? null,
+                  })),
+                ],
+              },
             })
             return yield* sharingOf(tenantId, versionId)
           }),

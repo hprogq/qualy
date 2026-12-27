@@ -135,6 +135,22 @@ describe('one act', () => {
     await expect.poll(addressNow).toBe(`/users/${PERSON}`)
   })
 
+  it('says of each thing what it was and what it is, and where nothing is left of it', async () => {
+    const changes = [
+      { name: '名称', from: '学业成绩', to: '学业表现' },
+      { name: '说明', from: null, to: null },
+      { name: '版本说明', from: '春季使用', to: null },
+      { name: '增加共享单位', from: null, to: '软件学院' },
+    ]
+    await open(
+      { getAuditAct: { act: detail(act('a1', { targets: ['学业表现'], changes })) } },
+      '/trail?act=a1',
+    )
+    await expect
+      .element(drawer())
+      .toMatchTextContent(/名称学业成绩→学业表现.*说明.*版本说明春季使用→无.*增加共享单位软件学院/)
+  })
+
   it('lists everything it was done to, a page after another, to be looked through', async () => {
     const things = vi.fn(({ query }: { query: { page: string; search?: string } }) =>
       Effect.succeed({

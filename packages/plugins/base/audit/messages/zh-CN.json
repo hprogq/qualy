@@ -106,5 +106,6 @@
   "log_more": "加载更多",
   "days_placeholder": "开始日期 至 结束日期",
   "change_between": "、",
-  "userEvents_all": "查看全部"
+  "userEvents_all": "查看全部",
+  "change_nothing": "无"
 }

@@ -201,16 +201,12 @@ export const makeVersions = Effect.fnUntraced(function* (
               metadataRevision: version.metadataRevision,
             })
           }
-          const name =
-            version.releaseName === releaseName
-              ? undefined
-              : { from: version.releaseName, to: releaseName }
-          const notes =
-            version.releaseNotes === releaseNotes
-              ? undefined
-              : { from: version.releaseNotes, to: releaseNotes }
+          const changes = [
+            { field: 'name', from: version.releaseName, to: releaseName },
+            { field: 'notes', from: version.releaseNotes, to: releaseNotes },
+          ].filter(({ from, to }) => from !== to)
           // words that did not move are not an act: no revision, no trail row
-          if (name === undefined && notes === undefined) return version
+          if (changes.length === 0) return version
           const taken = yield* query((k) =>
             k
               .selectFrom('FormulaVersion')
@@ -242,12 +238,7 @@ export const makeVersions = Effect.fnUntraced(function* (
             tenantId,
             actor: actorOf(as),
             target: { id: functionId, label: releaseName },
-            details: {
-              versionId: version.id,
-              versionNo,
-              ...(name === undefined ? {} : { name }),
-              ...(notes === undefined ? {} : { notes }),
-            },
+            details: { versionId: version.id, versionNo, changes },
           })
           return yield* publishedVersion(tenantId, { versionId: version.id })
         }),

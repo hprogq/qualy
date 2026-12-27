@@ -142,12 +142,27 @@ describe.runIf(postgresAvailable)('offering a published version', () => {
             refused: [absent._tag, nested._tag],
             narrower: nodesOf(yield* replace(whole.token, [f.collegeA])),
             collegeA: f.collegeA,
+            // in the names the units had, for whoever reads the trail
+            said: (yield* runSql<{ changes: readonly object[] }>(sql`
+              select e.details->'changes' as changes from audit_events e
+               where e.tenant_id = ${f.t} and e.action_code = 'assessment.formula.sharing.change'
+               order by e.occurred_at desc, e.id desc limit 1`)).rows[0]!.changes,
+            names: Object.fromEntries(
+              (yield* runSql<{ id: string; name: string }>(
+                sql`select id, name from org_nodes where tenant_id = ${f.t}`,
+              )).rows.map(({ id, name }) => [id, name]),
+            ),
+            root: f.root,
           }
         }),
       ),
     )
     expect(outcome.refused).toEqual(['BAD_REQUEST', 'BAD_REQUEST'])
     expect(outcome.narrower).toEqual([outcome.collegeA])
+    expect(outcome.said).toEqual([
+      { field: 'added', from: null, to: outcome.names[outcome.collegeA] },
+      { field: 'removed', from: null, to: outcome.names[outcome.root] },
+    ])
   })
 
   it('refuses an audience that moved, and leaves untouched offers alone', async () => {

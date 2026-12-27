@@ -513,7 +513,17 @@ describe.runIf(postgresAvailable)('a formula over its lifetime', () => {
       metadataRevision: 2,
     })
     expect(outcome.again.metadataRevision).toBe(2)
-    expect(outcome.trail).toHaveLength(1)
+    expect(outcome.trail).toMatchObject([
+      {
+        details: {
+          versionNo: 1,
+          changes: [
+            { field: 'name', from: outcome.published.releaseName, to: '2026 春季规则' },
+            { field: 'notes', from: null, to: '校级每小时 0.1 分，院级每小时 0.06 分' },
+          ],
+        },
+      },
+    ])
     // One publication, still: relabelling never mints a version. The list
     // hands back the revision it read, so relabelling twice from it does not
     // read as somebody else's change.

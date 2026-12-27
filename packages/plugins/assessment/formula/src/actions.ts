@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { AuditAction, AuditArea } from '@qualy/audit-contract/action'
+import { AuditAction, AuditArea, auditChanges } from '@qualy/audit-contract/action'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -39,13 +39,11 @@ export const FormulaFunctionCreated = AuditAction.define({
 export const FormulaFunctionDetailsChanged = AuditAction.define({
   code: 'assessment.formula.details.change',
   target: 'assessment.formula',
-  version: 1,
+  version: 2,
   area: formulasArea,
   name: text(m.audit_detailsChange),
-  details: Schema.Struct({
-    name: Schema.optional(Schema.Struct({ from: Schema.String, to: Schema.String })),
-    descriptionChanged: Schema.Boolean,
-  }),
+  fields: { name: text(m.audit_fieldName), description: text(m.audit_fieldDescription) },
+  details: Schema.Struct({ changes: auditChanges }),
 })
 
 export const FormulaFunctionArchived = AuditAction.define({
@@ -68,13 +66,16 @@ export const FormulaFunctionArchived = AuditAction.define({
 export const FormulaVersionSharingChanged = AuditAction.define({
   code: 'assessment.formula.sharing.change',
   target: 'assessment.formula',
-  version: 1,
+  // the first version named the units by their ids alone
+  version: 2,
   area: formulasArea,
   name: text(m.audit_sharingChange),
+  fields: { added: text(m.audit_fieldSharedWith), removed: text(m.audit_fieldNoLongerShared) },
   details: Schema.Struct({
     versionId: Schema.String,
     addedOrgNodeIds: Schema.Array(Schema.String),
     removedOrgNodeIds: Schema.Array(Schema.String),
+    changes: auditChanges,
   }),
 })
 
@@ -90,18 +91,16 @@ export const FormulaVersionSharingChanged = AuditAction.define({
 export const FormulaVersionInfoChanged = AuditAction.define({
   code: 'assessment.formula.version.info.change',
   target: 'assessment.formula',
-  version: 1,
+  version: 2,
   area: formulasArea,
   name: text(m.audit_versionInfoChange),
+  fields: { name: text(m.audit_fieldVersionName), notes: text(m.audit_fieldVersionNotes) },
   details: Schema.Struct({
     versionId: Schema.String,
     versionNo: Schema.Number,
     // both sides in full, and only for what actually moved: the version row
     // keeps the latest words alone, so anything this leaves out is gone
-    name: Schema.optional(Schema.Struct({ from: Schema.String, to: Schema.String })),
-    notes: Schema.optional(
-      Schema.Struct({ from: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) }),
-    ),
+    changes: auditChanges,
   }),
 })
 

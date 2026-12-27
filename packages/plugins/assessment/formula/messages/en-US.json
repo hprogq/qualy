@@ -538,5 +538,11 @@
   "templates_version": "{release}, published {when}",
   "list_more": "Load more",
   "templates_copiedOlder": "Copied from “{release}”, a newer version is available",
-  "audit_areaFormulas": "Scoring formulas"
+  "audit_areaFormulas": "Scoring formulas",
+  "audit_fieldName": "Name",
+  "audit_fieldDescription": "Description",
+  "audit_fieldVersionName": "Version name",
+  "audit_fieldVersionNotes": "Version notes",
+  "audit_fieldSharedWith": "Shared with",
+  "audit_fieldNoLongerShared": "No longer shared with"
 }

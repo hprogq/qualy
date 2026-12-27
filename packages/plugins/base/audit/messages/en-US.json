@@ -106,5 +106,6 @@
   "log_more": "Load more",
   "days_placeholder": "Start date to end date",
   "change_between": ", ",
-  "userEvents_all": "See all"
+  "userEvents_all": "See all",
+  "change_nothing": "None"
 }
