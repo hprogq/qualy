@@ -31,7 +31,7 @@ import { KINDS } from './ParameterFields.tsx'
 import { COLUMNS, hasRules, wordProblems, type ParameterColumn } from './parameter-columns.ts'
 import { asKind, formOf, plainForm, settle, type ParameterForm } from './parameter-form.ts'
 import { RulesCell } from './RulesCell.tsx'
-import { useReorder } from './use-reorder.ts'
+import { useReorder } from '@qualy/ui/use-reorder'
 import * as m from '#messages'
 
 // The parameters as a table that is written in: what people call each, what

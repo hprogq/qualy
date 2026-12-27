@@ -15,9 +15,10 @@ export interface UnitLine extends TableUnit {
 
 /**
  * The units as the lines of their tree; they come in the order it is read in.
- * A unit everybody is under, which is no choice, is left out of it.
+ * A unit everybody is under, which is no choice, is left out of it, unless the
+ * whole of it is what is shown.
  */
-export const unitLines = (units: readonly TableUnit[]): readonly UnitLine[] => {
+export const unitLines = (units: readonly TableUnit[], whole = false): readonly UnitLine[] => {
   const depths = new Map<string, number>()
   let lines = units.map((unit): UnitLine => {
     const depth = unit.parentId === null ? 0 : (depths.get(unit.parentId) ?? -1) + 1
@@ -25,6 +26,7 @@ export const unitLines = (units: readonly TableUnit[]): readonly UnitLine[] => {
     return { ...unit, depth }
   })
   while (
+    !whole &&
     lines.length > 1 &&
     lines.filter((line) => line.depth === 0).length === 1 &&
     lines[0]!.many === 0

@@ -1,15 +1,17 @@
+'use client'
+
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
-import { Button } from '@qualy/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@qualy/ui/dialog'
-import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layout } from '@qualy/ui/theme/layout.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useIsMobile } from '@qualy/ui/use-mobile'
-import { useOpensAnswered } from '@qualy/ui/use-opens-answered'
+import { Button } from './button.tsx'
+import { Dialog, DialogContent, DialogTitle } from './dialog.tsx'
+import { Sheet, SheetContent, SheetTitle } from './sheet.tsx'
+import { breakpoints } from '../theme/breakpoints.stylex.ts'
+import { layout } from '../theme/layout.stylex.ts'
+import { tokens } from '../theme/tokens.stylex.ts'
+import { useIsMobile } from '../hooks/use-mobile.ts'
+import { useOpensAnswered } from '../hooks/use-opens-answered.ts'
 
 // The window larger work is done in: a head that says what is
 // done and on what, two halves side by side, and the act at the foot. In the

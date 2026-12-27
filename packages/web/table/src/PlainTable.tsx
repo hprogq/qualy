@@ -1,6 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { GripVerticalIcon } from 'lucide-react'
 import { Checkbox } from '@qualy/ui/checkbox'
+import { useReorder } from '@qualy/ui/use-reorder'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { RowPicks } from './DataTable.tsx'
@@ -57,6 +59,29 @@ const styles = stylex.create({
   picked: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 12 },
   held: { minWidth: 0, flexGrow: 1 },
   stale: { opacity: 0.55 },
+  // ---- rows put in another order ----
+  gripSeat: { width: 52, paddingInlineEnd: 20, textAlign: 'end' },
+  grip: {
+    display: 'inline-grid',
+    width: 24,
+    height: 24,
+    placeItems: 'center',
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 5,
+    color: {
+      default: `color-mix(in oklab, ${tokens.mutedForeground} 60%, transparent)`,
+      ':hover': tokens.foreground,
+    },
+    backgroundColor: 'transparent',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+    cursor: { default: 'grab', ':active': 'grabbing' },
+    touchAction: 'none',
+  },
+  lifted: { opacity: 0.45 },
+  before: { boxShadow: `inset 0 2px 0 ${tokens.foreground}` },
+  after: { boxShadow: `inset 0 -2px 0 ${tokens.foreground}` },
 })
 
 export interface PlainColumn {
@@ -83,6 +108,7 @@ export function PlainTable<Row>({
   mayPick = () => true,
   tall = false,
   stale = false,
+  reorder,
   onOpen,
 }: {
   label: string
@@ -98,16 +124,30 @@ export function PlainTable<Row>({
   /** a head with more in it than a word */
   tall?: boolean
   stale?: boolean
+  /** a handle at the end of each line, by which it is dragged or moved with the arrow keys */
+  reorder?:
+    | {
+        /** what heads the handles */
+        readonly name: string
+        readonly nameOf: (row: Row) => string
+        readonly onMove: (from: number, to: number) => void
+      }
+    | undefined
   /** a press anywhere on a line; its own link is in one of its cells */
   onOpen?: ((row: Row) => void) | undefined
 }) {
-  const seat = (at: number) => [at === 0 && styles.first, at === columns.length - 1 && styles.last]
+  const order = useReorder(rows.length, (from, to) => reorder?.onMove(from, to))
+  const seat = (at: number) => [
+    at === 0 && styles.first,
+    at === columns.length - 1 && reorder === undefined && styles.last,
+  ]
   return (
     <table aria-label={label} {...stylex.props(styles.table, styles.wide(width))}>
       <colgroup>
         {columns.map((column) => (
           <col key={column.key} {...stylex.props(styles.column(column.width))} />
         ))}
+        {reorder !== undefined && <col {...stylex.props(styles.column(72))} />}
       </colgroup>
       <thead>
         <tr>
@@ -139,14 +179,23 @@ export function PlainTable<Row>({
               )}
             </th>
           ))}
+          {reorder !== undefined && (
+            <th
+              scope="col"
+              {...stylex.props(styles.head, tall && styles.headTall, styles.gripSeat)}
+            >
+              {reorder.name}
+            </th>
+          )}
         </tr>
       </thead>
       <tbody aria-busy={stale} {...stylex.props(stale && styles.stale)}>
-        {rows.map((row) => (
+        {rows.map((row, line) => (
           <tr
             key={rowKey(row)}
             data-row={rowKey(row)}
             data-picked={picks?.has(row) === true || undefined}
+            {...(reorder === undefined ? {} : order.row(line))}
             {...(onOpen === undefined
               ? {}
               : {
@@ -166,12 +215,19 @@ export function PlainTable<Row>({
               styles.row,
               onOpen !== undefined && styles.opens,
               picks?.has(row) === true && styles.rowPicked,
+              order.lifted(line) && styles.lifted,
             )}
           >
             {columns.map((column, at) => (
               <td
                 key={column.key}
-                {...stylex.props(styles.cell, seat(at), column.figure === true && styles.figure)}
+                {...stylex.props(
+                  styles.cell,
+                  seat(at),
+                  column.figure === true && styles.figure,
+                  order.edge(line) === 'before' && styles.before,
+                  order.edge(line) === 'after' && styles.after,
+                )}
               >
                 {at === 0 && picks !== undefined ? (
                   <div {...stylex.props(styles.picked)}>
@@ -191,6 +247,26 @@ export function PlainTable<Row>({
                 )}
               </td>
             ))}
+            {reorder !== undefined && (
+              <td
+                {...stylex.props(
+                  styles.cell,
+                  styles.gripSeat,
+                  order.edge(line) === 'before' && styles.before,
+                  order.edge(line) === 'after' && styles.after,
+                )}
+              >
+                <button
+                  type="button"
+                  aria-label={m.reorder({ name: reorder.nameOf(row) })}
+                  title={m.reorderHint()}
+                  {...order.handle(line)}
+                  {...stylex.props(styles.grip)}
+                >
+                  <GripVerticalIcon aria-hidden size={15} />
+                </button>
+              </td>
+            )}
           </tr>
         ))}
       </tbody>

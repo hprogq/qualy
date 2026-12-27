@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode, Ref } from 'react'
+import { createContext, type ReactNode, type Ref, use } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
@@ -26,14 +26,16 @@ const styles = stylex.create({
     flexShrink: { default: 1, [breakpoints.phone]: 0 },
     flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
     overflow: { default: 'auto', [breakpoints.phone]: 'visible' },
-    // with no head over it, it begins under the round corners of the sheet:
-    // its scrollbar would stand in one of them, and words go by cut off
-    marginBlockStart: { default: 0, ':first-child': { default: CORNER, [breakpoints.phone]: 0 } },
     // A head that stands at its top, and a foot under it, stay where they are.
     // Bouncing at its ends, a body takes everything held in it along.
     overscrollBehaviorY: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
+  },
+  // with no head over it, it begins under the round corners of the sheet: its
+  // scrollbar would stand in one of them, and words go by cut off
+  cornered: {
+    marginBlockStart: { default: 0, ':first-child': { default: CORNER, [breakpoints.phone]: 0 } },
   },
   inset: {
     paddingBlockStart: {
@@ -96,6 +98,9 @@ const styles = stylex.create({
   grow: { flexGrow: 1, minWidth: 0 },
 })
 
+/** a body among columns is the first of them, and never the first of its sheet */
+const AmongColumns = createContext(false)
+
 /** the part of a sheet that scrolls */
 export function FolioBody({
   inset = false,
@@ -111,12 +116,18 @@ export function FolioBody({
   ref?: Ref<HTMLDivElement>
   'data-testid'?: string
 }) {
+  const among = use(AmongColumns)
   return (
     <div
       ref={ref}
       data-slot="folio-body"
       {...rest}
-      {...stylex.props(styles.body, inset && styles.inset, xstyle)}
+      {...stylex.props(
+        styles.body,
+        !among && styles.cornered,
+        inset && styles.inset,
+        xstyle,
+      )}
     >
       {children}
     </div>
@@ -125,7 +136,11 @@ export function FolioBody({
 
 /** a body with a column about it at its side; under it on a phone */
 export function FolioSplit({ children }: { children: ReactNode }) {
-  return <div {...stylex.props(styles.split)}>{children}</div>
+  return (
+    <AmongColumns value={true}>
+      <div {...stylex.props(styles.split)}>{children}</div>
+    </AmongColumns>
+  )
 }
 
 export function FolioAside({

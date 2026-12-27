@@ -12,7 +12,7 @@ import {
   type OptionForm,
   type ParameterForm,
 } from './parameter-form.ts'
-import { useReorder } from './use-reorder.ts'
+import { useReorder } from '@qualy/ui/use-reorder'
 import * as m from '#messages'
 
 // The options of a choice: what people read, and what the source calls each.

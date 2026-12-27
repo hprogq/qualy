@@ -9,7 +9,7 @@ import { ImportRows } from './ImportRows.tsx'
 import { QuestionChoice, QuestionList } from './QuestionChoice.tsx'
 import { useImport } from './use-import.ts'
 import type { Office } from './use-office.ts'
-import { WorkBody, WorkWindow } from '../choosing/WorkWindow.tsx'
+import { WorkBody, WorkWindow } from '@qualy/ui/work-window'
 import * as m from '#messages'
 
 // Bringing a list of determinations in from a workbook, in one window: the

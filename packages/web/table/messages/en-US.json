@@ -70,5 +70,13 @@
   "takeAgain": "Couldn’t select, try again",
   "takeMost": "Up to {count, number} at once. Narrow the list first",
   "onDay": "{day}, {said}",
-  "today": "Today"
+  "today": "Today",
+  "tick": "{row}, {column}",
+  "tickGone": "Removed",
+  "unitFold": "Fold {name}",
+  "unitUnfold": "Unfold {name}",
+  "unitsMore": "{count, number} more. Please enter a longer name",
+  "reorder": "Reorder {name}",
+  "reorderHint": "Drag to reorder, or use the arrow keys",
+  "unitKind": "{name}, {kind}"
 }

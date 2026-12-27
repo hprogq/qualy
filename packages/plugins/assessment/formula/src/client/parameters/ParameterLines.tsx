@@ -10,7 +10,7 @@ import { CornerDownLeftIcon, PencilIcon, PlusIcon } from 'lucide-react'
 import { IconKey } from '../workbench/IconKey.tsx'
 import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
 import { ParameterCard, type ParameterEdit } from './ParameterCard.tsx'
-import { useReorder } from './use-reorder.ts'
+import { useReorder } from '@qualy/ui/use-reorder'
 import * as m from '#messages'
 
 // The parameters under their entry in the rail: what people call each and what

@@ -25,24 +25,43 @@ export interface FoundUnit extends TableUnit {
 export const useUnitTree = (
   units: readonly TableUnit[],
   chosen: string | null | readonly string[],
+  {
+    whole = false,
+    atFirst,
+  }: {
+    /** the unit everything is under is shown with the rest */
+    readonly whole?: boolean
+    /** so many lines stand open to begin with: whole levels of them, as many as come to that */
+    readonly atFirst?: number
+  } = {},
 ) => {
   const [turned, setTurned] = useState<ReadonlyMap<string, boolean>>(new Map())
   const [sought, setSought] = useState('')
   const known = useMemo(() => new Map(units.map((unit) => [unit.id, unit])), [units])
-  const lines = useMemo(() => unitLines(units), [units])
+  const lines = useMemo(() => unitLines(units, whole), [units, whole])
   const above = useMemo(() => new Set(lines.map(({ parentId }) => parentId)), [lines])
   const trail = useMemo(
     () => new Set([chosen ?? []].flat().flatMap((id) => lineageOf(known, id).map((up) => up.id))),
     [known, chosen],
   )
-  const isOpen = (id: string) => turned.get(id) ?? (lines.length <= ALL_OPEN || trail.has(id))
+  /** how many levels are open until somebody turns one */
+  const levels = useMemo(() => {
+    if (atFirst === undefined) return lines.length <= ALL_OPEN ? Infinity : 0
+    const deepest = Math.max(0, ...lines.map(({ depth }) => depth))
+    let level = 1
+    while (level < deepest && lines.filter(({ depth }) => depth <= level + 1).length <= atFirst)
+      level += 1
+    return level
+  }, [lines, atFirst])
+  const isOpen = (line: UnitLine) =>
+    turned.get(line.id) ?? (line.depth < levels || trail.has(line.id))
   const shown: TreeLine[] = []
   let under: number | null = null
   for (const line of lines) {
     if (under !== null && line.depth > under) continue
     under = null
     const holds = above.has(line.id)
-    const open = holds ? isOpen(line.id) : null
+    const open = holds ? isOpen(line) : null
     if (open === false) under = line.depth
     shown.push({
       ...line,

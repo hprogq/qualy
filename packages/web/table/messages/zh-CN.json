@@ -70,5 +70,13 @@
   "takeAgain": "选择失败，重试",
   "takeMost": "最多选择 {count, number} 项，请先缩小范围",
   "onDay": "{day}，{said}",
-  "today": "今天"
+  "today": "今天",
+  "tick": "{row}，{column}",
+  "tickGone": "取消",
+  "unitFold": "收起{name}",
+  "unitUnfold": "展开{name}",
+  "unitsMore": "另有 {count, number} 个单位，请输入更完整的名称",
+  "reorder": "调整「{name}」的顺序",
+  "reorderHint": "拖动调整顺序，也可以使用上下方向键",
+  "unitKind": "{name}，{kind}"
 }
