@@ -60,3 +60,46 @@ export const veil = stylex.create({
     transitionDuration: `${String(ms)}ms`,
   }),
 })
+
+/**
+ * What a window stands in: all of the page's window, less what the keyboard of a
+ * phone covers of it (hooks/use-keyboard-room.ts). It gives way as the keyboard
+ * comes, and takes the room again as that goes.
+ */
+export const seat = stylex.create({
+  kept: {
+    insetBlockStart: 'var(--q-seen-top, 0px)',
+    insetBlockEnd: 'var(--q-seen-bottom, 0px)',
+    transitionProperty: {
+      default: 'top, bottom, padding',
+      '@media (prefers-reduced-motion: reduce)': 'none',
+    },
+    transitionDuration: 'var(--q-seen-ms, 240ms)',
+    transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  },
+  // one that stands in the middle, with air over and under it
+  middle: { paddingBlock: 'var(--q-seen-gap, 5dvh)' },
+  // one as wide as the window, at one end of it: no taller than there is room for
+  across: {
+    boxSizing: 'border-box',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    // one that takes all of the window keeps no strip of the page in sight
+    paddingBlockStart: { default: 'var(--q-seen-gap, 0px)', ':has([data-whole])': 0 },
+  },
+  fromAbove: { justifyContent: 'flex-start' },
+  fromBelow: { justifyContent: 'flex-end' },
+  // The ground of what stands at its foot goes on behind the keyboard: some of what
+  // is under that shows through it, and beside the keys the browser floats over it.
+  reaches: {
+    boxSizing: 'content-box',
+    marginBlockEnd: 'calc(-1 * var(--q-seen-bottom, 0px))',
+    paddingBlockEnd: 'var(--q-seen-bottom, 0px)',
+    transitionProperty: {
+      default: 'margin, padding',
+      '@media (prefers-reduced-motion: reduce)': 'none',
+    },
+    transitionDuration: 'var(--q-seen-ms, 240ms)',
+    transitionTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+  },
+})

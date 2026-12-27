@@ -8,7 +8,7 @@ import { Modal as MModal } from '@mantine/core'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { seatOf } from '../lib/xstyle.ts'
-import { veil } from '../lib/veil.ts'
+import { seat, veil } from '../lib/veil.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { useAsItWas, useExit } from '../hooks/use-exit.ts'
@@ -56,6 +56,7 @@ const styles = stylex.create({
   content: {
     display: 'flex',
     flexDirection: 'column',
+    maxHeight: '100%',
     gap: 24,
     padding: 24,
     backgroundColor: tokens.surface,
@@ -319,6 +320,7 @@ function AlertDialogContent(
       </MModal.Overlay>
       <MModal.Content
         data-slot="alert-dialog-content"
+        data-in-sight=""
         data-size={size}
         ref={applyA11y}
         // classNames.content, not className: the widget duplicates className
@@ -326,6 +328,7 @@ function AlertDialogContent(
         // these compiled styles are - they carry no dynamic value.
         {...(closing ? { 'data-closing': '' } : {})}
         classNames={{
+          inner: stylex.props(seat.kept, seat.middle).className ?? '',
           content: clsx(
             stylex.props(
               styles.content,

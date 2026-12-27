@@ -292,5 +292,16 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
   在搜索名单和新建用户时填入读者自己的资料。`Input`、`Textarea`、`SearchField` 等默认声明不要填写,
   只有用 `autoComplete` 写明要的是读者自己的什么(登录名、密码、验证码、本人邮箱)的字段才交给它们;
   插件自己画的 `<input>` 展开 `@qualy/ui/autofill` 的 `noAutofill`。
+- **键盘弹出时窗口让位,页面不动。** 手机键盘盖在窗口上,布局不会因此改变。有人输入时,`useKeyboardRoom`
+  把看不见的上下两段写进 `--q-seen-top`、`--q-seen-bottom`,Sheet、Dialog 和 AlertDialog 站在两者之间(`lib/veil.ts` 的 `seat`):
+  标题和底部按钮留在看得见的地方,正文滚动到正在填写的字段,从下方升起的窗口底色延伸到键盘后面。
+  尺寸由窗口高度算出来的用 `layout.seenHeight`;不是窗口而自己让位的部分标 `data-in-sight`(助手面板)。
+- **iPhone 上聚焦必须声明不滚动。** iPhone 每次聚焦都会把整个页面推到字段居中,字段本来看得见也一样
+  (WebKit `_zoomToRevealFocusedElement`,`forceScroll` 在 iPhone 上恒为真),只有聚焦时带 `preventScroll` 才不推。
+  因此窗口里的字段无论由点按、脚本还是键盘上的箭头得到焦点,都由页面以 `preventScroll` 给出。
+  iOS 27.3 模拟器实测:聚焦后约 0.2 秒收到 `visualViewport` 的 `resize`,全程 `offsetTop` 和 `scrollY` 为 0;
+  页面被推上去时,`scrollY` 等于推的距离,`getBoundingClientRect` 改以看得见的部分为原点,`innerHeight` 变成可见高度,
+  所以总高度取 `innerHeight` 与 `clientHeight` 的较大值。
+  网上常见的「聚焦时透明一帧」在 iOS 27 上无效。
 - 换页没有过渡动画,见 [ADR 0012](../adr/0012-rsc-data-mode.md)「换页时没有过渡」。浮层和提示的容器与窗口同大
   (`apps/web/src/app.css`),否则提示文字会窄到一字一行。

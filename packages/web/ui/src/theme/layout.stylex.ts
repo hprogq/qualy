@@ -21,4 +21,8 @@ export const layout = stylex.defineConsts({
   // of a workbench standing in its place, and the head of a panel beside
   // either. Their rules run on into one another, so they are one height.
   topBarHeight: '56px',
+  // As much of the window as can be seen: all of it, or what the keyboard of a
+  // phone or a tablet leaves (hooks/use-keyboard-room.ts). For whatever is measured
+  // by the window rather than by what it stands in.
+  seenHeight: 'calc(100dvh - var(--q-seen-top, 0px) - var(--q-seen-bottom, 0px))',
 })

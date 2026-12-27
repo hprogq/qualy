@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
+import { layout } from '../../theme/layout.stylex.ts'
 import { useIsBelow } from '../../hooks/use-mobile.ts'
 import { useEasedArrival } from '../../hooks/use-eased-arrival.ts'
 import { useOpensAnswered } from '../../hooks/use-opens-answered.ts'
@@ -70,7 +71,7 @@ const styles = stylex.create({
   },
   // never taller than the window; the body is the row that gives
   formShell: {
-    maxHeight: 'calc(100dvh - 2rem)',
+    maxHeight: `calc(${layout.seenHeight} - 2rem)`,
   },
   panelBody: { paddingBottom: 0 },
   panelStack: {
@@ -156,6 +157,7 @@ export function FormDialog({
           side="bottom"
           restfulFocus={restfulFocus}
           data-slot="dialog-content"
+          data-whole={whole ? '' : undefined}
           xstyle={[styles.panelBelow, whole && styles.panelWhole]}
         >
           <SheetHeader>

@@ -164,6 +164,8 @@ const styles = stylex.create({
   // from below, for whoever reads it over a list: a strip of the list stays
   // in sight, and the way back is the strip, the key or a pull
   risen: {
+    // the width is the sheet's there, and what it takes of the row is its height
+    flexBasis: 'auto',
     height: '91dvh',
     borderStartStartRadius: 18,
     borderStartEndRadius: 18,

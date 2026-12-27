@@ -16,6 +16,7 @@ import {
   type VariantColorsResolver,
 } from '@mantine/core'
 
+import { useKeyboardRoom } from '../hooks/use-keyboard-room.ts'
 import { useUnfolding } from '../hooks/use-unfolding.ts'
 
 // The bridge between the Qualy theme and the widget library. The product's
@@ -279,6 +280,7 @@ export function UiProvider({
   children: ReactNode
 }) {
   useUnfolding()
+  useKeyboardRoom()
   return (
     <MantineProvider
       theme={qualyMantineTheme}

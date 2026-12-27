@@ -39,12 +39,15 @@ const s = stylex.create({
   // server draws is already the panel the reader will see.
   panel: {
     position: { default: 'relative', [OVER]: 'fixed' },
-    insetBlock: { default: null, [OVER]: 0 },
+    insetBlockStart: { default: null, [OVER]: 'var(--q-seen-top, 0px)' },
     right: { default: null, [OVER]: 0 },
     zIndex: { default: 1, [OVER]: 110 },
     boxShadow: { default: null, [OVER]: t.elevation3 },
     width: { default: 'var(--assistant-width, 400px)', [OVER]: 400, [breakpoints.phone]: '100%' },
-    height: '100dvh',
+    // its words are written at its foot, over the keyboard of a phone
+    boxSizing: 'border-box',
+    height: 'calc(100dvh - var(--q-seen-top, 0px))',
+    paddingBlockEnd: 'var(--q-seen-bottom, 0px)',
     display: 'flex',
     flexDirection: 'column',
     flexShrink: 0,
@@ -183,6 +186,7 @@ export default function Panel() {
         style={{ ['--assistant-width' as string]: `${String(width)}px` }}
         aria-label={m.name()}
         data-testid="assistant-panel"
+        data-in-sight=""
         hidden={!open}
         {...stylex.props(s.panel, !open && shared.file)}
       >

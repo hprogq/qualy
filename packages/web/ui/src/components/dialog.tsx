@@ -8,7 +8,7 @@ import { FocusTrap, Modal as MModal } from '@mantine/core'
 
 import { tokens } from '../theme/tokens.stylex.ts'
 import { seatOf } from '../lib/xstyle.ts'
-import { veil } from '../lib/veil.ts'
+import { seat, veil } from '../lib/veil.ts'
 import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { retainInertBackground } from '../lib/inert-background.ts'
@@ -71,6 +71,7 @@ const styles = stylex.create({
     position: 'relative',
     display: 'flex',
     flexDirection: 'column',
+    maxHeight: '100%',
     gap: 24,
     padding: 24,
     backgroundColor: tokens.surface,
@@ -367,6 +368,7 @@ function DialogContent(
       </MModal.Overlay>
       <MModal.Content
         data-slot="dialog-content"
+        data-in-sight=""
         ref={applyA11y}
         // classNames.content, not className: the widget duplicates className
         // onto its positioning inner element, where layout rules wreak havoc.
@@ -374,6 +376,7 @@ function DialogContent(
         // carry no dynamic value, so nothing is left in an inline style.
         {...(closing ? { 'data-closing': '' } : {})}
         classNames={{
+          inner: stylex.props(seat.kept, seat.middle).className ?? '',
           content: clsx(
             stylex.props(styles.content, styles.entrance, closing && styles.panelClosing, xstyle)
               .className,

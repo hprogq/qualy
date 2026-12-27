@@ -10,7 +10,7 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { seatOf } from '../lib/xstyle.ts'
-import { veil } from '../lib/veil.ts'
+import { seat, veil } from '../lib/veil.ts'
 import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
@@ -95,15 +95,21 @@ const styles = stylex.create({
   // a panel that comes in from a side takes the full height and most of the
   // width, up to a comfortable reading measure
   contentBeside: {
-    height: '100%',
+    height: 'calc(100% + var(--q-seen-bottom, 0px))',
+    maxHeight: 'calc(100% + var(--q-seen-bottom, 0px))',
+    paddingBlockEnd: 'var(--q-seen-bottom, 0px)',
     width: '75%',
     maxWidth: { default: null, [breakpoints.tablet]: '24rem', [breakpoints.desktop]: '24rem' },
   },
   // one that comes from above or below takes the width and is as tall as it
-  // needs to be
+  // needs to be, and no taller than there is room for it (lib/veil.ts `seat`)
   contentAcross: {
     height: 'auto',
     width: '100%',
+    minHeight: 0,
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: 'auto',
   },
   // From below it comes as a card does: round where it ends, and holding what
   // is in it within that. One that takes the whole window says so itself.
@@ -449,6 +455,7 @@ function SheetContent(
       </MDrawer.Overlay>
       <MDrawer.Content
         data-slot="sheet-content"
+        data-in-sight=""
         data-side={side}
         {...(closing ? { 'data-closing': '' } : {})}
         {...dragHandlers}
@@ -464,11 +471,19 @@ function SheetContent(
         // own scrolling, which is what keeps a footer standing while the
         // middle moves.
         classNames={{
+          inner:
+            stylex.props(
+              seat.kept,
+              (side === 'top' || side === 'bottom') && seat.across,
+              side === 'top' && seat.fromAbove,
+              side === 'bottom' && seat.fromBelow,
+            ).className ?? '',
           content: clsx(
             stylex.props(
               styles.content,
               side === 'left' || side === 'right' ? styles.contentBeside : styles.contentAcross,
               side === 'bottom' && styles.contentRisen,
+              side === 'bottom' && seat.reaches,
               !there && entranceOf(side),
               closing && styles.panelClosing,
               closing && outOf(side),
