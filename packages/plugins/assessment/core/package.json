@@ -113,6 +113,7 @@
     "./server/configuration-access": "./src/server/configuration-access.ts",
     "./server/item-candidates": "./src/server/item-candidates.ts",
     "./server/scoring-authoring-access": "./src/server/scoring-authoring-access.ts",
+    "./server/scoring-uses": "./src/server/scoring-uses.ts",
     "./sheets": "./src/files/sheets.ts",
     "./score-table": "./src/scoring/score-table.ts",
     "./surfaces": "./src/surfaces.ts",

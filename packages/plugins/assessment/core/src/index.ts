@@ -44,6 +44,7 @@ import { assessmentApiGroup } from './api.ts'
 import { AssessmentLive } from './live/service.ts'
 import { configurationAccessLayer } from './server/configuration-access.ts'
 import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.ts'
+import { scoringUsesLayer } from './server/scoring-uses.ts'
 import { itemCandidatesLayer } from './server/item-candidates.ts'
 import { roundHistoryLayer } from './history/service.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
@@ -740,6 +741,7 @@ const plugin = Plugin.define(
   // consumes rbac and the database - and how it will consume this.
   Plugin.layer(configurationAccessLayer),
   Plugin.layer(scoringAuthoringAccessLayer),
+  Plugin.layer(scoringUsesLayer),
   // questions another plugin proposes, through the editor's own gauntlet;
   // it consumes the service above by declaration order
   Plugin.layer(itemCandidatesLayer),

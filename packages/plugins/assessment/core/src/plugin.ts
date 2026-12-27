@@ -682,6 +682,42 @@ export class AssessmentScoringAuthoringAccess extends Context.Service<
   }
 >()('@qualy/plugin-assessment/ScoringAuthoringAccess') {}
 
+/** a question as its round has it now, and the program it is scored by */
+export interface ScoringUse {
+  readonly runtimeId: string
+  readonly batch: {
+    readonly id: string
+    readonly name: string
+    readonly status: 'draft' | 'active' | 'archived'
+  }
+  readonly item: { readonly id: string; readonly title: string }
+}
+
+/**
+ * Where programs of one kind are at work, for the plugin that keeps them.
+ *
+ * Asked by the identity a plan froze (`RuntimeRef`), never by what somebody
+ * typed into a question, and answered for the questions as they stand: one that
+ * was withdrawn, or is scored by something else by now, is not among them.
+ * Questions of a round the person asking may not open are not named to them and
+ * only counted.
+ */
+export class AssessmentScoringUses extends Context.Service<
+  AssessmentScoringUses,
+  {
+    readonly of: (
+      tenantId: string,
+      runtime: { readonly kind: string; readonly ids: readonly string[] },
+      as: Principal,
+    ) => Effect.Effect<{
+      /** the newest round first, and its questions in the order it has them */
+      readonly named: readonly ScoringUse[]
+      /** by the program: how many more there are */
+      readonly unnamed: ReadonlyMap<string, number>
+    }>
+  }
+>()('@qualy/plugin-assessment/ScoringUses') {}
+
 /** what a question proposed for a round may be placed on, and made of */
 export interface ItemFrame {
   readonly batch: {
