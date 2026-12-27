@@ -104,8 +104,8 @@ const shapes: [string, string | undefined, React.ReactNode, React.ReactNode?][] 
 ]
 
 describe('what hangs under the words of a band', () => {
-  it.each([390, 820])('starts where the words end at %i wide', async (width) => {
-    await page.viewport(width, 900)
+  it('starts where the words end on a phone, and is the rail’s from a tablet up', async () => {
+    await page.viewport(390, 900)
     await renderScreen({
       client: fakeClient({ app: { getManifest: () => Effect.succeed(emptyManifest()) } }),
       route: '/x',
@@ -121,6 +121,8 @@ describe('what hangs under the words of a band', () => {
     await expect.element(foot).toBeVisible()
     const words = page.getByText('谁站在哪里。').element().getBoundingClientRect()
     expect(foot.element().getBoundingClientRect().top - words.bottom).toBeLessThanOrEqual(12)
+    await page.viewport(820, 900)
+    await expect.element(foot).not.toBeInTheDocument()
     await page.viewport(1280, 800)
   })
 })

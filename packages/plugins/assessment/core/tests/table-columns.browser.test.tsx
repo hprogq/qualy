@@ -24,6 +24,12 @@ const open = async (at = '', width = 1440) => {
 }
 const table = () => page.getByTestId('claims-table').element() as HTMLTableElement
 const head = (key: string) => table().querySelector<HTMLElement>(`thead [data-column="${key}"]`)!
+/** what the table goes by in: the first box round it that has a width of its own */
+const room = () => {
+  let box = table().parentElement!
+  while (box.clientWidth === 0) box = box.parentElement!
+  return box
+}
 const wide = (key: string) => Math.round(head(key).getBoundingClientRect().width)
 const edge = (name: string) => page.getByRole('separator', { name: `「${name}」列宽` })
 
@@ -64,8 +70,7 @@ describe('how wide a column is', () => {
     expect(wide('person')).toBe(before.person)
     expect(wide('filed')).toBe(before.filed)
     // what there is no room for goes by in the table, never in the window
-    const room = table().parentElement!
-    expect(room.scrollWidth).toBeGreaterThan(room.clientWidth)
+    expect(room().scrollWidth).toBeGreaterThan(room().clientWidth)
     expect(document.documentElement.scrollWidth).toBe(1440)
     // another document of this browser has it before anything is drawn
     document.documentElement.removeAttribute('style')
@@ -82,7 +87,7 @@ describe('how wide a column is', () => {
     expect(wide('person')).toBe(before.person)
     expect(wide('item')).toBe(before.item)
     expect(wide('worth')).toBe(before.worth)
-    expect(table().getBoundingClientRect().width).toBeCloseTo(table().parentElement!.clientWidth, 0)
+    expect(table().getBoundingClientRect().width).toBeCloseTo(room().clientWidth, 0)
   })
 
   it('goes by the arrows, by what stands in it, and back to the usual one', async () => {
