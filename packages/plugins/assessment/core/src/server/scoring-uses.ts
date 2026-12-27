@@ -10,8 +10,9 @@ import { BATCH_MANAGE } from './configuration-access.ts'
 // Which questions run a program, read from the compiled plan of each question's
 // current revision: what the scorer will run, and not what somebody typed.
 
-const runtime = (part: 'kind' | 'id') =>
-  sql<string>`${sql.ref('r.scoring_plan')} #>> ${sql.lit(`{calculator,runtimeRef,${part}}`)}`
+const plan = sql.ref('r.scoring_plan')
+const runtimeKind = sql<string>`${plan} #>> '{calculator,runtimeRef,kind}'`
+const runtimeId = sql<string>`${plan} #>> '{calculator,runtimeRef,id}'`
 
 export const make = Effect.fn('AssessmentScoringUses.make')(function* () {
   const database = yield* withDatabase
@@ -34,7 +35,7 @@ export const make = Effect.fn('AssessmentScoringUses.make')(function* () {
                 .onRef('AssessmentBatch.id', '=', 'i.batchId'),
             )
             .select([
-              runtime('id').as('runtimeId'),
+              runtimeId.as('runtimeId'),
               'i.id as itemId',
               'i.title as itemTitle',
               'AssessmentBatch.id as batchId',
@@ -44,8 +45,8 @@ export const make = Effect.fn('AssessmentScoringUses.make')(function* () {
             .select(visibleTo({ held, userId: as.userId }).as('open'))
             .where('i.tenantId', '=', tenantId)
             .where('i.status', '!=', 'voided')
-            .where(runtime('kind'), '=', kind)
-            .where(runtime('id'), 'in', ids)
+            .where(runtimeKind, '=', kind)
+            .where(runtimeId, 'in', ids)
             .orderBy('AssessmentBatch.createdAt', 'desc')
             .orderBy('AssessmentBatch.id', 'desc')
             .orderBy('i.sortOrder')

@@ -32,6 +32,7 @@ import { Assessment, serviceLayer } from './server/index.ts'
 
 export { Assessment } from './server/index.ts'
 export { roundHistoryLayer } from './history/service.ts'
+export { scoringUsesLayer } from './server/scoring-uses.ts'
 export { type PhaseSpecInput } from './phase/plan.ts'
 export { frozenCalculatorOf } from './scoring/plan.ts'
 export { fixedScoring } from './scoring/configuration.ts'
