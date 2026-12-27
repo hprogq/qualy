@@ -17,8 +17,9 @@ export default defineConfig({
       'tests/brand.browser.test.tsx',
       'tests/date-time-picker.browser.test.tsx',
       'tests/form-controls.browser.test.tsx',
+      'tests/link-intent.browser.test.tsx',
       'tests/overlay-widgets.browser.test.tsx',
-      'tests/page-crossing.browser.test.tsx',
+      'tests/page-edge.browser.test.tsx',
       'tests/scroll-area.browser.test.tsx',
     ],
     browser: {

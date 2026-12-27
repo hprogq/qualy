@@ -4,75 +4,81 @@ import { type RefObject, useLayoutEffect } from 'react'
 // page.
 //
 // Contents are as wide as their lines ask, so the edge is not in one place on
-// every page: from one to the next all that is right of it was somewhere else
-// at once. It goes over instead. The page that comes begins with its edge where
-// the one before had it, and the pictures of that one go along
-// (@qualy/web-runtime/page-transition), so at any moment there is one edge and
-// not two.
+// every page: from one to the next all that is right of it was somewhere else at
+// once. It goes over instead. The page that comes is there with the press, whole,
+// and begins with its edge where the one before had it: its contents are as wide
+// as those were, and its sheet lies as far over as that puts it, and both go to
+// where they belong. It is the page itself that moves and no picture of it, so it
+// is read and pressed meanwhile, and whoever goes on before it is there has the
+// next one begin where this one has got to.
 //
-// Nothing is laid out on the way: each part is stretched by the little there is
-// between the two places, by which the far side of the sheet, and whatever is
-// fastened to the edge, stay where they belong. It sets out when the browser
-// has its pictures and not before, for whatever measures itself as its page
-// opens to have done so by then.
-//
-// A frame that is replaced on the way - an outline, by what it stood for - hands
-// the rest of it to the next. Contents that were not there before, or are not
-// there after, are no way of the edge: they cross over with the page.
+// The sheet is not laid out anew on the way, only moved: a table or a chart would
+// have to be made over again for every step of it. Both go by one number, for the
+// one never to be ahead of the other.
 
 /** as the rail beside it folds (@qualy/layout-default) */
 const MOVE = { duration: 220, easing: 'cubic-bezier(0.3, 0.8, 0.2, 1)' } as const
+const EDGE = '--q-page-edge'
 
-interface Way {
-  /** where the page before had it */
-  readonly from: number
-  /** the frame that has it now */
-  readonly frame: HTMLElement
-  /** what everything on the way goes by, once it has set out */
-  readonly clock?: Animation
+/** a length that can be gone along, and not only be one or the other */
+const known = (): void => {
+  try {
+    CSS.registerProperty({ name: EDGE, syntax: '<length>', inherits: true, initialValue: '0px' })
+  } catch {
+    // it is known already
+  }
 }
 
-/** where the edge of the frame was that has just been taken away */
+/** where the edge of the frame was that is being taken away, for the one put in its place with it */
 let left: number | undefined
-let way: Way | undefined
 
 const partOf = (frame: HTMLElement, part: 'contents' | 'sheet') =>
   frame.querySelector<HTMLElement>(`:scope > [data-slot="folio-${part}"]`)
 
 /** none for contents that are folded away, or that lie over the sheet */
-const edgeOf = (frame: HTMLElement): number => partOf(frame, 'sheet')?.offsetLeft ?? 0
-
-/** the two parts, laid out with the edge at one place and drawn as if it were at another */
-const drawnAt = (edge: number, laidAt: number, room: number) => ({
-  contents: `scaleX(${String(edge / laidAt)})`,
-  sheet: `translateX(${String(edge - laidAt)}px) scaleX(${String((room - edge) / (room - laidAt))})`,
-})
-
-const go = (
-  what: Element,
-  [from, to]: readonly [string, string],
-  clock?: Animation,
-  more?: KeyframeAnimationOptions,
-): Animation => {
-  const moves = what.animate(
-    [from, to].map((transform) => ({ transform, transformOrigin: '0 0' })),
-    { ...MOVE, ...more },
-  )
-  clock?.ready.then(
-    () => {
-      moves.startTime = clock.startTime
-    },
-    () => undefined,
-  )
-  return moves
+const edgeOf = (frame: HTMLElement): number => {
+  const contents = partOf(frame, 'contents')
+  return contents === null || getComputedStyle(contents).position === 'absolute'
+    ? 0
+    : contents.getBoundingClientRect().width
 }
 
-/** the page that came, from where the edge was to where it has it */
-const bring = ({ from, frame }: Way, clock: Animation): void => {
-  const start = drawnAt(from, edgeOf(frame), frame.clientWidth)
-  for (const part of ['contents', 'sheet'] as const) {
-    const own = partOf(frame, part)
-    if (own !== null) go(own, [start[part], 'none'], clock)
+const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/** brings the edge of a frame from where it was to where it belongs, and gives back what ends that */
+const bring = (frame: HTMLElement, from: number): (() => void) | undefined => {
+  const to = edgeOf(frame)
+  const contents = partOf(frame, 'contents')
+  const sheet = partOf(frame, 'sheet')
+  if (contents === null || sheet === null || from === 0 || to === 0) return undefined
+  if (Math.abs(from - to) < 1 || still()) return undefined
+  known()
+  const at = `var(${EDGE})`
+  const looks = getComputedStyle(sheet)
+  frame.style.setProperty(EDGE, `${String(to)}px`)
+  contents.style.width = at
+  contents.style.marginInlineEnd = `calc(${String(to)}px - ${at})`
+  sheet.style.transform = `translateX(calc(${at} - ${String(to)}px))`
+  // moved away from the far side of the paper, the sheet still reaches it
+  if (from < to)
+    sheet.style.boxShadow = `${looks.boxShadow}, ${String(to - from)}px 0 0 0 ${looks.backgroundColor}`
+  const moves = frame.animate(
+    [{ [EDGE]: `${String(from)}px` }, { [EDGE]: `${String(to)}px` }],
+    MOVE,
+  )
+  let ended = false
+  const there = () => {
+    // called off, it had been seen to already, and what is on the frame by now is another's
+    if (ended) return
+    ended = true
+    frame.style.removeProperty(EDGE)
+    for (const own of ['width', 'margin-inline-end']) contents.style.removeProperty(own)
+    for (const own of ['transform', 'box-shadow']) sheet.style.removeProperty(own)
+  }
+  moves.finished.then(there, there)
+  return () => {
+    there()
+    moves.cancel()
   }
 }
 
@@ -81,53 +87,16 @@ export function usePageEdge(frame: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const here = frame.current
     if (here === null) return
-    if (way !== undefined && way.clock?.playState !== 'finished') {
-      way = { ...way, frame: here }
-      if (way.clock !== undefined && edgeOf(here) > 0) bring(way, way.clock)
-    } else if (left !== undefined) way = { from: left, frame: here }
+    const from = left
     left = undefined
+    const end = from === undefined ? undefined : bring(here, from)
     return () => {
       left = edgeOf(here)
+      end?.()
+      // one that comes later has nothing to do with this one
+      queueMicrotask(() => {
+        left = undefined
+      })
     }
   }, [frame])
-}
-
-/** for whoever puts one page in the place of another */
-export function usePageEdges(): void {
-  useLayoutEffect(() => {
-    // it is there: whatever edge the one before had is asked for no more
-    left = undefined
-    return () => {
-      // its frame, where it has one still, says where its edge is after this
-      left = undefined
-      way = undefined
-    }
-  }, [])
-}
-
-/** the pictures of the page before are taken: both set out together */
-export const movePageEdge = (): void => {
-  if (way === undefined) return
-  const { from, frame } = way
-  const to = edgeOf(frame)
-  if (
-    from === to ||
-    from === 0 ||
-    to === 0 ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  ) {
-    way = undefined
-    return
-  }
-  const end = drawnAt(to, from, frame.clientWidth)
-  // Not held at its end, by when nothing is seen of them any more: what is held
-  // belongs to the document, and would be there for the next pictures as well.
-  const along = (part: 'contents' | 'sheet', clock?: Animation) =>
-    go(document.documentElement, ['none', end[part]], clock, {
-      pseudoElement: `::view-transition-old(qualy-${part})`,
-    })
-  const clock = along('sheet')
-  along('contents', clock)
-  way = { from, frame, clock }
-  bring(way, clock)
 }

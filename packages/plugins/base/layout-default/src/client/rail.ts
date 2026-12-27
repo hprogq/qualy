@@ -1,3 +1,4 @@
+import { type MouseEvent, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 // What the rail shells share below the components: how an entry is ordered,
@@ -46,17 +47,23 @@ export const fill = (path: string, params: Readonly<Record<string, string | unde
  * than in component state.
  *
  * On a phone the drawer is somewhere the reader went, and the back key is
- * how anybody leaves such a place: opening pushes an entry, the system back
- * gesture pops it, and a page reached through the drawer keeps the drawer
- * underneath it on the way back. Component state would make back leave the
- * page instead, which on a phone reads as the app closing on them.
+ * how anybody leaves such a place: opening pushes an entry, and the system
+ * back gesture pops it. Component state would make back leave the page
+ * instead, which on a phone reads as the app closing on them. A page reached
+ * through the drawer takes its entry, so that back leads to the page it was
+ * opened over, and not to the drawer open again.
  */
 const NAV_STATE = 'workspaceNav'
 export function useNavDrawer() {
   const location = useLocation()
   const navigate = useNavigate()
-  const open = (location.state as Record<string, unknown> | null)?.[NAV_STATE] === true
+  const stands = (location.state as Record<string, unknown> | null)?.[NAV_STATE] === true
+  // what the reader just asked for, until the history says so too: the drawer
+  // answers the press, and not the step the press takes there
+  const [asked, setAsked] = useState<boolean | null>(null)
+  if (asked === stands) setAsked(null)
   const show = () => {
+    setAsked(true)
     void navigate(
       { pathname: location.pathname, search: location.search, hash: location.hash },
       { state: { [NAV_STATE]: true } },
@@ -65,7 +72,21 @@ export function useNavDrawer() {
   const hide = () => {
     // consume the entry the drawer stands on, so closing and the back key
     // are the same move and history never fills with spent drawers
-    if (open) void navigate(-1)
+    setAsked(false)
+    if (stands) void navigate(-1)
   }
-  return { open, show, hide }
+  /** a link pressed in it, wherever it came from: the drawer is left with the press */
+  const follow = (event: MouseEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return
+    const link = event.target instanceof Element ? event.target.closest('a') : null
+    if (link === null || link.origin !== window.location.origin || link.download !== '') return
+    if (link.target !== '' && link.target !== '_self') return
+    event.preventDefault()
+    const { pathname, search, hash } = link
+    if (pathname === location.pathname && search === location.search) return hide()
+    setAsked(false)
+    void navigate({ pathname, search, hash }, { replace: stands })
+  }
+  return { open: asked ?? stands, show, hide, follow }
 }

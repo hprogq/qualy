@@ -14,8 +14,14 @@ let placed: Manifest | undefined
 
 /** the manifest the open document stands on */
 export const placePages = (manifest: Manifest): void => {
-  if (typeof window !== 'undefined') placed = manifest
+  if (typeof window === 'undefined' || manifest === placed) return
+  placed = manifest
+  found.clear()
 }
+
+/** the addresses asked about lately: one step of a reader asks about two of them several times */
+const found = new Map<string, PlacedPage | undefined>()
+const REMEMBERED = 20
 
 export interface PlacedPage {
   readonly page: Page
@@ -25,6 +31,7 @@ export interface PlacedPage {
 /** the page an address opens, or nothing where the reader has none there */
 export const pageAt = (pathname: string): PlacedPage | undefined => {
   if (placed === undefined) return undefined
+  if (found.has(pathname)) return found.get(pathname)
   const layouts = new Set(placed.layouts.map(({ contract }) => contract))
   const at = matchRoutes(
     placed.pages
@@ -32,24 +39,36 @@ export const pageAt = (pathname: string): PlacedPage | undefined => {
       .map((page) => ({ path: page.path, handle: page })),
     pathname,
   )?.at(-1)
-  return at === undefined ? undefined : { page: at.route.handle, params: at.params }
+  const here = at === undefined ? undefined : { page: at.route.handle, params: at.params }
+  if (found.size >= REMEMBERED) found.delete(found.keys().next().value!)
+  found.set(pathname, here)
+  return here
 }
 
 const named = (path: string): readonly string[] =>
   path.split('/').flatMap((segment) => (segment.startsWith(':') ? [segment.slice(1)] : []))
 
 /**
- * Whether two addresses stand in the same frames: the same layout, around
- * the same thing. What a layout is around is what every page of it names -
- * the round, the person - and one page's own record is not.
+ * The frames an address stands in: a layout, and what it is around. That is what
+ * every page of it names - the round, the person - and one page's own record is
+ * not.
  */
-export const sameFrames = (from: string, to: string): boolean => {
-  const [left, next] = [pageAt(from), pageAt(to)]
-  if (left === undefined || next === undefined) return false
-  if (left.page.layout !== next.page.layout) return false
+export const framesOf = (
+  pathname: string,
+): { readonly layout: string; readonly around: string } | undefined => {
+  const at = pageAt(pathname)
+  if (at === undefined) return undefined
+  const { layout } = at.page
   const around = (placed?.pages ?? [])
-    .filter(({ layout }) => layout === next.page.layout)
+    .filter((page) => page.layout === layout)
     .map(({ path }) => named(path))
     .reduce((shared, names) => shared.filter((name) => names.includes(name)))
-  return around.every((name) => left.params[name] === next.params[name])
+  return { layout, around: JSON.stringify(around.map((name) => at.params[name])) }
+}
+
+/** whether two addresses stand in the same frames */
+export const sameFrames = (from: string, to: string): boolean => {
+  const [left, next] = [framesOf(from), framesOf(to)]
+  if (left === undefined || next === undefined) return false
+  return left.layout === next.layout && left.around === next.around
 }

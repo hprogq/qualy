@@ -68,14 +68,18 @@ const slide = (
   const timing = { duration: SLIDE_MS, easing: EASE } as const
   const bare = { backgroundColor: 'transparent', boxShadow: 'none' }
   mark.animate(whole ? [{ opacity: 0 }, { opacity: 0 }] : [bare, bare], { duration: SLIDE_MS })
+  // As large where it goes as where it was, it is only moved, which the browser
+  // does by itself: a page being put on screen meanwhile does not hold it up.
+  const grows = Math.abs(was.width - to.width) > 0.5 || Math.abs(was.height - to.height) > 0.5
+  const sized = ({ width, height }: { width: number; height: number }) =>
+    grows ? { width: `${String(width)}px`, height: `${String(height)}px` } : {}
   const way = copy.animate(
     [
       {
         translate: `${String(was.left - to.left)}px ${String(was.top - to.top)}px`,
-        width: `${String(was.width)}px`,
-        height: `${String(was.height)}px`,
+        ...sized(was),
       },
-      { translate: '0 0', width: `${String(to.width)}px`, height: `${String(to.height)}px` },
+      { translate: '0 0', ...sized(to) },
     ],
     timing,
   )

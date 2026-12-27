@@ -14,6 +14,7 @@ import { Failure, ProblemReference, useLoadFailure } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import { LoaderCircleIcon, RotateCwIcon, TriangleAlertIcon, WifiOffIcon } from 'lucide-react'
 import { RenderResponseError } from '@qualy/web-runtime/render-network-error'
+import { asRedraw } from '@qualy/web-runtime/redraw'
 import * as messages from '@qualy/web-i18n/messages'
 import { emergencyCss } from './emergency-document.ts'
 
@@ -93,7 +94,7 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
     const dwell = new Promise<void>((resolve) => setTimeout(resolve, 350))
     void Promise.allSettled([
       dwell,
-      Promise.resolve().then(() =>
+      asRedraw(() =>
         navigate(location, {
           replace: true,
           state: location.state,

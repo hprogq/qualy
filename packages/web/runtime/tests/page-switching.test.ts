@@ -3,6 +3,7 @@ import type { ClientLoaderFunctionArgs, ShouldRevalidateFunctionArgs } from 'rea
 import type { Manifest } from '../src/runtime-context.tsx'
 import { askEarly, withEarlyPages } from '../src/routing/early-pages.ts'
 import { pageAt, placePages, sameFrames } from '../src/routing/placed-pages.ts'
+import { asRedraw } from '../src/routing/redraw.ts'
 import { frameRevalidation, pageRevalidation } from '../src/routing/revalidation.ts'
 import { revisiting, stillHere } from '../src/routing/revisit.ts'
 
@@ -71,14 +72,26 @@ describe('the frames around a page', () => {
       ...(formMethod === undefined ? {} : { formMethod }),
     }) as unknown as ShouldRevalidateFunctionArgs
 
-  it('are drawn again only where the reader leaves them, or asks for the page they are on', () => {
+  it('are drawn again only where the reader leaves them', () => {
     expect(frameRevalidation(going('/rounds/a', '/rounds/a/claims'))).toBe(false)
     expect(frameRevalidation(going('/rounds/a', '/rounds/b'))).toBe(true)
-    expect(frameRevalidation(going('/rounds/a', '/rounds/a'))).toBe(true)
     expect(frameRevalidation(going('/rounds/a', '/rounds/a?tab=x'))).toBe(false)
     expect(frameRevalidation(going('/rounds/a', '/rounds/a/claims', 'POST'))).toBe(true)
     // the page itself is somewhere else and is drawn
     expect(pageRevalidation(going('/rounds/a', '/rounds/a/claims'))).toBe(true)
+  })
+
+  it('stand with the page while a drawer opens and closes over it, which is a step to the same address', async () => {
+    const same = going('/rounds/a', '/rounds/a')
+    expect([frameRevalidation(same), pageRevalidation(same)]).toEqual([false, false])
+    // unless it is the page itself that is asked for anew
+    const seen: boolean[] = []
+    await asRedraw(() => {
+      seen.push(frameRevalidation(same), pageRevalidation(same))
+    })
+    expect(seen).toEqual([true, true])
+    await expect(asRedraw(() => Promise.reject(new Error('lost')))).rejects.toThrow('lost')
+    expect(pageRevalidation(same)).toBe(false)
   })
 })
 

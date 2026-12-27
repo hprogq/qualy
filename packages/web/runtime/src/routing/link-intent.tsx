@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useNavigation } from 'react-router'
 import { askEarly } from './early-pages.ts'
 
 /** how long a pointer rests on a link before its page is asked for */
@@ -28,8 +29,16 @@ const isHere = (href: string): boolean => {
  * A link to where they are leads nowhere. The rail's own item for the page
  * that is open is one, and the router takes the press for a page asked for
  * again: everything on it was read and drawn anew under the reader's eyes.
+ * Not while another page is on its way: pressed then, it is where they want to
+ * stay after all, and the one on its way is let go of. Left alone, it was the
+ * last but one of a few quick presses that decided where they ended up.
  */
 export function LinkIntent() {
+  const leaving = useNavigation().state !== 'idle'
+  const going = useRef(false)
+  useLayoutEffect(() => {
+    going.current = leaving
+  }, [leaving])
   useEffect(() => {
     const sparing =
       (navigator as { connection?: { readonly saveData?: boolean } }).connection?.saveData === true
@@ -45,6 +54,10 @@ export function LinkIntent() {
     const press = (event: PointerEvent) => {
       if (event.button !== 0) return
       const href = leadsTo(event.target)
+      // a finger brings a pointer to rest and a focus after it, on what it has
+      // pressed already: the page asked for by then would be asked for twice
+      clearTimeout(timer)
+      over = href
       if (href !== undefined && !isHere(href)) askEarly(href)
     }
     const stay = (event: MouseEvent) => {
@@ -52,7 +65,7 @@ export function LinkIntent() {
         return
       const href = leadsTo(event.target)
       // whoever else hears the press - a drawer that closes on it - still does
-      if (href !== undefined && isHere(href)) event.preventDefault()
+      if (href !== undefined && isHere(href) && !going.current) event.preventDefault()
     }
     const passive = { capture: true, passive: true } as const
     if (!sparing) {

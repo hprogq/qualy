@@ -482,7 +482,12 @@ function Workspace() {
       >
         {/* the drawer's own shape, merged into the sheet's rather than
             racing it: same properties, one compiled rule */}
-        <SheetContent side="bottom" showCloseButton={false} xstyle={styles.drawerPanel}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          xstyle={styles.drawerPanel}
+          onClickCapture={drawer.follow}
+        >
           <SheetTitle {...stylex.props(a11yStyles.visuallyHidden)}>{m.shell_nav()}</SheetTitle>
           {/* the person at the head, the pages in the middle, the account at
               the foot - and the shell owns none of the head or the foot's

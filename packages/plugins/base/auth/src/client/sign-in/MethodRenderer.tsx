@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { CircleAlertIcon, WifiOffIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
-import { useRevalidator } from 'react-router'
+import { useRedraw } from '@qualy/web-runtime/redraw'
 import type { LoginMethod } from '@qualy/auth-contract/login'
 import { Skeleton } from '@qualy/ui/skeleton'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -123,16 +123,16 @@ const ONCE_IN = 10_000
  * the server hands over exactly the renderers the list it reads names.
  */
 export function UnreadWaysIn({ header, waiting }: { header: ReactNode; waiting: ReactNode }) {
-  const revalidator = useRevalidator()
+  const { redraw, drawing } = useRedraw()
   const [asked, setAsked] = useState(false)
   useEffect(() => {
     if (asked) return
     setAsked(true)
     if (Date.now() - askedAt < ONCE_IN) return
     askedAt = Date.now()
-    void revalidator.revalidate()
-  }, [asked, revalidator])
-  if (!asked || revalidator.state !== 'idle') return <>{waiting}</>
+    void redraw()
+  }, [asked, redraw])
+  if (!asked || drawing) return <>{waiting}</>
   return (
     <div {...stylex.props(pageStyles.panel)}>
       {header}
@@ -143,11 +143,7 @@ export function UnreadWaysIn({ header, waiting }: { header: ReactNode; waiting: 
         title={m.login_methodsFailed()}
         body={m.login_methodsFailedHint()}
         action={
-          <button
-            type="button"
-            {...stylex.props(pageStyles.retry)}
-            onClick={() => void revalidator.revalidate()}
-          >
+          <button type="button" {...stylex.props(pageStyles.retry)} onClick={() => void redraw()}>
             {commonMessages.action_retry()}
           </button>
         }

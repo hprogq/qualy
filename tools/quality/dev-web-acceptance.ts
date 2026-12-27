@@ -152,17 +152,8 @@ export const acquire = (prepared, context) => web.acquire({
       const firstFrame = library.evaluate<{
         body: { opacity: string; transform: string }
         screenOpacity: number
-        crossed: boolean
       }>(`(async () => {
         const old = document.querySelector('[data-slot="folio-body"]')
-        let crossed = false
-        const watch = () => {
-          crossed ||= document
-            .getAnimations()
-            .some((one) => String(one.effect?.pseudoElement).startsWith('::view-transition'))
-          if (!crossed) requestAnimationFrame(watch)
-        }
-        watch()
         const next = await new Promise((resolve) => {
           const observer = new MutationObserver(() => {
             const node = document.querySelector('[data-slot="folio-body"]')
@@ -177,12 +168,10 @@ export const acquire = (prepared, context) => web.acquire({
             const body = getComputedStyle(next.parentElement.parentElement)
             let screen = next.parentElement
             while (screen !== null && screen.querySelector('h1') === null) screen = screen.parentElement
-            const drawn = {
+            resolve({
               body: { opacity: body.opacity, transform: body.transform },
               screenOpacity: screen === null ? 1 : Number(getComputedStyle(screen).opacity),
-            }
-            // the browser begins to go over to it once it has the new page
-            setTimeout(() => resolve({ ...drawn, crossed }), 400)
+            })
           })
         })
       })()`)
@@ -194,10 +183,9 @@ export const acquire = (prepared, context) => web.acquire({
         { opacity: '1', transform: 'none' },
         `${route}: the first results frame must not fade or move separately from the heading`,
       )
-      // one page goes over to the next as a whole (ADR 0012): nothing of the
-      // new one is drawn from nothing by itself
-      assert.equal(painted.screenOpacity, 1, `${route}: the screen must not fade in by itself`)
-      assert.ok(painted.crossed, `${route}: the page before must go over to it`)
+      // one page takes the place of the other at once (ADR 0012): nothing of the
+      // new one is drawn from nothing
+      assert.equal(painted.screenOpacity, 1, `${route}: the screen must not fade in`)
     }
   } finally {
     await library.close()
@@ -678,13 +666,14 @@ export const acquire = (prepared, context) => web.acquire({
     await auditContext.close()
   }
   await page.getByRole('button', { name: '系统管理员' }).click()
+  await page.getByRole('menuitem', { name: /^(Sign out|退出登录)$/ }).click()
   const [ended] = await Promise.all([
     page.waitForResponse(
       (response) =>
         response.request().method() === 'DELETE' &&
         new URL(response.url()).pathname === '/api/auth/session',
     ),
-    page.getByRole('menuitem', { name: /^(Sign out|退出登录)$/ }).click(),
+    page.getByTestId('confirm-accept').click(),
   ])
   assert.equal(ended.status(), 200)
   await page.waitForURL(`${site}/login`)

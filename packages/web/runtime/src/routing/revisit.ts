@@ -1,6 +1,6 @@
 'use client'
 import type { ClientLoaderFunctionArgs } from 'react-router'
-import { pageAt } from './placed-pages.ts'
+import { framesOf, pageAt } from './placed-pages.ts'
 
 // Coming back to a page (docs/adr/0012-rsc-data-mode.md).
 //
@@ -10,6 +10,11 @@ import { pageAt } from './placed-pages.ts'
 // answer already held. Asked of the server again, going back and forth
 // between two pages cost as much each time as opening them.
 //
+// The same for what stands around it. The library and the reader's own account
+// have frames of their own, and going from the one to the other and back had the
+// bars and the rail, which were the same as a moment ago, drawn each time by the
+// server, with the document around them.
+//
 // Only for as long as the answers are certain to be held: a query nobody
 // watches is let go of after five minutes, and a page without its answers
 // is better drawn by the server, whole, than put together here.
@@ -18,6 +23,25 @@ const HELD_MS = 4 * 60_000
 
 /** the last address each page stood at, and until when */
 const stood = new Map<string, { readonly pathname: string; readonly until: number }>()
+/** what each layout was last around, and until when */
+const framed = new Map<string, { readonly around: string; readonly until: number }>()
+
+/** the reader goes on from where they are: it is here for a while after this */
+const leave = (): void => {
+  const here = window.location.pathname
+  const page = pageAt(here)
+  const frames = framesOf(here)
+  const until = Date.now()
+  if (page !== undefined) stood.set(page.page.path, { pathname: here, until })
+  if (frames !== undefined) framed.set(frames.layout, { around: frames.around, until })
+}
+
+/** whether the frames of an address are still here, for one of their pages to be put in */
+export const framesStillHere = (pathname: string): boolean => {
+  const next = framesOf(pathname)
+  const kept = next === undefined ? undefined : framed.get(next.layout)
+  return kept?.around === next?.around && kept !== undefined && Date.now() - kept.until < HELD_MS
+}
 
 /** whether the page of an address is still here, for the reader to come back to */
 export const stillHere = (pathname: string): boolean => {
@@ -33,11 +57,18 @@ export const stillHere = (pathname: string): boolean => {
  */
 export const revisiting = async ({ request, serverLoader }: ClientLoaderFunctionArgs) => {
   const here = window.location.pathname
-  const left = pageAt(here)
-  if (left !== undefined) stood.set(left.page.path, { pathname: here, until: Date.now() })
+  leave()
   const { pathname } = new URL(request.url)
   // asked for the page that is open, it is asked to be drawn again
   if (pathname !== here && stillHere(pathname)) return null
+  await serverLoader()
+  return null
+}
+
+/** the same for the frames of a page: the router asks it when they were not around the page before */
+export const reframing = async ({ request, serverLoader }: ClientLoaderFunctionArgs) => {
+  const { pathname } = new URL(request.url)
+  if (pathname !== window.location.pathname && framesStillHere(pathname)) return null
   await serverLoader()
   return null
 }

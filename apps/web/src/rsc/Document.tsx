@@ -1,7 +1,14 @@
 'use client'
-import { useRevalidator } from 'react-router'
-import { useEffect, useMemo, type ComponentProps, type ComponentType, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from 'react'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
+import { useRedraw } from '@qualy/web-runtime/redraw'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import {
   DataRouterLeaveGuard,
@@ -23,14 +30,14 @@ const NOTHING_HELD: Handed['state'] = { queries: [], mutations: [] }
 const NOTHING: NonNullable<Handed['coming']> = []
 
 function DevelopmentRenderRefresh() {
-  const { revalidate } = useRevalidator()
+  const { redraw } = useRedraw()
   useEffect(() => {
     const hot = import.meta.hot
     if (hot === undefined) return
-    const refresh = () => void revalidate()
+    const refresh = () => void redraw()
     hot.on('rsc:update', refresh)
     return () => hot.off('rsc:update', refresh)
-  }, [revalidate])
+  }, [redraw])
   return null
 }
 
@@ -59,9 +66,17 @@ export function Document({
   initialWorkspaceCapabilities?: readonly string[] | undefined
   children: ReactNode
 }) {
+  // Those of a layout that was here before as well: gone back to, it is put up
+  // again without the document being drawn for it (routing/revisit.ts).
+  const [held, setHeld] = useState({ given: slots, all: slots })
+  if (held.given !== slots) {
+    const all = { ...held.all }
+    for (const [slot, items] of Object.entries(slots)) all[slot] = { ...all[slot], ...items }
+    setHeld({ given: slots, all })
+  }
   const registry = useMemo<ComponentRegistry>(
-    () => ({ ...emptyComponentRegistry(), slots }),
-    [slots],
+    () => ({ ...emptyComponentRegistry(), slots: held.all }),
+    [held.all],
   )
   const loadSlotReference = useMemo(() => browserSlotLoader(locale), [locale])
   return (

@@ -7,13 +7,13 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import type { ResolvedNavigationItem } from '@qualy/ui-contract'
-import { overPage } from './over-page.styles.ts'
 import { shell, shellRoot } from './shell.stylex.ts'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { SectionNavigation } from './section-navigation.ts'
-import { usePendingNavigation } from '@qualy/web-runtime'
+import { useHydrating, usePendingNavigation } from '@qualy/web-runtime'
 
 import type { AppEntry } from './TopBar.tsx'
+import { applicationAt } from './useAppNavigation.ts'
 import * as m from '#messages'
 
 // The bar at the foot of a narrow window, and the one question it answers:
@@ -353,6 +353,8 @@ export interface BottomItem {
   exact?: boolean
   /** the bar's own notion of which is open, where the address alone cannot say */
   active?: boolean
+  /** which of them the reader is in, while another is already being gone to */
+  current?: boolean
   badge?: ReactNode
 }
 
@@ -400,11 +402,7 @@ export function BottomBar({
         data-pending=""
         aria-label={label}
         aria-busy
-        {...stylex.props(
-          styles.bar,
-          folding === undefined ? styles.barPhone : styles.barYields,
-          overPage.foot,
-        )}
+        {...stylex.props(styles.bar, folding === undefined ? styles.barPhone : styles.barYields)}
       >
         <div {...stylex.props(styles.row)}>
           {Array.from({ length: pending }, (_, index) => (
@@ -435,11 +433,7 @@ export function BottomBar({
         data-testid="bottom-bar"
         data-shell-bottom=""
         aria-label={label}
-        {...stylex.props(
-          styles.bar,
-          folding === undefined ? styles.barPhone : styles.barYields,
-          overPage.foot,
-        )}
+        {...stylex.props(styles.bar, folding === undefined ? styles.barPhone : styles.barYields)}
       >
         <Row>
           {items.slice(0, count).map((item, index) => (
@@ -467,11 +461,7 @@ export function BottomBar({
       data-testid="bottom-bar"
       data-shell-bottom=""
       aria-label={label}
-      {...stylex.props(
-        styles.bar,
-        folding === undefined ? styles.barPhone : styles.barYields,
-        overPage.foot,
-      )}
+      {...stylex.props(styles.bar, folding === undefined ? styles.barPhone : styles.barYields)}
     >
       <Row>
         {items.map((item) => (
@@ -514,14 +504,16 @@ function BottomLink({
     item.active === undefined ? sections : undefined,
   )
   const here = (isActive: boolean) =>
-    item.active === undefined ? navigation.selected(isActive) : item.active || navigation.pending
+    item.active === undefined ? navigation.selected(isActive) : item.active
   return (
     <NavLink
       to={item.to}
       end={item.exact}
       aria-busy={navigation.pending || undefined}
       data-pending={navigation.pending ? '' : undefined}
-      {...(item.active === undefined ? {} : { 'aria-current': item.active ? 'page' : undefined })}
+      {...(item.active === undefined
+        ? {}
+        : { 'aria-current': (item.current ?? item.active) ? ('page' as const) : undefined })}
       className={({ isActive }) =>
         stylex.props(
           styles.item,
@@ -550,6 +542,12 @@ function BottomLink({
  * shell then gives the page back the room, down to the safe area.
  */
 export function AppsBar({ apps, activeApp }: { apps: readonly AppEntry[]; activeApp?: string }) {
+  const navigation = useNavigation()
+  // the one being gone to from the press on, and no other beside it; what the
+  // server drew knew of no navigation, and is taken over as it is
+  const next = useHydrating() ? undefined : navigation.location
+  const open =
+    next === undefined ? activeApp : (applicationAt(apps, next.pathname)?.id ?? activeApp)
   return (
     <BottomBar
       label={m.shell_apps()}
@@ -558,7 +556,8 @@ export function AppsBar({ apps, activeApp }: { apps: readonly AppEntry[]; active
         label: app.label,
         icon: app.icon,
         to: app.path,
-        active: app.id === activeApp,
+        active: app.id === open,
+        current: app.id === activeApp,
       }))}
     />
   )

@@ -1,6 +1,6 @@
 'use client'
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { useRevalidator } from 'react-router'
+import { useRedraw } from '../routing/redraw.ts'
 import { sharedContext } from '../shared-context.ts'
 
 // Whether the frames on screen still say what the reader may do
@@ -28,13 +28,13 @@ export function AuthorizedAs({
 /** what a page drawn on its own was drawn for */
 export function DrawnFor({ stamp }: { stamp: string }) {
   const frames = useContext(Stamp)
-  const { revalidate } = useRevalidator()
+  const { redraw } = useRedraw()
   // once for each stamp: were the two never to agree, it is asked no more
   const asked = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (frames === undefined || frames === stamp || asked.current === stamp) return
     asked.current = stamp
-    void revalidate()
-  }, [frames, stamp, revalidate])
+    void redraw()
+  }, [frames, stamp, redraw])
   return null
 }

@@ -29,55 +29,10 @@
   }
 }
 
-/* One page crossing over into the next is a picture of the two laid over the
-   page: a press goes through it to what is there, and a reader who asked for
-   less motion is not shown it (@qualy/web-runtime/page-transition). */
-::view-transition {
-  pointer-events: none;
-}
-::view-transition-group(.qualy-page),
-::view-transition-old(.qualy-page),
-::view-transition-new(.qualy-page) {
-  animation-duration: 180ms;
-}
-@media (min-width: 768px) {
-  /* cut at the corners as the paper is that it lies on, where there is one */
-  :root:not(
-      :has([data-screen-cover], [data-screen-aside])
-    )::view-transition-image-pair(qualy-page) {
-    overflow: clip;
-    border-radius: 15px 15px 0 0;
-  }
-  /* Only the page that is left, in the two parts between which the edge goes
-     over (@qualy/web-runtime/page-transition). */
-  html:active-view-transition [data-slot='page']:not([data-comes]) [data-slot='folio-contents'] {
-    view-transition-name: qualy-contents;
-  }
-  html:active-view-transition
-    [data-slot='page']:not([data-comes])
-    [data-slot='folio-contents']
-    + [data-slot='folio-sheet'] {
-    view-transition-name: qualy-sheet;
-  }
-}
-::view-transition-old(qualy-contents),
-::view-transition-old(qualy-sheet) {
-  animation-duration: 180ms;
-}
-/* its own edge is a line round it, of which only the one at the contents shows */
-::view-transition-old(qualy-sheet) {
-  clip-path: inset(0 0 0 -1px round 0 15px 0 0);
-}
-/* The pictures lie over everything the browser has not been told of, and are
-   not cut where the page scrolls under a bar. So whatever stands over a page
-   is a picture of its own, in the order it is painted in: the bars and what
-   is open (layout-default/over-page.styles.ts), and the two seats every
-   overlay and every remark is put into. None of it moves or fades: it is
-   there as it is now.
-
-   The seats are as large as the window: what is put in one is laid out in all
-   the room there is, and a seat of no height has an empty picture, whatever
-   hangs out of it. They hear no press themselves. */
+/* The two seats every overlay and every remark is put into, as large as the
+   window: what is put in one is laid out in all the room there is, and a seat of
+   no width left a tooltip as wide as its longest character. They hear no press
+   themselves. */
 [data-mantine-shared-portal-node],
 [data-slot='toaster'] {
   position: absolute;
@@ -94,43 +49,11 @@
 [data-slot='toaster'] {
   z-index: 3000;
 }
-/* Named only while pages cross over: a named element is what a veil inside it
-   sees of the page, which is nothing, and the blur behind a dialog was gone. */
-html:active-view-transition [data-mantine-shared-portal-node] {
-  view-transition-name: qualy-overlays;
-  view-transition-class: qualy-chrome;
-}
-html:active-view-transition [data-slot='toaster'] {
-  view-transition-name: qualy-remarks;
-  view-transition-class: qualy-chrome;
-}
-/* A change of theme is one crossfade of the whole window as it stands, with
-   whatever a browser's own helpers have put over it (theme.tsx). */
-html[data-recolouring] * {
-  view-transition-name: none !important;
-}
-/* said outright: a page whose picture was not there before is laid on last */
-::view-transition-group(.qualy-chrome) {
-  z-index: 1;
-}
-::view-transition-group(qualy-overlays) {
-  z-index: 2;
-}
-::view-transition-group(qualy-remarks) {
-  z-index: 3;
-}
-/* nothing is blurred through one picture into the next, so a bar the page can
-   be seen through stands on its own ground for as long */
-html:active-view-transition [data-shell-head] {
-  background-color: var(--q-background);
-}
-::view-transition-group(.qualy-chrome),
-::view-transition-image-pair(.qualy-chrome),
-::view-transition-new(.qualy-chrome) {
-  animation: none;
-}
-::view-transition-old(.qualy-chrome) {
-  display: none;
+
+/* A change of theme is one crossfade of the whole window (theme.tsx), which a
+   press goes through, and which a reader who asked for less motion is not shown. */
+::view-transition {
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

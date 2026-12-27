@@ -109,7 +109,6 @@
     "./use-column-widths": "./src/hooks/use-column-widths.ts",
     "./column-widths-boot": "./src/lib/column-widths.ts",
     "./use-enters": "./src/hooks/use-enters.ts",
-    "./use-page-edge": "./src/hooks/use-page-edge.ts",
     "./entrance": "./src/lib/entrance.ts",
     "./use-lingering": "./src/hooks/use-lingering.ts",
     "./use-reorder": "./src/hooks/use-reorder.ts",

@@ -16,10 +16,10 @@ import {
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { AuthorizedAs, DrawnFor } from '@qualy/web-runtime/authorized-as'
 import type { Coming } from '@qualy/web-runtime/query-handoff'
-import { PageTransition } from '@qualy/web-runtime/page-transition'
+import { PageBox } from '@qualy/web-runtime/page-box'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
 import { frameRevalidation, pageRevalidation } from '@qualy/web-runtime/revalidation'
-import { revisiting } from '@qualy/web-runtime/revisit'
+import { reframing, revisiting } from '@qualy/web-runtime/revisit'
 import { SurfaceScope } from '@qualy/web-runtime/surface-scope'
 import { hashKey, type DehydratedState } from '@tanstack/query-core'
 import {
@@ -286,7 +286,7 @@ export const serverRoutes = ({
     const draw = surfaceRoute(surface, frames)
     // known by the page it is, so that going to another is one leaving and one
     // coming, and going on within one is neither
-    const named = (drawn: ReactNode) => <PageTransition key={page.id}>{drawn}</PageTransition>
+    const named = (drawn: ReactNode) => <PageBox key={page.id}>{drawn}</PageBox>
     return async function PageRoute({
       params = {},
     }: {
@@ -320,6 +320,8 @@ export const serverRoutes = ({
     Component: surfaceRoute({ kind: 'layout', id: layout.contract }, frames),
     ErrorBoundary: frames.LayoutError,
     shouldRevalidate: frameRevalidation,
+    loader: () => null,
+    clientLoader: reframing,
     children: [
       ...(byLayout.get(layout.contract) ?? []).map((page): RSCRouteConfigEntry => ({
         id: surfaceLabel({ kind: 'page', id: page.id }),

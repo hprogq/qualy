@@ -1,5 +1,5 @@
 import { pageAt, sameFrames } from './placed-pages.ts'
-import { stillHere } from './revisit.ts'
+import { framesStillHere, stillHere } from './revisit.ts'
 
 // A page asked for before its link is pressed (docs/adr/0012-rsc-data-mode.md).
 //
@@ -37,7 +37,7 @@ const flightOf = (to: URL): string | undefined => {
   const url = new URL(to.href)
   url.hash = ''
   url.pathname = `${to.pathname.replace(/\/$/, '')}.rsc`
-  if (sameFrames(window.location.pathname, to.pathname)) {
+  if (sameFrames(window.location.pathname, to.pathname) || framesStillHere(to.pathname)) {
     url.searchParams.set('_routes', `page:${next.page.id}`)
   }
   return url.href

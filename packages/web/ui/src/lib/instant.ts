@@ -197,6 +197,9 @@ export function wallClockExists(local: string, timeZone?: string): boolean {
 
 // --- days, counted on the calendar of a zone ---
 
+/** the zones asked about so far, and whether this browser can read them */
+const readable = new Map<string, boolean>()
+
 /**
  * A zone as it was stored, or nothing when this browser cannot read it. Zones are checked against the database's own list when they are
  * written; one this browser's tz data does not know must not take the page
@@ -204,12 +207,16 @@ export function wallClockExists(local: string, timeZone?: string): boolean {
  */
 export const readableZone = (zone: string | null | undefined): string | undefined => {
   if (zone === null || zone === undefined || zone === '') return undefined
+  const known = readable.get(zone)
+  if (known !== undefined) return known ? zone : undefined
+  let reads = true
   try {
     new Intl.DateTimeFormat(undefined, { timeZone: zone })
-    return zone
   } catch {
-    return undefined
+    reads = false
   }
+  readable.set(zone, reads)
+  return reads ? zone : undefined
 }
 
 /** the calendar day a moment falls on in the zone, as YYYY-MM-DD */

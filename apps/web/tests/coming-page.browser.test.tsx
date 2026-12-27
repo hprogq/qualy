@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { page as browser, userEvent } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { LinkIntent } from '@qualy/web-runtime'
 import { ComingPage } from '@qualy/web-runtime/coming-page'
 
@@ -31,15 +32,21 @@ describe('a link to where the reader is', () => {
   it('leads nowhere, and is still heard by whoever closes on it', async () => {
     const here = `${window.location.pathname}${window.location.search}`
     const heard: string[] = []
-    await render(
-      <>
-        <LinkIntent />
-        <a href={here} onClick={() => heard.push('here')}>
-          Here
-        </a>
-        <a href={`${window.location.pathname}?somewhere=else`}>There</a>
-      </>,
-    )
+    const router = createMemoryRouter([
+      {
+        path: '*',
+        element: (
+          <>
+            <LinkIntent />
+            <a href={here} onClick={() => heard.push('here')}>
+              Here
+            </a>
+            <a href={`${window.location.pathname}?somewhere=else`}>There</a>
+          </>
+        ),
+      },
+    ])
+    await render(<RouterProvider router={router} />)
     const followed: boolean[] = []
     // the last to hear it, and nothing here leaves the page the test runs in
     const last = (event: MouseEvent) => {

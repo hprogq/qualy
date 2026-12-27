@@ -1,5 +1,5 @@
-import { lazy, Suspense, useLayoutEffect, useState, type ReactNode } from 'react'
-import { Link, Outlet, Route, Routes } from 'react-router'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { Link, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { Effect } from 'effect'
@@ -445,6 +445,32 @@ describe('the application shell', () => {
   })
 })
 
+/** a round with more sections than a phone has cells */
+const many = () => {
+  const full = settledManifest()
+  const rail = full.collections['workspace-shell/navigation']
+  return {
+    ...full,
+    collections: {
+      ...full.collections,
+      'workspace-shell/navigation': [
+        ...rail,
+        ...['settings', 'staff', 'items', 'results'].map((name, index) => ({
+          id: `rail/${name}`,
+          label: text(name),
+          target: {
+            kind: 'page' as const,
+            pageId: `assessment/batch-${name}`,
+            path: `/assessment/batches/:batchId/${name}`,
+          },
+          group: 'batch/admin',
+          order: 30 + index,
+        })),
+      ],
+    },
+  }
+}
+
 describe('the workspace shell', () => {
   it('fills the rail entries with the parameters of the route it is mounted at', async () => {
     // the rail is a column on a desktop and a drawer on a phone, and this
@@ -579,30 +605,6 @@ describe('the workspace shell', () => {
     // cell, which is lit while what is open is one of them - or the bar
     // would read as though the reader were nowhere.
     await page.viewport(390, 844)
-    const many = () => {
-      const full = settledManifest()
-      const rail = full.collections['workspace-shell/navigation']
-      return {
-        ...full,
-        collections: {
-          ...full.collections,
-          'workspace-shell/navigation': [
-            ...rail,
-            ...['settings', 'staff', 'items', 'results'].map((name, index) => ({
-              id: `rail/${name}`,
-              label: text(name),
-              target: {
-                kind: 'page' as const,
-                pageId: `assessment/batch-${name}`,
-                path: `/assessment/batches/:batchId/${name}`,
-              },
-              group: 'batch/admin',
-              order: 30 + index,
-            })),
-          ],
-        },
-      }
-    }
     await renderScreen({
       client: fakeClient({ app: { getManifest: () => Effect.succeed(many()) } }),
       routes: [{ path: '/assessment/batches/:batchId/results', element: <WorkspaceShell /> }],
@@ -626,33 +628,60 @@ describe('the workspace shell', () => {
     await expect.element(sheet.getByTestId('drawer-modules')).toBeVisible()
   })
 
-  it('lays the bars and what is put over a page over the crossing from one to the next', async () => {
-    // The browser draws a crossing with pictures of the two pages, whole and
-    // over all it was not told of: a bar without a name of its own was read
-    // through by whatever had scrolled away under it.
-    const named = () =>
-      [...document.querySelectorAll('*')]
-        .filter((one) => one.checkVisibility())
-        .map((one) => getComputedStyle(one))
-        .filter((one) => one.viewTransitionName !== 'none')
-        .map((one) => one.viewTransitionName)
-        .filter((one) => one !== 'root')
-        .sort()
-    for (const [width, over] of [
-      [1280, ['qualy-head', 'qualy-subject']],
-      [390, ['qualy-foot', 'qualy-subject']],
-    ] as const) {
-      await page.viewport(width, 844)
-      const { unmount } = await renderScreen({
-        client: fakeClient({ app: { getManifest: () => Effect.succeed(settledManifest()) } }),
-        routes: [{ path: '/assessment/batches/:batchId/phases', element: <WorkspaceShell /> }],
-        route: `/assessment/batches/${BATCH_ID}/phases`,
-      })
-      await expect.element(page.getByRole('link', { name: '阶段安排' })).toBeVisible()
-      // each once: two of one name and the browser crosses over with neither
-      await expect.poll(named).toEqual(over)
-      await unmount()
+  it('opens the rest with the press, and is no stop on the way back from a page of it', async () => {
+    await page.viewport(390, 844)
+    const steps: string[] = []
+    function Step({ name }: { name: string }) {
+      const navigate = useNavigate()
+      const { pathname } = useLocation()
+      useEffect(() => {
+        const at = pathname.split('/').at(-1)!
+        if (steps.at(-1) !== at) steps.push(at)
+      }, [pathname])
+      return (
+        <>
+          <WorkspaceShell />
+          <h1>{name}</h1>
+          <button type="button" onClick={() => void navigate(-1)}>
+            the phone’s own back
+          </button>
+        </>
+      )
     }
+    await renderScreen({
+      client: fakeClient({ app: { getManifest: () => Effect.succeed(many()) } }),
+      routes: ['phases', 'results'].map((name) => ({
+        path: `/assessment/batches/:batchId/${name}`,
+        element: <Step name={name} />,
+      })),
+      route: `/assessment/batches/${BATCH_ID}/phases`,
+    })
+    const more = () => page.getByTestId('bottom-more')
+    const sheet = () => page.getByRole('dialog')
+    const heading = () => page.getByRole('heading', { level: 1 })
+    const back = () =>
+      document
+        .querySelector<HTMLElement>('h1 + button')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    // there with the press: nothing it has to do with the history is waited for
+    ;(more().element() as HTMLElement).click()
+    await vi.waitFor(() => expect(sheet().elements()).toHaveLength(1), { interval: 1, timeout: 60 })
+    // by now it is a step in the history as well: the back key closes it, and
+    // leaves the page alone
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    back()
+    await expect.element(sheet()).not.toBeInTheDocument()
+    await expect.element(heading()).toHaveTextContent('phases')
+
+    await more().click()
+    await sheet().getByRole('link', { name: 'results' }).click()
+    await expect.element(heading()).toHaveTextContent('results')
+    await expect.element(sheet()).not.toBeInTheDocument()
+    // from there back is the page it was opened over, without it
+    back()
+    await expect.element(heading()).toHaveTextContent('phases')
+    expect(sheet().elements()).toHaveLength(0)
+    expect(steps).toEqual(['phases', 'results', 'phases'])
   })
 
   it('keeps the control that closes the rail inside the rail, and offers it back', async () => {
@@ -1116,10 +1145,22 @@ describe('a press on the rail', () => {
     await page.viewport(390, 844)
     const slow = await shellWithSlow('/assessment/batches')
     await expect.element(page.getByTestId('page-users')).toBeInTheDocument()
-    const cell = page.getByTestId('bottom-bar').getByRole('link', { name: '测评' })
+    const foot = page.getByTestId('bottom-bar')
+    const cell = foot.getByRole('link', { name: '测评' })
+    const raised = () =>
+      [...foot.element().querySelectorAll('[data-bar-mark]')]
+        .map((mark) => mark.closest('a')?.textContent)
+        .filter((name) => name !== undefined)
+    expect(raised()).toEqual(['组织与权限'])
     await cell.click()
     await expect.element(cell).toHaveAttribute('data-pending', '')
     await expect.element(page.getByTestId('page-users')).toBeInTheDocument()
+    // one of them is the open one, and from the press on that is this; what is
+    // read out is still where the reader is
+    expect(raised()).toEqual(['测评'])
+    await expect
+      .element(foot.getByRole('link', { name: '组织与权限' }))
+      .toHaveAttribute('aria-current', 'page')
     expect(cell.element().querySelector('svg')).not.toBeNull()
     expect(cell.element().querySelector('[data-seg]')).toBeNull()
     slow.release()
@@ -1260,7 +1301,7 @@ describe('a screen’s own column, in the rail’s place', () => {
     const [holding, setHolding] = useState(true)
     return (
       <div data-testid="beside">
-        {fills && <ScreenFill from="always" />}
+        {fills && <ScreenFill />}
         {holding && (
           <aside data-screen-aside="" aria-label="郭航旗">
             <div data-testid="own-column">郭航旗</div>

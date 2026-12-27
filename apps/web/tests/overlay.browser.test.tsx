@@ -496,36 +496,8 @@ it('gives what is put over the page the whole width of the window to be laid out
   await expect.element(tip).toBeVisible()
   const seat = document.querySelector('[data-mantine-shared-portal-node]')!
   expect(seat.getBoundingClientRect().width).toBe(document.documentElement.clientWidth)
-  // nor one of no height, which the browser has no picture of while pages change
   expect(seat.getBoundingClientRect().height).toBe(window.innerHeight)
   // and what is under it still hears the pointer
   expect(document.elementFromPoint(window.innerWidth - 2, window.innerHeight - 2)).not.toBe(seat)
   expect(tip.element().getBoundingClientRect().height).toBeLessThan(40)
-})
-
-it('names the seats of overlays only while pages cross over, so a veil still blurs the page', async () => {
-  await render(
-    <UiProvider scheme="light">
-      <ConfirmDialog
-        open
-        title="Leave"
-        description="Nothing is kept"
-        confirmLabel="Leave"
-        cancelLabel="Stay"
-        onConfirm={() => undefined}
-        onCancel={() => undefined}
-      />
-    </UiProvider>,
-  )
-  await expect.element(page.getByRole('button', { name: 'Stay' })).toBeVisible()
-  const seat = document.querySelector('[data-mantine-shared-portal-node]')!
-  const named = () => getComputedStyle(seat).viewTransitionName
-  expect(named()).toBe('none')
-  // what a veil sees of the page is lost to a named element, or one with a filter, over it
-  const crossing = document.startViewTransition(() => undefined)
-  await crossing.ready
-  expect(named()).toBe('qualy-overlays')
-  crossing.skipTransition()
-  await crossing.finished
-  expect(named()).toBe('none')
 })
