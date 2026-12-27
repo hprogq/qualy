@@ -175,7 +175,7 @@ const styles = stylex.create({
     gap: 10,
     marginBlockStart: 18,
   },
-  thumb: { height: 44, width: '100%', fontSize: 15 },
+  thumb: { height: 44, width: '100%', paddingInline: 8, fontSize: 15 },
   go: { height: 46, width: '100%', marginBlockStart: 10, fontSize: 15 },
   bones: { display: 'grid', gap: 14, paddingBlockEnd: 6 },
 })

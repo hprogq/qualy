@@ -136,8 +136,10 @@ const styles = stylex.create({
   },
   when: {
     display: 'block',
-    // it breaks between from and until, never within a day and its hour
+    // it breaks between from and until, never within a day and its hour; what
+    // somebody wrote instead of a time breaks where the line is full
     wordBreak: 'keep-all',
+    overflowWrap: 'anywhere',
     fontSize: 14,
     lineHeight: '21px',
     color: tokens.surfaceMutedForeground,
