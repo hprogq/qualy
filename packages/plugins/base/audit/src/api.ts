@@ -141,6 +141,8 @@ export const auditApiGroup = HttpApiGroup.make('audit')
   .add(
     HttpApiEndpoint.get('getAuditAct', '/audit/acts/:eventId', {
       params: Schema.Struct({ eventId: uuidInput }),
+      // whose calendar the days it changed are said by
+      query: Schema.Struct({ zone: period.zone }),
       /** null where the trail has no such event */
       success: Schema.Struct({ act: Schema.NullOr(actDetail) }),
       error: [AccessDenied],

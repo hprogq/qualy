@@ -156,6 +156,13 @@ describe.runIf(postgresAvailable)('the trail, as served', () => {
     // an action no loaded plugin declares any more, one before the days that are told, and a stranger's
     await event(1, { code: 'gone.thing.do' }, 'Root', 'thing')
     await event(120, Renamed, 'Root', 'Old')
+    // the end of a day in China, long before the days that are told
+    await event(200, Said, 'Stranger', 'term', {
+      tenant: foreign,
+      details: {
+        changes: [{ field: 'zh', from: null, to: { kind: 'day', at: '2026-06-30T15:59:59.999Z' } }],
+      },
+    })
     await event(1, Renamed, 'Stranger', 'Theirs', { tenant: foreign })
 
     const asNamed = Layer.succeed(
@@ -244,6 +251,19 @@ describe.runIf(postgresAvailable)('the trail, as served', () => {
       { name: 'Mailbox', from: null, to: null },
     ])
     expect(of(Said.code)).toEqual([{ name: 'Chinese', from: 'old', to: 'new' }])
+  })
+
+  it('says a day by the calendar and in the language of whoever reads it', async () => {
+    const at = async (zone: string, language: string) =>
+      (
+        await ask<Page<Act>>(
+          '/audit/acts',
+          { zone, targetKind: 'test.word', targetId: 'term' },
+          { 'x-probe-tenant': foreign, 'accept-language': language },
+        )
+      ).body.items[0]?.changes[0]?.to
+    expect(await at(ZONE, 'zh-CN')).toBe('2026年6月30日')
+    expect(await at('Pacific/Auckland', 'en-US')).toBe('July 1, 2026')
   })
 
   it('finds an act by anything it was done to, and keeps it whole', async () => {

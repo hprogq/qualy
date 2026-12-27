@@ -22,7 +22,12 @@ export interface ChangeSaid {
 const isChange = (one: unknown): one is AuditChange =>
   typeof one === 'object' && one !== null && typeof (one as { field?: unknown }).field === 'string'
 
-export const wordsOf = (catalog: readonly RegisteredAuditAction[], locale: SupportedLocale) => {
+export const wordsOf = (
+  catalog: readonly RegisteredAuditAction[],
+  locale: SupportedLocale,
+  /** the zone of whoever reads, whose calendar a day is said by */
+  zone: string,
+) => {
   const byCode = new Map(catalog.map(({ action }) => [action.code, action]))
   const areas = new Map(catalog.map(({ action: { area } }) => [area.id, area]))
   /** the product's own words for something, which may be gone since it was recorded */
@@ -33,8 +38,14 @@ export const wordsOf = (catalog: readonly RegisteredAuditAction[], locale: Suppo
       return said.kind === 'message' ? said.ref.key : ''
     }
   }
+  const dayWord = (at: string) =>
+    new Intl.DateTimeFormat(locale, { timeZone: zone, dateStyle: 'long' }).format(new Date(at))
   const sideOf = (side: AuditChange['from']) =>
-    side === null || typeof side === 'string' ? side : worded(side)
+    side === null || typeof side === 'string'
+      ? side
+      : side.kind === 'day'
+        ? dayWord(side.at)
+        : worded(side)
   return {
     /** null for a code no loaded plugin declares any more */
     nameOf: (code: string): string | null => {

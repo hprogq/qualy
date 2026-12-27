@@ -52,7 +52,7 @@ export default async function AuditEvents() {
     ]
   }
   const opened = () => {
-    const read = actRead(place.act)
+    const read = actRead(place.act, zone)
     const key = queryKeyOf('audit', 'getAuditAct', read)
     return { key, exit: readApiExit(auditApi, (client) => client.audit.getAuditAct(read), { key }) }
   }

@@ -123,8 +123,12 @@ const actViews = Effect.fnUntraced(function* (
   })
 })
 
-export const makeTrail = (catalog: readonly RegisteredAuditAction[], locale: SupportedLocale) => {
-  const words = wordsOf(catalog, locale)
+export const makeTrail = (
+  catalog: readonly RegisteredAuditAction[],
+  locale: SupportedLocale,
+  zone: string,
+) => {
+  const words = wordsOf(catalog, locale, zone)
 
   /** a page of the acts, with what the columns hold */
   const acts = Effect.fn('audit.acts')(function* (tenantId: string, asked: AskedActs) {

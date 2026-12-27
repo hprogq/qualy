@@ -65,7 +65,10 @@ export const summaryRead = (view: string, zone: string) => ({
   query: { zone, ...(view === '' || view === SIGN_INS ? {} : { area: view }) },
 })
 
-export const actRead = (eventId: string) => ({ params: { eventId } })
+export const actRead = (eventId: string, zone: string) => ({
+  params: { eventId },
+  query: { zone },
+})
 
 const LATEST: TableOrder = { column: 'at', down: true }
 const ANY = { has: () => true } as unknown as ReadonlySet<string>

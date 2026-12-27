@@ -37,9 +37,11 @@ export const AuditArea = { define: (area: AuditArea): AuditArea => area }
  * action's to say (`fields`); a side that says nothing is null. What a side
  * says is kept as it was called then - a name people gave - or, for something
  * the product itself has words for, as those words, said in the language of
- * whoever reads the record.
+ * whoever reads the record. A day is kept as a moment of it, and is the day
+ * that moment falls on for them.
  */
-const changeSide = Schema.NullOr(Schema.Union([Schema.String, TextSchema]))
+const changedDay = Schema.Struct({ kind: Schema.Literal('day'), at: Schema.String })
+const changeSide = Schema.NullOr(Schema.Union([Schema.String, changedDay, TextSchema]))
 export const auditChanges = Schema.Array(
   Schema.Struct({ field: Schema.String, from: changeSide, to: changeSide }),
 )

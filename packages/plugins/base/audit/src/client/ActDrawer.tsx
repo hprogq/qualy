@@ -13,7 +13,7 @@ import {
   useRunApi,
 } from '@qualy/web-runtime'
 import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
-import { useWhen } from '@qualy/web-runtime/when'
+import { useReaderZone, useWhen } from '@qualy/web-runtime/when'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@qualy/ui/collapsible'
@@ -309,8 +309,9 @@ export function ActDrawer({
 }) {
   const query = useApiQuery(auditApi)
   const failures = useLoadFailure()
+  const zone = useReaderZone()
   const read = useQuery({
-    ...query.audit.getAuditAct.queryOptions(actRead(eventId)),
+    ...query.audit.getAuditAct.queryOptions(actRead(eventId, zone)),
     enabled: eventId !== '',
   })
   const areas = useQuery({
