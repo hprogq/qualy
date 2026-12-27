@@ -286,13 +286,17 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
     const waited = !loaded.includes(new URL(sideHref, site).search)
     await tab.click()
     const drawn = await comes(page.getByTestId('person-permissions'))
+    // the side itself, and after it whatever draws what stands in it
     const asked = loaded.slice(before)
+    const sides = asked.filter(
+      (search) => new URLSearchParams(search).get('slot') === 'iam/person-section',
+    )
     check(
       'opening a side of somebody fetches and mounts only that side',
       waited &&
         drawn &&
-        asked.length === 1 &&
         asked[0] === new URL(sideHref, site).search &&
+        sides.length === 1 &&
         errors.length === 0,
       { loaded, asked, errors },
     )

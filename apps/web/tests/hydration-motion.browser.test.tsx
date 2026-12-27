@@ -3,7 +3,11 @@ import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { renderToString } from 'react-dom/server'
 import { hydrateRoot } from 'react-dom/client'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { Drill, Portion, Reveal, Stagger, useEntryMotion } from '@qualy/ui/reveal'
+import { UiProvider } from '@qualy/ui/provider'
+import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
+import { usePendingNavigation } from '@qualy/web-runtime'
 import { commands, page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 
@@ -157,4 +161,76 @@ it('inherits the first-screen entrance decision when its body arrives after hydr
   const body = page.getByTestId('late-body').element().parentElement!
   expect(Number(getComputedStyle(body).opacity)).toBeLessThan(1)
   await expect.poll(() => getComputedStyle(body).opacity).toBe('1')
+})
+
+it('has a drawer the address opened stand there with the page, and one opened later come onto it', async () => {
+  function Screen() {
+    const [open, setOpen] = useState(true)
+    return (
+      <UiProvider scheme="light">
+        <button type="button" data-testid="open-again" onClick={() => setOpen(true)}>
+          Open again
+        </button>
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent data-testid="drawer" side="right">
+            <SheetTitle>Details</SheetTitle>
+          </SheetContent>
+        </Sheet>
+      </UiProvider>
+    )
+  }
+  const host = document.createElement('div')
+  document.body.append(host)
+  host.innerHTML = renderToString(<Screen />)
+  const errors: unknown[] = []
+  const root = hydrateRoot(host, <Screen />, { onRecoverableError: (error) => errors.push(error) })
+  const drawer = page.getByTestId('drawer')
+  const entrance = () => getComputedStyle(drawer.element()).animationName
+  try {
+    await expect.element(drawer).toBeInTheDocument()
+    expect(entrance()).toBe('none')
+    await drawer.getByRole('button').click()
+    await expect.poll(() => drawer.elements().length).toBe(0)
+    flushSync(() => host.querySelector<HTMLElement>('[data-testid="open-again"]')!.click())
+    await expect.element(drawer).toBeInTheDocument()
+    expect(entrance()).not.toBe('none')
+    expect(errors).toEqual([])
+  } finally {
+    root.unmount()
+    host.remove()
+  }
+})
+
+it('takes a page over as it was drawn, though another has been asked for by then', async () => {
+  function Entry() {
+    const { selected } = usePendingNavigation('/second')
+    return <i data-testid="entry" data-selected={String(selected(false))} />
+  }
+  const routed = () =>
+    createMemoryRouter(
+      [
+        { path: '/first', element: <Entry /> },
+        { path: '/second', loader: () => new Promise(() => {}), element: <Entry /> },
+      ],
+      { initialEntries: ['/first'] },
+    )
+  const host = document.createElement('div')
+  document.body.append(host)
+  host.innerHTML = renderToString(<RouterProvider router={routed()} />)
+  expect(host.querySelector('i')!.dataset['selected']).toBe('false')
+  const router = routed()
+  // a link pressed before the page's own script had taken it over
+  void router.navigate('/second')
+  expect(router.state.navigation.location?.pathname).toBe('/second')
+  const errors: unknown[] = []
+  const root = hydrateRoot(host, <RouterProvider router={router} />, {
+    onRecoverableError: (error) => errors.push(error),
+  })
+  try {
+    await expect.poll(() => host.querySelector('i')!.dataset['selected']).toBe('true')
+    expect(errors).toEqual([])
+  } finally {
+    root.unmount()
+    host.remove()
+  }
 })

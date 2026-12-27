@@ -15,6 +15,7 @@ import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { retainInertBackground } from '../lib/inert-background.ts'
 import { HeadingRank } from '../lib/heading-rank.ts'
 import { useExit } from '../hooks/use-exit.ts'
+import { useHydrating } from '../hooks/use-hydrating.ts'
 import { Button } from './button.tsx'
 import { XIcon } from 'lucide-react'
 
@@ -406,6 +407,11 @@ function SheetContent({
   // the content ref identity changes
   const contentRef = React.useRef<HTMLDivElement>(null)
   const { shown, closing } = useExit(open, EXIT_MS, contentRef)
+  // One that is open by the address the page was asked for is part of the page
+  // as it first stands, and does not come onto it. Opened again, it does.
+  const hydrating = useHydrating()
+  const [there, setThere] = React.useState(hydrating && open)
+  if (there && !open) setThere(false)
   const photoOpen = usePhotoViewerOpen(open)
   const dragHandlers = useDragDismiss(
     side === 'bottom',
@@ -450,6 +456,7 @@ function SheetContent({
           {...stylex.props(
             veil.tint,
             over && styles.overTint,
+            there && veil.there,
             closing && veil.closing,
             closing && veil.exit(EXIT_MS),
           )}
@@ -477,7 +484,7 @@ function SheetContent({
               styles.content,
               side === 'left' || side === 'right' ? styles.contentBeside : styles.contentAcross,
               side === 'bottom' && styles.contentRisen,
-              entranceOf(side),
+              !there && entranceOf(side),
               closing && styles.panelClosing,
               closing && outOf(side),
               xstyle,

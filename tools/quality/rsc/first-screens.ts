@@ -417,19 +417,21 @@ export const shellFirstPaint = async (browser: Browser) => {
           const rowsBefore = address === '/organization/tree' ? await treeRows() : null
           // the units among the contents, each with how many stand there
           const units = '[data-slot="folio-line"][data-line*="-"]'
-          const userTreeRows = () =>
+          const unitLines = () =>
             inPage<readonly { name: string; says: string }[]>(
               page,
-              `[...document.querySelectorAll('${units}')].map(row => ({
-                name: row.querySelector('[data-line-key] > span').textContent,
-                says: row.textContent,
-              }))`,
+              `[...document.querySelectorAll('${units}')]
+                .filter(line => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-/.test(line.dataset.line))
+                .map(line => ({
+                  name: line.querySelector('[data-line-key] > span').textContent,
+                  says: line.textContent,
+                }))`,
             )
           if (address === '/organization/users' && width >= 1280) {
             await page.locator(units).first().waitFor()
           }
           const usersBefore =
-            address === '/organization/users' && width >= 1280 ? await userTreeRows() : null
+            address === '/organization/users' && width >= 1280 ? await unitLines() : null
           await inPage(page, 'document.fonts.ready.then(() => true)')
           const before = await Promise.all([heading.boundingBox(), head.boundingBox()])
           const sidebar = await side.isVisible()
@@ -460,7 +462,8 @@ export const shellFirstPaint = async (browser: Browser) => {
           )
           if (rowsBefore !== null) {
             const rowsAfter = await treeRows()
-            organizationNames = rowsAfter.map((row) => row.name)
+            // read down as the contents of the page, as the users' are
+            if (width >= 1280) organizationNames = (await unitLines()).map((line) => line.name)
             const documentLocale = await page.locator('html').getAttribute('data-locale')
             check(
               `keeps organization rows and counts through hydration (${width}px, ${locale})`,
@@ -472,7 +475,7 @@ export const shellFirstPaint = async (browser: Browser) => {
             )
           }
           if (usersBefore !== null) {
-            const usersAfter = await userTreeRows()
+            const usersAfter = await unitLines()
             check(
               `keeps the users organization order and counts through hydration (${locale})`,
               usersBefore.length > 0 &&

@@ -48,6 +48,8 @@ export const veil = stylex.create({
     animationDuration: { default: '150ms', [REDUCE]: '0s' },
     animationTimingFunction: 'ease-out',
   },
+  // there with the page it stands over, which it did not come onto
+  there: { animationName: 'none' },
   // the way out, as long as the panel's own, worn by both layers
   closing: {
     opacity: 0,

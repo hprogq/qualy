@@ -1,4 +1,5 @@
 import { matchPath, useLocation, useNavigation, useResolvedPath } from 'react-router'
+import { useHydrating } from '../document/hydrating.ts'
 
 export interface PendingNavigation {
   readonly selected: (current: boolean) => boolean
@@ -15,7 +16,10 @@ export function usePendingNavigation(
   const navigation = useNavigation()
   const location = useLocation()
   const target = useResolvedPath(to)
-  const pathname = navigation.location?.pathname
+  // One may be asked for while the browser is still taking over what the server
+  // drew, which knew of none: it is told of in the render after.
+  const hydrating = useHydrating()
+  const pathname = hydrating ? undefined : navigation.location?.pathname
   const destination =
     pathname !== undefined &&
     pathname !== location.pathname &&
