@@ -381,6 +381,16 @@ const checks = async () => {
       reads: [/^\/assessment\/me\/batches(?:\?|$)/],
     }),
   )
+  // what another plugin does with people stands among the keys of the page
+  await step('the list of users', () =>
+    pageFirstScreen(browser, {
+      name: 'the list of users',
+      who: 'admin',
+      address: '/organization/users',
+      content: 'users-import',
+      reads: [/^\/iam\/people\/(?:frame|table)(?:\?|$)/],
+    }),
+  )
   await step('positions through hydration', () => hydrationPositions(browser, batch))
   await step('the first paint of a frame', () => shellFirstPaint(browser))
   await step('the way out of a failure', () => recoveryLinkHydration(browser))

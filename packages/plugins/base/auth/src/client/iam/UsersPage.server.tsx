@@ -1,6 +1,7 @@
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
+import { usersPageActions } from '@qualy/ui-contract'
+import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { answersOf } from '@qualy/web-rsc/queries'
 import { authApi } from '../api.ts'
 import { peoplePlaceOf, peopleRead, personRead } from './users/reads.ts'
@@ -11,6 +12,15 @@ import UsersPage from './UsersPage.tsx'
 // is open beside it.
 
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/** what other plugins do with people as a whole stands among the page's own keys from the first */
+export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
+  slotReferences: (manifest.slots[usersPageActions.key] ?? []).map(({ id }) => ({
+    kind: 'slot',
+    slot: usersPageActions.key,
+    id,
+  })),
+})
 
 export default async function Users() {
   const search = renderRequest().url.searchParams

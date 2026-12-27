@@ -246,6 +246,7 @@ export function DirectorySheet({
     <>
       <UiSlot
         token={usersPageActions}
+        waitForFirstPaint
         context={
           {
             anchorNodeId: table.unitId,
