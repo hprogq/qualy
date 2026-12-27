@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { BatchLocalTime, BatchZone } from '../src/client/batch/BatchZone.tsx'
 import { type FlowEntry, stagesOf } from '../src/client/batch/flow.ts'
 import { ActList, StageList } from '../src/client/times/Lists.tsx'
@@ -140,6 +140,12 @@ describe('the whole timetable', () => {
     // as tall as any other window from below, which leaves a strip of the page
     expect(sheet.element().getBoundingClientRect().top).toBeGreaterThan(60)
     expect(body.element().scrollWidth).toBeLessThanOrEqual(390)
+    // nothing in it is pressed: the keys stop at it, and move it
+    sheet.getByRole('button', { name: '按操作' }).element().focus()
+    await userEvent.tab()
+    expect(document.activeElement).toBe(body.element())
+    await userEvent.keyboard('{Home}')
+    await expect.poll(() => body.element().scrollTop).toBe(0)
   })
 })
 

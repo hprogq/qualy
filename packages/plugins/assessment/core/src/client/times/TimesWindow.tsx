@@ -87,6 +87,7 @@ const styles = stylex.create({
     overscrollBehaviorY: 'contain',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
+    outlineOffset: -2,
   },
   foot: {
     paddingBlock: '14px 24px',
@@ -554,8 +555,17 @@ export default function TimesWindow({
   const change = (next: boolean) => {
     if (!next) onClose()
   }
-  const table = (
-    <>
+  // nothing in it is pressed, and there may be more of it than fits: it is itself
+  // what the keys stop at, to be moved by them
+  const body = (
+    <div
+      key={mode}
+      data-testid="times-body"
+      role="region"
+      aria-label={mode === 'stage' ? m.times_byStage() : m.times_byAct()}
+      tabIndex={0}
+      {...stylex.props(styles.body)}
+    >
       {mode === 'stage' ? (
         <StageTable stages={stages} stand={stand} />
       ) : narrow ? (
@@ -568,7 +578,7 @@ export default function TimesWindow({
       <div {...stylex.props(styles.foot)}>
         <ZoneNote />
       </div>
-    </>
+    </div>
   )
   if (hand)
     return (
@@ -577,9 +587,7 @@ export default function TimesWindow({
           <div {...stylex.props(styles.handModes)}>
             <Modes mode={mode} onMode={setMode} />
           </div>
-          <div key={mode} data-testid="times-body" {...stylex.props(styles.body)}>
-            {table}
-          </div>
+          {body}
         </div>
       </FolioRise>
     )
@@ -610,9 +618,7 @@ export default function TimesWindow({
             </Button>
           </DialogClose>
         </header>
-        <div key={mode} data-testid="times-body" {...stylex.props(styles.body)}>
-          {table}
-        </div>
+        {body}
       </DialogContent>
     </Dialog>
   )
