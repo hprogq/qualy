@@ -1,5 +1,11 @@
 import { Cause, Exit, Option } from 'effect'
-import { QueryClient, dehydrate, type DehydratedState, type QueryKey } from '@tanstack/query-core'
+import {
+  QueryClient,
+  dehydrate,
+  hashKey,
+  type DehydratedState,
+  type QueryKey,
+} from '@tanstack/query-core'
 import type { Arrival, Coming } from '@qualy/web-runtime/query-handoff'
 import { reportRenderFailure } from '@qualy/release-contract/render-diagnostics'
 import { READ_UNFORMABLE, renderCorrelation, renderRequest } from './request.ts'
@@ -270,6 +276,12 @@ export const answersOf = async (
   return { state: queries.dehydrated(), coming }
 }
 
+/** what was handed over under a key, where it answered in time */
+export const heldIn = <A>(state: DehydratedState, key: QueryKey): A | undefined => {
+  const hash = hashKey(key)
+  return state.queries.find(({ queryHash }) => queryHash === hash)?.state.data as A | undefined
+}
+
 /**
  * The same for what stands around the page - a count in the rail, a mark in
  * the bar: what is known when the html goes is in it, and the rest follows.
@@ -277,7 +289,19 @@ export const answersOf = async (
  */
 export const frameAnswers = async (
   reads: Parameters<typeof answersOf>[0],
-): Promise<{ readonly hydration: DehydratedState; readonly coming: readonly Coming[] }> => {
+): Promise<FrameAnswers> => {
   const { state, coming } = await answersOf(reads, htmlWaitLeft())
   return { hydration: state, coming }
 }
+
+/** what a part of a frame hands over: what it knows, and what follows */
+export interface FrameAnswers {
+  readonly hydration: DehydratedState
+  readonly coming: readonly Coming[]
+}
+
+/** what was read in turns, as if it had been read at once */
+export const together = (...parts: readonly FrameAnswers[]): FrameAnswers => ({
+  hydration: { queries: parts.flatMap((one) => one.hydration.queries), mutations: [] },
+  coming: parts.flatMap((one) => one.coming),
+})
