@@ -729,7 +729,11 @@ const slowPage = () => {
 }
 
 describe('the account shell', () => {
-  const account = (route: string, over: Partial<ReturnType<typeof manifest>> = {}) => ({
+  const account = (
+    route: string,
+    over: Partial<ReturnType<typeof manifest>> = {},
+    body: ReactNode = <FolioHead page="这一页" title="这一页" />,
+  ) => ({
     client: fakeClient({
       app: {
         getManifest: () =>
@@ -784,7 +788,7 @@ describe('the account shell', () => {
     children: (
       <Routes>
         <Route element={<AccountShell />}>
-          <Route path="/account/*" element={<FolioHead page="这一页" title="这一页" />} />
+          <Route path="/account/*" element={body} />
         </Route>
       </Routes>
     ),
@@ -830,6 +834,46 @@ describe('the account shell', () => {
     await renderScreen(account('/account'))
     await expect.element(page.getByRole('heading', { level: 1, name: '这一页' })).toBeVisible()
     expect(back.elements()).toHaveLength(0)
+    await page.viewport(1280, 800)
+  })
+
+  // A phone has one bar at its head: the product's on the first page, and on
+  // the ones under it the way back, which stays there as the page goes by.
+  it('has the way back in the place of the product’s own bar on a phone, and keeps it there', async () => {
+    await page.viewport(390, 844)
+    const long = (
+      <>
+        <ScreenFill />
+        <FolioPage title="这一页" opened="">
+          <FolioSheet>
+            <FolioHead page="这一页" title="这一页" />
+            <div style={{ height: 3000 }} />
+          </FolioSheet>
+        </FolioPage>
+      </>
+    )
+    const { unmount } = await renderScreen(account('/account/logins', {}, long))
+    const back = page.getByRole('link', { name: '返回用户中心' })
+    const product = () => document.querySelector<HTMLElement>('[data-shell-head]')!
+    await expect.element(back).toBeVisible()
+    expect(product().checkVisibility()).toBe(false)
+    const from = back.element().getBoundingClientRect()
+    expect(from.top).toBeGreaterThanOrEqual(0)
+    expect(from.bottom).toBeLessThan(80)
+    const scroller = document.querySelector<HTMLElement>('[data-slot="folio-scroll"]')!
+    scroller.scrollTop = 1200
+    await expect.poll(() => scroller.scrollTop).toBe(1200)
+    expect(back.element().getBoundingClientRect().top).toBe(from.top)
+    // at a desk the page stands beside the sections, under the product's bar
+    await page.viewport(1280, 800)
+    await expect.poll(() => product().checkVisibility()).toBe(true)
+    await expect.poll(() => back.elements().length).toBe(0)
+    await unmount()
+    // and the first page of the account is under nothing
+    await page.viewport(390, 844)
+    await renderScreen(account('/account', {}, long))
+    await expect.element(page.getByRole('heading', { level: 1, name: '这一页' })).toBeVisible()
+    expect(product().checkVisibility()).toBe(true)
     await page.viewport(1280, 800)
   })
 
@@ -1684,7 +1728,14 @@ describe('a screen that fills the room', () => {
     const frames: number[] = []
     function Arriving() {
       useLayoutEffect(() => {
-        queueMicrotask(() => frames.push(gutterOf()))
+        let here = true
+        queueMicrotask(() => {
+          // put up once more as the test ends, and gone before it could be measured
+          if (here) frames.push(gutterOf())
+        })
+        return () => {
+          here = false
+        }
       }, [])
       return (
         <div data-testid="arrived">
