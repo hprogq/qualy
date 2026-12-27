@@ -72,9 +72,6 @@ export const qualySurfaceCode = ({ into }: { readonly into: string }): Plugin =>
   apply: 'build',
   enforce: 'post',
   writeBundle(_options, bundle) {
-    fs.writeFileSync(
-      path.join(into, SURFACE_CODE),
-      `${JSON.stringify(surfaceCodeOf(bundle as Readonly<Record<string, Built>>))}\n`,
-    )
+    fs.writeFileSync(path.join(into, SURFACE_CODE), `${JSON.stringify(surfaceCodeOf(bundle))}\n`)
   },
 })

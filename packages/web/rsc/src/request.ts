@@ -260,7 +260,7 @@ const reading = <ApiId extends string, Groups extends HttpApiGroup.Constraint, A
             return network(input, init)
           },
     ),
-  ) as Effect.Effect<A, E>
+  )
 }
 
 /**
