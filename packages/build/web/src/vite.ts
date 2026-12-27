@@ -13,6 +13,7 @@ import {
 
 export { qualyChunkGraph } from './chunk-graph.ts'
 export { qualyScriptFunctions } from './script-function.ts'
+export { qualySurfaceCode } from './surface-code.ts'
 export {
   BROWSER_SURFACE_MAP,
   BUILD_REVISION_VARIABLE,

@@ -8,7 +8,13 @@ import {
 } from '@tanstack/query-core'
 import type { Arrival, Coming } from '@qualy/web-runtime/query-handoff'
 import { reportRenderFailure } from '@qualy/release-contract/render-diagnostics'
-import { READ_UNFORMABLE, renderCorrelation, renderRequest } from './request.ts'
+import {
+  drawnAhead,
+  plannedOf,
+  READ_UNFORMABLE,
+  renderCorrelation,
+  renderRequest,
+} from './request.ts'
 
 // What a page's server entry reads on the page's behalf, and how it hands
 // that over (docs/adr/0012-rsc-data-mode.md).
@@ -256,6 +262,15 @@ export const answersOf = async (
   }[],
   ms: number = HTML_WAIT_MS,
 ): Promise<Handed> => {
+  // nobody has gone there yet: what would be read is written down, and not read
+  const ahead = drawnAhead()
+  if (ahead !== undefined) {
+    for (const { key, exit } of reads) {
+      const planned = plannedOf(exit)
+      if (planned !== undefined) ahead.reads.set(hashKey(key), planned)
+    }
+    return { state: { queries: [], mutations: [] }, coming: [] }
+  }
   const wait = waitFor(ms)
   const raced = await Promise.all(
     reads.map(async ({ key, exit }) => {
@@ -274,6 +289,17 @@ export const answersOf = async (
     if (read.kind === 'answer') queries.hold(key, read.value)
   }
   return { state: queries.dehydrated(), coming }
+}
+
+/**
+ * Waits until some reads have ended, whatever they ended as: for a page that is not
+ * shown with part of them. There is nothing to wait for where they are not made.
+ */
+export const ended = async (
+  reads: readonly { readonly exit: Promise<unknown> }[],
+): Promise<void> => {
+  if (drawnAhead() !== undefined) return
+  await Promise.all(reads.map(({ exit }) => exit))
 }
 
 /** what was handed over under a key, where it answered in time */

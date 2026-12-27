@@ -3,27 +3,37 @@ import { randomUUID } from 'node:crypto'
 import type { ComponentProps } from 'react'
 import FontStyles from './font-styles.tsx'
 import { createTemporaryReferenceSet, renderToReadableStream } from '@vitejs/plugin-rsc/rsc'
-import { unstable_matchRSCServerRequest as matchRSCServerRequest } from 'react-router'
+import {
+  matchRoutes,
+  unstable_matchRSCServerRequest as matchRSCServerRequest,
+  type unstable_RSCPayload as RSCPayload,
+} from 'react-router'
 import { Api } from '@qualy/api-kit/local'
 import { appApiGroup } from '@qualy/app-contract'
 import { ANONYMOUS_IDENTITY, QUALY_IDENTITY_HEADER, QUALY_REQUEST_ID_HEADER } from '@qualy/api-kit'
 import { localeOfRequest } from '@qualy/api-kit/locale'
 import {
+  type PageAhead,
+  type PageAsked,
+  PAGES_AHEAD_PATH,
+  pagesAskedOf,
   primaryNavigation,
   SLOT_REFERENCE_PATH,
   type SlotAnswer,
   slotSurfacesOf,
+  surfaceLabel,
 } from '@qualy/ui-contract'
 import { SIGN_IN_PAGE } from '@qualy/auth-contract/sign-in-failure'
 import { withDocumentLocale } from '@qualy/web-rsc/document-locale'
 import {
+  drawnAhead,
   loadSurface,
   readApi,
   renderRequest,
   withRenderRequest,
   type RenderRequest,
 } from '@qualy/web-rsc/request'
-import { serverRoutes } from '@qualy/web-rsc/routes'
+import { serverRoutes, stampOf } from '@qualy/web-rsc/routes'
 import * as surfaces from 'virtual:qualy/surfaces'
 import { webRelease } from 'virtual:qualy/release'
 import {
@@ -48,6 +58,7 @@ import { unavailableDocument } from './emergency-document.ts'
 import { sessionClearings, withCookies } from './session-clearing.ts'
 import { matchedPage } from './route-telemetry.ts'
 import { documentCookies } from './document-cookies.ts'
+import { codeOfSurfaces } from './surface-code.ts'
 import { Empty, Missing, NotFound, Surface } from './frames.tsx'
 
 // The server component half of a document request
@@ -140,38 +151,61 @@ function DocumentHtml({ children, ...props }: ComponentProps<typeof HtmlDocument
   )
 }
 
-const renderServer = async (
-  request: Request,
-  manifest: Manifest,
-  onRoute?: (route: string, kind: 'document' | 'rsc') => void,
-) => {
-  const correlation = renderRequest().correlation
+const routes = new WeakMap<Manifest, ReturnType<typeof serverRoutes>>()
+
+/** the routes of a reader, once for all the pages one request has drawn */
+const routesOf = (manifest: Manifest) => {
+  const known = routes.get(manifest)
+  if (known !== undefined) return known
   const home = (manifest.collections[primaryNavigation.key] ?? []) as readonly {
     readonly target: { readonly kind: string; readonly path?: string }
   }[]
   const homePath = home.find((item) => item.target.kind === 'page')?.target.path
+  const made = serverRoutes({
+    manifest,
+    frames: {
+      Html: DocumentHtml,
+      Document,
+      DocumentError,
+      LayoutError,
+      PageError,
+      Surface,
+      Missing,
+      NotFound,
+      Empty,
+    },
+    ...(homePath === undefined ? {} : { homePath }),
+    signInPage: SIGN_IN_PAGE,
+  })
+  routes.set(manifest, made)
+  return made
+}
+
+/**
+ * What of an answer is written out. A document brings the whole catalog of routes,
+ * once and for all of its navigations; a page drawn ahead is put into a router that
+ * has it, which reads nothing but the page.
+ */
+const written = (payload: RSCPayload): RSCPayload =>
+  drawnAhead() !== undefined && payload.type === 'render'
+    ? { ...payload, patches: undefined }
+    : withRoutePolicies(payload)
+
+const renderServer = async (
+  request: Request,
+  manifest: Manifest,
+  onRoute?: (route: string, kind: 'document' | 'rsc') => void,
+  /** told whether a page was found and drawn, and not a way elsewhere or what is wrong */
+  onDrawn?: (drawn: boolean) => void,
+) => {
+  const correlation = renderRequest().correlation
   return matchRSCServerRequest({
     createTemporaryReferenceSet,
     request,
     // The authorized manifest already describes the full route catalog.
     // Lazy discovery adds route-context updates during deferred hydration.
     routeDiscovery: { mode: 'initial' },
-    routes: serverRoutes({
-      manifest,
-      frames: {
-        Html: DocumentHtml,
-        Document,
-        DocumentError,
-        LayoutError,
-        PageError,
-        Surface,
-        Missing,
-        NotFound,
-        Empty,
-      },
-      ...(homePath === undefined ? {} : { homePath }),
-      signInPage: SIGN_IN_PAGE,
-    }),
+    routes: routesOf(manifest),
     onError: (error) => {
       if (request.signal.aborted) return
       reportRenderFailure('flight', error, correlation)
@@ -183,6 +217,7 @@ const renderServer = async (
       // authorized match for both a new document and a client navigation.
       const leaf = match.payload.type === 'render' ? match.payload.matches.at(-1) : undefined
       const page = matchedPage(manifest.pages, leaf?.id)
+      onDrawn?.(page !== undefined && match.payload.type === 'render' && !match.payload.errors)
       // Only the authorized manifest may name telemetry, never the request URL.
       if (page !== undefined)
         onRoute?.(page.path, new URL(request.url).pathname.endsWith('.rsc') ? 'rsc' : 'document')
@@ -192,7 +227,7 @@ const renderServer = async (
       // The router's own markers (redirects, responses) keep theirs.
       const requestId = correlation?.requestId
       const stream = withRenderRequest({ ...renderRequest(), routeTitle: page?.title }, () =>
-        renderToReadableStream(withRoutePolicies(match.payload), {
+        renderToReadableStream(written(match.payload), {
           ...options,
           onError: (error: unknown) =>
             options.onError(error) ?? (request.signal.aborted ? undefined : requestId),
@@ -234,6 +269,60 @@ const renderSlotReferences = async (scope: RenderRequest, manifest: Manifest) =>
   })
 }
 
+/** the page of an address, drawn ahead of anybody going to it; nothing where there is none for the reader */
+const drawAhead = async (
+  scope: RenderRequest,
+  manifest: Manifest,
+  { pathname, framed }: PageAsked,
+): Promise<PageAhead | undefined> => {
+  const url = new URL(`${pathname.replace(/\/$/, '')}.rsc`, scope.url)
+  const id = matchRoutes(
+    manifest.pages.map((page) => ({
+      path: page.path,
+      id: surfaceLabel({ kind: 'page', id: page.id }),
+    })),
+    pathname,
+  )?.at(-1)?.route.id
+  if (id === undefined) return undefined
+  if (!framed) url.searchParams.set('_routes', id)
+  const ahead = { reads: new Map(), surfaces: new Set<string>() }
+  let drawn = false
+  const response = await withRenderRequest({ ...scope, url, ahead }, () =>
+    renderServer(new Request(url, { signal: scope.signal }), manifest, undefined, (is) => {
+      drawn = is
+    }),
+  )
+  const flight = await response.text()
+  if (!drawn) return undefined
+  return {
+    pathname,
+    framed,
+    stamp: stampOf(manifest),
+    flight,
+    reads: [...ahead.reads.values()],
+    code: await codeOfSurfaces(ahead.surfaces),
+  }
+}
+
+/**
+ * The pages somebody's navigation leads to, a line to each as it is drawn. Asked
+ * for by a page that has nothing else to do, so they are drawn one after another.
+ */
+const renderPagesAhead = async (scope: RenderRequest, manifest: Manifest) => {
+  const asked = pagesAskedOf(scope.url.searchParams)
+  if (asked === undefined) return new Response(null, { status: 400, headers: PRIVATE })
+  // what the page holds is still what the reader may do
+  if (asked.held === stampOf(manifest)) return new Response(null, { status: 204, headers: PRIVATE })
+  const lines: string[] = []
+  for (const one of asked.pages) {
+    const page = await drawAhead(scope, manifest, one)
+    if (page !== undefined) lines.push(JSON.stringify(page))
+  }
+  return new Response(lines.join('\n'), {
+    headers: { ...PRIVATE, 'content-type': 'application/x-ndjson; charset=utf-8' },
+  })
+}
+
 /**
  * What the host serving this handler hands each request beside it: the
  * nonce its content security policy for this response names, when it sends
@@ -270,8 +359,11 @@ async function handle(
   request: Request,
   context: RenderContext & { readonly requestId: string },
 ): Promise<Response> {
-  const slotReference = new URL(request.url).pathname === SLOT_REFERENCE_PATH
-  if (slotReference && request.method !== 'GET') {
+  const { pathname } = new URL(request.url)
+  const slotReference = pathname === SLOT_REFERENCE_PATH
+  const pagesAhead = pathname === PAGES_AHEAD_PATH
+  const ofPage = slotReference || pagesAhead
+  if (ofPage && request.method !== 'GET') {
     return new Response(null, { status: 405, headers: { ...PRIVATE, allow: 'GET' } })
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -281,7 +373,7 @@ async function handle(
   // is not this one, or a protocol it does not speak, could not use what this
   // build would send; a new document is this build's by definition.
   const declared = declarationOf(request)
-  const fromPage = declared.protocol !== undefined || slotReference
+  const fromPage = declared.protocol !== undefined || ofPage
   if (fromPage) {
     if (declared.protocol !== String(webRelease.clientProtocol)) return refused('protocol')
     if (declared.release !== webRelease.releaseId) return refused('release')
@@ -320,10 +412,11 @@ async function handle(
           ? declared.identity
           : identityOfManifest(manifest),
     }
-    if (slotReference) {
+    if (ofPage) {
+      const answer = slotReference ? renderSlotReferences : renderPagesAhead
       return withCookies(
         await withDocumentLocale(scope.locale, () =>
-          withRenderRequest(scope, () => renderSlotReferences(scope, manifest)),
+          withRenderRequest(scope, () => answer(scope, manifest)),
         ),
         clearings,
       )

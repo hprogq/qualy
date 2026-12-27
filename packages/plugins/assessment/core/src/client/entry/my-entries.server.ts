@@ -1,8 +1,7 @@
-import { queryKeyOf } from '@qualy/web-runtime/query-key'
-import { readApiExit } from '@qualy/web-rsc/request'
+import { readsOf } from '@qualy/web-rsc/reads'
 import { assessmentApi } from '../api.ts'
-import { WHOLE_LIST_PAGE } from '../every-page.ts'
-import { everyPageExit } from '../every-page.server.ts'
+
+const reads = readsOf(assessmentApi, 'assessment')
 
 // The reader's own filings in one round, every one of them, read on the
 // server as the page's own query reads them (my-entries.ts): the same
@@ -10,17 +9,8 @@ import { everyPageExit } from '../every-page.server.ts'
 // whole list it would have walked itself.
 
 export const readMyEntries = (batchId: string) => {
-  const key = queryKeyOf('assessment', 'listMyEntries', { params: { batchId }, query: {} })
-  const exit = everyPageExit(
-    (cursor) =>
-      readApiExit(assessmentApi, (client) =>
-        client.assessment.listMyEntries({
-          params: { batchId },
-          query: { limit: WHOLE_LIST_PAGE, ...(cursor === undefined ? {} : { cursor }) },
-        }),
-      ),
-    (page) => page.entries,
-    (first, entries) => ({ ...first, entries, nextCursor: null }),
+  const params = { batchId }
+  return reads.whole('listMyEntries', { params, query: {} }, 'entries', (client, query) =>
+    client.assessment.listMyEntries({ params, query }),
   )
-  return { key, exit }
 }

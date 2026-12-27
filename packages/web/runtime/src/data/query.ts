@@ -33,7 +33,7 @@ export const useInfiniteQuery: typeof observeInfiniteQuery = ((
   const cache = useQueryClient(client)
   const reads = useContext(HandedReads)
   const hydrating = useHydrating()
-  const result = observeInfiniteQuery(handedOptions(options, reads, cache), client)
+  const result = observeInfiniteQuery(aheadOptions(handedOptions(options, reads, cache)), client)
   return responseResult(
     result as unknown as UseQueryResult,
     options as UseQueryOptions,
@@ -66,7 +66,7 @@ export const useQueries: typeof observeQueries = ((
   return observeQueries(
     {
       ...options,
-      queries: options.queries.map((query) => handedOptions(query, reads, cache)),
+      queries: options.queries.map((query) => aheadOptions(handedOptions(query, reads, cache))),
       combine,
     },
     client,

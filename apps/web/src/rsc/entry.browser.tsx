@@ -10,6 +10,7 @@ import {
 import { startBrowserPlugins } from '@qualy/plugin-kit/browser'
 import { browserPlugins } from 'virtual:qualy/browser-plugins'
 import { withEarlyPages } from '@qualy/web-runtime/early-pages'
+import { askPagesWith } from '@qualy/web-runtime/pages-ahead'
 import { renderedAhead, renderedFetch } from '@qualy/web-runtime/rendered-fetch'
 import { releases, webRelease } from '../release.ts'
 
@@ -27,11 +28,11 @@ const navigate = renderedFetch({
   onClientUnsupported: (reason) => releases.notifyClientUnsupported(reason),
 })
 // and a page somebody was about to open may be here before they press
-const pages = withEarlyPages({
-  fetch: navigate,
-  ahead: renderedAhead(page),
-  decode: createFromReadableStream,
-})
+const ahead = renderedAhead(page)
+const pages = withEarlyPages({ fetch: navigate, ahead, decode: createFromReadableStream })
+// Those a navigation leads to are held for the press. Not beside a development
+// server, whose modules are no files of a build and change under the page.
+if (import.meta.env.PROD) askPagesWith(ahead)
 
 /**
  * Whether the reader is still at the address this document was drawn for.

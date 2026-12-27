@@ -131,3 +131,17 @@ export const parseInstalledWebRelease: (value: unknown) => InstalledWebRelease =
 
 export const parseCurrentReleasePointer: (value: unknown) => CurrentReleasePointer =
   Schema.decodeUnknownSync(CurrentReleasePointerSchema)
+
+/**
+ * Which files each surface's code comes in, written by the build beside the half
+ * of it a server runs: what that server names to a page that fetches the code of
+ * the pages its reader may go to next, before they go there. Those the reader may
+ * not open are never named to them, so the whole of it stays on the server.
+ */
+export const SURFACE_CODE = '.qualy-surface-code.json'
+
+export interface SurfaceCode {
+  readonly files: readonly string[]
+  /** by the surface's label, its own file first and then what that one imports */
+  readonly surfaces: Readonly<Record<string, readonly number[]>>
+}

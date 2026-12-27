@@ -10,7 +10,12 @@ import rsc, { getPluginApi } from '@vitejs/plugin-rsc'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, minifySync, parseSync, type Plugin, type PluginOption } from 'vite'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
-import { qualyEnvironmentModules, qualyRelease, qualyScriptFunctions } from '@qualy/web-build/vite'
+import {
+  qualyEnvironmentModules,
+  qualyRelease,
+  qualyScriptFunctions,
+  qualySurfaceCode,
+} from '@qualy/web-build/vite'
 import { qualyChunkGraph } from '../../packages/build/web/src/chunk-graph.ts'
 import { qualyChunkIdentity } from './chunk-identity.ts'
 import { opensWithClientDirective } from '../../packages/build/web/src/client-directive.ts'
@@ -233,6 +238,11 @@ export default defineConfig(({ command, mode }) => ({
         screens: documentBudgets,
         hostModules: DOCUMENT_HOST_MODULES,
       }),
+      applyToEnvironment: (environment) => environment.name === 'client',
+    },
+    // which of the files it wrote each page needs, for the server that draws them
+    {
+      ...qualySurfaceCode({ into: fileURLToPath(new URL('./dist-rsc/rsc', import.meta.url)) }),
       applyToEnvironment: (environment) => environment.name === 'client',
     },
   ],

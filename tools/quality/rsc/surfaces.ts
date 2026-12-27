@@ -329,7 +329,7 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
 }
 
 export const guardedNavigation = async (browser: Browser, batch: string) => {
-  const context = await signedInContext(browser, 'admin')
+  const context = await signedInContext(browser, 'admin', { ahead: false })
   const address = `/assessment/batches/${batch}`
   const settings = `${address}/settings`
   try {

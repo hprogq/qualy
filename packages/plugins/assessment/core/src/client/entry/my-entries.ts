@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import { useApi, useApiQuery, useRunApi } from '@qualy/web-runtime'
+import { wholeList } from '@qualy/web-runtime/whole-list'
 import { assessmentApi } from '../api.ts'
-import { everyPage, WHOLE_LIST_PAGE } from '../every-page.ts'
 
 /**
  * The caller's own filings in one round, every one of them.
@@ -18,16 +18,9 @@ export function useMyEntriesQuery(batchId: string) {
   return queryOptions({
     queryKey: query.assessment.listMyEntries.key({ params: { batchId }, query: {} }),
     queryFn: ({ signal }) =>
-      everyPage(
-        (cursor) =>
-          run(
-            api.assessment.listMyEntries({
-              params: { batchId },
-              query: { limit: WHOLE_LIST_PAGE, ...(cursor === undefined ? {} : { cursor }) },
-            }),
-          ),
-        (page) => page.entries,
-        (first, entries) => ({ ...first, entries, nextCursor: null }),
+      wholeList(
+        (query) => run(api.assessment.listMyEntries({ params: { batchId }, query })),
+        'entries',
         signal,
       ),
   })

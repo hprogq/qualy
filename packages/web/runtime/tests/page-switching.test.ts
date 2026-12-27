@@ -137,8 +137,8 @@ describe('a page asked for before the press', () => {
 
   it('is handed to the router as it asks, already read', async () => {
     const { ahead, fetch, decode, handed } = pages()
-    askEarly('/rounds/a/claims')
-    askEarly('/rounds/a/claims')
+    askEarly('/rounds/a/claims', true)
+    askEarly('/rounds/a/claims', true)
     expect(ahead.mock.calls.map(([request]) => request.url)).toEqual([CLAIMS])
     const response = await handed.fetch(new Request(CLAIMS))
     expect(await handed.decode(response.body!)).toBe('drawn')
@@ -147,6 +147,22 @@ describe('a page asked for before the press', () => {
     // it is used once; the next press asks for itself
     await handed.fetch(new Request(CLAIMS))
     expect(fetch).toHaveBeenCalledOnce()
+  })
+
+  it('is only read once it is pressed, for reading it asks for its code', async () => {
+    const { ahead, fetch, decode, handed } = pages()
+    // a pointer came to rest on the link
+    askEarly('/rounds/a/claims', false)
+    await Promise.resolve()
+    expect(ahead).toHaveBeenCalledOnce()
+    expect(decode).not.toHaveBeenCalled()
+    askEarly('/rounds/a/claims', true)
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce())
+    const response = await handed.fetch(new Request(CLAIMS))
+    expect(await handed.decode(response.body!)).toBe('drawn')
+    expect(decode).toHaveBeenCalledOnce()
+    expect(ahead).toHaveBeenCalledOnce()
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('is found again where the browser makes another object of its body each time', async () => {
@@ -165,7 +181,7 @@ describe('a page asked for before the press', () => {
       return response
     }
     const { decode, handed } = pages(forgetful)
-    askEarly('/rounds/a/claims')
+    askEarly('/rounds/a/claims', true)
     const response = await handed.fetch(new Request(CLAIMS))
     expect(await handed.decode(response.body!)).toBe('drawn')
     expect(decode).toHaveBeenCalledOnce()
@@ -173,29 +189,29 @@ describe('a page asked for before the press', () => {
 
   it('is asked for whole where it stands in other frames, with its query as it is', () => {
     const { ahead } = pages()
-    askEarly('/rounds/b?tab=x#part')
+    askEarly('/rounds/b?tab=x#part', true)
     expect(ahead.mock.calls[0]![0].url).toBe(`${ORIGIN}/rounds/b.rsc?tab=x`)
   })
 
   it('is not asked for where there is nothing to open, or it is here already', async () => {
     const { ahead } = pages()
     for (const href of ['/rounds/a#part', '/nowhere', 'https://elsewhere.example/rounds/b'])
-      askEarly(href)
+      askEarly(href, true)
     await revisiting({
       request: new Request(new URL('/rounds/a/claims', ORIGIN)),
       serverLoader: async () => null,
     } as unknown as ClientLoaderFunctionArgs)
     standAt('/rounds/a/claims')
-    askEarly('/rounds/a')
+    askEarly('/rounds/a', true)
     expect(ahead).not.toHaveBeenCalled()
   })
 
   it('leaves the asking to the press where it was refused, or waited too long', async () => {
     const refused = pages(() => undefined)
-    askEarly('/rounds/a/claims')
+    askEarly('/rounds/a/claims', true)
     expect(await (await refused.handed.fetch(new Request(CLAIMS))).text()).toBe('asked now')
     const old = pages()
-    askEarly('/rounds/a/claims')
+    askEarly('/rounds/a/claims', true)
     vi.setSystemTime(Date.now() + 20_000)
     expect(await (await old.handed.fetch(new Request(CLAIMS))).text()).toBe('asked now')
   })

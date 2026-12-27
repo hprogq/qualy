@@ -14,6 +14,17 @@ import { QUALY_API_ID, QUALY_API_PREFIX } from './index.ts'
 // with no import that leads to a server, and `tools/tests/browser-graph.test.ts`
 // bundles a real client entry to keep it that way.
 
+/** every definition made here, by the names of the groups in it */
+const defined = new Map<string, HttpApi.Constraint>()
+
+/**
+ * The api the code that is here has defined for a group, for whoever has only
+ * its name: a page that was told ahead of time what it is going to read is told
+ * by the group and the endpoint, and asks through the definition its own code
+ * made (docs/adr/0012-rsc-data-mode.md). Nothing where that code has not come.
+ */
+export const apiOfGroup = (group: string): HttpApi.Constraint | undefined => defined.get(group)
+
 export const Api = {
   /**
    * The local api a plugin implements its group against.
@@ -28,10 +39,13 @@ export const Api = {
    */
   local: <const A extends readonly [HttpApiGroup.Constraint, ...HttpApiGroup.Constraint[]]>(
     ...groups: A
-  ) =>
-    HttpApi.make(QUALY_API_ID)
+  ) => {
+    const api = HttpApi.make(QUALY_API_ID)
       .add(...groups)
-      .prefix(QUALY_API_PREFIX),
+      .prefix(QUALY_API_PREFIX)
+    for (const { identifier } of groups) defined.set(identifier, api)
+    return api
+  },
 }
 
 /** one endpoint as the contract declares it: the method and the path with its parameters named */

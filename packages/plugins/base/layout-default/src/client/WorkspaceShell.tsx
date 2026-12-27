@@ -28,6 +28,7 @@ import {
   SubjectScope,
   UiSlot,
   useHydrating,
+  usePagesAhead,
   useUiCollection,
   useScreenFootClaimed,
   useSubjectAbsenceSeat,
@@ -42,7 +43,7 @@ import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-prefe
 import { TopBar } from './TopBar.tsx'
 import { AppsBar, BottomBar, MOST_CELLS } from './BottomBar.tsx'
 import { navigationInk } from './navigation-ink.styles.ts'
-import { useAppNavigation } from './useAppNavigation.ts'
+import { leadsTo, useAppNavigation } from './useAppNavigation.ts'
 import { byOrder, fill, hasEntriesBelow, isHere, useNavDrawer } from './rail.ts'
 import * as m from '#messages'
 
@@ -256,6 +257,12 @@ function Workspace() {
   // of. The headings are the rail's and the drawer's; neither of the narrow
   // shapes has room for them.
   const run = [...loose, ...sections.flatMap((section) => section.items)]
+  usePagesAhead(
+    leadsTo(
+      run.map((item) => item.to),
+      apps,
+    ),
+  )
   // A workspace keeps its own sections at the foot; a record keeps the
   // modules there, because reading somebody's file is not somewhere the
   // product disappears from. A screen that has claimed the foot for its own

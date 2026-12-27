@@ -1,5 +1,11 @@
 import { useCallback } from 'react'
-import { hashKey, type QueryFunction, type QueryKey, useQueryClient } from '@tanstack/react-query'
+import {
+  hashKey,
+  type QueryClient,
+  type QueryFunction,
+  type QueryKey,
+  useQueryClient,
+} from '@tanstack/react-query'
 
 // What a press is going to open, read a moment before the press.
 //
@@ -30,6 +36,19 @@ interface Reading {
   readonly queryFn?: unknown
 }
 
+/** reads something before it is shown; settled once it is there, or is not coming */
+export const readEarly = (queries: QueryClient, { queryKey, queryFn }: Reading): Promise<void> => {
+  const hash = hashKey(queryKey)
+  ahead.delete(hash)
+  ahead.add(hash)
+  if (ahead.size > REMEMBERED) ahead.delete(ahead.values().next().value!)
+  return queries.prefetchQuery({
+    queryKey,
+    queryFn: queryFn as QueryFunction,
+    staleTime: AHEAD_FRESH_MS,
+  })
+}
+
 /**
  * Reads something before it is shown. Nothing is said where it fails: whoever
  * shows it asks for itself then. A reader who saves data is not read ahead for.
@@ -40,17 +59,7 @@ export const useReadAhead = (): ((...what: readonly Reading[]) => void) => {
     (...what) => {
       const { connection } = navigator as { connection?: { readonly saveData?: boolean } }
       if (connection?.saveData === true) return
-      for (const { queryKey, queryFn } of what) {
-        const hash = hashKey(queryKey)
-        ahead.delete(hash)
-        ahead.add(hash)
-        if (ahead.size > REMEMBERED) ahead.delete(ahead.values().next().value!)
-        void queries.prefetchQuery({
-          queryKey,
-          queryFn: queryFn as QueryFunction,
-          staleTime: AHEAD_FRESH_MS,
-        })
-      }
+      for (const one of what) void readEarly(queries, one)
     },
     [queries],
   )

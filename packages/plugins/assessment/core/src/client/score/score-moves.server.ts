@@ -1,20 +1,16 @@
-import { Effect } from 'effect'
-import { queryKeyOf } from '@qualy/web-runtime/query-key'
-import { readApiExit } from '@qualy/web-rsc/request'
+import { readsOf } from '@qualy/web-rsc/reads'
 import { assessmentApi } from '../api.ts'
+
+const reads = readsOf(assessmentApi, 'assessment')
 
 /** the latest page of the reader's score moves, as the page's own list keeps it (use-score-moves.ts) */
 export const readScoreMoves = (batchId: string) => {
   const input = { params: { batchId }, query: {} }
-  const key = [...queryKeyOf('assessment', 'listMyScoreMoves', input), 'pages']
-  const exit = readApiExit(
-    assessmentApi,
-    (client) =>
-      Effect.map(client.assessment.listMyScoreMoves(input), (page) => ({
-        pages: [page],
-        pageParams: [null],
-      })),
-    { key },
+  return reads.pages(
+    'listMyScoreMoves',
+    input,
+    'pages',
+    (client) => client.assessment.listMyScoreMoves(input),
+    null,
   )
-  return { key, exit }
 }

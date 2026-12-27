@@ -4,7 +4,7 @@ import type { Exit } from 'effect'
 import { ComingPage } from '@qualy/web-runtime/coming-page'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
 import { answersOf, htmlWaitLeft, within } from './queries.ts'
-import { routesAsked } from './request.ts'
+import { drawnAhead, routesAsked } from './request.ts'
 
 // A page's first screen, drawn by the server with what it shows
 // (docs/adr/0012-rsc-data-mode.md).
@@ -60,6 +60,12 @@ export const firstScreen = async (
   outline: ReactNode,
   prepare: () => Promise<FirstScreen>,
 ): Promise<ReactNode> => {
+  // ahead of anybody going there it is the page itself, and what it would read
+  if (drawnAhead() !== undefined) {
+    const { page, reads = [] } = await prepare()
+    await answersOf(reads)
+    return page
+  }
   const whole = prepare().then(async ({ page, reads = [] }) =>
     reads.length === 0 ? (
       page

@@ -49,7 +49,8 @@ export function LinkIntent() {
       if (href === over) return
       over = href
       clearTimeout(timer)
-      if (href !== undefined && !isHere(href)) timer = setTimeout(() => askEarly(href), REST_MS)
+      if (href !== undefined && !isHere(href))
+        timer = setTimeout(() => askEarly(href, false), REST_MS)
     }
     const press = (event: PointerEvent) => {
       if (event.button !== 0) return
@@ -58,7 +59,7 @@ export function LinkIntent() {
       // pressed already: the page asked for by then would be asked for twice
       clearTimeout(timer)
       over = href
-      if (href !== undefined && !isHere(href)) askEarly(href)
+      if (href !== undefined && !isHere(href)) askEarly(href, true)
     }
     const stay = (event: MouseEvent) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)

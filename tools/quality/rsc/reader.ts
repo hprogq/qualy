@@ -1,6 +1,7 @@
 import type { Browser, Locator, Page } from 'playwright'
 import { QUALY_LOCALE_COOKIE } from '@qualy/api-kit'
 import { CURRENT_CLIENT_PROTOCOL } from '@qualy/release-contract'
+import { PAGES_AHEAD_PATH } from '@qualy/ui-contract'
 import { accounts, site } from './run.ts'
 
 // A reader of the site: signed in, holding a page, and waiting for it.
@@ -69,6 +70,11 @@ export const signedInContext = async (
     readonly width?: number
     readonly timezoneId?: string
     readonly locale?: string
+    /**
+     * False for a reader whose pages are drawn by the server at the press, as they
+     * are wherever they could not be fetched ahead of it.
+     */
+    readonly ahead?: boolean
   } = {},
 ) => {
   const context = await browser.newContext({
@@ -77,6 +83,11 @@ export const signedInContext = async (
     ...(options.timezoneId === undefined ? {} : { timezoneId: options.timezoneId }),
     ...(options.locale === undefined ? {} : { locale: options.locale }),
   })
+  if (options.ahead === false)
+    await context.route(
+      (url) => url.pathname === PAGES_AHEAD_PATH,
+      (route) => route.abort('failed'),
+    )
   const cookie = await sessionOf(who)
   await context.addCookies([
     { name: 'qualy_session', value: cookie.slice('qualy_session='.length), url: site },

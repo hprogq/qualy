@@ -23,6 +23,7 @@ import {
 } from './rsc/first-screens.ts'
 import { mountHandler } from './rsc/host.ts'
 import { overviewFirstScreen } from './rsc/overview-screen.ts'
+import { acceptPagesAhead } from './rsc/pages-ahead.ts'
 import { hydrated, signedInContext } from './rsc/reader.ts'
 import { cancellation, cookies, publicAssetNames, refusals } from './rsc/requests.ts'
 import { accounts, apiPort, check, dist, results, site, step } from './rsc/run.ts'
@@ -80,7 +81,7 @@ const checks = async () => {
   await step('signing in and out', () => ownSessionChanges(browser))
   await step('a page that fails', async () =>
     acceptRouteErrors({
-      context: await signedInContext(browser, 'admin'),
+      context: await signedInContext(browser, 'admin', { ahead: false }),
       site,
       hydrated,
       check,
@@ -107,7 +108,7 @@ const checks = async () => {
   const started = await startedBatchFor(scratch)
   await step('the title of a page', async () =>
     acceptTitleNavigation({
-      context: await signedInContext(browser, 'student'),
+      context: await signedInContext(browser, 'student', { ahead: false }),
       site,
       batchId: started,
       hydrated,
@@ -202,11 +203,16 @@ const checks = async () => {
     [started, accounts.student.email],
   )
   await step('from one frame to another', async () =>
-    acceptShellHandoff({ context: await signedInContext(browser, 'student'), site, check }),
+    acceptShellHandoff({
+      context: await signedInContext(browser, 'student', { ahead: false }),
+      site,
+      check,
+    }),
   )
+  await step('the pages ahead', () => acceptPagesAhead(browser, started))
   await step('going back fast', async () =>
     acceptRapidBack({
-      context: await signedInContext(browser, 'admin'),
+      context: await signedInContext(browser, 'admin', { ahead: false }),
       site,
       batchId: started,
       check,

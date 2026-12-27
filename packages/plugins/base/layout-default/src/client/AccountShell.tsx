@@ -11,10 +11,10 @@ import {
 import { FolioBack } from '@qualy/ui/folio'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
 import { Skeleton } from '@qualy/ui/skeleton'
-import { UiSlot, useUiCollection } from '@qualy/web-runtime'
+import { UiSlot, usePagesAhead, useUiCollection } from '@qualy/web-runtime'
 import { AppFrame } from './AppFrame.tsx'
 import { SideNav } from './SideNav.tsx'
-import { useAppNavigation } from './useAppNavigation.ts'
+import { leadsTo, pathsOf, useAppNavigation } from './useAppNavigation.ts'
 import * as m from '#messages'
 
 // account-shell/v1 provider: the frame of any other application, with the
@@ -56,6 +56,7 @@ export default function AccountShell() {
   const entries = useUiCollection(accountNavigation)
   const groups = useUiCollection(navigationGroups)
   const sections = useMemo(() => filedEntries(entries, groups), [entries, groups])
+  usePagesAhead(leadsTo(pathsOf(sections.flatMap(({ items }) => items)), apps))
   const home = apps.find(({ id }) => id === activeApp)?.path
   const atHome = home === undefined || pathname === home
   const first = sections[0]?.items[0]

@@ -23,6 +23,7 @@ import { reframing, revisiting } from '@qualy/web-runtime/revisit'
 import { SurfaceScope } from '@qualy/web-runtime/surface-scope'
 import { hashKey, type DehydratedState } from '@tanstack/query-core'
 import {
+  drawnAhead,
   loadPrefetch,
   loadSurface,
   renderRequest,
@@ -107,6 +108,23 @@ interface RouteMatch {
 
 const pageHref = (page: Page, next: string) =>
   `${page.path}?${new URLSearchParams({ next }).toString()}`
+
+const stamps = new WeakMap<Manifest, string>()
+
+/**
+ * What the reader may do, in a word: a page drawn on its own is held by it against
+ * the frames it is put in (@qualy/web-runtime/authorized-as).
+ */
+export const stampOf = (manifest: Manifest): string => {
+  const known = stamps.get(manifest)
+  if (known !== undefined) return known
+  const stamp = createHash('sha256')
+    .update(JSON.stringify(manifest))
+    .digest('base64url')
+    .slice(0, 22)
+  stamps.set(manifest, stamp)
+  return stamp
+}
 
 /** what a page that held no answer in time hands over beside the reads that follow */
 const NOTHING_HELD: DehydratedState = { queries: [], mutations: [] }
@@ -250,15 +268,18 @@ export const serverRoutes = ({
         const hash = hashKey(queryKey)
         return !known.has(hash) && known.add(hash)
       })
+    // A page drawn ahead is put up at some later time, and what a prefetch had to
+    // read to decide by would be old by then: it is the page's to read.
+    const later = drawnAhead() !== undefined
     return {
       hydration:
-        states.length === 0
+        later || states.length === 0
           ? undefined
           : {
               queries: states.flatMap((state) => state.queries),
               mutations: states.flatMap((state) => state.mutations),
             },
-      coming,
+      coming: later ? [] : coming,
       // who the reader is in the open workspace, from whichever surface
       // prepares the workspace - its bar, usually - rather than from
       // whichever page happens to be open under it
@@ -269,12 +290,7 @@ export const serverRoutes = ({
     }
   }
 
-  // what the reader may do now, in a word the page can hold against the
-  // frames it stands in (@qualy/web-runtime/authorized-as)
-  const stamp = createHash('sha256')
-    .update(JSON.stringify(manifest))
-    .digest('base64url')
-    .slice(0, 22)
+  const stamp = stampOf(manifest)
 
   /**
    * One page. With a whole document its first reads were made above, where

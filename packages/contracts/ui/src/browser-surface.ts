@@ -72,3 +72,73 @@ export type SlotAnswer<Component> =
   | { readonly kind: 'found'; readonly component: Component }
   | { readonly kind: 'denied' }
   | { readonly kind: 'missing' }
+
+/**
+ * Where an open page asks for the pages its navigation leads to, before any of
+ * them is pressed (docs/adr/0012-rsc-data-mode.md): each drawn as it is, with
+ * nothing read for it, and beside it what it is going to read and the files its
+ * code comes in. At the press it is put up from that, and reads for itself.
+ */
+export const PAGES_AHEAD_PATH = '/__qualy/pages'
+
+/** as many as one request may name */
+export const PAGES_AHEAD_MAX = 24
+
+/** what one request may say about itself, besides the pages it names */
+const DRAWN_FOR = 'for'
+
+export interface PageAsked {
+  /** the address of the page, without a query: what that says is the page's own to read */
+  readonly pathname: string
+  /** with the frames it stands in, where those are not the ones around the reader */
+  readonly framed: boolean
+}
+
+/**
+ * The address to ask for some pages at. `held` is the authorization the pages
+ * already held were drawn for: where nothing about it has changed, there is
+ * nothing to send again.
+ */
+export const pagesAheadHref = (pages: readonly PageAsked[], held?: string): string =>
+  `${PAGES_AHEAD_PATH}?${new URLSearchParams([
+    ...pages.map(({ pathname, framed }) => [framed ? 'framed' : 'page', pathname]),
+    ...(held === undefined ? [] : [[DRAWN_FOR, held]]),
+  ]).toString()}`
+
+/** what is asked for there, or nothing where the address says something else */
+export const pagesAskedOf = (
+  search: URLSearchParams,
+): { readonly pages: readonly PageAsked[]; readonly held: string | undefined } | undefined => {
+  const pages: PageAsked[] = []
+  for (const [name, pathname] of search) {
+    if (name === DRAWN_FOR) continue
+    if (name !== 'page' && name !== 'framed') return undefined
+    // an address of this site and nothing else: `//host` names another
+    if (!/^\/(?!\/)[^?#\\]*$/.test(pathname)) return undefined
+    pages.push({ pathname, framed: name === 'framed' })
+  }
+  return pages.length === 0 || pages.length > PAGES_AHEAD_MAX || search.getAll(DRAWN_FOR).length > 1
+    ? undefined
+    : { pages, held: search.get(DRAWN_FOR) ?? undefined }
+}
+
+/** one read of a page, by the name it is held under in the page's own cache */
+export interface ReadAhead {
+  /** the group of an api, its endpoint and what it is asked with (@qualy/web-runtime/query-key) */
+  readonly key: readonly unknown[]
+  /** where the page reads a list one page after another: this is the first, and what it begins at */
+  readonly first?: { readonly from?: unknown }
+  /** where it holds a list whole: the field its rows are in (@qualy/web-runtime/whole-list) */
+  readonly whole?: { readonly rows: string }
+}
+
+/** a page as it was drawn ahead of anybody going to it, one to a line of the answer */
+export interface PageAhead extends PageAsked {
+  /** what the reader could do when it was drawn, in a word (@qualy/web-runtime/authorized-as) */
+  readonly stamp: string
+  /** what the router would have been answered at the press */
+  readonly flight: string
+  readonly reads: readonly ReadAhead[]
+  /** the files its parts come in: those it asks for by name, and all of them together */
+  readonly code: { readonly named: readonly string[]; readonly files: readonly string[] }
+}

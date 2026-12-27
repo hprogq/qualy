@@ -1,5 +1,4 @@
-import { Schema } from 'effect'
-import { uuidInput } from '@qualy/api-kit/schema'
+import type { RoundNoticeContext } from '@qualy/plugin-assessment/surfaces'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { frameAnswers } from '@qualy/web-rsc/queries'
 import { readApiExit, type SurfacePrefetch } from '@qualy/web-rsc/request'
@@ -8,12 +7,11 @@ import { mineRead } from './reads.ts'
 
 export { default } from './RoundNotice.tsx'
 
-const recordId = Schema.is(uuidInput)
-
-/** what is on show, so the notice stands in the page from the first */
-export const prefetch: SurfacePrefetch = async ({ params }) => {
-  const batchId = params['batchId']
-  if (!recordId(batchId)) return undefined
+/** what is on show, so the notice stands in the page from the first; for one of the round's people */
+export const prefetch: SurfacePrefetch = async ({ contexts = [] }) => {
+  const [context] = contexts as readonly RoundNoticeContext[]
+  if (context?.personal !== true) return undefined
+  const { batchId } = context
   const mine = mineRead(batchId)
   const key = queryKeyOf('assessmentPublication', 'listMyPublications', mine)
   return frameAnswers([

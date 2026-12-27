@@ -12,7 +12,8 @@ import { sharedContext } from '../shared-context.ts'
 // than the frames', a page was granted or taken away since, and the document
 // is drawn again behind the page the reader is already on.
 
-const Stamp = sharedContext<string | undefined>('authorized-as', undefined)
+/** what the frames around this were drawn for */
+export const FramesStamp = sharedContext<string | undefined>('authorized-as', undefined)
 
 /** what the frames under this were drawn for */
 export function AuthorizedAs({
@@ -22,12 +23,12 @@ export function AuthorizedAs({
   stamp: string | undefined
   children: ReactNode
 }) {
-  return <Stamp value={stamp}>{children}</Stamp>
+  return <FramesStamp value={stamp}>{children}</FramesStamp>
 }
 
 /** what a page drawn on its own was drawn for */
 export function DrawnFor({ stamp }: { stamp: string }) {
-  const frames = useContext(Stamp)
+  const frames = useContext(FramesStamp)
   const { redraw } = useRedraw()
   // once for each stamp: were the two never to agree, it is asked no more
   const asked = useRef<string | undefined>(undefined)

@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { answersOf, settle, within } from '@qualy/web-rsc/queries'
+import { answersOf, ended, settle, within } from '@qualy/web-rsc/queries'
 import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { assessmentApi } from '../api.ts'
 import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
@@ -99,7 +99,7 @@ async function prepare(params: Readonly<Record<string, string | undefined>>) {
   }
   // A partially populated editor falsely calls an unavailable contract a
   // configuration fault. Keep its outline until all initial readings settle.
-  await Promise.all(reads.map((read) => read.exit))
+  await ended(reads)
   return answersOf(reads)
 }
 

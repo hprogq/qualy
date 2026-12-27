@@ -14,9 +14,15 @@ import type { appApiGroup } from '@qualy/app-contract'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { QUALY_CLIENT_PROTOCOL_HEADER, QUALY_CLIENT_RELEASE_HEADER } from '@qualy/release-contract'
 import type { RenderCorrelation } from '@qualy/release-contract/render-diagnostics'
-import type { BrowserSurface, SlotSurface } from '@qualy/ui-contract'
+import {
+  surfaceLabel,
+  type BrowserSurface,
+  type ReadAhead,
+  type SlotSurface,
+} from '@qualy/ui-contract'
 import { hashKey, type DehydratedState, type QueryKey } from '@tanstack/query-core'
 import type { Coming } from '@qualy/web-runtime/query-handoff'
+import { queryKeyOf } from '@qualy/web-runtime/query-key'
 
 type Manifest = HttpApiEndpoint.Success<typeof appApiGroup.endpoints.getManifest>['Type']
 
@@ -80,6 +86,17 @@ export interface SurfaceTables {
   readonly loginComponents: Readonly<Record<string, SurfaceLoader>>
 }
 
+/**
+ * What is written down of a page drawn before anybody has gone to it
+ * (docs/adr/0012-rsc-data-mode.md): the reads its server entry would have made
+ * for it, which the browser makes itself at the press, and the surfaces it is put
+ * together from, whose code the browser fetches until then.
+ */
+export interface DrawnAhead {
+  readonly reads: Map<string, ReadAhead>
+  readonly surfaces: Set<string>
+}
+
 export interface RenderRequest {
   /** the address asked for, query and all: what a page's server entry reads first for */
   readonly url: URL
@@ -132,6 +149,8 @@ export interface RenderRequest {
    * the page under it read the same batch.
    */
   readonly reads?: Map<string, Promise<Exit.Exit<unknown, unknown>>>
+  /** set for a page nobody has gone to yet, which is drawn with nothing read for it */
+  readonly ahead?: DrawnAhead
   /** ends when the reader goes away: every read below is cancelled with it */
   readonly signal: AbortSignal
   readonly surfaces: SurfaceTables
@@ -144,6 +163,9 @@ export const renderCorrelation = (): RenderCorrelation | undefined => store.getS
 /** runs `render` for `request`, including everything it starts */
 export const withRenderRequest = <A>(request: RenderRequest, render: () => A): A =>
   store.run(request, render)
+
+/** what to write down where a page is drawn ahead of anybody going to it, and nothing otherwise */
+export const drawnAhead = (): DrawnAhead | undefined => store.getStore()?.ahead
 
 /** the request being rendered; a render outside one is a bug in the host */
 export const renderRequest = (): RenderRequest => {
@@ -279,6 +301,89 @@ export const readApi = <ApiId extends string, Groups extends HttpApiGroup.Constr
 }
 
 /**
+ * A read of a page drawn ahead: made only if the page's server entry decides by
+ * its answer. Otherwise it is only known what would have been read.
+ */
+class Unread<A> implements Promise<A> {
+  readonly planned: ReadAhead | undefined
+  private readonly make: () => Promise<A>
+  private made: Promise<A> | undefined
+  constructor(make: () => Promise<A>, planned: ReadAhead | undefined) {
+    this.make = make
+    this.planned = planned
+  }
+  private get answer(): Promise<A> {
+    return (this.made ??= this.make())
+  }
+  get [Symbol.toStringTag]() {
+    return 'Unread'
+  }
+  // oxlint-disable-next-line unicorn/no-thenable -- it is a promise, begun when it is waited for
+  then<B = A, C = never>(
+    answered?: ((value: A) => B | PromiseLike<B>) | null,
+    failed?: ((reason: unknown) => C | PromiseLike<C>) | null,
+  ): Promise<B | C> {
+    return this.answer.then(answered, failed)
+  }
+  catch<C = never>(failed?: ((reason: unknown) => C | PromiseLike<C>) | null): Promise<A | C> {
+    return this.answer.catch(failed)
+  }
+  finally(done?: (() => void) | null): Promise<A> {
+    return this.answer.finally(done)
+  }
+}
+
+/** makes a read, or for a page drawn ahead keeps it until its answer is waited for */
+export const readWhenDrawn = <A>(
+  make: () => Promise<A>,
+  planned: () => ReadAhead | undefined,
+): Promise<A> => (drawnAhead() === undefined ? make() : new Unread(make, planned()))
+
+/** what a read of a page drawn ahead would have been, where the browser can make it by name */
+export const plannedOf = (exit: Promise<unknown>): ReadAhead | undefined =>
+  exit instanceof Unread ? exit.planned : undefined
+
+/**
+ * Whether a read is one call whose answer is held as it came, under the name of
+ * that call. The browser is told a name and nothing else, so of anything else -
+ * a list put together from its pages, an answer made into another - it would hold
+ * the wrong thing: the page reads that for itself.
+ */
+const namesItself = (read: (client: never) => unknown, key: QueryKey): boolean => {
+  const answer = Effect.succeed(undefined)
+  let called: QueryKey | undefined
+  const client = new Proxy(
+    {},
+    {
+      get: (_, group) =>
+        new Proxy(
+          {},
+          {
+            get: (__, endpoint) => (input?: unknown) => {
+              called = queryKeyOf(String(group), String(endpoint), input)
+              return answer
+            },
+          },
+        ),
+    },
+  )
+  try {
+    return read(client as never) === answer && hashKey(called ?? []) === hashKey(key)
+  } catch {
+    return false
+  }
+}
+
+const planOf = (
+  read: (client: never) => unknown,
+  { key, first }: { readonly key?: QueryKey; readonly first?: { readonly from?: unknown } },
+): ReadAhead | undefined => {
+  if (key === undefined) return undefined
+  if (first !== undefined) return { key, first }
+  return namesItself(read, key) ? { key } : undefined
+}
+
+/**
  * The same read, ended as what it was: its answer; a failure the contract
  * names or the network gave; a defect; or cancelled with the reader. For a
  * render that answers each differently, rather than take whatever the
@@ -294,6 +399,12 @@ export const readApiExit = <ApiId extends string, Groups extends HttpApiGroup.Co
      * the document that asks with the same key is handed the same answer.
      */
     readonly key?: QueryKey
+    /**
+     * Where the answer is held as the first of a list the page reads one page
+     * after another, what that page begins at; the key then ends in the name the
+     * page adds to it.
+     */
+    readonly first?: { readonly from?: unknown }
   } = {},
 ): Promise<Exit.Exit<A, E | HttpClientError.HttpClientError | Schema.SchemaError>> => {
   type Read = Promise<Exit.Exit<A, E | HttpClientError.HttpClientError | Schema.SchemaError>>
@@ -316,7 +427,7 @@ export const readApiExit = <ApiId extends string, Groups extends HttpApiGroup.Co
   const hash = hashKey(options.key)
   const made = request.reads.get(hash)
   if (made !== undefined) return made as Read
-  const making = run()
+  const making = readWhenDrawn(run, () => planOf(read, options))
   request.reads.set(hash, making)
   return making
 }
@@ -340,7 +451,9 @@ export const loadSurface = async (
   surface: BrowserSurface,
 ): Promise<ComponentType<any> | undefined> => {
   const load = loaderOf(surface)
-  return load === undefined ? undefined : (await load()).default
+  if (load === undefined) return undefined
+  drawnAhead()?.surfaces.add(surfaceLabel(surface))
+  return (await load()).default
 }
 
 /**

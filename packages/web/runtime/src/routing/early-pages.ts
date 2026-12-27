@@ -1,3 +1,4 @@
+import { aboutToOpen, answeredAhead, openPagesWith } from './pages-ahead.ts'
 import { pageAt, sameFrames } from './placed-pages.ts'
 import { framesStillHere, stillHere } from './revisit.ts'
 
@@ -19,16 +20,21 @@ const WAITING = 4
 interface Early {
   readonly at: number
   readonly given: AbortController
-  readonly response: Promise<Response | undefined>
+  response: Promise<Response | undefined>
 }
 
 type Fetch = (request: Request) => Promise<Response>
 type Decode = (stream: ReadableStream<Uint8Array>, options?: never) => Promise<unknown>
 
-let asking: ((href: string) => void) | undefined
+let asking: ((href: string, pressed: boolean) => void) | undefined
 
-/** asks for the page an address opens, unless it is here or was just asked for */
-export const askEarly = (href: string): void => asking?.(href)
+/**
+ * Asks for the page an address opens, unless it is here or was just asked for. Its
+ * code is asked for with the press and not by a pointer resting on a link: where
+ * code does not come the page on screen cannot go on (release.ts), and nobody is to
+ * be stopped in what they are doing for having passed over a link.
+ */
+export const askEarly = (href: string, pressed: boolean): void => asking?.(href, pressed)
 
 /** where the router asks the server for a page (react-router `singleFetchUrl`) */
 const flightOf = (to: URL): string | undefined => {
@@ -61,43 +67,53 @@ export const withEarlyPages = <D>(options: {
     waiting.get(key)?.given.abort()
     waiting.delete(key)
   }
-  asking = (href) => {
+  /** begins to read an answer, for the router to find it read; nothing for one that holds nothing */
+  const opened = (response: Response): Response | undefined => {
+    const { body } = response
+    if (body === null) return undefined
+    if (decoded.has(body)) return response
+    // read as it comes, so that the code it names is fetched as well
+    const payload = decode(body)
+    payload.catch(() => {})
+    // The router brings it back by its body, which has to be this one
+    // then: WebKit makes another object of it once the first is let go
+    // of, and the page would have been read twice, the second time empty.
+    decoded.set(body, payload)
+    Object.defineProperty(response, 'body', { value: body })
+    return response
+  }
+  const open = (early: Early) => {
+    early.response = early.response.then((response) =>
+      response === undefined ? undefined : opened(response),
+    )
+  }
+  openPagesWith(opened)
+  asking = (href, pressed) => {
     const to = new URL(href, window.location.href)
     if (to.origin !== window.location.origin || to.pathname === window.location.pathname) return
-    if (stillHere(to.pathname)) return
+    if (stillHere(to.pathname) || aboutToOpen(to, pressed)) return
     const key = flightOf(to)
     if (key === undefined) return
     const before = waiting.get(key)
-    if (before !== undefined && Date.now() - before.at < USABLE_MS) return
+    if (before !== undefined && Date.now() - before.at < USABLE_MS) {
+      if (pressed) open(before)
+      return
+    }
     drop(key)
     while (waiting.size >= WAITING) drop(waiting.keys().next().value!)
     const given = new AbortController()
-    waiting.set(key, {
+    const early: Early = {
       at: Date.now(),
       given,
-      response: options
-        .ahead(new Request(key, { signal: given.signal }))
-        .then((response) => {
-          if (response === undefined) return undefined
-          const { body } = response
-          if (body === null) return undefined
-          // read as it comes, so that the code it names is fetched as well
-          const payload = decode(body)
-          payload.catch(() => {})
-          // The router brings it back by its body, which has to be this one
-          // then: WebKit makes another object of it once the first is let go
-          // of, and the page would have been read twice, the second time empty.
-          decoded.set(body, payload)
-          Object.defineProperty(response, 'body', { value: body })
-          return response
-        })
-        .catch(() => undefined),
-    })
+      response: options.ahead(new Request(key, { signal: given.signal })).catch(() => undefined),
+    }
+    waiting.set(key, early)
+    if (pressed) open(early)
   }
   return {
     fetch: async (request) => {
       const early = request.method === 'GET' ? waiting.get(request.url) : undefined
-      if (early === undefined) return options.fetch(request)
+      if (early === undefined) return (await answeredAhead(request)) ?? options.fetch(request)
       waiting.delete(request.url)
       if (Date.now() - early.at >= USABLE_MS) {
         early.given.abort()

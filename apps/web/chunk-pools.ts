@@ -64,7 +64,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // some, and not every one of them calls the hooks beside it.
     {
       name: 'query',
-      test: /[\\/](?:node_modules[\\/]@tanstack[\\/](?:query-core|react-query)[\\/]|packages[\\/]web[\\/]runtime[\\/]src[\\/](?:data[\\/](?:query(?:-hydration|-key)?|api-query|read-ahead)|feedback[\\/]problem-reference)\.tsx?$)/,
+      test: /[\\/](?:node_modules[\\/]@tanstack[\\/](?:query-core|react-query)[\\/]|packages[\\/]web[\\/]runtime[\\/]src[\\/](?:data[\\/](?:query(?:-hydration|-key)?|api-query|read-ahead|whole-list)|feedback[\\/]problem-reference)\.tsx?$)/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -172,7 +172,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // fetched then.
     {
       name: 'round-frame',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|front-says|here|when|use-now|absence|capabilities|deadline-clock|admin-alerts|admin-alert-reads|BatchScreen)|desk[\\/](?:Unreadable|DeskBadge)|overview-reads|phase-alarm|live|roster[\\/]live-settle|every-page|review[\\/]QueueBadge)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:flow|flow-request|front-says|here|when|use-now|absence|capabilities|deadline-clock|admin-alerts|admin-alert-reads|BatchScreen)|desk[\\/](?:Unreadable|DeskBadge)|overview-reads|phase-alarm|live|roster[\\/]live-settle|review[\\/]QueueBadge)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

@@ -1,7 +1,7 @@
 import { firstScreen } from '@qualy/web-rsc/first-screen'
 import type { SurfacePrefetch } from '@qualy/web-rsc/request'
 import { settle } from '@qualy/web-rsc/queries'
-import { roundNoticeSlot } from '../surfaces.ts'
+import { roundNoticeSlot, type RoundNoticeContext } from '../surfaces.ts'
 import { overviewReads } from './overview-reads.ts'
 import { adminAlertReads, owesAdministration } from './batch/admin-alert-reads.ts'
 import { batchIdOf, keyed, readBatch } from './batch/batch-reads.server.ts'
@@ -24,13 +24,24 @@ import { OverviewOutline } from './desk/OverviewOutline.tsx'
 // and every read both ask for is made once for the request.
 
 /** what other plugins tell somebody opening the round comes with the page, over the desk */
-export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
-  slotReferences: (manifest.slots[roundNoticeSlot.key] ?? []).map(({ id }) => ({
-    kind: 'slot' as const,
-    slot: roundNoticeSlot.key,
-    id,
-  })),
-})
+export const prefetch: SurfacePrefetch = async ({ params, manifest }) => {
+  const batchId = batchIdOf(params)
+  const items = manifest.slots[roundNoticeSlot.key] ?? []
+  if (batchId === undefined || items.length === 0) return undefined
+  const subject = settle(await readBatch(batchId).exit)
+  if (subject.kind !== 'answer') return undefined
+  // as the desk draws them: told whose round it is, none reads what is not for the reader
+  const { personal, manage } = subject.value.batch.capabilities
+  const context: RoundNoticeContext = { batchId, personal, manage }
+  return {
+    slotReferences: items.map(({ id }) => ({
+      kind: 'slot' as const,
+      slot: roundNoticeSlot.key,
+      id,
+      contexts: [context],
+    })),
+  }
+}
 
 export default function BatchOverview({
   params = {},

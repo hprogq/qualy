@@ -22,6 +22,19 @@ const byOrder = (a: { order?: number }, b: { order?: number }) => (a.order ?? 0)
 const pathOf = (item: ResolvedNavigationItem): string | undefined =>
   item.target.kind === 'page' ? item.target.path : item.target.href
 
+/**
+ * The addresses a navigation leads to, as they are fetched ahead of a press: the
+ * sections of what is open, and then the first page of each application.
+ */
+export const leadsTo = (
+  sections: readonly (string | undefined)[],
+  apps: readonly AppEntry[],
+): readonly string[] => [
+  ...new Set([...sections, ...apps.map(({ path }) => path)].filter((path) => path !== undefined)),
+]
+
+export const pathsOf = (items: readonly ResolvedNavigationItem[]) => items.map(pathOf)
+
 /** The most specific page or parent path owns the application tab. */
 export function applicationAt(apps: readonly AppEntry[], pathname: string) {
   const inside = (path: string) => pathname === path || pathname.startsWith(`${path}/`)

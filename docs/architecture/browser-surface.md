@@ -46,20 +46,21 @@ resolutionHash、数据库/模块/源码实现细节
 
 ## 当前各公开面的形状
 
-| 公开面                           | 现在的形状                                                         | 守卫                                                                                                   |
-| -------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `GET /api/app/manifest`          | 只有产品身份:page id / path / layout contract / slot key + item id | ui-registry effect-manifest.test「names product surfaces and never what implements them」(三种 viewer) |
-| `GET /api/auth/login-methods`    | `{code, type, name, mode}`,renderer 按 `type` 找                   | effect-sign-in.test / effect-api.test                                                                  |
-| `GET /__qualy/release`           | `{schema: 2, releaseId}`                                           | release-contract.test / release-vite.test / effect-web.test / apps/web release.browser.test / smoke    |
-| `GET /health/ready` 失败         | `{_tag: "NotReady"}`,503                                           | apps/server/tests/effect-shell.test「readiness with a probe that fails」                               |
-| `/api/docs`、`/api/openapi.json` | 生产默认 404(`QUALY_API_DOCS=public` 才开)                         | apps/server/tests/api-docs.test + smoke                                                                |
-| API 错误                         | `{_tag, 公开字段}`,诊断只进 header 与日志                          | tools/tests/error-codes.test、effect-error-shape.test                                                  |
-| 409 拒绝(协议/装配/release)      | header 说哪一种,body 只有 `_tag`;不含协议窗口、不含任何 hash       | apps/server/tests/serve-middleware.test、smoke 的旧 tab 矩阵                                           |
-| 浏览器 console / RUM 上报        | surface 地址(`page:assessment/review`),不含模块路径                | apps/web/tests/rum.browser.test「the seams the runtime reports at」                                    |
-| `GET /api/app/observability`     | `{schema: 2, config}`——是否上报与上报设置;**不说 provider 是谁**   | rum provider.test「what the browser is told」、rum.browser.test、smoke                                 |
-| public 文件名                    | `e-/c-/w-/a-` + 内容哈希,不含任何源文件名                          | check-public-web                                                                                       |
-| public HTML                      | 只有产品描述,不宣告架构                                            | check-public-web                                                                                       |
-| SourceMap、surface→模块映射      | 生成 → 留在构建产物 → **不进 release store**                       | check-staged-web、release-store.test                                                                   |
+| 公开面                           | 现在的形状                                                                                                       | 守卫                                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /api/app/manifest`          | 只有产品身份:page id / path / layout contract / slot key + item id                                               | ui-registry effect-manifest.test「names product surfaces and never what implements them」(三种 viewer) |
+| `GET /api/auth/login-methods`    | `{code, type, name, mode}`,renderer 按 `type` 找                                                                 | effect-sign-in.test / effect-api.test                                                                  |
+| `GET /__qualy/release`           | `{schema: 2, releaseId}`                                                                                         | release-contract.test / release-vite.test / effect-web.test / apps/web release.browser.test / smoke    |
+| `GET /__qualy/pages`             | 导航通向的页面,每行一页:地址、权限摘要、Flight、要读取的接口名与参数、`/assets/` 哈希文件名;只答读者能打开的页面 | contracts/ui pages-ahead.test、web/rsc ahead.test、rsc-acceptance「the pages ahead」                   |
+| `GET /health/ready` 失败         | `{_tag: "NotReady"}`,503                                                                                         | apps/server/tests/effect-shell.test「readiness with a probe that fails」                               |
+| `/api/docs`、`/api/openapi.json` | 生产默认 404(`QUALY_API_DOCS=public` 才开)                                                                       | apps/server/tests/api-docs.test + smoke                                                                |
+| API 错误                         | `{_tag, 公开字段}`,诊断只进 header 与日志                                                                        | tools/tests/error-codes.test、effect-error-shape.test                                                  |
+| 409 拒绝(协议/装配/release)      | header 说哪一种,body 只有 `_tag`;不含协议窗口、不含任何 hash                                                     | apps/server/tests/serve-middleware.test、smoke 的旧 tab 矩阵                                           |
+| 浏览器 console / RUM 上报        | surface 地址(`page:assessment/review`),不含模块路径                                                              | apps/web/tests/rum.browser.test「the seams the runtime reports at」                                    |
+| `GET /api/app/observability`     | `{schema: 2, config}`——是否上报与上报设置;**不说 provider 是谁**                                                 | rum provider.test「what the browser is told」、rum.browser.test、smoke                                 |
+| public 文件名                    | `e-/c-/w-/a-` + 内容哈希,不含任何源文件名                                                                        | check-public-web                                                                                       |
+| public HTML                      | 只有产品描述,不宣告架构                                                                                          | check-public-web                                                                                       |
+| SourceMap、surface→模块映射      | 生成 → 留在构建产物 → **不进 release store**                                                                     | check-staged-web、release-store.test                                                                   |
 
 ## 浏览器按 surface 寻址
 
