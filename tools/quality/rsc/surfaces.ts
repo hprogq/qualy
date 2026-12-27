@@ -140,22 +140,21 @@ export const grantSurfaces = async (browser: Browser, scratch: Scratch, batch: s
       throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
     return (await response.json()) as A
   }
-  const { id: roleId, version: draft } = await write<{ id: string; version: number }>(
-    'POST',
-    '/iam/roles',
-    { name: 'RSC review grant', kind: 'org' },
-  )
-  const role = `/iam/roles/${roleId}`
-  const { version: eligible } = await write<{ version: number }>('PUT', `${role}/eligibility`, {
-    version: draft,
-    holderPolicy: { mode: 'unrestricted' },
-    anchorPolicy: { mode: 'unrestricted' },
+  const { id: roleId } = await write<{ id: string }>('POST', '/iam/roles', {
+    name: 'RSC review grant',
+    kind: 'org',
   })
-  const { version: configured } = await write<{ version: number }>('PUT', `${role}/permissions`, {
-    version: eligible,
-    codes: ['assessment.review.process'],
+  const none = { allow: [], forbid: [] }
+  await write('PATCH', '/iam/role-rules', {
+    permissions: { allow: [{ roleId, code: 'assessment.review.process' }], forbid: [] },
+    userTypes: { ...none, everybody: [{ roleId, on: true }] },
+    orgTypes: { ...none, everywhere: [{ roleId, on: true }] },
+    appointments: none,
   })
-  await write('PUT', `${role}/status`, { version: configured, status: 'active' })
+  const rules = await fetch(`${site}/api/iam/role-rules`, { headers: { cookie } })
+  const { roles } = (await rules.json()) as { roles: { id: string; version: number }[] }
+  const { version } = roles.find(({ id }) => id === roleId)!
+  await write('PUT', `/iam/roles/${roleId}/status`, { version, status: 'active' })
   await write('POST', `/assessment/batches/${batch}/access/temporary`, {
     who: { people: [userId] },
     roleId,

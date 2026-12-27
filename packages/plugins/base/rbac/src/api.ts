@@ -45,14 +45,14 @@ import { Authenticated } from '@qualy/auth-contract/session'
 
 // The access api, as definitions only. Paths are frozen.
 //
-// A grant is created and removed rather than edited: it names a role, a
-// person and where it applies, and changing any of those is a different grant.
+// A grant is made and taken back rather than edited: it names a role, a person
+// and where it applies, and changing any of those is a different grant. Until
+// when it holds is the one thing that may change.
 
 const roleKind = Schema.Literals(['tenant', 'org'])
 const permissionTarget = Schema.Literals(['tenant', 'org-node'])
 const coverage = Schema.Literals(['self', 'subtree'])
 
-/** what a role is and what it currently carries, as a role screen needs it */
 /**
  * Who may hold a role, and where an org role's duty applies.
  *
@@ -76,24 +76,11 @@ const anchorPolicyView = Schema.Union([
   Schema.Struct({ mode: Schema.Literal('allow-list'), orgTypeIds: Schema.Array(Schema.String) }),
 ])
 
-/** the same two, as a writer must state them: an allow-list has to list something */
-const holderPolicyWrite = Schema.Union([
-  Schema.Struct({ mode: Schema.Literal('unrestricted') }),
-  Schema.Struct({
-    mode: Schema.Literal('allow-list'),
-    userTypeIds: Schema.Array(uuidInput).check(Schema.isMaxLength(50)),
-  }),
-])
+/** how many people hold a role, of one kind of person or at one kind of unit */
+const peopleOfKind = Schema.Array(Schema.Struct({ id: Schema.String, people: Schema.Number }))
 
-const anchorPolicyWrite = Schema.Union([
-  Schema.Struct({ mode: Schema.Literal('unrestricted') }),
-  Schema.Struct({
-    mode: Schema.Literal('allow-list'),
-    orgTypeIds: Schema.Array(uuidInput).check(Schema.isMaxLength(50)),
-  }),
-])
-
-const roleShape = Schema.Struct({
+/** what a role is and carries, beside the people each of its rules speaks to */
+const role = Schema.Struct({
   id: Schema.String,
   code: Schema.String,
   name: Schema.String,
@@ -114,13 +101,6 @@ const roleShape = Schema.Struct({
   unavailablePermissions: Schema.Array(Schema.String),
   holderPolicy: holderPolicyView,
   anchorPolicy: Schema.NullOr(anchorPolicyView),
-})
-
-/** how many people hold a role, of one kind of person or at one kind of unit */
-const peopleOfKind = Schema.Array(Schema.Struct({ id: Schema.String, people: Schema.Number }))
-
-const roleWithPeople = Schema.Struct({
-  ...roleShape.fields,
   /** the roles its holders may appoint people to */
   appoints: Schema.Array(Schema.String),
   people: Schema.Number,
@@ -198,12 +178,6 @@ const permissionSourceShape = Schema.Struct({
   target: grantTargetShape,
 })
 
-const typeOptionShape = Schema.Struct({
-  id: Schema.String,
-  code: Schema.String,
-  name: Schema.String,
-})
-
 /** tenant-wide authority has nowhere to anchor; org authority needs one */
 const grantTarget = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('tenant') }),
@@ -249,39 +223,11 @@ export const accessApiGroup = HttpApiGroup.make('access')
     }).middleware(Authenticated),
   )
   .add(
-    HttpApiEndpoint.get('getRoleOptions', '/iam/role-options', {
-      success: Schema.Struct({
-        userTypes: Schema.Array(typeOptionShape),
-        // an org type has no code: it is named, and the name is the identity
-        orgTypes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-      }),
-      error: [AccessDenied],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.get('listRoles', '/iam/roles', {
-      query: Schema.Struct({
-        kind: Schema.optional(roleKind),
-        status: Schema.optional(Schema.Literals(['draft', 'active', 'disabled'])),
-      }),
-      success: Schema.Struct({
-        roles: Schema.Array(roleShape),
-        // read and manage are separate grants, so a read-only administrator
-        // gets a screen without buttons instead of buttons that answer 403
-        capabilities: Schema.Struct({
-          canManage: Schema.Boolean,
-          canEscalate: Schema.Boolean,
-        }),
-      }),
-      error: [AccessDenied],
-    }).middleware(Authenticated),
-  )
-  .add(
     // Every role with its rules at once: what it carries, who may hold it and
     // where, whom it may appoint, beside the people each rule speaks to.
     HttpApiEndpoint.get('getRoleRules', '/iam/role-rules', {
       success: Schema.Struct({
-        roles: Schema.Array(roleWithPeople),
+        roles: Schema.Array(role),
         userTypes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
         orgTypes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
         capabilities: Schema.Struct({
@@ -332,13 +278,6 @@ export const accessApiGroup = HttpApiGroup.make('access')
         RoleConflict,
         AccessDenied,
       ],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.get('getRole', '/iam/roles/:roleId', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      success: Schema.Struct({ role: roleShape }),
-      error: [RoleNotFound, AccessDenied],
     }).middleware(Authenticated),
   )
   .add(
@@ -399,113 +338,6 @@ export const accessApiGroup = HttpApiGroup.make('access')
         RoleEscalationRefused,
         LastAdministrator,
         RoleConflict,
-        AccessDenied,
-      ],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.get('getRolePermissions', '/iam/roles/:roleId/permissions', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      // the codes the role carries AND can still use. A code whose plugin is
-      // unloaded grants nothing, and the contract answers only the usable set
-      success: Schema.Struct({ codes: Schema.Array(Schema.String), version: Schema.Number }),
-      error: [RoleNotFound, AccessDenied],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.put('setRolePermissions', '/iam/roles/:roleId/permissions', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      payload: Schema.Struct({
-        version: expectedVersion,
-        codes: Schema.Array(Schema.String),
-      }),
-      success: Schema.Struct({ version: Schema.Number }),
-      error: [
-        RoleNotFound,
-        RoleVersionConflict,
-        RoleIsSystem,
-        PermissionNotFound,
-        RoleTargetMismatch,
-        RoleEscalationRefused,
-        RoleIncomplete,
-        // taking away the capability that holds this role's appointment edges
-        // up is refused here, where the edges are visible, rather than leaving
-        // them standing on nothing
-        RoleAppointmentInvalid,
-        LastAdministrator,
-        RoleConflict,
-        AccessDenied,
-      ],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.get('getRoleEligibility', '/iam/roles/:roleId/eligibility', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      success: Schema.Struct({
-        holderPolicy: holderPolicyView,
-        anchorPolicy: Schema.NullOr(anchorPolicyView),
-        version: Schema.Number,
-      }),
-      error: [RoleNotFound, AccessDenied],
-    }).middleware(Authenticated),
-  )
-  .add(
-    // which user types may hold the role, and at which org node types it may
-    // be anchored. "allowed" said neither
-    HttpApiEndpoint.put('setRoleEligibility', '/iam/roles/:roleId/eligibility', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      payload: Schema.Struct({
-        version: expectedVersion,
-        // a full replacement names both policies: omitting one and having it
-        // silently survive is how a replace quietly becomes a merge. The
-        // anchor policy is null for a tenant role and required for an org one
-        holderPolicy: holderPolicyWrite,
-        anchorPolicy: Schema.NullOr(anchorPolicyWrite),
-      }),
-      success: Schema.Struct({ version: Schema.Number }),
-      error: [
-        RoleNotFound,
-        RoleVersionConflict,
-        RoleIsSystem,
-        RoleNeedsEligibility,
-        RoleAnchorMismatch,
-        RoleUserTypeNotFound,
-        RoleOrgTypeNotFound,
-        GrantStranded,
-        RoleConflict,
-        AccessDenied,
-      ],
-    }).middleware(Authenticated),
-  )
-  .add(
-    // Which roles this one may appoint people to: the WHAT of appointment,
-    // beside iam.grant.manage's WHERE. An empty list appoints nothing.
-    HttpApiEndpoint.get('getRoleGrantableRoles', '/iam/roles/:roleId/grantable-roles', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      success: Schema.Struct({
-        roleIds: Schema.Array(Schema.String),
-        /** the offices that appoint this one: what a duty edit will echo through */
-        appointedBy: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
-        version: Schema.Number,
-      }),
-      error: [RoleNotFound, AccessDenied],
-    }).middleware(Authenticated),
-  )
-  .add(
-    HttpApiEndpoint.put('setRoleGrantableRoles', '/iam/roles/:roleId/grantable-roles', {
-      params: Schema.Struct({ roleId: uuidInput }),
-      payload: Schema.Struct({
-        version: expectedVersion,
-        roleIds: Schema.Array(uuidInput),
-      }),
-      success: Schema.Struct({ version: Schema.Number }),
-      error: [
-        RoleNotFound,
-        RoleVersionConflict,
-        RoleIsSystem,
-        RoleConflict,
-        RoleAppointmentInvalid,
-        RoleEscalationRefused,
         AccessDenied,
       ],
     }).middleware(Authenticated),

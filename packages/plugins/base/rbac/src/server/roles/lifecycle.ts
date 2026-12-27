@@ -25,19 +25,6 @@ export const makeRoleLifecycle = (
   const { audit, actorOf, authorityFor, keepsAdministrator, withDb } = deps
 
   return {
-    /** the roles of a tenant, with what each one carries */
-    list: Effect.fn('Rbac.roles.list')(function* (
-      tenantId: string,
-      filter: { kind?: 'tenant' | 'org'; status?: 'draft' | 'active' | 'disabled' },
-      actor: Principal,
-    ) {
-      const active = new Set(authorityFor(actor).activeCodes())
-      return (yield* project(tenantId))
-        .filter((role) => filter.kind === undefined || role.kind === filter.kind)
-        .filter((role) => filter.status === undefined || role.status === filter.status)
-        .map((role) => ({ role, permissions: permissionsOf(role, active) }))
-    }),
-
     /**
      * Every role with the rules it is under and the figures they speak to: who
      * holds it by kind of person and by kind of unit, and whom it may appoint.
@@ -92,20 +79,6 @@ export const makeRoleLifecycle = (
       if (!role) return yield* new RoleNotFound()
       return { role, permissions: permissionsOf(role, new Set(authorityFor(actor).activeCodes())) }
     }),
-
-    /**
-     * The user types and node types a role's eligibility may name.
-     *
-     * Its own endpoint because a role administrator does not necessarily hold
-     * the user-type or org-tree read permissions, and an empty picker is a
-     * worse answer than a scoped one.
-     */
-    options: Effect.fn('Rbac.roles.options')(function* (tenantId: string) {
-      return {
-        userTypes: yield* userTypeOptions(tenantId),
-        orgTypes: yield* orgTypeOptions(tenantId),
-      }
-    }, Effect.orDie),
 
     create: Effect.fn('Rbac.roles.create')(function* (
       tenantId: string,

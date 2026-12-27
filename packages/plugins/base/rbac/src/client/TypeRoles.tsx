@@ -141,7 +141,7 @@ export default function TypeRoles({
         onConfirm={() => {
           if (held === null) return
           setHeld(null)
-          go('rbac/role', { params: { roleId: held.id } })
+          go('rbac/roles', { search: { role: held.id, tab: 'people' } })
         }}
       />
     </FolioPart>

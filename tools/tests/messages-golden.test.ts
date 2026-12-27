@@ -17,7 +17,9 @@ import { repoRoot } from '../lib/manifest.ts'
 // at every case it names and one it does not (fixtures/messages-golden.json,
 // written once from the Lingui runtime before it left). A message whose
 // source is still the one migrated must render exactly as it did; one
-// edited since is its author's to read, and is skipped by its hash.
+// edited since is its author's to read, and is skipped by its hash. Once
+// half of the record is of messages that are gone or were edited, those are
+// taken out of it: nothing is compared with them any more.
 //
 // What this holds after the migration is the compiler: an upgrade of
 // Paraglide or of the ICU plugin that renders a plural, an exact case or a

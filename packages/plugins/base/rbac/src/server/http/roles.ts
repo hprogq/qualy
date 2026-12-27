@@ -5,7 +5,6 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { render } from '@qualy/text'
 import type { RoleRow as RoleProjection } from '../db.ts'
-import { ESCALATE } from '../escalation.ts'
 import { Access } from '../index.ts'
 import { handlersOf } from './handler.ts'
 
@@ -80,29 +79,6 @@ export const roleHandlers = handlersOf({
     }
   }),
 
-  getRoleOptions: Effect.fn('access.getRoleOptions.handler')(function* () {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.read')
-    return yield* access.roles.options(principal.tenantId)
-  }),
-
-  listRoles: Effect.fn('access.listRoles.handler')(function* ({ query }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.read')
-    const found = yield* access.roles.list(principal.tenantId, query, principal)
-    return {
-      roles: found.map(({ role, permissions }) => toRoleShape(role, permissions)),
-      capabilities: {
-        canManage: yield* rbac.hasPermission(principal, 'iam.role.manage'),
-        canEscalate: yield* rbac.hasPermission(principal, ESCALATE),
-      },
-    }
-  }),
-
   getRoleRules: Effect.fn('access.getRoleRules.handler')(function* () {
     const access = yield* Access
     const rbac = yield* Rbac
@@ -139,19 +115,6 @@ export const roleHandlers = handlersOf({
     const principal = yield* CurrentUser
     yield* access.roles.changeRules(principal.tenantId, payload, principal)
     return { ok: true as const }
-  }),
-
-  getRole: Effect.fn('access.getRole.handler')(function* ({ params }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.read')
-    const { role, permissions } = yield* access.roles.get(
-      principal.tenantId,
-      params.roleId,
-      principal,
-    )
-    return { role: toRoleShape(role, permissions) }
   }),
 
   createRole: Effect.fn('access.createRole.handler')(function* ({ payload }) {
@@ -200,90 +163,6 @@ export const roleHandlers = handlersOf({
         principal.tenantId,
         params.roleId,
         payload.status,
-        payload.version,
-        principal,
-      ),
-    }
-  }),
-
-  getRolePermissions: Effect.fn('access.getRolePermissions.handler')(function* ({ params }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.read')
-    const carried = yield* access.roles.getPermissions(principal.tenantId, params.roleId, principal)
-    return { codes: carried.active, version: carried.version }
-  }),
-
-  setRolePermissions: Effect.fn('access.setRolePermissions.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.manage')
-    return {
-      version: yield* access.roles.setPermissions(
-        principal.tenantId,
-        params.roleId,
-        payload.codes,
-        payload.version,
-        principal,
-      ),
-    }
-  }),
-
-  getRoleEligibility: Effect.fn('access.getRoleEligibility.handler')(function* ({ params }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.read')
-    return yield* access.roles.getEligibility(principal.tenantId, params.roleId)
-  }),
-
-  getRoleGrantableRoles: Effect.fn('access.getRoleGrantableRoles.handler')(function* ({ params }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.read')
-    return yield* access.roles.getGrantableRoles(principal.tenantId, params.roleId)
-  }),
-
-  setRoleGrantableRoles: Effect.fn('access.setRoleGrantableRoles.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    // the appointment graph is security policy of its own: who appoints
-    // whom routes authority, so redrawing it is not ordinary role editing
-    yield* rbac.require(principal, 'iam.role.appointment.manage')
-    return {
-      version: yield* access.roles.setGrantableRoles(
-        principal.tenantId,
-        params.roleId,
-        payload.roleIds,
-        payload.version,
-        principal,
-      ),
-    }
-  }),
-
-  setRoleEligibility: Effect.fn('access.setRoleEligibility.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const access = yield* Access
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'iam.role.manage')
-    return {
-      version: yield* access.roles.setEligibility(
-        principal.tenantId,
-        params.roleId,
-        payload,
         payload.version,
         principal,
       ),

@@ -47,24 +47,13 @@ const plugin = Plugin.define(
     component: Ui.react('./client/RolesPage'),
     layout: APP_SHELL,
     visibility: permissionOf('iam.role.read'),
+    object: { type: 'iam.role', param: 'role', in: 'query' },
     navigation: {
       label: text(m.navigation_roles),
       icon: 'shield-check',
       order: 30,
       group: 'org/people',
     },
-  }),
-  // One role's own page, reached from its row: configuring a role is three
-  // tabs and two switches, which is a page's worth and was a cramped half of
-  // one while it shared the screen with the list.
-  Ui.page({
-    id: 'rbac/role',
-    path: '/organization/roles/:roleId',
-    component: Ui.react('./client/RolePage'),
-    layout: APP_SHELL,
-    title: text(m.roles_edit),
-    visibility: permissionOf('iam.role.read'),
-    object: { type: 'iam.role', param: 'roleId' },
   }),
   // What one person has been granted, as a section of their record. The
   // page is this plugin's because the grants are: the user screen used to

@@ -14,7 +14,6 @@
       "react-server": "./src/client/AccountRolesPage.server.tsx",
       "default": "./src/client/AccountRolesPage.tsx"
     },
-    "./client/RolePage": "./src/client/RolePage.tsx",
     "./client/RolesPage": {
       "react-server": "./src/client/RolesPage.server.tsx",
       "default": "./src/client/RolesPage.tsx"

@@ -141,7 +141,7 @@ export const rolesOfUnitType: TypeUsageReporter<Orm | Rbac> = {
               items: (yield* rbac.hasPermission(as, 'iam.role.read'))
                 ? rows.map((row) => ({ id: row.id, name: row.name, holds: row.named !== null }))
                 : null,
-              target: { pageId: 'rbac/roles' },
+              target: { pageId: 'rbac/roles', search: { tab: 'who' } },
             },
           ]
         }),

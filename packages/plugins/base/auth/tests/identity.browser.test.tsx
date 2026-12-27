@@ -1,5 +1,3 @@
-import RolesPage from '@qualy/plugin-rbac/client/RolesPage'
-import RolePage from '@qualy/plugin-rbac/client/RolePage'
 import UsersPage from '../src/client/iam/UsersPage.tsx'
 import UserDetailHeader from '../src/client/iam/UserDetailHeader.tsx'
 import UserProfilePage from '../src/client/iam/UserProfilePage.tsx'
@@ -7,11 +5,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { type ApiResult, type ClientOf } from '@qualy/web-runtime/api'
 import { type authApi } from '@qualy/plugin-auth/client/api'
-import { type accessApi } from '@qualy/plugin-rbac/client/api'
 
 // the rows as the api answers them: a fixture typed from a hand-written copy
 // kept compiling after the api's own shape moved
-type RoleDto = ApiResult<typeof accessApi, 'access', 'listRoles'>['roles'][number]
 type UserDto = ApiResult<typeof authApi, 'identity', 'getUser'>['user']
 import { Effect } from 'effect'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -24,8 +20,6 @@ import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from '.
 // language, and whether a form can be submitted twice.
 
 const USER_TYPE_ID = '11111111-1111-4111-8111-111111111111'
-const ROLE_ID = '22222222-2222-4222-8222-222222222222'
-const ADMIN_ROLE_ID = '33333333-3333-4333-8333-333333333333'
 const COLLEGE_TYPE_ID = '44444444-4444-4444-8444-444444444444'
 const DEPARTMENT_TYPE_ID = '55555555-5555-4555-8555-555555555555'
 const USER_ID = '66666666-6666-4666-8666-666666666666'
@@ -47,41 +41,16 @@ const user = (over: Partial<UserDto> = {}): UserDto => ({
   ...over,
 })
 
-// The fixtures are the contract's own types, so a field that is added,
-// renamed or dropped fails the typecheck of this file instead of quietly
-// reaching a screen as undefined. A missing field rarely crashes: the role
-// editor reads an absent `systemKey` as "this role is fixed" and removes
-// every action, which looks like a screen that simply has none.
-const role = (over: Partial<RoleDto> = {}): RoleDto => ({
-  id: ROLE_ID,
-  code: 'org-manager',
-  name: '院系管理员',
-  description: null,
-  kind: 'org',
-  status: 'active',
-  holdsEveryPermission: false,
-  systemKey: null,
-  assignable: true,
-  version: 5,
-  grantCount: 0,
-  everGranted: false,
-  permissions: [],
-  unavailablePermissions: [],
-  holderPolicy: { mode: 'allow-list', userTypeIds: [] },
-  anchorPolicy: { mode: 'allow-list', orgTypeIds: [] },
-  ...over,
-})
-
 // keys are checked against the real clients these screens derive, so a
 // procedure that is renamed on the server takes this file down with it
 // rather than leaving a stub nobody calls and a screen reading undefined
-type Clients = ClientOf<typeof authApi> & ClientOf<typeof accessApi>
+type Clients = ClientOf<typeof authApi>
 type Stubs<Namespace extends keyof Clients> = Partial<
   Record<keyof Clients[Namespace], (...args: never[]) => unknown>
 >
 
 // Defaults per namespace, overridden one method at a time: a test that only
-// cares about roles must not have to restate every identity procedure, and
+// cares about one of them must not have to restate the others, and
 // forgetting one is a crash rather than a failed assertion.
 const identityStubs = (over: Stubs<'identity'> = {}): Stubs<'identity'> => ({
   listUserTypes: () => Effect.succeed({ userTypes: [], capabilities: { canManage: false } }),
@@ -114,250 +83,11 @@ const identityStubs = (over: Stubs<'identity'> = {}): Stubs<'identity'> => ({
   ...over,
 })
 
-const accessStubs = (over: Stubs<'access'> = {}): Stubs<'access'> => ({
-  listPermissions: () => Effect.succeed({ permissions: [] }),
-  getRoleOptions: () => Effect.succeed({ userTypes: [], orgTypes: [] }),
-  getRoleGrantableRoles: () => Effect.succeed({ roleIds: [], appointedBy: [], version: 1 }),
-  listRoles: () =>
-    Effect.succeed({ roles: [], capabilities: { canManage: false, canEscalate: false } }),
-  getUserRoleGrants: () => Effect.succeed({ grants: [] }),
-  getRoleGrantOptions: () => Effect.succeed({ roles: [] }),
-  ...over,
-})
-
-const stubs = ({
-  identity,
-  access,
-}: { identity?: Stubs<'identity'>; access?: Stubs<'access'> } = {}) => ({
+const stubs = ({ identity }: { identity?: Stubs<'identity'> } = {}) => ({
   app: { getManifest: () => Effect.succeed(emptyManifest()) },
   identity: identityStubs(identity),
-  access: accessStubs(access),
 })
 
-describe('roles screen', () => {
-  it('keeps the canonical administrator role out of reach', async () => {
-    await renderScreen({
-      client: fakeClient(
-        stubs({
-          access: {
-            listRoles: () =>
-              Effect.succeed({
-                roles: [
-                  role({
-                    id: ADMIN_ROLE_ID,
-                    code: 'tenant-admin',
-                    name: '机构管理员',
-                    kind: 'tenant',
-                    systemKey: 'tenant-admin',
-                    holdsEveryPermission: true,
-                    permissions: ['iam.role.manage'],
-                  }),
-                ],
-                capabilities: { canManage: true, canEscalate: false },
-              }),
-          },
-        }),
-      ),
-      path: '/admin/roles/:roleId',
-      route: `/admin/roles/${ADMIN_ROLE_ID}`,
-      children: <RolePage />,
-    })
-
-    await expect.element(page.getByText('机构管理员').first()).toBeInTheDocument()
-    // it is not renamed, not appointed through, and not saved
-    expect(page.getByRole('button', { name: '重命名' }).elements()).toHaveLength(0)
-    expect(page.getByRole('button', { name: '保存权限' }).elements()).toHaveLength(0)
-    expect(page.getByRole('tab', { name: '可任命' }).elements()).toHaveLength(0)
-    // and its standing offers nothing to switch and nothing destructive
-    await expect.element(page.getByTestId('role-standing')).toHaveAttribute('data-status', 'active')
-    expect(page.getByRole('button', { name: '删除角色' }).elements()).toHaveLength(0)
-    expect(page.getByRole('tab', { name: '停用' }).elements()).toHaveLength(0)
-  })
-
-  it('does not present a failed supporting query as an empty picker', async () => {
-    await renderScreen({
-      client: fakeClient(
-        stubs({
-          access: {
-            listRoles: () =>
-              Effect.succeed({
-                roles: [role()],
-                capabilities: { canManage: true, canEscalate: false },
-              }),
-            // the permission catalog is what fills the checkbox list, and a
-            // failure here is otherwise indistinguishable from "no permissions"
-            listPermissions: () => Effect.fail(apiError('INTERNAL_SERVER_ERROR', undefined)),
-          },
-        }),
-      ),
-      path: '/admin/roles/:roleId',
-      route: `/admin/roles/${ROLE_ID}`,
-      children: <RolePage />,
-    })
-
-    await expect.element(page.getByText('院系管理员').first()).toBeInTheDocument()
-    // the section reports the failure and offers a retry rather than
-    // rendering an empty, apparently-complete checkbox list
-    await expect.element(page.getByRole('button', { name: '重试' }).first()).toBeInTheDocument()
-    expect(page.getByRole('button', { name: '重试' }).elements()).toHaveLength(1)
-    expect(page.getByRole('checkbox').elements()).toHaveLength(0)
-    // the tab whose data did load is unaffected. Only the permissions tab
-    // draws from the catalog: creation takes identity and kind, and
-    // everything a role needs before it can be activated comes afterwards.
-    await page.getByRole('tab', { name: '任职条件' }).click()
-    await expect
-      .element(page.getByRole('radio', { name: '仅指定类型', exact: false }).first())
-      .toBeInTheDocument()
-  })
-
-  // The form used to collect permissions and eligibility and then send only
-  // the identity fields, so a careful administrator filled in three pickers
-  // that were discarded on submit. It now asks for what it actually sends.
-  it('creates a role from what the form asks for, including its kind', async () => {
-    const create = vi.fn(() => Effect.succeed({ id: 'created-role' }))
-    await renderScreen({
-      client: fakeClient(
-        stubs({
-          access: {
-            listRoles: () =>
-              Effect.succeed({
-                roles: [],
-                capabilities: { canManage: true, canEscalate: false },
-              }),
-            createRole: create,
-          },
-        }),
-      ),
-      route: '/admin/roles',
-      children: <RolesPage />,
-    })
-
-    await page.getByRole('button', { name: '新建组织角色' }).click()
-    await expect.element(page.getByRole('group', { name: '生效范围' })).toBeInTheDocument()
-    // nothing is asked for that creation cannot carry
-    expect(page.getByRole('group', { name: '权限' }).elements()).toHaveLength(0)
-    expect(page.getByRole('group', { name: '可以授予这些用户类型' }).elements()).toHaveLength(0)
-
-    await page.getByRole('textbox', { name: '名称' }).fill('审核员')
-    await page.getByRole('radio', { name: /在全机构范围/ }).click()
-    await page.getByRole('button', { name: '创建' }).click()
-
-    await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1))
-    expect(create).toHaveBeenCalledWith({ payload: { name: '审核员', kind: 'tenant' } })
-  })
-
-  // Editing an active role's permissions is editing the office itself: the
-  // save must state its blast radius and carry the version the editor read,
-  // and a tick the user takes back before saving must send nothing.
-  it('saves a changed permission set through the stated-impact confirmation', async () => {
-    const save = vi.fn(() => Effect.succeed({ ok: true as const }))
-    const permission = (code: string, label: string) => ({
-      code,
-      plugin: 'assessment',
-      name: label,
-      description: null,
-      groupKey: 'assessment',
-      group: '综合测评',
-      target: 'org-node' as const,
-    })
-    await renderScreen({
-      client: fakeClient(
-        stubs({
-          access: {
-            listRoles: () =>
-              Effect.succeed({
-                roles: [role({ grantCount: 3, permissions: ['assessment.batch.read'] })],
-                capabilities: { canManage: true, canEscalate: false },
-              }),
-            listPermissions: () =>
-              Effect.succeed({
-                permissions: [
-                  permission('assessment.batch.read', '查看批次'),
-                  permission('assessment.batch.manage', '编辑批次'),
-                ],
-              }),
-            setRolePermissions: save,
-          },
-        }),
-      ),
-      path: '/admin/roles/:roleId',
-      route: `/admin/roles/${ROLE_ID}`,
-      children: <RolePage />,
-    })
-
-    const manage = page.getByRole('checkbox', { name: '编辑批次', exact: false })
-    await expect.element(manage).toBeInTheDocument()
-    await expect.element(manage).not.toBeChecked()
-    await manage.click()
-    await expect.element(manage).toBeChecked()
-
-    // the role is active and held: the save asks first, out loud
-    await page.getByRole('button', { name: '保存权限' }).click()
-    await expect.element(page.getByRole('alertdialog')).toBeInTheDocument()
-    await page.getByRole('alertdialog').getByRole('button', { name: '保存', exact: false }).click()
-
-    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1))
-    // the version the editor read, and the set as the user left it: the
-    // held tick first, the new one appended by the click
-    expect(save).toHaveBeenCalledWith({
-      params: { roleId: ROLE_ID },
-      payload: { version: 5, codes: ['assessment.batch.read', 'assessment.batch.manage'] },
-    })
-  })
-
-  it('asks before deleting, in a dialog that can be read and cancelled', async () => {
-    const remove = vi.fn(() => Effect.succeed({ ok: true as const }))
-    await renderScreen({
-      client: fakeClient(
-        stubs({
-          access: {
-            listRoles: () =>
-              Effect.succeed({
-                roles: [role()],
-                capabilities: { canManage: true, canEscalate: false },
-              }),
-            deleteRole: remove,
-          },
-        }),
-      ),
-      path: '/admin/roles/:roleId',
-      route: `/admin/roles/${ROLE_ID}`,
-      children: <RolePage />,
-    })
-
-    await expect.element(page.getByText('院系管理员').first()).toBeInTheDocument()
-    // deleting a role is a decision about its standing, so it lives with the
-    // rest of them rather than beside what the role may do
-    await page.getByRole('button', { name: '删除角色' }).click()
-    // it asks before it acts, in a dialog of its own
-    await expect.element(page.getByRole('alertdialog')).toBeInTheDocument()
-    await page.getByRole('button', { name: '取消' }).click()
-    expect(remove).not.toHaveBeenCalled()
-
-    await page.getByRole('button', { name: '删除角色' }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: '删除', exact: true }).click()
-    expect(remove).toHaveBeenCalledTimes(1)
-    // deleting states the version it read, so a role edited meanwhile is a
-    // refusal rather than a surprise
-    expect(remove).toHaveBeenCalledWith({
-      params: { roleId: ROLE_ID },
-      // a delete carries its version in the query, since it has no body
-      query: { version: '5' },
-    })
-  })
-})
-
-// Granting is two questions and their order is the whole design: the roles a
-// caller may pass on depend on where the grant is anchored, so the target is
-// chosen first and the list is refetched for it. A screen that asked for the
-// role first would offer roles the target then invalidates, and the refusal
-// would arrive as a rejected submission.
-//
-// Before this, the screen could only revoke. The api had every piece.
-// The workspace reads left to right - the unit, its roster, the open
-// person - and every choice lives in the query string. The roster asks the
-// server for the unit it says it is showing, and the open person survives a
-// reload because the address carries them.
 describe('users workspace', () => {
   const personAnswer = (over: Partial<UserDto> = {}) => ({
     user: user({ manageable: true, ...over }),

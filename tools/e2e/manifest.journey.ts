@@ -21,7 +21,12 @@ const holdsRecords = (value: unknown): boolean =>
       : false
 
 /** what an administrator's pages read, asked with whatever session there is */
-const ADMIN_READS = ['/api/iam/roles', '/api/iam/permissions', '/api/org/types', '/api/org/tree']
+const ADMIN_READS = [
+  '/api/iam/role-rules',
+  '/api/iam/permissions',
+  '/api/org/types',
+  '/api/org/tree',
+]
 
 const ADMIN_PAGES = ['/organization/tree', '/organization/roles', '/organization/users']
 
@@ -86,7 +91,7 @@ describe('a reader handed an administrator’s manifest', () => {
     await page.unroute('**/api/app/manifest')
     await page.context().clearCookies()
     await signIn(page, 'admin')
-    const roles = (await (await page.request.get('/api/iam/roles')).json()) as {
+    const roles = (await (await page.request.get('/api/iam/role-rules')).json()) as {
       roles: { name: string }[]
     }
     expect(roles.roles.map((one) => one.name)).not.toContain(probe)
