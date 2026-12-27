@@ -65,6 +65,26 @@ const styles = stylex.create({
     color: tokens.foreground,
     boxShadow: `inset 0 -2px 0 ${tokens.foreground}`,
   },
+  // a switch between the faces of a page, as `ToggleGroup` draws it for a thumb
+  ways: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    height: 44,
+    padding: 4,
+    borderRadius: 32,
+    fontSize: 14,
+    fontWeight: 500,
+    lineHeight: '36px',
+    textAlign: 'center',
+    color: tokens.mutedForeground,
+    backgroundColor: tokens.surfaceMuted,
+  },
+  way: { minWidth: 0, flexGrow: 1, flexBasis: '0%', borderRadius: 28, whiteSpace: 'nowrap' },
+  wayOn: {
+    color: tokens.foreground,
+    backgroundColor: tokens.background,
+    boxShadow: '0 1px 2px 0 rgb(0 0 0 / 0.08)',
+  },
   // ---- in the hand ----
   hand: { display: 'flex', flexDirection: 'column' },
   handHead: {
@@ -75,8 +95,18 @@ const styles = stylex.create({
     paddingBlockStart: 16,
     paddingInline: layout.pageGutter,
   },
+  handBare: { gap: 2, paddingBlockStart: 12, paddingInlineEnd: 6 },
+  bare: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
+  // whose lines are shown, as the key that chooses it stands there
+  scope: {
+    display: 'flex',
+    height: 44,
+    alignItems: 'center',
+    paddingInline: layout.pageGutter,
+  },
   handName: { flexGrow: 1, fontSize: 22, lineHeight: '30px', fontWeight: 600 },
-  handBlock: { paddingInline: layout.pageGutter, paddingBlockStart: 12 },
+  handBlock: { paddingInline: layout.pageGutter },
+  above: (room: number) => ({ paddingBlockStart: room }),
   handRow: { display: 'flex', gap: 8 },
   grow: { flexGrow: 1 },
   body: { overflow: 'hidden' },
@@ -89,13 +119,20 @@ export function OutlineKey({
   icon: Glyph,
   name,
   main = false,
+  bare = false,
 }: {
   icon?: Icon
   name: string
   main?: boolean
+  /** without an edge, as keys stand beside the name of a page in the hand */
+  bare?: boolean
 }) {
   return (
-    <Button variant={main ? 'default' : 'outline'} tabIndex={-1}>
+    <Button
+      variant={main ? 'default' : bare ? 'ghost' : 'outline'}
+      tabIndex={-1}
+      {...(bare ? { className: stylex.props(styles.bare).className } : {})}
+    >
       {Glyph !== undefined && <Glyph aria-hidden />}
       {name}
     </Button>
@@ -124,19 +161,35 @@ export function OutlineTabs({ names, chosen }: { names: readonly string[]; chose
   )
 }
 
+/** the faces of a page, the open one among them */
+export function OutlineWays({ names, chosen }: { names: readonly string[]; chosen: number }) {
+  return (
+    <div {...stylex.props(styles.ways)}>
+      {names.map((name, at) => (
+        <span key={name} {...stylex.props(styles.way, at === chosen && styles.wayOn)}>
+          {name}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 /** the page's own name in the hand, with the keys beside it, and what is under it */
 export function HandHead({
   name,
   keys,
+  bare = false,
   children,
 }: {
   name: ReactNode
   keys?: ReactNode
+  /** its keys stand without an edge, their words where the page ends */
+  bare?: boolean
   children?: ReactNode
 }) {
   return (
     <>
-      <div {...stylex.props(styles.handHead)}>
+      <div {...stylex.props(styles.handHead, bare && styles.handBare)}>
         <h1 {...stylex.props(styles.handName)}>{name}</h1>
         {keys}
       </div>
@@ -145,9 +198,31 @@ export function HandHead({
   )
 }
 
+/** whose lines are shown, in the hand: the name of a unit, and nobody knows which */
+export function HandScope({ wide }: { wide: number }) {
+  return (
+    <div {...stylex.props(styles.scope)}>
+      <Bone w={wide} h={15} />
+    </div>
+  )
+}
+
 /** something across the page in the hand, within its margins */
-export function HandBlock({ children, row = false }: { children: ReactNode; row?: boolean }) {
-  return <div {...stylex.props(styles.handBlock, row && styles.handRow)}>{children}</div>
+export function HandBlock({
+  children,
+  row = false,
+  room = 12,
+}: {
+  children: ReactNode
+  row?: boolean
+  /** how far it stands from what is over it */
+  room?: number
+}) {
+  return (
+    <div {...stylex.props(styles.handBlock, styles.above(room), row && styles.handRow)}>
+      {children}
+    </div>
+  )
 }
 
 export function FolioOutline({
@@ -158,6 +233,7 @@ export function FolioOutline({
   wide = false,
   lines,
   title,
+  known,
   crumb = false,
   tools,
   legend,
@@ -178,6 +254,8 @@ export function FolioOutline({
   lines?: readonly OutlineLine[]
   /** what the sheet is about, where that is known */
   title?: string | undefined
+  /** what is known already and stands beside that */
+  known?: ReactNode
   /** it stands under groups, whose names come with it */
   crumb?: boolean
   tools?: ReactNode
@@ -230,6 +308,7 @@ export function FolioOutline({
                     ),
                   }
                 : {})}
+              {...(known === undefined ? {} : { note: known })}
               {...(tools === undefined ? {} : { tools })}
               ruled={tabs === undefined}
             >

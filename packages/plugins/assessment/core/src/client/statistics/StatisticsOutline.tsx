@@ -3,6 +3,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon } from 'lucide-react'
 import { state_loading } from '@qualy/web-i18n/messages'
+import { AtWidth } from '@qualy/ui/at-width'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
 import {
   Bone,
@@ -28,11 +29,22 @@ const styles = stylex.create({
   part: { paddingInline: { default: 36, [breakpoints.phone]: 16 } },
   heading: { display: 'flex', minHeight: 32, alignItems: 'center', gap: 14 },
   facts: { display: 'flex', flexWrap: 'wrap', gap: 20, paddingBlock: '10px 14px' },
+  // on a phone each of them has a line for its name and one for what it comes to
+  factsHand: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+    rowGap: 6,
+    marginBlock: '6px 14px',
+  },
+  factHand: { display: 'flex', height: 42, flexDirection: 'column', gap: 8, paddingBlockStart: 5 },
+  third: { gridColumn: 'span 2' },
+  half: { gridColumn: 'span 3' },
   room: { height: 28 },
   names: { marginInlineStart: 'auto' },
   axis: { display: 'flex', justifyContent: 'space-between', paddingBlockStart: 10 },
   scale: { display: 'flex', height: 26, alignItems: 'center' },
   asked: { display: 'flex', flexDirection: 'column' },
+  askedHand: { flexBasis: { default: null, [breakpoints.phone]: '100%' } },
   line: { display: 'flex', height: 32, alignItems: 'center', gap: 12 },
   lined: {
     height: 33,
@@ -52,13 +64,23 @@ const styles = stylex.create({
     borderColor: tokens.divider,
     borderRadius: 10,
   },
-  bands: { display: 'flex', flexDirection: 'column', marginBlock: '9px 12px' },
+  // the names of the groups over their pieces, and what the row is at its foot;
+  // over both of them on a phone (GroupBands.tsx)
+  bands: { display: 'flex', flexDirection: 'column', marginBlock: '10px 9px' },
   band: {
     display: 'grid',
     gridTemplateColumns: { default: '108px minmax(0, 1fr)', [breakpoints.phone]: '1fr' },
+    gridTemplateRows: { default: '22px 24px', [breakpoints.phone]: '26px 24px 24px' },
+    alignItems: 'end',
+  },
+  bandEmpty: { display: { default: 'block', [breakpoints.phone]: 'none' } },
+  bandNames: { display: 'flex', height: 18, alignItems: 'center' },
+  bandName: {
+    display: 'flex',
+    height: 16,
+    order: { default: 0, [breakpoints.phone]: -1 },
     alignItems: 'center',
   },
-  bandName: { display: 'flex', height: 18, alignItems: 'center' },
   page: { fontSize: { default: 14, [breakpoints.phone]: 15 } },
   head: {
     paddingBlockStart: { default: 4, [breakpoints.phone]: 10 },
@@ -81,6 +103,12 @@ const styles = stylex.create({
     letterSpacing: '-0.02em',
   },
   grow: { flexGrow: 1 },
+  // up to when it counts, which on a desk stands beside the name
+  dates: {
+    display: { default: 'none', [breakpoints.phone]: 'flex' },
+    height: 25,
+    alignItems: 'center',
+  },
   pair: {
     display: { default: 'none', [breakpoints.phone]: 'grid' },
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -105,11 +133,13 @@ export function GroupsOutline() {
       <div {...stylex.props(styles.bands)}>
         {[0, 1].map((band) => (
           <div key={band} {...stylex.props(styles.band)}>
-            <span />
-            <span {...stylex.props(styles.bandName)}>
+            <span {...stylex.props(styles.bandEmpty)} />
+            <span {...stylex.props(styles.bandNames)}>
               <Bone w={82} h={10} />
             </span>
-            <Bone w={band === 0 ? 52 : 66} h={11} />
+            <span {...stylex.props(styles.bandName)}>
+              <Bone w={band === 0 ? 52 : 66} h={11} />
+            </span>
             <OutlineStrip legend={0} />
           </div>
         ))}
@@ -196,13 +226,35 @@ export function StatisticsOutline({ tab }: { tab: StatisticsTab }) {
           {reviews ? (
             <div {...stylex.props(styles.room)} />
           ) : (
-            <div {...stylex.props(styles.facts)}>
-              {[74, 66, 78, 116, 122].map((wide) => (
-                <Bone key={wide} w={wide} h={11} />
-              ))}
-            </div>
+            <>
+              <AtWidth from={768}>
+                <div {...stylex.props(styles.facts)}>
+                  {[74, 66, 78, 116, 122].map((wide) => (
+                    <Bone key={wide} w={wide} h={11} />
+                  ))}
+                </div>
+              </AtWidth>
+              <AtWidth below={768}>
+                <div {...stylex.props(styles.factsHand)}>
+                  {[34, 36, 38, 48, 50].map((wide, at) => (
+                    <span
+                      key={wide}
+                      {...stylex.props(styles.factHand, at < 3 ? styles.third : styles.half)}
+                    >
+                      <Bone w={wide} h={10} />
+                      <Bone w={at < 3 ? 42 : 96} h={13} />
+                    </span>
+                  ))}
+                </div>
+              </AtWidth>
+            </>
           )}
-          <OutlineColumns height={reviews ? 200 : 233} shape={reviews ? 'growing' : 'heap'} />
+          <AtWidth from={768}>
+            <OutlineColumns height={reviews ? 200 : 233} shape={reviews ? 'growing' : 'heap'} />
+          </AtWidth>
+          <AtWidth below={768}>
+            <OutlineColumns height={170} shape={reviews ? 'growing' : 'heap'} />
+          </AtWidth>
           <div {...stylex.props(styles.axis)}>
             {(reviews ? [72, 72] : [26, 26, 26, 26, 26]).map((wide, at) => (
               <Bone key={at} w={wide} h={10} />
@@ -212,7 +264,7 @@ export function StatisticsOutline({ tab }: { tab: StatisticsTab }) {
             {reviews ? <Bone w={62} h={10} /> : <OutlineLegend names={3} />}
           </div>
         </div>
-        <div {...stylex.props(part.beside, styles.asked)}>
+        <div {...stylex.props(part.beside, styles.asked, styles.askedHand)}>
           {!reviews && (
             <>
               <div {...stylex.props(styles.line)}>
@@ -258,6 +310,9 @@ export function StatisticsPageOutline({ tab }: { tab: StatisticsTab }) {
               <div {...stylex.props(styles.pair)}>
                 <Bone w="100%" h={44} />
                 <Bone w="100%" h={44} />
+              </div>
+              <div {...stylex.props(styles.dates)}>
+                <Bone w={168} h={11} />
               </div>
               <OutlineTabs names={names} chosen={STATISTICS_TABS.indexOf(tab)} />
             </header>

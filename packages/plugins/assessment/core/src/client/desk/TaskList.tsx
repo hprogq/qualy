@@ -2,10 +2,11 @@ import { type ReactNode, useCallback, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
 import { Ring } from '@qualy/ui/ring'
-import { OutlineRows } from '@qualy/ui/outline'
+import { Arrives, OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useArrival } from '@qualy/ui/use-arrival'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
 import { Quiet } from './Quiet.tsx'
 import { TaskKey, TaskRow, TaskTelling } from './TaskRow.tsx'
@@ -92,6 +93,7 @@ export function TaskList({
   before?: ReactNode
 }) {
   const [whole, setWhole] = useState(false)
+  const arrival = useArrival()
   const [told, setTold] = useState(0)
   const tell = useCallback((by: 1 | -1) => setTold((was) => was + by), [])
   const count = tasks.length + told
@@ -116,7 +118,7 @@ export function TaskList({
       {pending ? (
         <OutlineRows flush rows={2} height={62} lead="ring" />
       ) : (
-        <>
+        <Arrives>
           {shown.map((task) => {
             return (
               <TaskRow
@@ -166,16 +168,17 @@ export function TaskList({
             </Button>
           )}
           {failed !== null && <Unreadable says={m.overview_adminFailed()} again={failed} />}
-          {tasks.length === 0 && failed === null && (
-            <Quiet
-              data-testid="desk-clear"
-              kind="done"
-              title={m.desk_clear()}
-              says={clear.says}
-              xstyle={styles.clear}
-            />
-          )}
-        </>
+        </Arrives>
+      )}
+      {/* beside what stands before it, which takes it away again */}
+      {!pending && tasks.length === 0 && failed === null && (
+        <Quiet
+          data-testid="desk-clear"
+          kind="done"
+          title={m.desk_clear()}
+          says={clear.says}
+          xstyle={[styles.clear, arrival]}
+        />
       )}
     </section>
   )

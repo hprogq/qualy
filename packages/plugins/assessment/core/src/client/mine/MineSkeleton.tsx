@@ -2,13 +2,19 @@
 
 import * as stylex from '@stylexjs/stylex'
 import { Bone, OutlineRows, Wave } from '@qualy/ui/outline'
-import { layout } from '@qualy/ui/theme/layout.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { FolioOutline, HandBlock, OutlineSeek } from '../outline/FolioOutline.tsx'
+import {
+  FolioOutline,
+  HandBlock,
+  HandHead,
+  OutlineSeek,
+  OutlineWays,
+} from '../outline/FolioOutline.tsx'
+import { HandUntil, KnownUntil, useOpenNow } from '../times/KnownUntil.tsx'
 import * as m from '#messages'
 
 // The page of claims before its claims are there: the questions beside them,
-// a ring to each claim under what it waits for, and the claims themselves.
+// a ring to each claim under what it waits for, and the claims themselves. In
+// the hand it opens on all of them, one of its three faces.
 
 const styles = stylex.create({
   sorts: {
@@ -21,21 +27,6 @@ const styles = stylex.create({
   word: { display: 'flex', height: 22, alignItems: 'center' },
   sort: { display: 'flex', flexDirection: 'column', gap: 10 },
   rings: { display: 'flex', gap: 7 },
-  title: {
-    display: 'flex',
-    minHeight: 44,
-    alignItems: 'center',
-    gap: 10,
-    paddingInline: layout.pageGutter,
-    paddingBlockStart: 14,
-  },
-  name: { flexGrow: 1, fontSize: 22, lineHeight: '30px', fontWeight: 600 },
-  rule: {
-    marginBlockStart: 12,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.border,
-  },
 })
 
 const LINES = [
@@ -74,6 +65,8 @@ function Sorts() {
 }
 
 export function MineSkeleton({ quiet = false }: { quiet?: boolean }) {
+  // there is a key to begin one with where any may be begun at the moment
+  const begins = useOpenNow('assessment.entry.create')
   return (
     <FolioOutline
       quiet={quiet}
@@ -85,18 +78,21 @@ export function MineSkeleton({ quiet = false }: { quiet?: boolean }) {
       title={m.mine_all()}
       tools={<OutlineSeek hint={m.mine_find()} wide={232} />}
       under={<Sorts />}
+      known={<KnownUntil code="assessment.entry.submit" />}
       hand={
-        <>
-          <div {...stylex.props(styles.title)}>
-            <h1 {...stylex.props(styles.name)}>{m.entry_tab()}</h1>
-            <Bone w={72} h={36} />
-          </div>
+        <HandHead name={m.entry_tab()} keys={begins && <Bone w={72} h={36} />}>
+          <HandBlock room={14}>
+            <OutlineWays names={[m.mine_all(), m.mine_items(), m.mine_log()]} chosen={0} />
+          </HandBlock>
+          <HandUntil code="assessment.entry.submit" room={10} />
+          <HandBlock row room={10}>
+            <OutlineSeek hint={m.mine_find()} />
+          </HandBlock>
           <HandBlock>
             <Sorts />
           </HandBlock>
-          <div {...stylex.props(styles.rule)} />
-          <OutlineRows lead="ring" height={76} />
-        </>
+          <OutlineRows lead="ring" height={62} />
+        </HandHead>
       }
     >
       <OutlineRows lead="ring" height={58} />

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
-import { OutlineRows } from '@qualy/ui/outline'
+import { Arrives, OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -148,7 +148,7 @@ export function DeskPart({
       ) : failed !== null ? (
         <Unreadable says={m.desk_unreadable()} again={failed} />
       ) : (
-        children
+        <Arrives>{children}</Arrives>
       )}
       {more !== undefined && !pending && failed === null && (
         <button type="button" onClick={more.go} {...stylex.props(styles.more)}>

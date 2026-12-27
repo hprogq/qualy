@@ -12,6 +12,7 @@ import {
   OutlineSeek,
 } from '../outline/FolioOutline.tsx'
 import { HandListOutline } from '../outline/HandListOutline.tsx'
+import { HandUntil, KnownUntil } from '../times/KnownUntil.tsx'
 import type { OfficePlace } from './reads.ts'
 import * as m from '#messages'
 
@@ -46,7 +47,13 @@ export function OfficeOutline({
       note={<Bone w={62} h={18} />}
       title={acts ? m.office_acts() : place.itemId === null ? m.office_all() : undefined}
       crumb={place.itemId !== null && !acts}
-      {...(acts ? {} : { legend: 1, tabs: { names, chosen } })}
+      {...(acts
+        ? {}
+        : {
+            legend: 1,
+            tabs: { names, chosen },
+            known: <KnownUntil code="assessment.entry.record" />,
+          })}
       foot={!acts}
       tools={
         <>
@@ -58,6 +65,7 @@ export function OfficeOutline({
       }
       hand={
         <HandHead name={m.record_tab()}>
+          <HandUntil code="assessment.entry.record" />
           <HandBlock row>
             <OutlineSeek hint={hint} />
           </HandBlock>

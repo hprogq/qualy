@@ -2,34 +2,21 @@
 
 import * as stylex from '@stylexjs/stylex'
 import { Bone, OutlineRows, OutlineStrip, OutlineTable } from '@qualy/ui/outline'
-import { layout } from '@qualy/ui/theme/layout.stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import {
   FolioOutline,
   HandBlock,
   HandHead,
   OutlineKey,
   OutlineSeek,
+  OutlineWays,
 } from '../../outline/FolioOutline.tsx'
+import { HandUntil, KnownUntil } from '../../times/KnownUntil.tsx'
 import type { DeskPlace } from './reads.ts'
 import * as m from '#messages'
 
 // What waits for a reviewer, before it is here.
 
 const styles = stylex.create({
-  ways: {
-    display: 'flex',
-    height: 40,
-    marginInline: layout.pageGutter,
-    marginBlockStart: 12,
-    alignItems: 'center',
-    borderRadius: 20,
-    fontSize: 15,
-    color: tokens.surfaceMutedForeground,
-    backgroundColor: tokens.surfaceMuted,
-  },
-  way: { flexGrow: 1, flexBasis: '0%', textAlign: 'center' },
-  wayOn: { fontWeight: 600, color: tokens.foreground },
   chips: { display: 'flex', gap: 8, overflow: 'hidden' },
   // the units it can be narrowed to stand at the end of the names over the strip
   under: { position: 'relative', boxSizing: 'border-box', height: 66, paddingBlockStart: 2 },
@@ -55,6 +42,9 @@ export function DeskOutline({
       contents={m.queue_contents()}
       note={<Bone w={62} h={18} />}
       title={place.itemId === null ? words[at] : undefined}
+      {...(place.view === 'waiting'
+        ? { known: <KnownUntil code="assessment.review.process" /> }
+        : {})}
       crumb={place.itemId !== null}
       under={
         <div {...stylex.props(styles.under)}>
@@ -73,14 +63,10 @@ export function DeskOutline({
       }
       hand={
         <HandHead name={m.review_tab()} keys={<OutlineKey name={m.queue_begin()} main />}>
-          <div {...stylex.props(styles.ways)}>
-            {words.map((word, way) => (
-              <span key={word} {...stylex.props(styles.way, way === at && styles.wayOn)}>
-                {word}
-              </span>
-            ))}
-          </div>
-          <HandBlock row>
+          <HandBlock room={14}>
+            <OutlineWays names={words} chosen={at} />
+          </HandBlock>
+          <HandBlock row room={14}>
             <OutlineSeek hint={m.queue_findHint()} />
           </HandBlock>
           <HandBlock>
@@ -93,6 +79,7 @@ export function DeskOutline({
           <HandBlock>
             <OutlineStrip legend={3} pieces={48} />
           </HandBlock>
+          {place.view === 'waiting' && <HandUntil code="assessment.review.process" />}
           <OutlineRows lead="ring" />
         </HandHead>
       }

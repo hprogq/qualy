@@ -3,11 +3,12 @@
 import { authTerms } from '@qualy/auth-contract/terms'
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { Bone, OutlineRows, OutlineStrip, OutlineTable } from '@qualy/ui/outline'
+import { OutlineRows, OutlineStrip, OutlineTable } from '@qualy/ui/outline'
 import {
   FolioOutline,
   HandBlock,
   HandHead,
+  HandScope,
   OutlineKey,
   OutlineSeek,
   OutlineTabs,
@@ -67,24 +68,23 @@ export function AccessOutline({
       hand={
         <HandHead
           name={m.access_tab()}
+          bare
           keys={
             <>
-              <OutlineKey icon={DownloadIcon} name={m.records_export()} />
-              <OutlineKey icon={PlusIcon} name={m.access_grant()} />
+              <OutlineKey icon={DownloadIcon} name={m.records_export()} bare />
+              <OutlineKey icon={PlusIcon} name={m.access_grant()} bare />
             </>
           }
         >
-          <HandBlock>
-            <Bone w={88} h={15} />
-          </HandBlock>
-          <HandBlock row>
+          <HandScope wide={88} />
+          <HandBlock row room={8}>
             <OutlineSeek hint={hint} />
             <OutlineKey name={m.records_filter()} />
           </HandBlock>
-          <HandBlock>
+          <HandBlock room={8}>
             <OutlineStrip legend={2} pieces={48} />
           </HandBlock>
-          <HandBlock>
+          <HandBlock room={15}>
             <OutlineTabs names={names} chosen={chosen} />
           </HandBlock>
           <OutlineRows height={96} ends={false} />

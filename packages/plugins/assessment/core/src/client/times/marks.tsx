@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 import { entrance } from '@qualy/ui/entrance'
+import { useArrives } from '@qualy/ui/outline'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useEnters } from '@qualy/ui/use-enters'
@@ -69,12 +70,14 @@ export function RoundStrip({
   xstyle?: StyleXStyles
 }) {
   const enters = useEnters()
+  // the outline of the front page has it already, and it is not drawn twice
+  const arrives = useArrives()
   return (
     <span
       aria-hidden
       data-slot="round-strip"
       style={tall(high)}
-      {...stylex.props(styles.strip, enters && entrance.drawn, xstyle)}
+      {...stylex.props(styles.strip, enters && !arrives && entrance.drawn, xstyle)}
     >
       {scale.pieces.map(({ tone, begins }, piece) => (
         <span

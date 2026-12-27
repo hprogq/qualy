@@ -9,6 +9,8 @@ import { Bone, Outline, Wave } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { OutlineWays } from '../outline/FolioOutline.tsx'
+import { KnownUntil } from '../times/KnownUntil.tsx'
 import { page } from './page.styles.ts'
 import * as m from '#messages'
 
@@ -28,6 +30,18 @@ const styles = stylex.create({
     fontWeight: 600,
     letterSpacing: '-0.015em',
   },
+  // the name, until when a result can be appealed, and at the end when it was
+  // worked out: under them on a phone (ScoreHead.tsx)
+  top: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 14 },
+  tail: {
+    display: 'flex',
+    height: 32,
+    flexGrow: 1,
+    flexBasis: { default: 'auto', [breakpoints.phone]: '100%' },
+    alignItems: 'center',
+    justifyContent: { default: 'flex-end', [breakpoints.phone]: 'flex-start' },
+  },
+  faces: { maxWidth: 360, marginBlockStart: 16 },
   sum: {
     display: 'grid',
     gridTemplateColumns: { default: 'auto minmax(0, 1fr)', [breakpoints.phone]: 'minmax(0, 1fr)' },
@@ -36,10 +50,17 @@ const styles = stylex.create({
     marginBlockStart: { default: 14, [breakpoints.phone]: 12 },
   },
   total: { display: 'flex', height: 44, alignItems: 'center' },
-  totalWord: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground },
+  totalWord: {
+    display: 'block',
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.mutedForeground,
+  },
   bars: { display: 'flex', gap: 10 },
-  part: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 6, paddingBlockStart: 4 },
-  bar: { height: 12, borderRadius: 2, backgroundColor: marks.ahead },
+  // a name, a strip and a sum, each in a line as high as the words that come
+  part: { display: 'flex', minWidth: 0, flexDirection: 'column' },
+  word: { display: 'flex', height: 20, alignItems: 'center' },
+  bar: { height: 12, marginBlock: '4px 5px', borderRadius: 2, backgroundColor: marks.ahead },
   long: { flexGrow: 7 },
   short: { flexGrow: 2 },
   words: { display: 'flex', flexDirection: 'column', gap: 7 },
@@ -94,7 +115,13 @@ export function ScoreSkeleton({ quiet = false }: { quiet?: boolean }) {
         <FolioSheet xstyle={page.sheet}>
           <div {...stylex.props(page.head)}>
             <div {...stylex.props(page.measure)}>
-              <h1 {...stylex.props(styles.title)}>{m.result_tab()}</h1>
+              <div {...stylex.props(styles.top)}>
+                <h1 {...stylex.props(styles.title)}>{m.result_tab()}</h1>
+                <KnownUntil code="assessment.entry.appeal" running />
+                <span {...stylex.props(styles.tail)}>
+                  <Bone w={168} h={11} />
+                </span>
+              </div>
               <div {...stylex.props(styles.sum)}>
                 <div>
                   <span {...stylex.props(styles.totalWord)}>{m.result_grandTotal()}</span>
@@ -105,13 +132,22 @@ export function ScoreSkeleton({ quiet = false }: { quiet?: boolean }) {
                 <div {...stylex.props(styles.bars)}>
                   {[styles.short, styles.long, styles.short].map((share, at) => (
                     <span key={at} {...stylex.props(styles.part, share)}>
-                      <Bone w={58} h={11} />
+                      <span {...stylex.props(styles.word)}>
+                        <Bone w={58} h={11} />
+                      </span>
                       <span {...stylex.props(styles.bar)} />
-                      <Bone w={70} h={11} />
+                      <span {...stylex.props(styles.word)}>
+                        <Bone w={38} h={11} />
+                      </span>
                     </span>
                   ))}
                 </div>
               </div>
+              <AtWidth below={1200}>
+                <div {...stylex.props(styles.faces)}>
+                  <OutlineWays names={[m.score_statement(), m.score_moves()]} chosen={0} />
+                </div>
+              </AtWidth>
             </div>
           </div>
           <FolioBody xstyle={page.body}>

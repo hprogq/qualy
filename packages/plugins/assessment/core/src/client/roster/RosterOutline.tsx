@@ -8,6 +8,7 @@ import {
   FolioOutline,
   HandBlock,
   HandHead,
+  HandScope,
   OutlineKey,
   OutlineSeek,
   OutlineTabs,
@@ -63,24 +64,23 @@ export function RosterOutline({
       hand={
         <HandHead
           name={m.people_title()}
+          bare
           keys={
             <>
-              <OutlineKey icon={DownloadIcon} name={m.records_export()} />
-              <OutlineKey icon={PlusIcon} name={m.people_addKey()} />
+              <OutlineKey icon={DownloadIcon} name={m.records_export()} bare />
+              <OutlineKey icon={PlusIcon} name={m.people_addKey()} bare />
             </>
           }
         >
-          <HandBlock>
-            <Bone w={104} h={15} />
-          </HandBlock>
-          <HandBlock row>
+          <HandScope wide={104} />
+          <HandBlock row room={8}>
             <OutlineSeek hint={hint} />
             <OutlineKey name={m.records_filter()} />
           </HandBlock>
-          <HandBlock>
+          <HandBlock room={8}>
             <OutlineStrip legend={3} pieces={48} />
           </HandBlock>
-          <HandBlock>
+          <HandBlock room={15}>
             <OutlineTabs names={[...names, m.people_changes()]} chosen={changes ? 3 : chosen} />
           </HandBlock>
           <OutlineRows height={62} />
