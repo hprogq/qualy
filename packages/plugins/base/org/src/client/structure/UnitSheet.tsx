@@ -276,11 +276,11 @@ export function UnitSheet({
             <AtWidth below={768}>
               <PageLink
                 page="org/page"
-                search={{ node: node.parentId! }}
+                search={{ node: node.parentId }}
                 className={stylex.props(styles.up).className}
               >
                 <ChevronLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
-                {shape.byId.get(node.parentId!)?.name}
+                {shape.byId.get(node.parentId)?.name}
               </PageLink>
             </AtWidth>
           )}

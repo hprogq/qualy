@@ -92,7 +92,7 @@ export function NewRole({
               label={m.role_reach()}
               value={kind}
               onChange={(next) => {
-                setKind(next as RoleKind)
+                setKind(next)
                 setLike(NONE)
               }}
               options={[

@@ -85,7 +85,7 @@ const faulty = preview({
 
 const open = async (
   over: Record<string, unknown> = {},
-  { unitId = UNIT.college as string | null, onChanged = () => {} } = {},
+  { unitId = UNIT.college, onChanged = () => {} } = {},
 ) => {
   await renderScreen({
     route: '/organization/users',

@@ -151,7 +151,7 @@ describe.runIf(postgresAvailable)('a role given to several people', () => {
     expect(answer.found.rows.map(({ name }) => name)).toEqual(['Cid'])
     expect(answer.found.total).toBe(1)
     expect(answer.both).toEqual({ given: 1, already: 0 })
-    expect(answer.after.map(({ at }) => at).toSorted()).toEqual(['Child', 'Root'])
+    expect(new Set(answer.after.map(({ at }) => at))).toEqual(new Set(['Child', 'Root']))
   })
 
   it('is offered at the units the giver reaches, saying where it can be held', async () => {

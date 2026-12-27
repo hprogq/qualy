@@ -251,7 +251,7 @@ export const agreementIn = Effect.fnUntraced(function* (
   if (questions.length === 0) return []
   const thisYear = yield* yearNow
   return yield* db.query(async (k): Promise<readonly Agreement[]> => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const { rows } = await sql<{
       item: string
       col: string
@@ -278,7 +278,7 @@ export const claimsNamedAlike = Effect.fnUntraced(function* (
   if (questions.length === 0) return []
   const thisYear = yield* yearNow
   return yield* db.query(async (k): Promise<readonly NamedAlike[]> => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const { rows } = await sql<{
       item: string
       name: string
@@ -320,7 +320,7 @@ export interface BesideAnother extends FoundClaim {
  */
 export const claimsBesideAnother = (scope: ClaimScope) =>
   db.query(async (k): Promise<readonly BesideAnother[]> => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const rows = await k
       .with('filed', () =>
         claimsIn(k, scope)
@@ -362,7 +362,7 @@ export interface FiledFile extends FoundClaim {
 /** every file handed in with a claim that still stands or may */
 export const filesHandedIn = (scope: ClaimScope) =>
   db.query(async (k): Promise<readonly FiledFile[]> => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const standing = claimsIn(k, scope)
       .select(['e.id as id', 'er.id as fact', 'e.participantId as person', 'e.itemId as question'])
       .where('i.status', '=', 'active')
@@ -447,7 +447,7 @@ export const claimsMoved = (
   return fields.length === 0
     ? Effect.succeed<readonly Moved[]>([])
     : db.query(async (k) => {
-        await inWrittenOrder(k as never)
+        await inWrittenOrder(k)
         const { rows } = await sql<{
           item: string
           col: string | null

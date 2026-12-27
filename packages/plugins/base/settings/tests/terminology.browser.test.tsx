@@ -114,7 +114,7 @@ describe('the terminology screen', () => {
     const manifest = vi.fn(() => Effect.succeed(emptyManifest()))
     await open(
       { getTerminology: () => Effect.succeed(terminology({}, 2)), putTerm: put },
-      { manifest: manifest as never },
+      { manifest: manifest },
     )
     await field('简体中文').fill('统一编号')
     await field('English').fill('ID')

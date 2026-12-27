@@ -288,7 +288,7 @@ export const LATEST_ACT_FIRST: TableOrder = { column: 'done', down: true }
 /** a page of the acts, and what their columns hold */
 export const actsPage = (input: ActsAsked) =>
   db.query(async (k) => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const { only, between } = input
     const claims = actsWithClaims(k, input)
       // since when its step had been the one to act (review/walk.ts)
@@ -501,7 +501,7 @@ export const actRowsOfClaims = (scope: ActScope, entryIds: readonly string[]) =>
 export const actCount = (scope: ActScope) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k as never)
+      await inWrittenOrder(k)
       return actsWithClaims(k, scope)
         .select((eb) => eb.fn.countAll<string>().as('many'))
         .executeTakeFirstOrThrow()
@@ -512,7 +512,7 @@ export const actCount = (scope: ActScope) =>
 export const actsOfEach = (scope: ActScope) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k as never)
+      await inWrittenOrder(k)
       return actsWithClaims(k, scope)
         .select((eb) => ['e.participantId as participantId', eb.fn.countAll<string>().as('many')])
         .groupBy('e.participantId')
@@ -524,7 +524,7 @@ export const actsOfEach = (scope: ActScope) =>
 export const doersOf = (scope: ActScope) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k as never)
+      await inWrittenOrder(k)
       return actsWithClaims(k, scope)
         .select((eb) => [
           'act.by as id',

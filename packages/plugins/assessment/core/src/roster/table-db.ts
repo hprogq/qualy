@@ -233,7 +233,7 @@ export const BY_UNIT: TableOrder = { column: 'unit', down: false }
 /** a page of the roster, and what its columns hold */
 export const rosterPage = (input: RosterAsked) =>
   db.query(async (k) => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const { standings, groups, places, search } = input
     const people = peopleIn(k, input)
       .leftJoin(handedIn(k, input.tenantId, input.batchId, []).as('did'), (join) =>

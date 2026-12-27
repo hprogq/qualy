@@ -104,7 +104,7 @@ function Harness({ start = [], list = listUsers }: { start?: readonly string[]; 
       page: String(asked.page),
       ...(asked.search === '' ? {} : { search: asked.search }),
     }
-    Effect.runPromise(Effect.result(list({ query }))).then((answer) => {
+    void Effect.runPromise(Effect.result(list({ query }))).then((answer) => {
       if (!wanted) return
       if (answer._tag === 'Success') setRead({ asked, page: answer.success })
       else setFailure(answer.failure)

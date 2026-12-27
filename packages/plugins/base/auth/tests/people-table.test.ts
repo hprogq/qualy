@@ -279,7 +279,7 @@ describe.runIf(postgresAvailable)('people as a table', () => {
               one.state,
               one.lastSignInAt?.slice(0, 10) ?? null,
             ]),
-            units: page!.units.map(({ many }) => many).toSorted(),
+            units: page!.units.map(({ many }) => many).toSorted((a, b) => a - b),
           }))
         return { head: yield* read(w.head), tutor: yield* read(w.tutor) }
       }),

@@ -61,7 +61,6 @@ export function usePicks<Row>(
   const picked = useMemo(() => {
     const fresh = new Map(rows.map((row) => [keyOf(row), row]))
     return new Map([...taken].map(([key, row]) => [key, fresh.get(key) ?? row]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, taken])
   const here = rows.filter((row) => picked.has(keyOf(row))).length
   const all = rows.length > 0 && here === rows.length

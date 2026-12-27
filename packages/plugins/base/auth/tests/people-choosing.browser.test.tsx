@@ -162,7 +162,7 @@ describe('choosing people out of the directory', () => {
     await open([STAFF])
     const field = page.getByRole('searchbox')
     await field.fill('T001 T002 T004 T900')
-    await field
+    field
       .element()
       .dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),

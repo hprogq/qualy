@@ -102,7 +102,7 @@ export const audienceOf = (tenantId: string, providerId: string) =>
         .where('id', '=', providerId)
         .executeTakeFirstOrThrow(),
     )
-    if (audienceMode === 'unrestricted') return { mode: 'unrestricted' } as AudiencePolicy
+    if (audienceMode === 'unrestricted') return { mode: 'unrestricted' as const }
     const rows = yield* db.query((k) =>
       k
         .selectFrom('AuthProviderUserType')
@@ -111,7 +111,7 @@ export const audienceOf = (tenantId: string, providerId: string) =>
         .where('authProviderId', '=', providerId)
         .execute(),
     )
-    return { mode: 'allow-list', userTypeIds: rows.map((row) => row.userTypeId) } as AudiencePolicy
+    return { mode: 'allow-list' as const, userTypeIds: rows.map((row) => row.userTypeId) }
   })
 
 /** the tenant's name for itself, which a public address is resolved for */

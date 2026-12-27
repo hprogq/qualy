@@ -113,7 +113,7 @@ export const open = (
   route: string,
   {
     org = {},
-    people = headcounts as Record<string, number> | null,
+    people = headcounts,
     trail = false,
   }: {
     org?: Record<string, unknown>

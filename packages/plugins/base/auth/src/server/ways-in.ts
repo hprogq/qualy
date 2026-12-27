@@ -47,7 +47,7 @@ export const makeWaysIn = Effect.gen(function* () {
         by,
       })
     }
-    return ways as readonly WayIn[]
+    return ways
   })
 })
 

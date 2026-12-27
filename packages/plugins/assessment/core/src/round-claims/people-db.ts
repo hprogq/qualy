@@ -133,7 +133,7 @@ export const claimsOfEach = (scope: ClaimScope) =>
 export const claimsAltogether = (scope: ClaimScope) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k as never)
+      await inWrittenOrder(k)
       return claimsIn(k, scope)
         .select((eb) => eb.fn.countAll<string>().as('many'))
         .executeTakeFirstOrThrow()

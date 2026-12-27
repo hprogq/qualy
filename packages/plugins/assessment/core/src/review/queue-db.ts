@@ -93,7 +93,7 @@ export const LONGEST_FIRST: TableOrder = { column: 'waited', down: true }
 /** a page of what waits for the reader, and what its columns hold */
 export const waitingPage = (input: WaitingRequest) =>
   db.query(async (k) => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const { itemId, search, exclude } = input
     const claims = waitingFor(k, input)
       // since when its step has been the one to act (review/walk.ts)
@@ -265,7 +265,7 @@ export const roundSortOf = ({ round, supplemented }: WaitingRow): RoundSort =>
 export const waitingByItem = (reader: Reader) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k as never)
+      await inWrittenOrder(k)
       return waitingFor(k, reader)
         .select((eb) => ['e.itemId as itemId', eb.fn.countAll<string>().as('waiting')])
         .groupBy('e.itemId')
@@ -346,7 +346,7 @@ export const askedPage = (
   input: Reader & { readonly search: string; readonly page: number; readonly limit: number },
 ) =>
   db.query(async (k) => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const asked = roundsOf(k)
       .innerJoin('ReviewSupplementRequest as sr', (join) =>
         join.onRef('sr.tenantId', '=', 'ri.tenantId').onRef('sr.reviewInstanceId', '=', 'ri.id'),

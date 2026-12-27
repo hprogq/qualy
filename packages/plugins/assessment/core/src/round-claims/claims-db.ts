@@ -212,7 +212,7 @@ const TOLD = ['filed', 'recorded', 'basis', 'worth', 'state', 'item'] as const
 /** a page of the claims, and what their columns hold */
 export const claimsPage = (input: TableAsked) =>
   db.query(async (k) => {
-    await inWrittenOrder(k as never)
+    await inWrittenOrder(k)
     const { itemId, worths, only, office } = input
     const claims = claimsIn(k, input)
       .leftJoin('EntryRecognition as rec', (join) =>
@@ -321,7 +321,7 @@ export const unitsOfClaims = (tenantId: string, entryIds: readonly string[]) =>
 export const claimCounts = (scope: ClaimScope) =>
   db
     .query(async (k) => {
-      await inWrittenOrder(k as never)
+      await inWrittenOrder(k)
       return claimsIn(k, { ...scope, itemId: null, withdrawn: true })
         .select((eb) => ['e.itemId as itemId', eb.fn.countAll<string>().as('all')])
         .select(
