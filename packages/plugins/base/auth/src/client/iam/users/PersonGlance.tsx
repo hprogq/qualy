@@ -44,7 +44,7 @@ const styles = stylex.create({
   value: { minWidth: 0, margin: 0, overflowWrap: 'anywhere' },
   aside: { marginInlineStart: 8, color: tokens.mutedForeground },
   quiet: { color: tokens.mutedForeground },
-  act: { gridColumnStart: { default: 'auto', [breakpoints.phone]: 2 }, fontSize: 13 },
+  act: { gridColumnStart: { default: 'auto', [breakpoints.phone]: 2 }, margin: 0, fontSize: 13 },
   fields: { margin: 0 },
   tools: { display: 'inline-flex', gap: 8 },
 })
@@ -176,7 +176,7 @@ export function PersonGlance({
               )}
             </dd>
             {user.email !== null && user.emailVerifiedAt === null && mayAccount && (
-              <span {...stylex.props(styles.act)}>
+              <dd {...stylex.props(styles.act)}>
                 <button
                   type="button"
                   disabled={verify.isPending}
@@ -185,14 +185,14 @@ export function PersonGlance({
                 >
                   {m.glance_verify()}
                 </button>
-              </span>
+              </dd>
             )}
           </div>
           <div {...stylex.props(styles.field)}>
             <dt {...stylex.props(styles.label)}>{m.field_userType()}</dt>
             <dd {...stylex.props(styles.value)}>{user.userType.name}</dd>
             {mayAccount && (
-              <span {...stylex.props(styles.act)}>
+              <dd {...stylex.props(styles.act)}>
                 <button
                   type="button"
                   onClick={() => onAct('type')}
@@ -200,7 +200,7 @@ export function PersonGlance({
                 >
                   {m.glance_change()}
                 </button>
-              </span>
+              </dd>
             )}
           </div>
           {detail.preferredLocale !== null && (

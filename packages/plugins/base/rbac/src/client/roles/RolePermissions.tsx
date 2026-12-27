@@ -143,7 +143,10 @@ export function RolePermissions({
     .slice(0, NEAR)
   return (
     <FolioSplit>
-      <FolioBody data-testid="role-permissions">
+      <FolioBody
+        data-testid="role-permissions"
+        {...(role.holdsEveryPermission ? { tabIndex: 0 } : {})}
+      >
         {role.holdsEveryPermission ? (
           <FolioNote>{m.role_carriesAllSays()}</FolioNote>
         ) : (

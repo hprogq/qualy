@@ -114,6 +114,8 @@ export function FolioBody({
   children: ReactNode
   xstyle?: StyleXStyles
   ref?: Ref<HTMLDivElement>
+  /** for one with nothing to press in it, which the keys could not scroll otherwise */
+  tabIndex?: number
   'data-testid'?: string
 }) {
   const among = use(AmongColumns)
