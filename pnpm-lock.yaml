@@ -2949,6 +2949,9 @@ importers:
       '@qualy/auth-contract':
         specifier: workspace:*
         version: link:../../../contracts/auth
+      '@qualy/date-format':
+        specifier: workspace:*
+        version: link:../../../core/date-format
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../../contracts/i18n
@@ -2988,6 +2991,9 @@ importers:
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
       '@stylexjs/stylex':
         specifier: 'catalog:'
         version: 0.19.2

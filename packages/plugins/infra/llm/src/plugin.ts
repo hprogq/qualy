@@ -56,11 +56,38 @@ interface Declared {
   readonly data: readonly AiData[]
 }
 
+/** how often something was done, on the days it was done at all */
+export type OnDays = readonly { readonly day: string; readonly count: number }[]
+
+/** What a service was used for over some days, as whoever keeps its conversations counts it. */
+export interface AiUse {
+  /** each time somebody asked for something, and how many of them there were */
+  readonly days: OnDays
+  readonly people: number
+  readonly abilities: readonly {
+    readonly code: string
+    /** each time it was used to answer somebody, however often within that */
+    readonly days: OnDays
+    readonly people: number
+    /** what was done with it, by the ids of its operations */
+    readonly operations: readonly { readonly id: string; readonly count: number }[]
+  }[]
+}
+
 /** What an institution turns on before any ability; a product has one. */
 export interface AiService extends Declared {
   readonly kind: 'service'
   readonly permission: string
   readonly retention: readonly AiRetention[]
+  /**
+   * What an institution has used it for since a day began, counted by days in
+   * a time zone. Numbers and no words of anybody's.
+   */
+  readonly used?: (asked: {
+    readonly tenantId: string
+    readonly since: Date
+    readonly zone: string
+  }) => Effect.Effect<AiUse, never, Orm>
   readonly onCloseCapability?: (
     tenantId: string,
     code: string,
@@ -75,6 +102,8 @@ export interface AiService extends Declared {
  */
 export interface AiConversation extends Declared {
   readonly kind: 'conversation'
+  /** a drawing of the shared icon set, by its name */
+  readonly icon?: string
   /** who may use it; what each tool reads and does its owner checks as well */
   readonly permission: string
   readonly operations: readonly AiOperation[]
@@ -88,6 +117,8 @@ export interface AiConversation extends Declared {
  */
 export interface AiBackground extends Declared {
   readonly kind: 'background'
+  /** a drawing of the shared icon set, by its name */
+  readonly icon?: string
   /** how long what it produced is kept */
   readonly retention: readonly AiRetention[]
   /** models it needs besides the one that answers for it */

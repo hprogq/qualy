@@ -1,33 +1,44 @@
-import { queryKeyOf } from '@qualy/web-runtime/query-key'
-import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { readApiExit } from '@qualy/web-rsc/request'
-import { answersOf } from '@qualy/web-rsc/queries'
-import { llmApi } from './api.ts'
-import { changesRead } from './change-page.ts'
+import { firstScreen } from '@qualy/web-rsc/first-screen'
+import { readsOf } from '@qualy/web-rsc/reads'
+import { renderRequest } from '@qualy/web-rsc/request'
 import AiAssistPage from './AiAssistPage.tsx'
+import { llmApi } from './api.ts'
+import { OverviewWaiting } from './overview/OverviewWaiting.tsx'
+import { changesRead, zoned } from './reads.ts'
+import { AGREEMENT, CHANGES } from './stage.ts'
 
-// The institution's AI settings, and the first page of what was changed in
-// them, as a server draws them
-// (docs/adr/0012-rsc-data-mode.md): read as the page reads them and handed
-// to it, so the page never opens on one state and settles into another.
+// The institution's AI settings as a server draws them
+// (docs/adr/0012-rsc-data-mode.md): how it stands, and whatever the page that
+// is open shows beside that, read as the page reads it. So it never opens on
+// one state and settles into another.
 
-export default async function AiAssist() {
-  const settings = queryKeyOf('llmFeatures', 'settings', undefined)
-  const first = changesRead()
-  const changes = queryKeyOf('llmFeatures', 'changes', first)
-  const handed = await answersOf([
-    {
-      key: settings,
-      exit: readApiExit(llmApi, (client) => client.llmFeatures.settings(), { key: settings }),
-    },
-    {
-      key: changes,
-      exit: readApiExit(llmApi, (client) => client.llmFeatures.changes(first), { key: changes }),
-    },
-  ])
-  return (
-    <QueryHydration {...handed}>
-      <AiAssistPage />
-    </QueryHydration>
-  )
+const reads = readsOf(llmApi, 'llmFeatures')
+
+export default function AiAssist() {
+  return firstScreen(<OverviewWaiting />, async () => {
+    const { url, zone } = renderRequest()
+    const view = url.searchParams.get('view') ?? ''
+    const changes = changesRead()
+    return {
+      page: <AiAssistPage />,
+      reads: [
+        reads.one('settings', undefined, (client) => client.llmFeatures.settings()),
+        reads.one('reach', undefined, (client) => client.llmFeatures.reach()),
+        // counted by the reader's own days, which a first visit has not said
+        ...(zone === undefined
+          ? []
+          : [reads.one('use', zoned(zone), (client) => client.llmFeatures.use(zoned(zone)))]),
+        ...(view === AGREEMENT
+          ? [reads.one('agreement', undefined, (client) => client.llmFeatures.agreement())]
+          : []),
+        ...(view === CHANGES
+          ? [
+              reads.pages('changes', changes, 'pages', (client) =>
+                client.llmFeatures.changes(changes),
+              ),
+            ]
+          : []),
+      ],
+    }
+  })
 }

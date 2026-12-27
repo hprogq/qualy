@@ -142,14 +142,15 @@ export const reached = (
 /**
  * The agreement's annex: who runs this deployment, what is open and which
  * providers it reaches. Kept with the agreement when that is confirmed, and
- * shown as it stands now to whoever uses the assistant. Chinese, as the
- * agreement is.
+ * shown as it stands now to whoever uses the assistant. An institution that
+ * has not said who it is reads what is offered, and what it is to fill in.
+ * Chinese, as the agreement is.
  */
 export const deploymentFor = (
   settings: LlmSettings,
   service: Ready,
   scope: readonly Ready[],
-  details: TenantDetails,
+  details: TenantDetails | null,
 ) => {
   const locale = 'zh-CN'
   const say = (label: Text) => render(label, { locale })
@@ -162,7 +163,9 @@ export const deploymentFor = (
   const table = [
     [
       '使用机构与责任部门',
-      cell([details.legalName, details.department, details.contact].join('，')),
+      details === null
+        ? '启用时填写'
+        : cell([details.legalName, details.department, details.contact].join('，')),
     ],
     [
       '系统运营方',
@@ -179,7 +182,7 @@ export const deploymentFor = (
       ),
     ],
     [
-      '已开通功能范围',
+      details === null ? '可开通功能范围' : '已开通功能范围',
       cell(
         [
           say(service.feature.name),
@@ -310,11 +313,29 @@ export const termsFor = (
     })
     .join('\n\n')
   if (!isService) return { body: rules, facts, locale }
-  const annex = deploymentFor(settings, service, scope, details)
-  const body = [
-    original.replace('{effectiveDate}', effectiveDay(at)),
-    '## 附表：' + annex.title,
-    annex.body,
+  return { body: agreementFor(settings, service, { scope, details, at }), facts, locale }
+}
+
+/**
+ * The agreement in full, from the day it took effect. One nobody has confirmed
+ * yet takes effect on the day somebody does; a deployment with no model to
+ * answer for it has no annex to show.
+ */
+export const agreementFor = (
+  settings: LlmSettings,
+  service: Ready | undefined,
+  of: {
+    readonly scope: readonly Ready[]
+    readonly details: TenantDetails | null
+    readonly at: Date | null
+  },
+) => {
+  const annex = service && deploymentFor(settings, service, of.scope, of.details)
+  return [
+    original.replace(
+      '{effectiveDate}',
+      of.at === null ? '使用机构确认本协议之日' : effectiveDay(of.at),
+    ),
+    ...(annex ? ['## 附表：' + annex.title, annex.body] : []),
   ].join('\n\n')
-  return { body, facts, locale }
 }

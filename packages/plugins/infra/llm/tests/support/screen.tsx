@@ -9,6 +9,7 @@ import '../../../../../../apps/web/src/app.css'
 export {
   apiError,
   emptyManifest,
+  addressNow,
   fakeClient,
   type FakeClient,
   type FakeManifest,

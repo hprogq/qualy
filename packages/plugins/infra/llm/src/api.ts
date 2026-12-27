@@ -99,19 +99,55 @@ export const ListedCapability = Schema.Struct({
   /** present on one that runs with nobody asking, and what has to hold each time */
   unattended: Schema.optional(Schema.Struct({ basis: Schema.NullOr(Schema.String) })),
 })
+/** something the terms name, under the key a change of the terms names it by */
+const named = { key: Schema.String, label: Schema.String }
+const actor = Schema.Struct({ id: uuidInput, displayName: Schema.String })
 const state = Schema.Struct({
   ...feature.fields,
-  ...ListedCapability.fields,
+  purpose: Schema.String,
+  /** a drawing of the shared icon set, by its name */
+  icon: Schema.NullOr(Schema.String),
+  data: Schema.Array(
+    Schema.Struct({
+      ...named,
+      /** about people who can be told by it */
+      personal: Schema.Boolean,
+    }),
+  ),
+  operations: Schema.Array(
+    Schema.Struct({
+      ...named,
+      /** as what was done is counted under */
+      id: Schema.String,
+      /** a person decides on it every time, and cannot let it go on by itself */
+      always: Schema.Boolean,
+      reach: Schema.Literals(['own', 'shared']),
+      /** how it is taken back; null where it cannot be */
+      undo: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** how long what it leaves is kept, where that is not as long as the conversation */
+  retention: names,
+  /** present on one that runs with nobody asking, and what has to hold each time */
+  unattended: ListedCapability.fields.unattended,
   enabled: Schema.Boolean,
-  lastConfirmedAt: Schema.NullOr(Schema.String),
-  /** the change record that keeps the terms last confirmed, as they were shown */
-  confirmedBy: Schema.NullOr(uuidInput),
+  /** the last time its terms were confirmed, and the record that keeps them as they were shown */
+  confirmed: Schema.NullOr(
+    Schema.Struct({
+      at: Schema.String,
+      by: actor,
+      change: uuidInput,
+      version: Schema.NullOr(Schema.String),
+    }),
+  ),
   unchanged: Schema.Boolean,
   previous: conditions,
 })
 const settings = Schema.Struct({
   service: state,
   details: Schema.NullOr(details),
+  /** who runs this deployment; null where it does not say */
+  operator: Schema.NullOr(Schema.Struct({ name: Schema.String, contact: Schema.String })),
   version: Schema.String,
   providers: Schema.Array(providerInfo),
   capabilities: Schema.Array(state),
@@ -135,30 +171,53 @@ export const FieldChange = Schema.Struct({
 })
 const row = Schema.Struct({
   id: uuidInput,
-  actor: Schema.Struct({ id: uuidInput, displayName: Schema.String }),
+  actor,
   occurredAt: Schema.String,
-  operationId: uuidInput,
-  sequence: Schema.Int,
   kind: ChangeKind,
   version: Schema.NullOr(Schema.String),
   capabilities: Schema.Array(Schema.Struct({ code, name: Schema.String })),
-  count: Schema.Int,
-  fields: names,
-  hasDetails: Schema.Boolean,
-  hasSnapshot: Schema.Boolean,
-})
-const record = Schema.Struct({
-  ...row.fields,
-  capabilities: Schema.Array(ListedCapability),
   changes: Schema.Array(FieldChange),
-  details: Schema.NullOr(details),
-  references: Schema.Record(Schema.String, Schema.String),
+  /** the terms that were confirmed with it can be read */
+  hasTerms: Schema.Boolean,
+})
+const use = Schema.Struct({
+  /** when each of the days began, on the calendar that was asked for; the last is today */
+  starts: Schema.Array(Schema.Int),
+  /** how often somebody asked for something on each of them, and how many people there were */
+  days: Schema.Array(Schema.Int),
+  people: Schema.Int,
+  capabilities: Schema.Array(
+    Schema.Struct({
+      code,
+      days: Schema.Array(Schema.Int),
+      /** nobody asks for one that runs by itself */
+      people: Schema.NullOr(Schema.Int),
+      operations: Schema.Array(Schema.Struct({ id: Schema.String, count: Schema.Int })),
+    }),
+  ),
+  /** what may be spent within so many days, as a share and never as an amount */
+  budget: Schema.Struct({
+    days: Schema.Int,
+    /** of a hundred */
+    used: Schema.Int,
+    /** nothing more goes out for now */
+    spent: Schema.Boolean,
+    /** when some of it is free again, while all of it is used */
+    backOn: Schema.NullOr(Schema.String),
+  }),
+})
+/** who a capability is open to, by the roles that let them use it */
+const reach = Schema.Struct({
+  code,
+  people: Schema.Int,
+  roles: Schema.Array(Schema.Struct({ id: uuidInput, name: Schema.String, people: Schema.Int })),
 })
 /** what the settings screen reads, for the parts of it that draw one piece each */
 export type SettingsView = typeof settings.Type
 export type CapabilityState = typeof state.Type
-export type ListedCapability = typeof ListedCapability.Type
 export type ProviderView = typeof providerInfo.Type
+export type UseView = typeof use.Type
+export type ReachView = typeof reach.Type
 export type InstitutionDetails = typeof details.Type
 export type ChangeRow = typeof row.Type
 export type SettingsChange = {
@@ -195,10 +254,19 @@ export const featuresApi = HttpApiGroup.make('llmFeatures').add(
     success: pageOf(row),
     error: [AccessDenied, BadRequest],
   }).middleware(Authenticated),
-  HttpApiEndpoint.get('changeDetail', '/llm/settings/changes/:id', {
-    params,
-    success: record,
-    error: readErrors,
+  // the agreement as it stands now, for whoever is to confirm it or has
+  HttpApiEndpoint.get('agreement', '/llm/settings/agreement', {
+    success: Schema.Struct({ body: Schema.String, version: Schema.String }),
+    error: [LlmTenantUnavailable, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('use', '/llm/settings/use', {
+    query: Schema.Struct({ zone: boundedText(64) }),
+    success: use,
+    error: [LlmTenantUnavailable, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('reach', '/llm/settings/reach', {
+    success: Schema.Array(reach),
+    error: [AccessDenied, BadRequest],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('snapshot', '/llm/settings/changes/:id/snapshot', {
     params,

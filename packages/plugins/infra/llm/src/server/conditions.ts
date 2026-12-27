@@ -3,7 +3,7 @@ import { literal, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type * as M from '#messages'
-import { retentionOf, serviceIn, type AiFeature } from '../plugin.ts'
+import { retentionOf, serviceIn, type AiData, type AiFeature, type AiOperation } from '../plugin.ts'
 import { PROVIDER_RECORDS, productionReady, permits } from '../profiles.ts'
 import { db } from './db.ts'
 import type { LlmSettings } from './config.ts'
@@ -46,6 +46,20 @@ export const minus = (a: readonly Term[], b: readonly Term[]) => {
 }
 export const covers = (accepted: readonly Term[], current: readonly Term[]) =>
   minus(current, accepted).length === 0
+
+/** a kind of data as the terms have it */
+export const dataTerm = ({ id, class: kind }: AiData): Term => ({
+  _tag: 'data',
+  id,
+  ...(kind === 'personal' ? { class: kind } : {}),
+})
+/** and something it may do */
+export const operationTerm = ({ id, reach, undo }: AiOperation): Term => ({
+  _tag: 'operation',
+  id,
+  reach,
+  undo: undo !== null,
+})
 
 export const agreementVersion = '2026-12-23'
 // Change this only when obligations or processing rules materially change.
@@ -122,14 +136,9 @@ export const derive = (
       ],
     )
   pairs.push([{ _tag: 'purpose', id: feature.purpose.id }, feature.purpose.label])
-  for (const item of feature.data)
-    pairs.push([
-      { _tag: 'data', id: item.id, ...(item.class === 'personal' ? { class: item.class } : {}) },
-      item.label,
-    ])
+  for (const item of feature.data) pairs.push([dataTerm(item), item.label])
   if (feature.kind === 'conversation')
-    for (const { id, reach, undo, label } of feature.operations)
-      pairs.push([{ _tag: 'operation', id, reach, undo: undo !== null }, label])
+    for (const item of feature.operations) pairs.push([operationTerm(item), item.label])
   for (const { id, duration, label } of retentionOf(feature))
     pairs.push([{ _tag: 'retention', id, duration }, label])
   if (feature.kind === 'background' && feature.basis)

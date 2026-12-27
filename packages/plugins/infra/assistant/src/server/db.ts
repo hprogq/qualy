@@ -53,6 +53,22 @@ export const latest = (row: Conversation) =>
       .orderBy('id', 'desc')
       .executeTakeFirst(),
   )
+/** a turn has used these abilities, whatever came of it */
+export const noteAbilities = (row: Conversation, turnId: string, codes: readonly string[]) =>
+  db.query((k) =>
+    k
+      .updateTable('AssistantTurn')
+      .set({
+        abilities: sql<string[]>`(
+          select jsonb_agg(distinct code)
+          from jsonb_array_elements_text(abilities || ${JSON.stringify(codes)}::jsonb) as code
+        )`,
+      })
+      .where('tenantId', '=', row.tenantId)
+      .where('conversationId', '=', row.id)
+      .where('id', '=', turnId)
+      .execute(),
+  )
 export const history = (row: Conversation, after = 0, count?: number) =>
   db.query((k) => {
     const q = k

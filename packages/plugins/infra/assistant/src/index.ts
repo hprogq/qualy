@@ -12,6 +12,7 @@ import { permissions, USE } from './permissions.ts'
 import { entities, compositeForeignKeys } from './db/entities.ts'
 import { FEATURE } from './server/db.ts'
 import { closeAbility, closeAll } from './server/closing.ts'
+import { usedSince } from './server/use.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { assistantApi } from './api.ts'
 import { config, provider } from './server/index.ts'
@@ -26,6 +27,7 @@ export const assistantFeature: AiService = {
   purpose: { id: 'assistant.dialogue', label: text(m.purpose) },
   data: [{ id: 'assistant.materials', label: text(m.dataMaterials), class: 'tenant_content' }],
   retention: [{ id: 'assistant.history', duration: 'P3Y', label: text(m.retention) }],
+  used: usedSince,
   onDisable: closeAll,
   onCloseCapability: closeAbility,
 }

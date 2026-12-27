@@ -19,6 +19,7 @@ export { derive, covers, keyOf, Condition } from './conditions.ts'
 import { deploymentFor, firstUse, reached, describeCapability } from './terms.ts'
 import { institution } from './institution.ts'
 import { management } from './management.ts'
+import { makeUse } from './use.ts'
 /** open to a person, or why not: closed, waiting for its new terms, with no model that may serve it */
 export type AbilityState = 'open' | 'closed' | 'paused' | 'unsupported' | 'forbidden'
 export const makeFeatures = Effect.gen(function* () {
@@ -281,7 +282,10 @@ export const makeFeatures = Effect.gen(function* () {
         }),
       ),
     )
-  const admin = yield* management(catalog, current, settings)
+  const admin = {
+    ...(yield* management(catalog, current, settings)),
+    ...(yield* makeUse(catalog, settings)),
+  }
   return {
     admin,
     access,
@@ -342,9 +346,19 @@ export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llm
         return yield* (yield* LlmFeatures).admin.changes(yield* CurrentUser, query)
       }),
     )
-    .handle('changeDetail', ({ params }) =>
+    .handle('agreement', () =>
       Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.detail(yield* CurrentUser, params.id)
+        return yield* (yield* LlmFeatures).admin.agreement(yield* CurrentUser)
+      }),
+    )
+    .handle('use', ({ query }) =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.use(yield* CurrentUser, query.zone)
+      }),
+    )
+    .handle('reach', () =>
+      Effect.gen(function* () {
+        return yield* (yield* LlmFeatures).admin.reach(yield* CurrentUser)
       }),
     )
     .handle('snapshot', ({ params }) =>

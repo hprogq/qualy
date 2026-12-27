@@ -61,6 +61,71 @@ export const tenantSpentSince = (input: { tenantId: string; since: Date }) =>
     )
     .pipe(Effect.map((row) => microsOf(row.spent)))
 
+/** what the last call of a tenant was let through at: about what the next one will ask for */
+export const lastReserved = (tenantId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmCall')
+        .select('reservedCostMicros')
+        .where('tenantId', '=', tenantId)
+        .orderBy('createdAt', 'desc')
+        .limit(1)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => microsOf(row?.reservedCostMicros)))
+
+/**
+ * The call since whose making so much has been spent. Once it is out of the
+ * window, what came after it is all that counts, and is less than that.
+ */
+export const spentFrom = (input: { tenantId: string; since: Date; micros: bigint }) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom(
+          k
+            .selectFrom('LlmCall')
+            .select([
+              'createdAt',
+              sql<string>`sum(coalesce(cost_micros, reserved_cost_micros)) over (order by created_at desc, id desc)`.as(
+                'after',
+              ),
+            ])
+            .where('tenantId', '=', input.tenantId)
+            .where('createdAt', '>=', input.since)
+            .as('call'),
+        )
+        .select('call.createdAt')
+        .where('call.after', '>=', String(input.micros))
+        .orderBy('call.createdAt', 'desc')
+        .limit(1)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row?.createdAt))
+
+/** the calls made for these abilities on each day, in the calendar of a zone */
+export const callsByDay = (input: {
+  tenantId: string
+  codes: readonly string[]
+  since: Date
+  zone: string
+}) =>
+  db.query((k) =>
+    k
+      .selectFrom('LlmCall')
+      .select((eb) => [
+        'purpose',
+        sql<string>`to_char(created_at at time zone ${input.zone}, 'YYYY-MM-DD')`.as('day'),
+        eb.cast<number>(eb.fn.countAll(), 'integer').as('count'),
+      ])
+      .where('tenantId', '=', input.tenantId)
+      .where('purpose', 'in', input.codes as string[])
+      .where('createdAt', '>=', input.since)
+      .groupBy(['purpose', 'day'])
+      .execute(),
+  )
+
 export const runSpent = (input: { tenantId: string; runRef: string }) =>
   db
     .query((k) =>

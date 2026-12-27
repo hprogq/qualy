@@ -270,7 +270,7 @@ export const management = Effect.fn('Llm.management')(function* (
         }),
       ),
     )
-  const reader = yield* settingsReader(catalog, current)
+  const reader = yield* settingsReader(catalog, current, settings)
   return {
     ...reader,
     preview: (as: Principal, input: Operation, locale: SupportedLocale) =>

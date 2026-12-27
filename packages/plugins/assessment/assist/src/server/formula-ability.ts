@@ -42,6 +42,7 @@ const m = messageRefs<typeof M>(import.meta.url)
 export const formulas = Assistant.capability({
   code: 'assessment.formula',
   name: text(m.cap_formula),
+  icon: 'square-function',
   permission: 'assessment.formula.author',
   purpose: { id: 'assessment.formula.drafting', label: text(m.cap_formulaPurpose) },
   data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData), class: 'tenant_content' }],

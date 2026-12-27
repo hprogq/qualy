@@ -31,7 +31,7 @@ import {
 } from './changes.ts'
 import { AssistantConfig } from './config.ts'
 import type { Core } from './core.ts'
-import { FEATURE, db, end, latest, owned, type Conversation } from './db.ts'
+import { FEATURE, db, end, latest, noteAbilities, owned, type Conversation } from './db.ts'
 import { cutBy, failureCode } from './ending.ts'
 import { stepOf } from './entries.ts'
 import {
@@ -72,6 +72,9 @@ import { workOf, type Work } from './work.ts'
 // conversation, wherever a turn is cut off.
 
 const m = messageRefs<typeof M>(import.meta.url)
+
+/** a call that never got to the tool it named */
+const IDLE: ReadonlySet<Came> = new Set(['corrected', 'unavailable'])
 
 /** how much one reply may call */
 const CALLS = 12
@@ -519,6 +522,8 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         const questions: Work['pending'][number][] = []
         const grants: Parameters<Approvals['granted']>[] = []
         const still = new Map<string, boolean>()
+        /** the ones whose tools did something, if only to say no */
+        const used = new Set<string>()
         for (const call of calls) {
           const { id: callId, name } = call
           if (isPlatform(name)) {
@@ -548,6 +553,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             if (!now && !('came' in made && made.came === 'unavailable'))
               made = unavailable(UNAVAILABLE)
           }
+          if (ability && ('worked' in made || !IDLE.has(made.came))) used.add(ability)
           if ('worked' in made) {
             const put = yield* submit(log, turnId, call, made)
             if ('submitted' in put) {
@@ -563,6 +569,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           })
         }
         if (questions.length) log.note({ ...workOf(row), pending: questions })
+        if (used.size) yield* noteAbilities(row, turnId, [...used])
         yield* log.save()
         under.delete(turnId)
         if (questions.length) {

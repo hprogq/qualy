@@ -3,6 +3,7 @@ import { sql } from 'kysely'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { SupportedLocale } from '@qualy/i18n-contract'
+import { render, type Text } from '@qualy/text'
 import { Db } from '@qualy/plugin-database/plugin'
 import { withDatabase, QueryFailed, type Orm } from '@qualy/plugin-database/server'
 import { entities as auth } from '@qualy/plugin-auth/db'
@@ -10,12 +11,21 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { entities } from '../db/entities.ts'
 import { ChangeKind, FieldChange, ListedCapability } from '../api.ts'
-import { capabilitiesIn, serviceIn, type AiFeature } from '../plugin.ts'
+import { alwaysAsked, capabilitiesIn, retentionOf, serviceIn, type AiFeature } from '../plugin.ts'
 import { MANAGE } from '../permissions.ts'
 import { LlmTenantConfirmationNotFound, LlmTenantUnavailable } from '../tenant-errors.ts'
-import { agreementVersion, decode, keyOf, snapshot, type Ready } from './conditions.ts'
+import {
+  agreementVersion,
+  dataTerm,
+  decode,
+  keyOf,
+  operationTerm,
+  snapshot,
+  type Ready,
+} from './conditions.ts'
+import type { LlmSettings } from './config.ts'
 import { institution, unchanged } from './institution.ts'
-import { describeCapability, reached } from './terms.ts'
+import { agreementFor, reached } from './terms.ts'
 
 const db = Db.scope([...auth, ...entities] as const)
 const page = 'llm.changes'
@@ -27,14 +37,6 @@ const Signed = Schema.Struct({
 })
 const Conditions = Schema.Record(Schema.String, Schema.Unknown)
 const Labels = Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String }))
-const Facts = Schema.Struct({
-  details: Schema.Struct({
-    legalName: Schema.String,
-    department: Schema.String,
-    contact: Schema.String,
-  }),
-  labels: Labels,
-})
 const events = (tenantId: string, size: number, after?: string[], id?: string) =>
   db.query((k) => {
     let query = k
@@ -79,8 +81,7 @@ const events = (tenantId: string, size: number, after?: string[], id?: string) =
 const project = (r: Effect.Success<ReturnType<typeof events>>[number]) => {
   const group = Schema.decodeUnknownSync(Schema.Array(ListedCapability))(r.capabilities)
   const changes = Schema.decodeUnknownSync(Schema.Array(FieldChange))(r.fields)
-  const hasSnapshot = r.signed || Object.keys(r.references).length > 0
-  const summary = {
+  return {
     id: r.id,
     actor: { id: r.actorId, displayName: r.displayName ?? r.actorId },
     kind: Schema.decodeUnknownSync(ChangeKind)(r.kind),
@@ -88,18 +89,43 @@ const project = (r: Effect.Success<ReturnType<typeof events>>[number]) => {
     sequence: r.sequence,
     occurredAt: new Date(r.occurredAt).toISOString(),
     version: r.version,
-    capabilities: group.slice(0, 2).map(({ code, name }) => ({ code, name })),
-    count: group.length,
-    fields: changes.map((f) => f.field),
-    hasSnapshot,
-    // one or two names are already in the list; there is more only past that
-    hasDetails: hasSnapshot || group.length > 2 || !!changes.length,
+    capabilities: group.map(({ code, name }) => ({ code, name })),
+    changes,
+    hasTerms: r.signed || Object.keys(r.references).length > 0,
   }
-  return { summary, group, changes }
+}
+/** what an ability does, each part under the key its terms have it by */
+const explained = (item: AiFeature, locale: SupportedLocale) => {
+  const say = (label: Text) => render(label, { locale })
+  return {
+    purpose: say(item.purpose.label),
+    icon: item.kind === 'service' ? null : (item.icon ?? null),
+    data: item.data.map((data) => ({
+      key: keyOf(dataTerm(data)),
+      label: say(data.label),
+      personal: data.class === 'personal',
+    })),
+    operations:
+      item.kind === 'conversation'
+        ? item.operations.map((operation) => ({
+            key: keyOf(operationTerm(operation)),
+            id: operation.id,
+            label: say(operation.label),
+            always: alwaysAsked(operation),
+            reach: operation.reach,
+            undo: operation.undo === null ? null : say(operation.undo),
+          }))
+        : [],
+    retention: retentionOf(item).map(({ label }) => say(label)),
+    ...(item.kind === 'background'
+      ? { unattended: { basis: item.basis ? say(item.basis.label) : null } }
+      : {}),
+  }
 }
 export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
   catalog: readonly AiFeature[],
   current: ReadonlyMap<string, Ready | undefined>,
+  deployment: LlmSettings,
 ) {
   const rbac = yield* Rbac
   const withDb = yield* withDatabase
@@ -142,13 +168,19 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         const sources = ids.length
           ? yield* db.query((k) =>
               k
-                .selectFrom('LlmChange')
-                .where('tenantId', '=', as.tenantId)
-                .where('id', 'in', ids)
+                .selectFrom('LlmChange as c')
+                .leftJoin('User as u', (j) =>
+                  j.onRef('u.id', '=', 'c.actorId').onRef('u.tenantId', '=', 'c.tenantId'),
+                )
+                .where('c.tenantId', '=', as.tenantId)
+                .where('c.id', 'in', ids)
                 .select([
-                  'id',
-                  'occurredAt',
-                  sql<unknown>`snapshot->'facts'->'labels'`.as('labels'),
+                  'c.id',
+                  'c.occurredAt',
+                  'c.actorId',
+                  'u.displayName',
+                  sql<unknown>`c.snapshot->'facts'->'labels'`.as('labels'),
+                  sql<string | null>`c.snapshot->>'version'`.as('version'),
                 ])
                 .execute(),
             )
@@ -163,10 +195,16 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
             .map((key) => ({ key, label: labels.find((t) => t.key === key)?.label ?? key }))
           return {
             ...snapshot(item, config, row, locale),
-            ...describeCapability(item, locale),
+            ...explained(item, locale),
             enabled: !!row?.enabled,
-            lastConfirmedAt: source ? new Date(source.occurredAt).toISOString() : null,
-            confirmedBy: source?.id ?? null,
+            confirmed: source
+              ? {
+                  at: new Date(source.occurredAt).toISOString(),
+                  by: { id: source.actorId, displayName: source.displayName ?? source.actorId },
+                  change: source.id,
+                  version: source.version,
+                }
+              : null,
             unchanged: unchanged(row, config),
             previous,
           }
@@ -181,6 +219,9 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         return {
           service,
           details: institution(rows.find((r) => r.feature === root.code)),
+          operator: deployment.operator
+            ? { name: deployment.operator.name, contact: deployment.operator.contact }
+            : null,
           version: agreementVersion,
           providers,
           capabilities: children.map((s) =>
@@ -188,6 +229,43 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
           ),
           needsAttention:
             service.enabled && [service, ...children].some((s) => s.state === 'paused'),
+        }
+      }),
+    )
+  /**
+   * The agreement as it stands now: with who the institution is and what is
+   * open once that has been said, and before it with what is offered.
+   */
+  const agreement = (as: Principal) =>
+    safe(
+      Effect.gen(function* () {
+        yield* rbac.require(as, MANAGE)
+        if (!root) return yield* new LlmTenantUnavailable()
+        const rows = yield* db.query((k) =>
+          k.selectFrom('LlmFeature').where('tenantId', '=', as.tenantId).selectAll().execute(),
+        )
+        const own = rows.find((r) => r.feature === root.code)
+        const details = institution(own)
+        const signed = own?.confirmationId
+          ? yield* db.query((k) =>
+              k
+                .selectFrom('LlmChange')
+                .where('tenantId', '=', as.tenantId)
+                .where('id', '=', own.confirmationId!)
+                .select('occurredAt')
+                .executeTakeFirst(),
+            )
+          : undefined
+        const scope = caps.filter(
+          (c) => details === null || rows.some((r) => r.feature === c.code && r.enabled),
+        )
+        return {
+          body: agreementFor(deployment, current.get(root.code), {
+            scope: scope.flatMap((c) => current.get(c.code) ?? []),
+            details,
+            at: signed ? new Date(signed.occurredAt) : null,
+          }),
+          version: agreementVersion,
         }
       }),
     )
@@ -203,10 +281,10 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
           return yield* cursorUnusable()
         const size = pageSize(input.limit, 20)
         const rows = yield* events(as.tenantId, size + 1, after)
-        const items = rows.slice(0, size).map((r) => project(r).summary)
-        const last = items.at(-1)
+        const told = rows.slice(0, size).map(project)
+        const last = told.at(-1)
         return {
-          items,
+          items: told.map(({ operationId: _, sequence: _s, ...row }) => row),
           nextCursor:
             last && rows.length > size
               ? encodeQueryCursor(page, [last.occurredAt, last.operationId, String(last.sequence)])
@@ -221,34 +299,6 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
       if (!event) return yield* new LlmTenantConfirmationNotFound()
       return event
     })
-  const detail = (as: Principal, id: string) =>
-    safe(
-      Effect.gen(function* () {
-        const event = yield* find(as, id)
-        const { summary, group, changes } = project(event)
-        const source = event.signed ? id : Object.values(event.references)[0]
-        const facts = source
-          ? yield* db.query((k) =>
-              k
-                .selectFrom('LlmChange')
-                .where('tenantId', '=', as.tenantId)
-                .where('id', '=', source)
-                .select(sql<unknown>`snapshot->'facts'`.as('facts'))
-                .executeTakeFirst(),
-            )
-          : null
-        return {
-          ...summary,
-          capabilities: group,
-          changes,
-          references: event.references,
-          details:
-            facts && ['enable', 'reconfirm'].includes(event.kind)
-              ? Schema.decodeUnknownSync(Facts)(facts.facts).details
-              : null,
-        }
-      }),
-    )
   const bodies = (as: Principal, id: string) =>
     safe(
       Effect.gen(function* () {
@@ -291,5 +341,5 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         }))
       }),
     )
-  return { settings, attention, changes, detail, bodies }
+  return { settings, attention, agreement, changes, bodies }
 })

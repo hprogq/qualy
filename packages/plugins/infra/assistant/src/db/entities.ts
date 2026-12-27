@@ -45,6 +45,8 @@ const Turn = defineEntity({
     status: p.string(),
     finishedAt: p.datetime().nullable(),
     errorCode: p.string().nullable(),
+    /** the abilities whose tools answered in it, each once: what use is counted by */
+    abilities: p.json<string[]>().defaultRaw(`'[]'::jsonb`),
   },
   indexes: [
     {

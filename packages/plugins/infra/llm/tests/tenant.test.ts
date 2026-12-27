@@ -96,9 +96,6 @@ describe.runIf(postgresAvailable)('settings administration', () => {
             ])
             expect((yield* api.bodies(t.admin, signed.id))[0]!.body).toBe(bodies[0])
             expect((yield* api.changes(other.admin, {})).items).toEqual([])
-            expect(yield* Effect.flip(api.detail(other.admin, signed.id))).toMatchObject({
-              _tag: 'LLM_TENANT_CONFIRMATION_NOT_FOUND',
-            })
             expect(yield* Effect.flip(api.bodies(other.admin, signed.id))).toMatchObject({
               _tag: 'LLM_TENANT_CONFIRMATION_NOT_FOUND',
             })
@@ -869,7 +866,8 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
         const secondPage = yield* f.changes(admin, { limit: '1', cursor: firstPage.nextCursor! })
         expect(secondPage.items.map((i) => i.kind)).toEqual(['open'])
         expect(secondPage.nextCursor).toBeNull()
-        expect((yield* f.detail(admin, first[0]!.id)).details?.legalName).toBe(DETAILS.legalName)
+        // what stands now is what was confirmed, dated as it was
+        expect((yield* f.agreement(admin)).body).toBe(body)
         expect((yield* f.bodies(admin, first[0]!.id))[0]?.body).toBe(body)
         // an ability's terms come under the agreement they were opened under
         const opened = yield* f.bodies(admin, first[1]!.id)
@@ -905,22 +903,24 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
               first[1]!.id,
             ])
             const list = yield* f.changes(admin, {})
-            expect(list.items[0]?.fields).toEqual(['department'])
+            expect(list.items[0]?.changes).toEqual([
+              { field: 'department', before: expect.stringContaining('会务'), after: '新的部门' },
+            ])
             expect(list.items.filter((r) => r.kind === 'disable')).toMatchObject([
-              { hasDetails: false, count: 0 },
+              { hasTerms: false, capabilities: [], changes: [] },
             ])
-            // the one name it has is already in the list
-            expect(list.items.filter((r) => r.kind === 'close')).toMatchObject([
-              { hasDetails: false, count: 1 },
-              { hasDetails: false, count: 1 },
-            ])
-            expect(JSON.stringify(list)).not.toContain('新的部门')
-            expect((yield* f.detail(admin, records[7]!.id)).changes[0]?.after).toBe('新的部门')
+            expect(list.items.filter((r) => r.kind === 'close')).toMatchObject(
+              [1, 2].map(() => ({ hasTerms: false, capabilities: [{ code: cap.code }] })),
+            )
+            // put right since, and not confirmed again
+            const now = (yield* f.agreement(admin)).body
+            expect(now).toContain('新的部门')
+            expect(now).not.toContain('会务')
             expect((yield* f.settings(admin, 'en-US')).capabilities[0]).toMatchObject({
               state: 'off',
               unchanged: true,
               // opened again on the same terms, it still answers to the first record
-              confirmedBy: first[1]!.id,
+              confirmed: { change: first[1]!.id, by: { displayName: '林管理员' } },
             })
           }),
           options,
@@ -1028,7 +1028,7 @@ describe.runIf(postgresAvailable)('assistant settings', () => {
             expect(settings.service).toMatchObject({ enabled: false, state: 'off' })
             expect((yield* f.changes(admin, {})).items[0]).toMatchObject({
               kind: 'details',
-              fields: ['department'],
+              changes: [{ field: 'department', before: DETAILS.department, after: '新的部门' }],
             })
           }),
           options,

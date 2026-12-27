@@ -81,6 +81,7 @@ const m = messageRefs<typeof M>(import.meta.url)
 export const items = Assistant.capability({
   code: ITEMS,
   name: text(m.cap_items),
+  icon: 'clipboard-list',
   permission: 'assessment.batch.manage',
   purpose: { id: 'assessment.items.drafting', label: text(m.cap_itemsPurpose) },
   data: [{ id: 'assistant.items', label: text(m.cap_itemsData), class: 'tenant_content' }],
