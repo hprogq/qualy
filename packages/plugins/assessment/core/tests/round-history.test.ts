@@ -479,8 +479,10 @@ describe.runIf(postgresAvailable)('what the database notes down', () => {
             )
           yield* deny(true)
           yield* deny(false)
-          yield* schedulePhase(f.t, g.batch.id, plan[1]!.id, Date.now() + 50, admin)
-          yield* Effect.sleep(80)
+          // far enough ahead to be written down before it has come, on a busy machine as well
+          const begins = Date.now() + 1500
+          yield* schedulePhase(f.t, g.batch.id, plan[1]!.id, begins, admin)
+          yield* Effect.sleep(begins - Date.now() + 30)
           yield* assessment.sweepDueBoundaries
           const notes = <Row>(kind: string) =>
             Effect.map(

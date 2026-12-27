@@ -290,8 +290,10 @@ describe.runIf(postgresAvailable)('arranging the stages of a round', () => {
             { to: ids.first, force: true, reason: 'everybody handed in' },
             as,
           )
-          yield* arrange([{ id: ids.appeal, plannedEntryAt: Date.now() + 50 }])
-          yield* Effect.sleep(80)
+          // far enough ahead to be written down before it has come, on a busy machine as well
+          const begins = Date.now() + 1500
+          yield* arrange([{ id: ids.appeal, plannedEntryAt: begins }])
+          yield* Effect.sleep(begins - Date.now() + 30)
           yield* assessment.sweepDueBoundaries
           const first = yield* assessment.listPhaseChanges(f.t, g.batch.id, { limit: 3 }, as)
           const rest = yield* assessment.listPhaseChanges(
