@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { flushSync } from 'react-dom'
-import { StrictMode, useState } from 'react'
+import { startTransition, StrictMode, useLayoutEffect, useState } from 'react'
 import {
   Link,
   createBrowserRouter,
@@ -23,6 +23,34 @@ import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/h
 // go without the changes.
 
 const saved = vi.fn()
+
+// One page fades into the next, and what is only tidied up after the browser
+// has drawn waits for that: a reader who had let their changes go and pressed
+// on was asked about them again, by a page no longer there.
+it('goes with its page, not some time after it', async () => {
+  const asked: boolean[] = []
+  function Edited() {
+    useLeaveGuard({ when: true })
+    return <p>Edited</p>
+  }
+  function Host() {
+    const [open, setOpen] = useState(true)
+    useLayoutEffect(() => {
+      asked.push(!window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    }, [open])
+    return (
+      <>
+        <button type="button" onClick={() => startTransition(() => setOpen(false))}>
+          Leave
+        </button>
+        {open && <Edited />}
+      </>
+    )
+  }
+  await render(<Host />)
+  await page.getByRole('button', { name: 'Leave' }).click()
+  await expect.poll(() => asked).toEqual([true, false])
+})
 
 it('keeps one blocker and the same editor when the RSC router facade changes', async () => {
   const locale = document.documentElement.dataset['locale']

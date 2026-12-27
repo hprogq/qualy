@@ -1,7 +1,6 @@
 import {
   useContext,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -154,14 +153,17 @@ export function useLeaveGuard({ when, onSave, blocks }: LeaveGuardOptions): {
     latest.current = { onSave, blocks }
   })
   const saves = onSave !== undefined
-  useEffect(() => {
+  // Both are taken away with the page rather than after it is gone: while one
+  // page fades into the next the browser holds back what is only cleaned up
+  // afterwards, and a page nobody sees any more would still be asking.
+  useLayoutEffect(() => {
     if (!when || gate === null) return
     return gate.guard({
       blocks: (from, to) => (latest.current.blocks ?? leavesThePage)(from, to),
       ...(saves ? { save: () => latest.current.onSave?.() ?? true } : {}),
     })
   }, [when, gate, saves])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!when) return
     const hold = (event: BeforeUnloadEvent) => event.preventDefault()
     window.addEventListener('beforeunload', hold)
