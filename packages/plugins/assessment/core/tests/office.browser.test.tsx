@@ -456,6 +456,22 @@ describe('in the hand', () => {
     expect(document.documentElement.scrollWidth).toBe(390)
   })
 
+  it('comes back from a question to the contents by the browser’s own key as by the one at its head', async () => {
+    await phone()
+    const question = line('早晚自习缺勤')
+    const inside = page.getByTestId('records-list')
+    await question.click()
+    await expect.element(inside).toBeVisible()
+    goBack()
+    await expect.poll(() => said().get('item')).toBe(null)
+    await expect.element(question).toBeVisible()
+    await question.click()
+    await expect.element(inside).toBeVisible()
+    await page.getByRole('button', { name: '行政认定' }).click()
+    await expect.poll(() => said().get('item')).toBe(null)
+    await expect.element(question).toBeVisible()
+  })
+
   it('takes people by a press on their line, and says at the thumb how many', async () => {
     await phone(`?item=${ABSENCE}&tab=open`, {
       open: [unrecordedOf(2), unrecordedOf(3)],
