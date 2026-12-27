@@ -222,7 +222,7 @@ describe('a list from a file', () => {
     const input = bring.element().querySelector<HTMLInputElement>('input[type="file"]')!
     await userEvent.upload(input, new File(['x'], '名单.csv', { type: 'text/csv' }))
     await expect.element(bring).toMatchTextContent(/文件缺少必填的列，请使用模板填写/)
-    await expect.element(bring).toMatchTextContent(/选择文件，或拖到此处/)
+    await expect.element(bring).toMatchTextContent(/选择或拖入文件/)
   })
 })
 

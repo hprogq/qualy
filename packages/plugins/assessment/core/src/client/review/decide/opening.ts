@@ -17,7 +17,7 @@ export const openingValues = (
     id: field.id,
     schema: field.schema as AtomicSchema,
   }))
-  const drafts = draftsFromFields(fields, (form.seed ?? {}) as Record<string, unknown>)
+  const drafts = draftsFromFields(fields, form.seed ?? {})
   return materializeFields(fields, drafts).value
 }
 

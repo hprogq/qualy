@@ -47,7 +47,7 @@
   "mapping_people": "人员信息",
   "mapping_chain": "组织归属预览",
   "mapping_example": "首行归属示例",
-  "mapping_exampleUnready": "选择对应列后，这里会显示首行的归属",
+  "mapping_exampleUnready": "选择对应列后显示首行的归属",
   "mapping_check": "预检文件",
   "mapping_checking": "正在预检…",
   "preview_chain": "组织层级",

@@ -349,7 +349,7 @@ describe('each time something was done', () => {
     await expect.poll(() => said().get('act')).toBe(`record:${actId(1)}`)
     expect(said().get('item')).toBe(ABSENCE)
     await expect.element(page.getByTestId('only-act')).toMatchTextContent('认定 3 人')
-    await page.getByRole('button', { name: '不再限定于这次操作' }).click()
+    await page.getByRole('button', { name: '取消按操作筛选' }).click()
     await expect.poll(() => said().get('act')).toBe(null)
   })
 

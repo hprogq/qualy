@@ -178,7 +178,7 @@ describe('an institution that uses AI', () => {
     expect(page.getByTestId('ai-terms').getByRole('heading').elements()).toHaveLength(0)
     await expect.element(page.getByRole('rowheader', { name: '发送给' })).toBeVisible()
     // one ability is spoken of as one, on a line as tall as a line
-    const word = page.getByText('我已获本机构授权开通这项能力').element().closest('label')!
+    const word = page.getByText('我已获本机构授权开通该能力').element().closest('label')!
     expect(word.getBoundingClientRect().height).toBeLessThan(50)
     const open = page.getByRole('dialog').getByRole('button', { name: '开通', exact: true })
     await expect.element(open).toBeDisabled()

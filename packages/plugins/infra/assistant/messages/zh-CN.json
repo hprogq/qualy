@@ -36,7 +36,7 @@
   "invalidFile": "请选择不超过 128 KiB 的文本文件。",
   "waiting": "等待你回答",
   "retry": "重新加载",
-  "startOver": "输入框中有未发送的内容，继续操作将舍弃这些内容。",
+  "startOver": "输入框中有未发送的内容，继续操作将舍弃。",
   "minimize": "收起对话",
   "menu": "更多",
   "previous": "上一题",
