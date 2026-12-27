@@ -102,6 +102,24 @@ export const importsCount = (input: {
       .then((row) => Number(row.count)),
   )
 
+/** the units the scope reaches */
+export const unitsReached = (tenantId: string, scope: Parameters<typeof scopeCoverage>[0]) =>
+  db.query((k) =>
+    k
+      .selectFrom('OrgNode as n')
+      .select(['n.id', 'n.name', 'n.parentId', 'n.sortOrder', 'n.orgTypeId'])
+      .where('n.tenantId', '=', tenantId)
+      .where('n.deletedAt', 'is', null)
+      .where((eb) =>
+        scopeCoverage(scope, {
+          id: eb.ref('n.id'),
+          tenantId: eb.ref('n.tenantId'),
+          path: eb.ref('n.path'),
+        }),
+      )
+      .execute(),
+  )
+
 /** which of these units the scope reaches, by the one predicate every read uses */
 export const nodesReached = (
   tenantId: string,

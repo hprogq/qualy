@@ -69,8 +69,8 @@ POST /iam/user-imports/{importId}/node-cleanups
 
 ## 页面
 
-- `/organization/users/import`（五步：文件 → 工作表 → 列对应 → 预检 → 完成，右侧导入记录列表）；users 页经 `usersPageActions` 槽位放「导入用户」按钮并带上当前单位。
-- `/organization/users/imports/:importId`：概要、后续操作、组织单位、逐行（keyset 分页）、撤销（必填原因）、清理。
+- **导入窗口**由用户页的「导入」打开（`usersPageActions` 槽位，带上当前单位）。左侧为设置：工作表、表头所在行、用户类型、上级单位和各列的对应关系；右侧为文件内容和核对结果。选好文件后按表头自动对应各列，设置齐全时自动核对；设置改动后重新核对，只以最后一次结果为准。存在问题的行在文件内容中标出，也可以下载清单；有任何问题都不能导入。
+- **导入记录**是用户页目录中的一项（`peopleViews` / `peopleView`，`?view=directory-import/records`，打开的记录记在 `import=`）：概况、用户、单位三个分区，撤销和清理在概况中，确认前说明影响。
 
 ## v1 不做
 

@@ -1,9 +1,11 @@
-import type { SupportedLocale } from '@qualy/i18n-contract'
-import { formatDateTime } from '@qualy/web-i18n'
+import type { Effect } from 'effect'
+import { assertNever, getApiErrorCode, type UseCaseApiFailure } from '@qualy/web-i18n'
+import type { ClientOf } from '@qualy/web-runtime/api'
+import type { directoryApi } from './api.ts'
+import type { Options } from './window/model.ts'
 import * as m from '#messages'
 
-// What an import problem says, in the reader's words; and when something
-// happened, in their calendar.
+// What stands in the way of an import, in the reader's words.
 
 export interface IssueLike {
   readonly field: string | null
@@ -95,6 +97,87 @@ export const issueText = (issue: IssueLike, businessNo: string): string => {
   }
 }
 
-/** a moment as the reader's calendar writes it: month, day, time */
-export const whenText = (locale: SupportedLocale, iso: string): string =>
-  formatDateTime(new Date(iso), locale, 'month-day-time')
+type Calls = ClientOf<typeof directoryApi>['directory']
+type Refusal = UseCaseApiFailure<
+  Effect.Error<ReturnType<Calls['commitUserImport' | 'previewUserImport']>>
+>
+
+/** why an import was not made */
+export const importRefusalWords = (error: Refusal): string => {
+  switch (error._tag) {
+    case 'USER_IMPORT_BUSY':
+      return m.error_busy()
+    case 'USER_IMPORT_INVALID':
+      return m.error_invalid()
+    case 'USER_IMPORT_MAPPING_INVALID':
+      return m.error_mappingInvalid()
+    case 'USER_IMPORT_PLAN_CHANGED':
+      return m.error_planChanged()
+    case 'USER_IMPORT_SOURCE_UNAVAILABLE':
+      return m.error_sourceUnavailable()
+    case 'USER_IMPORT_SOURCE_USED':
+      return m.error_sourceUsed()
+    default:
+      return assertNever(error)
+  }
+}
+
+const isIssue = (value: unknown): value is IssueLike =>
+  typeof value === 'object' && value !== null && 'reason' in value
+/** the problems a refusal of the file itself lists, read without trusting its shape */
+const issuesOf = (error: unknown): readonly IssueLike[] =>
+  typeof error === 'object' && error !== null && 'issues' in error && Array.isArray(error.issues)
+    ? error.issues.filter(isIssue)
+    : []
+
+/** why a file cannot be read; null where the asking itself failed */
+export const workbookRefusal = (
+  error: unknown,
+  businessNo: string,
+): { readonly title: string; readonly says: string | null } | null => {
+  switch (getApiErrorCode(error)) {
+    case 'USER_IMPORT_INVALID': {
+      const [first] = issuesOf(error)
+      return {
+        title: m.sheet_unreadableTitle(),
+        says: first === undefined ? null : issueText(first, businessNo),
+      }
+    }
+    case 'USER_IMPORT_SOURCE_UNAVAILABLE':
+      return { title: m.sheet_sourceGoneTitle(), says: m.error_sourceUnavailable() }
+    case 'USER_IMPORT_SOURCE_USED':
+      return { title: m.win_usedTitle(), says: m.error_sourceUsed() }
+    case 'USER_IMPORT_BUSY':
+      return { title: m.win_busyTitle(), says: m.error_busy() }
+    default:
+      return null
+  }
+}
+
+/** why what was said of the columns does not hold together; null where the asking itself failed */
+export const importRefusal = (
+  error: unknown,
+  { orgTypes, userTypes }: Pick<Options, 'orgTypes' | 'userTypes'>,
+  businessNo: string,
+): string | null => {
+  const refused = workbookRefusal(error, businessNo)
+  if (refused !== null) return refused.says ?? refused.title
+  if (getApiErrorCode(error) !== 'USER_IMPORT_MAPPING_INVALID') return null
+  const { reason, subject } = error as { reason: string; subject: string | null }
+  const kind = orgTypes.find(({ id }) => id === subject)?.name ?? ''
+  switch (reason) {
+    case 'chain-broken':
+    case 'chain-ambiguous':
+      return m.win_chainBroken({ kind })
+    case 'column-repeated':
+      return m.win_columnTwice({ column: subject ?? '' })
+    case 'placement':
+      return m.win_placement({ kind })
+    case 'user-type-missing':
+    case 'user-type-disabled':
+    case 'user-type-system':
+      return m.win_typeGone({ name: userTypes.find(({ id }) => id === subject)?.name ?? '' })
+    default:
+      return m.error_mappingInvalid()
+  }
+}

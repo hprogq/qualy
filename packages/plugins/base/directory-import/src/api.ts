@@ -159,6 +159,16 @@ export const directoryApiGroup = HttpApiGroup.make('directory')
         root: Schema.NullOr(
           Schema.Struct({ id: Schema.String, name: Schema.String, orgTypeId: Schema.String }),
         ),
+        /** the units the rows may stand under, as they are read down a page */
+        units: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            /** null where the caller's part of the organization begins */
+            parentId: Schema.NullOr(Schema.String),
+            orgTypeId: Schema.String,
+          }),
+        ),
       }),
       error: [AccessDenied],
     }).middleware(Authenticated),

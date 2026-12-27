@@ -2242,6 +2242,9 @@ importers:
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
       '@stylexjs/stylex':
         specifier: 'catalog:'
         version: 0.19.2

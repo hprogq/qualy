@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { Api } from '@qualy/api-kit/plugin'
+import { requestLocale } from '@qualy/api-kit/locale'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
 import { OrgProvisioning } from '@qualy/org-contract/effect'
@@ -35,7 +36,7 @@ export const directoryApiHandlers = HttpApiBuilder.group(local, 'directory', (ha
       Effect.fn('directory.getUserImportOptions.handler')(function* () {
         const service = yield* DirectoryImport
         const principal = yield* CurrentUser
-        return yield* service.options(principal.tenantId, principal)
+        return yield* service.options(principal.tenantId, principal, yield* requestLocale)
       }),
     )
     .handle(

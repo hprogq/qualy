@@ -1,4 +1,6 @@
 import { Effect } from 'effect'
+import type { SupportedLocale } from '@qualy/i18n-contract'
+import { unitsAsRead } from '@qualy/org-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import {
@@ -11,14 +13,15 @@ import {
 import type { ImportBasics } from './basics.ts'
 import type { ImportDeps } from './deps.ts'
 import { UserImportBusy, UserImportInvalid, UserImportSourceUnavailable } from './errors.ts'
-import type { ImportRequest } from './model.ts'
+import { type ImportRequest, MANAGE } from './model.ts'
 import type { Planning } from './planning.ts'
-import { assignableUserTypes } from './rows.ts'
+import { assignableUserTypes, unitsReached } from './rows.ts'
 import type { ImportSource } from './source.ts'
 
 // Everything before an import is made: the file, its table, and a look at the plan.
 
-const SAMPLE_ROWS = 5
+/** as many of its rows as a file is shown by */
+const SAMPLE_ROWS = 30
 
 export const makePreparing = (
   deps: ImportDeps,
@@ -26,23 +29,35 @@ export const makePreparing = (
   { stagedFile, bytesOf, unreadable }: ImportSource,
   { plan, previewOf }: Planning,
 ) => {
-  const { withDb, storage, org } = deps
+  const { withDb, storage, org, rbac } = deps
 
-  const options = Effect.fn('DirectoryImport.options')(function* (tenantId: string, as: Principal) {
+  const options = Effect.fn('DirectoryImport.options')(function* (
+    tenantId: string,
+    as: Principal,
+    locale: SupportedLocale,
+  ) {
     // the screen is behind manage somewhere; the grammar is not a secret
     // from somebody who may create people
     yield* requireManageSomewhere(as)
-    const [types, rules, root, userTypes] = yield* Effect.all([
+    const scope = yield* rbac.listAuthorizedScope(as, MANAGE)
+    const [types, rules, root, userTypes, units] = yield* Effect.all([
       org.types(tenantId),
       org.rules(tenantId),
       org.rootNode(tenantId),
       dieQuery(withDb(assignableUserTypes(tenantId))),
+      dieQuery(withDb(unitsReached(tenantId, scope))),
     ])
     return {
       userTypes,
       orgTypes: types,
       rules,
       root: root === null ? null : { id: root.id, name: root.name, orgTypeId: root.orgTypeId },
+      units: unitsAsRead(units, locale).map(({ id, name, parentId, orgTypeId }) => ({
+        id,
+        name,
+        parentId,
+        orgTypeId,
+      })),
     }
   })
 

@@ -9,8 +9,9 @@
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
-    "./client/ImportUsersAction": "./src/client/ImportUsersAction.tsx",
+    "./client/ImportKey": "./src/client/ImportKey.tsx",
     "./client/api": "./src/client/api.ts",
+    "./client/records/RecordsView": "./src/client/records/RecordsView.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
     "./server": "./src/server/index.ts"
@@ -47,6 +48,7 @@
     "@qualy/value-schema": "workspace:*",
     "@qualy/web-i18n": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-table": "workspace:*",
     "@stylexjs/stylex": "catalog:",
     "@tanstack/react-query": "catalog:",
     "effect": "catalog:",
