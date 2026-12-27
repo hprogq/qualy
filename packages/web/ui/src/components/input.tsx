@@ -104,6 +104,8 @@ function Input({
         data-slot="input"
         type={type}
         {...(autofill ? {} : LOOKUP)}
+        // a window begins at the first thing in it unless one says it is the one
+        {...(props.autoFocus === true ? { 'data-autofocus': true } : {})}
         {...props}
       />
     </InputWrapperContext>

@@ -53,7 +53,6 @@
   "deviation": "标准差",
   "quarter": "下四分位",
   "threeQuarters": "上四分位",
-  "ofReview": "结果与进度",
   "pick": "选择{name}",
   "pickAll": "选择本页全部",
   "dropPicked": "取消选择",
@@ -102,5 +101,6 @@
   "pastedCut": "一次最多粘贴 {count, number} 个，超出部分未查找",
   "chooseUnit": "选择单位",
   "addUnit": "添加单位",
-  "unitChosen": "已选择"
+  "unitChosen": "已选择",
+  "unitOwn": "所属单位"
 }

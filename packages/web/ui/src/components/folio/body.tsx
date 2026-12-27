@@ -99,7 +99,7 @@ const styles = stylex.create({
 })
 
 /** a body among columns is the first of them, and never the first of its sheet */
-const AmongColumns = createContext(false)
+export const AmongColumns = createContext(false)
 
 /** the part of a sheet that scrolls */
 export function FolioBody({

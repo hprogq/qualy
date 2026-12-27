@@ -42,6 +42,7 @@
     "./unit-lines": "./src/unit-lines.ts",
     "./unit-pick": "./src/UnitPick.tsx",
     "./unit-seek": "./src/UnitSeek.tsx",
+    "./unit-steps": "./src/UnitSteps.tsx",
     "./unit-ticks": "./src/unit-ticks.ts",
     "./unit-tree-lines": "./src/UnitTreeLines.tsx",
     "./units-field": "./src/UnitsField.tsx",

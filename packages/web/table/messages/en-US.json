@@ -53,7 +53,6 @@
   "deviation": "Standard deviation",
   "quarter": "Lower quartile",
   "threeQuarters": "Upper quartile",
-  "ofReview": "Result and progress",
   "pick": "Select {name}",
   "pickAll": "Select all on this page",
   "dropPicked": "Clear selection",
@@ -102,5 +101,6 @@
   "pastedCut": "Only the first {count, number} were looked up",
   "chooseUnit": "Choose a unit",
   "addUnit": "Add a unit",
-  "unitChosen": "Already chosen"
+  "unitChosen": "Already chosen",
+  "unitOwn": "Unit"
 }

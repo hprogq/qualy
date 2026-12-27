@@ -217,9 +217,24 @@ function TabsList({
   children: React.ReactNode
   'aria-label'?: string
 }) {
-  const { variant } = React.use(TabsCtx)
+  const { value, variant } = React.use(TabsCtx)
   const list = React.useRef<HTMLDivElement>(null)
   useSlidingMark(list, variant === 'line' ? { mark: '[data-slot="tabs-line"]' } : {})
+  // A row with more views than it has room for shows the one that is read, and
+  // some of the ones beside it: it may be opened at any of them by an address.
+  const begun = React.useRef(false)
+  React.useLayoutEffect(() => {
+    const host = list.current
+    const reading = host?.querySelector<HTMLElement>('[aria-selected="true"]')
+    const again = begun.current
+    begun.current = true
+    if (host == null || reading == null || host.scrollWidth <= host.clientWidth) return
+    const still = !again || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    host.scrollTo({
+      left: reading.offsetLeft - (host.clientWidth - reading.offsetWidth) / 2,
+      behavior: still ? 'instant' : 'smooth',
+    })
+  }, [value])
   return (
     <MTabs.List
       ref={list}

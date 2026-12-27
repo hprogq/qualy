@@ -21,6 +21,7 @@ export function Seek({
   label,
   sought,
   onSeek,
+  take,
   alone = false,
   whole = false,
 }: {
@@ -28,11 +29,13 @@ export function Seek({
   label: string
   sought: string
   onSeek: (words: string) => void
+  /** takes a whole list that was pasted instead of words, and says whether it was one */
+  take?: ((text: string) => boolean) | undefined
   alone?: boolean
   /** as wide as what it stands in */
   whole?: boolean
 }) {
-  const find = useFind(sought, onSeek)
+  const find = useFind(sought, onSeek, take)
   return (
     <SearchField
       aria-label={label}

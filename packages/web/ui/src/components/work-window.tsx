@@ -225,7 +225,7 @@ export function WorkWindow({
   width: string
   title: string
   /** what stands beside the title: which question it is about */
-  about: ReactNode
+  about?: ReactNode
   onClose: () => void
   children: ReactNode
 }) {

@@ -6,7 +6,11 @@ import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, XIcon } from 'lucide-rea
 import { AtWidth } from './at-width.tsx'
 import { useIsMobile } from '../hooks/use-mobile.ts'
 import { Button } from './button.tsx'
+import { AmongColumns } from './folio/body.tsx'
+import { FolioTabs } from './folio/head.tsx'
+import { PartsHeld } from './folio/parts.tsx'
 import { Sheet, SheetContent, SheetTitle } from './sheet.tsx'
+import { Tabs } from './tabs.tsx'
 import { usePressedFocus } from '../hooks/use-pressed-focus.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { layout } from '../theme/layout.stylex.ts'
@@ -57,6 +61,22 @@ const styles = stylex.create({
   },
   // on a phone the tabs make its end; without them it has one of its own
   headAlone: { paddingBlockEnd: { default: 20, [breakpoints.phone]: 14 } },
+  // its sides make its end, whatever it is read on
+  headSided: { paddingBlockEnd: 0 },
+  sides: { display: 'flex', marginBlockStart: { default: 8, [breakpoints.phone]: 4 } },
+  // a side of its own has the whole width, scrolls by itself and keeps its foot
+  side: {
+    display: 'flex',
+    minWidth: 0,
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    flexDirection: 'column',
+    overflowY: { default: 'hidden', [breakpoints.phone]: 'auto' },
+    overscrollBehaviorY: 'contain',
+    outline: 'none',
+  },
   // the way back to what this was opened from, before what it is about
   up: {
     display: 'inline-flex',
@@ -360,6 +380,20 @@ export interface SheetHalf {
   readonly content: ReactNode
 }
 
+/**
+ * One more side of it, beside what it is at a glance: under a tab of its own,
+ * with the whole width to itself. As many as there are, and whoever keeps
+ * something about it may have one.
+ */
+export interface SheetSide {
+  readonly id: string
+  readonly name: string
+  readonly content: ReactNode
+}
+
+/** the tab of what it is at a glance */
+const GLANCE = 'glance'
+
 export function DetailFace({
   id,
   label,
@@ -373,6 +407,9 @@ export function DetailFace({
   walk,
   main,
   aside,
+  sides = [],
+  side,
+  onSide,
   foot,
   footLabel,
   onClose,
@@ -395,8 +432,16 @@ export function DetailFace({
   /** what the keys to the one before and the next are called */
   walk: { readonly previous: string; readonly next: string }
   main: SheetHalf
-  /** none where there is nothing beside it to tell */
+  /**
+   * None where there is nothing beside it to tell. With `sides` it is a few
+   * lines of each of them, and a phone, which has their tabs, leaves it out.
+   */
   aside: SheetHalf | null
+  sides?: readonly SheetSide[]
+  /** the side that is open; anything else is `main` */
+  side?: string | undefined
+  /** told the side that is asked for, and null for `main` */
+  onSide?: (id: string | null) => void
   foot?: ReactNode
   footLabel?: string
   onClose: () => void
@@ -413,9 +458,11 @@ export function DetailFace({
     mainAt.current?.scrollTo?.({ top: 0 })
     asideAt.current?.scrollTo?.({ top: 0 })
   }, [id])
+  const sided = sides.length > 0
+  const open = sides.find((one) => one.id === side)
   const mainHalf = (
     <div ref={mainAt} tabIndex={-1} data-half="main" {...stylex.props(styles.filed)}>
-      {main.content}
+      <PartsHeld value={true}>{main.content}</PartsHeld>
     </div>
   )
   const asideHalf = aside !== null && (
@@ -428,7 +475,12 @@ export function DetailFace({
       <header
         ref={head}
         {...(risen ? { 'data-sheet-grab': '' } : {})}
-        {...stylex.props(styles.head, aside === null && styles.headAlone, risen && styles.grab)}
+        {...stylex.props(
+          styles.head,
+          aside === null && styles.headAlone,
+          sided && styles.headSided,
+          risen && styles.grab,
+        )}
       >
         {risen && (
           <span aria-hidden {...stylex.props(styles.grabBar)}>
@@ -515,7 +567,24 @@ export function DetailFace({
             </dl>
           )}
         </div>
-        {aside !== null && (
+        {sided && (
+          <Tabs
+            value={open?.id ?? GLANCE}
+            onValueChange={(next) => onSide?.(next === GLANCE ? null : next)}
+          >
+            <div {...stylex.props(styles.sides)}>
+              <FolioTabs
+                label={label}
+                chosen={open?.id ?? GLANCE}
+                tabs={[
+                  { value: GLANCE, name: main.name },
+                  ...sides.map(({ id: value, name }) => ({ value, name })),
+                ]}
+              />
+            </div>
+          </Tabs>
+        )}
+        {aside !== null && !sided && (
           <AtWidth below={768}>
             <div ref={tabs} role="tablist" aria-label={label} {...stylex.props(styles.tabs)}>
               {(['main', 'aside'] as const).map((one) => {
@@ -540,18 +609,32 @@ export function DetailFace({
           </AtWidth>
         )}
       </header>
-      <AtWidth from={768}>
-        <div {...stylex.props(styles.halves)}>
-          {mainHalf}
-          {asideHalf}
+      {open !== undefined ? (
+        <div
+          // another of them, or of another one, is read from its beginning
+          key={`${id} ${open.id}`}
+          tabIndex={-1}
+          data-side={open.id}
+          {...stylex.props(styles.side)}
+        >
+          <AmongColumns value={true}>{open.content}</AmongColumns>
         </div>
-      </AtWidth>
-      <AtWidth below={768}>
-        <div {...stylex.props(styles.halves)}>
-          {half === 'main' || aside === null ? mainHalf : asideHalf}
-        </div>
-      </AtWidth>
-      {foot !== undefined && foot !== null && foot !== false && (
+      ) : (
+        <>
+          <AtWidth from={768}>
+            <div {...stylex.props(styles.halves)}>
+              {mainHalf}
+              {asideHalf}
+            </div>
+          </AtWidth>
+          <AtWidth below={768}>
+            <div {...stylex.props(styles.halves)}>
+              {half === 'main' || aside === null || sided ? mainHalf : asideHalf}
+            </div>
+          </AtWidth>
+        </>
+      )}
+      {open === undefined && foot !== undefined && foot !== null && foot !== false && (
         <footer data-testid={footLabel} {...stylex.props(styles.foot)}>
           {foot}
         </footer>

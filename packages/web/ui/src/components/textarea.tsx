@@ -52,6 +52,8 @@ function Textarea({
             ),
           })}
       data-slot="textarea"
+      // as with the Input: a window begins at the field that asks for it
+      {...(props.autoFocus === true ? { 'data-autofocus': true } : {})}
       {...props}
     />
   )

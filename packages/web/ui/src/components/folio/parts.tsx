@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { createContext, type ReactNode, use } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { InfoIcon, TriangleAlertIcon } from 'lucide-react'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
@@ -22,6 +22,8 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
   },
   last: { paddingBlockEnd: 28 },
+  // what it stands in keeps the margins already
+  held: { paddingInline: 0 },
   noted: {
     paddingBlockStart: 18,
     paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
@@ -57,7 +59,8 @@ const styles = stylex.create({
   note: { fontSize: 13, color: tokens.mutedForeground },
   spring: { flexGrow: 1 },
   beside: { fontSize: 14, lineHeight: '22px' },
-  besideNext: { marginBlockStart: 26 },
+  // several plugins may each have one there, and which comes first is nobody's to know
+  besideNext: { marginBlockStart: { default: 26, ':first-child': 0 } },
   besideHead: { display: 'flex', alignItems: 'baseline', gap: 10, marginBlockEnd: 10 },
   besideName: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
   besideTools: { fontSize: 13 },
@@ -130,6 +133,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
+  handStill: { cursor: 'default', backgroundColor: 'transparent' },
   handWords: { display: 'block', minWidth: 0, flexGrow: 1 },
   handTop: {
     display: 'flex',
@@ -207,6 +211,9 @@ export function FolioNote(told: Told) {
   )
 }
 
+/** whether the parts stand in something with margins of its own, as a drawer has */
+export const PartsHeld = createContext(false)
+
 /** a part of what scrolls on a sheet, under a name of its own */
 export function FolioPart({
   name,
@@ -228,8 +235,17 @@ export function FolioPart({
   children: ReactNode
   'data-testid'?: string
 }) {
+  const held = use(PartsHeld)
   return (
-    <section {...marks} {...stylex.props(styles.part, ruled && styles.ruled, last && styles.last)}>
+    <section
+      {...marks}
+      {...stylex.props(
+        styles.part,
+        held && styles.held,
+        ruled && styles.ruled,
+        last && styles.last,
+      )}
+    >
       {name !== undefined && (
         <div {...stylex.props(styles.head)}>
           <h3 {...stylex.props(styles.name)}>{name}</h3>
@@ -345,11 +361,12 @@ export function HandLine({
   end?: ReactNode
   /** before its name: a mark, or a box to take it with others */
   lead?: ReactNode
-  onOpen: () => void
+  /** what a press on it opens; one with nothing to open is only read */
+  onOpen?: (() => void) | undefined
   [mark: `data-${string}`]: string | undefined
 }) {
-  return (
-    <button type="button" {...marks} onClick={onOpen} {...stylex.props(styles.hand)}>
+  const said = (
+    <>
       {lead}
       <span {...stylex.props(styles.handWords)}>
         <span {...stylex.props(styles.handTop)}>
@@ -363,6 +380,15 @@ export function HandLine({
         )}
       </span>
       {end !== undefined && <span {...stylex.props(styles.handEnd)}>{end}</span>}
+    </>
+  )
+  return onOpen === undefined ? (
+    <div {...marks} {...stylex.props(styles.hand, styles.handStill)}>
+      {said}
+    </div>
+  ) : (
+    <button type="button" {...marks} onClick={onOpen} {...stylex.props(styles.hand)}>
+      {said}
     </button>
   )
 }
