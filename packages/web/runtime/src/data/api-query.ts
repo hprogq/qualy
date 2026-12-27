@@ -126,6 +126,20 @@ export const cursorPages = {
   getNextPageParam: (last: { readonly nextCursor: string | null }) => last.nextCursor ?? undefined,
 } as const
 
+/** the same for a list that is numbered, where its pages are read one after another */
+export const numberedPages = {
+  initialPageParam: 1,
+  getNextPageParam: ({
+    page,
+    pageSize,
+    total,
+  }: {
+    readonly page: number
+    readonly pageSize: number
+    readonly total: number
+  }) => (page * pageSize < total ? page + 1 : undefined),
+} as const
+
 // --- the shape a page actually calls ---
 //
 // A derived client is a tree of functions returning effects; a page wants
