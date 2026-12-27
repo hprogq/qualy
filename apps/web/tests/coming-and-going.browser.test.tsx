@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { commands, page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import { UiProvider } from '@qualy/ui/provider'
+import { ContentsLine, FolioBody, SaveFoot } from '@qualy/ui/folio'
+import { FreshPage } from '@qualy/ui/fresh-page'
 import { Appear, Unfold } from '@qualy/ui/reveal'
 import { toast, Toaster } from '@qualy/ui/toast'
 import '../src/app.css'
@@ -48,6 +50,59 @@ describe('something that comes and goes where it stands', () => {
     await moving()
     await render(<Bar first="there" />)
     expect(played(box())).toBe(false)
+  })
+})
+
+describe('what is added to a page that is there', () => {
+  function Page() {
+    const [more, setMore] = useState(false)
+    return (
+      <FreshPage>
+        <button type="button" onClick={() => setMore(!more)}>
+          unfold
+        </button>
+        <ContentsLine id="first" name="first" chosen={false} onPick={() => {}} />
+        {more && <ContentsLine id="under" name="under" chosen={false} onPick={() => {}} />}
+        <FolioBody key={String(more)} data-testid="body">
+          {more ? 'other' : 'one'}
+        </FolioBody>
+        {more && (
+          <SaveFoot
+            says="1 change"
+            dropLabel="drop"
+            saveLabel="save"
+            saving={false}
+            onDrop={() => {}}
+            onSave={() => {}}
+          />
+        )}
+      </FreshPage>
+    )
+  }
+  function Site() {
+    const [gone, setGone] = useState(false)
+    return (
+      <UiProvider scheme="light">
+        <button type="button" onClick={() => setGone(true)}>
+          go
+        </button>
+        {gone && <Page />}
+      </UiProvider>
+    )
+  }
+
+  it('comes onto it, where what the page came with was simply there', async () => {
+    await moving()
+    await render(<Site />)
+    await page.getByRole('button', { name: 'go' }).click()
+    const line = (id: string) => document.querySelector(`[data-line="${id}"]`)!
+    expect(played(line('first'))).toBe(false)
+    expect(played(page.getByTestId('body').element())).toBe(false)
+    await page.getByRole('button', { name: 'unfold' }).click()
+    expect(played(line('under'))).toBe(true)
+    expect(played(line('first'))).toBe(false)
+    expect(played(page.getByTestId('body').element())).toBe(true)
+    expect(played(document.querySelector('[data-slot="folio-foot"]')!)).toBe(true)
   })
 })
 

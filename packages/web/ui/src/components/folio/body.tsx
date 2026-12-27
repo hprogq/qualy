@@ -4,6 +4,7 @@ import { createContext, type ReactNode, type Ref, use } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
+import { useJoins } from '../../hooks/use-joins.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -16,6 +17,8 @@ import { tokens } from '../../theme/tokens.stylex.ts'
 
 /** how far down the corners of a sheet reach */
 const CORNER = 14
+
+const succeed = stylex.keyframes({ from: { opacity: 0.35 } })
 
 const styles = stylex.create({
   body: {
@@ -93,6 +96,12 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
     backgroundColor: { default: tokens.surface, [breakpoints.phone]: tokens.background },
   },
+  // it takes the place of what was open before, from which it is not cut off
+  joins: {
+    animationName: { default: succeed, '@media (prefers-reduced-motion: reduce)': 'none' },
+    animationDuration: '180ms',
+    animationTimingFunction: 'ease-out',
+  },
   // something is chosen or changed: the bar is about that, and says so by its ground
   footActing: { backgroundColor: tokens.surfaceInset, color: tokens.foreground },
   grow: { flexGrow: 1, minWidth: 0 },
@@ -119,12 +128,19 @@ export function FolioBody({
   'data-testid'?: string
 }) {
   const among = use(AmongColumns)
+  const joins = useJoins()
   return (
     <div
       ref={ref}
       data-slot="folio-body"
       {...rest}
-      {...stylex.props(styles.body, !among && styles.cornered, inset && styles.inset, xstyle)}
+      {...stylex.props(
+        styles.body,
+        joins && styles.joins,
+        !among && styles.cornered,
+        inset && styles.inset,
+        xstyle,
+      )}
     >
       {children}
     </div>
@@ -165,18 +181,20 @@ export function FolioFoot({
   acting = false,
   children,
   label,
+  xstyle,
 }: {
   /** the bar is about what somebody chose or changed */
   acting?: boolean
   children: ReactNode
   label?: string
+  xstyle?: StyleXStyles
 }) {
   return (
     <footer
       data-slot="folio-foot"
       data-acting={acting || undefined}
       {...(label === undefined ? {} : { role: 'group', 'aria-label': label })}
-      {...stylex.props(styles.foot, acting && styles.footActing)}
+      {...stylex.props(styles.foot, acting && styles.footActing, xstyle)}
     >
       {children}
     </footer>

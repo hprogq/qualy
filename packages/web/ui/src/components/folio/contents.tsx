@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 
 import { useAhead } from '../../hooks/use-ahead.ts'
+import { useJoins } from '../../hooks/use-joins.ts'
 import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -29,6 +30,8 @@ const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})
 const ROUND = 10
 /** the same with the edge itself */
 const TURN = ROUND + 1
+
+const appear = stylex.keyframes({ from: { opacity: 0 } })
 
 const styles = stylex.create({
   head: {
@@ -119,6 +122,12 @@ const styles = stylex.create({
     },
   },
   tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
+  // unfolded, or found: it was not there a moment ago
+  joins: {
+    animationName: { default: appear, '@media (prefers-reduced-motion: reduce)': 'none' },
+    animationDuration: '160ms',
+    animationTimingFunction: 'ease-out',
+  },
   still: { cursor: 'default', backgroundColor: 'transparent' },
   unnamed: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
   small: {
@@ -469,6 +478,7 @@ export function ContentsLine({
   /** what the line is about, for whoever looks it up in the page */
   id?: string
 }) {
+  const joins = useJoins()
   return (
     <div
       data-slot="folio-line"
@@ -476,6 +486,7 @@ export function ContentsLine({
       data-chosen={chosen || undefined}
       {...stylex.props(
         styles.line,
+        joins && styles.joins,
         tall && styles.tall,
         small && styles.small,
         chosen && styles.chosen,

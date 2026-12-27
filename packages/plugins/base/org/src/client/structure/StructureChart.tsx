@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { ChevronRightIcon } from 'lucide-react'
 import { waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useArrival } from '@qualy/ui/use-arrival'
 import { aboveOf, type OrgNode, type OrgShape, withinOf } from '../shape.ts'
 import { type Block, partitionOf, TALL } from './partition.ts'
 import * as m from '#messages'
@@ -152,6 +153,7 @@ export function StructureChart({
   onZoom: (id: string) => void
 }) {
   const field = useRef<HTMLDivElement>(null)
+  const arrival = useArrival()
   const [over, setOver] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
   const [stop, setStop] = useState<string | null>(null)
@@ -188,7 +190,7 @@ export function StructureChart({
   }
   const seat = stop !== null && drawn.has(stop) ? stop : top.id
   return (
-    <div data-testid="structure-chart" {...stylex.props(styles.whole)}>
+    <div data-testid="structure-chart" {...stylex.props(styles.whole, arrival)}>
       <div {...stylex.props(styles.heads)}>
         {columns.map((column) => (
           <span key={column.level} {...stylex.props(styles.head, styles.at(share(column.left)))}>

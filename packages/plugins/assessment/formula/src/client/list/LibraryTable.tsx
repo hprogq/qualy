@@ -1,7 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
-import { waveAt, Words } from '@qualy/ui/outline'
+import { useStands, waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useArrival } from '@qualy/ui/use-arrival'
 
 // Formulas side by side, one's own or the ones others offer: what each is
 // called and works out comes first and takes the room there is, and the other
@@ -144,7 +145,7 @@ export function LibraryTable<Row extends LibraryRow>({
   readonly rowMarks?: (row: Row) => Readonly<Record<`data-${string}`, string | number | undefined>>
   readonly onOpen: (id: string) => void
 }) {
-  const seat = ({ yields }: LibraryColumn<Row>, at: number) => [
+  const seat: Seat<Row> = ({ yields }, at) => [
     yields === 'sooner' && styles.fewer,
     yields === 'later' && styles.least,
     at === columns.length - 1 && styles.last,
@@ -167,59 +168,106 @@ export function LibraryTable<Row extends LibraryRow>({
           ))}
         </tr>
       </thead>
-      <tbody {...stylex.props(rows === undefined && styles.waits)}>
-        {rows === undefined &&
-          WAITS.map((width, line) => (
-            <tr key={line} aria-hidden {...stylex.props(waveAt(line))}>
-              <td {...stylex.props(styles.cell, styles.first)}>
-                <Words w={width} />
-              </td>
-              {columns.map((column, at) => (
-                <td key={column.key} {...stylex.props(styles.cell, seat(column, at))}>
-                  <Words w={`${String([62, 44, 54, 70][(line + at) % 4])}%`} />
-                </td>
-              ))}
-            </tr>
-          ))}
-        {rows?.map((row) => (
-          <tr
-            key={row.id}
-            data-testid={testId.row}
-            {...rowMarks?.(row)}
-            onClick={(event) => {
-              // the name is a key of its own; a press on it is already on its way
-              if ((event.target as HTMLElement).closest('button') === null) onOpen(row.id)
-            }}
-            {...stylex.props(styles.row)}
-          >
-            <td {...stylex.props(styles.cell, styles.first)}>
-              <span {...stylex.props(styles.named)}>
-                <button
-                  type="button"
-                  title={row.name}
-                  onClick={() => onOpen(row.id)}
-                  {...stylex.props(styles.name)}
-                >
-                  {row.name}
-                </button>
-                {row.tag}
-                <span title={row.description ?? undefined} {...stylex.props(styles.about)}>
-                  {row.description}
-                </span>
-              </span>
-            </td>
-            {columns.map((column, at) => (
-              <td
-                key={column.key}
-                title={column.said?.(row)}
-                {...stylex.props(styles.cell, seat(column, at))}
-              >
-                {column.cell(row)}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
+      {rows === undefined ? (
+        <Waits columns={columns} seat={seat} />
+      ) : (
+        <Rows
+          columns={columns}
+          rows={rows}
+          seat={seat}
+          testId={testId.row}
+          {...(rowMarks === undefined ? {} : { rowMarks })}
+          onOpen={onOpen}
+        />
+      )}
     </table>
+  )
+}
+
+type Seat<Row> = (column: LibraryColumn<Row>, at: number) => stylex.StyleXStyles[]
+
+function Waits<Row>({
+  columns,
+  seat,
+}: {
+  readonly columns: readonly LibraryColumn<Row>[]
+  readonly seat: Seat<Row>
+}) {
+  useStands()
+  return (
+    <tbody aria-hidden {...stylex.props(styles.waits)}>
+      {WAITS.map((width, line) => (
+        <tr key={line} {...stylex.props(waveAt(line))}>
+          <td {...stylex.props(styles.cell, styles.first)}>
+            <Words w={width} />
+          </td>
+          {columns.map((column, at) => (
+            <td key={column.key} {...stylex.props(styles.cell, seat(column, at))}>
+              <Words w={`${String([62, 44, 54, 70][(line + at) % 4])}%`} />
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  )
+}
+
+function Rows<Row extends LibraryRow>({
+  columns,
+  rows,
+  seat,
+  testId,
+  rowMarks,
+  onOpen,
+}: {
+  readonly columns: readonly LibraryColumn<Row>[]
+  readonly rows: readonly Row[]
+  readonly seat: Seat<Row>
+  readonly testId: string
+  readonly rowMarks?: (row: Row) => Readonly<Record<`data-${string}`, string | number | undefined>>
+  readonly onOpen: (id: string) => void
+}) {
+  const arrival = useArrival()
+  return (
+    <tbody {...stylex.props(arrival)}>
+      {rows.map((row) => (
+        <tr
+          key={row.id}
+          data-testid={testId}
+          {...rowMarks?.(row)}
+          onClick={(event) => {
+            // the name is a key of its own; a press on it is already on its way
+            if ((event.target as HTMLElement).closest('button') === null) onOpen(row.id)
+          }}
+          {...stylex.props(styles.row)}
+        >
+          <td {...stylex.props(styles.cell, styles.first)}>
+            <span {...stylex.props(styles.named)}>
+              <button
+                type="button"
+                title={row.name}
+                onClick={() => onOpen(row.id)}
+                {...stylex.props(styles.name)}
+              >
+                {row.name}
+              </button>
+              {row.tag}
+              <span title={row.description ?? undefined} {...stylex.props(styles.about)}>
+                {row.description}
+              </span>
+            </span>
+          </td>
+          {columns.map((column, at) => (
+            <td
+              key={column.key}
+              title={column.said?.(row)}
+              {...stylex.props(styles.cell, seat(column, at))}
+            >
+              {column.cell(row)}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
   )
 }

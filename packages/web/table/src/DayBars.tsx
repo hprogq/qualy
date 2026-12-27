@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { OutlineColumns, Words } from '@qualy/ui/outline'
+import { OutlineColumns, useStands, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useArrival } from '@qualy/ui/use-arrival'
 import { useWhen } from '@qualy/web-runtime/when'
 import * as m from '#messages'
 
@@ -106,6 +107,7 @@ export function DayBars({
   onRange?: (range: DayRange | null) => void
 }) {
   const { day: dayWord } = useWhen()
+  const arrival = useArrival()
   const box = useRef<HTMLDivElement | null>(null)
   const [over, setOver] = useState<number | null>(null)
   const [drawn, setDrawn] = useState<{ readonly from: number; readonly to: number } | null>(null)
@@ -130,7 +132,7 @@ export function DayBars({
     <div
       aria-hidden
       data-testid="day-bars"
-      {...stylex.props(styles.chart, onRange === undefined && styles.looked)}
+      {...stylex.props(styles.chart, arrival, onRange === undefined && styles.looked)}
     >
       {over !== null && days[over] !== undefined && (
         <span
@@ -218,6 +220,7 @@ export function DayBars({
 
 /** the same before anybody knows how many there were: as tall, with room for its days under it */
 export function DayBarsWait({ days = 30, height = 58 }: { days?: number; height?: number }) {
+  useStands()
   return (
     <div aria-hidden>
       <OutlineColumns height={height} columns={days} />
