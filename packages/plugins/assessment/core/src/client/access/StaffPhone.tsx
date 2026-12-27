@@ -605,13 +605,7 @@ export function StaffPhone({
             </div>
           )}
           {contents.data !== undefined && (
-            <UnitLines
-              work={work}
-              go={go}
-              tree={tree}
-              marked={false}
-              onChosen={() => setRise(null)}
-            />
+            <UnitLines work={work} go={go} tree={tree} rises onChosen={() => setRise(null)} />
           )}
         </div>
       </FolioRise>

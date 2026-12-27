@@ -9,6 +9,7 @@ import { DatePicker } from '@mantine/dates'
 
 import { FIRST_DAY_OF_WEEK } from '../lib/calendar.ts'
 import { dateWordsIn } from '../lib/date-format.ts'
+import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
 
 // A month laid open to choose a day in, with a stripe under each day for what
@@ -20,8 +21,10 @@ import { tokens } from '../theme/tokens.stylex.ts'
 // no zone.
 
 const styles = stylex.create({
-  // the widget sizes its cells by a variable of its own
-  root: { width: 'fit-content', '--day-size': '38px' },
+  // the widget sizes its cells by a variable of its own; on a phone they share
+  // the width there is, and are as large as a finger wants them
+  root: { width: { default: 'fit-content', [breakpoints.phone]: '100%' }, '--day-size': '38px' },
+  across: { width: { default: null, [breakpoints.phone]: '100%' } },
   header: { maxWidth: 'none', marginBlockEnd: 4, gap: 0 },
   level: {
     order: -1,
@@ -36,6 +39,7 @@ const styles = stylex.create({
   },
   turn: { width: 32, height: 32, borderRadius: 8 },
   weekday: {
+    width: { default: null, [breakpoints.phone]: 'auto' },
     height: 26,
     paddingBlock: 0,
     fontSize: 12.5,
@@ -46,12 +50,12 @@ const styles = stylex.create({
     position: 'relative',
     isolation: 'isolate',
     display: 'block',
-    width: 38,
-    height: 42,
+    width: { default: 38, [breakpoints.phone]: '100%' },
+    height: { default: 42, [breakpoints.phone]: 48 },
     borderWidth: 0,
     borderRadius: 0,
     backgroundColor: 'transparent',
-    fontSize: 14,
+    fontSize: { default: 14, [breakpoints.phone]: 15.5 },
     fontVariantNumeric: 'tabular-nums',
     opacity: 1,
     color: {
@@ -65,10 +69,10 @@ const styles = stylex.create({
       position: 'absolute',
       zIndex: -1,
       insetBlockStart: 0,
-      insetInlineStart: 3,
-      width: 32,
-      height: 32,
-      borderRadius: 16,
+      insetInlineStart: { default: 3, [breakpoints.phone]: 'calc(50% - 18px)' },
+      width: { default: 32, [breakpoints.phone]: 36 },
+      height: { default: 32, [breakpoints.phone]: 36 },
+      borderRadius: 18,
       backgroundColor: {
         default: 'transparent',
         ':not([data-disabled]):not([data-selected]):hover': tokens.hoverSurface,
@@ -80,11 +84,19 @@ const styles = stylex.create({
       },
     },
   },
-  number: { display: 'block', height: 32, lineHeight: '32px', textAlign: 'center' },
+  number: {
+    display: 'block',
+    height: { default: 32, [breakpoints.phone]: 36 },
+    lineHeight: { default: '32px', [breakpoints.phone]: '36px' },
+    textAlign: 'center',
+  },
   seat: { display: 'block', height: 6, paddingBlockStart: 2 },
   starts: { paddingInlineStart: 4 },
   ends: { paddingInlineEnd: 4 },
-  stripe: { display: 'block', height: 4, borderRadius: 2 },
+  stripe: { display: 'block', height: 4 },
+  // round where it ends, and whole from day to day
+  stripeStarts: { borderStartStartRadius: 2, borderEndStartRadius: 2 },
+  stripeEnds: { borderStartEndRadius: 2, borderEndEndRadius: 2 },
   current: { backgroundColor: `color-mix(in oklab, ${tokens.success} 60%, ${tokens.surface})` },
   marked: { backgroundColor: tokens.warning },
   one: { backgroundColor: `color-mix(in oklab, ${tokens.foreground} 32%, transparent)` },
@@ -109,6 +121,7 @@ const LOOK = {
   calendarHeaderControl: stylex.props(styles.turn).className ?? '',
   weekday: stylex.props(styles.weekday).className ?? '',
   day: stylex.props(styles.day).className ?? '',
+  month: stylex.props(styles.across).className ?? '',
 }
 
 export function DayCalendar({
@@ -178,7 +191,12 @@ export function DayCalendar({
               {stripe != null && (
                 <span
                   data-stripe={stripe.tone}
-                  {...stylex.props(styles.stripe, styles[stripe.tone])}
+                  {...stylex.props(
+                    styles.stripe,
+                    stripe.starts && styles.stripeStarts,
+                    stripe.ends && styles.stripeEnds,
+                    styles[stripe.tone],
+                  )}
                 />
               )}
             </span>

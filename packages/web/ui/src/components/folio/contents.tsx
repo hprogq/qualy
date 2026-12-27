@@ -86,7 +86,16 @@ const styles = stylex.create({
     paddingInlineStart: 8,
   },
   list: { display: 'flex', flexDirection: 'column', gap: 0 },
-  gap: { height: 12, flexShrink: 0 },
+  gap: {
+    boxSizing: 'border-box',
+    height: { default: 12, [breakpoints.phone]: 9 },
+    flexShrink: 0,
+    marginBlockEnd: { default: 0, [breakpoints.phone]: 8 },
+    marginInline: { default: 0, [breakpoints.phone]: 12 },
+    borderBlockEndWidth: { default: 0, [breakpoints.phone]: 1 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+  },
   heading: {
     paddingBlockStart: 12,
     paddingBlockEnd: 4,
@@ -107,13 +116,13 @@ const styles = stylex.create({
     boxSizing: 'border-box',
     // it ends short of the sheet: only the chosen one reaches it
     width: 'calc(100% - 6px)',
-    minHeight: { default: 34, [breakpoints.phone]: 48 },
+    minHeight: { default: 34, [breakpoints.phone]: 46 },
     alignItems: 'stretch',
     paddingInlineStart: 12,
     paddingInlineEnd: 8,
     borderRadius: ROUND,
-    fontSize: 14,
-    lineHeight: '20px',
+    fontSize: { default: 14, [breakpoints.phone]: 15 },
+    lineHeight: { default: '20px', [breakpoints.phone]: '22px' },
     color: tokens.foreground,
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     boxShadow: {
@@ -121,7 +130,7 @@ const styles = stylex.create({
       ':has([data-line-key]:focus-visible)': `inset 0 0 0 2px ${tokens.focusRing}`,
     },
   },
-  tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
+  tall: { minHeight: { default: 40, [breakpoints.phone]: 46 } },
   // unfolded, or found: it was not there a moment ago; those under it make
   // room first (use-unfolding.ts)
   joins: {
@@ -193,11 +202,14 @@ const styles = stylex.create({
   // One step for every level, however deep the line is: its rule stands in one
   // place all the way down, and whatever is under another begins to the right
   // of it. A narrow one, since a tree of units goes five levels down and more.
+  // On a phone the lines are too tall for rules to be read as one, and five of
+  // them beside each other are a pattern: there it is the step alone, as wide
+  // as a name needs to be seen to stand under another.
   rule: {
     flexShrink: 0,
     boxSizing: 'border-box',
-    width: 9,
-    borderInlineStartWidth: 1.5,
+    width: { default: 9, [breakpoints.phone]: 19 },
+    borderInlineStartWidth: { default: 1.5, [breakpoints.phone]: 0 },
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: `color-mix(in oklab, ${tokens.foreground} 14%, transparent)`,
   },
@@ -246,18 +258,29 @@ const styles = stylex.create({
     display: 'grid',
     placeItems: 'center',
     flexShrink: 0,
-    width: 24,
-    height: 24,
-    marginInlineStart: -4,
+    // before the name on a phone, where a thumb finds it in one place all the way down
+    order: { default: 0, [breakpoints.phone]: -1 },
+    width: { default: 24, [breakpoints.phone]: 34 },
+    height: { default: 24, [breakpoints.phone]: 46 },
+    marginInlineStart: { default: -4, [breakpoints.phone]: -9 },
+    marginInlineEnd: { default: 0, [breakpoints.phone]: -5 },
+    marginBlock: { default: 0, [breakpoints.phone]: -5 },
     borderRadius: 6,
     color: tokens.mutedForeground,
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
+  // where that arrow stands on the lines around it
+  foldSeat: {
+    display: { default: 'none', [breakpoints.phone]: 'block' },
+    flexShrink: 0,
+    order: -1,
+    width: 20,
+  },
   foldGlyph: {
-    width: 13,
-    height: 13,
+    width: { default: 13, [breakpoints.phone]: 16 },
+    height: { default: 13, [breakpoints.phone]: 16 },
     transitionProperty: { default: 'transform', '@media (prefers-reduced-motion: reduce)': 'none' },
     transitionDuration: '160ms',
   },
@@ -476,7 +499,8 @@ export function ContentsLine({
   quiet?: boolean
   /** how many levels down it stands */
   depth?: number
-  fold?: { readonly open: boolean; readonly label: string; readonly onToggle: () => void }
+  /** the lines under it; null for one that has none among others that do */
+  fold?: { readonly open: boolean; readonly label: string; readonly onToggle: () => void } | null
   onPick: () => void
   /** what the line is about, for whoever looks it up in the page */
   id?: string
@@ -518,7 +542,8 @@ export function ContentsLine({
           </span>
           {under !== undefined && <span {...stylex.props(styles.under)}>{under}</span>}
         </button>
-        {fold !== undefined && (
+        {fold === null && <span aria-hidden {...stylex.props(styles.foldSeat)} />}
+        {fold !== undefined && fold !== null && (
           <button
             type="button"
             aria-label={fold.label}

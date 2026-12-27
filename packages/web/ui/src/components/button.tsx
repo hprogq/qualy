@@ -95,7 +95,15 @@ const part = stylex.create({
     width: '100%',
     justifyContent: 'space-between',
   },
+  hand: { height: 46, flexGrow: 1, paddingInline: 14, fontSize: 15 },
 })
+
+const InHand = React.createContext(false)
+
+/** the keys at the foot of a window in the hand: they share its width, as tall as a thumb wants them */
+function KeysInHand({ children }: { children: React.ReactNode }) {
+  return <InHand value={true}>{children}</InHand>
+}
 
 type ButtonVariant = 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link'
 type ButtonSize = 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
@@ -179,6 +187,7 @@ function Button({
   const v = variant ?? 'default'
   const s = size ?? 'default'
   const iconSize = iconSizeOf[s]
+  const hand = React.use(InHand) && iconSize === undefined && v !== 'link'
   // an icon button is a square: the widget library models that as its own
   // component with one size variable driving both dimensions
   const Comp = iconSize === undefined ? MButton : MActionIcon
@@ -196,6 +205,7 @@ function Button({
     !off && (v === 'link' ? press.ink : press.surface),
     off && press.refused,
     disabled === true && press.off,
+    hand && part.hand,
   ).className
   const shared = {
     variant: variantOf[v],
@@ -261,4 +271,4 @@ function Button({
   )
 }
 
-export { Button }
+export { Button, KeysInHand }

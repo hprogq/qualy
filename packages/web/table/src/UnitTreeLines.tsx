@@ -64,7 +64,7 @@ export function UnitTreeLines({
       chosen={line.id === chosen}
       {...(figure === undefined ? {} : { figure: figure(line) })}
       {...(line.open === null
-        ? {}
+        ? tree.nested && { fold: null }
         : {
             fold: {
               open: line.open,

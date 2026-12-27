@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import {
   ChevronDownIcon,
+  ChevronRightIcon,
   FileInputIcon,
   HistoryIcon,
   PencilLineIcon,
@@ -13,10 +14,12 @@ import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { FolioRise } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Bone, waveAt, Words } from '@qualy/ui/outline'
+import { useIsMobile } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
 import { useWhen } from '@qualy/web-runtime/when'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
@@ -34,7 +37,8 @@ import * as m from '#messages'
 
 // Each time the office did something, a line for each: how many it was about,
 // on which question, what was said, when and by whom. A line opens to all of
-// it, and from there an act can be taken back as a whole.
+// it, under it at a desk and over the list in the hand, and from there an act
+// can be taken back as a whole.
 
 const styles = stylex.create({
   list: {
@@ -54,7 +58,7 @@ const styles = stylex.create({
     width: '100%',
     gridTemplateColumns: {
       default: '32px minmax(0, 1fr) auto 16px',
-      [breakpoints.phone]: '32px minmax(0, 1fr)',
+      [breakpoints.phone]: '32px minmax(0, 1fr) 16px',
     },
     alignItems: { default: 'center', [breakpoints.phone]: 'start' },
     columnGap: 14,
@@ -89,6 +93,14 @@ const styles = stylex.create({
   title: { flexShrink: 0, fontWeight: 600 },
   item: { fontWeight: 500 },
   about: { minWidth: 0, color: tokens.surfaceMutedForeground, overflowWrap: 'anywhere' },
+  // in the hand the list says what each is about, and the rest where it is opened
+  short: {
+    display: '-webkit-box',
+    overflow: 'hidden',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 2,
+  },
+  shorter: { WebkitLineClamp: 1 },
   under: {
     display: 'flex',
     minWidth: 0,
@@ -111,8 +123,15 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   by: { display: 'block' },
+  opens: {
+    gridColumnStart: 3,
+    gridRowStart: 1,
+    width: 16,
+    height: 16,
+    marginBlockStart: 3,
+    color: tokens.mutedForeground,
+  },
   fold: {
-    display: { default: 'block', [breakpoints.phone]: 'none' },
     width: 15,
     height: 15,
     color: tokens.mutedForeground,
@@ -124,18 +143,21 @@ const styles = stylex.create({
   noGlyph: { backgroundColor: 'transparent' },
   waits: { maskImage: 'linear-gradient(to bottom, #000 45%, transparent 98%)' },
   more: {
-    paddingBlockStart: 2,
-    paddingBlockEnd: 18,
-    paddingInlineStart: { default: 54, [breakpoints.phone]: 8 },
-    paddingInlineEnd: 8,
+    paddingBlockStart: { default: 2, [breakpoints.phone]: 0 },
+    paddingBlockEnd: { default: 18, [breakpoints.phone]: 0 },
+    paddingInlineStart: { default: 54, [breakpoints.phone]: 0 },
+    paddingInlineEnd: { default: 8, [breakpoints.phone]: 0 },
     fontSize: { default: 14, [breakpoints.phone]: 15 },
     lineHeight: '22px',
   },
   facts: {
     display: 'grid',
-    gridTemplateColumns: 'fit-content(9rem) minmax(0, 1fr)',
-    columnGap: 26,
-    rowGap: 4,
+    gridTemplateColumns: {
+      default: 'fit-content(9rem) minmax(0, 1fr)',
+      [breakpoints.phone]: 'fit-content(8rem) minmax(0, 1fr)',
+    },
+    columnGap: { default: 26, [breakpoints.phone]: 20 },
+    rowGap: { default: 4, [breakpoints.phone]: 9 },
     margin: 0,
   },
   factName: { color: tokens.mutedForeground },
@@ -148,17 +170,34 @@ const styles = stylex.create({
     },
     columnGap: 28,
     margin: 0,
-    marginBlockStart: 12,
-    paddingBlock: 6,
+    marginBlockStart: { default: 12, [breakpoints.phone]: 16 },
+    paddingBlock: { default: 6, [breakpoints.phone]: 0 },
     paddingInline: 0,
     borderBlockStartWidth: 1,
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
     listStyle: 'none',
   },
-  person: { display: 'flex', minWidth: 0, minHeight: 32, alignItems: 'baseline', gap: 10 },
+  // the whole of the line is pressed in the hand, and the name at a desk
+  person: {
+    position: 'relative',
+    display: 'flex',
+    minWidth: 0,
+    minHeight: { default: 32, [breakpoints.phone]: 48 },
+    alignItems: { default: 'baseline', [breakpoints.phone]: 'center' },
+    gap: 10,
+    borderBlockEndWidth: { default: 0, [breakpoints.phone]: 1 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+  },
   name: {
     flexShrink: 0,
+    '::after': {
+      content: '""',
+      display: { default: 'none', [breakpoints.phone]: 'block' },
+      position: 'absolute',
+      inset: 0,
+    },
     padding: 0,
     fontWeight: 500,
     color: 'inherit',
@@ -187,6 +226,9 @@ const styles = stylex.create({
   },
   unit: { marginInlineStart: 'auto' },
   acts: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBlockStart: 10 },
+  // at the foot of the window it is told in
+  actsHand: { marginBlockStart: 0 },
+  keyHand: { height: 46, flexGrow: 1, fontSize: 15 },
   why: { fontSize: 13, color: tokens.mutedForeground },
   older: { display: 'flex', justifyContent: 'center', paddingBlock: 14 },
 })
@@ -198,7 +240,7 @@ const ICON = {
   anew: PencilLineIcon,
 } as const
 
-function Facts({ act }: { act: ActDto }) {
+function Facts({ act, when }: { act: ActDto; when: { at: string; by: string } | null }) {
   const words = useColumnWords()
   const said = fieldColumns(act.fields).flatMap((column) => {
     const value = act.cells[column.key]
@@ -213,6 +255,12 @@ function Facts({ act }: { act: ActDto }) {
         ]
   })
   const lines: readonly { key: string; name: string; says: ReactNode }[] = [
+    ...(when === null
+      ? []
+      : [
+          { key: 'when', name: m.office_actWhen(), says: when.at },
+          { key: 'by', name: m.office_actBy(), says: when.by },
+        ]),
     ...said,
     ...(act.kind === 'imported' && act.whole
       ? [
@@ -248,128 +296,182 @@ function Facts({ act }: { act: ActDto }) {
   )
 }
 
-function Told({
-  work,
-  go,
-  row,
-  onOpen,
-  onDeed,
-}: {
-  work: Office
-  go: OfficeGo
-  row: ActRow
-  onOpen: (entryId: string, among?: readonly string[]) => void
-  onDeed: (deed: OfficeDeed) => void
-}) {
+interface ToldProps {
+  readonly work: Office
+  readonly go: OfficeGo
+  readonly row: ActRow
+  readonly onOpen: (entryId: string, among?: readonly string[]) => void
+  readonly onDeed: (deed: OfficeDeed) => void
+}
+
+const useAct = (work: Office, actId: string | null) => {
   const query = useApiQuery(assessmentApi)
-  const failures = useLoadFailure()
-  const read = useQuery(
-    query.assessment.getOfficeAct.queryOptions({
-      params: { batchId: work.batch.id, actId: row.id },
+  return useQuery({
+    ...query.assessment.getOfficeAct.queryOptions({
+      params: { batchId: work.batch.id, actId: actId ?? '' },
     }),
-  )
+    enabled: actId !== null,
+  })
+}
+
+/** all there is to say of one, and whom it was about */
+function Told({ work, row, onOpen, hand }: ToldProps & { hand: boolean }) {
+  const failures = useLoadFailure()
+  const when = useWhen()
+  const read = useAct(work, row.id)
   const act = read.data
   const people = act?.people ?? []
   const ids = people.map(({ entryId }) => entryId)
   return (
-    <div {...stylex.props(styles.more)}>
-      <AsyncSection
-        pending={read.isPending && !read.isError}
-        error={read.isError && act === undefined ? failures.of(read.error) : null}
-        retrying={read.isFetching}
-        loadingLabel={commonMessages.state_loading()}
-        retryLabel={commonMessages.action_retry()}
-        onRetry={() => void read.refetch()}
-      >
-        {act !== undefined && (
-          <>
-            <Facts act={act} />
-            {!act.whole && (
-              <p {...stylex.props(styles.why)}>
-                {m.office_actOthers({ count: act.many - act.reached })}
-              </p>
-            )}
-            {people.length > 0 && (
-              <ul {...stylex.props(styles.people)}>
-                {people.map((one) => (
-                  <li key={one.entryId} {...stylex.props(styles.person)}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(one.entryId, ids)}
-                      {...stylex.props(
-                        styles.name,
-                        one.gone && act.kind !== 'revoked' && styles.gone,
-                      )}
-                    >
-                      {one.name}
-                    </button>
-                    <span {...stylex.props(styles.number)}>{one.businessNo}</span>
-                    <span {...stylex.props(styles.quiet, styles.unit)}>{one.unitName}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {act.reached > people.length && (
-              <span {...stylex.props(styles.quiet)}>
-                {m.people_firstOf({ count: people.length, all: act.reached })}
-              </span>
-            )}
-            <div {...stylex.props(styles.acts)}>
-              {act.left > 0 && (act.kind === 'recorded' || act.kind === 'imported') && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    go.toRecords(
-                      act.itemId,
-                      'records',
-                      { act: `${act.kind === 'recorded' ? 'record' : 'import'}:${act.id}` },
-                      'push',
-                    )
+    <AsyncSection
+      pending={read.isPending && !read.isError}
+      error={read.isError && act === undefined ? failures.of(read.error) : null}
+      retrying={read.isFetching}
+      loadingLabel={commonMessages.state_loading()}
+      retryLabel={commonMessages.action_retry()}
+      onRetry={() => void read.refetch()}
+    >
+      {act !== undefined && (
+        <>
+          <Facts
+            act={act}
+            when={
+              hand
+                ? {
+                    at: when.moment(Date.parse(row.at)),
+                    by: row.byName ?? m.records_nobody(),
                   }
-                >
-                  {m.office_seeRecords()}
-                </Button>
-              )}
-              {act.kind === 'imported' && act.whole && <TakeSource importId={act.id} />}
-              {act.revoke.state !== 'hidden' && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={act.revoke.state === 'blocked'}
-                  onClick={() => onDeed({ kind: 'revoke-act', act })}
-                >
-                  {act.kind === 'imported' ? m.office_revokeImport() : m.office_revokeAct()}
-                </Button>
-              )}
-              {act.revoke.state === 'blocked' && (
-                <span {...stylex.props(styles.why)}>
-                  {act.whole ? whyRefused(act.revoke.reason) : m.office_whyWhole()}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-      </AsyncSection>
+                : null
+            }
+          />
+          {!act.whole && (
+            <p {...stylex.props(styles.why)}>
+              {m.office_actOthers({ count: act.many - act.reached })}
+            </p>
+          )}
+          {people.length > 0 && (
+            <ul {...stylex.props(styles.people)}>
+              {people.map((one) => (
+                <li key={one.entryId} {...stylex.props(styles.person)}>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(one.entryId, ids)}
+                    {...stylex.props(
+                      styles.name,
+                      one.gone && act.kind !== 'revoked' && styles.gone,
+                    )}
+                  >
+                    {one.name}
+                  </button>
+                  <span {...stylex.props(styles.number)}>{one.businessNo}</span>
+                  <span {...stylex.props(styles.quiet, styles.unit)}>{one.unitName}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {act.reached > people.length && (
+            <span {...stylex.props(styles.quiet)}>
+              {m.people_firstOf({ count: people.length, all: act.reached })}
+            </span>
+          )}
+        </>
+      )}
+    </AsyncSection>
+  )
+}
+
+/** what may be done about one */
+function ActKeys({
+  act,
+  go,
+  onDeed,
+  hand,
+}: { act: ActDto; hand: boolean } & Pick<ToldProps, 'go' | 'onDeed'>) {
+  const kept = act.left > 0 && (act.kind === 'recorded' || act.kind === 'imported')
+  const file = act.kind === 'imported' && act.whole
+  if (!kept && !file && act.revoke.state === 'hidden') return null
+  const key = {
+    variant: 'outline' as const,
+    size: hand ? ('default' as const) : ('sm' as const),
+    className: stylex.props(hand && styles.keyHand).className,
+  }
+  return (
+    <div {...stylex.props(styles.acts, hand && styles.actsHand)}>
+      {act.revoke.state === 'blocked' && hand && (
+        <span {...stylex.props(styles.why)}>
+          {act.whole ? whyRefused(act.revoke.reason) : m.office_whyWhole()}
+        </span>
+      )}
+      {kept && (
+        <Button
+          {...key}
+          onClick={() =>
+            go.toRecords(
+              act.itemId,
+              'records',
+              { act: `${act.kind === 'recorded' ? 'record' : 'import'}:${act.id}` },
+              'push',
+            )
+          }
+        >
+          {m.office_seeRecords()}
+        </Button>
+      )}
+      {file && <TakeSource importId={act.id} />}
+      {act.revoke.state !== 'hidden' && (
+        <Button
+          {...key}
+          disabled={act.revoke.state === 'blocked'}
+          onClick={() => onDeed({ kind: 'revoke-act', act })}
+        >
+          {act.kind === 'imported' ? m.office_revokeImport() : m.office_revokeAct()}
+        </Button>
+      )}
+      {act.revoke.state === 'blocked' && !hand && (
+        <span {...stylex.props(styles.why)}>
+          {act.whole ? whyRefused(act.revoke.reason) : m.office_whyWhole()}
+        </span>
+      )}
     </div>
   )
 }
 
-function Line({
-  work,
-  go,
-  row,
-  open,
-  onOpen,
-  onDeed,
-}: {
-  work: Office
-  go: OfficeGo
-  row: ActRow
-  open: boolean
-  onOpen: (entryId: string, among?: readonly string[]) => void
-  onDeed: (deed: OfficeDeed) => void
-}) {
+/** one told under its line, at a desk */
+function Under(props: ToldProps) {
+  const act = useAct(props.work, props.row.id).data
+  return (
+    <div {...stylex.props(styles.more)}>
+      <Told {...props} hand={false} />
+      {act !== undefined && <ActKeys act={act} go={props.go} onDeed={props.onDeed} hand={false} />}
+    </div>
+  )
+}
+
+/** and over the list, in the hand; its words outlast it while it goes down again */
+function Over({ row: open, ...props }: Omit<ToldProps, 'row'> & { row: ActRow | null }) {
+  const [last, setLast] = useState(open)
+  if (open !== null && open !== last) setLast(open)
+  const row = open ?? last
+  const act = useAct(props.work, row?.id ?? null).data
+  return (
+    <FolioRise
+      open={open !== null}
+      title={row === null ? '' : actTitle(row)}
+      note={row?.itemTitle}
+      onClose={() => props.go.turnAct(null)}
+      foot={act !== undefined && <ActKeys act={act} go={props.go} onDeed={props.onDeed} hand />}
+    >
+      {row !== null && (
+        <div data-testid="office-act-told" {...stylex.props(styles.more)}>
+          <Told {...props} row={row} hand />
+        </div>
+      )}
+    </FolioRise>
+  )
+}
+
+function Line({ open, hand, ...props }: ToldProps & { open: boolean; hand: boolean }) {
+  const { work, go, row } = props
   const when = useWhen()
   const Icon = ICON[row.kind]
   const sought = work.place.table.search
@@ -380,7 +482,7 @@ function Line({
     <section data-testid="office-act" data-act={row.kind} {...stylex.props(styles.one)}>
       <button
         type="button"
-        aria-expanded={open}
+        {...(hand ? { 'aria-haspopup': 'dialog' as const } : { 'aria-expanded': open })}
         onClick={() => go.turnAct(open ? null : row.id)}
         {...stylex.props(styles.line)}
       >
@@ -393,11 +495,19 @@ function Line({
             <span {...stylex.props(styles.item)}>
               <Marked text={row.itemTitle} sought={sought} />
             </span>
-            {about !== '' && <span {...stylex.props(styles.about)}>{about}</span>}
+            {about !== '' && (
+              <span {...stylex.props(styles.about, hand && styles.short)}>{about}</span>
+            )}
           </span>
           {(reason !== null || left !== null) && (
             <span {...stylex.props(styles.under)}>
-              {reason !== null && <span {...stylex.props(styles.reason)}>{reason}</span>}
+              {reason !== null && (
+                <span
+                  {...stylex.props(styles.reason, hand && styles.short, hand && styles.shorter)}
+                >
+                  {reason}
+                </span>
+              )}
               {left !== null && <span {...stylex.props(styles.left)}>{left}</span>}
             </span>
           )}
@@ -406,9 +516,13 @@ function Line({
           {when.moment(Date.parse(row.at))}
           <span {...stylex.props(styles.by)}>{row.byName ?? m.records_nobody()}</span>
         </span>
-        <ChevronDownIcon aria-hidden {...stylex.props(styles.fold, open && styles.turned)} />
+        {hand ? (
+          <ChevronRightIcon aria-hidden {...stylex.props(styles.opens)} />
+        ) : (
+          <ChevronDownIcon aria-hidden {...stylex.props(styles.fold, open && styles.turned)} />
+        )}
       </button>
-      {open && <Told work={work} go={go} row={row} onOpen={onOpen} onDeed={onDeed} />}
+      {open && !hand && <Under {...props} />}
     </section>
   )
 }
@@ -426,6 +540,7 @@ export function ActsPanel({
 }) {
   const { acts, place } = work
   const failures = useLoadFailure()
+  const hand = useIsMobile()
   const rows = acts.data?.pages.flatMap((page) => page.items) ?? []
   const sought = place.table.search.trim() !== ''
   return (
@@ -456,10 +571,20 @@ export function ActsPanel({
               go={go}
               row={row}
               open={place.actId === row.id}
+              hand={hand}
               onOpen={onOpen}
               onDeed={onDeed}
             />
           ))}
+          {hand && (
+            <Over
+              work={work}
+              go={go}
+              row={rows.find(({ id }) => id === place.actId) ?? null}
+              onOpen={onOpen}
+              onDeed={onDeed}
+            />
+          )}
           {acts.hasNextPage && (
             <div {...stylex.props(styles.older)}>
               <Button

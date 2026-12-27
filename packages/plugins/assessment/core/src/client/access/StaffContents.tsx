@@ -5,6 +5,7 @@ import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { pathsJoined } from '@qualy/web-table/unit-lines'
 import type { UnitTree } from '@qualy/web-table/use-unit-tree'
 import type { StaffGo } from './use-staff-go.ts'
 import type { Staff } from './use-staff.ts'
@@ -53,14 +54,17 @@ export function UnitLines({
   work,
   go,
   tree,
-  marked = true,
+  rises = false,
   onChosen,
 }: {
   work: Staff
   go: StaffGo
   tree: UnitTree
-  /** the lines stand beside their sheet, so the one that is open is marked */
-  marked?: boolean
+  /**
+   * They are chosen from in the hand, in a window over their sheet: the way
+   * down to where people are takes one line there, and not one for every unit.
+   */
+  rises?: boolean
   onChosen?: (() => void) | undefined
 }) {
   const { place, contents, over } = work
@@ -70,6 +74,9 @@ export function UnitLines({
     over ? [] : (contents.data?.units ?? []).flatMap((unit) => (unit.vacant ? [unit.id] : [])),
   )
   const listed = tab !== 'acts'
+  const lines = rises
+    ? pathsJoined(tree.lines, unitId)
+    : tree.lines.map((line) => ({ ...line, above: '' }))
   const choose = (id: string | null) => {
     go.toUnit(id, tab)
     onChosen?.()
@@ -86,7 +93,7 @@ export function UnitLines({
                 ? undefined
                 : m.queue_many({ count: contents.data.people })
             }
-            chosen={marked && listed && unitId === null}
+            chosen={listed && unitId === null}
             tall
             strong
             onPick={() => choose(null)}
@@ -94,7 +101,7 @@ export function UnitLines({
           <ContentsLine
             id="acts"
             name={m.access_tabActs()}
-            chosen={marked && !listed}
+            chosen={!listed}
             tall
             onPick={() => {
               go.toActs()
@@ -102,15 +109,16 @@ export function UnitLines({
             }}
           />
           <ContentsGap />
-          {tree.lines.map((line) => (
+          {lines.map((line) => (
             <ContentsLine
               key={line.id}
               id={line.id}
               name={line.name}
+              {...(line.above === '' ? {} : { under: line.above })}
               depth={line.depth}
               strong={line.depth === 0 && line.open !== null}
               quiet={line.within === 0}
-              chosen={marked && listed && unitId === line.id}
+              chosen={listed && unitId === line.id}
               figure={
                 <Figure
                   many={line.within}
@@ -119,7 +127,7 @@ export function UnitLines({
                 />
               }
               {...(line.open === null
-                ? {}
+                ? tree.nested && { fold: null }
                 : {
                     fold: {
                       open: line.open,
@@ -138,7 +146,7 @@ export function UnitLines({
           id={unit.id}
           name={unit.name}
           {...(unit.above === '' ? {} : { under: unit.above })}
-          chosen={marked && listed && unitId === unit.id}
+          chosen={listed && unitId === unit.id}
           figure={<Figure many={unit.within} vacant={vacant.has(unit.id)} />}
           onPick={() => choose(unit.id)}
         />

@@ -35,6 +35,41 @@ export const unitLines = (units: readonly TableUnit[], whole = false): readonly 
   return lines
 }
 
+/**
+ * The lines without the units that hold nobody but those of the one unit under
+ * them, each of which is told over the unit it leads to instead: on a phone
+ * they took a line each, and the lines under them the room of a level. `kept`
+ * stands by itself whatever it holds.
+ */
+export const pathsJoined = <Line extends UnitLine & { readonly open: boolean | null }>(
+  lines: readonly Line[],
+  kept: string | null,
+): readonly (Line & { readonly above: string })[] => {
+  const joined: (Line & { readonly above: string })[] = []
+  const under = new Map<string, number>()
+  for (const { parentId } of lines)
+    if (parentId !== null) under.set(parentId, (under.get(parentId) ?? 0) + 1)
+  /** how deep each unit was that is left out, of those the line being looked at stands under */
+  const left: number[] = []
+  let above: string[] = []
+  lines.forEach((line, at) => {
+    while (left.length > 0 && left.at(-1)! >= line.depth) left.pop()
+    const leads =
+      line.open === true &&
+      line.id !== kept &&
+      under.get(line.id) === 1 &&
+      lines[at + 1]?.within === line.within
+    if (leads) {
+      above.push(line.name)
+      left.push(line.depth)
+      return
+    }
+    joined.push({ ...line, depth: line.depth - left.length, above: above.join(' / ') })
+    above = []
+  })
+  return joined
+}
+
 type Named = Pick<TableUnit, 'id' | 'name' | 'parentId'>
 
 /** the units above one, the outermost first, and the unit itself last */

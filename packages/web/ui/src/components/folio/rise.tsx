@@ -27,7 +27,7 @@ const styles = stylex.create({
   short: { height: 'auto', maxHeight: '91dvh' },
   // what it holds stands on cards of its own, over the page's own ground
   ground: { backgroundColor: tokens.background },
-  flush: { paddingBlock: 0, paddingInline: 0 },
+  flush: { paddingBlockStart: 0, paddingBlockEnd: 0, paddingInline: 0 },
   grab: { flexShrink: 0, touchAction: 'none' },
   bar: { display: 'grid', height: 18, placeItems: 'center' },
   handle: {

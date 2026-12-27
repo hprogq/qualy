@@ -14,6 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../alert-dialog.tsx'
+import { KeysInHand } from '../button.tsx'
 import {
   Dialog,
   DialogBody,
@@ -55,8 +56,9 @@ const styles = stylex.create({
   },
   panelFooter: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingInline: 16,
   },
   // a form that takes the whole handset: its own screen, not a panel over one
   panelWhole: {
@@ -166,7 +168,11 @@ export function FormDialog({
               {children}
             </div>
           </SheetBody>
-          {footer && <SheetFooter xstyle={styles.panelFooter}>{footer}</SheetFooter>}
+          {footer && (
+            <SheetFooter xstyle={styles.panelFooter}>
+              <KeysInHand>{footer}</KeysInHand>
+            </SheetFooter>
+          )}
         </SheetContent>
       </Sheet>
     )
@@ -225,7 +231,11 @@ export function SidePanel({
         <SheetBody data-slot="dialog-body" xstyle={styles.panelBody}>
           <div {...stylex.props(styles.panelStack)}>{children}</div>
         </SheetBody>
-        {footer && <SheetFooter xstyle={styles.panelFooter}>{footer}</SheetFooter>}
+        {footer && (
+          <SheetFooter xstyle={styles.panelFooter}>
+            {phone ? <KeysInHand>{footer}</KeysInHand> : footer}
+          </SheetFooter>
+        )}
       </SheetContent>
     </Sheet>
   )

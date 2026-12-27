@@ -424,7 +424,8 @@ describe('the people in the hand', () => {
     await page.getByTestId('choose-unit').click()
     const rise = page.getByRole('dialog', { name: '单位' })
     await expect.element(rise).toBeVisible()
-    await rise.getByRole('button', { name: '网工 3 班' }).click()
+    // told with the units it is under, which take no lines of their own
+    await rise.getByRole('button', { name: /^网工 3 班/ }).click()
     await expect.poll(() => said().get('unit')).toBe(CLASS_3)
     await expect.element(rise).not.toBeInTheDocument()
     await expect.element(page.getByTestId('choose-unit')).toMatchTextContent('网工 3 班')

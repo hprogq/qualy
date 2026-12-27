@@ -73,6 +73,8 @@ export const useUnitTree = (
   const named = words === '' ? [] : lines.filter((line) => line.name.toLowerCase().includes(words))
   return {
     lines: shown,
+    /** some of them stand under others */
+    nested: lines.some(({ depth }) => depth > 0),
     all: lines,
     /** there are too many to stand open all at once */
     folds: lines.length > ALL_OPEN,

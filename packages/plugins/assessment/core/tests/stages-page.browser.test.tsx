@@ -222,7 +222,9 @@ describe('when a stage begins', () => {
   it('puts the end of the running one off, and what comes after along with it', async () => {
     const { last } = await openStages()
     await page.getByRole('button', { name: '调整结束时间' }).click()
-    await expect.element(dialog()).toMatchTextContent('「材料填报」，也是「审核整理」的开始时间')
+    await expect
+      .element(dialog())
+      .toMatchTextContent('调整「材料填报」的结束时间「审核整理」同时开始')
     const key = dialog().getByRole('button', { name: '调整时间' })
     await expect.element(key).toBeDisabled()
     await dialog().getByRole('radio', { name: '2 天' }).click()

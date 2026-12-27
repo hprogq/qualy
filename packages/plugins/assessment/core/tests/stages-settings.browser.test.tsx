@@ -419,7 +419,7 @@ describe('the stages in the hand', () => {
     const card = page.getByRole('group', { name: '结果申诉' })
     await expect.element(card).toMatchTextContent('2 天 8 小时')
     await card.getByRole('button', { name: '调整时间' }).click()
-    await expect.element(dialog()).toMatchTextContent('调整开始时间')
+    await expect.element(dialog()).toMatchTextContent('调整「结果申诉」的开始时间')
     expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth)
   })
 })

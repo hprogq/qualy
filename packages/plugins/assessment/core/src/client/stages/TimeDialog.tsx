@@ -32,28 +32,34 @@ import * as m from '#messages'
 const styles = stylex.create({
   halves: {
     display: 'flex',
-    flexWrap: 'wrap',
+    flexWrap: { default: 'wrap', [breakpoints.phone]: 'nowrap' },
     columnGap: 32,
     rowGap: 22,
     flexDirection: { default: 'row', [breakpoints.phone]: 'column' },
   },
-  days: { width: 266, flexShrink: 0, marginInline: { default: 0, [breakpoints.phone]: 'auto' } },
-  hour: {
+  days: { width: { default: 266, [breakpoints.phone]: '100%' }, flexShrink: 0 },
+  clock: {
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    columnGap: 12,
+    rowGap: 6,
     marginBlockStart: 10,
-    fontWeight: 500,
   },
+  hour: { display: 'flex', alignItems: 'center', gap: 12, fontWeight: 500 },
   hourInput: { width: 84, textAlign: 'center' },
   zone: {
     margin: 0,
-    marginBlockStart: 6,
     fontSize: 13,
     lineHeight: '19px',
     color: tokens.mutedForeground,
   },
-  moves: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 400 },
+  moves: {
+    minWidth: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: { default: 400, [breakpoints.phone]: 'auto' },
+  },
   later: { display: 'flex', alignItems: 'center', gap: 12, marginBlockEnd: 12 },
   laterWord: { flexShrink: 0, fontWeight: 500 },
   laterChoices: { minWidth: 0, flexGrow: 1 },
@@ -153,7 +159,24 @@ export function TimeDialog({
             ? m.stages_wrongAfter({ name: next.name, at: moment(next.at) })
             : null
   const placed = at === null ? null : timed(stages, index, at, along, zone)
-  const rows = outcomeOf(stages, placed ?? stages).filter(({ index: here }) => here >= index - 1)
+  const rows = [
+    ...outcomeOf(stages, placed ?? stages).filter(({ index: here }) => here >= index - 1),
+    // it stands there without a time as well, until it is given one
+    ...(at === null && first
+      ? [
+          {
+            id: stage.id,
+            name: stage.name,
+            index,
+            was: null,
+            at,
+            moved: false,
+            wasLong: null,
+            long: null,
+          },
+        ]
+      : []),
+  ]
   const moved = at !== null && at !== stage.at
   const starts = (placed ?? stages).map((one) => (one.at === null ? null : wallOf(one.at, zone)))
   /** the stage a day falls in once it is so: by its noon, for a day two of them share */
@@ -194,19 +217,15 @@ export function TimeDialog({
       restfulFocus
       title={
         ending
-          ? first
-            ? m.stages_setEnd()
-            : m.stages_changeEnd()
-          : first
-            ? m.stages_setStart()
-            : m.stages_changeStart()
+          ? (first ? m.stages_setEndOf : m.stages_changeEndOf)({ name: before!.name })
+          : (first ? m.stages_setStartOf : m.stages_changeStartOf)({ name: stage.name })
       }
       description={
         ending
-          ? m.stages_endIsStart({ name: before!.name, next: stage.name })
+          ? m.stages_endIsStart({ next: stage.name })
           : before === undefined
-            ? m.stages_quoted({ name: stage.name })
-            : m.stages_startIsEnd({ name: stage.name, before: before.name })
+            ? undefined
+            : m.stages_startIsEnd({ before: before.name })
       }
       onClose={onClose}
       footer={
@@ -259,16 +278,18 @@ export function TimeDialog({
               }
             }}
           />
-          <label {...stylex.props(styles.hour)}>
-            {m.stages_hour()}
-            <Input
-              inputMode="numeric"
-              value={typed.hour}
-              onChange={(event) => type({ ...typed, hour: event.target.value })}
-              className={stylex.props(styles.hourInput).className}
-            />
-          </label>
-          {zoneSaid !== null && <p {...stylex.props(styles.zone)}>{zoneSaid.label}</p>}
+          <div {...stylex.props(styles.clock)}>
+            <label {...stylex.props(styles.hour)}>
+              {m.stages_hour()}
+              <Input
+                inputMode="numeric"
+                value={typed.hour}
+                onChange={(event) => type({ ...typed, hour: event.target.value })}
+                className={stylex.props(styles.hourInput).className}
+              />
+            </label>
+            {zoneSaid !== null && <p {...stylex.props(styles.zone)}>{zoneSaid.label}</p>}
+          </div>
         </div>
         <div {...stylex.props(styles.moves)}>
           {quick}

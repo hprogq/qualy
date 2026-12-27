@@ -11,11 +11,24 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   table: {
+    display: { default: 'table', [breakpoints.phone]: 'block' },
     width: '100%',
     borderCollapse: 'separate',
     borderSpacing: 0,
-    fontSize: 14,
+    fontSize: { default: 14, [breakpoints.phone]: 15 },
     fontVariantNumeric: 'tabular-nums',
+  },
+  rows: { display: { default: 'table-row-group', [breakpoints.phone]: 'block' } },
+  heads: { display: { default: 'table-header-group', [breakpoints.phone]: 'none' } },
+  // on a phone what it is called and how long it lasts, and under that when it begins
+  row: {
+    display: { default: 'table-row', [breakpoints.phone]: 'grid' },
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    columnGap: 12,
+    paddingBlock: 9,
+    borderBlockEndWidth: { default: 0, [breakpoints.phone]: { default: 1, ':last-child': 0 } },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
   },
   head: {
     paddingBlock: '0 7px',
@@ -29,13 +42,20 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.border,
   },
   cell: {
-    height: 36,
-    paddingBlock: 4,
-    paddingInlineEnd: 12,
-    borderBlockEndWidth: 1,
+    height: { default: 36, [breakpoints.phone]: 'auto' },
+    paddingBlock: { default: 4, [breakpoints.phone]: 0 },
+    paddingInlineEnd: { default: 12, [breakpoints.phone]: 0 },
+    borderBlockEndWidth: { default: 1, [breakpoints.phone]: 0 },
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
-    lineHeight: '20px',
+    lineHeight: { default: '20px', [breakpoints.phone]: '23px' },
+  },
+  begins: {
+    gridColumn: '1 / -1',
+    gridRowStart: 2,
+    // level with the name, past the stripe before it
+    paddingInlineStart: { default: 0, [breakpoints.phone]: 21 },
+    fontSize: { default: null, [breakpoints.phone]: 14 },
   },
   end: { paddingInlineEnd: 0, textAlign: 'end' },
   name: {
@@ -71,8 +91,8 @@ export function OutcomeTable({
   const longWord = (long: number | null, last: boolean) =>
     long === null ? (last ? '' : m.stages_notSet()) : spanWord(long)
   return (
-    <table aria-label={m.stages_outcome()} {...stylex.props(styles.table)}>
-      <thead>
+    <table role="table" aria-label={m.stages_outcome()} {...stylex.props(styles.table)}>
+      <thead {...stylex.props(styles.heads)}>
         <tr>
           <th scope="col" {...stylex.props(styles.head)}>
             {m.stages_stage()}
@@ -85,13 +105,18 @@ export function OutcomeTable({
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup" {...stylex.props(styles.rows)}>
         {rows.map((row, index) => {
           const { id, name, was, at, moved, wasLong, long } = row
           const other = wasLong !== long && wasLong !== null
           return (
-            <tr key={id ?? 'new'} data-moved={moved || undefined}>
-              <td {...stylex.props(styles.cell, moved && styles.moved)}>
+            <tr
+              key={id ?? 'new'}
+              role="row"
+              data-moved={moved || undefined}
+              {...stylex.props(styles.row)}
+            >
+              <td role="cell" {...stylex.props(styles.cell, moved && styles.moved)}>
                 <span {...stylex.props(styles.name)}>
                   {toneOf !== undefined && (
                     <span aria-hidden {...stylex.props(styles.stripe, styles[toneOf(row)])} />
@@ -99,7 +124,7 @@ export function OutcomeTable({
                   <span {...stylex.props(styles.words)}>{name}</span>
                 </span>
               </td>
-              <td {...stylex.props(styles.cell)}>
+              <td role="cell" {...stylex.props(styles.cell, styles.begins)}>
                 {moved && was !== null && (
                   <>
                     <span {...stylex.props(styles.whole, styles.still)}>
@@ -111,10 +136,10 @@ export function OutcomeTable({
                   </>
                 )}
                 <span {...stylex.props(styles.whole, moved ? styles.moved : styles.still)}>
-                  {moment(at)}
+                  {at === null ? m.stages_notSet() : moment(at)}
                 </span>
               </td>
-              <td {...stylex.props(styles.cell, styles.end)}>
+              <td role="cell" {...stylex.props(styles.cell, styles.end)}>
                 {other && (
                   <>
                     <span {...stylex.props(styles.whole, styles.still)}>

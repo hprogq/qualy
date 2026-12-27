@@ -213,31 +213,23 @@ const styles = stylex.create({
     minWidth: 0,
     height: 44,
     flexGrow: 1,
-    flexDirection: 'column',
-    justifyContent: 'center',
-    alignItems: 'stretch',
+    alignItems: 'center',
+    gap: 6,
     paddingInline: 6,
     borderRadius: 10,
     textAlign: 'start',
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
-  phoneName: {
-    display: 'flex',
-    minWidth: 0,
-    alignItems: 'center',
-    gap: 4,
-    fontSize: 15.5,
-    lineHeight: '21px',
-    fontWeight: 600,
-  },
+  phoneLines: { display: 'flex', minWidth: 0, flexDirection: 'column' },
+  phoneName: { fontSize: 15.5, lineHeight: '21px', fontWeight: 600 },
   phoneWord: {
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  phoneSwap: { width: 13, height: 13, flexShrink: 0, color: tokens.mutedForeground },
+  phoneSwap: { width: 15, height: 15, flexShrink: 0, color: tokens.mutedForeground },
   phoneStand: {
     display: 'flex',
     height: 17,
@@ -431,24 +423,26 @@ function OnPhone({ batchId, name, stages, stand, status, live }: HeadParts) {
       <RoundSwitcher batchId={batchId} from="below">
         <button type="button" {...stylex.props(styles.phoneRound)}>
           <VisuallyHidden>{m.batch_switch()}</VisuallyHidden>
-          <span {...stylex.props(styles.phoneName)}>
-            <span {...stylex.props(styles.phoneWord)}>{name}</span>
-            <ChevronsUpDownIcon aria-hidden {...stylex.props(styles.phoneSwap)} />
+          <span {...stylex.props(styles.phoneLines)}>
+            <span {...stylex.props(styles.phoneWord, styles.phoneName)}>{name}</span>
+            <span {...stylex.props(styles.phoneStand, quiet && styles.phoneStandAway)}>
+              {lost && live !== null ? (
+                <span {...stylex.props(styles.soon)}>{m.batch_line({ state: live.state })}</span>
+              ) : (
+                <>
+                  <span {...stylex.props(styles.phoneWord)}>
+                    {standWord({ stand, stages, status })}
+                  </span>
+                  {stand.text !== null && (
+                    <span {...stylex.props(stand.loud !== 'open' && styles.soon)}>
+                      {stand.text}
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
           </span>
-          <span {...stylex.props(styles.phoneStand, quiet && styles.phoneStandAway)}>
-            {lost && live !== null ? (
-              <span {...stylex.props(styles.soon)}>{m.batch_line({ state: live.state })}</span>
-            ) : (
-              <>
-                <span {...stylex.props(styles.phoneWord)}>
-                  {standWord({ stand, stages, status })}
-                </span>
-                {stand.text !== null && (
-                  <span {...stylex.props(stand.loud !== 'open' && styles.soon)}>{stand.text}</span>
-                )}
-              </>
-            )}
-          </span>
+          <ChevronsUpDownIcon aria-hidden {...stylex.props(styles.phoneSwap)} />
         </button>
       </RoundSwitcher>
     </div>

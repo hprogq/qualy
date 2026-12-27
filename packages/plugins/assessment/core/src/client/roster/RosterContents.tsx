@@ -4,7 +4,8 @@ import { ContentsGap, ContentsHead, ContentsLine, ContentsList } from '@qualy/ui
 import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { type UnitTree } from '@qualy/web-table/use-unit-tree'
+import { pathsJoined } from '@qualy/web-table/unit-lines'
+import type { UnitTree } from '@qualy/web-table/use-unit-tree'
 import { isSought } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { Roster } from './use-roster.ts'
@@ -67,14 +68,17 @@ export function UnitLines({
   work,
   go,
   tree,
-  marked = true,
+  rises = false,
   onChosen,
 }: {
   work: Roster
   go: RosterGo
   tree: UnitTree
-  /** the lines stand beside their sheet, so the one that is open is marked */
-  marked?: boolean
+  /**
+   * They are chosen from in the hand, in a window over their sheet: the way
+   * down to where people are takes one line there, and not one for every unit.
+   */
+  rises?: boolean
   onChosen?: (() => void) | undefined
 }) {
   const { place, contents, people } = work
@@ -83,7 +87,10 @@ export function UnitLines({
     ? new Map((people.data?.units ?? []).map((one) => [one.id, one]))
     : null
   const hitOf = (id: string) => (hits === null ? null : (hits.get(id)?.within ?? 0))
-  const open = (id: string) => marked && place.tab !== 'changes' && unitId === id
+  const open = (id: string) => place.tab !== 'changes' && unitId === id
+  const lines = rises
+    ? pathsJoined(tree.lines, unitId)
+    : tree.lines.map((line) => ({ ...line, above: '' }))
   const choose = (id: string | null) => {
     go.toUnit(id, place.tab)
     onChosen?.()
@@ -105,12 +112,12 @@ export function UnitLines({
                 />
               )
             }
-            chosen={marked && place.tab !== 'changes' && unitId === null}
+            chosen={place.tab !== 'changes' && unitId === null}
             tall
             strong
             onPick={() => choose(null)}
           />
-          {marked && (
+          {!rises && (
             <ContentsLine
               id="changes"
               name={m.people_changes()}
@@ -120,20 +127,21 @@ export function UnitLines({
             />
           )}
           <ContentsGap />
-          {tree.lines.map((line) => {
+          {lines.map((line) => {
             const hit = hitOf(line.id)
             return (
               <ContentsLine
                 key={line.id}
                 id={line.id}
                 name={line.name}
+                {...(line.above === '' ? {} : { under: line.above })}
                 depth={line.depth}
                 strong={line.depth === 0 && line.open !== null}
                 quiet={hit === 0}
                 chosen={open(line.id)}
                 figure={<Figures hit={hit} all={line.within} />}
                 {...(line.open === null
-                  ? {}
+                  ? tree.nested && { fold: null }
                   : {
                       fold: {
                         open: line.open,

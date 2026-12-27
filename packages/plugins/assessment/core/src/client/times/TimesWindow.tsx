@@ -5,14 +5,7 @@ import { useList } from '@qualy/web-i18n'
 import { FilterIcon, XIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@qualy/ui/dialog'
-import {
-  Sheet,
-  SheetBody,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@qualy/ui/sheet'
+import { FolioRise } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
@@ -55,15 +48,14 @@ const styles = stylex.create({
     gap: 0,
     overflow: 'hidden',
   },
-  // as tall as it needs, and never so tall that the page it came from is gone
-  hand: { height: '82dvh', padding: 0 },
-  grip: {
-    width: 36,
-    height: 4,
-    marginInline: 'auto',
-    marginBlockEnd: 2,
-    borderRadius: 2,
-    backgroundColor: `color-mix(in oklab, ${tokens.mutedForeground} 30%, transparent)`,
+  hand: { display: 'flex', height: '100%', flexDirection: 'column' },
+  handModes: {
+    flexShrink: 0,
+    paddingBlock: 12,
+    paddingInline: layout.pageGutter,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
   },
   head: {
     display: 'grid',
@@ -76,18 +68,6 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
   },
-  headHand: {
-    display: 'flex',
-    flexShrink: 0,
-    flexDirection: 'column',
-    gap: 10,
-    paddingBlock: '10px 14px',
-    paddingInline: layout.pageGutter,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-  },
-  headLine: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   names: {
     display: 'flex',
     minWidth: 0,
@@ -98,7 +78,6 @@ const styles = stylex.create({
   title: { fontSize: 20, lineHeight: '30px', fontWeight: 600, letterSpacing: '-0.015em' },
   about: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground },
   shut: { justifySelf: 'end', marginInlineEnd: -8 },
-  shutHand: { width: 44, height: 44, marginInlineEnd: -10 },
   body: {
     position: 'relative',
     minHeight: 0,
@@ -108,9 +87,11 @@ const styles = stylex.create({
     overscrollBehaviorY: 'contain',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
-    padding: 0,
   },
-  foot: { paddingBlock: '14px 24px', paddingInline: { default: 32, [breakpoints.phone]: 20 } },
+  foot: {
+    paddingBlock: '14px 24px',
+    paddingInline: { default: 32, [breakpoints.phone]: layout.pageGutter },
+  },
   // ---- stage by stage ----
   table: { margin: 0, padding: 0, listStyle: 'none' },
   row: {
@@ -123,12 +104,14 @@ const styles = stylex.create({
       [breakpoints.tablet]: 'minmax(0, 1fr)',
     },
     paddingBlock: { default: '18px 19px', [breakpoints.phone]: '16px 18px' },
-    paddingInline: { default: 32, [breakpoints.phone]: 20 },
+    paddingInline: { default: 32, [breakpoints.phone]: layout.pageGutter },
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
   },
-  rowHere: { backgroundColor: tokens.surfaceInset },
+  rowHere: {
+    backgroundColor: { default: tokens.surfaceInset, [breakpoints.phone]: 'transparent' },
+  },
   heads: {
     display: { default: 'grid', [breakpoints.phone]: 'none', [breakpoints.tablet]: 'none' },
     position: 'sticky',
@@ -292,7 +275,10 @@ const styles = stylex.create({
   standOff: { fontWeight: 400, color: tokens.surfaceMutedForeground },
   only: { display: 'flex', alignItems: 'baseline', gap: 4 },
   onlyGlyph: { width: 11, height: 11, flexShrink: 0, alignSelf: 'center' },
-  roomy: { paddingBlock: 8, paddingInline: { default: 32, [breakpoints.phone]: 20 } },
+  roomy: {
+    paddingBlock: 8,
+    paddingInline: { default: 32, [breakpoints.phone]: layout.pageGutter },
+  },
 })
 
 /** the days of one stage, a piece for each, as far as they have gone */
@@ -586,35 +572,16 @@ export default function TimesWindow({
   )
   if (hand)
     return (
-      <Sheet open={open} onOpenChange={change}>
-        <SheetContent side="bottom" showCloseButton={false} xstyle={styles.hand}>
-          <SheetHeader className={stylex.props(styles.headHand).className}>
-            <span aria-hidden {...stylex.props(styles.grip)} />
-            <div {...stylex.props(styles.headLine)}>
-              <div>
-                <SheetTitle className={stylex.props(styles.title).className}>
-                  {m.times_title()}
-                </SheetTitle>
-                <span {...stylex.props(styles.about)}>{about}</span>
-              </div>
-              <SheetClose asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={action_close()}
-                  className={stylex.props(styles.shutHand).className}
-                >
-                  <XIcon />
-                </Button>
-              </SheetClose>
-            </div>
+      <FolioRise open={open} title={m.times_title()} note={about} onClose={onClose} flush>
+        <div {...stylex.props(styles.hand)}>
+          <div {...stylex.props(styles.handModes)}>
             <Modes mode={mode} onMode={setMode} />
-          </SheetHeader>
-          <SheetBody key={mode} xstyle={styles.body} data-testid="times-body">
+          </div>
+          <div key={mode} data-testid="times-body" {...stylex.props(styles.body)}>
             {table}
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+          </div>
+        </div>
+      </FolioRise>
     )
   return (
     <Dialog open={open} onOpenChange={change}>

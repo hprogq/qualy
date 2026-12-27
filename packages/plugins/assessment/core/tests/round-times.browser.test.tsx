@@ -137,7 +137,8 @@ describe('the whole timetable', () => {
     expect(
       Math.abs(here.getBoundingClientRect().top - body.element().getBoundingClientRect().top),
     ).toBeLessThan(3)
-    expect(sheet.element().getBoundingClientRect().height).toBeLessThan(844 * 0.84)
+    // as tall as any other window from below, which leaves a strip of the page
+    expect(sheet.element().getBoundingClientRect().top).toBeGreaterThan(60)
     expect(body.element().scrollWidth).toBeLessThanOrEqual(390)
   })
 })

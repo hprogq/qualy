@@ -124,7 +124,8 @@ export interface Outcome {
   readonly index: number
   /** when it began before; null where it had no time, or was not there */
   readonly was: number | null
-  readonly at: number
+  /** null for one that is being given a time and has none yet */
+  readonly at: number | null
   readonly moved: boolean
   /** how long it lasted, and will; null where it has no end */
   readonly wasLong: number | null
