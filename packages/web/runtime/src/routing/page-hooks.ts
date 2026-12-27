@@ -140,6 +140,8 @@ export function usePageQueryState(
   const history = options?.history ?? 'replace'
   const set = useCallback(
     (next: string) => {
+      // it says so already: going where one is begins the page anew
+      if ((next === '' ? fallback : next) === value) return
       setParams(
         (current) => {
           const updated = new URLSearchParams(current)
@@ -150,7 +152,7 @@ export function usePageQueryState(
         { replace: history === 'replace' },
       )
     },
-    [key, fallback, history, setParams],
+    [key, fallback, history, setParams, value],
   )
   return [value, set]
 }
@@ -168,9 +170,11 @@ export function usePageQueryUpdate(): (
   changes: Record<string, string>,
   options?: { history?: 'replace' | 'push' },
 ) => void {
-  const [, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   return useCallback(
     (changes, options) => {
+      // as above: with nothing to change there is nowhere to go
+      if (Object.entries(changes).every(([key, next]) => next === (params.get(key) ?? ''))) return
       setParams(
         (current) => {
           const updated = new URLSearchParams(current)
@@ -183,7 +187,7 @@ export function usePageQueryUpdate(): (
         { replace: (options?.history ?? 'replace') === 'replace' },
       )
     },
-    [setParams],
+    [params, setParams],
   )
 }
 
