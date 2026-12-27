@@ -15,6 +15,7 @@ import { qualyChunkGraph } from '../../packages/build/web/src/chunk-graph.ts'
 import { qualyChunkIdentity } from './chunk-identity.ts'
 import { opensWithClientDirective } from '../../packages/build/web/src/client-directive.ts'
 import { chunkPools } from './chunk-pools.ts'
+import { touchStyles } from './touch-styles.ts'
 import {
   DOCUMENT_HOST_MODULES,
   documentBootBrotliBudget,
@@ -206,7 +207,7 @@ export default defineConfig(({ command, mode }) => ({
         // rules went to whichever stylesheet came first, one page's lazy one,
         // and every other page drew unstyled.
         cssInjectionTarget: (file) => /(^|[\\/])s-[^\\/]*\.css$/.test(file),
-        lightningcssOptions: { minify: mode === 'production' },
+        lightningcssOptions: { minify: mode === 'production', visitor: touchStyles },
       }),
       command === 'build',
     ),
@@ -309,9 +310,9 @@ export default defineConfig(({ command, mode }) => ({
     },
   },
   server: {
-    port: 5180,
     // beyond this machine: a phone on the same network, a tunnel
     host: true,
+    port: 5180,
     strictPort: true,
     proxy: {
       [QUALY_API_PREFIX]: { target: apiOrigin, ws: true },

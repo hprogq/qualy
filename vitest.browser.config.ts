@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { qualyPlugins, qualyRelease, qualyScriptFunctions } from '@qualy/web-build/vite'
 import { qualyMessages } from '@qualy/message-build/vite'
+import { touchStyles } from './apps/web/touch-styles.ts'
 import { coverageScope } from './tools/quality/coverage-scope.ts'
 import { WeightedShards } from './tools/quality/weighted-shards.ts'
 
@@ -60,6 +61,8 @@ export default defineConfig({
       runtimeInjection: false,
       // same pinned root as the app pipeline, so defineVars hashes agree
       unstable_moduleResolution: { type: 'commonJS', rootDir: repoRoot },
+      // and the same rules for a finger
+      lightningcssOptions: { visitor: touchStyles },
     }),
     react(),
   ],
