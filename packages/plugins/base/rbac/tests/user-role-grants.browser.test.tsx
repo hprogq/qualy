@@ -24,6 +24,8 @@ const grant = (over: Partial<GrantDto> = {}): GrantDto => ({
   id: 'g-org',
   userId: USER_ID,
   userDisplayName: '张三',
+  userBusinessNo: '20230101',
+  grantedAt: '2026-09-01T02:00:00.000Z',
   roleId: ROLE_ID,
   roleCode: 'counsellor',
   roleName: '辅导员',

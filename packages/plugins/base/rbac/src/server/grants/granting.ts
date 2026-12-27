@@ -1,11 +1,20 @@
-import { Effect } from 'effect'
+import { Clock, Effect } from 'effect'
 import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import type { GrantTarget, Principal } from '@qualy/rbac-contract'
 import { GrantCreated } from '../../actions.ts'
+import { GrantsRefused, GrantTermInvalid } from '../errors.ts'
 import type { AskedGrant, GrantQuestions } from './asking.ts'
 import type { GrantAuthority } from './authority.ts'
 import type { GrantsDeps } from './deps.ts'
-import { grantLabels } from './rows.ts'
+import {
+  grantLabels,
+  peopleForGrants,
+  placeNames,
+  type RoleRefusal,
+  standingGrants,
+} from './rows.ts'
+import { wordOf } from './surveying.ts'
+import { lastDayOf } from './terms.ts'
 import { closeLapsedGrants, grantConstraints, insertGrants } from './writes.ts'
 
 // Handing roles to people.
@@ -65,6 +74,10 @@ export const makeGranting = (
           createdBy: actor.userId,
         })
         const labelOf = yield* grantLabels(tenantId, grants)
+        const places = yield* placeNames(
+          tenantId,
+          grants.flatMap(({ orgNodeId }) => (orgNodeId === null ? [] : [orgNodeId])),
+        )
         yield* audit.recordAll(
           GrantCreated,
           grants.map((grant, n) => ({
@@ -73,6 +86,14 @@ export const makeGranting = (
             target: { id: ids[n]!, label: labelOf(grant) },
             ...(grant.orgNodeId === null ? {} : { organizationId: grant.orgNodeId }),
             details: {
+              changes: [
+                ...(grant.orgNodeId === null
+                  ? []
+                  : [{ field: 'at', from: null, to: places.get(grant.orgNodeId) ?? null }]),
+                ...(grant.validUntil === null
+                  ? []
+                  : [{ field: 'until', from: null, to: lastDayOf(grant.validUntil) }]),
+              ],
               userId: grant.userId,
               roleId: grant.roleId,
               scope: asked[n]!.target.kind,
@@ -87,7 +108,94 @@ export const makeGranting = (
     )
   })
 
+  /**
+   * One role given to several people at once: at one place, or each where they
+   * stand. All of them or nobody - one who cannot hold it there is named with
+   * why, and it is for whoever asked to leave them out. Somebody who holds it
+   * there already is no refusal: there is nothing left to do for them.
+   */
+  const giveMany = Effect.fn('Rbac.grants.giveMany')(function* (
+    tenantId: string,
+    input: {
+      readonly roleId: string
+      readonly userIds: readonly string[]
+      readonly at:
+        | GrantTarget
+        | { readonly kind: 'own-unit'; readonly coverage: 'self' | 'subtree' }
+      readonly validUntil: number | null
+    },
+    actor: Principal,
+  ) {
+    const { roleId, at, validUntil } = input
+    const userIds = [...new Set(input.userIds)]
+    return yield* write(tenantId, () =>
+      Effect.gen(function* () {
+        if (validUntil !== null && validUntil <= (yield* Clock.currentTimeMillis)) {
+          return yield* new GrantTermInvalid({ reason: 'past' })
+        }
+        const people = new Map(
+          (yield* peopleForGrants(tenantId, userIds)).map((person) => [person.id, person]),
+        )
+        const refusals: GrantsRefused['refusals'][number][] = []
+        const refuse = (userId: string, refusal: RoleRefusal) =>
+          refusals.push({
+            userId,
+            displayName: people.get(userId)?.displayName ?? '',
+            refusal,
+          })
+        const asked: AskedGrant[] = []
+        for (const userId of userIds) {
+          const unit = people.get(userId)?.primaryOrgNodeId ?? null
+          if (!people.has(userId) || (at.kind === 'own-unit' && unit === null)) {
+            refuse(userId, 'unavailable')
+          } else {
+            asked.push({
+              userId,
+              roleId,
+              target:
+                at.kind === 'own-unit'
+                  ? { kind: 'org-node', orgNodeId: unit!, coverage: at.coverage }
+                  : at,
+            })
+          }
+        }
+        const failures = yield* against(tenantId, asked, actor)
+        asked.forEach(({ userId }, n) => {
+          const failure = failures[n]
+          if (failure) refuse(userId, wordOf(failure))
+        })
+        if (refusals.length > 0) return yield* new GrantsRefused({ refusals })
+        const standing = new Set(
+          (yield* standingGrants(tenantId, roleId, userIds)).map((grant) =>
+            [grant.userId, grant.orgNodeId, grant.coverage].join(' '),
+          ),
+        )
+        const wanting = asked.filter(
+          ({ userId, target }) =>
+            !standing.has(
+              [
+                userId,
+                target.kind === 'org-node' ? target.orgNodeId : null,
+                target.kind === 'org-node' ? target.coverage : null,
+              ].join(' '),
+            ),
+        )
+        if (wanting.length > 0) {
+          yield* grantRoles(
+            tenantId,
+            wanting.map((one) => ({ ...one, validUntil })),
+            null,
+            actor,
+          )
+        }
+        return { given: wanting.length, already: asked.length - wanting.length }
+      }),
+    )
+  })
+
   return {
+    giveMany,
+
     /** resource-confined grants: the same road, with the resource named */
     scoped: (input: {
       tenantId: string
@@ -121,8 +229,20 @@ export const makeGranting = (
 
     grant: (
       tenantId: string,
-      input: { userId: string; roleId: string; target: GrantTarget },
+      input: {
+        userId: string
+        roleId: string
+        target: GrantTarget
+        validUntil?: number | null | undefined
+      },
       actor: Principal,
-    ) => Effect.map(grantRoles(tenantId, [input], null, actor), ([id]) => id!),
+    ) =>
+      Effect.gen(function* () {
+        if (input.validUntil != null && input.validUntil <= (yield* Clock.currentTimeMillis)) {
+          return yield* new GrantTermInvalid({ reason: 'past' })
+        }
+        const [id] = yield* grantRoles(tenantId, [input], null, actor)
+        return id!
+      }),
   }
 }

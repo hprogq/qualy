@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { type Expression, sql } from 'kysely'
+import { likeContains } from '@qualy/api-kit/schema'
 import {
   type AuthorizationScope,
   CANONICAL_ADMIN_ROLE,
@@ -90,6 +91,8 @@ export const grantRows = (
     userId?: string
     orgNodeId?: string
     roleId?: string
+    /** part of a holder's name or number, or of the name of the unit it is held at */
+    search?: string
     /** only grants of roles that confer anything now: a disabled role holds nothing */
     activeRoles?: true
   },
@@ -136,6 +139,8 @@ export const grantRows = (
         'g.id',
         'g.userId',
         'u.displayName as userDisplayName',
+        'u.businessNo as userBusinessNo',
+        'g.createdAt',
         'g.roleId',
         'r.code as roleCode',
         'r.name as roleName',
@@ -207,6 +212,16 @@ export const grantRows = (
     if (filter.userId !== undefined) found = found.where('g.userId', '=', filter.userId)
     if (filter.orgNodeId !== undefined) found = found.where('g.orgNodeId', '=', filter.orgNodeId)
     if (filter.roleId !== undefined) found = found.where('g.roleId', '=', filter.roleId)
+    if (filter.search !== undefined && filter.search !== '') {
+      const like = likeContains(filter.search)
+      found = found.where((eb) =>
+        eb.or([
+          eb('u.displayName', 'ilike', like),
+          eb('u.businessNo', 'ilike', like),
+          eb('n.name', 'ilike', like),
+        ]),
+      )
+    }
     if (filter.activeRoles === true) found = found.where('r.status', '=', 'active')
     // how many match, for a list walked by page number: counted over exactly
     // the filter and the reach the rows themselves are read through
@@ -597,6 +612,69 @@ export const oneGrant = (tenantId: string, grantId: string) =>
       .executeTakeFirst(),
   )
 
+/** the people a role is to be given to: what they are called and where each of them stands */
+export const peopleForGrants = (tenantId: string, userIds: readonly string[]) =>
+  db.query((k) =>
+    k
+      .selectFrom('User')
+      .select(['id', 'displayName', 'primaryOrgNodeId'])
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', sql<string>`any(${[...userIds]}::uuid[])`)
+      .where('deletedAt', 'is', null)
+      .execute(),
+  )
+
+/** who holds the role at a place already, as widely as is asked for, in force and for no one object */
+export const standingGrants = (tenantId: string, roleId: string, userIds: readonly string[]) =>
+  db.query((k) =>
+    k
+      .selectFrom('RoleGrant as g')
+      .select((eb) => [
+        'g.userId',
+        'g.orgNodeId',
+        eb.ref('g.coverage').$castTo<'self' | 'subtree' | null>().as('coverage'),
+      ])
+      .where('g.tenantId', '=', tenantId)
+      .where('g.roleId', '=', roleId)
+      .where('g.resourceId', 'is', null)
+      .where('g.userId', '=', sql<string>`any(${[...userIds]}::uuid[])`)
+      .where((eb) =>
+        inForce({
+          revokedAt: eb.ref('g.revokedAt'),
+          validFrom: eb.ref('g.validFrom'),
+          validUntil: eb.ref('g.validUntil'),
+        }),
+      )
+      .execute(),
+  )
+
+/** the units some grants are held at, by what they are called */
+export const placeNames = (tenantId: string, orgNodeIds: readonly string[]) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('OrgNode')
+        .select(['id', 'name'])
+        .where('tenantId', '=', tenantId)
+        .where('id', '=', sql<string>`any(${[...orgNodeIds]}::uuid[])`)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.name]))))
+
+export const setGrantTerm = (
+  tenantId: string,
+  grantIds: readonly string[],
+  validUntil: Date | null,
+) =>
+  db.query((k) =>
+    k
+      .updateTable('RoleGrant')
+      .set({ validUntil } as never)
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', sql<string>`any(${[...grantIds]}::uuid[])`)
+      .execute(),
+  )
+
 /**
  * Grants nobody has withdrawn yet, run out or not, and whether each has run
  * out.
@@ -620,6 +698,7 @@ export const unrevokedGrants = (tenantId: string, grantIds: readonly string[]) =
         'g.resourceNamespace',
         'g.resourceType',
         'g.resourceId',
+        'g.validUntil',
         eb
           .and([eb('g.validUntil', 'is not', null), eb('g.validUntil', '<=', sql<Date>`now()`)])
           .$castTo<boolean>()

@@ -8,7 +8,9 @@ import {
   GrantNotFound,
   GrantResourceBound,
   GrantRuleRefused,
+  GrantsRefused,
   GrantStranded,
+  GrantTermInvalid,
   GrantUserNotFound,
   PermissionNotFound,
   RoleConflict,
@@ -151,6 +153,8 @@ const grantShape = Schema.Struct({
   id: Schema.String,
   userId: Schema.String,
   userDisplayName: Schema.String,
+  userBusinessNo: Schema.NullOr(Schema.String),
+  grantedAt: Schema.String,
   roleId: Schema.String,
   roleCode: Schema.String,
   roleName: Schema.String,
@@ -207,6 +211,14 @@ const grantTarget = Schema.Union([
     coverage: Schema.Literals(['self', 'subtree']),
   }),
 ])
+
+/** until when a role is held: the instant it ends, or null for no end */
+const until = Schema.NullOr(
+  Schema.String.check(
+    Schema.makeFilter<string>((value) => !Number.isNaN(Date.parse(value)) || 'must be an instant'),
+  ),
+)
+const grantIdsInput = Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(500))
 
 export const accessApiGroup = HttpApiGroup.make('access')
   .add(
@@ -338,13 +350,18 @@ export const accessApiGroup = HttpApiGroup.make('access')
         name: trimmedName(100),
         description: Schema.optional(boundedText(500)),
         kind: roleKind,
+        /**
+         * A role to begin from, whose kind the new one is of then: with what
+         * it carries, or with everything it is but the people who hold it.
+         */
+        like: Schema.optional(Schema.Struct({ roleId: uuidInput, whole: Schema.Boolean })),
       }),
       success: Schema.Struct({
         id: Schema.String,
         status: Schema.Literals(['draft', 'active', 'disabled']),
         version: Schema.Number,
       }),
-      error: [RoleConflict, AccessDenied],
+      error: [RoleConflict, RoleNotFound, RoleIsSystem, RoleEscalationRefused, AccessDenied],
     }).middleware(Authenticated),
   )
   .add(
@@ -579,6 +596,8 @@ export const accessApiGroup = HttpApiGroup.make('access')
         orgNodeId: Schema.optional(uuidInput),
         /** everybody holding one role, for that role's own page */
         roleId: Schema.optional(uuidInput),
+        /** part of a holder's name or number, or of the unit's name; of a counted list alone */
+        search: Schema.optional(boundedText(100)),
         ...pageQuery,
         // read forwards by cursor, or walked by page number: naming a page
         // switches the answer to a counted one
@@ -630,9 +649,15 @@ export const accessApiGroup = HttpApiGroup.make('access')
   )
   .add(
     HttpApiEndpoint.post('createRoleGrant', '/iam/role-grants', {
-      payload: Schema.Struct({ userId: uuidInput, roleId: uuidInput, target: grantTarget }),
+      payload: Schema.Struct({
+        userId: uuidInput,
+        roleId: uuidInput,
+        target: grantTarget,
+        validUntil: Schema.optional(until),
+      }),
       success: Schema.Struct({ id: Schema.String }),
       error: [
+        GrantTermInvalid,
         RoleNotFound,
         GrantExists,
         GrantUserNotFound,
@@ -641,6 +666,66 @@ export const accessApiGroup = HttpApiGroup.make('access')
         GrantEscalationRefused,
         GrantRuleRefused,
         TenantAdminRequired,
+        AccessDenied,
+      ],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // One role given to several people at once: at one place, or to each where
+    // they stand. All of them or nobody, saying who cannot hold it and why.
+    HttpApiEndpoint.post('giveRole', '/iam/role-grant-batches', {
+      payload: Schema.Struct({
+        roleId: uuidInput,
+        userIds: Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+        at: Schema.Union([
+          grantTarget,
+          Schema.Struct({ kind: Schema.Literal('own-unit'), coverage }),
+        ]),
+        validUntil: until,
+      }),
+      /** how many hold it now who did not, and how many did already */
+      success: Schema.Struct({ given: Schema.Number, already: Schema.Number }),
+      error: [
+        GrantsRefused,
+        GrantTermInvalid,
+        RoleNotFound,
+        GrantExists,
+        GrantUserNotFound,
+        GrantNodeNotFound,
+        GrantNotEligible,
+        GrantEscalationRefused,
+        GrantRuleRefused,
+        TenantAdminRequired,
+        AccessDenied,
+      ],
+    }).middleware(Authenticated),
+  )
+  .add(
+    HttpApiEndpoint.post('takeRolesBack', '/iam/role-grant-revocations', {
+      payload: Schema.Struct({ grantIds: grantIdsInput }),
+      success: Schema.Struct({ ok: Schema.Literal(true) }),
+      error: [
+        GrantResourceBound,
+        RoleNotFound,
+        TenantAdminRequired,
+        GrantRuleRefused,
+        LastAdministrator,
+        AccessDenied,
+      ],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // until when roles are held: an instant, or null for no end
+    HttpApiEndpoint.put('setRoleGrantTerms', '/iam/role-grant-terms', {
+      payload: Schema.Struct({ grantIds: grantIdsInput, validUntil: until }),
+      success: Schema.Struct({ ok: Schema.Literal(true) }),
+      error: [
+        GrantNotFound,
+        GrantResourceBound,
+        GrantTermInvalid,
+        RoleNotFound,
+        TenantAdminRequired,
+        GrantRuleRefused,
         AccessDenied,
       ],
     }).middleware(Authenticated),

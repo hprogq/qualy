@@ -120,10 +120,13 @@ export const RoleDeleted = AuditAction.define({
 export const GrantCreated = AuditAction.define({
   code: 'iam.role-grant.create',
   target: 'iam.role-grant',
-  version: 1,
+  version: 2,
   area: rolesArea,
   name: text(m.audit_grantCreate),
+  fields: { at: text(m.audit_at), until: text(m.audit_until) },
   details: Schema.Struct({
+    // where it is held and until when, for whoever reads the trail
+    changes: auditChanges,
     userId: id,
     roleId: id,
     scope: Schema.Literals(['tenant', 'org-node']),
@@ -133,6 +136,16 @@ export const GrantCreated = AuditAction.define({
       Schema.Struct({ namespace: Schema.String, type: Schema.String, id: Schema.String }),
     ),
   }),
+})
+
+export const GrantTermChanged = AuditAction.define({
+  code: 'iam.role-grant.term',
+  target: 'iam.role-grant',
+  version: 1,
+  area: rolesArea,
+  name: text(m.audit_grantTerm),
+  fields: { until: text(m.audit_until), unlimited: text(m.audit_unlimited) },
+  details: Schema.Struct({ userId: id, roleId: id, changes: auditChanges }),
 })
 
 export const GrantRevoked = AuditAction.define({
@@ -154,5 +167,6 @@ export const accessActions = [
   RoleAppointmentUpdated,
   RoleDeleted,
   GrantCreated,
+  GrantTermChanged,
   GrantRevoked,
 ] as const

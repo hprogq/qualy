@@ -20,7 +20,7 @@ const at = (orgNodeId: string): GrantTarget => ({
 const GONE: readonly string[] = ['ROLE_NOT_FOUND', 'GRANT_USER_NOT_FOUND', 'GRANT_NODE_NOT_FOUND']
 
 /** why not, in the words the lists use */
-const wordOf = (failure: GrantFailure): RoleRefusal =>
+export const wordOf = (failure: GrantFailure): RoleRefusal =>
   GONE.includes(failure._tag)
     ? 'unavailable'
     : refusalOf(failure._tag, 'reason' in failure ? failure.reason : undefined)

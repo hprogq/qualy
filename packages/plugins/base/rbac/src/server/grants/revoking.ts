@@ -77,6 +77,37 @@ export const makeRevoking = (
     }),
 
     /**
+     * Several taken back at once, by the questions one is asked; all of them,
+     * or none. One somebody had withdrawn already is left as it is.
+     */
+    revokeMany: Effect.fn('Rbac.grants.revokeMany')(function* (
+      tenantId: string,
+      grantIds: readonly string[],
+      actor: Principal,
+      keepsAdministrator: (tenantId: string) => Effect.Effect<void, LastAdministrator>,
+    ) {
+      yield* write(tenantId, () =>
+        Effect.gen(function* () {
+          const grants = (yield* unrevokedGrants(tenantId, [...new Set(grantIds)])).filter(
+            ({ lapsed }) => !lapsed,
+          )
+          for (const grant of grants) {
+            if (grant.resourceId !== null) {
+              return yield* new GrantResourceBound({
+                namespace: grant.resourceNamespace ?? '',
+                type: grant.resourceType ?? '',
+              })
+            }
+            yield* mayTakeBack(actor, tenantId, grant, targetOf(grant))
+          }
+          if (grants.length === 0) return
+          yield* withdraw(tenantId, grants, actor)
+          yield* keepsAdministrator(tenantId)
+        }),
+      )
+    }),
+
+    /**
      * Authority confined to one object, taken back through that object's
      * owner: the other door, beside `revoke`, which refuses these.
      *

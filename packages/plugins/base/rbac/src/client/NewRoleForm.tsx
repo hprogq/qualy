@@ -1,4 +1,3 @@
-import { assertNever, getApiErrorCode } from '@qualy/web-i18n'
 import { useApiMutation, useApi, useApiQuery } from '@qualy/web-runtime'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -9,6 +8,7 @@ import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 
 import { accessApi } from './api.ts'
+import { roleRefusalWords } from './rules/refusal-words.ts'
 import * as m from '#messages'
 
 // Creation carries identity only: a role starts as a draft and is configured
@@ -57,17 +57,10 @@ export function NewRoleForm({
       await queryClient.invalidateQueries({ queryKey: query.access.key() })
       onCreated(result.id)
     },
-    onError: (error) => {
-      let failure: string
-      switch (error._tag) {
-        case 'ROLE_CONFLICT':
-          failure = m.error_roleConflict()
-          break
-        default:
-          assertNever(error._tag)
-      }
-      return getApiErrorCode(error) === 'ROLE_CONFLICT' ? setTaken(failure) : setFeedback(failure)
-    },
+    onError: (error) =>
+      error._tag === 'ROLE_CONFLICT'
+        ? setTaken(m.error_roleConflict())
+        : setFeedback(roleRefusalWords(error)),
   })
 
   return (

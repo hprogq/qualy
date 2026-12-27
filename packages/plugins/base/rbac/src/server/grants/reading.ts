@@ -47,7 +47,7 @@ export const makeGrantReading = (deps: GrantsDeps, { grantReach }: GrantAuthorit
     /** the same grants by page number, with how many there are in all */
     page: (
       tenantId: string,
-      filter: { userId?: string; orgNodeId?: string; roleId?: string },
+      filter: { userId?: string; orgNodeId?: string; roleId?: string; search?: string },
       scope: GrantScope,
       page: { page: number; limit: number },
     ) =>

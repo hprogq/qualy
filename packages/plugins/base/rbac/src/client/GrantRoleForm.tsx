@@ -219,6 +219,9 @@ export function GrantRoleDialog({
         case 'GRANT_RULE_REFUSED':
           setFeedback(m.error_grantRuleRefused())
           return
+        case 'GRANT_TERM_INVALID':
+          setFeedback(m.error_grantTermPast())
+          return
         case 'GRANT_USER_NOT_FOUND':
           setFeedback(m.error_grantUserNotFound())
           return

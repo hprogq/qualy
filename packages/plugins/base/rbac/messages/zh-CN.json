@@ -242,5 +242,11 @@
   "typeRoles_changed": "{count, number} 个角色的任职条件",
   "typeRoles_heldSays": "{count, number} 名「{name}」正在担任「{role}」，请先撤销这些用户的该项角色。",
   "rules_heldTitle": "不能取消「{name}」",
-  "rules_seePeople": "查看任职人员"
+  "rules_seePeople": "查看任职人员",
+  "audit_grantTerm": "调整任职有效期",
+  "audit_until": "有效期至",
+  "audit_unlimited": "改为长期有效",
+  "audit_at": "任职单位",
+  "error_grantTermPast": "有效期已过，请选择今天或以后的日期",
+  "error_grantTermOwn": "不能延长自己的任职有效期，请联系有任命权的人员"
 }

@@ -16,6 +16,8 @@ const toGrantShape = (row: GrantRow) => ({
   id: row.id,
   userId: row.userId,
   userDisplayName: row.userDisplayName,
+  userBusinessNo: row.userBusinessNo,
+  grantedAt: new Date(row.createdAt).toISOString(),
   roleId: row.roleId,
   roleCode: row.roleCode,
   roleName: row.roleName,
@@ -43,6 +45,9 @@ const toGrantShape = (row: GrantRow) => ({
   validFrom: row.validFrom == null ? null : new Date(row.validFrom).toISOString(),
   validUntil: row.validUntil == null ? null : new Date(row.validUntil).toISOString(),
 })
+
+/** a stated end as the services count time; none stated is no end */
+const instantOf = (until: string | null | undefined) => (until == null ? null : Date.parse(until))
 
 export const grantHandlers = handlersOf({
   getRoleGrantOptions: Effect.fn('access.getRoleGrantOptions.handler')(function* ({ query }) {
@@ -121,7 +126,7 @@ export const grantHandlers = handlersOf({
     if (query.page !== undefined) {
       const found = yield* access.grants.page(
         principal.tenantId,
-        filter,
+        { ...filter, ...(query.search === undefined ? {} : { search: query.search.trim() }) },
         yield* access.grantScopeFor(principal),
         { page: pageNumber(query.page), limit },
       )
@@ -261,10 +266,47 @@ export const grantHandlers = handlersOf({
     return {
       id: yield* access.grants.grant(
         principal.tenantId,
-        { userId: payload.userId, roleId: payload.roleId, target: payload.target },
+        {
+          userId: payload.userId,
+          roleId: payload.roleId,
+          target: payload.target,
+          validUntil: instantOf(payload.validUntil),
+        },
         principal,
       ),
     }
+  }),
+
+  giveRole: Effect.fn('access.giveRole.handler')(function* ({ payload }) {
+    const access = yield* Access
+    const principal = yield* CurrentUser
+    return yield* access.grants.giveMany(
+      principal.tenantId,
+      { ...payload, validUntil: instantOf(payload.validUntil) },
+      principal,
+    )
+  }),
+
+  takeRolesBack: Effect.fn('access.takeRolesBack.handler')(function* ({ payload }) {
+    const access = yield* Access
+    const rbac = yield* Rbac
+    const principal = yield* CurrentUser
+    yield* access.grants.revokeMany(principal.tenantId, payload.grantIds, principal, (tenantId) =>
+      rbac.assertTenantKeepsAdministrator(tenantId),
+    )
+    return { ok: true as const }
+  }),
+
+  setRoleGrantTerms: Effect.fn('access.setRoleGrantTerms.handler')(function* ({ payload }) {
+    const access = yield* Access
+    const principal = yield* CurrentUser
+    yield* access.grants.setTerm(
+      principal.tenantId,
+      payload.grantIds,
+      instantOf(payload.validUntil),
+      principal,
+    )
+    return { ok: true as const }
   }),
 
   deleteRoleGrant: Effect.fn('access.deleteRoleGrant.handler')(function* ({ params }) {

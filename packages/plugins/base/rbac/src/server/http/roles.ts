@@ -150,15 +150,13 @@ export const roleHandlers = handlersOf({
     yield* rbac.require(principal, 'iam.role.manage')
     // the created row's status and version travel back, so a client can
     // continue without a read: the management api creates drafts only
+    const { like, kind, ...named } = payload
+    const input = { ...named, code: payload.code ?? codeFrom(payload.name, 'role') }
     return {
-      id: yield* access.roles.create(
-        principal.tenantId,
-        {
-          ...payload,
-          code: payload.code ?? codeFrom(payload.name, 'role'),
-        },
-        principal,
-      ),
+      id:
+        like === undefined
+          ? yield* access.roles.create(principal.tenantId, { ...input, kind }, principal)
+          : yield* access.roles.createLike(principal.tenantId, { ...input, like }, principal),
       status: 'draft' as const,
       version: 1,
     }

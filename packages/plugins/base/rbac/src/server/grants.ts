@@ -9,6 +9,7 @@ import { makeGrantOptions } from './grants/options.ts'
 import { makeGrantReading } from './grants/reading.ts'
 import { makeRevoking } from './grants/revoking.ts'
 import { makeGrantSurvey } from './grants/surveying.ts'
+import { makeGrantTerms } from './grants/terms.ts'
 
 // Handing a role to somebody, and taking it back.
 //
@@ -40,6 +41,7 @@ export const make = Effect.fn('Rbac.grants.make')(function* (
     ...makeGrantReading(deps, authority),
     ...makeGranting(deps, authority, questions),
     ...makeRevoking(deps, authority, questions),
+    ...makeGrantTerms(deps, authority),
     survey: makeGrantSurvey(authority, questions),
   }
 })

@@ -123,6 +123,9 @@ export const FROZEN_ROUTES = [
   'PUT /iam/roles/{roleId}/status',
   'GET /iam/role-grants',
   'POST /iam/role-grants',
+  'POST /iam/role-grant-batches',
+  'POST /iam/role-grant-revocations',
+  'PUT /iam/role-grant-terms',
   'DELETE /iam/role-grants/{grantId}',
   'GET /iam/role-grant-options',
 

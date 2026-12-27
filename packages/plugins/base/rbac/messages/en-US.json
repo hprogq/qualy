@@ -242,5 +242,11 @@
   "typeRoles_changed": "who may hold {count, plural, one {# role} other {# roles}}",
   "typeRoles_heldSays": "{count, number} of type {name} hold {role}. Please take the role back from them first.",
   "rules_heldTitle": "{name} cannot be taken away yet",
-  "rules_seePeople": "See who holds it"
+  "rules_seePeople": "See who holds it",
+  "audit_grantTerm": "Change until when a role is held",
+  "audit_until": "Held until",
+  "audit_unlimited": "Held without an end",
+  "audit_at": "Unit",
+  "error_grantTermPast": "That date is over. Please choose today or a later one.",
+  "error_grantTermOwn": "You cannot extend your own term. Please ask somebody who may appoint to this role."
 }

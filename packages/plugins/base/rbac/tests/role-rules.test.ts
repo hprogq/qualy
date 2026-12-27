@@ -81,7 +81,7 @@ const at = async <A>(
   }
 }
 
-describe.runIf(postgresAvailable).concurrent('the rules of several roles', () => {
+describe.runIf(postgresAvailable)('the rules of several roles', () => {
   it('are changed in one saving, a permission before the appointment that stands on it', async () => {
     const answer = await at('role-rules-together', (w) =>
       Effect.gen(function* () {

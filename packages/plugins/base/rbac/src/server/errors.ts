@@ -44,6 +44,42 @@ export class GrantExists extends Schema.TaggedError<GrantExists>()(
 ) {}
 
 /**
+ * Some of the people a role was to be given to cannot hold it there, each with
+ * why. Nobody was given it: whoever asked decides whether to leave them out.
+ */
+export class GrantsRefused extends Schema.TaggedError<GrantsRefused>()(
+  'GRANTS_REFUSED',
+  {
+    refusals: Schema.Array(
+      Schema.Struct({
+        userId: Schema.String,
+        displayName: Schema.String,
+        refusal: Schema.Literals([
+          'user-type',
+          'org-type',
+          'person-disabled',
+          'self-escalation',
+          'authority',
+          'closed',
+          'unavailable',
+        ]),
+      }),
+    ),
+  },
+  { httpApiStatus: 409, identifier: 'GrantsRefused' },
+) {}
+
+/**
+ * A term a grant cannot be given. `past`: it would be over already. `own`:
+ * nobody gives themselves a longer one, whatever they may give to others.
+ */
+export class GrantTermInvalid extends Schema.TaggedError<GrantTermInvalid>()(
+  'GRANT_TERM_INVALID',
+  { reason: Schema.Literals(['past', 'own']) },
+  { httpApiStatus: 422, identifier: 'GrantTermInvalid' },
+) {}
+
+/**
  * A grant confined to one object is not withdrawn here.
  *
  * It was made through the act of whoever owns that object - staffing a

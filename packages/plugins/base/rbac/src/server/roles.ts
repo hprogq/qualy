@@ -19,10 +19,11 @@ export const make = Effect.fn('Rbac.roles.make')(function* (ports: RolesPorts) {
   const basics = makeRoleBasics(deps)
   const permissions = makeRolePermissions(deps, basics)
   const eligibility = makeRoleEligibility(deps, basics)
+  const lifecycle = makeRoleLifecycle(deps, basics)
   return {
-    ...makeRoleLifecycle(deps, basics),
+    ...lifecycle,
     ...permissions,
     ...eligibility,
-    ...makeRoleRules(deps, basics, permissions, eligibility),
+    ...makeRoleRules(deps, basics, permissions, eligibility, lifecycle),
   }
 })
