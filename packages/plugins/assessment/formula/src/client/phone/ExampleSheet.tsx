@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { useState } from 'react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { Button } from '@qualy/ui/button'
 import { FolioRise } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -196,7 +197,7 @@ function ExampleForm({
         <input
           id={`${example.key}-name`}
           type="text"
-          autoComplete="off"
+          {...noAutofill}
           readOnly={!writable}
           value={example.name}
           placeholder={exampleName({ name: '' }, index)}
@@ -233,7 +234,7 @@ function ExampleForm({
             id={`${example.key}-expected`}
             type="text"
             inputMode="decimal"
-            autoComplete="off"
+            {...noAutofill}
             readOnly={!writable}
             aria-invalid={wrongExpected !== undefined || undefined}
             value={expected}

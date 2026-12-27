@@ -5,6 +5,7 @@ import { useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
+import { noAutofill } from '../lib/autofill.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
 
@@ -108,14 +109,10 @@ export function SearchWords({
 }) {
   return (
     <input
-      autoComplete="off"
+      {...noAutofill}
       autoCorrect="off"
       autoCapitalize="off"
       spellCheck={false}
-      data-1p-ignore=""
-      data-lpignore="true"
-      data-bwignore="true"
-      data-form-type="other"
       {...props}
       ref={ref}
       type="search"

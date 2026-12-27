@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { useId, type ReactNode } from 'react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { DatePicker } from '@qualy/ui/date-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -212,7 +213,7 @@ export function TrialField({
         type="text"
         aria-labelledby={id}
         aria-invalid={wrong !== undefined || undefined}
-        autoComplete="off"
+        {...noAutofill}
         spellCheck={false}
         {...(kind === 'text' ? {} : { inputMode: kind === 'integer' ? 'numeric' : 'decimal' })}
         placeholder={range ?? ''}

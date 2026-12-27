@@ -2,6 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { SearchIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { LoginMethod } from '@qualy/auth-contract/login'
+import { noAutofill } from '@qualy/ui/autofill'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 import { LoginMethodGlyph } from './glyph.tsx'
@@ -125,6 +126,7 @@ export function AllMethods({
         <label {...stylex.props(styles.search)}>
           <SearchIcon size={16} aria-hidden />
           <input
+            {...noAutofill}
             type="search"
             aria-label={m.login_search()}
             placeholder={m.login_search()}

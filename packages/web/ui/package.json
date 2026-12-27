@@ -31,6 +31,7 @@
     "./count": "./src/components/count.tsx",
     "./markdown": "./src/components/markdown.tsx",
     "./input": "./src/components/input.tsx",
+    "./autofill": "./src/lib/autofill.ts",
     "./label": "./src/components/label.tsx",
     "./page-container": "./src/components/page-container.tsx",
     "./pager": "./src/components/pager.tsx",

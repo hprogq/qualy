@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { FileIcon, TypeIcon, XIcon } from 'lucide-react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -192,6 +193,7 @@ export function AskWindow({
               <div key={index} data-row {...stylex.props(styles.row)}>
                 <Kind role="img" aria-label={kind} {...stylex.props(styles.kind)} />
                 <input
+                  {...noAutofill}
                   data-want=""
                   aria-label={m.supplement_pieceLabel()}
                   placeholder={(want.kind === 'file' ? m.bench_askFileName : m.bench_askTextName)()}

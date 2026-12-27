@@ -288,5 +288,9 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
 - **手机窗口底部的按钮**同高(46)并平分宽度(`KeysInHand`)。
 - **窗口关闭时保持关闭前的内容。** 打开的是谁由地址或页面状态决定,关闭的一刻就没有了,而离场动画还要走一拍;
   Sheet、Dialog 和 AlertDialog 在这一拍里画的是打开时的内容(`useAsItWas`),调用者可以照常立即清空自己的状态。
+- **字段默认不交给密码管理器。** 产品里的字段几乎都在写别人或别的东西,浏览器和密码管理器却按旁边的文字猜测,
+  在搜索名单和新建用户时填入读者自己的资料。`Input`、`Textarea`、`SearchField` 等默认声明不要填写,
+  只有用 `autoComplete` 写明要的是读者自己的什么(登录名、密码、验证码、本人邮箱)的字段才交给它们;
+  插件自己画的 `<input>` 展开 `@qualy/ui/autofill` 的 `noAutofill`。
 - 换页没有过渡动画,见 [ADR 0012](../adr/0012-rsc-data-mode.md)「换页时没有过渡」。浮层和提示的容器与窗口同大
   (`apps/web/src/app.css`),否则提示文字会窄到一字一行。

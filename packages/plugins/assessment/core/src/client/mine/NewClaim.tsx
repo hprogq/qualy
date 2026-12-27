@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { SearchIcon } from 'lucide-react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { FolioRise } from '@qualy/ui/folio'
@@ -112,6 +113,7 @@ function Choices({
       <label {...stylex.props(styles.find)}>
         <SearchIcon aria-hidden {...stylex.props(styles.glyph)} />
         <input
+          {...noAutofill}
           type="search"
           aria-label={m.mine_findItem()}
           placeholder={m.mine_findItem()}

@@ -2,6 +2,7 @@ import { type KeyboardEvent, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { MinusIcon, PlusIcon } from 'lucide-react'
 
+import { noAutofill } from '../lib/autofill.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { Button } from './button.tsx'
@@ -129,7 +130,7 @@ export function Stepper({
         <input
           type="text"
           inputMode="numeric"
-          autoComplete="off"
+          {...noAutofill}
           role="spinbutton"
           aria-label={label}
           aria-valuenow={value}

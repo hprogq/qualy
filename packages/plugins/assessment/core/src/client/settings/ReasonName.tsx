@@ -83,7 +83,6 @@ function NameField({ naming }: { naming: ReturnType<typeof useNaming> }) {
           value={naming.typed}
           maxLength={MOST}
           autoFocus
-          autofill={false}
           placeholder={m.settings_reasonName()}
           onChange={(event) => naming.type(event.target.value)}
           onKeyDown={(event) => {

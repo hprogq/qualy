@@ -35,7 +35,6 @@ export function InstitutionFields({
         <Input
           id={id}
           {...control}
-          autofill={false}
           value={value[key]}
           maxLength={LIMIT[key]}
           placeholder={PLACEHOLDER[key]?.()}

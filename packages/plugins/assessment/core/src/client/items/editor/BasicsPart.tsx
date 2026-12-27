@@ -115,7 +115,6 @@ export function BasicsPart({
             value={draft.title}
             maxLength={TITLE_MOST}
             required
-            autofill={false}
             aria-invalid={titleProblem !== undefined || undefined}
             placeholder={m.items_titlePlaceholder()}
             onChange={(event) => onPatch({ title: event.target.value })}

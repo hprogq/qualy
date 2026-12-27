@@ -5,6 +5,8 @@ import type { StyleXStyles } from '@stylexjs/stylex'
 import * as stylex from '@stylexjs/stylex'
 import { Input as MInput, InputWrapperContext } from '@mantine/core'
 
+import { noAutofill } from '../lib/autofill.ts'
+
 // The Qualy text input. The public API stays "a native input's props":
 // name, value, onChange, placeholder, type, aria-* and data-* all reach the
 // real <input> element, refs point at it, and the label wired by id keeps
@@ -18,25 +20,14 @@ import { Input as MInput, InputWrapperContext } from '@mantine/core'
 // They are ornaments, not controls: they do not take the pointer, and the
 // input keeps the whole clickable surface.
 //
-// A search field looks for somebody or something else, so nothing of the
-// reader's own belongs in it: the browser is told not to offer past entries
-// or to correct the words, and password managers are told it is no login -
-// a field in a dialog with a name on it is exactly what they otherwise fill.
-// A caller may still say otherwise; what it passes wins. A plain field about
-// something other than the reader - an institution's name, its public contact -
-// says so with `autofill={false}`.
+// A field asks for nothing of the reader's own unless it says what: with
+// `autoComplete` it names that, as the sign-in page does, and is filled in by
+// the browser and by password managers; without, they are told to leave it
+// (lib/autofill.ts). A search field looks for words as they are written down
+// somewhere, so nothing corrects them on the way either.
 
-/** what a field that is not about the reader says unless its caller says otherwise */
-const LOOKUP = {
-  autoComplete: 'off',
-  autoCorrect: 'off',
-  autoCapitalize: 'off',
-  spellCheck: false,
-  'data-1p-ignore': '',
-  'data-lpignore': 'true',
-  'data-bwignore': 'true',
-  'data-form-type': 'other',
-} as const
+/** what is looked for is taken letter by letter */
+const LOOKUP = { autoCorrect: 'off', autoCapitalize: 'off', spellCheck: false } as const
 
 function Input({
   className,
@@ -47,7 +38,6 @@ function Input({
   tail,
   size,
   type,
-  autofill = type !== 'search',
   'aria-invalid': ariaInvalid,
   'aria-describedby': describedBy,
   ...props
@@ -61,8 +51,6 @@ function Input({
   leadWidth?: React.CSSProperties['width']
   /** an ornament inside the field's trailing edge - a unit, a count */
   tail?: React.ReactNode
-  /** false where what is asked for is not the reader's own; a search field never is */
-  autofill?: boolean
 }) {
   // the product marks invalid controls with aria-invalid; the widget wants
   // its own error prop and would otherwise overwrite the attribute
@@ -103,7 +91,8 @@ function Input({
         {...(invalid ? { error: true } : {})}
         data-slot="input"
         type={type}
-        {...(autofill ? {} : LOOKUP)}
+        {...(props.autoComplete === undefined || props.autoComplete === 'off' ? noAutofill : {})}
+        {...(type === 'search' ? LOOKUP : {})}
         // a window begins at the first thing in it unless one says it is the one
         {...(props.autoFocus === true ? { 'data-autofocus': true } : {})}
         {...props}

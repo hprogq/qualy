@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { noAutofill } from '@qualy/ui/autofill'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { amountOf, nearLine, type Spread } from '../../statistics/figures.ts'
@@ -296,7 +297,7 @@ function Figure({
     <input
       aria-label={label}
       inputMode="decimal"
-      autoComplete="off"
+      {...noAutofill}
       value={typed ?? value}
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => {

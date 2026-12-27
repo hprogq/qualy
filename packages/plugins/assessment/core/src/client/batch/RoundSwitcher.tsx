@@ -6,6 +6,7 @@ import { CheckIcon, ChevronRightIcon, SearchIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import type { OfferedApplication } from '@qualy/ui-contract'
 import { PageLink, useApiQuery, usePageNavigate } from '@qualy/web-runtime'
+import { noAutofill } from '@qualy/ui/autofill'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { NamedIcon } from '@qualy/ui/named-icon'
@@ -301,6 +302,7 @@ function Rounds({ batchId, onDone }: { batchId: string; onDone: () => void }) {
       <div {...stylex.props(styles.search)}>
         <SearchIcon aria-hidden {...stylex.props(styles.glyph)} />
         <input
+          {...noAutofill}
           autoFocus
           type="search"
           value={search}

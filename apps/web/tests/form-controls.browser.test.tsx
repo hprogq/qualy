@@ -377,40 +377,64 @@ describe('the input family types at one size', () => {
   })
 })
 
-// A field that narrows a list looks for somebody else: nothing of the
-// reader's own belongs in it, and a password manager that took it for a
-// login filled the reader's own name into a roster search. Every search
-// field says so, not only the one the screen kit draws; a field that is no
-// search is left as it was, and a caller may still say otherwise.
-describe('a search field keeps the reader’s own out', () => {
+// Nearly every field of the product is about somebody or something else, and
+// a password manager that goes by the words beside a field offered to fill in
+// who its reader is: in a search of a roster first, and then in the window that
+// adds a user. So a field is left to them only where it says which of the
+// reader's own it asks for.
+describe('a field keeps the reader’s own out unless it asks for it', () => {
+  const kept = (field: Element, name: string) => {
+    expect(field.getAttribute('autocomplete'), name).toBe('off')
+    expect(field.getAttribute('data-1p-ignore'), name).not.toBeNull()
+    expect(field.getAttribute('data-lpignore'), name).toBe('true')
+    expect(field.getAttribute('data-bwignore'), name).toBe('true')
+    expect(field.getAttribute('data-form-type'), name).toBe('other')
+  }
+
   it('asks neither the browser nor a password manager to fill it', async () => {
     await mount(
       <>
         <SearchField value="" onChange={() => {}} label="find" name="find" />
         <Input type="search" aria-label="units" />
-        <Input type="search" aria-label="remembered" autoComplete="on" />
         <Input aria-label="name" />
-        <Input aria-label="institution" autofill={false} />
+        <Input aria-label="number" autoComplete="off" />
+        <Input type="email" aria-label="address of somebody" />
+        <Textarea aria-label="about them" />
       </>,
     )
     for (const name of ['find', 'units']) {
       const field = page.getByRole('searchbox', { name }).element()
-      expect(field.getAttribute('autocomplete'), name).toBe('off')
+      kept(field, name)
+      // what is looked for is taken letter by letter
       expect(field.getAttribute('autocorrect'), name).toBe('off')
       expect(field.getAttribute('autocapitalize'), name).toBe('off')
       expect(field.getAttribute('spellcheck'), name).toBe('false')
-      expect(field.getAttribute('data-1p-ignore'), name).not.toBeNull()
-      expect(field.getAttribute('data-lpignore'), name).toBe('true')
-      expect(field.getAttribute('data-bwignore'), name).toBe('true')
-      expect(field.getAttribute('data-form-type'), name).toBe('other')
     }
-    const remembered = page.getByRole('searchbox', { name: 'remembered' }).element()
-    expect(remembered.getAttribute('autocomplete')).toBe('on')
-    const other = page.getByRole('textbox', { name: 'institution' }).element()
-    expect(other.getAttribute('autocomplete')).toBe('off')
-    expect(other.getAttribute('data-1p-ignore')).not.toBeNull()
-    const plain = page.getByRole('textbox', { name: 'name' }).element()
-    expect(plain.getAttribute('autocomplete')).toBeNull()
-    expect(plain.getAttribute('data-1p-ignore')).toBeNull()
+    for (const name of ['name', 'number', 'address of somebody', 'about them'])
+      kept(page.getByRole('textbox', { name }).element(), name)
+    // while words somebody writes are corrected as anywhere else
+    expect(page.getByRole('textbox', { name: 'name' }).element().hasAttribute('spellcheck')).toBe(
+      false,
+    )
+  })
+
+  it('leaves what it names to them', async () => {
+    await mount(
+      <>
+        <Input aria-label="account" autoComplete="username" />
+        <Input type="password" aria-label="password" autoComplete="current-password" />
+        <Input type="search" aria-label="remembered" autoComplete="on" />
+      </>,
+    )
+    for (const [name, use] of [
+      ['account', 'username'],
+      ['password', 'current-password'],
+      ['remembered', 'on'],
+    ] as const) {
+      const field = page.getByLabelText(name).element()
+      expect(field.getAttribute('autocomplete'), name).toBe(use)
+      expect(field.hasAttribute('data-1p-ignore'), name).toBe(false)
+      expect(field.hasAttribute('data-form-type'), name).toBe(false)
+    }
   })
 })

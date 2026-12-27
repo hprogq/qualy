@@ -48,7 +48,6 @@ export function BasicsPanel({
             value={shown.name}
             maxLength={255}
             disabled={!editable}
-            autofill={false}
             placeholder={m.batch_namePlaceholder()}
             onChange={(event) => onChange({ name: event.target.value })}
           />

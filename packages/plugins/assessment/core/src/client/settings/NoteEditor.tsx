@@ -479,7 +479,6 @@ function LinkTool({
                 id={field}
                 {...control}
                 value={words}
-                autofill={false}
                 onChange={(event) => setWords(event.target.value)}
               />
             )}
@@ -492,7 +491,6 @@ function LinkTool({
               {...control}
               value={href}
               autoFocus
-              autofill={false}
               inputMode="url"
               placeholder="https://"
               onChange={(event) => {

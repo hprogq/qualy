@@ -185,7 +185,6 @@ export function NewDoor({
               <Input
                 id={id}
                 {...control}
-                autoComplete="off"
                 spellCheck={false}
                 value={code}
                 onBlur={shape.onBlur}

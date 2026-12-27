@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
@@ -94,7 +95,7 @@ export function BoxEditor({
         type="text"
         aria-label={label}
         aria-invalid={wrong || undefined}
-        autoComplete="off"
+        {...noAutofill}
         spellCheck={false}
         {...(numeric ? { inputMode: 'decimal' as const } : {})}
         {...(day ? { placeholder: 'YYYY-MM-DD' } : {})}

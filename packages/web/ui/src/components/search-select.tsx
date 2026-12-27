@@ -5,6 +5,7 @@ import { CheckIcon } from 'lucide-react'
 import { Combobox, Select as MSelect } from '@mantine/core'
 import * as stylex from '@stylexjs/stylex'
 import { Count } from './count.tsx'
+import { noAutofill } from '../lib/autofill.ts'
 import { panel } from '../lib/panel.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
 
@@ -111,7 +112,7 @@ export function SearchSelect({
       }}
       searchable
       allowDeselect={false}
-      autoComplete="off"
+      {...noAutofill}
       placeholder={placeholder}
       nothingFoundMessage={noMatches}
       checkIconPosition="right"

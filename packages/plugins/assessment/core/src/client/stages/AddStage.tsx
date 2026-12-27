@@ -173,7 +173,6 @@ export function AddStage({
             id={id}
             {...control}
             maxLength={100}
-            autoComplete="off"
             value={name}
             onChange={(event) => rename(event.target.value)}
           />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { Button } from '@qualy/ui/button'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
@@ -162,6 +163,7 @@ export function Questions({
         </button>
         {other && (
           <input
+            {...noAutofill}
             ref={own}
             aria-label={m.custom()}
             placeholder={m.answerOwn()}

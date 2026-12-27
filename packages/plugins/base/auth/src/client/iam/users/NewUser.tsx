@@ -230,7 +230,6 @@ export function NewUser({
                 autoFocus
                 // the browser takes a lone name for that of whoever is at the
                 // keyboard, and offers to fill it in
-                autoComplete="off"
                 name="new-user-display-name"
                 value={name}
                 onChange={(event) => setName(event.currentTarget.value)}
@@ -246,7 +245,6 @@ export function NewUser({
               <Input
                 id={id}
                 {...control}
-                autoComplete="off"
                 name="new-user-business-no"
                 value={no}
                 onChange={(event) => {
@@ -267,7 +265,6 @@ export function NewUser({
               id={id}
               {...control}
               type="email"
-              autoComplete="off"
               name="new-user-email"
               value={email}
               onBlur={shape.onBlur}

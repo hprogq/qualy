@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { noAutofill } from '@qualy/ui/autofill'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 
@@ -34,6 +35,7 @@ export function TitleEdit({ title, onDone }: { title: string; onDone: (title: st
   }
   return (
     <input
+      {...noAutofill}
       autoFocus
       aria-label={m.rename()}
       maxLength={100}

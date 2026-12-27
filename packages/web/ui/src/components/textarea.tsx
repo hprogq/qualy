@@ -4,6 +4,8 @@ import * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { InputWrapperContext, Textarea as MTextarea } from '@mantine/core'
 
+import { noAutofill } from '../lib/autofill.ts'
+
 // Same contract as the Input: native textarea props reach the real element,
 // className styles it, wrapperClassName is the escape hatch for the wrapper.
 
@@ -52,6 +54,7 @@ function Textarea({
             ),
           })}
       data-slot="textarea"
+      {...(props.autoComplete === undefined || props.autoComplete === 'off' ? noAutofill : {})}
       // as with the Input: a window begins at the field that asks for it
       {...(props.autoFocus === true ? { 'data-autofocus': true } : {})}
       {...props}

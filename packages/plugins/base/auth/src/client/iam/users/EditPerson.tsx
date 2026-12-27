@@ -119,7 +119,6 @@ export function EditPerson({
                 id={id}
                 {...control}
                 autoFocus={focus === 'name'}
-                autoComplete="off"
                 name="person-name"
                 value={name}
                 onChange={(event) => setName(event.currentTarget.value)}
@@ -145,7 +144,6 @@ export function EditPerson({
                     id={id}
                     {...control}
                     autoFocus={focus === 'businessNo'}
-                    autoComplete="off"
                     name="person-number"
                     value={no}
                     onChange={(event) => {
@@ -166,7 +164,6 @@ export function EditPerson({
                     {...control}
                     type="email"
                     autoFocus={focus === 'email'}
-                    autoComplete="off"
                     name="person-email"
                     value={email}
                     onBlur={shape.onBlur}

@@ -11,6 +11,7 @@ import {
 } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PlusIcon } from 'lucide-react'
+import { noAutofill } from '@qualy/ui/autofill'
 import { blockOf, type Block } from '@qualy/ui/clipboard-table'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -558,7 +559,7 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
                       <input
                         type="text"
                         inputMode="decimal"
-                        autoComplete="off"
+                        {...noAutofill}
                         data-cell={cell}
                         data-wanting={mark?.code}
                         aria-label={m.items_tableAmountOf({ names })}
@@ -647,7 +648,7 @@ function Words({
   return (
     <textarea
       rows={1}
-      autoComplete="off"
+      {...noAutofill}
       spellCheck={false}
       data-cell={cell}
       data-wanting={mark?.code}
