@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { UiProvider } from '@qualy/ui/provider'
 import { Tabs, TabsList, TabsTrigger } from '@qualy/ui/tabs'
+import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { commands, page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
 import '../src/app.css'
@@ -39,6 +40,42 @@ function Both() {
           ))}
         </TabsList>
       </Tabs>
+    </UiProvider>
+  )
+}
+
+/** lines that keep a distance from one another, and none from the edges of their list */
+function Dressed() {
+  const [chosen, choose] = useState<string>('First')
+  const list = useRef<HTMLDivElement>(null)
+  useSlidingMark(list, { chosen: '[data-on]' })
+  return (
+    <UiProvider scheme="light">
+      <style>{`[data-dressed] > * { margin-block: 12px }
+        [data-dressed] > :first-child { margin-block-start: 0 }
+        [data-dressed] > :last-child { margin-block-end: 0 }`}</style>
+      <div
+        ref={list}
+        data-dressed
+        style={{
+          position: 'relative',
+          isolation: 'isolate',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {NAMES.map((name) => (
+          <button
+            key={name}
+            type="button"
+            data-on={chosen === name || undefined}
+            onClick={() => choose(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <p data-under>Under</p>
     </UiProvider>
   )
 }
@@ -86,6 +123,29 @@ describe('the mark of the chosen one', () => {
     expect(line('Third').getBoundingClientRect().top).toBe(seat.top)
     await press('tab', 'Second')
     await expect.poll(() => seen.length).toBe(2)
+  })
+
+  // a heading over the entries stands off from what is above it, but for the
+  // first: a copy put before it moved the whole list down and up again
+  it('leaves a list that dresses its ends as it is', async () => {
+    await render(<Dressed />)
+    const tops = () =>
+      [
+        ...document.querySelectorAll(
+          '[data-dressed] > :not([data-slot="sliding-mark"]), [data-under]',
+        ),
+      ].map((one) => Math.round(one.getBoundingClientRect().top))
+    const still = tops()
+    const seen = watching()
+    const stood: number[][] = []
+    await press('button', 'Third')
+    await expect
+      .poll(() => {
+        stood.push(tops())
+        return seen.length > 0 && copies().length === 0
+      })
+      .toBe(true)
+    expect(stood.filter((one) => one.join() !== still.join())).toEqual([])
   })
 
   it('is simply there for whoever wants less motion', async () => {

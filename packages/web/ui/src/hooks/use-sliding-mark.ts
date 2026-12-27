@@ -60,7 +60,11 @@ const slide = (
     height: `${String(to.height)}px`,
   })
   if (!whole) for (const look of WORN) copy.style[look] = looks[look]
-  host.prepend(copy)
+  // Neither the first nor the last of the list: it may dress its ends, and
+  // everything in it would move for as long as another stood there.
+  const first = host.firstElementChild
+  if (first === null) host.append(copy)
+  else first.after(copy)
   const timing = { duration: SLIDE_MS, easing: EASE } as const
   const bare = { backgroundColor: 'transparent', boxShadow: 'none' }
   mark.animate(whole ? [{ opacity: 0 }, { opacity: 0 }] : [bare, bare], { duration: SLIDE_MS })
