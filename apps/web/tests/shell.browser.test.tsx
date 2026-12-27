@@ -902,6 +902,43 @@ const slowManifest = (
 }
 
 describe('a press on the rail', () => {
+  it('takes the paper over to the entry then, in every shell, and not once more as the page comes', async () => {
+    await page.viewport(1280, 800)
+    await commands.emulateMedia({ reducedMotion: 'no-preference' })
+    const slow = slowPage()
+    const copies: string[] = []
+    const watch = new MutationObserver((records) => {
+      for (const { addedNodes } of records)
+        for (const node of addedNodes)
+          if (node instanceof HTMLElement && node.dataset['slot'] === 'sliding-mark')
+            copies.push(window.location.pathname)
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+    try {
+      await renderScreen({
+        client: slowManifest(slow),
+        routes: [
+          { path: '/organization/users', element: <AppShell /> },
+          { path: '/organization/roles', element: <AppShell /> },
+        ],
+        route: '/organization/users',
+      })
+      const entry = page.getByTestId('side-nav').getByRole('link', { name: '角色管理' })
+      await expect.element(entry).toBeVisible()
+      await entry.click()
+      await expect.element(entry).toHaveAttribute('data-pending', '')
+      // on its way while the page is still being waited for
+      await expect.poll(() => copies).toHaveLength(1)
+      slow.release()
+      await expect.element(entry).toHaveAttribute('aria-current', 'page')
+      await expect.poll(() => document.querySelector('[data-slot="sliding-mark"]')).toBeNull()
+      expect(copies).toHaveLength(1)
+    } finally {
+      watch.disconnect()
+      await commands.emulateMedia({ reducedMotion: 'reduce' })
+    }
+  })
+
   it('lights the entry at once and keeps its icon while the open page stays', async () => {
     await page.viewport(1280, 800)
     const slow = slowPage()

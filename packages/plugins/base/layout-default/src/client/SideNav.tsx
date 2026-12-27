@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { NavLink, useLocation } from 'react-router'
+import { NavLink, useLocation, useNavigation } from 'react-router'
 import type { ResolvedNavigationItem } from '@qualy/ui-contract'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { Rail, RailEntry, RailFold, RailList } from '@qualy/ui/rail'
@@ -132,6 +132,9 @@ export function SideNav({
   here?: string
 } & Ends) {
   const { pathname } = useLocation()
+  // The list follows the chosen entry over, and looks for it when it is drawn
+  // itself: an entry is another one as somebody goes to it, not once they are there.
+  useNavigation()
   const paths = groups.flatMap((group) =>
     group.items.flatMap((item) => (item.target.kind === 'page' ? [item.target.path] : [])),
   )
