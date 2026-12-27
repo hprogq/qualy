@@ -212,6 +212,23 @@ it('scroll clear of the bar at the foot of a phone, down to the end of the page'
   await clearsTheBar(shell, () => scrollerIn(shell).firstElementChild!)
 })
 
+it('say as of when they are for as long as another side of them is on its way', async () => {
+  // the sides that come later never do: what stands over them stays where it is
+  await open('', { stubs: { getItemStatistics: () => Effect.never } }, 390, 844)
+  const since = page.getByTestId('statistics-as-of')
+  await expect.element(since).toMatchTextContent(/数据截止 .*\d/)
+  const said = since.element().textContent
+  const tabs = () => page.getByRole('tablist').first().element().getBoundingClientRect().top
+  const at = tabs()
+  await page.getByRole('tab', { name: '项目' }).click()
+  await expect
+    .element(page.getByRole('tab', { name: '项目' }))
+    .toHaveAttribute('aria-selected', 'true')
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  expect(since.element().textContent).toBe(said)
+  expect(tabs()).toBe(at)
+})
+
 describe('whose statistics they are', () => {
   it('are chosen by units, a branch at once, and said beside the date', async () => {
     const { last } = await open()

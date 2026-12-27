@@ -467,11 +467,24 @@ describe('in the hand', () => {
     await expect.element(tab(/^认定对象/)).toMatchTextContent('1')
   })
 
-  it('opens an act in its line', async () => {
+  it('tells an act in a window over the list, which stays as it was', async () => {
     await phone('?view=acts')
-    await page.getByTestId('office-act').first().getByRole('button').first().click()
-    await expect.element(page.getByText('当前有效')).toBeVisible()
+    const acts = page.getByTestId('office-act')
+    await expect.poll(() => acts.elements().length).toBeGreaterThan(1)
+    const lies = () => acts.elements().map((one) => one.getBoundingClientRect().top)
+    const before = lies()
+    const line = acts.first().getByRole('button')
+    await line.click()
+    const told = page.getByRole('dialog')
+    await expect.element(told.getByText('当前有效')).toBeVisible()
+    await expect.element(told.getByText('操作人')).toBeVisible()
+    // nothing of it is in the list, whose lines are where they were
+    expect(acts.first().getByText('当前有效').elements()).toHaveLength(0)
+    expect(lies()).toEqual(before)
     expect(document.documentElement.scrollWidth).toBe(390)
+    await told.getByRole('button', { name: '关闭' }).click()
+    await expect.element(told).not.toBeInTheDocument()
+    expect(lies()).toEqual(before)
   })
 })
 
