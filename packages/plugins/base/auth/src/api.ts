@@ -1,4 +1,5 @@
 import { HttpApiGroup } from 'effect/http-api'
+import { peopleEndpoints } from './api/people.ts'
 import { providerEndpoints } from './api/providers.ts'
 import { userTypeEndpoints } from './api/user-types.ts'
 import { userEndpoints } from './api/users.ts'
@@ -15,6 +16,7 @@ export const identityApiGroup = HttpApiGroup.make('identity').add(
   ...providerEndpoints,
   ...userTypeEndpoints,
   ...userEndpoints,
+  ...peopleEndpoints,
 )
 
 // who is signed in, which other plugins' pages ask as well

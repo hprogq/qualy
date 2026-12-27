@@ -47,12 +47,45 @@ const requireUserRead = Effect.fn('iam.requireUserRead')(function* (principal: P
   }
 })
 
+/** what was read of people, or that this caller may read nobody */
+const told = <A, E, R>(read: Effect.Effect<A | null, E, R>) =>
+  Effect.flatMap(read, (answer) =>
+    answer === null
+      ? Effect.fail(new AccessDenied({ reason: 'cannot read people' }))
+      : Effect.succeed(answer),
+  )
+
 export const userHandlers = handlersOf({
   getHeadcounts: Effect.fn('iam.getHeadcounts.handler')(function* () {
     const { users } = yield* Iam
-    const counts = yield* users.headcounts(yield* CurrentUser)
-    if (counts === null) return yield* new AccessDenied({ reason: 'cannot read people' })
+    const counts = yield* told(users.headcounts(yield* CurrentUser))
     return { units: Object.fromEntries(counts) }
+  }),
+
+  getPeopleUnits: Effect.fn('iam.getPeopleUnits.handler')(function* () {
+    const { users } = yield* Iam
+    return yield* told(users.unitsToChooseFrom(yield* CurrentUser, yield* requestLocale))
+  }),
+
+  findPeople: Effect.fn('iam.findPeople.handler')(function* ({ query }) {
+    const { users } = yield* Iam
+    const search = query.search?.trim()
+    return yield* told(
+      users.findPeople(yield* CurrentUser, {
+        ...query,
+        search: search === '' ? undefined : search,
+      }),
+    )
+  }),
+
+  findPeopleByNumber: Effect.fn('iam.findPeopleByNumber.handler')(function* ({ payload }) {
+    const { users } = yield* Iam
+    return yield* told(users.findPeopleByNumber(yield* CurrentUser, payload.numbers))
+  }),
+
+  namePeople: Effect.fn('iam.namePeople.handler')(function* ({ payload }) {
+    const { users } = yield* Iam
+    return yield* told(users.namePeople(yield* CurrentUser, payload))
   }),
 
   getUserOptions: Effect.fn('iam.getUserOptions.handler')(function* ({ query }) {

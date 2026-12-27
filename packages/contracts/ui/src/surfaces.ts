@@ -578,13 +578,13 @@ export type ActLogContext = (
 }
 
 /**
- * Choosing people, wherever a screen needs some.
+ * Choosing people, wherever a page needs some: by the units they stand at, by
+ * name, or by a list of numbers.
  *
  * The plugin that owns people owns the picker: which people a reader may even
- * see is its question, not the asking screen's, and a screen that built its
- * own would be a second answer to it. What comes back is user ids - the
- * organizational tree is a way of finding people, never a thing that gets
- * selected on their behalf.
+ * see is its question, not the asking page's, and a page that built its own
+ * would be a second answer to it. What comes back is user ids, which the
+ * write is expected to judge all over again.
  */
 export const peoplePicker = defineUiSlot({
   key: 'iam/people-picker',
@@ -592,24 +592,30 @@ export const peoplePicker = defineUiSlot({
 })
 
 export interface PeoplePickerContext {
-  /** the ids chosen so far; the picker is controlled by whoever opens it */
-  value: readonly string[]
-  onChange: (userIds: readonly string[]) => void
-  /** at most one person, for the places that admit only one */
-  single?: boolean
-  /** people who cannot be chosen again, with the reason shown beside them */
-  disabled?: readonly string[]
+  /** what the people are chosen for, over the column */
+  readonly title: string
+  /** only people of these kinds can be chosen; left out, of any */
+  readonly userTypeIds?: readonly string[]
+  /** told as soon as somebody else is chosen or let go of */
+  readonly onChange: (chosen: ChosenPeople) => void
+}
+
+export interface ChosenPeople {
+  readonly count: number
+  /**
+   * Who they are, asked for once it is wanted: a unit is chosen as the unit,
+   * and only the directory knows who stands there. Null where it could not be
+   * read, which the picker has said by then.
+   */
+  readonly people: () => Promise<readonly string[] | null>
 }
 
 /**
  * The picker's shell, with nobody in it.
  *
- * `peoplePicker` above answers two questions at once - what choosing people
- * looks like, and which people exist to be chosen - and the second one binds
- * it to the directory. A screen choosing within a narrower population than
- * the directory (this round's participants, say) needs the first answer and
- * must not take the second: its population is the one it may act on, which
- * is a smaller and differently-authorized set.
+ * `peoplePicker` above is bound to the directory. A screen choosing within a narrower population than
+ * the directory (this round's participants, say) must not be: its population
+ * is the one it may act on, which is a smaller and differently-authorized set.
  *
  * So this surface is the drawing alone. It fetches nothing, decides nothing
  * about who may be seen, and is therefore visible to anyone signed in; the

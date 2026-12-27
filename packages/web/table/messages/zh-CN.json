@@ -99,5 +99,8 @@
   "takeHere": "全选",
   "nobody": "尚未选择",
   "seePicked": "查看",
-  "pastedCut": "一次最多粘贴 {count, number} 个，超出部分未查找"
+  "pastedCut": "一次最多粘贴 {count, number} 个，超出部分未查找",
+  "chooseUnit": "选择单位",
+  "addUnit": "添加单位",
+  "unitChosen": "已选择"
 }

@@ -130,7 +130,6 @@
   "picker_scopeSelf": "仅本级",
   "picker_scopeSubtree": "含下级",
   "picker_nobody": "暂无符合条件的人员",
-  "picker_alreadyIn": "已添加",
   "picker_importUnits": "组织",
   "picker_importTypes": "用户类型",
   "picker_importNoTypes": "暂无可选的用户类型",
@@ -751,5 +750,13 @@
   "signInReason_externalInvalid": "认证服务返回异常",
   "signInReason_providerUnavailable": "登录方式已停用",
   "signInReason_audienceExcluded": "登录方式不适用于该用户",
-  "signInReason_other": "其他原因"
+  "signInReason_other": "其他原因",
+  "choose_seek": "姓名或{number}，可粘贴多个{number}",
+  "choose_everybody": "全部人员",
+  "choose_can": "可选 {count, number} 人",
+  "choose_canGroup": "可以选择",
+  "choose_cannotGroup": "不能选择",
+  "choose_missing": "没有此{number}，或不在您的管理范围内",
+  "choose_otherKind": "用户类型不符",
+  "choose_failed": "未能读取所选单位的人员，请重试"
 }

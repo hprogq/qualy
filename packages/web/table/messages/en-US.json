@@ -99,5 +99,8 @@
   "takeHere": "Select all",
   "nobody": "None selected",
   "seePicked": "View",
-  "pastedCut": "Only the first {count, number} were looked up"
+  "pastedCut": "Only the first {count, number} were looked up",
+  "chooseUnit": "Choose a unit",
+  "addUnit": "Add a unit",
+  "unitChosen": "Already chosen"
 }

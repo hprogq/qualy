@@ -2,7 +2,7 @@
 // a unit without reaching into org's own modules. The Effect side sits
 // behind ./effect, like every other contract's.
 
-export { orgNodeOrder, orgTypesInOrder } from './order.ts'
+export { orgNodeOrder, orgTypesInOrder, unitsAsRead } from './order.ts'
 
 /** one unit, as a neighbour is told about it */
 export interface OrgNodeRef {

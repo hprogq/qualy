@@ -71,6 +71,7 @@ const styles = stylex.create({
     backgroundColor: { default: tokens.background, [breakpoints.phone]: tokens.surface },
   },
   wide: (width: number) => ({ width: { default: width, [breakpoints.phone]: '100%' } }),
+  away: { display: 'none' },
   second: {
     display: 'flex',
     minWidth: 0,
@@ -137,9 +138,18 @@ export function WorkBody({
 }: {
   /** in the hand, the way from one half to the other, over them */
   tabs?: ReactNode
-  /** the halves, with how wide the first is; one that is left out leaves its room to the other */
-  first: { readonly name: string; readonly width: number; readonly body: ReactNode } | null
-  second: { readonly name: string; readonly body: ReactNode } | null
+  /**
+   * The halves, with how wide the first is. One that is left out leaves its
+   * room to the other, and so does one that is `away`, which stays as
+   * somebody left it.
+   */
+  first: {
+    readonly name: string
+    readonly width: number
+    readonly body: ReactNode
+    readonly away?: boolean
+  } | null
+  second: { readonly name: string; readonly body: ReactNode; readonly away?: boolean } | null
   foot: WorkFoot
   onClose: () => void
 }) {
@@ -150,13 +160,20 @@ export function WorkBody({
         {first !== null && (
           <section
             aria-label={first.name}
-            {...stylex.props(styles.first, styles.wide(first.width))}
+            {...stylex.props(
+              styles.first,
+              styles.wide(first.width),
+              first.away === true && styles.away,
+            )}
           >
             {first.body}
           </section>
         )}
         {second !== null && (
-          <section aria-label={second.name} {...stylex.props(styles.second)}>
+          <section
+            aria-label={second.name}
+            {...stylex.props(styles.second, second.away === true && styles.away)}
+          >
             {second.body}
           </section>
         )}

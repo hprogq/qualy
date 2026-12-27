@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { makeUserAccounts } from './users/account.ts'
 import { makeUsersAuthority } from './users/authority.ts'
+import { makePeopleChoosing } from './users/choosing.ts'
 import { makeUserBindings } from './users/bindings.ts'
 import { usersDeps } from './users/deps.ts'
 import { makeUserProvisioning } from './users/provisioning.ts'
@@ -26,6 +27,7 @@ export const make = Effect.fn('Iam.users.make')(function* () {
     ...makeUserReading(deps, authority),
     ...makeUserBindings(deps, authority),
     ...makeUserAccounts(deps, authority),
+    ...makePeopleChoosing(deps, authority),
     /**
      * Whether the caller may act on this person's account on their behalf -
      * a living person they administer, whose account is theirs to - asked on

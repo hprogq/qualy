@@ -1660,3 +1660,115 @@ describe
       }
     })
   })
+
+describe.runIf(postgresAvailable)('people as they are chosen', () => {
+  it('are counted, found and named within the reader\u2019s own reach', async () => {
+    const db = await createTestContext('effect-users-choosing')
+    try {
+      const answer = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = yield* seed()
+            const { users } = yield* Iam
+            const pupil = one_(
+              yield* runSql(sql`
+                insert into user_types (tenant_id, code, name, placement_mode)
+                values (${f.tenant}, 'pupil', 'Pupil', 'unrestricted') returning id`),
+            ).id
+            const below = one_(
+              yield* runSql(sql`
+                insert into org_nodes (tenant_id, parent_id, org_type_id, name, path, depth)
+                select ${f.tenant}, ${f.right}, org_type_id, 'Class 2', 'r.right.two'::ltree, 2
+                  from org_nodes where id = ${f.right} returning id`),
+            ).id
+            yield* runSql(sql`
+              insert into org_nodes (tenant_id, parent_id, org_type_id, name, path, depth)
+              select ${f.tenant}, ${f.right}, org_type_id, 'Class 10', 'r.right.ten'::ltree, 2
+                from org_nodes where id = ${f.right}`)
+            const person = (
+              name: string,
+              no: string,
+              at: string,
+              over: { enabled?: boolean } = {},
+            ) =>
+              Effect.map(
+                runSql(sql`
+                  insert into users (tenant_id, display_name, business_no, user_type_id,
+                                     primary_org_node_id, enabled)
+                  values (${f.tenant}, ${name}, ${no}, ${pupil}, ${at}, ${over.enabled ?? true})
+                  returning id`),
+                (made) => one_(made).id,
+              )
+            const amy = yield* person('Amy', 'n1', below)
+            const bob = yield* person('Bob', 'n2', below)
+            yield* person('Cat', 'n3', below, { enabled: false })
+            yield* person('Amy Left', 'n4', f.left)
+            const sources = (yield* users.unitsToChooseFrom(f.as, 'en-US'))!
+            const names = new Map(
+              [...sources.units, ...sources.userTypes].map(({ id, name }) => [id, name]),
+            )
+            const found = (sought: Parameters<typeof users.findPeople>[1]) =>
+              Effect.map(users.findPeople(f.as, sought), (read) => ({
+                many: read!.many,
+                people: read!.people.map(({ displayName, status }) => `${displayName} ${status}`),
+              }))
+            const named = (asked: Parameters<typeof users.namePeople>[1]) =>
+              Effect.map(users.namePeople(f.as, asked), (read) => read!.userIds.toSorted())
+            const nobody = { ...f.as, userId: f.onLeft }
+            return {
+              units: sources.units.map((unit) => ({
+                name: unit.name,
+                parent: names.get(unit.parentId ?? '') ?? null,
+                people: Object.fromEntries(
+                  unit.people.map(({ userTypeId, many }) => [names.get(userTypeId)!, many]),
+                ),
+              })),
+              atUnit: yield* found({ unitId: below }),
+              byName: yield* found({ search: 'amy' }),
+              byNumber: yield* found({ search: 'N3' }),
+              ofKind: yield* found({ userTypeIds: [f.staff] }),
+              listed: yield* users.findPeopleByNumber(f.as, ['n2', 'n9', 'n1', 'n4', 'n2']),
+              whole: yield* named({ units: [{ unitId: f.right, whole: true }], except: [bob] }),
+              own: yield* named({ units: [{ unitId: f.right, whole: false }], except: [] }),
+              pupils: yield* named({
+                units: [{ unitId: f.right, whole: true }],
+                except: [],
+                userTypeIds: [pupil],
+              }),
+              // the branch the manager may change and may not read
+              left: yield* named({ units: [{ unitId: f.left, whole: true }], except: [] }),
+              nobody: yield* users.unitsToChooseFrom(nobody, 'en-US'),
+              ids: { amy, bob, grace: f.onRight },
+            }
+          }),
+        ),
+      )
+      const { amy, bob, grace } = answer.ids
+      expect(answer.units).toEqual([
+        { name: 'Root', parent: null, people: { Staff: 1 } },
+        { name: 'Right', parent: 'Root', people: { Staff: 1 } },
+        // people out of service are not counted, and a second comes before a tenth
+        { name: 'Class 2', parent: 'Right', people: { Pupil: 2 } },
+        { name: 'Class 10', parent: 'Right', people: {} },
+      ])
+      expect(answer.atUnit).toEqual({
+        many: 3,
+        people: ['Amy active', 'Bob active', 'Cat disabled'],
+      })
+      expect(answer.byName).toEqual({ many: 1, people: ['Amy active'] })
+      expect(answer.byNumber).toEqual({ many: 1, people: ['Cat disabled'] })
+      expect(answer.ofKind.people.toSorted()).toEqual(['Grace active', 'Manager active'])
+      // in the order they were given, and somebody out of reach is nobody
+      expect(answer.listed!.people.map(({ displayName }) => displayName)).toEqual(['Bob', 'Amy'])
+      expect(answer.listed!.missing).toEqual(['n9', 'n4'])
+      expect(answer.whole).toEqual([amy, grace].toSorted())
+      expect(answer.own).toEqual([grace])
+      expect(answer.pupils).toEqual([amy, bob].toSorted())
+      expect(answer.left).toEqual([])
+      expect(answer.nobody).toBeNull()
+    } finally {
+      await db.dispose()
+    }
+  })
+})

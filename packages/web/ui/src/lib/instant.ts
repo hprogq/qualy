@@ -242,6 +242,15 @@ export const dayBegan = (at: number, zone: string | undefined, back = 0): number
   return Date.parse(localToInstant(`${key}T00:00`, zone)!)
 }
 
+/** when a day of the calendar ends, which is the first moment of the one after it; null for no day */
+export const dayEnds = (day: string, zone: string | undefined): number | null => {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (parts === null) return null
+  const next = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) + 1))
+  const at = localToInstant(`${next.toISOString().slice(0, 10)}T00:00`, zone)
+  return at === null ? null : Date.parse(at)
+}
+
 // --- lengths of time ---
 
 const SECOND = 1000

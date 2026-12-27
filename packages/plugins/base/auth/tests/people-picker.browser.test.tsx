@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import type { PeoplePickerViewContext } from '@qualy/ui-contract'
-import PeoplePicker from '../src/client/iam/PeoplePicker.tsx'
 import PeoplePickerView from '../src/client/iam/PeoplePickerView.tsx'
 import zhCN from '../messages/zh-CN.json' with { type: 'json' }
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -71,20 +70,7 @@ const listUsers = vi.fn((request: Request) =>
   Effect.succeed(pageOf(Number(request.query?.['page'] ?? '1'))),
 )
 
-const world = (list: (request: Request) => Effect.Effect<unknown, unknown> = listUsers) =>
-  fakeClient({
-    app: { getManifest: () => Effect.succeed(emptyManifest()) },
-    identity: {
-      getUserOptions: () =>
-        Effect.succeed({
-          truncated: false,
-          nodes,
-          orgTypes: [],
-          userTypes: [{ id: 'type-student', code: 'student', name: '本科生' }],
-        }),
-      listUsers: list,
-    },
-  })
+const world = () => fakeClient({ app: { getManifest: () => Effect.succeed(emptyManifest()) } })
 
 /** an answer that arrives when the test says so */
 const held_back = () => {
@@ -95,13 +81,85 @@ const held_back = () => {
   return { gate, release: () => release() }
 }
 
-/** what the caller holds, read back through the page */
-function Harness({ start = [] }: { start?: readonly string[] }) {
+type Page = ReturnType<typeof pageOf>
+type List = (request: Request) => Effect.Effect<Page, unknown>
+interface Asked {
+  readonly page: number
+  readonly search: string
+}
+
+/**
+ * A page that reads its people by number, a page at a time, and keeps what it
+ * had on the screen until the next answer is there; what it holds is read back
+ * through the page.
+ */
+function Harness({ start = [], list = listUsers }: { start?: readonly string[]; list?: List }) {
   const [value, setValue] = useState<readonly string[]>(start)
+  const [asked, setAsked] = useState<Asked>({ page: 1, search: '' })
+  const [read, setRead] = useState<{ asked: Asked; page: Page } | null>(null)
+  const [failure, setFailure] = useState<unknown>(null)
+  useEffect(() => {
+    let wanted = true
+    const query = {
+      page: String(asked.page),
+      ...(asked.search === '' ? {} : { search: asked.search }),
+    }
+    Effect.runPromise(Effect.result(list({ query }))).then((answer) => {
+      if (!wanted) return
+      if (answer._tag === 'Success') setRead({ asked, page: answer.success })
+      else setFailure(answer.failure)
+    })
+    return () => {
+      wanted = false
+    }
+  }, [asked, list])
+  const waiting =
+    read === null || read.asked === asked
+      ? undefined
+      : read.asked.search === asked.search
+        ? ('page' as const)
+        : ('question' as const)
+  const total = read?.page.total ?? 0
+  const at = waiting === undefined ? (read?.page.page ?? 1) : asked.page
+  const goTo = (next: number) => setAsked({ ...asked, page: next })
   return (
     <div style={{ display: 'flex', height: 520, flexDirection: 'column' }}>
       <output data-testid="held">{value.join(',')}</output>
-      <PeoplePicker context={{ value, onChange: setValue }} />
+      <PeoplePickerView
+        context={{
+          nodes: nodes.map(({ orgNodeId: id, name, parentId }) => ({ id, name, parentId })),
+          userTypes: [{ id: 'type-student', name: '本科生' }],
+          rows: (read?.page.items ?? []).map((row) => ({
+            id: row.id,
+            displayName: row.displayName,
+            businessNo: row.businessNo,
+            userTypeName: row.userType.name,
+            unitId: row.primaryOrgNode.id,
+            unitName: row.primaryOrgNode.name,
+          })),
+          nodeId: ROOT,
+          scope: 'subtree',
+          userTypeId: '',
+          search: asked.search,
+          value,
+          pending: read === null && failure === null,
+          ...(waiting === undefined ? {} : { waiting }),
+          failure,
+          hasPrevious: at > 1,
+          hasNext: at * 20 < total,
+          paging: { page: at, pageSize: 20, total, onPage: goTo },
+          onNodeChange: () => {},
+          onScopeChange: () => {},
+          onUserTypeChange: () => {},
+          onSearchChange: (search) => setAsked({ page: 1, search }),
+          onToggle: (id) =>
+            setValue(value.includes(id) ? value.filter((one) => one !== id) : [...value, id]),
+          onChange: setValue,
+          onPrevious: () => goTo(at - 1),
+          onNext: () => goTo(at + 1),
+          onRetry: () => {},
+        }}
+      />
     </div>
   )
 }
@@ -199,7 +257,7 @@ describe('the people picker', () => {
       const answer = Effect.succeed(pageOf(at))
       return at === 2 ? Effect.promise(() => slow.gate).pipe(Effect.andThen(answer)) : answer
     }
-    await renderScreen({ client: world(list), children: <Harness /> })
+    await renderScreen({ client: world(), children: <Harness list={list} /> })
     await expect.poll(() => rows().length).toBe(20)
 
     const pager = page.getByTestId('people-picker-pager')
@@ -228,7 +286,10 @@ describe('the people picker', () => {
         ? answer
         : Effect.promise(() => slow.gate).pipe(Effect.andThen(Effect.succeed(pageOf(1, 7))))
     }
-    await renderScreen({ client: world(list), children: <Harness start={[person(40)]} /> })
+    await renderScreen({
+      client: world(),
+      children: <Harness start={[person(40)]} list={list} />,
+    })
     await expect.poll(() => rows().length).toBe(20)
     await expect
       .element(page.getByTestId('people-picker-count'))
@@ -264,10 +325,13 @@ describe('the people picker', () => {
 // The page of people that could not be read is said the way readings are:
 // one refused is not tried again, whatever the caller's own words would be.
 describe('the people picker over a reading that failed', () => {
+  const denied = () => Effect.fail(apiError('ACCESS_DENIED'))
+  const away = () => Effect.fail(apiError('SERVICE_UNAVAILABLE'))
+
   it('says the people could not be shown to this reader, with nothing to retry', async () => {
     await renderScreen({
-      client: world(() => Effect.fail(apiError('ACCESS_DENIED'))),
-      children: <Harness />,
+      client: world(),
+      children: <Harness list={denied} />,
     })
     const state = () => document.querySelector('[data-slot="resource-state"]')
     await expect.poll(() => state()?.getAttribute('data-state')).toBe('denied')
@@ -278,8 +342,8 @@ describe('the people picker over a reading that failed', () => {
 
   it('offers another try to a reading that may go through next time', async () => {
     await renderScreen({
-      client: world(() => Effect.fail(apiError('SERVICE_UNAVAILABLE'))),
-      children: <Harness />,
+      client: world(),
+      children: <Harness list={away} />,
     })
     const state = () => document.querySelector('[data-slot="resource-state"]')
     await expect.poll(() => state()?.getAttribute('data-state')).toBe('unavailable')
@@ -411,10 +475,10 @@ describe('the people picker on a phone in English', () => {
       Effect.succeed(pageOf(Number(request.query?.['page'] ?? '1'), 1234))
     // as wide as a dialog on a phone hands the list
     await renderScreen({
-      client: world(list),
+      client: world(),
       children: (
         <div style={{ width: 300 }}>
-          <Harness />
+          <Harness list={list} />
         </div>
       ),
       locale: 'en-US',

@@ -130,7 +130,6 @@
   "picker_scopeSelf": "This unit",
   "picker_scopeSubtree": "And below",
   "picker_nobody": "Nobody here matches.",
-  "picker_alreadyIn": "Already added",
   "picker_importUnits": "Units to take people from",
   "picker_importTypes": "Kinds of person",
   "picker_importNoTypes": "No kind of person to choose",
@@ -751,5 +750,13 @@
   "signInReason_externalInvalid": "Unreadable answer from the sign-in service",
   "signInReason_providerUnavailable": "Method disabled",
   "signInReason_audienceExcluded": "Method not open to this user",
-  "signInReason_other": "Other"
+  "signInReason_other": "Other",
+  "choose_seek": "Name or {number}; several can be pasted",
+  "choose_everybody": "Everyone",
+  "choose_can": "{count, number} can be chosen",
+  "choose_canGroup": "Can be chosen",
+  "choose_cannotGroup": "Cannot be chosen",
+  "choose_missing": "No such {number}, or outside your scope",
+  "choose_otherKind": "Another user type",
+  "choose_failed": "The people of the chosen units could not be read. Please try again."
 }

@@ -4,7 +4,6 @@ import { Effect } from 'effect'
 import UsersPage from '../src/client/iam/UsersPage.tsx'
 import OrgNodePicker from '../src/client/iam/OrgNodePicker.tsx'
 import OrgNodePickerView from '../src/client/iam/OrgNodePickerView.tsx'
-import PeoplePicker from '../src/client/iam/PeoplePicker.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const ROOT = '22222222-2222-4222-8222-222222222201'
@@ -29,7 +28,6 @@ const screens = {
     <OrgNodePickerView context={{ nodes, value: [], single: true, onChange: choose }} />
   ),
   'supplied-multi': () => <OrgNodePickerView context={{ nodes, value: [], onChange: choose }} />,
-  people: () => <PeoplePicker context={{ value: [], onChange: choose }} />,
 }
 
 describe.each([

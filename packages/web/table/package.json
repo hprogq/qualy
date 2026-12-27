@@ -44,6 +44,7 @@
     "./unit-seek": "./src/UnitSeek.tsx",
     "./unit-ticks": "./src/unit-ticks.ts",
     "./unit-tree-lines": "./src/UnitTreeLines.tsx",
+    "./units-field": "./src/UnitsField.tsx",
     "./use-choosing": "./src/use-choosing.ts",
     "./use-column-words": "./src/use-column-words.ts",
     "./use-find": "./src/use-find.ts",
