@@ -300,7 +300,7 @@ export function StatisticsPageOutline({ tab }: { tab: StatisticsTab }) {
   const names = [m.statistics_tabScores(), m.statistics_tabItems(), m.statistics_tabReviews()]
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <Folio>
         <FolioSheet alone label={m.statistics_title()}>
           <FolioBody>

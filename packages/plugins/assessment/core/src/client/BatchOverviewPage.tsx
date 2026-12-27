@@ -9,7 +9,7 @@ import * as m from '#messages'
 export default function BatchOverviewPage({ drawnNote }: { drawnNote?: DrawnNote } = {}) {
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <BatchScreen title={m.overview_tab()} chrome="none">
         {(batch) => <Desk key={batch.id} batch={batch} drawnNote={drawnNote} />}
       </BatchScreen>

@@ -311,7 +311,7 @@ export default function AccountActivityPage() {
   const chosen = tab === 'changes' ? 'changes' : 'sign-ins'
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage title={m.activity_title()} opened={chosen}>
         <FolioSheet>
           <FolioHead page={m.activity_title()} title={m.activity_title()} />

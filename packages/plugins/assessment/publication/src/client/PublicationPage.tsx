@@ -42,7 +42,7 @@ const OWN = { kind: 'own' } as const
 export default function PublicationPage() {
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <BatchScreen title={m.page_title()} chrome="none" requires="personal">
         {(batch) => <Publications batchId={batch.id} />}
       </BatchScreen>

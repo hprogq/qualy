@@ -1,12 +1,13 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 import { clsx } from 'clsx'
 
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { useBegins, useStands } from './standing.ts'
+import { useWithin } from './use-within.ts'
 import { waveAt } from './wave.ts'
 
 // The outline of something that is on its way.
@@ -167,10 +168,13 @@ export function Waits({
   className?: string | undefined
 }) {
   const begins = useBegins()
+  const own = useRef<HTMLDivElement>(null)
   useStands()
+  useWithin(own)
   const sx = stylex.props(begins && styles.late, xstyle)
   return (
     <div
+      ref={own}
       data-slot="waits"
       {...(label === undefined ? {} : { role: 'status', 'aria-label': label })}
       {...sx}

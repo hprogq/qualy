@@ -199,7 +199,7 @@ export default function AccountSecurityPage() {
   const failed = self.isError ? self.error : found.isError ? found.error : null
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage title={m.account_security()} opened="">
         <FolioSheet>
           <FolioHead ruled page={m.account_security()} title={m.account_security()} />

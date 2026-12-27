@@ -22,6 +22,7 @@ import { isNarrowed } from '@qualy/web-table/place'
 import { UnitsMenu } from '@qualy/web-table/table-menus'
 import { useColumnWords } from '@qualy/web-table/use-column-words'
 import { type TableMoves, useTablePlace } from '@qualy/web-table/use-place'
+import { useStepInto } from '../contents/use-step-into.ts'
 import { ActsPanel } from './ActsPanel.tsx'
 import type { OfficeDeed } from './deeds.ts'
 import { NoRecords } from './NoRecords.tsx'
@@ -445,6 +446,19 @@ export function OfficePhone({
   const { place, item, groups } = work
   const moves = useTablePlace()
   const taking = usePeopleWithout(work)
+  const step = useStepInto(place.opened)
+  // whatever is opened from the contents is a step to come back from
+  const into: OfficeGo = {
+    ...go,
+    toRecords: (item, tab, more) => {
+      step.into()
+      go.toRecords(item, tab, more, 'push')
+    },
+    toActs: (more) => {
+      step.into()
+      go.toActs(more, 'push')
+    },
+  }
   if (!place.opened)
     return (
       <FolioSheet label={m.record_tab()}>
@@ -459,15 +473,15 @@ export function OfficePhone({
             {/* what is looked for is looked for in all of them */}
             <OfficeSeek
               work={work}
-              go={go}
+              go={into}
               moves={{
                 ...moves,
-                go: ({ search = '' }) => go.toRecords(null, 'records', { q: search }),
+                go: ({ search = '' }) => into.toRecords(null, 'records', { q: search }),
               }}
             />
           </div>
           <nav aria-label={m.office_contents()}>
-            <OfficeHand work={work} go={go} />
+            <OfficeHand work={work} go={into} />
           </nav>
         </div>
         <Keys work={work} onDeed={onDeed} />
@@ -482,7 +496,7 @@ export function OfficePhone({
         <div {...stylex.props(styles.head, styles.headDeep)}>
           <Button
             variant="ghost"
-            onClick={go.toContents}
+            onClick={() => step.back(go.toContents)}
             className={stylex.props(styles.back).className}
           >
             <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />

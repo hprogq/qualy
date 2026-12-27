@@ -297,7 +297,7 @@ function Under({ tab }: { tab: ManageTab }) {
 export function ManageOutline({ tab }: { tab: ManageTab }) {
   return (
     <Outline label={state_loading()} xstyle={styles.whole}>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <Folio>
         <FolioSheet alone label={m.manage_title()}>
           <FolioBody>

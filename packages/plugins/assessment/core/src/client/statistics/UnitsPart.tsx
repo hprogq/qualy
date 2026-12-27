@@ -314,11 +314,14 @@ function UnitKey({ unit, name, scope }: { unit: UnitDto; name: string; scope: Sc
     >
       <WayKey
         onPick={() => {
-          const body = key.current?.closest('[data-slot="folio-body"]')
+          // the page scrolls in its body at a desk, and its whole sheet in the hand
+          const ports = ['folio-body', 'folio-scroll'].map((slot) =>
+            key.current?.closest(`[data-slot="${slot}"]`),
+          )
           shut()
           scope.only(unit.unitId)
           // everything above is about them now, and that is where it is read from
-          ;(body ?? window).scrollTo({ top: 0 })
+          for (const port of ports) port?.scrollTo({ top: 0 })
         }}
       >
         {m.statistics_onlyUnit()}

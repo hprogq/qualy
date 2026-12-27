@@ -102,7 +102,7 @@ export default function FormulaTemplatesPage() {
 
   return (
     <>
-      <ScreenFill from="tablet" {...(chosen === '' ? {} : { cover: 'phone' })} />
+      <ScreenFill {...(chosen === '' ? {} : { cover: 'phone' })} />
       <AtWidth below={768}>
         {chosen === '' ? (
           <ListPhone

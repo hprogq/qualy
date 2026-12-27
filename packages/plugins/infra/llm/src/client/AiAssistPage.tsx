@@ -418,7 +418,7 @@ export default function AiAssistPage() {
   const settings = useQuery(query.llmFeatures.settings.queryOptions())
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {settings.data !== undefined ? (
         <Settings settings={settings.data} />
       ) : settings.isError ? (

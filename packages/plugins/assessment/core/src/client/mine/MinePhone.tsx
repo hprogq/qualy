@@ -32,7 +32,16 @@ import * as m from '#messages'
 // them, with the way to file on it where the thumb is.
 
 const styles = stylex.create({
-  room: { display: 'flex', minWidth: 0, flexGrow: 1, flexDirection: 'column' },
+  // the room of the page, in which the list and a question scroll each by itself
+  room: {
+    display: 'flex',
+    minWidth: 0,
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    flexDirection: 'column',
+  },
   head: {
     display: 'flex',
     alignItems: 'center',

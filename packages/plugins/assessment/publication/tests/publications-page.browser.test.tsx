@@ -794,13 +794,15 @@ describe('on a phone', () => {
   it('ends above the bar at the foot of the window, and not under it', async () => {
     await open({ size: [390, 500] })
     await expect.element(page.getByTestId('publication-to-confirm')).toBeVisible()
+    // the bar stands under the room of the page, whose sheet scrolls within that
     const room = page.getByTestId('page-room').element() as HTMLElement
-    room.style.paddingBottom = '56px'
-    const sheet = room.querySelector('[data-slot="folio"]')!
-    await expect.poll(() => sheet.getBoundingClientRect().height).toBeGreaterThan(500)
-    room.scrollTop = room.scrollHeight
+    room.style.height = '444px'
+    const sheet = room.querySelector<HTMLElement>('[data-slot="folio-scroll"]')!
+    await expect.poll(() => sheet.scrollHeight).toBeGreaterThan(500)
+    sheet.scrollTop = sheet.scrollHeight
+    expect(sheet.scrollTop).toBeGreaterThan(0)
     expect(sheet.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      room.getBoundingClientRect().bottom - 55,
+      room.getBoundingClientRect().bottom + 0.5,
     )
   })
 

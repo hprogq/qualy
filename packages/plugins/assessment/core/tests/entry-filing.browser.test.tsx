@@ -1,3 +1,4 @@
+import { scrollerIn } from './support/bar.tsx'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -1288,18 +1289,16 @@ describe('a round longer than a phone', () => {
       [
         {
           path: '/assessment/batches/:batchId/my-entries',
-          // the shell's scroller on a phone: a flex column the height of the
-          // room under its head, holding the bar's height clear at its foot
+          // the shell's room on a phone, between its head and its bar: the page
+          // scrolls in it, as far as the bar and no farther
           element: (
             <main
-              data-testid="page-scroller"
+              data-testid="page-shell"
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                height: 568,
-                overflowY: 'auto',
-                paddingBottom: 56,
-                boxSizing: 'border-box',
+                height: 512,
+                overflow: 'hidden',
               }}
             >
               <MyEntriesPage />
@@ -1310,13 +1309,14 @@ describe('a round longer than a phone', () => {
     )
     const list = page.getByRole('navigation', { name: '申报目录' })
     await expect.element(list.getByRole('button', { name: '事项 30' })).toBeInTheDocument()
-    const scroller = page.getByTestId('page-scroller').element()
+    const shell = page.getByTestId('page-shell').element()
+    const scroller = scrollerIn(shell)
     scroller.scrollTop = scroller.scrollHeight
     await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(scroller.scrollTop).toBeGreaterThan(0)
 
     const rows = [...list.element().querySelectorAll('[data-line]')]
     const lastBottom = rows.at(-1)!.getBoundingClientRect().bottom
-    const clearOfBar = scroller.getBoundingClientRect().bottom - 56
-    expect(lastBottom).toBeLessThanOrEqual(clearOfBar + 1)
+    expect(lastBottom).toBeLessThanOrEqual(shell.getBoundingClientRect().bottom + 1)
   })
 })

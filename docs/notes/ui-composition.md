@@ -91,7 +91,7 @@ pageId 上网。
 上一位 / 下一位与回名单才是读者需要站在工作旁边的东西。做法不是新增布局契约(页面仍是同一张
 `assessment/batch-results`,`?participant=` 深链不变),而是 `workspace-shell/v1` 多一项**可选能力**:
 
-- 协议在 `@qualy/web-runtime`(与 `ScreenFootScope` / `ScreenFillScope` 同类):壳挂 `ScreenAsideScope offered`,
+- 协议在 `@qualy/web-runtime`(与 `ScreenFootScope` 同类):壳挂 `ScreenAsideScope offered`,
   页面用 `<ScreenAside>` 把内容放进壳的侧栏位置,`useScreenAsideOffered()` 告诉页面此刻有没有可借的栏。
   认领按计数(路由切换时新旧两屏重叠),在绘制前认领,侧栏不会先闪一帧导航再换。
 - layout-default 的 WorkspaceShell 只在宽度 ≥ 1024 时出借(侧栏自 2026-12-27 起从 768 开始与页面并列);借出期间画 280px 的栏并不再画导航,
@@ -225,9 +225,8 @@ apps/web      → web-runtime / ui-contract(纯路由引擎,无布局 DOM)
 ## 增补裁决:满屏工作台放弃滚动条槽(2026-09-26)
 
 用户反馈:我的申报与审核详情在 PC 端右侧留着一条滚动条槽,而这两页只在各自的窗格里滚动,整屏滚动条永远不会出现。
-WorkspaceShell 挂 `ScreenFillScope`,页面用
-`useClaimScreenFill(宽度条件)` 声明自己在内部滚动(我的申报、审核详情在各自页面加这一行,骨架阶段也要声明),
-壳即把 main 的 `scrollbar-gutter` 回到 auto(只改槽位不改 overflow,极矮窗口仍可滚动);AppShell 的满屏声明同样放弃槽位。
+页面用 `<ScreenFill />` 声明自己在内部滚动(骨架阶段也要声明),它只在 HTML 里留一个标记,两个外壳用
+`:has([data-screen-fill])` 回应:把 main 的 `scrollbar-gutter` 回到 auto,自己不再滚动。
 普通页面照旧保留槽位,居中量度在页面之间不跳。
 
 ## 增补裁决:应用内离开拦截归平台(2026-09-26)
@@ -259,7 +258,7 @@ WorkspaceShell 挂 `ScreenFillScope`,页面用
   退路只在「页面自己的一步迟到超过 1 秒」或「页面越界后 1 秒内读者走同样步数」时出错,前者多问一次,后者少问一次。
 - **撤回在途时页面自己的 `go()` 也排队**:与 push / replace 一样,等浏览器回到页面自己的记录后再走;
   否则这一步会从被撤回的那条记录量起,或被还在处理上一步的浏览器丢掉。
-- 满屏声明 `useClaimScreenFill` 与 `useClaimScreenFoot` 都在 layout effect 里认领:路由切换在 transition 里提交,
+- `useClaimScreenFoot` 在 layout effect 里认领:路由切换在 transition 里提交,
   被动 effect 可能晚于第一帧绘制,那一帧会带着滚动条槽或壳的底栏。
 
 ## 增补裁决:工作区上下文进入侧栏,覆盖在页面上的部分各自成像(2026-12-27)
@@ -267,10 +266,22 @@ WorkspaceShell 挂 `ScreenFillScope`,页面用
 - **`workspace-shell/context` 只挂载一次**,位置在侧栏一列的顶部。外壳通过 `WorkspaceContextForms`
   交给贡献者三个类名(展开的侧栏、收起的侧栏、手机页头),贡献者把三种样子都画出来,由样式决定显示哪一种:
   服务端渲染时不知道宽度,而同一个贡献者还负责发布工作区能力和主体缺席,不能挂载三次。
-- **页面切换的交叉过渡**由浏览器用前后两页的图片完成。图片不受滚动区裁剪,并且画在所有没有命名的
-  元素之上,所以凡是压在页面上面的部分都要有自己的 `view-transition-name`:顶栏、侧栏或手机页头、
-  底栏(`layout-default/over-page.styles.ts`),以及浮层和提示的容器(`apps/web/src/app.css`)。
-  新增一处固定在页面之上的外壳部件时,在同一处登记。浮层容器与窗口同大:高度为零的元素拍不出图片,
-  挂在里面的下拉框会在过渡期间消失。它们只在过渡期间命名(`:active-view-transition`):
-  平时命名会让对话框背后的模糊失效。换主题时 `data-recolouring` 取消所有命名,整个窗口作为一张图过渡,
-  浏览器扩展插入的浮层也在其中。
+
+## 增补裁决:手机上的滚动、点按与下一层页面(2026-12-28)
+
+- **滚动区域不包含任何固定的栏。** 手机上滚动的是整张纸(`FolioSheet` 里的 `folio-scroll`),上到外壳的顶栏或批次栏,
+  下到页面自己的底栏或底部导航;滚动条因此不会伸到栏的下面。外壳的 main 用外边距让出上下两条栏,不用内边距。
+  页面自己的底栏(`FolioFoot`)服务端画在原处,手机上接管后移到纸的下方。纸的内容始终与纸同宽,滚动条出现时不推动按钮。
+- **到底有回弹,栏不跟着动。** 滚动区域用 `overscroll-behavior: contain`:回弹是它自己的,不会传给外面。
+  滚动区域不要用 `background-attachment` 画边线,Chrome 会因此取消回弹。
+- **等待时不滚动。** 代替列表的灰行按剩余的高度截断(`useWithin`),等待时不会先出现滚动条再消失。
+- **进入和返回。** 在同一张纸上打开一项从头读起,返回时回到列表原来的位置(`useSheetPlace`);换一个标签时停在标签下面
+  (`useFaceFromTop`)。手机上打开一项是历史里的一步,返回键回到列表(`useStepInto`)。
+- **手指没有悬停。** 触屏会把点按当成停留,灰底一直留到点别处为止。样式编译时统一改写(`apps/web/touch-styles.ts`):
+  为 `:hover` 写的规则只对能悬停的设备生效,触屏上改为按住时生效。用悬停显示的控件(透明度、可见性、display)不改,
+  触屏上点一下行仍是唯一能让它们出现的办法。
+- **下一层页面没有产品顶栏。** 手机上从「我的」进入的各页以「返回 + 标题」开头并停在顶部,顶栏隐藏(`AppFrame` 的 `under`),
+  底部导航保留。
+- **手机窗口底部的按钮**同高(46)并平分宽度(`KeysInHand`)。
+- 换页没有过渡动画,见 [ADR 0012](../adr/0012-rsc-data-mode.md)「换页时没有过渡」。浮层和提示的容器与窗口同大
+  (`apps/web/src/app.css`),否则提示文字会窄到一字一行。

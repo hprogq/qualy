@@ -1576,10 +1576,13 @@ describe('a screen that fills the room', () => {
         const height = head.getBoundingClientRect().height
         if (covered) expect(height).toBe(0)
         else expect(height).toBeGreaterThan(0)
-        expect(Number.parseFloat(getComputedStyle(main).scrollPaddingTop)).toBeCloseTo(height, 0)
-        const room = Number.parseFloat(getComputedStyle(main).paddingBottom)
-        if (covered || !phone) expect(room).toBe(0)
-        else expect(room).toBeGreaterThan(0)
+        const { scrollPaddingTop, marginTop, marginBottom } = getComputedStyle(main)
+        // the page goes up under the bar of a desk; in the hand it is held
+        // between the bars, and what scrolls ends where they begin
+        expect(Number.parseFloat(phone ? marginTop : scrollPaddingTop)).toBeCloseTo(height, 0)
+        expect(Number.parseFloat(phone ? scrollPaddingTop : marginTop)).toBe(0)
+        if (covered || !phone) expect(Number.parseFloat(marginBottom)).toBe(0)
+        else expect(Number.parseFloat(marginBottom)).toBeGreaterThan(0)
       })
       if (phone && !covered) await expect.element(foot).toBeVisible()
       else await expect.element(foot).not.toBeVisible()

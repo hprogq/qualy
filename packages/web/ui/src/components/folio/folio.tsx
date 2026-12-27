@@ -14,6 +14,7 @@ import {
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
+import { useSheetPlace } from '../../hooks/use-hand-scroll.ts'
 import { usePageEdge } from '../../hooks/use-page-edge.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -29,9 +30,9 @@ import { folio as at } from './widths.stylex.ts'
 //
 // It fills the room it is given and never scrolls itself; the contents and
 // the body of the sheet each scroll in their own place, so the head of the
-// sheet, its tabs and the bar at its foot stay where they are. On a phone it
-// is a page like any other: the sheet is the page, without edges, and the
-// window scrolls.
+// sheet, its tabs and the bar at its foot stay where they are. On a phone the
+// sheet is the page, without edges, and scrolls as one: its head goes up with
+// what is under it, and only the bar at its foot stays (body.tsx).
 
 /** the sheet's edge, opaque: the chosen line of the contents takes it away and draws it again round itself */
 const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
@@ -45,8 +46,8 @@ const styles = stylex.create({
     minWidth: 0,
     minHeight: 0,
     flexGrow: 1,
-    flexShrink: { default: 1, [breakpoints.phone]: 0 },
-    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
+    flexShrink: 1,
+    flexBasis: '0%',
     flexDirection: 'column',
   },
   frame: {
@@ -110,10 +111,10 @@ const styles = stylex.create({
     minWidth: 0,
     minHeight: 0,
     flexGrow: 1,
-    flexShrink: { default: 1, [breakpoints.phone]: 0 },
-    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
+    flexShrink: 1,
+    flexBasis: '0%',
     flexDirection: 'column',
-    overflow: { default: 'hidden', [breakpoints.phone]: 'visible' },
+    overflow: 'hidden',
     // over contents that stand beside it; its other edges are the paper's own
     borderStartStartRadius: { default: tokens.radiusLg, [breakpoints.phone]: 0 },
     backgroundColor: { default: tokens.surface, [breakpoints.phone]: 'transparent' },
@@ -121,9 +122,58 @@ const styles = stylex.create({
   },
   // with nothing beside it the sheet is the paper itself
   sheetAlone: { borderStartStartRadius: 0, boxShadow: 'none', backgroundColor: 'transparent' },
+  // ---- the sheet in the hand ----
+  // What scrolls, and nothing else: neither the bars of the shell nor that of
+  // the sheet. Beside a desk's contents it is not there, and the parts of the
+  // sheet are the sheet's own.
+  scroll: {
+    display: { default: 'contents', [breakpoints.phone]: 'flex' },
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    flexDirection: 'column',
+    overflowX: 'hidden',
+    // the outline of a page is no longer than the window
+    overflowY: { default: 'auto', ':is([data-slot="outline"] *)': 'hidden' },
+    overscrollBehaviorY: 'contain',
+    scrollbarWidth: 'thin',
+    scrollbarColor: `${tokens.border} transparent`,
+  },
+  // Under a bar of the shell that has no edge of its own there is one once
+  // something has gone up under it (`--q-scrolled-edge`). A line of its own:
+  // painted on what scrolls as a ground that stays, it cost that its bounce.
+  edge: {
+    display: { default: 'none', [breakpoints.phone]: 'block' },
+    position: 'absolute',
+    zIndex: 5,
+    insetBlockStart: 0,
+    insetInline: 0,
+    height: 1,
+    pointerEvents: 'none',
+    backgroundColor: 'var(--q-scrolled-edge, transparent)',
+    opacity: 0,
+    transitionProperty: 'opacity',
+    transitionDuration: '150ms',
+  },
+  edgeShown: { opacity: 1 },
+  // As wide as the sheet, whether or not a scrollbar takes some of it: that
+  // lies in the page's own margin, and nothing moves as it comes and goes.
+  page: {
+    display: { default: 'contents', [breakpoints.phone]: 'flex' },
+    width: '100cqi',
+    flexGrow: 1,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    flexDirection: 'column',
+  },
+  // where the bar at the foot of the sheet stands then
+  seat: { display: { default: 'none', [breakpoints.phone]: 'block' }, flexShrink: 0 },
 })
 
 interface FolioState {
+  /** what is open, for a sheet that has no name of its own */
+  readonly opened?: string | undefined
   /** whether the contents stand over the page, where they do not stand beside it */
   readonly over: boolean
   readonly setOver: (next: boolean) => void
@@ -197,7 +247,10 @@ export function Folio({
     }
   }, [over, close])
   const choose = useContext(ChooseCtx)
-  const state = useMemo(() => ({ over, setOver, contentsId, choose }), [over, contentsId, choose])
+  const state = useMemo(
+    () => ({ opened, over, setOver, contentsId, choose }),
+    [opened, over, contentsId, choose],
+  )
   return (
     <FolioCtx value={state}>
       <div data-slot="folio" {...stylex.props(styles.root, xstyle)}>
@@ -254,13 +307,29 @@ export function FolioSheet({
   children: ReactNode
   xstyle?: StyleXStyles
 }) {
+  const { opened = '' } = useContext(FolioCtx)
+  const scroll = useRef<HTMLDivElement | null>(null)
+  const placed = useSheetPlace(scroll, label ?? opened)
+  const [under, setUnder] = useState(false)
   return (
     <section
       data-slot="folio-sheet"
       {...(label === undefined ? {} : { 'aria-label': label })}
       {...stylex.props(styles.sheet, alone && styles.sheetAlone, xstyle)}
     >
-      {children}
+      <div
+        ref={scroll}
+        data-slot="folio-scroll"
+        onScroll={({ currentTarget }) => {
+          placed()
+          setUnder(currentTarget.scrollTop > 0)
+        }}
+        {...stylex.props(styles.scroll)}
+      >
+        <div {...stylex.props(styles.page)}>{children}</div>
+      </div>
+      <div aria-hidden {...stylex.props(styles.edge, under && styles.edgeShown)} />
+      <div data-slot="folio-seat" {...stylex.props(styles.seat)} />
     </section>
   )
 }

@@ -105,7 +105,7 @@ export default function LoginMethodsPage() {
     ))
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage
         title={m.doors_title()}
         {...(activity.data === undefined ? {} : { note: m.doors_lately() })}

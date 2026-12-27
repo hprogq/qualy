@@ -194,7 +194,7 @@ export default function TypesPage() {
   const { shape, failure, reading, refresh } = useStructure()
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {shape !== undefined ? (
         <Types shape={shape} refresh={refresh} />
       ) : failure === null ? (

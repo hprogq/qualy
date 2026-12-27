@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { clearsTheBar } from './support/bar.tsx'
+import { clearsTheBar, scrollerIn } from './support/bar.tsx'
 import { DEFAULT_VIEWPORT } from './support/claims-pages.tsx'
 import { addressNow, apiError } from './support/screen.tsx'
 import {
@@ -207,9 +207,9 @@ describe('the scores of a round', () => {
 
 it('scroll clear of the bar at the foot of a phone, down to the end of the page', async () => {
   await open('', {}, 390, 700)
-  const room = page.getByTestId('page-scroller').element()
-  await expect.poll(() => room.scrollHeight).toBeGreaterThan(900)
-  await clearsTheBar(room, () => room.querySelector('[data-slot="folio"]')!)
+  const shell = page.getByTestId('page-shell').element()
+  await expect.poll(() => scrollerIn(shell).scrollHeight).toBeGreaterThan(900)
+  await clearsTheBar(shell, () => scrollerIn(shell).firstElementChild!)
 })
 
 describe('whose statistics they are', () => {

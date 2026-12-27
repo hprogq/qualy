@@ -73,6 +73,7 @@ export default function AccountShell() {
       <AppFrame
         apps={apps}
         activeApp={activeApp}
+        under={!atHome}
         side={
           <SideNav
             groups={sections}

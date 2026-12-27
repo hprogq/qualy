@@ -572,7 +572,7 @@ describe('in the hand', () => {
   it('lets its last line scroll clear of the bar at the foot of the screen', async () => {
     await show(base, { news: [row(1, 'review-approved', CLAIMS.settled, CONTEST)] })
     await listed(3)
-    await clearsTheBar(page.getByTestId('page-scroller').element(), () =>
+    await clearsTheBar(page.getByTestId('page-shell').element(), () =>
       page.getByRole('button', { name: '查看申报动态' }).element(),
     )
   })

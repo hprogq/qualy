@@ -364,7 +364,7 @@ describe('the same page in the hand', () => {
   it('lets its last line scroll clear of the bar at the foot of the screen', async () => {
     await show(mine)
     await shown()
-    await clearsTheBar(page.getByTestId('page-scroller').element(), () =>
+    await clearsTheBar(page.getByTestId('page-shell').element(), () =>
       page.getByRole('button', { name: /已放弃或撤销/ }).element(),
     )
   })

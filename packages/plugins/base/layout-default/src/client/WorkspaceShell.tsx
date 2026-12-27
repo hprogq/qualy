@@ -8,7 +8,6 @@ import { turnRail } from '@qualy/ui/rail'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
-import { overPage } from './over-page.styles.ts'
 import { shellRoot } from './shell.stylex.ts'
 import {
   drawerAccount,
@@ -24,7 +23,6 @@ import {
   type WorkspaceContextForms,
 } from '@qualy/ui-contract'
 import {
-  ScreenFillScope,
   ScreenFootScope,
   ScreenAsideScope,
   SubjectScope,
@@ -348,7 +346,7 @@ function Workspace() {
           carries the account, and two bars would leave the page a third of
           the screen - unless the band has folded away with the record it
           named, and the bar is the only way out left. */}
-      <div {...stylex.props(styles.topFold, !absent && styles.workspaceTop, overPage.head)}>
+      <div {...stylex.props(styles.topFold, !absent && styles.workspaceTop)}>
         <TopBar apps={apps} activeApp={activeApp} />
       </div>
       <div {...stylex.props(styles.body)}>
@@ -361,7 +359,7 @@ function Workspace() {
         <aside
           data-testid="workspace-rail"
           data-folded={absent || undefined}
-          {...stylex.props(styles.aside, absent && styles.folded, overPage.subject)}
+          {...stylex.props(styles.aside, absent && styles.folded)}
         >
           <div data-testid="shell-context" data-rail-heads="" {...stylex.props(styles.railHead)}>
             <UiSlot
@@ -574,17 +572,15 @@ export default function WorkspaceShell() {
       navigating={destination !== undefined && destination !== pathname}
     >
       <SubjectScope>
-        <ScreenFillScope>
-          <ScreenFootScope>
-            {/* the rail's column may be taken by the open screen, from the
-                width the rail stands beside the page at */}
-            <ScreenAsideScope offered>
-              <Dock>
-                <Workspace />
-              </Dock>
-            </ScreenAsideScope>
-          </ScreenFootScope>
-        </ScreenFillScope>
+        <ScreenFootScope>
+          {/* the rail's column may be taken by the open screen, from the
+              width the rail stands beside the page at */}
+          <ScreenAsideScope offered>
+            <Dock>
+              <Workspace />
+            </Dock>
+          </ScreenAsideScope>
+        </ScreenFootScope>
       </SubjectScope>
     </WorkspaceCapabilityScope>
   )

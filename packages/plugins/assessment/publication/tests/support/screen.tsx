@@ -514,8 +514,7 @@ const silent = Object.fromEntries(
 /** a moment as the pages write it: with its year in any year but that one */
 export const moment = (said: string) => new RegExp(`(2026年)?${said.replaceAll('+', '\\+')}`)
 
-/** the room the shell of the product gives a page: a window's height at a desk, as much as it takes on a phone */
-/** the room the shell gives a page: it scrolls within it at a desk, and with it in the hand */
+/** the room the shell of the product gives a page, which scrolls within it */
 const Room = ({ children }: { children: React.ReactNode }) => (
   <div
     data-testid="page-room"
@@ -524,8 +523,7 @@ const Room = ({ children }: { children: React.ReactNode }) => (
       height: '100dvh',
       boxSizing: 'border-box',
       flexDirection: 'column',
-      overflowX: 'hidden',
-      overflowY: 'auto',
+      overflow: 'hidden',
     }}
   >
     {children}

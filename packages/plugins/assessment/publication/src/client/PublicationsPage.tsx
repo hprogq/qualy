@@ -100,7 +100,7 @@ const TAB: Readonly<Record<ManageTab, () => string>> = {
 export default function PublicationsPage() {
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <BatchScreen title={m.manage_title()} chrome="none" requires="manage">
         {(batch) => <Publications batchId={batch.id} />}
       </BatchScreen>

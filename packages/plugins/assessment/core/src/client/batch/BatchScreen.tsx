@@ -41,24 +41,14 @@ import * as m from '#messages'
 // replaced.
 
 const styles = stylex.create({
-  // At a desk a section is a workbench that scrolls inside itself, so the
-  // column is held to the room it is given. On a phone the section is part
-  // of the page and the shell's own scroller moves it: held to that room, it
-  // spilled past its own end instead of growing, and the scroller's room for
-  // the bar at the foot (padding) came after the column, not after what
-  // spilled - the last row of a long list stayed under the bar. So on a
-  // phone the column grows with what it holds, and still fills a short page.
+  // a section without the band scrolls inside itself, in the room it is given
   fillColumn: {
     display: 'flex',
     minHeight: 0,
     flexGrow: 1,
-    flexShrink: { default: 1, [breakpoints.phone]: 0 },
-    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
-    flexDirection: 'column',
-  },
-  boundedColumn: {
     flexShrink: 1,
     flexBasis: '0%',
+    flexDirection: 'column',
   },
   band: {
     position: 'relative',
@@ -127,9 +117,8 @@ const styles = stylex.create({
     display: 'flex',
     minHeight: 0,
     flexGrow: 1,
-    // as fillColumn, and for the same reason
-    flexShrink: { default: 1, [breakpoints.phone]: 0 },
-    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
+    flexShrink: 1,
+    flexBasis: '0%',
     flexDirection: 'column',
   },
   bareNote: {
@@ -191,7 +180,6 @@ export function BatchScreen({
   actions,
   size = 'default',
   chrome = 'band',
-  fill = false,
   banner,
   notes,
   requires,
@@ -214,8 +202,6 @@ export function BatchScreen({
    * own, with the draft notice kept above it.
    */
   chrome?: 'band' | 'none' | 'bare'
-  /** hold a workbench that scrolls inside itself to the room there is, on a phone as well */
-  fill?: boolean
   /**
    * Which heading the band is showing. A section that opens one of its own
    * rows hands the band to it and says so here; anything it hands over is
@@ -311,10 +297,10 @@ export function BatchScreen({
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void detail.refetch()}
-        xstyle={[styles.fillColumn, fill && styles.boundedColumn]}
+        xstyle={styles.fillColumn}
       >
         {batch && (
-          <div {...stylex.props(styles.bareColumn, fill && styles.boundedColumn)}>
+          <div {...stylex.props(styles.bareColumn)}>
             {chrome === 'bare' && batch.status === 'draft' && (
               <p {...stylex.props(styles.draftNote, styles.bareNote)}>{m.batch_draftBanner()}</p>
             )}

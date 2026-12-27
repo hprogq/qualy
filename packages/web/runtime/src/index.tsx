@@ -78,13 +78,7 @@ export {
   type ScreenFootAt,
 } from './document/screen-foot.tsx'
 export { SCREEN_ASIDE, ScreenAsideScope, useScreenAsideOffered } from './document/screen-aside.tsx'
-export {
-  SCREEN_FILL,
-  ScreenFill,
-  ScreenFillScope,
-  useScreenFillClaimed,
-  type ScreenFillFrom,
-} from './document/screen-fill.tsx'
+export { ScreenFill } from './document/screen-fill.tsx'
 export { SubjectAbsence, SubjectScope, useSubjectAbsenceSeat } from './document/subject.tsx'
 export {
   DataRouterLeaveGuard,

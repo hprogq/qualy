@@ -23,6 +23,7 @@ import { type Part, PartDot, PartLines } from '@qualy/web-table/part-bar'
 import { isNarrowed } from '@qualy/web-table/place'
 import { useColumnWords } from '@qualy/web-table/use-column-words'
 import { type TableMoves, useTablePlace } from '@qualy/web-table/use-place'
+import { useStepInto } from '../contents/use-step-into.ts'
 import { FieldsOutline } from './ClaimsOutline.tsx'
 import { SpanKeys } from './ActsSheet.tsx'
 import { kindRing, kindsOn, kindsOver } from './checks/kinds.ts'
@@ -683,6 +684,19 @@ export function ClaimsPhone({
 }) {
   const { place, item, groups } = work
   const moves = useTablePlace()
+  const step = useStepInto(place.opened)
+  // whatever is opened from the contents is a step to come back from
+  const into: ClaimsGo = {
+    ...go,
+    toClaims: (id, tab, more) => {
+      step.into()
+      go.toClaims(id, tab, more, 'push')
+    },
+    toActs: (more) => {
+      step.into()
+      go.toActs(more, 'push')
+    },
+  }
   if (!place.opened)
     return (
       <FolioSheet label={m.records_tab()}>
@@ -699,7 +713,7 @@ export function ClaimsPhone({
             />
           </div>
           <nav aria-label={m.records_contents()}>
-            <ClaimsHand work={work} go={go} />
+            <ClaimsHand work={work} go={into} />
           </nav>
         </div>
       </FolioSheet>
@@ -716,7 +730,7 @@ export function ClaimsPhone({
         <div {...stylex.props(styles.head, styles.headDeep)}>
           <Button
             variant="ghost"
-            onClick={go.toContents}
+            onClick={() => step.back(go.toContents)}
             className={stylex.props(styles.back).className}
           >
             <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />

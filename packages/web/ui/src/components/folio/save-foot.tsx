@@ -32,9 +32,9 @@ const styles = stylex.create({
 /**
  * Saved or dropped, the bar goes back down under the edge it came from: a copy
  * of it as it last was, since the bar itself is gone the moment nothing is left
- * to save. On a phone it lies over the page rather than in a sheet, and goes.
+ * to save.
  */
-const sinks = (sheet: HTMLElement, bar: HTMLElement): void => {
+const sinks = (sheet: Element, bar: HTMLElement): void => {
   const copy = bar.cloneNode(true) as HTMLElement
   copy.inert = true
   copy.setAttribute('aria-hidden', 'true')
@@ -77,19 +77,21 @@ export function SaveFoot({
 }) {
   const joins = useJoins()
   const words = useRef<HTMLSpanElement>(null)
-  useLayoutEffect(() => {
-    const bar = words.current?.parentElement
-    return () => {
-      const sheet = bar?.parentElement
+  useLayoutEffect(
+    () => () => {
+      // asked as it goes: on a phone the bar is not where it was drawn first
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      const bar = words.current?.parentElement
+      const sheet = bar?.closest('[data-slot="folio-sheet"]')
       if (bar == null || sheet == null) return
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-      if (getComputedStyle(bar).position === 'sticky') return
       // by then it is known whether the sheet is still there, and the bar is not
       queueMicrotask(() => {
         if (sheet.isConnected && !bar.isConnected) sinks(sheet, bar)
       })
-    }
-  }, [])
+    },
+    [],
+  )
   return (
     <FolioFoot acting label={says} xstyle={joins && styles.rises}>
       <span ref={words} {...stylex.props(styles.words)}>

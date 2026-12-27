@@ -138,7 +138,7 @@ export default function FormulaListPage() {
 
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <AtWidth below={768}>
         <ListPhone
           title={m.list_title()}

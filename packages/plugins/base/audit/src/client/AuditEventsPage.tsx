@@ -25,7 +25,7 @@ export default function AuditEventsPage() {
   const all = areas.reduce((sum, { many }) => sum + many, 0)
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage
         title={m.events_title()}
         note={m.trail_days()}

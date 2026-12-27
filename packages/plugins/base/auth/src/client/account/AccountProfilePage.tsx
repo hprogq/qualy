@@ -8,7 +8,7 @@ export default function AccountProfilePage() {
   usePageTitle(m.account_profile())
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage title={m.account_profile()} opened="">
         <ProfileSheet />
       </FolioPage>

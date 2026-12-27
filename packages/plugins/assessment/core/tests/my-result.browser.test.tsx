@@ -2,7 +2,7 @@ import { Effect, Stream } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import type { ScoreMove } from '../src/client/score/moves.ts'
-import { clearsTheBar } from './support/bar.tsx'
+import { clearsTheBar, scrollerIn } from './support/bar.tsx'
 import {
   ago,
   batch,
@@ -609,7 +609,8 @@ describe('the result in a narrower window', () => {
       if (face === '') {
         expect(all('statement-claim')).toHaveLength(9)
       }
-      const scroller = page.getByTestId('page-scroller').element()
+      const shell = page.getByTestId('page-shell').element()
+      const scroller = scrollerIn(shell)
       expect(scroller.scrollWidth).toBe(scroller.clientWidth)
       const small = [
         ...document.querySelectorAll<HTMLElement>(
@@ -617,7 +618,7 @@ describe('the result in a narrower window', () => {
         ),
       ].filter((one) => one.getBoundingClientRect().height < 43.5)
       expect(small.map(said)).toEqual([])
-      await clearsTheBar(scroller, () =>
+      await clearsTheBar(shell, () =>
         face === ''
           ? document.querySelector<HTMLElement>(
               '[data-testid="statement"] section:last-of-type > :last-child',

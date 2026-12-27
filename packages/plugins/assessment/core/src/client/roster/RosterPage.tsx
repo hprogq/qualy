@@ -7,7 +7,6 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Folio } from '@qualy/ui/folio'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { RosterOutline } from './RosterOutline.tsx'
@@ -44,8 +43,8 @@ const styles = stylex.create({
     minWidth: 0,
     minHeight: 0,
     flexGrow: 1,
-    flexShrink: { default: 1, [breakpoints.phone]: 0 },
-    flexBasis: { default: '0%', [breakpoints.phone]: 'auto' },
+    flexShrink: 1,
+    flexBasis: '0%',
     flexDirection: 'column',
   },
 })
@@ -55,7 +54,7 @@ export default function RosterPage() {
   // and the window never does; on a phone it is a page like any other
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <BatchScreen title={m.participantResults_tab()} chrome="none" requires="results">
         {(batch) => <Body key={batch.id} batch={batch} />}
       </BatchScreen>

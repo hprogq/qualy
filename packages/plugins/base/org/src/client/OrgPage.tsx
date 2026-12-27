@@ -189,7 +189,7 @@ export default function OrgPage() {
   const { shape, failure, reading, refresh } = useStructure()
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {shape !== undefined ? (
         <Structure shape={shape} refresh={refresh} />
       ) : failure === null ? (

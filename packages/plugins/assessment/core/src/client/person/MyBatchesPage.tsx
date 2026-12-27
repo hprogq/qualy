@@ -35,7 +35,7 @@ export default function MyBatchesPage() {
   const total = read.data?.total ?? 0
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage title={m.person_batchesTab()} opened="">
         <FolioSheet>
           <FolioHead ruled page={m.person_batchesTab()} title={m.person_batchesTab()} />

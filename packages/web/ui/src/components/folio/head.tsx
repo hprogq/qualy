@@ -34,6 +34,7 @@ const styles = stylex.create({
     paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
   },
   // a head with nothing under it closes itself
+  headAbove: { display: { default: null, [breakpoints.phone]: 'none' } },
   ruled: {
     paddingBlockEnd: { default: 15, [breakpoints.phone]: 12 },
     borderBlockEndWidth: 1,
@@ -101,6 +102,24 @@ const styles = stylex.create({
     gap: 10,
     minHeight: 44,
   },
+  // A page under another begins with the way back and its name, in the place a
+  // phone has the bar of the product in elsewhere, and keeps them there.
+  level: {
+    display: { default: 'none', [breakpoints.phone]: 'flex' },
+    position: 'sticky',
+    insetBlockStart: 0,
+    zIndex: 4,
+    flexShrink: 0,
+    alignItems: 'center',
+    gap: 10,
+    height: 52,
+    paddingInline: layout.pageGutter,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+    backgroundColor: tokens.background,
+  },
+  underName: { fontSize: 18, lineHeight: '26px', letterSpacing: '-0.01em' },
   // the way back, its arrow at the page's own margin
   back: {
     display: 'grid',
@@ -289,26 +308,38 @@ export function FolioHead({
   const { over, setOver, contentsId, choose } = useFolio()
   const opens = onChoose ?? choose
   const back = use(FolioBack)
-  return (
-    <header data-slot="folio-head" {...stylex.props(styles.head, ruled && styles.ruled)}>
-      <div {...stylex.props(styles.page)}>
-        {back?.({
-          className: stylex.props(styles.back).className ?? '',
-          children: <ChevronLeftIcon aria-hidden {...stylex.props(styles.backGlyph)} />,
-        })}
-        <h1 {...stylex.props(styles.pageName)}>{page}</h1>
-        {opens !== undefined && (
-          <button
-            type="button"
-            aria-label={chooseLabel ?? contentsLabel}
-            onClick={opens}
-            {...stylex.props(styles.choice)}
-          >
-            <span {...stylex.props(styles.choiceName)}>{title}</span>
-            <ChevronDownIcon aria-hidden {...stylex.props(styles.choiceGlyph)} />
-          </button>
-        )}
-      </div>
+  const name = (
+    <>
+      {back?.({
+        className: stylex.props(styles.back).className ?? '',
+        children: <ChevronLeftIcon aria-hidden {...stylex.props(styles.backGlyph)} />,
+      })}
+      <h1 {...stylex.props(styles.pageName, back !== null && styles.underName)}>{page}</h1>
+      {opens !== undefined && (
+        <button
+          type="button"
+          aria-label={chooseLabel ?? contentsLabel}
+          onClick={opens}
+          {...stylex.props(styles.choice)}
+        >
+          <span {...stylex.props(styles.choiceName)}>{title}</span>
+          <ChevronDownIcon aria-hidden {...stylex.props(styles.choiceGlyph)} />
+        </button>
+      )}
+    </>
+  )
+  const bare = tools === undefined && standing === undefined && !children
+  const head = (
+    <header
+      data-slot="folio-head"
+      {...stylex.props(
+        styles.head,
+        ruled && styles.ruled,
+        // all there was of it in the hand is at the top of the page
+        back !== null && bare && styles.headAbove,
+      )}
+    >
+      {back === null && <div {...stylex.props(styles.page)}>{name}</div>}
       <div {...stylex.props(styles.row)}>
         <div {...stylex.props(styles.named)}>
           {crumb !== undefined && <div {...stylex.props(styles.crumb)}>{crumb}</div>}
@@ -346,6 +377,15 @@ export function FolioHead({
         <div {...stylex.props(styles.under)}>{children}</div>
       )}
     </header>
+  )
+  if (back === null) return head
+  return (
+    <>
+      <div data-slot="folio-under" {...stylex.props(styles.level)}>
+        {name}
+      </div>
+      {head}
+    </>
   )
 }
 

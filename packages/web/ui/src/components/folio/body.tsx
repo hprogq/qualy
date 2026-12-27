@@ -1,19 +1,30 @@
 'use client'
 
-import { createContext, type ReactNode, type Ref, use } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  use,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
 import { useJoins } from '../../hooks/use-joins.ts'
+import { useIsMobile } from '../../hooks/use-mobile.ts'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 
 // What stands between the head of a sheet and the bar at its foot.
 //
-// The body is what scrolls; head and foot stay. On a phone the window
-// scrolls instead, and the foot stands over the end of the page where a
-// thumb reaches it - see `FolioFoot`.
+// The body is what scrolls; head and foot stay. On a phone the sheet scrolls
+// as one with its head (folio.tsx), and the foot stands under it where a thumb
+// reaches it - see `FolioFoot`.
 
 /** how far down the corners of a sheet reach */
 const CORNER = 14
@@ -173,6 +184,26 @@ export function FolioAside({
 }
 
 /**
+ * Where the bar stands on a phone: under what scrolls, and not in it, so that it
+ * is as wide as the page and the scrollbar ends above it. A bar is written where
+ * its page has it, deep in one of its parts as often as not. So it is drawn
+ * there first, at the end of what scrolls - which is what a server sends - and
+ * taken to its seat before anybody has seen it. It is asked for where it stands
+ * in the document: a window over the page has a foot of its own.
+ */
+const useSeat = (bar: RefObject<HTMLElement | null>): Element | null => {
+  const phone = useIsMobile()
+  const [seat, setSeat] = useState<Element | null>(null)
+  useLayoutEffect(() => {
+    if (!phone) return
+    const scroll = bar.current?.closest('[data-slot="folio-scroll"]')
+    setSeat(scroll?.parentElement?.querySelector(':scope > [data-slot="folio-seat"]') ?? null)
+    return () => setSeat(null)
+  }, [bar, phone])
+  return seat
+}
+
+/**
  * The bar at the foot: how much there is, or what may be done with what is
  * chosen, or that something is not saved yet. One bar for all three, in one
  * place, so choosing a row never moves the rows.
@@ -189,8 +220,11 @@ export function FolioFoot({
   label?: string
   xstyle?: StyleXStyles
 }) {
-  return (
+  const own = useRef<HTMLElement>(null)
+  const seat = useSeat(own)
+  const bar = (
     <footer
+      ref={own}
       data-slot="folio-foot"
       data-acting={acting || undefined}
       {...(label === undefined ? {} : { role: 'group', 'aria-label': label })}
@@ -199,6 +233,7 @@ export function FolioFoot({
       {children}
     </footer>
   )
+  return seat === null ? bar : createPortal(bar, seat)
 }
 
 /** what takes the room left in the bar */

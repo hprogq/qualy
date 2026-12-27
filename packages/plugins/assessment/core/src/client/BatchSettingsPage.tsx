@@ -8,7 +8,7 @@ import * as m from '#messages'
 export default function BatchSettingsPage() {
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <BatchScreen title={m.settings_tab()} requires="manage" chrome="none">
         {/* one page per round: what is typed for one is never laid over another */}
         {(batch) => <SettingsFolio key={batch.id} batch={batch} />}

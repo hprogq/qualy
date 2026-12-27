@@ -86,7 +86,7 @@ export default function TerminologyPage() {
   const title = log ? m.terminology_log() : (chosen?.label ?? m.terminology_all())
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage
         title={m.terminology_title()}
         opened={view}

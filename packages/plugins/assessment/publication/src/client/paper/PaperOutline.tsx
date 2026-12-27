@@ -149,7 +149,7 @@ export function PaperParts() {
 export function PaperOutline() {
   return (
     <Outline label={state_loading()} xstyle={styles.whole}>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <Folio>
         <FolioSheet alone label={m.page_title()}>
           <FolioBody>

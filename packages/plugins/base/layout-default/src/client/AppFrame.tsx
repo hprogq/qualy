@@ -6,13 +6,7 @@ import type { ResolvedNavigationItem } from '@qualy/ui-contract'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import {
-  PageTitleScope,
-  ScreenAsideScope,
-  ScreenFillScope,
-  usePageTitleClaim,
-} from '@qualy/web-runtime'
-import { overPage } from './over-page.styles.ts'
+import { PageTitleScope, ScreenAsideScope, usePageTitleClaim } from '@qualy/web-runtime'
 import { type AppEntry, SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
 import { AppFooter } from './AppFooter.tsx'
@@ -71,12 +65,21 @@ const styles = stylex.create({
     // not scroll around it - said by the screen in its html (ScreenFill)
     overflowY: {
       default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'hidden',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 'hidden',
-        [breakpoints.phone]: 'auto',
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'hidden',
+    },
+    // What scrolls ends where the bars of a phone begin, above and below: they
+    // are not part of the page, and its scrollbar would run on under them.
+    marginBlockStart: {
+      default: 0,
+      [breakpoints.phone]: {
+        default: shell.phoneTopBarHeight,
+        [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: 0,
       },
     },
+    scrollbarWidth: { default: 'auto', [breakpoints.phone]: 'thin' },
+    scrollbarColor: { default: 'auto', [breakpoints.phone]: `${tokens.border} transparent` },
+    // under a bar with no edge of its own, a sheet draws one once it is scrolled
+    '--q-scrolled-edge': EDGE,
     // The page bounces at its ends and the bars do not, which is what a
     // phone has always done and what the bars being an overlay is for.
     // `contain` keeps the bounce and stops only the chaining - a flick at
@@ -84,29 +87,20 @@ const styles = stylex.create({
     // furniture about. `none` would take the bounce with it. The axis is
     // named because nothing here wants a say in a sideways edge swipe.
     overscrollBehaviorY: 'contain',
-    scrollPaddingTop: {
-      default: layout.topBarHeight,
-      [breakpoints.phone]: shell.phoneTopBarHeight,
-      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
-        default: layout.topBarHeight,
-        [breakpoints.phone]: 0,
-      },
-    },
+    scrollPaddingTop: { default: layout.topBarHeight, [breakpoints.phone]: 0 },
     // the page's room, for what a page sizes to it in its html, before any
     // script could measure it
     containerType: 'size',
   },
   // Reserved from the first paint, by the scroller alone: the head runs to the
   // window's edge over it, so the account keeps one place in every shell and
-  // the scrollbar shows from under the bar. Overlay scrollbars do not take any layout space, and a
-  // window as narrow as a phone holds none either; nor does one around a
-  // screen that fills the room, for a scrollbar that cannot come.
+  // the scrollbar shows from under the bar. Overlay scrollbars do not take any
+  // layout space; nor does a screen that fills the room, for a scrollbar that
+  // cannot come.
   gutter: {
     scrollbarGutter: {
       default: 'stable',
-      [breakpoints.phone]: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'auto',
     },
   },
   // A tool with a head of its own takes a phone's whole window. The floating
@@ -120,6 +114,13 @@ const styles = stylex.create({
       },
     },
   },
+  // The page is under another and begins with the way back to it: a phone has no
+  // bar over that as well, which would lead nowhere the one at its foot does not.
+  levelHead: { display: { default: 'block', [breakpoints.phone]: 'none' } },
+  levelMain: {
+    marginBlockStart: { default: 0, [breakpoints.phone]: 'env(safe-area-inset-top)' },
+    '--q-scrolled-edge': 'transparent',
+  },
   head: {
     position: 'absolute',
     insetInline: 0,
@@ -130,10 +131,12 @@ const styles = stylex.create({
   },
   headContent: { pointerEvents: 'auto' },
   // The room the bars float over, inside the scroller so the page scrolls
-  // up through it. The bar, scroller and sidebar share the same CSS height.
+  // up through it. The bar, scroller and sidebar share the same CSS height. On
+  // a phone the scroller begins under the bar, and there is none to hold.
   headRoom: {
+    display: { default: 'block', [breakpoints.phone]: 'none' },
     flexShrink: 0,
-    height: { default: layout.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },
+    height: layout.topBarHeight,
   },
   // occupies the band the page scrolls out of first, and no room in the flow
   sentinel: {
@@ -150,20 +153,9 @@ const styles = stylex.create({
     // around a screen that fills the room, exactly the room the bars leave
     minHeight: {
       default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 0,
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 0,
-        [breakpoints.phone]: 'auto',
-      },
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 0,
     },
-    flexShrink: {
-      default: 0,
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 1,
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 1,
-        [breakpoints.phone]: 0,
-      },
-    },
+    flexShrink: { default: 0, [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 1 },
   },
   // Stuck under the bars for the height they leave, so a long page scrolls
   // past it and a long list of sections scrolls inside it. It lies on the
@@ -233,20 +225,9 @@ const styles = stylex.create({
     // around a screen that fills the room, exactly the room the bars leave
     minHeight: {
       default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 0,
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 0,
-        [breakpoints.phone]: 'auto',
-      },
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 0,
     },
-    flexShrink: {
-      default: 0,
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 1,
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 1,
-        [breakpoints.phone]: 0,
-      },
-    },
+    flexShrink: { default: 0, [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 1 },
   },
   // the sections of the open application stand over the page, in the flow
   looseSections: {
@@ -270,19 +251,13 @@ const styles = stylex.create({
   foot: {
     display: {
       default: 'contents',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'none',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'contents',
-      },
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'none',
     },
   },
-  // Room under everything for the bar at the foot of a narrow window. On a
-  // window with no such bar the page still keeps the device's own gesture
-  // area clear, and nothing more: a strip of empty page under the last row
-  // would read as the list having ended early.
+  // The bar at the foot of a narrow window, or where there is none the
+  // device's own gesture area: the page ends above either.
   footRoom: {
-    paddingBottom: {
+    marginBlockEnd: {
       default: null,
       [breakpoints.phone]: `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`,
       // the bar at the foot stands down for a tool that takes the whole window
@@ -293,7 +268,7 @@ const styles = stylex.create({
     },
   },
   safeRoom: {
-    paddingBottom: { default: null, [breakpoints.phone]: 'env(safe-area-inset-bottom)' },
+    marginBlockEnd: { default: null, [breakpoints.phone]: 'env(safe-area-inset-bottom)' },
   },
 })
 
@@ -302,6 +277,8 @@ interface AppFrameProps {
   activeApp: string | undefined
   /** what stands beside the page, where the window is wide enough; the page is a sheet then */
   side?: ReactNode
+  /** the page is under another, and has the way back to it at its head on a phone */
+  under?: boolean
   /** the sections as a phone has them, in a row over the page; fewer than two are none */
   sections?: readonly ResolvedNavigationItem[]
 }
@@ -315,7 +292,7 @@ const NONE: readonly ResolvedNavigationItem[] = []
  * while it renders, inside the scope below - is read by a component that
  * renders after it, rather than by the one that provides the scope.
  */
-function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
+function Frame({ apps, activeApp, side, under = false, sections = NONE }: AppFrameProps) {
   const main = useRef<HTMLElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const sentinel = useRef<HTMLDivElement>(null)
@@ -325,32 +302,38 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
   const [titleShown, setTitleShown] = useState(false)
   const bottomBar = apps.length >= 2
   // The band both observers watch starts where the bars end, so their
-  // margin is the bars' measured height - which moves with the section bar
-  // and again with the width, since a phone's bar is shorter. Measured
-  // rather than assumed: a height read once was right until the first
-  // rotation, and then quietly wrong by eight pixels.
-  const [barHeight, setBarHeight] = useState(0)
+  // margin is how far the bars lie over the scroller - which changes with the
+  // width: over a phone's they do not lie at all. Measured rather than
+  // assumed: a height read once was right until the first rotation, and then
+  // quietly wrong by eight pixels.
+  const [over, setOver] = useState<number | null>(null)
   const sectioned = sections.length >= 2
   useEffect(() => {
     const bars = head.current
-    if (bars === null) return
-    const measure = new ResizeObserver(() => setBarHeight(bars.offsetHeight))
+    const scroller = main.current
+    if (bars === null || scroller === null) return
+    const look = () =>
+      setOver(
+        Math.max(0, bars.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top),
+      )
+    const measure = new ResizeObserver(look)
     measure.observe(bars)
-    setBarHeight(bars.offsetHeight)
+    measure.observe(scroller)
+    look()
     return () => measure.disconnect()
   }, [])
 
   useEffect(() => {
     const root = main.current
     const mark = sentinel.current
-    if (root === null || mark === null || barHeight === 0) return
+    if (root === null || mark === null || over === null) return
     const observer = new IntersectionObserver(
       ([entry]) => setScrolled(entry !== undefined && !entry.isIntersecting),
-      { root, rootMargin: `-${String(barHeight)}px 0px 0px 0px`, threshold: 0 },
+      { root, rootMargin: `-${String(over)}px 0px 0px 0px`, threshold: 0 },
     )
     observer.observe(mark)
     return () => observer.disconnect()
-  }, [barHeight])
+  }, [over])
 
   // The page's own heading, watched the same way: once it has passed under
   // the bars the bar says the page's name instead. An observer rather than
@@ -359,7 +342,7 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
   // on every frame of a flick.
   useEffect(() => {
     const root = main.current
-    if (root === null || heading === null || barHeight === 0) {
+    if (root === null || heading === null || over === null) {
       setTitleShown(false)
       return
     }
@@ -374,11 +357,11 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
             entry.target.isConnected &&
             entry.boundingClientRect.height > 0,
         ),
-      { root, rootMargin: `-${String(barHeight)}px 0px 0px 0px`, threshold: 0 },
+      { root, rootMargin: `-${String(over)}px 0px 0px 0px`, threshold: 0 },
     )
     observer.observe(heading)
     return () => observer.disconnect()
-  }, [heading, barHeight])
+  }, [heading, over])
 
   return (
     <div {...stylex.props(styles.root, shellRoot)}>
@@ -386,7 +369,7 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
         ref={head}
         data-shell-head=""
         data-scrolled={scrolled ? '' : undefined}
-        {...stylex.props(styles.head, styles.navigation, overPage.head)}
+        {...stylex.props(styles.head, under ? styles.levelHead : styles.navigation)}
       >
         <div {...stylex.props(styles.headContent)}>
           <TopBar
@@ -408,9 +391,14 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
           the bars. */}
       <main
         ref={main}
-        {...stylex.props(styles.main, bottomBar ? styles.footRoom : styles.safeRoom, styles.gutter)}
+        {...stylex.props(
+          styles.main,
+          bottomBar ? styles.footRoom : styles.safeRoom,
+          styles.gutter,
+          under && styles.levelMain,
+        )}
       >
-        <div aria-hidden {...stylex.props(styles.headRoom, styles.navigation)} />
+        <div aria-hidden {...stylex.props(styles.headRoom)} />
         <div ref={sentinel} aria-hidden {...stylex.props(styles.sentinel)} />
         <div {...stylex.props(styles.frame)}>
           {side !== undefined && <div {...stylex.props(styles.side)}>{side}</div>}
@@ -440,13 +428,11 @@ function Frame({ apps, activeApp, side, sections = NONE }: AppFrameProps) {
 export function AppFrame(props: AppFrameProps) {
   return (
     <PageTitleScope>
-      <ScreenFillScope>
-        <ScreenAsideScope offered>
-          <Dock>
-            <Frame {...props} />
-          </Dock>
-        </ScreenAsideScope>
-      </ScreenFillScope>
+      <ScreenAsideScope offered>
+        <Dock>
+          <Frame {...props} />
+        </Dock>
+      </ScreenAsideScope>
     </PageTitleScope>
   )
 }

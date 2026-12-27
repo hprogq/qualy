@@ -110,7 +110,7 @@ export function MovesOutline() {
 export function ScoreSkeleton({ quiet = false }: { quiet?: boolean }) {
   return (
     <Outline {...(quiet ? {} : { label: state_loading() })} xstyle={styles.whole}>
-      {!quiet && <ScreenFill from="tablet" />}
+      {!quiet && <ScreenFill />}
       <Folio xstyle={page.ground}>
         <FolioSheet xstyle={page.sheet}>
           <div {...stylex.props(page.head)}>

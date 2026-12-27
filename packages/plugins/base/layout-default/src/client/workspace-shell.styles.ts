@@ -482,28 +482,22 @@ export const styles = stylex.create({
     // the page's room, for what a page sizes to it in its html, before any
     // script could measure it
     containerType: 'size',
+    // a screen that fills the room says so in its html (ScreenFill)
     overflowY: {
       default: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'hidden',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 'hidden',
-        [breakpoints.phone]: 'auto',
-      },
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'hidden',
     },
+    // it gives way at its ends by itself, and takes no bar along
+    overscrollBehaviorY: 'contain',
+    scrollbarWidth: { default: 'auto', [breakpoints.phone]: 'thin' },
+    scrollbarColor: { default: 'auto', [breakpoints.phone]: `${tokens.border} transparent` },
     // The scrollbar's room is held whether or not the page needs it: a page
     // long enough to scroll lost a scrollbar's width, and the centred
     // measure moved left by that much from one page to the next. Where the
     // scrollbar floats over the page - every phone - it holds nothing.
     scrollbarGutter: {
       default: 'stable',
-      // a phone's scrollbar floats over the page, and a window that narrow
-      // holds no strip for one either
-      [breakpoints.phone]: 'auto',
-      // a page of contents and a sheet scrolls in its own places
-      [stylex.when.ancestor(':has([data-slot="folio"])', shellRoot)]: 'auto',
-      // a screen that fills the room says so in its html (ScreenFill)
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: 'auto',
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
+      [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'auto',
       // beside a column of its own a screen runs to the window's edge;
       // only the gutter goes - a long account beside it still scrolls. A
       // narrower window has no such column, and the rules above decide:
@@ -516,13 +510,8 @@ export const styles = stylex.create({
   },
   // what stands in place of a page that is not there is no page of paper
   mainBare: { marginInlineEnd: 0, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
-  // the applications' bar at the foot of a phone, held clear of the last row
-  mainApps: {
-    paddingBottom: {
-      default: null,
-      [breakpoints.phone]: `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`,
-    },
-  },
+  // it ends above the applications' bar at the foot of a phone
+  mainApps: { marginBlockEnd: { default: null, [breakpoints.phone]: FOOT_ROOM } },
   // Folded away, never unmounted: the band holds whoever said the record is
   // absent, and taking them off the screen would take back what they said.
   folded: {
@@ -539,12 +528,12 @@ export const styles = stylex.create({
     flexBasis: 'auto',
     flexDirection: 'column',
   },
-  // exactly the bar's own height, so the last row of a page ends above it
-  // rather than behind it
-  // - none where the open screen has taken the foot for a bar of its own,
-  // which it says in its html (ScreenFoot)
+  // The page ends where the bar at the foot begins, and with it whatever
+  // scrolls: the bar is no part of it, and a scrollbar ran on under it. There is
+  // none where the open screen has taken the foot for a bar of its own, which it
+  // says in its html (ScreenFoot).
   mainFoot: {
-    paddingBottom: 'var(--q-shell-foot-room, 0px)',
+    marginBlockEnd: 'var(--q-shell-foot-room, 0px)',
     // Match only widths where the shell really draws a bottom bar. In
     // particular there is no unconditional custom-property rule to win
     // over the media rule in the generated stylesheet.

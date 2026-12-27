@@ -213,7 +213,7 @@ export default function UsersPage() {
   const { frame } = directory
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {frame.data !== undefined || !frame.isError ? (
         <People
           directory={directory}

@@ -42,7 +42,7 @@ const nothing = () => undefined
 export function OverviewOutline() {
   return (
     <Outline label={state_loading()} xstyle={styles.whole}>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <Folio>
         <FolioSheet alone>
           <FolioBody>

@@ -518,13 +518,13 @@ function BackKey() {
 const framed = (screen: React.ReactNode) => (
   <div style={{ display: 'flex', height: '100dvh', flexDirection: 'column', overflow: 'hidden' }}>
     <main
-      data-testid="page-scroller"
+      data-testid="page-shell"
       style={{
         display: 'flex',
         minHeight: 0,
         flex: '1 1 0%',
         flexDirection: 'column',
-        overflowY: 'auto',
+        overflow: 'hidden',
       }}
     >
       {screen}

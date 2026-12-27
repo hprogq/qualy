@@ -99,7 +99,7 @@ export default function ReviewInstancePage() {
     <>
       {/* a screenful at every width: its parts scroll, never the page */}
       <ScreenFill />
-      <BatchScreen title={m.review_detailTab()} size="full" chrome="none" fill requires="review">
+      <BatchScreen title={m.review_detailTab()} chrome="none" requires="review">
         {(batch) => <Desk batch={batch} />}
       </BatchScreen>
     </>

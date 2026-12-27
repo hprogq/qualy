@@ -287,7 +287,7 @@ export function FolioOutline({
   return (
     <Outline {...(quiet ? {} : { label: state_loading() })} xstyle={styles.whole}>
       {/* the page itself fills the window; claimed only with it, everything would move sideways */}
-      {!quiet && <ScreenFill from="tablet" />}
+      {!quiet && <ScreenFill />}
       <AtWidth from={768}>
         <Folio
           wide={wide}

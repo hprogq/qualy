@@ -430,7 +430,7 @@ export default function RolesPage() {
   )
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {ordered !== undefined && permissions.data !== undefined ? (
         <Roles rules={ordered} permissions={permissions.data.permissions} refresh={refresh} />
       ) : !failed.isError ? (

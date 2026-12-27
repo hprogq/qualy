@@ -83,7 +83,7 @@ export default function AccountRolesPage() {
   const many = permissions.reduce((sum, { names }) => sum + names.length, 0)
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       <FolioPage title={m.account_title()} opened="">
         <FolioSheet>
           <FolioHead ruled page={m.account_title()} title={m.account_title()} />

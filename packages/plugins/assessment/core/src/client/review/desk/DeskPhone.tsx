@@ -103,6 +103,7 @@ const styles = stylex.create({
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.border,
   },
+  listUnder: { marginBlockStart: 14 },
   row: {
     display: 'flex',
     boxSizing: 'border-box',
@@ -354,7 +355,7 @@ export function DeskPhone({
                 <div {...stylex.props(styles.pad)}>
                   <DeadlineStrip work={work} pieces={48} />
                 </div>
-                <div {...stylex.props(styles.list)}>
+                <div {...stylex.props(styles.list, styles.listUnder)}>
                   <AskedList work={work} onTakeBack={onTakeBack} />
                 </div>
                 <AskedPages work={work} />

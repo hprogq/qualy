@@ -20,6 +20,7 @@ import {
   STAGES,
   until,
 } from './support/own-round.tsx'
+import { scrollerIn } from './support/bar.tsx'
 import { addressNow, apiError } from './support/screen.tsx'
 
 // One question of a round and the way in and out of it: what keeps a claim
@@ -291,7 +292,7 @@ describe('what could not be read', () => {
 
 describe('a question opened in the hand', () => {
   const MANY = Array.from({ length: 30 }, (_, n) => item(40 + n, `题目 ${String(n + 1)}`, 1))
-  const scroller = () => page.getByTestId('page-scroller').element()
+  const scroller = () => scrollerIn(page.getByTestId('page-shell').element())
   const list = () => show(`${mine}?face=items`, { items: MANY, entries: [], unread: [] })
   const heading = () => page.getByRole('heading', { level: 1 })
   beforeEach(() => page.viewport(390, 844))

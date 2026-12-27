@@ -148,7 +148,7 @@ export function OverviewWaiting({ whole = false }: { whole?: boolean }) {
   // standing in for the page, it takes the room the page is going to
   return whole ? (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {page}
     </>
   ) : (

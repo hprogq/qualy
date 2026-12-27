@@ -7,6 +7,7 @@ import { Tabs as MTabs } from '@mantine/core'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import type { AheadHandlers } from '../hooks/use-ahead.ts'
+import { useFaceFromTop } from '../hooks/use-hand-scroll.ts'
 import { useSlidingMark } from '../hooks/use-sliding-mark.ts'
 import { seatOf } from '../lib/xstyle.ts'
 
@@ -221,6 +222,7 @@ function TabsList({
   const { value, variant } = React.use(TabsCtx)
   const list = React.useRef<HTMLDivElement>(null)
   useSlidingMark(list, variant === 'line' ? { mark: '[data-slot="tabs-line"]' } : {})
+  useFaceFromTop(list, value)
   // A row with more views than it has room for shows the one that is read, and
   // some of the ones beside it: it may be opened at any of them by an address.
   const begun = React.useRef(false)

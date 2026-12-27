@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, use } from 'react'
+import { createContext, type ReactNode, use, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { InfoIcon, TriangleAlertIcon } from 'lucide-react'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
@@ -6,6 +6,7 @@ import { layout } from '../../theme/layout.stylex.ts'
 import { useArrival } from '../../hooks/use-arrival.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { Bone, Words } from '../outline/bone.tsx'
+import { useWithin } from '../outline/use-within.ts'
 import { waveAt } from '../outline/wave.ts'
 
 // What a sheet about one thing is made of: parts under names of their own,
@@ -467,8 +468,10 @@ export function HandWaits({
   lead?: 'box' | 'ring'
   end?: boolean
 }) {
+  const own = useRef<HTMLDivElement>(null)
+  useWithin(own)
   return (
-    <div aria-hidden data-slot="hand-waits" {...stylex.props(styles.fades)}>
+    <div ref={own} aria-hidden data-slot="hand-waits" {...stylex.props(styles.fades)}>
       {Array.from({ length: rows }, (_, row) => (
         <div key={row} {...stylex.props(styles.hand, styles.handStill, waveAt(row))}>
           {lead !== undefined && (

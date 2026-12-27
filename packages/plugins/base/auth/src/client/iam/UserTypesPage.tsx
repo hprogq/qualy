@@ -275,7 +275,7 @@ export default function UserTypesPage() {
     ])
   return (
     <>
-      <ScreenFill from="tablet" />
+      <ScreenFill />
       {read.data !== undefined ? (
         <Types rules={read.data} refresh={refresh} />
       ) : !read.isError ? (
