@@ -49,10 +49,12 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     },
     // The typed transport's schemas and implementation have no UI imports.
     // Keep those mutually dependent leaves together without pulling widgets
-    // or query observers into the bootstrap graph.
+    // or query observers into the bootstrap graph. What a list of rows is
+    // asked with is among them: the api of people, which every document's
+    // client is made from, has one.
     {
       name: 'platform-api',
-      test: /[\\/](?:node_modules[\\/]effect[\\/]|packages[\\/](?:core[\\/](?:api-kit|text)|contracts[\\/](?:app|auth|i18n|release|settings|ui))[\\/]src[\\/])/,
+      test: /[\\/](?:node_modules[\\/]effect[\\/]|packages[\\/](?:core[\\/](?:api-kit|text|table)|contracts[\\/](?:app|auth|i18n|org|rbac|release|settings|ui))[\\/]src[\\/])/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -75,10 +77,12 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       includeDependenciesRecursively: false,
     },
     // What every document asks about its own reader's session, the sign-in
-    // page's included; and how that reader is shown once there is one.
+    // page's included; and how that reader is shown once there is one. The
+    // client is made from the whole api of the plugin, whichever part a page
+    // asks.
     {
       name: 'own-session',
-      test: /[\\/]packages[\\/]plugins[\\/](?:base[\\/]auth[\\/]src[\\/](?:api[\\/](?:session|login-icons|self|users|user-types)|api|client[\\/](?:api|locale-choice))|infra[\\/]captcha[\\/]src[\\/]contract)\.tsx?$/,
+      test: /[\\/]packages[\\/]plugins[\\/](?:base[\\/]auth[\\/]src[\\/](?:api[\\/][a-z-]+|api|server[\\/]errors|client[\\/](?:api|locale-choice))|infra[\\/]captcha[\\/]src[\\/]contract)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -98,7 +102,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:heading-rank|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-enters|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|outline[\\/][a-z]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:column-widths|heading-rank|link-styles|tip|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-hydrating|use-enters|use-lingering|use-mobile)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|screen[\\/]band-foot|outline[\\/][a-z]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
@@ -140,7 +144,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // it follows what happens.
     {
       name: 'page-parts',
-      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:folio[\\/][A-Za-z.]+|tabs|search-field|live-mark|admin[\\/]page)\.tsx?$/,
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:folio[\\/][A-Za-z.-]+|tabs|search-field|live-mark|more-menu|admin[\\/]page)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -194,16 +198,33 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // leaves that a page wants whether or not it draws a table.
     {
       name: 'readings',
-      test: /[\\/]packages[\\/](?:web[\\/](?:runtime[\\/]src[\\/]document[\\/](?:when|span-words)|table[\\/]src[\\/](?:place|points))|core[\\/]table[\\/]src[\\/]index)\.ts$/,
+      test: /[\\/]packages[\\/]web[\\/](?:runtime[\\/]src[\\/]document[\\/](?:when|span-words)|table[\\/]src[\\/](?:place|points))\.ts$/,
       priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // The units of an organization as a tree that is read down and searched:
+    // the contents of a page, and the field a unit is chosen in. A page may
+    // have the one without any table.
+    {
+      name: 'unit-tree',
+      test: /[\\/]packages[\\/]web[\\/]table[\\/]src[\\/](?:use-unit-tree|unit-ticks|Unit[A-Za-z]+)\.tsx?$/,
+      priority: 4,
+      includeDependenciesRecursively: false,
+    },
+    // Choosing people from a directory, which opens over a page and stands on none.
+    {
+      name: 'people-choosing',
+      test: /[\\/]packages[\\/]web[\\/]table[\\/]src[\\/](?:PeoplePicker|use-choosing|choosing)\.tsx?$/,
+      priority: 4,
       includeDependenciesRecursively: false,
     },
     // The table every list of the product is drawn as: its heads and what each
     // column holds, the filters, the columns to choose from and the foot. A
-    // page that lists anything draws them all, and none of the others any.
+    // page that lists anything draws them all, and none of the others any. The
+    // calendar a stretch of days is picked from comes when it is wanted.
     {
       name: 'data-table',
-      test: /[\\/]packages[\\/]web[\\/]table[\\/]src[\\/](?!place\.|points\.|use-find\.|unit-lines\.)[A-Za-z-]+\.tsx?$/,
+      test: /[\\/]packages[\\/]web[\\/](?:table[\\/]src[\\/](?!place\.|points\.|use-find\.|unit-lines\.|DayFields\.)[A-Za-z-]+|ui[\\/]src[\\/](?:components[\\/](?:hints|column-edge)|hooks[\\/]use-(?:reorder|column-widths)))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

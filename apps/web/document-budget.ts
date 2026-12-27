@@ -36,6 +36,8 @@ const STAFF_BADGES = [
 // (JS requests / Brotli bytes). On 2026-11-08 the same five were 61 / 390345,
 // 85 / 449342, 83 / 434414, 113 / 526976 and 75 / 421652: a third of the
 // requests went, and part of the bytes that came are what a pool brings along.
+// On 2026-12-27 org-tree was measured anew, 56 / 506755: the structure is drawn
+// as a chart and as a table now, with whatever stands at a unit beside it.
 //
 // Each is held to what it was measured at and a little: five requests, 3% of
 // the bytes, four of the smallest files. A budget further off lets a page
@@ -80,8 +82,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'org-tree',
     surfaces: ['page:org/page', 'layout:app-shell/v1'],
     slots: [...TOP_BAR_SLOTS, 'slot:app-shell/navigation-badge:llm/attention'],
-    requests: 56,
-    brotli: 467 * 1024,
+    requests: 61,
+    brotli: 510 * 1024,
     small1: 13,
     small2: 19,
   },

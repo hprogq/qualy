@@ -13,6 +13,7 @@ import {
 import { movedColumn, type TableOrder } from '@qualy/table'
 import { type Column, type Facts, factsOf, isChoosable } from './column.ts'
 import { ColumnHead } from './ColumnHead.tsx'
+import { useDayFieldsReady } from './day-fields.ts'
 import type { ColumnWords } from './use-column-words.ts'
 import type { TableMoves } from './use-place.ts'
 import * as m from '#messages'
@@ -182,6 +183,7 @@ export function DataTable<Row>({
 }) {
   const own = useRef<HTMLTableElement | null>(null)
   const sized = useColumnsSized(table)
+  useDayFieldsReady(columns)
   const widthOf = (column: Column) => columnWidth(table, column.key, column.width)
   const seatOf = seatsOf(columns, widthOf)
   // before the ones that stay at the end, or after the last of them

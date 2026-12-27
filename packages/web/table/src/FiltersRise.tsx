@@ -9,6 +9,7 @@ import { movedColumn } from '@qualy/table'
 import { Bits } from './Bits.tsx'
 import { type Column, type Facts, factsOf } from './column.ts'
 import { ColumnChoices } from './ColumnChoices.tsx'
+import { useDayFieldsReady } from './day-fields.ts'
 import { stripOf } from './drawing.ts'
 import type { ColumnWords } from './use-column-words.ts'
 import type { TableMoves } from './use-place.ts'
@@ -78,6 +79,7 @@ export function FiltersRise({
   words: ColumnWords
 }) {
   const [key, setKey] = useState<string | null>(null)
+  useDayFieldsReady(columns)
   const column = columns.find((one) => one.key === key)
   const movedOf = (one: Column) =>
     one.judged !== undefined ? factsOf(facts, movedColumn(one.key)).filled : undefined

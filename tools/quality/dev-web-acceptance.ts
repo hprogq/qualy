@@ -206,15 +206,15 @@ export const acquire = (prepared, context) => web.acquire({
     'select id, primary_org_node_id as org, user_type_id as type from users where email=$1',
     ['student@example.edu'],
   )
-  // somebody opened beside the list by the address alone: the server draws
-  // them, and the browser takes them over as they are
+  // somebody opened beside the list by the address alone: the server draws the
+  // list they stand in, and the browser opens them over it
   const beside = `${site}/organization/users?person=${student.id}`
   const besideHtml = await context.request.get(beside)
   assert.equal(besideHtml.status(), 200)
   assert.match(
     await besideHtml.text(),
-    /data-testid="person-panel"/,
-    'The server draws whoever the address opens',
+    /data-testid="people-body"[\s\S]*<tbody/,
+    'The server draws the people under whoever the address opens',
   )
   const person = await context.newPage()
   try {
