@@ -173,16 +173,17 @@ const styles = stylex.create({
     outline: 'none',
     '::after': { content: '""', position: 'absolute', inset: 0 },
   },
+  // One step for every level, however deep the line is: its rule stands in one
+  // place all the way down, and whatever is under another begins to the right
+  // of it. A narrow one, since a tree of units goes five levels down and more.
   rule: {
     flexShrink: 0,
     boxSizing: 'border-box',
-    width: 14,
+    width: 9,
     borderInlineStartWidth: 1.5,
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: `color-mix(in oklab, ${tokens.foreground} 14%, transparent)`,
   },
-  // five and more levels leave no room for a full step each
-  ruleTight: { width: 9 },
   words: {
     display: 'flex',
     minWidth: 0,
@@ -216,7 +217,7 @@ const styles = stylex.create({
     alignSelf: 'center',
     flexShrink: 0,
     marginInlineStart: 'auto',
-    paddingInlineStart: 8,
+    paddingInlineStart: 4,
     fontVariantNumeric: 'tabular-nums',
     color: tokens.mutedForeground,
   },
@@ -352,7 +353,7 @@ const styles = stylex.create({
 /** the rules down the left of a line, one for each level it stands under */
 const rules = (depth: number) =>
   Array.from({ length: depth }, (_, level) => (
-    <span key={level} aria-hidden {...stylex.props(styles.rule, depth > 3 && styles.ruleTight)} />
+    <span key={level} aria-hidden {...stylex.props(styles.rule)} />
   ))
 
 /** the name over the contents, and what their figures count */

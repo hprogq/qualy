@@ -311,6 +311,44 @@ describe('contents that go several levels down', () => {
     expect(seen!.bottom).toBeLessThan(room!.top + 72)
   })
 
+  it('stand further in the deeper they are, with the rule of a level in one place', async () => {
+    const depths = [0, 1, 2, 3, 4, 5, 4, 3, 1]
+    await render(
+      <UiProvider scheme="light">
+        <div style={{ width: 296, height: 420, display: 'flex', flexDirection: 'column' }}>
+          <ContentsList label="units">
+            {depths.map((depth, at) => (
+              <ContentsLine
+                key={at}
+                id={String(at)}
+                name={`unit ${String(at)}`}
+                depth={depth}
+                chosen={false}
+                onPick={() => {}}
+              />
+            ))}
+          </ContentsList>
+        </div>
+      </UiProvider>,
+    )
+    await expect.element(page.getByRole('button', { name: 'unit 0' })).toBeVisible()
+    const lines = [...document.querySelectorAll<HTMLElement>('[data-slot="folio-line"]')]
+    const names = lines.map((line) => line.querySelector('button')!.getBoundingClientRect().left)
+    // whatever stands under another begins to the right of it, at every depth
+    for (const [at, depth] of depths.entries())
+      for (const [other, above] of depths.entries())
+        expect(Math.sign(names[at]! - names[other]!)).toBe(Math.sign(depth - above))
+    // and one rule runs down through all the lines of a level
+    const rules = lines.map((line) =>
+      [...line.querySelectorAll(':scope > span[aria-hidden]:empty')].map(
+        (rule) => rule.getBoundingClientRect().left,
+      ),
+    )
+    expect(rules.map((one) => one.length)).toEqual(depths)
+    const deepest = rules[depths.indexOf(5)]!
+    for (const line of rules) expect(line).toEqual(deepest.slice(0, line.length))
+  })
+
   it('fold a heading, which says what waits under it, and bring out what was put away', async () => {
     await render(<Deep />)
     await page.getByRole('button', { name: /^not filed/ }).click()
