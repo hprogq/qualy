@@ -232,33 +232,7 @@ export const userEndpoints = [
     success: Schema.Struct({ units: Schema.Record(Schema.String, Schema.Number) }),
     error: [AccessDenied],
   }).middleware(Authenticated),
-  HttpApiEndpoint.get('listUsers', '/iam/users', {
-    query: Schema.Struct({
-      orgNodeId: uuidInput,
-      // an enum says what it means; `subtree=false` never did
-      scope: Schema.optional(Schema.Literals(['self', 'subtree'])),
-      /** absent = both states; the deleted are never listed */
-      status: Schema.optional(resourceStatus),
-      search: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
-      userTypeId: Schema.optional(uuidInput),
-      ...pageQuery,
-      // Without a page, the answer is read forwards by cursor; naming a
-      // page switches it to a counted one, which is how the roster and
-      // the people picker walk it - by page number, knowing how many.
-      page: Schema.optional(Schema.String),
-    }),
-    success: Schema.Struct({
-      items: Schema.Array(user),
-      nextCursor: Schema.NullOr(Schema.String),
-      /** present only when a page was asked for by number */
-      total: Schema.NullOr(Schema.Number),
-      page: Schema.NullOr(Schema.Number),
-      pageSize: Schema.NullOr(Schema.Number),
-    }),
-    error: [BadRequest, AccessDenied],
-  }).middleware(Authenticated),
-  // the whole of one person, which is also what a card opened on their name
-  // shows: no separate endpoint, because there is no second kind of person
+  // the whole of one person
   HttpApiEndpoint.get('getUser', '/iam/users/:userId', {
     params: Schema.Struct({ userId: uuidInput }),
     success: userDetail,
@@ -313,36 +287,6 @@ export const userEndpoints = [
       DemoAccountLocked,
       ReauthenticationRequired,
     ],
-  }).middleware(Authenticated),
-  // where someone stands, replaced rather than acted on
-  HttpApiEndpoint.put('setUserPlacement', '/iam/users/:userId/placement', {
-    params: Schema.Struct({ userId: uuidInput }),
-    payload: Schema.Struct({ primaryOrgNodeId: uuidInput, version: expectedVersion }),
-    success: Schema.Struct({ ok: Schema.Literal(true) }),
-    error: [
-      UserVersionConflict,
-      UserTypeNotFound,
-      SystemAccountProtected,
-      UserPlacementNotFound,
-      PlacementNotAllowed,
-      AccessDenied,
-    ],
-  }).middleware(Authenticated),
-  // in service or out of it, replaced as a resource
-  HttpApiEndpoint.put('setUserStatus', '/iam/users/:userId/status', {
-    params: Schema.Struct({ userId: uuidInput }),
-    payload: Schema.Struct({ status: resourceStatus, version: expectedVersion }),
-    success: Schema.Struct({ ok: Schema.Literal(true) }),
-    error: [UserVersionConflict, SystemAccountProtected, LastAdministrator, AccessDenied],
-  }).middleware(Authenticated),
-  // Deletion is final: the row stays as a tombstone history names by id,
-  // and the person is gone from every other read. Its own permission,
-  // apart from administering them.
-  HttpApiEndpoint.delete('deleteUser', '/iam/users/:userId', {
-    params: Schema.Struct({ userId: uuidInput }),
-    query: Schema.Struct({ version: Schema.String }),
-    success: Schema.Struct({ ok: Schema.Literal(true) }),
-    error: [UserVersionConflict, SystemAccountProtected, LastAdministrator, AccessDenied],
   }).middleware(Authenticated),
   // A link to the person's address on file, at an administrator's asking:
   // following it proves the address theirs, exactly as when they ask for

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import OrgNodePicker from '../src/client/iam/OrgNodePicker.tsx'
-import OrgNodePickerView from '../src/client/iam/OrgNodePickerView.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const ROOT = '22222222-2222-4222-8222-222222222201'
@@ -23,9 +22,9 @@ const screens = {
   single: () => <OrgNodePicker context={{ value: [], single: true, onChange: choose }} />,
   multi: () => <OrgNodePicker context={{ value: [], onChange: choose }} />,
   'supplied-single': () => (
-    <OrgNodePickerView context={{ nodes, value: [], single: true, onChange: choose }} />
+    <OrgNodePicker context={{ nodes, value: [], single: true, onChange: choose }} />
   ),
-  'supplied-multi': () => <OrgNodePickerView context={{ nodes, value: [], onChange: choose }} />,
+  'supplied-multi': () => <OrgNodePicker context={{ nodes, value: [], onChange: choose }} />,
 }
 
 describe.each([

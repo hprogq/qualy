@@ -37,6 +37,7 @@ import { entranceSecretHealth } from '../src/server/secret-health.ts'
 import { db as authDb, lockTenant } from '../src/server/db.ts'
 import { SYSTEM_ACCOUNT_USER_TYPE } from '../src/constants.ts'
 import { authClosure } from './support/closure.ts'
+import { suspend } from './support/one-person.ts'
 
 // An entrance a tenant adds for itself, from empty shell to gone.
 //
@@ -1016,12 +1017,7 @@ describe.runIf(postgresAvailable)('an entrance a tenant adds', () => {
                     } else if (change === 'binding') {
                       yield* iam.users.revokeBinding(f.tenant, f.person, f.local.id, f.as)
                     } else {
-                      yield* iam.users.setStatus(
-                        f.tenant,
-                        f.person,
-                        { status: 'disabled', expectedVersion: 1 },
-                        f.as,
-                      )
+                      yield* suspend(f.tenant, f.person, f.as)
                     }
                     yield* Deferred.succeed(held, undefined)
                     yield* Deferred.await(release)

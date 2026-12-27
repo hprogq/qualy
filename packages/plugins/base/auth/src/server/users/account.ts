@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import type { Principal } from '@qualy/rbac-contract'
-import { UserCreated, UserDisabled, UserEnabled, UserMoved, UserUpdated } from '../../actions.ts'
+import { UserCreated, UserUpdated } from '../../actions.ts'
 import { actorOf } from '../audit-actor.ts'
 import { retireChallenges } from '../email-flows/challenges.ts'
 import {
@@ -17,21 +17,18 @@ import { requireReauthenticated } from '../reauthentication.ts'
 import type { UsersAuthority } from './authority.ts'
 import type { UsersDeps } from './deps.ts'
 import { credentialAtDoorsOf, deleteSessionsAtDoors, deleteUserSessions } from './doors.ts'
-import { orgNodeName } from './rows.ts'
-import { insertUser, setUsers, storedEmail, updateUser } from './writes.ts'
+import { insertUser, storedEmail, updateUser } from './writes.ts'
 
-// A person's account: made, changed, moved, put out of service, deleted.
+// A person's account: made, and changed. Where they stand, whether they are in
+// service and their deletion are changes of however many people (`changing.ts`).
 
 export const makeUserAccounts = (
   deps: UsersDeps,
   {
     write,
-    writeState,
     manages,
     administered,
     requireAccount,
-    retire,
-    mayDelete,
     requireVersion,
     requireType,
     mayAssignType,
@@ -237,123 +234,6 @@ export const makeUserAccounts = (
             ...emailConstraints,
           }),
         ),
-      )
-    }),
-
-    /**
-     * Moving someone is not an ordinary field edit.
-     *
-     * It changes who administers them, so both ends must be inside the
-     * caller's own authority.
-     */
-    setPlacement: Effect.fn('Iam.users.setPlacement')(function* (
-      tenantId: string,
-      userId: string,
-      primaryOrgNodeId: string,
-      expectedVersion: number,
-      as: Principal,
-    ) {
-      yield* write(tenantId, () =>
-        Effect.gen(function* () {
-          const user = yield* administered(tenantId, userId, as)
-          yield* requireVersion(user, expectedVersion)
-          if (user.isSystem) return yield* new SystemAccountProtected()
-          yield* manages(as, primaryOrgNodeId)
-          yield* requireAccount(tenantId, user.id, as)
-          yield* requireOrgNode(tenantId, primaryOrgNodeId)
-          // a transfer may not put someone where their kind of person may not be
-          yield* requirePlacement(tenantId, user.userTypeId!, primaryOrgNodeId)
-          yield* setUsers(tenantId, [user.id], { primaryOrgNodeId })
-          yield* audit.record(UserMoved, {
-            tenantId,
-            actor: yield* actorOf(tenantId, as),
-            target: { id: user.id, label: user.displayName },
-            organizationId: primaryOrgNodeId,
-            details: {
-              fromOrgNodeId: user.primaryOrgNodeId!,
-              toOrgNodeId: primaryOrgNodeId,
-              changes: [
-                {
-                  field: 'unit',
-                  from: yield* orgNodeName(tenantId, user.primaryOrgNodeId!),
-                  to: yield* orgNodeName(tenantId, primaryOrgNodeId),
-                },
-              ],
-            },
-          })
-        }),
-      )
-    }),
-
-    /**
-     * In service or out of it. Deletion is its own resource and its own
-     * permission; nothing comes back from it, so there is no transition out
-     * of it here either.
-     */
-    setStatus: Effect.fn('Iam.users.setStatus')(function* (
-      tenantId: string,
-      userId: string,
-      input: { status: 'active' | 'disabled'; expectedVersion: number },
-      as: Principal,
-    ) {
-      yield* writeState(tenantId, () =>
-        Effect.gen(function* () {
-          const enabled = input.status === 'active'
-          // authority first, then whether there is anything to do: answered
-          // the other way round, a caller with no reach over this person
-          // learned from the difference between success and a refusal
-          // whether they were enabled, and from a version refused how often
-          // they had been changed
-          const user = yield* administered(tenantId, userId, as)
-          yield* requireVersion(user, input.expectedVersion)
-          if (user.enabled === enabled) return
-          if (!enabled && user.isSystem) return yield* new SystemAccountProtected()
-          // either way: putting somebody back in service hands them back
-          // everything they hold, as surely as a grant would
-          yield* requireAccount(tenantId, user.id, as)
-          yield* setUsers(tenantId, [user.id], { enabled })
-          yield* audit.record(enabled ? UserEnabled : UserDisabled, {
-            tenantId,
-            actor: yield* actorOf(tenantId, as),
-            target: { id: user.id, label: user.displayName },
-            details: {},
-          })
-          if (!enabled) {
-            // a disabled user loses access now, not when their session
-            // happens to expire, and no link sent before waits for them to
-            // come back
-            yield* deleteUserSessions(tenantId, user.id)
-            yield* retireChallenges(tenantId, user.id, ['verify', 'reset', 'change'])
-            yield* rbac.assertTenantKeepsAdministrator(tenantId)
-          }
-        }),
-      )
-    }),
-
-    /**
-     * Deletes a person, for good.
-     *
-     * Allowed from active as well as disabled: the tombstone is final, so a
-     * mandatory stop at disabled only added a click. Everything that stood on
-     * the person falls in the same transaction, and the tenant must still
-     * have an administrator afterwards - read on the state being committed.
-     */
-    remove: Effect.fn('Iam.users.remove')(function* (
-      tenantId: string,
-      userId: string,
-      expectedVersion: number,
-      as: Principal,
-    ) {
-      yield* writeState(tenantId, () =>
-        Effect.gen(function* () {
-          const user = yield* administered(tenantId, userId, as)
-          yield* mayDelete(as, user.primaryOrgNodeId!)
-          yield* requireVersion(user, expectedVersion)
-          if (user.isSystem) return yield* new SystemAccountProtected()
-          yield* requireAccount(tenantId, user.id, as)
-          yield* retire(tenantId, user, as, yield* actorOf(tenantId, as))
-          yield* rbac.assertTenantKeepsAdministrator(tenantId)
-        }),
       )
     }),
   }

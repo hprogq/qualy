@@ -44,6 +44,7 @@ import {
   tagOf,
   tokenFrom,
 } from './support/email-accounts.ts'
+import { restore, suspend } from './support/one-person.ts'
 import { reauthenticated } from './support/reauthenticated.ts'
 
 // An address proven, changed, and told of the change.
@@ -340,11 +341,6 @@ describe.runIf(postgresAvailable)('an email address', () => {
                 yield* reauthenticated(opened)
                 return f.as(f.ada, opened)
               })
-            const version = () =>
-              Effect.map(
-                runSql<{ version: number }>(sql`select version from users where id = ${f.ada}`),
-                (result) => result.rows[0]!.version,
-              )
             const afterwards = Effect.fn('afterwards')(function* (
               takeBack: Effect.Effect<unknown, unknown, EmailFlows | Iam | Orm>,
             ) {
@@ -371,18 +367,8 @@ describe.runIf(postgresAvailable)('an email address', () => {
             )
             const disabled = yield* afterwards(
               Effect.gen(function* () {
-                yield* iam.users.setStatus(
-                  f.tenant,
-                  f.ada,
-                  { status: 'disabled', expectedVersion: yield* version() },
-                  admin,
-                )
-                yield* iam.users.setStatus(
-                  f.tenant,
-                  f.ada,
-                  { status: 'active', expectedVersion: yield* version() },
-                  admin,
-                )
+                yield* suspend(f.tenant, f.ada, admin)
+                yield* restore(f.tenant, f.ada, admin)
               }),
             )
             const email = yield* runSql<{ email: string }>(

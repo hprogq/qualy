@@ -114,12 +114,7 @@ export const orgNodeExists = (tenantId: string, orgNodeId: string) =>
       .executeTakeFirst(),
   )
 
-/**
- * What a user row carries, and whether this caller may change it.
- *
- * One builder for the list and the single read, so the two cannot disagree
- * about which columns a caller is shown or when the row counts as manageable.
- */
+/** what a user row carries, and whether this caller may change it */
 const people = (k: Db, manage: AuthorizationScope) =>
   k
     .selectFrom('User as u')
@@ -152,114 +147,7 @@ const people = (k: Db, manage: AuthorizationScope) =>
       })}, false)`.as('manageable'),
     ])
 
-/**
- * Users of one node or of its subtree, intersected with what the caller reaches.
- *
- * The requested scope alone decided this once, which meant a bare self grant at
- * a node returned every user below it. A partial subtree is the correct answer
- * here, not an error.
- */
-export const listUsers = (
-  tenantId: string,
-  scopes: { read: AuthorizationScope; manage: AuthorizationScope },
-  input: {
-    orgNodeId: string
-    scope: 'self' | 'subtree'
-    /** absent = both living states */
-    status?: 'active' | 'disabled'
-    search?: string
-    /** narrows to one kind of person, which is what a picker filters by */
-    userTypeId?: string
-    after?: readonly string[]
-    /** a numbered page: rows to skip */
-    offset?: number
-    /** count what matches instead of reading it */
-    count?: boolean
-    limit: number
-  },
-) =>
-  db.query(async (k) => {
-    let found = people(k, scopes.manage)
-      .innerJoin('OrgNode as requested', (join) =>
-        join
-          .onRef('requested.tenantId', '=', 'u.tenantId')
-          .on('requested.id', '=', input.orgNodeId),
-      )
-      .where('u.tenantId', '=', tenantId)
-      .where((eb) =>
-        eb.and([
-          input.scope === 'subtree'
-            ? sql<boolean>`${eb.ref('n.path')} <@ ${eb.ref('requested.path')}`
-            : eb('n.id', '=', eb.ref('requested.id')),
-          sql<boolean>`coalesce(${scopeCoverage(scopes.read, {
-            id: eb.ref('n.id'),
-            tenantId: eb.ref('n.tenantId'),
-            path: eb.ref('n.path'),
-          })}, false)`,
-        ]),
-      )
-    if (input.status !== undefined) {
-      found = found.where('u.enabled', '=', input.status === 'active')
-    }
-
-    if (input.userTypeId !== undefined) {
-      found = found.where('u.userTypeId', '=', input.userTypeId)
-    }
-    if (input.search !== undefined) {
-      // wildcards in what somebody typed stay literal: unescaped, a search
-      // for `%` matched every row and one for `_` matched any character
-      const like = likeContains(input.search)
-      // through the builder rather than one sql fragment holding an `or`: a
-      // raw fragment is spliced in unparenthesised, so `and` binds tighter and
-      // the clauses after it end up as alternatives to this one
-      found = found.where((eb) =>
-        eb.or([
-          eb('u.displayName', 'ilike', like),
-          sql<boolean>`coalesce(${eb.ref('u.businessNo')}, '') ilike ${like}`,
-        ]),
-      )
-    }
-    if (input.after !== undefined) {
-      // the sort key in full, so a page boundary between two people sharing a
-      // number (or having none) and a display name does not repeat or skip
-      // either of them
-      const [businessNo, name, id] = [
-        input.after[0] ?? '',
-        input.after[1] ?? '',
-        input.after[2] ?? '',
-      ]
-      found = found.where(
-        (eb) =>
-          sql<boolean>`(coalesce(${eb.ref('u.businessNo')}, ''), ${eb.ref('u.displayName')}, ${eb.ref('u.id')}::text) > (${businessNo}, ${name}, ${id})`,
-      )
-    }
-    // counted before the window is applied, over exactly the same filter
-    if (input.count === true) {
-      return {
-        items: [],
-        total: Number(
-          (
-            await found
-              .clearSelect()
-              .select((eb) => eb.fn.countAll<string>().as('count'))
-              .executeTakeFirstOrThrow()
-          ).count,
-        ),
-      }
-    }
-    const items = await found
-      // by the identifier people are actually looked up by, with those who
-      // have none yet first: they are the ones still waiting to be finished
-      .orderBy((eb) => sql<string>`coalesce(${eb.ref('u.businessNo')}, '')`)
-      .orderBy('u.displayName')
-      .orderBy('u.id')
-      .limit(input.limit)
-      .offset(input.offset ?? 0)
-      .execute()
-    return { items, total: null }
-  })
-
-export type UserProjection = Effect.Success<ReturnType<typeof listUsers>>['items'][number]
+export type UserProjection = NonNullable<Effect.Success<ReturnType<typeof oneUser>>>
 
 /** one user, visible only through the caller's read scope */
 export const oneUser = (

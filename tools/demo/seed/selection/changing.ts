@@ -102,8 +102,14 @@ export const moveSomebody = (setting: SelectionSetting) => {
         (unit) =>
           unit.major === 'se' && unit.key !== mover.classKey && unit.key.startsWith('2023-'),
       )!
-      const row = (yield* iam.users.get(world.admin, mover.id)) as { version: number }
-      yield* iam.users.setPlacement(t, mover.id, target.nodeId, row.version, world.admin)
+      yield* iam.users.changePeople(
+        t,
+        {
+          userIds: [mover.id],
+          change: { kind: 'move', unitId: target.nodeId, dropRoles: false },
+        },
+        world.admin,
+      )
       mover.classKey = target.key
     }),
   )

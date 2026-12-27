@@ -47,11 +47,8 @@
       "default": "./src/client/iam/LoginMethodsPage.tsx"
     },
     "./client/iam/OrgNodePicker": "./src/client/iam/OrgNodePicker.tsx",
-    "./client/iam/OrgNodePickerView": "./src/client/iam/OrgNodePickerView.tsx",
-    "./client/iam/PeopleImportPicker": "./src/client/iam/PeopleImportPicker.tsx",
     "./client/iam/PeoplePicker": "./src/client/iam/PeoplePicker.tsx",
     "./client/iam/PeoplePickerView": "./src/client/iam/PeoplePickerView.tsx",
-    "./client/iam/PersonCard": "./src/client/iam/PersonCard.tsx",
     "./client/iam/UserTypesPage": {
       "react-server": "./src/client/iam/UserTypesPage.server.tsx",
       "default": "./src/client/iam/UserTypesPage.tsx"

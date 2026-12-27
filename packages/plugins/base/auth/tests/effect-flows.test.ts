@@ -47,6 +47,7 @@ import { safeReturnPath } from '../src/server/flows.ts'
 import { HARD_LIMITS } from '../src/server/limiter.ts'
 import { SYSTEM_ACCOUNT_USER_TYPE } from '../src/constants.ts'
 import { authClosure } from './support/closure.ts'
+import { erase } from './support/one-person.ts'
 import { reauthenticated } from './support/reauthenticated.ts'
 import { hashSessionToken } from '../src/session.ts'
 import { SIGN_IN_DEVICE_COOKIE } from '@qualy/auth-contract/device'
@@ -701,7 +702,7 @@ describe.runIf(postgresAvailable)('one redirect through somebody else’s server
             const doorGone = yield* Effect.result(
               comeBack({ provider: door, state: Redacted.value(ofDoor.state) }),
             )
-            yield* iam.users.remove(f.tenant, f.person, 1, f.as)
+            yield* erase(f.tenant, f.person, f.as)
             const personGone = yield* Effect.result(
               comeBack({ provider: other, state: Redacted.value(ofPerson.state) }),
             )

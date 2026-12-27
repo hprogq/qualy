@@ -353,7 +353,6 @@
   "packages/plugins/base/auth/tests/org-picker.browser.test.tsx": 2.9,
   "packages/plugins/base/auth/tests/outbound.test.ts": 0.5,
   "packages/plugins/base/auth/tests/people-picker.browser.test.tsx": 3.2,
-  "packages/plugins/base/auth/tests/person-card.browser.test.tsx": 0.6,
   "packages/plugins/base/auth/tests/picker-slots.test.ts": 0,
   "packages/plugins/base/auth/tests/placement.browser.test.tsx": 1,
   "packages/plugins/base/auth/tests/recovery.browser.test.tsx": 7.1,

@@ -3,6 +3,7 @@ import { Org } from '@qualy/plugin-org/server'
 import { Iam } from '@qualy/plugin-auth/server'
 import { Access } from '@qualy/plugin-rbac/server'
 import { Rbac } from '@qualy/rbac-contract/effect'
+import type { PeopleChange } from '@qualy/auth-contract/changes'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
 import { transaction } from '@qualy/plugin-database/server'
 import library from '../library.json' with { type: 'json' }
@@ -25,48 +26,23 @@ export interface Away {
 const protectedIds = (world: World) =>
   new Set([...world.classLeads.values()].flat().concat(world.majorLeads, [...world.personas]))
 
-const versionOf = (world: World, userId: string) =>
-  Effect.gen(function* () {
-    const iam = yield* Iam
-    const row = (yield* iam.users.get(world.admin, userId)) as { version: number }
-    return row.version
-  })
+/** what an administrator does to one student, as they would do it to several */
+const change = (world: World, student: Student, what: PeopleChange) =>
+  Effect.flatMap(Iam, ({ users }) =>
+    users.changePeople(world.tenantId, { userIds: [student.id], change: what }, world.admin),
+  )
 
 export const disable = (world: World, student: Student, story: Story) =>
-  Effect.gen(function* () {
-    const iam = yield* Iam
-    const version = yield* versionOf(world, student.id)
-    yield* story.step(
-      iam.users.setStatus(
-        world.tenantId,
-        student.id,
-        { status: 'disabled', expectedVersion: version },
-        world.admin,
-      ),
-    )
-  })
+  story.step(change(world, student, { kind: 'status', status: 'disabled' }))
 
 const enable = (world: World, student: Student, story: Story) =>
-  Effect.gen(function* () {
-    const iam = yield* Iam
-    const version = yield* versionOf(world, student.id)
-    yield* story.step(
-      iam.users.setStatus(
-        world.tenantId,
-        student.id,
-        { status: 'active', expectedVersion: version },
-        world.admin,
-      ),
-    )
-  })
+  story.step(change(world, student, { kind: 'status', status: 'active' }))
 
 const move = (world: World, student: Student, classKey: string, story: Story) =>
   Effect.gen(function* () {
-    const iam = yield* Iam
     const unit = world.classes.get(classKey)!
-    const version = yield* versionOf(world, student.id)
     yield* story.step(
-      iam.users.setPlacement(world.tenantId, student.id, unit.nodeId, version, world.admin),
+      change(world, student, { kind: 'move', unitId: unit.nodeId, dropRoles: false }),
     )
     student.classKey = classKey
     student.major = unit.major

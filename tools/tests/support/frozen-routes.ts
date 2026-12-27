@@ -141,13 +141,9 @@ export const FROZEN_ROUTES = [
   'DELETE /iam/user-types/{userTypeId}',
   'PUT /iam/user-types/{userTypeId}/status',
 
-  'GET /iam/users',
   'POST /iam/users',
   'GET /iam/users/{userId}',
   'PATCH /iam/users/{userId}',
-  'DELETE /iam/users/{userId}',
-  'PUT /iam/users/{userId}/placement',
-  'PUT /iam/users/{userId}/status',
   'GET /iam/users/{userId}/entrances',
   'PUT /iam/users/{userId}/auth-bindings/{providerId}',
   'POST /iam/users/{userId}/auth-bindings/{providerId}/assessments',

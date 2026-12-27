@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import OrgNodePicker from '../src/client/iam/OrgNodePicker.tsx'
-import OrgNodePickerView from '../src/client/iam/OrgNodePickerView.tsx'
-import PeopleImportPicker from '../src/client/iam/PeopleImportPicker.tsx'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { Effect } from 'effect'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -167,118 +165,53 @@ describe('the unit picker', () => {
   })
 })
 
-// A screen with its own authorized list of units - a round's roster, say -
-// hands the tree those units. Given them, the drawing never asks the
-// directory, so a reader who may not browse people still gets the tree.
+// A screen with a list of units of its own hands the tree those, which are
+// drawn as they are and asked of nobody.
 describe('the unit tree over units the caller supplies', () => {
-  function Supplied() {
+  function Supplied({ loading = false }: { loading?: boolean }) {
     const [value, setValue] = useState<readonly string[]>([])
     return (
-      <OrgNodePickerView
+      <OrgNodePicker
         context={{
           single: true,
           value,
           onChange: setValue,
-          nodes: nodes.slice(0, 3).map((node) => ({
-            id: node.orgNodeId,
-            name: node.name,
-            parentId: node.parentId,
-          })),
+          loading,
+          nodes: loading
+            ? []
+            : nodes.slice(0, 3).map((node) => ({
+                id: node.orgNodeId,
+                name: node.name,
+                parentId: node.parentId,
+              })),
         }}
       />
     )
   }
 
-  // the client here has no directory at all: a drawing that so much as
-  // built a query against it would fail to render
   it('draws the units it is given, and never reaches for the directory', async () => {
-    const client = fakeClient({
-      app: { getManifest: () => Effect.succeed(emptyManifest()) },
+    const getUserOptions = vi.fn(() => Effect.never)
+    await renderScreen({
+      client: fakeClient({ ...world(), identity: { getUserOptions } }),
+      children: <Supplied />,
     })
-    await renderScreen({ client, children: <Supplied /> })
-
     const college = page.getByRole('button', { name: '软件学院', exact: true })
     await expect.element(college).toBeVisible()
     await college.click()
     await expect.element(college).toHaveAttribute('aria-current', 'true')
     // no kinds were named, so there is no kind to narrow by
     expect(page.getByRole('combobox', { name: '组织类型' }).elements()).toHaveLength(0)
+    expect(getUserOptions).not.toHaveBeenCalled()
   })
 
-  function Named() {
-    const [value, setValue] = useState<readonly string[]>([])
-    return (
-      <OrgNodePickerView
-        context={{
-          value,
-          onChange: setValue,
-          nodes: nodes.map((node) => ({
-            id: node.orgNodeId,
-            name: node.name,
-            parentId: node.parentId,
-            orgTypeId: node.orgTypeId,
-          })),
-          orgTypes: [
-            { id: TYPE(2), name: '学院' },
-            { id: TYPE(4), name: '班级' },
-          ],
-        }}
-      />
-    )
-  }
-
-  it('narrows by kind when the caller names the kinds, still without the directory', async () => {
-    const client = fakeClient({
-      app: { getManifest: () => Effect.succeed(emptyManifest()) },
-    })
-    await renderScreen({ client, children: <Named /> })
-
-    await page.getByRole('combobox', { name: '组织类型' }).click()
-    await page.getByRole('option', { name: '班级' }).click()
-    // the classes, as a flat list, and nothing of any other kind
-    await expect.element(page.getByRole('checkbox', { name: /软件工程 2301 班/ })).toBeVisible()
-    await expect.element(page.getByRole('checkbox', { name: /软件工程 2302 班/ })).toBeVisible()
-    expect(page.getByRole('checkbox', { name: /软件学院/ }).elements()).toHaveLength(0)
-  })
-})
-
-// A slice of the organization with no kind of person to take: said with why,
-// and with the way to where kinds are made for the reader who may go there.
-describe('choosing a slice with no kind of person on offer', () => {
-  function Slice() {
-    const [value, setValue] = useState<{
-      orgNodeIds: readonly string[]
-      userTypeIds: readonly string[]
-    }>({ orgNodeIds: [], userTypeIds: [] })
-    return <PeopleImportPicker context={{ value, onChange: setValue }} />
-  }
-  const kinds = () =>
-    [...document.querySelectorAll('[data-slot="empty-field"]')].find(
-      (box) => box.querySelector('[data-slot="empty-field-hint"]') !== null,
-    )
-
-  it('offers the way to user types to a reader who may open them', async () => {
-    await renderScreen({
-      client: fakeClient({
-        ...world(),
-        app: {
-          getManifest: () =>
-            Effect.succeed({
-              ...emptyManifest(),
-              pages: [{ id: 'auth/user-types', path: '/organization/user-types', layout: 'admin' }],
-            }),
-        },
-      }),
-      children: <Slice />,
+  it('tells units that are still on their way from there being none', async () => {
+    const { unmount } = await renderScreen({
+      client: fakeClient(world()),
+      children: <Supplied loading />,
     })
     await expect
-      .poll(() => kinds()?.querySelector('a')?.getAttribute('href'))
-      .toBe('/organization/user-types')
-  })
-
-  it('says whom to ask when the reader may not open them', async () => {
-    await renderScreen({ client: fakeClient(world()), children: <Slice /> })
-    await expect.poll(() => kinds()).toBeDefined()
-    expect(kinds()?.querySelector('a')).toBeNull()
+      .poll(() => document.querySelectorAll('[data-slot="skeleton"]').length)
+      .toBeGreaterThan(0)
+    await unmount()
   })
 })

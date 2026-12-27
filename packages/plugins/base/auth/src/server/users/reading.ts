@@ -1,5 +1,4 @@
 import { Effect } from 'effect'
-import { pageWindow } from '@qualy/api-kit/schema'
 import type { Principal } from '@qualy/rbac-contract'
 import { UserNotFound } from '../errors.ts'
 import { preferredLocaleOf } from '../locale.ts'
@@ -11,7 +10,6 @@ import {
   ancestryOf,
   typesToGive,
   headcountsWithin,
-  listUsers,
   oneUser,
   orgTypesOf,
   placeableNodes,
@@ -27,55 +25,6 @@ export const makeUserReading = (
   const { rbac, drivers } = deps
 
   return {
-    list: bound(
-      Effect.fn('Iam.users.list')(function* (
-        principal: Principal,
-        input: {
-          orgNodeId: string
-          scope: 'self' | 'subtree'
-          status?: 'active' | 'disabled'
-          search?: string
-          userTypeId?: string
-          after?: readonly string[]
-          limit: number
-        },
-      ) {
-        const held = yield* scopes(principal)
-        if (!readable(held)) return []
-        return (yield* listUsers(principal.tenantId, held, input).pipe(Effect.orDie)).items
-      }),
-    ),
-
-    /** the same list by page number, with how many there are in all */
-    page: bound(
-      Effect.fn('Iam.users.page')(function* (
-        principal: Principal,
-        input: {
-          orgNodeId: string
-          scope: 'self' | 'subtree'
-          status?: 'active' | 'disabled'
-          search?: string
-          userTypeId?: string
-          page: number
-          limit: number
-        },
-      ) {
-        const held = yield* scopes(principal)
-        if (!readable(held)) return { items: [], total: 0, page: 1 }
-        // the count decides where the window may start: a page past the end
-        // is the last page, not an empty screen
-        const counted = yield* listUsers(principal.tenantId, held, { ...input, count: true }).pipe(
-          Effect.orDie,
-        )
-        const window = pageWindow(input.page, input.limit, counted.total ?? 0)
-        const found = yield* listUsers(principal.tenantId, held, {
-          ...input,
-          offset: window.offset,
-        }).pipe(Effect.orDie)
-        return { items: found.items, total: counted.total ?? 0, page: window.page }
-      }),
-    ),
-
     get: bound(
       Effect.fn('Iam.users.get')(function* (principal: Principal, userId: string) {
         const held = yield* scopes(principal)

@@ -211,12 +211,8 @@ export default function OrgNodePicker({ context }: { context: OrgNodePickerConte
   )
 }
 
-/**
- * The picker's drawing over units already in hand, reading nothing itself:
- * the directory's picker above hands it what it fetched, and the view for a
- * caller's own units hands it those.
- */
-export function OrgNodeChooser({
+/** the tree over units already in hand, whoever read them */
+function OrgNodeChooser({
   context,
   nodes,
   typeNames,

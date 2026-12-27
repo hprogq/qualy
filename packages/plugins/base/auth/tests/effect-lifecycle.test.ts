@@ -25,6 +25,7 @@ import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import { AuthConfig } from '../src/server/auth-config.ts'
 import { serviceLayer as authLayer } from '../src/server/index.ts'
 import { authClosure } from './support/closure.ts'
+import { erase, restore, stoppedBy, suspend } from './support/one-person.ts'
 import { secretsLayer } from '@qualy/plugin-secrets/testkit'
 import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 
@@ -178,8 +179,7 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         db.url,
         Effect.gen(function* () {
           const f = yield* seed()
-          const iam = yield* Iam
-          yield* iam.users.remove(f.tenant, f.person, 1, f.as)
+          yield* erase(f.tenant, f.person, f.as)
 
           const grants = yield* count(
             'role_grants',
@@ -249,7 +249,7 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
           const takenAddress = yield* Effect.result(
             iam.users.create(f.tenant, { ...input, businessNo: '20249999' }, f.as),
           )
-          yield* iam.users.remove(f.tenant, f.person, 1, f.as)
+          yield* erase(f.tenant, f.person, f.as)
           const successor = yield* iam.users.create(f.tenant, input, f.as)
           const rows = (yield* runSql<{
             id: string
@@ -299,45 +299,30 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         Effect.gen(function* () {
           const f = yield* seed()
           const iam = yield* Iam
-          yield* iam.users.remove(f.tenant, f.person, 1, f.as)
-          const listed = yield* iam.users.list(f.as, {
-            orgNodeId: f.root,
-            scope: 'subtree',
-            limit: 10,
-          })
-          const paged = yield* iam.users.page(f.as, {
-            orgNodeId: f.root,
-            scope: 'subtree',
-            status: 'disabled',
-            page: 1,
-            limit: 10,
+          yield* erase(f.tenant, f.person, f.as)
+          const listed = yield* iam.users.table(f.as, {})
+          const suspended = yield* iam.users.table(f.as, {
+            filter: JSON.stringify({ state: ['disabled'] }),
           })
           const options = yield* iam.users.options(f.as, undefined, 10)
           const refusals = yield* Effect.all([
             Effect.result(iam.users.get(f.as, f.person)),
             Effect.result(iam.users.detail(f.as, f.person)),
             Effect.result(iam.users.update(f.tenant, f.person, { displayName: 'X' }, 2, f.as)),
-            Effect.result(
-              iam.users.setStatus(
-                f.tenant,
-                f.person,
-                { status: 'active', expectedVersion: 2 },
-                f.as,
-              ),
-            ),
-            Effect.result(iam.users.remove(f.tenant, f.person, 2, f.as)),
+            Effect.result(restore(f.tenant, f.person, f.as)),
+            Effect.result(erase(f.tenant, f.person, f.as)),
           ])
           return {
-            listed: listed.map((row) => row.displayName),
-            pagedTotal: paged.total,
+            listed: listed!.items.map((row) => row.displayName),
+            suspended: suspended!.total,
             rootCount: options.nodes.find((node) => node.orgNodeId === f.root)?.userCount,
-            refusals: refusals.map(tagOf),
+            refusals: refusals.map(stoppedBy),
           }
         }),
       )
       const answer = ok(exit)
       expect(answer.listed).toEqual(['Admin'])
-      expect(answer.pagedTotal).toBe(0)
+      expect(answer.suspended).toBe(0)
       expect(answer.rootCount).toBe(1)
       // a read does not find them; a write is refused them exactly as it is
       // refused somebody out of reach, so neither says whether they existed
@@ -345,8 +330,8 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         'USER_NOT_FOUND',
         'USER_NOT_FOUND',
         'ACCESS_DENIED',
-        'ACCESS_DENIED',
-        'ACCESS_DENIED',
+        'gone',
+        'gone',
       ])
     } finally {
       await db.dispose()
@@ -365,7 +350,6 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         Effect.gen(function* () {
           const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
           const f = yield* seed()
-          const iam = yield* Iam
           // somebody in the tenant with no authority over anybody
           const stranger = one<{ id: string }>(
             yield* runSql(sql`
@@ -374,66 +358,40 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
           ).id
           const asStranger = { tenantId: f.tenant, userId: stranger, sessionId: 's' }
           // the person is enabled, so this asks for what already holds
-          const agreeing = yield* Effect.result(
-            iam.users.setStatus(
-              f.tenant,
-              f.person,
-              { status: 'active', expectedVersion: 1 },
-              asStranger,
-            ),
-          )
+          const agreeing = yield* Effect.result(restore(f.tenant, f.person, asStranger))
           // and the other way round, which used to be the refusal that told
           // them the same thing from the other side
-          const changing = yield* Effect.result(
-            iam.users.setStatus(
-              f.tenant,
-              f.person,
-              { status: 'disabled', expectedVersion: 1 },
-              asStranger,
-            ),
-          )
-          const deleting = yield* Effect.result(iam.users.remove(f.tenant, f.person, 1, asStranger))
+          const changing = yield* Effect.result(suspend(f.tenant, f.person, asStranger))
+          const deleting = yield* Effect.result(erase(f.tenant, f.person, asStranger))
           // once gone, the person answers exactly like an id nobody ever had
-          yield* iam.users.remove(f.tenant, f.person, 1, f.as)
-          const gone = yield* Effect.result(
-            iam.users.setStatus(
-              f.tenant,
-              f.person,
-              { status: 'disabled', expectedVersion: 2 },
-              asStranger,
-            ),
-          )
+          yield* erase(f.tenant, f.person, f.as)
+          const gone = yield* Effect.result(suspend(f.tenant, f.person, asStranger))
           const never = yield* Effect.result(
-            iam.users.setStatus(
-              f.tenant,
-              '00000000-0000-7000-8000-000000000000',
-              { status: 'disabled', expectedVersion: 1 },
-              asStranger,
-            ),
+            suspend(f.tenant, '00000000-0000-7000-8000-000000000000', asStranger),
           )
           return {
-            agreeing: tagOf(agreeing),
-            changing: tagOf(changing),
-            deleting: tagOf(deleting),
-            gone: tagOf(gone),
-            never: tagOf(never),
+            agreeing: stoppedBy(agreeing),
+            changing: stoppedBy(changing),
+            deleting: stoppedBy(deleting),
+            gone: stoppedBy(gone),
+            never: stoppedBy(never),
           }
         }),
       )
       const answer = ok(exit)
       // the two answers are the same answer, which is the whole point
-      expect(answer.agreeing).toBe('ACCESS_DENIED')
-      expect(answer.changing).toBe('ACCESS_DENIED')
-      expect(answer.deleting).toBe('ACCESS_DENIED')
+      expect(answer.agreeing).toBe('gone')
+      expect(answer.changing).toBe('gone')
+      expect(answer.deleting).toBe('gone')
       // and whether they exist at all is not told either
-      expect(answer.gone).toBe('ACCESS_DENIED')
+      expect(answer.gone).toBe('gone')
       expect(answer.never).toBe(answer.gone)
     } finally {
       await db.dispose()
     }
   })
 
-  it('fences every lifecycle write behind the version', async () => {
+  it('fences an edit of the record behind the version it was read at', async () => {
     const db = await createTestContext('lifecycle-version')
     try {
       const exit = await run(
@@ -441,30 +399,14 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         Effect.gen(function* () {
           const f = yield* seed()
           const iam = yield* Iam
-          const stale = yield* Effect.result(
-            iam.users.setStatus(
-              f.tenant,
-              f.person,
-              { status: 'disabled', expectedVersion: 7 },
-              f.as,
+          return tagOf(
+            yield* Effect.result(
+              iam.users.update(f.tenant, f.person, { displayName: 'X' }, 7, f.as),
             ),
           )
-          const staleEdit = yield* Effect.result(
-            iam.users.update(f.tenant, f.person, { displayName: 'X' }, 7, f.as),
-          )
-          const staleMove = yield* Effect.result(
-            iam.users.setPlacement(f.tenant, f.person, f.root, 7, f.as),
-          )
-          const staleDelete = yield* Effect.result(iam.users.remove(f.tenant, f.person, 7, f.as))
-          return [tagOf(stale), tagOf(staleEdit), tagOf(staleMove), tagOf(staleDelete)]
         }),
       )
-      expect(ok(exit)).toEqual([
-        'USER_VERSION_CONFLICT',
-        'USER_VERSION_CONFLICT',
-        'USER_VERSION_CONFLICT',
-        'USER_VERSION_CONFLICT',
-      ])
+      expect(ok(exit)).toBe('USER_VERSION_CONFLICT')
     } finally {
       await db.dispose()
     }
@@ -477,8 +419,7 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         db.url,
         Effect.gen(function* () {
           const f = yield* seed()
-          const iam = yield* Iam
-          const refused = yield* Effect.result(iam.users.remove(f.tenant, f.admin, 1, f.as))
+          const refused = yield* Effect.result(erase(f.tenant, f.admin, f.as))
           const row = (yield* runSql<{ deleted_at: string | null; enabled: boolean }>(
             sql`select deleted_at, enabled from users where id = ${f.admin}`,
           )).rows[0]!
@@ -510,7 +451,6 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
         db.url,
         Effect.gen(function* () {
           const f = yield* seed()
-          const iam = yield* Iam
           // a second administrator, then revoke the FIRST one's grant
           yield* runSql(sql`
             insert into role_grants (tenant_id, user_id, role_id)
@@ -520,14 +460,7 @@ describe.runIf(postgresAvailable)('the user lifecycle', () => {
             update role_grants set revoked_at = now()
             where tenant_id = ${f.tenant} and user_id = ${f.person}`)
           // disabling the only LIVE administrator must now refuse
-          const refused = yield* Effect.result(
-            iam.users.setStatus(
-              f.tenant,
-              f.admin,
-              { status: 'disabled', expectedVersion: 1 },
-              f.as,
-            ),
-          )
+          const refused = yield* Effect.result(suspend(f.tenant, f.admin, f.as))
           return tagOf(refused)
         }),
       )

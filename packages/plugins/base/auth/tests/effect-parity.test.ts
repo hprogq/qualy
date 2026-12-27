@@ -8,6 +8,7 @@ import { sql } from 'kysely'
 import { Effect, Exit, Layer } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { authClosure } from './support/closure.ts'
+import { stoppedBy, suspend } from './support/one-person.ts'
 import {
   createTestContext,
   databaseFor,
@@ -195,18 +196,14 @@ describe.runIf(postgresAvailable).concurrent('identity behaviours nothing else a
           const asAuditor: Principal = { tenantId: f.tenant, userId: auditor, sessionId: 's' }
           return {
             profile: yield* rbac.getProfile(asAuditor),
-            visible: yield* iam.users.list(asAuditor, {
-              orgNodeId: f.root,
-              scope: 'subtree',
-              limit: 50,
-            }),
+            visible: yield* iam.users.table(asAuditor, {}),
           }
         }),
       )
       const answer = ok(exit)
       expect(answer.profile).toEqual({ tenantPermissions: [], orgPermissions: [] })
       // and holding a type is not a way to read the people who share it
-      expect(answer.visible).toEqual([])
+      expect(answer.visible).toBeNull()
     } finally {
       await db.dispose()
     }
@@ -296,51 +293,6 @@ describe.runIf(postgresAvailable).concurrent('identity behaviours nothing else a
     }
   })
 
-  it('pages instead of truncating in silence', async () => {
-    // from iam.test.ts of the same name. A bare limit drops the rest without
-    // saying so; a keyset page resumes after the last row rather than
-    // repeating it.
-    const db = await createTestContext('effect-auth-parity-paging')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed()
-          const iam = yield* Iam
-          for (const name of ['Paged 1', 'Paged 2', 'Paged 3']) {
-            yield* iam.users.create(
-              f.tenant,
-              { displayName: name, userTypeId: f.staff, primaryOrgNodeId: f.root },
-              f.principal,
-            )
-          }
-          const page = (after?: readonly string[]) =>
-            iam.users.list(f.principal, {
-              orgNodeId: f.root,
-              scope: 'subtree',
-              search: 'Paged',
-              after,
-              limit: 2,
-            })
-          const first = yield* page()
-          const last = first.at(-1)!
-          // the sort key in full: the number (none here), the name, the id
-          const next = yield* page([last.businessNo ?? '', last.displayName, last.id])
-          return {
-            first: first.map((row) => row.displayName),
-            next: next.map((row) => row.displayName),
-          }
-        }),
-      )
-      const answer = ok(exit)
-      expect(answer.first).toEqual(['Paged 1', 'Paged 2'])
-      // resumes after the last row rather than repeating it
-      expect(answer.next).toEqual(['Paged 3'])
-    } finally {
-      await db.dispose()
-    }
-  })
-
   it('lets exactly one of two concurrent attempts disable the last administrators', async () => {
     // from iam.test.ts 'serializes concurrent attempts to disable the last
     // administrators'. The tenant row lock is what forces the second
@@ -365,15 +317,7 @@ describe.runIf(postgresAvailable).concurrent('identity behaviours nothing else a
           yield* runSql(sql`
             insert into role_grants (tenant_id, user_id, role_id)
             values (${f.tenant}, ${second}, ${adminRole})`)
-          const disable = (userId: string) =>
-            Effect.result(
-              iam.users.setStatus(
-                f.tenant,
-                userId,
-                { status: 'disabled', expectedVersion: 1 },
-                f.principal,
-              ),
-            )
+          const disable = (userId: string) => Effect.result(suspend(f.tenant, userId, f.principal))
           const [a, b] = yield* Effect.all([disable(f.admin), disable(second)], {
             concurrency: 2,
           })
@@ -383,18 +327,18 @@ describe.runIf(postgresAvailable).concurrent('identity behaviours nothing else a
               join role_grants g on g.tenant_id = u.tenant_id and g.user_id = u.id
               where g.role_id = ${adminRole} and u.enabled`),
           ).count
-          return { tags: [tagOf(a), tagOf(b)], alive }
+          return { tags: [stoppedBy(a), stoppedBy(b)], alive }
         }),
       )
       const answer = ok(exit)
       // Exactly one committed. Which failure the other gets depends on the
       // order they serialize in: disabling the actor first leaves them without
-      // the authority to disable the second, so that transaction is refused as
-      // ACCESS_DENIED rather than by the invariant. Both are correct, and
+      // the authority to disable the second, who is out of their reach by then
+      // rather than kept by the invariant. Both are correct, and
       // pinning one would pin the interleaving instead of the guarantee.
       const refused = answer.tags.filter((tag) => tag !== undefined)
       expect(refused).toHaveLength(1)
-      expect(['LAST_ADMINISTRATOR', 'ACCESS_DENIED']).toContain(refused[0])
+      expect(['LAST_ADMINISTRATOR', 'gone']).toContain(refused[0])
       expect(answer.alive).toBe(1)
     } finally {
       await db.dispose()

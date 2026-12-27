@@ -21,13 +21,10 @@ import {
   BLANK_SHELL,
   PUBLIC,
   orgNodePicker,
-  orgNodePickerView,
-  peopleImportPicker,
   peoplePicker,
   peoplePickerView,
   permissionOf,
   personAside,
-  personCard,
   personSection,
   personSections,
   drawerAccount,
@@ -333,18 +330,9 @@ const plugin = Plugin.define(
     component: Ui.react('./client/DrawerSignOut'),
     visibility: PUBLIC,
   }),
-  // A person, wherever another screen names one. Behind the same permission
-  // that reading people takes anywhere else, so a screen that lists names
-  // gets the plain name when the reader may not learn more than that.
-  Ui.slot({
-    key: personCard.key,
-    id: 'auth/person-card',
-    component: Ui.react('./client/iam/PersonCard'),
-    visibility: permissionOf('auth.user.read'),
-  }),
-  // Choosing people, and choosing a slice of the organization to take people
-  // from. Same permission as reading people anywhere else: a screen that
-  // needs a picker does not get to see more than its reader may.
+  // Choosing people, and choosing units. Same permission as reading people
+  // anywhere else: a screen that needs a picker does not get to see more than
+  // its reader may.
   Ui.slot({
     key: peoplePicker.key,
     id: 'auth/people-picker',
@@ -362,24 +350,10 @@ const plugin = Plugin.define(
     visibility: AUTHENTICATED,
   }),
   Ui.slot({
-    key: peopleImportPicker.key,
-    id: 'auth/people-import-picker',
-    component: Ui.react('./client/iam/PeopleImportPicker'),
-    visibility: permissionOf('auth.user.read'),
-  }),
-  Ui.slot({
     key: orgNodePicker.key,
     id: 'auth/org-node-picker',
     component: Ui.react('./client/iam/OrgNodePicker'),
     visibility: permissionOf('auth.user.read'),
-  }),
-  // The same tree over units the caller supplies: it reads nothing, so like
-  // the people drawing above it asks for no permission of its own.
-  Ui.slot({
-    key: orgNodePickerView.key,
-    id: 'auth/org-node-picker-view',
-    component: Ui.react('./client/iam/OrgNodePickerView'),
-    visibility: AUTHENTICATED,
   }),
   OrgUsage.reporter(peopleAtNode),
   OrgUsage.typeReporter(userTypesOfUnitType),

@@ -81,7 +81,6 @@ export interface UiSlotContextTypes {
   'account-shell/navigation-figure': NavigationBadgeContext
   'iam/account-aside': undefined
   'iam/resource-grant-renderer': ResourceGrantContext
-  'iam/person-card': PersonCardContext
   'iam/person-section': PersonContext
   'iam/person-aside': PersonContext
   'iam/person-places': PersonPlacesContext
@@ -92,10 +91,8 @@ export interface UiSlotContextTypes {
   'auth/user-type-part': UserTypePartContext
   'iam/people-picker': PeoplePickerContext
   'iam/people-picker-view': PeoplePickerViewContext
-  'iam/people-import-picker': PeopleImportContext
   'iam/users-actions': UsersPageActionsContext
   'iam/org-node-picker': OrgNodePickerContext
-  'iam/org-node-picker-view': OrgNodePickerViewContext
 }
 export type UiSlotKey = Extract<keyof UiSlotContextTypes, NamespacedId>
 export type UiSlotContext<K extends UiSlotKey> = UiSlotContextTypes[K]
@@ -454,30 +451,6 @@ export interface ResourceGrantContext {
 }
 
 /**
- * A person, wherever a screen shows one.
- *
- * Any list that names people renders this instead of spelling out a name, so
- * that whoever owns people decides what a reader may learn about one and what
- * it takes to learn it. The context is what the naming screen already knows -
- * the identifier, and the name it was going to print anyway - so a table of a
- * hundred rows costs no requests until somebody asks about a row.
- *
- * Nothing is contributed here when the viewer may not read people, which is
- * what makes the plain name the fallback rather than a broken affordance.
- */
-export const personCard = defineUiSlot({
-  key: 'iam/person-card',
-  cardinality: 'one',
-})
-
-/** what a screen hands the person card about the person it is naming */
-export interface PersonCardContext {
-  userId: string
-  displayName: string
-  businessNo?: string | null
-}
-
-/**
  * One more side of somebody, under a tab of its own where they are opened:
  * whoever keeps something per person - the rounds they took part in, what was
  * done to their account - files one here, and draws it at the slot below under
@@ -764,30 +737,6 @@ export interface PeoplePickerViewContext {
 }
 
 /**
- * Choosing a slice of the organization instead of naming people one by one.
- *
- * Units and kinds of people, which is a query - what it will do is the asking
- * screen's business, so it says how many people that would be and what the
- * button is called.
- */
-export const peopleImportPicker = defineUiSlot({
-  key: 'iam/people-import-picker',
-  cardinality: 'one',
-})
-
-export interface PeopleImportContext {
-  value: { orgNodeIds: readonly string[]; userTypeIds: readonly string[] }
-  onChange: (selection: { orgNodeIds: readonly string[]; userTypeIds: readonly string[] }) => void
-}
-
-/**
- * Choosing one unit of the organization.
- *
- * The caller may pass the units it will accept - a batch offers the ones it
- * covers, not the whole tree - and gets the same tree rendering everywhere
- * either way.
- */
-/**
  * Where the users screen offers whatever else can be done with people as a
  * whole: an import, an export. Rendered beside its own create button; a
  * contribution gets the unit the reader is looking at, when there is one.
@@ -804,6 +753,13 @@ export interface UsersPageActionsContext {
   readonly onChanged: () => void
 }
 
+/**
+ * Choosing units of the organization.
+ *
+ * The caller may pass the units it will accept - a batch offers the ones it
+ * covers, not the whole tree - and gets the same tree rendering everywhere
+ * either way.
+ */
 export const orgNodePicker = defineUiSlot({
   key: 'iam/org-node-picker',
   cardinality: 'one',
@@ -880,32 +836,6 @@ export interface OrgNodePickerContext {
    * everything below it.
    */
   loading?: boolean
-}
-
-/**
- * The same tree with no organization behind it.
- *
- * `orgNodePicker` reads the units itself when it is given none, and so asks
- * for the directory's own read permission even when a caller hands it every
- * unit - which left a screen with its own authorized list of units (a round's
- * roster, a batch's staff scope) drawing nothing at all for a reader who
- * holds that screen's permission and not the directory's. This one draws
- * exactly the units it is given, fetches nothing, and so is visible to anyone
- * signed in; the caller has already proved its own list.
- */
-export const orgNodePickerView = defineUiSlot({
-  key: 'iam/org-node-picker-view',
-  cardinality: 'one',
-})
-
-export interface OrgNodePickerViewContext extends OrgNodePickerContext {
-  nodes: NonNullable<OrgNodePickerContext['nodes']>
-  /**
-   * The kinds of those units, named, when the caller has them: the picker
-   * then offers to narrow by kind, as the directory's own does. Without them
-   * it offers search alone.
-   */
-  orgTypes?: readonly { id: string; name: string }[]
 }
 
 /**

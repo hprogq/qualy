@@ -9,6 +9,7 @@ import { literal } from '@qualy/text'
 import { Effect, Exit, Layer } from 'effect'
 import { describe, expect, it } from 'vitest'
 import { authClosure } from './support/closure.ts'
+import { erase, moveTo, stoppedBy, suspend } from './support/one-person.ts'
 import {
   createTestContext,
   databaseFor,
@@ -317,13 +318,9 @@ describe.runIf(postgresAvailable).concurrent('users', () => {
             f.as,
           )
           // out of the managed branch: refused even though the source is managed
-          const out = yield* Effect.result(
-            iam.users.setPlacement(f.tenant, userId, f.right, 1, f.as),
-          )
+          const out = yield* Effect.result(moveTo(f.right)(f.tenant, userId, f.as))
           // within it: allowed
-          const within = yield* Effect.result(
-            iam.users.setPlacement(f.tenant, userId, f.left, 1, f.as),
-          )
+          const within = yield* Effect.result(moveTo(f.left)(f.tenant, userId, f.as))
           return { out: tagOf(out), within: within._tag }
         }),
       )
@@ -400,12 +397,7 @@ describe.runIf(postgresAvailable).concurrent('users', () => {
             insert into sessions (tenant_id, user_id, auth_provider_id, token_hash, expires_at)
             select ${f.tenant}, ${userId}, p.id, 'hash', now() + interval '1 day'
               from auth_providers p where p.tenant_id = ${f.tenant} and p.code = 'local'`)
-          yield* iam.users.setStatus(
-            f.tenant,
-            userId,
-            { status: 'disabled', expectedVersion: 1 },
-            f.as,
-          )
+          yield* suspend(f.tenant, userId, f.as)
           const left = (yield* runSql(
             sql`select count(*)::int as count from sessions where user_id = ${userId}`,
           )) as unknown as { rows: { count: number }[] }
@@ -588,54 +580,9 @@ describe.runIf(postgresAvailable).concurrent('users', () => {
 })
 
 describe.runIf(postgresAvailable).concurrent('what a caller may read about people', () => {
-  it('lists by number with the unnumbered first, and a page boundary neither repeats nor skips', async () => {
-    const db = await createTestContext('effect-users-order')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const f = yield* seed()
-          const iam = yield* Iam
-          for (const [name, no] of [
-            ['Zed', '2023001'],
-            ['Amy', '2023010'],
-            ['Bob', null],
-            ['Cat', '2023002'],
-          ] as const) {
-            yield* runSql(sql`
-              insert into users (tenant_id, display_name, business_no, user_type_id, primary_org_node_id)
-              values (${f.tenant}, ${name}, ${no}, ${f.staff}, ${f.right})`)
-          }
-          const first = yield* iam.users.list(f.as, { orgNodeId: f.right, scope: 'self', limit: 3 })
-          const last = first.at(-1)!
-          const rest = yield* iam.users.list(f.as, {
-            orgNodeId: f.right,
-            scope: 'self',
-            limit: 50,
-            after: [last.businessNo ?? '', last.displayName, last.id],
-          })
-          return [...first, ...rest].map((row) => `${row.businessNo ?? '-'} ${row.displayName}`)
-        }),
-      )
-      const listed = ok(exit)
-      // whoever the fixture already stood there has no number, and neither
-      // has Bob: they lead, by name; then the numbers, ascending
-      const numbered = listed.filter((row) => !row.startsWith('-'))
-      expect(numbered).toEqual(['2023001 Zed', '2023002 Cat', '2023010 Amy'])
-      expect(
-        listed.slice(0, listed.length - numbered.length).every((row) => row.startsWith('-')),
-      ).toBe(true)
-      expect(listed).toContain('- Bob')
-      expect(new Set(listed).size).toBe(listed.length)
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('intersects the requested scope with the one the caller was actually granted', async () => {
-    // The recorded failure: the requested scope alone decided this, so a bare
-    // self grant at a node returned every user below it. A partial subtree is
-    // the correct answer here, not an error.
+  it('is what the caller was granted and no more, whatever they ask for', async () => {
+    // The recorded failure: a bare self grant at a node returned every user
+    // below it. A partial tree is the correct answer here, not an error.
     const db = await createTestContext('effect-users-read')
     try {
       const exit = await run(
@@ -643,19 +590,8 @@ describe.runIf(postgresAvailable).concurrent('what a caller may read about peopl
         Effect.gen(function* () {
           const f = yield* seed()
           const iam = yield* Iam
-          // asked for the whole tree; granted read at the root itself and
-          // over the right branch only
-          const all = yield* iam.users.list(f.as, {
-            orgNodeId: f.root,
-            scope: 'subtree',
-            limit: 50,
-          })
-          // asked for one node only
-          const justRoot = yield* iam.users.list(f.as, {
-            orgNodeId: f.root,
-            scope: 'self',
-            limit: 50,
-          })
+          // granted read at the root itself and over the right branch only
+          const all = (yield* iam.users.table(f.as, {}))!.items
           // a caller granted nothing sees nothing, and is not told why
           const stranger = one_(
             yield* runSql(sql`
@@ -663,36 +599,25 @@ describe.runIf(postgresAvailable).concurrent('what a caller may read about peopl
               values (${f.tenant}, 'Nobody', ${f.staff}, ${f.right}) returning id`),
           ).id
           const blind: Principal = { tenantId: f.tenant, userId: stranger, sessionId: 's' }
-          const nothing = yield* iam.users.list(blind, {
-            orgNodeId: f.root,
-            scope: 'subtree',
-            limit: 50,
-          })
+          const nothing = yield* iam.users.table(blind, {})
           const hidden = yield* Effect.result(iam.users.get(blind, f.onLeft))
           // read and manage are asked independently, so a person the manager
           // may change is not thereby a person they may read
           const unreadable = yield* Effect.result(iam.users.get(f.as, f.onLeft))
           const visible = yield* iam.users.get(f.as, f.onRight)
-          const search = yield* iam.users.list(f.as, {
-            orgNodeId: f.root,
-            scope: 'subtree',
-            search: 'race',
-            limit: 50,
-          })
-          return { all, justRoot, nothing, hidden, unreadable, visible, search }
+          const search = (yield* iam.users.table(f.as, { search: 'race' }))!.items
+          return { all, nothing, hidden, unreadable, visible, search }
         }),
       )
       const answer = ok(exit)
-      // Ada is inside the requested subtree and outside the granted one, so
-      // she is absent. This is the assertion the recorded bug fails.
+      // Ada stands under the root and outside what was granted, so she is
+      // absent. This is the assertion the recorded bug fails.
       expect(answer.all.map((row) => row.displayName).sort()).toEqual(['Grace', 'Manager'])
-      // the manager stands at the root, and is the only one there
-      expect(answer.justRoot.map((row) => row.displayName)).toEqual(['Manager'])
       // seen but not editable: two permissions, two answers
       expect(answer.visible.manageable).toBe(false)
       expect(tagOf(answer.unreadable)).toBe('USER_NOT_FOUND')
       // not-found and not-readable are indistinguishable on purpose
-      expect(answer.nothing).toEqual([])
+      expect(answer.nothing).toBeNull()
       expect(tagOf(answer.hidden)).toBe('USER_NOT_FOUND')
       expect(answer.search.map((row) => row.displayName)).toEqual(['Grace'])
     } finally {
@@ -994,18 +919,9 @@ describe.runIf(postgresAvailable).concurrent('the way in written for a person', 
             update: yield* Effect.result(
               iam.users.update(f.tenant, f.onRight, { displayName: 'X' }, stale, f.as),
             ),
-            status: yield* Effect.result(
-              iam.users.setStatus(
-                f.tenant,
-                f.onRight,
-                { status: 'disabled', expectedVersion: stale },
-                f.as,
-              ),
-            ),
-            remove: yield* Effect.result(iam.users.remove(f.tenant, f.onRight, stale, f.as)),
-            placement: yield* Effect.result(
-              iam.users.setPlacement(f.tenant, system, f.left, stale, f.as),
-            ),
+            status: yield* Effect.result(suspend(f.tenant, f.onRight, f.as)),
+            remove: yield* Effect.result(erase(f.tenant, f.onRight, f.as)),
+            placement: yield* Effect.result(moveTo(f.left)(f.tenant, system, f.as)),
             put: yield* Effect.result(
               iam.users.putBinding(f.tenant, system, provider, { secret: 'long-enough' }, f.as),
             ),
@@ -1015,15 +931,15 @@ describe.runIf(postgresAvailable).concurrent('the way in written for a person', 
             revoke: yield* Effect.result(iam.users.revokeBinding(f.tenant, system, provider, f.as)),
           }
           return Object.fromEntries(
-            Object.entries(answers).map(([write, answer]) => [write, tagOf(answer)]),
+            Object.entries(answers).map(([write, answer]) => [write, stoppedBy(answer)]),
           )
         }),
       )
       expect(ok(exit)).toEqual({
         update: 'ACCESS_DENIED',
-        status: 'ACCESS_DENIED',
-        remove: 'ACCESS_DENIED',
-        placement: 'ACCESS_DENIED',
+        status: 'gone',
+        remove: 'gone',
+        placement: 'gone',
         put: 'ACCESS_DENIED',
         assess: 'ACCESS_DENIED',
         revoke: 'ACCESS_DENIED',
@@ -1431,8 +1347,8 @@ describe
           Effect.gen(function* () {
             const f = yield* withAdministrators()
             const iam = yield* Iam
-            const tried = (write: Effect.Effect<unknown, unknown>) =>
-              Effect.map(Effect.result(write), (result) => tagOf(result) ?? result._tag)
+            const tried = <R>(write: Effect.Effect<unknown, unknown, R>) =>
+              Effect.map(Effect.result(write), (result) => stoppedBy(result) ?? result._tag)
             const answers = {
               put: yield* tried(
                 iam.users.putBinding(f.tenant, f.boss, f.provider, { secret: 'taken over' }, f.as),
@@ -1450,16 +1366,9 @@ describe
               type: yield* tried(
                 iam.users.update(f.tenant, f.boss, { userTypeId: f.other }, 1, f.as),
               ),
-              disable: yield* tried(
-                iam.users.setStatus(
-                  f.tenant,
-                  f.boss,
-                  { status: 'disabled', expectedVersion: 1 },
-                  f.as,
-                ),
-              ),
-              move: yield* tried(iam.users.setPlacement(f.tenant, f.boss, f.left, 1, f.as)),
-              remove: yield* tried(iam.users.remove(f.tenant, f.boss, 1, f.as)),
+              disable: yield* tried(suspend(f.tenant, f.boss, f.as)),
+              move: yield* tried(moveTo(f.left)(f.tenant, f.boss, f.as)),
+              remove: yield* tried(erase(f.tenant, f.boss, f.as)),
               retire: yield* tried(iam.users.provisioning.retireUsers(f.tenant, [f.boss], f.as)),
               // a name is the record, not the account
               rename: yield* tried(
@@ -1490,14 +1399,7 @@ describe
               rows: { credential_hash: string; revoked: boolean }[]
             }
             // the same manager over somebody who holds nothing
-            const plain = yield* tried(
-              iam.users.setStatus(
-                f.tenant,
-                f.onLeft,
-                { status: 'disabled', expectedVersion: 1 },
-                f.as,
-              ),
-            )
+            const plain = yield* tried(suspend(f.tenant, f.onLeft, f.as))
             // and an administrator over the same administrator
             const byPeer = yield* tried(
               iam.users.update(f.tenant, f.boss, { email: 'boss@school.edu.cn' }, 2, f.chiefAs),
@@ -1513,9 +1415,9 @@ describe
           email: 'ACCESS_DENIED',
           number: 'ACCESS_DENIED',
           type: 'ACCESS_DENIED',
-          disable: 'ACCESS_DENIED',
-          move: 'ACCESS_DENIED',
-          remove: 'ACCESS_DENIED',
+          disable: 'authority',
+          move: 'authority',
+          remove: 'authority',
           retire: 'ACCESS_DENIED',
           rename: 'Success',
         })
@@ -1609,20 +1511,6 @@ describe
                   ),
                   reason(
                     yield* Effect.result(
-                      iam.users.setStatus(
-                        f.tenant,
-                        userId,
-                        { status: 'disabled', expectedVersion: 1 },
-                        f.as,
-                      ),
-                    ),
-                  ),
-                  reason(yield* Effect.result(iam.users.remove(f.tenant, userId, 1, f.as))),
-                  reason(
-                    yield* Effect.result(iam.users.setPlacement(f.tenant, userId, f.left, 1, f.as)),
-                  ),
-                  reason(
-                    yield* Effect.result(
                       iam.users.putBinding(
                         f.tenant,
                         userId,
@@ -1642,11 +1530,16 @@ describe
                   ),
                 ]
               })
+            const changes = (userId: string) =>
+              Effect.forEach([suspend, erase, moveTo(f.left)], (change) =>
+                Effect.map(Effect.result(change(f.tenant, userId, f.as)), stoppedBy),
+              )
             return {
               nobody: yield* answers(nobody),
               gone: yield* answers(gone),
               // Grace stands on the right branch, which the manager does not administer
               outOfReach: yield* answers(f.onRight),
+              changes: yield* Effect.forEach([nobody, gone, f.onRight], changes),
             }
           }),
         )
@@ -1655,6 +1548,7 @@ describe
         expect(answer.outOfReach[0]).toMatch(/^ACCESS_DENIED:/)
         expect(answer.nobody).toEqual(answer.outOfReach)
         expect(answer.gone).toEqual(answer.outOfReach)
+        expect(new Set(answer.changes.flat())).toEqual(new Set(['gone']))
       } finally {
         await db.dispose()
       }

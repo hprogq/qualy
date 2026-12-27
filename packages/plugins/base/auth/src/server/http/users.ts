@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { HttpServerResponse } from 'effect/http'
-import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
+import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { PeopleChangeCatalog } from '@qualy/auth-contract/changes'
@@ -165,60 +165,6 @@ export const userHandlers = handlersOf({
     )
   }),
 
-  listUsers: Effect.fn('iam.listUsers.handler')(function* ({ query }) {
-    const iam = yield* Iam
-    const principal = yield* CurrentUser
-    yield* requireUserRead(principal)
-    const limit = pageSize(query.limit, DEFAULT_PAGE_SIZE)
-    const scope = query.scope ?? 'subtree'
-    if (query.page !== undefined) {
-      const found = yield* iam.users.page(principal, {
-        orgNodeId: query.orgNodeId,
-        scope,
-        status: query.status,
-        search: query.search,
-        userTypeId: query.userTypeId,
-        page: pageNumber(query.page),
-        limit,
-      })
-      return {
-        items: found.items.map(toUserDto),
-        nextCursor: null,
-        total: found.total,
-        page: found.page,
-        pageSize: limit,
-      }
-    }
-    const status = query.status
-    // the cursor belongs to this anchor, scope and search and no other
-    // every filter is in the fingerprint: a cursor from one question
-    // applied to another silently skips or repeats people
-    const fingerprint = `users:${query.orgNodeId}:${scope}:${query.search ?? ''}:${query.userTypeId ?? ''}:${query.status ?? ''}`
-    const key = readQueryCursor(query.cursor, fingerprint, ['text', 'text', 'uuid'])
-    if (key === null) return yield* cursorUnusable()
-    const found = yield* iam.users.list(principal, {
-      orgNodeId: query.orgNodeId,
-      scope,
-      status,
-      search: query.search,
-      userTypeId: query.userTypeId,
-      after: key,
-      limit: limit + 1,
-    })
-    const items = found.slice(0, limit)
-    const last = items.at(-1)
-    return {
-      items: items.map(toUserDto),
-      nextCursor:
-        found.length > limit && last
-          ? encodeQueryCursor(fingerprint, [last.businessNo ?? '', last.displayName, last.id])
-          : null,
-      total: null,
-      page: null,
-      pageSize: null,
-    }
-  }),
-
   getUser: Effect.fn('iam.getUser.handler')(function* ({ params }) {
     const iam = yield* Iam
     const principal = yield* CurrentUser
@@ -260,38 +206,6 @@ export const userHandlers = handlersOf({
         locale: yield* recipientLocaleOf(principal.tenantId, params.userId).pipe(Effect.orDie),
       })
     }
-    return { ok: true as const }
-  }),
-
-  setUserPlacement: Effect.fn('iam.setUserPlacement.handler')(function* ({ params, payload }) {
-    const iam = yield* Iam
-    const principal = yield* CurrentUser
-    yield* iam.users.setPlacement(
-      principal.tenantId,
-      params.userId,
-      payload.primaryOrgNodeId,
-      payload.version,
-      principal,
-    )
-    return { ok: true as const }
-  }),
-
-  setUserStatus: Effect.fn('iam.setUserStatus.handler')(function* ({ params, payload }) {
-    const iam = yield* Iam
-    const principal = yield* CurrentUser
-    yield* iam.users.setStatus(
-      principal.tenantId,
-      params.userId,
-      { status: payload.status, expectedVersion: payload.version },
-      principal,
-    )
-    return { ok: true as const }
-  }),
-
-  deleteUser: Effect.fn('iam.deleteUser.handler')(function* ({ params, query }) {
-    const iam = yield* Iam
-    const principal = yield* CurrentUser
-    yield* iam.users.remove(principal.tenantId, params.userId, Number(query.version), principal)
     return { ok: true as const }
   }),
 

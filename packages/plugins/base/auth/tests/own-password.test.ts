@@ -24,6 +24,7 @@ import {
   tagOf,
   tokenFrom,
 } from './support/email-accounts.ts'
+import { suspend } from './support/one-person.ts'
 
 // One’s own password: the first one, another one, and showing it is still you.
 
@@ -182,12 +183,7 @@ describe.runIf(postgresAvailable)(
                     break
                   }
                   case 'user':
-                    yield* iam.users.setStatus(
-                      f.tenant,
-                      f.ada,
-                      { status: 'disabled', expectedVersion: 1 },
-                      admin,
-                    )
+                    yield* suspend(f.tenant, f.ada, admin)
                     break
                   case 'reauthentication':
                     yield* runSql(sql`

@@ -42,21 +42,6 @@ export const makeUsersAuthority = (deps: UsersDeps) => {
     )
 
   /**
-   * The locked transaction for a lifecycle write: it changes a person's
-   * state, never where they stand, so the placement constraint is not
-   * reachable and not among what it may answer.
-   */
-  const writeState = <A, E, R>(tenantId: string, body: () => Effect.Effect<A, E, R>) =>
-    withDb(
-      transaction(
-        Effect.gen(function* () {
-          yield* lockTenant(tenantId)
-          return yield* body()
-        }),
-      ),
-    ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error)))
-
-  /**
    * The same locked transaction for a write that touches no row of `users`:
    * the placement constraint cannot be reached from a binding, so it is not
    * translated here and does not appear among what these writes may answer.
@@ -240,7 +225,6 @@ export const makeUsersAuthority = (deps: UsersDeps) => {
 
   return {
     write,
-    writeState,
     writeBinding,
     manages,
     administered,
