@@ -623,12 +623,13 @@ export const acquire = (prepared, context) => web.acquire({
   console.log('workspace navigation: returning to all rounds kept the outgoing rail intact')
   await page.goto(rosterUrl, { waitUntil: 'networkidle' })
   await checkLayoutPreferences(page, rosterUrl, `${site}/organization/users`)
-  // Before the browser can read its device zone, an audit cell must not
-  // show a timestamp on the server's clock that it later replaces.
+  // The trail is read on the calendar of whoever reads it: once the device has
+  // said its zone, the server draws every time on that clock, and nothing of
+  // what it drew is replaced when the page is taken over.
   const auditContext = await browser.newContext({
     locale: 'en-US',
     timezoneId: 'Asia/Shanghai',
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 1280, height: 844 },
     reducedMotion: 'reduce',
     storageState: await context.storageState(),
   })
@@ -636,111 +637,40 @@ export const acquire = (prepared, context) => web.acquire({
     const auditUrl = `${site}/organization/audit`
     const audit = await auditContext.newPage()
     audit.on('pageerror', (error) => errors.push(error.message))
+    // any page at all tells the server where this device is
+    await audit.goto(`${site}/account`, { waitUntil: 'networkidle' })
     let resumeAudit!: () => void
     const scripts = new Promise<void>((resolve) => {
       resumeAudit = resolve
     })
     const entry = (target: URL) => target.pathname.includes('virtual:vite-rsc/entry-browser')
-    const row = audit.getByTestId('audit-row').first()
-    const stamp = row.locator('time')
-    let instant: string
+    const stamp = audit.locator('[data-row] time').first()
+    let drawn: string
     try {
       await audit.route(entry, async (route) => {
         await scripts
         await route.continue()
       })
-      const response = await audit.goto(auditUrl, { waitUntil: 'commit' })
-      assert.match(await response!.text(), /<button[^>]+data-testid="audit-row"/)
+      await audit.goto(auditUrl, { waitUntil: 'commit' })
       await stamp.waitFor()
-      const iso = await stamp.getAttribute('datetime')
-      assert.ok(iso)
-      instant = iso
-      assert.equal(await stamp.innerText(), '')
-      assert.equal(await stamp.getAttribute('aria-busy'), 'true')
+      drawn = await stamp.innerText()
     } finally {
       resumeAudit()
     }
-    await audit.waitForLoadState('networkidle')
-    await row.click()
-    await audit.getByTestId('audit-detail').waitFor()
-    const localClock = new Intl.DateTimeFormat('en-US', {
+    const instant = await stamp.getAttribute('datetime')
+    assert.ok(instant)
+    const localClock = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Shanghai',
-      hour: 'numeric',
+      hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
     }).format(new Date(instant))
-    assert.equal(await stamp.getAttribute('datetime'), instant)
-    assert.equal(await stamp.getAttribute('aria-busy'), null)
-    assert.ok(
-      (await stamp.innerText()).replace(/\s+/g, ' ').includes(localClock.replace(/\s+/g, ' ')),
-    )
-    await audit.getByTestId('audit-detail').getByText(instant, { exact: true }).waitFor()
+    assert.ok(drawn.includes(localClock), `${drawn} must be ${localClock} on the reader's clock`)
+    await audit.waitForLoadState('networkidle')
+    assert.equal(await stamp.innerText(), drawn)
+    await audit.locator('[data-row]').first().click()
+    await audit.getByTestId('act-drawer').waitFor()
     await audit.unroute(entry)
-    console.log(
-      'audit: no pre-hydration clock; device time after hydration and the original UTC instant in details',
-    )
-    let releasePeople!: () => void
-    const people = new Promise<void>((resolve) => {
-      releasePeople = resolve
-    })
-    await audit.route('**/api/iam/users?**', async (route) => {
-      await people
-      const response = await route.fetch()
-      const read = (await response.json()) as { items: { id: string }[] }
-      assert.ok(read.items[0])
-      // Give the test a genuinely full page and pager without mutating the directory.
-      const items = Array.from({ length: 20 }, (_, i) => ({
-        ...read.items[i % read.items.length]!,
-        id: read.items[0]!.id.slice(0, -3) + i.toString(16).padStart(3, '0'),
-      }))
-      await route.fulfill({ response, json: { ...read, items, total: 45 } })
-    })
-    const shapes = await audit.evaluateHandle<(stop?: boolean) => number[]>(`(() => {
-      const heights = new Set()
-      const sample = () => {
-        const dialog = document.querySelector('[data-slot="dialog-content"]')
-        if (dialog?.checkVisibility()) heights.add(Math.round(dialog.getBoundingClientRect().height))
-      }
-      const observer = new MutationObserver(sample)
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-      const frames = setInterval(sample, 16)
-      return (stop) => {
-        if (stop) {
-          observer.disconnect()
-          clearInterval(frames)
-        }
-        return [...heights]
-      }
-    })()`)
-    try {
-      await audit.getByRole('button', { name: 'Anybody', exact: true }).click()
-      const picker = audit.getByTestId('people-picker')
-      const list = audit.getByTestId('people-picker-list')
-      const dialog = audit.getByRole('dialog', { name: 'Whose operations' })
-      await list.and(audit.locator('[aria-busy="true"]')).waitFor()
-      const before = (await dialog.boundingBox())?.height
-      assert.ok(before && before > 300)
-      releasePeople()
-      await picker.getByTestId('people-picker-row').first().waitFor()
-      const pager = picker.getByTestId('people-picker-pager')
-      await pager.waitFor()
-      const after = (await dialog.boundingBox())?.height
-      assert.ok(after)
-      assert.ok(Math.abs(after - before) <= 1, 'Rows and pagination must fit the same dialog seat')
-      const frames = await shapes.evaluate((read) => read())
-      assert.ok(
-        frames.length > 0 && frames.every((height) => Math.abs(height - after) <= 1),
-        `Audit picker height must stay fixed through loading: ${frames.join(', ')}`,
-      )
-      const bottom = (await pager.boundingBox())!
-      assert.ok(bottom.y + bottom.height <= 844, 'The pager must remain inside the mobile sheet')
-      console.log('audit: cold mobile picker kept its height and pagination in view')
-    } finally {
-      releasePeople()
-      await shapes.evaluate((read) => read(true))
-      await shapes.dispose()
-    }
+    console.log('audit: the server draws on the clock of the device, and one act opens beside it')
   } finally {
     await auditContext.close()
   }

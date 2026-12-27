@@ -12,6 +12,7 @@ import {
   permissionOf,
   userDetailNavigation,
 } from '@qualy/ui-contract'
+import { auditActions } from './actions.ts'
 import { auditApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
@@ -95,6 +96,7 @@ const plugin = Plugin.define(
   }),
   Access.permissions('audit', permissions),
   Audit.provider,
+  Audit.actions('audit', auditActions),
   Api.group(auditApiGroup, auditApiHandlers),
   Plugin.layer(serviceLayer),
 )

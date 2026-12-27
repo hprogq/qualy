@@ -406,6 +406,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-assessment-formula/language/plugin': 'how such a language says that it is there',
   '@qualy/plugin-assessment-formula/language/sandbox': 'what such a language brings the sandbox',
   '@qualy/plugin-assessment-formula/language/worker': 'what such a language has its compiler in',
+  '@qualy/plugin-audit/client/log':
+    'what was done to the things a page is about, for whoever may read the trail',
   '@qualy/plugin-auth/api': 'a neighbour api group, which is a contract leaf',
   '@qualy/plugin-rbac/api': 'a neighbour api group',
   '@qualy/plugin-auth/db': 'a table closure, which is the schema graph and not the runtime one',

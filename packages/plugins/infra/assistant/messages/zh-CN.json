@@ -142,5 +142,6 @@
   "heldNone": "请至少选择一项。",
   "lineLeft": "未选",
   "unfoldLine": "查看「{name}」的内容",
-  "foldLine": "收起「{name}」的内容"
+  "foldLine": "收起「{name}」的内容",
+  "audit_areaAssistant": "AI 助手"
 }

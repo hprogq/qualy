@@ -1,4 +1,5 @@
 import { Db, type ScopedKysely } from '@qualy/plugin-database/plugin'
+import { Effect } from 'effect'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { entities } from '../db/entities.ts'
@@ -13,3 +14,9 @@ const closure = [...orgEntities, ...authEntities, ...entities] as const
 export const db = Db.scope(closure)
 
 export type Db = ScopedKysely<typeof closure>
+
+/**
+ * One reading of the trail. None is written to fail: one that does is a
+ * defect, and no answer for whoever asked.
+ */
+export const read = <A>(run: (k: Db) => Promise<A>) => Effect.orDie(db.query(run))

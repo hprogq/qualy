@@ -385,5 +385,6 @@
   "news_elsewhere": "Changes not listed below: {what}",
   "news_later": "After the cut-off: {how}",
   "news_fromTo": "{from} → {to}",
-  "set_withinPick": "Choose who can see it"
+  "set_withinPick": "Choose who can see it",
+  "audit_areaPublications": "Publications"
 }

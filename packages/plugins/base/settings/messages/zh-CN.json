@@ -18,5 +18,6 @@
   "terminology_localeEnUs": "English",
   "error_notFound": "该设置不存在。",
   "error_versionConflict": "该术语刚被其他人修改，请刷新后重试。",
-  "error_valueInvalid": "填写的内容不符合要求。"
+  "error_valueInvalid": "填写的内容不符合要求。",
+  "audit_areaTerms": "术语"
 }

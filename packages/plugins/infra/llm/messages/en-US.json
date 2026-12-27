@@ -151,5 +151,6 @@
   "open_ability": "Open “{name}”",
   "open_abilities": "Open {count} abilities",
   "first_deployment": "deployment and third-party model service description",
-  "terms_abilities": "Ability terms"
+  "terms_abilities": "Ability terms",
+  "audit_areaAi": "AI assistance"
 }

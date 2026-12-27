@@ -139,5 +139,7 @@
   "error_invalidMove": "组织无法移动到自身或其下级组织中。",
   "navigation_organization": "组织架构",
   "navGroup_organization": "组织与权限",
-  "permissionGroup_structure": "组织"
+  "permissionGroup_structure": "组织",
+  "audit_areaUnits": "组织结构",
+  "audit_areaTypes": "组织类型"
 }

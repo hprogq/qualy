@@ -1,11 +1,17 @@
 import { Schema } from 'effect'
-import { AuditAction } from '@qualy/audit-contract/action'
+import { AuditAction, AuditArea } from '@qualy/audit-contract/action'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
+
+const formulasArea = AuditArea.define({
+  id: 'formulas',
+  name: text(m.audit_areaFormulas),
+  order: 70,
+})
 
 // Only what leaves no other trace. Publication is deliberately absent: a
 // published version IS the domain history - immutable row, publisher and
@@ -18,6 +24,7 @@ export const FormulaFunctionCreated = AuditAction.define({
   code: 'assessment.formula.create',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_create),
   details: Schema.Struct({}),
 })
@@ -33,6 +40,7 @@ export const FormulaFunctionDetailsChanged = AuditAction.define({
   code: 'assessment.formula.details.change',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_detailsChange),
   details: Schema.Struct({
     name: Schema.optional(Schema.Struct({ from: Schema.String, to: Schema.String })),
@@ -44,6 +52,7 @@ export const FormulaFunctionArchived = AuditAction.define({
   code: 'assessment.formula.archive',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_archive),
   details: Schema.Struct({}),
 })
@@ -60,6 +69,7 @@ export const FormulaVersionSharingChanged = AuditAction.define({
   code: 'assessment.formula.sharing.change',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_sharingChange),
   details: Schema.Struct({
     versionId: Schema.String,
@@ -81,6 +91,7 @@ export const FormulaVersionInfoChanged = AuditAction.define({
   code: 'assessment.formula.version.info.change',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_versionInfoChange),
   details: Schema.Struct({
     versionId: Schema.String,
@@ -105,6 +116,7 @@ export const FormulaFunctionDeleted = AuditAction.define({
   code: 'assessment.formula.delete',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_delete),
   details: Schema.Struct({}),
 })
@@ -113,6 +125,7 @@ export const FormulaFunctionRestored = AuditAction.define({
   code: 'assessment.formula.restore',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_restore),
   details: Schema.Struct({}),
 })
@@ -128,6 +141,7 @@ export const FormulaTemplateCopied = AuditAction.define({
   code: 'assessment.formula.template.copy',
   target: 'assessment.formula',
   version: 1,
+  area: formulasArea,
   name: text(m.audit_templateCopy),
   details: Schema.Struct({ sourceVersionId: Schema.String }),
 })

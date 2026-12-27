@@ -537,5 +537,6 @@
   "templates_copiedVersion": "复制自「{release}」",
   "templates_version": "{release}，{when}发布",
   "list_more": "加载更多",
-  "templates_copiedOlder": "复制自「{release}」，已有更新的版本"
+  "templates_copiedOlder": "复制自「{release}」，已有更新的版本",
+  "audit_areaFormulas": "计分公式"
 }

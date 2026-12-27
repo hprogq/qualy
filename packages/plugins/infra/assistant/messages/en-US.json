@@ -142,5 +142,6 @@
   "heldNone": "Select at least one.",
   "lineLeft": "Left out",
   "unfoldLine": "Show what is in “{name}”",
-  "foldLine": "Hide what is in “{name}”"
+  "foldLine": "Hide what is in “{name}”",
+  "audit_areaAssistant": "AI assistant"
 }

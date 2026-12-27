@@ -537,5 +537,6 @@
   "templates_copiedVersion": "Copied from “{release}”",
   "templates_version": "{release}, published {when}",
   "list_more": "Load more",
-  "templates_copiedOlder": "Copied from “{release}”, a newer version is available"
+  "templates_copiedOlder": "Copied from “{release}”, a newer version is available",
+  "audit_areaFormulas": "Scoring formulas"
 }

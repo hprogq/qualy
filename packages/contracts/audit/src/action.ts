@@ -1,4 +1,4 @@
-import type { Schema } from 'effect'
+import { Schema } from 'effect'
 import type { Text } from '@qualy/text'
 
 /**
@@ -17,6 +17,34 @@ export type AuditDetailsSchema = Schema.Codec<any, any, never, never>
 // and the version is written beside every row so a schema that later changes
 // meaning does not silently reinterpret the JSON already stored under it.
 
+/**
+ * What part of the product an action belongs to, as a reader of the trail
+ * looks for it: the people, the roles, the ways of signing in. Declared by the
+ * plugin that owns the part, and shared by its actions.
+ */
+export interface AuditArea {
+  readonly id: string
+  readonly name: Text
+  /** where it stands among the others */
+  readonly order: number
+}
+
+export const AuditArea = { define: (area: AuditArea): AuditArea => area }
+
+/**
+ * What an operation changed, each with what it was and what it is, for a
+ * details schema to hold under `changes`. What the fields are called is the
+ * action's to say (`fields`); a side that says nothing is null.
+ */
+export const auditChanges = Schema.Array(
+  Schema.Struct({
+    field: Schema.String,
+    from: Schema.NullOr(Schema.String),
+    to: Schema.NullOr(Schema.String),
+  }),
+)
+export type AuditChange = (typeof auditChanges.Type)[number]
+
 export interface AuditAction<Details extends AuditDetailsSchema = AuditDetailsSchema> {
   readonly _tag: 'AuditAction'
   /** dotted, stable, and owned: `auth.user.disable` */
@@ -34,8 +62,11 @@ export interface AuditAction<Details extends AuditDetailsSchema = AuditDetailsSc
    * shape it is looking at; the history itself is never rewritten.
    */
   readonly version: number
+  readonly area: AuditArea
   /** what a reader of the audit screen sees, rendered in that reader's language */
   readonly name: Text
+  /** what the fields its details name are called, where they name any */
+  readonly fields?: Readonly<Record<string, Text>>
   /**
    * What the person it happened to reads about it, in their own account's
    * activity, where the audit screen's name - an administrator's words for
@@ -57,7 +88,9 @@ export const AuditAction = {
     readonly code: string
     readonly target?: string
     readonly version: number
+    readonly area: AuditArea
     readonly name: Text
+    readonly fields?: Readonly<Record<string, Text>>
     readonly subject?: Text
     readonly details: Details
   }): AuditAction<Details> => ({ _tag: 'AuditAction', ...options }),

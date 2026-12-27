@@ -151,5 +151,6 @@
   "open_ability": "开通「{name}」",
   "open_abilities": "开通 {count} 项能力",
   "first_deployment": "《当前部署与第三方模型服务说明》",
-  "terms_abilities": "能力条款"
+  "terms_abilities": "能力条款",
+  "audit_areaAi": "AI 辅助"
 }

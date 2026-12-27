@@ -308,7 +308,7 @@
   "packages/plugins/assessment/formula/tests/template-discovery.test.ts": 1.8,
   "packages/plugins/assessment/formula/tests/try-records.browser.test.tsx": 1.7,
   "packages/plugins/assessment/formula/tests/version-sharing.test.ts": 1.7,
-  "packages/plugins/base/audit/tests/audit-events.browser.test.tsx": 3.6,
+  "packages/plugins/base/audit/tests/audit-trail.browser.test.tsx": 3.6,
   "packages/plugins/base/audit/tests/audit-handlers.test.ts": 0.6,
   "packages/plugins/base/audit/tests/effect-audit.test.ts": 1.9,
   "packages/plugins/base/audit/tests/user-audit.browser.test.tsx": 1,

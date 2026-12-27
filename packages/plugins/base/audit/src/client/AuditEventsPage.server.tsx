@@ -1,45 +1,65 @@
+import { Schema } from 'effect'
+import { uuidInput } from '@qualy/api-kit/schema'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
+import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
 import { answersOf } from '@qualy/web-rsc/queries'
-import { peoplePicker } from '@qualy/ui-contract'
 import { auditApi } from './api.ts'
-import { eventsQueryOf } from './events-place.ts'
 import AuditEventsPage from './AuditEventsPage.tsx'
+import { actRead, actsRead, SIGN_INS, signInsRead, summaryRead, trailPlaceOf } from './reads.ts'
 
-// Deliver the authorized picker reference with the page, not after the
-// modal has opened and a second RSC response has started loading its CSS.
-export const prefetch: SurfacePrefetch = async ({ manifest }) => {
-  const pickers = manifest.slots[peoplePicker.key] ?? []
-  if (pickers.length === 0) return undefined
+// The trail as a server draws it (docs/adr/0012-rsc-data-mode.md): how much
+// there was, the page of the list the address names and the act it has open,
+// read as the page reads them and handed to it.
+
+const namesAct = Schema.is(uuidInput)
+
+const summary = (view: string, zone: string) => {
+  const read = summaryRead(view, zone)
+  const key = queryKeyOf('audit', 'summarizeAudit', read)
   return {
-    slotReferences: pickers.map(({ id }) => ({ kind: 'slot', slot: peoplePicker.key, id })),
+    key,
+    exit: readApiExit(auditApi, (client) => client.audit.summarizeAudit(read), { key }),
   }
 }
 
-// The audit log as a server draws it (docs/adr/0012-rsc-data-mode.md): what
-// the log may be narrowed by, and the page of events the address names, read
-// as the page reads them and handed to it.
-
 export default async function AuditEvents() {
-  const search = renderRequest().url.searchParams
-  const optionsRead = {}
-  const eventsRead = { query: eventsQueryOf((key) => search.get(key) ?? '') }
-  const options = queryKeyOf('audit', 'getAuditEventOptions', optionsRead)
-  const events = queryKeyOf('audit', 'listAuditEvents', eventsRead)
+  const request = renderRequest()
+  const place = trailPlaceOf((key) => request.url.searchParams.get(key) ?? '')
+  const zone = request.zone ?? 'UTC'
+  const listed = () => {
+    if (place.view === SIGN_INS) {
+      const read = signInsRead(place, zone)
+      const days = { query: { zone } }
+      const [key, daysKey] = [
+        queryKeyOf('audit', 'listSignIns', read),
+        queryKeyOf('audit', 'summarizeSignIns', days),
+      ]
+      return [
+        { key, exit: readApiExit(auditApi, (client) => client.audit.listSignIns(read), { key }) },
+        {
+          key: daysKey,
+          exit: readApiExit(auditApi, (client) => client.audit.summarizeSignIns(days), {
+            key: daysKey,
+          }),
+        },
+      ]
+    }
+    const read = actsRead(place, zone)
+    const key = queryKeyOf('audit', 'listAuditActs', read)
+    return [
+      { key, exit: readApiExit(auditApi, (client) => client.audit.listAuditActs(read), { key }) },
+    ]
+  }
+  const opened = () => {
+    const read = actRead(place.act)
+    const key = queryKeyOf('audit', 'getAuditAct', read)
+    return { key, exit: readApiExit(auditApi, (client) => client.audit.getAuditAct(read), { key }) }
+  }
   const handed = await answersOf([
-    {
-      key: options,
-      exit: readApiExit(auditApi, (client) => client.audit.getAuditEventOptions(optionsRead), {
-        key: options,
-      }),
-    },
-    {
-      key: events,
-      exit: readApiExit(auditApi, (client) => client.audit.listAuditEvents(eventsRead), {
-        key: events,
-      }),
-    },
+    summary(place.view, zone),
+    ...listed(),
+    ...(namesAct(place.act) ? [opened()] : []),
   ])
   return (
     <QueryHydration {...handed}>

@@ -1,11 +1,19 @@
 import { Schema } from 'effect'
-import { AuditAction } from '@qualy/audit-contract/action'
+import { AuditAction, AuditArea } from '@qualy/audit-contract/action'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
+
+const usersArea = AuditArea.define({ id: 'users', name: text(m.audit_areaUsers), order: 30 })
+const userTypesArea = AuditArea.define({
+  id: 'user-types',
+  name: text(m.audit_areaUserTypes),
+  order: 40,
+})
+const loginsArea = AuditArea.define({ id: 'logins', name: text(m.audit_areaLogins), order: 60 })
 
 // The identity domain's audit actions: pure constants, like ./permissions.
 // Details name ids and field names, never values - what changed is the
@@ -17,6 +25,7 @@ export const UserCreated = AuditAction.define({
   code: 'auth.user.create',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userCreate),
   details: Schema.Struct({ userTypeId: id, orgNodeId: id }),
 })
@@ -25,6 +34,7 @@ export const UserUpdated = AuditAction.define({
   code: 'auth.user.update',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userUpdate),
   subject: text(m.auditSubject_userUpdate),
   details: Schema.Struct({
@@ -36,6 +46,7 @@ export const UserMoved = AuditAction.define({
   code: 'auth.user.move',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userMove),
   subject: text(m.auditSubject_userMove),
   details: Schema.Struct({ fromOrgNodeId: id, toOrgNodeId: id }),
@@ -45,6 +56,7 @@ export const UserEnabled = AuditAction.define({
   code: 'auth.user.enable',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userEnable),
   subject: text(m.auditSubject_userEnable),
   details: Schema.Struct({}),
@@ -54,6 +66,7 @@ export const UserDisabled = AuditAction.define({
   code: 'auth.user.disable',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userDisable),
   subject: text(m.auditSubject_userDisable),
   details: Schema.Struct({}),
@@ -63,6 +76,7 @@ export const UserDeleted = AuditAction.define({
   code: 'auth.user.delete',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userDelete),
   // the counts say what fell with the person; the ids say where they stood,
   // which the row itself stops saying if the unit or type is later removed
@@ -81,6 +95,7 @@ export const UserTypeCreated = AuditAction.define({
   code: 'auth.user-type.create',
   target: 'auth.user-type',
   version: 1,
+  area: userTypesArea,
   name: text(m.audit_userTypeCreate),
   details: Schema.Struct({ placementMode }),
 })
@@ -89,6 +104,7 @@ export const UserTypeUpdated = AuditAction.define({
   code: 'auth.user-type.update',
   target: 'auth.user-type',
   version: 1,
+  area: userTypesArea,
   name: text(m.audit_userTypeUpdate),
   details: Schema.Struct({
     fields: Schema.Array(Schema.Literals(['name', 'description', 'sortOrder'])),
@@ -99,6 +115,7 @@ export const UserTypeEnabled = AuditAction.define({
   code: 'auth.user-type.enable',
   target: 'auth.user-type',
   version: 1,
+  area: userTypesArea,
   name: text(m.audit_userTypeEnable),
   details: Schema.Struct({}),
 })
@@ -107,6 +124,7 @@ export const UserTypeDisabled = AuditAction.define({
   code: 'auth.user-type.disable',
   target: 'auth.user-type',
   version: 1,
+  area: userTypesArea,
   name: text(m.audit_userTypeDisable),
   details: Schema.Struct({}),
 })
@@ -115,6 +133,7 @@ export const UserTypePlacementUpdated = AuditAction.define({
   code: 'auth.user-type.placement.update',
   target: 'auth.user-type',
   version: 1,
+  area: userTypesArea,
   name: text(m.audit_userTypePlacement),
   details: Schema.Struct({ mode: placementMode, orgTypeCount: Schema.Number }),
 })
@@ -123,6 +142,7 @@ export const UserTypeDeleted = AuditAction.define({
   code: 'auth.user-type.delete',
   target: 'auth.user-type',
   version: 1,
+  area: userTypesArea,
   name: text(m.audit_userTypeDelete),
   details: Schema.Struct({}),
 })
@@ -131,6 +151,7 @@ export const ProviderAudienceUpdated = AuditAction.define({
   code: 'auth.provider.audience.update',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerAudience),
   // `endedSessions`: the sessions of people it no longer admits, signed out
   // with the change
@@ -145,6 +166,7 @@ export const ProviderCreated = AuditAction.define({
   code: 'auth.provider.create',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerCreate),
   details: Schema.Struct({ type: Schema.String, code: Schema.String }),
 })
@@ -153,6 +175,7 @@ export const ProviderUpdated = AuditAction.define({
   code: 'auth.provider.update',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerUpdate),
   // which settings moved (`name`, or a field key of the entrance's kind, a
   // cleared secret included), never what they moved to
@@ -165,6 +188,7 @@ export const ProviderDeleted = AuditAction.define({
   code: 'auth.provider.delete',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerDelete),
   details: Schema.Struct({
     type: Schema.String,
@@ -178,6 +202,7 @@ export const ProviderStatusChanged = AuditAction.define({
   code: 'auth.provider.status',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerStatus),
   // `endedSessions`: signed out because the entrance went out of service
   details: Schema.Struct({
@@ -190,6 +215,7 @@ export const ProvidersReordered = AuditAction.define({
   code: 'auth.provider.reorder',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerReorder),
   // `primary`: the doors listed in full, first in `order`
   details: Schema.Struct({ order: Schema.Array(id), primary: Schema.Array(id) }),
@@ -199,6 +225,7 @@ export const ProviderRecommended = AuditAction.define({
   code: 'auth.provider.recommend',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerRecommend),
   details: Schema.Struct({ providerId: Schema.NullOr(id) }),
 })
@@ -209,6 +236,7 @@ export const ProviderIconChanged = AuditAction.define({
   code: 'auth.provider.icon',
   target: 'auth.provider',
   version: 1,
+  area: loginsArea,
   name: text(m.audit_providerIcon),
   details: Schema.Struct({
     icon: Schema.Literals(['builtin', 'upload', 'svg', 'clear', 'default']),
@@ -227,6 +255,7 @@ export const BindingWritten = AuditAction.define({
   code: 'auth.binding.write',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_bindingWrite),
   subject: text(m.auditSubject_bindingWrite),
   details: Schema.Struct({
@@ -242,6 +271,7 @@ export const BindingRevoked = AuditAction.define({
   code: 'auth.binding.revoke',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_bindingRevoke),
   subject: text(m.auditSubject_bindingRevoke),
   details: Schema.Struct({ providerId: id, bindingId: id, endedSessions: Schema.Number }),
@@ -254,6 +284,7 @@ export const SessionsEnded = AuditAction.define({
   code: 'auth.session.revoke',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_sessionRevoke),
   subject: text(m.auditSubject_sessionRevoke),
   details: Schema.Struct({ scope: Schema.Literals(['one', 'others']), ended: Schema.Number }),
@@ -266,6 +297,7 @@ export const UserSessionsEnded = AuditAction.define({
   code: 'auth.user.session.revoke',
   target: 'auth.user',
   version: 1,
+  area: usersArea,
   name: text(m.audit_userSessionRevoke),
   subject: text(m.auditSubject_userSessionRevoke),
   details: Schema.Struct({ scope: Schema.Literals(['one', 'all']), ended: Schema.Number }),

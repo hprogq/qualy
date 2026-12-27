@@ -139,5 +139,7 @@
   "error_invalidMove": "A node cannot be moved into itself or its own subtree.",
   "navigation_organization": "Organization tree",
   "navGroup_organization": "Organization & access",
-  "permissionGroup_structure": "Organization"
+  "permissionGroup_structure": "Organization",
+  "audit_areaUnits": "Organization",
+  "audit_areaTypes": "Organization types"
 }

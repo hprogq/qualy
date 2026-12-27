@@ -385,5 +385,6 @@
   "news_elsewhere": "未列在下方的变动：{what}",
   "news_later": "截止后{how}",
   "news_fromTo": "{from} → {to}",
-  "set_withinPick": "选择可见范围"
+  "set_withinPick": "选择可见范围",
+  "audit_areaPublications": "公示"
 }

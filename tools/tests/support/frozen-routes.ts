@@ -47,8 +47,14 @@ export const FROZEN_ROUTES = [
   'GET /app/manifest',
   'GET /app/observability',
 
-  'GET /audit/events',
-  'GET /audit/event-options',
+  'GET /audit/acts',
+  'GET /audit/acts/{eventId}',
+  'GET /audit/acts/{eventId}/targets',
+  'GET /audit/areas',
+  'GET /audit/sign-ins',
+  'GET /audit/sign-ins/summary',
+  'GET /audit/summary',
+  'POST /audit/exports',
 
   'GET /tenant/terminology',
   'PUT /tenant/terminology/{namespace}/{name}',

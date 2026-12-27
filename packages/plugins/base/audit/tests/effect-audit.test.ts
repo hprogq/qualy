@@ -12,12 +12,11 @@ import { transaction, type Orm } from '@qualy/plugin-database/server'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { RequestContext } from '@qualy/api-kit/request'
-import { AuditAction } from '@qualy/audit-contract/action'
+import { AuditAction, AuditArea } from '@qualy/audit-contract/action'
 import { Audit, AuditActionCatalog } from '@qualy/audit-contract/effect'
 import { compileActionCatalog } from '@qualy/audit-contract/plugin'
 import { entities as auditEntities } from '../src/db/entities.ts'
 import { db as auditDb } from '../src/server/db.ts'
-import { listEvents } from '../src/server/index.ts'
 import { writerLayer } from '../src/server/writer.ts'
 
 // The writer under its two promises: an event can only be what a declared
@@ -27,10 +26,13 @@ import { writerLayer } from '../src/server/writer.ts'
 
 const closure = [...orgEntities, ...authEntities, ...auditEntities] as const
 
+const area = AuditArea.define({ id: 'test', name: literal('Test'), order: 1 })
+
 const UserDisabled = AuditAction.define({
   code: 'auth.user.disable',
   target: 'auth.user',
   version: 1,
+  area,
   name: literal('Disable user'),
   subject: literal('Your account was disabled'),
   details: Schema.Struct({
@@ -43,6 +45,7 @@ const UserDisabled = AuditAction.define({
 const FreeForm = AuditAction.define({
   code: 'audit.test.free-form',
   version: 1,
+  area,
   name: literal('Free form'),
   details: Schema.Record(Schema.String, Schema.Unknown),
 })
@@ -210,6 +213,7 @@ describe.runIf(postgresAvailable)('the audit writer', () => {
       const Undeclared = AuditAction.define({
         code: 'audit.test.undeclared',
         version: 1,
+        area,
         name: literal('Undeclared'),
         details: Schema.Struct({}),
       })
@@ -340,182 +344,6 @@ describe.runIf(postgresAvailable)('the audit writer', () => {
       await db.dispose()
     }
   })
-
-  it('pages the trail without skipping or repeating across a same-instant tie', async () => {
-    const db = await createTestContext('audit-paging')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const tenant = yield* seedTenant()
-          const audit = yield* Audit
-          const record = (to: 'active' | 'disabled') =>
-            audit.record(FreeForm, {
-              tenantId: tenant,
-              actor: { kind: 'system' },
-              details: { to },
-            })
-          // one transaction: now() is the same instant for all three rows,
-          // so the page boundary has to be decided by the id tiebreak
-          yield* transaction(Effect.all([record('active'), record('active'), record('disabled')]))
-
-          const firstPage = yield* listEvents(tenant, {}, { page: 1, pageSize: 2 }).pipe(
-            Effect.orDie,
-          )
-          const secondPage = yield* listEvents(
-            tenant,
-            {},
-            {
-              page: 2,
-              pageSize: 2,
-            },
-          ).pipe(Effect.orDie)
-
-          const past = yield* listEvents(tenant, {}, { page: 9, pageSize: 2 }).pipe(Effect.orDie)
-          const other = yield* runSql<{ id: string }>(
-            sql`insert into tenants (slug, name) values ('u', 'U') returning id`,
-          )
-          const foreign = yield* listEvents(other.rows[0]!.id, {}, { page: 9, pageSize: 10 }).pipe(
-            Effect.orDie,
-          )
-          return { firstPage, secondPage, past, foreign }
-        }),
-      )
-      const { firstPage, secondPage, past, foreign } = ok(exit)
-      expect(firstPage).toMatchObject({ total: 3, page: 1, pageSize: 2 })
-      expect(firstPage.items).toHaveLength(2)
-      expect(secondPage).toMatchObject({ total: 3, page: 2, pageSize: 2 })
-      expect(secondPage.items).toHaveLength(1)
-      expect(past).toEqual(secondPage)
-      const ids = [...firstPage.items, ...secondPage.items].map((row) => row.id)
-      expect(ids).toEqual([...ids].sort().reverse())
-      expect(new Set(ids).size).toBe(3)
-      // the other tenant reads its own empty trail, never a neighbour's
-      expect(foreign).toEqual({ items: [], total: 0, page: 1, pageSize: 10 })
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('counts only the events matching the action and outcome filters', async () => {
-    const db = await createTestContext('audit-filters')
-    try {
-      const exit = await run(
-        db.url,
-        Effect.gen(function* () {
-          const tenant = yield* seedTenant()
-          const audit = yield* Audit
-          yield* audit.record(UserDisabled, {
-            tenantId: tenant,
-            actor: { kind: 'system' },
-            details: { from: 'active', to: 'disabled' },
-          })
-          yield* audit.record(FreeForm, {
-            tenantId: tenant,
-            actor: { kind: 'anonymous' },
-            outcome: 'denied',
-            reasonCode: 'not-allowed',
-            details: {},
-          })
-          const byAction = yield* listEvents(
-            tenant,
-            { actionCode: 'auth.user.disable' },
-            {
-              page: 1,
-              pageSize: 10,
-            },
-          ).pipe(Effect.orDie)
-          const byOutcome = yield* listEvents(
-            tenant,
-            { outcome: 'denied' },
-            { page: 1, pageSize: 10 },
-          ).pipe(Effect.orDie)
-          return { byAction, byOutcome }
-        }),
-      )
-      const { byAction, byOutcome } = ok(exit)
-      expect(byAction.total).toBe(1)
-      expect(byAction.items).toHaveLength(1)
-      expect(byAction.items[0]!.actionCode).toBe('auth.user.disable')
-      expect(byOutcome.total).toBe(1)
-      expect(byOutcome.items).toHaveLength(1)
-      expect(byOutcome.items[0]!.reasonCode).toBe('not-allowed')
-    } finally {
-      await db.dispose()
-    }
-  })
-
-  it('keeps the count and page in one snapshot when an event arrives between the reads', async () => {
-    const db = await createTestContext('audit-page-snapshot')
-    let releaseLock = () => {}
-    let locker: Promise<void> | undefined
-    const readPage = (tenant: string) =>
-      run(db.url, listEvents(tenant, {}, { page: 1, pageSize: 10 }).pipe(Effect.orDie))
-    let reading: ReturnType<typeof readPage> | undefined
-    try {
-      const tenant = (
-        await db.row<{ id: string }>(
-          "insert into tenants (slug, name) values ('t', 'T') returning id",
-        )
-      ).id
-      const insert = () =>
-        db.query(
-          `insert into audit_events
-           (tenant_id, action_code, action_version, actor_kind, outcome, details, source)
-           values ($1, 'audit.test.read', 1, 'system', 'success', '{}', 'system')`,
-          [tenant],
-        )
-      await insert()
-      await insert()
-      let announceLock = () => {}
-      const locked = new Promise<void>((resolve) => {
-        announceLock = resolve
-      })
-      const released = new Promise<void>((resolve) => {
-        releaseLock = resolve
-      })
-      // Only the row query joins users. Holding this lock lets the count
-      // finish, then pauses the rows while a separate connection appends.
-      locker = Effect.runPromise(
-        transaction(
-          Effect.gen(function* () {
-            yield* runSql(sql`lock table users in access exclusive mode`)
-            announceLock()
-            yield* Effect.promise(() => released)
-          }),
-        ).pipe(Effect.provide(databaseFor(db.url, { entities: closure }))),
-      )
-      await locked
-      reading = readPage(tenant)
-      await expect
-        .poll(
-          async () =>
-            (
-              await db.row<{ count: number }>(
-                `select count(*)::int as count from pg_stat_activity
-                 where datname = current_database() and wait_event_type = 'Lock'
-                   and query like '%"audit_events"%'`,
-              )
-            ).count,
-          { timeout: 5_000 },
-        )
-        .toBe(1)
-      await insert()
-      releaseLock()
-      await locker
-      const page = ok(await reading)
-      expect(page.total).toBe(2)
-      expect(page.items).toHaveLength(2)
-      const refreshed = ok(await readPage(tenant))
-      expect(refreshed.total).toBe(3)
-      expect(refreshed.items).toHaveLength(3)
-    } finally {
-      releaseLock()
-      await locker
-      await reading
-      await db.dispose()
-    }
-  })
 })
 
 describe('the action catalog', () => {
@@ -534,6 +362,7 @@ describe('the action catalog', () => {
             AuditAction.define({
               code: 'UPPER.case',
               version: 1,
+              area,
               name: literal('x'),
               details: Schema.Struct({}),
             }),
@@ -549,6 +378,7 @@ describe('the action catalog', () => {
             AuditAction.define({
               code: 'audit.test.zero',
               version: 0,
+              area,
               name: literal('x'),
               details: Schema.Struct({}),
             }),
@@ -565,6 +395,7 @@ describe('an action that speaks to its subject', () => {
       code: 'audit.test.speaking',
       target: 'org.node',
       version: 1,
+      area,
       name: literal('Speaking'),
       subject: literal('Something happened to you'),
       details: Schema.Struct({}),

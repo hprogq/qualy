@@ -5,6 +5,7 @@ import { transaction, withDatabase, QueryFailed, type Orm } from '@qualy/plugin-
 import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { termsFor, describeCapability } from './terms.ts'
+import { render } from '@qualy/text'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { AdministrationChanged } from '../actions.ts'
 import { capabilitiesIn, serviceIn, type AiFeature } from '../plugin.ts'
@@ -248,7 +249,7 @@ export const management = Effect.fn('Llm.management')(function* (
                 yield* audit.record(AdministrationChanged, {
                   tenantId,
                   actor: { kind: 'user', userId },
-                  target: { id: tenantId },
+                  target: { id: feature, label: render(c.name, { locale }) },
                   details: {
                     action: g.kind,
                     feature,

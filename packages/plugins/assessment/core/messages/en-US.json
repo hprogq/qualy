@@ -3513,5 +3513,7 @@
   "batch_rounds": "Rounds",
   "desk_noEnd": "No end time set",
   "times_entered": "Now in “{stage}”",
-  "desk_judgedNoneSays": "The decisions you make will be listed here"
+  "desk_judgedNoneSays": "The decisions you make will be listed here",
+  "audit_areaRounds": "Assessment rounds",
+  "audit_areaExports": "Assessment exports"
 }

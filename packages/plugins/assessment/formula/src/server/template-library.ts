@@ -502,10 +502,22 @@ export const make = Effect.fn('FormulaTemplateLibrary.make')(function* () {
                   .execute(),
               )
             }
+            const named = yield* query((k) =>
+              k
+                .selectFrom('FormulaFunction as f')
+                .innerJoin('FormulaVersion as v', (join) =>
+                  join.onRef('v.tenantId', '=', 'f.tenantId').onRef('v.functionId', '=', 'f.id'),
+                )
+                .select(['f.name as formula', 'v.releaseName as release'])
+                .where('v.tenantId', '=', tenantId)
+                .where('v.id', '=', versionId)
+                .executeTakeFirstOrThrow(),
+            )
             yield* audit.record(FormulaVersionSharingChanged, {
               tenantId,
               actor: actorOf(as),
-              target: { id: functionId, label: `v${versionNo}` },
+              // both of them: a formula has many versions, and one may be called like another's
+              target: { id: functionId, label: `${named.formula} ${named.release}` },
               details: { versionId, addedOrgNodeIds: added, removedOrgNodeIds: removed },
             })
             return yield* sharingOf(tenantId, versionId)

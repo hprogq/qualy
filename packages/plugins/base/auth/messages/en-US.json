@@ -641,5 +641,8 @@
   "preference_localeConfirmTitle": "Change the interface language?",
   "preference_localeConfirmHint": "Changing the language reloads this page. Unsaved form changes may be lost. Cancel to save your work first, or confirm to continue.",
   "preference_localeConfirmAction": "Change language and reload",
-  "error_lastAdministrator": "The institution would be left without an administrator who can still sign in."
+  "error_lastAdministrator": "The institution would be left without an administrator who can still sign in.",
+  "audit_areaUsers": "Users",
+  "audit_areaUserTypes": "User types",
+  "audit_areaLogins": "Sign-in methods"
 }

@@ -18,5 +18,6 @@
   "terminology_localeEnUs": "English",
   "error_notFound": "That setting does not exist.",
   "error_versionConflict": "Somebody else changed this term just now. Reload and try again.",
-  "error_valueInvalid": "That value is not allowed here."
+  "error_valueInvalid": "That value is not allowed here.",
+  "audit_areaTerms": "Terminology"
 }
