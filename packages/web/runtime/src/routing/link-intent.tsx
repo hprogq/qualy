@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { useNavigation } from 'react-router'
+import { useLocation, useNavigation } from 'react-router'
 import { askEarly } from './early-pages.ts'
+import { pageShown } from './revisit.ts'
 
 /** how long a pointer rests on a link before its page is asked for */
 const REST_MS = 60
@@ -32,8 +33,13 @@ const isHere = (href: string): boolean => {
  * Not while another page is on its way: pressed then, it is where they want to
  * stay after all, and the one on its way is let go of. Left alone, it was the
  * last but one of a few quick presses that decided where they ended up.
+ *
+ * It stands in the document through all of its pages, and so also says which of
+ * them is on screen (revisit.ts).
  */
 export function LinkIntent() {
+  const { pathname } = useLocation()
+  useLayoutEffect(() => pageShown(pathname), [pathname])
   const leaving = useNavigation().state !== 'idle'
   const going = useRef(false)
   useLayoutEffect(() => {

@@ -5,7 +5,7 @@ import { askEarly, withEarlyPages } from '../src/routing/early-pages.ts'
 import { pageAt, placePages, sameFrames } from '../src/routing/placed-pages.ts'
 import { asRedraw } from '../src/routing/redraw.ts'
 import { frameRevalidation, pageRevalidation } from '../src/routing/revalidation.ts'
-import { revisiting, stillHere } from '../src/routing/revisit.ts'
+import { pageShown, revisiting, stillHere } from '../src/routing/revisit.ts'
 
 // What going from one page to another costs: the frames that stand as they
 // are, the page that is still here, and the page asked for before the press.
@@ -28,8 +28,13 @@ const manifest: Manifest = {
   context: {},
 }
 
-const standAt = (path: string) => {
+/** the window has that address, whatever is on screen */
+const addressIs = (path: string) => {
   ;(window as { location: unknown }).location = new URL(path, ORIGIN)
+}
+const standAt = (path: string) => {
+  addressIs(path)
+  pageShown(new URL(path, ORIGIN).pathname)
 }
 
 let hours = 0
@@ -39,6 +44,7 @@ beforeEach(() => {
   hours += 1
   vi.setSystemTime(Date.now() + hours * 3_600_000)
   vi.stubGlobal('window', { location: new URL('/rounds/a', ORIGIN) })
+  standAt('/rounds/a')
   placePages(manifest)
 })
 afterEach(() => {
@@ -113,6 +119,16 @@ describe('a page the reader comes back to', () => {
     // the same page of another round is another page
     expect(await open('/rounds/b/claims')).toBe(1)
     expect(await open('/rounds/a/claims')).toBe(1)
+  })
+
+  // the window has the address of the page gone back to before that page is here
+  it('is shown from what is here when the browser’s own key leads to it', async () => {
+    expect(await open('/rounds/a/claims')).toBe(1)
+    addressIs('/rounds/a')
+    expect(await open('/rounds/a')).toBe(0)
+    // and so is the one that was left by it
+    addressIs('/rounds/a/claims')
+    expect(await open('/rounds/a/claims')).toBe(0)
   })
 
   it('is asked for again when it was left long ago, or is to be drawn anew', async () => {

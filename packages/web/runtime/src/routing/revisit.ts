@@ -26,9 +26,24 @@ const stood = new Map<string, { readonly pathname: string; readonly until: numbe
 /** what each layout was last around, and until when */
 const framed = new Map<string, { readonly around: string; readonly until: number }>()
 
+/**
+ * The page on screen, which the address of the window does not always name: gone
+ * back to a page by the browser's own key, or a swipe, the window has its address
+ * before it is here. Taken for the page being left, it was the one that is left
+ * nobody remembered, and every step back was drawn by the server again.
+ */
+let shown: string | undefined
+
+/** said of each page as it comes on screen */
+export const pageShown = (pathname: string): void => {
+  shown = pathname
+}
+
+const onScreen = (): string => shown ?? window.location.pathname
+
 /** the reader goes on from where they are: it is here for a while after this */
 const leave = (): void => {
-  const here = window.location.pathname
+  const here = onScreen()
   const page = pageAt(here)
   const frames = framesOf(here)
   const until = Date.now()
@@ -56,7 +71,7 @@ export const stillHere = (pathname: string): boolean => {
  * the page a document came with.
  */
 export const revisiting = async ({ request, serverLoader }: ClientLoaderFunctionArgs) => {
-  const here = window.location.pathname
+  const here = onScreen()
   leave()
   const { pathname } = new URL(request.url)
   // asked for the page that is open, it is asked to be drawn again
@@ -68,7 +83,7 @@ export const revisiting = async ({ request, serverLoader }: ClientLoaderFunction
 /** the same for the frames of a page: the router asks it when they were not around the page before */
 export const reframing = async ({ request, serverLoader }: ClientLoaderFunctionArgs) => {
   const { pathname } = new URL(request.url)
-  if (pathname !== window.location.pathname && framesStillHere(pathname)) return null
+  if (pathname !== onScreen() && framesStillHere(pathname)) return null
   await serverLoader()
   return null
 }
