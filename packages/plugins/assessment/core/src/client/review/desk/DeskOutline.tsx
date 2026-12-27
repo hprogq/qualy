@@ -2,6 +2,7 @@
 
 import * as stylex from '@stylexjs/stylex'
 import { Bone, OutlineRows, OutlineStrip, OutlineTable } from '@qualy/ui/outline'
+import { PartsWait } from '@qualy/web-table/part-bar'
 import {
   FolioOutline,
   HandBlock,
@@ -76,9 +77,7 @@ export function DeskOutline({
               ))}
             </div>
           </HandBlock>
-          <HandBlock>
-            <OutlineStrip legend={3} pieces={48} />
-          </HandBlock>
+          <PartsWait names={3} />
           {place.view === 'waiting' && <HandUntil code="assessment.review.process" />}
           <OutlineRows lead="ring" />
         </HandHead>

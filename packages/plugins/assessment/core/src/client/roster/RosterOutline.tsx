@@ -3,15 +3,16 @@
 import { authTerms } from '@qualy/auth-contract/terms'
 import { DownloadIcon, PlusIcon } from 'lucide-react'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { Bone, OutlineRows, OutlineStrip, OutlineTable } from '@qualy/ui/outline'
+import { Bone, OutlineRows, OutlineTable } from '@qualy/ui/outline'
+import { PartsWait } from '@qualy/web-table/part-bar'
 import {
   FolioOutline,
   HandBlock,
   HandHead,
   HandScope,
+  HandTabs,
   OutlineKey,
   OutlineSeek,
-  OutlineTabs,
 } from '../outline/FolioOutline.tsx'
 import type { RosterPlace } from './reads.ts'
 import * as m from '#messages'
@@ -73,17 +74,13 @@ export function RosterOutline({
           }
         >
           <HandScope wide={104} />
-          <HandBlock row room={8}>
+          <HandBlock row room={2} under={6}>
             <OutlineSeek hint={hint} />
-            <OutlineKey name={m.records_filter()} />
+            <OutlineKey touch name={m.records_filter()} />
           </HandBlock>
-          <HandBlock room={8}>
-            <OutlineStrip legend={3} pieces={48} />
-          </HandBlock>
-          <HandBlock room={15}>
-            <OutlineTabs names={[...names, m.people_changes()]} chosen={changes ? 3 : chosen} />
-          </HandBlock>
-          <OutlineRows height={62} />
+          <PartsWait names={3} />
+          <HandTabs names={[...names, m.people_changes()]} chosen={changes ? 3 : chosen} />
+          <OutlineRows height={68} />
         </HandHead>
       }
     >

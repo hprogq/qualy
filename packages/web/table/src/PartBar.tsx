@@ -210,6 +210,7 @@ export function PartLines({
   onToggle,
   hand = false,
   ends = false,
+  waits = 3,
   children,
 }: {
   label: string
@@ -221,13 +222,15 @@ export function PartLines({
   hand?: boolean
   /** nothing follows it in the head: the list begins right under */
   ends?: boolean
+  /** as many ways as most lists of the kind have, for as long as it is not known */
+  waits?: number
   /** what stands at the end of the ways: how many a filter leaves, until when */
   children?: ReactNode
 }) {
   const ways =
     parts === null ? (
       <span {...stylex.props(styles.waits)}>
-        <OutlineLegend names={3} />
+        <OutlineLegend names={waits} />
       </span>
     ) : (
       <PartKeys label={label} parts={parts} chosen={chosen} onToggle={onToggle} />
@@ -252,3 +255,10 @@ export function PartLines({
     </>
   )
 }
+
+const NOTHING: readonly string[] = []
+
+/** both of them across a page in the hand, before anything is known of its list */
+export const PartsWait = ({ names }: { names: number }) => (
+  <PartLines hand label="" parts={null} waits={names} chosen={NOTHING} onToggle={() => undefined} />
+)

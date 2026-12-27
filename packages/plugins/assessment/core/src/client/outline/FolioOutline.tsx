@@ -39,7 +39,8 @@ const styles = stylex.create({
     borderStyle: 'solid',
     borderColor: tokens.border,
     borderRadius: tokens.radiusMd,
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
+    // as large as what is typed there
+    fontSize: 'var(--q-input-fz)',
     color: tokens.mutedForeground,
     backgroundColor: tokens.surface,
     whiteSpace: 'nowrap',
@@ -52,12 +53,14 @@ const styles = stylex.create({
   strip: { marginBlockEnd: 4 },
   unnamed: { display: 'flex', height: 36, alignItems: 'center' },
   tabs: { display: 'flex', alignSelf: 'stretch', gap: { default: 26, [breakpoints.phone]: 20 } },
+  // as `FolioTabs` has them
   tab: {
     display: 'flex',
     height: 50,
+    flexShrink: 0,
     alignItems: 'center',
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
-    color: tokens.surfaceMutedForeground,
+    fontSize: 14,
+    color: `color-mix(in oklab, ${tokens.foreground} 64%, transparent)`,
     whiteSpace: 'nowrap',
   },
   tabOn: {
@@ -99,6 +102,19 @@ const styles = stylex.create({
   },
   handBare: { gap: 2, paddingBlockStart: 12, paddingInlineEnd: 6 },
   bare: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
+  touch: { height: 44, flexShrink: 0, fontSize: 15 },
+  // the tabs of a sheet stand on a line that goes across it
+  tabsAcross: {
+    display: 'flex',
+    minHeight: 50,
+    alignItems: 'center',
+    marginBlockStart: 8,
+    paddingInline: layout.pageGutter,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.border,
+    overflow: 'hidden',
+  },
   // whose lines are shown, as the key that chooses it stands there
   scope: {
     display: 'flex',
@@ -108,7 +124,10 @@ const styles = stylex.create({
   },
   handName: { flexGrow: 1, fontSize: 22, lineHeight: '30px', fontWeight: 600 },
   handBlock: { paddingInline: layout.pageGutter },
-  above: (room: number) => ({ paddingBlockStart: room }),
+  around: (above: number, under: number) => ({
+    paddingBlockStart: above,
+    paddingBlockEnd: under,
+  }),
   handRow: { display: 'flex', gap: 8 },
   grow: { flexGrow: 1 },
   body: { overflow: 'hidden' },
@@ -122,18 +141,23 @@ export function OutlineKey({
   name,
   main = false,
   bare = false,
+  touch = false,
 }: {
   icon?: Icon
   name: string
   main?: boolean
   /** without an edge, as keys stand beside the name of a page in the hand */
   bare?: boolean
+  /** beside a field in the hand, and as high */
+  touch?: boolean
 }) {
   return (
     <Button
       variant={main ? 'default' : bare ? 'ghost' : 'outline'}
       tabIndex={-1}
-      {...(bare ? { className: stylex.props(styles.bare).className } : {})}
+      {...(bare || touch
+        ? { className: stylex.props(bare && styles.bare, touch && styles.touch).className }
+        : {})}
     >
       {Glyph !== undefined && <Glyph aria-hidden />}
       {name}
@@ -159,6 +183,15 @@ export function OutlineTabs({ names, chosen }: { names: readonly string[]; chose
           {name}
         </span>
       ))}
+    </div>
+  )
+}
+
+/** the tabs of a sheet on their line across it, in the hand */
+export function HandTabs(tabs: { names: readonly string[]; chosen: number }) {
+  return (
+    <div {...stylex.props(styles.tabsAcross)}>
+      <OutlineTabs {...tabs} />
     </div>
   )
 }
@@ -225,14 +258,17 @@ export function HandBlock({
   children,
   row = false,
   room = 12,
+  under = 0,
 }: {
   children: ReactNode
   row?: boolean
   /** how far it stands from what is over it */
   room?: number
+  /** and from what is under it, beside what that keeps itself */
+  under?: number
 }) {
   return (
-    <div {...stylex.props(styles.handBlock, styles.above(room), row && styles.handRow)}>
+    <div {...stylex.props(styles.handBlock, styles.around(room, under), row && styles.handRow)}>
       {children}
     </div>
   )

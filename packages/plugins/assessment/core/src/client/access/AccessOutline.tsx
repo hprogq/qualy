@@ -3,15 +3,16 @@
 import { authTerms } from '@qualy/auth-contract/terms'
 import { DownloadIcon, PlusIcon, UploadIcon } from 'lucide-react'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { OutlineRows, OutlineStrip, OutlineTable } from '@qualy/ui/outline'
+import { OutlineRows, OutlineTable } from '@qualy/ui/outline'
+import { PartsWait } from '@qualy/web-table/part-bar'
 import {
   FolioOutline,
   HandBlock,
   HandHead,
   HandScope,
+  HandTabs,
   OutlineKey,
   OutlineSeek,
-  OutlineTabs,
 } from '../outline/FolioOutline.tsx'
 import type { StaffPlace } from './reads.ts'
 import * as m from '#messages'
@@ -77,16 +78,12 @@ export function AccessOutline({
           }
         >
           <HandScope wide={88} />
-          <HandBlock row room={8}>
+          <HandBlock row room={2} under={6}>
             <OutlineSeek hint={hint} />
-            <OutlineKey name={m.records_filter()} />
+            <OutlineKey touch name={m.records_filter()} />
           </HandBlock>
-          <HandBlock room={8}>
-            <OutlineStrip legend={2} pieces={48} />
-          </HandBlock>
-          <HandBlock room={15}>
-            <OutlineTabs names={names} chosen={chosen} />
-          </HandBlock>
+          <PartsWait names={2} />
+          <HandTabs names={names} chosen={chosen} />
           <OutlineRows height={96} ends={false} />
         </HandHead>
       }
