@@ -5,7 +5,12 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { PageTitleScope, ScreenFillScope, usePageTitleClaim } from '@qualy/web-runtime'
+import {
+  PageTitleScope,
+  ScreenAsideScope,
+  ScreenFillScope,
+  usePageTitleClaim,
+} from '@qualy/web-runtime'
 import { overPage } from './over-page.styles.ts'
 import { SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
@@ -14,7 +19,7 @@ import { SideNav } from './SideNav.tsx'
 import { BandFootScope } from '@qualy/ui/screen'
 
 import { useAppNavigation } from './useAppNavigation.ts'
-import { shell, shellRoot } from './shell.stylex.ts'
+import { shell, shellPage, shellRoot } from './shell.stylex.ts'
 import * as m from '#messages'
 
 // app-shell/v1 provider: applications across the top, the sections of the
@@ -23,8 +28,9 @@ import * as m from '#messages'
 // The sections stand down the side of a window wide enough to spare the
 // column, under the headings their plugins file them by, and only while the
 // open application has more than one: a student reading their own result
-// carries no empty column of pages they cannot open. A narrow window keeps
-// them as a row under the top bar instead.
+// carries no empty column of pages they cannot open. The page beside them is a
+// sheet of paper, and the open section is part of it, as in a round. A phone
+// keeps them as a row under the page's own words instead.
 //
 // The bars live INSIDE the scrolling element, stuck to its top, rather than
 // above it: the page scrolls in <main>, not in the window, and a bar that
@@ -38,6 +44,9 @@ const SCROLLED_AFTER = 12
 
 /** above every sticky element a page keeps (10, 40), below every dialog and sheet (200) */
 const HEAD_LAYER = 50
+
+/** the edge of the paper, opaque: where two pieces of it meet they are one line */
+const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
 
 const styles = stylex.create({
   root: {
@@ -79,9 +88,9 @@ const styles = stylex.create({
     scrollPaddingTop: {
       default: layout.topBarHeight,
       [breakpoints.phone]: shell.phoneTopBarHeight,
-      [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
-        default: 0,
-        [breakpoints.phone]: shell.phoneTopBarHeight,
+      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
+        default: layout.topBarHeight,
+        [breakpoints.phone]: 0,
       },
     },
     // the page's room, for what a page sizes to it in its html, before any
@@ -101,14 +110,14 @@ const styles = stylex.create({
       [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: 'auto',
     },
   },
-  // A workbench with its own way back can use the whole height. The
-  // floating bar and its spacer stand down together, from the first paint.
+  // A tool with a head of its own takes a phone's whole window. The floating
+  // bar and its spacer stand down together, from the first paint.
   navigation: {
     display: {
       default: 'block',
-      [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.phone]: 'block',
+      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
+        default: 'block',
+        [breakpoints.phone]: 'none',
       },
     },
   },
@@ -158,35 +167,25 @@ const styles = stylex.create({
     },
   },
   // Stuck under the bars for the height they leave, so a long page scrolls
-  // past it and a long list of sections scrolls inside it. It has no ground
-  // of its own: the page's ground runs under it, ruled off by one line.
+  // past it and a long list of sections scrolls inside it. It lies on the
+  // page's own ground, over the edge of the paper beside it.
   side: {
-    // a workbench that fills the room takes the column's room too: the way
-    // out of it is the top bar, and a list of sibling pages beside an
-    // editor is width it needs
+    // a screen that stands something of its own beside its work draws that
+    // column itself, in this one's place, and says so in its html
     display: {
-      default: 'none',
-      [breakpoints.desktop]: 'block',
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]: {
+      default: 'block',
+      [breakpoints.phone]: 'none',
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: 'none',
-        [breakpoints.desktop]: 'none',
-      },
-      [stylex.when.ancestor(':has([data-screen-fill="tablet"])', shellRoot)]: {
-        default: 'none',
-        [breakpoints.desktop]: 'none',
+        [breakpoints.phone]: 'none',
       },
     },
     position: 'sticky',
+    zIndex: 2,
     top: layout.topBarHeight,
     height: `calc(100dvh - ${layout.topBarHeight})`,
     alignSelf: 'flex-start',
-    width: 220,
     flexShrink: 0,
-    overflowY: 'auto',
-    overscrollBehaviorY: 'contain',
-    borderRightWidth: 1,
-    borderRightStyle: 'solid',
-    borderRightColor: tokens.border,
   },
   column: {
     display: 'flex',
@@ -195,6 +194,36 @@ const styles = stylex.create({
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '0%',
+  },
+  // the paper: an edge round the top of it, running off the foot of the window
+  paper: {
+    position: 'relative',
+    zIndex: 1,
+    boxSizing: 'border-box',
+    marginInlineEnd: {
+      default: 16,
+      [breakpoints.phone]: 0,
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 0,
+    },
+    borderWidth: {
+      default: '1px 1px 0',
+      [breakpoints.phone]: 0,
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 0,
+    },
+    borderStyle: 'solid',
+    borderColor: EDGE,
+    borderRadius: {
+      default: '16px 16px 0 0',
+      [breakpoints.phone]: 0,
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 0,
+    },
+    backgroundColor: {
+      default: tokens.surface,
+      [breakpoints.phone]: 'transparent',
+      [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: 'transparent',
+    },
+    // cut at its corners, and still what the page's own bars stick within
+    overflow: 'clip',
   },
   // the page takes whatever height the bars and the foot leave, so a short
   // page still puts the foot at the bottom of the viewport
@@ -224,13 +253,17 @@ const styles = stylex.create({
   // above its content, in the flow, rather than in a bar of chrome.
   looseSections: {
     display: {
-      default: 'flex',
-      [breakpoints.desktop]: 'none',
-      [stylex.when.ancestor(':has([data-screen-fill-hide-navigation])', shellRoot)]: {
-        default: null,
-        [breakpoints.tablet]: 'none',
+      default: 'none',
+      [breakpoints.phone]: 'flex',
+      // a tool that takes a phone's whole window has its own way back
+      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
+        default: 'none',
+        [breakpoints.phone]: 'none',
       },
-      [stylex.when.ancestor(':has([data-band-foot])')]: 'none',
+      [stylex.when.ancestor(':has([data-band-foot])', shellPage)]: {
+        default: 'none',
+        [breakpoints.phone]: 'none',
+      },
     },
     flexShrink: 0,
     alignItems: 'center',
@@ -258,6 +291,11 @@ const styles = stylex.create({
     paddingBottom: {
       default: null,
       [breakpoints.phone]: `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`,
+      // the bar at the foot stands down for a tool that takes the whole window
+      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
+        default: null,
+        [breakpoints.phone]: 0,
+      },
     },
   },
   safeRoom: {
@@ -301,9 +339,6 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sectioned, said],
   )
-  // one or the other carries the sections, never both; a workbench that
-  // fills the room puts the column away in the stylesheet
-  const beside = sectioned
   useEffect(() => {
     const bars = head.current
     if (bars === null) return
@@ -366,7 +401,6 @@ function Shell() {
             apps={apps}
             activeApp={activeApp}
             scrolled={scrolled}
-            ruled={beside}
             title={title}
             titleShown={titleShown}
           />
@@ -387,13 +421,13 @@ function Shell() {
         <div aria-hidden {...stylex.props(styles.headRoom, styles.navigation)} />
         <div ref={sentinel} aria-hidden {...stylex.props(styles.sentinel)} />
         <div {...stylex.props(styles.frame)}>
-          {beside && (
-            <aside {...stylex.props(styles.side)}>
+          {sectioned && (
+            <div {...stylex.props(styles.side)}>
               <SideNav groups={sectionGroups} label={m.shell_sideNav()} />
-            </aside>
+            </div>
           )}
-          <div {...stylex.props(styles.column)}>
-            <div {...stylex.props(styles.page, stylex.defaultMarker())}>
+          <div {...stylex.props(styles.column, sectioned && styles.paper)}>
+            <div {...stylex.props(styles.page, shellPage)}>
               {/* The sections hang under the page's own words rather than
                   standing in a bar above them: a second band of chrome is
                   one more thing to look past on a screen that has little
@@ -422,9 +456,11 @@ export default function AppShell() {
   return (
     <PageTitleScope>
       <ScreenFillScope>
-        <Dock>
-          <Shell />
-        </Dock>
+        <ScreenAsideScope offered>
+          <Dock>
+            <Shell />
+          </Dock>
+        </ScreenAsideScope>
       </ScreenFillScope>
     </PageTitleScope>
   )

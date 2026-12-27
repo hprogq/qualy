@@ -239,8 +239,16 @@ describe('the application shell', () => {
       .element(side.getByRole('link', { name: '用户管理' }))
       .toHaveAttribute('aria-current', 'page')
     await expect.element(side.getByRole('link', { name: '角色管理' })).toBeVisible()
-    // one or the other carries the sections, never both
+    // the page is a sheet of paper, and the open section is part of it
+    const chosen = side.element().querySelector('[data-rail-mark]')!.getBoundingClientRect()
+    const edge = side.element().getBoundingClientRect().right
+    expect(chosen.right).toBeCloseTo(edge, 0)
+    // with less room every name stands under its icon
     await page.viewport(800, 900)
+    await expect.poll(() => side.element().getBoundingClientRect().width).toBe(88)
+    await expect.element(side.getByRole('link', { name: '角色管理' })).toBeVisible()
+    // one or the other carries the sections, never both
+    await page.viewport(390, 844)
     await expect.element(page.getByTestId('side-nav')).not.toBeVisible()
     await expect.element(page.getByRole('link', { name: '角色管理' })).toBeVisible()
     await page.viewport(1280, 800)
@@ -1193,13 +1201,14 @@ describe('a press on the rail', () => {
     const side = page.getByTestId('side-nav')
     const open = side.getByRole('link', { name: '用户管理' })
     await expect.element(open).toHaveAttribute('aria-current', 'page')
-    const selected = getComputedStyle(open.element()).backgroundColor
-    expect(selected).not.toBe(BLANK)
+    const mark = () => side.element().querySelector('[data-rail-mark]')
+    const under = () => mark()?.closest('[data-rail-chosen]')?.contains(open.element())
+    expect(under()).toBe(true)
     try {
       const app = page.getByTestId('top-bar-apps').getByRole('link', { name: '测评' })
       await app.click()
       await expect.element(app).toHaveAttribute('data-pending', '')
-      expect(getComputedStyle(open.element()).backgroundColor).toBe(selected)
+      expect(under()).toBe(true)
       await expect.element(page.getByTestId('page-users')).toBeInTheDocument()
     } finally {
       slow.release()
@@ -1456,12 +1465,12 @@ describe('a screen that fills the room', () => {
   // shift sideways from one to the next - is an empty band beside one.
   function Filling() {
     const [holding, setHolding] = useState(true)
-    const [focus, setFocus] = useState(false)
+    const [covering, setCovering] = useState(false)
     return (
       <div data-testid="filling" data-holding={holding}>
-        {holding && <ScreenFill hideNavigation={focus} />}
-        <button type="button" onClick={() => setFocus(!focus)}>
-          toggle navigation
+        {holding && <ScreenFill cover={covering && 'phone'} />}
+        <button type="button" onClick={() => setCovering(!covering)}>
+          toggle cover
         </button>
         <button type="button" onClick={() => setHolding(false)}>
           let go
@@ -1553,40 +1562,71 @@ describe('a screen that fills the room', () => {
     await expect.poll(gutterOf).toBeGreaterThan(0)
   })
 
-  it('gives a workbench the navigation bar’s room only on request and never on phones', async () => {
-    await page.viewport(1280, 800)
+  it('gives a tool a phone’s whole window where it asks for it, and nothing wider', async () => {
+    await page.viewport(390, 844)
     await filling(<AppShell />, '/organization/users', '/organization/users', manifest())
     const screen = page.getByTestId('filling')
     await expect.element(screen).toBeVisible()
     const head = document.querySelector<HTMLElement>('[data-shell-head]')!
     const main = page.getByRole('main').element()
-    const check = async (hidden: boolean, sections = false) => {
+    const foot = page.getByTestId('bottom-bar')
+    const check = async (covered: boolean, phone: boolean) => {
       await vi.waitFor(() => {
         const height = head.getBoundingClientRect().height
-        if (hidden) expect(height).toBe(0)
+        if (covered) expect(height).toBe(0)
         else expect(height).toBeGreaterThan(0)
         expect(Number.parseFloat(getComputedStyle(main).scrollPaddingTop)).toBeCloseTo(height, 0)
-        const top = screen.element().getBoundingClientRect().top
-        if (sections) expect(top).toBeGreaterThan(height)
-        else expect(top).toBeCloseTo(height, 0)
+        const room = Number.parseFloat(getComputedStyle(main).paddingBottom)
+        if (covered || !phone) expect(room).toBe(0)
+        else expect(room).toBeGreaterThan(0)
       })
-      if (sections) await expect.element(page.getByRole('link', { name: '角色管理' })).toBeVisible()
+      if (phone && !covered) await expect.element(foot).toBeVisible()
+      else await expect.element(foot).not.toBeVisible()
     }
-    const toggle = page.getByRole('button', { name: 'toggle navigation' })
-    await check(false)
-    await toggle.click()
-    await check(true)
-    await page.viewport(390, 844)
+    const toggle = page.getByRole('button', { name: 'toggle cover' })
     await check(false, true)
+    await toggle.click()
+    await check(true, true)
+    expect(screen.element().getBoundingClientRect().top).toBeCloseTo(0, 0)
     await page.viewport(900, 700)
-    await check(true)
-    await toggle.click()
-    await check(false, true)
-    await toggle.click()
-    await check(true)
+    await check(false, false)
+    await page.viewport(390, 844)
+    await check(true, true)
     await page.getByRole('button', { name: 'let go' }).click()
-    await expect.element(page.getByRole('link', { name: 'Qualy' })).toBeVisible()
+    await check(false, true)
     await page.viewport(1280, 800)
+  })
+
+  it('stands the sections down for a screen with a column of its own, paper and all', async () => {
+    function Own() {
+      const [own, setOwn] = useState(true)
+      return (
+        <div data-testid="own" data-screen-aside={own ? '' : undefined} style={{ flexGrow: 1 }}>
+          <button type="button" onClick={() => setOwn(false)}>
+            let go
+          </button>
+        </div>
+      )
+    }
+    await page.viewport(1280, 800)
+    await renderScreen({
+      client: fakeClient({ app: { getManifest: () => Effect.succeed(manifest()) } }),
+      route: '/organization/users',
+      children: (
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/organization/users" element={<Own />} />
+          </Route>
+        </Routes>
+      ),
+    })
+    const own = page.getByTestId('own')
+    await expect.element(own).toBeVisible()
+    await expect.element(page.getByTestId('side-nav')).not.toBeVisible()
+    await expect.poll(() => own.element().getBoundingClientRect().left).toBe(0)
+    await page.getByRole('button', { name: 'let go' }).click()
+    await expect.element(page.getByTestId('side-nav')).toBeVisible()
+    await expect.poll(() => own.element().getBoundingClientRect().left).toBeGreaterThan(200)
   })
 
   it('has the strip gone before the first frame a workbench is opened in can be drawn', async () => {

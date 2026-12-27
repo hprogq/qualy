@@ -77,7 +77,17 @@ const styles = stylex.create({
   },
   // drawn on a phone, where the bar at the top has no room for the
   // applications and no rail stands beside a workspace's page
-  barPhone: { display: { default: 'none', [breakpoints.phone]: 'block' } },
+  barPhone: {
+    display: {
+      default: 'none',
+      [breakpoints.phone]: 'block',
+      // a tool that takes a phone's whole window
+      [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
+        default: 'none',
+        [breakpoints.phone]: 'none',
+      },
+    },
+  },
   // and stood down where the open screen has taken the foot for a bar of its
   // own, which it says in its html (ScreenFoot)
   barYields: {

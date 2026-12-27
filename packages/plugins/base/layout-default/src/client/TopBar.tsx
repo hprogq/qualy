@@ -5,7 +5,7 @@ import { Wordmark } from '@qualy/brand/wordmark'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { shell, shellRoot } from './shell.stylex.ts'
+import { shell } from './shell.stylex.ts'
 import { SectionNavigation, useSectionNavigation } from './section-navigation.ts'
 import { chipRowFades, chips, useChipRow } from './chip-row.ts'
 import {
@@ -88,24 +88,6 @@ const styles = stylex.create({
    */
   barStacked: {
     borderBottomColor: tokens.divider,
-  },
-  // The line along the column of sections, and over a screen that fills the
-  // room: that one has rules of its own running up into this bar, and never
-  // moves under it to earn the hairline.
-  barRuled: {
-    boxShadow: {
-      default: null,
-      [breakpoints.desktop]: `inset 0 -1px 0 ${tokens.border}`,
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]:
-        `inset 0 -1px 0 ${tokens.border}`,
-    },
-  },
-  barOverFill: {
-    boxShadow: {
-      default: null,
-      [stylex.when.ancestor(':has([data-screen-fill="always"])', shellRoot)]:
-        `inset 0 -1px 0 ${tokens.border}`,
-    },
   },
   barScrolled: {
     backgroundColor: `color-mix(in oklch, ${tokens.background} 62%, transparent)`,
@@ -419,7 +401,6 @@ export function TopBar({
   activeApp,
   scrolled = false,
   stacked = false,
-  ruled = false,
   title = null,
   titleShown = false,
 }: {
@@ -436,8 +417,6 @@ export function TopBar({
    * shell where the page is what lies underneath.
    */
   stacked?: boolean
-  /** a desktop side column meets this bar's border */
-  ruled?: boolean
   /**
    * The open page's name, shown once the page's own heading has scrolled
    * away. Only where the applications are not drawn beside it, which is
@@ -460,12 +439,7 @@ export function TopBar({
   return (
     // glass last: once the page is under the bar, that state owns the line
     <div
-      {...stylex.props(
-        styles.bar,
-        stacked && styles.barStacked,
-        scrolled && styles.barScrolled,
-        !stacked && (ruled ? styles.barRuled : styles.barOverFill),
-      )}
+      {...stylex.props(styles.bar, stacked && styles.barStacked, scrolled && styles.barScrolled)}
     >
       {/* the mark leads to the first application this viewer has, rather
           than to a literal origin: where "home" is depends on who is

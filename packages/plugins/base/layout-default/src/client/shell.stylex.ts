@@ -27,3 +27,6 @@ export const shell = stylex.defineConsts({
 // in the product asks the default marker, and a shell root carrying it made
 // a pointer anywhere in the window count as hovering each of them.
 export const shellRoot = stylex.defineMarker()
+
+/** the page with its foot, for what answers a foot of the page's own; for the same reason not the default one */
+export const shellPage = stylex.defineMarker()

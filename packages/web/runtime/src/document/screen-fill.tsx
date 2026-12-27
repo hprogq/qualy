@@ -71,17 +71,16 @@ export function useScreenFillClaimed(): boolean {
  */
 export function ScreenFill({
   from = 'always',
-  hideNavigation = false,
   cover = false,
 }: {
   from?: ScreenFillFrom
-  /** Ask the app shell for the navigation bar's room on tablet and desktop.
-   *  The workbench must supply its own way back. Phone navigation stays. */
-  hideNavigation?: boolean
-  /** Take the whole window of a workspace: its bars and its rail stand down
-   *  at every width, there but not drawn, until the screen is left. A task
-   *  gone through from end to end asks for this, and has its own way back. */
-  cover?: boolean
+  /** Take the whole window: the shell's bars and its rail stand down, there
+   *  but not drawn, until the screen is left. A task gone through from end to
+   *  end asks for this around a workspace, at every width; a tool with a head
+   *  and a foot of its own asks for it on a phone (`phone`), where two bars of
+   *  the shell's would leave it a third of the window less. Either has its own
+   *  way back. */
+  cover?: boolean | 'phone'
 }) {
   const phone = useIsBelow(768)
   useClaimScreenFill(from === 'always' || !phone)
@@ -89,8 +88,8 @@ export function ScreenFill({
     <span
       hidden
       {...{ [SCREEN_FILL]: from }}
-      data-screen-fill-hide-navigation={hideNavigation ? '' : undefined}
-      data-screen-cover={cover ? '' : undefined}
+      data-screen-cover={cover === true ? '' : undefined}
+      data-screen-cover-phone={cover === 'phone' ? '' : undefined}
     />
   )
 }
