@@ -186,24 +186,40 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // a page that asks only what state it is in stands under that bar.
     {
       name: 'batch-marks',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|zone|zone-label|BatchZone|progress|calendar)|review[\\/]stage-words|table[\\/]place)\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:batch[\\/](?:standing|zone|zone-label|BatchZone)|review[\\/]stage-words)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
-    // What the pages that list what a round holds are made of: the table and
-    // its columns, the filters, the questions beside it and the foot. Five
-    // pages draw them all, and none of the others draws any. The outline a
-    // page of a round waits in stands apart, with the two leaves of these
-    // that pages without a table use.
+    // How a moment, a length of time and a place in a list are read: small
+    // leaves that a page wants whether or not it draws a table.
+    {
+      name: 'readings',
+      test: /[\\/]packages[\\/](?:web[\\/](?:runtime[\\/]src[\\/]document[\\/](?:when|span-words)|table[\\/]src[\\/](?:place|points))|core[\\/]table[\\/]src[\\/]index)\.ts$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // The table every list of the product is drawn as: its heads and what each
+    // column holds, the filters, the columns to choose from and the foot. A
+    // page that lists anything draws them all, and none of the others any.
+    {
+      name: 'data-table',
+      test: /[\\/]packages[\\/]web[\\/]table[\\/]src[\\/](?!place\.|points\.|use-find\.|unit-lines\.)[A-Za-z-]+\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // What the pages that list what a round holds add to it: the questions
+    // beside the table and how a claim stands. The outline a page of a round
+    // waits in stands apart, with the two leaves of the table that pages
+    // without one use.
     {
       name: 'round-lists',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:table[\\/](?!place\.|use-find\.|unit-lines\.)[A-Za-z-]+|contents[\\/][A-Za-z-]+|review[\\/]desk[\\/]NothingHere|round-claims[\\/](?:Worth|standing|to-check))\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:contents[\\/][A-Za-z-]+|review[\\/]desk[\\/]NothingHere|round-claims[\\/](?:Worth|standing|to-check))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
     {
       name: 'round-outline',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:outline[\\/][A-Za-z]+|table[\\/](?:use-find|unit-lines))\.tsx?$/,
+      test: /[\\/](?:assessment[\\/]core[\\/]src[\\/]client[\\/]outline[\\/][A-Za-z]+|web[\\/]table[\\/]src[\\/](?:use-find|unit-lines))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -319,14 +335,15 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       includeDependenciesRecursively: false,
     },
     // The words the platform says itself are one small pool: they are said by
-    // whoever draws a dialog or a list, so every page wants some of them.
+    // whoever draws a dialog or a list, so every page wants some of them. The
+    // words of its table are not among them: only a page with one says those.
     // The rest pool by the package they belong to, and are merged only within
     // it: merged by size alone, a page of the organization carried twenty
     // kilobytes of what assessments say, and moving a message in one plugin
     // moved what the pages of another weigh.
     {
       name: 'platform-messages',
-      test: /[\\/]paraglide[\\/]messages[\\/]qualy_web_/,
+      test: /[\\/]paraglide[\\/]messages[\\/]qualy_web_(?!table_)/,
       priority: 1,
       minShareCount: 2,
       includeDependenciesRecursively: false,

@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { type KeptAccount, keptStatement, useWhen } from '@qualy/plugin-assessment/client/round'
+import { type KeptAccount, keptStatement } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'

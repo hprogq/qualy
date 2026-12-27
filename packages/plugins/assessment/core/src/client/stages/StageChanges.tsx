@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useApi, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { assessmentApi } from '../api.ts'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { ChangeList } from '../changes/ChangeList.tsx'
 import { actKind, actLines, actTitle } from './act-words.ts'
 import * as m from '#messages'

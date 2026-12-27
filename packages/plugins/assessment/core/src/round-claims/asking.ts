@@ -4,13 +4,8 @@ import { BadRequest } from '@qualy/api-kit/schema'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { oneBatch } from '../batch/db.ts'
-import {
-  type FieldColumn,
-  fieldsRead,
-  movedColumn,
-  narrowingsOf,
-  orderOf,
-} from '../claims-table/columns.ts'
+import { movedColumn, narrowingsOf, orderOf } from '@qualy/table'
+import { type FieldColumn, fieldsRead } from '../claims-table/columns.ts'
 import { placesUnder } from '../claims-table/units-db.ts'
 import { judgedColumnsOfItem } from '../claims-table/versions-db.ts'
 import type { EntryDeps } from '../entry/deps.ts'

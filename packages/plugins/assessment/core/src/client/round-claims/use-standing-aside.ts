@@ -1,5 +1,5 @@
 import { useList } from '@qualy/web-i18n'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { briefSpan, spanWord, stepWord } from '../claims/words.ts'
 import type { ClaimDto } from './use-round-claims.ts'
 import * as m from '#messages'

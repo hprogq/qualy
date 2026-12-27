@@ -1,6 +1,6 @@
 import { authTerms } from '@qualy/auth-contract/terms'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useList } from '@qualy/web-i18n'
 import type {
   PublicationAudience,

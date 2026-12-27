@@ -4,7 +4,7 @@ import { ContentsGap, ContentsHead, ContentsLine, ContentsList } from '@qualy/ui
 import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { type UnitTree } from '../table/use-unit-tree.ts'
+import { type UnitTree } from '@qualy/web-table/use-unit-tree'
 import { isSought } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { Roster } from './use-roster.ts'

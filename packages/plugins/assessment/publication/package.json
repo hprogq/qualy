@@ -67,6 +67,7 @@
     "@qualy/web-i18n": "workspace:*",
     "@qualy/web-rsc": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-table": "workspace:*",
     "@stylexjs/stylex": "catalog:",
     "@tanstack/react-query": "catalog:",
     "effect": "catalog:",

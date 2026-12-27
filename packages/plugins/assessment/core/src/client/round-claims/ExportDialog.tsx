@@ -11,10 +11,10 @@ import { downloadFile, fileNameOf } from '@qualy/ui/download'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
-import { dayBegan, dayKeyOf } from '../batch/calendar.ts'
-import { useBatchZone } from '../batch/zone.ts'
-import { type Option, Options } from '../table/Options.tsx'
-import { isNarrowed, requestAt } from '../table/place.ts'
+import { dayBegan, dayKeyOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
+import { type Option, Options } from '@qualy/web-table/options'
+import { isNarrowed, requestAt } from '@qualy/web-table/place'
 import { SPAN_BACK } from './reads.ts'
 import { useFieldKeys } from './use-field-keys.ts'
 import type { RoundClaims } from './use-round-claims.ts'
@@ -48,7 +48,7 @@ export function ExportDialog({
   const { batch, place, item, now } = work
   const api = useApi(assessmentApi)
   const query = useApiQuery(assessmentApi)
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const ofActs = place.view === 'acts'
   const whole = useQuery({
     ...query.assessment.getClaimContents.queryOptions({

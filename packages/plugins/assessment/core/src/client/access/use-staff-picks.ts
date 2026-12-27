@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import type { RowPicks } from '../table/ClaimsTable.tsx'
-import { usePicks } from '../table/use-picks.ts'
+import type { RowPicks } from '@qualy/web-table/data-table'
+import { usePicks } from '@qualy/web-table/use-picks'
 
 // Rows somebody takes together, one by one or everything a list finds.
 //

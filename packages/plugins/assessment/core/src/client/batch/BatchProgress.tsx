@@ -6,7 +6,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Ticker } from '@qualy/ui/ticker'
 import { useDocumentNow } from '@qualy/web-runtime'
 
-import { useBatchZone } from './zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { BatchLocalTime } from './BatchZone.tsx'
 import {
   displayKey,
@@ -103,7 +103,7 @@ export function BatchProgress({
   xstyle?: stylex.StyleXStyles
 }) {
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   // read once, as a server-drawn page says it while the page takes it over
   const documentNow = useDocumentNow()
   const [now, setNow] = useState(documentNow)

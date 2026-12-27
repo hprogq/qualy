@@ -1,5 +1,6 @@
 'use client'
-import { Condition, useWhen } from '@qualy/plugin-assessment/client/round'
+import { Condition } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { EndingAdviceContext } from '@qualy/plugin-assessment/surfaces'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'

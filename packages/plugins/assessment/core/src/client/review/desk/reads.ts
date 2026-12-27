@@ -1,7 +1,7 @@
 import { Schema } from 'effect'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { REVIEW_ACTS, type ReviewAct } from '../../../review/act-kinds.ts'
-import { placeOf, requestAt, type TablePlace } from '../../table/place.ts'
+import { placeOf, requestAt, type TablePlace } from '@qualy/web-table/place'
 
 // What the page of a reviewer's work reads, and with what.
 //

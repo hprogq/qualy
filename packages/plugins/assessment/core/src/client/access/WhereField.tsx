@@ -12,7 +12,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
-import { unitLabels } from '../table/unit-lines.ts'
+import { unitLabels } from '@qualy/web-table/unit-lines'
 import type { Granting } from './use-granting.ts'
 import * as m from '#messages'
 

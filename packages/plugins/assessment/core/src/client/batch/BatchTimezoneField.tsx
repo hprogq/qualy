@@ -4,7 +4,8 @@ import { useLocale } from '@qualy/web-i18n'
 import { Field } from '@qualy/ui/admin'
 import { SearchSelect, type SearchSelectOption } from '@qualy/ui/search-select'
 import cities from './timezone-data/cities.json' with { type: 'json' }
-import { readableZone, utcOffsetOf } from './zone.ts'
+import { readableZone } from '@qualy/ui/instant'
+import { utcOffsetOf } from './zone.ts'
 import * as m from '#messages'
 
 const cityNames: Readonly<Record<string, string | readonly (string | null)[]>> = cities

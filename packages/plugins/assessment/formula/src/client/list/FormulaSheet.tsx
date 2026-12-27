@@ -14,7 +14,6 @@ import {
 import { FolioHead } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { toast } from '@qualy/ui/toast'
-import { useLocale } from '@qualy/web-i18n'
 import {
   LoadFailure,
   numberedPages,
@@ -27,6 +26,7 @@ import {
   useRunApi,
   isRecordId,
 } from '@qualy/web-runtime'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
 import { ChevronRightIcon, MoreHorizontalIcon } from 'lucide-react'
 import type { FormulaDetail, ListedFormula } from '../../api.ts'
@@ -38,7 +38,6 @@ import { releaseWords } from '../history/history-words.ts'
 import { useCompilation } from '../language/use-compilation.ts'
 import { languageClient, useFormulaLanguage } from '../language/use-language.ts'
 import { useOutcomes } from '../language/use-outcomes.ts'
-import { useShortWhen } from '../words/when-words.ts'
 import { refusalWords } from '../words/refusal-words.ts'
 import { standingOf } from '../workbench/draft-standing.ts'
 import { FormulaDetailsDialog } from '../workbench/FormulaDetailsDialog.tsx'
@@ -88,8 +87,7 @@ function Releases({ functionId, count }: { readonly functionId: string; readonly
   const api = useApi(formulaApi)
   const query = useApiQuery(formulaApi)
   const run = useRunApi()
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const params = { functionId }
   const read = useInfiniteQuery({
     queryKey: [...query.assessmentFormula.listFormulaVersions.key({ params, query: {} }), 'pages'],
@@ -117,7 +115,9 @@ function Releases({ functionId, count }: { readonly functionId: string; readonly
                   <span {...stylex.props(l.name)}>{version.releaseName}</span>
                   <span {...stylex.props(l.under)}>{releaseWords(version)}</span>
                 </span>
-                <span {...stylex.props(l.when)}>{when(version.publishedAt, locale)}</span>
+                <span {...stylex.props(l.when)}>
+                  {when.lately(Date.parse(version.publishedAt))}
+                </span>
                 <ChevronRightIcon size={16} aria-hidden {...stylex.props(l.onward)} />
               </PageLink>
             </li>

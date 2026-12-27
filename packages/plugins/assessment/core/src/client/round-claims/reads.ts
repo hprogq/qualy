@@ -2,7 +2,7 @@ import { Schema } from 'effect'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { EVERY_FIELD } from '../../claims-table/columns.ts'
 import { FINDING_KINDS } from '../../round-claims/finding-kinds.ts'
-import { PAGE_ROWS, placeOf, requestAt, type TablePlace } from '../table/place.ts'
+import { PAGE_ROWS, placeOf, requestAt, type TablePlace } from '@qualy/web-table/place'
 
 // What the page of a round's claims reads, and with what.
 //

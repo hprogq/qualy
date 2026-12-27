@@ -6,15 +6,16 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioLine, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { Tabs } from '@qualy/ui/tabs'
-import { orderOf } from '../../claims-table/columns.ts'
+import { orderOf } from '@qualy/table'
 import { titleOf } from '../claims/words.ts'
-import { ClaimsTable } from '../table/ClaimsTable.tsx'
-import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
-import { isNarrowed } from '../table/place.ts'
-import { FieldsMenu, UnitsMenu } from '../table/TableMenus.tsx'
-import { useColumnWords } from '../table/use-column-words.ts'
-import { usePicks } from '../table/use-picks.ts'
-import { useTablePlace } from '../table/use-place.ts'
+import { DataTable } from '@qualy/web-table/data-table'
+import { ListFoot, PickedKey } from '@qualy/web-table/list-foot'
+import { isNarrowed } from '@qualy/web-table/place'
+import { inParts } from '../claims/field-columns.ts'
+import { FieldsMenu, UnitsMenu } from '@qualy/web-table/table-menus'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
+import { usePicks } from '@qualy/web-table/use-picks'
+import { useTablePlace } from '@qualy/web-table/use-place'
 import { ActsPanel } from './ActsPanel.tsx'
 import { type OfficeDeed, revocable, subjectOf } from './deeds.ts'
 import { NoRecords } from './NoRecords.tsx'
@@ -26,7 +27,7 @@ import { UnrecordedPanel } from './UnrecordedPanel.tsx'
 import type { OfficeGo } from './use-office-go.ts'
 import type { Office } from './use-office.ts'
 import { useRecordsTable } from './use-records-table.tsx'
-import { WaitingClaims } from '../table/Waiting.tsx'
+import { WaitingClaims } from '@qualy/web-table/waiting'
 import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
@@ -144,7 +145,7 @@ export function OfficeSheet({
                 />
               )}
               {tab === 'records' && page !== undefined && (
-                <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
+                <FieldsMenu columns={inParts(table.all)} shown={table.shown} onShow={moves.show} />
               )}
             </>
           }
@@ -174,7 +175,7 @@ export function OfficeSheet({
                 <NoRecords work={work} />
               ) : (
                 <>
-                  <ClaimsTable
+                  <DataTable
                     table="office"
                     label={title}
                     columns={table.columns}

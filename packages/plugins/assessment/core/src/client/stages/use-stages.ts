@@ -7,7 +7,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { toast } from '@qualy/ui/toast'
 import { OFFERED_PHASE_CODES } from '../../permission-codes.ts'
 import { assessmentApi } from '../api.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { questionTreeOf } from '../contents/question-tree.ts'
 import { useBatchLive } from '../live.ts'
 import type { BatchDto } from '../phase/model.ts'
@@ -50,7 +50,7 @@ export const useStages = (batch: BatchDto) => {
   const query = useApiQuery(assessmentApi)
   const queryClient = useQueryClient()
   const params = { batchId: batch.id }
-  const zone = useBatchZone()
+  const zone = useClockZone()
   // what anybody changes is told as it happens, and a write says which plan it was made from
   const plan = useQuery({
     ...query.assessment.getPhases.queryOptions({ params }),

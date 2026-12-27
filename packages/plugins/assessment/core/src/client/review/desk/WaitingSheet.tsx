@@ -7,14 +7,14 @@ import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioFoot, FolioHead, FolioSheet } from '@qualy/ui/folio'
 import { Pager } from '@qualy/ui/pager'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { orderOf } from '../../../claims-table/columns.ts'
+import { orderOf } from '@qualy/table'
 import { pathOf } from '../../claims/model.ts'
-import { ClaimsTable } from '../../table/ClaimsTable.tsx'
-import { FieldsMenu, UnitsMenu } from '../../table/TableMenus.tsx'
-import { PartLines } from '../../table/PartBar.tsx'
-import { isNarrowed } from '../../table/place.ts'
-import { useColumnWords } from '../../table/use-column-words.ts'
-import { useTablePlace } from '../../table/use-place.ts'
+import { DataTable } from '@qualy/web-table/data-table'
+import { FieldsMenu, UnitsMenu } from '@qualy/web-table/table-menus'
+import { PartLines } from '@qualy/web-table/part-bar'
+import { isNarrowed } from '@qualy/web-table/place'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
+import { useTablePlace } from '@qualy/web-table/use-place'
 import { useNow } from '../../batch/use-now.ts'
 import { BeginKey } from './BeginKey.tsx'
 import { useDeskGo } from './use-desk-go.ts'
@@ -25,7 +25,7 @@ import { runFrom } from './run.ts'
 import type { ReviewDesk } from './use-desk.ts'
 import { useWaitingTable } from './use-waiting-table.tsx'
 import { useReviewWindow, useShutWords } from './window.ts'
-import { WaitingClaims } from '../../table/Waiting.tsx'
+import { WaitingClaims } from '@qualy/web-table/waiting'
 import { Until } from '../../times/Until.tsx'
 import * as m from '#messages'
 
@@ -174,7 +174,7 @@ export function WaitingSheet({ work }: { work: ReviewDesk }) {
           ) : (
             page !== undefined && (
               <>
-                <ClaimsTable
+                <DataTable
                   table="waiting"
                   label={title}
                   columns={table.columns}

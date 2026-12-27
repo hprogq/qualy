@@ -2,7 +2,7 @@ import { formatDateTime, useLocale } from '@qualy/web-i18n'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
-import { useBatchZone } from '../batch/zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { type DraftKeeper } from './use-draft.ts'
 import * as m from '#messages'
 
@@ -43,7 +43,7 @@ const styles = stylex.create({
 
 export function DraftNote({ draft, onDiscard }: { draft: DraftKeeper; onDiscard: () => void }) {
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   if (draft.conflicts.length > 0)
     return (
       <div {...stylex.props(styles.bar)} data-testid="draft-conflict" role="status">

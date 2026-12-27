@@ -10,7 +10,7 @@ import { ScrollArea } from '@qualy/ui/scroll-area'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { assessmentApi } from '../../../api.ts'
-import { useWhen } from '../../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { ChangeList } from '../ChangeList.tsx'
 import { Tag } from '../Rows.tsx'
 import { compareDrafts, type Change, type Naming } from '../compare.ts'

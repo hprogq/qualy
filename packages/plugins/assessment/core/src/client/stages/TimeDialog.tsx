@@ -180,7 +180,7 @@ export function TimeDialog({
         >
           {LATER.map((days) => (
             <ToggleGroupItem key={days} value={String(days)}>
-              {days === 7 ? m.stages_week() : m.span_days({ days })}
+              {days === 7 ? m.stages_week() : commonMessages.span_days({ days })}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

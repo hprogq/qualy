@@ -3,11 +3,10 @@ import { FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useLocale } from '@qualy/web-i18n'
+import { formatDateTime, useLocale } from '@qualy/web-i18n'
 import { CopyIcon } from 'lucide-react'
 import type { FormulaRevisionDetail, FormulaVersionDetail } from '../../api.ts'
 import { formulaLanguage } from '../language/index.ts'
-import { fullWhen } from '../words/when-words.ts'
 import { IconKey } from '../workbench/IconKey.tsx'
 import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
 import * as m from '#messages'
@@ -56,12 +55,13 @@ export function StateFactsDialog({
   readonly onClose: () => void
 }) {
   const locale = useLocale()
+  const whole = (at: string) => formatDateTime(new Date(at), locale, 'year-month-day-clock')
   const rows = ((): readonly Fact[] => {
     if (facts === null) return []
     if (facts.kind === 'revision') {
       const { revision } = facts
       return [
-        [m.revision_savedAt(), fullWhen(revision.savedAt, locale)],
+        [m.revision_savedAt(), whole(revision.savedAt)],
         [m.revision_savedBy(), revision.savedByName ?? m.templates_authorUnknown()],
         [m.fact_revision(), String(revision.revisionNo)],
       ]
@@ -71,13 +71,13 @@ export function StateFactsDialog({
       [m.publish_name(), version.releaseName],
       [m.publish_notes(), version.releaseNotes],
       [m.release_ordinalLabel(), m.history_releaseOrdinal({ number: version.versionNo })],
-      [m.templates_publishedColumn(), fullWhen(version.publishedAt, locale)],
+      [m.templates_publishedColumn(), whole(version.publishedAt)],
       [m.release_publisher(), version.publishedByName ?? m.templates_authorUnknown()],
       [
         m.release_infoUpdated(),
         version.metadataUpdatedAt === null
           ? null
-          : byWhom(fullWhen(version.metadataUpdatedAt, locale), version.metadataUpdatedByName),
+          : byWhom(whole(version.metadataUpdatedAt), version.metadataUpdatedByName),
       ],
       [m.release_envLanguage(), formulaLanguage(version.language)?.name ?? version.language],
       ...Object.entries(version.toolchain).map(([tool, at]): Fact => [tool, at]),

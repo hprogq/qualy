@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { usePageQueryUpdate } from '@qualy/web-runtime'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import { useWalk } from '../table/use-walk.ts'
+import { useWalk } from '@qualy/web-table/use-walk'
 import { CLAIM_ROWS } from './reads.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 

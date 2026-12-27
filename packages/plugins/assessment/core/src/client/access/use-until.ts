@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { localToInstant } from '@qualy/ui/instant'
 import { useNow } from '../batch/use-now.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { endsAhead } from './stage-scale.ts'
 import { useStageSpans } from './use-stage-spans.ts'
 
@@ -21,7 +21,7 @@ export const endOfDay = (day: string, zone: string | undefined): number | null =
 
 export const useUntil = (batchId: string, first: UntilWay = 'end') => {
   const now = useNow()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const spans = useStageSpans(batchId)
   const stages = useMemo(() => endsAhead(spans, now), [spans, now])
   const [way, setWay] = useState<UntilWay>(first)

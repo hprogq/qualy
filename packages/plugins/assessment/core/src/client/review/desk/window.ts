@@ -1,7 +1,7 @@
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { assessmentApi } from '../../api.ts'
-import { useWhen } from '../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { type ReviewWindow, reviewWindowOf } from '../review-window.ts'
 import * as m from '#messages'
 

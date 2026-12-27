@@ -4,13 +4,9 @@ import * as stylex from '@stylexjs/stylex'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
-import {
-  BatchZoneContext,
-  BatchZoneUnavailableContext,
-  deviceDiffers,
-  readableZone,
-  useBatchZone,
-} from './zone.ts'
+import { readableZone } from '@qualy/ui/instant'
+import { ClockZoneContext, useClockZone } from '@qualy/web-runtime/when'
+import { BatchZoneUnavailableContext, deviceDiffers } from './zone.ts'
 import { useHydrating } from '@qualy/web-runtime'
 import { useZoneLabel } from './zone-label.ts'
 import * as m from '#messages'
@@ -55,7 +51,7 @@ export function BatchZone({
   const readable = readableZone(zone)
   return (
     <BatchZoneUnavailableContext.Provider value={zone != null && readable === undefined}>
-      <BatchZoneContext.Provider value={readable}>{children}</BatchZoneContext.Provider>
+      <ClockZoneContext.Provider value={readable}>{children}</ClockZoneContext.Provider>
     </BatchZoneUnavailableContext.Provider>
   )
 }
@@ -75,7 +71,7 @@ export function ZoneNote({
   at?: number | string | null
   xstyle?: stylex.StyleXStyles
 }) {
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const moment = momentOf(at)
   const said = useZoneLabel(zone, moment, purpose === 'read' || moment !== undefined)
   // the device is the browser's to say, never the server's that drew the page
@@ -111,7 +107,7 @@ export function BatchLocalTime({
   zone?: string | null | undefined
   children: ReactNode
 }) {
-  const batchZone = useBatchZone()
+  const batchZone = useClockZone()
   const locale = useLocale()
   const hydrating = useHydrating()
   const moment = momentOf(at)

@@ -1,5 +1,5 @@
-import { lineageOf, type TableUnit } from '../table/unit-lines.ts'
-import { type UnitTree, useUnitTree } from '../table/use-unit-tree.ts'
+import { lineageOf, type TableUnit } from '@qualy/web-table/unit-lines'
+import { type UnitTree, useUnitTree } from '@qualy/web-table/use-unit-tree'
 import type { Roster } from './use-roster.ts'
 import * as m from '#messages'
 

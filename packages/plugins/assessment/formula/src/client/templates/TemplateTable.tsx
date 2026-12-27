@@ -1,6 +1,5 @@
-import { useLocale } from '@qualy/web-i18n'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { FormulaTemplate } from '../../api.ts'
-import { useShortWhen } from '../words/when-words.ts'
 import { Few, LibraryTable } from '../list/LibraryTable.tsx'
 import { useParameterNames } from '../list/use-parameter-names.ts'
 import * as m from '#messages'
@@ -13,8 +12,7 @@ export function TemplateTable({
   readonly templates: readonly FormulaTemplate[]
   readonly onOpen: (versionId: string) => void
 }) {
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const namesOf = useParameterNames()
   return (
     <LibraryTable
@@ -50,7 +48,7 @@ export function TemplateTable({
           key: 'when',
           name: m.templates_publishedColumn(),
           width: 160,
-          cell: (one) => when(one.publishedAt, locale),
+          cell: (one) => when.lately(Date.parse(one.publishedAt)),
         },
       ]}
     />

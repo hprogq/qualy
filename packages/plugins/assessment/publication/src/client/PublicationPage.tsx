@@ -2,7 +2,8 @@
 import { useEffect } from 'react'
 import { MegaphoneIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BatchScreen, useWhen } from '@qualy/plugin-assessment/client/round'
+import { BatchScreen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import {
   LoadFailure,
   useApiMutation,

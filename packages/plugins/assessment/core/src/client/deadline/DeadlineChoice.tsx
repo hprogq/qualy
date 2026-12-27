@@ -7,7 +7,7 @@ import { Strip, stripWithMark } from '@qualy/ui/strip'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { Deadline } from './use-deadline.ts'
 import * as m from '#messages'
 

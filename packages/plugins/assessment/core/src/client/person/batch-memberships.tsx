@@ -18,7 +18,7 @@ import {
   TableRow,
 } from '@qualy/ui/screen'
 import { StatusBadge } from '../batch/StatusBadge.tsx'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { BatchLocalTime } from '../batch/BatchZone.tsx'
 import { type ApiResult } from '@qualy/web-runtime/api'
 import { type assessmentApi } from '../api.ts'

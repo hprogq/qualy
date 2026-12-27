@@ -5,7 +5,7 @@ import { byDue, draftWord } from '../claims/owed.ts'
 import { type FilingStage, windowOf } from '../claims/own/window.ts'
 import { spanWord, stepWord, titleOf } from '../claims/words.ts'
 import type { RoundSort } from '../../review/round-sorts.ts'
-import { placeChange } from '../table/place.ts'
+import { placeChange } from '@qualy/web-table/place'
 import { reviewingEnds } from './stages.ts'
 import * as m from '#messages'
 

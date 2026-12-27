@@ -7,7 +7,7 @@ import { Button } from '@qualy/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { PeopleDto } from './use-roster.ts'
 import * as m from '#messages'
 

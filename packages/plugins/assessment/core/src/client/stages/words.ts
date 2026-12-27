@@ -1,7 +1,7 @@
 import { spanWord } from '../claims/words.ts'
 import { formatDateTime, useLocale } from '@qualy/web-i18n'
-import { useWhen } from '../batch/when.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { useWhen } from '@qualy/web-runtime/when'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { PERMISSION_WORDS } from '../phase/operation-words.ts'
 import type { PhaseGatedCode } from '../../permission-codes.ts'
 import type { Gap, Unsaved } from './edits.ts'
@@ -65,7 +65,7 @@ const unbroken = (words: string) => words.replaceAll(' ', '\u00a0')
 export const useStageTimes = () => {
   const { day, moment, until, dayUntil } = useWhen()
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   return {
     day,
     /** the day without its year, where the days beside it leave no doubt of that */

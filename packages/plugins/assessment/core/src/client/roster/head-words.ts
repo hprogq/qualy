@@ -1,4 +1,4 @@
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { RosterTab } from './reads.ts'
 import type { Roster } from './use-roster.ts'
 import * as m from '#messages'

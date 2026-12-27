@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { DetailFrame } from '../claims/sheet/DetailSheet.tsx'
+import { DetailFrame } from '@qualy/ui/drawer'
 import { ActFace } from './ActFace.tsx'
 import type { StaffDeed } from './deeds.ts'
 import { DutyFace } from './DutyFace.tsx'

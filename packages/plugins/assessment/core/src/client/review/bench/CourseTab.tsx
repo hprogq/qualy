@@ -8,7 +8,7 @@ import { recognitionRows, type RecognitionSnapshot } from '../../entry/recogniti
 import type { HistoryDto, TrailRow } from '../../claims/sheet/trail.ts'
 import { TrailList } from '../../claims/sheet/TrailList.tsx'
 import { ReviewersNamed } from '../../claims/sheet/WhoseTurn.tsx'
-import { useWhen } from '../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { Long } from '../../claims/Long.tsx'
 import type { ReviewDto } from '../dto.ts'
 import type { WhyHere } from './why-here.ts'

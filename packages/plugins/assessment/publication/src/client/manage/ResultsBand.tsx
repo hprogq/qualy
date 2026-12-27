@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { points } from '@qualy/plugin-assessment/client/round'
+import { points } from '@qualy/web-table/points'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PublicationDetail, PublicationResults, PublicationUnit } from '../api.ts'

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, SearchIcon } from 'lucide-react'
-import { useFind } from '@qualy/plugin-assessment/client/round'
+import { useFind } from '@qualy/web-table/use-find'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'

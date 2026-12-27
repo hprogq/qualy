@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { treeOf } from '../src/claims-table/units.ts'
-import { unitLines } from '../src/client/table/unit-lines.ts'
+import { unitLines } from '@qualy/web-table/unit-lines'
 
 // The units beside a table: where the round has its people, whatever the
 // organization has made of those units since.

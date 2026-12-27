@@ -12,7 +12,7 @@ import {
 } from '../../access/kinds.ts'
 import { BATCH_STAFF_CODES } from '../../permission-codes.ts'
 import { numbersKept } from '../choosing/numbers.ts'
-import { PAGE_ROWS } from '../table/place.ts'
+import { PAGE_ROWS } from '@qualy/web-table/place'
 
 // What the page of a round's staff reads, and with what.
 //

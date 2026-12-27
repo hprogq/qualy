@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { DetailFace, DetailFrame, type SheetFact, type SheetPlace } from './DetailSheet.tsx'
+import { DetailFace, DetailFrame, type SheetFact, type SheetPlace } from '@qualy/ui/drawer'
 import * as m from '#messages'
 
-export type { SheetFact, SheetPlace } from './DetailSheet.tsx'
+export type { SheetFact, SheetPlace } from '@qualy/ui/drawer'
 
 // One claim in its drawer, wherever it was opened from: what was filed on the
 // left, the way it went on the right.

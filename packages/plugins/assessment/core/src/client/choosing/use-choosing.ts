@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { toast } from '@qualy/ui/toast'
 import { MAX_NUMBERS_PASTED } from '../../api/limits.ts'
-import { unitLabels } from '../table/unit-lines.ts'
-import { useFind } from '../table/use-find.ts'
+import { unitLabels } from '@qualy/web-table/unit-lines'
+import { useFind } from '@qualy/web-table/use-find'
 import {
   countsOf,
   isTaken,

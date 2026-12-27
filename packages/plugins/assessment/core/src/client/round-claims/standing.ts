@@ -2,7 +2,7 @@ import type { Message } from '@qualy/i18n-contract'
 import { CLAIM_STATES, type ClaimStanding } from '../../round-claims/states.ts'
 import { VERDICTS, type Verdict } from '../../round-claims/verdicts.ts'
 import type { ClaimState } from '../claims/model.ts'
-import type { PartTone } from '../table/PartBar.tsx'
+import type { PartTone } from '@qualy/web-table/part-bar'
 import type { ClaimDto } from './use-round-claims.ts'
 import * as m from '#messages'
 

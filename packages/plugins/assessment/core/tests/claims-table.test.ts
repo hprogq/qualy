@@ -2,12 +2,8 @@ import { sql } from 'kysely'
 import { Effect, Exit } from 'effect'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  type ColumnFacts,
-  fieldColumnsOf,
-  narrowingsOf,
-  orderOf,
-} from '../src/claims-table/columns.ts'
+import { type ColumnFacts, narrowingsOf, orderOf } from '@qualy/table'
+import { fieldColumnsOf } from '../src/claims-table/columns.ts'
 import { Assessment } from '../src/server/index.ts'
 import { rewritableHistory } from './support/history.ts'
 import { REVIEW_OPEN, submitted } from './support/review-rounds.ts'

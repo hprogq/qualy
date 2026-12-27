@@ -7,7 +7,7 @@ import { assessmentApi } from '../api.ts'
 import { useNow } from '../batch/use-now.ts'
 import { useBatchLive } from '../live.ts'
 import type { BatchDto } from '../phase/model.ts'
-import { unitLabels } from '../table/unit-lines.ts'
+import { unitLabels } from '@qualy/web-table/unit-lines'
 import { ROSTER_MAX_WAIT, ROSTER_SETTLE, settler } from './live-settle.ts'
 import {
   besideRead,

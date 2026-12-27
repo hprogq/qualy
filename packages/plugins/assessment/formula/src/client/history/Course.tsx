@@ -5,10 +5,9 @@ import { Button } from '@qualy/ui/button'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useLocale } from '@qualy/web-i18n'
 import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
+import { useWhen } from '@qualy/web-runtime/when'
 import { CheckIcon } from 'lucide-react'
-import { useShortWhen } from '../words/when-words.ts'
 import { stateKey, type StatePlace } from '../workbench/place.ts'
 import { releaseWords, revisionWords } from './history-words.ts'
 import type { useHistory } from './use-history.ts'
@@ -111,13 +110,12 @@ export function Course({
   readonly draft: { readonly at: string; readonly words: string }
   readonly onPick: (state: StatePlace) => void
 }) {
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const loadFailure = useLoadFailure()
   const { read, course } = history
   const time = (at: string) => (
     <time dateTime={at} {...stylex.props(styles.when)}>
-      {when(at, locale)}
+      {when.lately(Date.parse(at))}
     </time>
   )
   const on = chosen === null ? null : stateKey(chosen)

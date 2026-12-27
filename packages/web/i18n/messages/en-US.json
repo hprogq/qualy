@@ -96,5 +96,17 @@
   "pager_previous": "Previous page",
   "pager_next": "Next page",
   "action_unfold": "Show all",
-  "action_fold": "Show less"
+  "action_fold": "Show less",
+  "when_endOf": "end of {day}",
+  "when_today": "Today {time}",
+  "when_yesterday": "Yesterday {time}",
+  "drawer_withKey": "{name} {key}",
+  "drawer_place": "{at} / {of}",
+  "drawer_many": "{count, number}",
+  "span_daysHours": "{days, plural, one {# day} other {# days}} {hours, plural, one {# hour} other {# hours}}",
+  "span_days": "{days, plural, one {# day} other {# days}}",
+  "span_hoursMinutes": "{hours, plural, one {# hour} other {# hours}} {minutes, plural, one {# minute} other {# minutes}}",
+  "span_hours": "{hours, plural, one {# hour} other {# hours}}",
+  "span_minutes": "{minutes, plural, one {# minute} other {# minutes}}",
+  "span_moment": "Less than a minute"
 }

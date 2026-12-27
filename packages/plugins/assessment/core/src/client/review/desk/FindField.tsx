@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { SearchIcon } from 'lucide-react'
 import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { useFind } from '../../table/use-find.ts'
+import { useFind } from '@qualy/web-table/use-find'
 
 const styles = stylex.create({
   field: { width: { default: 232, [breakpoints.phone]: '100%' } },

@@ -1,6 +1,6 @@
 import type { FlowStage } from '../batch/flow.ts'
 import { useDeadlineNow } from '../batch/deadline-clock.ts'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { kindOfLeft } from './acts.ts'
 import { leftWord } from './words.ts'
 import * as m from '#messages'

@@ -23,7 +23,7 @@ import {
   TableHead,
   TableRow,
 } from '@qualy/ui/screen'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { assessmentApi } from '../api.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'

@@ -2,7 +2,7 @@ import { firstScreen } from '@qualy/web-rsc/first-screen'
 import { settle } from '@qualy/web-rsc/queries'
 import { renderRequest } from '@qualy/web-rsc/request'
 import { batchIdOf, keyed, readBatch } from '../batch/batch-reads.server.ts'
-import { dayBegan, readableZone } from '../batch/calendar.ts'
+import { dayBegan, readableZone } from '@qualy/ui/instant'
 import { holdsStanding } from '../batch/capabilities.ts'
 import {
   claimsPlaceOf,

@@ -93,6 +93,7 @@
     "./date-picker": "./src/components/date-picker.tsx",
     "./date-range-picker": "./src/components/date-range-picker.tsx",
     "./sheet": "./src/components/sheet.tsx",
+    "./drawer": "./src/components/drawer.tsx",
     "./scroll-area": "./src/components/scroll-area.tsx",
     "./use-mobile": "./src/hooks/use-mobile.ts",
     "./drawn-width": "./src/lib/drawn-width.ts",

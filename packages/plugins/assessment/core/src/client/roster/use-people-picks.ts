@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import type { RowPicks } from '../table/ClaimsTable.tsx'
-import { requestAt } from '../table/place.ts'
-import { usePicks } from '../table/use-picks.ts'
+import type { RowPicks } from '@qualy/web-table/data-table'
+import { requestAt } from '@qualy/web-table/place'
+import { usePicks } from '@qualy/web-table/use-picks'
 import type { RosterPlace } from './reads.ts'
 import type { PeopleDto, PersonDto } from './use-roster.ts'
 

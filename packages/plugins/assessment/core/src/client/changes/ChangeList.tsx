@@ -6,7 +6,7 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OutlineLog } from '@qualy/ui/outline'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import * as m from '#messages'
 
 // What was changed, latest first: when, what from and to what, and by whom.

@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { FlowDto, ReviewsDto } from './dto.ts'
 import { FlowChart, FlowLegend } from './FlowChart.tsx'
 import { lasting, percent } from './format.ts'

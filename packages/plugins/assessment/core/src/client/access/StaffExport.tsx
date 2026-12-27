@@ -12,9 +12,9 @@ import { toast } from '@qualy/ui/toast'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
-import { dayKeyOf } from '../batch/calendar.ts'
-import { useBatchZone } from '../batch/zone.ts'
-import { Options } from '../table/Options.tsx'
+import { dayKeyOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
+import { Options } from '@qualy/web-table/options'
 import type { ChosenStaff, People, StaffDeed } from './deeds.ts'
 import { isSought, peopleFilterAt } from './reads.ts'
 import { unitOpen } from './units.ts'
@@ -62,7 +62,7 @@ export function StaffExport({
 }) {
   const { batch, place, contents, people, now } = work
   const api = useApi(assessmentApi)
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const unit = unitOpen(work)
   const told = contents.data
   const sought = place.tab === 'people' && isSought(place)

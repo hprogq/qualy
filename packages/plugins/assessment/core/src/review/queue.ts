@@ -4,12 +4,8 @@ import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { oneBatch } from '../batch/db.ts'
-import {
-  type ColumnFacts,
-  type FieldColumn,
-  narrowingsOf,
-  orderOf,
-} from '../claims-table/columns.ts'
+import { type ColumnFacts, narrowingsOf, orderOf } from '@qualy/table'
+import { type FieldColumn } from '../claims-table/columns.ts'
 import { placesUnder, unitsWith } from '../claims-table/units-db.ts'
 import type { StoodUnit } from '../claims-table/units.ts'
 import { fieldColumnsOfItem } from '../claims-table/versions-db.ts'

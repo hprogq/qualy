@@ -2,7 +2,7 @@ import * as m from '#messages'
 import { dotDay } from '../batch/dates.ts'
 import type { BatchCardRow } from '../batch/hero.ts'
 import type { BatchStanding } from '../batch/standing.ts'
-import { readableZone } from '../batch/zone.ts'
+import { readableZone } from '@qualy/ui/instant'
 
 // How a round's row words where the round is, and when the next thing happens.
 

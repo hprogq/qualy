@@ -1,7 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../batch/when.ts'
-import { dayKeyOf, useBatchZone } from '../batch/zone.ts'
+import { useWhen } from '@qualy/web-runtime/when'
+import { dayKeyOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { points } from '../claims/words.ts'
 import {
   chartOf,
@@ -56,7 +57,7 @@ export function TotalLine({
   near: ReadonlySet<string>
   onNear: (position: string | null) => void
 }) {
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const when = useWhen()
   const chart = chartOf(
     over,

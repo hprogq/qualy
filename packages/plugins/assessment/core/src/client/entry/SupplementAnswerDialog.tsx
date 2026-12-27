@@ -8,7 +8,7 @@ import { Feedback, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { toast } from '@qualy/ui/toast'
 import { assessmentApi } from '../api.ts'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 
 import { EvidenceForm } from './EvidenceForm.tsx'
 import type { EvidenceFieldSpec, EvidencePayload } from './evidence-spec.ts'

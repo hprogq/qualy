@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PublicationStage } from '../api.ts'
 import * as m from '#messages'

@@ -5,7 +5,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { allotted } from '../../table/drawing.ts'
+import { allotted } from '@qualy/web-table/drawing'
 import * as m from '#messages'
 
 // One thing worth a look: what the claims in it have in common, how they

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineageOf, unitLabels, unitLines } from '../src/client/table/unit-lines.ts'
+import { lineageOf, unitLabels, unitLines } from '@qualy/web-table/unit-lines'
 
 // Units beside a table: the lines of their tree, and what one is called where
 // it stands by itself.

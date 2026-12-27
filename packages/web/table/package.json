@@ -1,0 +1,64 @@
+{
+  "name": "@qualy/web-table",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./bits": "./src/Bits.tsx",
+    "./column": "./src/column.ts",
+    "./data-table": "./src/DataTable.tsx",
+    "./drawing": "./src/drawing.ts",
+    "./field-cell": "./src/FieldCell.tsx",
+    "./filters-rise": "./src/FiltersRise.tsx",
+    "./kind-words": "./src/kind-words.ts",
+    "./list-foot": "./src/ListFoot.tsx",
+    "./marked": "./src/Marked.tsx",
+    "./menu": "./src/Menu.tsx",
+    "./menu-styles": "./src/menu-styles.ts",
+    "./moment": "./src/Moment.tsx",
+    "./named-person": "./src/NamedPerson.tsx",
+    "./options": "./src/Options.tsx",
+    "./part-bar": "./src/PartBar.tsx",
+    "./parts": "./src/parts.ts",
+    "./place": "./src/place.ts",
+    "./plain-table": "./src/PlainTable.tsx",
+    "./points": "./src/points.ts",
+    "./scale-facts": "./src/scale-facts.ts",
+    "./table-menus": "./src/TableMenus.tsx",
+    "./unit-lines": "./src/unit-lines.ts",
+    "./unit-ticks": "./src/unit-ticks.ts",
+    "./use-column-words": "./src/use-column-words.ts",
+    "./use-find": "./src/use-find.ts",
+    "./use-picks": "./src/use-picks.ts",
+    "./use-place": "./src/use-place.ts",
+    "./use-unit-tree": "./src/use-unit-tree.ts",
+    "./use-walk": "./src/use-walk.ts",
+    "./waiting": "./src/Waiting.tsx"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "dependencies": {
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/i18n-contract": "workspace:*",
+    "@qualy/table": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/value-schema": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "lucide-react": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/tsconfig": "workspace:*",
+    "@types/react": "catalog:"
+  }
+}

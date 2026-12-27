@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { spanWord } from '../claims/words.ts'
 import * as m from '#messages'
 

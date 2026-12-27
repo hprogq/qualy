@@ -2,7 +2,8 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import { choiceLabel, displayTitle, kindOf, type NormalizedAtomicSchema } from '@qualy/value-schema'
 import { own, type ScoringPlan } from '../scoring/plan.ts'
 import { recognitionFormFields } from '../scoring/recognition.ts'
-import { type ColumnKind, type FieldColumn, fieldColumnKey } from './columns.ts'
+import { type ColumnKind } from '@qualy/table'
+import { type FieldColumn, fieldColumnKey } from './columns.ts'
 
 // The columns of a question whose claims have been decided: each field with
 // what a claim was determined as in it, and after them what nobody files and

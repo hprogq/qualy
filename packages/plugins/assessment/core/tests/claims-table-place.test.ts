@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Facts } from '../src/client/table/column.ts'
-import { allotted, type Bit, piecesFor, stripOf } from '../src/client/table/drawing.ts'
+import type { Facts } from '@qualy/web-table/column'
+import { allotted, type Bit, piecesFor, stripOf } from '@qualy/web-table/drawing'
 import {
   cleared,
   isNarrowed,
@@ -8,7 +8,7 @@ import {
   placeOf,
   requestAt,
   toggled,
-} from '../src/client/table/place.ts'
+} from '@qualy/web-table/place'
 import { deskPlaceOf } from '../src/client/review/desk/reads.ts'
 import { listOf, runFrom, runOf, runRead } from '../src/client/review/desk/run.ts'
 

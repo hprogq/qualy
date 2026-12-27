@@ -17,8 +17,8 @@ import type { ActivityAbout } from '../../entry/activity-kinds.ts'
 import { assessmentApi } from '../api.ts'
 import { byDay, useDayName } from '../batch/days.ts'
 import { useNow } from '../batch/use-now.ts'
-import { useWhen } from '../batch/when.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { useWhen } from '@qualy/web-runtime/when'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { ActMark } from '../claims/ActMark.tsx'
 import { actOf, addedTo } from '../claims/activity.ts'
 import { ClaimName } from '../claims/ClaimName.tsx'
@@ -203,7 +203,7 @@ export function LogPanel({
   const run = useRunApi()
   const failures = useLoadFailure()
   const listed = useList()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const now = useNow()
   const when = useWhen()
   const dayName = useDayName()

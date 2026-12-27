@@ -1,5 +1,5 @@
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import type { When } from '../../batch/when.ts'
+import type { When } from '@qualy/web-runtime/when'
 import { recordedOnly } from '../../entry/model.ts'
 import { requiredOf } from '../../../entry/required.ts'
 import { byOffice, type Claim, dueOf } from '../model.ts'

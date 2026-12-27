@@ -1,7 +1,8 @@
 import { formatDateTime, useLocale } from '@qualy/web-i18n'
 import * as m from '#messages'
 import { useNow } from './use-now.ts'
-import { calendarDaysBetween, dayKeyOf, useBatchZone, yearOf } from './zone.ts'
+import { calendarDaysBetween, dayKeyOf, yearOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
 
 // Things that happened, a day at a time, on the batch's own calendar.
 
@@ -35,7 +36,7 @@ export const useDayName = (): ((at: number) => {
   readonly aside: string
 }) => {
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const now = useNow()
   return (at) => {
     const back = calendarDaysBetween(at, now, zone)

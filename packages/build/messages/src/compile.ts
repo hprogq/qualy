@@ -128,7 +128,7 @@ const acquireCompileLock = async (outDir: string): Promise<() => void> => {
 }
 
 /** the platform's own sentences, compiled beside every plugin's */
-const PLATFORM_PACKAGES = ['packages/web/i18n']
+const PLATFORM_PACKAGES = ['packages/web/i18n', 'packages/web/table']
 
 const KEY = /^[a-z][a-zA-Z0-9]*(?:_[a-z][a-zA-Z0-9]*)*$/
 

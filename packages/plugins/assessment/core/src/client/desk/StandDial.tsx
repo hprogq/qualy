@@ -1,5 +1,5 @@
-import type { Elapsed } from '../batch/progress.ts'
-import { spanOf } from '../batch/progress.ts'
+import { type Elapsed, spanOf } from '@qualy/ui/instant'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import { LAST } from '../times/acts.ts'
 import type { Stand } from '../times/stand.ts'
 import { leftWord } from '../times/words.ts'
@@ -9,14 +9,19 @@ import * as m from '#messages'
 /** a length of time as the dial says it: the larger unit big, the smaller under it */
 const wordsOf = ({ unit, value, rest }: Elapsed): { big: string; small: string | null } =>
   unit === 'days'
-    ? { big: m.span_days({ days: value }), small: rest > 0 ? m.span_hours({ hours: rest }) : null }
+    ? {
+        big: commonMessages.span_days({ days: value }),
+        small: rest > 0 ? commonMessages.span_hours({ hours: rest }) : null,
+      }
     : unit === 'hours'
       ? {
-          big: m.span_hours({ hours: value }),
-          small: rest > 0 ? m.span_minutes({ minutes: rest }) : null,
+          big: commonMessages.span_hours({ hours: value }),
+          small: rest > 0 ? commonMessages.span_minutes({ minutes: rest }) : null,
         }
       : {
-          big: m.span_minutes({ minutes: Math.max(1, unit === 'minutes' ? value : 0) }),
+          big: commonMessages.span_minutes({
+            minutes: Math.max(1, unit === 'minutes' ? value : 0),
+          }),
           small: null,
         }
 

@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { Marked } from '../table/Marked.tsx'
+import { Marked } from '@qualy/web-table/marked'
 import type { StaffPersonDto } from './dto.ts'
 import * as m from '#messages'
 

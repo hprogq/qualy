@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react'
 import { Folio, FolioSheet } from '@qualy/ui/folio'
 import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { toast } from '@qualy/ui/toast'
-import { useLocale } from '@qualy/web-i18n'
 import { useApiQuery } from '@qualy/web-runtime'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useQuery } from '@qualy/web-runtime/query'
 import type { FormulaRevisionDetail, FormulaVersionDetail } from '../../api.ts'
 import { formulaChanges } from '../../changes.ts'
@@ -11,7 +11,6 @@ import { formulaApi } from '../api.ts'
 import { savedForm } from '../draft/content.ts'
 import type { RestoreFrom } from '../draft/use-saving.ts'
 import type { LanguageState } from '../language/use-language.ts'
-import { useShortWhen } from '../words/when-words.ts'
 import { changeWords } from '../words/change-words.ts'
 import { PhoneFrame } from '../phone/PhoneFrame.tsx'
 import type { Bench } from '../workbench/bench.ts'
@@ -52,8 +51,7 @@ export function VersionsPlace({
   const { formula, draft, archived } = bench
   const { id: functionId, latestVersionNo } = formula
   const query = useApiQuery(formulaApi)
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const history = useHistory(functionId)
   const { course, entries, read } = history
   const now = useMemo((): Frozen => savedForm(draft.content), [draft.content])
@@ -126,7 +124,10 @@ export function VersionsPlace({
             column: m.state_this(),
           }
         : {
-            title: savedAt === undefined ? '' : m.history_savedAt({ when: when(savedAt, locale) }),
+            title:
+              savedAt === undefined
+                ? ''
+                : m.history_savedAt({ when: when.lately(Date.parse(savedAt)) }),
             about: null,
             column: m.state_thisSave(),
           }),

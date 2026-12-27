@@ -2,7 +2,7 @@ import { Schema } from 'effect'
 import { MAX_PAGE_SIZE } from '@qualy/api-kit'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { MOVED_AS, type MovedAs } from '../../roster/kinds.ts'
-import { isNarrowed, PAGE_ROWS, placeOf, requestAt, type TablePlace } from '../table/place.ts'
+import { isNarrowed, PAGE_ROWS, placeOf, requestAt, type TablePlace } from '@qualy/web-table/place'
 import { numbersKept } from '../choosing/numbers.ts'
 
 // What the page of a round's people reads, and with what.

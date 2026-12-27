@@ -1,6 +1,6 @@
 'use client'
 import * as stylex from '@stylexjs/stylex'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { StageFollowerContext } from '@qualy/plugin-assessment/surfaces'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'

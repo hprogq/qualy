@@ -13,9 +13,9 @@ import { toast } from '@qualy/ui/toast'
 import { STATISTIC_PARTS, type StatisticPart } from '../../statistics/kinds.ts'
 import { amountOf } from '../../statistics/figures.ts'
 import { assessmentApi } from '../api.ts'
-import { dayKeyOf } from '../batch/calendar.ts'
-import { useWhen } from '../batch/when.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { dayKeyOf } from '@qualy/ui/instant'
+import { useWhen } from '@qualy/web-runtime/when'
+import { useClockZone } from '@qualy/web-runtime/when'
 import type { BatchDto } from '../phase/model.ts'
 import type { FrameDto } from './dto.ts'
 import { quotaOf } from './reads.ts'
@@ -73,7 +73,7 @@ export function ExportStatistics({
 }) {
   const api = useApi(assessmentApi)
   const when = useWhen()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const listed = useList()
   const [taken, setTaken] = useState<Readonly<Record<StatisticPart, boolean>>>({
     scores: true,

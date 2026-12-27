@@ -1,5 +1,5 @@
-import type { Part, PartTone } from '../table/PartBar.tsx'
-import { partsShown } from '../table/parts.ts'
+import type { Part, PartTone } from '@qualy/web-table/part-bar'
+import { partsShown } from '@qualy/web-table/parts'
 import { Mark } from './Mark.tsx'
 import type { MarkKind } from './reads.ts'
 import type { StaffTab } from './reads.ts'

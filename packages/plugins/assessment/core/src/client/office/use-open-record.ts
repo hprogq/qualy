@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { usePageQueryUpdate } from '@qualy/web-runtime'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import { useWalk, type Walked } from '../table/use-walk.ts'
+import { useWalk, type Walked } from '@qualy/web-table/use-walk'
 import { OFFICE_ROWS } from './reads.ts'
 import type { Office } from './use-office.ts'
 

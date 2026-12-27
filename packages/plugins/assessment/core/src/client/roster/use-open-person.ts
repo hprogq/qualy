@@ -4,7 +4,7 @@ import { useApiQuery, usePageQueryUpdate } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useIsMobile } from '@qualy/ui/use-mobile'
 import { assessmentApi } from '../api.ts'
-import { useWalk, type Walked } from '../table/use-walk.ts'
+import { useWalk, type Walked } from '@qualy/web-table/use-walk'
 import { peopleRead, ROSTER_ROWS } from './reads.ts'
 import type { Roster } from './use-roster.ts'
 

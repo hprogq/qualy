@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { entrance } from '@qualy/ui/entrance'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useDocumentNow } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useEnters } from '@qualy/ui/use-enters'

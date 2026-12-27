@@ -7,23 +7,24 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioLine, FolioSheet } from '@qualy/ui/folio'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { orderOf } from '../../claims-table/columns.ts'
+import { orderOf } from '@qualy/table'
 import { titleOf } from '../claims/words.ts'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
-import { ClaimsTable } from '../table/ClaimsTable.tsx'
-import { isNarrowed } from '../table/place.ts'
-import { FieldsMenu, UnitsMenu } from '../table/TableMenus.tsx'
-import { useColumnWords } from '../table/use-column-words.ts'
-import { useTablePlace } from '../table/use-place.ts'
+import { DataTable } from '@qualy/web-table/data-table'
+import { isNarrowed } from '@qualy/web-table/place'
+import { inParts } from '../claims/field-columns.ts'
+import { FieldsMenu, UnitsMenu } from '@qualy/web-table/table-menus'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
+import { useTablePlace } from '@qualy/web-table/use-place'
 import { ClaimsHead } from './ClaimsHead.tsx'
 import type { Deed } from './deeds.ts'
-import { ListFoot } from '../table/ListFoot.tsx'
+import { ListFoot } from '@qualy/web-table/list-foot'
 import { ACT_SPANS, type ActSpan, roundActsRead } from './reads.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
 import { useActsTable } from './use-acts-table.tsx'
-import { usePicks } from '../table/use-picks.ts'
+import { usePicks } from '@qualy/web-table/use-picks'
 import type { RoundClaims } from './use-round-claims.ts'
-import { WaitingClaims } from '../table/Waiting.tsx'
+import { WaitingClaims } from '@qualy/web-table/waiting'
 import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
@@ -160,7 +161,7 @@ export function ActsSheet({
                 words={words}
                 onChoose={(unitId) => moves.go({ unitId })}
               />
-              <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
+              <FieldsMenu columns={inParts(table.all)} shown={table.shown} onShow={moves.show} />
             </>
           )
         }
@@ -188,7 +189,7 @@ export function ActsSheet({
             />
           ) : (
             <>
-              <ClaimsTable
+              <DataTable
                 table="claim-acts"
                 label={m.records_acts()}
                 columns={table.columns}

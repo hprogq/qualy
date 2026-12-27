@@ -6,28 +6,29 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioLine, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { Tabs } from '@qualy/ui/tabs'
-import { orderOf } from '../../claims-table/columns.ts'
+import { orderOf } from '@qualy/table'
 import { pathOf } from '../claims/model.ts'
 import { titleOf } from '../claims/words.ts'
-import { ClaimsTable } from '../table/ClaimsTable.tsx'
-import { isNarrowed } from '../table/place.ts'
-import { FieldsMenu, UnitsMenu } from '../table/TableMenus.tsx'
-import { useColumnWords } from '../table/use-column-words.ts'
-import { useTablePlace } from '../table/use-place.ts'
+import { DataTable } from '@qualy/web-table/data-table'
+import { isNarrowed } from '@qualy/web-table/place'
+import { inParts } from '../claims/field-columns.ts'
+import { FieldsMenu, UnitsMenu } from '@qualy/web-table/table-menus'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
+import { useTablePlace } from '@qualy/web-table/use-place'
 import { FieldsOutline } from './ClaimsOutline.tsx'
 import { ChecksPanel } from './ChecksPanel.tsx'
 import { ClaimsHead } from './ClaimsHead.tsx'
 import { type Deed, deedOn, reopenable, returnable } from './deeds.ts'
 import { BasisKeys, FieldsPanel } from './FieldsPanel.tsx'
-import { ListFoot, PickedKey } from '../table/ListFoot.tsx'
+import { ListFoot, PickedKey } from '@qualy/web-table/list-foot'
 import { NoClaims } from './NoClaims.tsx'
 import { kindsToCheck, toCheckOn } from './to-check.ts'
 import { useClaimsTable } from './use-claims-table.tsx'
 import type { ClaimsGo } from './use-claims-go.ts'
-import { usePicks } from '../table/use-picks.ts'
+import { usePicks } from '@qualy/web-table/use-picks'
 import type { RoundClaims } from './use-round-claims.ts'
 import { claimsRead, type ClaimTab } from './reads.ts'
-import { WaitingClaims } from '../table/Waiting.tsx'
+import { WaitingClaims } from '@qualy/web-table/waiting'
 import { assessmentApi } from '../api.ts'
 import * as m from '#messages'
 
@@ -142,7 +143,7 @@ export function ClaimsSheet({
                   words={words}
                   onChoose={(unitId) => moves.go({ unitId })}
                 />
-                <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
+                <FieldsMenu columns={inParts(table.all)} shown={table.shown} onShow={moves.show} />
               </>
             ) : null
           }
@@ -186,7 +187,7 @@ export function ClaimsSheet({
                 <FieldsPanel work={work} go={go} words={words} columns={table.all} />
               ) : (
                 <>
-                  <ClaimsTable
+                  <DataTable
                     table="claims"
                     label={title}
                     columns={table.columns}

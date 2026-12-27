@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy
 
 import { dotDay, dotMoment } from './dates.ts'
 import { BatchZone } from './BatchZone.tsx'
-import { useBatchZone } from './zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { BatchLocalTime } from './BatchZone.tsx'
 import { lastDay } from '../entry/model.ts'
 import { styles, phone } from './card.stylex.ts'
@@ -124,7 +124,7 @@ function useLaneFit(lanes: RefObject<HTMLDivElement | null>, count: number): Lan
 }
 
 function StageLanes({ timeline, now }: { timeline: readonly TimelineLike[]; now: number }) {
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const plan = planOf(timeline, now)
   const end = plan.start !== null && plan.end !== null && plan.end > plan.start ? plan.end : null
   const at = (fraction: number) => `${(Math.min(1, Math.max(0, fraction)) * 100).toFixed(2)}%`
@@ -419,7 +419,7 @@ function CardBody({
   entered = null,
   now = Date.now(),
 }: BatchCardProps): ReactNode {
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const at = row.timeline.findIndex((entry) => entry.status === 'current')
   // asked of the clock rather than worked out here: a stage ends when the
   // next one begins, and this card used to say so in its own words - the

@@ -1,6 +1,6 @@
 import { usePageQueryState } from '@qualy/web-runtime'
 import { localToInstant } from '@qualy/ui/instant'
-import { dayKeyOf } from '../batch/zone.ts'
+import { dayKeyOf } from '@qualy/ui/instant'
 import * as m from '#messages'
 
 // What the record of claims is narrowed to: the kind of thing that was done,

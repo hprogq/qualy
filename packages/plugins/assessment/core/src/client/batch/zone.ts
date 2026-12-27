@@ -1,8 +1,5 @@
 import { createContext, useContext } from 'react'
 import { offsetMinutesAt } from '@qualy/ui/instant'
-import { pad } from './calendar.ts'
-
-export { calendarDaysBetween, dayKeyOf, readableZone, yearOf } from './calendar.ts'
 
 // Whose clock a batch's times are read on.
 //
@@ -13,15 +10,12 @@ export { calendarDaysBetween, dayKeyOf, readableZone, yearOf } from './calendar.
 // on whatever zone the reader's device keeps. The instant stored is the
 // same either way; only the wall it is read on is chosen here.
 //
-// The zone rides down the tree from whoever loaded the batch. A screen
-// outside any batch leaves it unset and reads on the device's clock, as
-// before.
+// The zone rides down the tree from whoever loaded the batch
+// (`@qualy/web-runtime/when`). A screen outside any batch leaves it unset and
+// reads on the device's clock, as before.
 
-export const BatchZoneContext = createContext<string | undefined>(undefined)
 export const BatchZoneUnavailableContext = createContext(false)
 
-/** the zone of the batch this screen belongs to; unset outside one */
-export const useBatchZone = (): string | undefined => useContext(BatchZoneContext)
 /** True when a batch names a zone this device cannot interpret. */
 export const useBatchZoneUnavailable = (): boolean => useContext(BatchZoneUnavailableContext)
 
@@ -54,11 +48,13 @@ export const deviceEverDiffers = (
   return false
 }
 
+const two = (part: number) => String(part).padStart(2, '0')
+
 /** The UTC offset in effect at this instant, including fractional hours. */
 export const utcOffsetOf = (zone: string, at: number): string => {
   const minutes = offsetMinutesAt(at, zone)
   const magnitude = Math.abs(minutes)
-  return `UTC${minutes < 0 ? '-' : '+'}${pad(Math.floor(magnitude / 60))}:${pad(magnitude % 60)}`
+  return `UTC${minutes < 0 ? '-' : '+'}${two(Math.floor(magnitude / 60))}:${two(magnitude % 60)}`
 }
 
 const zonePart = (

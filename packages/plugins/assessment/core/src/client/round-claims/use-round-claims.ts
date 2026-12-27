@@ -4,9 +4,9 @@ import { useApiQuery, usePageQueryState } from '@qualy/web-runtime'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { assessmentApi } from '../api.ts'
-import { dayBegan } from '../batch/calendar.ts'
+import { dayBegan } from '@qualy/ui/instant'
 import { useNow } from '../batch/use-now.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { questionTreeOf } from '../contents/question-tree.ts'
 import { opensTo } from '../entry/model.ts'
 import { useBatchLive } from '../live.ts'
@@ -111,7 +111,7 @@ export function useRoundClaims(batch: BatchDto) {
   const place = useClaimsPlace()
   const query = useApiQuery(assessmentApi)
   const queryClient = useQueryClient()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const now = useNow()
   const refresh = useClaimsRefresh(batchId)
   const line = useBatchLive(batchId, ({ kinds, stale }) => {

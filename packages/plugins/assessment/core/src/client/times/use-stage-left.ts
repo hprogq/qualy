@@ -1,5 +1,5 @@
 import type { FlowStage } from '../batch/flow.ts'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { Stand } from './stand.ts'
 import * as m from '#messages'
 

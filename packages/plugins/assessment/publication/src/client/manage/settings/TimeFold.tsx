@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { useBatchZone, useWhen, ZoneNote } from '@qualy/plugin-assessment/client/round'
+import { useClockZone, useWhen } from '@qualy/web-runtime/when'
+import { ZoneNote } from '@qualy/plugin-assessment/client/round'
 import { useLocale } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { DateTimePicker } from '@qualy/ui/date-time-picker'
@@ -40,7 +41,7 @@ export function TimeFold({
 }) {
   const id = useId()
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const { moment } = useWhen()
   const lasts = useStageWindow()
   const { state, opensAt } = publication

@@ -5,11 +5,11 @@ import type { ApiResult } from '@qualy/web-runtime/api'
 import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
 import { assessmentApi } from '../../api.ts'
 import { useNow } from '../../batch/use-now.ts'
-import { useBatchZone } from '../../batch/zone.ts'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { questionTreeOf } from '../../contents/question-tree.ts'
 import { useBatchLive } from '../../live.ts'
 import type { BatchDto } from '../../phase/model.ts'
-import { dayBegan } from '../../batch/calendar.ts'
+import { dayBegan } from '@qualy/ui/instant'
 import { actsRead, askedRead, deskPlaceOf, queueRead } from './reads.ts'
 import { DAYS_BACK } from './spans.ts'
 
@@ -73,7 +73,7 @@ export function useReviewDesk(batch: BatchDto) {
   const api = useApi(assessmentApi)
   const run = useRunApi()
   const queryClient = useQueryClient()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const now = useNow()
   const refresh = useDeskRefresh(batchId)
   const line = useBatchLive(batchId, ({ kinds, stale }) => {

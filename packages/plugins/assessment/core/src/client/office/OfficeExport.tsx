@@ -11,12 +11,12 @@ import { downloadFile, fileNameOf } from '@qualy/ui/download'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
-import { dayKeyOf } from '../batch/calendar.ts'
-import { useBatchZone } from '../batch/zone.ts'
-import { shownOf } from '../table/column.ts'
-import { type Option, Options } from '../table/Options.tsx'
-import { isNarrowed, requestAt } from '../table/place.ts'
-import { useColumnWords } from '../table/use-column-words.ts'
+import { dayKeyOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
+import { shownOf } from '@qualy/web-table/column'
+import { type Option, Options } from '@qualy/web-table/options'
+import { isNarrowed, requestAt } from '@qualy/web-table/place'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
 import type { Office } from './use-office.ts'
 import { useRecordsTable } from './use-records-table.tsx'
 import * as m from '#messages'
@@ -48,7 +48,7 @@ export function OfficeExport({
   const { batch, place, item } = work
   const api = useApi(assessmentApi)
   const query = useApiQuery(assessmentApi)
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const words = useColumnWords()
   const table = useRecordsTable({ work, words, onOpen: () => {} })
   const narrowed = isNarrowed(place.table) || place.act !== null

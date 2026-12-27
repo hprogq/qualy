@@ -96,5 +96,17 @@
   "pager_previous": "上一页",
   "pager_next": "下一页",
   "action_unfold": "展开全文",
-  "action_fold": "收起"
+  "action_fold": "收起",
+  "when_endOf": "{day} 24:00",
+  "when_today": "今天 {time}",
+  "when_yesterday": "昨天 {time}",
+  "drawer_withKey": "{name} {key}",
+  "drawer_place": "{at} / {of}",
+  "drawer_many": "{count, number}",
+  "span_daysHours": "{days} 天 {hours} 小时",
+  "span_days": "{days} 天",
+  "span_hoursMinutes": "{hours} 小时 {minutes} 分",
+  "span_hours": "{hours} 小时",
+  "span_minutes": "{minutes} 分钟",
+  "span_moment": "不足 1 分钟"
 }

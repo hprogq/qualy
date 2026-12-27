@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { authTerms } from '@qualy/auth-contract/terms'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { useList } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'

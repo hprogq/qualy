@@ -1,8 +1,8 @@
 import type { Message } from '@qualy/i18n-contract'
 import { PROGRESS, type Progress } from '../../roster/progress.ts'
 import { briefSpan } from '../claims/words.ts'
-import { allotted } from '../table/drawing.ts'
-import type { PartTone } from '../table/PartBar.tsx'
+import { allotted } from '@qualy/web-table/drawing'
+import type { PartTone } from '@qualy/web-table/part-bar'
 import type { PersonDto } from './use-roster.ts'
 import * as m from '#messages'
 

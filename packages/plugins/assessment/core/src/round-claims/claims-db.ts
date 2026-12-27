@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
-import type { FieldColumn, Narrowing, TableOrder } from '../claims-table/columns.ts'
+import type { Narrowing, TableOrder } from '@qualy/table'
+import type { FieldColumn } from '../claims-table/columns.ts'
 import { inWrittenOrder } from '../claims-table/planning.ts'
 import { readClaimsTable, type StandingColumn } from '../claims-table/read-db.ts'
 import { staffReachOver } from '../access/db.ts'

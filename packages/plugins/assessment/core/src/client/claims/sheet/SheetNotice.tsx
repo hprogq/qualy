@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 
 // What has to be known of a claim before anything else is read of it, at the
 // top of the drawer it is open in.

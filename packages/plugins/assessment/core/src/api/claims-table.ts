@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { boundedText, numberedPageQuery, uuidInput } from '@qualy/api-kit/schema'
-import { COLUMN_KINDS, LONGEST_FILTER } from '../claims-table/columns.ts'
+import { COLUMN_KINDS, LONGEST_FILTER } from '@qualy/table'
 
 // How a table of claims is asked for and told, whichever claims it is of.
 

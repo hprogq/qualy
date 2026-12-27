@@ -3,9 +3,8 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Button } from '@qualy/ui/button'
-import { useLocale } from '@qualy/web-i18n'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { LocalDraft } from '../draft/local-draft.ts'
-import { shortWhen } from '../words/when-words.ts'
 import { workbenchStyles as w } from './workbench-styles.ts'
 import * as m from '#messages'
 
@@ -140,7 +139,7 @@ export function KeptDraft({
   readonly onTake: () => void
   readonly onDrop: () => void
 }) {
-  const locale = useLocale()
+  const { lately } = useWhen()
   return (
     <div
       data-testid="formula-local-draft"
@@ -151,7 +150,7 @@ export function KeptDraft({
         <span {...stylex.props(styles.noticeTitle)}>{m.editor_localDraftTitle()}</span>
         <span {...stylex.props(styles.chipQuiet)}>
           {m.editor_localDraftHint({
-            when: shortWhen(new Date(kept.keptAt).toISOString(), locale),
+            when: lately(new Date(kept.keptAt).getTime()),
           })}
         </span>
       </span>

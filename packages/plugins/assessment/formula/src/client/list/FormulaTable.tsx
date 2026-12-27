@@ -1,6 +1,6 @@
-import { useList, useLocale } from '@qualy/web-i18n'
+import { useWhen } from '@qualy/web-runtime/when'
+import { useList } from '@qualy/web-i18n'
 import type { ListedFormula } from '../../api.ts'
-import { useShortWhen } from '../words/when-words.ts'
 import { Few, LibraryTable } from './LibraryTable.tsx'
 import { StandingTag } from './standing.tsx'
 import { useParameterNames } from './use-parameter-names.ts'
@@ -14,9 +14,8 @@ export function FormulaTable({
   readonly formulas: readonly ListedFormula[]
   readonly onOpen: (formula: string) => void
 }) {
-  const locale = useLocale()
   const list = useList()
-  const when = useShortWhen()
+  const when = useWhen()
   const namesOf = useParameterNames()
   return (
     <LibraryTable
@@ -57,7 +56,7 @@ export function FormulaTable({
           key: 'when',
           name: m.list_updatedColumn(),
           width: 160,
-          cell: (one) => when(one.updatedAt, locale),
+          cell: (one) => when.lately(Date.parse(one.updatedAt)),
         },
       ]}
     />

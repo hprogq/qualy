@@ -1,7 +1,7 @@
 import { useList } from '@qualy/web-i18n'
 import type { PhaseGatedCode } from '../../permission-codes.ts'
 import type { FlowStage } from '../batch/flow.ts'
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { OPERATION_ORDER } from '../phase/operation-words.ts'
 import { type ActKind, standingOf } from './acts.ts'
 import { leftWord } from './words.ts'

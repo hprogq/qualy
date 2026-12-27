@@ -4,14 +4,14 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { isScaled, movedColumn } from '../../claims-table/columns.ts'
-import { Bits } from '../table/Bits.tsx'
-import { type Column, type Facts, factsOf } from '../table/column.ts'
-import { stripOf } from '../table/drawing.ts'
-import { placeChange } from '../table/place.ts'
-import { scaleFacts } from '../table/scale-facts.ts'
-import type { ColumnWords } from '../table/use-column-words.ts'
-import { kindWord } from '../table/words.ts'
+import { isScaled, movedColumn } from '@qualy/table'
+import { Bits } from '@qualy/web-table/bits'
+import { type Column, type Facts, factsOf } from '@qualy/web-table/column'
+import { stripOf } from '@qualy/web-table/drawing'
+import { placeChange } from '@qualy/web-table/place'
+import { scaleFacts } from '@qualy/web-table/scale-facts'
+import type { ColumnWords } from '@qualy/web-table/use-column-words'
+import { kindWord } from '@qualy/web-table/kind-words'
 import type { ClaimsGo } from './use-claims-go.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 import * as m from '#messages'
@@ -386,7 +386,7 @@ export function FieldsPanel({
         .filter((column) => column.field === true && !(filed && column.staff === true))
         .map((column) => {
           const facts = factsOf(all, column.key)
-          const changes = column.judged === true && !filed
+          const changes = column.judged !== undefined && !filed
           const moved = changes ? factsOf(all, movedColumn(column.key)).filled : null
           return (
             <section
@@ -417,7 +417,7 @@ export function FieldsPanel({
                     words={words}
                     onPick={
                       // the list finds a claim by what it was determined as
-                      filed && column.judged === true
+                      filed && column.judged !== undefined
                         ? undefined
                         : (value) =>
                             go.update({

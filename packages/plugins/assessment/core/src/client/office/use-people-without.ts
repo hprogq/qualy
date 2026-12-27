@@ -1,5 +1,5 @@
 import { useApi, useRunApi } from '@qualy/web-runtime'
-import { usePicks } from '../table/use-picks.ts'
+import { usePicks } from '@qualy/web-table/use-picks'
 import { assessmentApi } from '../api.ts'
 import { unrecordedRead } from './reads.ts'
 import type { Office, UnrecordedRow } from './use-office.ts'

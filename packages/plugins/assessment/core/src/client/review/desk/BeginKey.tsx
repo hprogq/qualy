@@ -3,7 +3,7 @@ import { PageLink } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { useColumnWords } from '../../table/use-column-words.ts'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
 import type { ReviewDesk } from './use-desk.ts'
 import * as m from '#messages'
 

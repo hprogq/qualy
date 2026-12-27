@@ -16,14 +16,14 @@ import type { Message } from '@qualy/i18n-contract'
 import { REVIEW_ACTS, type ReviewAct } from '../../../review/act-kinds.ts'
 import { byDay, useDayName } from '../../batch/days.ts'
 import { useNow } from '../../batch/use-now.ts'
-import { useWhen } from '../../batch/when.ts'
-import { useBatchZone } from '../../batch/zone.ts'
+import { useWhen } from '@qualy/web-runtime/when'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { ActMark, type ActMarkKind } from '../../claims/ActMark.tsx'
 import { ClaimName } from '../../claims/ClaimName.tsx'
 import { points } from '../../claims/words.ts'
 import { Choice } from '../../items/Choice.tsx'
-import { allotted } from '../../table/drawing.ts'
-import { useTablePlace } from '../../table/use-place.ts'
+import { allotted } from '@qualy/web-table/drawing'
+import { useTablePlace } from '@qualy/web-table/use-place'
 import { FindField } from './FindField.tsx'
 import { NothingHere } from './NothingHere.tsx'
 import { SPANS } from './reads.ts'
@@ -257,7 +257,7 @@ const TALLY = 40
 
 /** the acts, a day at a time, each day with what all of it came to */
 export function ActDays({ work }: { work: ReviewDesk }) {
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const nameOf = useDayName()
   const pages = work.acts.data?.pages ?? []
   const counts = new Map(pages.flatMap((page) => page.days).map((day) => [day.day, day.counts]))

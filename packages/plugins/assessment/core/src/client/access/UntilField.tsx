@@ -5,8 +5,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import { useWhen } from '../batch/when.ts'
-import { dayKeyOf, useBatchZone } from '../batch/zone.ts'
+import { useWhen } from '@qualy/web-runtime/when'
+import { dayKeyOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
 import type { Until, UntilWay } from './use-until.ts'
 import * as m from '#messages'
 
@@ -24,7 +25,7 @@ export function UntilField({ until }: { until: Until }) {
   const phone = useIsMobile()
   const when = useWhen()
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const { way, stage, stages, at } = until
   return (
     <div role="group" aria-label={m.access_columnUntil()} {...stylex.props(styles.field)}>

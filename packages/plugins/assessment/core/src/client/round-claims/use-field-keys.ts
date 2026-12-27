@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { fieldColumns, shownOf } from '../table/column.ts'
+import { shownOf } from '@qualy/web-table/column'
+import { fieldColumns } from '../claims/field-columns.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 
 /** the question's own fields the table shows, for a copy of it to hold the same ones */

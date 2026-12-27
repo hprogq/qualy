@@ -3,11 +3,10 @@ import { useState } from 'react'
 import { Button } from '@qualy/ui/button'
 import { FolioHead } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { useLocale } from '@qualy/web-i18n'
 import { LoadFailure, usePageNavigate } from '@qualy/web-runtime'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { FormulaTemplate } from '../../api.ts'
 import { CopyTemplateDialog } from './CopyTemplateDialog.tsx'
-import { useShortWhen } from '../words/when-words.ts'
 import { lineStyles as l } from '../list/line-styles.ts'
 import { CodeHalf, Halves, Waiting } from '../list/parts.tsx'
 import { PanelHead } from '../workbench/PanelHead.tsx'
@@ -40,8 +39,7 @@ export function TemplateSheet({
   readonly listed: FormulaTemplate | undefined
   readonly onVersion: (versionId: string) => void
 }) {
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const navigate = usePageNavigate()
   const { read, template, client, absent, arriving } = useTemplate(versionId)
   const [side, setSide] = useState<TemplateSide>('parameters')
@@ -70,7 +68,7 @@ export function TemplateSheet({
               <span {...stylex.props(styles.fact)}>
                 {m.templates_version({
                   release: shown.releaseName,
-                  when: when(shown.publishedAt, locale),
+                  when: when.lately(Date.parse(shown.publishedAt)),
                 })}
               </span>
               <span title={shown.description ?? undefined} {...stylex.props(l.cut)}>

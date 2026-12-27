@@ -1,4 +1,4 @@
-import { PLACE_KEYS, placeOf, requestAt, type TablePlace } from '../../table/place.ts'
+import { PLACE_KEYS, placeOf, requestAt, type TablePlace } from '@qualy/web-table/place'
 
 // Which claims a reviewer goes through one after another: the ones the list
 // was narrowed to, in the order it stood in. Carried in the address of the

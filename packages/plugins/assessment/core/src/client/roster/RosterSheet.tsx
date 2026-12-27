@@ -9,13 +9,14 @@ import { FolioBody, FolioLine, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { Tabs } from '@qualy/ui/tabs'
 import { authTerms } from '@qualy/auth-contract/terms'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
-import { orderOf } from '../../claims-table/columns.ts'
+import { orderOf } from '@qualy/table'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
-import { ClaimsTable } from '../table/ClaimsTable.tsx'
-import { ListFoot } from '../table/ListFoot.tsx'
-import { FieldsMenu } from '../table/TableMenus.tsx'
-import { useColumnWords } from '../table/use-column-words.ts'
-import { useTablePlace } from '../table/use-place.ts'
+import { DataTable } from '@qualy/web-table/data-table'
+import { ListFoot } from '@qualy/web-table/list-foot'
+import { inParts } from '../claims/field-columns.ts'
+import { FieldsMenu } from '@qualy/web-table/table-menus'
+import { useColumnWords } from '@qualy/web-table/use-column-words'
+import { useTablePlace } from '@qualy/web-table/use-place'
 import { ChangesList } from './ChangesList.tsx'
 import type { RosterDeed } from './deeds.ts'
 import { MovedPanel } from './MovedPanel.tsx'
@@ -30,7 +31,7 @@ import type { Roster } from './use-roster.ts'
 import { deedOn } from './chosen.ts'
 import { wholeName, unitOpen } from './units.ts'
 import { tabsOf, useAsOf } from './head-words.ts'
-import { WaitingClaims } from '../table/Waiting.tsx'
+import { WaitingClaims } from '@qualy/web-table/waiting'
 import * as m from '#messages'
 
 // The people of a unit, or everybody: who they are and how far each has got,
@@ -142,7 +143,11 @@ export function RosterSheet({
             <FolioLine
               tail={
                 tab === 'people' && page !== undefined ? (
-                  <FieldsMenu columns={table.all} shown={table.shown} onShow={moves.show} />
+                  <FieldsMenu
+                    columns={inParts(table.all)}
+                    shown={table.shown}
+                    onShow={moves.show}
+                  />
                 ) : null
               }
             >
@@ -177,7 +182,7 @@ export function RosterSheet({
                   {page !== undefined && (
                     <>
                       {(total > 0 || isSought(place)) && (
-                        <ClaimsTable
+                        <DataTable
                           table="roster"
                           label={title}
                           columns={table.columns}

@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { MegaphoneIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { BatchScreen, useWalk } from '@qualy/plugin-assessment/client/round'
+import { BatchScreen } from '@qualy/plugin-assessment/client/round'
+import { useWalk } from '@qualy/web-table/use-walk'
 import {
   LoadFailure,
   useApi,

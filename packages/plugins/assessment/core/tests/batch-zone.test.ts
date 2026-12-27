@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dotDay, dotMoment } from '../src/client/batch/dates.ts'
-import {
-  calendarDaysBetween,
-  dayKeyOf,
-  deviceDiffers,
-  deviceEverDiffers,
-  readableZone,
-  zoneNameOf,
-} from '../src/client/batch/zone.ts'
+import { calendarDaysBetween, dayKeyOf, readableZone } from '@qualy/ui/instant'
+import { deviceDiffers, deviceEverDiffers, zoneNameOf } from '../src/client/batch/zone.ts'
 
 // A batch's times are read on the batch's clock. These are asserted in
 // absolute terms, so none of them depends on the zone this machine keeps.

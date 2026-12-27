@@ -1,5 +1,5 @@
 import { useList } from '@qualy/web-i18n'
-import { useWhen } from '../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { ReviewWindow } from '../review-window.ts'
 import type { ReviewDto } from '../dto.ts'
 import { useShutWords } from '../desk/window.ts'

@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react'
 import type { Effect } from 'effect'
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
-import { useBatchZone, useWhen, ZoneNote } from '@qualy/plugin-assessment/client/round'
+import { useClockZone, useWhen } from '@qualy/web-runtime/when'
+import { ZoneNote } from '@qualy/plugin-assessment/client/round'
 import { useLocale } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApi, useApiMutation, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
@@ -186,7 +187,7 @@ export function MakeDialog({
   const queryClient = useQueryClient()
   const failures = useLoadFailure()
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const { moment } = useWhen()
   const [name, setName] = useState(() => m.make_nameDefault({ count: all.length + 1 }))
   // a draft is made again as of the moment it was of, until another is chosen

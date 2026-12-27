@@ -5,7 +5,7 @@ import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
 import { assessmentApi } from '../api.ts'
 import { useNow } from '../batch/use-now.ts'
 import type { BatchDto } from '../phase/model.ts'
-import { unitLabels } from '../table/unit-lines.ts'
+import { unitLabels } from '@qualy/web-table/unit-lines'
 import {
   actsRead,
   changesRead,

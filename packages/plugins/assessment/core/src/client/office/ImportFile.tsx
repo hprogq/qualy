@@ -19,8 +19,8 @@ import { toast } from '@qualy/ui/toast'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
-import { dayKeyOf } from '../batch/calendar.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { dayKeyOf } from '@qualy/ui/instant'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { type ItemDto, sizeLabel } from '../entry/model.ts'
 import { sayEntryFailure } from '../entry/refusals.ts'
 import type { Importing } from './use-import.ts'
@@ -95,7 +95,7 @@ type People = 'none' | 'open' | 'all'
 
 function Templates({ work, item, mostRows }: { work: Office; item: ItemDto; mostRows: number }) {
   const api = useApi(assessmentApi)
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const all = work.contents.data?.people ?? 0
   const open = Math.max(0, all - (work.recorded.get(item.id) ?? 0))
   const take = useApiMutation({

@@ -1,4 +1,4 @@
-import { useWhen } from '../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import type { ActDto } from './dto.ts'
 import { ACT_WORD, codeNames, unitWord } from './words.ts'
 import * as m from '#messages'

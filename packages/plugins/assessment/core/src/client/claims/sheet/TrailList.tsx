@@ -5,7 +5,7 @@ import { useList, useLocale } from '@qualy/web-i18n'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { AttachmentLink } from '../../entry/AttachmentLink.tsx'
-import { useWhen } from '../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { ActMark } from '../ActMark.tsx'
 import { Long } from '../Long.tsx'
 import {

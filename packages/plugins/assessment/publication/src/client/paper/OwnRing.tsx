@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { points, type Statement } from '@qualy/plugin-assessment/client/round'
+import { points } from '@qualy/web-table/points'
+import { type Statement } from '@qualy/plugin-assessment/client/round'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { SeenPlace } from '../api.ts'
 import { groupsIn } from './own.ts'

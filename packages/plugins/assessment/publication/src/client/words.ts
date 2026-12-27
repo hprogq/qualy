@@ -1,5 +1,5 @@
 import { formatDateTime, useLocale } from '@qualy/web-i18n'
-import { useBatchZone, useWhen } from '@qualy/plugin-assessment/client/round'
+import { useClockZone, useWhen } from '@qualy/web-runtime/when'
 import * as m from '#messages'
 import type { PublicationStage, PublicationSummary } from './api.ts'
 
@@ -8,7 +8,7 @@ import type { PublicationStage, PublicationSummary } from './api.ts'
 /** a moment to the second, which is how the moment a result is of is told */
 export function useMoment(): (at: string) => string {
   const locale = useLocale()
-  const zone = useBatchZone()
+  const zone = useClockZone()
   return (at) => formatDateTime(new Date(at), locale, 'event-time', zone)
 }
 

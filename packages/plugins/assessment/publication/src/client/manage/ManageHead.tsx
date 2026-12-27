@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
-import { spanWord, useWhen } from '@qualy/plugin-assessment/client/round'
+import { spanWord } from '@qualy/web-runtime/span-words'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useDocumentNow } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import {

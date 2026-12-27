@@ -11,7 +11,7 @@ import {
 } from '@qualy/ui/dropdown-menu'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
-import { useWhen } from '../../batch/when.ts'
+import { useWhen } from '@qualy/web-runtime/when'
 import { Dot, Tag } from './Rows.tsx'
 import { PendingList } from './PendingList.tsx'
 import { bar } from './form.stylex.ts'

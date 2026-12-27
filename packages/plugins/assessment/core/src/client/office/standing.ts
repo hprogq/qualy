@@ -1,7 +1,7 @@
 import type { Message } from '@qualy/i18n-contract'
 import type { ClaimStanding } from '../../round-claims/states.ts'
 import { RING_OF } from '../round-claims/standing.ts'
-import type { PartTone } from '../table/PartBar.tsx'
+import type { PartTone } from '@qualy/web-table/part-bar'
 import * as m from '#messages'
 
 // How a record stands to whoever made it: it is determined the moment it is

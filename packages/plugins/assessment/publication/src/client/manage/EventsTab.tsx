@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useApi, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'

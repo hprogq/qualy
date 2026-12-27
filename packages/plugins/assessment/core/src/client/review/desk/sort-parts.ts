@@ -1,5 +1,5 @@
 import type { RoundSort } from '../../../review/round-sorts.ts'
-import type { Part } from '../../table/PartBar.tsx'
+import type { Part } from '@qualy/web-table/part-bar'
 import { SORT_TONE, SORT_WORD } from './sorts.ts'
 import * as m from '#messages'
 

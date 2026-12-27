@@ -12,7 +12,7 @@ import { SearchField } from '@qualy/ui/search-field'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Bone, OutlineRows, Wave } from '@qualy/ui/outline'
-import { Marked } from '../table/Marked.tsx'
+import { Marked } from '@qualy/web-table/marked'
 import {
   branchesOf,
   type Counted,

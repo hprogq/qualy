@@ -1,3 +1,4 @@
+import { type Elapsed, spanOf } from '@qualy/ui/instant'
 import * as m from '#messages'
 
 // How long until the next stage, or how long this one has been running.
@@ -21,42 +22,6 @@ export interface TimelineLike {
 const SECOND = 1000
 const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
-const DAY = 24 * HOUR
-
-export interface Elapsed {
-  /** the larger unit, which decides how the whole thing is said */
-  readonly unit: 'days' | 'hours' | 'minutes' | 'seconds'
-  readonly value: number
-  /** the one below it, zero when there is nothing left to say */
-  readonly rest: number
-}
-
-/** a span as its two largest units, the smaller dropped when it is empty */
-export const spanOf = (ms: number): Elapsed => {
-  const total = Math.max(0, ms)
-  if (total >= DAY) {
-    return {
-      unit: 'days',
-      value: Math.floor(total / DAY),
-      rest: Math.floor((total % DAY) / HOUR),
-    }
-  }
-  if (total >= HOUR) {
-    return {
-      unit: 'hours',
-      value: Math.floor(total / HOUR),
-      rest: Math.floor((total % HOUR) / MINUTE),
-    }
-  }
-  if (total >= MINUTE) {
-    return {
-      unit: 'minutes',
-      value: Math.floor(total / MINUTE),
-      rest: Math.floor((total % MINUTE) / SECOND),
-    }
-  }
-  return { unit: 'seconds', value: Math.floor(total / SECOND), rest: 0 }
-}
 
 export type Progress =
   /** counting down to the stage that follows this one */

@@ -1,6 +1,6 @@
 import { Schema } from 'effect'
 import { uuidInput } from '@qualy/api-kit/schema'
-import { PAGE_ROWS, placeOf, requestAt, type TablePlace } from '../table/place.ts'
+import { PAGE_ROWS, placeOf, requestAt, type TablePlace } from '@qualy/web-table/place'
 
 // What the page of what the office records reads, and with what.
 //

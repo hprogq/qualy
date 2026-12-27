@@ -27,6 +27,8 @@
     "./query-hydration": "./src/data/query-hydration.tsx",
     "./document-now": "./src/document/document-now.tsx",
     "./document-zone": "./src/document/document-zone.ts",
+    "./when": "./src/document/when.ts",
+    "./span-words": "./src/document/span-words.ts",
     "./document-entrance": "./src/document/entrance.ts",
     "./query": "./src/data/query.ts"
   },

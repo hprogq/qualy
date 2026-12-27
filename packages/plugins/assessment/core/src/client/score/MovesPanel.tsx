@@ -4,8 +4,8 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { byDay, useDayName } from '../batch/days.ts'
-import { useWhen } from '../batch/when.ts'
-import { useBatchZone } from '../batch/zone.ts'
+import { useWhen } from '@qualy/web-runtime/when'
+import { useClockZone } from '@qualy/web-runtime/when'
 import { points } from '../claims/words.ts'
 import { Unreadable } from '../desk/Unreadable.tsx'
 import { moveTitle, moveWords, type ScoreMove, signed } from './moves.ts'
@@ -99,7 +99,7 @@ export function MovesPanel({
   /** in the column at the side of the statement, which has no name yet */
   beside?: boolean
 }) {
-  const zone = useBatchZone()
+  const zone = useClockZone()
   const when = useWhen()
   const dayName = useDayName()
   const over = moves.data?.pages[0]?.points

@@ -3,10 +3,10 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
 import { useLocale } from '@qualy/web-i18n'
 import { LoadFailure, PageLink, useLoadFailure } from '@qualy/web-runtime'
+import { useWhen } from '@qualy/web-runtime/when'
 import { CheckIcon, ChevronRightIcon } from 'lucide-react'
 import type { FormulaTemplateDetail } from '../../api.ts'
 import { cellWords, columnsOf } from '../examples/columns.ts'
-import { useShortWhen } from '../words/when-words.ts'
 import { lineStyles as l } from '../list/line-styles.ts'
 import { MoreKey } from '../list/MoreKey.tsx'
 import { ParameterList, Waiting } from '../list/parts.tsx'
@@ -131,8 +131,7 @@ function Versions({
   readonly versionId: string
   readonly onVersion: (versionId: string) => void
 }) {
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const read = useTemplateVersions(versionId)
   if (read.data === undefined) return <Without read={read} />
   return (
@@ -155,7 +154,7 @@ function Versions({
                       <span {...stylex.props(styles.notes)}>{one.releaseNotes}</span>
                     )}
                   </span>
-                  <span {...stylex.props(l.when)}>{when(one.publishedAt, locale)}</span>
+                  <span {...stylex.props(l.when)}>{when.lately(Date.parse(one.publishedAt))}</span>
                   {here ? (
                     <CheckIcon size={16} aria-hidden {...stylex.props(styles.here)} />
                   ) : (

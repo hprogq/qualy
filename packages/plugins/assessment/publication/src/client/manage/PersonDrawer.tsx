@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, ChevronUpIcon, XIcon } from 'lucide-react'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'

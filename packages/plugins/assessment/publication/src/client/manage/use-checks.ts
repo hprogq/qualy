@@ -1,5 +1,5 @@
 import { useApiQuery } from '@qualy/web-runtime'
-import { useWhen } from '@qualy/plugin-assessment/client/round'
+import { useWhen } from '@qualy/web-runtime/when'
 import { useQuery } from '@qualy/web-runtime/query'
 import type { PublicationChecks, PublicationDetail, PublicationSince } from '../api.ts'
 import { publicationApi } from '../api.ts'

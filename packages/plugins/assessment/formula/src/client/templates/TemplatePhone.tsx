@@ -2,10 +2,9 @@ import * as stylex from '@stylexjs/stylex'
 import { useState } from 'react'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useLocale } from '@qualy/web-i18n'
 import { LoadFailure, usePageNavigate, usePageTitle } from '@qualy/web-runtime'
+import { useWhen } from '@qualy/web-runtime/when'
 import { CopyTemplateDialog } from './CopyTemplateDialog.tsx'
-import { useShortWhen } from '../words/when-words.ts'
 import { Source, Waiting } from '../list/parts.tsx'
 import { PhoneFrame } from '../phone/PhoneFrame.tsx'
 import { templateSides, type TemplateSide } from './template-sides.ts'
@@ -39,8 +38,7 @@ export function TemplatePhone({
   readonly onBack: () => void
   readonly onVersion: (versionId: string) => void
 }) {
-  const locale = useLocale()
-  const when = useShortWhen()
+  const when = useWhen()
   const navigate = usePageNavigate()
   const { read, template, client, absent, arriving } = useTemplate(versionId)
   const titleRef = usePageTitle(template?.functionName ?? m.templates_title())
@@ -81,7 +79,7 @@ export function TemplatePhone({
                 <span>
                   {m.templates_version({
                     release: template.releaseName,
-                    when: when(template.publishedAt, locale),
+                    when: when.lately(Date.parse(template.publishedAt)),
                   })}
                 </span>
               </span>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { points, type Statement } from '@qualy/plugin-assessment/client/round'
+import { points } from '@qualy/web-table/points'
+import { type Statement } from '@qualy/plugin-assessment/client/round'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { SeenMine, SeenPlace, SeenStanding } from '../api.ts'

@@ -6,7 +6,7 @@ import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { branchesOf, depthsOf, withoutTops } from '../choosing/choosing.ts'
-import { lineageOf } from '../table/unit-lines.ts'
+import { lineageOf } from '@qualy/web-table/unit-lines'
 import type { Adding } from './use-adding.ts'
 import * as m from '#messages'
 
