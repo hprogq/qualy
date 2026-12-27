@@ -60,8 +60,8 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.navigation_aiAssist),
       icon: 'sparkles',
-      order: 60,
-      group: 'org/organization',
+      order: 10,
+      group: 'org/system',
     },
   }),
   Ui.surfaces({

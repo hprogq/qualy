@@ -9,6 +9,7 @@ import { entrancesOf, lastSignInOf } from './doors.ts'
 import {
   ancestryOf,
   assignableUserTypes,
+  headcountsWithin,
   listUsers,
   oneUser,
   orgTypesOf,
@@ -159,6 +160,16 @@ export const makeUserReading = (
             row.manageable === true &&
             (yield* administersAccount(principal.tenantId, userId, principal)),
         }
+      }),
+    ),
+
+    /** how many people stand at each unit; null where the caller may read nobody anywhere */
+    headcounts: bound(
+      Effect.fn('Iam.users.headcounts')(function* (principal: Principal) {
+        const held = yield* scopes(principal)
+        if (!readable(held)) return null
+        const rows = yield* headcountsWithin(principal.tenantId, held.read).pipe(Effect.orDie)
+        return new Map(rows.map((row) => [row.nodeId, row.count]))
       }),
     ),
 

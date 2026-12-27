@@ -1,7 +1,6 @@
 {
   "permission_eventRead": "查看审计日志",
   "permissionGroup_audit": "审计",
-  "navGroup_records": "审计",
   "navigation_events": "审计日志",
   "events_title": "审计日志",
   "userEvents_title": "操作记录",

@@ -516,6 +516,28 @@ export const accessApiGroup = HttpApiGroup.make('access')
     }).middleware(Authenticated),
   )
   .add(
+    // The duties that reach one unit, for the page of the unit: held right
+    // there, or above it over everything below. A few holders of each are
+    // named, as far as the reader may read grants, with how many there are.
+    HttpApiEndpoint.get('getUnitDuties', '/iam/units/:orgNodeId/duties', {
+      params: Schema.Struct({ orgNodeId: uuidInput }),
+      success: Schema.Struct({
+        duties: Schema.Array(
+          Schema.Struct({
+            role: Schema.Struct({ id: Schema.String, name: Schema.String }),
+            /** the unit it is held at: the one asked about, or one above it */
+            unit: Schema.Struct({ id: Schema.String, name: Schema.String }),
+            holders: Schema.Array(
+              Schema.Struct({ userId: Schema.String, displayName: Schema.String }),
+            ),
+            total: Schema.Number,
+          }),
+        ),
+      }),
+      error: [AccessDenied],
+    }).middleware(Authenticated),
+  )
+  .add(
     HttpApiEndpoint.get('getUserRoleGrants', '/iam/users/:userId/role-grants', {
       params: Schema.Struct({ userId: uuidInput }),
       success: Schema.Struct({

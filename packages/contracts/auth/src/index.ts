@@ -1,4 +1,5 @@
-import { Context, Effect } from 'effect'
+import { Context, type Effect } from 'effect'
+import type { Principal } from '@qualy/rbac-contract'
 
 // The questions other plugins ask auth, as ports rather than a whole service.
 //
@@ -59,3 +60,17 @@ export class UserPlacement extends Context.Service<
     ) => Effect.Effect<{ readonly nodeId: string } | null>
   }
 >()('@qualy/auth-contract/UserPlacement') {}
+
+/**
+ * How many people stand at each unit, right at it and not below it.
+ *
+ * As far as the one asking may read people, which is a grant of its own: null
+ * where that is nowhere, so that a caller can leave the number out instead of
+ * saying nought. A unit with nobody the caller may count is not among them.
+ */
+export class Headcounts extends Context.Service<
+  Headcounts,
+  {
+    readonly atUnits: (as: Principal) => Effect.Effect<ReadonlyMap<string, number> | null>
+  }
+>()('@qualy/auth-contract/Headcounts') {}

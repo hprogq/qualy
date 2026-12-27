@@ -213,6 +213,20 @@ export const orgBasics = (deps: OrgDeps) => {
     )
   })
 
+  /** the same for several, in the order asked for, the caller's reach resolved once */
+  const writtenNodes = Effect.fn('Org.writtenNodes')(function* (
+    tenantId: string,
+    nodeIds: readonly string[],
+    as: Principal,
+  ) {
+    const found = new Map(
+      (yield* nodesById(tenantId, nodeIds).pipe(Effect.orDie)).map((node) => [node.id, node]),
+    )
+    const manageScope = yield* resolveScope(tenantId, as, 'org.tree.manage')
+    const readScope = yield* resolveScope(tenantId, as, 'org.tree.read')
+    return nodeIds.map((id) => withFlags(found.get(id)!, manageScope, readScope))
+  })
+
   /**
    * Undoes the creation of a unit nothing has used: the row is dropped, not
    * binned - there is nothing to remember and nothing to put back.
@@ -264,6 +278,7 @@ export const orgBasics = (deps: OrgDeps) => {
     readInSnapshot,
     withFlags,
     writtenNode,
+    writtenNodes,
     purgeUnused,
   }
 }

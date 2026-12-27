@@ -7,9 +7,7 @@ import { Audit } from '@qualy/audit-contract/plugin'
 import {
   actLog,
   APP_SHELL,
-  PUBLIC,
   USER_DETAIL_SHELL,
-  navigationGroups,
   permissionOf,
   userDetailNavigation,
 } from '@qualy/ui-contract'
@@ -49,8 +47,8 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.navigation_events),
       icon: 'clipboard-list',
-      order: 60,
-      group: 'audit/records',
+      order: 20,
+      group: 'org/system',
     },
   }),
   // What was done to the things some other page is about, for that page to
@@ -72,9 +70,6 @@ const plugin = Plugin.define(
     title: text(m.userEvents_title),
     visibility: permissionOf('audit.event.read'),
   }),
-  // A heading of its own inside the organization application: reading what
-  // was done is a different errand from arranging who may do it. The parent
-  // is named by id - a group nobody registered leaves this one top-level.
   Ui.surfaces({
     collections: [
       {
@@ -89,17 +84,6 @@ const plugin = Plugin.define(
           order: 40,
         },
         visibility: permissionOf('audit.event.read'),
-      },
-      {
-        collection: navigationGroups,
-        id: 'audit/records',
-        value: {
-          id: 'audit/records',
-          label: text(m.navGroup_records),
-          order: 90,
-          parent: 'org/organization',
-        },
-        visibility: PUBLIC,
       },
     ],
   }),

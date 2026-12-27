@@ -3515,5 +3515,7 @@
   "times_entered": "Now in “{stage}”",
   "desk_judgedNoneSays": "The decisions you make will be listed here",
   "audit_areaRounds": "Assessment rounds",
-  "audit_areaExports": "Assessment exports"
+  "audit_areaExports": "Assessment exports",
+  "unitMove_batches": "Assessment rounds",
+  "unitMove_batchesSays": "The rosters of these rounds will list the change; until it is handled, the original units apply"
 }

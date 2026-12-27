@@ -1,10 +1,14 @@
 import { Effect } from 'effect'
+import { HttpServerResponse } from 'effect/http'
 import { HttpApiBuilder } from 'effect/http-api'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { Api } from '@qualy/api-kit/plugin'
-import { NodeUsageCatalog } from '@qualy/org-contract/plugin'
+import { pageNumber, pageSize } from '@qualy/api-kit/schema'
+import { NodeUsageCatalog, TypeUsageCatalog, UnitMoveCatalog } from '@qualy/org-contract/plugin'
+import { withDatabase } from '@qualy/plugin-database/server'
 import { render } from '@qualy/text'
 import { orgApiGroup } from '../api.ts'
+import { exportStructure } from './exporting.ts'
 import { Org } from './index.ts'
 import type { NodeView, RuleRow, TypeRow } from './model.ts'
 import { CurrentUser } from './session-port.ts'
@@ -16,6 +20,7 @@ const toTypeDto = (row: TypeRow) => ({
   id: row.id,
   name: row.name,
   sortOrder: row.sortOrder,
+  createdAt: new Date(row.createdAt).toISOString(),
 })
 
 const toNodeDto = (node: NodeView) => ({
@@ -35,74 +40,99 @@ const toRuleDto = (row: RuleRow) => ({
   childTypeId: row.childTypeId,
 })
 
+/** a page another plugin says something is set at, or nothing */
+const toTarget = (
+  target:
+    | {
+        readonly pageId: string
+        readonly params?: Readonly<Record<string, string>>
+        readonly search?: Readonly<Record<string, string>>
+      }
+    | undefined,
+) =>
+  target === undefined
+    ? null
+    : { pageId: target.pageId, params: { ...target.params }, search: { ...target.search } }
+
 const local = Api.local(orgApiGroup)
 
 export const orgApiHandlers = HttpApiBuilder.group(local, 'org', (handlers) =>
   handlers
     .handle(
-      'changeNodeType',
-      Effect.fn('org.changeNodeType.handler')(function* ({ params, payload }) {
+      'setNodeTypes',
+      Effect.fn('org.setNodeTypes.handler')(function* ({ payload }) {
         const org = yield* Org
         // the tenant comes from the session, never from the request: a caller
         // must not be able to name the tenant they are acting on
         const principal = yield* CurrentUser
-        // the row it produced, as the contract declares: answering ok makes a
+        // the rows it produced, as the contract declares: answering ok makes a
         // client re-read to learn what it just wrote
-        const node = yield* org.changeNodeType(
+        const nodes = yield* org.changeNodeTypes(
+          principal.tenantId,
+          payload.nodeIds,
+          payload.orgTypeId,
+          principal,
+        )
+        return { nodes: nodes.map(toNodeDto) }
+      }),
+    )
+    .handle(
+      'renameNode',
+      Effect.fn('org.renameNode.handler')(function* ({ params, payload }) {
+        const org = yield* Org
+        const principal = yield* CurrentUser
+        const node = yield* org.renameNode(
           principal.tenantId,
           params.nodeId,
-          payload.orgTypeId,
+          payload.name,
           principal,
         )
         return { node: toNodeDto(node) }
       }),
     )
     .handle(
-      'updateNode',
-      Effect.fn('org.updateNode.handler')(function* ({ params, payload }) {
+      'orderChildren',
+      Effect.fn('org.orderChildren.handler')(function* ({ params, payload }) {
         const org = yield* Org
         const principal = yield* CurrentUser
-        const node = yield* org.updateNode(principal.tenantId, params.nodeId, payload, principal)
-        return { node: toNodeDto(node) }
+        yield* org.orderChildren(principal.tenantId, params.nodeId, payload.childIds, principal)
+        return { ok: true as const }
       }),
     )
     .handle(
-      'getNodeUsage',
-      Effect.fn('org.getNodeUsage.handler')(function* ({ params }) {
+      'checkDeletion',
+      Effect.fn('org.checkDeletion.handler')(function* ({ payload }) {
         const org = yield* Org
         const catalog = yield* NodeUsageCatalog
         const principal = yield* CurrentUser
-        const { isRoot, children, usage } = yield* org.nodeUsage(
+        const units = yield* org.nodesUsage(
           principal.tenantId,
-          params.nodeId,
+          payload.nodeIds,
           principal,
           catalog.usageOf,
         )
         const locale = yield* requestLocale
         return {
-          isRoot,
-          children,
-          usage: usage.map((one) => ({
-            kind: one.kind,
-            label: render(one.label, { locale }),
-            count: one.count,
-            clearable: one.clearable,
-            examples: [...one.examples],
-            target:
-              one.target === undefined
-                ? null
-                : {
-                    pageId: one.target.pageId,
-                    params: { ...one.target.params },
-                    search: { ...one.target.search },
-                  },
+          units: units.map((unit) => ({
+            id: unit.id,
+            name: unit.name,
+            isRoot: unit.isRoot,
+            children: unit.children,
+            usage: unit.usage.map((one) => ({
+              kind: one.kind,
+              label: render(one.label, { locale }),
+              count: one.count,
+              clearable: one.clearable,
+              examples: [...one.examples],
+              target: toTarget(one.target),
+            })),
           })),
         }
       }),
     )
     .handle(
-      'deleteNode',
-      Effect.fn('org.deleteNode.handler')(function* ({ params }) {
+      'deleteNodes',
+      Effect.fn('org.deleteNodes.handler')(function* ({ payload }) {
         const org = yield* Org
         const catalog = yield* NodeUsageCatalog
         const principal = yield* CurrentUser
@@ -111,11 +141,8 @@ export const orgApiHandlers = HttpApiBuilder.group(local, 'org', (handlers) =>
         // is asked of the plugins that own it. What merely remembers the unit
         // (a closed round, a grant withdrawn) is why the row stays, and holds
         // nothing.
-        yield* org.deleteNode(
-          principal.tenantId,
-          params.nodeId,
-          principal,
-          Effect.map(catalog.usageOf(principal.tenantId, params.nodeId), (usage) =>
+        yield* org.deleteNodes(principal.tenantId, payload.nodeIds, principal, (nodeId) =>
+          Effect.map(catalog.usageOf(principal.tenantId, nodeId), (usage) =>
             usage.some((one) => one.clearable && one.count > 0),
           ),
         )
@@ -124,12 +151,23 @@ export const orgApiHandlers = HttpApiBuilder.group(local, 'org', (handlers) =>
     )
     .handle(
       'listDeletedNodes',
-      Effect.fn('org.listDeletedNodes.handler')(function* () {
+      Effect.fn('org.listDeletedNodes.handler')(function* ({ query }) {
         const org = yield* Org
         const principal = yield* CurrentUser
-        const nodes = yield* org.listDeletedNodes(principal.tenantId, principal)
+        const limit = pageSize(query.limit, 50)
+        const { items, total, page } = yield* org.listDeletedNodes(principal.tenantId, principal, {
+          page: pageNumber(query.page),
+          limit,
+        })
         return {
-          nodes: nodes.map((node) => ({ ...node, deletedAt: node.deletedAt.toISOString() })),
+          items: items.map((node) => ({
+            ...node,
+            above: [...node.above],
+            deletedAt: node.deletedAt.toISOString(),
+          })),
+          total,
+          page,
+          pageSize: limit,
         }
       }),
     )
@@ -143,27 +181,74 @@ export const orgApiHandlers = HttpApiBuilder.group(local, 'org', (handlers) =>
       }),
     )
     .handle(
-      'createNode',
-      Effect.fn('org.createNode.handler')(function* ({ payload }) {
+      'createNodes',
+      Effect.fn('org.createNodes.handler')(function* ({ payload }) {
         const org = yield* Org
         const principal = yield* CurrentUser
-        const node = yield* org.createNode(principal.tenantId, payload, principal)
-        return { node: toNodeDto(node) }
+        const nodes = yield* org.createNodes(principal.tenantId, payload, principal)
+        return { nodes: nodes.map(toNodeDto) }
       }),
     )
     .handle(
-      'setNodePlacement',
-      Effect.fn('org.setNodePlacement.handler')(function* ({ params, payload }) {
+      'copyNodes',
+      Effect.fn('org.copyNodes.handler')(function* ({ payload }) {
         const org = yield* Org
         const principal = yield* CurrentUser
-        const node = yield* org.moveNode(
+        const nodes = yield* org.copyNodes(principal.tenantId, payload, principal)
+        return { nodes: nodes.map(toNodeDto) }
+      }),
+    )
+    .handle(
+      'setNodePlacements',
+      Effect.fn('org.setNodePlacements.handler')(function* ({ payload }) {
+        const org = yield* Org
+        const principal = yield* CurrentUser
+        const nodes = yield* org.moveNodes(
           principal.tenantId,
-          params.nodeId,
+          payload.nodeIds,
           payload.parentId,
           principal,
-          payload.sortOrder,
         )
-        return { node: toNodeDto(node) }
+        return { nodes: nodes.map(toNodeDto) }
+      }),
+    )
+    .handle(
+      'previewMove',
+      Effect.fn('org.previewMove.handler')(function* ({ payload }) {
+        const org = yield* Org
+        const catalog = yield* UnitMoveCatalog
+        const principal = yield* CurrentUser
+        // who holds what at either end is for whoever may make the move
+        yield* org.mayMove(principal.tenantId, payload.nodeIds, payload.parentId, principal)
+        const effects = yield* catalog.effectsOf(principal.tenantId, {
+          nodeIds: payload.nodeIds,
+          toParentId: payload.parentId,
+        })
+        const locale = yield* requestLocale
+        return {
+          effects: effects.map((one) => ({
+            kind: one.kind,
+            label: render(one.label, { locale }),
+            lines: one.lines.map(({ said, names }) => ({
+              said: render(said, { locale }),
+              names: names.map((name) => render(name, { locale })),
+            })),
+          })),
+        }
+      }),
+    )
+    .handle(
+      'exportStructure',
+      Effect.fn('org.exportStructure.handler')(function* ({ payload }) {
+        const org = yield* Org
+        const withDb = yield* withDatabase
+        const principal = yield* CurrentUser
+        const locale = yield* requestLocale
+        const bytes = yield* withDb(exportStructure(org, principal, payload.nodeId, locale))
+        return HttpServerResponse.uint8Array(bytes, {
+          contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          headers: { 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' },
+        })
       }),
     )
     .handle(
@@ -180,9 +265,8 @@ export const orgApiHandlers = HttpApiBuilder.group(local, 'org', (handlers) =>
       Effect.fn('org.getNode.handler')(function* ({ params }) {
         const org = yield* Org
         const principal = yield* CurrentUser
-        return {
-          node: toNodeDto(yield* org.readNode(principal.tenantId, params.nodeId, principal)),
-        }
+        const card = yield* org.readNodeCard(principal.tenantId, params.nodeId, principal)
+        return { node: toNodeDto(card.node), createdAt: card.createdAt.toISOString() }
       }),
     )
     .handle(
@@ -230,26 +314,38 @@ export const orgApiHandlers = HttpApiBuilder.group(local, 'org', (handlers) =>
       }),
     )
     .handle(
-      'putRule',
-      Effect.fn('org.putRule.handler')(function* ({ params }) {
+      'changeRules',
+      Effect.fn('org.changeRules.handler')(function* ({ payload }) {
         const org = yield* Org
         const principal = yield* CurrentUser
-        yield* org.putRule(principal.tenantId, params.parentTypeId, params.childTypeId, principal)
+        yield* org.changeRules(principal.tenantId, payload, principal)
         return { ok: true as const }
       }),
     )
     .handle(
-      'deleteRule',
-      Effect.fn('org.deleteRule.handler')(function* ({ params }) {
+      'getTypeUsage',
+      Effect.fn('org.getTypeUsage.handler')(function* ({ params }) {
         const org = yield* Org
+        const catalog = yield* TypeUsageCatalog
         const principal = yield* CurrentUser
-        yield* org.deleteRule(
+        const { units, usage } = yield* org.typeUsage(
           principal.tenantId,
-          params.parentTypeId,
-          params.childTypeId,
+          params.typeId,
           principal,
+          catalog.usageOf,
         )
-        return { ok: true as const }
+        const locale = yield* requestLocale
+        return {
+          units,
+          usage: usage.map((one) => ({
+            kind: one.kind,
+            label: render(one.label, { locale }),
+            held: one.held,
+            blocking: render(one.blocking, { locale }),
+            items: one.items === null ? null : [...one.items],
+            target: toTarget(one.target),
+          })),
+        }
       }),
     ),
 )

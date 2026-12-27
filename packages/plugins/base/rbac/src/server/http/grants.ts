@@ -3,7 +3,7 @@ import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/ap
 import { requestLocale } from '@qualy/api-kit/locale'
 import { BadRequest, cursorUnusable, pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
-import { Rbac } from '@qualy/rbac-contract/effect'
+import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { render } from '@qualy/text'
 import { GrantUserNotFound } from '../errors.ts'
 import type { GrantRow } from '../grants/rows.ts'
@@ -152,6 +152,17 @@ export const grantHandlers = handlersOf({
       page: null,
       pageSize: null,
     }
+  }),
+
+  getUnitDuties: Effect.fn('access.getUnitDuties.handler')(function* ({ params }) {
+    const access = yield* Access
+    const principal = yield* CurrentUser
+    const scope = yield* access.grantScopeFor(principal)
+    // held somewhere, or there is nothing here for the reader at all
+    if (!scope.read.tenantWide && scope.read.anchors.length === 0) {
+      return yield* new AccessDenied({ reason: 'cannot read role grants' })
+    }
+    return { duties: yield* access.grants.over(principal.tenantId, params.orgNodeId, scope) }
   }),
 
   getUserRoleGrants: Effect.fn('access.getUserRoleGrants.handler')(function* ({ params }) {

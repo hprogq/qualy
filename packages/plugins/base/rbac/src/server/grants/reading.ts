@@ -3,7 +3,7 @@ import { pageWindow } from '@qualy/api-kit/schema'
 import { userDisplayName } from '../db.ts'
 import type { GrantAuthority } from './authority.ts'
 import type { GrantsDeps } from './deps.ts'
-import { grantRows, type GrantScope } from './rows.ts'
+import { dutiesOver, grantRows, type GrantScope } from './rows.ts'
 
 // The grants somebody may see.
 
@@ -61,6 +61,37 @@ export const makeGrantReading = (deps: GrantsDeps, { grantReach }: GrantAuthorit
           })
           return { rows: found.rows, total: counted.total ?? 0, page: window.page }
         }).pipe(Effect.orDie),
+      ),
+
+    /** the duties that reach one unit, an office at a place to each, with a few who hold it */
+    over: (tenantId: string, orgNodeId: string, scope: GrantScope) =>
+      withDb(
+        dutiesOver(tenantId, orgNodeId, scope).pipe(
+          Effect.map((rows) => {
+            const duties = new Map<
+              string,
+              {
+                role: { id: string; name: string }
+                unit: { id: string; name: string }
+                holders: { userId: string; displayName: string }[]
+                total: number
+              }
+            >()
+            for (const row of rows) {
+              const key = `${row.at} ${row.role}`
+              const duty = duties.get(key) ?? {
+                role: { id: row.role, name: row.office },
+                unit: { id: row.at, name: row.place },
+                holders: [],
+                total: Number(row.many),
+              }
+              duty.holders.push({ userId: row.holder, displayName: row.called })
+              duties.set(key, duty)
+            }
+            return [...duties.values()]
+          }),
+          Effect.orDie,
+        ),
       ),
 
     /** whether the caller administers grants of this reach there, said rather than refused */

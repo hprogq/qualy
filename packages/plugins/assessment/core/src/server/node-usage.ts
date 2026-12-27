@@ -1,8 +1,9 @@
 import { Effect } from 'effect'
-import type { NodeUsageReporter } from '@qualy/org-contract/plugin'
+import type { NodeUsageReporter, UnitMoveReporter } from '@qualy/org-contract/plugin'
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
-import { text, type Text } from '@qualy/text'
+import { literal, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
+import { sql } from 'kysely'
 import type * as M from '#messages'
 import { db } from '../db/sql.ts'
 
@@ -92,6 +93,69 @@ export const batchesAtNode: NodeUsageReporter<Orm> = {
               text(m.nodeUsage_participantsArchived),
             ),
           ]
+        }),
+      ).pipe(Effect.orDie)
+  }),
+}
+
+/**
+ * The rounds that notice a move. A round keeps the units its participants had
+ * when they joined, so nothing in it changes by itself: the change waits among
+ * the roster's until somebody takes it or keeps what the round has.
+ */
+export const batchesInMove: UnitMoveReporter<Orm> = {
+  id: 'assessment/batches',
+  bind: Effect.gen(function* () {
+    const withDb = yield* withDatabase
+    return (tenantId, { nodeIds }) =>
+      withDb(
+        db.query(async (k) => {
+          const rounds = await k
+            .selectFrom('AssessmentBatch as b')
+            .where('b.tenantId', '=', tenantId)
+            .where('b.status', '!=', 'archived')
+            .where((eb) =>
+              eb.exists(
+                eb
+                  .selectFrom('BatchParticipant as p')
+                  .innerJoin('User as u', (join) =>
+                    join.onRef('u.tenantId', '=', 'p.tenantId').onRef('u.id', '=', 'p.userId'),
+                  )
+                  .innerJoin('OrgNode as n', (join) =>
+                    join
+                      .onRef('n.tenantId', '=', 'u.tenantId')
+                      .onRef('n.id', '=', 'u.primaryOrgNodeId'),
+                  )
+                  .innerJoin('OrgNode as moved', (join) =>
+                    join
+                      .onRef('moved.tenantId', '=', 'n.tenantId')
+                      .on(sql<boolean>`${sql.ref('n.path')} <@ ${sql.ref('moved.path')}`),
+                  )
+                  .select('p.id')
+                  .whereRef('p.tenantId', '=', 'b.tenantId')
+                  .whereRef('p.batchId', '=', 'b.id')
+                  .where('p.status', '=', 'active')
+                  .where('moved.id', 'in', nodeIds),
+              ),
+            )
+            .select(['b.id', 'b.name'])
+            .orderBy('b.createdAt', 'desc')
+            .execute()
+          return rounds.length === 0
+            ? []
+            : [
+                {
+                  kind: 'batches',
+                  order: 30,
+                  label: text(m.unitMove_batches),
+                  lines: [
+                    {
+                      said: text(m.unitMove_batchesSays),
+                      names: rounds.map(({ name }) => literal(name)),
+                    },
+                  ],
+                },
+              ]
         }),
       ).pipe(Effect.orDie)
   }),

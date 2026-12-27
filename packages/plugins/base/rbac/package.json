@@ -19,6 +19,7 @@
       "react-server": "./src/client/RolesPage.server.tsx",
       "default": "./src/client/RolesPage.tsx"
     },
+    "./client/UnitDuties": "./src/client/UnitDuties.tsx",
     "./client/UserRoleGrantsPage": {
       "react-server": "./src/client/UserRoleGrantsPage.server.tsx",
       "default": "./src/client/UserRoleGrantsPage.tsx"

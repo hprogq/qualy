@@ -175,11 +175,21 @@ export const buildWorld = (input: {
       (type) => !typeIds.has(type.name),
     )!.id
     typeIds.set('学校', rootType)
-    for (const [parent, child] of SCHOOL_ORG_RULES) {
-      yield* story.step(org.putRule(tenantId, typeIds.get(parent)!, typeIds.get(child)!, admin))
-    }
+    yield* story.step(
+      org.changeRules(
+        tenantId,
+        {
+          allow: SCHOOL_ORG_RULES.map(([parent, child]) => ({
+            parentTypeId: typeIds.get(parent)!,
+            childTypeId: typeIds.get(child)!,
+          })),
+          forbid: [],
+        },
+        admin,
+      ),
+    )
     const root = (yield* org.readForest(tenantId, undefined, admin)).roots[0]!
-    yield* story.step(org.updateNode(tenantId, root, { name: SCHOOL_NAME }, admin))
+    yield* story.step(org.renameNode(tenantId, root, SCHOOL_NAME, admin))
     // the bootstrap's placeholder name for the kind of unit at the top,
     // renamed the way an administrator would, on the types page
     yield* story.step(org.updateType(tenantId, rootType, { name: '学校' }, admin))

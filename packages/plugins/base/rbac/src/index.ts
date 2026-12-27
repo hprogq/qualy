@@ -1,6 +1,6 @@
 import { Plugin } from '@qualy/plugin-kit'
 import { OrgUsage } from '@qualy/org-contract/plugin'
-import { grantsAtNode } from './server/node-usage.ts'
+import { grantsAtNode, grantsInMove, rolesOfUnitType } from './server/node-usage.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
@@ -14,6 +14,7 @@ import {
   USER_DETAIL_SHELL,
   accountNavigation,
   permissionOf,
+  unitAside,
   userDetailNavigation,
 } from '@qualy/ui-contract'
 import { accessApiGroup } from './api.ts'
@@ -49,7 +50,7 @@ const plugin = Plugin.define(
       label: text(m.navigation_roles),
       icon: 'shield-check',
       order: 30,
-      group: 'org/organization',
+      group: 'org/people',
     },
   }),
   // One role's own page, reached from its row: configuring a role is three
@@ -62,6 +63,7 @@ const plugin = Plugin.define(
     layout: APP_SHELL,
     title: text(m.roles_edit),
     visibility: permissionOf('iam.role.read'),
+    object: { type: 'iam.role', param: 'roleId' },
   }),
   // What one person has been granted, as a section of their record. The
   // page is this plugin's because the grants are: the user screen used to
@@ -107,7 +109,16 @@ const plugin = Plugin.define(
     },
     visibility: AUTHENTICATED,
   }),
+  // who holds a duty over a unit, beside the unit on the organization's page
+  Ui.slot({
+    key: unitAside.key,
+    id: 'rbac/unit-duties',
+    component: Ui.react('./client/UnitDuties'),
+    visibility: permissionOf('iam.grant.read'),
+  }),
   OrgUsage.reporter(grantsAtNode),
+  OrgUsage.typeReporter(rolesOfUnitType),
+  OrgUsage.moveReporter(grantsInMove),
   Access.permissions('rbac', permissions),
   Audit.actions('rbac', accessActions),
   // rbac owns the catalog: contributors declare, this compiles the value

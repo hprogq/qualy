@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { pageWindow } from '@qualy/api-kit/schema'
 import { transaction } from '@qualy/plugin-database/server'
 import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import type { Principal } from '@qualy/rbac-contract'
@@ -6,10 +7,13 @@ import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { NodeDeleted, NodeRestored } from '../actions.ts'
 import { actorOf, type OrgBasics } from './basics.ts'
 import {
+  countDeletedNodes,
   deletedNodes,
   deleteNode as deleteNodeRow,
   hasChildren,
   lockTenant,
+  namesAbove,
+  nodesById,
   oneDeletedNode,
   oneNode,
   restoreNode as restoreNodeRow,
@@ -30,6 +34,17 @@ import {
 
 // Units taken out of the tree, and put back into it.
 
+export interface DeletedNode {
+  readonly id: string
+  readonly name: string
+  readonly orgTypeId: string
+  /** the units it stood under, from the root down */
+  readonly above: readonly string[]
+  /** whether the unit it stood right under is in the bin too, and comes back first */
+  readonly parentDeleted: boolean
+  readonly deletedAt: Date
+}
+
 export interface Recycling {
   readonly deleteNode: (
     tenantId: string,
@@ -46,21 +61,22 @@ export interface Recycling {
      */
     held: Effect.Effect<boolean>,
   ) => Effect.Effect<void, DeleteNodeError>
+  /**
+   * Several at once, every one of them or none. A unit may go together with
+   * everything under it, as long as all of that is among them.
+   */
+  readonly deleteNodes: (
+    tenantId: string,
+    nodeIds: readonly string[],
+    as: Principal,
+    heldAt: (nodeId: string) => Effect.Effect<boolean>,
+  ) => Effect.Effect<void, DeleteNodeError>
   /** the units taken out of the structure; the tenant's to read, at the root */
   readonly listDeletedNodes: (
     tenantId: string,
     as: Principal,
-  ) => Effect.Effect<
-    readonly {
-      id: string
-      name: string
-      orgTypeId: string
-      parentName: string | null
-      restorable: boolean
-      deletedAt: Date
-    }[],
-    AccessDenied
-  >
+    asked: { page: number; limit: number },
+  ) => Effect.Effect<{ items: readonly DeletedNode[]; total: number; page: number }, AccessDenied>
   readonly restoreNode: (
     tenantId: string,
     nodeId: string,
@@ -101,24 +117,56 @@ export const makeRecycling = (deps: OrgDeps, { write, atRoot }: OrgBasics): Recy
     )
   })
 
+  const deleteNodes = Effect.fn('Org.deleteNodes')(function* (
+    tenantId: string,
+    nodeIds: readonly string[],
+    as: Principal,
+    heldAt: (nodeId: string) => Effect.Effect<boolean>,
+  ) {
+    yield* withDb(
+      transaction(
+        Effect.gen(function* () {
+          const depthOf = new Map(
+            (yield* nodesById(tenantId, nodeIds)).map((node) => [node.id, node.depth]),
+          )
+          // the lowest first, so that what stands under a unit has gone before it
+          const ordered = [...new Set(nodeIds)].toSorted(
+            (a, b) => (depthOf.get(b) ?? 0) - (depthOf.get(a) ?? 0),
+          )
+          for (const nodeId of ordered) yield* deleteNode(tenantId, nodeId, as, heldAt(nodeId))
+        }),
+      ),
+    ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error)))
+  })
+
   const listDeletedNodes = Effect.fn('Org.listDeletedNodes')(function* (
     tenantId: string,
     as: Principal,
+    asked: { page: number; limit: number },
   ) {
-    const rows = yield* withDb(
+    return yield* withDb(
       Effect.gen(function* () {
         yield* atRoot(tenantId, as)
-        return yield* deletedNodes(tenantId).pipe(Effect.orDie)
+        const total = yield* countDeletedNodes(tenantId).pipe(Effect.orDie)
+        const { page, offset } = pageWindow(asked.page, asked.limit, total)
+        const rows = yield* deletedNodes(tenantId, { offset, limit: asked.limit }).pipe(
+          Effect.orDie,
+        )
+        const above = yield* namesAbove(
+          tenantId,
+          rows.map(({ id }) => id),
+        ).pipe(Effect.orDie)
+        const items = rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          orgTypeId: row.orgTypeId,
+          above: above.get(row.id)!,
+          parentDeleted: row.parentDeletedAt !== null,
+          deletedAt: new Date(row.deletedAt!),
+        }))
+        return { items, total, page }
       }),
     )
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      orgTypeId: row.orgTypeId,
-      parentName: row.parentName,
-      restorable: row.parentDeletedAt === null,
-      deletedAt: new Date(row.deletedAt!),
-    }))
   })
 
   /**
@@ -177,6 +225,8 @@ export const makeRecycling = (deps: OrgDeps, { write, atRoot }: OrgBasics): Recy
 
   return {
     deleteNode,
+
+    deleteNodes,
 
     listDeletedNodes,
 

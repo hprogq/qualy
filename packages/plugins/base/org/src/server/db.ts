@@ -34,7 +34,7 @@ export const lockTenant = (tenantId: string) =>
 
 // --- org types ---
 
-const typeColumns = ['id', 'name', 'sortOrder'] as const
+const typeColumns = ['id', 'name', 'sortOrder', 'createdAt'] as const
 
 export const listTypes = (tenantId: string) =>
   db.query((k) =>
@@ -128,18 +128,21 @@ export const typeHasNodes = (tenantId: string, typeId: string) =>
     )
     .pipe(Effect.map((row) => row !== undefined))
 
-export const typeHasRules = (tenantId: string, typeId: string) =>
+/** how many units are of a kind, standing and in the bin */
+export const unitsOfType = (tenantId: string, typeId: string) =>
   db
     .query((k) =>
       k
-        .selectFrom('OrgTypeRule')
-        .select('parentTypeId')
+        .selectFrom('OrgNode')
+        .select((eb) => [
+          eb.fn.countAll<string>().filterWhere('deletedAt', 'is', null).as('standing'),
+          eb.fn.countAll<string>().filterWhere('deletedAt', 'is not', null).as('binned'),
+        ])
         .where('tenantId', '=', tenantId)
-        .where((eb) => eb.or([eb('parentTypeId', '=', typeId), eb('childTypeId', '=', typeId)]))
-        .limit(1)
-        .executeTakeFirst(),
+        .where('orgTypeId', '=', typeId)
+        .executeTakeFirstOrThrow(),
     )
-    .pipe(Effect.map((row) => row !== undefined))
+    .pipe(Effect.map((row) => ({ standing: Number(row.standing), binned: Number(row.binned) })))
 
 export const deleteType = (tenantId: string, typeId: string) =>
   db.query((k) =>
@@ -224,15 +227,15 @@ export const ruleInUse = (tenantId: string, parentTypeId: string, childTypeId: s
     .query((k) =>
       k
         .selectFrom('OrgNode as child')
-        .innerJoin('OrgNode as parent', (join) =>
+        .innerJoin('OrgNode as above', (join) =>
           join
-            .onRef('parent.tenantId', '=', 'child.tenantId')
-            .onRef('parent.id', '=', 'child.parentId'),
+            .onRef('above.tenantId', '=', 'child.tenantId')
+            .onRef('above.id', '=', 'child.parentId'),
         )
         .where('child.tenantId', '=', tenantId)
         // a unit in the bin holds no rule open; putting it back asks again
         .where('child.deletedAt', 'is', null)
-        .where('parent.orgTypeId', '=', parentTypeId)
+        .where('above.orgTypeId', '=', parentTypeId)
         .where('child.orgTypeId', '=', childTypeId)
         .select('child.id')
         .limit(1)
@@ -289,6 +292,60 @@ export const childNamed = (tenantId: string, parentId: string, name: string) =>
       .where('tenantId', '=', tenantId)
       .where('parentId', '=', parentId)
       .where('name', '=', name)
+      .executeTakeFirst(),
+  )
+
+/** the names of the units over each of these, from the root down, whether they still stand or not */
+export const namesAbove = (tenantId: string, nodeIds: readonly string[]) =>
+  db
+    .query((k) =>
+      nodeIds.length === 0
+        ? Promise.resolve([])
+        : k
+            .selectFrom('OrgNode as n')
+            .innerJoin('OrgNode as up', (join) =>
+              join
+                .onRef('up.tenantId', '=', 'n.tenantId')
+                .onRef('up.id', '!=', 'n.id')
+                .on(sql<boolean>`${sql.ref('up.path')} @> ${sql.ref('n.path')}`),
+            )
+            .select(['n.id', 'up.name'])
+            .where('n.tenantId', '=', tenantId)
+            .where('n.id', 'in', nodeIds)
+            .orderBy('up.depth')
+            .execute(),
+    )
+    .pipe(
+      Effect.map((rows) => {
+        const above = new Map<string, string[]>(nodeIds.map((id) => [id, []]))
+        for (const { id, name } of rows) above.get(id)!.push(name)
+        return above
+      }),
+    )
+
+/** which of these names children of a parent already bear */
+export const namesTaken = (tenantId: string, parentId: string, names: readonly string[]) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('OrgNode')
+        .select('name')
+        .where('tenantId', '=', tenantId)
+        .where('parentId', '=', parentId)
+        .where('deletedAt', 'is', null)
+        .where('name', 'in', names)
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => rows.map(({ name }) => name)))
+
+/** when a unit was made, which only its own page says */
+export const nodeCreatedAt = (tenantId: string, nodeId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('OrgNode')
+      .select('createdAt')
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', nodeId)
       .executeTakeFirst(),
   )
 
@@ -364,25 +421,21 @@ export const hasChildren = (tenantId: string, nodeId: string) =>
     )
     .pipe(Effect.map((row) => row !== undefined))
 
-/**
- * How many units stand directly under one, whoever is asking.
- *
- * Counted rather than read from the caller's tree on purpose: a reader whose
- * reach ends at a unit is sent that unit alone, which looks exactly like a
- * leaf, and "nothing under it" is not something their reach can vouch for.
- */
-export const countChildren = (tenantId: string, nodeId: string) =>
+/** how many units stand right under each of these, leaving out these themselves */
+export const childrenOutside = (tenantId: string, nodeIds: readonly string[]) =>
   db
     .query((k) =>
       k
         .selectFrom('OrgNode')
-        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .select((eb) => ['parentId', eb.fn.countAll<string>().as('count')])
         .where('tenantId', '=', tenantId)
-        .where('parentId', '=', nodeId)
+        .where('parentId', 'in', nodeIds)
+        .where('id', 'not in', nodeIds)
         .where('deletedAt', 'is', null)
-        .executeTakeFirstOrThrow(),
+        .groupBy('parentId')
+        .execute(),
     )
-    .pipe(Effect.map((row) => Number(row.count)))
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.parentId!, Number(row.count)]))))
 
 export const updateNodeFields = (
   tenantId: string,
@@ -432,28 +485,39 @@ export const purgeNode = (tenantId: string, nodeId: string) =>
     k.deleteFrom('OrgNode').where('tenantId', '=', tenantId).where('id', '=', nodeId).execute(),
   )
 
-/** the units taken out of the structure, most recently first */
-export const deletedNodes = (tenantId: string) =>
+export const countDeletedNodes = (tenantId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('OrgNode')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .where('tenantId', '=', tenantId)
+        .where('deletedAt', 'is not', null)
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map((row) => Number(row.count)))
+
+/** a page of the units taken out of the structure, most recently first */
+export const deletedNodes = (tenantId: string, window: { offset: number; limit: number }) =>
   db.query((k) =>
     k
       .selectFrom('OrgNode as n')
-      .leftJoin('OrgNode as parent', (join) =>
-        join.onRef('parent.tenantId', '=', 'n.tenantId').onRef('parent.id', '=', 'n.parentId'),
+      .leftJoin('OrgNode as above', (join) =>
+        join.onRef('above.tenantId', '=', 'n.tenantId').onRef('above.id', '=', 'n.parentId'),
       )
       .select([
         'n.id',
         'n.name',
         'n.orgTypeId',
-        'n.parentId',
         'n.deletedAt',
-        'parent.name as parentName',
-        'parent.deletedAt as parentDeletedAt',
-        sql<string>`n.path::text`.as('path'),
+        'above.deletedAt as parentDeletedAt',
       ])
       .where('n.tenantId', '=', tenantId)
       .where('n.deletedAt', 'is not', null)
       .orderBy('n.deletedAt', 'desc')
       .orderBy('n.id')
+      .offset(window.offset)
+      .limit(window.limit)
       .execute(),
   )
 
@@ -541,6 +605,121 @@ export const insertNode = (input: {
   )
 
 /**
+ * Where the next unit under a parent goes. Units nobody has put in order stand
+ * by name, all at nought; once somebody has, a new one goes to the end.
+ */
+export const nextOrderUnder = (tenantId: string, parentId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('OrgNode')
+        .select((eb) => eb.fn.max('sortOrder').as('last'))
+        .where('tenantId', '=', tenantId)
+        .where('parentId', '=', parentId)
+        .where('deletedAt', 'is', null)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (Number(row?.last ?? 0) > 0 ? Number(row!.last) + 1 : 0)))
+
+/** ids for rows that name each other, minted where every other id is */
+const mintIds = (count: number) =>
+  db.query((k) =>
+    k
+      .selectFrom(sql<{ n: number }>`generate_series(1, ${count})`.as('n'))
+      .select(sql<string>`uuidv7()`.as('id'))
+      .execute(),
+  )
+
+export interface NewNode {
+  /** a unit that stands already, or the place in this same list of one made with it */
+  readonly parent: { readonly id: string; readonly path: string; readonly depth: number } | number
+  readonly orgTypeId: string
+  readonly name: string
+  readonly sortOrder: number
+}
+
+/** postgres binds at most 65535 values to a statement, and a row takes eight */
+const AT_ONCE = 2000
+
+/**
+ * Many new units, one under another as often as not: a parent made in the same
+ * breath is named by its place in the list, which has to come before its own.
+ */
+export const insertNodes = Effect.fn('Org.insertNodes')(function* (
+  tenantId: string,
+  rows: readonly NewNode[],
+) {
+  if (rows.length === 0) return []
+  const ids = yield* mintIds(rows.length)
+  const made: { id: string; parentId: string; path: string; depth: number; name: string }[] = []
+  for (const [at, row] of rows.entries()) {
+    const parent = typeof row.parent === 'number' ? made[row.parent]! : row.parent
+    const { id } = ids[at]!
+    made.push({
+      id,
+      parentId: parent.id,
+      path: `${parent.path}.${id.replaceAll('-', '')}`,
+      depth: parent.depth + 1,
+      name: row.name,
+    })
+  }
+  for (let from = 0; from < made.length; from += AT_ONCE) {
+    yield* db.query((k) =>
+      k
+        .insertInto('OrgNode')
+        .values(
+          made.slice(from, from + AT_ONCE).map((node, at) => ({
+            id: node.id,
+            tenantId,
+            parentId: node.parentId,
+            orgTypeId: rows[from + at]!.orgTypeId,
+            name: node.name,
+            path: sql<string>`${node.path}::ltree`,
+            depth: node.depth,
+            sortOrder: rows[from + at]!.sortOrder,
+          })),
+        )
+        .execute(),
+    )
+  }
+  return made
+})
+
+/**
+ * Puts the units under a parent in the order given, the ones it leaves out
+ * after them as they stood; nothing given puts them back by name.
+ */
+export const orderChildren = (
+  tenantId: string,
+  parentId: string,
+  childIds: readonly string[] | null,
+) =>
+  db.query(async (k) => {
+    if (childIds === null) {
+      await k
+        .updateTable('OrgNode')
+        .set({ sortOrder: 0, updatedAt: sql<Date>`now()` })
+        .where('tenantId', '=', tenantId)
+        .where('parentId', '=', parentId)
+        .execute()
+      return
+    }
+    await sql`
+      update org_nodes as n set sort_order = placed.place, updated_at = now()
+      from (
+        select child.id, row_number() over (
+          order by asked.place nulls last, child.sort_order, child.name, child.id
+        ) as place
+        from org_nodes as child
+        left join unnest(${childIds}::uuid[]) with ordinality as asked(id, place)
+          on asked.id = child.id
+        where child.tenant_id = ${tenantId} and child.parent_id = ${parentId}
+          and child.deleted_at is null
+      ) as placed
+      where n.tenant_id = ${tenantId} and n.id = placed.id`.execute(k)
+  })
+
+/**
  * The whole subtree relocated by one statement.
  *
  * The moved node takes the exact new path and parent, descendants keep their
@@ -554,12 +733,15 @@ export const moveSubtree = (input: {
   oldPath: string
   newPath: string
   depthDelta: number
+  sortOrder: number
 }) =>
   db.query((k) =>
     sql`
       update org_nodes set
         parent_id = case when id = ${input.nodeId}::uuid then ${input.newParentId}::uuid
           else parent_id end,
+        sort_order = case when id = ${input.nodeId}::uuid then ${input.sortOrder}::smallint
+          else sort_order end,
         path = case
           when id = ${input.nodeId}::uuid then ${input.newPath}::ltree
           else ${input.newPath}::ltree || subpath(path, nlevel(${input.oldPath}::ltree))

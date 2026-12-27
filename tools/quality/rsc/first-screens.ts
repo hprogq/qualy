@@ -395,17 +395,25 @@ export const shellFirstPaint = async (browser: Browser) => {
           const head = page.locator('[data-shell-head]')
           const side = page.getByTestId('side-nav')
           await heading.waitFor()
+          // drawn as a chart in a wide window and as lines in the hand; where
+          // the width is not known yet both are there, and one of them is seen
           const treeRows = () =>
-            inPage<readonly { name: string; depth: string; children: string; people: string }[]>(
+            inPage<readonly { name: string; says: string }[]>(
               page,
-              `[...document.querySelectorAll('[data-testid="tree-row"]')].map(row => ({
-                name: row.getAttribute('data-node-name'),
-                depth: row.getAttribute('data-depth'),
-                children: row.getAttribute('data-children'),
-                people: row.getAttribute('data-people'),
-              }))`,
+              `[...document.querySelectorAll('[data-testid="structure-chart"] [data-unit], [data-testid="units-list"] [data-row]')]
+                .filter(row => row.getClientRects().length > 0)
+                .map(row => ({
+                  name: (row.querySelector('span span span') ?? row.querySelector('span')).textContent,
+                  says: row.textContent,
+                }))`,
             )
-          if (address === '/organization/tree') await page.getByTestId('org-tree').waitFor()
+          if (address === '/organization/tree')
+            await page
+              .getByTestId('structure-chart')
+              .or(page.getByTestId('units-list'))
+              .filter({ visible: true })
+              .first()
+              .waitFor()
           const rowsBefore = address === '/organization/tree' ? await treeRows() : null
           const userTreeRows = () =>
             inPage<readonly { name: string; tally: string }[]>(

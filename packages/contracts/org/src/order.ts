@@ -9,7 +9,8 @@ export interface OrderedOrgNode {
 
 /** One sibling order for organization pages and pickers, in the document's fixed language. */
 export function orgNodeOrder(locale: SupportedLocale) {
-  const names = new Intl.Collator(locale)
+  // "Class 2" comes before "Class 10"
+  const names = new Intl.Collator(locale, { numeric: true })
   return (a: OrderedOrgNode, b: OrderedOrgNode): number =>
     (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
     names.compare(a.name, b.name) ||

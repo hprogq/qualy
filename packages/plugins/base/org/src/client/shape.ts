@@ -1,241 +1,171 @@
-import type { Effect } from 'effect'
-import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
-import type { orgApi } from './api.ts'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { orgNodeOrder } from '@qualy/org-contract'
+import type { ApiResult } from '@qualy/web-runtime/api'
+import { ranksOf } from '@qualy/web-table/layers'
+import type { orgApi } from './api.ts'
 
-// The organization as this screen holds it: the tree, the kinds a unit can
-// be, and the rules saying which kind may stand under which.
+// The organization as its pages hold it: the units, the kinds a unit can be,
+// the rules saying which kind may stand under which, and how many people are
+// where.
 
-export type OrgTreeNodeDto = ApiResult<typeof orgApi, 'org', 'getTree'>['nodes'][number]
-export type OrgTypeDto = ApiResult<typeof orgApi, 'org', 'listTypes'>['types'][number]
-export type OrgRuleDto = ApiResult<typeof orgApi, 'org', 'listRules'>['rules'][number]
-export type Api = ClientOf<typeof orgApi>
-export type OrgFailure = Effect.Error<ReturnType<Api['org'][keyof Api['org']]>>
-/**
- * A write, with its refusal said for it - unless `own` claims the refusal,
- * because the caller says it where it belongs: a name another unit has, under
- * the name.
- */
-export type Run = (
-  work: Effect.Effect<unknown, OrgFailure>,
-  own?: (error: OrgFailure) => boolean,
-) => Promise<unknown>
+export type OrgNode = ApiResult<typeof orgApi, 'org', 'getTree'>['nodes'][number]
+export type OrgType = ApiResult<typeof orgApi, 'org', 'listTypes'>['types'][number]
+export type OrgRule = ApiResult<typeof orgApi, 'org', 'listRules'>['rules'][number]
 
 export interface OrgShape {
-  nodes: readonly OrgTreeNodeDto[]
-  byId: ReadonlyMap<string, OrgTreeNodeDto>
-  childrenOf: ReadonlyMap<string, readonly OrgTreeNodeDto[]>
-  roots: readonly OrgTreeNodeDto[]
-  types: readonly OrgTypeDto[]
-  rules: readonly OrgRuleDto[]
-  nodesOfType: ReadonlyMap<string, number>
+  /** every unit the reader may see, from the top down and in the order it is read in */
+  readonly nodes: readonly OrgNode[]
+  readonly byId: ReadonlyMap<string, OrgNode>
+  readonly childrenOf: ReadonlyMap<string, readonly OrgNode[]>
+  readonly roots: readonly OrgNode[]
+  /** the kinds from the one at the top down, as far as the rules say */
+  readonly types: readonly OrgType[]
+  readonly typeById: ReadonlyMap<string, OrgType>
+  readonly rules: readonly OrgRule[]
+  readonly unitsOf: ReadonlyMap<string, readonly OrgNode[]>
+  /** how many units of one kind stand right under units of another */
+  readonly pairs: (parentTypeId: string, childTypeId: string) => number
+  /** the kind the whole organization is of, which stands under nothing */
+  readonly rootTypeId: string | null
+  /** how many people are right at a unit, and at it with everything below; null where it is not told */
+  readonly people: {
+    readonly own: (id: string) => number
+    readonly all: (id: string) => number
+  } | null
+}
+
+const pairOf = (parent: string, child: string) => `${parent}/${child}`
+
+/** the kinds in the order they stand under one another, and in their own order beside each other */
+export const typesInOrder = (
+  types: readonly OrgType[],
+  rules: readonly OrgRule[],
+): readonly OrgType[] => {
+  const known = new Set(types.map(({ id }) => id))
+  const links = rules
+    .filter((rule) => known.has(rule.parentTypeId) && known.has(rule.childTypeId))
+    .map((rule) => [rule.parentTypeId, rule.childTypeId] as const)
+  const rank = ranksOf([...known], links)
+  const leads = new Set(links.map(([parent]) => parent))
+  return types.toSorted(
+    (a, b) =>
+      rank.get(a.id)! - rank.get(b.id)! ||
+      Number(leads.has(b.id)) - Number(leads.has(a.id)) ||
+      a.sortOrder - b.sortOrder,
+  )
 }
 
 export const shapeOf = (input: {
-  locale: SupportedLocale
-  nodes: readonly OrgTreeNodeDto[]
-  rootIds: readonly string[]
-  types: readonly OrgTypeDto[]
-  rules: readonly OrgRuleDto[]
+  readonly locale: SupportedLocale
+  readonly nodes: readonly OrgNode[]
+  readonly rootIds: readonly string[]
+  readonly types: readonly OrgType[]
+  readonly rules: readonly OrgRule[]
+  readonly headcounts: Readonly<Record<string, number>> | null
 }): OrgShape => {
   const order = orgNodeOrder(input.locale)
-  const nodes = input.nodes.toSorted(order)
-  const byId = new Map(nodes.map((node) => [node.id, node]))
-  const rootSet = new Set(input.rootIds)
-  const childrenOf = new Map<string, OrgTreeNodeDto[]>()
+  const byId = new Map(input.nodes.map((node) => [node.id, node]))
+  const starts = new Set(input.rootIds)
+  const childrenOf = new Map<string, OrgNode[]>()
+  for (const node of input.nodes.toSorted(order)) {
+    // where the reader's own part of it begins is at the top, never under
+    // another unit they see: a grant over one unit alone can be right above
+    // the units of another
+    if (node.parentId === null || starts.has(node.id) || !byId.has(node.parentId)) continue
+    const siblings = childrenOf.get(node.parentId)
+    if (siblings === undefined) childrenOf.set(node.parentId, [node])
+    else siblings.push(node)
+  }
+  const roots = input.rootIds.flatMap((id) => byId.get(id) ?? []).toSorted(order)
+  const nodes: OrgNode[] = []
+  const totals = new Map<string, number>()
+  const { headcounts } = input
+  const walk = (node: OrgNode): number => {
+    nodes.push(node)
+    let all = headcounts?.[node.id] ?? 0
+    for (const child of childrenOf.get(node.id) ?? []) all += walk(child)
+    totals.set(node.id, all)
+    return all
+  }
+  for (const root of roots) walk(root)
+
+  const unitsOf = new Map<string, OrgNode[]>()
+  const pairs = new Map<string, number>()
   for (const node of nodes) {
-    // forest roots always render top-level, never nested under another
-    // visible node (a bare self anchor can be the ancestor of a granted
-    // subtree; both are roots of the forest)
-    if (!node.parentId || rootSet.has(node.id) || !byId.has(node.parentId)) continue
-    const siblings = childrenOf.get(node.parentId) ?? []
-    siblings.push(node)
-    childrenOf.set(node.parentId, siblings)
+    unitsOf.set(node.orgTypeId, [...(unitsOf.get(node.orgTypeId) ?? []), node])
+    const parent = node.parentId === null ? undefined : byId.get(node.parentId)
+    if (parent === undefined) continue
+    const pair = pairOf(parent.orgTypeId, node.orgTypeId)
+    pairs.set(pair, (pairs.get(pair) ?? 0) + 1)
   }
-  const roots = input.rootIds
-    .map((id) => byId.get(id))
-    .filter((node): node is OrgTreeNodeDto => node !== undefined)
-    .sort(order)
-  const nodesOfType = new Map<string, number>()
-  for (const node of input.nodes) {
-    nodesOfType.set(node.orgTypeId, (nodesOfType.get(node.orgTypeId) ?? 0) + 1)
-  }
+  const types = typesInOrder(input.types, input.rules)
   return {
     nodes,
     byId,
     childrenOf,
     roots,
-    types: input.types,
+    types,
+    typeById: new Map(types.map((type) => [type.id, type])),
     rules: input.rules,
-    nodesOfType,
+    unitsOf,
+    pairs: (parent, child) => pairs.get(pairOf(parent, child)) ?? 0,
+    rootTypeId: nodes.find((node) => node.parentId === null)?.orgTypeId ?? null,
+    people:
+      headcounts === null
+        ? null
+        : { own: (id) => headcounts[id] ?? 0, all: (id) => totals.get(id) ?? 0 },
   }
 }
 
-// ---- the rules as a picture ------------------------------------------------
-//
-// A kind may stand under several others, so the rules are a graph and not a
-// tree, and drawing them as an indented list repeated a kind under every
-// parent it has. Each kind is drawn once, in the column its longest way down
-// from a top kind puts it in. A rule between neighbouring columns is a solid
-// line; one that skips a column would run through whatever stands between,
-// so it is dashed and taken over the top of the picture instead.
-
-export const NODE_WIDTH = 176
-export const NODE_HEIGHT = 46
-const COLUMN_PITCH = 280
-const ROW_PITCH = 104
-const MARGIN_X = 20
-const LANE_PITCH = 10
-
-export interface GraphNode {
-  readonly id: string
-  readonly name: string
-  readonly count: number
-  readonly x: number
-  readonly y: number
+/** the units above one, from where the reader's part of the organization begins */
+export const aboveOf = (shape: OrgShape, id: string): readonly OrgNode[] => {
+  const line: OrgNode[] = []
+  const met = new Set<string>()
+  for (
+    let at = shape.byId.get(shape.byId.get(id)?.parentId ?? '');
+    at !== undefined && !met.has(at.id);
+    at = shape.byId.get(at.parentId ?? '')
+  ) {
+    met.add(at.id)
+    line.unshift(at)
+  }
+  return line
 }
 
-export interface GraphEdge {
-  readonly key: string
-  readonly parentId: string
-  readonly childId: string
-  /** skips at least one column */
-  readonly cross: boolean
-  readonly path: string
+/** a unit and everything under it, from the top down */
+export const withinOf = (shape: OrgShape, id: string): readonly OrgNode[] => {
+  const node = shape.byId.get(id)
+  if (node === undefined) return []
+  return [node, ...(shape.childrenOf.get(id) ?? []).flatMap((child) => withinOf(shape, child.id))]
 }
 
-export interface RulesGraph {
-  readonly width: number
-  readonly height: number
-  readonly nodes: readonly GraphNode[]
-  readonly edges: readonly GraphEdge[]
-}
-
-export const rulesGraphOf = (shape: OrgShape): RulesGraph => {
-  const known = new Set(shape.types.map((type) => type.id))
-  const rules = shape.rules.filter(
-    (rule) =>
-      known.has(rule.parentTypeId) &&
-      known.has(rule.childTypeId) &&
-      rule.parentTypeId !== rule.childTypeId,
+/** the kinds that may stand under a kind, in the order of the kinds */
+export const childTypesOf = (shape: OrgShape, typeId: string): readonly OrgType[] => {
+  const allowed = new Set(
+    shape.rules.filter((rule) => rule.parentTypeId === typeId).map((rule) => rule.childTypeId),
   )
-  const parentsOf = new Map<string, string[]>()
-  for (const rule of rules) {
-    const held = parentsOf.get(rule.childTypeId) ?? []
-    held.push(rule.parentTypeId)
-    parentsOf.set(rule.childTypeId, held)
-  }
-  // the longest way down from a kind nothing stands over; the server keeps
-  // the rules free of rings, and the guard is for a ring it let through
-  const layerOf = new Map<string, number>()
-  const depth = (id: string, walking: ReadonlySet<string>): number => {
-    const known = layerOf.get(id)
-    if (known !== undefined) return known
-    if (walking.has(id)) return 0
-    const next = new Set(walking).add(id)
-    const layer =
-      Math.max(-1, ...(parentsOf.get(id) ?? []).map((parent) => depth(parent, next))) + 1
-    layerOf.set(id, layer)
-    return layer
-  }
-  for (const type of shape.types) depth(type.id, new Set())
+  return shape.types.filter(({ id }) => allowed.has(id))
+}
 
-  const layers: OrgTypeDto[][] = []
-  for (const type of shape.types) {
-    const layer = layerOf.get(type.id) ?? 0
-    ;(layers[layer] ??= []).push(type)
-  }
-  const tallest = Math.max(1, ...layers.map((layer) => layer?.length ?? 0))
-  const cross = rules.filter(
-    (rule) => (layerOf.get(rule.childTypeId) ?? 0) - (layerOf.get(rule.parentTypeId) ?? 0) > 1,
+export const parentTypesOf = (shape: OrgShape, typeId: string): readonly OrgType[] => {
+  const allowed = new Set(
+    shape.rules.filter((rule) => rule.childTypeId === typeId).map((rule) => rule.parentTypeId),
   )
-  // a lane over the picture for each rule that has to go round
-  const top = cross.length === 0 ? 16 : 14 + cross.length * LANE_PITCH + 10
-  const band = (tallest - 1) * ROW_PITCH + NODE_HEIGHT
-  const middle = top + band / 2
+  return shape.types.filter(({ id }) => allowed.has(id))
+}
 
-  const nodes: GraphNode[] = []
-  const at = new Map<string, GraphNode>()
-  layers.forEach((layer, column) => {
-    const own = layer ?? []
-    const height = (own.length - 1) * ROW_PITCH + NODE_HEIGHT
-    own.forEach((type, row) => {
-      const node: GraphNode = {
-        id: type.id,
-        name: type.name,
-        count: shape.nodesOfType.get(type.id) ?? 0,
-        x: MARGIN_X + column * COLUMN_PITCH,
-        y: middle - height / 2 + row * ROW_PITCH,
-      }
-      nodes.push(node)
-      at.set(type.id, node)
-    })
-  })
-
-  // where each line leaves and arrives: spread along the edge of the box so
-  // that two lines never share a point, going-round lines above the rest
-  const isCross = (rule: OrgRuleDto) => cross.includes(rule)
-  const port = (lines: readonly OrgRuleDto[], rule: OrgRuleDto, node: GraphNode, gap: number) => {
-    const index = lines.indexOf(rule)
-    return node.y + NODE_HEIGHT / 2 + (index - (lines.length - 1) / 2) * gap
+/** whether a kind stands somewhere below another, by these rules: the other way round would close a circle */
+export const standsBelow = (
+  rules: readonly OrgRule[],
+  typeId: string,
+  aboveId: string,
+): boolean => {
+  const met = new Set<string>()
+  const walk = (id: string): boolean => {
+    if (id === typeId) return true
+    if (met.has(id)) return false
+    met.add(id)
+    return rules.some((rule) => rule.parentTypeId === id && walk(rule.childTypeId))
   }
-  const leaving = (id: string) =>
-    rules
-      .filter((rule) => rule.parentTypeId === id)
-      .sort(
-        (a, b) =>
-          Number(isCross(b)) - Number(isCross(a)) ||
-          (at.get(a.childTypeId)?.y ?? 0) - (at.get(b.childTypeId)?.y ?? 0),
-      )
-  const arriving = (id: string) =>
-    rules
-      .filter((rule) => rule.childTypeId === id)
-      .sort(
-        (a, b) =>
-          Number(isCross(a)) - Number(isCross(b)) ||
-          (at.get(a.parentTypeId)?.y ?? 0) - (at.get(b.parentTypeId)?.y ?? 0),
-      )
-
-  const edges: GraphEdge[] = []
-  for (const rule of rules) {
-    const from = at.get(rule.parentTypeId)
-    const to = at.get(rule.childTypeId)
-    if (from === undefined || to === undefined) continue
-    const startX = from.x + NODE_WIDTH
-    const startY = port(leaving(rule.parentTypeId), rule, from, 8)
-    const endX = to.x - 6
-    const endY = port(arriving(rule.childTypeId), rule, to, 14)
-    if (!isCross(rule)) {
-      const turn = startX + 52
-      edges.push({
-        key: `${rule.parentTypeId}:${rule.childTypeId}`,
-        parentId: rule.parentTypeId,
-        childId: rule.childTypeId,
-        cross: false,
-        path: `M ${startX} ${startY} H ${turn} V ${endY} H ${endX}`,
-      })
-      continue
-    }
-    const lane = 14 + cross.indexOf(rule) * LANE_PITCH
-    const out = startX + 62 + cross.indexOf(rule) * 8
-    const back = to.x - 42 + cross.indexOf(rule) * 8
-    edges.push({
-      key: `${rule.parentTypeId}:${rule.childTypeId}`,
-      parentId: rule.parentTypeId,
-      childId: rule.childTypeId,
-      cross: true,
-      path: `M ${startX} ${startY} H ${out} V ${lane} H ${back} V ${endY} H ${endX}`,
-    })
-  }
-
-  return {
-    width: Math.max(
-      1056,
-      MARGIN_X * 2 + NODE_WIDTH + (Math.max(1, layers.length) - 1) * COLUMN_PITCH,
-    ),
-    height: top + band + 16,
-    nodes,
-    edges,
-  }
+  return typeId !== aboveId && walk(aboveId)
 }

@@ -20,6 +20,7 @@ stands on its own with no knowledge of this repository.
 | [mikro-orm-7-check-array-cast-strip](mikro-orm-7-check-array-cast-strip.md)                                         | draft                         | none: entity checks avoid `IN` lists (equality chains normalize cast-free)                  |
 | [mikro-orm-8-refused-commit-keeps-the-pool-client](mikro-orm-8-refused-commit-keeps-the-pool-client.md)             | draft                         | `transaction()` settles the connection itself (orm.ts `settle`); pool-release.test bears it |
 | [mikro-orm-9-kysely-transformer-rebuilds-maps-per-query](mikro-orm-9-kysely-transformer-rebuilds-maps-per-query.md) | **fixed in 7.2.2** (#8337)    | nothing; the catalog moved to 7.2.2 on 2026-09-29, nothing was patched here                 |
+| [mikro-orm-10-kysely-alias-swallows-a-column](mikro-orm-10-kysely-alias-swallows-a-column.md)                       | draft                         | `tools/tests/query-aliases.test.ts` refuses such an alias                                   |
 | [pnpm-1-run-dies-by-signal-instead-of-waiting](pnpm-1-run-dies-by-signal-instead-of-waiting.md)                     | **gone in 12.8.1** (measured) | nothing; the pin stays on 11.24.0 for the lockfile, not for this (STATUS 2026-09-29)        |
 | [aube-1-auto-installed-peers-in-importers](aube-1-auto-installed-peers-in-importers.md)                             | draft                         | the reason the Aube evaluation stopped where it did (docs/notes/aube.md)                    |
 

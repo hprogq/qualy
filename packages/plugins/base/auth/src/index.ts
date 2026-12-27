@@ -1,6 +1,6 @@
 import { Layer } from 'effect'
 import { OrgUsage } from '@qualy/org-contract/plugin'
-import { peopleAtNode } from './server/node-usage.ts'
+import { peopleAtNode, peopleInMove, userTypesOfUnitType } from './server/node-usage.ts'
 import { Plugin } from '@qualy/plugin-kit'
 import { Cli } from '@qualy/plugin-kit/cli'
 import { Api } from '@qualy/api-kit/plugin'
@@ -116,8 +116,8 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.navigation_users),
       icon: 'users',
-      order: 20,
-      group: 'org/organization',
+      order: 10,
+      group: 'org/people',
     },
   }),
   // a detail screen is reachable from the list rather than from the
@@ -133,6 +133,7 @@ const plugin = Plugin.define(
     layout: USER_DETAIL_SHELL,
     title: text(m.users_profile),
     visibility: permissionOf('auth.user.read'),
+    object: { type: 'auth.user', param: 'userId' },
   }),
   Ui.page({
     id: 'auth/user-organization',
@@ -354,8 +355,8 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.navigation_userTypes),
       icon: 'id-card',
-      order: 40,
-      group: 'org/organization',
+      order: 20,
+      group: 'org/people',
     },
   }),
   // one user type's own page: reached from its row, so it files no entry
@@ -376,8 +377,8 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.navigation_loginMethods),
       icon: 'key-round',
-      order: 50,
-      group: 'org/organization',
+      order: 40,
+      group: 'org/people',
     },
   }),
   // the account at the end of the top bar; it shows a sign-in link to
@@ -459,6 +460,8 @@ const plugin = Plugin.define(
     visibility: AUTHENTICATED,
   }),
   OrgUsage.reporter(peopleAtNode),
+  OrgUsage.typeReporter(userTypesOfUnitType),
+  OrgUsage.moveReporter(peopleInMove),
   Access.permissions('auth', permissions),
   // auth owns the sign-in registry: drivers declare, this interprets
   Login.provider,

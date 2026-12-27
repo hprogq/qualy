@@ -4,8 +4,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { transaction } from '@qualy/plugin-database/server'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
+import { render } from '@qualy/text'
 import { Assessment } from '../src/server/index.ts'
-import { batchesAtNode } from '../src/server/node-usage.ts'
+import { batchesAtNode, batchesInMove } from '../src/server/node-usage.ts'
 import { HOUR, phase, refusal, rowsOf, seed, tagOf, toSpec } from './support/batches.ts'
 import { startBatch } from './support/lifecycle.ts'
 import { ok, one, reasonsOf, run } from './support/round.ts'
@@ -500,6 +501,46 @@ describe.runIf(postgresAvailable).concurrent('the life of a round', () => {
   // A unit is binned under the tenant's lock after asking, under it, what
   // stands there. A round created meanwhile read its units before that lock
   // and anchored itself to one the delete had already found empty.
+  it('says which rounds under way notice units that move', async () => {
+    const exit = await run(
+      db.url,
+      Effect.gen(function* () {
+        const f = yield* seed('moving')
+        const assessment = yield* Assessment
+        const round = (name: string, orgNodeIds: string[]) =>
+          assessment.createBatch(
+            f.tenant,
+            {
+              name,
+              materialRange: { start: '2026-03-01', end: '2026-09-01' },
+              import: { orgNodeIds, userTypeIds: [f.studentType] },
+            },
+            f.principal,
+          )
+        yield* round('Here', [f.class1])
+        yield* round('Elsewhere', [f.class3])
+        const old = yield* round('Closed', [f.class1])
+        yield* runSql(sql`
+          update assessment_batches set status = 'archived' where id = ${old.id}`)
+        const reporter = yield* batchesInMove.bind
+        // the grade over the class: whoever is under what moves goes with it
+        const [moving] = yield* reporter(f.tenant, { nodeIds: [f.gradeA], toParentId: f.gradeB })
+        const nobody = yield* runSql<{ id: string }>(sql`
+          insert into org_nodes (tenant_id, org_type_id, parent_id, name, path, depth)
+          values (${f.tenant}, ${f.classType}, ${f.gradeB}, 'Bare', 'r.b.bare', 2) returning id`)
+        const none = yield* reporter(f.tenant, {
+          nodeIds: [nobody.rows[0]!.id],
+          toParentId: f.gradeA,
+        })
+        return {
+          names: moving?.lines[0]?.names.map((name) => render(name, { locale: 'en-US' })),
+          none,
+        }
+      }),
+    )
+    expect(ok(exit)).toEqual({ names: ['Here'], none: [] })
+  })
+
   it('anchors a round behind a unit being binned, never on the binned unit', async () => {
     const exit = await run(
       db.url,

@@ -223,6 +223,12 @@ export const userEndpoints = [
     }),
     error: [AccessDenied],
   }).middleware(Authenticated),
+  // how many people stand right at each unit, by the unit's id; one with
+  // nobody the caller may read is left out
+  HttpApiEndpoint.get('getHeadcounts', '/iam/headcounts', {
+    success: Schema.Struct({ units: Schema.Record(Schema.String, Schema.Number) }),
+    error: [AccessDenied],
+  }).middleware(Authenticated),
   HttpApiEndpoint.get('listUsers', '/iam/users', {
     query: Schema.Struct({
       orgNodeId: uuidInput,

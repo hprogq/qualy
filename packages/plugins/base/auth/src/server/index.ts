@@ -1,6 +1,6 @@
 import { Context, Effect, Layer } from 'effect'
 import { Audit } from '@qualy/audit-contract/effect'
-import { Placement, UserPlacement } from '@qualy/auth-contract'
+import { Headcounts, Placement, UserPlacement } from '@qualy/auth-contract'
 import { LoginDrivers, LoginSessions } from '@qualy/auth-contract/login'
 import { AuthOutbound } from '@qualy/auth-contract/outbound'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
@@ -93,7 +93,7 @@ export const make = Effect.fn('Auth.make')(function* () {
  * auth's own handlers use come from the same state rather than two.
  */
 const tags: Layer.Layer<
-  Placement | UserPlacement | UserProvisioning | Iam,
+  Placement | UserPlacement | Headcounts | UserProvisioning | Iam,
   never,
   Orm | Rbac | Audit | LoginDrivers | Secrets | PublicOriginResolver | AuthConfig
 > = Layer.effectContext(
@@ -102,6 +102,7 @@ const tags: Layer.Layer<
     return Context.empty().pipe(
       Context.add(Placement, placement),
       Context.add(UserPlacement, userPlacement),
+      Context.add(Headcounts, { atUnits: iam.users.headcounts }),
       // the bulk door a directory import provisions through
       Context.add(UserProvisioning, iam.users.provisioning),
       Context.add(Iam, iam),
@@ -138,6 +139,7 @@ const outboundLayer: Layer.Layer<AuthOutbound, never, AuthConfig> = Layer.effect
 export const serviceLayer: Layer.Layer<
   | Placement
   | UserPlacement
+  | Headcounts
   | UserProvisioning
   | Iam
   | Authenticated

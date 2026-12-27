@@ -40,11 +40,29 @@ const plugin = Plugin.define(
     component: Ui.react('./client/OrgPage'),
     layout: APP_SHELL,
     visibility: permissionOf('org.tree.read'),
+    object: { type: 'org.node', param: 'node', in: 'query' },
     navigation: {
       label: text(m.navigation_organization),
       icon: 'building-2',
       order: 10,
-      group: 'org/organization',
+      group: 'org/structure',
+    },
+  }),
+  // The rules the structure is built by: the kinds of units there are, and
+  // which may stand under which. Changed a few times in the life of an
+  // organization, where the units themselves are changed every term.
+  Ui.page({
+    id: 'org/types',
+    path: '/organization/types',
+    component: Ui.react('./client/TypesPage'),
+    layout: APP_SHELL,
+    visibility: permissionOf('org.tree.read'),
+    object: { type: 'org.type', param: 'type', in: 'query' },
+    navigation: {
+      label: text(m.navigation_types),
+      icon: 'network',
+      order: 20,
+      group: 'org/structure',
     },
   }),
   // The application this domain anchors, which auth and rbac also file their
@@ -64,9 +82,24 @@ const plugin = Plugin.define(
         },
         visibility: PUBLIC,
       },
+      // its three parts, which the plugins of each file their pages under
+      ...(
+        [
+          ['org/structure', text(m.navGroup_structure), 10],
+          ['org/people', text(m.navGroup_people), 20],
+          ['org/system', text(m.navGroup_system), 30],
+        ] as const
+      ).map(([id, label, order]) => ({
+        collection: navigationGroups,
+        id,
+        value: { id, label, order, parent: 'org/organization' as const },
+        visibility: PUBLIC,
+      })),
     ],
   }),
   OrgUsage.provider,
+  OrgUsage.typeProvider,
+  OrgUsage.moveProvider,
   Access.permissions('org', permissions),
   Audit.actions('org', orgActions),
   Api.group(orgApiGroup, orgApiHandlers),

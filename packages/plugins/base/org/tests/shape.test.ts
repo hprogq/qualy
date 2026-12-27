@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { shapeOf, type OrgTreeNodeDto } from '../src/client/shape.ts'
+import { shapeOf, type OrgNode } from '../src/client/shape.ts'
 
-const node = (id: string, name: string, parentId: string | null): OrgTreeNodeDto => ({
+const node = (id: string, name: string, parentId: string | null): OrgNode => ({
   id,
   name,
   parentId,
@@ -25,6 +25,7 @@ const input = {
   ],
   types: [],
   rules: [],
+  headcounts: null,
 }
 
 describe('organization sibling order', () => {

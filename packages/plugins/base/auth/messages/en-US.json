@@ -419,7 +419,7 @@
   "users_pickUnit": "Show the people of",
   "users_treeMenu": "Unit list options",
   "users_collapseAll": "Collapse all",
-  "nodeUsage_people": "People standing here",
+  "nodeUsage_people": "Users in this unit",
   "person_identitiesSection": "Ways in",
   "person_columnAccount": "Account",
   "person_columnLastUsed": "Last sign-in",
@@ -645,5 +645,9 @@
   "error_lastAdministrator": "The institution would be left without an administrator who can still sign in.",
   "audit_areaUsers": "Users",
   "audit_areaUserTypes": "User types",
-  "audit_areaLogins": "Sign-in methods"
+  "audit_areaLogins": "Sign-in methods",
+  "typeUsage_userTypes": "User types allowed here",
+  "typeUsage_userTypesHold": "{count, plural, one {# user type may belong to units of this type} other {# user types may belong to units of this type}}",
+  "unitMove_people": "People",
+  "unitMove_peopleSays": "{count, plural, one {# person moves with the units; accounts and roles stay the same} other {# people move with the units; accounts and roles stay the same}}"
 }

@@ -218,12 +218,12 @@ export const scopeOptions = (tenantId: string, held: AuthorizationScope) =>
         .select(['id', 'name', 'depth', 'orgTypeId', 'sortOrder'])
         .select((eb) => [
           eb
-            .selectFrom('OrgNode as parent')
-            .select((q) => q.cast<string>('parent.id', 'text').as('id'))
-            .whereRef('parent.tenantId', '=', 'OrgNode.tenantId')
+            .selectFrom('OrgNode as above')
+            .select((q) => q.cast<string>('above.id', 'text').as('id'))
+            .whereRef('above.tenantId', '=', 'OrgNode.tenantId')
             // the path one level up, by ltree's own functions
             .where(
-              'parent.path',
+              'above.path',
               '=',
               sql<string>`subpath(${eb.ref('OrgNode.path')}, 0, nlevel(${eb.ref('OrgNode.path')}) - 1)`,
             )

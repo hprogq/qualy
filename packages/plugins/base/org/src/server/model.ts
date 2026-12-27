@@ -40,6 +40,7 @@ export interface TypeRow {
   id: string
   name: string
   sortOrder: number
+  createdAt: Date | string
 }
 
 export interface RuleRow {

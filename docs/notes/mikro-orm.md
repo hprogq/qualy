@@ -153,3 +153,14 @@ COMMIT 那一刻拒绝」的情况,pg client 永远 checked out,`pool.end()` 等
 已 abort 的事务回滚成功即归还);ROLLBACK 也失败 → 会话已死,经账本把 client 按坏连接交还池。
 承重 `packages/plugins/infra/database/tests/pool-release.test.ts`;上游草稿
 `docs/upstream/mikro-orm-8-refused-commit-keeps-the-pool-client.md`。
+
+## Kysely 查询的别名会吞掉同名的列（7.2.15，2026-12-27 实测）
+
+结果列按一张「列名到属性」的表还原，其中除列名外还有 `<别名>_<列名>`
+（`@mikro-orm/sql` 的 `plugin/transformer.js`，`buildFieldToPropertyMap`）。自连接取上级时别名写作
+`parent`，本行自己的 `parent_id` 就被当成上级的 `id`，改名后覆盖本行的 `id`。语句正确、结果也不报错，
+只是每一行的 id 都是上级的。组织结构的回收站因此列出了上级单位的 id，恢复时找不到要恢复的单位。
+
+别名不要与任何列名组成「别名 + 下划线 + 列名」，上级写作 `above`。门禁
+`tools/tests/query-aliases.test.ts` 对照全部实体检查源码；上游草稿
+`docs/upstream/mikro-orm-10-kysely-alias-swallows-a-column.md`。

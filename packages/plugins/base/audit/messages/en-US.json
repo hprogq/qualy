@@ -1,7 +1,6 @@
 {
   "permission_eventRead": "View the audit log",
   "permissionGroup_audit": "Audit",
-  "navGroup_records": "Audit",
   "navigation_events": "Audit log",
   "events_title": "Audit log",
   "userEvents_title": "Audit events",

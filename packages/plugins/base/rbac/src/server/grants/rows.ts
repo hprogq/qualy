@@ -233,6 +233,92 @@ export const grantRows = (
 
 export type GrantRow = Effect.Success<ReturnType<typeof grantRows>>['rows'][number]
 
+/** as many holders of one office at one unit as are named; how many there are is said beside them */
+const NAMED = 5
+
+/**
+ * The duties that reach one unit: the ones held right there, and the ones held
+ * above it over everything under it. A few holders of each by name, those the
+ * caller may read; a duty confined to one object is not a duty over the unit.
+ */
+export const dutiesOver = (tenantId: string, orgNodeId: string, scope: GrantScope) =>
+  db.query((k) =>
+    k
+      .selectFrom((eb) =>
+        eb
+          .selectFrom('RoleGrant as g')
+          .innerJoin('User as u', (join) =>
+            join.onRef('u.tenantId', '=', 'g.tenantId').onRef('u.id', '=', 'g.userId'),
+          )
+          .innerJoin('Role as r', (join) =>
+            join.onRef('r.tenantId', '=', 'g.tenantId').onRef('r.id', '=', 'g.roleId'),
+          )
+          .innerJoin('OrgNode as n', (join) =>
+            join.onRef('n.tenantId', '=', 'g.tenantId').onRef('n.id', '=', 'g.orgNodeId'),
+          )
+          .innerJoin('OrgNode as unit', (join) =>
+            join.onRef('unit.tenantId', '=', 'g.tenantId').on('unit.id', '=', orgNodeId),
+          )
+          .where('g.tenantId', '=', tenantId)
+          .where('g.resourceId', 'is', null)
+          .where('r.status', '=', 'active')
+          .where('unit.deletedAt', 'is', null)
+          .where((where) =>
+            inForce({
+              revokedAt: where.ref('g.revokedAt'),
+              validFrom: where.ref('g.validFrom'),
+              validUntil: where.ref('g.validUntil'),
+            }),
+          )
+          .where((where) =>
+            where.or([
+              where('n.id', '=', orgNodeId),
+              where.and([
+                where('g.coverage', '=', 'subtree'),
+                sql<boolean>`${where.ref('n.path')} @> ${where.ref('unit.path')}`,
+              ]),
+            ]),
+          )
+          .where((where) =>
+            scopeCoverage(scope.read, {
+              id: where.ref('n.id'),
+              tenantId: where.ref('n.tenantId'),
+              path: where.ref('n.path'),
+            }),
+          )
+          .select((row) => [
+            // names of one lower-case word: what is named here is read again outside
+            'g.roleId as role',
+            'r.name as office',
+            'n.id as at',
+            'n.name as place',
+            'n.depth as deep',
+            'g.userId as holder',
+            'u.displayName as called',
+            row.fn
+              .agg<string>('row_number')
+              .over((over) =>
+                over
+                  .partitionBy(['g.orgNodeId', 'g.roleId'])
+                  .orderBy('u.displayName')
+                  .orderBy('g.id'),
+              )
+              .as('nth'),
+            row.fn
+              .countAll<string>()
+              .over((over) => over.partitionBy(['g.orgNodeId', 'g.roleId']))
+              .as('many'),
+          ])
+          .as('duty'),
+      )
+      .selectAll()
+      .where('duty.nth', '<=', String(NAMED))
+      .orderBy('duty.deep', 'desc')
+      .orderBy('duty.office')
+      .orderBy('duty.nth')
+      .execute(),
+  )
+
 export const roleForGrant = (tenantId: string, roleId: string) =>
   db.query((k) =>
     k

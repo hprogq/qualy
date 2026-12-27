@@ -1,124 +1,16 @@
-import { booted } from '@qualy/rbac-contract/testkit'
-import { compileCatalog } from '@qualy/rbac-contract/plugin'
-import { permissions as orgPermissions } from '@qualy/plugin-org/permissions'
-import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
-import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
-import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import { sql } from 'kysely'
-import { Effect, Exit, Layer } from 'effect'
+import { Effect, Exit } from 'effect'
 import { describe, expect, it } from 'vitest'
-import {
-  createTestContext,
-  databaseFor,
-  postgresAvailable,
-  runSql,
-} from '@qualy/plugin-database/testkit'
-import { entities as orgEntities } from '../src/db/entities.ts'
-import { entities as authEntities } from '@qualy/plugin-auth/db'
-import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
-import { type Orm } from '@qualy/plugin-database/server'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
-import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
-import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
-import { entities as auditEntities } from '@qualy/plugin-audit/db'
-import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { compileActionCatalog } from '@qualy/audit-contract/plugin'
-import { userActions } from '@qualy/plugin-auth/actions'
-import { orgActions } from '../src/actions.ts'
-import { serviceLayer as authLayer } from '@qualy/plugin-auth/server'
-import { AuthConfig } from '@qualy/plugin-auth/server/sign-in'
-import { loginDriversLayer } from '@qualy/auth-contract/login'
 import { Org } from '../src/server/index.ts'
-import { serviceLayer as orgLayer } from '../src/server/index.ts'
-import { entities as secretsEntities, secretsLayer } from '@qualy/plugin-secrets/testkit'
-import { captchaLayer } from '@qualy/plugin-captcha/testkit'
+import { ok, one, run, tagOf } from './support/stack.ts'
 
 // The tree behaviours no other suite asserts.
 //
 // They were carried here from a suite that has since been deleted, which ran
 // the same statements from queries.ts and was therefore the only thing
 // exercising much of that SQL. Each one names the test it came from.
-
-// what the orm must know for a query to name a table: this suite runs auth and
-// rbac alongside org, so their tables are part of what the assembly serves
-const closure = [
-  ...orgEntities,
-  ...authEntities,
-  ...rbacEntities,
-  ...auditEntities,
-  ...secretsEntities,
-] as const
-
-// the same declarations production compiles, stamped the same way
-const catalog = compileCatalog([
-  { owner: 'org', permissions: orgPermissions },
-  { owner: 'auth', permissions: authPermissions },
-  { owner: 'rbac', permissions: rbacPermissions },
-])
-
-const stack = (url: string) =>
-  booted(
-    orgLayer.pipe(
-      Layer.provideMerge(authLayer),
-      Layer.provideMerge(rbacLayer),
-      // the writer the auth services record through, on the same database
-      Layer.provideMerge(
-        auditLayer.pipe(
-          Layer.provide(
-            Layer.succeed(
-              AuditActionCatalog,
-              compileActionCatalog([
-                { owner: 'auth', actions: userActions },
-                { owner: 'org', actions: orgActions },
-              ]),
-            ),
-          ),
-        ),
-      ),
-      Layer.provideMerge(captchaLayer),
-      Layer.provideMerge(secretsLayer),
-      Layer.provideMerge(
-        Layer.mergeAll(
-          databaseFor(url, { entities: closure }),
-          loginDriversLayer,
-          uiLayer,
-          Layer.succeed(
-            AuthConfig,
-            AuthConfig.of({
-              defaultTenantSlug: 'default',
-              sessionTtlSeconds: 604_800,
-              secureCookies: false,
-              sessionCookieName: 'qualy_session',
-            }),
-          ),
-        ),
-      ),
-    ),
-    { catalog },
-  )
-
-const run = <A, E>(url: string, effect: Effect.Effect<A, E, Org | Orm>) =>
-  Effect.runPromiseExit(Effect.provide(effect, stack(url)))
-
-const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
-  if (Exit.isSuccess(exit)) return exit.value
-  throw new Error(`expected success, got ${JSON.stringify(exit.cause)}`)
-}
-
-/**
- * The code a refusal carries, or undefined when it succeeded.
- *
- * Reads `failure` rather than checking for `_tag === 'Failure'`: a Result does
- * not always carry that discriminant where a test can see it, and the version
- * that checked for it returned undefined for every refusal - which reads
- * exactly like a call that succeeded.
- */
-const tagOf = (result: unknown) => {
-  const value = result as { failure?: { _tag?: string } }
-  return value.failure?._tag
-}
-
-const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 
 /**
  * Four levels, because a move has to change a depth to prove anything.
@@ -269,7 +161,7 @@ describe.runIf(postgresAvailable).concurrent('tree behaviours nothing else asser
           const gone = yield* Effect.result(org.readNode(f.tenant, maths.id, f.principal))
           // the name is free for a sibling while it is away
           const twin = yield* make(arts.id, f.department, 'Maths')
-          const binned = yield* org.listDeletedNodes(f.tenant, f.principal)
+          const binned = yield* org.listDeletedNodes(f.tenant, f.principal, { page: 1, limit: 50 })
           // and it cannot come back onto a name somebody has since taken
           const clash = yield* Effect.result(org.restoreNode(f.tenant, maths.id, f.principal))
           yield* org.deleteNode(f.tenant, twin.id, f.principal, free)
@@ -279,29 +171,33 @@ describe.runIf(postgresAvailable).concurrent('tree behaviours nothing else asser
           yield* org.deleteNode(f.tenant, maths.id, f.principal, free)
           yield* org.deleteNode(f.tenant, arts.id, f.principal, free)
           const orphan = yield* Effect.result(org.restoreNode(f.tenant, maths.id, f.principal))
-          const after = yield* org.listDeletedNodes(f.tenant, f.principal)
+          const after = yield* org.listDeletedNodes(f.tenant, f.principal, { page: 1, limit: 50 })
           return {
             held: tagOf(held),
             gone: tagOf(gone),
-            binned: binned.map((node) => [node.name, node.parentName, node.restorable]),
+            binned: binned.items.map((node) => [
+              node.id === maths.id,
+              node.above,
+              node.parentDeleted,
+            ]),
             clash: tagOf(clash),
             back: back.id === maths.id,
             orphan: tagOf(orphan),
-            waiting: after.map((node) => [node.name, node.restorable]),
+            waiting: after.items.map((node) => [node.name, node.parentDeleted]),
           }
         }),
       )
       expect(ok(exit)).toEqual({
         held: 'ORG_NODE_IN_USE',
         gone: 'ORG_NODE_NOT_FOUND',
-        binned: [['Maths', 'Arts', true]],
+        binned: [[true, ['Root', 'Arts'], false]],
         clash: 'ORG_NODE_CONFLICT',
         back: true,
         orphan: 'ORG_NODE_PARENT_DELETED',
         waiting: [
-          ['Arts', true],
-          ['Maths', false],
-          ['Maths', false],
+          ['Arts', false],
+          ['Maths', true],
+          ['Maths', true],
         ],
       })
     } finally {
@@ -421,7 +317,7 @@ describe.runIf(postgresAvailable).concurrent('tree behaviours nothing else asser
             // quietly answering "not found" and hiding the bug
             readOther: yield* Effect.exit(org.readNode(other, otherRoot, f.principal)),
             write: yield* Effect.result(
-              org.updateNode(f.tenant, otherRoot, { name: 'Mine now' }, f.principal),
+              org.renameNode(f.tenant, otherRoot, 'Mine now', f.principal),
             ),
             stillTheirs: one<{ name: string }>(
               yield* runSql(sql`select name from org_nodes where id = ${otherRoot}`),

@@ -1,36 +1,10 @@
-import { booted } from '@qualy/rbac-contract/testkit'
-import { compileCatalog } from '@qualy/rbac-contract/plugin'
-import { permissions as orgPermissions } from '@qualy/plugin-org/permissions'
-import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
-import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
-import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import { sql } from 'kysely'
-import { Effect, Exit, Layer } from 'effect'
+import { Effect } from 'effect'
 import { describe, expect, it } from 'vitest'
-import {
-  createTestContext,
-  databaseFor,
-  postgresAvailable,
-  runSql,
-} from '@qualy/plugin-database/testkit'
-import { entities as orgEntities } from '../src/db/entities.ts'
-import { entities as authEntities } from '@qualy/plugin-auth/db'
-import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
-import { type Orm } from '@qualy/plugin-database/server'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { Principal } from '@qualy/rbac-contract'
-import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
-import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
-import { entities as auditEntities } from '@qualy/plugin-audit/db'
-import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { compileActionCatalog } from '@qualy/audit-contract/plugin'
-import { userActions } from '@qualy/plugin-auth/actions'
-import { orgActions } from '../src/actions.ts'
-import { serviceLayer as authLayer } from '@qualy/plugin-auth/server'
-import { AuthConfig } from '@qualy/plugin-auth/server/sign-in'
-import { loginDriversLayer } from '@qualy/auth-contract/login'
-import { Org, serviceLayer as orgLayer } from '../src/server/index.ts'
-import { entities as secretsEntities, secretsLayer } from '@qualy/plugin-secrets/testkit'
-import { captchaLayer } from '@qualy/plugin-captcha/testkit'
+import { Org } from '../src/server/index.ts'
+import { ok, one, run, tagOf } from './support/stack.ts'
 
 // What a write answers.
 //
@@ -41,73 +15,6 @@ import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 // policy was refused by a foreign key no translator knew, so a 409 arrived as
 // a defect. Both are about the sentence a committed or refused write says,
 // which no other suite here looks at.
-
-const closure = [
-  ...orgEntities,
-  ...authEntities,
-  ...rbacEntities,
-  ...auditEntities,
-  ...secretsEntities,
-] as const
-
-const catalog = compileCatalog([
-  { owner: 'org', permissions: orgPermissions },
-  { owner: 'auth', permissions: authPermissions },
-  { owner: 'rbac', permissions: rbacPermissions },
-])
-
-const stack = (url: string) =>
-  booted(
-    orgLayer.pipe(
-      Layer.provideMerge(authLayer),
-      Layer.provideMerge(rbacLayer),
-      // the writer the auth services record through, on the same database
-      Layer.provideMerge(
-        auditLayer.pipe(
-          Layer.provide(
-            Layer.succeed(
-              AuditActionCatalog,
-              compileActionCatalog([
-                { owner: 'auth', actions: userActions },
-                { owner: 'org', actions: orgActions },
-              ]),
-            ),
-          ),
-        ),
-      ),
-      Layer.provideMerge(captchaLayer),
-      Layer.provideMerge(secretsLayer),
-      Layer.provideMerge(
-        Layer.mergeAll(
-          databaseFor(url, { entities: closure }),
-          loginDriversLayer,
-          uiLayer,
-          Layer.succeed(
-            AuthConfig,
-            AuthConfig.of({
-              defaultTenantSlug: 'default',
-              sessionTtlSeconds: 604_800,
-              secureCookies: false,
-              sessionCookieName: 'qualy_session',
-            }),
-          ),
-        ),
-      ),
-    ),
-    { catalog },
-  )
-
-const run = <A, E>(url: string, effect: Effect.Effect<A, E, Org | Orm>) =>
-  Effect.runPromiseExit(Effect.provide(effect, stack(url)))
-
-const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
-  if (Exit.isSuccess(exit)) return exit.value
-  throw new Error(`expected success, got ${JSON.stringify(exit.cause)}`)
-}
-
-const tagOf = (result: unknown) => (result as { failure?: { _tag?: string } }).failure?._tag
-
-const one = <T>(result: unknown) => (result as { rows: T[] }).rows[0]!
 
 /** a university with two colleges, a department under the first, and a spare type */
 const seed = Effect.fn('seed')(function* () {
@@ -218,7 +125,7 @@ describe.runIf(postgresAvailable).concurrent('the sentence a write answers with'
           const org = yield* Org
           const as = yield* f.manageOnly()
 
-          const renamed = yield* org.updateNode(f.tenant, f.dept, { name: 'Applied Maths' }, as)
+          const renamed = yield* org.renameNode(f.tenant, f.dept, 'Applied Maths', as)
           const retyped = yield* org.changeNodeType(f.tenant, f.dept, f.lab, as)
           const moved = yield* org.moveNode(f.tenant, f.dept, f.collegeB, as)
 
@@ -292,7 +199,7 @@ describe.runIf(postgresAvailable).concurrent('the sentence a write answers with'
           const f = yield* seed()
           const org = yield* Org
           const as = yield* f.manageOnly()
-          yield* org.updateNode(f.tenant, f.dept, { name: 'Renamed Dept' }, as)
+          yield* org.renameNode(f.tenant, f.dept, 'Renamed Dept', as)
           yield* org.changeNodeType(f.tenant, f.dept, f.lab, as)
           const events = (yield* runSql<{ action_code: string; actor_user_id: string }>(
             sql`select action_code, actor_user_id from audit_events

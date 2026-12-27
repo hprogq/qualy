@@ -366,6 +366,28 @@ export const placeableNodes = (
     return found.execute()
   })
 
+/** how many living people stand right at each unit within reach, the empty ones left out */
+export const headcountsWithin = (tenantId: string, read: AuthorizationScope) =>
+  db.query((k) =>
+    k
+      .selectFrom('User as u')
+      .innerJoin('OrgNode as n', (join) =>
+        join.onRef('n.tenantId', '=', 'u.tenantId').onRef('n.id', '=', 'u.primaryOrgNodeId'),
+      )
+      .select((eb) => ['n.id as nodeId', eb.cast<number>(eb.fn.countAll(), 'integer').as('count')])
+      .where('u.tenantId', '=', tenantId)
+      .where('u.deletedAt', 'is', null)
+      .where((eb) =>
+        scopeCoverage(read, {
+          id: eb.ref('n.id'),
+          tenantId: eb.ref('n.tenantId'),
+          path: eb.ref('n.path'),
+        }),
+      )
+      .groupBy('n.id')
+      .execute(),
+  )
+
 /**
  * Assignable types with the org types each may stand at.
  *

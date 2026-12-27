@@ -9,10 +9,10 @@
   "review_draftRestored": "已恢复 {when} 在本机填写、尚未提交的内容",
   "review_draftDiscard": "重新填写",
   "review_resetToFiled": "恢复",
-  "nodeUsage_managed": "由该组织管理的批次",
-  "nodeUsage_managedArchived": "由该组织管理的已归档批次",
-  "nodeUsage_participantsArchived": "参评人记录在该组织的已归档批次",
-  "nodeUsage_participants": "参评人记录在该组织的批次",
+  "nodeUsage_managed": "由该单位管理的批次",
+  "nodeUsage_managedArchived": "由该单位管理的已归档批次",
+  "nodeUsage_participantsArchived": "参评人记录在该单位的已归档批次",
+  "nodeUsage_participants": "参评人记录在该单位的批次",
   "permission_batchManage": "管理测评批次",
   "audit_batchCreate": "新建测评批次",
   "audit_batchDelete": "删除测评批次",
@@ -3515,5 +3515,7 @@
   "times_entered": "已进入「{stage}」阶段",
   "desk_judgedNoneSays": "作出审核决定后显示",
   "audit_areaRounds": "测评批次",
-  "audit_areaExports": "测评数据导出"
+  "audit_areaExports": "测评数据导出",
+  "unitMove_batches": "测评批次",
+  "unitMove_batchesSays": "以下批次的参评名单会列出组织变更，处理前仍按原单位进行"
 }

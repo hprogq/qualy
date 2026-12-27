@@ -1,32 +1,36 @@
+import { Schema } from 'effect'
+import { uuidInput } from '@qualy/api-kit/schema'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { readApiExit } from '@qualy/web-rsc/request'
+import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
 import { answersOf } from '@qualy/web-rsc/queries'
 import { orgApi } from './api.ts'
+import { binPage } from './reads.ts'
+import { structureReads } from './structure-reads.server.ts'
 import OrgPage from './OrgPage.tsx'
 
-// The organization as a server draws it (docs/adr/0012-rsc-data-mode.md):
-// the tree, its kinds of unit, the rules between them and how many people
-// stand at each unit, read as the page reads them and handed to it. The
-// headcounts are a grant of their own: refused, they are the page's to say.
+// The organization as a server draws it (docs/adr/0012-rsc-data-mode.md): the
+// units with everything their page is drawn from, how many are in the bin, and
+// when the open one was made.
 
-const all = { query: {} }
+const namesUnit = Schema.is(uuidInput)
 
 export default async function Org() {
-  const tree = queryKeyOf('org', 'getTree', all)
-  const types = queryKeyOf('org', 'listTypes', undefined)
-  const rules = queryKeyOf('org', 'listRules', undefined)
-  const headcounts = queryKeyOf('identity', 'getUserOptions', all)
+  const nodeId = renderRequest().url.searchParams.get('node') ?? ''
+  const card = () => {
+    const read = { params: { nodeId } }
+    const key = queryKeyOf('org', 'getNode', read)
+    return { key, exit: readApiExit(orgApi, (client) => client.org.getNode(read), { key }) }
+  }
+  const bin = binPage(1)
+  const binKey = queryKeyOf('org', 'listDeletedNodes', bin)
   const handed = await answersOf([
-    { key: tree, exit: readApiExit(orgApi, (client) => client.org.getTree(all), { key: tree }) },
-    { key: types, exit: readApiExit(orgApi, (client) => client.org.listTypes(), { key: types }) },
-    { key: rules, exit: readApiExit(orgApi, (client) => client.org.listRules(), { key: rules }) },
+    ...structureReads(),
     {
-      key: headcounts,
-      exit: readApiExit(orgApi, (client) => client.identity.getUserOptions(all), {
-        key: headcounts,
-      }),
+      key: binKey,
+      exit: readApiExit(orgApi, (client) => client.org.listDeletedNodes(bin), { key: binKey }),
     },
+    ...(namesUnit(nodeId) ? [card()] : []),
   ])
   return (
     <QueryHydration {...handed}>

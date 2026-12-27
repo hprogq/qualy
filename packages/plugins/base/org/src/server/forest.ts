@@ -4,11 +4,21 @@ import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { byPath, coveredBy, forestRoots, forestShape, subtreeCoveredBy } from '../coverage.ts'
 import type { OrgBasics } from './basics.ts'
-import { countChildren, oneNode, rootNode, subtree } from './db.ts'
+import { childrenOutside, nodeCreatedAt, nodesById, oneNode, rootNode, subtree } from './db.ts'
 import { NodeNotFound } from './errors.ts'
 import type { NodeRow, NodeView } from './model.ts'
 
 // The tree, as far as somebody may read it.
+
+/** what stands on one unit */
+export interface NodeStanding {
+  readonly id: string
+  readonly name: string
+  readonly isRoot: boolean
+  /** units right under it, those asked about together with it left out */
+  readonly children: number
+  readonly usage: readonly NodeUsage[]
+}
 
 export interface Forest {
   readonly readNode: (
@@ -16,17 +26,19 @@ export interface Forest {
     nodeId: string,
     as: Principal,
   ) => Effect.Effect<NodeView, NodeNotFound | AccessDenied>
-  readonly childCount: (tenantId: string, nodeId: string) => Effect.Effect<number>
-  /** what stands on a unit, for whoever may take it out of the structure */
-  readonly nodeUsage: (
+  /** one unit with what only its own page says of it */
+  readonly readNodeCard: (
     tenantId: string,
     nodeId: string,
     as: Principal,
+  ) => Effect.Effect<{ node: NodeView; createdAt: Date }, NodeNotFound | AccessDenied>
+  /** what stands on units, for whoever may take them out of the structure */
+  readonly nodesUsage: (
+    tenantId: string,
+    nodeIds: readonly string[],
+    as: Principal,
     usageOf: NodeUsageReport,
-  ) => Effect.Effect<
-    { isRoot: boolean; children: number; usage: readonly NodeUsage[] },
-    NodeNotFound | AccessDenied
-  >
+  ) => Effect.Effect<readonly NodeStanding[], NodeNotFound | AccessDenied>
   readonly readForest: (
     tenantId: string,
     nodeId: string | undefined,
@@ -59,31 +71,57 @@ export const makeForest = ({ resolveScope, readInSnapshot, withFlags }: OrgBasic
   return {
     readNode,
 
-    /** the true number of units directly under one, for whoever may read it */
-    childCount: Effect.fn('Org.childCount')(function* (tenantId: string, nodeId: string) {
-      return yield* readInSnapshot(() => countChildren(tenantId, nodeId).pipe(Effect.orDie))
-    }),
-
-    nodeUsage: Effect.fn('Org.nodeUsage')(function* (
+    readNodeCard: Effect.fn('Org.readNodeCard')(function* (
       tenantId: string,
       nodeId: string,
       as: Principal,
+    ) {
+      const node = yield* readNode(tenantId, nodeId, as)
+      const made = yield* readInSnapshot(() => nodeCreatedAt(tenantId, nodeId).pipe(Effect.orDie))
+      // gone in between: as much a missing one as if it had been asked later
+      if (!made) return yield* new NodeNotFound()
+      return { node, createdAt: new Date(made.createdAt) }
+    }),
+
+    nodesUsage: Effect.fn('Org.nodesUsage')(function* (
+      tenantId: string,
+      nodeIds: readonly string[],
+      as: Principal,
       usageOf: NodeUsageReport,
     ) {
-      // the unit is read as any other, so one the caller cannot see answers
-      // as a missing one
-      const node = yield* readNode(tenantId, nodeId, as)
-      // What stands on a unit names people and who holds which duty there:
-      // it is the delete's checklist, so it is the delete's authority that
-      // opens it. Reading the tree does not reach those names anywhere else.
-      if (!node.manageable) {
-        return yield* new AccessDenied({ reason: 'not allowed to manage this unit' })
-      }
-      return {
-        isRoot: node.parentId === null,
-        children: yield* readInSnapshot(() => countChildren(tenantId, node.id).pipe(Effect.orDie)),
-        usage: yield* usageOf(tenantId, node.id),
-      }
+      const wanted = [...new Set(nodeIds)]
+      return yield* readInSnapshot(() =>
+        Effect.gen(function* () {
+          const readScope = yield* resolveScope(tenantId, as, 'org.tree.read')
+          const manageScope = yield* resolveScope(tenantId, as, 'org.tree.manage')
+          const nodes = yield* nodesById(tenantId, wanted).pipe(Effect.orDie)
+          // a unit is read as any other, so one the caller cannot see answers
+          // as a missing one
+          if (nodes.length < wanted.length || nodes.some((node) => !coveredBy(readScope, node))) {
+            return yield* new NodeNotFound()
+          }
+          // What stands on a unit names people and who holds which duty there:
+          // it is the delete's checklist, so it is the delete's authority that
+          // opens it. Reading the tree does not reach those names anywhere else.
+          if (nodes.some((node) => !coveredBy(manageScope, node))) {
+            return yield* new AccessDenied({ reason: 'not allowed to manage this unit' })
+          }
+          // Counted rather than read from the caller's tree on purpose: a
+          // reader whose reach ends at a unit is sent that unit alone, which
+          // looks exactly like one with nothing under it.
+          const children = yield* childrenOutside(tenantId, wanted).pipe(Effect.orDie)
+          const byId = new Map(nodes.map((node) => [node.id, node]))
+          return yield* Effect.forEach(wanted, (id) =>
+            Effect.map(usageOf(tenantId, id), (usage) => ({
+              id,
+              name: byId.get(id)!.name,
+              isRoot: byId.get(id)!.parentId === null,
+              children: children.get(id) ?? 0,
+              usage,
+            })),
+          )
+        }),
+      )
     }),
 
     readForest: Effect.fn('Org.readForest')(function* (

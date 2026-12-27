@@ -1,7 +1,7 @@
 import { Layer } from 'effect'
 import { attachmentReadContexts } from './attachment/read-context-registration.ts'
 import { OrgUsage } from '@qualy/org-contract/plugin'
-import { batchesAtNode } from './server/node-usage.ts'
+import { batchesAtNode, batchesInMove } from './server/node-usage.ts'
 import { Plugin } from '@qualy/plugin-kit'
 import { Browser } from '@qualy/plugin-kit/browser'
 import { Cli } from '@qualy/plugin-kit/cli'
@@ -101,6 +101,7 @@ const plugin = Plugin.define(
   Scoring.definitionProvider,
   scoringRuntimeProvider,
   OrgUsage.reporter(batchesAtNode),
+  OrgUsage.moveReporter(batchesInMove),
   scoringAuthoringPolicyProvider,
   Kept.provider,
   ...builtinCalculators.flatMap((calculator) => [...Scoring.calculator(calculator)]),

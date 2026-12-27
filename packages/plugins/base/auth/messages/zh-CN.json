@@ -419,7 +419,7 @@
   "users_pickUnit": "查看该组织的用户",
   "users_treeMenu": "组织栏选项",
   "users_collapseAll": "全部收起",
-  "nodeUsage_people": "该组织下的用户",
+  "nodeUsage_people": "归属于该单位的用户",
   "person_identitiesSection": "登录方式",
   "person_columnAccount": "账号",
   "person_columnLastUsed": "最近登录",
@@ -645,5 +645,9 @@
   "error_lastAdministrator": "机构将失去最后一个还能登录的管理员。",
   "audit_areaUsers": "用户",
   "audit_areaUserTypes": "用户类型",
-  "audit_areaLogins": "登录方式"
+  "audit_areaLogins": "登录方式",
+  "typeUsage_userTypes": "可归属的用户类型",
+  "typeUsage_userTypesHold": "{count, plural, other {# 种用户类型可归属于该类型的单位}}",
+  "unitMove_people": "人员",
+  "unitMove_peopleSays": "{count, plural, other {# 人随单位移动，账户和角色不变}}"
 }

@@ -48,6 +48,13 @@ const requireUserRead = Effect.fn('iam.requireUserRead')(function* (principal: P
 })
 
 export const userHandlers = handlersOf({
+  getHeadcounts: Effect.fn('iam.getHeadcounts.handler')(function* () {
+    const { users } = yield* Iam
+    const counts = yield* users.headcounts(yield* CurrentUser)
+    if (counts === null) return yield* new AccessDenied({ reason: 'cannot read people' })
+    return { units: Object.fromEntries(counts) }
+  }),
+
   getUserOptions: Effect.fn('iam.getUserOptions.handler')(function* ({ query }) {
     const iam = yield* Iam
     const principal = yield* CurrentUser

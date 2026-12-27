@@ -1,38 +1,12 @@
-import { booted } from '@qualy/rbac-contract/testkit'
-import { compileCatalog } from '@qualy/rbac-contract/plugin'
-import { permissions as orgPermissions } from '@qualy/plugin-org/permissions'
-import { permissions as authPermissions } from '@qualy/plugin-auth/permissions'
-import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
-import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import { sql } from 'kysely'
-import { Deferred, Effect, Exit, Fiber, Layer } from 'effect'
+import { Deferred, Effect, Fiber } from 'effect'
 import { describe, expect, it } from 'vitest'
-import {
-  createTestContext,
-  databaseFor,
-  postgresAvailable,
-  runSql,
-} from '@qualy/plugin-database/testkit'
-import { entities as orgEntities } from '../src/db/entities.ts'
-import { entities as authEntities } from '@qualy/plugin-auth/db'
-import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
-import { transaction, type Orm } from '@qualy/plugin-database/server'
+import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
-import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
-import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
-import { entities as auditEntities } from '@qualy/plugin-audit/db'
-import { AuditActionCatalog } from '@qualy/audit-contract/effect'
-import { compileActionCatalog } from '@qualy/audit-contract/plugin'
-import { userActions } from '@qualy/plugin-auth/actions'
-import { orgActions } from '../src/actions.ts'
-import { serviceLayer as authLayer } from '@qualy/plugin-auth/server'
-import { AuthConfig } from '@qualy/plugin-auth/server/sign-in'
-import { loginDriversLayer } from '@qualy/auth-contract/login'
 import { peopleAtNode } from '../../auth/src/server/node-usage.ts'
 import { Org } from '../src/server/index.ts'
-import { serviceLayer as orgLayer } from '../src/server/index.ts'
-import { entities as secretsEntities, secretsLayer } from '@qualy/plugin-secrets/testkit'
-import { captchaLayer } from '@qualy/plugin-captcha/testkit'
+import { ok, run, tagOf } from './support/stack.ts'
 
 // The slice the whole milestone rests on.
 //
@@ -46,77 +20,6 @@ import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 // connection, and each refusal returns before the update rather than rolling
 // one back. That property is proved where a write precedes the question, in
 // auth's placement suite.
-
-// what the orm must know for a query to name a table: this suite runs auth and
-// rbac alongside org, so their tables are part of what the assembly serves
-const closure = [
-  ...orgEntities,
-  ...authEntities,
-  ...rbacEntities,
-  ...auditEntities,
-  ...secretsEntities,
-] as const
-
-// the same declarations production compiles, stamped the same way
-const catalog = compileCatalog([
-  { owner: 'org', permissions: orgPermissions },
-  { owner: 'auth', permissions: authPermissions },
-  { owner: 'rbac', permissions: rbacPermissions },
-])
-
-const stack = (url: string) =>
-  booted(
-    orgLayer.pipe(
-      // the same levels the generated runtime derives: auth needs rbac, and
-      // both need the database
-      Layer.provideMerge(authLayer),
-      Layer.provideMerge(rbacLayer),
-      // the writer the auth services record through, on the same database
-      Layer.provideMerge(
-        auditLayer.pipe(
-          Layer.provide(
-            Layer.succeed(
-              AuditActionCatalog,
-              compileActionCatalog([
-                { owner: 'auth', actions: userActions },
-                { owner: 'org', actions: orgActions },
-              ]),
-            ),
-          ),
-        ),
-      ),
-      Layer.provideMerge(captchaLayer),
-      Layer.provideMerge(secretsLayer),
-      Layer.provideMerge(
-        Layer.mergeAll(
-          databaseFor(url, { entities: closure }),
-          loginDriversLayer,
-          uiLayer,
-          Layer.succeed(
-            AuthConfig,
-            AuthConfig.of({
-              defaultTenantSlug: 'default',
-              sessionTtlSeconds: 604_800,
-              secureCookies: false,
-              sessionCookieName: 'qualy_session',
-            }),
-          ),
-        ),
-      ),
-    ),
-    { catalog },
-  )
-
-const run = <A, E>(url: string, effect: Effect.Effect<A, E, Org | Orm>) =>
-  Effect.runPromiseExit(Effect.provide(effect, stack(url)))
-
-const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
-  if (Exit.isSuccess(exit)) return exit.value
-  throw new Error(`expected success, got ${JSON.stringify(exit.cause)}`)
-}
-
-const tagOf = (result: { _tag: string; failure?: unknown }) =>
-  result._tag === 'Failure' ? (result.failure as { _tag?: string })._tag : undefined
 
 /** a college holding one staff member, an administrator, and a club type to retype into */
 const seed = Effect.fn('seed')(function* () {
@@ -189,6 +92,18 @@ const addStrandableStaff = Effect.fn('addStaff')(function* (f: {
   yield* runSql(sql`
     insert into users (tenant_id, display_name, user_type_id, primary_org_node_id)
     values (${f.tenant}, 'Grace', ${staffType}, ${f.node})`)
+})
+
+const FIRST_PAGE = { page: 1, limit: 50 }
+
+/** one pair of kinds let in, or taken away */
+const allowing = (parentTypeId: string, childTypeId: string) => ({
+  allow: [{ parentTypeId, childTypeId }],
+  forbid: [],
+})
+const forbidding = (parentTypeId: string, childTypeId: string) => ({
+  allow: [],
+  forbid: [{ parentTypeId, childTypeId }],
 })
 
 const typeOf = Effect.fn('typeOf')(function* (nodeId: string) {
@@ -326,10 +241,10 @@ describe.runIf(postgresAvailable).concurrent('changing a node type across three 
             org.updateType(f.tenant, absent, { name: 'Z' }, asNobody),
             org.deleteType(f.tenant, f.clubType, asNobody),
             org.deleteType(f.tenant, absent, asNobody),
-            org.putRule(f.tenant, f.clubType, f.collegeType, asNobody),
-            org.putRule(f.tenant, absent, absent, asNobody),
-            org.deleteRule(f.tenant, f.collegeType, f.clubType, asNobody),
-            org.deleteRule(f.tenant, absent, absent, asNobody),
+            org.changeRules(f.tenant, allowing(f.clubType, f.collegeType), asNobody),
+            org.changeRules(f.tenant, allowing(absent, absent), asNobody),
+            org.changeRules(f.tenant, forbidding(f.collegeType, f.clubType), asNobody),
+            org.changeRules(f.tenant, forbidding(absent, absent), asNobody),
             org.restoreNode(f.tenant, gone, asNobody),
             org.restoreNode(f.tenant, goneChild, asNobody),
             org.restoreNode(f.tenant, absent, asNobody),
@@ -398,7 +313,9 @@ describe.runIf(postgresAvailable).concurrent('changing a node type across three 
               return { queued: yield* Fiber.join(holder), tag: tagOf(outcome) }
             })
           return {
-            putRule: yield* queuedBehind(org.putRule(f.tenant, f.clubType, f.clubType, asNobody)),
+            putRule: yield* queuedBehind(
+              org.changeRules(f.tenant, allowing(f.clubType, f.clubType), asNobody),
+            ),
             restore: yield* queuedBehind(org.restoreNode(f.tenant, gone, asNobody)),
           }
         }),
@@ -567,27 +484,30 @@ describe.runIf(postgresAvailable).concurrent('changing a node type across three 
         Effect.gen(function* () {
           const f = yield* seed()
           const org = yield* Org
-          yield* org.putRule(f.tenant, f.collegeType, f.clubType, f.principal)
+          yield* org.changeRules(f.tenant, allowing(f.collegeType, f.clubType), f.principal)
           // repeating converges rather than conflicting, which is why it is a PUT
           const again = yield* Effect.result(
-            org.putRule(f.tenant, f.collegeType, f.clubType, f.principal),
+            org.changeRules(f.tenant, allowing(f.collegeType, f.clubType), f.principal),
           )
           const cycle = yield* Effect.result(
-            org.putRule(f.tenant, f.clubType, f.collegeType, f.principal),
+            org.changeRules(f.tenant, allowing(f.clubType, f.collegeType), f.principal),
           )
           const selfParent = yield* Effect.result(
-            org.putRule(f.tenant, f.clubType, f.clubType, f.principal),
+            org.changeRules(f.tenant, allowing(f.clubType, f.clubType), f.principal),
           )
           const rules = yield* org.listRules(f.tenant, f.principal)
           const missing = yield* Effect.result(
-            org.deleteRule(f.tenant, f.clubType, f.collegeType, f.principal),
+            org.changeRules(f.tenant, forbidding(f.clubType, f.collegeType), f.principal),
           )
           return {
             again: again._tag,
             cycle: tagOf(cycle),
             selfParent: tagOf(selfParent),
             ruleCount: rules.length,
-            missing: tagOf(missing),
+            missing: missing._tag,
+            told: (yield* runSql<{ n: number }>(sql`
+              select count(*)::int as n from audit_events
+               where tenant_id = ${f.tenant} and action_code = 'org.type-rule.delete'`)).rows[0]!.n,
           }
         }),
       )
@@ -597,7 +517,9 @@ describe.runIf(postgresAvailable).concurrent('changing a node type across three 
       expect(answer.selfParent).toBe('ORG_RULE_INVALID')
       // the repeat added nothing
       expect(answer.ruleCount).toBe(1)
-      expect(answer.missing).toBe('ORG_RULE_NOT_FOUND')
+      // taking away what is not there is already done, and nothing to record
+      expect(answer.missing).toBe('Success')
+      expect(answer.told).toBe(0)
     } finally {
       await db.dispose()
     }
@@ -637,12 +559,12 @@ describe.runIf(postgresAvailable).concurrent('changing a node type across three 
           yield* runSql(sql`
             update users set primary_org_node_id = ${f.node} where tenant_id = ${f.tenant}`)
           yield* org.deleteNode(f.tenant, leaf, f.principal, held())
-          const binned = yield* org.listDeletedNodes(f.tenant, f.principal)
+          const binned = yield* org.listDeletedNodes(f.tenant, f.principal, FIRST_PAGE)
           const gone = yield* Effect.result(org.readNode(f.tenant, leaf, f.principal))
           return {
             reported: standing.map((one) => [one.kind, one.count, one.clearable]),
             blocked: tagOf(blocked),
-            binned: binned.map((node) => node.name),
+            binned: binned.items.map((node) => node.name),
             gone: tagOf(gone),
           }
         }),
@@ -693,11 +615,13 @@ describe.runIf(postgresAvailable).concurrent('changing a node type across three 
             values (${f.tenant}, ${reader}, ${role}, ${f.root}, 'subtree')`)
           const asReader = { tenantId: f.tenant, userId: reader, sessionId: 's' }
           const reporter = yield* peopleAtNode.bind
-          const denied = yield* Effect.result(org.nodeUsage(f.tenant, f.node, asReader, reporter))
-          const managed = yield* org.nodeUsage(f.tenant, f.node, f.principal, reporter)
+          const denied = yield* Effect.result(
+            org.nodesUsage(f.tenant, [f.node], asReader, reporter),
+          )
+          const [managed] = yield* org.nodesUsage(f.tenant, [f.node], f.principal, reporter)
           return {
             denied: tagOf(denied),
-            managed: managed.usage.map((usage) => [usage.kind, usage.count]),
+            managed: managed!.usage.map((usage) => [usage.kind, usage.count]),
           }
         }),
       )

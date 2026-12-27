@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import type { TypeUsage, TypeUsageReport } from '@qualy/org-contract/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { TypeCreated, TypeDeleted, TypeUpdated } from '../actions.ts'
@@ -9,18 +10,22 @@ import {
   listTypes,
   typeHasLiveNodes,
   typeHasNodes,
-  typeHasRules,
+  unitsOfType,
   updateType,
 } from './db.ts'
 import type { OrgDeps } from './deps.ts'
 import {
   type CreateTypeError,
   type DeleteTypeError,
+  RuleCycle,
+  RuleInUse,
+  RuleInvalid,
   TypeInUse,
   TypeNotFound,
   type UpdateTypeError,
 } from './errors.ts'
 import type { TypeRow } from './model.ts'
+import { writeRules } from './rules.ts'
 
 // The kinds of units there are.
 
@@ -31,7 +36,8 @@ export interface Types {
   ) => Effect.Effect<readonly TypeRow[], AccessDenied>
   readonly createType: (
     tenantId: string,
-    input: { name: string; sortOrder?: number },
+    /** with the kinds it may stand under, which make it usable at once */
+    input: { name: string; sortOrder?: number; parentTypeIds?: readonly string[] },
     as: Principal,
   ) => Effect.Effect<TypeRow, CreateTypeError>
   readonly updateType: (
@@ -45,10 +51,21 @@ export interface Types {
     typeId: string,
     as: Principal,
   ) => Effect.Effect<void, DeleteTypeError>
+  /** what a kind is allowed for elsewhere, and what keeps it from being deleted */
+  readonly typeUsage: (
+    tenantId: string,
+    typeId: string,
+    as: Principal,
+    usageOf: TypeUsageReport,
+  ) => Effect.Effect<
+    { units: { standing: number; binned: number } | null; usage: readonly TypeUsage[] },
+    TypeNotFound | AccessDenied
+  >
 }
 
-export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Types => {
+export const makeTypes = (deps: OrgDeps, { atRoot, writeAtRoot, typeOf }: OrgBasics): Types => {
   const { withDb, rbac, audit } = deps
+  const write = writeRules(audit)
 
   return {
     // type and rule metadata is tenant-global, so reading it needs the
@@ -65,7 +82,7 @@ export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Ty
 
     createType: Effect.fn('Org.createType')(function* (
       tenantId: string,
-      input: { name: string; sortOrder?: number },
+      input: { name: string; sortOrder?: number; parentTypeIds?: readonly string[] },
       as: Principal,
     ) {
       return yield* writeAtRoot(tenantId, as, () =>
@@ -81,6 +98,21 @@ export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Ty
             target: { id: created.id, label: input.name },
             details: {},
           })
+          const allow = (input.parentTypeIds ?? []).map((parentTypeId) => ({
+            parentTypeId,
+            childTypeId: created.id,
+          }))
+          yield* write(tenantId, { allow, forbid: [] }, as).pipe(
+            // a kind made a moment ago stands over nothing and is used by
+            // nothing, so none of these can be the answer
+            Effect.catchIf(
+              (error) =>
+                error instanceof RuleCycle ||
+                error instanceof RuleInUse ||
+                error instanceof RuleInvalid,
+              (error) => Effect.die(error),
+            ),
+          )
           return created
         }),
       )
@@ -94,7 +126,8 @@ export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Ty
     ) {
       return yield* writeAtRoot(tenantId, as, () =>
         Effect.gen(function* () {
-          if (!(yield* typeOf(tenantId, typeId))) return yield* new TypeNotFound()
+          const before = yield* typeOf(tenantId, typeId)
+          if (!before) return yield* new TypeNotFound()
           yield* updateType(tenantId, typeId, fields)
           // the row as it now stands, read here rather than by the handler:
           // listTypes asks for org.tree.read, and this write proved manage
@@ -104,9 +137,10 @@ export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Ty
             actor: actorOf(as),
             target: { id: written.id, label: written.name },
             details: {
-              fields: (['name', 'sortOrder'] as const).filter(
-                (field) => fields[field] !== undefined,
-              ),
+              changes:
+                before.name === written.name
+                  ? []
+                  : [{ field: 'name', from: before.name, to: written.name }],
             },
           })
           return written
@@ -131,9 +165,8 @@ export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Ty
           if (yield* typeHasNodes(tenantId, typeId)) {
             return yield* new TypeInUse({ reason: 'deleted-nodes' })
           }
-          if (yield* typeHasRules(tenantId, typeId)) {
-            return yield* new TypeInUse({ reason: 'rules still reference this org type' })
-          }
+          // the rules that name it go with it: with no unit of the kind left
+          // they allow nothing that exists
           yield* deleteType(tenantId, typeId)
           yield* audit.record(TypeDeleted, {
             tenantId,
@@ -141,6 +174,32 @@ export const makeTypes = (deps: OrgDeps, { writeAtRoot, typeOf }: OrgBasics): Ty
             target: { id: type.id, label: type.name },
             details: {},
           })
+        }),
+      )
+    }),
+
+    typeUsage: Effect.fn('Org.typeUsage')(function* (
+      tenantId: string,
+      typeId: string,
+      as: Principal,
+      usageOf: TypeUsageReport,
+    ) {
+      return yield* withDb(
+        Effect.gen(function* () {
+          if (!(yield* rbac.hasPermission(as, 'org.tree.read'))) {
+            return yield* new AccessDenied({ reason: 'cannot read the organization' })
+          }
+          if (!(yield* typeOf(tenantId, typeId))) return yield* new TypeNotFound()
+          // How many units there are of it in all is for whoever may delete
+          // it: a reader of one branch counts what they can see.
+          const manages = yield* atRoot(tenantId, as).pipe(
+            Effect.as(true),
+            Effect.catchTag('ACCESS_DENIED', () => Effect.succeed(false)),
+          )
+          return {
+            units: manages ? yield* unitsOfType(tenantId, typeId).pipe(Effect.orDie) : null,
+            usage: yield* usageOf(as, typeId),
+          }
         }),
       )
     }),

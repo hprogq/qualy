@@ -105,32 +105,27 @@ export class RuleCycle extends Schema.TaggedError<RuleCycle>()(
   { httpApiStatus: 422, identifier: 'OrgRuleCycle' },
 ) {}
 
-export class RuleNotFound extends Schema.TaggedError<RuleNotFound>()(
-  'ORG_RULE_NOT_FOUND',
-  {},
-  { httpApiStatus: 404, identifier: 'OrgRuleNotFound' },
-) {}
-
 export class RuleInUse extends Schema.TaggedError<RuleInUse>()(
   'ORG_RULE_IN_USE',
-  {},
+  { parentTypeId: Schema.String, childTypeId: Schema.String },
   { httpApiStatus: 409, identifier: 'OrgRuleInUse' },
 ) {}
 
-export type CreateTypeError = AccessDenied | TypeConstraintError
+export type CreateTypeError = TypeNotFound | AccessDenied | TypeConstraintError
 export type UpdateTypeError = TypeNotFound | AccessDenied | TypeConstraintError
 export type DeleteTypeError = TypeNotFound | TypeInUse | AccessDenied | TypeConstraintError
-export type PutRuleError =
+export type ChangeRulesError =
   | RuleInvalid
   | TypeNotFound
   | RuleCycle
+  | RuleInUse
   | AccessDenied
   | TypeConstraintError
-export type DeleteRuleError = RuleNotFound | RuleInUse | AccessDenied | TypeConstraintError
 
 export class NodeConflict extends Schema.TaggedError<NodeConflict>()(
   'ORG_NODE_CONFLICT',
-  {},
+  // the names already taken there, where that is known before the write
+  { names: Schema.Array(Schema.String) },
   { httpApiStatus: 409, identifier: 'OrgNodeConflict' },
 ) {}
 
@@ -162,9 +157,9 @@ export type TypeConstraintError = TypeConflict | TypeInUse
 
 /** what a node write can be refused by, once the statement reaches the database */
 export const nodeConstraints: Record<string, () => NodeConstraintError> = {
-  uq_org_nodes_tenant_parent_name: () => new NodeConflict(),
-  uq_org_nodes_tenant_root_name: () => new NodeConflict(),
-  uq_org_nodes_tenant_single_root: () => new NodeConflict(),
+  uq_org_nodes_tenant_parent_name: () => new NodeConflict({ names: [] }),
+  uq_org_nodes_tenant_root_name: () => new NodeConflict({ names: [] }),
+  uq_org_nodes_tenant_single_root: () => new NodeConflict({ names: [] }),
   // restrict foreign keys owned by auth and rbac; the constraint-name gate
   // checks these still exist in the deployed lineage
   fk_users_primary_org_node: () => new NodeInUse(),

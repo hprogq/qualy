@@ -96,6 +96,7 @@ export interface UiSlotContextTypes {
   'iam/resource-grant-renderer': ResourceGrantContext
   'iam/person-card': PersonCardContext
   'audit/act-log': ActLogContext
+  'org/unit-aside': UnitAsideContext
   'iam/people-picker': PeoplePickerContext
   'iam/people-picker-view': PeoplePickerViewContext
   'iam/people-import-picker': PeopleImportContext
@@ -520,6 +521,19 @@ export const actLog = defineUiSlot({
   key: 'audit/act-log',
   cardinality: 'one',
 })
+
+/**
+ * What another plugin keeps about a unit of the organization, beside the unit
+ * on its own page: the duties held there, for one. A part of the column at the
+ * side, under a heading of its own; nothing where it has nothing to say.
+ */
+export interface UnitAsideContext {
+  readonly unitId: string
+  readonly name: string
+  /** whether the reader may change the unit itself */
+  readonly manageable: boolean
+}
+export const unitAside = defineUiSlot({ key: 'org/unit-aside', cardinality: 'many' })
 
 /** which acts: upon some kinds of thing, upon one thing, or by one person */
 export type ActLogContext = (
