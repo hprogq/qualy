@@ -566,6 +566,23 @@ describe('the reviews of a round', () => {
       .toMatchTextContent('525%')
   })
 
+  it('draw them in the room a narrow phone has, with every word whole', async () => {
+    await open(
+      '?tab=reviews',
+      { reviews: { again: [{ by: 'later', many: 400, other: 100 }] } },
+      360,
+      800,
+    )
+    const rows = page.getByRole('table', { name: '结论变更' }).getByRole('row')
+    await expect.element(rows.nth(1)).toBeVisible()
+    const drawn = (row: number) => [
+      ...rows.nth(row).element().querySelectorAll('[aria-hidden] > span'),
+    ]
+    for (const key of drawn(0)) expect(key.getBoundingClientRect().height).toBeLessThan(24)
+    expect(drawn(1).length).toBeGreaterThan(8)
+    for (const piece of drawn(1)) expect(piece.getBoundingClientRect().width).toBeGreaterThan(1)
+  })
+
   it('say that there is nothing yet where nobody handed anything in', async () => {
     await open('?tab=reviews', { reviews: { flow: null, steps: [], again: [], reasons: [] } })
     await expect.element(page.getByText('暂无已提交的申报')).toBeVisible()

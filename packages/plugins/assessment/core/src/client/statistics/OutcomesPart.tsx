@@ -50,8 +50,11 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
   },
   endHead: { textAlign: 'end' },
-  legend: { display: 'flex', gap: 14 },
-  key: { display: 'inline-flex', alignItems: 'center', gap: 6 },
+  // one key under the other where both have no room beside each other
+  legend: { display: 'flex', flexWrap: 'wrap', columnGap: 14, rowGap: 2 },
+  legendPhone: { columnGap: 8 },
+  key: { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' },
+  keyPhone: { gap: 4 },
   swatch: { width: 7, height: 11, borderRadius: 1.5 },
   cuts: { display: 'flex', height: 13, gap: 2 },
   cut: { minWidth: 0, width: 6, flexShrink: 1, borderRadius: 1.5 },
@@ -64,6 +67,8 @@ const styles = stylex.create({
 })
 
 const CUTS = 34
+/** any more in the hand, and the gaps between them take all the room there is */
+const CUTS_PHONE = 16
 const BITS = 14
 
 const BY: Readonly<Record<ReviewsDto['again'][number]['by'], () => string>> = {
@@ -75,6 +80,7 @@ const BY: Readonly<Record<ReviewsDto['again'][number]['by'], () => string>> = {
 
 export function OutcomesPart({ told, compact }: { told: ReviewsDto; compact: boolean }) {
   const whole = useWhole()
+  const cuts = compact ? CUTS_PHONE : CUTS
   const { again, reasons } = told
   const all = reasons.reduce((sum, { many }) => sum + many, 0)
   const most = Math.max(1, ...reasons.map(({ many }) => many))
@@ -91,12 +97,12 @@ export function OutcomesPart({ told, compact }: { told: ReviewsDto; compact: boo
             {...stylex.props(styles.again, compact && styles.againPhone, styles.heads)}
           >
             <span role="columnheader">{m.statistics_againBy()}</span>
-            <span aria-hidden {...stylex.props(styles.legend)}>
-              <span {...stylex.props(styles.key)}>
+            <span aria-hidden {...stylex.props(styles.legend, compact && styles.legendPhone)}>
+              <span {...stylex.props(styles.key, compact && styles.keyPhone)}>
                 <span {...stylex.props(styles.swatch, styles.kept)} />
                 {m.statistics_kept()}
               </span>
-              <span {...stylex.props(styles.key)}>
+              <span {...stylex.props(styles.key, compact && styles.keyPhone)}>
                 <span {...stylex.props(styles.swatch, styles.changed)} />
                 {m.statistics_changed()}
               </span>
@@ -114,7 +120,7 @@ export function OutcomesPart({ told, compact }: { told: ReviewsDto; compact: boo
           {again.map(({ by, many, other }) => {
             // as many cuts as there are, while that is not too many to be drawn
             const [kept = 0, changed = 0] =
-              many <= CUTS ? [many - other, other] : shareOut([many - other, other], CUTS)
+              many <= cuts ? [many - other, other] : shareOut([many - other, other], cuts)
             return (
               <div
                 key={by}
