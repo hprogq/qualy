@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import type { Rolldown } from 'vite'
 
 // How the browser's chunks are pooled (vite.rsc.config.ts), decided by what
@@ -13,9 +15,25 @@ import type { Rolldown } from 'vite'
 /** where a pool of messages several pages say is merged into its nearest neighbour */
 export const MESSAGE_POOL_BYTES = 48 * 1024
 
-/** the part of the product a compiled message belongs to, by the word its name begins with */
-const messageOwner = (id: string): string =>
-  /[\\/]messages[\\/]qualy_(?:plugin_)?([a-z0-9]+)_[^\\/]*$/.exec(id)?.[1] ?? 'any'
+/**
+ * The package a compiled message belongs to. Its name begins with the
+ * package's, and one package's name may begin with another's: the longest that
+ * fits is the owner. Read once the first message is pooled, when they have all
+ * been compiled (packages/build/messages).
+ */
+const messageOwner = (() => {
+  let owners: readonly string[] | undefined
+  return (id: string): string => {
+    const [, compiled, name] = /^(.*)[\\/]paraglide[\\/]messages[\\/]([^\\/]+)$/.exec(id) ?? []
+    if (compiled === undefined || name === undefined) return 'any'
+    owners ??= fs
+      .readdirSync(path.join(compiled, 'facades'))
+      .filter((file) => file.endsWith('.js'))
+      .map((file) => file.slice(0, -'.js'.length).replaceAll('-', '_'))
+      .toSorted((one, other) => other.length - one.length)
+    return owners.find((owner) => name.startsWith(`${owner}_`)) ?? 'any'
+  }
+})()
 
 export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = {
   groups: [
@@ -302,10 +320,10 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     },
     // The words the platform says itself are one small pool: they are said by
     // whoever draws a dialog or a list, so every page wants some of them.
-    // The rest pool by the part of the product they belong to, and are
-    // merged only within it: merged by size alone, a page of the organization
-    // carried twenty kilobytes of what assessments say, and moving a message
-    // in one plugin moved what the pages of another weigh.
+    // The rest pool by the package they belong to, and are merged only within
+    // it: merged by size alone, a page of the organization carried twenty
+    // kilobytes of what assessments say, and moving a message in one plugin
+    // moved what the pages of another weigh.
     {
       name: 'platform-messages',
       test: /[\\/]paraglide[\\/]messages[\\/]qualy_web_/,
