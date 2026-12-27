@@ -657,12 +657,17 @@ export const acquire = (prepared, context) => web.acquire({
     }
     const instant = await stamp.getAttribute('datetime')
     assert.ok(instant)
-    const localClock = new Intl.DateTimeFormat('en-GB', {
+    const localClock = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Shanghai',
-      hour: '2-digit',
+      hour: 'numeric',
       minute: '2-digit',
     }).format(new Date(instant))
-    assert.ok(drawn.includes(localClock), `${drawn} must be ${localClock} on the reader's clock`)
+    // some of the spaces of a time are narrower than others
+    const spaced = (text: string) => text.replaceAll(/\s+/g, ' ')
+    assert.ok(
+      spaced(drawn).includes(spaced(localClock)),
+      `${drawn} must be ${localClock} on the reader's clock`,
+    )
     await audit.waitForLoadState('networkidle')
     assert.equal(await stamp.innerText(), drawn)
     await audit.locator('[data-row]').first().click()
