@@ -43,6 +43,7 @@ const rbacStub = (allowed: boolean) =>
     listApplicableAssignments: () => Effect.succeed([]),
     listUserRoles: () => Effect.succeed([]),
     listHeldRoles: () => Effect.succeed([]),
+    countPeopleWith: () => Effect.succeed(new Map()),
     listRolesToGive: () => Effect.succeed([]),
     judgeAssignments: () => Effect.succeed([]),
     getRolePermissions: () => Effect.succeed([]),

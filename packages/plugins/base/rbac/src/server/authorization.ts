@@ -395,6 +395,96 @@ export const userRoleHoldings = (
       .execute(),
   )
 
+/**
+ * How many people have each of these permissions from which role, and with a
+ * null role how many have it at all: a person who has it from two is one.
+ *
+ * The same people a check of the permission lets in: in service, of a kind
+ * that is, by a grant in force of an active role, and a tenant capability
+ * only from a tenant role.
+ */
+export const peopleWith = (tenantId: string, definitions: readonly ActivePermission[]) =>
+  db.query((k) =>
+    k
+      .with('having', (w) =>
+        w
+          .selectFrom('RoleGrant as g')
+          .innerJoin('User as u', (join) =>
+            join
+              .onRef('u.tenantId', '=', 'g.tenantId')
+              .onRef('u.id', '=', 'g.userId')
+              .on('u.enabled', '=', true),
+          )
+          .innerJoin('UserType as t', (join) =>
+            join
+              .onRef('t.tenantId', '=', 'u.tenantId')
+              .onRef('t.id', '=', 'u.userTypeId')
+              .on('t.enabled', '=', true),
+          )
+          .innerJoin('Role as r', (join) =>
+            join
+              .onRef('r.tenantId', '=', 'g.tenantId')
+              .onRef('r.id', '=', 'g.roleId')
+              .on('r.status', '=', 'active'),
+          )
+          .innerJoin('Permission as p', (join) =>
+            join.on((eb) =>
+              rolePermits(
+                {
+                  id: eb.ref('r.id'),
+                  tenantId: eb.ref('r.tenantId'),
+                  permissionMode: eb.ref('r.permissionMode'),
+                },
+                eb.ref('p.id'),
+              ),
+            ),
+          )
+          .where('g.tenantId', '=', tenantId)
+          .where('g.resourceId', 'is', null)
+          .where((eb) =>
+            inForce({
+              revokedAt: eb.ref('g.revokedAt'),
+              validFrom: eb.ref('g.validFrom'),
+              validUntil: eb.ref('g.validUntil'),
+            }),
+          )
+          .where((eb) =>
+            eb.or(
+              definitions.map((definition) =>
+                eb.and([
+                  eb('p.code', '=', definition.code),
+                  eb('p.plugin', '=', definition.plugin),
+                  eb('p.targetKind', '=', definition.target),
+                  ...(definition.target === 'tenant' ? [eb('r.kind', '=', 'tenant')] : []),
+                ]),
+              ),
+            ),
+          )
+          .select(['p.code', 'g.userId', 'g.roleId', 'r.name'])
+          .distinct(),
+      )
+      .selectFrom('having')
+      .select((eb) => [
+        'having.code',
+        'having.roleId',
+        'having.name',
+        eb.cast<number>(eb.fn.count('having.userId').distinct(), 'integer').as('people'),
+      ])
+      .groupBy(['having.code', 'having.roleId', 'having.name'])
+      .unionAll((eb) =>
+        eb
+          .selectFrom('having as each')
+          .select((one) => [
+            'each.code',
+            sql<string>`null::uuid`.as('roleId'),
+            sql<string>`null::text`.as('name'),
+            one.cast<number>(one.fn.count('each.userId').distinct(), 'integer').as('people'),
+          ])
+          .groupBy('each.code'),
+      )
+      .execute(),
+  )
+
 export const applicableAssignments = (input: {
   tenantId: string
   codes: readonly string[]

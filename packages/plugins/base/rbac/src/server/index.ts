@@ -23,6 +23,7 @@ import {
   grantsBlockingUserType,
   hasTenantPermission as hasTenantPermissionQuery,
   lockAdministratorRole,
+  peopleWith,
   permissionRow,
   type Reach,
   REACH_RANK,
@@ -447,6 +448,29 @@ export const make = Effect.fn('Rbac.make')(function* (declared: readonly ActiveP
     }),
 
     listHeldRoles: (tenantId, read) => grants.heldRoles(tenantId, read),
+
+    countPeopleWith: Effect.fn('Rbac.countPeopleWith')(function* (tenantId, codes) {
+      const definitions = [...new Set(codes)].flatMap((code) => definitionOf(code) ?? [])
+      const rows =
+        definitions.length === 0
+          ? []
+          : yield* bound(() => peopleWith(tenantId, definitions))().pipe(Effect.orDie)
+      return new Map(
+        codes.map((code) => {
+          const of = rows.filter((row) => row.code === code)
+          return [
+            code,
+            {
+              people: of.find(({ roleId }) => roleId === null)?.people ?? 0,
+              roles: of
+                .filter(({ roleId }) => roleId !== null)
+                .map(({ roleId, name, people }) => ({ id: roleId, name, people }))
+                .toSorted((a, b) => b.people - a.people || a.name.localeCompare(b.name, 'zh-CN')),
+            },
+          ]
+        }),
+      )
+    }),
 
     holdingsOf: Effect.fn('Rbac.holdingsOf')(function* ({ tenantId, userIds, which }) {
       return (yield* grants.holdingsOf(tenantId, userIds, which)).map(

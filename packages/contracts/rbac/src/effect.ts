@@ -165,6 +165,19 @@ export interface RbacShape {
   ) => Effect.Effect<readonly HeldRole[]>
 
   /**
+   * How many people each of these permissions lets in now, and through which
+   * roles. Somebody who has it from two roles is one person, and counts for
+   * both. Counts and no names: who they are is told where the roles are.
+   *
+   * What is confined to one object lets nobody in by itself and is left out,
+   * and a code this assembly does not serve has nobody.
+   */
+  readonly countPeopleWith: (
+    tenantId: string,
+    codes: readonly string[],
+  ) => Effect.Effect<ReadonlyMap<string, PeopleWith>>
+
+  /**
    * The roles that can be held at any of these units, whoever is to hold
    * them: what each carries, at what kinds of unit it may be held, and
    * whether this caller may give it at one of them.
@@ -432,6 +445,12 @@ export interface HeldRole {
   readonly userId: string
   readonly roleId: string
   readonly roleName: string
+}
+
+/** the people a permission lets in, and the roles it comes to them from, most people first */
+export interface PeopleWith {
+  readonly people: number
+  readonly roles: readonly { readonly id: string; readonly name: string; readonly people: number }[]
 }
 
 /** which of the roles somebody holds are asked about */
