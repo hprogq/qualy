@@ -322,16 +322,7 @@ function Face({
           aria-label={m.people_findToAdd()}
           placeholder={m.people_findToAddHint({ number: numberName })}
           lead={<SearchIcon aria-hidden {...stylex.props(styles.glyph)} />}
-          input={{
-            ...adding.find,
-            onPaste: (event) => {
-              if (adding.paste(event.clipboardData.getData('text/plain'))) event.preventDefault()
-            },
-            onKeyDown: (event) => {
-              if (event.key === 'Enter' && adding.paste(event.currentTarget.value))
-                event.preventDefault()
-            },
-          }}
+          input={adding.find}
           xstyle={styles.find}
         />
         <Kinds adding={adding} />

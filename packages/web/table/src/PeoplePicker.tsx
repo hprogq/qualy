@@ -831,16 +831,7 @@ export function PeoplePicker<
           aria-label={words.seek}
           placeholder={words.seek}
           lead={<SearchIcon aria-hidden {...stylex.props(styles.glyph)} />}
-          input={{
-            ...choosing.find,
-            onPaste: (event) => {
-              if (choosing.paste(event.clipboardData.getData('text/plain'))) event.preventDefault()
-            },
-            onKeyDown: (event) => {
-              if (event.key === 'Enter' && choosing.paste(event.currentTarget.value))
-                event.preventDefault()
-            },
-          }}
+          input={choosing.find}
         />
       </div>
       {/* the units stay as somebody left them while the people of one are looked at */}

@@ -67,7 +67,16 @@ export function RosterSeek({
   const { place, people } = work
   const { numbers, table } = place
   const numberName = useTerm(authTerms.businessNumber)
-  const find = useFind(table.search, (search) => moves.go({ search }))
+  const take = (text: string): boolean => {
+    const listed = numbersIn(text)
+    if (listed.length === 0) return false
+    const kept = numbersListed(listed)
+    if (kept.length < listed.length)
+      toast.message(m.people_numbersCut({ count: kept.length, number: numberName }))
+    go.toNumbers(kept)
+    return true
+  }
+  const find = useFind(table.search, (search) => moves.go({ search }), take)
   const typed = find.value.trim()
   // Enter is a word to what was typed when it was pressed. The list of it may
   // still be on its way; whoever types on meanwhile asks for something else.
@@ -83,15 +92,6 @@ export function RosterSeek({
       if (first != null) onOpen(first)
     }
   }, [pressed, typed, settled, people.data, onOpen])
-  const take = (text: string): boolean => {
-    const listed = numbersIn(text)
-    if (listed.length === 0) return false
-    const kept = numbersListed(listed)
-    if (kept.length < listed.length)
-      toast.message(m.people_numbersCut({ count: kept.length, number: numberName }))
-    go.toNumbers(kept)
-    return true
-  }
   const dropNumbers = () => go.update({ no: '', page: '' }, { history: 'replace' })
   return (
     <SearchField
@@ -117,13 +117,11 @@ export function RosterSeek({
       }
       input={{
         ...find,
-        onPaste: (event) => {
-          if (take(event.clipboardData.getData('text/plain'))) event.preventDefault()
-        },
         onKeyDown: (event) => {
-          if (event.key !== 'Enter' || typed === '') return
+          find.onKeyDown(event)
+          if (event.key !== 'Enter' || event.defaultPrevented || typed === '') return
           event.preventDefault()
-          if (!take(typed)) setPressed(typed)
+          setPressed(typed)
         },
       }}
       onDropLast={numbers.length === 0 ? undefined : dropNumbers}

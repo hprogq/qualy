@@ -74,11 +74,23 @@ export const useChoosing = <
   const [words, setWords] = useState('')
   const [pasted, setPasted] = useState<readonly string[]>(numbers.slice(0, most))
   const [showsTaken, setShowsTaken] = useState(false)
-  const find = useFind(words, (next) => {
-    setWords(next)
-    setPasted([])
-    setShowsTaken(false)
-  })
+  const find = useFind(
+    words,
+    (next) => {
+      setWords(next)
+      setPasted([])
+      setShowsTaken(false)
+    },
+    (text) => {
+      const listed = numbersIn(text)
+      if (listed.length === 0) return false
+      if (listed.length > most) toast.message(m.pastedCut({ count: most }))
+      setPasted(listed.slice(0, most))
+      setWords('')
+      setShowsTaken(false)
+      return true
+    },
+  )
   // whoever a pasted list finds is what it was pasted for: taken once, as the
   // answer comes, and let go of again like anybody else
   const [settled, setSettled] = useState<readonly string[] | null>(null)
@@ -136,16 +148,6 @@ export const useChoosing = <
             .toSorted((a, b) => Number(freeAt(b) > 0) - Number(freeAt(a) > 0))
             .slice(0, UNITS_FOUND),
     pasted,
-    /** takes a list of numbers in; whether it was one */
-    paste: (text: string): boolean => {
-      const listed = numbersIn(text)
-      if (listed.length === 0) return false
-      if (listed.length > most) toast.message(m.pastedCut({ count: most }))
-      setPasted(listed.slice(0, most))
-      setWords('')
-      setShowsTaken(false)
-      return true
-    },
     dropPasted: () => setPasted([]),
     settle,
     setShowsTaken,

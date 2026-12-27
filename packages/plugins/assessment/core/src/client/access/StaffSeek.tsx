@@ -54,13 +54,6 @@ const styles = stylex.create({
 export function StaffSeek({ work, go }: { work: Staff; go: StaffGo }) {
   const { tab, search, numbers } = work.place
   const number = useTerm(authTerms.businessNumber)
-  const find = useFind(search, (next) => go.narrow({ q: next }))
-  const hint =
-    tab === 'duties'
-      ? m.access_seekDuties()
-      : tab === 'acts'
-        ? m.access_seekActs({ number })
-        : m.access_seekPeople({ number })
   // a list of numbers is a list of people, wherever it is pasted
   const take = (text: string): boolean => {
     const listed = tab === 'acts' ? [] : numbersIn(text)
@@ -71,6 +64,13 @@ export function StaffSeek({ work, go }: { work: Staff; go: StaffGo }) {
     go.toList('people', { no: kept.join(',') })
     return true
   }
+  const find = useFind(search, (next) => go.narrow({ q: next }), take)
+  const hint =
+    tab === 'duties'
+      ? m.access_seekDuties()
+      : tab === 'acts'
+        ? m.access_seekActs({ number })
+        : m.access_seekPeople({ number })
   const dropNumbers = () => go.narrow({ no: '' })
   const some = tab === 'people' && numbers.length > 0
   return (
@@ -99,12 +99,6 @@ export function StaffSeek({ work, go }: { work: Staff; go: StaffGo }) {
         onChange: (event) => {
           if (some) dropNumbers()
           find.onChange(event)
-        },
-        onPaste: (event) => {
-          if (take(event.clipboardData.getData('text/plain'))) event.preventDefault()
-        },
-        onKeyDown: (event) => {
-          if (event.key === 'Enter' && take(event.currentTarget.value)) event.preventDefault()
         },
       }}
       onDropLast={some ? dropNumbers : undefined}
