@@ -30,9 +30,6 @@ import { one, seedFormulaFixture } from './support/stack.ts'
 // telling them apart from one that does not exist would let anybody holding
 // a uuid learn whether it does.
 
-/** the first thing these formulas have to be told */
-const PARAMETER = Object.keys(IDENTITY.parameters.properties)[0]!
-
 describe.runIf(postgresAvailable)('discovering a shared formula', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
 
@@ -289,7 +286,7 @@ describe.runIf(postgresAvailable)('discovering a shared formula', () => {
             last: yield* listed({ limit: 2, page: 999 }),
             searched: yield* listed({ search: '公式 4', page: 999 }),
             literal: yield* listed({ search: '%' }),
-            parameter: yield* listed({ search: PARAMETER }),
+            parameter: yield* listed({ search: 'value' }),
           }
         }),
       ),

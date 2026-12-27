@@ -94,12 +94,13 @@ const TEMPLATE_COLUMNS = [
   'f.archivedAt as archivedAt',
 ] as const
 
-const statusOf = (archivedAt: Date | null) => (archivedAt === null ? 'active' : 'archived')
+const statusOf = (archivedAt: Date | null): 'active' | 'archived' =>
+  archivedAt === null ? 'active' : 'archived'
 
 const summaryOf = <Row extends { readonly archivedAt: Date | null }>({
   archivedAt,
   ...row
-}: Row) => ({ ...row, sourceStatus: statusOf(archivedAt) as 'active' | 'archived' })
+}: Row) => ({ ...row, sourceStatus: statusOf(archivedAt) })
 
 /** the published versions of a tenant, each with the function it is one of */
 const withFormula = (k: Scoped, tenantId: string) =>
