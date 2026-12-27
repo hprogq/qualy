@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ScreenFill, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -26,6 +26,7 @@ import { OfficeSheet } from './OfficeSheet.tsx'
 import { useOfficeGo } from './use-office-go.ts'
 import { useOffice } from './use-office.ts'
 import { useOpenRecord } from './use-open-record.ts'
+import { useLayersAhead } from '../use-layers-ahead.ts'
 import * as m from '#messages'
 
 // What the office records in a round itself: question by question who has it
@@ -75,12 +76,7 @@ function Body({ batch }: { batch: BatchDto }) {
   const shut = () => setDeed(null)
   const { contents, place } = work
   const listed = contents.data !== undefined
-  // once the page stands, what opens over it is fetched while nobody waits for it
-  useEffect(() => {
-    if (!listed) return
-    const later = setTimeout(fetchLayers, 800)
-    return () => clearTimeout(later)
-  }, [listed])
+  const drawer = useLayersAhead(listed, fetchLayers, record.recordId !== null)
   /** what was recorded is looked at next, unless somebody is going through who has none yet */
   const done = (itemId: string) => {
     shut()
@@ -121,18 +117,20 @@ function Body({ batch }: { batch: BatchDto }) {
         </Folio>
       </AtWidth>
       <Suspense fallback={null}>
-        <OpenRecord
-          recordId={record.recordId}
-          work={work}
-          known={record.known}
-          place={record.place}
-          onClose={record.close}
-          onWhom={(one) =>
-            go.toRecords(null, 'records', { q: one.businessNo ?? one.participantName })
-          }
-          onAct={(actId) => go.toActs({ did: actId }, 'push')}
-          onDeed={ask}
-        />
+        {drawer && (
+          <OpenRecord
+            recordId={record.recordId}
+            work={work}
+            known={record.known}
+            place={record.place}
+            onClose={record.close}
+            onWhom={(one) =>
+              go.toRecords(null, 'records', { q: one.businessNo ?? one.participantName })
+            }
+            onAct={(actId) => go.toActs({ did: actId }, 'push')}
+            onDeed={ask}
+          />
+        )}
       </Suspense>
       <Suspense fallback={null}>
         {asked?.kind === 'record' && (

@@ -43,7 +43,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // document's identity, which leans only on the platform pool below.
     {
       name: 'boot-leaves',
-      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/]session[\\/]document-identity\.ts$)/,
+      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity|missing-code)\.ts$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },

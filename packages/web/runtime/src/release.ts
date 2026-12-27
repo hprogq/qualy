@@ -1,4 +1,5 @@
 import { captureException } from '@qualy/browser-observability'
+import { cameToGrief, codeIsMissing, whenCodeIsWanted } from './missing-code.ts'
 import {
   QUALY_RELEASE_CHANNEL,
   QUALY_RELEASE_ENDPOINT,
@@ -17,11 +18,11 @@ import {
 // when it is restored from the back-forward cache, when the network comes
 // back - and by hearing from other tabs of the same origin. A newer
 // release is news, not an emergency: the page goes on working and says so
-// once. Two things are emergencies, because the page cannot go on: a chunk
-// it needs failing to load (Vite's preload error), and the server refusing
-// this page's protocol. Then the only way out is a whole reload, and the
-// page says so and waits - it never reloads on its own, since somebody may
-// be halfway through a form.
+// once. Two things are emergencies, because the page cannot go on: something
+// that cannot be drawn or done because its code did not come (missing-code.ts),
+// and the server refusing this page's protocol. Then the only way out is a
+// whole reload, and the page says so and waits - it never reloads on its own,
+// since somebody may be halfway through a form.
 //
 // A failed probe is a failed probe, never "updated": a background check
 // that fails is ignored, and a chunk failure whose probe also fails is a
@@ -152,6 +153,7 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
   let dismissed: string | undefined
   let channel: ChannelLike | null | undefined
   let started = false
+  let unwatched: (() => void) | undefined
 
   const set = (next: ReleaseState) => {
     if (next === state) return
@@ -218,15 +220,26 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
     )
   }
 
-  // a chunk this page needs did not load: ask the host why, and block either way
-  const onPreloadError = (event: { preventDefault(): void; readonly payload?: unknown }) => {
-    event.preventDefault()
+  // A module did not come. Whoever asked for it is told, for the event is not
+  // cancelled; most ask before there is a use for it, and let it go at that
+  // (missing-code.ts).
+  const onPreloadError = (event: { readonly payload?: unknown }) => {
+    const cause = event.payload ?? new Error('a module failed to load and gave no reason')
+    codeIsMissing(cause)
+    console.warn('[qualy] a module did not load', cause)
+    // nobody can come to grief over an error they were not given
+    if (event.payload === undefined) cannotGoOn(cause)
+  }
+  const onRejection = (event: { readonly reason?: unknown }) => {
+    cameToGrief(event.reason)
+  }
+  // something could not be drawn, or done, for want of its code: ask the host why,
+  // and block either way
+  const cannotGoOn = (cause: unknown) => {
     // What failed, said out loud. A module that downloaded and then threw
     // while it was evaluated arrives here as well as one that never came,
-    // and nothing else reports it: cancelling the event is what keeps its
-    // error off the console, so the page would block with no trace of why
-    // (a visitor's browser did exactly that before this was written).
-    const cause = event.payload ?? new Error('a module failed to load and gave no reason')
+    // and a page that blocks with no trace of why cannot be helped (a
+    // visitor's browser did exactly that before this was written).
     console.error('[qualy] a module this page needs did not load', cause)
     captureException(cause)
     void check({ force: true }).then((answer) => {
@@ -280,6 +293,8 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
       if (started) return
       started = true
       win?.addEventListener('vite:preloadError', onPreloadError)
+      win?.addEventListener('unhandledrejection', onRejection)
+      unwatched = whenCodeIsWanted(cannotGoOn)
       win?.addEventListener('pageshow', onPageShow)
       win?.addEventListener('online', onOnline)
       doc?.addEventListener('visibilitychange', onVisibility)
@@ -290,6 +305,8 @@ export function createReleaseCoordinator(options: ReleaseCoordinatorOptions): Re
       if (!started) return
       started = false
       win?.removeEventListener('vite:preloadError', onPreloadError)
+      win?.removeEventListener('unhandledrejection', onRejection)
+      unwatched?.()
       win?.removeEventListener('pageshow', onPageShow)
       win?.removeEventListener('online', onOnline)
       doc?.removeEventListener('visibilitychange', onVisibility)

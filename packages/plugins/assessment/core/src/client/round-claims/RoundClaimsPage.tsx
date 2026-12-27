@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ScreenFill, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -21,6 +21,7 @@ import { type Deed, ExportDialog, fetchLayers, OpenClaim, SendDialog } from './d
 import { useClaimsGo } from './use-claims-go.ts'
 import { useOpenClaim } from './use-open-claim.ts'
 import { useRoundClaims } from './use-round-claims.ts'
+import { useLayersAhead } from '../use-layers-ahead.ts'
 import * as m from '#messages'
 
 // Every claim of a round, for whoever answers for it: question by question or
@@ -70,12 +71,7 @@ function Body({ batch }: { batch: BatchDto }) {
   }
   const { contents, place } = work
   const listed = contents.data !== undefined
-  // once the page stands, what opens over it is fetched while nobody waits for it
-  useEffect(() => {
-    if (!listed) return
-    const later = setTimeout(fetchLayers, 800)
-    return () => clearTimeout(later)
-  }, [listed])
+  const drawer = useLayersAhead(listed, fetchLayers, claim.claimId !== null)
   return (
     <AsyncSection
       pending={contents.isPending && !contents.isError}
@@ -119,17 +115,19 @@ function Body({ batch }: { batch: BatchDto }) {
         </Folio>
       </AtWidth>
       <Suspense fallback={null}>
-        <OpenClaim
-          claimId={claim.claimId}
-          batch={batch}
-          items={work.items}
-          groups={work.groups}
-          known={claim.known}
-          place={claim.place}
-          onClose={claim.close}
-          onDeed={ask}
-          onDone={work.refresh}
-        />
+        {drawer && (
+          <OpenClaim
+            claimId={claim.claimId}
+            batch={batch}
+            items={work.items}
+            groups={work.groups}
+            known={claim.known}
+            place={claim.place}
+            onClose={claim.close}
+            onDeed={ask}
+            onDone={work.refresh}
+          />
+        )}
       </Suspense>
       <Suspense fallback={null}>
         {asked !== null && (asked.kind === 'return' || asked.kind === 'reopen') && (

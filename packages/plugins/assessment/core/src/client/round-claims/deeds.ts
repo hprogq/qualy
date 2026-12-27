@@ -54,7 +54,9 @@ export const SendDialog = lazy(() => load.send().then((one) => ({ default: one.S
 export const AnewDialog = lazy(() => load.anew().then((one) => ({ default: one.AnewDialog })))
 export const ExportDialog = lazy(() => load.take().then((one) => ({ default: one.ExportDialog })))
 
-/** brings what opens over the page before anybody asks for it */
+/** brings what opens over the page before anybody asks for it; settled with the drawer */
 export const fetchLayers = () => {
-  for (const one of Object.values(load)) one().catch(() => {})
+  const { open, ...others } = load
+  for (const one of Object.values(others)) one().catch(() => {})
+  return open()
 }

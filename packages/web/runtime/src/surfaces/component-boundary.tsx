@@ -1,6 +1,7 @@
 import { Component, Suspense, type ComponentType, type ReactNode } from 'react'
 import { surfaceLabel, type BrowserSurface } from '@qualy/ui-contract'
 import { captureDiagnostic, captureException } from '@qualy/browser-observability'
+import { cameToGrief } from '../missing-code.ts'
 import { resolveSurface, type ComponentRegistry } from './registry.ts'
 
 // One plugin component must never take down the shell. Every surface the
@@ -63,6 +64,7 @@ export class PluginComponentBoundary extends Component<BoundaryProps, BoundarySt
     // seam where a component failure is already identified, so it is where it
     // gets reported rather than at each of them
     captureException(error, { surface: this.props.surface })
+    cameToGrief(error)
     this.props.onError?.(error)
   }
 

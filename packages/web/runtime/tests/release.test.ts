@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installSink } from '@qualy/browser-observability'
 import { QUALY_RELEASE_ENDPOINT, type ReleaseProbe } from '@qualy/release-contract'
+import { cameToGrief } from '../src/missing-code.ts'
 import { createReleaseCoordinator, type ChannelLike } from '../src/release.ts'
 
 // The coordinator's state machine with every browser thing injected: what
@@ -174,28 +175,73 @@ describe('when a page asks', () => {
   })
 })
 
-describe('when a chunk fails to load', () => {
-  const preloadError = (window: EventTarget) => {
-    const event = new Event('vite:preloadError', { cancelable: true })
+describe('when code does not come', () => {
+  const quietly = () => [
+    vi.spyOn(console, 'error').mockImplementation(() => {}),
+    vi.spyOn(console, 'warn').mockImplementation(() => {}),
+  ]
+  let silenced: ReturnType<typeof quietly>
+  beforeEach(() => {
+    silenced = quietly()
+  })
+  afterEach(() => {
+    for (const one of silenced) one.mockRestore()
+  })
+  /** a module that did not come, and the error its asker is given */
+  const missed = (window: EventTarget) => {
+    const payload = new TypeError('Failed to fetch dynamically imported module')
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload })
     window.dispatchEvent(event)
-    return event
+    return { event, payload }
   }
+  /** the same, and something that could not be drawn for want of it */
+  const preloadError = (window: EventTarget) =>
+    expect(cameToGrief(missed(window).payload)).toBe(true)
+
+  it('stops nobody while there is no use for it, and is given to whoever asked', async () => {
+    const { coordinator, calls, window } = setUp(() => probeFor('B'))
+    coordinator.start()
+    const { event } = missed(window)
+    expect(event.defaultPrevented).toBe(false)
+    await settled()
+    expect(coordinator.getSnapshot()).toEqual({ kind: 'current' })
+    expect(calls).toHaveLength(0)
+    // nor does anything else that goes wrong
+    expect(cameToGrief(new TypeError('something is undefined'))).toBe(false)
+    expect(cameToGrief(undefined)).toBe(false)
+    coordinator.stop()
+  })
+
+  it('is wanted where nobody was watching for it, as by a press that fetches what it does', async () => {
+    const { coordinator, window } = setUp(() => probeFor('A'))
+    coordinator.start()
+    const { payload } = missed(window)
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: new Error('x') }))
+    await settled()
+    expect(coordinator.getSnapshot()).toEqual({ kind: 'current' })
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: payload }))
+    await settled()
+    expect(coordinator.getSnapshot()).toEqual({
+      kind: 'reload-required',
+      reason: 'asset-load-failed',
+    })
+    coordinator.stop()
+  })
 
   it('is a release skew when the host serves another release', async () => {
     const { coordinator, window } = setUp(() => probeFor('B'))
     coordinator.start()
-    const event = preloadError(window)
-    expect(event.defaultPrevented).toBe(true)
+    preloadError(window)
     await settled()
     expect(coordinator.getSnapshot()).toEqual({
       kind: 'reload-required',
       reason: 'release-skew',
       latest: probeFor('B'),
     })
+    coordinator.stop()
   })
 
-  // a module that arrived and threw while it was evaluated comes this way too;
-  // the event is cancelled, so this is the only place its error is told
+  // a module that arrived and threw while it was evaluated comes this way too
   it('tells what failed, on the console and to the reporting port', async () => {
     const reported: unknown[] = []
     const dispose = installSink({
@@ -203,24 +249,24 @@ describe('when a chunk fails to load', () => {
       captureDiagnostic: () => {},
       setPage: () => {},
     })
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { coordinator, window } = setUp(() => probeFor('A'))
     try {
-      const { coordinator, window } = setUp(() => probeFor('A'))
       coordinator.start()
-      const failure = new TypeError('evaluating c-Example.js: something is undefined')
-      const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
-        payload: failure,
-      })
-      window.dispatchEvent(event)
+      const { payload } = missed(window)
+      expect(reported).not.toContain(payload)
+      cameToGrief(payload)
       await settled()
-      expect(logged).toHaveBeenCalledWith('[qualy] a module this page needs did not load', failure)
-      expect(reported).toContain(failure)
+      expect(silenced[0]).toHaveBeenCalledWith(
+        '[qualy] a module this page needs did not load',
+        payload,
+      )
+      expect(reported.filter((one) => one === payload)).toHaveLength(1)
       expect(coordinator.getSnapshot()).toEqual({
         kind: 'reload-required',
         reason: 'asset-load-failed',
       })
     } finally {
-      logged.mockRestore()
+      coordinator.stop()
       dispose()
     }
   })

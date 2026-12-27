@@ -1,5 +1,5 @@
 'use client'
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ScreenFill, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -28,6 +28,7 @@ import { StaffSheet } from './StaffSheet.tsx'
 import { useOpenStaff } from './use-open-staff.ts'
 import { useStaffGo } from './use-staff-go.ts'
 import { useStaff } from './use-staff.ts'
+import { useLayersAhead } from '../use-layers-ahead.ts'
 import * as m from '#messages'
 
 // Who may work on a round, for whoever runs it: what each may do and where it
@@ -76,12 +77,7 @@ function Body({ batch }: { batch: BatchDto }) {
   }
   const { contents, place } = work
   const listed = contents.data !== undefined
-  // once the page stands, what opens over it is fetched while nobody waits for it
-  useEffect(() => {
-    if (!listed) return
-    const later = setTimeout(fetchStaffLayers, 800)
-    return () => clearTimeout(later)
-  }, [listed])
+  const drawer = useLayersAhead(listed, fetchStaffLayers, opened.opened !== null)
   const dialog = { open: deed !== null, work, onClose: () => setDeed(null), onDeed: ask }
   return (
     <AsyncSection
@@ -110,7 +106,7 @@ function Body({ batch }: { batch: BatchDto }) {
         </Folio>
       </AtWidth>
       <Suspense fallback={null}>
-        <OpenStaff work={work} opened={opened} onDeed={ask} />
+        {drawer && <OpenStaff work={work} opened={opened} onDeed={ask} />}
       </Suspense>
       <Suspense fallback={null}>
         {asked?.kind === 'grant' && <GrantDialog key={turn} {...dialog} begun={asked.begun} />}

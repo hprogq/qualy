@@ -70,7 +70,8 @@ export const TurnOffDialog = lazy(() => load.acts().then((one) => ({ default: on
 export const RevokeDialog = lazy(() => load.acts().then((one) => ({ default: one.RevokeDialog })))
 export const UntilDialog = lazy(() => load.acts().then((one) => ({ default: one.UntilDialog })))
 
-/** brings what opens over the page before anybody asks for it */
+/** brings what opens over the page before anybody asks for it; settled with the drawer */
 export const fetchStaffLayers = () => {
-  for (const one of [load.open, load.acts, load.grant]) one().catch(() => {})
+  for (const one of [load.acts, load.grant]) one().catch(() => {})
+  return load.open()
 }

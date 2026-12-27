@@ -34,6 +34,7 @@
 
 - 浏览器入口(`apps/web/src/rsc/entry.browser.tsx`)从 `virtual:qualy/release` 取 `webRelease`,创建一个 `ReleaseCoordinator`(`@qualy/web-runtime/release`)并 `start()`;`<html data-release>` 标记当前 release(公开诊断)。
 - 探测时机:回到可见且距上次 ≥ 5 分钟、`pageshow.persisted`(bfcache)、`online`、`vite:preloadError`、其他 tab 的 `BroadcastChannel('qualy:release')` 广播。只以 `releaseId` 相等与否判断;探测失败静默,绝不误报「已更新」。
+- 模块没有取到,不等于页面无法继续(2026-12-28,`packages/web/runtime/src/missing-code.ts`):很多代码是在用到之前取的,没有人在等,打开时会再取一次。`vite:preloadError` 因此只记下这个错误并交给要代码的一方;只有错误边界因它接住了一次绘制,或者没有人处理的 Promise 因它失败,才探测 release 并进入 `asset-load-failed`。以前手机断网一瞬间,读者就会因为还没打开的部分被整屏拦下。
 - 状态:`current` / `update-available`(右下角通知:稍后 / 刷新,「稍后」记住该 release)/ `reload-required`(整屏接管,原因 `release-skew` / `asset-load-failed` / `client-protocol`,阻断态不被后续探测降级)。**永不自动 reload**。
 - API 传输:`RuntimeProvider clientIdentity={webRelease}` → `clientFor()` 在每个请求加 `X-Qualy-Web-Release` / `X-Qualy-Client-Protocol`;原始响应为 409 且带 `X-Qualy-Client-Unsupported: 1` 时通知 coordinator(`client-protocol`),原请求照常失败。
 - 文档由服务端绘制,没有启动帧,也没有 SPA 时代 `index.html` 里的 watchdog(2026-11-08 随 SPA 入口删除)。文档 `no-store`,引用的资源在保留期内都在 store 里;应用起来之后的资源失败仍归 `ReleaseCoordinator`。

@@ -105,14 +105,21 @@ export function Toaster() {
   )
   useEffect(() => {
     if (here !== undefined) return
-    const go = () => void fetchStack().catch(() => {})
+    const given = new AbortController()
+    // nobody waits for it yet: with the network gone, it is fetched when that is back
+    const go = () =>
+      void fetchStack().catch(() =>
+        window.addEventListener('online', go, { once: true, signal: given.signal }),
+      )
     // no idle callback in some browsers: a moment after everything else, then
     if (typeof window.requestIdleCallback !== 'function') {
       const later = window.setTimeout(go, 1500)
-      return () => window.clearTimeout(later)
+      given.signal.addEventListener('abort', () => window.clearTimeout(later))
+    } else {
+      const idle = window.requestIdleCallback(go, { timeout: 4000 })
+      given.signal.addEventListener('abort', () => window.cancelIdleCallback(idle))
     }
-    const idle = window.requestIdleCallback(go, { timeout: 4000 })
-    return () => window.cancelIdleCallback(idle)
+    return () => given.abort()
   }, [here])
   if (here === undefined) return null
   const Drawn = here.ToastStack

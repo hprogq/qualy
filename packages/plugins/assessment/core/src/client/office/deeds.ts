@@ -64,7 +64,9 @@ export const ImportDialog = lazy(() => load.import().then((one) => ({ default: o
 export const RevokeDialog = lazy(() => load.revoke().then((one) => ({ default: one.RevokeDialog })))
 export const OfficeExport = lazy(() => load.take().then((one) => ({ default: one.OfficeExport })))
 
-/** brings what opens over the page before anybody asks for it */
+/** brings what opens over the page before anybody asks for it; settled with the drawer */
 export const fetchLayers = () => {
-  for (const one of Object.values(load)) one().catch(() => {})
+  const { open, ...others } = load
+  for (const one of Object.values(others)) one().catch(() => {})
+  return open()
 }

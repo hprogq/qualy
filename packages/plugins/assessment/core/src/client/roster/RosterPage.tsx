@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useCallback, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ScreenFill, useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -29,6 +29,7 @@ import { RosterSheet } from './RosterSheet.tsx'
 import { useOpenPerson } from './use-open-person.ts'
 import { useRosterGo } from './use-roster-go.ts'
 import { useRoster } from './use-roster.ts'
+import { useLayersAhead } from '../use-layers-ahead.ts'
 import * as m from '#messages'
 
 // The people of a round, for whoever answers for them: unit by unit, who they
@@ -79,12 +80,8 @@ function Body({ batch }: { batch: BatchDto }) {
   }
   const { contents, place, may, begun } = work
   const listed = contents.data !== undefined
-  // once the page stands, what opens over it is fetched while nobody waits for it
-  useEffect(() => {
-    if (!listed) return
-    const later = setTimeout(() => fetchRosterLayers(may), 800)
-    return () => clearTimeout(later)
-  }, [listed, may])
+  const fetchLayers = useCallback(() => fetchRosterLayers(may), [may])
+  const drawer = useLayersAhead(listed, fetchLayers, opened.personId !== null)
   const dialog = {
     open: deed !== null,
     batchId: batch.id,
@@ -118,7 +115,7 @@ function Body({ batch }: { batch: BatchDto }) {
         </Folio>
       </AtWidth>
       <Suspense fallback={null}>
-        <OpenPerson work={work} opened={opened} onDeed={ask} />
+        {drawer && <OpenPerson work={work} opened={opened} onDeed={ask} />}
       </Suspense>
       <Suspense fallback={null}>
         {asked?.kind === 'add' && (

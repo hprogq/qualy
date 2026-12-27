@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-react'
@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@qualy/ui/dialog'
 import { UiProvider } from '@qualy/ui/provider'
 import type { ReleaseProbe } from '@qualy/release-contract'
 import { bootstrapMessages } from '@qualy/web-i18n/bootstrap'
+import { PluginComponentBoundary } from '@qualy/web-runtime'
 import { createReleaseCoordinator } from '@qualy/web-runtime/release'
 import { ReleaseRecoveryGate } from '../src/release-ui.tsx'
 import '../src/app.css'
@@ -46,6 +47,68 @@ const setUp = (answer: ReleaseProbe) => {
 
 afterEach(() => {
   delete document.documentElement.dataset['locale']
+})
+
+it('stops the page for code that something on it is drawn with, and not for the rest', async () => {
+  document.documentElement.dataset['locale'] = 'zh-CN'
+  const silenced = (['error', 'warn'] as const).map((kind) =>
+    vi.spyOn(console, kind).mockImplementation(() => {}),
+  )
+  const heard = new EventTarget()
+  const coordinator = createReleaseCoordinator({
+    current,
+    fetch: async () => new Response(JSON.stringify(probeFor('A')), { status: 200 }),
+    window: heard,
+    document: Object.assign(new EventTarget(), { visibilityState: 'visible' }),
+    channel: null,
+    reload: vi.fn(),
+  })
+  coordinator.start()
+  /** code that does not come, as the build's own loader says it (vite's preload helper) */
+  const missing = () => {
+    const payload = new TypeError('Failed to fetch dynamically imported module')
+    heard.dispatchEvent(Object.assign(new Event('vite:preloadError'), { payload }))
+    return Promise.reject(payload)
+  }
+  const Window = lazy(missing)
+  const Page = () => {
+    const [open, setOpen] = useState(false)
+    return (
+      <main>
+        <button onClick={() => setOpen(true)}>open it</button>
+        <PluginComponentBoundary
+          surface={{ kind: 'page', id: 'probe/page' }}
+          fallback={() => <p>it failed</p>}
+        >
+          {open && (
+            <Suspense fallback="on its way">
+              <Window />
+            </Suspense>
+          )}
+        </PluginComponentBoundary>
+      </main>
+    )
+  }
+  try {
+    const screen = await render(
+      <ReleaseRecoveryGate coordinator={coordinator} copy={bootstrapMessages}>
+        <Page />
+      </ReleaseRecoveryGate>,
+    )
+    // fetched ahead, by somebody who lets it go at that
+    await missing().catch(() => {})
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(document.querySelector('[data-release-recovery]')).toBeNull()
+    await screen.getByRole('button', { name: 'open it' }).click()
+    await expect
+      .poll(() =>
+        document.querySelector('[data-release-recovery]')?.getAttribute('data-release-recovery'),
+      )
+      .toBe('asset-load-failed')
+  } finally {
+    coordinator.stop()
+    for (const one of silenced) one.mockRestore()
+  }
 })
 
 for (const locale of ['zh-CN', 'en-US'] as const) {

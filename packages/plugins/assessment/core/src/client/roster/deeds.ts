@@ -49,11 +49,12 @@ export const PlacementDialog = lazy(() =>
 )
 export const RosterExport = lazy(() => load.take().then((one) => ({ default: one.RosterExport })))
 
-/** brings what opens over the page before anybody asks for it */
+/** brings what opens over the page before anybody asks for it; settled with the drawer */
 export const fetchRosterLayers = (may: boolean) => {
-  load.open().catch(() => {})
   load.take().catch(() => {})
-  if (!may) return
-  load.add().catch(() => {})
-  load.change().catch(() => {})
+  if (may) {
+    load.add().catch(() => {})
+    load.change().catch(() => {})
+  }
+  return load.open()
 }

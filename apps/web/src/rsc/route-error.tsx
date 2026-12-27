@@ -11,6 +11,7 @@ import {
 } from 'react-router'
 import { captureException } from '@qualy/browser-observability'
 import { Failure, ProblemReference, useLoadFailure } from '@qualy/web-runtime'
+import { cameToGrief } from '@qualy/web-runtime/missing-code'
 import { Button } from '@qualy/ui/button'
 import { LoaderCircleIcon, RotateCwIcon, TriangleAlertIcon, WifiOffIcon } from 'lucide-react'
 import { RenderResponseError } from '@qualy/web-runtime/render-network-error'
@@ -67,6 +68,8 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
         ? digest
         : undefined
   useEffect(() => {
+    // for want of its code: the whole page cannot go on, and says so itself
+    if (cameToGrief(error)) return
     if (!shown.retryable) return
     const id =
       requestId ??

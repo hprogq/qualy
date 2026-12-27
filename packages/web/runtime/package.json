@@ -11,6 +11,7 @@
     "./document-identity": "./src/session/document-identity.ts",
     "./identity": "./src/session/identity.ts",
     "./release": "./src/release.ts",
+    "./missing-code": "./src/missing-code.ts",
     "./slot-reference": "./src/surfaces/slot-reference.tsx",
     "./surface-scope": "./src/surfaces/surface-scope.tsx",
     "./redraw": "./src/routing/redraw.ts",
