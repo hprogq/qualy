@@ -39,7 +39,8 @@ const styles = stylex.create({
       default: '104px minmax(0, 1fr)',
       [breakpoints.phone]: '84px minmax(0, 1fr)',
     },
-    alignItems: 'baseline',
+    // at the first line of what may be several: engines differ on whose line a list's is
+    alignItems: 'start',
     columnGap: 16,
     minHeight: 44,
     paddingBlock: 10,
