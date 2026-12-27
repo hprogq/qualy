@@ -344,7 +344,7 @@ describe('one more person', () => {
     await open({ createUser }, { route: `/organization/users?unit=${UNIT.one}` })
     await page.getByTestId('user-new').click()
     const dialog = page.getByRole('dialog', { name: '新建用户' })
-    await expect.element(dialog.getByRole('button', { name: '所属单位: 1班' })).toBeVisible()
+    await expect.element(dialog.getByRole('button', { name: '所属单位: 1班 软件学院' })).toBeVisible()
     await holds(dialog.getByTestId('new-user-ways'), '学生可用的登录方式统一身份认证，按学工号识别')
     await dialog.getByRole('textbox', { name: '姓名' }).fill('新同学')
     await dialog.getByRole('textbox', { name: '学工号' }).fill('230990199')
@@ -359,7 +359,7 @@ describe('one more person', () => {
     })
     // the next one begins at the same unit, with nobody's name
     await expect.element(dialog.getByRole('textbox', { name: '姓名' })).toHaveValue('')
-    await expect.element(dialog.getByRole('button', { name: '所属单位: 1班' })).toBeVisible()
+    await expect.element(dialog.getByRole('button', { name: '所属单位: 1班 软件学院' })).toBeVisible()
   })
 
   it('says under the field what somebody else has already', async () => {

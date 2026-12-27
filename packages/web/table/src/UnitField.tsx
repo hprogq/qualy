@@ -41,7 +41,7 @@ const styles = stylex.create({
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
-  above: { marginInlineStart: 8, fontSize: 13, color: tokens.mutedForeground },
+  above: { marginInlineStart: 4, fontSize: 13, color: tokens.mutedForeground },
   empty: { color: tokens.mutedForeground },
   glyph: { width: 14, height: 14, flexShrink: 0, color: tokens.mutedForeground },
   window: { padding: 0 },
@@ -73,25 +73,29 @@ export function UnitField({
   const line =
     chosen === null ? [] : lineageOf(new Map(units.map((unit) => [unit.id, unit])), chosen)
   const unit = line.at(-1)
+  const above = line
+    .slice(0, -1)
+    .slice(-2)
+    .map(({ name }) => name)
+    .join(' / ')
+  // what it says is part of what it is called: whoever speaks to the page says what they see
+  const says = [unit?.name ?? placeholder, above].filter((words) => words !== '').join(' ')
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
           id={id}
-          aria-label={unit === undefined ? label : `${label}: ${unit.name}`}
+          aria-label={`${label}: ${says}`}
           {...stylex.props(styles.field)}
         >
           <span {...stylex.props(styles.words, unit === undefined && styles.empty)}>
             {unit?.name ?? placeholder}
-            {line.length > 1 && (
-              <span {...stylex.props(styles.above)}>
-                {line
-                  .slice(0, -1)
-                  .slice(-2)
-                  .map(({ name }) => name)
-                  .join(' / ')}
-              </span>
+            {above !== '' && (
+              <>
+                {' '}
+                <span {...stylex.props(styles.above)}>{above}</span>
+              </>
             )}
           </span>
           <ChevronsUpDownIcon aria-hidden {...stylex.props(styles.glyph)} />
