@@ -6,6 +6,7 @@ import { Secrets } from '@qualy/plugin-secrets/plugin'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { PublicOriginResolver } from '../public-origin.ts'
 import { makeReadiness } from '../readiness.ts'
+import { makeWaysIn } from '../ways-in.ts'
 
 /** what administering the ways in stands on */
 export const providersDeps = Effect.gen(function* () {
@@ -17,6 +18,7 @@ export const providersDeps = Effect.gen(function* () {
     secrets: yield* Secrets,
     readiness: yield* makeReadiness,
     origin: yield* PublicOriginResolver,
+    waysIn: yield* makeWaysIn,
   }
 })
 

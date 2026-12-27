@@ -296,6 +296,8 @@ export type EntranceValue = string | boolean | number
 export interface EntranceKind {
   /** what this kind of entrance is called when one is being added */
   readonly label: Text
+  /** what an entrance of the kind connects to, in a line, for whoever is choosing one */
+  readonly about?: Text
   readonly fields: readonly EntranceField[]
   /**
    * The config keys that say whose accounts the entrance speaks for, and how

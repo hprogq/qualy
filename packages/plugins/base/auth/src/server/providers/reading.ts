@@ -4,51 +4,61 @@ import { ProviderNotFound } from '../errors.ts'
 import { iconOf } from '../login-icons.ts'
 import { configOf, entranceSecrets, type ReadinessGap, unreadableSecretsOf } from '../readiness.ts'
 import type { ProvidersDeps } from './deps.ts'
-import { providerRows, sessionsByUserType, tenantSlug, usageOf } from './rows.ts'
+import {
+  peopleWithNoOtherWay,
+  providerRows,
+  sessionsByUserType,
+  tenantSlug,
+  usageOf,
+} from './rows.ts'
 
 // The ways in as an administrator reads them.
 
 export const makeProviderReading = (deps: ProvidersDeps) => {
-  const { withDb, drivers, secrets, readiness, origin } = deps
+  const { withDb, drivers, secrets, readiness, origin, waysIn } = deps
+
+  type Row = Effect.Success<ReturnType<typeof providerRows>>[number]
+  /** a door as every page about doors has it */
+  const viewOf = Effect.fnUntraced(function* (row: Row, ready: boolean) {
+    const driver = (yield* drivers.forType(row.type))?.driver
+    const provisioning = driver?.provisioning
+    return {
+      id: row.id,
+      code: row.code,
+      type: row.type,
+      // what its driver calls the kind; none where no installed driver claims it
+      kindLabel:
+        provisioning === undefined
+          ? null
+          : provisioning.mode === 'tenant-managed'
+            ? provisioning.entrance.label
+            : provisioning.label,
+      name: row.name,
+      status: row.enabled ? ('active' as const) : ('disabled' as const),
+      setup: ready ? ('complete' as const) : ('incomplete' as const),
+      isSystem: row.isSystem,
+      sortOrder: row.sortOrder,
+      prominence: row.prominence,
+      recommended: row.recommended,
+      icon: iconOf(row.icon, driver?.icon),
+      iconChosen: row.icon !== null,
+      version: row.version,
+      createdAt: new Date(row.createdAt).toISOString(),
+      audience:
+        row.audienceMode === 'unrestricted'
+          ? ({ mode: 'unrestricted' } as const)
+          : ({ mode: 'allow-list', userTypeIds: row.userTypeIds } as const),
+    }
+  })
 
   return {
     list: Effect.fn('Iam.providers.list')(function* (tenantId: string) {
       const found = yield* withDb(providerRows(tenantId)).pipe(
         Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
       )
-      const rows = []
-      for (const row of found) {
-        const answer = yield* readiness(row)
-        const driver = (yield* drivers.forType(row.type))?.driver
-        const provisioning = driver?.provisioning
-        rows.push({
-          id: row.id,
-          code: row.code,
-          type: row.type,
-          // what its driver calls the kind; none where no installed driver claims it
-          kindLabel:
-            provisioning === undefined
-              ? null
-              : provisioning.mode === 'tenant-managed'
-                ? provisioning.entrance.label
-                : provisioning.label,
-          name: row.name,
-          status: row.enabled ? ('active' as const) : ('disabled' as const),
-          setup: answer.ready ? ('complete' as const) : ('incomplete' as const),
-          isSystem: row.isSystem,
-          sortOrder: row.sortOrder,
-          prominence: row.prominence,
-          recommended: row.recommended,
-          icon: iconOf(row.icon, driver?.icon),
-          iconChosen: row.icon !== null,
-          version: row.version,
-          audience:
-            row.audienceMode === 'unrestricted'
-              ? ({ mode: 'unrestricted' } as const)
-              : ({ mode: 'allow-list', userTypeIds: row.userTypeIds } as const),
-        })
-      }
-      return rows
+      return yield* Effect.forEach(found, (row) =>
+        Effect.flatMap(readiness(row), ({ ready }) => viewOf(row, ready)),
+      )
     }),
 
     /**
@@ -83,31 +93,7 @@ export const makeProviderReading = (deps: ProvidersDeps) => {
                 )
           return {
             callbackUrl,
-            provider: {
-              id: provider.id,
-              code: provider.code,
-              type: provider.type,
-              kindLabel:
-                kind === undefined
-                  ? null
-                  : kind.mode === 'tenant-managed'
-                    ? kind.entrance.label
-                    : kind.label,
-              name: provider.name,
-              status: provider.enabled ? ('active' as const) : ('disabled' as const),
-              setup: answer.ready ? ('complete' as const) : ('incomplete' as const),
-              isSystem: provider.isSystem,
-              sortOrder: provider.sortOrder,
-              prominence: provider.prominence,
-              recommended: provider.recommended,
-              icon: iconOf(provider.icon, driver?.icon),
-              iconChosen: provider.icon !== null,
-              version: provider.version,
-              audience:
-                provider.audienceMode === 'unrestricted'
-                  ? ({ mode: 'unrestricted' } as const)
-                  : ({ mode: 'allow-list', userTypeIds: provider.userTypeIds } as const),
-            },
+            provider: yield* viewOf(provider, answer.ready),
             missing: answer.missing as ReadinessGap[],
             // every setting as its box shows it, defaults included, so the
             // form and the fields it shows conditionally read the same values
@@ -131,6 +117,8 @@ export const makeProviderReading = (deps: ProvidersDeps) => {
             usage: {
               ...(yield* usageOf(tenantId, providerId)),
               sessionsByUserType: yield* sessionsByUserType(tenantId, providerId),
+              // nobody is shut out by closing a door that lets nobody in
+              onlyWay: yield* peopleWithNoOtherWay(tenantId, providerId, yield* waysIn(tenantId)),
             },
           }
         }),

@@ -26,5 +26,6 @@
   "field_renew": "每次都要求重新输入密码",
   "error_ticketRejected": "统一身份认证未能确认你的身份，请重试。",
   "error_upstreamUnavailable": "暂时无法连接统一身份认证，请稍后再试。",
-  "error_responseInvalid": "统一身份认证返回的结果无法识别，请联系管理员。"
+  "error_responseInvalid": "统一身份认证返回的结果无法识别，请联系管理员。",
+  "entrance_about": "接入机构已有的统一认证系统"
 }

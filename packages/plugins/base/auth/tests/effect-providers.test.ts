@@ -397,7 +397,12 @@ describe.runIf(postgresAvailable)('an entrance a tenant adds', () => {
       ])
       expect(answer.shell.config).toEqual({})
       expect(answer.shell.secrets).toEqual([{ key: 'clientSecret', stored: false, readable: true }])
-      expect(answer.shell.usage).toEqual({ bindings: 0, sessions: 0, sessionsByUserType: [] })
+      expect(answer.shell.usage).toEqual({
+        bindings: 0,
+        sessions: 0,
+        sessionsByUserType: [],
+        onlyWay: 0,
+      })
       expect(tagOf(answer.tooEarly)).toBe('AUTH_PROVIDER_CONFIG_INCOMPLETE')
       expect(failureOf(answer.tooEarly)?.['missing']).toEqual([
         { kind: 'field', key: 'server' },
@@ -1625,6 +1630,157 @@ describe.runIf(postgresAvailable)('the sign-in page arrangement', () => {
         'auth.provider.recommend',
         'auth.provider.reorder',
       ])
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  // A door out of service is not on the page: it takes none of the room there
+  // is, and where the room was given away meanwhile it comes back in the rest.
+  it('gives the room of a door out of service away, and finds it another place', async () => {
+    const db = await createTestContext('providers-room')
+    try {
+      const f = await seed(db.url)
+      const answer = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const iam = yield* Iam
+            const door = (code: string, enabled: boolean) =>
+              Effect.map(
+                runSql(sql`
+                  insert into auth_providers (tenant_id, code, type, name, config, enabled)
+                  values (${f.tenant}, ${code}, 'badge', ${code},
+                          '{"server":"https://b.example"}'::jsonb, ${enabled}) returning id`),
+                (result) => one<{ id: string }>(result).id,
+              )
+            const a = yield* door('a', true)
+            const b = yield* door('b', true)
+            const resting = yield* door('resting', false)
+            // four named, and three of them on the page
+            yield* iam.providers.reorder(
+              f.tenant,
+              { primary: [a, resting, f.local.id, b], secondary: [] },
+              f.as,
+            )
+            const before = yield* iam.providers.list(f.tenant)
+            yield* iam.providers.setStatus(f.tenant, resting, 'active', 1, f.as)
+            const crowded = yield* iam.providers.list(f.tenant)
+            // with room again, one that rests comes back where it was
+            yield* iam.providers.setStatus(f.tenant, a, 'disabled', 1, f.as)
+            yield* iam.providers.setStatus(f.tenant, a, 'active', 2, f.as)
+            const { rows } = yield* runSql<{ changes: { field: string; to: string }[] }>(sql`
+              select details -> 'changes' as changes from audit_events
+               where action_code = 'auth.provider.reorder'`)
+            return { before, crowded, back: yield* iam.providers.list(f.tenant), rows }
+          }),
+        ),
+      )
+      const places = (rows: readonly { code: string; prominence: string }[]) =>
+        Object.fromEntries(rows.map((row) => [row.code, row.prominence]))
+      expect(places(answer.before)).toMatchObject({ resting: 'primary' })
+      expect(places(answer.crowded)).toEqual({
+        a: 'primary',
+        local: 'primary',
+        b: 'primary',
+        resting: 'secondary',
+      })
+      expect(places(answer.back)).toMatchObject({ a: 'primary' })
+      // the record says how the page has them, which one out of service is not on
+      expect(answer.rows[0]!.changes).toEqual(
+        ['a', 'Local', 'b'].map((to) => ({ field: 'primary', from: null, to })),
+      )
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('counts who would be left without a way in, by every other door that takes them', async () => {
+    const db = await createTestContext('providers-only-way')
+    try {
+      const f = await seed(db.url)
+      const answer = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const iam = yield* Iam
+            const badgeDoor = one<{ id: string }>(
+              yield* runSql(sql`
+                insert into auth_providers (tenant_id, code, type, name, config)
+                values (${f.tenant}, 'badge', 'badge', 'Badge',
+                        '{"server":"https://b.example"}'::jsonb) returning id`),
+            ).id
+            // Ada has a number as well as a mailbox; Grace has the mailbox alone
+            yield* runSql(sql`update users set business_no = 'S1' where id = ${f.person}`)
+            yield* runSql(sql`
+              insert into users (tenant_id, display_name, user_type_id, primary_org_node_id, email)
+              select tenant_id, 'Grace', user_type_id, primary_org_node_id, 'grace@school.edu'
+                from users where id = ${f.person}`)
+            const left = (id: string) =>
+              Effect.map(iam.providers.detail(f.tenant, id), ({ usage }) => usage.onlyWay)
+            const both = { local: yield* left(f.local.id), badge: yield* left(badgeDoor) }
+            yield* iam.providers.setStatus(f.tenant, badgeDoor, 'disabled', 1, f.as)
+            return { both, alone: yield* left(f.local.id), closed: yield* left(badgeDoor) }
+          }),
+        ),
+      )
+      // the administrator and Grace, whom only their address tells apart
+      expect(answer.both).toEqual({ local: 2, badge: 0 })
+      expect(answer.alone).toBe(3)
+      // nobody is shut out by closing a door that lets nobody in
+      expect(answer.closed).toBe(0)
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('tells of the last thirty days by the calendar of whoever reads, and not of who it was', async () => {
+    const db = await createTestContext('providers-activity')
+    try {
+      const f = await seed(db.url)
+      const answer = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const iam = yield* Iam
+            const attempt = (ago: string, person: string | null, reason: string | null) =>
+              runSql(sql`
+                insert into sign_in_events
+                  (tenant_id, provider_id, provider_type, provider_code, user_id, outcome,
+                   reason_code, occurred_at)
+                values (${f.tenant}, ${f.local.id}, 'local', 'local', ${person},
+                        ${reason === null ? 'success' : 'failure'}, ${reason},
+                        now() - ${ago}::interval)`)
+            yield* attempt('0 seconds', f.person, null)
+            yield* attempt('0 seconds', f.person, null)
+            yield* attempt('0 seconds', f.admin, null)
+            yield* attempt('0 seconds', null, 'user-not-found')
+            yield* attempt('10 days', f.person, 'invalid-credentials')
+            yield* attempt('10 days', f.person, 'invalid-credentials')
+            yield* attempt('40 days', f.person, null)
+            return {
+              month: yield* iam.providers.activity(f.tenant, 'Asia/Shanghai'),
+              nowhere: yield* Effect.result(iam.providers.activity(f.tenant, 'Nowhere/Land')),
+            }
+          }),
+        ),
+      )
+      expect(tagOf(answer.nowhere)).toBe('BAD_REQUEST')
+      const { starts, doors } = answer.month
+      expect(starts).toHaveLength(30)
+      expect(doors).toHaveLength(1)
+      const [door] = doors
+      expect(door).toMatchObject({
+        providerId: f.local.id,
+        people: 2,
+        reasons: [
+          { reason: 'invalid-credentials', times: 2 },
+          { reason: 'user-not-found', times: 1 },
+        ],
+      })
+      expect(door!.days.at(-1)).toEqual({ succeeded: 3, failed: 1 })
+      expect(door!.days[19]).toEqual({ succeeded: 0, failed: 2 })
+      expect(JSON.stringify(answer.month)).not.toContain(f.person)
     } finally {
       await db.dispose()
     }

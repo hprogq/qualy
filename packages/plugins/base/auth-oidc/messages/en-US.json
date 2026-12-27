@@ -19,5 +19,6 @@
   "field_tokenAuthPost": "In the request body",
   "field_clockSkew": "Clock tolerance, in seconds",
   "error_rejected": "The identity provider did not confirm who you are. Try again.",
-  "error_unavailable": "The identity provider cannot be reached right now. Try again later."
+  "error_unavailable": "The identity provider cannot be reached right now. Try again later.",
+  "entrance_about": "Connects to an identity service that speaks OIDC"
 }

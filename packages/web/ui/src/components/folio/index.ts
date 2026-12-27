@@ -30,4 +30,5 @@ export {
   FolioPart,
   HandLine,
   LineOf,
+  ToldNote,
 } from './parts.tsx'

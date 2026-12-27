@@ -5,5 +5,6 @@
   "field_enterpriseUrl": "GitHub Enterprise Server address",
   "field_enterpriseUrlHint": "Leave empty for github.com",
   "error_rejected": "GitHub did not confirm your account. Try again.",
-  "error_unavailable": "GitHub cannot be reached right now. Try again later."
+  "error_unavailable": "GitHub cannot be reached right now. Try again later.",
+  "entrance_about": "Signs in with a GitHub account each person links"
 }

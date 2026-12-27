@@ -124,6 +124,7 @@
     "./folio": "./src/components/folio/index.ts",
     "./outline": "./src/components/outline/index.ts",
     "./folio/widths.stylex": "./src/components/folio/widths.stylex.ts",
+    "./scheme-scope": "./src/components/scheme-scope.tsx",
     "./screen": "./src/components/screen/index.ts",
     "./stylex-probe": "./src/components/stylex-probe.tsx",
     "./theme/marks.stylex": "./src/theme/marks.stylex.ts",

@@ -164,6 +164,7 @@ export const driver: LoginDriver = {
     mode: 'tenant-managed',
     entrance: {
       label: text(m.entrance_kind),
+      about: text(m.entrance_about),
       fields,
       // a `sub` means one account to one issuer, and may mean another to
       // another client of it (pairwise subjects). Where its keys and tokens

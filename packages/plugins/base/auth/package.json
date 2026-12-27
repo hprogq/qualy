@@ -26,7 +26,10 @@
     "./client/account/AccountProfilePage": "./src/client/account/AccountProfilePage.tsx",
     "./client/account/AccountSecurityPage": "./src/client/account/AccountSecurityPage.tsx",
     "./client/api": "./src/client/api.ts",
-    "./client/iam/LoginMethodsPage": "./src/client/iam/LoginMethodsPage.tsx",
+    "./client/iam/LoginMethodsPage": {
+      "react-server": "./src/client/iam/LoginMethodsPage.server.tsx",
+      "default": "./src/client/iam/LoginMethodsPage.tsx"
+    },
     "./client/iam/OrgNodePicker": "./src/client/iam/OrgNodePicker.tsx",
     "./client/iam/OrgNodePickerView": "./src/client/iam/OrgNodePickerView.tsx",
     "./client/iam/PeopleImportPicker": "./src/client/iam/PeopleImportPicker.tsx",
@@ -71,6 +74,7 @@
     "@qualy/audit-contract": "workspace:*",
     "@qualy/auth-contract": "workspace:*",
     "@qualy/brand": "workspace:*",
+    "@qualy/date-format": "workspace:*",
     "@qualy/i18n-contract": "workspace:*",
     "@qualy/org-contract": "workspace:*",
     "@qualy/plugin-captcha": "workspace:*",

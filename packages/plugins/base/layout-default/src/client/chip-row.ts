@@ -95,6 +95,8 @@ export const chips = stylex.create({
     gap: 6,
     height: 34,
     paddingInline: 14,
+    // brought into view it stands clear of the fade, with the next one begun
+    scrollMarginInline: 30,
     borderRadius: 9999,
     backgroundColor: tokens.surfaceMuted,
     fontSize: 13.5,

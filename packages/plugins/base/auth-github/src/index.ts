@@ -86,6 +86,7 @@ export const driver: LoginDriver = {
     mode: 'tenant-managed',
     entrance: {
       label: text(m.entrance_kind),
+      about: text(m.entrance_about),
       fields,
       // an account id means one account on one server; on another server
       // the same number is somebody else

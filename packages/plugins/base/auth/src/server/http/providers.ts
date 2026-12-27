@@ -25,6 +25,14 @@ export const providerHandlers = handlersOf({
     }
   }),
 
+  getAuthProviderActivity: Effect.fn('iam.getAuthProviderActivity.handler')(function* ({ query }) {
+    const iam = yield* Iam
+    const rbac = yield* Rbac
+    const principal = yield* CurrentUser
+    yield* rbac.require(principal, 'auth.provider.read')
+    return yield* iam.providers.activity(principal.tenantId, query.zone)
+  }),
+
   listAuthProviderKinds: Effect.fn('iam.listAuthProviderKinds.handler')(function* () {
     const iam = yield* Iam
     const rbac = yield* Rbac

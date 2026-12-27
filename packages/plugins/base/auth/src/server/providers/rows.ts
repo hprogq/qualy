@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import type { LoginProminence } from '@qualy/auth-contract/login'
 import { db } from '../db.ts'
+import { getsIn, type WayIn } from '../ways-in.ts'
 
 // The ways in as they are stored, and what is open through each of them.
 
@@ -26,6 +27,7 @@ export const providerRows = (tenantId: string) =>
         'p.sortOrder',
         'p.recommended',
         'p.icon',
+        'p.createdAt',
         eb.ref('p.prominence').$castTo<LoginProminence>().as('prominence'),
         'p.version',
         eb.ref('p.audienceMode').$castTo<'unrestricted' | 'allow-list'>().as('audienceMode'),
@@ -186,6 +188,42 @@ export const usageOf = (tenantId: string, providerId: string) =>
         sessions: Number(row.sessions ?? 0),
       })),
     )
+
+/**
+ * How many people in service could come in through this door and through no
+ * other: who would be shut out were it to close.
+ */
+export const peopleWithNoOtherWay = (
+  tenantId: string,
+  providerId: string,
+  ways: readonly WayIn[],
+) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('User as u')
+        .where('u.tenantId', '=', tenantId)
+        .where('u.deletedAt', 'is', null)
+        .where('u.enabled', '=', true)
+        .where((eb) => {
+          const person = {
+            id: eb.ref('u.id'),
+            tenantId: eb.ref('u.tenantId'),
+            userTypeId: eb.ref('u.userTypeId'),
+            email: eb.ref('u.email'),
+            businessNo: eb.ref('u.businessNo'),
+            enabled: eb.ref('u.enabled'),
+          }
+          const [here, elsewhere] = [
+            ways.filter((way) => way.id === providerId),
+            ways.filter((way) => way.id !== providerId),
+          ]
+          return sql<boolean>`(${getsIn(person, here)} and not ${getsIn(person, elsewhere)})`
+        })
+        .select(sql<number>`count(*)::int`.as('people'))
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map((row) => row.people))
 
 /**
  * The live sessions the door opened, by the type of whoever holds them: what

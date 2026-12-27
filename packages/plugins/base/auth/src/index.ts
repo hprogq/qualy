@@ -366,6 +366,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/iam/LoginMethodsPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.provider.read'),
+    object: { type: 'auth.provider', param: 'provider', in: 'query' },
     navigation: {
       label: text(m.navigation_loginMethods),
       icon: 'key-round',

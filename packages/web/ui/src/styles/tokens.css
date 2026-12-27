@@ -9,6 +9,9 @@
  * told apart from the canvas by their edge and their shadow, not by
  * lightness - the border and elevation tokens carry that. Dark mode flips
  * on the .dark root class as before. */
+/* `.light` and `.dark` also set a part of a page apart from the rest: a picture
+   of how something looks in the scheme the page is not in */
+.light,
 :root {
   color-scheme: light;
   --q-background: oklch(0.99 0.001 80);

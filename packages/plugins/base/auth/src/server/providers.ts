@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { makeProviderActivity } from './providers/activity.ts'
 import { makeArranging } from './providers/arranging.ts'
 import { makeProvidersAuthority } from './providers/authority.ts'
 import { makeConfiguring } from './providers/configuring.ts'
@@ -26,6 +27,7 @@ export const makeProviders = Effect.fn('Auth.makeProviders')(function* () {
     ...makeConfiguring(deps, authority),
     ...makeArranging(deps, authority),
     ...makeProviderReading(deps),
+    ...makeProviderActivity(deps),
   }
 })
 

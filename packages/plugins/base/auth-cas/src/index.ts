@@ -170,6 +170,7 @@ export const driver: LoginDriver = {
     mode: 'tenant-managed',
     entrance: {
       label: text(m.entrance_kind),
+      about: text(m.entrance_about),
       fields,
       // which server is believed, and where in its answer the person's
       // number is read: once somebody has come in, another answer to either

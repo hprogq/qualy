@@ -5,6 +5,7 @@ import { translateConstraints } from '@qualy/plugin-database/server/constraints'
 import type { Principal } from '@qualy/rbac-contract'
 import { ProviderCreated, ProviderUpdated } from '../../actions.ts'
 import { actorOf } from '../audit-actor.ts'
+import { iconOf } from '../login-icons.ts'
 import { db } from '../db.ts'
 import {
   effectiveValues,
@@ -45,6 +46,8 @@ export const makeConfiguring = (
               {
                 type: driver.type,
                 label: driver.provisioning.entrance.label,
+                about: driver.provisioning.entrance.about ?? null,
+                icon: iconOf(null, driver.icon),
                 // flat rather than a union per kind: a screen reads every
                 // field the same way and ignores what its kind does not use
                 fields: driver.provisioning.entrance.fields.map((field) => ({

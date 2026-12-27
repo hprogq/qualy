@@ -174,31 +174,35 @@ const styles = stylex.create({
   },
 })
 
-/**
- * What has to be known of everything on the sheet before the first part of
- * it: that something in it waits to be mended, or that it cannot be changed.
- */
-export function FolioNote({
-  due = false,
-  act,
-  children,
-  ...marks
-}: {
+interface Told {
   /** something is wrong until somebody does something about it */
   due?: boolean
   /** what may be done about it */
   act?: ReactNode
   children: ReactNode
   'data-testid'?: string
-}) {
+}
+
+/** something to know before what it stands over: in a window, or in a part of a sheet */
+export function ToldNote({ due = false, act, children, ...marks }: Told) {
   const Glyph = due ? TriangleAlertIcon : InfoIcon
   return (
-    <div {...marks} {...stylex.props(styles.noted)}>
-      <div role="status" {...stylex.props(styles.told, due && styles.toldDue)}>
-        <Glyph aria-hidden {...stylex.props(styles.toldGlyph)} />
-        <span {...stylex.props(styles.toldSays)}>{children}</span>
-        {act}
-      </div>
+    <div {...marks} role="status" {...stylex.props(styles.told, due && styles.toldDue)}>
+      <Glyph aria-hidden {...stylex.props(styles.toldGlyph)} />
+      <span {...stylex.props(styles.toldSays)}>{children}</span>
+      {act}
+    </div>
+  )
+}
+
+/**
+ * What has to be known of everything on the sheet before the first part of
+ * it: that something in it waits to be mended, or that it cannot be changed.
+ */
+export function FolioNote(told: Told) {
+  return (
+    <div {...stylex.props(styles.noted)}>
+      <ToldNote {...told} />
     </div>
   )
 }

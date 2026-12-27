@@ -21,6 +21,7 @@ export const FROZEN_ROUTES = [
   'POST /auth/email-verifications/redemptions',
   'POST /auth/email-changes/redemptions',
   'PUT /auth/providers/{providerId}/audience',
+  'GET /auth/provider-activity',
   'GET /auth/provider-kinds',
   'POST /auth/providers',
   'GET /auth/providers/{providerId}',

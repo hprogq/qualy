@@ -67,6 +67,21 @@ describe('semantic token completeness', () => {
     expect(missing).toEqual([])
   })
 
+  it('a part of a page in a scheme of its own reads every token again', () => {
+    // one left out keeps the colour of the scheme the page is in, and shows
+    // only where the two meet
+    const named = (source: string) =>
+      [...source.matchAll(/^ {2}(\w+): '(var\(--q-[a-z0-9-]+\))',$/gm)].map(
+        ([, name, value]) => `${name!} ${value!}`,
+      )
+    const scope = readFileSync(
+      join(root, 'packages/web/ui/src/components/scheme-scope.tsx'),
+      'utf8',
+    )
+    expect(named(stylexFace).length).toBeGreaterThan(0)
+    expect(named(scope)).toEqual(named(stylexFace))
+  })
+
   it('every token the StyleX face points at is declared', () => {
     // the incident's exact shape: tokens.stylex.ts already carried
     // var(--q-warning) while tokens.css had no such declaration

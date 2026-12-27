@@ -26,5 +26,6 @@
   "field_renew": "Ask for the password every time",
   "error_ticketRejected": "Single sign-on did not confirm who you are. Try again.",
   "error_upstreamUnavailable": "Single sign-on cannot be reached right now. Try again later.",
-  "error_responseInvalid": "Single sign-on answered in a way Qualy cannot read. Contact an administrator."
+  "error_responseInvalid": "Single sign-on answered in a way Qualy cannot read. Contact an administrator.",
+  "entrance_about": "Connects to a single sign-on server your organization runs"
 }

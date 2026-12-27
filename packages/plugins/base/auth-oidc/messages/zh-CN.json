@@ -19,5 +19,6 @@
   "field_tokenAuthPost": "放在请求体中",
   "field_clockSkew": "时钟容差(秒)",
   "error_rejected": "身份提供方未能确认你的身份，请重试。",
-  "error_unavailable": "暂时无法连接身份提供方，请稍后再试。"
+  "error_unavailable": "暂时无法连接身份提供方，请稍后再试。",
+  "entrance_about": "接入支持 OIDC 协议的身份服务"
 }

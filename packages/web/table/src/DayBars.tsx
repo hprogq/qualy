@@ -14,6 +14,7 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   chart: { position: 'relative', touchAction: 'pan-y', userSelect: 'none', cursor: 'crosshair' },
+  looked: { cursor: 'default' },
   days: { display: 'flex', alignItems: 'flex-end', gap: 2 },
   tall: (height: number) => ({ height }),
   day: {
@@ -87,7 +88,7 @@ export function DayBars({
   starts,
   height = 58,
   says,
-  range,
+  range = null,
   onRange,
 }: {
   days: readonly OnDay[]
@@ -96,8 +97,9 @@ export function DayBars({
   height?: number
   /** how many there were on a day, in the words of whatever they are */
   says: (day: OnDay) => string
-  range: DayRange | null
-  onRange: (range: DayRange | null) => void
+  range?: DayRange | null
+  /** without it no days can be chosen, and the picture is only looked at */
+  onRange?: (range: DayRange | null) => void
 }) {
   const { day: dayWord } = useWhen()
   const box = useRef<HTMLDivElement | null>(null)
@@ -121,7 +123,11 @@ export function DayBars({
     (_, index) => index * EVERY,
   ).filter((day) => days.length - day > days.length * 0.12)
   return (
-    <div aria-hidden data-testid="day-bars" {...stylex.props(styles.chart)}>
+    <div
+      aria-hidden
+      data-testid="day-bars"
+      {...stylex.props(styles.chart, onRange === undefined && styles.looked)}
+    >
       {over !== null && days[over] !== undefined && (
         <span
           {...stylex.props(
@@ -141,7 +147,7 @@ export function DayBars({
         }}
         onPointerLeave={() => setOver(null)}
         onPointerDown={(event) => {
-          if (event.button !== 0) return
+          if (event.button !== 0 || onRange === undefined) return
           event.currentTarget.setPointerCapture(event.pointerId)
           const day = at(event.clientX)
           setDrawn({ from: day, to: day })
@@ -150,7 +156,7 @@ export function DayBars({
           if (shown !== null && drawn !== null) {
             // a press on the one day that is chosen lets go of it
             const same = range !== null && range[0] === shown[0] && range[1] === shown[1]
-            onRange(same ? null : shown)
+            onRange?.(same ? null : shown)
           }
           setDrawn(null)
         }}

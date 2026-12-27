@@ -1832,6 +1832,9 @@ importers:
       '@qualy/brand':
         specifier: workspace:*
         version: link:../../../web/brand
+      '@qualy/date-format':
+        specifier: workspace:*
+        version: link:../../../core/date-format
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../../contracts/i18n

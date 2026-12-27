@@ -225,33 +225,41 @@ export const ProviderDeleted = AuditAction.define({
 export const ProviderStatusChanged = AuditAction.define({
   code: 'auth.provider.status',
   target: 'auth.provider',
-  version: 1,
+  version: 2,
   area: loginsArea,
   name: text(m.audit_providerStatus),
+  fields: { enabled: text(m.audit_enabled), disabled: text(m.audit_disabled) },
   // `endedSessions`: signed out because the entrance went out of service
   details: Schema.Struct({
     status: Schema.Literals(['active', 'disabled']),
     endedSessions: Schema.Number,
+    changes: auditChanges,
   }),
 })
 
 export const ProvidersReordered = AuditAction.define({
   code: 'auth.provider.reorder',
   target: 'auth.provider',
-  version: 1,
+  version: 2,
   area: loginsArea,
   name: text(m.audit_providerReorder),
+  fields: { primary: text(m.audit_primary), secondary: text(m.audit_secondary) },
   // `primary`: the doors listed in full, first in `order`
-  details: Schema.Struct({ order: Schema.Array(id), primary: Schema.Array(id) }),
+  details: Schema.Struct({
+    order: Schema.Array(id),
+    primary: Schema.Array(id),
+    changes: auditChanges,
+  }),
 })
 
 export const ProviderRecommended = AuditAction.define({
   code: 'auth.provider.recommend',
   target: 'auth.provider',
-  version: 1,
+  version: 2,
   area: loginsArea,
   name: text(m.audit_providerRecommend),
-  details: Schema.Struct({ providerId: Schema.NullOr(id) }),
+  fields: { none: text(m.audit_noRecommendation) },
+  details: Schema.Struct({ providerId: Schema.NullOr(id), changes: auditChanges }),
 })
 
 // how a door is drawn: one of the page's own icons, an uploaded image, or its

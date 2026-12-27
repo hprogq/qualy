@@ -1,6 +1,14 @@
 import { Schema } from 'effect'
 import { HttpApiEndpoint } from 'effect/http-api'
-import { changed, expectedVersion, kebabCode, trimmedName, uuidInput } from '@qualy/api-kit/schema'
+import {
+  BadRequest,
+  boundedText,
+  changed,
+  expectedVersion,
+  kebabCode,
+  trimmedName,
+  uuidInput,
+} from '@qualy/api-kit/schema'
 import { BUILTIN_LOGIN_ICONS } from '@qualy/auth-contract/login-icons'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
@@ -73,6 +81,7 @@ const authProvider = Schema.Struct({
   /** whether that icon is a choice somebody made rather than its kind's own */
   iconChosen: Schema.Boolean,
   version: Schema.Number,
+  createdAt: Schema.String,
   audience: audiencePolicyView,
 })
 
@@ -91,6 +100,26 @@ export const providerEndpoints = [
     }),
     error: [AccessDenied],
   }).middleware(Authenticated),
+  // How each door has been used in the last days, on the calendar of whoever
+  // reads it: counts alone, since who came in is the trail's to tell.
+  HttpApiEndpoint.get('getAuthProviderActivity', '/auth/provider-activity', {
+    query: Schema.Struct({ zone: boundedText(64) }),
+    success: Schema.Struct({
+      /** when each day began, the last of them today */
+      starts: Schema.Array(Schema.Number),
+      doors: Schema.Array(
+        Schema.Struct({
+          providerId: Schema.String,
+          /** how many different people came in */
+          people: Schema.Number,
+          days: Schema.Array(Schema.Struct({ succeeded: Schema.Number, failed: Schema.Number })),
+          /** what the failures were for, the most frequent first */
+          reasons: Schema.Array(Schema.Struct({ reason: Schema.String, times: Schema.Number })),
+        }),
+      ),
+    }),
+    error: [BadRequest, AccessDenied],
+  }).middleware(Authenticated),
   // The kinds of entrance that can be added, each with what it needs to be
   // told. What a CAS server or an OAuth client needs is the driver's
   // knowledge; the form is built from what it declares here.
@@ -100,6 +129,9 @@ export const providerEndpoints = [
         Schema.Struct({
           type: Schema.String,
           label: Schema.String,
+          /** what a door of the kind connects to, in a line */
+          about: Schema.NullOr(Schema.String),
+          icon: loginMethodIcon,
           fields: Schema.Array(
             Schema.Struct({
               key: Schema.String,
@@ -161,6 +193,8 @@ export const providerEndpoints = [
         sessionsByUserType: Schema.Array(
           Schema.Struct({ userTypeId: Schema.String, sessions: Schema.Number }),
         ),
+        /** how many people in service have no other way in while this one is open */
+        onlyWay: Schema.Number,
       }),
     }),
     error: [ProviderNotFound, AccessDenied],

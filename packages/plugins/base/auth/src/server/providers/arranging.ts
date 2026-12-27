@@ -96,7 +96,9 @@ export const makeArranging = (
      * transaction: the sessions signed in through it, and the redirects
      * somebody set out on and has not come back from. What it is stays -
      * its settings, its secrets and the accounts bound through it - so
-     * putting it back in service is all it takes to use it again.
+     * putting it back in service is all it takes to use it again. Where the
+     * sign-in page lists as many doors in full as it has room for by then, it
+     * comes back among the rest.
      */
     setStatus: Effect.fn('Iam.providers.setStatus')(function* (
       tenantId: string,
@@ -109,10 +111,18 @@ export const makeArranging = (
         Effect.gen(function* () {
           const provider = yield* current(tenantId, providerId, expectedVersion)
           yield* stillReady({ ...provider, enabled: status === 'active' }, provider.config)
+          const inFull = (yield* providerRows(tenantId)).filter(
+            (row) => row.enabled && row.id !== providerId && row.prominence === 'primary',
+          )
+          const crowded = status === 'active' && inFull.length >= MAX_PRIMARY_LOGIN_METHODS
           yield* db.query((k) =>
             k
               .updateTable('AuthProvider')
-              .set({ enabled: status === 'active', version: provider.version + 1 })
+              .set({
+                enabled: status === 'active',
+                version: provider.version + 1,
+                ...(crowded ? { prominence: 'secondary', recommended: false } : {}),
+              })
               .where('tenantId', '=', tenantId)
               .where('id', '=', providerId)
               .execute(),
@@ -127,7 +137,13 @@ export const makeArranging = (
             tenantId,
             actor: yield* actorOf(tenantId, as),
             target: { id: provider.id, label: provider.name },
-            details: { status, endedSessions },
+            details: {
+              status,
+              endedSessions,
+              changes: [
+                { field: status === 'active' ? 'enabled' : 'disabled', from: null, to: null },
+              ],
+            },
           })
           return provider.version + 1
         }),
@@ -206,7 +222,8 @@ export const makeArranging = (
      * How the sign-in page presents its doors, said whole: the ones listed in
      * full in their order, then the rest in theirs. A list that names a
      * stranger or leaves a door out is refused rather than half applied, and
-     * so is one that lists more doors in full than the page has room for.
+     * so is one that lists more doors in full than the page has room for;
+     * a door out of service is not on the page and takes none of it.
      * A recommended door moved out of the full list stops being recommended:
      * only a door listed in full can be.
      */
@@ -218,7 +235,7 @@ export const makeArranging = (
       return yield* write(tenantId, as, [MANAGE], () =>
         Effect.gen(function* () {
           const standing = yield* providerRows(tenantId)
-          const known = new Set(standing.map((row) => row.id))
+          const known = new Map(standing.map((row) => [row.id, row]))
           const primary = [...new Set(arrangement.primary)]
           const secondary = [...new Set(arrangement.secondary)].filter(
             (id) => !primary.includes(id),
@@ -227,7 +244,12 @@ export const makeArranging = (
           if (asked.length !== standing.length || asked.some((id) => !known.has(id))) {
             return yield* new ProviderNotFound()
           }
-          if (primary.length > MAX_PRIMARY_LOGIN_METHODS) {
+          const shown = (ids: readonly string[]) =>
+            ids.flatMap((id) => {
+              const row = known.get(id)
+              return row?.enabled === true ? [row.name] : []
+            })
+          if (shown(primary).length > MAX_PRIMARY_LOGIN_METHODS) {
             return yield* new ProviderArrangementInvalid({ reason: 'primary-full' })
           }
           for (const [index, id] of asked.entries()) {
@@ -251,7 +273,15 @@ export const makeArranging = (
             tenantId,
             actor: yield* actorOf(tenantId, as),
             target: { id: tenantId },
-            details: { order: asked, primary },
+            details: {
+              order: asked,
+              primary,
+              // how the page has them now, each group by name
+              changes: [
+                ...shown(primary).map((to) => ({ field: 'primary', from: null, to })),
+                ...shown(secondary).map((to) => ({ field: 'secondary', from: null, to })),
+              ],
+            },
           })
         }),
       )
@@ -301,7 +331,10 @@ export const makeArranging = (
             tenantId,
             actor: yield* actorOf(tenantId, as),
             target: chosen === undefined ? { id: tenantId } : { id: chosen.id, label: chosen.name },
-            details: { providerId: chosen?.id ?? null },
+            details: {
+              providerId: chosen?.id ?? null,
+              changes: chosen === undefined ? [{ field: 'none', from: null, to: null }] : [],
+            },
           })
         }),
       )
