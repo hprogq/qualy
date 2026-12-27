@@ -7,6 +7,22 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { Access } from '../src/server/index.ts'
 import { ok, run, seed, tagOf } from './support/rbac.ts'
 
+/** what a form is told of one person holding one role at one place, before it is given */
+const verdict = (
+  tenantId: string,
+  { userId, roleId, orgNodeId }: { userId: string; roleId: string; orgNodeId: string },
+  by: Principal,
+) =>
+  Effect.gen(function* () {
+    const { grants } = yield* Access
+    const [refusal] = yield* grants.survey.judge(
+      tenantId,
+      { roleId, pairs: [{ userId, orgNodeId }] },
+      by,
+    )
+    return refusal!
+  })
+
 // Who may give which role to whom, and where.
 
 describe.runIf(postgresAvailable).concurrent('giving a role', () => {
@@ -301,7 +317,7 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
     }
   })
 
-  it('offers only roles the write would actually accept, and says when nobody is there', async () => {
+  it('tells before it is given whether the write would accept it, and when nobody is there', async () => {
     const db = await createTestContext('effect-grant-options')
     try {
       const exit = await run(
@@ -320,8 +336,8 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
               sql`select id from org_types where tenant_id = ${f.tenant} and name = 'U'`,
             ),
           ).id
-          // an active, assignable role nobody is eligible for: it must not be
-          // offered, because the write would refuse it
+          // an active, assignable role nobody is eligible for: the write would
+          // refuse it
           const ineligible = yield* access.roles.create(
             f.tenant,
             {
@@ -350,54 +366,35 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
             insert into role_allowed_org_types (tenant_id, role_id, org_type_id)
             values (${f.tenant}, ${f.plainRole}, ${orgType})`)
 
-          // asked about somebody other than the asker: nothing is on offer
-          // for oneself, and that refusal would drown the ones under test
-          const offered = yield* access.grants.options(
-            f.tenant,
-            {
-              userId: f.anchored.userId,
-              target: { kind: 'org-node', orgNodeId: f.child, coverage: 'self' },
-            },
+          // asked about somebody other than the asker: that refusal would drown
+          // the ones under test
+          const { userId } = f.anchored
+          const asked = (roleId: string, by: Principal, who = userId) =>
+            verdict(f.tenant, { userId: who, roleId, orgNodeId: f.child }, by)
+          const offered = {
+            local: yield* asked(f.plainRole, f.principal),
+            closed: yield* asked(ineligible, f.principal),
+          }
+          // somebody who is not there is not somebody who may not hold it
+          const absent = yield* asked(
+            f.plainRole,
             f.principal,
-          )
-          // a request naming somebody who is not there is told so, rather than
-          // being handed an empty list that reads as a permission answer
-          const absent = yield* Effect.result(
-            access.grants.options(
-              f.tenant,
-              {
-                userId: '00000000-0000-7000-8000-000000000000',
-                target: { kind: 'tenant' },
-              },
-              f.principal,
-            ),
+            '00000000-0000-7000-8000-000000000000',
           )
           // a caller who administers grants nowhere: nothing here is theirs
-          // to give, and the list has to say so rather than offer a press
-          // the write will answer 403 to
-          const outOfReach = yield* access.grants.options(
-            f.tenant,
-            {
-              userId: f.anchored.userId,
-              target: { kind: 'org-node', orgNodeId: f.child, coverage: 'self' },
-            },
-            f.anchored,
-          )
+          // to give, and it is said before the write answers 403 to a press
+          const outOfReach = [
+            yield* asked(f.plainRole, f.anchored),
+            yield* asked(ineligible, f.anchored),
+          ]
           return { offered, absent, outOfReach }
         }),
       )
       const answer = ok(exit)
-      // every candidate comes back; only one of them can actually be given,
-      // and the others say why so a screen can pass the reason on
-      expect(
-        answer.offered.filter((role) => role.refusal === null).map((role) => role.code),
-      ).toEqual(['local'])
-      expect(answer.offered.find((role) => role.code === 'closed')?.refusal).toBe('user-type')
-      expect(tagOf(answer.absent)).toBe('GRANT_USER_NOT_FOUND')
-      // the reach question does not depend on the role, so it is one answer
-      // over the whole list rather than a press per candidate
-      expect(answer.outOfReach.length).toBeGreaterThan(0)
-      expect(answer.outOfReach.every((role) => role.refusal === 'authority')).toBe(true)
+      // only one of them can actually be given, and the other says why
+      expect(answer.offered).toEqual({ local: null, closed: 'user-type' })
+      expect(answer.absent).toBe('unavailable')
+      expect(answer.outOfReach).toEqual(['authority', 'authority'])
     } finally {
       await db.dispose()
     }
@@ -545,14 +542,9 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
               orgNodeId: f.child,
               by: f.principal,
             }))._tag,
-            offered: (yield* access.grants.options(
-              f.tenant,
-              {
-                userId: li,
-                target: { kind: 'org-node', orgNodeId: f.child, coverage: 'self' },
-              },
-              f.anchored,
-            )).map((candidate) => ({ code: candidate.code, refusal: candidate.refusal })),
+            told: yield* Effect.forEach([counsellor, collegeAdmin], (roleId) =>
+              verdict(f.tenant, { userId: li, roleId, orgNodeId: f.child }, f.anchored),
+            ),
           }
         }),
       )
@@ -562,11 +554,8 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
       expect(answer.elsewhere).toBe('GRANT_RULE_REFUSED')
       expect(answer.themselves).toBe('Success')
       expect(answer.canonical).toBe('Success')
-      // the picker tells the same truth the write does
-      expect(answer.offered.find((role) => role.code === 'counsellor')?.refusal).toBeNull()
-      expect(answer.offered.find((role) => role.code === 'college-admin')?.refusal).toBe(
-        'authority',
-      )
+      // the form is told the same truth the write tells
+      expect(answer.told).toEqual([null, 'authority'])
     } finally {
       await db.dispose()
     }
@@ -671,11 +660,14 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
                                      resource_namespace, resource_type, resource_id)
             values (${f.tenant}, ${f.anchored.userId}, ${foreign}, ${f.child}, 'self',
                     'assessment', 'batch', ${f.child})`)
-          const offered = yield* access.grants.options(
-            f.tenant,
-            { userId: li, target: { kind: 'org-node', orgNodeId: f.child, coverage: 'self' } },
-            f.anchored,
-          )
+          const said = (roleId: string) =>
+            verdict(f.tenant, { userId: li, roleId, orgNodeId: f.child }, f.anchored)
+          const refusals = yield* Effect.all({
+            counsellor: said(counsellor),
+            monitor: said(monitor),
+            foreign: said(foreign),
+            collegeAdmin: said(collegeAdmin),
+          })
           const monitorWrite = tagOf(
             yield* Effect.result(
               access.grants.grant(
@@ -689,27 +681,19 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
               ),
             ),
           )
-          return {
-            refusals: Object.fromEntries(offered.map((role) => [role.code, role.refusal])),
-            held: Object.fromEntries(offered.map((role) => [role.code, role.held])),
-            monitorWrite,
-          }
+          return { refusals, monitorWrite }
         }),
       )
       const answer = ok(exit)
-      expect(answer.refusals['counsellor']).toBeNull()
+      expect(answer.refusals.counsellor).toBeNull()
       // said as the unit's kind, not the person's: the person fits it
-      expect(answer.refusals['monitor']).toBe('org-type')
+      expect(answer.refusals.monitor).toBe('org-type')
       // and the write refuses it for the same reason
       expect(answer.monitorWrite).toBe('GRANT_NOT_ELIGIBLE')
       // asked in the write's own order: not theirs to fill comes first
-      expect(answer.refusals['foreign']).toBe('authority')
-      // An office the reader holds and may not fill is one they will look
-      // for, and is marked so; one they neither hold nor fill is not.
-      expect(answer.refusals['college-admin']).toBe('authority')
-      expect(answer.held['college-admin']).toBe(true)
-      expect(answer.held['foreign']).toBe(false)
-      expect(answer.held['counsellor']).toBe(false)
+      expect(answer.refusals.foreign).toBe('authority')
+      // nor is an office the reader holds and may not fill
+      expect(answer.refusals.collegeAdmin).toBe('authority')
     } finally {
       await db.dispose()
     }
@@ -803,28 +787,20 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
           // business identity adds nothing and goes through - the whole
           // "the admin wants to sit in a review chain" scenario
           const canonicalSelf = (yield* grant(f.user, f.principal))._tag
-          const offered = yield* access.grants.options(
+          const told = yield* verdict(
             f.tenant,
-            {
-              userId: f.anchored.userId,
-              target: { kind: 'org-node', orgNodeId: f.child, coverage: 'self' },
-            },
+            { userId: f.anchored.userId, roleId: reviewer, orgNodeId: f.child },
             f.anchored,
           )
-          return {
-            appointed,
-            themselves,
-            canonicalSelf,
-            selfOffer: offered.find((candidate) => candidate.code === 'reviewer')?.refusal,
-          }
+          return { appointed, themselves, canonicalSelf, told }
         }),
       )
       const answer = ok(exit)
       expect(answer.appointed).toBe('Success')
       expect(answer.themselves).toBe('GRANT_ESCALATION_REFUSED')
       expect(answer.canonicalSelf).toBe('Success')
-      // the picker names the self case its own thing, not a missing office
-      expect(answer.selfOffer).toBe('self-escalation')
+      // the form is told the self case as its own thing, not a missing office
+      expect(answer.told).toBe('self-escalation')
     } finally {
       await db.dispose()
     }
@@ -905,12 +881,9 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
               ),
             )
           const themselves = yield* take(f.anchored.userId)
-          const offered = yield* access.grants.options(
+          const told = yield* verdict(
             f.tenant,
-            {
-              userId: f.anchored.userId,
-              target: { kind: 'org-node', orgNodeId: f.root, coverage: 'subtree' },
-            },
+            { userId: f.anchored.userId, roleId: middle, orgNodeId: f.root },
             f.anchored,
           )
           // appointing somebody else into the office is untouched: a
@@ -924,7 +897,7 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
             themselves: tagOf(themselves),
             withheld: (themselves as { failure?: { permissions?: readonly string[] } }).failure
               ?.permissions,
-            offer: offered.find((candidate) => candidate.code === 'office-middle')?.refusal,
+            told,
             another: another._tag,
             afterEdge: afterEdge._tag,
           }
@@ -936,8 +909,8 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
       // gained, and says it without naming an office: the payload crosses to
       // a client, and which offices exist is an identity, not a capability
       expect(answer.withheld).toEqual(['appointment-authority'])
-      // the picker refuses it for the same reason the write does
-      expect(answer.offer).toBe('self-escalation')
+      // the form is told the reason the write gives
+      expect(answer.told).toBe('self-escalation')
       expect(answer.another).toBe('Success')
       expect(answer.afterEdge).toBe('Success')
     } finally {
@@ -1017,12 +990,9 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
               ),
             )
           const widened = yield* take(f.anchored.userId, f.root, 'subtree')
-          const offered = yield* access.grants.options(
+          const told = yield* verdict(
             f.tenant,
-            {
-              userId: f.anchored.userId,
-              target: { kind: 'org-node', orgNodeId: f.root, coverage: 'subtree' },
-            },
+            { userId: f.anchored.userId, roleId: middle, orgNodeId: f.root },
             f.anchored,
           )
           // below the anchor her self holding appoints nobody either
@@ -1039,7 +1009,7 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
             widened: tagOf(widened),
             withheld: (widened as { failure?: { permissions?: readonly string[] } }).failure
               ?.permissions,
-            offer: offered.find((candidate) => candidate.code === 'office-middle')?.refusal,
+            told,
             below: tagOf(below),
             another: another._tag,
             inside: inside._tag,
@@ -1049,7 +1019,7 @@ describe.runIf(postgresAvailable).concurrent('giving a role', () => {
       const answer = ok(exit)
       expect(answer.widened).toBe('GRANT_ESCALATION_REFUSED')
       expect(answer.withheld).toEqual(['appointment-authority'])
-      expect(answer.offer).toBe('self-escalation')
+      expect(answer.told).toBe('self-escalation')
       expect(answer.below).toBe('GRANT_ESCALATION_REFUSED')
       expect(answer.another).toBe('Success')
       expect(answer.inside).toBe('Success')

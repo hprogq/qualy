@@ -3,8 +3,8 @@ import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import type { GrantTarget, Principal } from '@qualy/rbac-contract'
 import { assertNoSelfEscalation } from '../escalation.ts'
 import type { GrantAuthority } from './authority.ts'
+import type { Carrying } from './carrying.ts'
 import type { GrantsDeps } from './deps.ts'
-import type { GrantOptions } from './options.ts'
 import { placesForGrants, type UnrevokedGrant, usersForGrants } from './rows.ts'
 import { targetOf } from './writes.ts'
 
@@ -30,7 +30,7 @@ type FailureOf<Question extends (...asked: never[]) => Effect.Effect<unknown, un
 export type GrantFailure =
   | FailureOf<GrantAuthority['mayConfer']>
   | FailureOf<GrantAuthority['eligible']>
-  | FailureOf<GrantOptions['carriedBy']>
+  | FailureOf<Carrying['carriedBy']>
   | FailureOf<typeof assertNoSelfEscalation>
 export type TakingBackFailure = FailureOf<GrantAuthority['mayTakeBackConfined']>
 
@@ -57,7 +57,7 @@ const once = <Failure>() => {
 export const makeGrantQuestions = (
   { authorityFor }: GrantsDeps,
   { mayConfer, eligible, mayTakeBackConfined }: GrantAuthority,
-  { carriedBy }: GrantOptions,
+  { carriedBy }: Carrying,
 ) => {
   /** what the answers turn on about each place: its kind, and what of the actor's stands over it */
   const placesOf = Effect.fn('Rbac.grants.placesOf')(function* (

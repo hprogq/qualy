@@ -3,9 +3,9 @@ import type { Principal } from '@qualy/rbac-contract'
 import type { Authority } from './escalation.ts'
 import { makeGrantQuestions } from './grants/asking.ts'
 import { makeGrantAuthority } from './grants/authority.ts'
+import { makeCarrying } from './grants/carrying.ts'
 import { grantsDeps } from './grants/deps.ts'
 import { makeGranting } from './grants/granting.ts'
-import { makeGrantOptions } from './grants/options.ts'
 import { makeHoldings } from './grants/holdings.ts'
 import { makeGrantPlaces } from './grants/places.ts'
 import { makeGrantReading } from './grants/reading.ts'
@@ -36,12 +36,10 @@ export const make = Effect.fn('Rbac.grants.make')(function* (
 ) {
   const deps = yield* grantsDeps(authorityFor)
   const authority = makeGrantAuthority(deps)
-  const choosing = makeGrantOptions(deps, authority)
-  const questions = makeGrantQuestions(deps, authority, choosing)
+  const questions = makeGrantQuestions(deps, authority, makeCarrying(authority))
   const withdrawing = makeWithdrawing(deps)
   return {
     mayConferHoldingsOf: authority.mayConferHoldingsOf,
-    options: choosing.options,
     ...makeGrantReading(deps, authority),
     ...makeGranting(deps, authority, questions),
     ...makeRevoking(withdrawing, authority, questions),

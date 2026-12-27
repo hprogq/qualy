@@ -3,7 +3,6 @@ import type { GrantTarget, Principal } from '@qualy/rbac-contract'
 import { rolePermissionCodes, rolesOfTenant } from '../db.ts'
 import type { GrantFailure, GrantQuestions } from './asking.ts'
 import type { GrantAuthority } from './authority.ts'
-import { refusalOf } from './options.ts'
 import { placesForGrants, type RoleRefusal } from './rows.ts'
 
 // What a form is told before anything is given: which roles somebody may give
@@ -15,6 +14,32 @@ const at = (orgNodeId: string): GrantTarget => ({
   orgNodeId,
   coverage: 'subtree',
 })
+
+/** what a refused grant is said to be refused for, by the check that raised it */
+const refusalOf = (tag: string, reason: string | undefined): RoleRefusal =>
+  tag === 'GRANT_NOT_ELIGIBLE'
+    ? // the role does not admit this kind of person, or this kind of
+      // unit, or the person is out of service: three different things to
+      // change, and one sentence for all of them sent people to the wrong one
+      reason === 'org-type'
+      ? 'org-type'
+      : reason === 'user-disabled'
+        ? 'person-disabled'
+        : reason === 'user-type'
+          ? 'user-type'
+          : reason === 'role-unassignable'
+            ? 'closed'
+            : // of the other kind: a role that changed under the question
+              'unavailable'
+    : tag === 'ROLE_NOT_FOUND'
+      ? 'unavailable'
+      : // only a self-grant can raise it now, and "this would grow you" is
+        // a different sentence from "this office is not yours to fill"
+        tag === 'GRANT_ESCALATION_REFUSED'
+        ? 'self-escalation'
+        : // an office not this caller's to appoint, or a role they may not
+          // administer: both read the same - it is not theirs to give
+          'authority'
 
 /** one of the three a grant is about is not there any more */
 const GONE: readonly string[] = ['ROLE_NOT_FOUND', 'GRANT_USER_NOT_FOUND', 'GRANT_NODE_NOT_FOUND']
