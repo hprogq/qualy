@@ -6,14 +6,20 @@ import { Bone, OutlineLegend, OutlineRows, Wave } from '@qualy/ui/outline'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { FolioOutline, HandBlock, HandHead, OutlineKey } from '../outline/FolioOutline.tsx'
+import {
+  FolioOutline,
+  HandBlock,
+  HandHead,
+  OutlineKey,
+  OutlineWays,
+} from '../outline/FolioOutline.tsx'
 import * as m from '#messages'
 
 // The stages of a round before they are here: the chart with a bar to each,
 // and what each of them opens under it.
 
 const styles = stylex.create({
-  chart: { display: 'flex', paddingBlock: '4px 22px', paddingInline: 28 },
+  chart: { display: 'flex', paddingBlock: '4px 35px', paddingInline: 28 },
   names: { display: 'flex', width: 188, flexShrink: 0, flexDirection: 'column' },
   row: { display: 'flex', height: 49, alignItems: 'center', gap: 9 },
   words: { display: 'flex', flexDirection: 'column', gap: 7 },
@@ -38,12 +44,15 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.divider,
   },
   lineHead: { height: 44, fontWeight: 600 },
+  // as high as the stage in force with its line of time and its two keys
   card: {
     display: 'flex',
+    boxSizing: 'border-box',
+    height: 194,
     flexDirection: 'column',
-    gap: 14,
+    gap: 11,
     marginInline: layout.pageGutter,
-    marginBlockStart: 12,
+    marginBlockStart: 4,
     padding: 16,
     borderWidth: 1,
     borderStyle: 'solid',
@@ -51,7 +60,7 @@ const styles = stylex.create({
     borderRadius: 14,
     backgroundColor: tokens.surface,
   },
-  pair: { display: 'flex', gap: 10 },
+  pair: { display: 'flex', gap: 8, marginBlockStart: 'auto' },
   half: { flexGrow: 1, flexBasis: '0%' },
 })
 
@@ -91,21 +100,22 @@ export function StagesOutline({ quiet = false }: { quiet?: boolean }) {
       hand={
         <HandHead
           name={m.phase_tab()}
-          keys={<OutlineKey icon={PlusIcon} name={m.stages_addKey()} />}
+          bare
+          keys={<OutlineKey icon={PlusIcon} name={m.stages_addKey()} bare />}
         >
           <div {...stylex.props(styles.card)}>
             <Bone w={96} h={15} />
             <Bone w={148} h={11} />
-            <Bone w="100%" h={24} />
+            <Bone w="100%" h={28} />
             <div {...stylex.props(styles.pair)}>
-              <Bone w="50%" h={40} xstyle={styles.half} />
-              <Bone w="50%" h={40} xstyle={styles.half} />
+              <Bone w="50%" h={44} xstyle={styles.half} />
+              <Bone w="50%" h={44} xstyle={styles.half} />
             </div>
           </div>
-          <HandBlock>
-            <Bone w={122} h={38} />
+          <HandBlock room={9}>
+            <OutlineWays names={[m.stages_list(), m.stages_chartWay()]} chosen={0} fit />
           </HandBlock>
-          <OutlineRows height={82} lead="ring" />
+          <OutlineRows height={86} lead="ring" />
         </HandHead>
       }
     >

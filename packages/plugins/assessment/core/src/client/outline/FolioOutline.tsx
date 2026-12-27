@@ -80,6 +80,8 @@ const styles = stylex.create({
     backgroundColor: tokens.surfaceMuted,
   },
   way: { minWidth: 0, flexGrow: 1, flexBasis: '0%', borderRadius: 28, whiteSpace: 'nowrap' },
+  waysFit: { display: 'inline-flex' },
+  wayFit: { flexGrow: 0, flexBasis: 'auto', paddingInline: 10 },
   wayOn: {
     color: tokens.foreground,
     backgroundColor: tokens.background,
@@ -161,12 +163,23 @@ export function OutlineTabs({ names, chosen }: { names: readonly string[]; chose
   )
 }
 
-/** the faces of a page, the open one among them */
-export function OutlineWays({ names, chosen }: { names: readonly string[]; chosen: number }) {
+/** the faces of a page, the open one among them: across the page, or as wide as their names */
+export function OutlineWays({
+  names,
+  chosen,
+  fit = false,
+}: {
+  names: readonly string[]
+  chosen: number
+  fit?: boolean
+}) {
   return (
-    <div {...stylex.props(styles.ways)}>
+    <div {...stylex.props(styles.ways, fit && styles.waysFit)}>
       {names.map((name, at) => (
-        <span key={name} {...stylex.props(styles.way, at === chosen && styles.wayOn)}>
+        <span
+          key={name}
+          {...stylex.props(styles.way, fit && styles.wayFit, at === chosen && styles.wayOn)}
+        >
           {name}
         </span>
       ))}

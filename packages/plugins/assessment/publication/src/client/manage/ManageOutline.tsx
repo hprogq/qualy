@@ -25,13 +25,21 @@ import * as m from '#messages'
 const styles = stylex.create({
   whole: { flexBasis: '0%' },
   head: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 14,
-    paddingBlock: { default: '4px 14px', [breakpoints.phone]: '10px 12px' },
+    paddingBlock: { default: '4px 10px', [breakpoints.phone]: '10px 8px' },
     paddingInline: { default: 36, [breakpoints.phone]: 16 },
   },
-  row: { display: 'flex', minHeight: 36, flexWrap: 'wrap', alignItems: 'center', gap: 18 },
+  row: {
+    display: 'flex',
+    minHeight: { default: 36, [breakpoints.phone]: 44 },
+    alignItems: 'center',
+    gap: 18,
+  },
+  // of when it is, when it is on show and who has seen it: under the name on a phone
+  fact: { display: 'flex', height: 22, alignItems: 'center', gap: 12 },
+  // the round under it, its stages over the strip and their days beneath
+  over: { display: 'flex', height: 20, alignItems: 'center', marginBlockStart: 10, gap: 64 },
+  days: { display: 'flex', height: 20, alignItems: 'center', marginBlockStart: 2, gap: 72 },
+  strip: { height: 16, marginBlockStart: 2, overflow: 'hidden' },
   tabs: {
     display: 'flex',
     height: 50,
@@ -57,8 +65,8 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: { default: 'flex-start', [breakpoints.phone]: 'center' },
     columnGap: 50,
-    rowGap: 22,
-    paddingBlock: 22,
+    rowGap: 18,
+    paddingBlock: { default: 17, [breakpoints.phone]: 15 },
     paddingInline: { default: 36, [breakpoints.phone]: 16 },
     backgroundColor: { default: tokens.surfaceInset, [breakpoints.phone]: 'transparent' },
   },
@@ -68,11 +76,30 @@ const styles = stylex.create({
     flexGrow: 1,
     flexBasis: { default: 420, [breakpoints.phone]: '100%' },
     flexDirection: 'column',
-    gap: 15,
   },
-  lie: { display: 'flex', height: 20, alignItems: 'center', gap: 16 },
+  whom: { display: 'flex', height: 30, alignItems: 'center' },
+  names: { display: 'flex', height: 22, alignItems: 'center', justifyContent: 'flex-end', gap: 26 },
+  lie: { display: 'flex', height: 33, alignItems: 'center', gap: 16 },
+  // on a phone the unit is a field of its own, and every strip has its words over it
+  unit: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    width: '100%',
+    height: 50,
+    alignItems: 'center',
+    paddingInline: 16,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: tokens.border,
+    borderRadius: 11,
+    backgroundColor: tokens.surface,
+  },
+  lieHand: { height: 61 },
+  lieWords: { display: 'flex', height: 26, alignItems: 'center', gap: 16 },
+  toEnd: { marginInlineStart: 'auto' },
+  tools: { display: 'flex', alignItems: 'center', gap: 10, paddingBlockEnd: 8 },
   pieces: { minWidth: 0, flexGrow: 1 },
-  list: { paddingBlockStart: 12, paddingInline: { default: 36, [breakpoints.phone]: 0 } },
+  list: { paddingBlockStart: 10, paddingInline: { default: 36, [breakpoints.phone]: 0 } },
   checks: { display: 'flex', minHeight: 0, flexGrow: 1 },
   kinds: {
     display: 'flex',
@@ -163,18 +190,52 @@ export function ChecksOutline() {
 export function BandOutline() {
   return (
     <div {...stylex.props(styles.band)}>
-      <OutlineRing size={158} thick={24} />
+      <AtWidth below={768}>
+        <div {...stylex.props(styles.unit)}>
+          <Bone w={74} h={13} />
+          <Bone w={52} h={11} end />
+        </div>
+      </AtWidth>
+      <AtWidth from={768}>
+        <OutlineRing size={166} thick={24} />
+      </AtWidth>
+      <AtWidth below={768}>
+        <OutlineRing size={154} thick={22} />
+      </AtWidth>
       <div {...stylex.props(styles.lies)}>
-        <Bone w={132} h={15} />
-        {[0, 1, 2, 3].map((row) => (
-          <Wave key={row} at={row} xstyle={styles.lie}>
-            <Bone w={56} />
-            <Bone w={36} />
-            <span {...stylex.props(styles.pieces)}>
+        <AtWidth from={768}>
+          <div {...stylex.props(styles.whom)}>
+            <Bone w={132} h={15} />
+          </div>
+          <div {...stylex.props(styles.names)}>
+            {[36, 36, 36, 36].map((wide, at) => (
+              <Bone key={at} w={wide} h={10} />
+            ))}
+          </div>
+          {[0, 1, 2, 3].map((row) => (
+            <Wave key={row} at={row} xstyle={styles.lie}>
+              <Bone w={56} />
+              <Bone w={36} />
+              <span {...stylex.props(styles.pieces)}>
+                <OutlineStrip legend={0} pieces={44} />
+              </span>
+            </Wave>
+          ))}
+        </AtWidth>
+        <AtWidth below={768}>
+          {[0, 1, 2, 3].map((row) => (
+            <Wave key={row} at={row} xstyle={styles.lieHand}>
+              <div {...stylex.props(styles.lieWords)}>
+                <Bone w={[30, 82, 56, 56][row]!} />
+                <span {...stylex.props(styles.lieWords, styles.toEnd)}>
+                  <Bone w={62} h={11} />
+                  <Bone w={74} h={11} />
+                </span>
+              </div>
               <OutlineStrip legend={0} pieces={44} />
-            </span>
-          </Wave>
-        ))}
+            </Wave>
+          ))}
+        </AtWidth>
       </div>
     </div>
   )
@@ -218,6 +279,14 @@ function Under({ tab }: { tab: ManageTab }) {
     <>
       <BandOutline />
       <div {...stylex.props(styles.list)}>
+        <AtWidth from={768}>
+          <div {...stylex.props(styles.tools)}>
+            <Bone w={248} h={36} />
+            <Bone w={152} h={36} />
+            <Bone w={114} h={36} />
+            <Bone w={76} h={36} end />
+          </div>
+        </AtWidth>
         <AccountsOutline />
       </div>
     </>
@@ -240,7 +309,27 @@ export function ManageOutline({ tab }: { tab: ManageTab }) {
                     <Bone w={196} h={11} />
                   </AtWidth>
                 </div>
-                <OutlineStrip legend={0} />
+                <AtWidth below={768}>
+                  {[142, 246, 118].map((wide) => (
+                    <div key={wide} {...stylex.props(styles.fact)}>
+                      <Bone w={50} h={11} />
+                      <Bone w={wide} h={11} />
+                    </div>
+                  ))}
+                </AtWidth>
+                <div {...stylex.props(styles.over)}>
+                  {[48, 46, 50].map((wide) => (
+                    <Bone key={wide} w={wide} h={10} />
+                  ))}
+                </div>
+                <div {...stylex.props(styles.strip)}>
+                  <OutlineStrip legend={0} />
+                </div>
+                <div {...stylex.props(styles.days)}>
+                  {[42, 40, 44].map((wide) => (
+                    <Bone key={wide} w={wide} h={10} />
+                  ))}
+                </div>
               </div>
               <div {...stylex.props(styles.tabs)}>
                 {TABS.map((one) => (

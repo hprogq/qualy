@@ -2,6 +2,7 @@
 
 import * as stylex from '@stylexjs/stylex'
 import { state_loading } from '@qualy/web-i18n/messages'
+import { AtWidth } from '@qualy/ui/at-width'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
 import { Bone, Outline, OutlineRing, OutlineStrip, Wave } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -38,20 +39,35 @@ const styles = stylex.create({
     flexGrow: 1,
     flexBasis: { default: 420, [breakpoints.phone]: '100%' },
     flexDirection: 'column',
-    gap: 18,
   },
-  lie: { display: 'flex', height: 22, alignItems: 'center', gap: 16 },
+  who: { display: 'flex', height: 30, alignItems: 'center' },
+  names: { display: 'flex', height: 22, alignItems: 'center', justifyContent: 'flex-end', gap: 30 },
+  lie: { display: 'flex', height: 37, alignItems: 'center', gap: 16 },
+  // on a phone every strip has its words over it
+  lieHand: { height: 55 },
+  lieWords: { display: 'flex', height: 26, alignItems: 'center', gap: 22 },
+  toEnd: { marginInlineStart: 'auto' },
   pieces: { minWidth: 0, flexGrow: 1 },
+  heading: {
+    display: 'flex',
+    height: 40,
+    alignItems: 'flex-end',
+    paddingInline: { default: 36, [breakpoints.phone]: 16 },
+    fontSize: 15,
+    lineHeight: '24px',
+    fontWeight: 600,
+  },
   parts: {
     display: 'grid',
     gridTemplateColumns: { default: 'repeat(3, minmax(0, 1fr))', [breakpoints.phone]: '1fr' },
     columnGap: 52,
     rowGap: 26,
-    paddingBlock: 22,
+    paddingBlock: '8px 22px',
     paddingInline: { default: 36, [breakpoints.phone]: 16 },
   },
   part: { display: 'flex', flexDirection: 'column' },
   line: { display: 'flex', height: 34, alignItems: 'center', gap: 14 },
+  lineFirst: { height: 44 },
 })
 
 /** what is on the paper, for a page that has the paper already */
@@ -68,25 +84,53 @@ export function PaperParts() {
         <Bone w="min(280px, 64%)" h={12} />
       </div>
       <div {...stylex.props(styles.band)}>
-        <OutlineRing size={182} thick={26} />
+        <AtWidth from={768}>
+          <OutlineRing size={188} thick={26} />
+        </AtWidth>
+        <AtWidth below={768}>
+          <OutlineRing size={164} thick={24} />
+        </AtWidth>
         <div {...stylex.props(styles.lies)}>
-          <Bone w={164} h={15} />
-          {[0, 1, 2, 3].map((row) => (
-            <Wave key={row} at={row} xstyle={styles.lie}>
-              <Bone w={64} />
-              <Bone w={38} />
-              <span {...stylex.props(styles.pieces)}>
+          <AtWidth from={768}>
+            <div {...stylex.props(styles.who)}>
+              <Bone w={164} h={15} />
+            </div>
+            <div {...stylex.props(styles.names)}>
+              <Bone w={36} h={10} />
+              <Bone w={28} h={10} />
+            </div>
+            {[0, 1, 2, 3].map((row) => (
+              <Wave key={row} at={row} xstyle={styles.lie}>
+                <Bone w={64} />
+                <Bone w={38} />
+                <span {...stylex.props(styles.pieces)}>
+                  <OutlineStrip legend={0} pieces={44} />
+                </span>
+              </Wave>
+            ))}
+          </AtWidth>
+          <AtWidth below={768}>
+            {[0, 1, 2, 3].map((row) => (
+              <Wave key={row} at={row} xstyle={styles.lieHand}>
+                <div {...stylex.props(styles.lieWords)}>
+                  <Bone w={[30, 82, 56, 56][row]!} />
+                  <span {...stylex.props(styles.lieWords, styles.toEnd)}>
+                    <Bone w={44} />
+                    <Bone w={62} h={11} />
+                  </span>
+                </div>
                 <OutlineStrip legend={0} pieces={44} />
-              </span>
-            </Wave>
-          ))}
+              </Wave>
+            ))}
+          </AtWidth>
         </div>
       </div>
+      <div {...stylex.props(styles.heading)}>{m.tab_parts()}</div>
       <div {...stylex.props(styles.parts)}>
         {[0, 1, 2].map((part) => (
           <Wave key={part} at={part + 2} xstyle={styles.part}>
             {[0, 1, 2, 3, 4, 5].map((row) => (
-              <div key={row} {...stylex.props(styles.line)}>
+              <div key={row} {...stylex.props(styles.line, row === 0 && styles.lineFirst)}>
                 <Bone
                   w={`${String(row === 0 ? 34 : 28 + ((row * 5 + part * 3) % 5) * 6)}%`}
                   h={row === 0 ? 15 : 12}

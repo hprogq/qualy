@@ -106,9 +106,10 @@ const styles = stylex.create({
   // up to when it counts, which on a desk stands beside the name
   dates: {
     display: { default: 'none', [breakpoints.phone]: 'flex' },
-    height: 25,
+    height: 21,
     alignItems: 'center',
   },
+  tabs: { marginBlockStart: 4 },
   pair: {
     display: { default: 'none', [breakpoints.phone]: 'grid' },
     gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
@@ -314,7 +315,9 @@ export function StatisticsPageOutline({ tab }: { tab: StatisticsTab }) {
               <div {...stylex.props(styles.dates)}>
                 <Bone w={168} h={11} />
               </div>
-              <OutlineTabs names={names} chosen={STATISTICS_TABS.indexOf(tab)} />
+              <div {...stylex.props(styles.tabs)}>
+                <OutlineTabs names={names} chosen={STATISTICS_TABS.indexOf(tab)} />
+              </div>
             </header>
             <StatisticsOutline tab={tab} />
           </div>
