@@ -14,6 +14,8 @@ import { LeftRing } from './marks.tsx'
 import { openTimes } from './open.ts'
 import { useActSaid } from './said.ts'
 
+const TIGHT = '@container folio-name (max-width: 470px)'
+
 // Beside the name of a page: until when what is done there may be done, or
 // when it may be again. Pressed, it opens the timetable act by act.
 
@@ -45,6 +47,10 @@ const styles = stylex.create({
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 16%, transparent)`,
   },
   word: { whiteSpace: 'nowrap' },
+  // where all of it has no room beside the name, how long is left goes on
+  // standing there; what is done and to which minute are in the timetable
+  act: { display: { default: 'inline', [breakpoints.phone]: 'none', [TIGHT]: 'none' } },
+  at: { display: { default: 'inline', [TIGHT]: 'none' } },
   left: { fontWeight: 500, color: tokens.foreground, whiteSpace: 'nowrap' },
   soon: { fontWeight: 600, color: tokens.warningForeground },
 })
@@ -113,10 +119,12 @@ export function Until({
           due={kind !== 'open'}
         />
       )}
-      <span {...stylex.props(styles.word)}>{PERMISSION_WORDS[code].label()}</span>
+      <span {...stylex.props(styles.word, counted && styles.act)}>
+        {PERMISSION_WORDS[code].label()}
+      </span>
       {counted ? (
         <>
-          <span {...stylex.props(styles.word)}>{stand.at}</span>
+          <span {...stylex.props(styles.word, styles.at)}>{stand.at}</span>
           <span {...stylex.props(styles.left, kind !== 'open' && styles.soon)}>{stand.text}</span>
         </>
       ) : here !== undefined ? (
