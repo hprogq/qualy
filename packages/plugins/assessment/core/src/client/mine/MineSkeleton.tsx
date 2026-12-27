@@ -9,7 +9,8 @@ import {
   OutlineSeek,
   OutlineWays,
 } from '../outline/FolioOutline.tsx'
-import { HandUntil, KnownUntil, useOpenNow } from '../times/KnownUntil.tsx'
+import { HandUntil, KnownUntil } from '../times/KnownUntil.tsx'
+import { useOpenNow } from '../times/use-open-now.ts'
 import * as m from '#messages'
 
 // The page of claims before its claims are there: the questions beside them,
