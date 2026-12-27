@@ -1,3 +1,4 @@
+'use client'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useApiQuery } from '@qualy/web-runtime'
 import { StyleXProbe as UiStyleXProbe } from '@qualy/ui/stylex-probe'

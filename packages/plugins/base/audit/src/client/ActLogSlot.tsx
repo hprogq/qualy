@@ -1,3 +1,4 @@
+'use client'
 import type { ActLogContext } from '@qualy/ui-contract'
 import { ActLog } from './ActLog.tsx'
 

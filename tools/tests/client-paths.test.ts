@@ -30,6 +30,29 @@ describe('client navigation discipline', () => {
     expect(offenders).toEqual([])
   })
 
+  // A part of a page is handed over by reference, and only a module that says
+  // it is the browser's has one: without the directive the server runs the
+  // component's own file, fails, and the place where the part belongs is empty.
+  it("says which surfaces are the browser's and which the server's", () => {
+    const offenders: string[] = []
+    for (const file of walk('packages/plugins')) {
+      if (!file.endsWith(`${path.sep}src${path.sep}index.ts`)) continue
+      const root = path.dirname(path.dirname(file))
+      const { exports } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+        exports?: Record<string, string | Record<string, string>>
+      }
+      for (const [, name] of fs.readFileSync(file, 'utf8').matchAll(/Ui\.react\('([^']+)'\)/g)) {
+        const target = exports?.[name!]
+        // a module the server draws itself is named for it
+        if (typeof target === 'object' && target['react-server'] !== undefined) continue
+        const module = typeof target === 'string' ? target : target?.['default']
+        const source = module === undefined ? '' : fs.readFileSync(path.join(root, module), 'utf8')
+        if (!/^\s*['"]use client['"]/.test(source)) offenders.push(`${file} ${name!}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
   it('routes production query observers through the response-aware adapter', () => {
     const offenders = ['apps', 'packages']
       .flatMap((root) => walk(root))
