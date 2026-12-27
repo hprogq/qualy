@@ -28,8 +28,8 @@ describe('a message named from the module that declares it', () => {
 
   it('is said in the language asked for', () => {
     const said = text(org.navigation_organization!)
-    expect(render(said, { locale: 'zh-CN' })).toBe('组织架构')
-    expect(render(said, { locale: 'en-US' })).toBe('Organization tree')
+    expect(render(said, { locale: 'zh-CN' })).toBe('组织结构')
+    expect(render(said, { locale: 'en-US' })).toBe('Structure')
   })
 
   it('is a name until it is said, and survives a structured clone', () => {

@@ -43,7 +43,7 @@
   "error_roleConflict": "同 code 或同名的角色已存在。",
   "error_roleIsSystem": "系统角色不支持该修改。",
   "error_roleHasGrantHistory": "该角色已授予过，只能停用，不能删除。",
-  "error_roleNeedsEligibility": "已启用的角色至少要指定一个可授予的用户类型；组织角色还需要一个节点类型。",
+  "error_roleNeedsEligibility": "已启用的角色至少要指定一个可授予的用户类型；组织级角色还需要指定可授予的组织类型。",
   "error_roleAnchorMismatch": "该角色的类别与提交的配置不一致，请刷新后重试。",
   "error_grantStranded": "会有 {assignmentCount} 个已有授权不再合规。",
   "error_grantNotEligible": "{reason, select, roleUnassignable {该角色当前不可授予。} userDisabled {已停用的用户不能被授予角色。} userType {该角色不对该用户类型开放。} orgType {该角色不能授予到该组织类型。} tenantRoleAnchored {机构级角色在全机构范围生效，无需指定组织。} orgRoleUnanchored {组织角色必须授予到某个组织。} other {该授权不被允许。}}",

@@ -56,12 +56,12 @@ const switcher = (
 )
 
 const shapes: [string, string | undefined, React.ReactNode, React.ReactNode?][] = [
-  ['组织架构', '名称与上下级。', one('新建组织')],
+  ['组织结构', '名称与上下级。', one('新建组织')],
   ['角色', '谁能做什么。', one('新建角色')],
   ['用户类型', '谁站在哪里。', one('新建用户类型')],
   // the one this was really about: a page with no description, and no actions
   ['审计日志', undefined, null],
-  ['组织架构', '名称与上下级。', one('新建组织'), switcher],
+  ['组织结构', '名称与上下级。', one('新建组织'), switcher],
 ]
 
 describe('what hangs under the words of a band', () => {
