@@ -154,7 +154,7 @@ export const acquire = (prepared, context) => web.acquire({
         screenOpacity: number
         crossed: boolean
       }>(`(async () => {
-        const old = document.querySelector('[data-formula-results]')
+        const old = document.querySelector('[data-slot="folio-body"]')
         let crossed = false
         const watch = () => {
           crossed ||= document
@@ -165,7 +165,7 @@ export const acquire = (prepared, context) => web.acquire({
         watch()
         const next = await new Promise((resolve) => {
           const observer = new MutationObserver(() => {
-            const node = document.querySelector('[data-formula-results]')
+            const node = document.querySelector('[data-slot="folio-body"]')
             if (node === null || node === old) return
             observer.disconnect()
             resolve(node)
