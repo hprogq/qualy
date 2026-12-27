@@ -97,6 +97,7 @@ export interface UiSlotContextTypes {
   'iam/person-card': PersonCardContext
   'audit/act-log': ActLogContext
   'org/unit-aside': UnitAsideContext
+  'auth/user-type-part': UserTypePartContext
   'iam/people-picker': PeoplePickerContext
   'iam/people-picker-view': PeoplePickerViewContext
   'iam/people-import-picker': PeopleImportContext
@@ -534,6 +535,33 @@ export interface UnitAsideContext {
   readonly manageable: boolean
 }
 export const unitAside = defineUiSlot({ key: 'org/unit-aside', cardinality: 'many' })
+
+/**
+ * Changes one part of a page holds until they are saved. The parts of a page
+ * may be several plugins', and its one bar saves them together: a part hands
+ * its changes to the page, and the page never learns what they are.
+ */
+export interface SheetDraft {
+  /** how many; none is no draft */
+  readonly count: number
+  /** what they come to, in a few words, for whoever is about to save them */
+  readonly says?: string
+  /** whether it went through; what was refused is told by the part itself */
+  readonly save: () => Promise<boolean>
+  readonly drop: () => void
+}
+
+/**
+ * What another plugin keeps about a kind of person, on that kind's own page:
+ * the roles it may hold, for one.
+ */
+export interface UserTypePartContext {
+  readonly userTypeId: string
+  readonly name: string
+  /** takes the part's unsaved changes, by the part's own id; null for none */
+  readonly hold: (part: string, draft: SheetDraft | null) => void
+}
+export const userTypePart = defineUiSlot({ key: 'auth/user-type-part', cardinality: 'many' })
 
 /** which acts: upon some kinds of thing, upon one thing, or by one person */
 export type ActLogContext = (

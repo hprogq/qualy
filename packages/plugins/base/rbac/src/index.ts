@@ -15,6 +15,7 @@ import {
   accountNavigation,
   permissionOf,
   unitAside,
+  userTypePart,
   userDetailNavigation,
 } from '@qualy/ui-contract'
 import { accessApiGroup } from './api.ts'
@@ -115,6 +116,13 @@ const plugin = Plugin.define(
     id: 'rbac/unit-duties',
     component: Ui.react('./client/UnitDuties'),
     visibility: permissionOf('iam.grant.read'),
+  }),
+  // which roles a kind of person may hold, on that kind's own page
+  Ui.slot({
+    key: userTypePart.key,
+    id: 'rbac/type-roles',
+    component: Ui.react('./client/TypeRoles'),
+    visibility: permissionOf('iam.role.read'),
   }),
   OrgUsage.reporter(grantsAtNode),
   OrgUsage.typeReporter(rolesOfUnitType),

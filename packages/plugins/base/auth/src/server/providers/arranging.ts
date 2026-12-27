@@ -21,21 +21,69 @@ import { endFlowsOfProvider } from '../flows.ts'
 import { entranceSecrets } from '../readiness.ts'
 import { MANAGE, type ProvidersAuthority } from './authority.ts'
 import type { ProvidersDeps } from './deps.ts'
+import { turnedOf } from '../turned.ts'
 import {
   type AudiencePolicy,
-  countUserTypes,
+  audienceOf,
   endSessionsThrough,
+  oneProvider,
   providerRows,
   replaceAudience,
+  userTypeNames,
 } from './rows.ts'
 
 // Which ways in are in service, for whom, and in which order.
+
+export interface AudienceChanges {
+  readonly allow: readonly { readonly providerId: string; readonly userTypeId: string }[]
+  readonly forbid: readonly { readonly providerId: string; readonly userTypeId: string }[]
+}
 
 export const makeArranging = (
   deps: ProvidersDeps,
   { recoveryRemains, write, current, stillReady }: ProvidersAuthority,
 ) => {
   const { audit, secrets } = deps
+
+  /**
+   * One door told whom it takes, inside a write that holds the lock: whoever
+   * it no longer lets in is signed out with it. Their accounts bound through
+   * it stay.
+   */
+  const admit = Effect.fn('Iam.providers.admit')(function* (
+    tenantId: string,
+    provider: { readonly id: string; readonly name: string },
+    was: AudiencePolicy,
+    now: AudiencePolicy,
+    names: ReadonlyMap<string, string>,
+    as: Principal,
+  ) {
+    const taken = (policy: AudiencePolicy) =>
+      policy.mode === 'unrestricted' ? [...names.keys()] : [...new Set(policy.userTypeIds)]
+    const [before, after] = [taken(was), taken(now)]
+    if (after.some((id) => !names.has(id))) return yield* new UserTypeNotFound()
+    const added = after.filter((id) => !before.includes(id))
+    const removed = before.filter((id) => !after.includes(id))
+    if (was.mode === now.mode && added.length === 0 && removed.length === 0) return false
+    yield* replaceAudience(tenantId, provider.id, now.mode, now.mode === 'allow-list' ? after : [])
+    const endedSessions =
+      now.mode === 'allow-list' ? yield* endSessionsThrough(tenantId, provider.id, after) : 0
+    const named = (ids: readonly string[]) => ids.map((id) => names.get(id) ?? '')
+    yield* audit.record(ProviderAudienceUpdated, {
+      tenantId,
+      actor: yield* actorOf(tenantId, as),
+      target: { id: provider.id, label: provider.name },
+      details: {
+        mode: now.mode,
+        changes:
+          now.mode === 'unrestricted'
+            ? [{ field: 'everybody', from: null, to: null }]
+            : turnedOf(named(added), named(removed)),
+        endedSessions,
+      },
+    })
+    return true
+  })
 
   return {
     /**
@@ -264,9 +312,7 @@ export const makeArranging = (
      *
      * Checked after the write, on the state being committed: narrowing the
      * platform's door can shut out the recovery account, so its own way in
-     * is re-read inside the transaction. Whoever it no longer admits is
-     * signed out of the sessions it opened for them, in the same
-     * transaction; their accounts bound through it stay.
+     * is re-read inside the transaction.
      */
     setAudience: Effect.fn('Iam.providers.setAudience')(function* (
       tenantId: string,
@@ -278,24 +324,55 @@ export const makeArranging = (
       return yield* write(tenantId, as, [MANAGE], () =>
         Effect.gen(function* () {
           const provider = yield* current(tenantId, providerId, expectedVersion)
-          const userTypeIds = policy.mode === 'allow-list' ? [...new Set(policy.userTypeIds)] : []
-          if (userTypeIds.length > 0) {
-            const found = yield* countUserTypes(tenantId, userTypeIds)
-            if (found !== userTypeIds.length) return yield* new UserTypeNotFound()
-          }
-          yield* replaceAudience(tenantId, providerId, policy.mode, userTypeIds)
-          const endedSessions =
-            policy.mode === 'allow-list'
-              ? yield* endSessionsThrough(tenantId, providerId, userTypeIds)
-              : 0
+          const names = yield* userTypeNames(tenantId)
+          const was = yield* audienceOf(tenantId, providerId)
+          const moved = yield* admit(tenantId, provider, was, policy, names, as)
           yield* recoveryRemains(tenantId)
-          yield* audit.record(ProviderAudienceUpdated, {
-            tenantId,
-            actor: yield* actorOf(tenantId, as),
-            target: { id: provider.id, label: provider.name },
-            details: { mode: policy.mode, userTypeCount: userTypeIds.length, endedSessions },
-          })
-          return provider.version + 1
+          return moved ? provider.version + 1 : provider.version
+        }),
+      )
+    }),
+
+    /**
+     * Who may sign in through several doors, each stated by the kinds of
+     * people it takes in and those it no longer takes; all of them, or none.
+     *
+     * A door open to everybody that no longer takes one kind becomes a door
+     * for the others. Asking for what already holds is no change.
+     */
+    changeAudiences: Effect.fn('Iam.providers.changeAudiences')(function* (
+      tenantId: string,
+      changes: AudienceChanges,
+      as: Principal,
+    ) {
+      yield* write(tenantId, as, [MANAGE], () =>
+        Effect.gen(function* () {
+          const names = yield* userTypeNames(tenantId)
+          const pairs = [...changes.allow, ...changes.forbid]
+          for (const providerId of new Set(pairs.map((pair) => pair.providerId))) {
+            const provider = yield* oneProvider(tenantId, providerId)
+            if (!provider) return yield* new ProviderNotFound()
+            const was = yield* audienceOf(tenantId, providerId)
+            const mine = (all: AudienceChanges['allow']) =>
+              all.filter((pair) => pair.providerId === providerId).map((pair) => pair.userTypeId)
+            const dropped = new Set(mine(changes.forbid))
+            if (was.mode === 'unrestricted' && dropped.size === 0) continue
+            const before = was.mode === 'unrestricted' ? [...names.keys()] : was.userTypeIds
+            yield* admit(
+              tenantId,
+              provider,
+              was,
+              {
+                mode: 'allow-list',
+                userTypeIds: [...new Set([...before, ...mine(changes.allow)])].filter(
+                  (id) => !dropped.has(id),
+                ),
+              },
+              names,
+              as,
+            )
+          }
+          yield* recoveryRemains(tenantId)
         }),
       )
     }),

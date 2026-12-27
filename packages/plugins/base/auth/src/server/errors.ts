@@ -132,6 +132,13 @@ export class UserTypeOrgTypeNotFound extends Schema.TaggedError<UserTypeOrgTypeN
   { httpApiStatus: 404, identifier: 'UserTypeOrgTypeNotFound' },
 ) {}
 
+/** a kind of person that may stand nowhere can be given to nobody */
+export class UserTypeNeedsOrgType extends Schema.TaggedError<UserTypeNeedsOrgType>()(
+  'USER_TYPE_NEEDS_ORG_TYPE',
+  {},
+  { httpApiStatus: 422, identifier: 'UserTypeNeedsOrgType' },
+) {}
+
 /** the policy as written would leave these people standing illegally */
 export class UserTypePlacementInUse extends Schema.TaggedError<UserTypePlacementInUse>()(
   'USER_TYPE_PLACEMENT_IN_USE',

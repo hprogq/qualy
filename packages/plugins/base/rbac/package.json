@@ -19,6 +19,7 @@
       "react-server": "./src/client/RolesPage.server.tsx",
       "default": "./src/client/RolesPage.tsx"
     },
+    "./client/TypeRoles": "./src/client/TypeRoles.tsx",
     "./client/UnitDuties": "./src/client/UnitDuties.tsx",
     "./client/UserRoleGrantsPage": {
       "react-server": "./src/client/UserRoleGrantsPage.server.tsx",
@@ -59,6 +60,7 @@
     "@qualy/web-i18n": "workspace:*",
     "@qualy/web-rsc": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-table": "workspace:*",
     "@stylexjs/stylex": "catalog:",
     "@tanstack/react-query": "catalog:",
     "effect": "catalog:",

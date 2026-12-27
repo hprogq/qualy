@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { InfoIcon, TriangleAlertIcon } from 'lucide-react'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
@@ -21,6 +22,28 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
   },
   last: { paddingBlockEnd: 28 },
+  noted: {
+    paddingBlockStart: 18,
+    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+  },
+  told: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingBlock: 11,
+    paddingInline: 13,
+    borderRadius: tokens.radiusLg,
+    fontSize: 14,
+    lineHeight: '21px',
+    color: tokens.surfaceMutedForeground,
+    backgroundColor: tokens.surfaceInset,
+  },
+  toldDue: {
+    color: tokens.warningForeground,
+    backgroundColor: `color-mix(in oklab, ${tokens.warning} 10%, ${tokens.surface})`,
+  },
+  toldGlyph: { width: 16, height: 16, flexShrink: 0, marginBlockStart: 2.5 },
+  toldSays: { minWidth: 0, flexGrow: 1 },
   head: {
     display: 'flex',
     minHeight: 28,
@@ -150,6 +173,35 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
 })
+
+/**
+ * What has to be known of everything on the sheet before the first part of
+ * it: that something in it waits to be mended, or that it cannot be changed.
+ */
+export function FolioNote({
+  due = false,
+  act,
+  children,
+  ...marks
+}: {
+  /** something is wrong until somebody does something about it */
+  due?: boolean
+  /** what may be done about it */
+  act?: ReactNode
+  children: ReactNode
+  'data-testid'?: string
+}) {
+  const Glyph = due ? TriangleAlertIcon : InfoIcon
+  return (
+    <div {...marks} {...stylex.props(styles.noted)}>
+      <div role="status" {...stylex.props(styles.told, due && styles.toldDue)}>
+        <Glyph aria-hidden {...stylex.props(styles.toldGlyph)} />
+        <span {...stylex.props(styles.toldSays)}>{children}</span>
+        {act}
+      </div>
+    </div>
+  )
+}
 
 /** a part of what scrolls on a sheet, under a name of its own */
 export function FolioPart({

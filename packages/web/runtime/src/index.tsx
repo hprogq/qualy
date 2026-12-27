@@ -92,6 +92,7 @@ export {
   useUnguardedMove,
   type LeaveGuardOptions,
 } from './routing/leave-guard.tsx'
+export { useHeldDraft, useSheetDrafts, type HoldDraft } from './document/sheet-drafts.ts'
 export { PageTitleScope, usePageTitle, usePageTitleClaim } from './document/page-title.tsx'
 export { RouteMetadata } from './document/route-metadata.tsx'
 export { RuntimeProvider, type RuntimeProviderProps } from './runtime-provider.tsx'

@@ -1,4 +1,6 @@
 import type { SupportedLocale } from '@qualy/i18n-contract'
+import { inRanks } from '@qualy/table/ranks'
+import type { OrgTypeRuleRef } from './index.ts'
 
 export interface OrderedOrgNode {
   readonly id: string
@@ -16,3 +18,19 @@ export function orgNodeOrder(locale: SupportedLocale) {
     names.compare(a.name, b.name) ||
     (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 }
+
+/**
+ * The kinds of unit from the one at the top down, as far as the rules say
+ * which stands under which; beside each other, in their own order. Every list
+ * and every table that names them has them in this one.
+ */
+export const orgTypesInOrder = <
+  Type extends { readonly id: string; readonly sortOrder: number; readonly name: string },
+>(
+  types: readonly Type[],
+  rules: readonly OrgTypeRuleRef[],
+): readonly Type[] =>
+  inRanks(
+    types.toSorted((a, b) => a.sortOrder - b.sortOrder),
+    rules.map((rule) => [rule.parentTypeId, rule.childTypeId]),
+  )

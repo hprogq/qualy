@@ -31,6 +31,7 @@ import { useWhen } from '@qualy/web-runtime/when'
 import { PickedKey } from '@qualy/web-table/list-foot'
 import { PlainTable } from '@qualy/web-table/plain-table'
 import { usePicks } from '@qualy/web-table/use-picks'
+import { SharePieces } from '@qualy/web-table/share-pieces'
 import { orgApi } from '../api.ts'
 import { refusalWords } from '../refusal-words.ts'
 import { aboveOf, childTypesOf, type OrgNode, type OrgShape, withinOf } from '../shape.ts'
@@ -41,8 +42,6 @@ import * as m from '#messages'
 // One unit: the units right under it, and beside them what there is to know of
 // it and what other parts of the product keep about it. Who the people of it
 // are is told on the page of the people, which this one leads to.
-
-const PIECES = 10
 
 const styles = stylex.create({
   crumb: {
@@ -61,16 +60,7 @@ const styles = stylex.create({
   quiet: { color: tokens.surfaceMutedForeground },
   none: { color: tokens.mutedForeground },
   share: { display: 'flex', alignItems: 'center', gap: 10 },
-  pieces: { display: 'flex', width: 58, flexShrink: 0, gap: 2 },
-  piece: {
-    flexGrow: 1,
-    height: 10,
-    borderRadius: 1.5,
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 9%, ${tokens.surface})`,
-  },
-  pieceOn: {
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 52%, ${tokens.surface})`,
-  },
+  pieces: { width: 58, flexShrink: 0 },
   up: {
     display: 'flex',
     boxSizing: 'border-box',
@@ -89,18 +79,6 @@ const styles = stylex.create({
   glyph: { width: 16, height: 16 },
   toPeople: { marginBlockStart: 10 },
 })
-
-/** how much of the fullest unit beside it this one has, in a few pieces */
-function Pieces({ share }: { share: number }) {
-  const on = Math.max(share > 0 ? 1 : 0, Math.round(share * PIECES))
-  return (
-    <span aria-hidden {...stylex.props(styles.pieces)}>
-      {Array.from({ length: PIECES }, (_, at) => (
-        <span key={at} {...stylex.props(styles.piece, at < on && styles.pieceOn)} />
-      ))}
-    </span>
-  )
-}
 
 function Crumbs({ shape, node }: { shape: OrgShape; node: OrgNode }) {
   return aboveOf(shape, node.id).map((up, at) => (
@@ -216,7 +194,10 @@ export function UnitSheet({
     const count = people?.all(one.id) ?? 0
     return (
       <span {...stylex.props(styles.share)}>
-        <Pieces share={count / fullest} />
+        {/* against the fullest unit beside it */}
+        <span {...stylex.props(styles.pieces)}>
+          <SharePieces share={count / fullest} of={10} />
+        </span>
         <span {...stylex.props(count === 0 && styles.none)}>{m.figure({ count })}</span>
       </span>
     )

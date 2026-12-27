@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { layersOf, type Link, ranksOf } from '../../../packages/web/table/src/layers.ts'
+import { layersOf } from '../../../packages/web/table/src/layers.ts'
+import { type Link, ranksOf } from '../../../packages/core/table/src/ranks.ts'
 
 // Where linked things are drawn: nothing over anything else, and no line
 // through a box it does not lead to.

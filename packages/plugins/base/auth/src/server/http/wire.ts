@@ -31,6 +31,7 @@ export const toUserTypeDto = (row: UserTypeRow) => ({
   sortOrder: row.sortOrder,
   version: row.version,
   userCount: row.userCount,
+  createdAt: new Date(row.createdAt).toISOString(),
   placementPolicy:
     placementModeOf(row) === 'allow-list'
       ? { mode: 'allow-list' as const, orgTypeIds: row.allowedOrgTypes }

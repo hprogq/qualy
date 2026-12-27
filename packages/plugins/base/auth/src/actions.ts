@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { AuditAction, AuditArea } from '@qualy/audit-contract/action'
+import { AuditAction, AuditArea, auditChanges } from '@qualy/audit-contract/action'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -16,8 +16,10 @@ const userTypesArea = AuditArea.define({
 const loginsArea = AuditArea.define({ id: 'logins', name: text(m.audit_areaLogins), order: 60 })
 
 // The identity domain's audit actions: pure constants, like ./permissions.
-// Details name ids and field names, never values - what changed is the
-// event's business, what it changed TO is the row's.
+// Of a person the details name ids and fields, never values: what somebody's
+// number or mailbox was is not kept beyond the row it was on. Of a kind of
+// people and of a door they say what a rule was and is, by name, since nothing
+// else remembers a rule once it has changed.
 
 const id = Schema.String
 
@@ -37,6 +39,12 @@ export const UserUpdated = AuditAction.define({
   area: usersArea,
   name: text(m.audit_userUpdate),
   subject: text(m.auditSubject_userUpdate),
+  fields: {
+    displayName: text(m.audit_fieldPersonName),
+    userTypeId: text(m.audit_fieldUserType),
+    businessNo: text(m.audit_fieldNumber),
+    email: text(m.audit_fieldEmail),
+  },
   details: Schema.Struct({
     fields: Schema.Array(Schema.Literals(['displayName', 'userTypeId', 'businessNo', 'email'])),
   }),
@@ -103,12 +111,14 @@ export const UserTypeCreated = AuditAction.define({
 export const UserTypeUpdated = AuditAction.define({
   code: 'auth.user-type.update',
   target: 'auth.user-type',
-  version: 1,
+  version: 2,
   area: userTypesArea,
   name: text(m.audit_userTypeUpdate),
-  details: Schema.Struct({
-    fields: Schema.Array(Schema.Literals(['name', 'description', 'sortOrder'])),
-  }),
+  fields: {
+    name: text(m.audit_fieldName),
+    description: text(m.audit_fieldDescription),
+  },
+  details: Schema.Struct({ changes: auditChanges }),
 })
 
 export const UserTypeEnabled = AuditAction.define({
@@ -132,10 +142,15 @@ export const UserTypeDisabled = AuditAction.define({
 export const UserTypePlacementUpdated = AuditAction.define({
   code: 'auth.user-type.placement.update',
   target: 'auth.user-type',
-  version: 1,
+  version: 2,
   area: userTypesArea,
   name: text(m.audit_userTypePlacement),
-  details: Schema.Struct({ mode: placementMode, orgTypeCount: Schema.Number }),
+  fields: {
+    everywhere: text(m.audit_everywhere),
+    added: text(m.audit_added),
+    removed: text(m.audit_removed),
+  },
+  details: Schema.Struct({ mode: placementMode, changes: auditChanges }),
 })
 
 export const UserTypeDeleted = AuditAction.define({
@@ -150,14 +165,19 @@ export const UserTypeDeleted = AuditAction.define({
 export const ProviderAudienceUpdated = AuditAction.define({
   code: 'auth.provider.audience.update',
   target: 'auth.provider',
-  version: 1,
+  version: 2,
   area: loginsArea,
   name: text(m.audit_providerAudience),
+  fields: {
+    everybody: text(m.audit_everybody),
+    added: text(m.audit_added),
+    removed: text(m.audit_removed),
+  },
   // `endedSessions`: the sessions of people it no longer admits, signed out
   // with the change
   details: Schema.Struct({
     mode: placementMode,
-    userTypeCount: Schema.Number,
+    changes: auditChanges,
     endedSessions: Schema.Number,
   }),
 })
@@ -174,12 +194,16 @@ export const ProviderCreated = AuditAction.define({
 export const ProviderUpdated = AuditAction.define({
   code: 'auth.provider.update',
   target: 'auth.provider',
-  version: 1,
+  version: 2,
   area: loginsArea,
   name: text(m.audit_providerUpdate),
-  // which settings moved (`name`, or a field key of the entrance's kind, a
-  // cleared secret included), never what they moved to
-  details: Schema.Struct({ fields: Schema.Array(Schema.String) }),
+  fields: { name: text(m.audit_fieldName), settings: text(m.audit_fieldSettings) },
+  // its name, or its settings; and of those which ones, by the keys their
+  // driver calls them, a cleared secret included, never what they moved to
+  details: Schema.Struct({
+    fields: Schema.Array(Schema.Literals(['name', 'settings'])),
+    keys: Schema.Array(Schema.String),
+  }),
 })
 
 // The entrance leaves for good: what it ended goes with it, because the

@@ -75,17 +75,42 @@ export const oneProvider = (tenantId: string, providerId: string) =>
       .executeTakeFirst(),
   )
 
-export const countUserTypes = (tenantId: string, ids: readonly string[]) =>
+/** every kind of person of the tenant by what it is called, in the order they are listed */
+export const userTypeNames = (tenantId: string) =>
   db
     .query((k) =>
       k
         .selectFrom('UserType')
-        .select(sql<number>`count(*)::int`.as('count'))
+        .select(['id', 'name'])
         .where('tenantId', '=', tenantId)
-        .where('id', 'in', [...ids])
-        .executeTakeFirst(),
+        .orderBy('sortOrder')
+        .orderBy('code')
+        .execute(),
     )
-    .pipe(Effect.map((row) => row?.count ?? 0))
+    .pipe(Effect.map((rows) => new Map(rows.map((row) => [row.id, row.name]))))
+
+/** whom a door takes, as it stands */
+export const audienceOf = (tenantId: string, providerId: string) =>
+  Effect.gen(function* () {
+    const { audienceMode } = yield* db.query((k) =>
+      k
+        .selectFrom('AuthProvider')
+        .select('audienceMode')
+        .where('tenantId', '=', tenantId)
+        .where('id', '=', providerId)
+        .executeTakeFirstOrThrow(),
+    )
+    if (audienceMode === 'unrestricted') return { mode: 'unrestricted' } as AudiencePolicy
+    const rows = yield* db.query((k) =>
+      k
+        .selectFrom('AuthProviderUserType')
+        .select('userTypeId')
+        .where('tenantId', '=', tenantId)
+        .where('authProviderId', '=', providerId)
+        .execute(),
+    )
+    return { mode: 'allow-list', userTypeIds: rows.map((row) => row.userTypeId) } as AudiencePolicy
+  })
 
 /** the tenant's name for itself, which a public address is resolved for */
 export const tenantSlug = (tenantId: string) =>

@@ -260,7 +260,13 @@ export const makeConfiguring = (
             tenantId,
             actor: yield* actorOf(tenantId, as),
             target: { id: provider.id, label: renamed ? input.name! : provider.name },
-            details: { fields: changed },
+            details: {
+              fields: [
+                ...(renamed ? (['name'] as const) : []),
+                ...(changed.some((key) => key !== 'name') ? (['settings'] as const) : []),
+              ],
+              keys: changed.filter((key) => key !== 'name'),
+            },
           })
           return provider.version + 1
         }),
@@ -298,7 +304,7 @@ export const makeConfiguring = (
             tenantId,
             actor: yield* actorOf(tenantId, as),
             target: { id: provider.id, label: provider.name },
-            details: { fields: [key] },
+            details: { fields: ['settings'], keys: [key] },
           })
           return provider.version + 1
         }),

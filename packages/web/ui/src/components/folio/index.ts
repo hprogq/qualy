@@ -22,4 +22,12 @@ export { FolioAside, FolioBody, FolioFoot, FolioSplit, FootSpace } from './body.
 export { FolioRise, RiseLine, RiseLines } from './rise.tsx'
 export { FolioPage } from './page.tsx'
 export { SaveFoot } from './save-foot.tsx'
-export { AsidePart, FactList, FolioLines, FolioPart, HandLine, LineOf } from './parts.tsx'
+export {
+  AsidePart,
+  FactList,
+  FolioLines,
+  FolioNote,
+  FolioPart,
+  HandLine,
+  LineOf,
+} from './parts.tsx'

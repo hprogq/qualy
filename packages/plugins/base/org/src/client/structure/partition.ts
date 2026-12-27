@@ -1,4 +1,4 @@
-import { ranksOf } from '@qualy/web-table/layers'
+import { ranksOf } from '@qualy/table/ranks'
 import type { OrgNode, OrgShape } from '../shape.ts'
 
 // The whole organization in one drawing: a column for each level a kind of

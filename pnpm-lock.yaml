@@ -999,6 +999,9 @@ importers:
       '@qualy/rbac-contract':
         specifier: workspace:*
         version: link:../rbac
+      '@qualy/table':
+        specifier: workspace:*
+        version: link:../../core/table
       '@qualy/text':
         specifier: workspace:*
         version: link:../../core/text
@@ -1892,6 +1895,9 @@ importers:
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
       '@stylexjs/stylex':
         specifier: 'catalog:'
         version: 0.19.2
@@ -2479,6 +2485,9 @@ importers:
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
       '@stylexjs/stylex':
         specifier: 'catalog:'
         version: 0.19.2

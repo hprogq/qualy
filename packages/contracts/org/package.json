@@ -17,6 +17,7 @@
     "@qualy/i18n-contract": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",
     "@qualy/rbac-contract": "workspace:*",
+    "@qualy/table": "workspace:*",
     "@qualy/text": "workspace:*"
   }
 }

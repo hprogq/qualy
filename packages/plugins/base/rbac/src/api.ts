@@ -114,6 +114,28 @@ const roleShape = Schema.Struct({
   anchorPolicy: Schema.NullOr(anchorPolicyView),
 })
 
+/** how many people hold a role, of one kind of person or at one kind of unit */
+const peopleOfKind = Schema.Array(Schema.Struct({ id: Schema.String, people: Schema.Number }))
+
+const roleWithPeople = Schema.Struct({
+  ...roleShape.fields,
+  /** the roles its holders may appoint people to */
+  appoints: Schema.Array(Schema.String),
+  people: Schema.Number,
+  byUserType: peopleOfKind,
+  byOrgType: peopleOfKind,
+})
+
+const rulePairs = <Pair extends Schema.Struct.Fields>(pair: Pair) => {
+  const pairs = Schema.Array(Schema.Struct({ roleId: uuidInput, ...pair })).check(
+    Schema.isMaxLength(1000),
+  )
+  return { allow: pairs, forbid: pairs }
+}
+const switchedRoles = Schema.Array(Schema.Struct({ roleId: uuidInput, on: Schema.Boolean })).check(
+  Schema.isMaxLength(200),
+)
+
 /** where authority applies, resolved for display */
 const grantTargetShape = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('tenant') }),
@@ -238,6 +260,64 @@ export const accessApiGroup = HttpApiGroup.make('access')
         }),
       }),
       error: [AccessDenied],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // Every role with its rules at once: what it carries, who may hold it and
+    // where, whom it may appoint, beside the people each rule speaks to.
+    HttpApiEndpoint.get('getRoleRules', '/iam/role-rules', {
+      success: Schema.Struct({
+        roles: Schema.Array(roleWithPeople),
+        userTypes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+        orgTypes: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
+        capabilities: Schema.Struct({
+          canManage: Schema.Boolean,
+          /** which role may appoint to which is apart from what a role is */
+          canAppoint: Schema.Boolean,
+        }),
+      }),
+      error: [AccessDenied],
+    }).middleware(Authenticated),
+  )
+  .add(
+    // Several of those rules changed in one saving, or none of them: each a
+    // pair that from now on holds, or no longer does.
+    HttpApiEndpoint.patch('changeRoleRules', '/iam/role-rules', {
+      payload: Schema.Struct({
+        permissions: Schema.Struct(
+          rulePairs({ code: Schema.String.check(Schema.isMaxLength(127)) }),
+        ),
+        userTypes: Schema.Struct({
+          ...rulePairs({ userTypeId: uuidInput }),
+          /** roles any kind of person may hold, or no longer any */
+          everybody: switchedRoles,
+        }),
+        orgTypes: Schema.Struct({
+          ...rulePairs({ orgTypeId: uuidInput }),
+          /** roles that may be held at any kind of unit, or no longer at any */
+          everywhere: switchedRoles,
+        }),
+        appointments: Schema.Struct(rulePairs({ targetRoleId: uuidInput })),
+      }),
+      success: Schema.Struct({ ok: Schema.Literal(true) }),
+      error: [
+        RoleNotFound,
+        RoleVersionConflict,
+        RoleIsSystem,
+        PermissionNotFound,
+        RoleTargetMismatch,
+        RoleEscalationRefused,
+        RoleIncomplete,
+        RoleAppointmentInvalid,
+        RoleNeedsEligibility,
+        RoleAnchorMismatch,
+        RoleUserTypeNotFound,
+        RoleOrgTypeNotFound,
+        GrantStranded,
+        LastAdministrator,
+        RoleConflict,
+        AccessDenied,
+      ],
     }).middleware(Authenticated),
   )
   .add(

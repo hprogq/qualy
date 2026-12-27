@@ -4,7 +4,7 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { Iam } from '../index.ts'
 import { handlersOf } from './handler.ts'
-import { placementModeOf, toUserTypeDto } from './wire.ts'
+import { toUserTypeDto } from './wire.ts'
 
 // The kinds of people.
 
@@ -26,14 +26,6 @@ export const userTypeHandlers = handlersOf({
     }
   }),
 
-  getUserTypeOptions: Effect.fn('iam.getUserTypeOptions.handler')(function* () {
-    const iam = yield* Iam
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'auth.user-type.read')
-    return { orgTypes: yield* iam.userTypes.orgTypeOptions(principal.tenantId) }
-  }),
-
   listUserTypes: Effect.fn('iam.listUserTypes.handler')(function* () {
     const iam = yield* Iam
     const rbac = yield* Rbac
@@ -48,14 +40,28 @@ export const userTypeHandlers = handlersOf({
     }
   }),
 
-  getUserType: Effect.fn('iam.getUserType.handler')(function* ({ params }) {
+  getUserTypeRules: Effect.fn('iam.getUserTypeRules.handler')(function* () {
     const iam = yield* Iam
     const rbac = yield* Rbac
     const principal = yield* CurrentUser
     yield* rbac.require(principal, 'auth.user-type.read')
+    const { userTypes, orgTypes, ways, factsOf } = yield* iam.userTypes.rules(principal.tenantId)
     return {
-      userType: toUserTypeDto(yield* iam.userTypes.get(principal.tenantId, params.userTypeId)),
+      userTypes: userTypes.map((type) => ({ ...toUserTypeDto(type), ...factsOf(type.id) })),
+      orgTypes,
+      ways,
+      capabilities: {
+        canManage: yield* rbac.hasPermission(principal, 'auth.user-type.manage'),
+        canArrangeWays: yield* rbac.hasPermission(principal, 'auth.provider.manage'),
+      },
     }
+  }),
+
+  changeUserTypeRules: Effect.fn('iam.changeUserTypeRules.handler')(function* ({ payload }) {
+    const iam = yield* Iam
+    const principal = yield* CurrentUser
+    yield* iam.userTypes.changeRules(principal.tenantId, payload, principal)
+    return { ok: true as const }
   }),
 
   updateUserType: Effect.fn('iam.updateUserType.handler')(function* ({ params, payload }) {
@@ -85,37 +91,6 @@ export const userTypeHandlers = handlersOf({
         principal.tenantId,
         params.userTypeId,
         payload.status === 'active',
-        payload.version,
-        principal,
-      ),
-    }
-  }),
-
-  getPlacementPolicy: Effect.fn('iam.getPlacementPolicy.handler')(function* ({ params }) {
-    const iam = yield* Iam
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'auth.user-type.read')
-    const type = yield* iam.userTypes.get(principal.tenantId, params.userTypeId)
-    const mode = placementModeOf(type)
-    return {
-      policy: mode === 'allow-list' ? { mode, orgTypeIds: type.allowedOrgTypes } : { mode },
-      version: type.version,
-    }
-  }),
-
-  setPlacementPolicy: Effect.fn('iam.setPlacementPolicy.handler')(function* ({ params, payload }) {
-    const iam = yield* Iam
-    const rbac = yield* Rbac
-    const principal = yield* CurrentUser
-    yield* rbac.require(principal, 'auth.user-type.manage')
-    return {
-      version: yield* iam.userTypes.setPlacementPolicy(
-        principal.tenantId,
-        params.userTypeId,
-        payload.policy.mode === 'allow-list'
-          ? { mode: 'allow-list', orgTypeIds: payload.policy.orgTypeIds }
-          : { mode: 'unrestricted', orgTypeIds: [] },
         payload.version,
         principal,
       ),

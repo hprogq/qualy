@@ -593,16 +593,19 @@ describe.runIf(postgresAvailable).concurrent('composing a role', () => {
             },
             f.principal,
           )
-          yield* access.roles.setEligibility(
-            f.tenant,
-            draft,
-            {
-              holderPolicy: { mode: 'allow-list', userTypeIds: [] },
-              anchorPolicy: { mode: 'allow-list', orgTypeIds: [] },
-            },
-            1,
-            f.principal,
-          )
+          const keep = (userTypeIds: readonly string[], version: number) =>
+            access.roles.setEligibility(
+              f.tenant,
+              draft,
+              {
+                holderPolicy: { mode: 'allow-list', userTypeIds },
+                anchorPolicy: { mode: 'allow-list', orgTypeIds: [] },
+              },
+              version,
+              f.principal,
+            )
+          yield* keep([f.userType], 1)
+          yield* keep([], 2)
           const emptyDraft = yield* access.roles.getEligibility(f.tenant, draft)
           return { emptied, admin, emptyDraft }
         }),
@@ -613,7 +616,7 @@ describe.runIf(postgresAvailable).concurrent('composing a role', () => {
       expect(answer.emptyDraft).toMatchObject({
         holderPolicy: { mode: 'allow-list', userTypeIds: [] },
         anchorPolicy: { mode: 'allow-list', orgTypeIds: [] },
-        version: 2,
+        version: 3,
       })
     } finally {
       await db.dispose()

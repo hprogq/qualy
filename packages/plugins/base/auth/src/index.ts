@@ -352,21 +352,13 @@ const plugin = Plugin.define(
     component: Ui.react('./client/iam/UserTypesPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.user-type.read'),
+    object: { type: 'auth.user-type', param: 'type', in: 'query' },
     navigation: {
       label: text(m.navigation_userTypes),
       icon: 'id-card',
       order: 20,
       group: 'org/people',
     },
-  }),
-  // one user type's own page: reached from its row, so it files no entry
-  Ui.page({
-    id: 'auth/user-type',
-    path: '/organization/user-types/:typeId',
-    component: Ui.react('./client/iam/UserTypePage'),
-    layout: APP_SHELL,
-    title: text(m.userTypes_edit),
-    visibility: permissionOf('auth.user-type.read'),
   }),
   Ui.page({
     id: 'auth/login-methods',

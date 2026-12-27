@@ -9,7 +9,7 @@
 // then every box is put as near to its neighbours' middle as those above and
 // below it allow.
 
-export type Link = readonly [from: string, to: string]
+import { type Link, ranksOf } from '@qualy/table/ranks'
 
 export interface LayersInput {
   /** as they are said elsewhere: what nothing else decides follows it */
@@ -28,22 +28,6 @@ export interface Layers {
   readonly height: number
   readonly at: ReadonlyMap<string, { readonly x: number; readonly y: number }>
   readonly paths: readonly { readonly from: string; readonly to: string; readonly d: string }[]
-}
-
-/** as far along as the longest way to it; a circle, which there should not be, ends where it began */
-export const ranksOf = (ids: readonly string[], links: readonly Link[]) => {
-  const rank = new Map(ids.map((id) => [id, 0]))
-  for (let turn = 0; turn < ids.length; turn += 1) {
-    let moved = false
-    for (const [from, to] of links) {
-      const next = rank.get(from)! + 1
-      if (next <= rank.get(to)! || next >= ids.length) continue
-      rank.set(to, next)
-      moved = true
-    }
-    if (!moved) break
-  }
-  return rank
 }
 
 /** the things on the longest way there is, the first of them where there are several */

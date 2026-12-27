@@ -68,6 +68,24 @@ const styles = stylex.create({
   },
 })
 
+export type DotTone = 'ok' | 'warn' | 'bad'
+
+/** the dot of a state by itself, where the word for it is said elsewhere */
+export function Dot({ tone, label }: { tone: DotTone; label?: string }) {
+  return (
+    <span
+      data-tone={tone}
+      {...(label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
+      {...stylex.props(
+        styles.dot,
+        tone === 'ok' && styles.dotOk,
+        tone === 'warn' && styles.dotWarn,
+        tone === 'bad' && styles.dotBad,
+      )}
+    />
+  )
+}
+
 /**
  * A state, as a word with a dot before it.
  *
@@ -80,7 +98,7 @@ export function Status({
   children,
   ...rest
 }: {
-  tone?: 'plain' | 'ok' | 'warn' | 'bad'
+  tone?: 'plain' | DotTone
   children: ReactNode
 } & Omit<ComponentProps<'span'>, 'className' | 'style' | 'children'>) {
   return (
@@ -93,17 +111,7 @@ export function Status({
         tone === 'bad' && styles.statusBad,
       )}
     >
-      {tone !== 'plain' && (
-        <span
-          aria-hidden
-          {...stylex.props(
-            styles.dot,
-            tone === 'ok' && styles.dotOk,
-            tone === 'warn' && styles.dotWarn,
-            tone === 'bad' && styles.dotBad,
-          )}
-        />
-      )}
+      {tone !== 'plain' && <Dot tone={tone} />}
       <span {...stylex.props(styles.statusWord)}>{children}</span>
     </span>
   )

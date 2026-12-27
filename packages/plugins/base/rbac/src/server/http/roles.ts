@@ -103,6 +103,33 @@ export const roleHandlers = handlersOf({
     }
   }),
 
+  getRoleRules: Effect.fn('access.getRoleRules.handler')(function* () {
+    const access = yield* Access
+    const rbac = yield* Rbac
+    const principal = yield* CurrentUser
+    yield* rbac.require(principal, 'iam.role.read')
+    const { roles, userTypes, orgTypes } = yield* access.roles.rules(principal.tenantId, principal)
+    return {
+      userTypes,
+      orgTypes,
+      roles: roles.map(({ role, permissions, ...facts }) => ({
+        ...toRoleShape(role, permissions),
+        ...facts,
+      })),
+      capabilities: {
+        canManage: yield* rbac.hasPermission(principal, 'iam.role.manage'),
+        canAppoint: yield* rbac.hasPermission(principal, 'iam.role.appointment.manage'),
+      },
+    }
+  }),
+
+  changeRoleRules: Effect.fn('access.changeRoleRules.handler')(function* ({ payload }) {
+    const access = yield* Access
+    const principal = yield* CurrentUser
+    yield* access.roles.changeRules(principal.tenantId, payload, principal)
+    return { ok: true as const }
+  }),
+
   getRole: Effect.fn('access.getRole.handler')(function* ({ params }) {
     const access = yield* Access
     const rbac = yield* Rbac

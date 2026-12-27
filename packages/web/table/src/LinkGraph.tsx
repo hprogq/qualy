@@ -1,7 +1,8 @@
 import { type ReactNode, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { layersOf, type Link } from './layers.ts'
+import type { Link } from '@qualy/table/ranks'
+import { layersOf } from './layers.ts'
 
 // What leads to what, from left to right: a box to each thing and a line to
 // each link. Resting on one shows it with what it is linked with, and the rest

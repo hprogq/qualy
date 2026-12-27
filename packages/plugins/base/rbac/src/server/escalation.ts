@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import type { GrantTarget } from '@qualy/rbac-contract'
+import type { Text } from '@qualy/text'
 import { REACH_RANK, type Reach } from './authorization.ts'
 
 import { GrantEscalationRefused, RoleEscalationRefused } from './errors.ts'
@@ -39,8 +40,8 @@ export interface Authority {
   readonly reachAt: (orgNodeId: string) => Effect.Effect<ReadonlyMap<string, Reach>>
   /** every code the catalog currently serves */
   readonly activeCodes: () => readonly string[]
-  /** and their declarations, for the checks that need a code's target */
-  readonly catalog: () => ReadonlyMap<string, { target: 'tenant' | 'org-node' }>
+  /** and their declarations, for the checks that need a code's target and the record of its name */
+  readonly catalog: () => ReadonlyMap<string, { target: 'tenant' | 'org-node'; name: Text }>
 }
 
 /**

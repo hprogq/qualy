@@ -34,7 +34,7 @@ export const sayRoleFailure = (error: UseCaseApiFailure<RoleFailure>): string =>
     case 'ROLE_HAS_GRANT_HISTORY':
       return m.error_roleHasGrantHistory()
     case 'ROLE_INCOMPLETE':
-      return m.error_roleIncomplete({ missing: error.missing.join(', ') })
+      return m.error_roleIncomplete()
     case 'ROLE_IS_SYSTEM':
       return m.error_roleIsSystem()
     case 'ROLE_NEEDS_ELIGIBILITY':

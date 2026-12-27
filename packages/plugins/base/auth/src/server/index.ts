@@ -51,9 +51,9 @@ export class Iam extends Context.Service<
 
 export const make = Effect.fn('Auth.make')(function* () {
   const withDb = yield* withDatabase
-  const userTypes = yield* makeUserTypes()
-  const users = yield* makeUsers()
   const providers = yield* makeProviders()
+  const userTypes = yield* makeUserTypes(providers)
+  const users = yield* makeUsers()
   const self = yield* makeSelf()
   const selfSecurity = yield* makeSelfSecurity()
 

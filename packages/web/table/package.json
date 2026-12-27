@@ -30,6 +30,8 @@
     "./points": "./src/points.ts",
     "./scale-facts": "./src/scale-facts.ts",
     "./seek": "./src/Seek.tsx",
+    "./share-pieces": "./src/SharePieces.tsx",
+    "./shares": "./src/Shares.tsx",
     "./table-menus": "./src/TableMenus.tsx",
     "./tick-cards": "./src/TickCards.tsx",
     "./tick-table": "./src/TickTable.tsx",

@@ -122,12 +122,7 @@ export function FolioBody({
       ref={ref}
       data-slot="folio-body"
       {...rest}
-      {...stylex.props(
-        styles.body,
-        !among && styles.cornered,
-        inset && styles.inset,
-        xstyle,
-      )}
+      {...stylex.props(styles.body, !among && styles.cornered, inset && styles.inset, xstyle)}
     >
       {children}
     </div>

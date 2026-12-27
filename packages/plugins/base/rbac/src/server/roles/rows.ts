@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
+import { orgTypesInOrder } from '@qualy/org-contract'
 import { allowedTypeIds, db } from '../db.ts'
 
 // A role as it is stored: itself, what it carries, and whom it may be given to.
@@ -369,12 +370,21 @@ export const userTypeOptions = (tenantId: string) =>
   )
 
 export const orgTypeOptions = (tenantId: string) =>
-  db.query((k) =>
-    k
-      .selectFrom('OrgType')
-      .select(['id', 'name'])
-      .where('tenantId', '=', tenantId)
-      .orderBy('sortOrder')
-      .orderBy('name')
-      .execute(),
-  )
+  Effect.gen(function* () {
+    const types = yield* db.query((k) =>
+      k
+        .selectFrom('OrgType')
+        .select(['id', 'name', 'sortOrder'])
+        .where('tenantId', '=', tenantId)
+        .orderBy('name')
+        .execute(),
+    )
+    const rules = yield* db.query((k) =>
+      k
+        .selectFrom('OrgTypeRule')
+        .select(['parentTypeId', 'childTypeId'])
+        .where('tenantId', '=', tenantId)
+        .execute(),
+    )
+    return orgTypesInOrder(types, rules).map(({ id, name }) => ({ id, name }))
+  })

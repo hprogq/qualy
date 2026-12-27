@@ -474,13 +474,57 @@ export const grantRuleTargets = (tenantId: string, granterRoleId: string) =>
         .innerJoin('Role as r', (join) =>
           join.onRef('r.tenantId', '=', 'rule.tenantId').onRef('r.id', '=', 'rule.targetRoleId'),
         )
-        .select(['r.id', 'r.code'])
+        .select(['r.id', 'r.code', 'r.name'])
         .where('rule.tenantId', '=', tenantId)
         .where('rule.granterRoleId', '=', granterRoleId)
         .orderBy('r.code')
         .execute(),
     )
-    .pipe(Effect.map((rows) => rows.map((row) => ({ id: row.id, code: row.code }))))
+    .pipe(Effect.map((rows) => rows.map((row) => ({ id: row.id, code: row.code, name: row.name }))))
+
+/** every appointment edge of the tenant */
+export const grantRulesOfTenant = (tenantId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('RoleGrantRule')
+      .select(['granterRoleId', 'targetRoleId'])
+      .where('tenantId', '=', tenantId)
+      .execute(),
+  )
+
+/**
+ * How many people hold each role now, by the kind of person they are and by
+ * the kind of unit they hold it at: what the rules of a role are changed in
+ * view of. Authority confined to one object counts as well, since a rule may
+ * not strand that either.
+ */
+export const holdersByKind = (tenantId: string) =>
+  db.query((k) =>
+    k
+      .selectFrom('RoleGrant as g')
+      .innerJoin('User as u', (join) =>
+        join.onRef('u.tenantId', '=', 'g.tenantId').onRef('u.id', '=', 'g.userId'),
+      )
+      .leftJoin('OrgNode as n', (join) =>
+        join.onRef('n.tenantId', '=', 'g.tenantId').onRef('n.id', '=', 'g.orgNodeId'),
+      )
+      .where('g.tenantId', '=', tenantId)
+      .where((eb) =>
+        inForce({
+          revokedAt: eb.ref('g.revokedAt'),
+          validFrom: eb.ref('g.validFrom'),
+          validUntil: eb.ref('g.validUntil'),
+        }),
+      )
+      .select((eb) => [
+        'g.roleId',
+        eb.ref('u.userTypeId').$castTo<string>().as('userTypeId'),
+        'n.orgTypeId',
+        eb.fn.agg<string[]>('array_agg', [sql`distinct g.user_id::text`]).as('people'),
+      ])
+      .groupBy(['g.roleId', 'u.userTypeId', 'n.orgTypeId'])
+      .execute(),
+  )
 
 /** the offices that appoint this one, for the editor and the impact dialog */
 export const grantRuleSources = (tenantId: string, targetRoleId: string) =>
@@ -539,6 +583,7 @@ export const appointmentCycleExists = (tenantId: string, roleId: string) =>
 /** an office an appointment edge may point at, with the authority it carries */
 export interface AppointmentTarget {
   readonly id: string
+  readonly name: string
   readonly kind: 'tenant' | 'org'
   readonly codes: string[]
   /**
@@ -563,7 +608,7 @@ export const rolesForAppointment = (tenantId: string, roleIds: readonly string[]
               join.onRef('rp.tenantId', '=', 'r.tenantId').onRef('rp.roleId', '=', 'r.id'),
             )
             .leftJoin('Permission as p', (join) => join.onRef('p.id', '=', 'rp.permissionId'))
-            .select(['r.id', 'r.kind', 'r.permissionMode', 'p.code'])
+            .select(['r.id', 'r.name', 'r.kind', 'r.permissionMode', 'p.code'])
             .where('r.tenantId', '=', tenantId)
             .where('r.id', 'in', [...roleIds])
             .execute(),
@@ -577,6 +622,7 @@ export const rolesForAppointment = (tenantId: string, roleIds: readonly string[]
             for (const row of rows) {
               const held = byId.get(row.id) ?? {
                 id: row.id,
+                name: row.name,
                 kind: row.kind as 'tenant' | 'org',
                 codes: [],
                 allActive: row.permissionMode === 'all-active',

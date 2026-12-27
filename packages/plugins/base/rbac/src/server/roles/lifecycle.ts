@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { RoleCreated, RoleDeleted, RoleDisabled, RoleEnabled, RoleUpdated } from '../../actions.ts'
-import { oneRoleProjected } from '../db.ts'
+import { grantRulesOfTenant, holdersByKind, oneRoleProjected } from '../db.ts'
 import { RoleHasGrantHistory, RoleIsSystem, RoleNotDraft, RoleNotFound } from '../errors.ts'
 import { assertMayDefineRole } from '../escalation.ts'
 import type { RoleBasics } from './basics.ts'
@@ -22,7 +22,7 @@ export const makeRoleLifecycle = (
   deps: RolesDeps,
   { write, lockRole, codesOf, assertComplete, permissionsOf, project }: RoleBasics,
 ) => {
-  const { audit, actorOf, authorityFor, keepsAdministrator } = deps
+  const { audit, actorOf, authorityFor, keepsAdministrator, withDb } = deps
 
   return {
     /** the roles of a tenant, with what each one carries */
@@ -36,6 +36,51 @@ export const makeRoleLifecycle = (
         .filter((role) => filter.kind === undefined || role.kind === filter.kind)
         .filter((role) => filter.status === undefined || role.status === filter.status)
         .map((role) => ({ role, permissions: permissionsOf(role, active) }))
+    }),
+
+    /**
+     * Every role with the rules it is under and the figures they speak to: who
+     * holds it by kind of person and by kind of unit, and whom it may appoint.
+     */
+    rules: Effect.fn('Rbac.roles.rules')(function* (tenantId: string, actor: Principal) {
+      const active = new Set(authorityFor(actor).activeCodes())
+      const { roles, edges, holders, userTypes, orgTypes } = yield* withDb(
+        Effect.all({
+          roles: project(tenantId),
+          edges: grantRulesOfTenant(tenantId),
+          holders: holdersByKind(tenantId),
+          userTypes: userTypeOptions(tenantId),
+          orgTypes: orgTypeOptions(tenantId),
+        }).pipe(Effect.orDie),
+      )
+      return {
+        userTypes: userTypes.map(({ id, name }) => ({ id, name })),
+        orgTypes,
+        roles: roles.map((role) => {
+          const mine = holders.filter((row) => row.roleId === role.id)
+          const by = (kindOf: (row: (typeof mine)[number]) => string | null) => {
+            const people = new Map<string, Set<string>>()
+            for (const row of mine) {
+              const kind = kindOf(row)
+              if (kind === null) continue
+              const held = people.get(kind) ?? new Set()
+              for (const id of row.people) held.add(id)
+              people.set(kind, held)
+            }
+            return [...people].map(([id, held]) => ({ id, people: held.size }))
+          }
+          return {
+            role,
+            permissions: permissionsOf(role, active),
+            appoints: edges
+              .filter((edge) => edge.granterRoleId === role.id)
+              .map((edge) => edge.targetRoleId),
+            people: new Set(mine.flatMap((row) => row.people)).size,
+            byUserType: by((row) => row.userTypeId),
+            byOrgType: by((row) => row.orgTypeId),
+          }
+        }),
+      }
     }),
 
     get: Effect.fn('Rbac.roles.get')(function* (
@@ -116,9 +161,17 @@ export const makeRoleLifecycle = (
             actor: actorOf(actor),
             target: { id: role.id, label: fields.name ?? role.name },
             details: {
-              fields: (['name', 'description', 'assignable'] as const).filter(
-                (field) => fields[field] !== undefined,
-              ),
+              changes: [
+                ...(fields.name === undefined || fields.name === role.name
+                  ? []
+                  : [{ field: 'name', from: role.name, to: fields.name }]),
+                ...(fields.description === undefined || fields.description === role.description
+                  ? []
+                  : [{ field: 'description', from: null, to: null }]),
+                ...(fields.assignable === undefined || fields.assignable === role.assignable
+                  ? []
+                  : [{ field: fields.assignable ? 'opened' : 'closed', from: null, to: null }]),
+              ],
             },
           })
           return role.version + 1

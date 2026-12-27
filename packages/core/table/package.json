@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./here": "./src/here.ts",
+    "./ranks": "./src/ranks.ts",
     "./read": "./src/read.ts",
     "./schema": "./src/schema.ts"
   },

@@ -28,3 +28,5 @@ export const makeProviders = Effect.fn('Auth.makeProviders')(function* () {
     ...makeProviderReading(deps),
   }
 })
+
+export type Providers = Effect.Success<ReturnType<typeof makeProviders>>

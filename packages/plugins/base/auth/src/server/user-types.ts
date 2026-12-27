@@ -11,11 +11,16 @@ import {
 } from './db.ts'
 import { sql } from 'kysely'
 import { Rbac } from '@qualy/rbac-contract/effect'
+import { orgTypesInOrder } from '@qualy/org-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { Audit } from '@qualy/audit-contract/effect'
 import { SYSTEM_ACCOUNT_USER_TYPE } from '../constants.ts'
+import { turnedOf } from './turned.ts'
 import { strandedByPolicy } from './placement.ts'
 import { actorOf } from './audit-actor.ts'
+import type { Providers } from './providers.ts'
+import type { AudienceChanges } from './providers/arranging.ts'
+import { makeTypeFacts } from './type-facts.ts'
 import {
   UserTypeCreated,
   UserTypeDeleted,
@@ -29,6 +34,7 @@ import {
   UserTypeIsSystem,
   UserTypeNotFound,
   UserTypeLastForRole,
+  UserTypeNeedsOrgType,
   UserTypeOrgTypeNotFound,
   UserTypePlacementInUse,
   UserTypeReferenced,
@@ -42,6 +48,19 @@ import {
  * chose is not something this one should have to know.
  */
 const STILL_REFERENCED = ['23001', '23503']
+
+/** where a kind of person may stand: these kinds of unit, or any, listed as they are now */
+interface Placement {
+  readonly mode: 'unrestricted' | 'allow-list'
+  readonly orgTypeIds: readonly string[]
+}
+
+export interface PlacementChanges {
+  readonly allow: readonly { readonly userTypeId: string; readonly orgTypeId: string }[]
+  readonly forbid: readonly { readonly userTypeId: string; readonly orgTypeId: string }[]
+  /** kinds that from now on may, or no longer may, stand at whatever kind of unit there is */
+  readonly everywhere: readonly { readonly userTypeId: string; readonly on: boolean }[]
+}
 
 // What a user type is allowed to be, and who may still sign in afterwards.
 //
@@ -81,6 +100,7 @@ const userTypeProjection = (k: Db) =>
       't.isSystem',
       't.sortOrder',
       't.version',
+      't.createdAt',
       't.placementMode',
       eb.fn
         .coalesce(livingUsersCount(eb.ref('t.tenantId'), 'userTypeId', eb.ref('t.id')), eb.lit(0))
@@ -210,21 +230,26 @@ const deleteUserType = (tenantId: string, userTypeId: string) =>
       .execute(),
   )
 
-/**
- * The org types a user type screen picks from.
- *
- * Its own endpoint rather than the role screen's, so stating where a kind of
- * person may stand needs no permission over roles.
- */
+/** the kinds of unit a kind of person may stand at, from the top one down */
 const orgTypeOptions = (tenantId: string) =>
-  db.query((k) =>
-    k
-      .selectFrom('OrgType')
-      .select(['id', 'name'])
-      .where('tenantId', '=', tenantId)
-      .orderBy('name')
-      .execute(),
-  )
+  Effect.gen(function* () {
+    const types = yield* db.query((k) =>
+      k
+        .selectFrom('OrgType')
+        .select(['id', 'name', 'sortOrder'])
+        .where('tenantId', '=', tenantId)
+        .orderBy('name')
+        .execute(),
+    )
+    const rules = yield* db.query((k) =>
+      k
+        .selectFrom('OrgTypeRule')
+        .select(['parentTypeId', 'childTypeId'])
+        .where('tenantId', '=', tenantId)
+        .execute(),
+    )
+    return orgTypesInOrder(types, rules).map(({ id, name }) => ({ id, name }))
+  })
 
 const countOrgTypes = (tenantId: string, ids: readonly string[]) =>
   db
@@ -268,7 +293,9 @@ const pruneAllowedOrgTypes = (tenantId: string, userTypeId: string, keep: readon
     return (keep.length === 0 ? rest : rest.where('orgTypeId', 'not in', keep)).execute()
   })
 
-export const make = Effect.fn('Iam.userTypes.make')(function* () {
+/** `changeAudiences` is the doors' own: whom one takes is stated there, and read here beside the rest */
+export const make = Effect.fn('Iam.userTypes.make')(function* ({ changeAudiences }: Providers) {
+  const typeFacts = yield* makeTypeFacts
   const rbac = yield* Rbac
   const audit = yield* Audit
   // the writes get their database from the transaction they open; a plain read
@@ -310,6 +337,113 @@ export const make = Effect.fn('Iam.userTypes.make')(function* () {
       Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
     )
 
+  /**
+   * One kind put under a rule, inside a write that holds the lock.
+   *
+   * The policy is stated rather than inferred from an empty list. Reading
+   * "no rows" as "anywhere" meant unchecking the last box widened the rule
+   * instead of narrowing it, silently and with no stranded-user check, which
+   * is how a school could end up with students standing under colleges.
+   */
+  const place = Effect.fn('Iam.userTypes.place')(function* (
+    tenantId: string,
+    type: { readonly id: string; readonly name: string },
+    was: Placement,
+    now: Placement,
+    orgTypes: ReadonlyMap<string, string>,
+    as: Principal,
+  ) {
+    const added = now.orgTypeIds.filter((id) => !was.orgTypeIds.includes(id))
+    const removed = was.orgTypeIds.filter((id) => !now.orgTypeIds.includes(id))
+    // an unchanged policy is not an edit, so it spends no version and does
+    // not invalidate another edit against this row
+    if (was.mode === now.mode && added.length === 0 && removed.length === 0) return
+    const kept = now.mode === 'allow-list' ? now.orgTypeIds : []
+    yield* pruneAllowedOrgTypes(tenantId, type.id, kept)
+    if (kept.length > 0) yield* addAllowedOrgTypes(tenantId, type.id, kept)
+    yield* setPlacementMode(tenantId, type.id, now.mode)
+
+    // After the write, against the state that would result, and
+    // UNCONDITIONALLY. The old code only looked when the new list was
+    // non-empty, so clearing it entirely skipped the check outright.
+    const left = yield* strandedByPolicy(tenantId, type.id)
+    if (left > 0) return yield* new UserTypePlacementInUse({ userCount: left })
+    // a kind of person that may stand nowhere can be given to nobody
+    if (now.mode === 'allow-list' && kept.length === 0) return yield* new UserTypeNeedsOrgType()
+    const named = (ids: readonly string[]) => ids.map((id) => orgTypes.get(id) ?? '')
+    yield* audit.record(UserTypePlacementUpdated, {
+      tenantId,
+      actor: yield* actorOf(tenantId, as),
+      target: { id: type.id, label: type.name },
+      details: {
+        mode: now.mode,
+        changes:
+          now.mode === 'unrestricted'
+            ? [{ field: 'everywhere', from: null, to: null }]
+            : turnedOf(named(added), named(removed)),
+      },
+    })
+  })
+
+  /**
+   * Where several kinds of people may stand, each stated by what is added to
+   * it and what is taken from it; all of them, or none.
+   *
+   * A kind that may stand anywhere and loses one kind of unit becomes a kind
+   * that may stand at the others: what was open is written down as it was at
+   * that moment. Asking for what already holds is no change and spends no
+   * version, so a request sent twice converges.
+   */
+  const changePlacements = Effect.fn('Iam.userTypes.changePlacements')(function* (
+    tenantId: string,
+    changes: PlacementChanges,
+    as: Principal,
+  ) {
+    return yield* write(tenantId, as, () =>
+      Effect.gen(function* () {
+        const orgTypes = new Map(
+          (yield* orgTypeOptions(tenantId)).map((type) => [type.id, type.name]),
+        )
+        const touched = [
+          ...new Set([
+            ...changes.allow.map((pair) => pair.userTypeId),
+            ...changes.forbid.map((pair) => pair.userTypeId),
+            ...changes.everywhere.map((one) => one.userTypeId),
+          ]),
+        ]
+        for (const userTypeId of touched) {
+          const type = yield* lockUserType(tenantId, userTypeId)
+          if (!type) return yield* new UserTypeNotFound()
+          // every other part of a system type is frozen; this one was the way in
+          if (type.isSystem) return yield* new UserTypeIsSystem()
+          const listed = (yield* currentAllowedOrgTypes(tenantId, type.id)).map(
+            (row) => row.orgTypeId,
+          )
+          const was: Placement =
+            type.placementMode === 'unrestricted'
+              ? { mode: 'unrestricted', orgTypeIds: [...orgTypes.keys()] }
+              : { mode: 'allow-list', orgTypeIds: listed }
+          const mine = <T extends { readonly userTypeId: string }>(all: readonly T[]) =>
+            all.filter((one) => one.userTypeId === userTypeId)
+          const dropped = new Set(mine(changes.forbid).map((pair) => pair.orgTypeId))
+          const orgTypeIds = [
+            ...new Set([...was.orgTypeIds, ...mine(changes.allow).map((pair) => pair.orgTypeId)]),
+          ].filter((id) => !dropped.has(id))
+          if (orgTypeIds.some((id) => !orgTypes.has(id))) {
+            return yield* new UserTypeOrgTypeNotFound()
+          }
+          const said = mine(changes.everywhere).at(-1)?.on
+          const mode =
+            said === true ||
+            (said === undefined && was.mode === 'unrestricted' && dropped.size === 0)
+              ? 'unrestricted'
+              : 'allow-list'
+          yield* place(tenantId, type, was, { mode, orgTypeIds }, orgTypes, as)
+        }
+      }),
+    )
+  })
+
   return {
     /**
      * A new type, with its placement policy stated from the start.
@@ -328,6 +462,7 @@ export const make = Effect.fn('Iam.userTypes.make')(function* () {
         placementPolicy:
           | { mode: 'unrestricted' }
           | { mode: 'allow-list'; orgTypeIds: readonly string[] }
+        providerIds?: readonly string[]
       },
       as: Principal,
     ) {
@@ -357,36 +492,65 @@ export const make = Effect.fn('Iam.userTypes.make')(function* () {
             target: { id, label: input.name },
             details: { placementMode: policy.mode },
           })
+          // whom a door takes is the door's, and asks for its own permission
+          const ways = (input.providerIds ?? []).map((providerId) => ({
+            providerId,
+            userTypeId: id,
+          }))
+          if (ways.length > 0) {
+            yield* changeAudiences(tenantId, { allow: ways, forbid: [] }, as).pipe(
+              // made a statement ago, in this transaction
+              Effect.catchTag('USER_TYPE_NOT_FOUND', Effect.die),
+            )
+          }
           return id
         }),
       )
     }),
 
-    /**
-     * The org types a user type screen picks from.
-     *
-     * Its own endpoint rather than the role screen's, so stating where a kind
-     * of person may stand needs no permission over roles.
-     */
-    orgTypeOptions: (tenantId: string) =>
-      withDb(
-        orgTypeOptions(tenantId).pipe(
-          Effect.orDie,
-          Effect.withSpan('Iam.userTypes.orgTypeOptions'),
-        ),
-      ),
-
     list: (tenantId: string) =>
       withDb(userTypesOfTenant(tenantId).pipe(Effect.orDie, Effect.withSpan('Iam.userTypes.list'))),
 
-    get: (tenantId: string, userTypeId: string) =>
-      withDb(
-        Effect.gen(function* () {
-          const row = yield* oneUserType(tenantId, userTypeId).pipe(Effect.orDie)
-          if (!row) return yield* new UserTypeNotFound()
-          return row
-        }).pipe(Effect.withSpan('Iam.userTypes.get')),
-      ),
+    /** every kind of person with the rules it is under, and the figures they speak to */
+    rules: Effect.fn('Iam.userTypes.rules')(function* (tenantId: string) {
+      const { ways, factsOf } = yield* typeFacts(tenantId)
+      return yield* withDb(
+        Effect.all({
+          userTypes: userTypesOfTenant(tenantId),
+          orgTypes: orgTypeOptions(tenantId),
+          ways: Effect.succeed(ways),
+          factsOf: Effect.succeed(factsOf),
+        }).pipe(Effect.orDie),
+      )
+    }),
+
+    /**
+     * Where kinds of people may stand and how they may sign in, changed in
+     * one saving: all of it, or nothing.
+     *
+     * Each half asks for its own permission, under the lock, and only where
+     * something of it is changed: where people stand is the user type's, and
+     * whom a door takes is the door's.
+     */
+    changeRules: Effect.fn('Iam.userTypes.changeRules')(function* (
+      tenantId: string,
+      changes: { readonly units: PlacementChanges; readonly ways: AudienceChanges },
+      as: Principal,
+    ) {
+      const { units, ways } = changes
+      yield* withDb(
+        transaction(
+          Effect.gen(function* () {
+            if (units.allow.length + units.forbid.length + units.everywhere.length > 0) {
+              yield* changePlacements(tenantId, units, as)
+            }
+            if (ways.allow.length + ways.forbid.length > 0) {
+              yield* changeAudiences(tenantId, ways, as)
+            }
+          }),
+        ),
+      )
+    }),
 
     update: Effect.fn('Iam.userTypes.update')(function* (
       tenantId: string,
@@ -416,9 +580,14 @@ export const make = Effect.fn('Iam.userTypes.make')(function* () {
             actor: yield* actorOf(tenantId, as),
             target: { id: type.id, label: fields.name ?? type.name },
             details: {
-              fields: (['name', 'description', 'sortOrder'] as const).filter(
-                (field) => fields[field] !== undefined,
-              ),
+              changes: [
+                ...(fields.name === undefined || fields.name === type.name
+                  ? []
+                  : [{ field: 'name', from: type.name, to: fields.name }]),
+                ...(fields.description === undefined || fields.description === type.description
+                  ? []
+                  : [{ field: 'description', from: null, to: null }]),
+              ],
             },
           })
           return type.version + 1
@@ -453,72 +622,6 @@ export const make = Effect.fn('Iam.userTypes.make')(function* () {
             actor: yield* actorOf(tenantId, as),
             target: { id: type.id, label: type.name },
             details: {},
-          })
-          return type.version + 1
-        }),
-      )
-    }),
-
-    /**
-     * Where this kind of person may stand, replaced whole.
-     *
-     * The policy is stated rather than inferred from an empty list. Reading
-     * "no rows" as "anywhere" meant unchecking the last box widened the rule
-     * instead of narrowing it, silently and with no stranded-user check, which
-     * is how a school could end up with students standing under colleges.
-     */
-    setPlacementPolicy: Effect.fn('Iam.userTypes.setPlacementPolicy')(function* (
-      tenantId: string,
-      userTypeId: string,
-      policy: { mode: 'unrestricted' | 'allow-list'; orgTypeIds: readonly string[] },
-      expectedVersion: number,
-      as: Principal,
-    ) {
-      const wanted = uniqueUuids(policy.mode === 'allow-list' ? policy.orgTypeIds : [])
-      if (!wanted) return yield* new UserTypeOrgTypeNotFound()
-
-      return yield* write(tenantId, as, () =>
-        Effect.gen(function* () {
-          const type = yield* lockUserType(tenantId, userTypeId)
-          if (!type) return yield* new UserTypeNotFound()
-          // every other part of a system type is frozen; this one was the way in
-          if (type.isSystem) return yield* new UserTypeIsSystem()
-          if (type.version !== expectedVersion) {
-            return yield* new UserTypeVersionConflict({ currentVersion: type.version })
-          }
-
-          if (wanted.length > 0) {
-            const found = yield* countOrgTypes(tenantId, wanted)
-            if (found !== wanted.length) return yield* new UserTypeOrgTypeNotFound()
-          }
-
-          const current = (yield* currentAllowedOrgTypes(tenantId, type.id)).map(
-            (row) => row.orgTypeId,
-          )
-          // an unchanged policy is not an edit, so it spends no version and
-          // does not invalidate another edit against this row
-          const unchanged =
-            type.placementMode === policy.mode &&
-            current.length === wanted.length &&
-            wanted.every((id) => current.includes(id))
-          if (unchanged) return type.version
-
-          yield* pruneAllowedOrgTypes(tenantId, type.id, wanted)
-          if (wanted.length > 0) {
-            yield* addAllowedOrgTypes(tenantId, type.id, wanted)
-          }
-          yield* setPlacementMode(tenantId, type.id, policy.mode)
-
-          // After the write, against the state that would result, and
-          // UNCONDITIONALLY. The old code only looked when the new list was
-          // non-empty, so clearing it entirely skipped the check outright.
-          const left = yield* strandedByPolicy(tenantId, type.id)
-          if (left > 0) return yield* new UserTypePlacementInUse({ userCount: left })
-          yield* audit.record(UserTypePlacementUpdated, {
-            tenantId,
-            actor: yield* actorOf(tenantId, as),
-            target: { id: type.id, label: type.name },
-            details: { mode: policy.mode, orgTypeCount: wanted.length },
           })
           return type.version + 1
         }),

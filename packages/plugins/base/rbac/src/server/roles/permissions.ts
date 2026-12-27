@@ -64,6 +64,7 @@ export const makeRolePermissions = (
           // only codes the catalog currently serves: a row left behind by an
           // unloaded plugin is not something anyone may grant
           const active = authority.catalog()
+          const called = (code: string) => active.get(code)?.name ?? code
           const unknown = wanted.filter((code) => !active.has(code))
           if (unknown.length > 0) {
             return yield* new PermissionNotFound({ permissions: unknown.sort() })
@@ -84,7 +85,10 @@ export const makeRolePermissions = (
           )
 
           const before = yield* rolePermissionCodes(tenantId, role.id)
-          const removed = before.filter((code) => active.has(code) && !wanted.includes(code))
+          const added = wanted.filter((code) => !before.includes(code)).sort()
+          const removed = before.filter((code) => active.has(code) && !wanted.includes(code)).sort()
+          // asking for what it carries already is no edit: it spends no version
+          if (added.length === 0 && removed.length === 0) return role.version
           yield* prunePermissions(tenantId, role.id, [...active.keys()], wanted)
           // one that is not in force carries nothing to be taken back from anybody
           if (role.status === 'active') {
@@ -97,8 +101,12 @@ export const makeRolePermissions = (
             actor: actorOf(actor),
             target: { id: role.id, label: role.name },
             details: {
-              added: wanted.filter((code) => !before.includes(code)).sort(),
-              removed: before.filter((code) => !wanted.includes(code)).sort(),
+              added,
+              removed,
+              changes: [
+                ...added.map((code) => ({ field: 'added', from: null, to: called(code) })),
+                ...removed.map((code) => ({ field: 'removed', from: null, to: called(code) })),
+              ],
             },
           })
           // an active role that just lost everything would be live and grant

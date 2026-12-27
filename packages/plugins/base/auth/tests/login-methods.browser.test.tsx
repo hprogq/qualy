@@ -141,6 +141,7 @@ const userType = (over: Partial<UserTypeDto> = {}): UserTypeDto => ({
   sortOrder: 0,
   version: 1,
   userCount: 12,
+  createdAt: '2024-02-19T01:30:00.000Z',
   placementPolicy: { mode: 'unrestricted' },
   ...over,
 })

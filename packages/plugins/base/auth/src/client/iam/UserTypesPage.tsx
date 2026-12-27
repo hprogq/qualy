@@ -1,172 +1,301 @@
 'use client'
-import { useLocale, useList } from '@qualy/web-i18n'
 import { useState } from 'react'
-import { useQuery } from '@qualy/web-runtime/query'
-import { useApiQuery, useLoadFailure, usePageNavigate } from '@qualy/web-runtime'
-
-import { AsyncSection } from '@qualy/ui/admin'
+import * as stylex from '@stylexjs/stylex'
+import { useQueryClient } from '@tanstack/react-query'
+import { ConfirmDialog } from '@qualy/ui/admin'
+import { Button } from '@qualy/ui/button'
 import {
-  BandAction,
-  BandActions,
-  Card,
-  CardEmpty,
-  Cell,
-  LeadWord,
-  Screen,
-  Status,
-  Table,
-  TableSkeleton,
-  TableHead,
-  TableRow,
-  Tag,
-} from '@qualy/ui/screen'
-import { PlusIcon } from 'lucide-react'
-
-import { NewUserTypeForm } from './NewUserTypeForm.tsx'
-import { useUserTypeFacts } from './types/facts.ts'
-import { authApi } from '../api.ts'
+  ContentsGap,
+  ContentsLine,
+  FolioBody,
+  FolioHead,
+  FolioNote,
+  FolioPage,
+  FolioSheet,
+  SaveFoot,
+} from '@qualy/ui/folio'
+import { linkStyles } from '@qualy/ui/link-styles'
+import { OutlineForm } from '@qualy/ui/outline'
+import { Dot, Status, Tag } from '@qualy/ui/screen'
+import { actLog, type ActLogContext } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import {
+  LoadFailure,
+  ScreenFill,
+  UiSlot,
+  useApiQuery,
+  useLoadFailure,
+  usePageHref,
+  usePageNavigate,
+  usePageQueryState,
+  usePageQueryUpdate,
+  usePageTitle,
+  useSheetDrafts,
+  useSlotOffered,
+} from '@qualy/web-runtime'
+import { useQuery } from '@qualy/web-runtime/query'
+import { authApi } from '../api.ts'
+import { peopleWho } from './people-address.ts'
+import { AllTypes } from './types/AllTypes.tsx'
+import { NewType } from './types/NewType.tsx'
+import { TypeActs } from './types/TypeActs.tsx'
+import { peopleAt, type TypeRules, type UserType } from './types/type-rules.ts'
+import { TypeSheet } from './types/TypeSheet.tsx'
+import { useTypeDrafts } from './types/use-type-drafts.ts'
 import * as m from '#messages'
 
-// User types, as one table: a handful of rows, each saying where that kind of
-// person may belong, how they get in and what they may carry. The row opens
-// the type's own page; nothing is edited here.
+// The kinds of people there are: where each may stand and how it signs in.
 
-const COLUMNS = 'minmax(0, 0.9fr) 6rem minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 4.5rem'
+const LOG = 'log'
+
+function Types({ rules, refresh }: { rules: TypeRules; refresh: () => Promise<unknown> }) {
+  const go = usePageNavigate()
+  const readable = useSlotOffered(actLog)
+  const listsPeople = usePageHref('auth/users') !== undefined
+  const [view] = usePageQueryState('view', '', { history: 'push' })
+  const [typeId] = usePageQueryState('type', '', { history: 'push' })
+  const write = usePageQueryUpdate()
+  const drafts = useTypeDrafts(rules, refresh)
+  const { count, says, saving, save, drop, hold } = useSheetDrafts(drafts.draft)
+  const [held, setHeld] = useState<{ type: UserType; orgTypeId: string } | null>(null)
+  const [asking, setAsking] = useState(false)
+  const log = view === LOG && readable
+  const type = log ? undefined : rules.userTypes.find((one) => one.id === typeId)
+  const show = (next: { type?: string; view?: string }) =>
+    write({ type: '', view: '', ...next }, { history: 'push' })
+  const { canManage } = rules.capabilities
+  const shut = rules.userTypes.filter((one) => one.status === 'active' && one.states.shut > 0)
+  const kindOf = (id: string) => rules.orgTypes.find((one) => one.id === id)?.name ?? ''
+  return (
+    <>
+      <FolioPage
+        title={m.types_title()}
+        note={m.types_peopleNote()}
+        opened={log ? LOG : (type?.id ?? '')}
+        lines={
+          <>
+            <ContentsLine
+              id="all"
+              tall
+              strong
+              name={m.types_all()}
+              figure={rules.userTypes.length}
+              chosen={!log && type === undefined}
+              onPick={() => show({})}
+            />
+            {readable && (
+              <ContentsLine
+                id={LOG}
+                name={m.log()}
+                chosen={log}
+                onPick={() => show({ view: LOG })}
+              />
+            )}
+            <ContentsGap />
+            {rules.userTypes.map((one) => (
+              <ContentsLine
+                key={one.id}
+                id={one.id}
+                name={one.name}
+                quiet={one.status === 'disabled'}
+                figure={m.figure({ count: one.userCount })}
+                chosen={type?.id === one.id}
+                {...(shut.includes(one)
+                  ? { mark: <Dot tone="warn" label={m.state_shut()} /> }
+                  : {})}
+                onPick={() => show({ type: one.id })}
+              />
+            ))}
+          </>
+        }
+      >
+        <FolioSheet>
+          <FolioHead
+            ruled
+            page={m.types_title()}
+            title={log ? m.log() : (type?.name ?? m.types_all())}
+            contentsLabel={m.types_choose()}
+            {...(type === undefined
+              ? {}
+              : {
+                  note: type.isSystem ? (
+                    <Tag>{m.types_system()}</Tag>
+                  ) : (
+                    <Status tone={type.status === 'active' ? 'ok' : 'bad'}>
+                      {type.status === 'active' ? m.types_inUse() : m.state_disabled()}
+                    </Status>
+                  ),
+                })}
+            {...(log
+              ? {}
+              : {
+                  tools:
+                    type === undefined ? (
+                      canManage && (
+                        <NewType
+                          rules={rules}
+                          refresh={refresh}
+                          onMade={(id) => show({ type: id })}
+                        />
+                      )
+                    ) : (
+                      <>
+                        {listsPeople && type.userCount > 0 && (
+                          <Button
+                            variant="outline"
+                            onClick={() =>
+                              go('auth/users', { search: peopleWho({ type: type.id }) })
+                            }
+                          >
+                            {m.types_people2()}
+                          </Button>
+                        )}
+                        {canManage && !type.isSystem && (
+                          <TypeActs
+                            key={type.id}
+                            type={type}
+                            refresh={refresh}
+                            onGone={() => show({})}
+                          />
+                        )}
+                      </>
+                    ),
+                })}
+          />
+          {log ? (
+            <FolioBody>
+              <UiSlot
+                token={actLog}
+                context={{ kinds: ['auth.user-type'] } satisfies ActLogContext}
+              />
+            </FolioBody>
+          ) : type === undefined ? (
+            <FolioBody data-testid="user-types-all">
+              {shut.length > 0 && (
+                <FolioNote
+                  due
+                  data-testid="user-types-shut"
+                  act={
+                    <button
+                      type="button"
+                      onClick={() => show({ type: shut[0]!.id })}
+                      {...stylex.props(linkStyles.link)}
+                    >
+                      {m.types_setUp()}
+                    </button>
+                  }
+                >
+                  {shut.length === 1
+                    ? m.types_shutOne({ name: shut[0]!.name, count: shut[0]!.states.shut })
+                    : m.types_shutMany({
+                        kinds: shut.length,
+                        count: shut.reduce((sum, one) => sum + one.states.shut, 0),
+                      })}
+                </FolioNote>
+              )}
+              <AllTypes
+                rules={rules}
+                drafts={drafts}
+                onOpen={(id) => show({ type: id })}
+                onHeld={(one, orgTypeId) => setHeld({ type: one, orgTypeId })}
+              />
+            </FolioBody>
+          ) : (
+            <TypeSheet
+              key={type.id}
+              rules={rules}
+              type={type}
+              drafts={drafts}
+              hold={hold}
+              onHeld={(one, orgTypeId) => setHeld({ type: one, orgTypeId })}
+            />
+          )}
+          {count > 0 && !log && (
+            <SaveFoot
+              says={m.unsaved({ count })}
+              {...(says[0] === undefined ? {} : { note: says[0] })}
+              dropLabel={m.drop()}
+              saveLabel={m.save()}
+              saving={saving}
+              onDrop={drop}
+              onSave={() => (drafts.signedOut > 0 ? setAsking(true) : void save())}
+            />
+          )}
+        </FolioSheet>
+      </FolioPage>
+      <ConfirmDialog
+        open={held !== null}
+        title={held === null ? '' : m.types_heldTitle({ kind: kindOf(held.orgTypeId) })}
+        description={
+          held === null
+            ? ''
+            : m.types_heldSays({
+                count: peopleAt(held.type, held.orgTypeId),
+                type: held.type.name,
+                kind: kindOf(held.orgTypeId),
+              })
+        }
+        confirmLabel={listsPeople ? m.types_seePeople() : commonMessages.action_close()}
+        cancelLabel={commonMessages.action_cancel()}
+        onCancel={() => setHeld(null)}
+        onConfirm={() => {
+          if (held === null) return
+          setHeld(null)
+          if (listsPeople) {
+            go('auth/users', {
+              search: peopleWho({ type: held.type.id, kind: held.orgTypeId }),
+            })
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={asking}
+        title={m.types_signOutTitle({ count: drafts.signedOut })}
+        description={m.types_signOutSays()}
+        confirmLabel={m.save()}
+        cancelLabel={commonMessages.action_cancel()}
+        pending={saving}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => void save().then(() => setAsking(false))}
+      />
+    </>
+  )
+}
 
 export default function UserTypesPage() {
+  usePageTitle(m.types_title())
   const query = useApiQuery(authApi)
-  const locale = useLocale()
-  const describe = useLoadFailure()
-  const figure = new Intl.NumberFormat(locale)
-  const listJoin = useList()
-  const navigate = usePageNavigate()
-  const [creating, setCreating] = useState(false)
-
-  const types = useQuery(query.identity.listUserTypes.queryOptions({}))
-  const facts = useUserTypeFacts()
-  const canManage = types.data?.capabilities.canManage ?? false
-  const rows = types.data?.userTypes ?? []
-
+  const queries = useQueryClient()
+  const read = useQuery(query.identity.getUserTypeRules.queryOptions())
+  const failures = useLoadFailure()
+  const refresh = () =>
+    Promise.all([
+      queries.invalidateQueries({ queryKey: query.identity.key() }),
+      queries.invalidateQueries({ queryKey: ['audit'] }),
+    ])
   return (
-    <Screen
-      title={m.userTypes_title()}
-      description={m.userTypes_hint()}
-      actions={
-        canManage && (
-          <BandActions
-            moreLabel={commonMessages.action_more()}
-            primary={
-              <BandAction
-                variant="primary"
-                icon={<PlusIcon aria-hidden />}
-                onSelect={() => setCreating(true)}
-              >
-                {m.userTypes_new()}
-              </BandAction>
-            }
-          />
-        )
-      }
-    >
-      <AsyncSection
-        pending={types.isPending}
-        error={types.isError ? describe.of(types.error) : null}
-        // on the page's own ground, where the list would have stood in a card
-        framed
-        retrying={types.isFetching}
-        loadingLabel={commonMessages.state_loading()}
-        retryLabel={commonMessages.action_retry()}
-        onRetry={() => void types.refetch()}
-        skeleton={<TableSkeleton />}
-      >
-        <Card>
-          {rows.length === 0 ? (
-            <CardEmpty>{m.userTypes_empty()}</CardEmpty>
-          ) : (
-            <Table columns={COLUMNS} openable>
-              <TableHead>
-                <span>{m.field_userType()}</span>
-                <span>{m.userTypes_columnUsers()}</span>
-                <span>{m.userTypes_placementLegend()}</span>
-                <span>{m.userTypes_signIn()}</span>
-                <span>{m.userTypes_openRoles()}</span>
-                <span>{m.users_columnStatus()}</span>
-              </TableHead>
-              {rows.map((type) => {
-                const entrances = facts.entrances(type)?.filter((entrance) => entrance.admits)
-                const openRoles = facts.openRoles(type)
-                return (
-                  <TableRow
-                    key={type.id}
-                    onOpen={() => navigate('auth/user-type', { params: { typeId: type.id } })}
-                    data-testid="type-row"
-                    data-users={String(type.userCount)}
-                    data-placement={type.placementPolicy.mode}
-                    data-status={type.status}
-                    data-entrances={entrances === undefined ? 'unknown' : String(entrances.length)}
-                  >
-                    <Cell lead>
-                      <LeadWord>{type.name}</LeadWord>
-                      {type.isSystem && <Tag>{m.badge_system()}</Tag>}
-                    </Cell>
-                    {/* the number the list is scanned by: stacked, it keeps
-                        the end of the row rather than queueing among the facts */}
-                    <Cell tone="muted" numeric narrow="end" unlabelled>
-                      {figure.format(type.userCount)}
-                    </Cell>
-                    <Cell tone="muted">
-                      {type.placementPolicy.mode === 'allow-list'
-                        ? listJoin(facts.allowedKinds(type))
-                        : (type.placementPolicy.mode === 'tenant-root'
-                            ? m.field_placementTenantRoot
-                            : m.userTypes_placementAnywhere)()}
-                    </Cell>
-                    <Cell tone={entrances?.length === 0 ? 'warn' : 'muted'}>
-                      {entrances === undefined ? (
-                        m.word_unknown()
-                      ) : entrances.length === 0 ? (
-                        <Status tone="warn">{m.userTypes_signInNoneShort()}</Status>
-                      ) : (
-                        listJoin(entrances.map((entrance) => entrance.name))
-                      )}
-                    </Cell>
-                    {/* two facts are what a phone row can hold and be read
-                        at a glance: where they may stand and how they get
-                        in. What they may carry is a press away. */}
-                    <Cell tone="muted" narrow="drop">
-                      {openRoles === undefined
-                        ? m.word_unknown()
-                        : openRoles.length === 0
-                          ? m.word_none()
-                          : listJoin(openRoles.map((role) => role.name))}
-                    </Cell>
-                    {/* in force is the resting state and says nothing a
-                        phone row has room for; out of force is the reason
-                        somebody is looking at this row at all */}
-                    <Cell tone="muted" narrow={type.status === 'active' ? 'drop' : 'keep'}>
-                      <Status tone={type.status === 'active' ? 'plain' : 'bad'}>
-                        {(type.status === 'active' ? m.state_enabled : m.state_disabled)()}
-                      </Status>
-                    </Cell>
-                  </TableRow>
-                )
-              })}
-            </Table>
-          )}
-        </Card>
-      </AsyncSection>
-
-      {canManage && (
-        <NewUserTypeForm
-          open={creating}
-          onClose={() => setCreating(false)}
-          onCreated={(id) => {
-            setCreating(false)
-            navigate('auth/user-type', { params: { typeId: id } })
-          }}
-        />
+    <>
+      <ScreenFill from="tablet" />
+      {read.data !== undefined ? (
+        <Types rules={read.data} refresh={refresh} />
+      ) : (
+        <FolioPage title={m.types_title()} opened="">
+          <FolioSheet>
+            <FolioHead ruled page={m.types_title()} title={m.types_title()} />
+            <FolioBody inset>
+              {read.isError ? (
+                <LoadFailure
+                  failure={failures.of(read.error)}
+                  retrying={read.isFetching}
+                  onRetry={() => void read.refetch()}
+                />
+              ) : (
+                <OutlineForm rows={5} />
+              )}
+            </FolioBody>
+          </FolioSheet>
+        </FolioPage>
       )}
-    </Screen>
+    </>
   )
 }

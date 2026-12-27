@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type OrgNode, shapeOf, standsBelow, typesInOrder, withinOf } from '../src/client/shape.ts'
+import { orgTypesInOrder } from '@qualy/org-contract'
+import { type OrgNode, shapeOf, standsBelow, withinOf } from '../src/client/shape.ts'
 import { LINE, partitionOf } from '../src/client/structure/partition.ts'
 import {
   MOST_AT_ONCE,
@@ -52,7 +53,7 @@ describe('the kinds of units', () => {
       rule('grade', 'class'),
     ]
     const kinds = ['class', 'office', 'grade', 'college', 'school'].map((id) => kind(id))
-    expect(typesInOrder(kinds, rules).map(({ id }) => id)).toEqual([
+    expect(orgTypesInOrder(kinds, rules).map(({ id }) => id)).toEqual([
       'school',
       'college',
       'grade',

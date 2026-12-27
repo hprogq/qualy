@@ -76,6 +76,7 @@ const styles = stylex.create({
     fontWeight: 400,
     color: tokens.mutedForeground,
   },
+  underRow: { marginBlockStart: 0, lineHeight: '16px' },
   opens: {
     paddingBlock: 2,
     paddingInline: 3,
@@ -110,7 +111,7 @@ const styles = stylex.create({
     insetInlineStart: 0,
     zIndex: 1,
     height: 42,
-    paddingBlock: 0,
+    paddingBlock: 4,
     paddingInline: '0 12px',
     fontSize: 14,
     lineHeight: '20px',
@@ -167,6 +168,7 @@ const styles = stylex.create({
 export interface TickRow {
   readonly key: string
   readonly name: string
+  readonly under?: ReactNode
   /** what it is, for whoever rests on it */
   readonly title?: string | undefined
   /** rows of one group stand together under its name */
@@ -195,6 +197,7 @@ export function TickTable({
   at,
   many,
   why,
+  may,
   turned,
   onTurn,
   first = 176,
@@ -210,7 +213,9 @@ export function TickTable({
   many?: (row: string, col: string) => number
   /** why there cannot be a pair, or what its number counts */
   why?: (row: string, col: string) => string | undefined
-  turned?: Turned
+  /** whether this reader may turn a tick, where they may turn only some of them */
+  may?: (row: string, col: string) => boolean
+  turned?: Pick<Turned, 'has'>
   /** pressing a tick; without it the table is read only */
   onTurn?: ((row: string, col: string) => void) | undefined
   first?: number
@@ -224,11 +229,12 @@ export function TickTable({
   const begins = (k: number) => grouped && k > 0 && cols[k]!.group !== cols[k - 1]!.group
   const placeOf = (row: string, col: string) => `${row}|${col}`
   // the first there is to press, until somebody has been in the table
+  const turns = (row: string, col: string) => {
+    const state = at(row, col)
+    return (state === 'yes' || state === 'no') && (may?.(row, col) ?? true)
+  }
   const live = rows.flatMap((row) =>
-    cols.flatMap((col) => {
-      const state = at(row.key, col.key)
-      return state === 'yes' || state === 'no' ? [placeOf(row.key, col.key)] : []
-    }),
+    cols.flatMap((col) => (turns(row.key, col.key) ? [placeOf(row.key, col.key)] : [])),
   )
   const seat = stop !== null && live.includes(stop) ? stop : live[0]
 
@@ -339,6 +345,9 @@ export function TickTable({
                     {row.name}
                   </button>
                 )}
+                {row.under !== undefined && (
+                  <span {...stylex.props(styles.under, styles.underRow)}>{row.under}</span>
+                )}
               </th>
               {cols.map((col, c) => {
                 const state = at(row.key, col.key)
@@ -372,7 +381,7 @@ export function TickTable({
                       <span title={why?.(row.key, col.key)} {...stylex.props(styles.still)}>
                         <span {...stylex.props(styles.never)} />
                       </span>
-                    ) : onTurn === undefined || state === 'quiet' ? (
+                    ) : onTurn === undefined || !turns(row.key, col.key) ? (
                       <span
                         role="img"
                         aria-label={on ? words : undefined}

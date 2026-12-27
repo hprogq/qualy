@@ -1,7 +1,6 @@
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { orgNodeOrder } from '@qualy/org-contract'
+import { orgNodeOrder, orgTypesInOrder } from '@qualy/org-contract'
 import type { ApiResult } from '@qualy/web-runtime/api'
-import { ranksOf } from '@qualy/web-table/layers'
 import type { orgApi } from './api.ts'
 
 // The organization as its pages hold it: the units, the kinds a unit can be,
@@ -35,25 +34,6 @@ export interface OrgShape {
 }
 
 const pairOf = (parent: string, child: string) => `${parent}/${child}`
-
-/** the kinds in the order they stand under one another, and in their own order beside each other */
-export const typesInOrder = (
-  types: readonly OrgType[],
-  rules: readonly OrgRule[],
-): readonly OrgType[] => {
-  const known = new Set(types.map(({ id }) => id))
-  const links = rules
-    .filter((rule) => known.has(rule.parentTypeId) && known.has(rule.childTypeId))
-    .map((rule) => [rule.parentTypeId, rule.childTypeId] as const)
-  const rank = ranksOf([...known], links)
-  const leads = new Set(links.map(([parent]) => parent))
-  return types.toSorted(
-    (a, b) =>
-      rank.get(a.id)! - rank.get(b.id)! ||
-      Number(leads.has(b.id)) - Number(leads.has(a.id)) ||
-      a.sortOrder - b.sortOrder,
-  )
-}
 
 export const shapeOf = (input: {
   readonly locale: SupportedLocale
@@ -98,7 +78,7 @@ export const shapeOf = (input: {
     const pair = pairOf(parent.orgTypeId, node.orgTypeId)
     pairs.set(pair, (pairs.get(pair) ?? 0) + 1)
   }
-  const types = typesInOrder(input.types, input.rules)
+  const types = orgTypesInOrder(input.types, input.rules)
   return {
     nodes,
     byId,

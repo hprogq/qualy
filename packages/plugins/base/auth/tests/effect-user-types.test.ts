@@ -89,6 +89,17 @@ const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
   throw new Error(`expected success, got ${JSON.stringify(exit.cause)}`)
 }
 
+type Changes = Parameters<Iam['Service']['userTypes']['changeRules']>[1]
+
+/** one saving of the rules, of which most say nothing */
+const changing = (said: {
+  units?: Partial<Changes['units']>
+  ways?: Partial<Changes['ways']>
+}): Changes => ({
+  units: { allow: [], forbid: [], everywhere: [], ...said.units },
+  ways: { allow: [], forbid: [], ...said.ways },
+})
+
 const tagOf = (result: { _tag: string; failure?: unknown }) =>
   result._tag === 'Failure' ? (result.failure as { _tag?: string })._tag : undefined
 
@@ -380,9 +391,12 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
           // naming description: null must clear it. Both are the same absent
           // value in json, so only the presence of the key can tell them apart
           yield* iam.userTypes.update(f.tenant, f.staff, { name: 'Renamed' }, 2, f.as)
-          const kept = yield* iam.userTypes.get(f.tenant, f.staff)
+          const now = Effect.map(iam.userTypes.list(f.tenant), (types) =>
+            types.find((type) => type.id === f.staff)!,
+          )
+          const kept = yield* now
           yield* iam.userTypes.update(f.tenant, f.staff, { description: null }, 3, f.as)
-          const cleared = yield* iam.userTypes.get(f.tenant, f.staff)
+          const cleared = yield* now
           return { kept: kept.description, name: kept.name, cleared: cleared.description }
         }),
       )
@@ -473,37 +487,23 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
             values (${f.tenant}, 'Grace', ${f.staff}, ${f.node})`)
 
           const iam = yield* Iam
-          // allowing only the type they stand on is fine
-          const ok1 = yield* iam.userTypes.setPlacementPolicy(
-            f.tenant,
-            f.staff,
-            { mode: 'allow-list', orgTypeIds: [orgType] },
-            1,
-            f.as,
-          )
+          const of = (orgTypeId: string) => ({ userTypeId: f.staff, orgTypeId })
+          const change = (units: Partial<Changes['units']>) =>
+            iam.userTypes.changeRules(f.tenant, changing({ units }), f.as)
+          // a kind that may stand anywhere, no longer at one kind of unit: what
+          // was open is written down, and the people there stay where they are
+          yield* change({ forbid: [of(other)] })
+          const allowed = (yield* iam.userTypes.list(f.tenant)).find((type) => type.id === f.staff)!
           // narrowing to a type they do NOT stand on strands them
           const strands = yield* Effect.result(
-            iam.userTypes.setPlacementPolicy(
-              f.tenant,
-              f.staff,
-              { mode: 'allow-list', orgTypeIds: [other] },
-              ok1,
-              f.as,
-            ),
+            change({ allow: [of(other)], forbid: [of(orgType)] }),
           )
           // and so does clearing the list entirely, which is the case the old
           // code skipped: it only checked when the new list was non-empty
-          const cleared = yield* Effect.result(
-            iam.userTypes.setPlacementPolicy(
-              f.tenant,
-              f.staff,
-              { mode: 'allow-list', orgTypeIds: [] },
-              ok1,
-              f.as,
-            ),
-          )
+          const cleared = yield* Effect.result(change({ forbid: [of(orgType)] }))
           return {
-            allowed: ok1,
+            allowed: { version: allowed.version, at: allowed.allowedOrgTypes },
+            orgType,
             strands: tagOf(strands),
             cleared: tagOf(cleared),
             count:
@@ -514,7 +514,7 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
         }),
       )
       const answer = ok(exit)
-      expect(answer.allowed).toBe(2)
+      expect(answer.allowed).toEqual({ version: 2, at: [answer.orgType] })
       expect(answer.strands).toBe('USER_TYPE_PLACEMENT_IN_USE')
       // an empty allow-list means nowhere, not anywhere
       expect(answer.cleared).toBe('USER_TYPE_PLACEMENT_IN_USE')
@@ -532,17 +532,23 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
         Effect.gen(function* () {
           const f = yield* seed()
           const iam = yield* Iam
-          // already unrestricted with an empty list
-          return yield* iam.userTypes.setPlacementPolicy(
+          const node = (yield* iam.userTypes.rules(f.tenant)).orgTypes[0]!
+          // it may stand anywhere already, and so may it at this kind of unit
+          yield* iam.userTypes.changeRules(
             f.tenant,
-            f.staff,
-            { mode: 'unrestricted', orgTypeIds: [] },
-            1,
+            changing({
+              units: {
+                allow: [{ userTypeId: f.staff, orgTypeId: node.id }],
+                everywhere: [{ userTypeId: f.staff, on: true }],
+              },
+            }),
             f.as,
           )
+          return (yield* iam.userTypes.list(f.tenant)).find((type) => type.id === f.staff)!
         }),
       )
-      expect(ok(exit)).toBe(1)
+      const { version, placementMode } = ok(exit)
+      expect({ version, placementMode }).toEqual({ version: 1, placementMode: 'unrestricted' })
     } finally {
       await db.dispose()
     }
@@ -559,11 +565,9 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
             update user_types set is_system = true where id = ${f.system}`)
           const iam = yield* Iam
           const blocked = yield* Effect.result(
-            iam.userTypes.setPlacementPolicy(
+            iam.userTypes.changeRules(
               f.tenant,
-              f.system,
-              { mode: 'allow-list', orgTypeIds: [] },
-              1,
+              changing({ units: { everywhere: [{ userTypeId: f.system, on: false }] } }),
               f.as,
             ),
           )
@@ -615,11 +619,9 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
             update: yield* tried(iam.userTypes.update(f.tenant, f.staff, { name: 'Late' }, 2, as)),
             status: yield* tried(iam.userTypes.setEnabled(f.tenant, f.staff, false, 2, as)),
             policy: yield* tried(
-              iam.userTypes.setPlacementPolicy(
+              iam.userTypes.changeRules(
                 f.tenant,
-                f.staff,
-                { mode: 'unrestricted', orgTypeIds: [] },
-                2,
+                changing({ units: { everywhere: [{ userTypeId: f.staff, on: true }] } }),
                 as,
               ),
             ),
@@ -646,6 +648,101 @@ describe.runIf(postgresAvailable).concurrent('user types', () => {
         remove: 'ACCESS_DENIED',
         name: 'Staff!',
       })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  // The page of the kinds of people changes both halves of what a kind is in
+  // one saving: where it may stand, and through which doors it may come in.
+  it('changes where kinds of people may stand and how they sign in together, or not at all', async () => {
+    const db = await createTestContext('effect-ut-together')
+    try {
+      const exit = await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed()
+          const iam = yield* Iam
+          const [door] = (yield* iam.userTypes.rules(f.tenant)).ways
+          const unit = (yield* iam.userTypes.rules(f.tenant)).orgTypes[0]!
+          yield* runSql(sql`insert into org_types (tenant_id, name) values (${f.tenant}, 'Club')`)
+          const read = Effect.map(iam.userTypes.rules(f.tenant), ({ userTypes, ways }) => ({
+            stands: userTypes.find((type) => type.id === f.staff)!.allowedOrgTypes.length,
+            takes: ways[0]!.everybody ? 'everybody' : ways[0]!.userTypeIds.includes(f.staff),
+            recovers: ways[0]!.everybody || ways[0]!.userTypeIds.includes(f.system),
+          }))
+          // the last way in of the account a tenant recovers itself with stays,
+          // and what stood beside it in the saving does not happen either
+          const refused = yield* Effect.result(
+            iam.userTypes.changeRules(
+              f.tenant,
+              changing({
+                units: { forbid: [{ userTypeId: f.staff, orgTypeId: unit.id }] },
+                ways: { forbid: [{ providerId: door!.id, userTypeId: f.system }] },
+              }),
+              f.as,
+            ),
+          )
+          const untouched = yield* read
+          yield* iam.userTypes.changeRules(
+            f.tenant,
+            changing({
+              units: { forbid: [{ userTypeId: f.staff, orgTypeId: unit.id }] },
+              ways: { forbid: [{ providerId: door!.id, userTypeId: f.staff }] },
+            }),
+            f.as,
+          )
+          return { refused: tagOf(refused), untouched, now: yield* read }
+        }),
+      )
+      expect(ok(exit)).toEqual({
+        refused: 'RECOVERY_CHANNEL_REQUIRED',
+        untouched: { stands: 0, takes: 'everybody', recovers: true },
+        now: { stands: 1, takes: false, recovers: true },
+      })
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('counts how the accounts of a kind of people stand, by the doors there are for them', async () => {
+    const db = await createTestContext('effect-ut-facts')
+    try {
+      const exit = await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed()
+          const iam = yield* Iam
+          const [door] = (yield* iam.userTypes.rules(f.tenant)).ways
+          const add = (name: string, email: string | null, enabled = true) =>
+            runSql(sql`
+              insert into users (tenant_id, display_name, user_type_id, primary_org_node_id, email, enabled)
+              values (${f.tenant}, ${name}, ${f.staff}, ${f.node}, ${email}, ${enabled})
+              returning id`)
+          const came = (yield* add('Came', 'came@t.example')) as { rows: { id: string }[] }
+          yield* runSql(sql`
+            insert into sign_in_events (tenant_id, provider_id, provider_type, provider_code, user_id, outcome)
+            values (${f.tenant}, ${door!.id}, 'local', 'local', ${came.rows[0]!.id}, 'success')`)
+          yield* add('Not yet', 'yet@t.example')
+          yield* add('No address', null)
+          yield* add('Gone quiet', 'quiet@t.example', false)
+          const read = Effect.map(iam.userTypes.rules(f.tenant), ({ factsOf }) => factsOf(f.staff))
+          const before = yield* read
+          yield* iam.userTypes.changeRules(
+            f.tenant,
+            changing({ ways: { forbid: [{ providerId: door!.id, userTypeId: f.staff }] } }),
+            f.as,
+          )
+          return { before, after: (yield* read).states, by: door!.by }
+        }),
+      )
+      const { before, after, by } = ok(exit)
+      expect(by).toBe('email')
+      expect(before.states).toEqual({ active: 1, never: 1, shut: 1, disabled: 1 })
+      expect([before.withEmail, before.withNumber]).toEqual([3, 0])
+      expect(before.standing.map(({ people }) => people)).toEqual([4])
+      // no door takes them now: whoever is in service cannot sign in
+      expect(after).toEqual({ active: 0, never: 0, shut: 3, disabled: 1 })
     } finally {
       await db.dispose()
     }

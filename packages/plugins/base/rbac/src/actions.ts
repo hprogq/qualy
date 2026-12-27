@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { AuditAction, AuditArea } from '@qualy/audit-contract/action'
+import { AuditAction, AuditArea, auditChanges } from '@qualy/audit-contract/action'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -29,12 +29,16 @@ export const RoleCreated = AuditAction.define({
 export const RoleUpdated = AuditAction.define({
   code: 'iam.role.update',
   target: 'iam.role',
-  version: 1,
+  version: 2,
   area: rolesArea,
   name: text(m.audit_roleUpdate),
-  details: Schema.Struct({
-    fields: Schema.Array(Schema.Literals(['name', 'description', 'assignable'])),
-  }),
+  fields: {
+    name: text(m.audit_fieldName),
+    description: text(m.audit_fieldDescription),
+    opened: text(m.audit_opened),
+    closed: text(m.audit_closed),
+  },
+  details: Schema.Struct({ changes: auditChanges }),
 })
 
 export const RoleEnabled = AuditAction.define({
@@ -61,36 +65,47 @@ export const RoleDisabled = AuditAction.define({
 export const RolePermissionsUpdated = AuditAction.define({
   code: 'iam.role.permissions.update',
   target: 'iam.role',
-  version: 1,
+  version: 2,
   area: rolesArea,
   name: text(m.audit_rolePermissions),
+  fields: { added: text(m.audit_added), removed: text(m.audit_removed) },
+  // the codes for whoever works with them, the names for whoever reads
   details: Schema.Struct({
     added: Schema.Array(Schema.String),
     removed: Schema.Array(Schema.String),
+    changes: auditChanges,
   }),
 })
 
 export const RoleEligibilityUpdated = AuditAction.define({
   code: 'iam.role.eligibility.update',
   target: 'iam.role',
-  version: 1,
+  version: 2,
   area: rolesArea,
   name: text(m.audit_roleEligibility),
+  fields: {
+    everybody: text(m.audit_everybody),
+    everywhere: text(m.audit_everywhere),
+    userTypeAdded: text(m.audit_userTypeAdded),
+    userTypeRemoved: text(m.audit_userTypeRemoved),
+    orgTypeAdded: text(m.audit_orgTypeAdded),
+    orgTypeRemoved: text(m.audit_orgTypeRemoved),
+  },
   details: Schema.Struct({
     holderMode: Schema.Literals(['unrestricted', 'allow-list']),
     anchorMode: Schema.NullOr(Schema.Literals(['unrestricted', 'allow-list'])),
-    userTypeCount: Schema.Number,
-    orgTypeCount: Schema.Number,
+    changes: auditChanges,
   }),
 })
 
 export const RoleAppointmentUpdated = AuditAction.define({
   code: 'iam.role.appointment.update',
   target: 'iam.role',
-  version: 1,
+  version: 2,
   area: rolesArea,
   name: text(m.audit_roleAppointment),
-  details: Schema.Struct({ targetRoleIds: Schema.Array(id) }),
+  fields: { added: text(m.audit_added), removed: text(m.audit_removed) },
+  details: Schema.Struct({ targetRoleIds: Schema.Array(id), changes: auditChanges }),
 })
 
 export const RoleDeleted = AuditAction.define({

@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import type { AuditChange } from '@qualy/audit-contract/action'
 import { sql } from 'kysely'
 import type { Principal } from '@qualy/rbac-contract'
 import { RoleAppointmentUpdated, RoleEligibilityUpdated } from '../../actions.ts'
@@ -36,13 +37,45 @@ import {
   countUserTypes,
   type HolderPolicy,
   oneRole,
+  orgTypeOptions,
   pruneAllowedOrgTypes,
   pruneAllowedUserTypes,
   roleEligibility,
   setRoleModes,
+  userTypeOptions,
 } from './rows.ts'
 
 // Whom a role may be given to, and by whom.
+
+interface Admitted {
+  /** whatever there is, the kinds yet to be made included */
+  readonly open: boolean
+  readonly ids: readonly string[]
+}
+
+/** what became of one half of who may hold a role, by name, for the record */
+const turnedOf = (
+  half: 'userType' | 'orgType',
+  open: 'everybody' | 'everywhere',
+  was: Admitted,
+  now: Admitted,
+  names: readonly { readonly id: string; readonly name: string }[],
+): AuditChange[] => {
+  if (now.open) return was.open ? [] : [{ field: open, from: null, to: null }]
+  const before = was.open ? names.map(({ id }) => id) : was.ids
+  const said = (ids: readonly string[], field: string) =>
+    names.filter(({ id }) => ids.includes(id)).map(({ name }) => ({ field, from: null, to: name }))
+  return [
+    ...said(
+      now.ids.filter((id) => !before.includes(id)),
+      `${half}Added`,
+    ),
+    ...said(
+      before.filter((id) => !now.ids.includes(id)),
+      `${half}Removed`,
+    ),
+  ]
+}
 
 /**
  * Grants that the eligibility sets, as written, would orphan.
@@ -214,6 +247,18 @@ export const makeRoleEligibility = (deps: RolesDeps, { write, lockRole }: RoleBa
               yield* addAllowedOrgTypes(tenantId, role.id, ids)
             }
           })
+          const was = yield* roleEligibility(tenantId, role.id)
+          const same = (one: readonly string[], other: readonly string[]) =>
+            one.length === other.length && one.every((id) => other.includes(id))
+          // asking for what already holds is no edit: it spends no version
+          if (
+            was.eligibilityMode === holders.mode &&
+            was.anchorMode === (anchors === null ? null : anchors.mode) &&
+            same(was.userTypeIds, userTypeIds) &&
+            same(was.orgTypeIds, orgTypeIds)
+          ) {
+            return role.version
+          }
           yield* replace('user-types', userTypeIds)
           yield* replace('org-types', orgTypeIds)
           yield* setRoleModes(tenantId, role.id, {
@@ -240,8 +285,22 @@ export const makeRoleEligibility = (deps: RolesDeps, { write, lockRole }: RoleBa
             details: {
               holderMode: holders.mode,
               anchorMode: anchors === null ? null : anchors.mode,
-              userTypeCount: userTypeIds.length,
-              orgTypeCount: orgTypeIds.length,
+              changes: [
+                ...turnedOf(
+                  'userType',
+                  'everybody',
+                  { open: was.eligibilityMode === 'unrestricted', ids: was.userTypeIds },
+                  { open: holders.mode === 'unrestricted', ids: userTypeIds },
+                  yield* userTypeOptions(tenantId),
+                ),
+                ...turnedOf(
+                  'orgType',
+                  'everywhere',
+                  { open: was.anchorMode === 'unrestricted', ids: was.orgTypeIds },
+                  { open: anchors?.mode === 'unrestricted', ids: orgTypeIds },
+                  yield* orgTypeOptions(tenantId),
+                ),
+              ],
             },
           })
           return role.version + 1
@@ -313,10 +372,11 @@ export const makeRoleEligibility = (deps: RolesDeps, { write, lockRole }: RoleBa
           )
           // only what this save ADDS is measured against its author: edges
           // already standing are policy in force, not this edit's doing
-          const standing = new Set(
-            (yield* grantRuleTargets(tenantId, role.id)).map((edge) => edge.id),
-          )
+          const before = yield* grantRuleTargets(tenantId, role.id)
+          const standing = new Set(before.map((edge) => edge.id))
           const added = targets.filter((target) => !standing.has(target.id))
+          const removed = before.filter((edge) => !wanted.includes(edge.id))
+          if (added.length === 0 && removed.length === 0) return role.version
           if (added.length > 0) {
             // An all-active office carries every active capability and no
             // permission rows, so measuring it by its rows measured it as
@@ -341,7 +401,13 @@ export const makeRoleEligibility = (deps: RolesDeps, { write, lockRole }: RoleBa
             tenantId,
             actor: actorOf(actor),
             target: { id: role.id, label: role.name },
-            details: { targetRoleIds: wanted },
+            details: {
+              targetRoleIds: wanted,
+              changes: [
+                ...added.map(({ name }) => ({ field: 'added', from: null, to: name })),
+                ...removed.map(({ name }) => ({ field: 'removed', from: null, to: name })),
+              ],
+            },
           })
           return role.version + 1
         }),
