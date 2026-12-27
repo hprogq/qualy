@@ -128,10 +128,20 @@ describe('the ways to begin', () => {
     try {
       await blank()
       await expect.element(pane).toBeVisible()
-      await new Promise((resolve) => setTimeout(resolve, 900))
-      const once = began
-      await new Promise((resolve) => setTimeout(resolve, 400))
-      expect(began).toBe(once)
+      await expect.poll(() => began).toBeGreaterThan(0)
+      // however long the machine takes over it: one that begins again and
+      // again never comes to a moment with nothing begun in it
+      let before = -1
+      await expect
+        .poll(
+          () => {
+            const more = began - before
+            before = began
+            return more
+          },
+          { interval: 400, timeout: 12_000 },
+        )
+        .toBe(0)
     } finally {
       document.removeEventListener('animationstart', hear, true)
       await commands.emulateMedia({ reducedMotion: 'reduce' })
