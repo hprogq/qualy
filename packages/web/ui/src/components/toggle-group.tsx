@@ -6,6 +6,7 @@ import { SegmentedControl } from '@mantine/core'
 
 import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
+import { VisuallyHidden } from '../lib/visually-hidden.tsx'
 import { seatOf } from '../lib/xstyle.ts'
 
 // A choice between a few values, drawn as one unbroken run with a thumb
@@ -76,6 +77,7 @@ interface ItemProps {
   value: string
   disabled?: boolean
   children: React.ReactNode
+  /** what an option is called that only draws a picture */
   'aria-label'?: string
 }
 
@@ -125,7 +127,17 @@ function ToggleGroup({
     const options: { value: string; label: React.ReactNode; disabled?: boolean }[] = []
     React.Children.forEach(children, (child) => {
       if (!React.isValidElement<ItemProps>(child)) return
-      const { value: optionValue, children: label, disabled: off } = child.props
+      const { value: optionValue, children: drawn, disabled: off, 'aria-label': name } = child.props
+      // the widget calls an option by the words in it, and has no other seat for a name
+      const label =
+        name === undefined ? (
+          drawn
+        ) : (
+          <>
+            {drawn}
+            <VisuallyHidden>{name}</VisuallyHidden>
+          </>
+        )
       options.push({ value: optionValue, label, ...(off === true ? { disabled: true } : {}) })
     })
     return options

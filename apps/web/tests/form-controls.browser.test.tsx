@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from '@qualy/ui/radio-group'
 import { SearchField } from '@qualy/ui/screen'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { Textarea } from '@qualy/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import '../src/app.css'
 
 // Form control contracts, asserted through roles, native state and form
@@ -138,6 +139,34 @@ describe('the radio group picks one of several', () => {
     ;(vanilla.element() as HTMLInputElement).focus()
     await userEvent.keyboard('{ArrowDown}')
     await expect.element(page.getByRole('radio', { name: 'hazelnut' })).toBeChecked()
+  })
+})
+
+describe('a run of a few values', () => {
+  it('is chosen from by name, where an option only draws a picture as well', async () => {
+    const picture = <svg aria-hidden width={16} height={16} />
+    function Harness() {
+      const [look, setLook] = useState('light')
+      return (
+        <ToggleGroup value={look} onValueChange={setLook} aria-label="appearance">
+          <ToggleGroupItem value="light" aria-label="as light">
+            {picture}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="dark" aria-label="as dark">
+            {picture}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="system">as the device</ToggleGroupItem>
+        </ToggleGroup>
+      )
+    }
+    await mount(<Harness />)
+    const option = (name: string) => page.getByRole('radio', { name, exact: true })
+    await expect.element(option('as light')).toBeChecked()
+    await option('as dark').click()
+    await expect.element(option('as dark')).toBeChecked()
+    await expect.element(option('as light')).not.toBeChecked()
+    await option('as the device').click()
+    await expect.element(option('as the device')).toBeChecked()
   })
 })
 
