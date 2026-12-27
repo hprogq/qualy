@@ -310,6 +310,8 @@ export default defineConfig(({ command, mode }) => ({
   },
   server: {
     port: 5180,
+    // beyond this machine: a phone on the same network, a tunnel
+    host: true,
     strictPort: true,
     proxy: {
       [QUALY_API_PREFIX]: { target: apiOrigin, ws: true },

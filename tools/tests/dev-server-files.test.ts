@@ -50,6 +50,10 @@ it("discovers the browser's dependencies from the document's browser entry", asy
 })
 
 describe('development hostnames', () => {
+  it('is reached from another device on the same network', async () => {
+    expect((await resolved()).server.host).toBe(true)
+  })
+
   it('keeps Vite defaults without a deployment-specific hostname', async () => {
     vi.stubEnv('__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS', '')
     expect((await resolved()).server.allowedHosts).toEqual([])
