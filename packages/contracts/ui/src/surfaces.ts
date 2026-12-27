@@ -338,6 +338,15 @@ export const workspaceContext = defineUiSlot({
   cardinality: 'one',
 })
 
+/** one of the reader's applications, as a shell names it wherever it offers it */
+export interface OfferedApplication {
+  readonly id: string
+  readonly label: ResolvedNavigationItem['label']
+  readonly icon?: string
+  /** its first page */
+  readonly path: string
+}
+
 /**
  * What the shell hands whoever fills `workspaceContext`: a class for each
  * shape, which shows it where the shell stands that way and nowhere else.
@@ -347,8 +356,16 @@ export interface WorkspaceContextForms {
   readonly rail: string
   /** over a rail folded to its icons: no wider than one of them with its name */
   readonly folded: string
-  /** the head of the window on a phone, beside the account: one row */
+  /**
+   * the head of the window on a phone: one row, which begins with the way out of
+   * the workspace, for the bar at the foot holds its sections and nothing else
+   */
   readonly head: string
+  /**
+   * The other applications the reader has. A phone has no room for them around a
+   * workspace, so what opens from its head offers them as well.
+   */
+  readonly elsewhere: readonly OfferedApplication[]
 }
 
 /**

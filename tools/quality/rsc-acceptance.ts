@@ -21,6 +21,7 @@ import {
   recoveryLinkHydration,
   shellFirstPaint,
 } from './rsc/first-screens.ts'
+import { headOfAPhone } from './rsc/page-under.ts'
 import { mountHandler } from './rsc/host.ts'
 import { overviewFirstScreen } from './rsc/overview-screen.ts'
 import { acceptPagesAhead } from './rsc/pages-ahead.ts'
@@ -334,6 +335,13 @@ const checks = async () => {
         /\/items(?:\?|$)/,
         /\/timeline(?:\?|$)/,
       ],
+    }),
+  )
+  await step('the head of a phone', () =>
+    headOfAPhone(browser, {
+      list: '/assessment/batches',
+      around: `/assessment/batches/${started}/record`,
+      under: `/assessment/batches/${started}/record?item=all`,
     }),
   )
   await reviewerIn(scratch, started)

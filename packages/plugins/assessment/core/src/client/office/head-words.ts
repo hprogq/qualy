@@ -1,4 +1,4 @@
-import type { OfficeTab } from './reads.ts'
+import type { OfficePlace, OfficeTab } from './reads.ts'
 import type { Office } from './use-office.ts'
 import * as m from '#messages'
 
@@ -7,6 +7,16 @@ export const sheetTitle = ({ place, item }: Pick<Office, 'place' | 'item'>): str
   place.view === 'acts'
     ? m.office_acts()
     : (item?.title ?? (place.itemId === null ? m.office_all() : m.queue_question()))
+
+/** what the field over a list asks for: what is looked through is what the list is of */
+export const seekWord = ({ view, tab }: Pick<OfficePlace, 'view' | 'tab'>, number: string) =>
+  (view === 'acts'
+    ? m.office_seekActs
+    : tab === 'open'
+      ? m.office_seekOpen
+      : tab === 'revoked'
+        ? m.office_seekRevoked
+        : m.office_seek)({ number })
 
 /** what a question is read as, with how many there are of what is not in the first */
 export const tabsOf = ({ place, counts, item }: Pick<Office, 'place' | 'counts' | 'item'>) => {

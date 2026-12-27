@@ -35,7 +35,10 @@ const said = () => new URL(addressNow(), 'http://here').searchParams
 const open = async (at: string, scene: ClaimsScene = {}, width = 1440, height = 900) => {
   await page.viewport(width, height)
   const rendered = await openClaims({ ...scene, at })
-  await expect.element(page.getByText('申报记录').first()).toBeVisible()
+  // in the hand a list is a page of its own, under its own name
+  const name =
+    width < 768 && at !== '' ? page.getByRole('heading', { level: 1 }) : page.getByText('申报记录')
+  await expect.element(name.first()).toBeVisible()
   return rendered
 }
 

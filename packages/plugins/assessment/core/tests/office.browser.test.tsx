@@ -42,7 +42,10 @@ const drawer = () => page.getByRole('dialog')
 const open = async (at = '', scene: OfficeScene = {}, width = 1440, height = 900) => {
   await page.viewport(width, height)
   const rendered = await openOffice({ ...scene, at })
-  await expect.element(page.getByText('行政认定').first()).toBeVisible()
+  // in the hand a list is a page of its own, under its own name
+  const name =
+    width < 768 && at !== '' ? page.getByRole('heading', { level: 1 }) : page.getByText('行政认定')
+  await expect.element(name.first()).toBeVisible()
   return rendered
 }
 
@@ -435,6 +438,7 @@ describe('taking a copy away', () => {
 
 describe('in the hand', () => {
   const phone = (at = '', scene: OfficeScene = {}) => open(at, scene, 390, 844)
+  const up = () => page.getByRole('link', { name: '返回行政认定' })
 
   it('goes from the questions to one of them, and a record comes up from below', async () => {
     await phone()
@@ -467,9 +471,30 @@ describe('in the hand', () => {
     await expect.element(question).toBeVisible()
     await question.click()
     await expect.element(inside).toBeVisible()
-    await page.getByRole('button', { name: '行政认定' }).click()
+    // the head of the window has its name, and the way back before it
+    await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('早晚自习缺勤')
+    await up().click()
     await expect.poll(() => said().get('item')).toBe(null)
     await expect.element(question).toBeVisible()
+  })
+
+  it('leads to the contents from a question that a link opened, in its place', async () => {
+    await phone(`?item=${ABSENCE}`)
+    await expect.element(up()).toHaveAttribute('href', `/assessment/batches/${BATCH_ID}/record`)
+    await up().click()
+    await expect.element(line('早晚自习缺勤')).toBeVisible()
+    expect(said().get('item')).toBe(null)
+    // nothing behind it to come back to
+    goBack()
+    await new Promise((settle) => setTimeout(settle, 100))
+    expect(said().get('item')).toBe(null)
+  })
+
+  it('has the way back before anything of the list is here', async () => {
+    await phone(`?item=${ABSENCE}`, { stubs: { getOfficeContents: () => Effect.never } })
+    await expect.element(up()).toHaveAttribute('href', `/assessment/batches/${BATCH_ID}/record`)
+    await expect.element(page.getByText('导出').first()).toBeVisible()
+    expect(page.getByTestId('records-list').elements()).toHaveLength(0)
   })
 
   it('takes people by a press on their line, and says at the thumb how many', async () => {

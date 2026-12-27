@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
-import { PageLink, usePageQueryState } from '@qualy/web-runtime'
+import { PageLink } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import { FolioHead } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { type Part, PartLines } from '@qualy/web-table/part-bar'
 import type { TableMoves } from '@qualy/web-table/use-place'
 import type { ColumnWords } from '@qualy/web-table/use-column-words'
-import { CAME_FROM, type CameFrom } from './reads.ts'
 import { Seek } from './Seek.tsx'
+import { type CameFromPage, useCameFrom } from './use-came-from.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
 import type { RoundClaims } from './use-round-claims.ts'
 import * as m from '#messages'
@@ -51,33 +51,18 @@ const styles = stylex.create({
   },
 })
 
-const LED_FROM: Readonly<
-  Record<CameFrom, { readonly page: `${string}/${string}`; readonly word: () => string }>
-> = {
-  roster: { page: 'assessment/batch-results', word: () => m.records_backToRoster() },
-  statistics: { page: 'assessment/batch-statistics', word: () => m.records_backToStatistics() },
-}
-
-/**
- * The way back to the page somebody came from, as they left it: what it was
- * narrowed to and where they were in it came along in the address.
- */
-export function WayBack({ batchId }: { batchId: string }) {
-  const [from] = usePageQueryState('from')
-  const [left] = usePageQueryState('back')
-  const came = CAME_FROM.find((one) => one === from)
-  if (came === undefined) return null
-  const { page, word } = LED_FROM[came]
+/** the way back to the page somebody came from, as they left it */
+function WayBack({ batchId, from }: { batchId: string; from: CameFromPage }) {
   return (
     <PageLink
-      page={page}
+      page={from.page}
       params={{ batchId }}
-      search={Object.fromEntries(new URLSearchParams(left))}
+      search={from.search}
       data-testid="way-back"
       {...stylex.props(styles.back)}
     >
       <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
-      {word()}
+      {from.word}
     </PageLink>
   )
 }
@@ -115,11 +100,11 @@ export function ClaimsHead({
   onClear: () => void
   onExport: (() => void) | undefined
 }) {
-  const [from] = usePageQueryState('from')
+  const from = useCameFrom()
   const crumb: ReactNode =
-    from === '' && path.length === 0 ? undefined : (
+    from === null && path.length === 0 ? undefined : (
       <span {...stylex.props(styles.trail)}>
-        <WayBack batchId={work.batch.id} />
+        {from !== null && <WayBack batchId={work.batch.id} from={from} />}
         {path.length > 0 && <span {...stylex.props(styles.path)}>{path.join(' / ')}</span>}
       </span>
     )

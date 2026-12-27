@@ -13,8 +13,10 @@ import {
   FolioBody,
   FolioFoot,
   FolioHead,
+  FolioLevel,
   FolioLine,
   FolioSheet,
+  type WayBack,
 } from '@qualy/ui/folio'
 import { Bone, Outline, OutlineLines, OutlineStrip, type OutlineLine } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -122,6 +124,8 @@ const styles = stylex.create({
     alignItems: 'center',
     paddingInline: layout.pageGutter,
   },
+  nameWaits: { display: 'flex', height: 23, alignItems: 'center' },
+  pathWaits: { display: 'flex', height: 19, alignItems: 'center' },
   handName: { flexGrow: 1, fontSize: 22, lineHeight: '30px', fontWeight: 600 },
   handBlock: { paddingInline: layout.pageGutter },
   around: (above: number, under: number) => ({
@@ -241,6 +245,44 @@ export function HandHead({
       </div>
       {children}
     </>
+  )
+}
+
+/**
+ * The first line of a page that is under another, in the hand. The way back is
+ * there from the first and leads there; the name comes with the page, where
+ * nobody knows it before.
+ */
+export function HandLevel({
+  name,
+  back,
+  keys,
+}: {
+  name?: string | undefined
+  back: WayBack
+  keys?: ReactNode
+}) {
+  return (
+    <FolioLevel
+      back={back}
+      name={
+        name ?? (
+          <span {...stylex.props(styles.nameWaits)}>
+            <Bone w={132} h={18} />
+          </span>
+        )
+      }
+      keys={keys}
+    />
+  )
+}
+
+/** the groups a question stands in, under its name in the hand, and nobody knows which */
+export function HandPath() {
+  return (
+    <span {...stylex.props(styles.pathWaits)}>
+      <Bone w={148} h={10} />
+    </span>
   )
 }
 

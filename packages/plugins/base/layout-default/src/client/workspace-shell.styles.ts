@@ -46,12 +46,12 @@ export const styles = stylex.create({
       },
     },
   },
-  // the corner of the window's head in a hand
-  headAccount: {
-    display: { default: 'none', [breakpoints.phone]: 'flex' },
+  // the corner of the window's head in a hand; with nothing in it there is none
+  headActions: {
+    display: { default: 'none', [breakpoints.phone]: { default: 'flex', ':empty': 'none' } },
     alignItems: 'center',
     gap: 8,
-    paddingInlineEnd: 16,
+    paddingInlineEnd: 12,
   },
   body: {
     display: 'flex',
@@ -79,6 +79,11 @@ export const styles = stylex.create({
       },
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
         default: 'none',
+        [breakpoints.phone]: 'none',
+      },
+      // a page under another has the way back and its own name there in a hand
+      [stylex.when.ancestor(':has([data-screen-under])', shellRoot)]: {
+        default: null,
         [breakpoints.phone]: 'none',
       },
     },
@@ -151,7 +156,8 @@ export const styles = stylex.create({
   },
   headBones: { display: 'grid', gap: 9, paddingInline: 12, paddingBlock: '12px 14px' },
   headBonesFolded: { display: 'grid', justifyItems: 'center', gap: 6, paddingBlock: 6 },
-  headBonesPhone: { display: 'grid', gap: 7, paddingInline: 16 },
+  // where the name will be, after the way out
+  headBonesPhone: { display: 'grid', gap: 7, paddingInline: '54px 16px' },
   // the entries, which scroll by themselves under what is open
   railNav: {
     position: 'relative',

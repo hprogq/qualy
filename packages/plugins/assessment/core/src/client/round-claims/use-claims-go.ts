@@ -29,8 +29,6 @@ export const useClaimsGo = () => {
       ),
     toActs: (more: Record<string, string> = {}, history: 'push' | 'replace' = 'replace') =>
       update({ ...elsewhere, view: 'acts', ...more }, { history }),
-    /** the contents, where a list stands in place of them */
-    toContents: () => update({ ...elsewhere, who: '' }, { history: 'replace' }),
     /** the same question read another way, narrowed as it was */
     toTab: (tab: ClaimTab) => update({ tab: tab === 'records' ? '' : tab, page: '' }),
     update,

@@ -37,7 +37,10 @@ const said = () => new URL(addressNow(), 'http://here').searchParams
 const open = async (at = '', scene: ClaimsScene = {}, width = 1440, height = 900) => {
   await page.viewport(width, height)
   const rendered = await openClaims({ ...scene, at })
-  await expect.element(page.getByText('申报记录').first()).toBeVisible()
+  // in the hand a list is a page of its own, under its own name
+  const name =
+    width < 768 && at !== '' ? page.getByRole('heading', { level: 1 }) : page.getByText('申报记录')
+  await expect.element(name.first()).toBeVisible()
   return rendered
 }
 
@@ -439,9 +442,26 @@ describe('in the hand', () => {
     await expect.poll(() => list.getByRole('button').elements().length).toBe(5)
     await expect.element(list.getByRole('button').first()).toMatchTextContent('周予安')
     expect(document.documentElement.scrollWidth).toBe(390)
-    await page.getByRole('button', { name: '申报记录', exact: true }).click()
+    await expect.element(page.getByRole('heading', { level: 1 })).toHaveTextContent('学科竞赛')
+    await page.getByRole('link', { name: '返回申报记录' }).click()
     await expect.element(page.getByRole('button', { name: /^创新实践/ })).toBeVisible()
     expect(said().get('item')).toBeNull()
+  })
+
+  it('leads back to the page somebody came from instead, as they left it', async () => {
+    await open(
+      `?item=all&who=${participantId(1)}&from=roster&back=${encodeURIComponent('unit=a&page=3')}`,
+      {},
+      phone.width,
+      phone.height,
+    )
+    // one way back, and it is that one
+    expect(page.getByRole('link', { name: '返回申报记录' }).elements()).toHaveLength(0)
+    const back = page.getByRole('link', { name: '返回参评名单' })
+    await expect.element(back).toHaveAttribute('href', expect.stringContaining('page=3'))
+    await back.click()
+    await expect.poll(addressNow).toContain('/results?')
+    expect(said().get('unit')).toBe('a')
   })
 
   it('narrows the list from a sheet below, one column at a time', async () => {

@@ -146,6 +146,22 @@ export const pathOf = (
   return path
 }
 
+/** as much of a name as the head of a page is sure to hold in the hand, in full-width letters */
+const HEAD_HOLDS = 24
+
+/**
+ * What stands under the name of a question that has a page of its own in the hand:
+ * the groups it is in, and where the head may have cut the name short, that again
+ * in full.
+ */
+export const handPathOf = (
+  item: Pick<ItemDto, 'scoreGroupId' | 'title'>,
+  groups: readonly GroupDto[],
+): string => {
+  const wide = [...item.title].reduce((sum, letter) => sum + (letter > '\u2e7f' ? 1 : 0.55), 0)
+  return [...pathOf(item, groups), ...(wide > HEAD_HOLDS ? [item.title] : [])].join(' / ')
+}
+
 /** one of the claims of a list, with everything a row says of it */
 export interface Claim {
   readonly id: string

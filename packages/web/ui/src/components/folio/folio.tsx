@@ -297,6 +297,7 @@ export function Folio({
 export function FolioSheet({
   label,
   alone = false,
+  level,
   children,
   xstyle,
 }: {
@@ -304,6 +305,8 @@ export function FolioSheet({
   label?: string
   /** the page has nothing to choose from, and no contents beside the sheet */
   alone?: boolean
+  /** its first line in the hand (`FolioLevel`), which stays while the sheet scrolls under it */
+  level?: ReactNode
   children: ReactNode
   xstyle?: StyleXStyles
 }) {
@@ -317,6 +320,7 @@ export function FolioSheet({
       {...(label === undefined ? {} : { 'aria-label': label })}
       {...stylex.props(styles.sheet, alone && styles.sheetAlone, xstyle)}
     >
+      {level}
       <div
         ref={scroll}
         data-slot="folio-scroll"

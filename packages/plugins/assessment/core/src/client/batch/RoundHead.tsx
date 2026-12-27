@@ -11,11 +11,12 @@ import {
 } from 'react'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronsUpDownIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronsUpDownIcon } from 'lucide-react'
 import { useLocation } from 'react-router'
 import type { WorkspaceContextForms } from '@qualy/ui-contract'
 import {
   LoadFailure,
+  PageLink,
   SubjectAbsence,
   isRecordId,
   useApiQuery,
@@ -24,6 +25,7 @@ import {
 } from '@qualy/web-runtime'
 import { liveStateOf, LiveMark, type LiveState } from '@qualy/ui/live-mark'
 import { Skeleton } from '@qualy/ui/skeleton'
+import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import { VisuallyHidden } from '@qualy/ui/visually-hidden'
@@ -49,7 +51,9 @@ import * as m from '#messages'
 // (`WorkspaceContextForms`); this knows nothing of what is around it. It reads
 // the round from the route it was mounted at, the same way the pages beside it
 // do. Two things can be done with it and no more: another round is opened from
-// the name, and the whole timetable from the strip.
+// the name, and the whole timetable from the strip. Across a phone it also begins
+// with the way out, to all of the rounds: there the bar at the foot has the
+// sections of this one, and nothing that leads out of it.
 //
 // Whether the page still hears of what happens in the round is said here too,
 // once for all its pages: they hold one line between them, and the stage and
@@ -193,7 +197,27 @@ const styles = stylex.create({
   },
   otherGlyph: { width: 11, height: 11 },
   // ---- across a phone ----
-  phone: { display: 'flex', height: 57, minWidth: 0, alignItems: 'center', paddingInlineStart: 10 },
+  phone: {
+    display: 'flex',
+    height: 57,
+    minWidth: 0,
+    alignItems: 'center',
+    // the arrow begins where the page does, as on the pages under this one
+    paddingInlineStart: `calc(${layout.pageGutter} - 8px)`,
+    paddingInlineEnd: 6,
+  },
+  phoneOut: {
+    display: 'grid',
+    flexShrink: 0,
+    width: 36,
+    height: 44,
+    placeItems: 'center start',
+    borderRadius: 10,
+    color: 'inherit',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+  },
+  phoneOutGlyph: { width: 24, height: 24 },
   phoneTimes: {
     display: 'grid',
     flexShrink: 0,
@@ -249,6 +273,8 @@ const styles = stylex.create({
 
 interface HeadParts {
   readonly batchId: string
+  /** the reader's other applications, for what opens from the name of a phone */
+  readonly elsewhere: WorkspaceContextForms['elsewhere']
   readonly name: string | undefined
   readonly stages: readonly FlowStage[]
   /** null while the timetable is on its way */
@@ -394,7 +420,22 @@ function OverFolded({ batchId, name, stages, stand, status, live }: HeadParts) {
   )
 }
 
-function OnPhone({ batchId, name, stages, stand, status, live }: HeadParts) {
+/** out of the round, to all of them */
+function WayOut() {
+  return (
+    <PageLink
+      page="assessment/batches"
+      unavailable={null}
+      aria-label={m.batch_goneBack()}
+      data-testid="leave-round"
+      {...stylex.props(styles.phoneOut)}
+    >
+      <ChevronLeftIcon aria-hidden {...stylex.props(styles.phoneOutGlyph)} />
+    </PageLink>
+  )
+}
+
+function OnPhone({ batchId, name, stages, stand, status, live, elsewhere }: HeadParts) {
   // the front page says the stage itself, and this takes it over as that goes by
   const said = useSyncExternalStore(frontSaysChanged, frontSays, () => null)
   const atFront = useLocation().pathname.replace(/\/$/, '').endsWith(`/${batchId}`)
@@ -402,6 +443,7 @@ function OnPhone({ batchId, name, stages, stand, status, live }: HeadParts) {
   if (name === undefined || stand === null)
     return (
       <div {...stylex.props(styles.phone)}>
+        <WayOut />
         <div {...stylex.props(styles.phoneRound)}>
           <Skeleton height={15} width="78%" radius={4} />
         </div>
@@ -410,6 +452,7 @@ function OnPhone({ batchId, name, stages, stand, status, live }: HeadParts) {
   const quiet = atFront && said !== false && !lost
   return (
     <div data-quiet={quiet || undefined} {...stylex.props(styles.phone)}>
+      <WayOut />
       <button
         type="button"
         aria-label={m.times_title()}
@@ -420,7 +463,7 @@ function OnPhone({ batchId, name, stages, stand, status, live }: HeadParts) {
       >
         <StandRing stand={stand} over={status === 'archived'} size="head" />
       </button>
-      <RoundSwitcher batchId={batchId} from="below">
+      <RoundSwitcher batchId={batchId} from="below" elsewhere={elsewhere}>
         <button type="button" {...stylex.props(styles.phoneRound)}>
           <VisuallyHidden>{m.batch_switch()}</VisuallyHidden>
           <span {...stylex.props(styles.phoneLines)}>
@@ -527,6 +570,7 @@ function useStageTold(batchId: string, stand: Stand | null) {
 }
 
 const NONE: Parameters<typeof stagesOf>[0] = []
+const NOWHERE: WorkspaceContextForms['elsewhere'] = []
 
 function Shapes({
   context,
@@ -554,6 +598,7 @@ function Shapes({
   useStageTold(batchId, pending ? null : stand)
   const parts: HeadParts = {
     batchId,
+    elsewhere: context?.elsewhere ?? NOWHERE,
     name: pending ? undefined : name,
     stages,
     stand: pending ? null : stand,

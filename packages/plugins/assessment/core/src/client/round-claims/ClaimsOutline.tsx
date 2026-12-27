@@ -1,27 +1,25 @@
 'use client'
 
 import * as stylex from '@stylexjs/stylex'
-import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
-import {
-  Bone,
-  OutlineRows,
-  OutlineStrip,
-  OutlineTable,
-  type OutlineColumn,
-  Wave,
-} from '@qualy/ui/outline'
+import { DownloadIcon } from 'lucide-react'
+import { Bone, OutlineRows, OutlineTable, type OutlineColumn, Wave } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { usePageRouteParams } from '@qualy/web-runtime'
+import { PartsWait } from '@qualy/web-table/part-bar'
 import {
   FolioOutline,
   HandBlock,
   HandHead,
+  HandLevel,
+  HandPath,
+  HandTabs,
   OutlineKey,
   OutlineSeek,
-  OutlineTabs,
 } from '../outline/FolioOutline.tsx'
 import { HandListOutline } from '../outline/HandListOutline.tsx'
+import { BackFromClaims } from './BackFromClaims.tsx'
 import type { ClaimsPlace } from './reads.ts'
 import * as m from '#messages'
 
@@ -98,9 +96,6 @@ const styles = stylex.create({
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
   },
-  back: { display: 'flex', flexGrow: 1, alignItems: 'center', gap: 6, fontSize: 15 },
-  glyph: { width: 19, height: 19 },
-  named22: { paddingInline: layout.pageGutter, paddingBlockStart: 10 },
 })
 
 const PERSON = { name: '', width: 172, lead: 'box', beside: true } as const
@@ -199,10 +194,11 @@ export function ClaimsOutline({
   place,
   quiet = false,
 }: {
-  place: Pick<ClaimsPlace, 'view' | 'itemId' | 'tab'>
+  place: Pick<ClaimsPlace, 'view' | 'opened' | 'itemId' | 'tab'>
   /** the section it stands in says already that it waits */
   quiet?: boolean
 }) {
+  const { batchId } = usePageRouteParams('batchId')
   const { view, itemId, tab } = place
   const acts = view === 'acts'
   const names = [
@@ -236,7 +232,7 @@ export function ClaimsOutline({
         </>
       }
       hand={
-        itemId === null && !acts && tab === 'records' ? (
+        !place.opened ? (
           <HandHead name={m.records_tab()}>
             <HandBlock row>
               <OutlineSeek hint={m.records_findHint()} />
@@ -245,29 +241,25 @@ export function ClaimsOutline({
           </HandHead>
         ) : (
           <>
-            <HandBlock row>
-              <span {...stylex.props(styles.back)}>
-                <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
-                {m.records_tab()}
-              </span>
-              <OutlineKey icon={DownloadIcon} name={m.records_export()} />
-            </HandBlock>
-            <div {...stylex.props(styles.named22)}>{head ?? <Bone w={140} h={24} />}</div>
-            <HandBlock>
-              <OutlineStrip legend={3} pieces={48} />
-            </HandBlock>
-            {!acts && (
-              <HandBlock>
-                <OutlineTabs names={names} chosen={chosen} />
+            <HandLevel
+              name={head}
+              back={(key) => <BackFromClaims batchId={batchId} {...key} />}
+              keys={<OutlineKey bare icon={DownloadIcon} name={m.records_export()} />}
+            />
+            {itemId !== null && !acts && (
+              <HandBlock room={10}>
+                <HandPath />
               </HandBlock>
             )}
+            <PartsWait names={3} />
+            {!acts && <HandTabs names={names} chosen={chosen} />}
             {body ?? (
               <>
-                <HandBlock row>
+                <HandBlock row under={6}>
                   <OutlineSeek hint={m.records_findHint()} />
-                  <OutlineKey name={m.records_filter()} />
+                  <OutlineKey touch name={m.records_filter()} />
                 </HandBlock>
-                <OutlineRows lead="ring" />
+                <OutlineRows lead="ring" height={66} />
               </>
             )}
           </>

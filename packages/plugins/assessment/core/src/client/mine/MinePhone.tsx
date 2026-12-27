@@ -1,22 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { type MouseEvent, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
 import { usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
-import { FolioFoot, FolioSheet } from '@qualy/ui/folio'
+import { FolioFoot, FolioLevel, FolioSheet } from '@qualy/ui/folio'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { FreshDot } from '../claims/ClaimName.tsx'
-import { type ListedState, pathOf } from '../claims/model.ts'
+import { handPathOf, type ListedState } from '../claims/model.ts'
 import { useClaimHand } from '../claims/own/hand.ts'
 import { points } from '../claims/words.ts'
+import { BackToContents } from '../contents/BackToContents.tsx'
+import { useStepInto } from '../contents/use-step-into.ts'
 import { ItemNeeds } from './ItemNeeds.tsx'
 import { LogPanel, LogTools } from './LogPanel.tsx'
 import { mayBegin } from './choices.ts'
 import { dots } from './dots.ts'
-import { heldWord, LOG, shareOf } from './figures.ts'
+import { heldWord, ITEMS, LOG, shareOf } from './figures.ts'
 import { FindClaims, FreshKey, Lists, ScoreNotice } from './ListParts.tsx'
 import { countedOf } from './list-query.ts'
 import { NewClaim } from './NewClaim.tsx'
@@ -179,29 +180,13 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   // ---- one question ----
-  back: {
-    display: 'inline-flex',
-    minHeight: 44,
-    alignItems: 'center',
-    gap: 4,
-    paddingInlineStart: 8,
-    paddingInlineEnd: 12,
-    fontSize: 14,
-    color: tokens.surfaceMutedForeground,
+  item: {
+    display: 'grid',
+    gap: 10,
+    paddingBlockStart: 10,
+    paddingInline: layout.pageGutter,
   },
-  backGlyph: { width: 18, height: 18 },
-  item: { paddingInline: layout.pageGutter },
   path: { fontSize: 13, lineHeight: '19px', color: tokens.mutedForeground, textWrap: 'pretty' },
-  itemTitle: {
-    margin: 0,
-    marginBlockEnd: 12,
-    fontSize: 22,
-    lineHeight: '30px',
-    fontWeight: 600,
-    letterSpacing: '-0.015em',
-    textWrap: 'pretty',
-    outline: 'none',
-  },
   needs: {
     paddingBlock: 16,
     paddingInline: 16,
@@ -228,7 +213,6 @@ interface Folds {
 
 export function MinePhone(view: MineView) {
   const { item } = view
-  const navigate = useNavigate()
   const update = usePageQueryUpdate()
   const place = usePhonePlace(item?.id ?? null)
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
@@ -240,12 +224,7 @@ export function MinePhone(view: MineView) {
       setTurned(next)
     },
   }
-  // a question the list opened is a step to come back from; one a link opened
-  // has some other page behind it, and gives way to the list in its place
-  const stepped = useRef(false)
-  useEffect(() => {
-    if (item === null) stepped.current = false
-  }, [item])
+  const step = useStepInto(item !== null)
   return (
     <div ref={place.room} {...stylex.props(styles.room)}>
       {item === null ? (
@@ -254,19 +233,12 @@ export function MinePhone(view: MineView) {
           folds={folds}
           onItem={(id) => {
             place.leave(id)
-            stepped.current = true
+            step.into()
             update({ open: id }, { history: 'push' })
           }}
         />
       ) : (
-        <One
-          {...view}
-          item={item}
-          onBack={() => {
-            if (stepped.current) void navigate(-1)
-            else update({ open: '', face: 'items' }, { history: 'replace' })
-          }}
-        />
+        <One {...view} item={item} onBack={step.back} />
       )}
     </div>
   )
@@ -493,7 +465,10 @@ function One({
   parts,
   query,
   onBack,
-}: MineView & { item: NonNullable<MineView['item']>; onBack: () => void }) {
+}: MineView & {
+  item: NonNullable<MineView['item']>
+  onBack: (event: MouseEvent<HTMLElement>) => void
+}) {
   const hand = useClaimHand()
   const files =
     !own.closed &&
@@ -502,16 +477,26 @@ function One({
     (item.maxEntries === null ||
       here.filter((claim) => claim.state !== 'gone').length < item.maxEntries)
   return (
-    <FolioSheet label={item.title}>
-      <button type="button" onClick={onBack} {...stylex.props(styles.back)}>
-        <ChevronLeftIcon aria-hidden {...stylex.props(styles.backGlyph)} />
-        {m.mine_items()}
-      </button>
+    <FolioSheet
+      label={item.title}
+      level={
+        <FolioLevel
+          name={item.title}
+          back={(key) => (
+            <BackToContents
+              page="assessment/batch-my-entries"
+              batchId={own.batch.id}
+              search={ITEMS}
+              label={m.mine_back()}
+              onPress={onBack}
+              {...key}
+            />
+          )}
+        />
+      }
+    >
       <div {...stylex.props(styles.item)}>
-        <div {...stylex.props(styles.path)}>{pathOf(item, own.groups).join(' / ')}</div>
-        <h1 tabIndex={-1} {...stylex.props(styles.itemTitle)}>
-          {item.title}
-        </h1>
+        <div {...stylex.props(styles.path)}>{handPathOf(item, own.groups)}</div>
         <div {...stylex.props(styles.needs)}>
           <ItemNeeds own={own} item={item} folded />
         </div>

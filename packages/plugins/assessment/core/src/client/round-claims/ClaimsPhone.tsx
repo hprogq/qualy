@@ -1,11 +1,11 @@
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowLeftIcon, ChevronRightIcon, DownloadIcon, HistoryIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { FolioSheet, FolioTabs } from '@qualy/ui/folio'
+import { FolioLevel, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { Pager } from '@qualy/ui/pager'
 import { Ring } from '@qualy/ui/ring'
 import { Tabs } from '@qualy/ui/tabs'
@@ -15,7 +15,7 @@ import { Bone, OutlineRows, waveAt, Words } from '@qualy/ui/outline'
 import { useWhen } from '@qualy/web-runtime/when'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
-import { pathOf } from '../claims/model.ts'
+import { handPathOf } from '../claims/model.ts'
 import { stepWord, titleOf } from '../claims/words.ts'
 import { useList } from '@qualy/web-i18n'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
@@ -24,6 +24,7 @@ import { isNarrowed } from '@qualy/web-table/place'
 import { useColumnWords } from '@qualy/web-table/use-column-words'
 import { type TableMoves, useTablePlace } from '@qualy/web-table/use-place'
 import { useStepInto } from '../contents/use-step-into.ts'
+import { BackFromClaims } from './BackFromClaims.tsx'
 import { FieldsOutline } from './ClaimsOutline.tsx'
 import { SpanKeys } from './ActsSheet.tsx'
 import { kindRing, kindsOn, kindsOver } from './checks/kinds.ts'
@@ -58,8 +59,6 @@ const styles = stylex.create({
     paddingBlockStart: 16,
     paddingInline: layout.pageGutter,
   },
-  headDeep: { paddingBlockStart: 8, paddingInline: 6 },
-  grow: { flexGrow: 1 },
   title: {
     minWidth: 0,
     margin: 0,
@@ -72,7 +71,9 @@ const styles = stylex.create({
   back: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
   glyph: { width: 19, height: 19 },
   note: { fontSize: 13, color: tokens.mutedForeground },
-  named: { paddingInline: layout.pageGutter },
+  key: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
+  // what stands under the name of a question in the head of the window
+  about: { paddingBlockStart: 10, paddingInline: layout.pageGutter },
   path: { fontSize: 13, lineHeight: '19px', color: tokens.mutedForeground },
   tools: {
     display: 'flex',
@@ -671,14 +672,11 @@ function Acts({
 export function ClaimsPhone({
   work,
   go,
-  wayBack,
   onOpen,
   onDeed,
 }: {
   work: RoundClaims
   go: ClaimsGo
-  /** the way back to the page somebody came from, where they came from one */
-  wayBack: ReactNode
   onOpen: (entryId: string, among?: readonly string[]) => void
   onDeed: (deed: Deed) => void
 }) {
@@ -725,34 +723,29 @@ export function ClaimsPhone({
       ? m.records_all()
       : (item?.title ?? m.queue_question())
   return (
-    <FolioSheet label={title}>
+    <FolioSheet
+      label={title}
+      level={
+        <FolioLevel
+          name={title}
+          back={(key) => <BackFromClaims batchId={work.batch.id} onPress={step.back} {...key} />}
+          keys={
+            <Button
+              variant="ghost"
+              onClick={() => onDeed({ kind: 'export', picked: [] })}
+              className={stylex.props(styles.key).className}
+            >
+              <DownloadIcon aria-hidden />
+              {m.records_export()}
+            </Button>
+          }
+        />
+      }
+    >
       <div {...stylex.props(styles.room)}>
-        <div {...stylex.props(styles.head, styles.headDeep)}>
-          <Button
-            variant="ghost"
-            onClick={() => step.back(go.toContents)}
-            className={stylex.props(styles.back).className}
-          >
-            <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
-            {m.records_tab()}
-          </Button>
-          <span {...stylex.props(styles.grow)} />
-          <Button
-            variant="ghost"
-            onClick={() => onDeed({ kind: 'export', picked: [] })}
-            className={stylex.props(styles.back).className}
-          >
-            <DownloadIcon aria-hidden />
-            {m.records_export()}
-          </Button>
-        </div>
-        <div {...stylex.props(styles.named)}>
-          {wayBack}
-          {item !== undefined && !ofActs && (
-            <div {...stylex.props(styles.path)}>{pathOf(item, groups).join(' / ')}</div>
-          )}
-          <h1 {...stylex.props(styles.title)}>{title}</h1>
-        </div>
+        {item !== undefined && !ofActs && (
+          <div {...stylex.props(styles.about, styles.path)}>{handPathOf(item, groups)}</div>
+        )}
         {ofActs ? (
           <Acts work={work} go={go} moves={moves} onOpen={onOpen} />
         ) : (

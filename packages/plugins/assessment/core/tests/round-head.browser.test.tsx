@@ -28,6 +28,7 @@ const inShell = (
   over: Stubs,
   head = lazy(async () => ({ default: RoundHead })),
   route = 'phases',
+  collections: Readonly<Record<string, readonly unknown[]>> = {},
 ) =>
   renderScreen({
     client: fakeClient({
@@ -36,6 +37,7 @@ const inShell = (
           Effect.succeed({
             ...emptyManifest(),
             pages: PAGES,
+            collections,
             slots: { 'workspace-shell/context': [{ id: 'assessment/batch-context', order: 0 }] },
           }),
       },
@@ -49,6 +51,8 @@ const inShell = (
           <Route path="/assessment/batches/:batchId" element={<p>front</p>} />
           <Route path="/assessment/batches/:batchId/phases" element={<p>phases</p>} />
         </Route>
+        <Route path="/assessment/batches" element={<p>every round</p>} />
+        <Route path="/library" element={<p>library</p>} />
       </Routes>
     ),
   })
@@ -146,6 +150,82 @@ describe('its shapes', () => {
     await inShell(TIMES, undefined, '')
     await expect.element(page.getByText(batch().name).last()).toBeVisible()
     expect(document.querySelector('[data-quiet]')).not.toBeNull()
+  })
+})
+
+describe('the way out of it on a phone', () => {
+  const TIMES = { getTimeline: () => Effect.succeed({ timeline: running(39 * HOUR) }) }
+  const app = (id: string, label: string, path: string, icon: string) => ({
+    group: { id: `app/${id}`, label, icon },
+    page: {
+      id: `nav/${id}`,
+      label,
+      group: `app/${id}`,
+      target: { kind: 'page', pageId: `${id}/first`, path },
+    },
+  })
+  const APPS = [
+    app('assessment', '测评', '/assessment/batches', 'list-checks'),
+    app('library', '资源库', '/library', 'library'),
+    app('organization', '组织与权限', '/organization/users', 'users'),
+  ]
+  const COLLECTIONS = {
+    'app-shell/navigation-groups': APPS.map(({ group }) => group),
+    'app-shell/navigation-primary': APPS.map(({ page: first }) => first),
+  }
+  const out = () => page.getByRole('link', { name: '返回全部测评' })
+
+  it('leads to every round, from before anything of this one has come', async () => {
+    await page.viewport(390, 844)
+    await inShell({ getTimeline: () => Effect.never })
+    await expect.element(page.getByTestId('round-head')).toHaveAttribute('data-loading', 'true')
+    await expect.element(out()).toHaveAttribute('href', '/assessment/batches')
+    // a thumb finds it at the edge of the window
+    const { left, width, height } = out().element().getBoundingClientRect()
+    expect(left).toBeLessThan(16)
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(36)
+    await out().click()
+    await expect.element(page.getByText('every round')).toBeVisible()
+  })
+
+  it('is not there beside a page, where the applications are over it', async () => {
+    await inShell(TIMES, undefined, undefined, COLLECTIONS)
+    await expect.element(page.getByTestId('round-name')).toBeVisible()
+    expect(out().elements()).toHaveLength(0)
+    await page.getByTestId('round-name').click()
+    const rounds = page.getByRole('dialog', { name: '切换批次' })
+    await expect.element(rounds.getByRole('link', { name: '全部测评' })).toBeVisible()
+    expect(rounds.getByRole('navigation', { name: '其他应用' }).elements()).toHaveLength(0)
+  })
+
+  it('goes over to another application from the name as well', async () => {
+    await page.viewport(390, 844)
+    await inShell(TIMES, undefined, undefined, COLLECTIONS)
+    await page.getByRole('button', { name: /^切换批次/ }).click()
+    const others = page.getByRole('dialog').getByRole('navigation', { name: '其他应用' })
+    // the rounds are behind 「全部测评」 already
+    await expect
+      .poll(() =>
+        others
+          .getByRole('link')
+          .elements()
+          .map((one) => one.textContent),
+      )
+      .toEqual(['资源库', '组织与权限'])
+    await others.getByRole('link', { name: '资源库' }).click()
+    await expect.element(page.getByText('library')).toBeVisible()
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('offers no other application where the reader has none', async () => {
+    await page.viewport(390, 844)
+    await inShell(TIMES, undefined, undefined, {
+      'app-shell/navigation-groups': [APPS[0]!.group],
+      'app-shell/navigation-primary': [APPS[0]!.page],
+    })
+    await page.getByRole('button', { name: /^切换批次/ }).click()
+    await expect.element(page.getByRole('link', { name: '全部测评' })).toBeVisible()
+    expect(page.getByRole('navigation', { name: '其他应用' }).elements()).toHaveLength(0)
   })
 })
 

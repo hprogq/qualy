@@ -3,9 +3,12 @@ import { keepPreviousData } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, ChevronRightIcon, SearchIcon } from 'lucide-react'
+import { Link } from 'react-router'
+import type { OfferedApplication } from '@qualy/ui-contract'
 import { PageLink, useApiQuery, usePageNavigate } from '@qualy/web-runtime'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Ring } from '@qualy/ui/ring'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@qualy/ui/sheet'
@@ -30,6 +33,9 @@ import * as m from '#messages'
 // should not fetch a list nobody asked for - so the first open says that it is
 // working. Every round is told with what is left of its stage, which is what
 // somebody who is in several goes between them for.
+//
+// Across a phone the ways on do not end at the rounds: the bar at the foot has the
+// sections of this one, so whoever is off to another application starts here too.
 //
 // A popover and not a dropdown menu: a menu owns the keyboard to jump between
 // its items by first letter, so a search field inside one loses every
@@ -157,7 +163,49 @@ const styles = stylex.create({
     color: { default: tokens.foreground, ':hover': tokens.surfaceMutedForeground },
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
+  // ---- the other applications ----
+  elsewhere: {
+    display: 'grid',
+    // as wide as each other, three to a row of the narrowest phone
+    gridTemplateColumns: 'repeat(auto-fit, minmax(80px, 1fr))',
+    flexShrink: 0,
+    gap: 8,
+    paddingBlock: '8px 4px',
+    paddingInline: 12,
+  },
+  application: {
+    display: 'grid',
+    boxSizing: 'border-box',
+    minWidth: 0,
+    minHeight: 66,
+    alignContent: 'center',
+    justifyItems: 'center',
+    gap: 6,
+    paddingBlock: 8,
+    paddingInline: 8,
+    borderRadius: 12,
+    fontSize: 13,
+    lineHeight: '17px',
+    fontWeight: 500,
+    textAlign: 'center',
+    color: 'inherit',
+    backgroundColor: { default: tokens.surfaceMuted, ':hover': tokens.hoverSurface },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+  },
+  applicationName: {
+    display: '-webkit-box',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 2,
+    overflow: 'hidden',
+    maxWidth: '100%',
+    textWrap: 'balance',
+    overflowWrap: 'break-word',
+  },
+  applicationGlyph: { width: 21, height: 21, strokeWidth: 1.75 },
 })
+
+const NOWHERE: readonly OfferedApplication[] = []
 
 /** where a round is as a ring: what is left of its stage, or a tick once it is over */
 export function StandRing({
@@ -304,14 +352,38 @@ function Rounds({ batchId, onDone }: { batchId: string; onDone: () => void }) {
   )
 }
 
+/** the reader's other applications, each the way to its first page */
+function Elsewhere({
+  applications,
+  onDone,
+}: {
+  applications: readonly OfferedApplication[]
+  onDone: () => void
+}) {
+  if (applications.length === 0) return null
+  return (
+    <nav aria-label={m.batch_elsewhere()} {...stylex.props(styles.elsewhere)}>
+      {applications.map(({ id, label, icon, path }) => (
+        <Link key={id} to={path} onClick={onDone} {...stylex.props(styles.application)}>
+          <NamedIcon name={icon} className={stylex.props(styles.applicationGlyph).className} />
+          <span {...stylex.props(styles.applicationName)}>{label}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
 export function RoundSwitcher({
   batchId,
   from,
+  elsewhere = NOWHERE,
   children,
 }: {
   batchId: string
   /** where it comes from: under the name it was pressed on, or from the foot of a phone */
   from: 'beside' | 'below'
+  /** what else the reader has, where nothing around the round leads to it */
+  elsewhere?: readonly OfferedApplication[]
   /** what it opens from */
   children: ReactElement
 }) {
@@ -331,7 +403,10 @@ export function RoundSwitcher({
               {m.batch_switch()}
             </SheetTitle>
           </div>
-          <div {...stylex.props(styles.handBody)}>{rounds}</div>
+          <div {...stylex.props(styles.handBody)}>
+            {rounds}
+            <Elsewhere applications={elsewhere} onDone={done} />
+          </div>
         </SheetContent>
       </Sheet>
     )

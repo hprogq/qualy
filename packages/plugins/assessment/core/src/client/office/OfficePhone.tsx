@@ -1,11 +1,11 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowLeftIcon, DownloadIcon } from 'lucide-react'
+import { DownloadIcon } from 'lucide-react'
 import { useLoadFailure } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { FolioFoot, FolioSheet, FolioTabs } from '@qualy/ui/folio'
+import { FolioFoot, FolioLevel, FolioSheet, FolioTabs } from '@qualy/ui/folio'
 import { Pager } from '@qualy/ui/pager'
 import { Tabs } from '@qualy/ui/tabs'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -13,7 +13,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OutlineRows } from '@qualy/ui/outline'
 import { ClaimName } from '../claims/ClaimName.tsx'
 import { ClaimRing } from '../claims/ClaimRing.tsx'
-import { pathOf } from '../claims/model.ts'
+import { handPathOf } from '../claims/model.ts'
 import { Worth } from '../round-claims/Worth.tsx'
 import { FiltersRise } from '@qualy/web-table/filters-rise'
 import { Marked } from '@qualy/web-table/marked'
@@ -22,6 +22,7 @@ import { isNarrowed } from '@qualy/web-table/place'
 import { UnitsMenu } from '@qualy/web-table/table-menus'
 import { useColumnWords } from '@qualy/web-table/use-column-words'
 import { type TableMoves, useTablePlace } from '@qualy/web-table/use-place'
+import { BackToContents } from '../contents/BackToContents.tsx'
 import { useStepInto } from '../contents/use-step-into.ts'
 import { ActsPanel } from './ActsPanel.tsx'
 import type { OfficeDeed } from './deeds.ts'
@@ -53,8 +54,6 @@ const styles = stylex.create({
     paddingBlockStart: 16,
     paddingInline: layout.pageGutter,
   },
-  headDeep: { paddingBlockStart: 8, paddingInline: 6 },
-  grow: { flexGrow: 1 },
   title: {
     minWidth: 0,
     margin: 0,
@@ -64,9 +63,10 @@ const styles = stylex.create({
     fontWeight: 600,
     letterSpacing: '-0.015em',
   },
-  back: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
-  glyph: { width: 19, height: 19 },
+  key: { height: 44, gap: 6, paddingInline: 10, fontSize: 15, fontWeight: 500 },
   named: { paddingInline: layout.pageGutter },
+  // what stands under the name of a question in the head of the window
+  about: { paddingBlockStart: 10, paddingInline: layout.pageGutter },
   path: { fontSize: 13, lineHeight: '19px', color: tokens.mutedForeground },
   until: { paddingBlockStart: 4 },
   tools: {
@@ -491,40 +491,46 @@ export function OfficePhone({
   const title = sheetTitle(work)
   const { chosen } = taking
   return (
-    <FolioSheet label={title}>
+    <FolioSheet
+      label={title}
+      level={
+        <FolioLevel
+          name={title}
+          back={(key) => (
+            <BackToContents
+              page="assessment/batch-record"
+              batchId={work.batch.id}
+              label={m.office_back()}
+              onPress={step.back}
+              {...key}
+            />
+          )}
+          keys={
+            !ofActs && (
+              <Button
+                variant="ghost"
+                onClick={() => onDeed({ kind: 'take', picked: [] })}
+                className={stylex.props(styles.key).className}
+              >
+                <DownloadIcon aria-hidden />
+                {m.records_export()}
+              </Button>
+            )
+          }
+        />
+      }
+    >
       <div {...stylex.props(styles.room)}>
-        <div {...stylex.props(styles.head, styles.headDeep)}>
-          <Button
-            variant="ghost"
-            onClick={() => step.back(go.toContents)}
-            className={stylex.props(styles.back).className}
-          >
-            <ArrowLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
-            {m.record_tab()}
-          </Button>
-          <span {...stylex.props(styles.grow)} />
-          {!ofActs && (
-            <Button
-              variant="ghost"
-              onClick={() => onDeed({ kind: 'take', picked: [] })}
-              className={stylex.props(styles.back).className}
-            >
-              <DownloadIcon aria-hidden />
-              {m.records_export()}
-            </Button>
-          )}
-        </div>
-        <div {...stylex.props(styles.named)}>
-          {item !== undefined && !ofActs && (
-            <div {...stylex.props(styles.path)}>{pathOf(item, groups).join(' / ')}</div>
-          )}
-          <h1 {...stylex.props(styles.title)}>{title}</h1>
-          {!ofActs && (
+        {!ofActs && (
+          <div {...stylex.props(styles.about)}>
+            {item !== undefined && (
+              <div {...stylex.props(styles.path)}>{handPathOf(item, groups)}</div>
+            )}
             <div {...stylex.props(styles.until)}>
               <Until batchId={work.batch.id} code="assessment.entry.record" />
             </div>
-          )}
-        </div>
+          </div>
+        )}
         {ofActs ? (
           <>
             <div {...stylex.props(styles.tools)}>

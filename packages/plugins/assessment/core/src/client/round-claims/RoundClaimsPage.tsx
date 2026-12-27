@@ -14,7 +14,6 @@ import { useResponseRule } from '../deadline/use-response-rule.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { ActsSheet } from './ActsSheet.tsx'
 import { ClaimsContents } from './ClaimsContents.tsx'
-import { WayBack } from './ClaimsHead.tsx'
 import { ClaimsPhone } from './ClaimsPhone.tsx'
 import { ClaimsSheet } from './ClaimsSheet.tsx'
 import { type Deed, ExportDialog, fetchLayers, OpenClaim, SendDialog } from './deeds.ts'
@@ -105,13 +104,7 @@ function Body({ batch }: { batch: BatchDto }) {
       </AtWidth>
       <AtWidth below={768}>
         <Folio opened={place.view} label={m.records_tab()}>
-          <ClaimsPhone
-            work={work}
-            go={go}
-            wayBack={<WayBack batchId={batch.id} />}
-            onOpen={claim.open}
-            onDeed={ask}
-          />
+          <ClaimsPhone work={work} go={go} onOpen={claim.open} onDeed={ask} />
         </Folio>
       </AtWidth>
       <Suspense fallback={null}>

@@ -16,7 +16,7 @@ import {
   usePageRouteParams,
   usePageTitle,
 } from '@qualy/web-runtime'
-import { FolioHead, FolioPage, FolioSheet } from '@qualy/ui/folio'
+import { Folio, FolioHead, FolioLevel, FolioPage, FolioSheet } from '@qualy/ui/folio'
 import { PageLoading } from '@qualy/ui/spinner'
 import '@qualy/ui/fonts.css'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
@@ -553,6 +553,96 @@ describe('the workspace shell', () => {
         .elements()
         .filter((el) => el.checkVisibility()),
     ).toHaveLength(1)
+  })
+
+  // A phone has one head at the top of its window: the workspace's on the pages its
+  // sections lead to, and on what is opened from one of those the way back and a name.
+  it('gives the head of a phone to a page that is under another, and to no other width', async () => {
+    await page.viewport(390, 844)
+    const phases = `/assessment/batches/${BATCH_ID}/phases`
+    await renderScreen({
+      client: fakeClient({
+        app: {
+          getManifest: () =>
+            Effect.succeed({
+              ...settledManifest(),
+              slots: {
+                'workspace-shell/context': [{ id: 'probe/head', order: 0 }],
+                'app-shell/header-actions': [{ id: 'probe/action', order: 0 }],
+                'app-shell/user-menu': [{ id: 'probe/reader', order: 0 }],
+              },
+            }),
+        },
+      }),
+      registry: {
+        slots: {
+          'workspace-shell/context': { 'probe/head': () => <p>this round</p> },
+          'app-shell/header-actions': { 'probe/action': () => <button>help</button> },
+          'app-shell/user-menu': { 'probe/reader': () => <button>who I am</button> },
+        },
+      },
+      routes: [
+        {
+          path: '/assessment/batches/:batchId',
+          element: <WorkspaceShell />,
+          children: [
+            { path: 'phases', element: <Link to="one">open one</Link> },
+            {
+              path: 'phases/one',
+              element: (
+                <>
+                  <ScreenFill />
+                  <Folio>
+                    <FolioSheet
+                      level={
+                        <FolioLevel
+                          name="the one that is open"
+                          back={(key) => <Link to={phases} aria-label="back" {...key} />}
+                        />
+                      }
+                    >
+                      <div style={{ height: 3000 }} />
+                    </FolioSheet>
+                  </Folio>
+                </>
+              ),
+            },
+          ],
+        },
+      ],
+      route: phases,
+    })
+    const rail = page.getByTestId('workspace-rail')
+    await expect.element(rail.getByText('this round')).toBeVisible()
+    // what is at hand on every page stays there; who the reader is, the way out leads to
+    await expect.element(rail.getByRole('button', { name: 'help' })).toBeVisible()
+    expect(rail.getByText('who I am').elements()).toHaveLength(0)
+
+    await page.getByRole('link', { name: 'open one' }).click()
+    const name = page.getByRole('heading', { level: 1, name: 'the one that is open' })
+    await expect.element(name).toBeVisible()
+    expect(rail.element().checkVisibility()).toBe(false)
+    const back = page.getByRole('link', { name: 'back' })
+    const from = back.element().getBoundingClientRect()
+    expect(from.top).toBeGreaterThanOrEqual(0)
+    expect(from.bottom).toBeLessThan(60)
+    // the sections stay at the foot, and the head where it is while the page goes by
+    await expect.element(page.getByTestId('bottom-bar')).toBeVisible()
+    const scroller = document.querySelector<HTMLElement>('[data-slot="folio-scroll"]')!
+    expect(scroller.getBoundingClientRect().top).toBeGreaterThanOrEqual(from.bottom)
+    scroller.scrollTop = 1200
+    await expect.poll(() => scroller.scrollTop).toBe(1200)
+    expect(back.element().getBoundingClientRect().top).toBe(from.top)
+
+    // beside a rail there is room for both, and the page has its contents there
+    await page.viewport(1280, 800)
+    await expect.poll(() => rail.element().checkVisibility()).toBe(true)
+    expect(back.elements()).toHaveLength(0)
+    await page.viewport(390, 844)
+    await expect.poll(() => rail.element().checkVisibility()).toBe(false)
+    await back.click()
+    await expect.poll(() => rail.element().checkVisibility()).toBe(true)
+    await page.viewport(1280, 800)
   })
 
   it('lets the last row of a long page scroll clear of the bar at the foot of a phone', async () => {

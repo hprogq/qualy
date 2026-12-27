@@ -295,6 +295,7 @@ describe('a question opened in the hand', () => {
   const scroller = () => scrollerIn(page.getByTestId('page-shell').element())
   const list = () => show(`${mine}?face=items`, { items: MANY, entries: [], unread: [] })
   const heading = () => page.getByRole('heading', { level: 1 })
+  const up = () => page.getByRole('link', { name: '返回我的申报' }).click()
   beforeEach(() => page.viewport(390, 844))
 
   it('starts at its name, and gives the list back where it was left', async () => {
@@ -309,14 +310,13 @@ describe('a question opened in the hand', () => {
     expect(scroller().scrollTop).toBe(0)
     expect(document.activeElement?.textContent).toBe('题目 20')
 
-    await page.getByRole('button', { name: '按项目' }).click()
+    await up()
     await until(() => expect(document.activeElement).toBe(line(pressed)))
     expect(Math.abs(scroller().scrollTop - was)).toBeLessThan(4)
   })
 
   it('is one step to come back from, by its own key or the phone’s', async () => {
     await list()
-    const up = () => page.getByRole('button', { name: '按项目' }).click()
     for (const leave of [up, async () => back()]) {
       await until(() => expect(line(MANY[2]!)).not.toBeNull())
       line(MANY[2]!).click()
@@ -329,7 +329,7 @@ describe('a question opened in the hand', () => {
   it('gives way to the list in its place where a link opened it, on its own line', async () => {
     await show(`${mine}?open=${MANY[24]!.id}`, { items: MANY, entries: [], unread: [] })
     await expect.element(heading()).toHaveTextContent('题目 25')
-    await page.getByRole('button', { name: '按项目' }).click()
+    await up()
     await until(() => expect(document.activeElement).toBe(line(MANY[24]!)))
     const seen = line(MANY[24]!).getBoundingClientRect()
     expect(seen.top).toBeGreaterThanOrEqual(0)

@@ -26,8 +26,6 @@ export const useOfficeGo = () => {
       ),
     toActs: (more: Record<string, string> = {}, history: How = 'replace') =>
       update({ ...elsewhere, view: 'acts', ...more }, { history }),
-    /** the contents, where a list stands in place of them */
-    toContents: () => update(elsewhere, { history: 'replace' }),
     /** the same question read another way, narrowed to the same people */
     toTab: (tab: OfficeTab) => update({ tab: tab === 'records' ? '' : tab, page: '' }),
     /** an act told in full, or in one line again */

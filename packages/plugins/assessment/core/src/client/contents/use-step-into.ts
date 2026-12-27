@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { type MouseEvent, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 
 /**
@@ -16,10 +16,15 @@ export const useStepInto = (inside: boolean) => {
     into: () => {
       stepped.current = true
     },
-    /** back to the contents, which `otherwise` puts in the list's place */
-    back: (otherwise: () => void) => {
-      if (stepped.current) void navigate(-1)
-      else otherwise()
+    /**
+     * the link to the contents was pressed: where they are the step before this
+     * one, that is gone back to, and the link is not followed
+     */
+    back: (event: MouseEvent<HTMLElement>) => {
+      if (!stepped.current) return
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      void navigate(-1)
     },
   }
 }

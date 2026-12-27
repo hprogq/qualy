@@ -9,7 +9,7 @@ import { check, site } from './run.ts'
 // and put up from that at the press (docs/adr/0012-rsc-data-mode.md).
 
 /** as wide as a desk, with the rail of the workspace beside the page */
-const RAIL = '[data-testid="workspace-rail"] a[href]'
+const RAIL = '[data-testid="rail-entries"] a[href]'
 
 const RECOVERY = '[data-release-recovery]'
 

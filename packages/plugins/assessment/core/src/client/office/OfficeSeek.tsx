@@ -12,6 +12,7 @@ import { useWhen } from '@qualy/web-runtime/when'
 import { useFind } from '@qualy/web-table/use-find'
 import type { TableMoves } from '@qualy/web-table/use-place'
 import { actTitle } from './act-words.ts'
+import { seekWord } from './head-words.ts'
 import type { OfficeGo } from './use-office-go.ts'
 import type { Office } from './use-office.ts'
 import * as m from '#messages'
@@ -92,16 +93,7 @@ export function OfficeSeek({ work, go, moves }: { work: Office; go: OfficeGo; mo
   const { place } = work
   const number = useTerm(authTerms.businessNumber)
   const find = useFind(place.table.search, (search) => moves.go({ search }))
-  // what is looked through is what the list is of
-  const label = (
-    place.view === 'acts'
-      ? m.office_seekActs
-      : place.tab === 'open'
-        ? m.office_seekOpen
-        : place.tab === 'revoked'
-          ? m.office_seekRevoked
-          : m.office_seek
-  )({ number })
+  const label = seekWord(place, number)
   const only = place.view === 'records' && place.tab === 'records' && place.act !== null
   const drop = () => go.update({ act: '', page: '' }, { history: 'replace' })
   return (

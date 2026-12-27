@@ -3,7 +3,7 @@
 import { createContext, type ReactNode, use, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
-import { ChevronDownIcon, ChevronLeftIcon, TriangleAlertIcon } from 'lucide-react'
+import { ChevronDownIcon, TriangleAlertIcon } from 'lucide-react'
 
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { useAhead } from '../../hooks/use-ahead.ts'
@@ -15,6 +15,7 @@ import { Bone } from '../outline/bone.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '../popover.tsx'
 import { TabsList, TabsTrigger } from '../tabs.tsx'
 import { useFolio } from './folio.tsx'
+import { FolioLevel, type WayBack } from './level.tsx'
 import { folio as at } from './widths.stylex.ts'
 
 // The head of a sheet: what is open, what may be done with all of it, and
@@ -102,39 +103,6 @@ const styles = stylex.create({
     gap: 10,
     minHeight: 44,
   },
-  // A page under another begins with the way back and its name, in the place a
-  // phone has the bar of the product in elsewhere, and keeps them there.
-  level: {
-    display: { default: 'none', [breakpoints.phone]: 'flex' },
-    position: 'sticky',
-    insetBlockStart: 0,
-    zIndex: 4,
-    flexShrink: 0,
-    alignItems: 'center',
-    gap: 10,
-    height: 52,
-    paddingInline: layout.pageGutter,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.border,
-    backgroundColor: tokens.background,
-  },
-  underName: { fontSize: 18, lineHeight: '26px', letterSpacing: '-0.01em' },
-  // the way back, its arrow at the page's own margin
-  back: {
-    display: 'grid',
-    width: 40,
-    height: 44,
-    flexShrink: 0,
-    placeItems: 'center start',
-    marginInlineStart: -5,
-    marginInlineEnd: -20,
-    borderRadius: tokens.radiusMd,
-    color: 'inherit',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-  },
-  backGlyph: { width: 24, height: 24 },
   pageName: {
     flexShrink: 0,
     fontSize: 22,
@@ -144,6 +112,8 @@ const styles = stylex.create({
   },
   choice: {
     display: 'flex',
+    // it is cut short before the name of the page beside it is
+    flexShrink: 999,
     minWidth: 0,
     height: 44,
     marginInlineStart: 'auto',
@@ -261,9 +231,7 @@ const styles = stylex.create({
  * around the page: a link to where it is reached from, handed what is written
  * on it. There is none where the page is not under another.
  */
-export const FolioBack = createContext<
-  ((key: { readonly className: string; readonly children: ReactNode }) => ReactNode) | null
->(null)
+export const FolioBack = createContext<WayBack | null>(null)
 
 /**
  * The name of what is open, with what may be done about it.
@@ -308,25 +276,17 @@ export function FolioHead({
   const { over, setOver, contentsId, choose } = useFolio()
   const opens = onChoose ?? choose
   const back = use(FolioBack)
-  const name = (
-    <>
-      {back?.({
-        className: stylex.props(styles.back).className ?? '',
-        children: <ChevronLeftIcon aria-hidden {...stylex.props(styles.backGlyph)} />,
-      })}
-      <h1 {...stylex.props(styles.pageName, back !== null && styles.underName)}>{page}</h1>
-      {opens !== undefined && (
-        <button
-          type="button"
-          aria-label={chooseLabel ?? contentsLabel}
-          onClick={opens}
-          {...stylex.props(styles.choice)}
-        >
-          <span {...stylex.props(styles.choiceName)}>{title}</span>
-          <ChevronDownIcon aria-hidden {...stylex.props(styles.choiceGlyph)} />
-        </button>
-      )}
-    </>
+  // on a phone what is open is the key that chooses another
+  const choice = opens !== undefined && (
+    <button
+      type="button"
+      aria-label={chooseLabel ?? contentsLabel}
+      onClick={opens}
+      {...stylex.props(styles.choice)}
+    >
+      <span {...stylex.props(styles.choiceName)}>{title}</span>
+      <ChevronDownIcon aria-hidden {...stylex.props(styles.choiceGlyph)} />
+    </button>
   )
   const bare = tools === undefined && standing === undefined && !children
   const head = (
@@ -339,7 +299,12 @@ export function FolioHead({
         back !== null && bare && styles.headAbove,
       )}
     >
-      {back === null && <div {...stylex.props(styles.page)}>{name}</div>}
+      {back === null && (
+        <div {...stylex.props(styles.page)}>
+          <h1 {...stylex.props(styles.pageName)}>{page}</h1>
+          {choice}
+        </div>
+      )}
       <div {...stylex.props(styles.row)}>
         <div {...stylex.props(styles.named)}>
           {crumb !== undefined && <div {...stylex.props(styles.crumb)}>{crumb}</div>}
@@ -381,9 +346,9 @@ export function FolioHead({
   if (back === null) return head
   return (
     <>
-      <div data-slot="folio-under" {...stylex.props(styles.level)}>
-        {name}
-      </div>
+      <FolioLevel back={back} name={page}>
+        {choice}
+      </FolioLevel>
       {head}
     </>
   )

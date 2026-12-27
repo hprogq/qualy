@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claimStateOf, ringOf } from '../src/client/claims/model.ts'
+import { claimStateOf, ringOf, handPathOf } from '../src/client/claims/model.ts'
 import type { Claim } from '../src/client/claims/model.ts'
 import { type FilingStage, windowOf } from '../src/client/claims/own/window.ts'
 import type { ItemDto } from '../src/client/entry/model.ts'
@@ -266,5 +266,23 @@ describe('the questions as contents', () => {
       'works',
     ])
     expect(roomsOf(items[5]!, groups, standing)).toEqual([])
+  })
+})
+
+describe('what stands under the name of a question in the hand', () => {
+  const group = (id: string, name: string, parentGroupId: string | null) =>
+    ({ id, name, parentGroupId }) as never
+  const groups = [group('whole', '综合测评', null), group('part', '学业成绩', 'whole')]
+  const under = (title: string) => handPathOf({ title, scoreGroupId: 'part' }, groups)
+
+  it('is the groups it is in, the name being said over it', () => {
+    expect(under('平均学分绩')).toBe('综合测评 / 学业成绩')
+    // letters are narrower, and more of them go into the head
+    expect(under('National English contest, final round')).toBe('综合测评 / 学业成绩')
+  })
+
+  it('ends in the name where the head may have cut that short', () => {
+    const long = '以第一作者或通讯作者身份在核心期刊上公开发表的学术论文'
+    expect(under(long)).toBe(`综合测评 / 学业成绩 / ${long}`)
   })
 })

@@ -15,7 +15,6 @@ import {
   drawerSignOut,
   headerActions,
   navigationGroups,
-  sidebarUser,
   workspaceContext,
   workspaceNavigation,
   workspaceNavigationBadge,
@@ -189,8 +188,8 @@ function DrawerEntry({
   )
 }
 
-/** which class shows what is open in which shape; never another object, since a slot is drawn again on one */
-const FORMS: WorkspaceContextForms = {
+/** which class shows what is open in which shape */
+const FORMS = {
   rail: stylex.props(styles.headRail).className ?? '',
   folded: stylex.props(styles.headFolded).className ?? '',
   head: stylex.props(styles.headPhone).className ?? '',
@@ -215,6 +214,19 @@ function Workspace() {
   // the product's own bar stays as the way out, whatever the width.
   const subject = useSubjectAbsenceSeat()
   const absent = subject.absent
+  // said again only where it has changed: a slot is drawn anew on another object
+  const others = JSON.stringify(
+    apps
+      .filter(({ id }) => id !== activeApp)
+      .map(({ id, label, icon, path }) => ({ id, label, icon, path })),
+  )
+  const context = useMemo(
+    (): WorkspaceContextForms => ({
+      ...FORMS,
+      elsewhere: JSON.parse(others) as WorkspaceContextForms['elsewhere'],
+    }),
+    [others],
+  )
   const railFolded = useLayoutPreference('workspace-rail-folded')
   const hydrating = useHydrating()
 
@@ -350,8 +362,8 @@ function Workspace() {
   const shell = (
     <div {...stylex.props(styles.root, shellRoot)}>
       {/* On a phone the bar goes: the band below already names what is open and
-          carries the account, and two bars would leave the page a third of
-          the screen - unless the band has folded away with the record it
+          has the way out before it, and two bars would leave the page a third
+          of the screen - unless the band has folded away with the record it
           named, and the bar is the only way out left. */}
       <div {...stylex.props(styles.topFold, !absent && styles.workspaceTop)}>
         <TopBar apps={apps} activeApp={activeApp} />
@@ -360,9 +372,11 @@ function Workspace() {
         {/* What is open and the ways through it. One column, whatever the
               width: on a desk it stands beside the page, and in a hand its head
               becomes the head of the window and its entries the bar at the
-              foot. What is open is mounted here once for all three, since it is
-              also what says that there is no such thing (`SubjectAbsence`) - so
-              the column is folded away then, and never taken out. */}
+              foot. A page opened from one of the entries has a head of its own
+              in a hand, and this one goes for it (`FolioLevel`). What is open is
+              mounted here once for all three, since it is also what says that
+              there is no such thing (`SubjectAbsence`) - so the column is folded
+              away then, and never taken out. */}
         <aside
           data-testid="workspace-rail"
           data-folded={absent || undefined}
@@ -371,7 +385,7 @@ function Workspace() {
           <div data-testid="shell-context" data-rail-heads="" {...stylex.props(styles.railHead)}>
             <UiSlot
               token={workspaceContext}
-              context={FORMS}
+              context={context}
               loading={
                 <>
                   <div {...stylex.props(styles.headRail)} aria-hidden>
@@ -398,11 +412,10 @@ function Workspace() {
               }
             />
           </div>
-          {/* the corner the head of a phone holds open: whoever owns sessions
-                fills it, the same seat the product's own bar gives it */}
-          <div {...stylex.props(styles.headAccount)}>
+          {/* the corner the head of a phone holds open for what is at hand on
+                every page; who the reader is stays where the way out leads */}
+          <div {...stylex.props(styles.headActions)}>
             <UiSlot token={headerActions} />
-            <UiSlot token={sidebarUser} waitForFirstPaint />
           </div>
           {!absent && rail}
         </aside>

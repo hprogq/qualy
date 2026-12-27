@@ -13,6 +13,7 @@ import {
   FolioBody,
   FolioFoot,
   FolioHead,
+  FolioLevel,
   FolioRise,
   FolioSheet,
   RiseLine,
@@ -251,6 +252,54 @@ describe('the page in the hand', () => {
     await open('general')
     await page.elementLocator(document.body).click({ position: { x: 200, y: 20 }, force: true })
     await gone()
+  })
+})
+
+describe('the first line of a page under another, in the hand', () => {
+  const line = () => document.querySelector<HTMLElement>('[data-slot="folio-under"]')!
+  const show = (name: string) =>
+    render(
+      <UiProvider scheme="light">
+        <FolioLevel
+          name={name}
+          back={(key) => <a href="#up" aria-label="up" {...key} />}
+          keys={<button style={{ width: 80, height: 44 }}>take a copy</button>}
+        />
+      </UiProvider>,
+    )
+  afterEach(() => page.viewport(1280, 800))
+
+  it('holds a name on one line or two, and never pushes the keys out of the window', async () => {
+    await page.viewport(360, 700)
+    const short = await show('学业成绩')
+    const name = () => page.getByRole('heading', { level: 1 }).element()
+    await expect.element(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const low = line().getBoundingClientRect().height
+    await short.unmount()
+    for (const long of [
+      '以第一作者在核心期刊发表学术论文',
+      '以第一作者在核心期刊发表学术论文'.repeat(6),
+    ]) {
+      const shown = await show(long)
+      const { height } = line().getBoundingClientRect()
+      expect(height).toBeGreaterThanOrEqual(low)
+      expect(height).toBeLessThanOrEqual(low + 4)
+      expect(name().getBoundingClientRect().height).toBe(46)
+      const key = page
+        .getByRole('button', { name: 'take a copy' })
+        .element()
+        .getBoundingClientRect()
+      expect(key.right).toBeLessThanOrEqual(360)
+      expect(name().getBoundingClientRect().right).toBeLessThanOrEqual(key.left)
+      expect(document.documentElement.scrollWidth).toBe(360)
+      await shown.unmount()
+    }
+  })
+
+  it('is on a phone only', async () => {
+    await page.viewport(1024, 700)
+    await show('学业成绩')
+    await expect.poll(() => line().checkVisibility()).toBe(false)
   })
 })
 

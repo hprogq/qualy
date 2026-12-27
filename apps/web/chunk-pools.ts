@@ -231,16 +231,16 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // What the pages that list what a round holds add to it: the questions
     // beside the table and how a claim stands. The outline a page of a round
     // waits in stands apart, with the two leaves of the table that pages
-    // without one use.
+    // without one use and the way back from a page that is under another.
     {
       name: 'round-lists',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:contents[\\/][A-Za-z-]+|review[\\/]desk[\\/]NothingHere|round-claims[\\/](?:Worth|standing|to-check))\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:contents[\\/](?!BackToContents\.|use-step-into\.)[A-Za-z-]+|review[\\/]desk[\\/]NothingHere|round-claims[\\/](?:Worth|standing|to-check))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
     {
       name: 'round-outline',
-      test: /[\\/](?:assessment[\\/]core[\\/]src[\\/]client[\\/]outline[\\/][A-Za-z]+|web[\\/]table[\\/]src[\\/](?:use-find|unit-lines))\.tsx?$/,
+      test: /[\\/](?:assessment[\\/]core[\\/]src[\\/]client[\\/](?:outline[\\/][A-Za-z]+|contents[\\/](?:BackToContents|use-step-into))|web[\\/]table[\\/]src[\\/](?:use-find|unit-lines))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

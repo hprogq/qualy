@@ -552,7 +552,7 @@ export function ActsPanel({
       loadingLabel={commonMessages.state_loading()}
       retryLabel={commonMessages.action_retry()}
       onRetry={() => void acts.refetch()}
-      skeleton={<LinesWait />}
+      skeleton={<ActsWait />}
     >
       {rows.length === 0 ? (
         <NothingHere
@@ -603,7 +603,7 @@ export function ActsPanel({
 }
 
 /** the same before they are here */
-function LinesWait() {
+export function ActsWait() {
   return (
     <div aria-hidden {...stylex.props(styles.list, styles.waits)}>
       {[164, 212, 138, 188, 152, 204, 170].map((width, at) => (

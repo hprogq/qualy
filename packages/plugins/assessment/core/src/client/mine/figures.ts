@@ -8,6 +8,9 @@ import * as m from '#messages'
 export const ALL = ''
 export const LOG = 'log'
 
+/** the face of the page in the hand that its questions are listed on */
+export const ITEMS = { face: 'items' } as const
+
 /** what a group holds, out of what it can */
 export const heldWord = (got: string | null, cap: string | null): string | null =>
   got === null
