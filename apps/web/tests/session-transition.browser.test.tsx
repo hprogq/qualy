@@ -30,6 +30,21 @@ function focusAfterAbsence() {
   }
 }
 
+/**
+ * A page that has stood open for a while before anything happens on it. What it
+ * was drawn with is watched by nobody, and a cache lets go of that in time.
+ */
+const openForLong = async <T,>(open: () => Promise<T>): Promise<T> => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  try {
+    const opened = await open()
+    vi.advanceTimersByTime(60 * 60_000)
+    return opened
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
 // A change of identity drops what the last one could read, and does not ask
 // for it again on the way out.
 //
@@ -463,6 +478,7 @@ describe('a session lost from under a signed-in reader', () => {
   const screen = async (
     whoComesBack: () => string | undefined,
     onRefused?: (error: unknown) => void,
+    open: <T>(page: () => Promise<T>) => Promise<T> = (page) => page(),
   ) => {
     let attempts = 0
     const Draft = () => {
@@ -494,22 +510,24 @@ describe('a session lost from under a signed-in reader', () => {
       )
     }
     let signedIn = true
-    await renderScreen({
-      client: fakeClient({
-        app: {
-          getManifest: () =>
-            Effect.sync(() => {
-              const who = signedIn ? 'reader' : whoComesBack()
-              return who === undefined
-                ? emptyManifest()
-                : { ...emptyManifest(), viewer: 'authenticated', identity: who }
-            }),
-        },
-      }),
-      routes: [{ path: '/draft', element: <Draft /> }],
-      route: '/draft',
+    await open(async () => {
+      await renderScreen({
+        client: fakeClient({
+          app: {
+            getManifest: () =>
+              Effect.sync(() => {
+                const who = signedIn ? 'reader' : whoComesBack()
+                return who === undefined
+                  ? emptyManifest()
+                  : { ...emptyManifest(), viewer: 'authenticated', identity: who }
+              }),
+          },
+        }),
+        routes: [{ path: '/draft', element: <Draft /> }],
+        route: '/draft',
+      })
+      await page.getByRole('textbox', { name: 'draft' }).fill('half a sentence')
     })
-    await page.getByRole('textbox', { name: 'draft' }).fill('half a sentence')
     signedIn = false
     await page.getByRole('button', { name: 'save' }).click()
     return { attempts: () => attempts }
@@ -529,6 +547,17 @@ describe('a session lost from under a signed-in reader', () => {
     await expect
       .element(page.getByRole('textbox', { name: 'draft' }))
       .toHaveValue('half a sentence')
+  })
+
+  it('asks for it however long the page has been open', async () => {
+    let back = false
+    const { attempts } = await screen(() => (back ? 'reader' : undefined), undefined, openForLong)
+    await expect.element(page.getByTestId('session-recovery')).toBeVisible()
+    expect(attempts()).toBe(1)
+    back = true
+    window.dispatchEvent(new Event('focus'))
+    await expect.element(page.getByTestId('saved')).toHaveTextContent('saved')
+    await expect.element(page.getByRole('dialog')).not.toBeInTheDocument()
   })
 
   // A sign-in tab tells a waiting page apart from none at all as it opens,
@@ -790,6 +819,13 @@ describe('a signed-in page that finds somebody else signed in', () => {
     moves.save?.()
     await new Promise((settle) => setTimeout(settle, 300))
     expect(counted).toEqual(before)
+  })
+
+  it('locks however long it has been open', async () => {
+    const { signInElsewhere } = await openForLong(screen)
+    signInElsewhere()
+    focusAfterAbsence()
+    await locked()
   })
 
   it('asks who is signed in as soon as another tab says it signed in or out', async () => {

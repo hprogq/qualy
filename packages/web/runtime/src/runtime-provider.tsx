@@ -189,7 +189,11 @@ export function RuntimeProvider({
     // A rendered document's manifest, where whatever reads the manifest
     // from the cache - the session's recovery - finds it. Placed, not
     // asked: nothing observes it, so nothing refetches it out from under
-    // the surfaces the server handed over with it.
+    // the surfaces the server handed over with it. Nor does anything keep it,
+    // and what nobody observes is let go of after five minutes: from then on
+    // the page did not know whose it was, and a session that ended was refusal
+    // after refusal, with nobody asked to sign in again.
+    queryClient.setQueryDefaults(manifestKey.current, { gcTime: Infinity })
     queryClient.setQueryData(manifestKey.current, rendered)
     return {
       clientFor: provider,
