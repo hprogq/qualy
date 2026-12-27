@@ -7,9 +7,12 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
-    "./read": "./src/read.ts"
+    "./read": "./src/read.ts",
+    "./schema": "./src/schema.ts"
   },
   "dependencies": {
+    "@qualy/api-kit": "workspace:*",
+    "effect": "catalog:",
     "kysely": "catalog:"
   },
   "devDependencies": {

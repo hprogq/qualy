@@ -4,7 +4,7 @@ import { Screen } from '@qualy/ui/screen'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ChevronRightIcon, PlusIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { LibrarySearch } from './LibrarySearch.tsx'
+import { Seek } from '@qualy/web-table/seek'
 import * as m from '#messages'
 
 // Formulas in the hand, one's own or the ones others offer: a line to each, and
@@ -123,7 +123,7 @@ export function ListPhone({
         }
       >
         <div {...stylex.props(styles.page)}>
-          <LibrarySearch value={search} onSearch={onSearch} />
+          <Seek whole label={m.list_search()} sought={search} onSeek={onSearch} />
           {rows.length === 0 ? (
             empty
           ) : (

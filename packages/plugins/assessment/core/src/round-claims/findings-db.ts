@@ -1,7 +1,7 @@
 import { Clock, Effect } from 'effect'
 import { type RawBuilder, sql } from 'kysely'
 import type { FieldColumn } from '../claims-table/columns.ts'
-import { inWrittenOrder } from '../claims-table/planning.ts'
+import { inWrittenOrder } from '@qualy/table/read'
 import { db, epoch, msOf, uuids } from '../db/sql.ts'
 import type { Query } from '../review/rounds-db.ts'
 import { claimsIn, type ClaimScope } from './claims-db.ts'

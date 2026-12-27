@@ -1,0 +1,312 @@
+import type { ReactNode } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import { breakpoints } from '../../theme/breakpoints.stylex.ts'
+import { layout } from '../../theme/layout.stylex.ts'
+import { tokens } from '../../theme/tokens.stylex.ts'
+
+// What a sheet about one thing is made of: parts under names of their own,
+// facts, and lines. The column at its side is made of the same.
+
+const styles = stylex.create({
+  part: {
+    fontSize: 14,
+    lineHeight: '22px',
+    paddingBlockStart: 22,
+    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+  },
+  ruled: {
+    marginBlockStart: 24,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
+  },
+  last: { paddingBlockEnd: 28 },
+  head: {
+    display: 'flex',
+    minHeight: 28,
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 10,
+    rowGap: 6,
+    marginBlockEnd: 12,
+  },
+  name: { margin: 0, fontSize: 15, lineHeight: '22px', fontWeight: 600 },
+  note: { fontSize: 13, color: tokens.mutedForeground },
+  spring: { flexGrow: 1 },
+  beside: { fontSize: 14, lineHeight: '22px' },
+  besideNext: { marginBlockStart: 26 },
+  besideHead: { display: 'flex', alignItems: 'baseline', gap: 10, marginBlockEnd: 10 },
+  besideName: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
+  besideTools: { fontSize: 13 },
+  facts: {
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    columnGap: 18,
+    rowGap: 9,
+    margin: 0,
+    fontSize: 14,
+    lineHeight: '22px',
+  },
+  fact: { display: 'contents' },
+  what: { color: tokens.mutedForeground, whiteSpace: 'nowrap' },
+  value: { minWidth: 0, margin: 0, overflowWrap: 'anywhere' },
+  lines: { margin: 0, padding: 0, listStyle: 'none' },
+  seat: {
+    borderBlockEndWidth: { default: 1, ':last-child': 0 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+  },
+  line: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    width: '100%',
+    minHeight: 44,
+    alignItems: 'center',
+    gap: 12,
+    paddingBlock: 9,
+    paddingInline: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    fontFamily: 'inherit',
+    fontSize: 14,
+    lineHeight: '22px',
+    textAlign: 'start',
+    color: 'inherit',
+  },
+  // a press on it is a press on a stretch somewhat wider than its words
+  opens: {
+    width: 'calc(100% + 20px)',
+    marginInline: -10,
+    paddingInline: 10,
+    borderRadius: 7,
+    cursor: 'pointer',
+    outline: 'none',
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+  },
+  // ---- a line of a list as a phone has it ----
+  hand: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    width: '100%',
+    minHeight: 60,
+    alignItems: 'center',
+    gap: 12,
+    paddingBlock: 11,
+    paddingInline: layout.pageGutter,
+    borderInlineWidth: 0,
+    borderBlockStartWidth: 0,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+    backgroundColor: { default: 'transparent', ':active': tokens.hoverSurface },
+    fontFamily: 'inherit',
+    textAlign: 'start',
+    color: 'inherit',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
+  },
+  handWords: { display: 'block', minWidth: 0, flexGrow: 1 },
+  handTop: {
+    display: 'flex',
+    minWidth: 0,
+    alignItems: 'baseline',
+    gap: 8,
+    fontSize: 15,
+    lineHeight: '22px',
+  },
+  handName: {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontWeight: 600,
+  },
+  handBeside: {
+    minWidth: 0,
+    flexShrink: 0,
+    maxWidth: '50%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: tokens.mutedForeground,
+  },
+  handUnder: {
+    display: 'block',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.mutedForeground,
+  },
+  handEnd: {
+    display: 'block',
+    flexShrink: 0,
+    textAlign: 'end',
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.mutedForeground,
+  },
+})
+
+/** a part of what scrolls on a sheet, under a name of its own */
+export function FolioPart({
+  name,
+  note,
+  tools,
+  ruled = false,
+  last = false,
+  children,
+  ...marks
+}: {
+  name?: ReactNode
+  /** a few words after the name */
+  note?: ReactNode
+  /** what may be done with it, at the far end */
+  tools?: ReactNode
+  /** a line between it and the part before */
+  ruled?: boolean
+  last?: boolean
+  children: ReactNode
+  'data-testid'?: string
+}) {
+  return (
+    <section {...marks} {...stylex.props(styles.part, ruled && styles.ruled, last && styles.last)}>
+      {name !== undefined && (
+        <div {...stylex.props(styles.head)}>
+          <h3 {...stylex.props(styles.name)}>{name}</h3>
+          {note !== undefined && <span {...stylex.props(styles.note)}>{note}</span>}
+          <span {...stylex.props(styles.spring)} />
+          {tools}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+/** a part of the column at the side */
+export function AsidePart({
+  name,
+  tools,
+  first = false,
+  children,
+}: {
+  name?: ReactNode
+  tools?: ReactNode
+  first?: boolean
+  children: ReactNode
+}) {
+  return (
+    <section {...stylex.props(styles.beside, !first && styles.besideNext)}>
+      {name !== undefined && (
+        <div {...stylex.props(styles.besideHead)}>
+          <h3 {...stylex.props(styles.besideName)}>{name}</h3>
+          <span {...stylex.props(styles.spring)} />
+          {tools !== undefined && <span {...stylex.props(styles.besideTools)}>{tools}</span>}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+/** what there is to know of it, a name and a value to each line; what does not apply is false */
+export function FactList({
+  of,
+  ...marks
+}: {
+  of: readonly (readonly [name: string, value: ReactNode] | false)[]
+  'data-testid'?: string
+}) {
+  return (
+    <dl {...marks} {...stylex.props(styles.facts)}>
+      {of
+        .filter((one) => one !== false)
+        .map(([name, value]) => (
+          <div key={name} {...stylex.props(styles.fact)}>
+            <dt {...stylex.props(styles.what)}>{name}</dt>
+            <dd {...stylex.props(styles.value)}>{value}</dd>
+          </div>
+        ))}
+    </dl>
+  )
+}
+
+export function FolioLines({
+  children,
+  ...marks
+}: {
+  children: ReactNode
+  'data-testid'?: string
+  'aria-label'?: string
+}) {
+  return (
+    <ul {...marks} {...stylex.props(styles.lines)}>
+      {children}
+    </ul>
+  )
+}
+
+/** one of them, which opens something where a press on it means anything */
+export function LineOf({
+  children,
+  onOpen,
+  ...marks
+}: {
+  children: ReactNode
+  onOpen?: (() => void) | undefined
+  [mark: `data-${string}`]: string | undefined
+}) {
+  return (
+    <li {...marks} {...stylex.props(styles.seat)}>
+      {onOpen === undefined ? (
+        <div {...stylex.props(styles.line)}>{children}</div>
+      ) : (
+        <button type="button" onClick={onOpen} {...stylex.props(styles.line, styles.opens)}>
+          {children}
+        </button>
+      )}
+    </li>
+  )
+}
+
+/** one row of a table as a phone has it: its name, a few words under it, and the figure that matters */
+export function HandLine({
+  name,
+  beside,
+  under,
+  end,
+  lead,
+  onOpen,
+  ...marks
+}: {
+  name: ReactNode
+  beside?: ReactNode
+  under?: ReactNode
+  end?: ReactNode
+  /** before its name: a mark, or a box to take it with others */
+  lead?: ReactNode
+  onOpen: () => void
+  [mark: `data-${string}`]: string | undefined
+}) {
+  return (
+    <button type="button" {...marks} onClick={onOpen} {...stylex.props(styles.hand)}>
+      {lead}
+      <span {...stylex.props(styles.handWords)}>
+        <span {...stylex.props(styles.handTop)}>
+          <span {...stylex.props(styles.handName)}>{name}</span>
+          {beside !== undefined && beside !== null && (
+            <span {...stylex.props(styles.handBeside)}>{beside}</span>
+          )}
+        </span>
+        {under !== undefined && under !== null && (
+          <span {...stylex.props(styles.handUnder)}>{under}</span>
+        )}
+      </span>
+      {end !== undefined && <span {...stylex.props(styles.handEnd)}>{end}</span>}
+    </button>
+  )
+}

@@ -125,24 +125,28 @@ const styles = stylex.create({
   chosen: { zIndex: 2, backgroundColor: { default: 'transparent', ':hover': 'transparent' } },
   // One shape with the sheet: a single line round three sides of it, over the
   // sheet's own edge at the fourth, and above and below the curve by which the
-  // two go over into one another.
+  // two go over into one another. On a phone there is no sheet beside it, and
+  // it is a ground of its own.
   mark: {
     position: 'absolute',
     zIndex: -1,
     boxSizing: 'border-box',
-    insetBlock: -1,
-    insetInlineStart: -1,
-    insetInlineEnd: -6,
-    borderWidth: 1,
+    insetBlock: { default: -1, [breakpoints.phone]: 0 },
+    insetInlineStart: { default: -1, [breakpoints.phone]: 0 },
+    insetInlineEnd: { default: -6, [breakpoints.phone]: 0 },
+    borderWidth: { default: 1, [breakpoints.phone]: 0 },
     borderInlineEndWidth: 0,
     borderStyle: 'solid',
     borderColor: EDGE,
     borderStartStartRadius: TURN,
     borderEndStartRadius: TURN,
+    borderStartEndRadius: { default: 0, [breakpoints.phone]: TURN },
+    borderEndEndRadius: { default: 0, [breakpoints.phone]: TURN },
     pointerEvents: 'none',
-    backgroundColor: tokens.surface,
+    backgroundColor: { default: tokens.surface, [breakpoints.phone]: tokens.surfaceMuted },
     '::before': {
       content: '""',
+      display: { default: 'block', [breakpoints.phone]: 'none' },
       position: 'absolute',
       insetInlineEnd: 0,
       insetBlockEnd: '100%',
@@ -153,6 +157,7 @@ const styles = stylex.create({
     },
     '::after': {
       content: '""',
+      display: { default: 'block', [breakpoints.phone]: 'none' },
       position: 'absolute',
       insetInlineEnd: 0,
       insetBlockStart: '100%',

@@ -247,16 +247,17 @@ export function FolioHead({
   /** lines under the name: chips, a strip, what a filter left */
   children?: ReactNode
 }) {
-  const { over, setOver, contentsId } = useFolio()
+  const { over, setOver, contentsId, choose } = useFolio()
+  const opens = onChoose ?? choose
   return (
     <header data-slot="folio-head" {...stylex.props(styles.head, ruled && styles.ruled)}>
       <div {...stylex.props(styles.page)}>
         <h1 {...stylex.props(styles.pageName)}>{page}</h1>
-        {onChoose !== undefined && (
+        {opens !== undefined && (
           <button
             type="button"
-            aria-label={chooseLabel}
-            onClick={onChoose}
+            aria-label={chooseLabel ?? contentsLabel}
+            onClick={opens}
             {...stylex.props(styles.choice)}
           >
             <span {...stylex.props(styles.choiceName)}>{title}</span>

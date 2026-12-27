@@ -28,7 +28,7 @@ import { NewFormulaDialog } from './list/NewFormulaDialog.tsx'
 import { activeRead, archivedRead, listPlaceOf, tableRead } from './list/reads.ts'
 import { StandingTag } from './list/standing.tsx'
 import { ListPages, TableFoot } from './list/TablePages.tsx'
-import { LibrarySearch } from './list/LibrarySearch.tsx'
+import { Seek } from '@qualy/web-table/seek'
 import * as m from '#messages'
 
 // The formulas one has written: all of them by name beside the page, and on it
@@ -117,7 +117,7 @@ export default function FormulaListPage() {
         contentsLabel={m.list_title()}
         tools={
           <>
-            <LibrarySearch value={search} onSearch={onSearch} />
+            <Seek label={m.list_search()} sought={search} onSeek={onSearch} />
             {create}
           </>
         }

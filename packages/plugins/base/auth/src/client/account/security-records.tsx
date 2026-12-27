@@ -28,7 +28,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { authApi } from '../api.ts'
 import { instantWords } from '../when.ts'
-import { deviceWords } from './device.ts'
+import { deviceWords } from '@qualy/auth-contract/user-agent'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import * as m from '#messages'
 

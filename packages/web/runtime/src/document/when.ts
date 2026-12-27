@@ -22,6 +22,14 @@ export const ClockZoneContext = createContext<string | undefined>(undefined)
 /** the zone whose clock this part of the page is read on; unset for the reader's own */
 export const useClockZone = (): string | undefined => useContext(ClockZoneContext)
 
+/**
+ * The zone this page is read in, by its name, for whoever has to be told it:
+ * the one the server drew with until the page is taken over, the device's own
+ * after.
+ */
+export const useReaderZone = (): string =>
+  useDocumentZone() ?? new Intl.DateTimeFormat().resolvedOptions().timeZone
+
 export interface When {
   /** the day alone, with its year only where that is not this one */
   day: (at: number) => string

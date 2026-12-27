@@ -80,6 +80,7 @@
     "@qualy/web-i18n": "workspace:*",
     "@qualy/web-rsc": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-table": "workspace:*",
     "@qualy/web-value-form": "workspace:*",
     "@shikijs/langs": "catalog:",
     "@stylexjs/stylex": "catalog:",

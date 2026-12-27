@@ -20,7 +20,7 @@ export const dayText = (days: number): string =>
 export const dayNumber = (text: string): number => Date.parse(`${text}T00:00:00Z`) / DAY_MS
 
 /** what the rows of a table are, for them to be counted in its own word */
-export type RowsOf = 'claims' | 'people'
+export type RowsOf = 'claims' | 'people' | 'acts' | 'units'
 
 export const useColumnWords = (of: RowsOf = 'claims') => {
   const locale = useLocale()

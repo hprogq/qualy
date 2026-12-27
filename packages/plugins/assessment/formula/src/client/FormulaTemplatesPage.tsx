@@ -20,7 +20,7 @@ import { formulaApi } from './api.ts'
 import { ListPhone } from './list/ListPhone.tsx'
 import { ListWaiting } from './list/ListWaiting.tsx'
 import { ListPages, TableFoot } from './list/TablePages.tsx'
-import { LibrarySearch } from './list/LibrarySearch.tsx'
+import { Seek } from '@qualy/web-table/seek'
 import { TemplateContents } from './templates/TemplateContents.tsx'
 import { TemplatePhone } from './templates/TemplatePhone.tsx'
 import { TemplateSheet } from './templates/TemplateSheet.tsx'
@@ -161,7 +161,7 @@ export default function FormulaTemplatesPage() {
                     page={m.templates_title()}
                     title={m.templates_all()}
                     contentsLabel={m.templates_title()}
-                    tools={<LibrarySearch value={search} onSearch={onSearch} />}
+                    tools={<Seek label={m.list_search()} sought={search} onSeek={onSearch} />}
                   />
                   <FolioBody>
                     {templates.length === 0 ? (

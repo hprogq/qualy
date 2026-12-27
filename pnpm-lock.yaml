@@ -1143,6 +1143,12 @@ importers:
 
   packages/core/table:
     dependencies:
+      '@qualy/api-kit':
+        specifier: workspace:*
+        version: link:../api-kit
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -1519,6 +1525,9 @@ importers:
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
       '@qualy/web-value-form':
         specifier: workspace:*
         version: link:../../../web/value-form
@@ -1723,6 +1732,9 @@ importers:
       '@qualy/auth-contract':
         specifier: workspace:*
         version: link:../../../contracts/auth
+      '@qualy/date-format':
+        specifier: workspace:*
+        version: link:../../../core/date-format
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../../contracts/i18n
@@ -1744,6 +1756,12 @@ importers:
       '@qualy/rbac-contract':
         specifier: workspace:*
         version: link:../../../contracts/rbac
+      '@qualy/spreadsheet':
+        specifier: workspace:*
+        version: link:../../../core/spreadsheet
+      '@qualy/table':
+        specifier: workspace:*
+        version: link:../../../core/table
       '@qualy/text':
         specifier: workspace:*
         version: link:../../../core/text
@@ -1762,6 +1780,9 @@ importers:
       '@qualy/web-runtime':
         specifier: workspace:*
         version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
       '@stylexjs/stylex':
         specifier: 'catalog:'
         version: 0.19.2

@@ -4,7 +4,8 @@
 // folio.tsx, the lines on the left in contents.tsx, the head with its tabs in
 // head.tsx, what scrolls and what stands at the foot in body.tsx, and the
 // same page in the hand - the lines as the page, a sheet from below for each -
-// in rise.tsx.
+// in rise.tsx. A whole page of it is in page.tsx, and what a sheet about one
+// thing is made of in parts.tsx.
 export { Folio, FolioSheet, useFolio } from './folio.tsx'
 export {
   ContentsAway,
@@ -19,3 +20,5 @@ export {
 export { FolioHead, FolioLine, FolioNotice, FolioTabs } from './head.tsx'
 export { FolioAside, FolioBody, FolioFoot, FolioSplit, FootSpace } from './body.tsx'
 export { FolioRise, RiseLine, RiseLines } from './rise.tsx'
+export { FolioPage } from './page.tsx'
+export { AsidePart, FactList, FolioLines, FolioPart, HandLine, LineOf } from './parts.tsx'

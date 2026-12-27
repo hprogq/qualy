@@ -18,7 +18,8 @@
     "./provisioning": "./src/provisioning.ts",
     "./session": "./src/session.ts",
     "./sign-in-failure": "./src/sign-in-failure.ts",
-    "./terms": "./src/terms.ts"
+    "./terms": "./src/terms.ts",
+    "./user-agent": "./src/user-agent.ts"
   },
   "peerDependencies": {
     "effect": "catalog:"

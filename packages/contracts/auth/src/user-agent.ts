@@ -12,7 +12,7 @@ export interface Device {
   readonly system: string | null
 }
 
-const BROWSERS: readonly (readonly [RegExp, string])[] = [
+export const BROWSERS: readonly (readonly [RegExp, string])[] = [
   [/MicroMessenger/i, 'WeChat'],
   [/DingTalk/i, 'DingTalk'],
   [/Edg(?:e|A|iOS)?\//, 'Edge'],
@@ -22,7 +22,7 @@ const BROWSERS: readonly (readonly [RegExp, string])[] = [
   [/Safari\//, 'Safari'],
 ]
 
-const SYSTEMS: readonly (readonly [RegExp, string])[] = [
+export const SYSTEMS: readonly (readonly [RegExp, string])[] = [
   [/iPhone|iPad|iPod/, 'iOS'],
   [/Android/, 'Android'],
   [/HarmonyOS/i, 'HarmonyOS'],

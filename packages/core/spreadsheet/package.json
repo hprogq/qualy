@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./archive": "./src/archive.ts",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./sheets": "./src/sheets.ts"
   },
   "dependencies": {
     "effect": "catalog:",
