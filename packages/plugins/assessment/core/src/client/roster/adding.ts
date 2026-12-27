@@ -6,7 +6,7 @@ import {
   namedUnits,
   type Rule,
   type Selection,
-} from '../choosing/choosing.ts'
+} from '@qualy/web-table/choosing'
 
 // Whom somebody is about to add to a roster: the people an organization has,
 // each new to the roster, on it already, or once taken off.

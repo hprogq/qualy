@@ -1,6 +1,6 @@
 import type { ApiResult } from '@qualy/web-runtime/api'
 import type { assessmentApi } from '../api.ts'
-import type { Selection } from '../choosing/choosing.ts'
+import type { Selection } from '@qualy/web-table/choosing'
 import type { Stage } from './plan.ts'
 
 // What somebody has written over the stages and not saved yet: for each stage

@@ -1,5 +1,3 @@
-import { MAX_NUMBERS_LISTED, MAX_NUMBERS_TEXT } from '../../api/limits.ts'
-
 // A list of numbers somebody pasted: out of a spreadsheet, one to a line, or
 // with the names beside them.
 
@@ -18,13 +16,16 @@ export const numbersIn = (text: string): readonly string[] => {
 }
 
 /** as many of them as an address has room for, the first of them first */
-export const numbersKept = (numbers: readonly string[]): readonly string[] => {
+export const numbersKept = (
+  numbers: readonly string[],
+  { most, letters }: { readonly most: number; readonly letters: number },
+): readonly string[] => {
   const kept: string[] = []
   let long = 0
   for (const number of new Set(numbers)) {
     if (number === '' || number.length > 64) continue
     long += number.length + 1
-    if (kept.length === MAX_NUMBERS_LISTED || long > MAX_NUMBERS_TEXT) break
+    if (kept.length === most || long > letters) break
     kept.push(number)
   }
   return kept

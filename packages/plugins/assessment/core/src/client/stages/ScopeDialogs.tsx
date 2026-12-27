@@ -12,7 +12,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { OutlineRows } from '@qualy/ui/outline'
 import { MAX_STAGE_PEOPLE } from '../../api/limits.ts'
-import { PeoplePicker } from '../choosing/PeoplePicker.tsx'
+import { PeoplePicker } from '@qualy/web-table/people-picker'
 import { type Branch, questionsIn } from '../contents/question-tree.ts'
 import type { ItemDto } from '../entry/model.ts'
 import type { OpenTo } from './edits.ts'
@@ -347,6 +347,7 @@ function Choosing({
           words={{
             title: m.stages_who(),
             seek: m.office_seekWhom({ number }),
+            number,
             everybody: m.stages_everybody(),
             can: (count) => m.stages_howMany({ count }),
             canGroup: m.stages_foundGroup(),

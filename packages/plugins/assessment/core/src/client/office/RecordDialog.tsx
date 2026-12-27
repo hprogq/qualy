@@ -11,7 +11,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import { PeoplePicker, PickerOutline } from '../choosing/PeoplePicker.tsx'
+import { PeoplePicker, PickerOutline } from '@qualy/web-table/people-picker'
 import { pathOf } from '../claims/model.ts'
 import { administrativeItemsOf, type ItemDto } from '../entry/model.ts'
 import type { Chosen } from './deeds.ts'
@@ -109,6 +109,7 @@ function Whom({ targets, item }: { targets: Targets; item: ItemDto }) {
           words={{
             title: m.office_whom(),
             seek: m.office_seekWhom({ number }),
+            number,
             everybody: m.office_everybody(),
             can: (count) => m.office_canRecord({ count }),
             canGroup: m.office_canGroup(),

@@ -15,7 +15,7 @@ import { assessmentApi } from '../api.ts'
 import { useWhen } from '@qualy/web-runtime/when'
 import { NothingHere } from '../review/desk/NothingHere.tsx'
 import { CHANGE_ICON, changeAbout, changeTitle } from './change-words.ts'
-import { numbersKept } from '../choosing/numbers.ts'
+import { numbersListed } from './numbers-listed.ts'
 import { changesRead } from './reads.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { ChangeRow, Roster } from './use-roster.ts'
@@ -141,7 +141,7 @@ function People({ work, go, row }: { work: Roster; go: RosterGo; row: ChangeRow 
   )
   const people = read.data?.people ?? []
   // whoever is on the roster still can be looked at there, by their numbers
-  const numbers = numbersKept(
+  const numbers = numbersListed(
     people.flatMap(({ onRoster, businessNo }) =>
       onRoster && businessNo !== null ? [businessNo] : [],
     ),

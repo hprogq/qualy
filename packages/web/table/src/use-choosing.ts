@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
 import { toast } from '@qualy/ui/toast'
-import { MAX_NUMBERS_PASTED } from '../../api/limits.ts'
-import { unitLabels } from '@qualy/web-table/unit-lines'
-import { useFind } from '@qualy/web-table/use-find'
+import { unitLabels } from './unit-lines.ts'
+import { useFind } from './use-find.ts'
 import {
   countsOf,
   isTaken,
@@ -43,6 +42,7 @@ export const useChoosing = <
   people = [],
   begun,
   numbers = [],
+  most,
 }: {
   units: readonly Unit[]
   /** how many go along with a unit, and what else is counted of it; the same function until that changes */
@@ -55,6 +55,8 @@ export const useChoosing = <
   begun?: Selection<Person> | undefined
   /** numbers it is opened on, for whoever has them to be taken */
   numbers?: readonly string[]
+  /** as many of a pasted list as are looked up at one time */
+  most: number
 }) => {
   const [selection, setSelection] = useState<Selection<Person>>(
     () =>
@@ -70,7 +72,7 @@ export const useChoosing = <
   const labels = useMemo(() => unitLabels(units), [units])
   const [at, setAt] = useState<string | null>(null)
   const [words, setWords] = useState('')
-  const [pasted, setPasted] = useState<readonly string[]>(numbers.slice(0, MAX_NUMBERS_PASTED))
+  const [pasted, setPasted] = useState<readonly string[]>(numbers.slice(0, most))
   const [showsTaken, setShowsTaken] = useState(false)
   const find = useFind(words, (next) => {
     setWords(next)
@@ -138,9 +140,8 @@ export const useChoosing = <
     paste: (text: string): boolean => {
       const listed = numbersIn(text)
       if (listed.length === 0) return false
-      if (listed.length > MAX_NUMBERS_PASTED)
-        toast.message(m.people_pastedCut({ count: MAX_NUMBERS_PASTED }))
-      setPasted(listed.slice(0, MAX_NUMBERS_PASTED))
+      if (listed.length > most) toast.message(m.pastedCut({ count: most }))
+      setPasted(listed.slice(0, most))
       setWords('')
       setShowsTaken(false)
       return true

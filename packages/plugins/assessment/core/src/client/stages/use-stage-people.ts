@@ -1,9 +1,10 @@
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
+import { MAX_NUMBERS_PASTED } from '../../api/limits.ts'
 import { assessmentApi } from '../api.ts'
-import { namedUnits, type Rule } from '../choosing/choosing.ts'
-import { useChoosing } from '../choosing/use-choosing.ts'
+import { namedUnits, type Rule } from '@qualy/web-table/choosing'
+import { useChoosing } from '@qualy/web-table/use-choosing'
 import type { OpenTo, StagePerson } from './edits.ts'
 
 export type StagePeopleDto = ApiResult<typeof assessmentApi, 'assessment', 'getPhasePeople'>
@@ -44,6 +45,7 @@ export const useStageChoice = (
     rule: RULE,
     people: held.people,
     begun: begun?.chosen,
+    most: MAX_NUMBERS_PASTED,
   })
   const { view, at, words, pasted, counts, selection } = choosing
   const inUnit = useQuery({

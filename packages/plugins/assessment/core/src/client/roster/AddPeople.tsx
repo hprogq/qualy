@@ -21,7 +21,7 @@ import { AddPane } from './AddPane.tsx'
 import { AddTree } from './AddTree.tsx'
 import { type Adding, useAdding } from './use-adding.ts'
 import type { Roster } from './use-roster.ts'
-import { UnitsOutline } from '../choosing/PeoplePicker.tsx'
+import { UnitsOutline } from '@qualy/web-table/people-picker'
 import * as m from '#messages'
 
 // Adding people to a round, in one place whichever way they are found: a unit

@@ -11,7 +11,7 @@ import {
   TEMPORARY_STATES,
 } from '../../access/kinds.ts'
 import { BATCH_STAFF_CODES } from '../../permission-codes.ts'
-import { numbersKept } from '../choosing/numbers.ts'
+import { numbersListed } from '../roster/numbers-listed.ts'
 import { PAGE_ROWS } from '@qualy/web-table/place'
 
 // What the page of a round's staff reads, and with what.
@@ -97,7 +97,7 @@ export const staffPlaceOf = (read: (key: string) => string | null | undefined): 
     unitId: isId(said('unit')) ? said('unit') : null,
     search: said('q').slice(0, 100),
     page: Number.isInteger(page) && page > 1 ? page : 1,
-    numbers: numbersKept(said('no').split(',')),
+    numbers: numbersListed(said('no').split(',')),
     state: tab === 'people' ? oneOf(STAFF_STATES, state) : null,
     roleIds: said('role').split(',').filter(isId),
     codes: said('can')

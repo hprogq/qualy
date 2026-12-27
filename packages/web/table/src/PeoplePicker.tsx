@@ -1,8 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowLeftIcon, ChevronRightIcon, SearchIcon } from 'lucide-react'
-import { authTerms } from '@qualy/auth-contract/terms'
-import { useTerm } from '@qualy/plugin-settings/client/terms'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useLoadFailure } from '@qualy/web-runtime'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -12,7 +10,7 @@ import { SearchField } from '@qualy/ui/search-field'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Bone, OutlineRows, Wave } from '@qualy/ui/outline'
-import { Marked } from '@qualy/web-table/marked'
+import { Marked } from './Marked.tsx'
 import {
   branchesOf,
   type Counted,
@@ -290,6 +288,8 @@ export interface PickerWords {
   /** what is chosen here, over the column */
   readonly title: string
   readonly seek: string
+  /** what the number people are known by is called */
+  readonly number: string
   /** the line that takes everybody there is */
   readonly everybody: string
   readonly can: (count: number) => string
@@ -363,7 +363,7 @@ function UnitLine({
       {open !== undefined && (
         <ChevronRightIcon aria-hidden {...stylex.props(styles.turn, open && styles.turned)} />
       )}
-      <span {...stylex.props(styles.free)}>{m.queue_many({ count: free })}</span>
+      <span {...stylex.props(styles.free)}>{m.many({ count: free })}</span>
       {into && <ChevronRightIcon aria-hidden {...stylex.props(styles.into)} />}
     </>
   )
@@ -371,7 +371,7 @@ function UnitLine({
     <div data-unit={id} {...stylex.props(styles.row, styles.inset(depth))}>
       <span {...stylex.props(styles.seat)}>
         <Checkbox
-          aria-label={m.table_pick({ name })}
+          aria-label={m.pick({ name })}
           checked={checkOf(counted)}
           disabled={free === 0}
           onCheckedChange={onTake}
@@ -450,7 +450,7 @@ function Tree<
                 <UnitLine
                   key={`${id} own`}
                   id={`${id} own`}
-                  name={m.choosing_own()}
+                  name={m.ownPeople()}
                   counted={counts.own.get(id)!}
                   depth={depth + 1}
                   into
@@ -481,7 +481,7 @@ function Head({
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={m.people_backToUnits()}
+        aria-label={m.backToUnits()}
         onClick={onBack}
         className={stylex.props(styles.back).className}
       >
@@ -505,7 +505,7 @@ function Head({
 const GroupName = ({ name, many }: { name: string; many: number }) => (
   <div {...stylex.props(styles.group)}>
     {name}
-    <span {...stylex.props(styles.groupMany)}>{m.queue_many({ count: many })}</span>
+    <span {...stylex.props(styles.groupMany)}>{m.many({ count: many })}</span>
   </div>
 )
 
@@ -532,7 +532,7 @@ function PersonRow({
       <span {...stylex.props(styles.seat)}>
         {may && (
           <Checkbox
-            aria-label={m.table_pick({ name: line.name })}
+            aria-label={m.pick({ name: line.name })}
             checked={taken}
             onCheckedChange={onTurn}
           />
@@ -572,7 +572,6 @@ function Pane<
   const { choosing, lineOf, idOf, may, words } = props
   const { view, at, labels, counts } = choosing
   const failures = useLoadFailure()
-  const numberName = useTerm(authTerms.businessNumber)
   const read: PeopleRead<unknown> =
     view === 'found' ? props.found : view === 'pasted' ? props.byNumber : props.inUnit
   const reading = (children: ReactNode) => (
@@ -603,19 +602,17 @@ function Pane<
     ))
   const first = ({ people, many }: { people: readonly Person[]; many: number }) =>
     many > people.length && (
-      <p {...stylex.props(styles.rest)}>{m.people_firstOnly({ count: people.length })}</p>
+      <p {...stylex.props(styles.rest)}>{m.firstOnly({ count: people.length })}</p>
     )
   if (view === 'taken')
     return (
       <>
         <Head
-          name={m.people_picked({ count: choosing.many })}
-          {...(choosing.many === 0
-            ? {}
-            : { act: { name: m.people_takeNone(), go: choosing.clear } })}
+          name={m.picked({ count: choosing.many })}
+          {...(choosing.many === 0 ? {} : { act: { name: m.dropAll(), go: choosing.clear } })}
           onBack={() => choosing.setShowsTaken(false)}
         />
-        {choosing.many === 0 && <p {...stylex.props(styles.none)}>{m.people_takenNobody()}</p>}
+        {choosing.many === 0 && <p {...stylex.props(styles.none)}>{m.pickedNobody()}</p>}
         {/* whoever goes along with a unit is not listed one by one: they were never all read */}
         {choosing.unitsTaken.map((one) => {
           const name = labels.get(one.unitId) ?? ''
@@ -625,18 +622,18 @@ function Pane<
                 <span {...stylex.props(styles.words, styles.strong)}>{name}</span>
                 <span {...stylex.props(styles.free)}>
                   {one.taken < one.free
-                    ? m.choosing_someOf({ count: one.taken, all: one.free })
-                    : m.table_people({ count: one.taken })}
+                    ? m.someOf({ count: one.taken, all: one.free })
+                    : m.people({ count: one.taken })}
                 </span>
               </span>
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label={m.choosing_drop({ name })}
+                aria-label={m.dropOne({ name })}
                 onClick={() => choosing.dropUnit(one)}
                 className={stylex.props(styles.act).className}
               >
-                {m.people_letGo()}
+                {m.letGo()}
               </Button>
             </div>
           )
@@ -652,15 +649,15 @@ function Pane<
     return (
       <>
         <Head
-          name={m.people_pasted({ count: choosing.pasted.length, number: numberName })}
+          name={m.pasted({ count: choosing.pasted.length, number: words.number })}
           about={answer === undefined ? undefined : words.can(can.length)}
           onBack={choosing.dropPasted}
         />
         {reading(
           <>
             {missing.length > 0 && (
-              <section aria-label={m.people_notFound()}>
-                <GroupName name={m.people_notFound()} many={missing.length} />
+              <section aria-label={m.notFound()}>
+                <GroupName name={m.notFound()} many={missing.length} />
                 {missing.map((number) => (
                   <div key={number} {...stylex.props(styles.person, styles.still)}>
                     <span {...stylex.props(styles.seat)} />
@@ -695,18 +692,18 @@ function Pane<
     return (
       <>
         <Head
-          name={m.people_foundBy({ words: choosing.words })}
-          about={answer === undefined ? undefined : m.table_people({ count: answer.many })}
+          name={m.foundBy({ words: choosing.words })}
+          about={answer === undefined ? undefined : m.people({ count: answer.many })}
           onBack={choosing.clearWords}
         />
         {reading(
           answer === undefined ? null : answer.many + named.length === 0 ? (
-            <p {...stylex.props(styles.none)}>{m.people_foundNobody()}</p>
+            <p {...stylex.props(styles.none)}>{m.foundNobody()}</p>
           ) : (
             <>
               {named.length > 0 && (
-                <section aria-label={m.people_foundUnits()}>
-                  <GroupName name={m.records_unit()} many={named.length} />
+                <section aria-label={m.foundUnits()}>
+                  <GroupName name={m.unit()} many={named.length} />
                   {named.map((id) => (
                     <UnitLine
                       key={id}
@@ -722,8 +719,8 @@ function Pane<
                 </section>
               )}
               {answer.many > 0 && (
-                <section aria-label={m.people_people()}>
-                  {named.length > 0 && <GroupName name={m.people_people()} many={answer.many} />}
+                <section aria-label={m.persons()}>
+                  {named.length > 0 && <GroupName name={m.persons()} many={answer.many} />}
                   {lines(answer.people, { unit: true, sought: choosing.words })}
                   {first(answer)}
                 </section>
@@ -746,7 +743,7 @@ function Pane<
           ? {}
           : {
               act: {
-                name: taken === free ? m.people_takeNoneHere() : m.people_takeAllHere(),
+                name: taken === free ? m.dropHere() : m.takeHere(),
                 go: () => choosing.turnOwn(id),
               },
             })}
@@ -754,7 +751,7 @@ function Pane<
       />
       {reading(
         answer === undefined ? null : answer.many === 0 ? (
-          <p {...stylex.props(styles.none)}>{m.people_foundNobody()}</p>
+          <p {...stylex.props(styles.none)}>{m.foundNobody()}</p>
         ) : (
           <>
             {lines(answer.people, { unit: false })}
@@ -776,7 +773,7 @@ export function PickerOutline({ title }: { title: string }) {
       <div {...stylex.props(styles.top)}>
         <div {...stylex.props(styles.told)}>
           <h3 {...stylex.props(styles.title)}>{title}</h3>
-          <span {...stylex.props(styles.many)}>{m.choosing_nobody()}</span>
+          <span {...stylex.props(styles.many)}>{m.nobody()}</span>
         </div>
         <span aria-hidden {...stylex.props(styles.seek)} />
       </div>
@@ -818,7 +815,7 @@ export function PeoplePicker<
         <div {...stylex.props(styles.told)}>
           <h3 {...stylex.props(styles.title)}>{words.title}</h3>
           <span role="status" data-testid="taken-many" {...stylex.props(styles.many)}>
-            {many === 0 ? m.choosing_nobody() : m.people_picked({ count: many })}
+            {many === 0 ? m.nobody() : m.picked({ count: many })}
           </span>
           {many > 0 && view !== 'taken' && (
             <Button
@@ -826,7 +823,7 @@ export function PeoplePicker<
               onClick={() => choosing.setShowsTaken(true)}
               className={stylex.props(styles.see).className}
             >
-              {m.choosing_see()}
+              {m.seePicked()}
             </Button>
           )}
         </div>

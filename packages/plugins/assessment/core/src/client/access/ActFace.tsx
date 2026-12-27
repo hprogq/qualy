@@ -8,7 +8,7 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { assessmentApi } from '../api.ts'
 import { useWhen } from '@qualy/web-runtime/when'
-import { numbersKept } from '../choosing/numbers.ts'
+import { numbersListed } from '../roster/numbers-listed.ts'
 import { DetailFace, type SheetFact } from '@qualy/ui/drawer'
 import { useActSaid } from './act-words.ts'
 import type { StaffGo } from './use-staff-go.ts'
@@ -143,7 +143,7 @@ export function ActFace({
             : []),
         ]
   const people = [...new Map(parts.map((part) => [part.person.userId, part])).values()]
-  const numbers = numbersKept(people.flatMap(({ person }) => person.businessNo ?? []))
+  const numbers = numbersListed(people.flatMap(({ person }) => person.businessNo ?? []))
   return (
     <DetailFace
       id={actId}

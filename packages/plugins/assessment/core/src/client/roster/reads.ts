@@ -3,7 +3,7 @@ import { MAX_PAGE_SIZE } from '@qualy/api-kit'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { MOVED_AS, type MovedAs } from '../../roster/kinds.ts'
 import { isNarrowed, PAGE_ROWS, placeOf, requestAt, type TablePlace } from '@qualy/web-table/place'
-import { numbersKept } from '../choosing/numbers.ts'
+import { numbersListed } from './numbers-listed.ts'
 
 // What the page of a round's people reads, and with what.
 //
@@ -39,7 +39,7 @@ export const rosterPlaceOf = (read: (key: string) => string | null | undefined):
   return {
     tab: ROSTER_TABS.find((one) => one === said('tab')) ?? 'people',
     table: placeOf(read),
-    numbers: numbersKept(said('no').split(',')),
+    numbers: numbersListed(said('no').split(',')),
     kind: MOVED_AS.find((one) => one === said('kind')) ?? null,
     personId,
     // a claim is opened from whose it is

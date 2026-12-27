@@ -5,9 +5,10 @@ import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { toast } from '@qualy/ui/toast'
 import { useSettled } from '@qualy/ui/use-settled'
+import { MAX_NUMBERS_PASTED } from '../../api/limits.ts'
 import { assessmentApi } from '../api.ts'
-import type { Rule } from '../choosing/choosing.ts'
-import { useChoosing } from '../choosing/use-choosing.ts'
+import type { Rule } from '@qualy/web-table/choosing'
+import { useChoosing } from '@qualy/web-table/use-choosing'
 import type { Candidate, SourcesDto, SourceUnit } from '../roster/adding.ts'
 import { useSignedInUserId } from '../signed-in.ts'
 import type { Appointing, Begun } from './deeds.ts'
@@ -81,6 +82,7 @@ export const useGranting = ({
     hereOf,
     rule: RULE,
     people,
+    most: MAX_NUMBERS_PASTED,
   })
   const { view, at, words, pasted, selection } = choosing
   const typeIds = [...kinds]

@@ -3,9 +3,10 @@ import { formatPlatformFailure as formatError } from '@qualy/web-i18n'
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { toast } from '@qualy/ui/toast'
+import { MAX_NUMBERS_PASTED } from '../../api/limits.ts'
 import { assessmentApi } from '../api.ts'
-import { takenAt } from '../choosing/choosing.ts'
-import { useChoosing } from '../choosing/use-choosing.ts'
+import { takenAt } from '@qualy/web-table/choosing'
+import { useChoosing } from '@qualy/web-table/use-choosing'
 import {
   additionOf,
   type Candidate,
@@ -60,6 +61,7 @@ export const useAdding = ({
     hereOf: here,
     rule,
     numbers,
+    most: MAX_NUMBERS_PASTED,
   })
   const { counts, selection, view, words, pasted, at } = choosing
   const home = useMemo(() => homeOf(units, counts), [units, counts])

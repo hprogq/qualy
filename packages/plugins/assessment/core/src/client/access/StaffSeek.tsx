@@ -6,7 +6,8 @@ import { SearchField } from '@qualy/ui/search-field'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
-import { numbersIn, numbersKept } from '../choosing/numbers.ts'
+import { numbersIn } from '@qualy/web-table/numbers'
+import { numbersListed } from '../roster/numbers-listed.ts'
 import { useFind } from '@qualy/web-table/use-find'
 import type { StaffGo } from './use-staff-go.ts'
 import type { Staff } from './use-staff.ts'
@@ -64,7 +65,7 @@ export function StaffSeek({ work, go }: { work: Staff; go: StaffGo }) {
   const take = (text: string): boolean => {
     const listed = tab === 'acts' ? [] : numbersIn(text)
     if (listed.length === 0) return false
-    const kept = numbersKept(listed)
+    const kept = numbersListed(listed)
     if (kept.length < listed.length)
       toast.message(m.people_numbersCut({ count: kept.length, number }))
     go.toList('people', { no: kept.join(',') })

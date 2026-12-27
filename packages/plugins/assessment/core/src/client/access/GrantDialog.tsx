@@ -16,7 +16,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsMobile } from '@qualy/ui/use-mobile'
 import { Bone, OutlineForm } from '@qualy/ui/outline'
 import { assessmentApi } from '../api.ts'
-import { PeoplePicker, PickerOutline } from '../choosing/PeoplePicker.tsx'
+import { PeoplePicker, PickerOutline } from '@qualy/web-table/people-picker'
 import { WorkBody, WorkWindow } from '@qualy/ui/work-window'
 import type { Candidate, SourcesDto } from '../roster/adding.ts'
 import type { Begun, StaffDeed } from './deeds.ts'
@@ -220,6 +220,7 @@ function Whom({ granting }: { granting: Granting }) {
       words={{
         title: m.access_whom(),
         seek: m.access_seekWhom({ number }),
+        number,
         everybody: m.access_everybody(),
         can: (count) => m.access_canGrant({ count }),
         canGroup: m.access_canGroup(),

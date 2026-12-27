@@ -9,8 +9,9 @@ import {
   takePerson,
   takeUnits,
   under,
-} from '../src/client/choosing/choosing.ts'
-import { numbersIn, numbersKept } from '../src/client/choosing/numbers.ts'
+} from '@qualy/web-table/choosing'
+import { numbersIn } from '@qualy/web-table/numbers'
+import { numbersListed } from '../src/client/roster/numbers-listed.ts'
 import {
   additionOf,
   type Candidate,
@@ -212,9 +213,9 @@ describe('a list of numbers that was pasted', () => {
 
   it('is cut to what an address has room for', () => {
     const many = Array.from({ length: 900 }, (_, at) => String(2_023_140_000 + at))
-    expect(numbersKept(many)).toHaveLength(500)
+    expect(numbersListed(many)).toHaveLength(500)
     const long = Array.from({ length: 200 }, (_, at) => `N${String(at).padStart(59, '0')}`)
-    expect(numbersKept(long).join(',').length).toBeLessThanOrEqual(6000)
-    expect(numbersKept(['', 'x'.repeat(65), 'a1'])).toEqual(['a1'])
+    expect(numbersListed(long).join(',').length).toBeLessThanOrEqual(6000)
+    expect(numbersListed(['', 'x'.repeat(65), 'a1'])).toEqual(['a1'])
   })
 })

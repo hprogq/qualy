@@ -9,7 +9,8 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import { useFind } from '@qualy/web-table/use-find'
 import type { TableMoves } from '@qualy/web-table/use-place'
-import { numbersIn, numbersKept } from '../choosing/numbers.ts'
+import { numbersIn } from '@qualy/web-table/numbers'
+import { numbersListed } from './numbers-listed.ts'
 import type { RosterGo } from './use-roster-go.ts'
 import type { Roster } from './use-roster.ts'
 import * as m from '#messages'
@@ -85,7 +86,7 @@ export function RosterSeek({
   const take = (text: string): boolean => {
     const listed = numbersIn(text)
     if (listed.length === 0) return false
-    const kept = numbersKept(listed)
+    const kept = numbersListed(listed)
     if (kept.length < listed.length)
       toast.message(m.people_numbersCut({ count: kept.length, number: numberName }))
     go.toNumbers(kept)
