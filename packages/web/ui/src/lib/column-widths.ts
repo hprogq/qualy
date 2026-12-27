@@ -124,3 +124,13 @@ export const keepColumnWidths = (
   }
   for (const listener of listeners) listener()
 }
+
+/** one column as wide as it is by itself again; the others stay as they were left */
+export const letColumnWidthGo = (table: string, column: string): void => {
+  const kept = keptColumnWidths(table)
+  const name = columnName(column)
+  if (kept === undefined || !(name in kept)) return
+  const { [name]: _gone, ...rest } = kept
+  keepColumnWidths(table, null)
+  if (Object.keys(rest).length > 0) keepColumnWidths(table, rest)
+}

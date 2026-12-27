@@ -76,6 +76,7 @@ const styles = stylex.create({
   },
   // names, figures and marks on one line want more room than names alone
   contentsWide: { width: 296 },
+  contentsDated: { width: 328 },
   // brought back, and only where they were folded away: the room may grow
   // while they stand over the page, and then they stand beside it again
   contentsOver: {
@@ -153,8 +154,8 @@ export function Folio({
 }: {
   /** the list on the left; a page with nothing to choose from has none */
   contents?: ReactNode
-  /** its lines carry figures and marks beside their names */
-  wide?: boolean
+  /** its lines carry figures and marks beside their names; `dated`: a day, too */
+  wide?: boolean | 'dated'
   opened?: string
   /** what the contents are a list of, for a reader who cannot see them */
   label?: string
@@ -212,7 +213,8 @@ export function Folio({
               data-over={over || undefined}
               {...stylex.props(
                 styles.contents,
-                wide && styles.contentsWide,
+                wide !== false && styles.contentsWide,
+                wide === 'dated' && styles.contentsDated,
                 over && styles.contentsOver,
               )}
             >

@@ -43,6 +43,9 @@ const styles = stylex.create({
     placeItems: 'center',
     paddingBlock: { default: null, [breakpoints.phone]: 0 },
   },
+  // twenty-eight in all, which a line of a table has room for
+  lineGround: { padding: 2 },
+  line: { height: 24, paddingBlock: 0, lineHeight: '24px' },
   // the control is the input's containing block, so each hit area covers
   // its own option rather than the whole run
   seat: {
@@ -89,6 +92,7 @@ function ToggleGroup({
   onValueChange,
   orientation = 'horizontal',
   fill = false,
+  shape = 'pill',
   size = 'sm',
   disabled,
   children,
@@ -98,10 +102,16 @@ function ToggleGroup({
   value: string
   onValueChange: (value: string) => void
   orientation?: 'horizontal' | 'vertical'
-  /** `xs` for a control that sits in a line of a table; `touch` is as tall as a thumb needs on a phone */
-  size?: 'xs' | 'sm' | 'touch'
+  /**
+   * `xs` for a control beside others that are small; `line`, lower still, for
+   * one in a line of a table or a head; `touch` is as tall as a thumb needs on
+   * a phone
+   */
+  size?: 'xs' | 'line' | 'sm' | 'touch'
   /** stretch across the row instead of hugging the options */
   fill?: boolean
+  /** `field`: with a field's corners, standing among fields */
+  shape?: 'pill' | 'field'
   disabled?: boolean
   children: React.ReactNode
   /** the formal StyleX extension seat */
@@ -130,19 +140,27 @@ function ToggleGroup({
       orientation={orientation}
       fullWidth={fill}
       disabled={disabled}
-      size={size === 'touch' ? 'sm' : size}
-      radius="xl"
+      size={size === 'touch' ? 'sm' : size === 'line' ? 'xs' : size}
+      radius={shape === 'pill' ? 'xl' : 8}
       withItemsBorders={false}
       // The selected label's server-painted thumb uses these same variables
       // until Mantine measures and takes it over with its floating indicator.
       vars={() => ({
-        root: { '--sc-color': tokens.background, '--sc-shadow': '0 1px 2px 0 rgb(0 0 0 / 0.08)' },
+        root: {
+          '--sc-color': tokens.background,
+          '--sc-shadow': '0 1px 2px 0 rgb(0 0 0 / 0.08)',
+          ...(size === 'line' ? { '--sc-padding': '0 10px', '--sc-font-size': '12.5px' } : {}),
+        },
       })}
       classNames={{
-        root: stylex.props(styles.ground).className,
+        root: stylex.props(styles.ground, size === 'line' && styles.lineGround).className,
         indicator: stylex.props(styles.thumb).className,
         control: stylex.props(styles.seat).className,
-        label: stylex.props(styles.option, size === 'touch' && styles.touch).className,
+        label: stylex.props(
+          styles.option,
+          size === 'touch' && styles.touch,
+          size === 'line' && styles.line,
+        ).className,
         input: stylex.props(styles.hit).className,
       }}
       {...rest}

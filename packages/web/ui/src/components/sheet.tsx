@@ -103,6 +103,14 @@ const styles = stylex.create({
     height: 'auto',
     width: '100%',
   },
+  // From below it comes as a card does: round where it ends, and holding what
+  // is in it within that. One that takes the whole window says so itself.
+  contentRisen: {
+    overflowX: 'hidden',
+    overflowY: 'hidden',
+    borderStartStartRadius: 18,
+    borderStartEndRadius: 18,
+  },
   close: {
     position: 'absolute',
     insetBlockStart: 16,
@@ -468,6 +476,7 @@ function SheetContent({
             stylex.props(
               styles.content,
               side === 'left' || side === 'right' ? styles.contentBeside : styles.contentAcross,
+              side === 'bottom' && styles.contentRisen,
               entranceOf(side),
               closing && styles.panelClosing,
               closing && outOf(side),

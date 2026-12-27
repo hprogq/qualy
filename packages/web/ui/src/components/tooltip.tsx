@@ -6,7 +6,7 @@ import { Tooltip as MTooltip } from '@mantine/core'
 import { clsx } from 'clsx'
 import * as stylex from '@stylexjs/stylex'
 
-import { tokens } from '../theme/tokens.stylex.ts'
+import { tip } from '../lib/tip.ts'
 
 // The Qualy tooltip keeps its compound shape (Provider/Root/Trigger/Content)
 // over the widget library's single-component model: the root collects the
@@ -15,22 +15,6 @@ import { tokens } from '../theme/tokens.stylex.ts'
 // wiring. Opens on keyboard focus as well as hover - a hint only pointer
 // users can read is not a hint.
 
-// The widget draws a tip from its own grey ramp - a bluish near-black in
-// the light scheme, a bluish near-white under pure black in the dark. The
-// product's inverse is its primary and the primary's own foreground: ink
-// with paper on it, and paper with ink on it. The arrow inherits the ground.
-const surfaceStyles = stylex.create({
-  tip: {
-    maxWidth: 'min(320px, calc(100vi - 24px))',
-    fontSize: 12,
-    '--tooltip-bg': tokens.primary,
-    '--tooltip-color': tokens.primaryForeground,
-  },
-  multiline: {
-    textAlign: 'center',
-    overflowWrap: 'anywhere',
-  },
-})
 const DelayContext = React.createContext(0)
 
 function TooltipProvider({
@@ -113,10 +97,7 @@ function Tooltip({
       {...(open === undefined ? {} : { opened: open })}
       {...(onOpenChange === undefined ? {} : { onDismiss: () => onOpenChange(false) })}
       classNames={{
-        tooltip: clsx(
-          stylex.props(surfaceStyles.tip, multiline && surfaceStyles.multiline).className,
-          className,
-        ),
+        tooltip: clsx(stylex.props(tip.surface, multiline && tip.words).className, className),
       }}
     >
       {target}

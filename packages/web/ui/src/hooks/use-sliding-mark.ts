@@ -28,14 +28,19 @@ const slide = (
 ): void => {
   const own = chosen.getBoundingClientRect()
   const to = mark === chosen ? own : mark.getBoundingClientRect()
+  // one still on its way to the last chosen goes on from where it is by now
+  const moving = host.querySelector<HTMLElement>(':scope > [data-slot="sliding-mark"]')
+  const at = moving?.getBoundingClientRect()
+  moving?.remove()
   // where in the one before the mark lay, by where it lies in this one
   const was = {
-    left: from.left + (to.left - own.left),
-    top: from.top + (from.height - own.height) + (to.top - own.top),
-    width: from.width + (to.width - own.width),
-    height: mark === chosen ? from.height : to.height,
+    left: at?.left ?? from.left + (to.left - own.left),
+    top:
+      at?.top ??
+      (mark === chosen ? from.top : from.top + (from.height - own.height) + (to.top - own.top)),
+    width: at?.width ?? from.width + (to.width - own.width),
+    height: at?.height ?? (mark === chosen ? from.height : to.height),
   }
-  if (mark === chosen) was.top = from.top
   if (was.width <= 0 || Math.hypot(was.left - to.left, was.top - to.top) > FAR) return
   const box = host.getBoundingClientRect()
   const looks = getComputedStyle(mark)

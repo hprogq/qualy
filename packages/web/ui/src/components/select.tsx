@@ -11,7 +11,7 @@ import { tokens } from '../theme/tokens.stylex.ts'
 import { dropIn } from '../lib/overlay-motion.ts'
 import { panel } from '../lib/panel.ts'
 import { seatOf } from '../lib/xstyle.ts'
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon, ChevronsUpDownIcon } from 'lucide-react'
 
 // The Qualy select keeps its compound shape (Root/Trigger/Value/Content/
 // Item) over the widget combobox, whose option model is children-registered
@@ -109,10 +109,15 @@ function Select(props: {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
+  /** told as the list comes up and goes away */
+  onOpenChange?: (open: boolean) => void
+  /** comes with its list up: for one that takes the place of what was pressed to choose */
+  defaultOpen?: boolean
   disabled?: boolean
   children?: React.ReactNode
 }) {
-  const { value, defaultValue, onValueChange, disabled = false, children } = props
+  const { value, defaultValue, onValueChange, onOpenChange, disabled = false, children } = props
+  const { defaultOpen = false } = props
   /**
    * Whether the caller owns the answer, decided by whether they said so.
    *
@@ -124,20 +129,23 @@ function Select(props: {
    */
   const controlled = 'value' in props
   const [inner, setInner] = React.useState(defaultValue)
-  const [opened, setOpened] = React.useState(false)
+  const [opened, setOpened] = React.useState(defaultOpen)
   // the modal panel the trigger sits in, found as the list opens
   const [bound, setBound] = React.useState<Element | null>(null)
   const [lit, setLit] = React.useState<string | undefined>(undefined)
   const store = useCombobox({
+    defaultOpened: defaultOpen,
     onDropdownOpen: () => {
       setBound(store.targetRef.current?.closest(MODAL_PANEL) ?? null)
       setOpened(true)
+      onOpenChange?.(true)
     },
     onDropdownClose: () => {
       // the widget's own select does the same: the next opening starts from
       // the choice, not from the row the pointer last crossed
       store.resetSelectedOption()
       setOpened(false)
+      onOpenChange?.(false)
     },
   })
   const { updateSelectedOptionIndex } = store
@@ -311,6 +319,22 @@ const triggerStyles = stylex.create({
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
+  // all of a cell, which has an edge and a ring of its own
+  cellSeat: { height: '100%' },
+  cell: {
+    height: '100%',
+    minHeight: 0,
+    paddingBlock: 0,
+    paddingInline: '9px 26px',
+    backgroundColor: 'transparent',
+    fontSize: 14,
+    lineHeight: '22px',
+    color: tokens.foreground,
+    outline: 'none',
+  },
+  // as tall as its words, where they do not fit on a line
+  tallSeat: { height: 'auto' },
+  tall: { height: 'auto', paddingBlock: 5, '--select-words': 'normal' },
   // the same key with a field's edge, beside a field: without one its words
   // seemed to stop short of the edge of what stood under it
   framed: {
@@ -328,7 +352,7 @@ const styles = stylex.create({
     alignItems: 'center',
     gap: 6,
     overflow: 'hidden',
-    whiteSpace: 'nowrap',
+    whiteSpace: 'var(--select-words, nowrap)',
   },
   // the list's measure - its floor is its trigger, set as it is placed -
   // and past a line's comfortable length an option wraps; its surface is the
@@ -415,6 +439,7 @@ function SelectTrigger({
   xstyle,
   size = 'default',
   quiet = false,
+  wraps = false,
   children,
   onKeyDown,
   'aria-invalid': ariaInvalid,
@@ -425,9 +450,12 @@ function SelectTrigger({
    * Drawn as a quiet key rather than a field: no box and no chevron, for a
    * toolbar whose neighbours are icon keys. What it shows must still say
    * the choice in force. `'framed'` gives it a field's edge, for a key
-   * standing beside a field.
+   * standing beside a field; `'cell'` fills a cell of a table, with the
+   * chevron that says it is picked.
    */
-  quiet?: boolean | 'framed'
+  quiet?: boolean | 'framed' | 'cell'
+  /** a choice too long for one line goes on to the next, for `'cell'` */
+  wraps?: boolean
   /**
    * The standard StyleX seat, composed over the trigger's base styles -
    * sizing a field is its main use. `className` stays as the legacy escape
@@ -475,21 +503,35 @@ function SelectTrigger({
         style={sx.style}
         className={clsx(sx.className, className)}
         {...(invalid ? { error: true } : {})}
-        {...(quiet
+        {...(quiet === 'cell'
           ? {
               variant: 'unstyled',
+              rightSection: <ChevronsUpDownIcon size={13} color="var(--q-muted-foreground)" />,
+              rightSectionPointerEvents: 'none' as const,
+              rightSectionWidth: 26,
               classNames: {
+                wrapper:
+                  stylex.props(triggerStyles.cellSeat, wraps && triggerStyles.tallSeat).className ??
+                  '',
                 input:
-                  stylex.props(triggerStyles.quiet, quiet === 'framed' && triggerStyles.framed)
-                    .className ?? '',
+                  stylex.props(triggerStyles.cell, wraps && triggerStyles.tall).className ?? '',
               },
             }
-          : {
-              // the widget's chevron grey carries a blue cast; it speaks in
-              // the secondary text grey like every other quiet glyph here
-              rightSection: <Combobox.Chevron color="var(--q-muted-foreground)" />,
-              rightSectionPointerEvents: 'none' as const,
-            })}
+          : quiet
+            ? {
+                variant: 'unstyled',
+                classNames: {
+                  input:
+                    stylex.props(triggerStyles.quiet, quiet === 'framed' && triggerStyles.framed)
+                      .className ?? '',
+                },
+              }
+            : {
+                // the widget's chevron grey carries a blue cast; it speaks in
+                // the secondary text grey like every other quiet glyph here
+                rightSection: <Combobox.Chevron color="var(--q-muted-foreground)" />,
+                rightSectionPointerEvents: 'none' as const,
+              })}
         disabled={disabled}
         onClick={(event) => {
           // WebKit does not focus buttons on pointer clicks. The combobox

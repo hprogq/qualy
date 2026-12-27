@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { blockOfText } from '@qualy/ui/table-text'
 import {
   amountIn,
   amountOrWords,
-  blockOfText,
   readTable,
   type Reading,
 } from '../src/client/items/table/paste.ts'

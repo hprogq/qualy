@@ -103,7 +103,7 @@ const styles = stylex.create({
   },
   key: { height: 38, gap: 8 },
   // ---- in the hand ----
-  sheet: { maxHeight: '88dvh', borderStartStartRadius: 18, borderStartEndRadius: 18 },
+  sheet: { maxHeight: '88dvh' },
   sheetHead: { paddingBlockStart: 16, paddingInlineStart: 20, paddingInlineEnd: 8 },
   sheetBody: { paddingInline: 20, paddingBlockEnd: 8, fontSize: 15, lineHeight: '23px' },
   sheetFoot: {

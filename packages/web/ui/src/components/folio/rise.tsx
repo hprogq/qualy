@@ -21,12 +21,13 @@ const styles = stylex.create({
   panel: {
     height: '91dvh',
     overflow: 'hidden',
-    borderStartStartRadius: 18,
-    borderStartEndRadius: 18,
     backgroundColor: tokens.surface,
   },
   // as tall as what it holds, for a question of a line or two
   short: { height: 'auto', maxHeight: '91dvh' },
+  // what it holds stands on cards of its own, over the page's own ground
+  ground: { backgroundColor: tokens.background },
+  flush: { paddingBlock: 0, paddingInline: 0 },
   grab: { flexShrink: 0, touchAction: 'none' },
   bar: { display: 'grid', height: 18, placeItems: 'center' },
   handle: {
@@ -125,6 +126,8 @@ export function FolioRise({
   foot,
   footActing = false,
   short = false,
+  cards = false,
+  flush = false,
 }: {
   open: boolean
   title: ReactNode
@@ -137,6 +140,10 @@ export function FolioRise({
   /** the foot is about something changed and not saved yet */
   footActing?: boolean
   short?: boolean
+  /** it is made up of cards */
+  cards?: boolean
+  /** what it holds brings margins of its own, and scrolls in a place of its own */
+  flush?: boolean
 }) {
   return (
     <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
@@ -145,7 +152,7 @@ export function FolioRise({
         showCloseButton={false}
         restfulFocus
         data-slot="folio-rise"
-        xstyle={[styles.panel, short && styles.short]}
+        xstyle={[styles.panel, short && styles.short, cards && styles.ground]}
       >
         <div data-sheet-grab="" {...stylex.props(styles.grab)}>
           <span aria-hidden {...stylex.props(styles.bar)}>
@@ -165,7 +172,7 @@ export function FolioRise({
             </Button>
           </div>
         </div>
-        <div data-slot="folio-rise-body" {...stylex.props(styles.body)}>
+        <div data-slot="folio-rise-body" {...stylex.props(styles.body, flush && styles.flush)}>
           {children}
         </div>
         {foot !== undefined && foot !== null && foot !== false && (

@@ -110,8 +110,6 @@ const styles = stylex.create({
     height: '91dvh',
     maxHeight: '91dvh',
     overflow: 'hidden',
-    borderStartStartRadius: 18,
-    borderStartEndRadius: 18,
     backgroundColor: `color-mix(in oklab, ${tokens.foreground} 5%, ${tokens.background})`,
   },
   sheetHead: {

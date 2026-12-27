@@ -25,8 +25,6 @@ const styles = stylex.create({
   sheet: {
     height: '91dvh',
     overflow: 'hidden',
-    borderStartStartRadius: 18,
-    borderStartEndRadius: 18,
     backgroundColor: tokens.surface,
   },
   head: {

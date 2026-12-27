@@ -7,6 +7,7 @@ export {
   columnProperty,
   columnWidth,
   keepColumnWidths,
+  letColumnWidthGo,
   spareProperty,
   spareWidth,
 } from '../lib/column-widths.ts'

@@ -56,7 +56,7 @@ const styles = stylex.create({
     overflow: 'hidden',
   },
   // as tall as it needs, and never so tall that the page it came from is gone
-  hand: { height: '82dvh', padding: 0, borderStartStartRadius: 20, borderStartEndRadius: 20 },
+  hand: { height: '82dvh', padding: 0 },
   grip: {
     width: 36,
     height: 4,

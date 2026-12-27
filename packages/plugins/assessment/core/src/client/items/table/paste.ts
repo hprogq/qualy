@@ -1,3 +1,4 @@
+import type { Block } from '@qualy/ui/table-text'
 import { isAmount } from '../../../scoring/amount.ts'
 
 // Reading a table somebody copied out of a document.
@@ -12,9 +13,6 @@ import { isAmount } from '../../../scoring/amount.ts'
 // Nothing is made up. A cell that should be an amount and is not one is
 // carried over as it was written, for whoever pasted it to put right, and a
 // block that is no such table is refused rather than guessed at.
-
-/** cells as they were copied, a row at a time */
-export type Block = readonly (readonly string[])[]
 
 /** a whole table as it was read: what it asks, and the amount for every answer */
 export interface Reading {
@@ -60,34 +58,6 @@ export const amountOrWords = (cell: string, unit: string): string => {
 }
 
 // ---- blocks -------------------------------------------------------------
-
-/**
- * Text cells the way a sheet puts them on the clipboard: tabs between them, a
- * line for each row, and quotes around a cell that holds either.
- */
-export const blockOfText = (text: string): Block => {
-  const rows: string[][] = [[]]
-  let cell = ''
-  let quoted = false
-  const source = text.replaceAll(/\r\n?/g, '\n').replace(/\n+$/, '')
-  for (let at = 0; at < source.length; at += 1) {
-    const sign = source[at]!
-    if (quoted) {
-      if (sign !== '"') cell += sign
-      else if (source[at + 1] === '"') {
-        cell += '"'
-        at += 1
-      } else quoted = false
-    } else if (sign === '"' && cell === '') quoted = true
-    else if (sign === '\t' || sign === '\n') {
-      rows.at(-1)!.push(cell)
-      cell = ''
-      if (sign === '\n') rows.push([])
-    } else cell += sign
-  }
-  rows.at(-1)!.push(cell)
-  return rows
-}
 
 /** every row as wide as the widest, and no blank rows or columns around or between */
 const squared = (block: Block): string[][] => {

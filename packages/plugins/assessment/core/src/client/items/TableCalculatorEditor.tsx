@@ -11,6 +11,7 @@ import {
 } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PlusIcon } from 'lucide-react'
+import { blockOf, type Block } from '@qualy/ui/clipboard-table'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
@@ -26,7 +27,6 @@ import type { CalculatorEditorContext } from '../../surfaces.ts'
 import { CardFoot, FootAction } from './editor/Rows.tsx'
 import { ConditionActs, OptionActs } from './table/Acts.tsx'
 import { Standing } from './table/Standing.tsx'
-import { blockOf } from './table/clipboard.ts'
 import {
   filled,
   isBlank,
@@ -43,7 +43,7 @@ import {
   withoutOption,
 } from './table/edits.ts'
 import { changedTo, openedWith, redone, undone, type Desk } from './table/history.ts'
-import { amountIn, amountOrWords, readTable, type Block } from './table/paste.ts'
+import { amountIn, amountOrWords, readTable } from './table/paste.ts'
 import { TITLE_CELLS, cellAt, isKey, nameCell, optionKey, placeOf } from './table/places.ts'
 import { marksOn, type Mark } from './table/scoring.ts'
 import * as m from '#messages'

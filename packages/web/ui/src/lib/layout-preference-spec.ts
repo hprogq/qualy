@@ -10,6 +10,14 @@ export const layoutPreferenceSpec = {
   // leaves each the share its page gives it
   'lead-column-width': { initial: null, min: 320, max: 1200 },
   'side-column-width': { initial: null, min: 280, max: 720 },
+  // a workbench with a rail of its own: how wide the rail and the column at
+  // its other side stand, and how tall the panel at its foot
+  'workbench-rail-folded': { initial: false },
+  'workbench-rail-width': { initial: null, min: 220, max: 440 },
+  'workbench-side-width': { initial: null, min: 280, max: 640 },
+  'workbench-foot-height': { initial: null, min: 140, max: 1000 },
+  // what a column is about, said beside the cell that is written in
+  'workbench-notes-hidden': { initial: false },
   // a timetable told act by act rather than stage by stage
   'timetable-by-act': { initial: false },
 } as const
@@ -26,7 +34,7 @@ export type LayoutPreferences = {
 export type LayoutWidth = {
   [Key in LayoutPreference]: LayoutPreferences[Key] extends number ? Key : never
 }[LayoutPreference]
-/** a width that is the page's to give until the reader chooses one */
+/** a size that is the page's to give until the reader chooses one */
 export type LayoutShare = {
   [Key in LayoutPreference]: null extends LayoutPreferences[Key] ? Key : never
 }[LayoutPreference]

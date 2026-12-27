@@ -1,18 +1,26 @@
+'use client'
+
 import { type RefObject, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
+
+import { tokens } from '../theme/tokens.stylex.ts'
 import {
   COLUMN_LEAST,
   COLUMN_MOST,
   columnProperty,
   keepColumnWidths,
+  letColumnWidthGo,
   spareProperty,
-} from '@qualy/ui/use-column-widths'
-import * as m from '#messages'
+} from '../lib/column-widths.ts'
 
 // The edge of a column, which a reader moves: by hand, by the arrows, and by a
 // double press to as wide as what stands in it. The others stay as wide as
 // they are, so nothing moves but what lies after the edge.
+//
+// In a table that shares its room out among its columns all of them are kept
+// as they stood once one was moved. In one whose columns are as wide as what
+// they hold (`own` widths), only the one that was moved is kept, and a double
+// press lets it go again.
 
 const styles = stylex.create({
   edge: {
@@ -93,15 +101,22 @@ export function ColumnEdge({
   table,
   own,
   column,
-  name,
   side,
+  label,
+  hint,
+  alone = false,
 }: {
   table: string
   own: RefObject<HTMLTableElement | null>
   column: string
-  name: string
   /** which side of the column it is */
   side: 'start' | 'end'
+  /** its spoken name */
+  label: string
+  /** what can be done with it */
+  hint: string
+  /** every column of the table is as wide as what it holds, but for those that were moved */
+  alone?: boolean
 }) {
   const [held, setHeld] = useState(false)
   const grab = useRef<{
@@ -114,7 +129,10 @@ export function ColumnEdge({
   /** keeps this one as wide as asked, and the others as they stand */
   const keep = (width: number) => {
     if (own.current === null) return
-    keepColumnWidths(table, { ...standing(own.current), [column]: within(width) })
+    keepColumnWidths(table, {
+      ...(alone ? {} : standing(own.current)),
+      [column]: within(width),
+    })
   }
   const release = (keeps: boolean) => {
     const from = grab.current
@@ -122,13 +140,15 @@ export function ColumnEdge({
     setHeld(false)
     const element = own.current
     if (from === null || element === null) return
-    if (keeps && from.moved) keepColumnWidths(table, { ...from.widths, [column]: from.width })
+    if (keeps && from.moved)
+      keepColumnWidths(table, { ...(alone ? {} : from.widths), [column]: from.width })
     for (const key of Object.keys(from.widths))
       element.style.removeProperty(columnProperty(table, key))
     element.style.removeProperty(spareProperty(table))
   }
   /** as wide as the longest of what is on the page */
   const fit = () => {
+    if (alone) return letColumnWidthGo(table, column)
     const width = own.current === null ? null : roomOf(own.current, column)
     if (width !== null) keep(width)
   }
@@ -137,8 +157,9 @@ export function ColumnEdge({
       type="button"
       role="separator"
       aria-orientation="vertical"
-      aria-label={m.table_widthOf({ name })}
-      title={m.table_widthHint()}
+      aria-label={label}
+      data-hint={hint}
+      data-hint-late=""
       data-testid="column-edge"
       onPointerDown={(event) => {
         const element = own.current
@@ -162,9 +183,11 @@ export function ColumnEdge({
         if (!from.moved) {
           if (Math.abs(by) < 2) return
           from.moved = true
-          for (const [key, width] of Object.entries(from.widths))
-            element.style.setProperty(columnProperty(table, key), px(width))
-          element.style.setProperty(spareProperty(table), 'auto')
+          if (!alone) {
+            for (const [key, width] of Object.entries(from.widths))
+              element.style.setProperty(columnProperty(table, key), px(width))
+            element.style.setProperty(spareProperty(table), 'auto')
+          }
         }
         from.width = within((from.widths[column] ?? COLUMN_LEAST) + by)
         element.style.setProperty(columnProperty(table, column), px(from.width))

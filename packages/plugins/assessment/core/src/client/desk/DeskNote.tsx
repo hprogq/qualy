@@ -51,7 +51,7 @@ const styles = stylex.create({
     overflowWrap: 'anywhere',
   },
   whole: { fontSize: { default: 14.5, [breakpoints.phone]: 15.5 }, lineHeight: '25px' },
-  hand: { maxHeight: '82dvh', borderStartStartRadius: 20, borderStartEndRadius: 20 },
+  hand: { maxHeight: '82dvh' },
   // the words as typed, while the renderer is still on its way
   plain: { margin: 0, whiteSpace: 'pre-wrap' },
   // a height rather than a line clamp: a list or a second paragraph is a

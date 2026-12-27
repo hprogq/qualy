@@ -1,10 +1,12 @@
-import { blockOfText, type Block } from './paste.ts'
+import { blockOfText, type Block } from './table-text.ts'
 
 // What a paste carries, as cells.
 //
 // Word and Excel both hand over the table itself beside its text. The table
 // is read first, because only it says which cells were merged; the text is
 // what there is where something else was copied.
+
+export type { Block } from './table-text.ts'
 
 /**
  * The first table of what was copied as html, with every merged cell said in

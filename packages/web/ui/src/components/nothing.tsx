@@ -21,6 +21,8 @@ import { Ring } from './ring.tsx'
 export type NothingState = 'none' | 'narrowed' | 'clear' | 'shut' | 'working'
 
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
+/** a panel somebody made this low has room for the words and what to do, and for no picture */
+const LOW = '@container (max-height: 199.98px)'
 const rise = stylex.keyframes({ from: { opacity: 0, translate: '0 6px' } })
 const settle = stylex.keyframes({ from: { opacity: 0, scale: '0.7' } })
 
@@ -39,9 +41,13 @@ const styles = stylex.create({
     paddingInline: 28,
     textAlign: 'center',
   },
-  small: { paddingBlock: 36 },
+  small: {
+    paddingBlockStart: { default: 36, [LOW]: 12 },
+    paddingBlockEnd: { default: 36, [LOW]: 12 },
+  },
   fills: { minHeight: 0, flexGrow: 1, justifyContent: 'center' },
   mark: { position: 'relative', display: 'grid', placeItems: 'center' },
+  markSmall: { display: { default: 'grid', [LOW]: 'none' } },
   glyph: {
     position: 'absolute',
     width: 24,
@@ -74,6 +80,7 @@ const styles = stylex.create({
     gap: 8,
     marginBlockStart: 18,
   },
+  actSmall: { marginBlockStart: { default: 18, [LOW]: 10 } },
   // one after another: the mark, what it says, and what may be done
   comes: {
     animationName: { default: rise, [REDUCE]: 'none' },
@@ -113,6 +120,7 @@ export function Nothing({
   headingLevel,
   children,
   xstyle,
+  markXstyle,
   ...marks
 }: {
   state?: NothingState
@@ -128,6 +136,8 @@ export function Nothing({
   headingLevel?: 2 | 3 | undefined
   children?: ReactNode
   xstyle?: stylex.StyleXStyles
+  /** where the mark gives way, for whoever needs the room sooner */
+  markXstyle?: stylex.StyleXStyles
   'data-testid'?: string | undefined
   'data-empty'?: string | undefined
 }) {
@@ -141,7 +151,7 @@ export function Nothing({
       {...marks}
       {...stylex.props(styles.none, small && styles.small, fills && styles.fills, xstyle)}
     >
-      <div {...stylex.props(styles.mark)}>
+      <div {...stylex.props(styles.mark, small && styles.markSmall, markXstyle)}>
         {state === 'working' ? (
           <Loader size={size * 0.6} />
         ) : state === 'clear' ? (
@@ -168,7 +178,9 @@ export function Nothing({
         </p>
       )}
       {children !== undefined && children !== null && children !== false && (
-        <div {...stylex.props(styles.act, comes(styles.fourth))}>{children}</div>
+        <div {...stylex.props(styles.act, small && styles.actSmall, comes(styles.fourth))}>
+          {children}
+        </div>
       )}
     </div>
   )

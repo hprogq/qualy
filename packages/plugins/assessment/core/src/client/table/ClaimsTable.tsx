@@ -1,6 +1,8 @@
 import { Fragment, type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Checkbox } from '@qualy/ui/checkbox'
+import { ColumnEdge } from '@qualy/ui/column-edge'
+import { Hints } from '@qualy/ui/hints'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import {
   columnWidth,
@@ -10,7 +12,6 @@ import {
 } from '@qualy/ui/use-column-widths'
 import { movedColumn, type TableOrder } from '../../claims-table/columns.ts'
 import { type Column, type Facts, factsOf, isChoosable } from './column.ts'
-import { ColumnEdge } from './ColumnEdge.tsx'
 import { ColumnHead } from './ColumnHead.tsx'
 import type { ColumnWords } from './use-column-words.ts'
 import type { TableMoves } from './use-place.ts'
@@ -187,130 +188,139 @@ export function ClaimsTable<Row>({
   const spareAt = columns.findIndex((column) => column.stays === 'end')
   const spareBefore = (at: number) => at === spareAt
   return (
-    <table
-      ref={own}
-      aria-label={label}
-      data-testid="claims-table"
-      {...stylex.props(styles.table, styles.wide(`calc(${columns.map(widthOf).join(' + ')})`))}
-    >
-      <colgroup>
-        {columns.map((column, at) => (
-          <Fragment key={column.key}>
-            {spareBefore(at) && <col {...stylex.props(styles.column(spareWidth(table)))} />}
-            <col {...stylex.props(styles.column(widthOf(column)))} />
-          </Fragment>
-        ))}
-        {spareAt === -1 && <col {...stylex.props(styles.column(spareWidth(table)))} />}
-      </colgroup>
-      <thead>
-        <tr>
+    <Hints>
+      <table
+        ref={own}
+        aria-label={label}
+        data-testid="claims-table"
+        {...stylex.props(styles.table, styles.wide(`calc(${columns.map(widthOf).join(' + ')})`))}
+      >
+        <colgroup>
           {columns.map((column, at) => (
             <Fragment key={column.key}>
-              {spareBefore(at) && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
-              <th
-                scope="col"
-                data-column={column.key}
-                aria-sort={
-                  order.column !== column.key ? undefined : order.down ? 'descending' : 'ascending'
-                }
-                {...stylex.props(
-                  styles.head,
-                  seatOf(column),
-                  column.stays !== undefined && styles.over,
-                  isNarrowedBy(moves, column) && styles.narrowed,
-                )}
-              >
-                <ColumnHead
-                  column={column}
-                  facts={factsOf(facts, column.key)}
-                  moved={
-                    column.judged === true
-                      ? factsOf(facts, movedColumn(column.key)).filled
-                      : undefined
-                  }
-                  people={people}
-                  order={order}
-                  moves={moves}
-                  words={words}
-                  onHide={isChoosable(column) ? () => onHide(column) : undefined}
-                  onReset={sized ? () => keepColumnWidths(table, null) : undefined}
-                  {...(column.stays !== 'start' || picks === undefined || rows.length === 0
-                    ? {}
-                    : {
-                        lead: (
-                          <Checkbox
-                            aria-label={m.table_pickAll()}
-                            checked={picks.all ? true : picks.some ? 'indeterminate' : false}
-                            onCheckedChange={picks.toggleAll}
-                          />
-                        ),
-                      })}
-                />
-                <ColumnEdge
-                  table={table}
-                  own={own}
-                  column={column.key}
-                  name={column.name}
-                  // one that stays at the end grows towards the ones before it
-                  side={column.stays === 'end' ? 'start' : 'end'}
-                />
-              </th>
+              {spareBefore(at) && <col {...stylex.props(styles.column(spareWidth(table)))} />}
+              <col {...stylex.props(styles.column(widthOf(column)))} />
             </Fragment>
           ))}
-          {spareAt === -1 && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
-        </tr>
-      </thead>
-      <tbody aria-busy={stale} {...stylex.props(styles.body, stale && styles.stale)}>
-        {rows.map((row) => (
-          <tr
-            key={rowKey(row)}
-            data-row={rowKey(row)}
-            data-picked={picks?.has(row) === true || undefined}
-            onClick={(event) => {
-              // a link, a key or a box in the row does its own work
-              if (
-                event.target instanceof Element &&
-                event.target.closest('a, button, input, label, [data-pick]') !== null
-              )
-                return
-              // words being selected are not a press
-              if (window.getSelection()?.isCollapsed === false) return
-              onOpen(row)
-            }}
-            {...stylex.props(styles.row, picks?.has(row) === true && styles.rowPicked)}
-          >
+          {spareAt === -1 && <col {...stylex.props(styles.column(spareWidth(table)))} />}
+        </colgroup>
+        <thead>
+          <tr>
             {columns.map((column, at) => (
               <Fragment key={column.key}>
-                {spareBefore(at) && <td aria-hidden {...stylex.props(styles.cell, styles.spare)} />}
-                <td
-                  data-of={column.key}
+                {spareBefore(at) && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
+                <th
+                  scope="col"
+                  data-column={column.key}
+                  aria-sort={
+                    order.column !== column.key
+                      ? undefined
+                      : order.down
+                        ? 'descending'
+                        : 'ascending'
+                  }
                   {...stylex.props(
-                    styles.cell,
-                    column.kind === 'number' && column.left !== true && styles.figure,
+                    styles.head,
                     seatOf(column),
+                    column.stays !== undefined && styles.over,
+                    isNarrowedBy(moves, column) && styles.narrowed,
                   )}
                 >
-                  {column.stays === 'start' && picks !== undefined ? (
-                    <div {...stylex.props(styles.picked)}>
-                      <span data-pick="" {...stylex.props(styles.pick)}>
-                        <Checkbox
-                          aria-label={m.table_pick({ name: picks.nameOf(row) })}
-                          checked={picks.has(row)}
-                          onCheckedChange={() => picks.toggle(row)}
-                        />
-                      </span>
-                      {cell(row, column)}
-                    </div>
-                  ) : (
-                    cell(row, column)
-                  )}
-                </td>
+                  <ColumnHead
+                    column={column}
+                    facts={factsOf(facts, column.key)}
+                    moved={
+                      column.judged === true
+                        ? factsOf(facts, movedColumn(column.key)).filled
+                        : undefined
+                    }
+                    people={people}
+                    order={order}
+                    moves={moves}
+                    words={words}
+                    onHide={isChoosable(column) ? () => onHide(column) : undefined}
+                    onReset={sized ? () => keepColumnWidths(table, null) : undefined}
+                    {...(column.stays !== 'start' || picks === undefined || rows.length === 0
+                      ? {}
+                      : {
+                          lead: (
+                            <Checkbox
+                              aria-label={m.table_pickAll()}
+                              checked={picks.all ? true : picks.some ? 'indeterminate' : false}
+                              onCheckedChange={picks.toggleAll}
+                            />
+                          ),
+                        })}
+                  />
+                  <ColumnEdge
+                    table={table}
+                    own={own}
+                    column={column.key}
+                    label={m.table_widthOf({ name: column.name })}
+                    hint={m.table_widthHint()}
+                    // one that stays at the end grows towards the ones before it
+                    side={column.stays === 'end' ? 'start' : 'end'}
+                  />
+                </th>
               </Fragment>
             ))}
-            {spareAt === -1 && <td aria-hidden {...stylex.props(styles.cell, styles.spare)} />}
+            {spareAt === -1 && <th aria-hidden {...stylex.props(styles.head, styles.spare)} />}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody aria-busy={stale} {...stylex.props(styles.body, stale && styles.stale)}>
+          {rows.map((row) => (
+            <tr
+              key={rowKey(row)}
+              data-row={rowKey(row)}
+              data-picked={picks?.has(row) === true || undefined}
+              onClick={(event) => {
+                // a link, a key or a box in the row does its own work
+                if (
+                  event.target instanceof Element &&
+                  event.target.closest('a, button, input, label, [data-pick]') !== null
+                )
+                  return
+                // words being selected are not a press
+                if (window.getSelection()?.isCollapsed === false) return
+                onOpen(row)
+              }}
+              {...stylex.props(styles.row, picks?.has(row) === true && styles.rowPicked)}
+            >
+              {columns.map((column, at) => (
+                <Fragment key={column.key}>
+                  {spareBefore(at) && (
+                    <td aria-hidden {...stylex.props(styles.cell, styles.spare)} />
+                  )}
+                  <td
+                    data-of={column.key}
+                    {...stylex.props(
+                      styles.cell,
+                      column.kind === 'number' && column.left !== true && styles.figure,
+                      seatOf(column),
+                    )}
+                  >
+                    {column.stays === 'start' && picks !== undefined ? (
+                      <div {...stylex.props(styles.picked)}>
+                        <span data-pick="" {...stylex.props(styles.pick)}>
+                          <Checkbox
+                            aria-label={m.table_pick({ name: picks.nameOf(row) })}
+                            checked={picks.has(row)}
+                            onCheckedChange={() => picks.toggle(row)}
+                          />
+                        </span>
+                        {cell(row, column)}
+                      </div>
+                    ) : (
+                      cell(row, column)
+                    )}
+                  </td>
+                </Fragment>
+              ))}
+              {spareAt === -1 && <td aria-hidden {...stylex.props(styles.cell, styles.spare)} />}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Hints>
   )
 }

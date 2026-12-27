@@ -52,8 +52,6 @@ const styles = stylex.create({
     // Nor does it scroll sideways - something inside it too wide for it is
     // that thing's own business to scroll, not the panel's.
     overflow: 'hidden',
-    borderStartStartRadius: 20,
-    borderStartEndRadius: 20,
   },
   panelFooter: {
     flexDirection: 'row',

@@ -42,7 +42,7 @@ const styles = stylex.create({
   // the panel's own padding and the air between stacked things are both wrong
   // for bands that meet at their edges
   panel: { overflow: 'hidden', padding: 6, gap: 0 },
-  hand: { maxHeight: '82dvh', padding: 0, borderStartStartRadius: 20, borderStartEndRadius: 20 },
+  hand: { maxHeight: '82dvh', padding: 0 },
   handHead: {
     flexShrink: 0,
     paddingBlock: '10px 4px',

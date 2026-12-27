@@ -116,6 +116,11 @@ const styles = stylex.create({
     },
   },
   tall: { minHeight: { default: 40, [breakpoints.phone]: 48 } },
+  small: {
+    minHeight: { default: 30, [breakpoints.phone]: 40 },
+    fontSize: { default: 13, [breakpoints.phone]: 14 },
+    color: { default: tokens.surfaceMutedForeground, ':has([aria-current])': tokens.foreground },
+  },
   // its ground is the mark under it, which is what goes from line to line
   chosen: { zIndex: 2, backgroundColor: { default: 'transparent', ':hover': 'transparent' } },
   // One shape with the sheet: a single line round three sides of it, over the
@@ -210,6 +215,8 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
     color: tokens.mutedForeground,
   },
+  // beside the first of two lines, on a thread that is read from date to date
+  figureFirst: { alignSelf: 'flex-start', paddingBlockStart: 5 },
   fold: {
     position: 'relative',
     zIndex: 1,
@@ -400,8 +407,10 @@ export function ContentsLine({
   figure,
   mark,
   chosen,
+  lead,
   strong = false,
   tall = false,
+  small = false,
   quiet = false,
   depth = 0,
   fold,
@@ -416,10 +425,14 @@ export function ContentsLine({
   /** a dot or another small mark beside the name */
   mark?: ReactNode
   chosen: boolean
+  /** what stands before the name, at the same place on every line */
+  lead?: ReactNode
   /** a line that names a group of others */
   strong?: boolean
   /** a line about the whole */
   tall?: boolean
+  /** a line that matters less than the ones around it */
+  small?: boolean
   /** there is nothing to be found under it at the moment */
   quiet?: boolean
   /** how many levels down it stands */
@@ -434,10 +447,16 @@ export function ContentsLine({
       data-slot="folio-line"
       data-line={id}
       data-chosen={chosen || undefined}
-      {...stylex.props(styles.line, tall && styles.tall, chosen && styles.chosen)}
+      {...stylex.props(
+        styles.line,
+        tall && styles.tall,
+        small && styles.small,
+        chosen && styles.chosen,
+      )}
     >
       {chosen && <span aria-hidden data-line-mark="" {...stylex.props(styles.mark)} />}
       {rules(depth)}
+      {lead}
       <span {...stylex.props(styles.words)}>
         <button
           type="button"
@@ -474,7 +493,16 @@ export function ContentsLine({
         )}
         {mark}
       </span>
-      {figure !== undefined && <span {...stylex.props(styles.figure)}>{figure}</span>}
+      {figure !== undefined && (
+        <span
+          {...stylex.props(
+            styles.figure,
+            lead !== undefined && under !== undefined && styles.figureFirst,
+          )}
+        >
+          {figure}
+        </span>
+      )}
     </div>
   )
 }
