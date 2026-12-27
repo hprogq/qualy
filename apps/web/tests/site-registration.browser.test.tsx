@@ -8,7 +8,7 @@ import { Effect } from 'effect'
 
 const BlankShell = (await layoutComponents['blank-shell/v1']!()).default
 const AppShell = (await layoutComponents['app-shell/v1']!()).default
-const AccountShell = (await layoutComponents['account-shell/v1']!()).default
+const WorkspaceShell = (await layoutComponents['workspace-shell/v1']!()).default
 const LoginPage = (await pageComponents[SIGN_IN_PAGE]!()).default
 
 const registration = {
@@ -285,7 +285,7 @@ describe('deployment registration in the page shells', () => {
 
   it.each([320, 1280])('leaves the records out of a feature shell at %ipx', async (width) => {
     await page.viewport(width, 800)
-    await authenticated(<AccountShell />)
+    await authenticated(<WorkspaceShell />)
     await expect.element(page.getByText('Page content')).toBeVisible()
     await expect.element(page.getByTestId('site-registration')).not.toBeInTheDocument()
   })

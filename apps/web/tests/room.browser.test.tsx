@@ -54,11 +54,12 @@ it('lets what comes in come in once', async () => {
     await render(<Page height={300} />)
     await page.getByRole('button', { name: 'open' }).click()
     await expect.element(page.getByText('nothing yet')).toBeVisible()
-    await new Promise((done) => setTimeout(done, 900))
-    const once = began.length
-    expect(once).toBeGreaterThan(0)
+    await expect.poll(() => began.length).toBeGreaterThan(0)
     // the ring's pieces, the glyph, the two lines, each at most as often as the page was laid out for them
-    expect(document.getAnimations().filter((one) => one.playState === 'running')).toEqual([])
+    await expect
+      .poll(() => document.getAnimations().filter((one) => one.playState === 'running'))
+      .toEqual([])
+    const once = began.length
     await new Promise((done) => setTimeout(done, 300))
     expect(began).toHaveLength(once)
   } finally {
