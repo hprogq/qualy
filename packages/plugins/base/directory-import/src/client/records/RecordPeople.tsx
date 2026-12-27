@@ -5,7 +5,6 @@ import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { FolioBody, FolioNote, HandLine } from '@qualy/ui/folio'
-import { OutlineTable } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApiQuery, useLoadFailure, useObjectVisit } from '@qualy/web-runtime'
@@ -13,6 +12,7 @@ import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { ListFoot } from '@qualy/web-table/list-foot'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { directoryApi } from '../api.ts'
 import * as m from '#messages'
 
@@ -75,7 +75,7 @@ export function RecordPeople({ importId, hidden }: { importId: string; hidden: n
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
-          skeleton={<OutlineTable exact columns={columns} />}
+          skeleton={<WaitingPlain columns={columns} width={700} />}
         >
           <AtWidth from={768}>
             <PlainTable

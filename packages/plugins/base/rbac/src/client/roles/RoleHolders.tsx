@@ -7,7 +7,6 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { FolioBody, HandLine } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -25,6 +24,7 @@ import { useWhen } from '@qualy/web-runtime/when'
 import { ListFoot, PickedKey } from '@qualy/web-table/list-foot'
 import { Marked } from '@qualy/web-table/marked'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { Seek } from '@qualy/web-table/seek'
 import { usePicks } from '@qualy/web-table/use-picks'
 import { accessApi } from '../api.ts'
@@ -119,6 +119,13 @@ export function RoleHolders({ role, onGive }: { role: Role; onGive: (() => void)
       </FolioBody>
     )
   }
+  const columns = [
+    { key: 'name', name: m.role_holders() },
+    { key: 'unit', name: m.audit_at(), width: 208 },
+    { key: 'reach', name: m.role_reach(), width: 132 },
+    { key: 'at', name: m.role_givenAt(), width: 132 },
+    { key: 'until', name: m.role_until(), width: 150 },
+  ]
   const cell = (grant: Grant, column: string) => {
     switch (column) {
       case 'name':
@@ -177,16 +184,7 @@ export function RoleHolders({ role, onGive }: { role: Role; onGive: (() => void)
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
           skeleton={
-            <OutlineTable
-              exact
-              columns={[
-                { name: m.role_holders() },
-                { name: m.audit_at(), width: 208 },
-                { name: m.role_reach(), width: 132 },
-                { name: m.role_givenAt(), width: 132 },
-                { name: m.role_until(), width: 150 },
-              ]}
-            />
+            <WaitingPlain columns={columns} width={760} rows={Math.min(role.grantCount, 7) || 7} />
           }
         >
           {total === 0 ? (
@@ -203,13 +201,7 @@ export function RoleHolders({ role, onGive }: { role: Role; onGive: (() => void)
                   picks={rows.some(mayPick) ? picks : undefined}
                   mayPick={mayPick}
                   onOpen={toPerson}
-                  columns={[
-                    { key: 'name', name: m.role_holders() },
-                    { key: 'unit', name: m.audit_at(), width: 208 },
-                    { key: 'reach', name: m.role_reach(), width: 132 },
-                    { key: 'at', name: m.role_givenAt(), width: 132 },
-                    { key: 'until', name: m.role_until(), width: 150 },
-                  ]}
+                  columns={columns}
                   cell={cell}
                 />
               </AtWidth>

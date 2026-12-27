@@ -2,11 +2,11 @@ import * as stylex from '@stylexjs/stylex'
 import { deviceWords } from '@qualy/auth-contract/user-agent'
 import { AtWidth } from '@qualy/ui/at-width'
 import { HandLine } from '@qualy/ui/folio'
-import { OutlineTable } from '@qualy/ui/outline'
 import { Status } from '@qualy/ui/screen'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '@qualy/web-runtime/when'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { type Attempt, attemptWords, doorOf } from './attempts.ts'
 import * as m from '#messages'
 
@@ -38,7 +38,7 @@ function Ended({ attempt }: { attempt: Attempt }) {
 }
 
 export function AttemptsOutline() {
-  return <OutlineTable exact columns={columnsOf()} />
+  return <WaitingPlain columns={columnsOf()} />
 }
 
 export function AttemptsTable({

@@ -5,7 +5,6 @@ import { AsyncSection, ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { FolioPart } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
-import { OutlineForm } from '@qualy/ui/outline'
 import { toast } from '@qualy/ui/toast'
 import { assertNever } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -19,7 +18,7 @@ import {
 } from '@qualy/web-runtime'
 import { useInfiniteQuery } from '@qualy/web-runtime/query'
 import { authApi } from '../api.ts'
-import { SessionLine } from '../records/SessionLine.tsx'
+import { SessionLine, SessionsWaiting } from '../records/SessionLine.tsx'
 import * as m from '#messages'
 
 // Where the reader is signed in now, this browser among them. Any other can be
@@ -92,7 +91,7 @@ export function OwnSessions() {
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
-        skeleton={<OutlineForm rows={2} />}
+        skeleton={<SessionsWaiting />}
       >
         {items.map((session) => (
           <SessionLine

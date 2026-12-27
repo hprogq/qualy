@@ -10,6 +10,7 @@ import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioPart } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { Nothing } from '@qualy/ui/nothing'
+import { Words } from '@qualy/ui/outline'
 import { ResourceState } from '@qualy/ui/resource-state'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -111,6 +112,7 @@ function Sessions({ userId, name }: { userId: string; name: string }) {
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void sessions.refetch()}
+        skeleton={<Words w={168} />}
       >
         <div>
           {items.length === 0 && <p {...stylex.props(styles.none)}>{m.person_sessionsNone()}</p>}
@@ -203,8 +205,16 @@ export default function SignInsSide({ context: { userId, name } }: { context: Pe
   return (
     <>
       <FolioBody data-testid="person-sign-ins">
-        {allowed && <Sessions userId={userId} name={name} />}
-        {total > 0 && (
+        {allowed ? (
+          <Sessions userId={userId} name={name} />
+        ) : (
+          person.isPending && (
+            <FolioPart name={m.signIns_now()}>
+              <Words w={168} />
+            </FolioPart>
+          )
+        )}
+        {(attempts.isPending || total > 0) && (
           <FolioPart ruled name={m.activity_signIns()}>
             {null}
           </FolioPart>

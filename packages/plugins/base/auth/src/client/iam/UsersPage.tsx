@@ -16,6 +16,9 @@ import {
   peopleView,
   type PeopleViewContext,
   peopleViews,
+  personAside,
+  personPlaces,
+  personSection,
 } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import {
@@ -25,6 +28,7 @@ import {
   useLoadFailure,
   usePageTitle,
   useSlotOffered,
+  useSlotsAhead,
   useUiCollection,
 } from '@qualy/web-runtime'
 import { isNarrowed } from '@qualy/web-table/place'
@@ -51,6 +55,8 @@ const FEW = 12
 function People({ directory, frame }: { directory: Directory; frame: PeopleFrame }) {
   const { place, list, show } = directory
   const readable = useSlotOffered(actLog)
+  // whoever is opened is a press away, and so is what other plugins say of them
+  useSlotsAhead(personAside, personPlaces, personSection, peopleView, actLog)
   const views = useUiCollection(peopleViews)
   const [act, setAct] = useState<PeopleAct | null>(null)
   const view = views.find(({ id }) => id === place.view)

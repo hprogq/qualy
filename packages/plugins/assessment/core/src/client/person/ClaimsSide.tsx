@@ -6,7 +6,6 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { FolioBody, HandLine } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PersonContext } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -15,7 +14,8 @@ import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useWhen } from '@qualy/web-runtime/when'
 import { ListFoot } from '@qualy/web-table/list-foot'
-import { PlainTable } from '@qualy/web-table/plain-table'
+import { type PlainColumn, PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { assessmentApi } from '../api.ts'
 import { entryStatusMessage } from '../entry/model.ts'
 import { personRecordsRead, RECORDS } from './reads.ts'
@@ -57,8 +57,8 @@ export default function ClaimsSide({ context: { userId } }: { context: PersonCon
   const total = read.data?.total ?? 0
   const open = ({ id, batchId }: Claim) =>
     navigate('assessment/batch-claims', { params: { batchId }, search: { claim: id } })
-  const columns = [
-    { key: 'item', name: m.person_columnItem() },
+  const columns: readonly PlainColumn[] = [
+    { key: 'item', name: m.person_columnItem(), waits: 'two' },
     { key: 'status', name: m.person_columnStatus(), width: 96 },
     { key: 'source', name: m.person_columnSource(), width: 104 },
     { key: 'at', name: m.person_columnWhen(), width: 184 },
@@ -73,7 +73,7 @@ export default function ClaimsSide({ context: { userId } }: { context: PersonCon
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
-          skeleton={<OutlineTable exact columns={columns} />}
+          skeleton={<WaitingPlain columns={columns} />}
         >
           {total === 0 ? (
             <Nothing icon={FileTextIcon} title={m.person_entriesEmpty()} />

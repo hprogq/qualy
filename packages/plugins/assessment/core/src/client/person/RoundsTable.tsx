@@ -1,12 +1,12 @@
 import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 import { HandLine } from '@qualy/ui/folio'
-import { OutlineTable } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { usePageHref, usePageNavigate } from '@qualy/web-runtime'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import { useWhen } from '@qualy/web-runtime/when'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import type { assessmentApi } from '../api.ts'
 import { StatusBadge } from '../batch/StatusBadge.tsx'
 import { membershipWords } from './membership-words.ts'
@@ -37,8 +37,11 @@ const columnsOf = (phases: boolean) => [
   { key: 'at', name: m.person_includedColumn(), width: 156 },
 ]
 
+/** with the phase of each, there is a column more */
+const leastOf = (phases: boolean) => (phases ? 800 : 640)
+
 export function RoundsOutline({ phases = false }: { phases?: boolean }) {
-  return <OutlineTable exact columns={columnsOf(phases)} />
+  return <WaitingPlain columns={columnsOf(phases)} width={leastOf(phases)} />
 }
 
 /** the day they joined, on the calendar of the round they joined */
@@ -68,7 +71,7 @@ export function RoundsTable({
       <AtWidth from={768}>
         <PlainTable
           label={m.person_batchesTab()}
-          width={phases ? 800 : 640}
+          width={leastOf(phases)}
           rows={rows}
           rowKey={({ batch }) => batch.id}
           stale={stale}

@@ -5,6 +5,7 @@ import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { Button } from '@qualy/ui/button'
 import { FolioPart, ToldNote } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
+import { Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -16,14 +17,17 @@ import { authApi } from '../../api.ts'
 import type { PersonState } from '../state-words.ts'
 import { EditPerson } from './EditPerson.tsx'
 import type { PersonField } from './field-refusals.ts'
-import type { PeopleFrame, PersonDetail } from './frame.ts'
+import type { PeopleFrame, PersonDetail, PersonLine } from './frame.ts'
 import type { PeopleAct } from './PeopleDialogs.tsx'
-import { PersonWays } from './PersonWays.tsx'
+import { PersonWays, WaysWaiting } from './PersonWays.tsx'
 import type { Entrance } from './ways.ts'
 import * as m from '#messages'
 
 // Who somebody is: what they are known by, where they stand and what they hold
 // there, and how they come in.
+//
+// It is drawn from what the list already says of them, and what the list does
+// not say comes into its place: nothing on it moves when they are read.
 
 const styles = stylex.create({
   notes: { display: 'flex', flexDirection: 'column', gap: 10, marginBlockStart: 14 },
@@ -31,7 +35,7 @@ const styles = stylex.create({
     display: 'grid',
     gridTemplateColumns: {
       default: '92px minmax(0, 1fr) auto',
-      [breakpoints.phone]: '78px minmax(0, 1fr)',
+      [breakpoints.phone]: '78px minmax(0, 1fr) auto',
     },
     alignItems: 'baseline',
     columnGap: 14,
@@ -44,13 +48,17 @@ const styles = stylex.create({
   value: { minWidth: 0, margin: 0, overflowWrap: 'anywhere' },
   aside: { marginInlineStart: 8, color: tokens.mutedForeground },
   quiet: { color: tokens.mutedForeground },
-  act: { gridColumnStart: { default: 'auto', [breakpoints.phone]: 2 }, margin: 0, fontSize: 13 },
+  act: { margin: 0, fontSize: 13 },
+  // an address leaves no room beside it on a phone
+  actUnder: { gridColumn: { default: 'auto', [breakpoints.phone]: '2 / -1' } },
   fields: { margin: 0 },
   tools: { display: 'inline-flex', gap: 8 },
 })
 
 export function PersonGlance({
   detail,
+  row,
+  units,
   state,
   ways,
   frame,
@@ -58,7 +66,12 @@ export function PersonGlance({
   onAct,
   onChanged,
 }: {
-  detail: PersonDetail
+  /** missing while they are being read */
+  detail: PersonDetail | undefined
+  /** as the list has them */
+  row: PersonLine | undefined
+  /** the way down to where they stand; none where that is not known yet */
+  units: PersonPlacesContext['units']
   state: PersonState | undefined
   ways: { readonly entrances: readonly Entrance[]; readonly manageable: boolean } | undefined
   frame: PeopleFrame
@@ -70,15 +83,19 @@ export function PersonGlance({
   const number = useTerm(authTerms.businessNumber)
   const methods = usePageHref('auth/login-methods')
   const [editing, setEditing] = useState<'name' | PersonField | null>(null)
-  const { user, accountManageable } = detail
+  const { userId } = context
+  const user = detail?.user
+  const known = user ?? row
   // the platform's own account is provisioned, and nobody's to change
-  const system = detail.placement.mode === 'tenant-root'
-  const mayEdit = user.manageable && !system
-  const mayAccount = accountManageable && !system
+  const system = detail?.placement.mode === 'tenant-root'
+  // a press before they are read is answered as soon as they are
+  const mayEdit = known?.manageable === true && !system
+  const mayAccount = detail?.accountManageable === true && !system
+  const disabled = user === undefined ? state === 'disabled' : user.status === 'disabled'
   const verify = useApiMutation({
-    mutationFn: () => api.identity.createUserEmailVerification({ params: { userId: user.id } }),
+    mutationFn: () => api.identity.createUserEmailVerification({ params: { userId } }),
     onSuccess: ({ sent }) => {
-      toast.success(sent ? m.glance_verifySent({ email: user.email ?? '' }) : m.glance_verified())
+      toast.success(sent ? m.glance_verifySent({ email: user?.email ?? '' }) : m.glance_verified())
       if (!sent) void onChanged()
     },
     onError: (error) => {
@@ -92,18 +109,19 @@ export function PersonGlance({
       }
     },
   })
+  const steps =
+    units.length === 0 && detail === undefined ? (
+      <Words w="42%" />
+    ) : (
+      <UnitSteps steps={units.map((unit, at) => ({ ...unit, own: at === units.length - 1 }))} />
+    )
   const unset = <span {...stylex.props(styles.quiet)}>{m.glance_unset()}</span>
-  const units = detail.orgPath.map(({ id, name, orgTypeName }) => ({
-    id,
-    name,
-    kind: orgTypeName,
-  }))
   return (
     <>
-      {(system || state === 'shut' || user.status === 'disabled') && (
+      {(system || state === 'shut' || disabled) && (
         <div {...stylex.props(styles.notes)}>
           {system && <ToldNote>{m.glance_system()}</ToldNote>}
-          {user.status === 'disabled' ? (
+          {disabled ? (
             <ToldNote
               act={
                 mayAccount && (
@@ -137,7 +155,7 @@ export function PersonGlance({
               >
                 {ways?.entrances.some(({ status, admits }) => status === 'active' && admits) ===
                 false
-                  ? m.glance_noWay({ type: user.userType.name })
+                  ? m.glance_noWay({ type: known?.userType.name ?? '' })
                   : m.glance_shut()}
               </ToldNote>
             )
@@ -157,17 +175,19 @@ export function PersonGlance({
         <dl {...stylex.props(styles.fields)}>
           <div {...stylex.props(styles.field)}>
             <dt {...stylex.props(styles.label)}>{m.field_personName()}</dt>
-            <dd {...stylex.props(styles.value)}>{user.displayName}</dd>
+            <dd {...stylex.props(styles.value)}>{known?.displayName ?? <Words w={56} />}</dd>
           </div>
           <div {...stylex.props(styles.field)}>
             <dt {...stylex.props(styles.label)}>{number}</dt>
-            <dd {...stylex.props(styles.value)}>{user.businessNo ?? unset}</dd>
+            <dd {...stylex.props(styles.value)}>
+              {known === undefined ? <Words w={84} /> : (known.businessNo ?? unset)}
+            </dd>
           </div>
           <div {...stylex.props(styles.field)}>
             <dt {...stylex.props(styles.label)}>{m.users_email()}</dt>
             <dd {...stylex.props(styles.value)}>
-              {user.email ?? unset}
-              {user.email !== null && (
+              {known === undefined ? <Words w={168} /> : (known.email ?? unset)}
+              {user !== undefined && user.email !== null && (
                 <span {...stylex.props(styles.aside)}>
                   {user.emailVerifiedAt === null
                     ? m.users_emailUnverified()
@@ -175,8 +195,8 @@ export function PersonGlance({
                 </span>
               )}
             </dd>
-            {user.email !== null && user.emailVerifiedAt === null && mayAccount && (
-              <dd {...stylex.props(styles.act)}>
+            {mayAccount && user?.email != null && user.emailVerifiedAt === null && (
+              <dd {...stylex.props(styles.act, styles.actUnder)}>
                 <button
                   type="button"
                   disabled={verify.isPending}
@@ -190,7 +210,7 @@ export function PersonGlance({
           </div>
           <div {...stylex.props(styles.field)}>
             <dt {...stylex.props(styles.label)}>{m.field_userType()}</dt>
-            <dd {...stylex.props(styles.value)}>{user.userType.name}</dd>
+            <dd {...stylex.props(styles.value)}>{known?.userType.name ?? <Words w={42} />}</dd>
             {mayAccount && (
               <dd {...stylex.props(styles.act)}>
                 <button
@@ -203,7 +223,7 @@ export function PersonGlance({
               </dd>
             )}
           </div>
-          {detail.preferredLocale !== null && (
+          {detail !== undefined && detail.preferredLocale !== null && (
             <div {...stylex.props(styles.field)}>
               <dt {...stylex.props(styles.label)}>{m.glance_language()}</dt>
               <dd {...stylex.props(styles.value)}>{localeNames[detail.preferredLocale]}</dd>
@@ -220,6 +240,12 @@ export function PersonGlance({
             onMove: mayAccount ? () => onAct('move') : undefined,
           } satisfies PersonPlacesContext
         }
+        // whoever tells what they hold there names the part, and is not here yet
+        loading={
+          <FolioPart ruled name={<Words w={72} h={12} />}>
+            {steps}
+          </FolioPart>
+        }
         fallback={
           <FolioPart
             ruled
@@ -232,14 +258,14 @@ export function PersonGlance({
               )
             }
           >
-            <UnitSteps
-              steps={units.map((unit, at) => ({ ...unit, own: at === units.length - 1 }))}
-            />
+            {steps}
           </FolioPart>
         }
       />
       <FolioPart ruled last name={m.glance_ways()}>
-        {ways !== undefined && (
+        {ways === undefined || detail === undefined ? (
+          <WaysWaiting />
+        ) : (
           <PersonWays
             detail={detail}
             entrances={ways.entrances}
@@ -249,7 +275,7 @@ export function PersonGlance({
           />
         )}
       </FolioPart>
-      {editing !== null && (
+      {editing !== null && detail !== undefined && (
         <EditPerson
           detail={detail}
           frame={frame}

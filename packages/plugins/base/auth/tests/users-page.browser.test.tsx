@@ -511,12 +511,17 @@ describe('somebody beside the list', () => {
     await panel().getByTestId('person-more').click()
     await page.getByRole('menuitem', { name: '删除用户' }).click()
     const dialog = page.getByRole('dialog', { name: '删除「学生1」' })
-    const read = getUser.mock.calls.length
+    // the ones beside them may be read ahead at any time
+    const reads = () =>
+      (getUser.mock.calls as unknown as [{ params: { userId: string } }][]).filter(
+        ([{ params }]) => params.userId === person(1),
+      ).length
+    const read = reads()
     await dialog.getByRole('button', { name: '删除' }).click()
     await expect.poll(() => said('person')).toBeNull()
     await expect.element(panel()).not.toBeInTheDocument()
     expect(changed(changePeople).change).toEqual({ kind: 'delete' })
-    expect(getUser.mock.calls.length).toBe(read)
+    expect(reads()).toBe(read)
   })
 })
 

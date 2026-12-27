@@ -8,7 +8,6 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioHead, HandLine } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PeopleViewContext } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -17,7 +16,8 @@ import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useWhen } from '@qualy/web-runtime/when'
 import { ListFoot } from '@qualy/web-table/list-foot'
-import { PlainTable } from '@qualy/web-table/plain-table'
+import { type PlainColumn, PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { useWalk } from '@qualy/web-table/use-walk'
 import { directoryApi } from '../api.ts'
 import { ImportWindow } from '../window/ImportWindow.tsx'
@@ -77,8 +77,8 @@ export default function RecordsView({
     onOpen: setOpenId,
     onTurn: (to) => setPage(to === 1 ? '' : String(to)),
   })
-  const columns = [
-    { key: 'file', name: m.record_file() },
+  const columns: readonly PlainColumn[] = [
+    { key: 'file', name: m.record_file(), waits: 'two' },
     { key: 'users', name: m.rec_users(), width: 104, figure: true },
     { key: 'units', name: m.rec_units(), width: 104, figure: true },
     { key: 'who', name: m.record_by(), width: 128 },
@@ -102,7 +102,7 @@ export default function RecordsView({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
-          skeleton={<OutlineTable exact columns={columns} />}
+          skeleton={<WaitingPlain columns={columns} width={860} />}
         >
           {total === 0 ? (
             <Nothing fills icon={FileSpreadsheetIcon} title={m.rec_none()} says={m.rec_noneSays()}>

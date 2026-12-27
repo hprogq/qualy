@@ -1,6 +1,6 @@
 'use client'
 import * as stylex from '@stylexjs/stylex'
-import { AsidePart } from '@qualy/ui/folio'
+import { AsidePart, AsideWaits } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import type { PersonContext } from '@qualy/ui-contract'
 import { useApiQuery } from '@qualy/web-runtime'
@@ -28,12 +28,13 @@ export default function SignInsAside({
     ...query.identity.listUserSignIns.queryOptions(signInsRead(userId, 1, LATEST)),
     enabled: allowed,
   })
-  const items = latest.data?.items ?? []
-  if (!allowed || latest.data === undefined) return null
+  const items = latest.data?.items
+  if (person.data !== undefined && !allowed) return null
+  if (items === undefined && (latest.isError || person.isError)) return null
   return (
     <AsidePart
       name={m.activity_signIns()}
-      {...(items.length === 0
+      {...(items === undefined || items.length === 0
         ? {}
         : {
             tools: (
@@ -47,7 +48,7 @@ export default function SignInsAside({
             ),
           })}
     >
-      <LatestAttempts items={items} />
+      {items === undefined ? <AsideWaits rows={3} /> : <LatestAttempts items={items} />}
     </AsidePart>
   )
 }

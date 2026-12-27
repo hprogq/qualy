@@ -5,7 +5,6 @@ import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { FolioBody, FolioPart, HandLine } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PersonContext } from '@qualy/ui-contract'
 import { useList } from '@qualy/web-i18n'
@@ -14,6 +13,7 @@ import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import type { ApiResult } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { accessApi } from '../api.ts'
 import { GRANT_FRESH_MS } from '../grant-presenter.ts'
 import { GrantOrigin } from '../GrantOrigin.tsx'
@@ -108,7 +108,7 @@ export default function PermissionsSide({ context: { userId } }: { context: Pers
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
-        skeleton={<OutlineTable exact columns={columns} />}
+        skeleton={<WaitingPlain columns={columns} />}
       >
         {rows.length === 0 ? (
           <Nothing icon={ShieldOffIcon} title={m.person_noPermissions()} />

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { MonitorIcon, SmartphoneIcon } from 'lucide-react'
 import { deviceOf, deviceWords } from '@qualy/auth-contract/user-agent'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { Status } from '@qualy/ui/screen'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -82,6 +83,27 @@ export function SessionLine({
         </span>
       </span>
       {!session.current && act}
+    </div>
+  )
+}
+
+/** the same before they are here; somebody is signed in with one or two */
+export function SessionsWaiting() {
+  return (
+    <div aria-hidden>
+      {[112, 88].map((width, at) => (
+        <div key={width} {...stylex.props(styles.line, waveAt(at))}>
+          <Bone w={18} h={18} />
+          <span {...stylex.props(styles.words)}>
+            <span {...stylex.props(styles.device)}>
+              <Words w={width} />
+            </span>
+            <span {...stylex.props(styles.under)}>
+              <Words w={width * 1.9} h={9} />
+            </span>
+          </span>
+        </div>
+      ))}
     </div>
   )
 }

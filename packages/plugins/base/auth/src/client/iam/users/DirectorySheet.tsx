@@ -99,7 +99,7 @@ export function DirectorySheet({
   frame: PeopleFrame
   onAct: (act: PeopleAct) => void
 }) {
-  const { place, moves, list, write, clear, open, refresh } = directory
+  const { place, moves, list, write, clear, open, ahead, refresh } = directory
   const api = useApi(authApi)
   const run = useRunApi()
   const failures = useLoadFailure()
@@ -381,6 +381,7 @@ export function DirectorySheet({
                   rowKey={({ id }) => id}
                   stale={list.isPlaceholderData}
                   onOpen={({ id }) => open(id)}
+                  onAhead={({ id }) => ahead(id)}
                   onHide={() => {}}
                   picks={manages ? picks : undefined}
                   cell={(row, { key }) => {

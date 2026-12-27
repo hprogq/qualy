@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { UserXIcon } from 'lucide-react'
 import { authTerms } from '@qualy/auth-contract/terms'
@@ -8,7 +8,8 @@ import { Button } from '@qualy/ui/button'
 import { DetailFace, DetailFrame } from '@qualy/ui/drawer'
 import { MoreMenu } from '@qualy/ui/more-menu'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineForm } from '@qualy/ui/outline'
+import { Waits, Words } from '@qualy/ui/outline'
+import { Spinner } from '@qualy/ui/spinner'
 import { initialsOf } from '@qualy/ui/initials'
 import { ResourceState } from '@qualy/ui/resource-state'
 import { Tag } from '@qualy/ui/screen'
@@ -29,7 +30,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { useWhen } from '@qualy/web-runtime/when'
 import { authApi } from '../../api.ts'
 import type { PersonState } from '../state-words.ts'
-import type { PeopleFrame, PersonLine } from './frame.ts'
+import { type PeopleFrame, type PersonLine, unitsDown } from './frame.ts'
 import type { PeopleAct } from './PeopleDialogs.tsx'
 import { PersonGlance } from './PersonGlance.tsx'
 import { personRead } from './reads.ts'
@@ -55,8 +56,12 @@ const styles = stylex.create({
     backgroundColor: tokens.surfaceMuted,
   },
   soft: { color: tokens.surfaceMutedForeground },
-  waits: { paddingBlockStart: 20 },
+  // nobody knows the shape of another plugin's side before it is here
+  waits: { display: 'flex', justifyContent: 'center', paddingBlockStart: 72 },
 })
+
+/** how long somebody is looked at before the ones beside them are read */
+const NEARBY_MS = 250
 
 /** a side another plugin files, drawn by it and nobody else */
 function Side({ id, context }: { id: string; context: PersonContext }) {
@@ -66,9 +71,9 @@ function Side({ id, context }: { id: string; context: PersonContext }) {
       surface={{ kind: 'slot', slot: personSection.key, id }}
       props={{ context }}
       loading={
-        <div {...stylex.props(styles.waits)}>
-          <OutlineForm rows={4} />
-        </div>
+        <Waits xstyle={styles.waits}>
+          <Spinner />
+        </Waits>
       }
       fallback={() => none}
       missing={none}
@@ -85,7 +90,7 @@ export function PersonPanel({
   frame: PeopleFrame
   onAct: (act: PeopleAct) => void
 }) {
-  const { place, seat, close, onSide, refresh } = directory
+  const { place, seat, near, ahead, close, onSide, refresh } = directory
   const open = place.personId !== ''
   // who it was stays in it while it goes away
   const userId = useLingering(open ? place.personId : null)
@@ -98,6 +103,8 @@ export function PersonPanel({
           side={place.side}
           seat={seat}
           frame={frame}
+          near={open ? near : []}
+          onNear={ahead}
           onAct={onAct}
           onSide={onSide}
           onChanged={refresh}
@@ -113,7 +120,9 @@ function PersonFace({
   row,
   side,
   seat,
+  near,
   frame,
+  onNear,
   onAct,
   onSide,
   onChanged,
@@ -124,7 +133,10 @@ function PersonFace({
   row: PersonLine | undefined
   side: string
   seat: Directory['seat']
+  /** the ones a key away, who are read once this one is there */
+  near: readonly string[]
   frame: PeopleFrame
+  onNear: (id: string) => void
   onAct: (act: PeopleAct) => void
   onSide: (id: string | null) => void
   onChanged: () => Promise<unknown>
@@ -138,12 +150,21 @@ function PersonFace({
   const person = useQuery(query.identity.getUser.queryOptions(personRead(userId)))
   const ways = useQuery(query.identity.listUserEntrances.queryOptions(personRead(userId)))
   const detail = person.data
+  const nearby = near.join(' ')
+  const settled = detail !== undefined && ways.data !== undefined
+  useEffect(() => {
+    if (!settled || nearby === '') return
+    // after this one, and not for somebody stepped past
+    const soon = setTimeout(() => nearby.split(' ').forEach(onNear), NEARBY_MS)
+    return () => clearTimeout(soon)
+  }, [settled, nearby, onNear])
   const user = detail?.user
   const gone = person.isError && isApiErrorCode(person.error, 'USER_NOT_FOUND')
   const name = user?.displayName ?? row?.displayName ?? ''
-  const open = ways.data?.entrances.filter(
-    (entrance) => user !== undefined && letsIn(entrance, user),
-  ).length
+  const open =
+    user === undefined
+      ? undefined
+      : ways.data?.entrances.filter((entrance) => letsIn(entrance, user)).length
   const last = detail === undefined ? row?.lastSignInAt : detail.lastSignInAt
   const state: PersonState | undefined =
     row?.state ??
@@ -185,45 +206,56 @@ function PersonFace({
   }
   const system = detail?.placement.mode === 'tenant-root'
   const mayAccount = detail?.accountManageable === true && !system
-  const body: ReactNode =
-    detail === undefined ? (
-      gone ? (
-        <Nothing icon={UserXIcon} title={m.person_goneTitle()} says={m.person_gone()} />
-      ) : (
-        <AsyncSection
-          pending={person.isPending}
-          error={person.isError ? failures.of(person.error) : null}
-          retrying={person.isFetching}
-          loadingLabel={commonMessages.state_loading()}
-          retryLabel={commonMessages.action_retry()}
-          onRetry={() => void person.refetch()}
-          skeleton={
-            <div {...stylex.props(styles.waits)}>
-              <OutlineForm rows={5} />
-            </div>
-          }
-        >
-          {null}
-        </AsyncSection>
-      )
+  const units = useMemo(
+    () =>
+      detail === undefined
+        ? unitsDown(frame, row?.unit.id ?? '')
+        : detail.orgPath.map(({ id, name: unit, orgTypeName }) => ({
+            id,
+            name: unit,
+            kind: orgTypeName,
+          })),
+    [detail, frame, row?.unit.id],
+  )
+  const failed = detail === undefined && person.isError
+  const body: ReactNode = failed ? (
+    gone ? (
+      <Nothing icon={UserXIcon} title={m.person_goneTitle()} says={m.person_gone()} />
     ) : (
-      <PersonGlance
-        key={userId}
-        detail={detail}
-        state={state}
-        ways={ways.data}
-        frame={frame}
-        context={context}
-        onAct={act}
-        onChanged={onChanged}
-      />
+      <AsyncSection
+        pending={false}
+        error={failures.of(person.error)}
+        retrying={person.isFetching}
+        loadingLabel={commonMessages.state_loading()}
+        retryLabel={commonMessages.action_retry()}
+        onRetry={() => void person.refetch()}
+      >
+        {null}
+      </AsyncSection>
     )
+  ) : (
+    <PersonGlance
+      key={userId}
+      detail={detail}
+      row={row}
+      units={units}
+      state={state}
+      ways={ways.data}
+      frame={frame}
+      context={context}
+      onAct={act}
+      onChanged={onChanged}
+    />
+  )
+  const known = user ?? row
   return (
     <DetailFace
       id={userId}
       label={m.users_title()}
       path={
-        detail?.orgPath.map((unit) => unit.name).join(' / ') ?? row?.unit.name ?? m.users_title()
+        units.length === 0
+          ? (row?.unit.name ?? m.users_title())
+          : units.map((unit) => unit.name).join(' / ')
       }
       title={name}
       ring={
@@ -234,31 +266,46 @@ function PersonFace({
       standing={
         <>
           {state !== undefined && <StateMark state={state} />}
-          {(user ?? row) !== undefined && (
-            <span {...stylex.props(styles.soft)}>
-              {(user ?? row)!.businessNo ?? m.people_noNumber({ number })}
-            </span>
+          {known === undefined ? (
+            !failed && <Words w={132} />
+          ) : (
+            <>
+              <span {...stylex.props(styles.soft)}>
+                {known.businessNo ?? m.people_noNumber({ number })}
+              </span>
+              <Tag>{known.userType.name}</Tag>
+            </>
           )}
-          {(user ?? row) !== undefined && <Tag>{(user ?? row)!.userType.name}</Tag>}
         </>
       }
       facts={
-        detail === undefined
+        failed
           ? []
           : [
-              { name: m.users_roles(), value: m.panel_roles({ count: detail.roles.length }) },
-              ...(open === undefined
-                ? []
-                : [
-                    {
-                      name: m.panel_ways(),
-                      value: m.panel_waysMany({ count: open }),
-                      ...(open === 0 ? { tone: 'due' as const } : {}),
-                    },
-                  ]),
+              {
+                name: m.users_roles(),
+                value:
+                  detail === undefined ? (
+                    <Words w={28} />
+                  ) : (
+                    m.panel_roles({ count: detail.roles.length })
+                  ),
+              },
+              {
+                name: m.panel_ways(),
+                value: open === undefined ? <Words w={28} /> : m.panel_waysMany({ count: open }),
+                ...(open === 0 ? { tone: 'due' as const } : {}),
+              },
               {
                 name: m.users_lastSignIn(),
-                value: last == null ? m.panel_never() : when.lately(Date.parse(last)),
+                value:
+                  last === undefined ? (
+                    <Words w={76} />
+                  ) : last === null ? (
+                    m.panel_never()
+                  ) : (
+                    when.lately(Date.parse(last))
+                  ),
               },
             ]
       }
@@ -266,11 +313,11 @@ function PersonFace({
       walk={{ previous: m.panel_previous(), next: m.panel_next() }}
       main={{ name: m.panel_glance(), content: body }}
       aside={
-        detail === undefined
+        failed
           ? null
           : {
               name: m.panel_records(),
-              content: <UiSlot token={personAside} context={context} />,
+              content: <UiSlot token={personAside} context={context} loading={null} />,
             }
       }
       sides={
@@ -288,16 +335,18 @@ function PersonFace({
       onSide={onSide}
       footLabel="person-foot"
       foot={
-        mayAccount && (
+        (mayAccount || (detail === undefined && !failed && row?.manageable === true)) && (
           <>
             <Button
               variant="outline"
-              onClick={() => act(user?.status === 'disabled' ? 'on' : 'off')}
+              disabled={!mayAccount}
+              onClick={() => act(state === 'disabled' ? 'on' : 'off')}
             >
-              {user?.status === 'disabled' ? m.people_enable() : m.people_disable()}
+              {state === 'disabled' ? m.people_enable() : m.people_disable()}
             </Button>
             <MoreMenu
               outlined
+              disabled={!mayAccount}
               label={m.panel_more()}
               testId="person-more"
               groups={[[{ name: m.panel_delete(), danger: true, onAct: () => act('delete') }]]}

@@ -46,6 +46,18 @@ export const pickedUnits = ({ units, orgTypes }: PeopleFrame): readonly PickedUn
   }))
 }
 
+/** the way down to a unit, outermost first, with what kind each of them is */
+export const unitsDown = ({ units, orgTypes }: PeopleFrame, unitId: string) => {
+  const byId = new Map(units.map((unit) => [unit.id, unit]))
+  const kinds = new Map(orgTypes.map(({ id, name }) => [id, name]))
+  const way: { readonly id: string; readonly name: string; readonly kind: string }[] = []
+  for (let at = byId.get(unitId); at !== undefined;) {
+    way.unshift({ id: at.id, name: at.name, kind: kinds.get(at.orgTypeId) ?? '' })
+    at = at.parentId === null ? undefined : byId.get(at.parentId)
+  }
+  return way
+}
+
 /** whether people of this kind may stand at a unit */
 export const mayStand = (
   type: Pick<UserType, 'stands'> | undefined,

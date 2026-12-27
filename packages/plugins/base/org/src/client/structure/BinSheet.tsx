@@ -6,7 +6,6 @@ import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { FolioBody, FolioHead, FolioSheet } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -22,7 +21,8 @@ import {
 import { useQuery } from '@qualy/web-runtime/query'
 import { useWhen } from '@qualy/web-runtime/when'
 import { ListFoot } from '@qualy/web-table/list-foot'
-import { PlainTable } from '@qualy/web-table/plain-table'
+import { type PlainColumn, PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { orgApi } from '../api.ts'
 import { binPage } from '../reads.ts'
 import { refusalWords } from '../refusal-words.ts'
@@ -100,6 +100,12 @@ export function BinSheet({
       </Button>
     )
   const bin = read.data
+  const columns: readonly PlainColumn[] = [
+    { key: 'name', name: m.unit(), waits: 'two' },
+    { key: 'where', name: m.bin_where(), width: 300 },
+    { key: 'when', name: m.bin_when(), width: 164 },
+    { key: 'act', name: m.bin_restore(), width: 172, spoken: true },
+  ]
   return (
     <FolioSheet>
       <FolioHead
@@ -117,16 +123,7 @@ export function BinSheet({
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
-          skeleton={
-            <OutlineTable
-              columns={[
-                { name: m.unit() },
-                { name: m.bin_where(), width: 300 },
-                { name: m.bin_when(), width: 164 },
-                { width: 172 },
-              ]}
-            />
-          }
+          skeleton={<WaitingPlain columns={columns} width={760} />}
         >
           {bin === undefined ? null : bin.total === 0 ? (
             <Nothing fills icon={Trash2Icon} title={m.bin_empty()} says={m.bin_emptySays()} />
@@ -139,12 +136,7 @@ export function BinSheet({
                   rows={bin.items}
                   rowKey={(unit) => unit.id}
                   stale={read.isPlaceholderData}
-                  columns={[
-                    { key: 'name', name: m.unit() },
-                    { key: 'where', name: m.bin_where(), width: 300 },
-                    { key: 'when', name: m.bin_when(), width: 164 },
-                    { key: 'act', name: m.bin_restore(), width: 172, spoken: true },
-                  ]}
+                  columns={columns}
                   cell={(unit, column) =>
                     column === 'name' ? (
                       <>

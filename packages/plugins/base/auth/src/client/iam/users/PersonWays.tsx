@@ -4,6 +4,7 @@ import { authTerms } from '@qualy/auth-contract/terms'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { linkStyles } from '@qualy/ui/link-styles'
+import { Bone, waveAt, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -231,6 +232,29 @@ export function PersonWays({
           if (entrance !== null) drop.mutate(entrance)
         }}
       />
+    </div>
+  )
+}
+
+/** the same while the ways are being read; an organization has a few of them */
+export function WaysWaiting({ rows = 3 }: { rows?: number }) {
+  return (
+    <div aria-hidden>
+      {Array.from({ length: rows }, (_, row) => (
+        <div key={row} {...stylex.props(styles.way, waveAt(row))}>
+          <span {...stylex.props(styles.seat)}>
+            <Bone w={18} h={18} />
+          </span>
+          <span {...stylex.props(styles.words)}>
+            <span {...stylex.props(styles.name)}>
+              <Words w={[84, 56, 70][row % 3]!} />
+            </span>
+            <span {...stylex.props(styles.under)}>
+              <Words w={[148, 112, 132][row % 3]!} h={9} />
+            </span>
+          </span>
+        </div>
+      ))}
     </div>
   )
 }

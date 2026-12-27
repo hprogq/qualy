@@ -8,7 +8,7 @@ import { useReaderZone, useWhen } from '@qualy/web-runtime/when'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineLog } from '@qualy/ui/outline'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -84,7 +84,36 @@ const styles = stylex.create({
   act: { flexShrink: 0, fontWeight: 600 },
   changes: { minWidth: 0, flexBasis: '100%', color: tokens.surfaceMutedForeground },
   more: { display: 'flex', justifyContent: 'center', paddingBlockStart: 14 },
+  waits: { cursor: 'default', backgroundColor: 'transparent' },
+  fades: {
+    overflow: 'hidden',
+    maskImage: 'linear-gradient(to bottom, #000 30%, transparent 96%)',
+  },
 })
+
+/** the lines before any of them is here, nobody knows how many */
+function LogWaiting({ inset }: { inset: boolean }) {
+  return (
+    <div aria-hidden {...stylex.props(styles.fades)}>
+      {[132, 96, 176, 118, 150].map((width, at) => (
+        <div
+          key={width}
+          {...stylex.props(styles.row, styles.waits, inset && styles.inset, waveAt(at))}
+        >
+          <span {...stylex.props(styles.when)}>
+            <Words w={[104, 92][at % 2]!} />
+          </span>
+          <span {...stylex.props(styles.who)}>
+            <Words w={[70, 42, 56][at % 3]!} />
+          </span>
+          <span {...stylex.props(styles.said)}>
+            <Words w={width} />
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function ActLog(of: ActLogContext) {
   const { inset = false, unnamed = false, none } = of
@@ -120,7 +149,7 @@ export function ActLog(of: ActLogContext) {
         loadingLabel={commonMessages.state_loading()}
         retryLabel={commonMessages.action_retry()}
         onRetry={() => void read.refetch()}
-        skeleton={<OutlineLog rows={5} />}
+        skeleton={<LogWaiting inset={inset} />}
       >
         {acts.length === 0 ? (
           <Nothing small icon={HistoryIcon} title={none ?? m.log_none()} />

@@ -1,6 +1,6 @@
 'use client'
 import * as stylex from '@stylexjs/stylex'
-import { AsidePart } from '@qualy/ui/folio'
+import { AsidePart, AsideWaits } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PersonContext } from '@qualy/ui-contract'
@@ -33,6 +33,7 @@ const styles = stylex.create({
     lineHeight: '19px',
     color: tokens.mutedForeground,
   },
+  none: { color: tokens.mutedForeground },
 })
 
 /** what was last done to somebody's account */
@@ -49,22 +50,30 @@ export default function PersonActsAside({
       query: { zone, targetKind: PERSON, targetId: userId, page: '1', limit: String(LATEST) },
     }),
   )
-  const acts = read.data?.items ?? []
-  if (acts.length === 0) return null
+  const acts = read.data?.items
+  if (read.isError && acts === undefined) return null
   return (
     <AsidePart
       name={m.userEvents_title()}
-      tools={
-        <button
-          type="button"
-          onClick={() => onSection(ACTS_SIDE)}
-          {...stylex.props(linkStyles.link)}
-        >
-          {m.userEvents_all()}
-        </button>
-      }
+      {...(acts === undefined || acts.length === 0
+        ? {}
+        : {
+            tools: (
+              <button
+                type="button"
+                onClick={() => onSection(ACTS_SIDE)}
+                {...stylex.props(linkStyles.link)}
+              >
+                {m.userEvents_all()}
+              </button>
+            ),
+          })}
     >
-      {acts.map((act) => (
+      {acts === undefined && <AsideWaits />}
+      {acts?.length === 0 && (
+        <span {...stylex.props(styles.none)}>{m.userEvents_emptyAbout()}</span>
+      )}
+      {acts?.map((act) => (
         <div key={act.id} {...stylex.props(styles.line)}>
           {actWord(act)}
           <span {...stylex.props(styles.under)}>

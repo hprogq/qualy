@@ -2,12 +2,17 @@ import { useCallback, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useIsMobile } from '@qualy/ui/use-mobile'
-import { useApiQuery, usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
+import {
+  useApiQuery,
+  usePageQueryState,
+  usePageQueryUpdate,
+  useReadAhead,
+} from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useTablePlace } from '@qualy/web-table/use-place'
 import { useWalk } from '@qualy/web-table/use-walk'
 import { authApi } from '../../api.ts'
-import { PEOPLE_ROWS, peoplePlaceOf, peopleRead } from './reads.ts'
+import { PEOPLE_ROWS, peoplePlaceOf, peopleRead, personRead } from './reads.ts'
 
 /**
  * Where a reader is among the people: which of the page's lists, what it is
@@ -41,7 +46,11 @@ export const useDirectory = () => {
     staleTime: 60_000,
   })
   const page = list.data
-  const { place: seat, forget } = useWalk({
+  const {
+    place: seat,
+    near,
+    forget,
+  } = useWalk({
     openId: personId === '' ? null : personId,
     walked:
       page === undefined
@@ -58,6 +67,16 @@ export const useDirectory = () => {
     onOpen: (id) => write({ person: id }, { history: 'replace' }),
     onTurn: (to) => write({ page: to === 1 ? '' : String(to) }, { history: 'replace' }),
   })
+  const readAhead = useReadAhead()
+  /** somebody seems about to be opened */
+  const ahead = useCallback(
+    (id: string) =>
+      readAhead(
+        query.identity.getUser.queryOptions(personRead(id)),
+        query.identity.listUserEntrances.queryOptions(personRead(id)),
+      ),
+    [readAhead, query],
+  )
   /** in the hand it is a step to come back from; beside the list ten looked at must not cost ten */
   const [stepped, setStepped] = useState(false)
   const open = useCallback(
@@ -84,6 +103,9 @@ export const useDirectory = () => {
     write,
     /** the seat of whoever is open in the list, for the way to the next */
     seat,
+    /** the ones beside whoever is open, a key away */
+    near,
+    ahead,
     open,
     close,
     onSide: (id: string | null) => write({ side: id ?? '' }, { history: 'replace' }),

@@ -16,7 +16,6 @@ import {
 } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { Nothing } from '@qualy/ui/nothing'
-import { OutlineTable } from '@qualy/ui/outline'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { Tabs } from '@qualy/ui/tabs'
@@ -38,6 +37,7 @@ import { useReaderZone, useWhen } from '@qualy/web-runtime/when'
 import { DayBars, type DayRange } from '@qualy/web-table/day-bars'
 import { ListFoot } from '@qualy/web-table/list-foot'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { WaitingPlain } from '@qualy/web-table/waiting'
 import { authApi } from '../api.ts'
 import { ATTEMPTS } from '../records/attempts.ts'
 import { AttemptsOutline, AttemptsTable } from '../records/AttemptsTable.tsx'
@@ -251,7 +251,7 @@ function Changes() {
           loadingLabel={commonMessages.state_loading()}
           retryLabel={commonMessages.action_retry()}
           onRetry={() => void read.refetch()}
-          skeleton={<OutlineTable exact columns={columns} />}
+          skeleton={<WaitingPlain columns={columns} width={560} />}
         >
           {total === 0 ? (
             <Nothing icon={HistoryIcon} title={m.activity_changesEmpty()} />
