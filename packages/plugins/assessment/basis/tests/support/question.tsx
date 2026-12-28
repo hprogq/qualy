@@ -1,0 +1,229 @@
+import { Effect } from 'effect'
+import type { PointList, PointWish } from '../../src/client/points/use-points.ts'
+import type {
+  BoundClause,
+  FoundClause,
+  RelatedClause,
+  RoundCharter,
+} from '../../src/client/question/use-bound.ts'
+import type { BoundDictionary } from '../../src/client/question/use-dictionaries.ts'
+import { clause, idOf } from './charter.tsx'
+
+// What a round and its questions are judged by, on a server that is only
+// there in name: every list is kept as it was written last, under a token of
+// its own, and a test may put anything in between.
+
+export const BATCH = idOf('d000', 1)
+export const ITEM = { id: idOf('d100', 1), title: '记录整理' }
+
+export const charterOf = (at: number, title: string): RoundCharter => ({
+  id: idOf('c100', at),
+  editionId: idOf('c200', at),
+  title,
+  code: null,
+  unit: '记录委员会',
+})
+
+const HANDBOOK = charterOf(1, '记录办法')
+export const CHARTERS = [HANDBOOK, charterOf(2, '归档细则')] as const
+
+/** a clause as it stands in one of the charters */
+export const found = (
+  at: number,
+  label: string,
+  more: Partial<FoundClause> = {},
+  charter: RoundCharter = HANDBOOK,
+): FoundClause => {
+  const { id, key, seat, origin, topic, body } = clause(at)
+  return {
+    id,
+    key,
+    label,
+    path: label,
+    seat,
+    origin,
+    topic,
+    body,
+    charterId: charter.id,
+    charter: charter.title,
+    ...more,
+  }
+}
+
+export const bound = (of: FoundClause, more: Partial<BoundClause> = {}): BoundClause => ({
+  ...of,
+  code: null,
+  number: 1,
+  withdrawn: false,
+  later: null,
+  ...more,
+})
+
+export const point = (at: number, text: string, kind: 'condition' | 'method' = 'condition') => ({
+  id: idOf('d200', at),
+  kind,
+  text,
+  changedAt: '2026-12-18T02:00:00.000Z',
+  changedBy: '宋澄',
+})
+
+export const dictionary = (
+  at: number,
+  name: string,
+  more: Partial<BoundDictionary> = {},
+): BoundDictionary => ({
+  id: idOf('d300', at),
+  editionId: idOf('d400', at),
+  number: 1,
+  name,
+  unit: '记录委员会',
+  rows: 224,
+  withdrawn: false,
+  later: null,
+  ...more,
+})
+
+interface Given {
+  readonly round?: PointList['points']
+  readonly points?: PointList['points']
+  readonly clauses?: readonly BoundClause[]
+  readonly dictionaries?: readonly BoundDictionary[]
+  /** every clause of every charter, by the charter it stands in */
+  readonly library?: readonly FoundClause[]
+  readonly shelf?: readonly BoundDictionary[]
+  readonly related?: readonly RelatedClause[]
+  readonly drafted?: unknown
+  readonly assisted?: boolean
+}
+
+export const questionServer = (given: Given = {}) => {
+  const library = given.library ?? []
+  const shelf = given.shelf ?? []
+  let round = given.round ?? []
+  let points = given.points ?? []
+  let clauses = given.clauses ?? []
+  let dictionaries = given.dictionaries ?? []
+  let written = 0
+  /** another word for every list that is not the one before */
+  const tokenOf = (list: readonly unknown[]) =>
+    list.length === 0 ? null : `list-${String(written)}`
+  const sent: { readonly to: string; readonly payload: unknown }[] = []
+  const instead = new Map<string, Effect.Effect<unknown, unknown>>()
+  const answers =
+    <Request,>(to: string, answer: (request: Request) => unknown) =>
+    (request: Request) =>
+      Effect.suspend(() => {
+        const { payload } = request as { payload?: unknown }
+        if (payload !== undefined || to.startsWith('propose')) sent.push({ to, payload })
+        const other = instead.get(to)
+        if (other !== undefined) {
+          instead.delete(to)
+          return other
+        }
+        return Effect.succeed(answer(request))
+      })
+  const kept = (before: PointList['points'], wishes: readonly PointWish[]): PointList['points'] => {
+    written += 1
+    return wishes.map(({ id, kind, text }, at) => ({
+      ...(before.find((one) => one.id === id) ?? point(50 + written * 10 + at, text)),
+      kind,
+      text,
+    }))
+  }
+  const listed = (own: PointList['points']) => ({ points: own, token: tokenOf(own) })
+  type Points = { payload: { points: readonly PointWish[] } }
+  return {
+    sent,
+    instead,
+    answers: {
+      listReviewPoints: answers('listReviewPoints', () => ({
+        round: listed(round),
+        questions: points.length === 0 ? [] : [{ itemId: ITEM.id, ...listed(points) }],
+      })),
+      putRoundReviewPoints: answers('putRoundReviewPoints', ({ payload }: Points) => {
+        round = kept(round, payload.points)
+        return listed(round)
+      }),
+      putQuestionReviewPoints: answers('putQuestionReviewPoints', ({ payload }: Points) => {
+        points = kept(points, payload.points)
+        return listed(points)
+      }),
+      listRoundCharters: answers('listRoundCharters', () => ({
+        charters: CHARTERS,
+        assisted: given.assisted ?? false,
+      })),
+      listRoundCharterClauses: answers(
+        'listRoundCharterClauses',
+        ({ params }: { params: { charterId: string } }) => ({
+          clauses: library
+            .filter(({ charterId }) => charterId === params.charterId)
+            .map(({ charterId: _, charter: __, ...said }, at) => {
+              const { uses: ___, ...whole } = clause(at + 1)
+              return { ...whole, ...said }
+            }),
+        }),
+      ),
+      findRoundClauses: answers('findRoundClauses', ({ query }: { query: { q: string } }) => ({
+        clauses: library.filter(({ body }) => body.includes(query.q)),
+      })),
+      listRoundClauses: answers('listRoundClauses', () => ({
+        questions:
+          clauses.length === 0 ? [] : [{ itemId: ITEM.id, clauses, token: tokenOf(clauses) }],
+      })),
+      putQuestionClauses: answers(
+        'putQuestionClauses',
+        ({ payload }: { payload: { clauseIds: readonly string[] } }) => {
+          written += 1
+          const known = [...clauses, ...library.map((one) => bound(one))]
+          clauses = payload.clauseIds.map((id) => known.find((one) => one.id === id)!)
+          return { clauses, token: tokenOf(clauses) }
+        },
+      ),
+      followCharterEdition: answers(
+        'followCharterEdition',
+        ({ payload }: { payload: { follow: readonly string[]; keep: readonly string[] } }) => {
+          written += 1
+          clauses = clauses.flatMap((one) => {
+            if (payload.keep.includes(one.id)) return [{ ...one, later: null }]
+            if (!payload.follow.includes(one.id)) return [one]
+            const now = one.later?.now
+            return now == null ? [] : [{ ...one, ...now, number: one.later!.number, later: null }]
+          })
+          return { clauses, token: tokenOf(clauses) }
+        },
+      ),
+      proposeQuestionClauses: answers('proposeQuestionClauses', () => ({
+        clauses: given.related ?? [],
+      })),
+      proposeReviewPoints: answers(
+        'proposeReviewPoints',
+        () => given.drafted ?? { points: [], questions: [] },
+      ),
+      listRoundDictionaries: answers('listRoundDictionaries', () => ({
+        dictionaries: shelf.map(({ id, name, unit, rows }) => ({ id, name, unit, rows })),
+      })),
+      listQuestionDictionaries: answers('listQuestionDictionaries', () => ({
+        questions:
+          dictionaries.length === 0
+            ? []
+            : [{ itemId: ITEM.id, dictionaries, token: tokenOf(dictionaries) }],
+      })),
+      putQuestionDictionaries: answers(
+        'putQuestionDictionaries',
+        ({ payload }: { payload: { dictionaryIds: readonly string[] } }) => {
+          written += 1
+          const known = [...dictionaries, ...shelf]
+          dictionaries = payload.dictionaryIds.map((id) => known.find((one) => one.id === id)!)
+          return { dictionaries, token: tokenOf(dictionaries) }
+        },
+      ),
+      followDictionaryEdition: answers('followDictionaryEdition', () => {
+        written += 1
+        dictionaries = dictionaries.map((one) => ({ ...one, later: null }))
+        return { dictionaries, token: tokenOf(dictionaries) }
+      }),
+    },
+  }
+}
+
+export type QuestionServer = ReturnType<typeof questionServer>

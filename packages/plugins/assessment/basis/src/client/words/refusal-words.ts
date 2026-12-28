@@ -1,3 +1,4 @@
+import type { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import type * as E from '../../errors.ts'
 import * as m from '#messages'
 
@@ -10,6 +11,8 @@ export type LibraryRefusal =
   | E.CharterUploadRefused
   | E.NoModel
   | E.ReviewPointsChanged
+  | BatchNotFound
+  | ItemNotFound
 
 const refusedWords = (reason: E.CharterRefused['reason']): string => {
   switch (reason) {
@@ -67,5 +70,9 @@ export const refusalWords = (refusal: LibraryRefusal): string => {
       return NO_MODEL[refusal.reason]()
     case 'ASSESSMENT_REVIEW_POINTS_CHANGED':
       return m.refused_listChanged()
+    case 'ASSESSMENT_BATCH_NOT_FOUND':
+      return m.refused_noRound()
+    case 'ASSESSMENT_ITEM_NOT_FOUND':
+      return m.refused_noQuestion()
   }
 }

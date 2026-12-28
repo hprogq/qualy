@@ -2,6 +2,12 @@ import { Effect, Layer } from 'effect'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { Basis } from '@qualy/plugin-assessment/plugin'
+import {
+  questionBasisSlot,
+  roundSettingFigureSlot,
+  roundSettings,
+  roundSettingSlot,
+} from '@qualy/plugin-assessment/surfaces'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Plugin } from '@qualy/plugin-kit'
 import { Storage } from '@qualy/plugin-storage/plugin'
@@ -10,7 +16,13 @@ import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
-import { APP_SHELL, navigationGroups, permissionOf, PUBLIC } from '@qualy/ui-contract'
+import {
+  APP_SHELL,
+  AUTHENTICATED,
+  navigationGroups,
+  permissionOf,
+  PUBLIC,
+} from '@qualy/ui-contract'
 import type * as M from '#messages'
 import { keepingBooks } from './ability.ts'
 import { basisActions } from './actions.ts'
@@ -39,6 +51,9 @@ import { basisApiHandlers } from './server/http/index.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
+
+/** what the reviewers of a round go by, among its settings */
+const POINTS = 'assessment-basis/points'
 
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-basis',
@@ -90,6 +105,37 @@ const plugin = Plugin.define(
           parent: 'library/main',
         },
         visibility: PUBLIC,
+      },
+    ],
+  }),
+  // whoever may open the settings of a round is asked by the round itself
+  Ui.surfaces({
+    collections: [
+      {
+        collection: roundSettings,
+        id: POINTS,
+        value: { id: POINTS, label: text(m.points_title), order: 10 },
+        visibility: AUTHENTICATED,
+      },
+    ],
+    slots: [
+      {
+        key: roundSettingSlot.key,
+        id: POINTS,
+        component: Ui.react('./client/points/RoundPoints'),
+        visibility: AUTHENTICATED,
+      },
+      {
+        key: roundSettingFigureSlot.key,
+        id: POINTS,
+        component: Ui.react('./client/points/RoundPointsFigure'),
+        visibility: AUTHENTICATED,
+      },
+      {
+        key: questionBasisSlot.key,
+        id: 'assessment-basis/question',
+        component: Ui.react('./client/question/QuestionBasis'),
+        visibility: AUTHENTICATED,
       },
     ],
   }),

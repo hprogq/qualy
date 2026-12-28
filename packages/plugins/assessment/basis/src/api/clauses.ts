@@ -9,9 +9,14 @@ import { calledView, clauseView } from './charters.ts'
 
 // The clauses the questions of a round are judged by, for whoever runs it.
 
-const said = { ...calledView, body: Schema.String }
-const boundClause = Schema.Struct({
+const said = {
   id: Schema.String,
+  /** the same clause in every edition it is in */
+  key: Schema.String,
+  ...calledView,
+  body: Schema.String,
+}
+const boundClause = Schema.Struct({
   ...said,
   charterId: Schema.String,
   charter: Schema.String,
@@ -25,13 +30,12 @@ const boundClause = Schema.Struct({
     Schema.Struct({
       number: Schema.Number,
       /** nothing where it is not in that edition any more */
-      now: Schema.NullOr(Schema.Struct({ id: Schema.String, ...said })),
+      now: Schema.NullOr(Schema.Struct(said)),
     }),
   ),
 })
 /** a clause with the charter it is of */
 const foundClause = Schema.Struct({
-  id: Schema.String,
   ...said,
   charterId: Schema.String,
   charter: Schema.String,

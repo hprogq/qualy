@@ -29,10 +29,12 @@ import { placed } from './places.ts'
 // there is a later edition, and says of each clause whether to follow.
 
 /** a clause by itself: what it is called, what it is about and what it says */
-export type Said = Pick<ClauseRow, 'id' | 'label' | 'path' | 'seat' | 'origin' | 'topic' | 'body'>
+export type Said = Pick<
+  ClauseRow,
+  'id' | 'key' | 'label' | 'path' | 'seat' | 'origin' | 'topic' | 'body'
+>
 
 export interface Bound extends Said {
-  readonly key: string
   readonly charterId: string
   readonly charter: string
   readonly code: string | null
@@ -134,7 +136,6 @@ export const inMarkdown = (body: string): string =>
 
 interface BoundRow extends Said {
   readonly itemId: string
-  readonly key: string
   readonly editionId: string
   readonly charterId: string
   readonly charter: string
@@ -158,7 +159,8 @@ const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
         e.number, c.withdrawn_at is not null as withdrawn,
         b.kept_over as "keptOver", c.current_edition_id as "currentId",
         f.number as "currentNumber",
-        case when n.id is null then null else jsonb_build_object('id', n.id, 'label', n.label,
+        case when n.id is null then null else jsonb_build_object(
+          'id', n.id, 'key', n.key, 'label', n.label,
           'path', n.path, 'seat', n.seat, 'origin', n.origin, 'topic', n.topic, 'body', n.body)
         end as now
       from item_clauses b
@@ -176,8 +178,9 @@ const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
       .then(({ rows }) => rows),
   )
 
-const saidIn = ({ id, label, path, seat, origin, topic, body }: Said): Said => ({
+const saidIn = ({ id, key, label, path, seat, origin, topic, body }: Said): Said => ({
   id,
+  key,
   label,
   path,
   seat,
@@ -193,7 +196,6 @@ const listOf = (rows: readonly BoundRow[]): BoundList => ({
     const same = now !== null && now.body === row.body && now.label === row.label
     return {
       ...saidIn(row),
-      key: row.key,
       charterId: row.charterId,
       charter: row.charter,
       code: row.code,
@@ -454,7 +456,7 @@ export const quoted = (tenantId: string, ids: readonly string[]) =>
     ? Effect.succeed<readonly FoundClause[]>([])
     : shelf.query((k) =>
         sql<FoundClause>`
-          select l.id, e.charter_id as "charterId", e.title as charter, l.label, l.path, l.seat,
+          select l.id, l.key, e.charter_id as "charterId", e.title as charter, l.label, l.path, l.seat,
             l.origin, l.topic, l.body
           from charter_clauses l
           join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id

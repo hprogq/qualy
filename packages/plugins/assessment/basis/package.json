@@ -17,6 +17,9 @@
       "default": "./src/client/ChartersPage.tsx"
     },
     "./client/api": "./src/client/api.ts",
+    "./client/points/RoundPoints": "./src/client/points/RoundPoints.tsx",
+    "./client/points/RoundPointsFigure": "./src/client/points/RoundPointsFigure.tsx",
+    "./client/question/QuestionBasis": "./src/client/question/QuestionBasis.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json"
   },
