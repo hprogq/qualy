@@ -48,6 +48,17 @@ const wordsOf = (paragraph: Element): string =>
     )
     .join('')
 
+/** the letters a run is set in, and whether they lean or have a line under them */
+const faceOf = (properties: Element | undefined): string => {
+  const name =
+    childOf(properties, 'a:ea')?.attributes['typeface'] ??
+    childOf(properties, 'a:latin')?.attributes['typeface'] ??
+    ''
+  const leans = properties?.attributes['i'] === '1' ? ['i'] : []
+  const lined = (properties?.attributes['u'] ?? 'none') === 'none' ? [] : ['u']
+  return [name, ...leans, ...lined].join(' ').trim()
+}
+
 const lookOf = (paragraph: Element): Look | undefined => {
   const runs = childrenOf(paragraph).filter(
     (child) => child.name === 'a:r' && wordsIn(childOf(child, 'a:t')).trim() !== '',
@@ -56,8 +67,15 @@ const lookOf = (paragraph: Element): Look | undefined => {
   const size = Math.max(0, ...properties.map((one) => sizeOf(one) ?? 0))
   const bold = runs.length > 0 && properties.every((one) => one?.attributes['b'] === '1')
   const centred = childOf(paragraph, 'a:pPr')?.attributes['algn'] === 'ctr'
-  return size > 0 || bold || centred
-    ? { ...(size > 0 ? { size } : {}), ...(bold ? { bold } : {}), ...(centred ? { centred } : {}) }
+  const faces = new Set(properties.map(faceOf))
+  const [face = ''] = faces
+  return size > 0 || bold || centred || (faces.size === 1 && face !== '')
+    ? {
+        ...(size > 0 ? { size } : {}),
+        ...(faces.size === 1 && face !== '' ? { face } : {}),
+        ...(bold ? { bold } : {}),
+        ...(centred ? { centred } : {}),
+      }
     : undefined
 }
 

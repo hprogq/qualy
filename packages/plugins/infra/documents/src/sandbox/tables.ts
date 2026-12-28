@@ -22,6 +22,7 @@ export interface Part {
   readonly place: Place
   readonly block: number
   readonly size?: number
+  readonly face?: string
   readonly bold?: boolean
 }
 

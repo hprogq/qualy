@@ -17,8 +17,22 @@ interface Style {
   readonly numbered: Numbered | undefined
   readonly outline: number | undefined
   readonly size: number | undefined
+  readonly face: string | undefined
   readonly bold: boolean | undefined
   readonly centred: boolean | undefined
+}
+
+/** the letters words are set in, and whether they lean or have a line under them */
+const faceOf = (properties: Element | undefined): string | undefined => {
+  const letters = childOf(properties, 'w:rFonts')?.attributes ?? {}
+  const name = ['w:eastAsia', 'w:ascii', 'w:hAnsi', 'w:eastAsiaTheme', 'w:asciiTheme']
+    .flatMap((kind) => letters[kind] ?? [])
+    .at(0)
+  const done = ['w:i', 'w:u'].filter((kind) => {
+    const one = childOf(properties, kind)
+    return one !== undefined && !['0', 'false', 'none'].includes(one.attributes['w:val'] ?? '1')
+  })
+  return name === undefined && done.length === 0 ? undefined : [name ?? '', ...done].join(' ')
 }
 
 /** how a run or a style sets its words: sizes are counted in halves of a point */
@@ -27,6 +41,7 @@ const setOf = (properties: Element | undefined) => {
   const bold = childOf(properties, 'w:b')
   return {
     size: Number.isFinite(size) && size > 0 ? size / 2 : undefined,
+    face: faceOf(properties),
     bold:
       bold === undefined ? undefined : !['0', 'false'].includes(bold.attributes['w:val'] ?? '1'),
   }
@@ -44,7 +59,12 @@ interface Read {
   boxes: Element[]
   pictures: string[]
   /** each stretch of words set in one way, and how many letters it has */
-  runs: { readonly letters: number; readonly size?: number; readonly bold?: boolean }[]
+  runs: {
+    readonly letters: number
+    readonly size?: number
+    readonly face?: string
+    readonly bold?: boolean
+  }[]
 }
 
 export const openWord = async (file: Uint8Array, picture: Pictures): Promise<Opened> => {
@@ -117,11 +137,12 @@ export const openWord = async (file: Uint8Array, picture: Pictures): Promise<Ope
             const before = into.words.length
             read(child, into)
             const letters = into.words.slice(before).trim().length
-            const { size, bold } = setOf(childOf(child, 'w:rPr'))
+            const { size, face, bold } = setOf(childOf(child, 'w:rPr'))
             if (letters > 0) {
               into.runs.push({
                 letters,
                 ...(size === undefined ? {} : { size }),
+                ...(face === undefined ? {} : { face }),
                 ...(bold === undefined ? {} : { bold }),
               })
             }
@@ -183,6 +204,8 @@ export const openWord = async (file: Uint8Array, picture: Pictures): Promise<Ope
     const all = runs.reduce((sum, { letters }) => sum + letters, 0)
     const sizes = new Map<number, number>()
     const own = inherited(style, (one) => one.size) ?? usual.size
+    const usually = inherited(style, (one) => one.face) ?? usual.face ?? ''
+    const faces = new Set(runs.map(({ face = usually }) => face))
     let heavy = 0
     const plainly = inherited(style, (one) => one.bold) ?? usual.bold ?? false
     for (const { letters, size = own, bold = plainly } of runs) {
@@ -196,6 +219,7 @@ export const openWord = async (file: Uint8Array, picture: Pictures): Promise<Ope
       ? undefined
       : {
           ...(size === undefined ? {} : { size }),
+          ...(faces.size === 1 && !faces.has('') ? { face: [...faces][0]! } : {}),
           ...(bold ? { bold } : {}),
           ...(centred ? { centred } : {}),
         }

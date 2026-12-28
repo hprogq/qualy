@@ -178,7 +178,7 @@ const pdfPage = (page: mupdf.Page, number: number, wanted: Wanted): Page => {
   ]
   const seen = lookedAt(page, place)
   const lines = using(page.toStructuredText('preserve-whitespace'), (text) =>
-    linesOf(JSON.parse(text.asJSON()) as Structured, place, seen.rules),
+    linesOf(JSON.parse(text.asJSON()) as Structured, setAs(text), place, seen.rules),
   )
   const letters = lines.map(({ text }) => text.replace(/\s/gu, '')).join('')
   const covered = seen.figures.some(([l, t, r, b]) => (r - l) * (b - t) > 700_000)
@@ -328,7 +328,6 @@ interface Structured {
     readonly type: string
     readonly lines?: readonly {
       readonly text: string
-      readonly font: { readonly weight: string; readonly size: number }
       readonly bbox: {
         readonly x: number
         readonly y: number
@@ -337,6 +336,66 @@ interface Structured {
       }
     }[]
   }[]
+}
+
+/** a file that brings part of a set of letters puts six of its own before the name */
+const faceOf = (name: string) => name.replace(/^[A-Z]{6}\+/u, '')
+
+type SetAs = Pick<Part, 'size' | 'face' | 'bold'>
+
+/** so much of a line is set in one way for it to be the line's */
+const MOSTLY = 0.6
+const WHOLLY = 0.9
+
+/** what there is most of, and how much of all it is */
+const mostOf = <T>(counts: ReadonlyMap<T, number>): readonly [T | undefined, number] => {
+  const all = [...counts.values()].reduce((sum, many) => sum + many, 0)
+  const [first] = [...counts].toSorted(([, a], [, b]) => b - a)
+  return first === undefined ? [undefined, 0] : [first[0], first[1] / all]
+}
+
+/**
+ * How each line is set, by most of its letters. A figure or a mark in a line
+ * is often set in letters of its own, and says nothing of the line.
+ */
+const setAs = (text: mupdf.StructuredText): readonly SetAs[] => {
+  const known = new Map<number, { readonly face: string; readonly bold: boolean }>()
+  const lines: SetAs[] = []
+  let faces = new Map<string, number>()
+  let sizes = new Map<number, number>()
+  let weights = new Map<boolean, number>()
+  const count = <T>(counts: Map<T, number>, one: T, much: number) =>
+    counts.set(one, (counts.get(one) ?? 0) + much)
+  text.walk({
+    beginLine: () => {
+      faces = new Map()
+      sizes = new Map()
+      weights = new Map()
+    },
+    onChar: (letter, _origin, font, size) => {
+      if (/\s/u.test(letter)) return
+      const { face, bold } = known.get(font.pointer) ?? {
+        face: faceOf(font.getName()),
+        bold: font.isBold(),
+      }
+      known.set(font.pointer, { face, bold })
+      const much = /\p{L}/u.test(letter) ? 1 : 0.01
+      count(faces, face, much)
+      count(weights, bold, much)
+      count(sizes, Math.round(size * 100) / 100, much)
+    },
+    endLine: () => {
+      const [face, share] = mostOf(faces)
+      const [bold, heavy] = mostOf(weights)
+      const [size] = mostOf(sizes)
+      lines.push({
+        ...(size === undefined ? {} : { size }),
+        ...(face !== undefined && share >= MOSTLY ? { face } : {}),
+        ...(bold === true && heavy >= WHOLLY ? { bold: true } : {}),
+      })
+    },
+  })
+  return lines
 }
 
 /** as far apart as two words of a sentence never are */
@@ -350,23 +409,18 @@ const CELL_LETTERS = 24
  */
 const linesOf = (
   { blocks }: Structured,
+  set: readonly SetAs[],
   place: (l: number, t: number, r: number, b: number) => Place,
   rules: readonly Rule[],
 ): readonly Line[] => {
+  let at = 0
   const all = blocks.flatMap(({ lines = [] }, block) =>
-    lines.flatMap(({ text, font, bbox: { x, y, w, h } }): Part[] =>
-      text.trim() === ''
+    lines.flatMap(({ text, bbox: { x, y, w, h } }): Part[] => {
+      const looks = set[at++]
+      return text.trim() === ''
         ? []
-        : [
-            {
-              text: text.trim(),
-              place: place(x, y, x + w, y + h),
-              block,
-              size: font.size,
-              ...(font.weight === 'bold' ? { bold: true } : {}),
-            },
-          ],
-    ),
+        : [{ text: text.trim(), place: place(x, y, x + w, y + h), block, ...looks }]
+    }),
   )
   const tables = tablesOf(rules, all)
   const tabled = new Set(tables.flatMap(({ parts }) => [...parts]))
@@ -386,10 +440,10 @@ const linesOf = (
   }
   const lines = rows.map(lineOf)
   const ruled = tables.map(({ rows: some }) =>
-    some.map(({ cells, place: at }): Line => ({
+    some.map(({ cells, place: within }): Line => ({
       // what several cells share is said once
       text: cells.filter((cell, n) => cell !== '' && cell !== cells[n - 1]).join(' '),
-      place: at,
+      place: within,
       cells,
     })),
   )
@@ -420,6 +474,8 @@ const lineOf = (row: readonly Part[]): Line => {
   const letters = across.flatMap(({ text, size }) => [...text].map(() => size ?? 0))
   const size = letters.toSorted((a, b) => a - b)[Math.floor(letters.length / 2)] ?? 0
   const bold = across.every((part) => part.bold)
+  const [face] = new Set(across.map((part) => part.face))
+  const alike = across.every((part) => part.face === face)
   return {
     text: cells.join(' '),
     place: [
@@ -430,7 +486,13 @@ const lineOf = (row: readonly Part[]): Line => {
     ],
     ...(cells.length > 1 ? { cells } : {}),
     ...(size > 0 || bold
-      ? { look: { ...(size > 0 ? { size } : {}), ...(bold ? { bold } : {}) } }
+      ? {
+          look: {
+            ...(size > 0 ? { size } : {}),
+            ...(alike && face ? { face } : {}),
+            ...(bold ? { bold } : {}),
+          },
+        }
       : {}),
   }
 }

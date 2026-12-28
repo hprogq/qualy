@@ -198,7 +198,10 @@ describe('a pdf', () => {
       written('Everybody is quiet.', 60, 700),
     ].join('\n')
     const [page] = await pagesOf(pdf([{ draw }]))
-    expect(page!.lines.map(({ look }) => look)).toEqual([{ size: 20 }, { size: 12 }])
+    expect(page!.lines.map(({ look }) => look)).toEqual([
+      { size: 20, face: 'Helvetica' },
+      { size: 12, face: 'Helvetica' },
+    ])
   })
 
   it('shows a part of a page as large as it is asked for', async () => {

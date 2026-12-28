@@ -18,11 +18,14 @@ export const Place = Schema.Tuple([Thousandths, Thousandths, Thousandths, Thousa
 export type Place = typeof Place.Type
 
 /**
- * How words are set, as far as the file says: how large, in points, and
- * whether heavy or in the middle. It is what a reader tells a heading by.
+ * How words are set, as far as the file says: how large, in points, in which
+ * letters, and whether heavy or in the middle. It is what a reader tells a
+ * heading by.
  */
 export const Look = Schema.Struct({
   size: Schema.optionalKey(Schema.Number),
+  /** the letters by their name, with what is done to them: only good for telling some from others */
+  face: Schema.optionalKey(Schema.String),
   bold: Schema.optionalKey(Schema.Boolean),
   centred: Schema.optionalKey(Schema.Boolean),
 })
