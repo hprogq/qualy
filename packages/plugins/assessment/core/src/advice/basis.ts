@@ -1,5 +1,6 @@
 import { Context, Effect, Layer } from 'effect'
-import { type Contributed, ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
+import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
+import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 
 // What a question is judged by, beyond the rule written on it: whatever other
 // plugins keep of it.
@@ -30,49 +31,45 @@ export interface BasisText {
   readonly version: string
 }
 
-/** bound once while the catalog builds, over the running services */
+/**
+ * Whoever keeps some of it. It is read with a query and nothing else, so it
+ * is there before any service is: for the page that shows it as for work done
+ * with nobody watching.
+ */
 export interface BasisKeeper {
   /** everything that is this question's, in the order it is to be read */
   readonly of: (
     tenantId: string,
     batchId: string,
     itemId: string,
-  ) => Effect.Effect<readonly BasisText[]>
+  ) => Effect.Effect<readonly BasisText[], QueryFailed, Orm>
 }
 
-export interface BasisRegistration<R = never> {
-  readonly bind: Effect.Effect<BasisKeeper, never, R>
-}
-
-export const BasisPoint = ExtensionPoint.make<BasisRegistration<unknown>>(
-  '@qualy/plugin-assessment/basis',
-  { phase: 'runtime' },
-)
+export const BasisKeepers = ExtensionPoint.make<BasisKeeper>('@qualy/plugin-assessment/basis', {
+  phase: 'prepare',
+})
 
 /** what a question is judged by, whichever plugin keeps it */
 export class BasisCatalog extends Context.Service<BasisCatalog, BasisKeeper>()(
   '@qualy/plugin-assessment/BasisCatalog',
-) {}
-
-/** the keepers, asked one after another, in the order of their plugins */
-export const bindBasis = <R>(contributions: readonly Contributed<BasisRegistration<R>>[]) =>
-  Effect.gen(function* () {
-    const keepers = yield* Effect.forEach(contributions, ({ value }) => value.bind)
-    return BasisCatalog.of({
+) {
+  /** the keepers, asked one after another, in the order of their plugins */
+  static readonly of_ = (keepers: readonly BasisKeeper[]) =>
+    BasisCatalog.of({
       of: (tenantId, batchId, itemId) =>
         Effect.map(
           Effect.forEach(keepers, (keeper) => keeper.of(tenantId, batchId, itemId)),
           (texts) => texts.flat(),
         ),
     })
-  })
+}
 
 export const Basis = {
   /** declares that this plugin keeps something questions are judged by */
-  keep: <R>(registration: BasisRegistration<R>): PluginFeature =>
-    Plugin.contribute(BasisPoint, registration),
+  keep: (keeper: BasisKeeper): PluginFeature => Plugin.contribute(BasisKeepers, keeper),
 
-  provider: Plugin.provideExtension(BasisPoint, {
-    compile: (contributions) => Layer.effect(BasisCatalog, bindBasis(contributions)),
+  provider: Plugin.provideExtension(BasisKeepers, {
+    compile: (contributions) =>
+      Layer.succeed(BasisCatalog, BasisCatalog.of_(contributions.map(({ value }) => value))),
   }),
 }

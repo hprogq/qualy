@@ -8,14 +8,14 @@
 
 import { assembledLayer } from '@qualy/api-kit/assembled'
 import type { Contributed } from '@qualy/plugin-kit'
-import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
+import { memoryBackend, storageOver, type MemoryBackend } from '@qualy/plugin-storage/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { Clock, Effect, Layer } from 'effect'
 import { effectiveState } from './phase/engine/queue.ts'
 import { arrangementOf, toSnapshots } from './phase/plan.ts'
 import { type AdviserRegistration, Advisers, bindAdvisers } from './advice/advice.ts'
 import { Arrivals, type MaterialFollower } from './advice/arrivals.ts'
-import { BasisCatalog, type BasisRegistration, bindBasis } from './advice/basis.ts'
+import { BasisCatalog, type BasisKeeper } from './advice/basis.ts'
 import { claimsLayer } from './advice/reading.ts'
 import {
   ItemTypeCatalog,
@@ -82,7 +82,7 @@ const byKey = <K extends string, T extends { readonly [key in K]: string }>(
  * the way the host does. The suite brings the rest: rbac, audit, a database
  * with every table, and whatever its calculators ask for.
  */
-export const assessmentTestLayer = <C = never, P = never, K = never, B = never, A = never>({
+export const assessmentTestLayer = <C = never, P = never, K = never, A = never>({
   itemTypes,
   calculators = [],
   policies = [],
@@ -90,6 +90,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, B = never, 
   followers = [],
   basis = [],
   advisers = [],
+  files = memoryBackend(),
 }: {
   readonly itemTypes: readonly ItemTypeDriver[]
   /** besides the ones this plugin has */
@@ -99,14 +100,15 @@ export const assessmentTestLayer = <C = never, P = never, K = never, B = never, 
   readonly kept?: readonly KeptRoundsRegistration<K>[]
   /** whoever is told of material as it comes */
   readonly followers?: readonly MaterialFollower[]
-  readonly basis?: readonly BasisRegistration<B>[]
+  readonly basis?: readonly BasisKeeper[]
   readonly advisers?: readonly AdviserRegistration<A>[]
+  /** where uploads are kept, for a suite that has to put something in them */
+  readonly files?: MemoryBackend
 }) => {
   const contributed = <T>(values: readonly T[]): readonly Contributed<T>[] =>
     values.map((value) => ({ pluginId: '@qualy/plugin-under-test', value }))
   const installed: readonly CalculatorRegistration<C>[] = [...builtinCalculators, ...calculators]
   return Layer.effect(Advisers, bindAdvisers(contributed(advisers))).pipe(
-    Layer.provideMerge(Layer.effect(BasisCatalog, bindBasis(contributed(basis)))),
     Layer.provideMerge(Layer.merge(serviceLayer, claimsLayer)),
     Layer.provideMerge(
       Layer.mergeAll(
@@ -122,9 +124,10 @@ export const assessmentTestLayer = <C = never, P = never, K = never, B = never, 
           calculators: byKey('ref', installed),
           aggregators: byKey('ref', builtinAggregators),
         }),
-        storageOver(memoryBackend()),
+        storageOver(files),
         assembledLayer,
         Layer.succeed(Arrivals, Arrivals.of_(followers)),
+        Layer.succeed(BasisCatalog, BasisCatalog.of_(basis)),
       ),
     ),
   )
