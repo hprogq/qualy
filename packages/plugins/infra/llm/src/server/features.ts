@@ -125,6 +125,12 @@ export const makeFeatures = Effect.gen(function* () {
   })
   // Exact effective conditions for one-off approvals, independent of display text.
   const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
+  /**
+   * The same, each in words: for a plugin that has to ask somebody besides
+   * the institution about an ability of its own, and keeps what they said to it.
+   */
+  const explained = (code: string, locale: SupportedLocale) =>
+    current.get(code)?.explain(locale) ?? []
   /** what may be used in a conversation of this service */
   const capabilities = (service: string) =>
     root?.code === service
@@ -293,6 +299,7 @@ export const makeFeatures = Effect.gen(function* () {
     info,
     deployment,
     conditionKeys,
+    explained,
     capabilities,
     carried,
     declared,
