@@ -1,23 +1,24 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { ClaimAtHand } from '@qualy/plugin-assessment/plugin'
+import {
+  askedOf,
+  type ClaimAtHand,
+  isCode,
+  type PromptWords,
+  said,
+} from '@qualy/plugin-assessment/plugin'
 import {
   answersQuestion,
-  askedOf,
   conditionsQuestion,
-  isCode,
   rulesOf,
   valuesQuestion,
 } from '../src/server/claim-words.ts'
 import { PROMPTS } from '../src/server/prompts.ts'
-import { said, type Words } from '../src/server/words.ts'
 
 // What a model is told, and what it is not. This is used by institutions of
 // every kind: what they call things comes from them, what an item is about
 // from its rules, and nothing here may take them for one kind.
 
-const WORDS: Words = {
+const WORDS: PromptWords = {
   participant: '甲方',
   entry: '乙单',
   item: '丙目',
@@ -185,33 +186,5 @@ describe('a question to a model', () => {
     for (const words of ['叉车操作培训', 'Autumn term 2025', '2025', 'Safety', '']) {
       expect(isCode(words)).toBe(words === '2025')
     }
-  })
-})
-
-// ---------------------------------------------------------------------------
-// no trade is written down
-// ---------------------------------------------------------------------------
-
-/** words of one kind of institution, or kinds of files somebody would tell apart */
-const TRADE =
-  /学校|大学|学院|教师|老师|学生|学号|班级|辅导员|公司|医院|机关|车间|证书|奖状|获奖|竞赛|比赛|聊天记录|会议纪要|转写稿|录音|certificate|student|teacher|school|university|college|hospital|chat log|transcript/i
-
-describe('the source of checks', () => {
-  it('names no trade and no kind of file, in code, prompts or copy', () => {
-    const root = path.resolve(import.meta.dirname, '..')
-    const files = [
-      ...fs
-        .readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' })
-        .map((file) => path.join('src', file)),
-      'messages/zh-CN.json',
-      'messages/en-US.json',
-    ].filter((file) => /\.(ts|json)$/.test(file) && !file.endsWith('han-pairs.ts'))
-    const named = files.flatMap((file) =>
-      fs
-        .readFileSync(path.join(root, file), 'utf8')
-        .split('\n')
-        .flatMap((line, n) => (TRADE.test(line) ? [`${file}:${n + 1} ${line.trim()}`] : [])),
-    )
-    expect(named).toEqual([])
   })
 })

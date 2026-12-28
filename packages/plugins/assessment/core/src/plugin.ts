@@ -82,8 +82,11 @@ export {
   type ClaimFile,
   type Determination,
   type EarlierWord,
+  type QuestionAsked,
   type UnitAbove,
 } from './advice/claim.ts'
+export { type Asked, askedOf, fieldsSaid, isCode } from './advice/fields.ts'
+export { PROMPT_LOCALE, type PromptWords, promptWords, said } from './advice/words.ts'
 export {
   Basis,
   BasisCatalog,

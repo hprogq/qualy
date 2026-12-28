@@ -5,6 +5,7 @@ import {
   BasisCatalog,
   type BasisText,
   type ClaimAtHand,
+  promptWords,
 } from '@qualy/plugin-assessment/plugin'
 import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/server'
 import { Documents } from '@qualy/plugin-documents/server'
@@ -24,7 +25,6 @@ import { type Digests, digestsOf } from './digests.ts'
 import { answersFound, conditionsFound, settingOf, valuesFound } from './judging.ts'
 import { materialOf } from './material.ts'
 import { agreedNow, openFor } from './standing.ts'
-import { wordsOf } from './words.ts'
 
 // One claim held against its material, from beginning to end.
 //
@@ -146,7 +146,7 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
     waitedFor: false,
     basis: agreed.pipe(Effect.orDie),
   })
-  const words = yield* wordsOf(tenantId)
+  const words = yield* promptWords(tenantId)
   const { held, unread } = yield* materialOf({ claim, storage, documents, ask })
   const seen = held.filter(({ sheet }) => sheet.clear !== 'none')
   yield* add({ unread }, null)

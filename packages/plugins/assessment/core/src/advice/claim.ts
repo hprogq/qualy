@@ -20,6 +20,19 @@ export interface ClaimField {
   readonly value: unknown
 }
 
+/** a question as its claims are judged by it, apart from any of them */
+export interface QuestionAsked {
+  readonly title: string
+  /** the groups it counts into, the outermost first */
+  readonly groups: readonly string[]
+  /** what whoever files is told */
+  readonly guidance: string | null
+  /** the rule it goes by */
+  readonly rule: string | null
+  readonly fields: readonly Omit<ClaimField, 'value'>[]
+  readonly determinations: readonly Determination[]
+}
+
 /** something a reviewer settles before the claim can count */
 export interface Determination {
   readonly id: string
@@ -80,17 +93,7 @@ export interface ClaimAtHand {
   readonly contested: boolean
   /** the material has to be of this time; the last day is not in it any more */
   readonly range: { readonly start: string; readonly end: string }
-  readonly question: {
-    readonly title: string
-    /** the groups it counts into, the outermost first */
-    readonly groups: readonly string[]
-    /** what whoever files is told */
-    readonly guidance: string | null
-    /** the rule it goes by */
-    readonly rule: string | null
-    readonly fields: readonly ClaimField[]
-    readonly determinations: readonly Determination[]
-  }
+  readonly question: Omit<QuestionAsked, 'fields'> & { readonly fields: readonly ClaimField[] }
   readonly subject: {
     readonly participantId: string
     readonly userId: string
@@ -114,6 +117,12 @@ export class AssessmentClaims extends Context.Service<
   {
     /** the claim a round is about, as it is now; null for no round of this tenant */
     readonly atHand: (tenantId: string, instanceId: string) => Effect.Effect<ClaimAtHand | null>
+    /** a question as it stands now, for a claim nobody has filed yet; null for none of this round */
+    readonly question: (
+      tenantId: string,
+      batchId: string,
+      itemId: string,
+    ) => Effect.Effect<QuestionAsked | null>
     /** every open round of a tenant whose claim is still waiting, oldest first, after one of them */
     readonly open: (
       tenantId: string,

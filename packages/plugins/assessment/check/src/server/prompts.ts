@@ -4,7 +4,7 @@
 // that is changed is measured again, gets another number, and answers kept
 // under the old one still say what was asked. They speak of material, items
 // and people as any institution has them. {words} in braces are what this
-// one calls things (words.ts); what an item is about, and how it is decided,
+// one calls things (the core says them); what an item is about, and how it is decided,
 // only its own rules say.
 
 export interface PromptOf {

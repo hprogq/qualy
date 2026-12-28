@@ -1,3 +1,4 @@
+import { type Asked, isCode, PROMPT_LOCALE } from '@qualy/plugin-assessment/plugin'
 import {
   canonicalDecimal,
   choiceLabel,
@@ -11,11 +12,10 @@ import {
 import { validateValue } from '@qualy/value-schema/validate'
 import type { FieldFound, Note, ValueFound } from '../finding.ts'
 import type { FieldAnswer } from './answers.ts'
-import { type Asked, isCode, type NamedRule, shown } from './claim-words.ts'
+import { type NamedRule, shown } from './claim-words.ts'
 import { bare, standsIn } from './letters.ts'
 import { allWords, type Sheet } from './sheets.ts'
 import { spotsOf } from './spots.ts'
-import { LOCALE } from './words.ts'
 
 // What the material says of a field, beside what was filed in it.
 //
@@ -124,7 +124,7 @@ const truthOf = (value: unknown): boolean | null => {
 const optionOf = (schema: AtomicSchema, value: unknown): string | null =>
   'enum' in schema
     ? (schema.enum.find(
-        (one) => bare(choiceLabel(schema, one, LOCALE)) === bare(value) || one === value,
+        (one) => bare(choiceLabel(schema, one, PROMPT_LOCALE)) === bare(value) || one === value,
       ) ?? null)
     : null
 

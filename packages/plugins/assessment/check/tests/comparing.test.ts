@@ -1,3 +1,4 @@
+import type { Asked } from '@qualy/plugin-assessment/plugin'
 import { describe, expect, it } from 'vitest'
 import {
   DECIMAL_FORMAT,
@@ -7,7 +8,6 @@ import {
   type AtomicSchema,
 } from '@qualy/value-schema'
 import type { FieldAnswer, PersonAnswer } from '../src/server/answers.ts'
-import type { Asked } from '../src/server/claim-words.ts'
 import { comparedTo, datesOf, sameDay, sameNumber } from '../src/server/compare.ts'
 import { bare, distance, isHanName, standsIn } from '../src/server/letters.ts'
 import { partAround } from '../src/server/names.ts'

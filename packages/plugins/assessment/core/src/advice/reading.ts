@@ -1,22 +1,24 @@
 import { Effect, Layer } from 'effect'
 import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { entryRevisionOf, revisionAttachmentsOf } from '../entry/db.ts'
-import { revisionOf } from '../item/db.ts'
+import { type ItemRevisionRow, itemOf, revisionOf } from '../item/db.ts'
 import { basisOf, descriptionOf } from '../item/display.ts'
-import { ItemTypeCatalog } from '../plugin.ts'
+import { type ItemTypeDriver, ItemTypeCatalog } from '../plugin.ts'
 import { groupsAbove } from '../review/context-db.ts'
 import { instanceOf } from '../review/db.ts'
 import { supplementsOf, type SupplementRow } from '../review/supplement-db.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { recognitionFormFields } from '../scoring/recognition.ts'
 import { dieQuery } from '../server/context.ts'
-import { parseRange } from '../batch/detail.ts'
+import { oneBatch } from '../batch/db.ts'
+import { type MaterialRange, parseRange } from '../batch/detail.ts'
 import {
   AssessmentClaims,
   type ClaimAtHand,
   type ClaimFile,
   type Determination,
   type EarlierWord,
+  type QuestionAsked,
 } from './claim.ts'
 import { openRounds, placedAs, wordsOnClaim } from './reading-db.ts'
 
@@ -90,6 +92,34 @@ const stillToAnswer = (
   ]
 }
 
+/** what a version of a question asks for, and what is settled about it afterwards */
+const asksFor = Effect.fnUntraced(function* (
+  driver: ItemTypeDriver | undefined,
+  revision: ItemRevisionRow,
+  range: MaterialRange,
+) {
+  const plan = yield* Effect.option(readScoringPlan(revision))
+  const bindings = plan._tag === 'Some' ? plan.value.defaultBindings : {}
+  return {
+    guidance: descriptionOf(revision.displayConfig),
+    rule: basisOf(revision.displayConfig),
+    fields: (driver?.bindableFields?.(revision.formConfig, { materialRange: range }) ?? []).map(
+      ({ fieldId, payloadKey, schema }) => ({ id: fieldId, key: payloadKey, schema }),
+    ),
+    determinations:
+      plan._tag === 'Some'
+        ? (recognitionFormFields(plan.value) ?? []).map(({ id, schema }): Determination => ({
+            id,
+            schema,
+            from: Object.hasOwn(bindings, id) ? (bindings[id]?.payloadKey ?? null) : null,
+          }))
+        : [],
+  }
+})
+
+const groupNames = (of: { tenantId: string; batchId: string; groupId: string }) =>
+  Effect.map(groupsAbove(of), (groups) => groups.map(({ name }) => name))
+
 const make = Effect.gen(function* () {
   const withDb = yield* withDatabase
   const itemTypes = yield* ItemTypeCatalog
@@ -113,16 +143,7 @@ const make = Effect.gen(function* () {
         ? revision.payload
         : driver.projectPayload(written.formConfig, judged.formConfig, revision.payload),
     )
-    const plan = yield* Effect.option(readScoringPlan(judged))
-    const bindings = plan._tag === 'Some' ? plan.value.defaultBindings : {}
-    const determinations =
-      plan._tag === 'Some'
-        ? (recognitionFormFields(plan.value) ?? []).map(({ id, schema }): Determination => ({
-            id,
-            schema,
-            from: Object.hasOwn(bindings, id) ? (bindings[id]?.payloadKey ?? null) : null,
-          }))
-        : []
+    const asks = yield* asksFor(driver, judged, range)
 
     const cited = new Map(
       (driver?.attachmentRefs(written.formConfig, revision.payload) ?? []).map((ref) => [
@@ -146,11 +167,6 @@ const make = Effect.gen(function* () {
       })),
     )
     const placed = yield* placedAs(tenantId, row.participantId)
-    const groups = yield* groupsAbove({
-      tenantId,
-      batchId: row.batchId,
-      groupId: row.scoreGroupId,
-    })
     return {
       tenantId,
       batchId: row.batchId,
@@ -166,18 +182,12 @@ const make = Effect.gen(function* () {
       range,
       question: {
         title: row.itemTitle,
-        groups: groups.map(({ name }) => name),
-        guidance: descriptionOf(judged.displayConfig),
-        rule: basisOf(judged.displayConfig),
-        fields: (driver?.bindableFields?.(judged.formConfig, { materialRange: range }) ?? []).map(
-          ({ fieldId, payloadKey, schema }) => ({
-            id: fieldId,
-            key: payloadKey,
-            schema,
-            value: Object.hasOwn(payload, payloadKey) ? payload[payloadKey] : undefined,
-          }),
-        ),
-        determinations,
+        groups: yield* groupNames({ tenantId, batchId: row.batchId, groupId: row.scoreGroupId }),
+        ...asks,
+        fields: asks.fields.map((field) => ({
+          ...field,
+          value: Object.hasOwn(payload, field.key) ? payload[field.key] : undefined,
+        })),
       },
       subject: {
         participantId: row.participantId,
@@ -193,7 +203,26 @@ const make = Effect.gen(function* () {
     } satisfies ClaimAtHand
   })
 
+  const question = Effect.fn('AssessmentClaims.question')(function* (
+    tenantId: string,
+    batchId: string,
+    itemId: string,
+  ) {
+    const item = yield* itemOf(tenantId, itemId)
+    const batch = yield* oneBatch(tenantId, batchId)
+    if (item === null || batch === null || item.batchId !== batchId) return null
+    const revision =
+      item.currentRevisionId === null ? null : yield* revisionOf(tenantId, item.currentRevisionId)
+    if (revision === null) return null
+    return {
+      title: item.title,
+      groups: yield* groupNames({ tenantId, batchId, groupId: item.scoreGroupId }),
+      ...(yield* asksFor(itemTypes.get(item.itemType), revision, parseRange(batch.materialRange))),
+    } satisfies QuestionAsked
+  })
+
   return AssessmentClaims.of({
+    question: (tenantId, batchId, itemId) => dieQuery(withDb(question(tenantId, batchId, itemId))),
     atHand: (tenantId, instanceId) =>
       dieQuery(
         withDb(

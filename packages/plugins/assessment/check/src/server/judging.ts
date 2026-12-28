@@ -1,13 +1,17 @@
 import { Effect } from 'effect'
-import type { BasisText, ClaimAtHand } from '@qualy/plugin-assessment/plugin'
+import {
+  type Asked,
+  askedOf,
+  type BasisText,
+  type ClaimAtHand,
+  type PromptWords,
+} from '@qualy/plugin-assessment/plugin'
 import type { Documents } from '@qualy/plugin-documents/server'
 import { type ConditionFound, NOTICES, type NoticeFound } from '../finding.ts'
 import { AnswersAnswer, ConditionsAnswer, type FieldAnswer, ValuesAnswer } from './answers.ts'
 import type { Asking, Picture } from './asking.ts'
 import {
   answersQuestion,
-  type Asked,
-  askedOf,
   conditionsQuestion,
   isCondition,
   type NamedRule,
@@ -23,7 +27,6 @@ import { ANSWERS, CONDITIONS, VALUES } from './prompts.ts'
 import type { Sheet } from './sheets.ts'
 import { spotsOf } from './spots.ts'
 import { type SecondLook, subjectFound } from './subject.ts'
-import type { Words } from './words.ts'
 
 // The three things asked of the material, each by itself: what it says in
 // every field, whether it meets each condition, and whether it answers what
@@ -69,7 +72,7 @@ export interface Setting {
   readonly sheets: readonly Sheet[]
   readonly pictures: readonly Picture[]
   readonly looked: readonly SecondLook[]
-  readonly words: Words
+  readonly words: PromptWords
   readonly ask: Asking
 }
 
@@ -79,7 +82,7 @@ export const settingOf = Effect.fnUntraced(function* (input: {
   readonly basis: readonly BasisText[]
   readonly held: readonly Held[]
   readonly documents: Documents['Service']
-  readonly words: Words
+  readonly words: PromptWords
   readonly ask: Asking
 }) {
   const { claim, basis, documents, words, ask } = input
