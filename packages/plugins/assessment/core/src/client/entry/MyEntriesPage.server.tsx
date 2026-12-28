@@ -1,7 +1,7 @@
 import { firstScreen } from '@qualy/web-rsc/first-screen'
 import type { SurfacePrefetch } from '@qualy/web-rsc/request'
-import { filingNoteSlot, ownClaimsNoteSlot } from '../../surfaces.ts'
-import { batchIdOf, keyed } from '../batch/batch-reads.server.ts'
+import { filingNoteSlot, ownClaimsNoteSlot, questionReadingSlot } from '../../surfaces.ts'
+import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
 import { readMyEntries } from './my-entries.server.ts'
 import MyEntriesPage from './MyEntriesPage.tsx'
 import { MineSkeleton } from '../mine/MineSkeleton.tsx'
@@ -14,15 +14,27 @@ import { MineSkeleton } from '../mine/MineSkeleton.tsx'
 // they are opened.
 
 /** what other plugins say of somebody's claims comes with the page they stand on */
-export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
-  slotReferences: [ownClaimsNoteSlot, filingNoteSlot].flatMap((slot) =>
-    (manifest.slots[slot.key] ?? []).map(({ id }) => ({
-      kind: 'slot' as const,
-      slot: slot.key,
-      id,
-    })),
-  ),
-})
+export const prefetch: SurfacePrefetch = async ({ manifest, params, url }) => {
+  const batchId = batchIdOf(params)
+  const itemId = url.searchParams.get('open') ?? ''
+  // what is said of a question comes with the one that is open
+  const reading = batchId !== undefined && namesRecord(itemId) ? [{ batchId, itemId }] : null
+  const drawn = [
+    { slot: ownClaimsNoteSlot, contexts: [] },
+    { slot: filingNoteSlot, contexts: [] },
+    ...(reading === null ? [] : [{ slot: questionReadingSlot, contexts: reading }]),
+  ]
+  return {
+    slotReferences: drawn.flatMap(({ slot, contexts }) =>
+      (manifest.slots[slot.key] ?? []).map(({ id }) => ({
+        kind: 'slot' as const,
+        slot: slot.key,
+        id,
+        contexts,
+      })),
+    ),
+  }
+}
 
 export default function MyEntries({
   params = {},

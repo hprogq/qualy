@@ -520,21 +520,40 @@ export const frozenLiveChannels = async (browser: Browser, batch: string) => {
 }
 
 export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId: string) => {
-  const { userId, typeId } = await scratch.row<{ userId: string; typeId: string }>(
-    'select id as "userId", user_type_id as "typeId" from users where email = $1',
+  const { userId, typeId, orgNodeId } = await scratch.row<{
+    userId: string
+    typeId: string
+    orgNodeId: string
+  }>(
+    'select id as "userId", user_type_id as "typeId", primary_org_node_id as "orgNodeId" from users where email = $1',
     [accounts.student.email],
   )
   const { roleId } = await scratch.row<{ roleId: string }>(
     'select id as "roleId" from roles where code = $1',
     ['org-manager'],
   )
-  const response = await fetch(`${site}/api/assessment/formula-functions`, {
-    method: 'POST',
-    headers: { cookie: await sessionOf('admin'), 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'RSC entry acceptance', language: LANGUAGE }),
+  const cookie = await sessionOf('admin')
+  const made = async <Made>(address: string, input: object): Promise<Made> => {
+    const response = await fetch(`${site}/api/assessment/${address}`, {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    if (!response.ok) {
+      throw new Error(`could not create an entry's ${address}: ${response.status}`)
+    }
+    return (await response.json()) as Made
+  }
+  const name = 'RSC entry acceptance'
+  const { function: formula } = await made<{ function: { id: string } }>('formula-functions', {
+    name,
+    language: LANGUAGE,
   })
-  if (!response.ok) throw new Error(`could not create the entry's formula: ${response.status}`)
-  const { function: formula } = (await response.json()) as { function: { id: string } }
+  const dictionary = await made<{ dictionaryId: string }>('dictionaries', {
+    orgNodeId,
+    name,
+    nameColumn: 'Name',
+  })
   const plugins = await collectWebPlugins()
   await acceptEntries({
     site,
@@ -557,9 +576,11 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
       typeId: { id: typeId },
       roleId: { id: roleId },
       functionId: { id: formula.id },
-      // This fixture has neither a published formula nor a submitted review.
-      // These two entries cover their explicit missing-record states only.
+      dictionaryId: { id: dictionary.dictionaryId },
+      // This fixture has no published formula, no regulation that was read and
+      // no submitted review: these cover the page of one that is not there.
       versionId: { id: '00000000-0000-4000-8000-000000000001', missing: true },
+      charterId: { id: '00000000-0000-4000-8000-000000000003', missing: true },
       instanceId: { id: '00000000-0000-4000-8000-000000000002', missing: true },
     },
     hydrated,

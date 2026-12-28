@@ -183,7 +183,8 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.library_title),
       icon: 'scroll-text',
-      order: 10,
+      // the library opens on whichever of all its pages comes first: the formulas
+      order: 40,
       group: 'assessment-basis/library',
     },
   }),
@@ -205,7 +206,7 @@ const plugin = Plugin.define(
     navigation: {
       label: text(m.dictionaries_title),
       icon: 'table-2',
-      order: 20,
+      order: 50,
       group: 'assessment-basis/library',
     },
   }),

@@ -29,12 +29,27 @@
       "default": "./src/client/FrontFigures.tsx"
     },
     "./client/api": "./src/client/api.ts",
-    "./client/bench/ClaimBasis": "./src/client/bench/ClaimBasis.tsx",
+    "./client/bench/ClaimBasis": {
+      "react-server": "./src/client/bench/ClaimBasis.server.tsx",
+      "default": "./src/client/bench/ClaimBasis.tsx"
+    },
     "./client/bench/ClausePiece": "./src/client/bench/ClausePiece.tsx",
-    "./client/points/RoundPoints": "./src/client/points/RoundPoints.tsx",
-    "./client/points/RoundPointsFigure": "./src/client/points/RoundPointsFigure.tsx",
-    "./client/question/QuestionBasis": "./src/client/question/QuestionBasis.tsx",
-    "./client/reading/QuestionReading": "./src/client/reading/QuestionReading.tsx",
+    "./client/points/RoundPoints": {
+      "react-server": "./src/client/points/RoundPoints.server.tsx",
+      "default": "./src/client/points/RoundPoints.tsx"
+    },
+    "./client/points/RoundPointsFigure": {
+      "react-server": "./src/client/points/RoundPointsFigure.server.tsx",
+      "default": "./src/client/points/RoundPointsFigure.tsx"
+    },
+    "./client/question/QuestionBasis": {
+      "react-server": "./src/client/question/QuestionBasis.server.tsx",
+      "default": "./src/client/question/QuestionBasis.tsx"
+    },
+    "./client/reading/QuestionReading": {
+      "react-server": "./src/client/reading/QuestionReading.server.tsx",
+      "default": "./src/client/reading/QuestionReading.tsx"
+    },
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
     "./package.json": "./package.json",

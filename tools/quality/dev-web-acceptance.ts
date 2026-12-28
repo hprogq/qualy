@@ -175,6 +175,8 @@ export const acquire = (prepared, context) => web.acquire({
           })
         })
       })()`)
+      // where a step before it fails, that is what is told, and not that the page went
+      firstFrame.catch(() => {})
       await library.locator(`a[href="${route}"]`).first().click()
       await library.waitForURL(`${site}${route}`)
       const painted = await firstFrame
