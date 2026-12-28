@@ -245,6 +245,11 @@ export const management = Effect.fn('Llm.management')(function* (
                   if (c === root && c.onDisable) yield* c.onDisable(tenantId)
                   if (c !== root && root.onCloseCapability)
                     yield* root.onCloseCapability(tenantId, feature)
+                  // what works with nobody there keeps what it did itself
+                  for (const ability of c === root ? catalog : [c]) {
+                    if (ability.kind === 'background' && ability.onClose)
+                      yield* ability.onClose(tenantId)
+                  }
                 }
                 yield* audit.record(AdministrationChanged, {
                   tenantId,

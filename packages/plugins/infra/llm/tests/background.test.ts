@@ -215,6 +215,31 @@ describe.runIf(postgresAvailable)('a background ability', () => {
     }
   })
 
+  it('is told when an institution closes it, or the service it belongs to', () => {
+    const closed: string[] = []
+    const told = {
+      ...minutes,
+      onClose: (tenantId: string) => Effect.sync(() => void closed.push(tenantId)),
+    }
+    return inDatabase(
+      'closed',
+      () =>
+        Effect.gen(function* () {
+          const { admin } = yield* seed('closed')
+          const times = Effect.sync(() => closed.filter((id) => id === admin.tenantId).length)
+          yield* change(admin, { kind: 'enable', capabilities: [told.code] })
+          expect(yield* times).toBe(0)
+          yield* change(admin, { kind: 'close', capabilities: [told.code] })
+          expect(yield* times).toBe(1)
+          yield* change(admin, { kind: 'open', capabilities: [told.code] })
+          expect(yield* times).toBe(1)
+          yield* change(admin, { kind: 'disable' })
+          expect(yield* times).toBe(2)
+        }),
+      { stack: { features: [feature, told] } },
+    )
+  })
+
   it('sends nothing without its basis, and hands nothing over once that is gone', () =>
     inDatabase(
       'basis',

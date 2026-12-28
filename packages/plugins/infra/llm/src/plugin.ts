@@ -148,6 +148,12 @@ export interface AiBackground extends Declared {
    * asks it before sending and again before handing over the answer.
    */
   readonly basis?: AiTerm
+  /**
+   * An institution closed it, or the service it belongs to: whatever is still
+   * to be done is dropped and what was said is said no more, in the same
+   * transaction. Opening it again brings none of it back.
+   */
+  readonly onClose?: (tenantId: string) => Effect.Effect<void, never, Orm>
 }
 
 /** One use of AI, which an institution opens on its own. */
