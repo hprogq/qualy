@@ -58,35 +58,42 @@ export class Tasks extends Context.Service<
 
 const misuse = (message: string) => Effect.die(new Error(`Tasks: ${message}`))
 
+/**
+ * Puts work on record; the service's own `enqueue`, for whoever has a
+ * connection and nothing else: what follows another plugin's transaction is
+ * put together before any service is.
+ */
+export const enqueue = Effect.fn('Tasks.enqueue')(function* (given: NewTask | readonly NewTask[]) {
+  const tasks = Array.isArray(given) ? (given as readonly NewTask[]) : [given as NewTask]
+  if (tasks.length === 0) return
+  for (const { kind, subject } of tasks) {
+    if (!CODE.test(kind) || kind.length > 63) return yield* misuse(`"${kind}" names no kind`)
+    if (subject === '' || subject.length > 127) {
+      return yield* misuse(`${kind} is about ${subject.length} letters`)
+    }
+  }
+  const now = yield* Clock.currentTimeMillis
+  // one statement may not touch a row twice, so what is said twice is said once
+  const once = new Map(
+    tasks.map((task) => [
+      `${task.kind} ${task.subject}`,
+      {
+        tenantId: task.tenantId,
+        kind: task.kind,
+        subject: task.subject,
+        priority: PRIORITY[task.priority ?? 'usual'],
+        dueAt: new Date(now + Duration.toMillis(Duration.fromInputUnsafe(task.after ?? 0))),
+      },
+    ]),
+  )
+  yield* insertTasks([...once.values()], new Date(now))
+  for (const kind of new Set(tasks.map((task) => task.kind))) yield* pgNotify(CHANNEL, kind)
+})
+
 export const tasksLayer: Layer.Layer<Tasks> = Layer.sync(Tasks, () => {
   const handlers = new Map<string, BoundHandler>()
   return Tasks.of({
-    enqueue: Effect.fn('Tasks.enqueue')(function* (given) {
-      const tasks = Array.isArray(given) ? (given as readonly NewTask[]) : [given as NewTask]
-      if (tasks.length === 0) return
-      for (const { kind, subject } of tasks) {
-        if (!CODE.test(kind) || kind.length > 63) return yield* misuse(`"${kind}" names no kind`)
-        if (subject === '' || subject.length > 127) {
-          return yield* misuse(`${kind} is about ${subject.length} letters`)
-        }
-      }
-      const now = yield* Clock.currentTimeMillis
-      // one statement may not touch a row twice, so what is said twice is said once
-      const once = new Map(
-        tasks.map((task) => [
-          `${task.kind} ${task.subject}`,
-          {
-            tenantId: task.tenantId,
-            kind: task.kind,
-            subject: task.subject,
-            priority: PRIORITY[task.priority ?? 'usual'],
-            dueAt: new Date(now + Duration.toMillis(Duration.fromInputUnsafe(task.after ?? 0))),
-          },
-        ]),
-      )
-      yield* insertTasks([...once.values()], new Date(now))
-      for (const kind of new Set(tasks.map((task) => task.kind))) yield* pgNotify(CHANNEL, kind)
-    }),
+    enqueue,
     hurry: Effect.fn('Tasks.hurry')(function* (kind, subjects, priority) {
       if (subjects.length === 0) return
       const now = new Date(yield* Clock.currentTimeMillis)
