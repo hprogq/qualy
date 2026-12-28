@@ -1,5 +1,5 @@
 import { type Block, type Cut } from '../server/structure/blocks.ts'
-import { type LeftWhy, soundsLikeHeading, widthOf } from '../server/structure/lines.ts'
+import { type LeftWhy, mayName, soundsLikeHeading, widthOf } from '../server/structure/lines.ts'
 
 // The pieces of a file as the clauses an institution refers to.
 //
@@ -34,6 +34,10 @@ export interface LeftOut {
   readonly why: LeftWhy | 'title'
 }
 
+/** two letters set as wide as four have room between them that is no part of the word: 总 则 */
+const tidyName = (name: string) =>
+  /^\p{sc=Han}(?:[\s\u3000]+\p{sc=Han})+$/u.test(name) ? name.replace(/\s/gu, '') : name
+
 const cellOf = (cell: string) => cell.replaceAll('|', '\\|').replaceAll('\n', '<br>').trim()
 
 /** rows as they are kept in a clause, the first of them its head */
@@ -41,6 +45,52 @@ export const tableText = (rows: readonly (readonly string[])[]): string => {
   const [head = [], ...rest] = rows
   const line = (cells: readonly string[]) => `| ${cells.map(cellOf).join(' | ')} |`
   return [line(head), `|${' --- |'.repeat(head.length)}`, ...rest.map(line)].join('\n')
+}
+
+/** few enough letters for a cell to say what its row is about */
+const CELL_MOST = 40
+
+/**
+ * A table too large to be referred to as one thing, as what each of its rows
+ * is about: the rows with the same first cell together, under the head of the
+ * table. Where that is a number it is what people call them by.
+ */
+const partsOfTable = ({ rows, rowLines }: Block): readonly Omit<ClauseDraft, 'depth'>[] => {
+  if (rows === null || rowLines === null) return []
+  const [first] = rows
+  // a head of two rows has its first cell twice
+  const heads = Math.max(
+    1,
+    rows.findIndex(([cell]) => cell !== first![0]),
+  )
+  const groups: { rows: (readonly string[])[]; lines: string[] }[] = []
+  for (const [n, row] of rows.entries()) {
+    if (n < heads) continue
+    const last = groups.at(-1)
+    const same = last !== undefined && (row[0] === '' || row[0] === last.rows[0]![0])
+    if (same) last.rows.push(row)
+    else groups.push({ rows: [row], lines: [] })
+    groups.at(-1)!.lines.push(...rowLines[n]!)
+  }
+  // the head belongs to every one of them, and its lines to the first
+  groups[0]?.lines.unshift(...rowLines.slice(0, heads).flat())
+  return groups.map(({ rows: own, lines }) => {
+    const [cell = '', next = ''] = own[0]!
+    const plain = { kind: 'clause', lines, gap: false } as const
+    // a remark set across the whole table is no row of it
+    if (own.every((row) => row.length > 1 && row.every((one) => one === row[0]))) {
+      const body = own.map(([said = '']) => said).join('\n')
+      return { ...plain, label: '', topic: '', body }
+    }
+    const numbered = /^[\p{P}\s]*[\p{N}\p{L}]{0,3}\p{N}[\p{P}\s\p{N}]*$/u.test(cell)
+    const about = numbered ? next : cell
+    return {
+      ...plain,
+      label: numbered ? cell.trim() : '',
+      topic: widthOf(about) <= CELL_MOST ? about.replaceAll('\n', ' ').trim() : '',
+      body: tableText([...rows.slice(0, heads), ...own]),
+    }
+  })
 }
 
 /** a number that closes itself needs no room after it: （一）, ① */
@@ -51,6 +101,8 @@ const tight = (marker: string) =>
 const SERIES_LEAST = 4
 /** few enough words under a heading to be one clause and not a section of several, by how wide they are set */
 const WHOLE_MOST = 2_400
+/** as wide as something that says a thing by itself, and does not only name one */
+const STATEMENT = 60
 /** a list longer than this is several clauses, one to each thing in it */
 const LIST_MOST = 4_000
 
@@ -83,7 +135,7 @@ export const clausesOf = ({
   const articles = articlesOf(blocks)
 
   /** whether most of the numbers like this one, side by side with it, only name what follows */
-  const names = new Map<string, boolean>()
+  const nameful = new Map<string, boolean>()
   const seatOf = ({ parent, shape }: Block) => `${String(parent)} ${shape ?? ''}`
   for (const siblings of children.values()) {
     const groups = new Map<string, Block[]>()
@@ -95,17 +147,40 @@ export const clausesOf = ({
     }
     for (const [seat, group] of groups) {
       const naming = group.filter(({ kind, text }) => kind === 'heading' || soundsLikeHeading(text))
-      names.set(seat, naming.length * 2 >= group.length)
+      nameful.set(seat, naming.length * 2 >= group.length)
     }
+  }
+  /** whether its words name what stands under it, by themselves or as those of its kind do */
+  const namesBelow = (at: number): boolean => {
+    const block = blocks[at]!
+    return (
+      (children.get(at) ?? []).length > 0 &&
+      (soundsLikeHeading(block.text) ||
+        (nameful.get(seatOf(block)) === true && mayName(block.text)))
+    )
   }
   /** whether something further down is one of the articles, or a section of them */
   const above = (at: number): boolean =>
     (children.get(at) ?? []).some((child) => blocks[child]!.shape === articles || above(child))
+  /**
+   * Whether an article only names what its paragraphs say, each a statement of
+   * its own: § 4 (1) and § 4 (2) are two things to refer to. Where it says
+   * itself what they are, they are parts of what it says.
+   */
+  const divides = (at: number): boolean => {
+    const paragraphs = (children.get(at) ?? []).filter(
+      (child) => blocks[child]!.shape !== null && !blocks[child]!.shape!.endsWith('|sign'),
+    )
+    if (paragraphs.length < 2 || !namesBelow(at)) return false
+    const long = under(at).said.reduce((sum, one) => sum + widthOf(one), 0)
+    return long >= paragraphs.length * STATEMENT || long > WHOLE_MOST
+  }
   const isSection = (at: number): boolean => {
     const block = blocks[at]!
-    if (articles !== null && block.shape === articles) return false
+    if (articles !== null && block.shape === articles) return divides(at)
     if (articles !== null && above(at)) return true
-    return block.kind === 'heading' && (block.shape === null || names.get(seatOf(block)) === true)
+    if (block.kind === 'heading' && block.shape === null) return true
+    return namesBelow(at) && nameful.get(seatOf(block)) === true
   }
 
   const saidIn = ({ marker, text, rows }: Block): string =>
@@ -152,7 +227,7 @@ export const clausesOf = ({
       kind: 'clause',
       depth,
       label: signed ? '' : block.marker,
-      topic: topic || block.about,
+      topic: tidyName(topic || block.about),
       body: [signed && own !== '' ? saidIn(block) : own, ...below.said]
         .filter((one) => one !== '')
         .join('\n'),
@@ -167,14 +242,14 @@ export const clausesOf = ({
     if (block.lines.length > 0 && block.lines.every((id) => named.has(id)) && below.length === 0) {
       return
     }
-    const names = soundsLikeHeading(block.text) && below.length > 0
+    const names = namesBelow(at)
     if (isSection(at)) {
       if (names && isWhole(at)) return add(at, depth, block.text, '')
       clauses.push({
         kind: 'section',
         depth,
         label: block.marker,
-        topic: block.text,
+        topic: tidyName(block.text),
         body: '',
         lines: block.lines,
         gap: block.gap,
@@ -198,7 +273,11 @@ export const clausesOf = ({
         return
       }
     }
-    if (block.kind === 'table') add(at, depth, '', tableText(block.rows!))
+    if (block.kind === 'table') {
+      const parts = widthOf(tableText(block.rows!)) > LIST_MOST ? partsOfTable(block) : []
+      if (parts.length > 1) clauses.push(...parts.map((part) => ({ ...part, depth })))
+      else add(at, depth, '', tableText(block.rows!))
+    }
     // an article that begins by saying what it is about
     else if (names && block.shape === articles) add(at, depth, block.text, '')
     else add(at, depth, '', block.text)

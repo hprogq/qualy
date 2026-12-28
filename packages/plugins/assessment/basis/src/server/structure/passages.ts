@@ -14,6 +14,8 @@ export interface Making {
   about: string
   text: string
   rows: string[][] | null
+  /** which lines each of the rows is on */
+  rowLines: string[][] | null
   lines: string[]
   gap: boolean
 }
@@ -71,6 +73,8 @@ export const gather = (
   blocks: readonly Making[],
   /** whether the file says how its lines are set, and few words alone say nothing more */
   told: boolean,
+  /** the lines that head nothing, whatever their words are */
+  aside: ReadonlySet<string>,
 ): readonly Making[] => {
   const seats = blocks.flatMap(({ kind }, at) => (kind === 'passage' ? [at] : []))
   const records = recordsIn(seats.map((at) => blocks[at]!.text))
@@ -97,6 +101,7 @@ export const gather = (
       at > 0 &&
       first.size === 0 &&
       soundsLikeHeading(block.text) &&
+      !aside.has(block.lines[0]!) &&
       next?.parent === block.parent &&
       (next.kind === 'table' || (next.kind === 'passage' && !soundsLikeHeading(next.text)))
     const pieces = plain && !first.has(at) ? inPieces(block.text) : [block.text]

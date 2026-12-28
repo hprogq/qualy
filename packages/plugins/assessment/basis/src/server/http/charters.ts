@@ -212,7 +212,7 @@ export const charterHandlers = handlersOf({
       pages: pages.map(({ number, lines }) => ({
         number,
         // how a line is set is what its clauses were told by, and nobody's business here
-        lines: lines.map(({ look: _, ...line }) => line),
+        lines: lines.map(({ look: _look, column: _column, ...line }) => line),
       })),
     }
   }),

@@ -18,12 +18,13 @@ const idOf = (page: number, line: number) => `${String(page)}-${String(line)}`
 
 /** the lines a page of a file brought itself */
 export const linesOfPage = ({ number, lines }: Page): readonly PageLine[] =>
-  lines.map(({ text, place, cells, look }, at) => ({
+  lines.map(({ text, place, cells, look, column }, at) => ({
     id: idOf(number, at + 1),
     text,
     place,
     ...(cells ? { cells } : {}),
     ...(look ? { look } : {}),
+    ...(column === undefined ? {} : { column }),
   }))
 
 /** a picture in a flow, and the line it stands after */

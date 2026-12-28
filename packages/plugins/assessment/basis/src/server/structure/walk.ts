@@ -1,4 +1,4 @@
-import { joined, opens, soundsLikeHeading, type SourceLine } from './lines.ts'
+import { BRACKETED, inMiddle, joined, opens, soundsLikeHeading, type SourceLine } from './lines.ts'
 import { begins, type Bullet, follows, type Reading, type Shape } from './markers.ts'
 import type { Making } from './passages.ts'
 
@@ -118,8 +118,6 @@ export const titlesOf = (sheet: Sheet): number => {
   return another ? last : end
 }
 
-const BRACKETED = /^[（(【[]\s*([^（(【[）)】\]]+)[）)】\]]$/u
-
 /** words that stand in brackets for being a caption are the caption without them */
 const captionOf = (text: string) => BRACKETED.exec(text.trim())?.[1]?.trim() ?? text.trim()
 
@@ -140,6 +138,7 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
       about: '',
       text: '',
       rows: null,
+      rowLines: null,
       lines: [],
       gap: false,
       ...block,
@@ -365,12 +364,16 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
     const table = blocks.at(-1)
     if (!tabled.has(at - 1) || table?.kind !== 'table') {
       leaveSigns(at)
-      put({ kind: 'table', rows: [[...cells]], lines: [id] })
+      put({ kind: 'table', rows: [[...cells]], rowLines: [[id]], lines: [id] })
       return
     }
     // the head of a table is printed again on every page it runs over
     const again = page !== lines[at - 1]!.page && table.rows![0]!.join('|') === cells.join('|')
-    if (!again) table.rows!.push([...cells])
+    if (again) table.rowLines!.at(-1)!.push(id)
+    else {
+      table.rows!.push([...cells])
+      table.rowLines!.push([id])
+    }
     table.lines.push(id)
   }
 
@@ -379,16 +382,39 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
     tabled.has(at) || bullets[at] !== null || orderly(readings[at]!).length > 0
 
   /**
+   * Whether a line is the rest of the heading before it: set just like it, and
+   * either in brackets or, like the heading, in the middle of the page.
+   */
+  const goesWith = (at: number): boolean => {
+    const heading = blocks.at(-1)
+    const [before, line] = [lines[at - 1], lines[at]!]
+    if (heading?.kind !== 'heading' || heading.marker !== '' || before === undefined) return false
+    if (heading.lines.at(-1) !== before.id || before.page !== line.page) return false
+    if (ranks[at] !== ranks[at - 1] || before.look?.face !== line.look?.face) return false
+    return BRACKETED.test(line.text.trim()) || (inMiddle(before) && inMiddle(line))
+  }
+
+  /** the word a line begins with */
+  const firstWord = (at: number) => /^[\p{L}\p{N}]+/u.exec(lines[at]!.text.trim())?.[0] ?? ''
+
+  /**
    * Whether few words are a heading by what comes after them: a list or a
    * table under them, or anything at all among the parts of a list. Several of
    * their kind one after another are a list of few words, and only the last
-   * two may head something.
+   * two may head something. None does that a line before them opened, or that
+   * begins like the one beside it.
    */
   const leads = (at: number): boolean => {
     if (!headed[at]) return at + 1 < lines.length && lists(at + 1)
     let next = at + 1
     while (next < lines.length && headed[next]) next += 1
     if (next === lines.length || next - at > RUN_MOST) return false
+    let from = at
+    while (from > titles && headed[from - 1]) from -= 1
+    if (from > 0 && !tabled.has(from - 1) && opens(lines[from - 1]!.text)) return false
+    const word = firstWord(at)
+    const alike = [at - 1, at + 1].some((n) => n >= from && n < next && firstWord(n) === word)
+    if (alike && word !== '') return false
     return stack.length > 0 || lists(next)
   }
 
@@ -456,7 +482,13 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
       sign(at, bullet)
       continue
     }
-    if (brief[at] && at >= titles && (standing.has(at) || leads(at))) {
+    if (brief[at] && at >= titles && goesWith(at)) {
+      const heading = blocks.at(-1)!
+      heading.text = joined(heading.text, text, words)
+      heading.lines.push(line.id)
+      continue
+    }
+    if (brief[at] && at >= titles && !BRACKETED.test(text) && (standing.has(at) || leads(at))) {
       head(at)
       continue
     }

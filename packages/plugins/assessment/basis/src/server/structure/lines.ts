@@ -12,6 +12,8 @@ export interface SourceLine {
   readonly cells?: readonly string[]
   /** how far down in the outline, from 1, where the file itself says it is a heading */
   readonly level?: number
+  /** which of the columns or boxes of its page it stands in, where there are several */
+  readonly column?: number
   /** how it is set, as far as the file says */
   readonly look?: Look
 }
@@ -24,7 +26,7 @@ const same = (text: string) => text.replace(/\d+/gu, '#').replace(/\s+/gu, '')
 /** as near to its place on another page as to be the same line of the same print */
 const NEAR = 12
 /** the top and the bottom of a page, in thousandths */
-const EDGE = 110
+const EDGE = 120
 
 /**
  * What a printer puts on every page: a title at its head, a number at its
@@ -89,12 +91,22 @@ const contentsOf = (
 ): { readonly ids: ReadonlySet<string>; readonly named: ReadonlySet<string> } => {
   const found = new Set<string>()
   const named = new Set<string>()
-  const beginnings = new Map<string, number>()
-  const start = (text: string) => same(text).slice(0, 12)
-  for (const { text } of lines) beginnings.set(start(text), (beginnings.get(start(text)) ?? 0) + 1)
+  const said = lines.map(({ id, text }) => ({ id, words: plainWords(text) }))
   let run: { id: string; title: string; sure: boolean }[] = []
   const close = () => {
-    const again = run.filter(({ title }) => title !== '' && (beginnings.get(start(title)) ?? 0) > 1)
+    // an entry leads to its heading: the same words once more, on a line that is no entry itself
+    const own = new Set(run.map(({ id }) => id))
+    const again = run.filter(({ title }) => {
+      const words = plainWords(title)
+      return (
+        words.length > 1 &&
+        said.some(
+          (line) =>
+            !own.has(line.id) &&
+            (line.words === words || (words.length > 3 && line.words.startsWith(words))),
+        )
+      )
+    })
     const sure = run.filter((one) => one.sure).length
     if (run.length >= 3 && (sure >= run.length / 2 || again.length >= run.length * 0.6)) {
       for (const { id, title } of run) {
@@ -177,6 +189,8 @@ const SLACK = 6
 const IN_BY = 28
 /** as far in as the words after a number are set under one another */
 const HANGING_MOST = 160
+/** as far in as the first line of a paragraph is set: one farther in is set to the right */
+const FIRST_BY = 200
 /** so much farther down than lines usually are, something else begins */
 const WIDER = 1.45
 /** a text whose lines are longer than this was broken by nobody, and one with shorter ones is a list */
@@ -206,6 +220,70 @@ const setApart = (before: SourceLine, line: SourceLine): boolean => {
   )
 }
 
+/** so few lines begin farther out than the rest that they are no margin */
+const STRAY = 0.03
+
+/** where lines begin that go on with a paragraph: as far out as any but a stray few */
+const marginOf = (lefts: readonly number[]): number => {
+  const all = sorted(lefts)
+  const many = (left: number) => all.filter((one) => one >= left && one <= left + SLACK).length
+  return all.find((left) => many(left) > all.length * STRAY) ?? all[0] ?? 0
+}
+
+/** as wide as a line of a paragraph is at least, where a list has things of a few words */
+const FULL_LEAST = 24
+
+/**
+ * The edge the lines around each run to, where they are set narrower than
+ * the rest of the file: a box, a quotation, a page of another size. Lines
+ * right under one another, as far apart each time, two of them as long as
+ * each other and long enough to be no list of names, one of which ends in the
+ * middle of a sentence.
+ */
+const ownEdges = (
+  lines: readonly SourceLine[],
+  skipped: (at: number) => boolean,
+): readonly (number | undefined)[] => {
+  const edges = lines.map((): number | undefined => undefined)
+  const close = (from: number, to: number) => {
+    const some = lines.slice(from, to)
+    const right = Math.max(...some.map(({ place }) => place![2]))
+    const full = some.filter(({ place, text }) => {
+      const letter = (place![2] - place![0]) / Math.max(1, widthOf(text))
+      return place![2] >= right - 2 * letter - SLACK && widthOf(text) >= FULL_LEAST
+    })
+    const runsOn = full.some((line) => !ENDS.test(line.text))
+    if (some.length >= 3 && full.length >= 2 && runsOn) edges.fill(right, from, to)
+  }
+  let from = 0
+  /** how far apart the lines are that stand together */
+  let step = 0
+  for (const [at, line] of lines.entries()) {
+    const before = lines[at - 1]
+    const down = (line.place?.[1] ?? 0) - (before?.place?.[1] ?? 0)
+    const under =
+      before !== undefined &&
+      !skipped(at) &&
+      !skipped(at - 1) &&
+      line.place !== null &&
+      before.place !== null &&
+      line.page === before.page &&
+      line.column === before.column &&
+      down > 0 &&
+      (at - from === 1 || Math.abs(down - step) <= step * 0.15) &&
+      down <= (line.place[3] - line.place[1]) * 2.6 &&
+      Math.abs(line.place[0] - before.place[0]) < HANGING_MOST
+    if (under) {
+      step = down
+      continue
+    }
+    if (at - from >= 3) close(from, at)
+    from = at
+  }
+  if (lines.length - from >= 3) close(from, lines.length)
+  return edges
+}
+
 const placed = (
   lines: readonly SourceLine[],
   skipped: (at: number) => boolean,
@@ -214,7 +292,7 @@ const placed = (
   const goesOn = lines.map(() => false)
   const set = lines.filter(({ place }, at) => place !== null && !skipped(at))
   if (set.length < 3) return goesOn
-  const left = share(sorted(set.map(({ place }) => place![0])), 0.2)
+  const margin = marginOf(set.map(({ place }) => place![0]))
   const steps = lines.flatMap(({ place, page }, at) => {
     const before = lines[at - 1]
     const step = (place?.[1] ?? 0) - (before?.place?.[1] ?? 0)
@@ -223,6 +301,7 @@ const placed = (
       : [step]
   })
   const usual = share(sorted(steps), 0.5)
+  const own = ownEdges(lines, skipped)
   for (const [at, line] of lines.entries()) {
     const before = lines[at - 1]
     if (before === undefined || skipped(at) || skipped(at - 1)) continue
@@ -231,24 +310,43 @@ const placed = (
     const [l, t, r] = line.place
     const [beforeLeft, beforeTop, beforeRight] = before.place
     const beside = set.filter(
-      ({ place }) => place![0] < beforeRight - SLACK && place![2] > beforeLeft + SLACK,
+      ({ place, page, column }) =>
+        place![0] < beforeRight - SLACK &&
+        place![2] > beforeLeft + SLACK &&
+        (before.column === undefined || (page === before.page && column === before.column)),
     )
-    const edge = share(sorted(beside.map(({ place }) => place![2])), 0.95)
+    const together = own[at] !== undefined && own[at - 1] === own[at]
+    const edge = Math.min(
+      share(sorted(beside.map(({ place }) => place![2])), 0.95),
+      together ? own[at]! : 1000,
+    )
+    // and the one it begins at, where it is not the first
+    const left =
+      beforeLeft < margin + FIRST_BY ? margin : marginOf(beside.map(({ place }) => place![0]))
     const letter = (r - l) / Math.max(1, widthOf(line.text))
     const word = firstWord(line.text)
     const gap = WIDE.test(word) ? 0 : 1
-    if (before.page === line.page && t > beforeTop && t - beforeTop > usual * WIDER) continue
+    const wide = before.page === line.page && t > beforeTop && t - beforeTop > usual * WIDER
+    if (wide && !together) continue
     if (setApart(before, line)) continue
+    // what stands in brackets by itself after the end of a sentence is a remark on what follows
+    if (ENDS.test(before.text) && BRACKETED.test(line.text.trim())) continue
     if (inMidSentence(before, line) && !begins(at)) {
       goesOn[at] = true
       continue
     }
     if (beforeRight + (widthOf(word) + gap) * letter <= edge - SLACK) continue
-    const margin = l < left + IN_BY || l < beforeLeft - SLACK
+    // one column goes on in the next where its last line is full and ends nothing
+    if (line.column !== undefined && line.page === before.page && line.column !== before.column) {
+      goesOn[at] = !ENDS.test(before.text) && !begins(at)
+      continue
+    }
+    const ran = goesOn[at - 1]! || beforeLeft < left + FIRST_BY
+    const outer = ran && (l < left + IN_BY || l < beforeLeft - SLACK)
     const under = goesOn[at - 1]! && Math.abs(l - beforeLeft) <= SLACK
     const hanging =
       !goesOn[at - 1]! && begins(at - 1) && l > beforeLeft + SLACK && l < beforeLeft + HANGING_MOST
-    goesOn[at] = margin || under || hanging
+    goesOn[at] = outer || under || hanging
   }
   return goesOn
 }
@@ -314,18 +412,46 @@ export const HEADING_MOST = 40
 /** what a heading does not end with; a question may be one, and so may what ends in a bracket */
 const GOES_ON = /[。；;！!：:，,、.…]\s*$/u
 
+/** words that stand in one pair of brackets, and nothing else */
+export const BRACKETED = /^[（(【[]\s*([^（(【[）)】\]]+)[）)】\]]$/u
+
 /** a day or a number by itself names nothing that follows it */
 const ONLY_FIGURES = /^[\p{N}\p{P}\p{S}\s年月日号]*$/u
 /** neither does an address of the network */
 const ADDRESS = /^\S*(?:www\.|:\/\/|@\w)\S*$/iu
 
 /** whether words alone may be a heading: few of them, and no end or middle of a sentence */
-export const soundsLikeHeading = (text: string): boolean =>
+export const soundsLikeHeading = (text: string): boolean => {
+  // capitals say it already, whatever point is put after them
+  const plain = inCapitals(text) ? text.replace(/[.]\s*$/u, '') : text
+  return (
+    !ONLY_FIGURES.test(plain) &&
+    !ADDRESS.test(plain) &&
+    widthOf(plain) <= HEADING_MOST * 2 &&
+    !GOES_ON.test(plain) &&
+    !/[，,；;。]/u.test(plain)
+  )
+}
+
+/**
+ * Whether words may name what follows them where others in their place do:
+ * two or three things with a comma between them, more than a heading that
+ * stands by itself would have.
+ */
+export const mayName = (text: string): boolean =>
   !ONLY_FIGURES.test(text) &&
-  !ADDRESS.test(text) &&
+  !text.includes('\n') &&
   widthOf(text) <= HEADING_MOST * 2 &&
-  !GOES_ON.test(text) &&
-  !/[，,；;。]/u.test(text)
+  !/[。；;！!？?：:]|[.](?:\s|$)/u.test(text)
+
+/** a line set in the middle of its page, with room on both sides of it */
+export const inMiddle = ({ place, look }: SourceLine): boolean =>
+  look?.centred === true ||
+  (place !== null && Math.abs(place[0] + place[2] - 1000) < 24 && place[0] > 160)
+
+/** a line set to the right side of its page: who wrote it, and when */
+export const setRight = ({ place }: SourceLine): boolean =>
+  place !== null && place[0] > 480 && place[0] + place[2] > 1_080
 
 /** whether it ends in saying that something follows */
 export const opens = (text: string): boolean => /[：:]\s*$/u.test(text)
@@ -359,13 +485,12 @@ export const standingOut = (lines: readonly SourceLine[]): ReadonlySet<number> =
     all += text.length
   }
   return new Set(
-    lines.flatMap(({ look, place, text }, at) => {
+    lines.flatMap((line, at) => {
+      const { look, place, text } = line
       if (!soundsLikeHeading(text.trim())) return []
       const larger = look?.size !== undefined && look.size > body * LARGER
       const bold = look?.bold === true && !heavy
-      const middle =
-        look?.centred === true ||
-        (place !== null && Math.abs(place[0] + place[2] - 1000) < 24 && place[0] > left + 60)
+      const middle = inMiddle(line) && (place === null || place[0] > left + 60)
       const capitals = !loud && inCapitals(text)
       const smaller = look?.size !== undefined && look.size < body
       const other = !smaller && look?.face !== undefined && faces.get(look.face)! < all * OTHER_FACE

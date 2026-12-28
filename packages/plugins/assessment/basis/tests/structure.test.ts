@@ -688,3 +688,100 @@ it('cuts a long passage where a sentence ends, in letters of an alphabet too', (
     expect(text.endsWith('meals.')).toBe(true)
   }
 })
+
+describe('lines of a page', () => {
+  const at = (
+    text: string,
+    [left, top, right]: readonly [number, number, number],
+    more: Partial<SourceLine> = {},
+  ): SourceLine => ({
+    id: `${String(more.page ?? 1)}-${String(left)}-${String(top)}`,
+    page: 1,
+    text,
+    place: [left, top, right, top + 18],
+    ...more,
+  })
+  const bodies = (lines: readonly SourceLine[]) => cut(lines).blocks.map(({ text }) => text)
+
+  it('set to the right belong to nothing that follows them', () => {
+    const { blocks } = cut([
+      at(
+        '本单位各部门须按时提交全年的考核材料，逾期提交的一律不予受理，请各部门互相转告。',
+        [100, 100, 900],
+      ),
+      at('综合办公室', [780, 140, 900]),
+      at('二〇二五年三月', [760, 170, 900]),
+      at(
+        '一、材料须由本人签字，并由所在部门的负责人核对以后统一提交，不接受个人单独提交。',
+        [148, 210, 900],
+      ),
+      at('二、提交以后不得更换。', [148, 240, 420]),
+    ])
+    expect(blocks.map(({ kind, marker }) => [kind, marker])).toEqual([
+      ['passage', ''],
+      ['passage', ''],
+      ['passage', ''],
+      ['item', '一、'],
+      ['item', '二、'],
+    ])
+  })
+
+  it('go on in a box as wide as the lines around them, however wide the rest is', () => {
+    const wide =
+      '凡参加本单位组织的各类活动的人员，须在开始前到场签到，因故不能到场的提前说明原因。'
+    expect(
+      bodies([
+        ...[100, 200, 300].flatMap((top) => [
+          at(wide, [148, top, 900]),
+          at(wide, [100, top + 26, 900]),
+          at('请互相转告。', [100, top + 52, 220]),
+        ]),
+        at('满三个月的计二十五个学时，不', [100, 500, 380], { page: 2 }),
+        at('足三个月的，按照实际参加的天', [100, 526, 380], { page: 2 }),
+        at('数折算。', [100, 552, 180], { page: 2 }),
+      ]).at(-1),
+    ).toBe('满三个月的计二十五个学时，不足三个月的，按照实际参加的天数折算。')
+  })
+
+  it('make one heading where it takes two, and none by standing in brackets', () => {
+    const large = { look: { size: 20, face: 'Hei' } }
+    const plain = { look: { size: 12, face: 'Song' } }
+    const { blocks } = cut([
+      at('现将办法印发给各部门，请遵照执行。', [100, 100, 500], plain),
+      at('职工疗休养管理办法', [380, 200, 620], large),
+      at('（试行）', [450, 240, 550], large),
+      at('为做好疗休养工作，制定本办法。', [100, 300, 460], plain),
+      at('（内部资料）', [440, 400, 560], plain),
+      at('疗休养每人每年一次。', [100, 440, 360], plain),
+    ])
+    expect(blocks.filter(({ kind }) => kind === 'heading').map(({ text }) => text)).toEqual([
+      '职工疗休养管理办法（试行）',
+    ])
+  })
+
+  it('that a colon opened, or that begin alike, are things of a list', () => {
+    const { blocks } = cut(
+      flow(`
+        § 1 Vorstand
+        (1) Der Vorstand besteht aus:
+        der Vorsitzende
+        die Stellvertreterin
+        (2) Er wird für zwei Jahre gewählt.
+        (3) Er tagt monatlich.
+        § 2 Beiträge
+        (1) Sie werden jährlich erhoben.
+        (2) Sie sind im Januar fällig.
+      `),
+    )
+    expect(blocks.some(({ kind, marker }) => kind === 'heading' && marker === '')).toBe(false)
+    expect(blocks.map(({ marker }) => marker).filter(Boolean)).toEqual([
+      '§ 1',
+      '(1)',
+      '(2)',
+      '(3)',
+      '§ 2',
+      '(1)',
+      '(2)',
+    ])
+  })
+})

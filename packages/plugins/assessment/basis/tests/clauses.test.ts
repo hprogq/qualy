@@ -119,6 +119,71 @@ describe('the clauses of a file', () => {
     expect(clauses[0]!.lines).toEqual(['1-1', '1-2', '1-3'])
   })
 
+  it('are the paragraphs of an article that only names them, and an article where it says them', () => {
+    const { clauses } = said(`
+      § 1 Name und Sitz
+      (1) Der Verein führt den Namen Sportfreunde und ist im Vereinsregister eingetragen.
+      (2) Der Verein hat seinen Sitz am Ort der Geschäftsstelle, die der Vorstand bestimmt.
+      § 2 Zweck, Gemeinnützigkeit
+      (1) Der Verein verfolgt ausschließlich gemeinnützige Zwecke im Sinne des Gesetzes.
+      (2) Mittel des Vereins dürfen nur für die satzungsmäßigen Zwecke verwendet werden.
+      § 3 Organe
+      (1) Vorstand
+      (2) Mitgliederversammlung
+      § 4 Beiträge werden erhoben. Näheres regelt die Beitragsordnung.
+      § 5 Auflösung
+      Über die Auflösung entscheidet die Mitgliederversammlung.
+    `)
+    expect(clauses.map((one) => (Array.isArray(one) ? one.slice(0, 2) : one))).toEqual([
+      '# § 1 Name und Sitz',
+      ['(1)', ''],
+      ['(2)', ''],
+      '# § 2 Zweck, Gemeinnützigkeit',
+      ['(1)', ''],
+      ['(2)', ''],
+      ['§ 3', 'Organe'],
+      ['§ 4', ''],
+      ['§ 5', 'Auflösung'],
+    ])
+  })
+
+  it('are what the rows of a table are about, where it is too large to be one', () => {
+    const rows = [
+      ['序号', '项目', '要求', '分值'],
+      ...Array.from({ length: 6 }, (_, n) =>
+        [1, 2].map((k) => [
+          String(n + 1),
+          `项目${'甲乙丙丁戊己'[n]!}`,
+          `第${String(k)}项要求：${'按照规定完成并留下记录，由负责人核对。'.repeat(12)}`,
+          String(k * 5),
+        ]),
+      ).flat(),
+      Array<string>(4).fill('合计六十分，低于三十六分的不得评为先进。'),
+    ]
+    const lines = rows.map((cells, n): SourceLine => ({
+      id: `1-${String(n + 1)}`,
+      page: 1,
+      text: cells.join(' '),
+      cells,
+      place: null,
+    }))
+    const { clauses } = clausesOf(cut(lines))
+    expect(clauses.map(({ label, topic }) => [label, topic])).toEqual([
+      ['1', '项目甲'],
+      ['2', '项目乙'],
+      ['3', '项目丙'],
+      ['4', '项目丁'],
+      ['5', '项目戊'],
+      ['6', '项目己'],
+      ['', ''],
+    ])
+    // each under the head of the table, with the rows that are its own
+    expect(clauses[1]!.body.split('\n')).toHaveLength(4)
+    expect(clauses[1]!.body).toContain('| 序号 | 项目 | 要求 | 分值 |')
+    expect(clauses[6]!.body).toBe('合计六十分，低于三十六分的不得评为先进。')
+    expect(clauses.flatMap((one) => one.lines)).toHaveLength(lines.length)
+  })
+
   it('may be passages of something nobody numbered', () => {
     const { clauses } = said(`
       主持人：名额按人数的百分之十五来定，十个人以下的单位至少给一个。

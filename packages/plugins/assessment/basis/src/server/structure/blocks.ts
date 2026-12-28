@@ -4,6 +4,7 @@ import {
   type LeftWhy,
   plainWords,
   ranksOf,
+  setRight,
   soundsLikeHeading,
   type SourceLine,
   standingOut,
@@ -43,6 +44,8 @@ export interface Block {
   readonly text: string
   /** the rows of a table, all as wide as the widest */
   readonly rows: readonly (readonly string[])[] | null
+  /** which lines each of the rows is on */
+  readonly rowLines: readonly (readonly string[])[] | null
   /** the lines it came from; a paragraph too long for one piece is in several */
   readonly lines: readonly string[]
   /** the number before it is missing: something was not read, or was never there */
@@ -133,7 +136,7 @@ const sheetOf = (lines: readonly SourceLine[], named: ReadonlySet<string>): Shee
       !wraps[at] &&
       bullets[at] === null &&
       orderly(readings[at]!).length === 0 &&
-      (listed[at]! || soundsLikeHeading(text.trim())),
+      (listed[at]! || (soundsLikeHeading(text.trim()) && !setRight(lines[at]!))),
   )
   // where the file says how its lines are set, few words set like the rest are few words
   const headed = lines.map(({ look }, at) => brief[at]! && (standing.has(at) || look === undefined))
@@ -199,10 +202,11 @@ export const cut = (all: readonly SourceLine[]): Cut => {
   const homes: Homes = new Map()
   walk(sheet, homes)
   const told = sheet.lines.some(({ look }) => look !== undefined)
+  const aside = new Set(sheet.lines.flatMap((line) => (setRight(line) ? [line.id] : [])))
   return {
     left,
     titles: sheet.lines.slice(0, titlesOf(sheet)).map(({ id }) => id),
-    blocks: finished(gather(walk(sheet, homes), told)),
+    blocks: finished(gather(walk(sheet, homes), told, aside)),
   }
 }
 

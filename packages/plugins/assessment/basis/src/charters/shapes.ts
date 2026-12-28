@@ -27,6 +27,8 @@ export interface PageLine {
   readonly cells?: readonly string[]
   readonly look?: Look
   readonly level?: number
+  /** which of the columns or boxes of its page it stands in, where there are several */
+  readonly column?: number
 }
 
 /** a page read by models: what each of them answered, and where they read it apart */
