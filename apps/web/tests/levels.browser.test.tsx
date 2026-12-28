@@ -283,6 +283,38 @@ describe('a window shorter than what is on it', () => {
     const last = link('角色').element().getBoundingClientRect()
     expect(last.bottom).toBeLessThan(bar().element().getBoundingClientRect().top)
   })
+
+  it('is found where it was left, on the way back from another page and from one of its own', async () => {
+    await open('/organization')
+    await expect.element(heading('组织与权限')).toBeVisible()
+    const far = sheet().scrollHeight - sheet().clientHeight
+    expect(far).toBeGreaterThan(20)
+    sheet().scrollTop = far
+    // heard of before the next page is asked for, as a reader's own scrolling is
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    link('角色')
+      .element()
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await expect.element(heading('角色')).toBeVisible()
+    expect(sheet().scrollTop).toBe(0)
+
+    const down = sheet().scrollHeight - sheet().clientHeight
+    expect(down).toBeGreaterThan(20)
+    sheet().scrollTop = down
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    page
+      .getByRole('button', { name: 'open tutor' })
+      .element()
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await expect.element(heading('tutor')).toBeVisible()
+    expect(sheet().scrollTop).toBe(0)
+    await link('返回角色').click()
+    await expect.element(heading('角色')).toBeVisible()
+    await expect.poll(() => sheet().scrollTop).toBe(down)
+    await link('返回组织与权限').click()
+    await expect.element(heading('组织与权限')).toBeVisible()
+    await expect.poll(() => sheet().scrollTop).toBe(far)
+  })
 })
 
 describe('an application that has no first page', () => {
