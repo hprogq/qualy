@@ -169,6 +169,7 @@ const assemble = async (withoutAI = false) => {
   const draft = editManifest(withPing, scratch)
   const omitted = [
     '@qualy/plugin-assessment-assist',
+    '@qualy/plugin-assessment-check',
     '@qualy/plugin-assistant',
     '@qualy/plugin-llm',
   ]
@@ -394,6 +395,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
           expect(await response.json()).toMatchObject({
             service: { state: 'off' },
             capabilities: [
+              { code: 'assessment.check', state: 'off' },
               { code: 'assessment.formula', state: 'off' },
               { code: 'assessment.items', state: 'off' },
             ],

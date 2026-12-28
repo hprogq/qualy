@@ -1,0 +1,61 @@
+import { Schema } from 'effect'
+import { HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
+import { uuidInput } from '@qualy/api-kit/schema'
+import { Authenticated } from '@qualy/auth-contract/session'
+import { BatchNotFound } from '@qualy/plugin-assessment/errors'
+import { AccessDenied } from '@qualy/rbac-contract/effect'
+import { CheckTermsChanged, CheckTooLate, CheckUnavailable } from './errors.ts'
+
+// Two decisions and nothing else: whether a round has it, and whether
+// somebody's own claims are to be read. What is found is read at the review
+// desk, through the door every adviser uses.
+
+const round = { params: Schema.Struct({ batchId: uuidInput }) }
+
+const choice = Schema.Struct({
+  /** nothing until they said something */
+  choice: Schema.NullOr(Schema.Literals(['agreed', 'declined', 'withdrawn'])),
+  madeAt: Schema.NullOr(Schema.String),
+  /** whether what they agreed to still covers what would be done now */
+  holds: Schema.Boolean,
+  /** what they are asked, term by term, and the word that says which terms these were */
+  terms: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
+  digest: Schema.String,
+})
+
+const policy = Schema.Struct({
+  enabled: Schema.Boolean,
+  /** whether the institution has it open */
+  open: Schema.Boolean,
+  /** whether it may still be turned on in this round */
+  mayEnable: Schema.Boolean,
+})
+
+export const checkApiGroup = HttpApiGroup.make('assessmentCheck').add(
+  // a round without it answers as one that has no such thing
+  HttpApiEndpoint.get('getCheckChoice', '/assessment/batches/:batchId/checks/choice', {
+    ...round,
+    success: choice,
+    error: [CheckUnavailable],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.put('putCheckChoice', '/assessment/batches/:batchId/checks/choice', {
+    ...round,
+    payload: Schema.Union([
+      Schema.Struct({ choice: Schema.Literal('agreed'), digest: Schema.String }),
+      Schema.Struct({ choice: Schema.Literals(['declined', 'withdrawn']) }),
+    ]),
+    success: choice,
+    error: [CheckUnavailable, CheckTermsChanged],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('getCheckPolicy', '/assessment/batches/:batchId/checks/policy', {
+    ...round,
+    success: policy,
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.put('putCheckPolicy', '/assessment/batches/:batchId/checks/policy', {
+    ...round,
+    payload: Schema.Struct({ enabled: Schema.Boolean }),
+    success: policy,
+    error: [BatchNotFound, AccessDenied, CheckTooLate],
+  }).middleware(Authenticated),
+)

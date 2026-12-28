@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:51e5f97a54a952fe47aabcb3d11d66be96e771b52eca110144d52388626ab33d",
-  "resolutionHash": "sha256:3b8270193a8529d7ceb79808d58bc4584cd7c859afd04a3a96d1c2c5849b7365",
+  "manifestHash": "sha256:acd8f174edb9c5dc883f62d64020f3cebb0fd29a0cd0436f5ed4b0537d44730f",
+  "resolutionHash": "sha256:d6b704cc88a2c72f332a8728b3f7cb19e7719c59d75ea7d38f9fb58966d693c6",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -77,6 +77,22 @@
     "@qualy/plugin-assessment-assist": {
       "version": "0.0.0",
       "state": "active"
+    },
+    "@qualy/plugin-assessment-check": {
+      "version": "0.0.0",
+      "state": "active",
+      "contributions": {
+        "database": {
+          "entities": [
+            "CheckChoice",
+            "CheckExchange",
+            "CheckPolicy",
+            "MaterialReading",
+            "ReviewCheck"
+          ],
+          "dependsOn": []
+        }
+      }
     },
     "@qualy/plugin-assessment-evidence": {
       "version": "0.0.0",
@@ -472,6 +488,7 @@
           "@qualy/plugin-rbac",
           "@qualy/plugin-storage",
           "@qualy/plugin-assessment",
+          "@qualy/plugin-assessment-check",
           "@qualy/plugin-assessment-formula",
           "@qualy/plugin-assessment-publication",
           "@qualy/plugin-assistant",
@@ -511,6 +528,7 @@
     "plugins": [
       "@qualy/plugin-assessment",
       "@qualy/plugin-assessment-assist",
+      "@qualy/plugin-assessment-check",
       "@qualy/plugin-assessment-evidence",
       "@qualy/plugin-assessment-formula",
       "@qualy/plugin-assessment-formula-moonbit",

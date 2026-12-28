@@ -10,6 +10,7 @@
   "dependencies": {
     "@qualy/plugin-assessment": "workspace:*",
     "@qualy/plugin-assessment-assist": "workspace:*",
+    "@qualy/plugin-assessment-check": "workspace:*",
     "@qualy/plugin-assessment-evidence": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
     "@qualy/plugin-assessment-formula-moonbit": "workspace:*",

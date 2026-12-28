@@ -102,6 +102,13 @@ plugins:
   '@qualy/plugin-llm':
     config:
       profile: bailian/qwen4-max
+      # What answers for one ability or one of its steps instead, and what is
+      # asked when that gave no answer. Measured in docs/notes/effect-ai.md.
+      profiles:
+        assessment.check: tokenhub/hy4-flash
+        assessment.check:locate: bailian/qwen3.5-ocr
+      spares:
+        assessment.check: bailian/qwen3.8-flash
       budgets:
         # yuan, at list price: the most one call may reserve, and what one
         # tenant may spend in a rolling window
@@ -120,3 +127,4 @@ plugins:
   '@qualy/plugin-assessment-publication': {}
   '@qualy/plugin-tasks': {}
   '@qualy/plugin-documents': {}
+  '@qualy/plugin-assessment-check': {}

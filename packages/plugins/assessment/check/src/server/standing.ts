@@ -1,0 +1,54 @@
+import { Clock, Effect } from 'effect'
+import { LlmFeatures } from '@qualy/plugin-llm/server'
+import { CHECK } from '../ability.ts'
+import { choiceOf, policyOf } from './db.ts'
+
+// What anything done here rests on, asked every time it is about to be done.
+//
+// Three people decide, and each of them alone can end it: the institution
+// opened the ability under the terms that hold now, whoever runs the round
+// wants it there, and the person whose claim it is agreed to those terms.
+// Saying nothing is not agreeing (§32.105 ①).
+
+/** what an older agreement has to take in to go on holding */
+export const covers = (agreed: readonly string[], now: readonly string[]): boolean =>
+  now.length > 0 && now.every((term) => agreed.includes(term))
+
+/** whether this person's claims of a round may be read by a model at this moment */
+export const agreedNow = Effect.fn('Check.agreedNow')(function* (
+  terms: readonly string[],
+  tenantId: string,
+  batchId: string,
+  userId: string,
+) {
+  const policy = yield* policyOf(tenantId, batchId)
+  if (!policy?.enabled) return false
+  const last = yield* choiceOf(tenantId, batchId, userId)
+  return last?.choice === 'agreed' && covers(last.terms, terms)
+})
+
+/**
+ * Whether a round may have it at all: it was on when claims began to be
+ * handed in, or none have been yet. Whoever filed before had no chance to say
+ * anything to it, and nothing is read back into their claims (§32.105 ④).
+ */
+export const mayBegin = Effect.fn('Check.mayBegin')(function* (
+  tenantId: string,
+  batchId: string,
+  stages: readonly { readonly filing: boolean; readonly startsAt: number | null }[],
+) {
+  const now = yield* Clock.currentTimeMillis
+  const began = stages
+    .filter(({ filing, startsAt }) => filing && startsAt !== null && startsAt <= now)
+    .map(({ startsAt }) => startsAt!)
+  if (began.length === 0) return true
+  const then = yield* policyOf(tenantId, batchId, new Date(Math.min(...began)))
+  return then?.enabled === true
+})
+
+/** nothing keeps an institution from using it, as far as the institution goes */
+export const openFor = (tenantId: string) =>
+  Effect.gen(function* () {
+    const features = yield* LlmFeatures
+    return (yield* features.refusal(tenantId, CHECK)) === null
+  })

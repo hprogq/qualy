@@ -94,10 +94,25 @@ const REGISTER: Record<string, unknown> = {
       'assessment.items.change': 'every time',
     },
   },
+  'assessment.check': {
+    kind: 'background',
+    data: {
+      'check.material': 'personal',
+      'check.people': 'personal',
+      'check.opinions': 'personal',
+      'check.rules': 'tenant_content',
+    },
+    basis: 'check.consent',
+  },
 }
 
 /** the ruling that lets an ability read about people, by the kind of data */
-const RULINGS: Record<string, string> = {}
+const RULINGS: Record<string, string> = {
+  // each person agrees to it for each round, and can take it back (§32.105)
+  'check.material': '§32.113',
+  'check.people': '§32.130 ④',
+  'check.opinions': '§32.130 ⑧',
+}
 
 const registered = (item: AiFeature) => ({
   kind: item.kind,
