@@ -29,6 +29,7 @@ import {
   keepPage,
   type PageRow,
   pagesOf,
+  pagesReadBy,
 } from './db.ts'
 import { carried } from './changes.ts'
 import { likenessOf } from './likeness.ts'
@@ -200,7 +201,7 @@ const readPages = Effect.fnUntraced(function* (
         if (!(yield* task.held)) return
         yield* keepPage(tenantId, edition.id, page)
         known.set(page.number, { ...page, confirmedAt: null })
-        yield* changeEdition(tenantId, edition.id, { pagesRead: known.size, pagesTotal: total })
+        yield* pagesReadBy(tenantId, edition.id, known.size, total)
       }),
     )
   })

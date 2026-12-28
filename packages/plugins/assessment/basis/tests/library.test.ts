@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { pagesReadBy } from '../src/charters/db.ts'
 import { readHandler } from '../src/charters/reading.ts'
 import { lockedPaper, scan, words } from './support/files.ts'
 import { model, ok, refusalOf, run, type Script, world } from './support/world.ts'
@@ -273,6 +274,26 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
     expect(result.picture.length).toBeGreaterThan(100)
     expect(result.secrets).toBe(1)
     expect(result.odd.draft).toMatchObject({ state: 'unreadable', reason: 'kind:unknown' })
+  })
+
+  it('never says fewer pages are read than there were, in whatever order they come', async () => {
+    const seen = await inWorld('bl-counted', (w) =>
+      Effect.gen(function* () {
+        const reservationId = yield* w.put(w.admin, w.units.north, scan(3), 'three.pdf')
+        const { editionId } = yield* w.charters.arrive(w.admin, {
+          reservationId,
+          orgNodeId: w.units.north,
+        })
+        // read side by side, and the one that was done first written last
+        const said: number[] = []
+        for (const read of [2, 1, 3, 2]) {
+          yield* pagesReadBy(w.t, editionId, read, 3)
+          said.push((yield* w.charters.imports(w.admin, {})).items[0]!.pagesRead)
+        }
+        return said
+      }),
+    )
+    expect(seen.result).toEqual([2, 2, 3, 3])
   })
 
   it('reads on where it was broken off, and no page a second time', async () => {

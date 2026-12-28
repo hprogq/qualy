@@ -402,6 +402,20 @@ export const clausesIn = (tenantId: string, editionId: string) =>
     )
     .pipe(Effect.map((rows) => rows as readonly ClauseRow[]))
 
+/**
+ * How many pages of a file are read by now. Several are read side by side and
+ * say so in whatever order they are written, so the number only ever grows.
+ */
+export const pagesReadBy = (tenantId: string, editionId: string, read: number, total: number) =>
+  db.query((k) =>
+    k
+      .updateTable('CharterEdition')
+      .set({ pagesRead: sql<number>`greatest(pages_read, ${read})`, pagesTotal: total })
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', editionId)
+      .execute(),
+  )
+
 /** the number of the next edition of a charter: one that was taken away again gave its own back */
 export const nextNumber = (tenantId: string, charterId: string) =>
   db
