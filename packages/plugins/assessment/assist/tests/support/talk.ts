@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Effect, Layer, Redacted } from 'effect'
+import { Effect, Layer } from 'effect'
 import { sql } from 'kysely'
 import { runSql } from '@qualy/plugin-database/testkit'
 import {
@@ -11,13 +11,13 @@ import {
 } from '@qualy/plugin-assistant/testkit'
 import type { PluginFeature } from '@qualy/plugin-kit'
 import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
-import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import {
   featureLayer,
   scriptedProvider,
   serviceLayer,
   type ProviderReply,
+  testSettings,
 } from '@qualy/plugin-llm/testkit'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import type { Principal } from '@qualy/rbac-contract'
@@ -53,19 +53,7 @@ export const talkLayer = (
           assistantFeature,
           ...abilities.map(({ ability }) => ability.declaration),
         ]),
-        Layer.succeed(LlmConfig, {
-          environment: 'development',
-          operator: undefined,
-          defaultProfile: profileByCode('bailian/qwen4-max')!,
-          featureProfiles: new Map(),
-          providers: new Map<'bailian', { apiUrl: string; apiKey: Redacted.Redacted<string> }>([
-            ['bailian', { apiUrl: 'https://provider.test/v1', apiKey: Redacted.make('test') }],
-          ]),
-          budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
-          concurrency: 3,
-          timeoutMs: 30_000,
-          queueTimeoutMs: 30_000,
-        }),
+        Layer.succeed(LlmConfig, testSettings({ concurrency: 3 })),
       ),
     ),
     Layer.provide(base),

@@ -88,10 +88,13 @@ export class LlmProviderFailed extends Error {
   readonly _tag = 'LLM_PROVIDER_FAILED'
   readonly callId: string
   readonly kind: LlmFailureKind
-  constructor(input: { callId: string; kind: LlmFailureKind }) {
+  /** how long the provider asked to be left alone, where it said so */
+  readonly retryAfterSeconds: number | undefined
+  constructor(input: { callId: string; kind: LlmFailureKind; retryAfterSeconds?: number }) {
     super(`model call failed: ${input.kind}`)
     this.callId = input.callId
     this.kind = input.kind
+    this.retryAfterSeconds = input.retryAfterSeconds
   }
 }
 

@@ -2,7 +2,7 @@ import type { Orm } from '@qualy/plugin-database/server'
 import { Context, Layer, type Effect } from 'effect'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import type { Text } from '@qualy/text'
-import type { DataClass, ModelProfile } from './profiles.ts'
+import type { DataClass, ModelKind } from './profiles.ts'
 
 // The gateway's face for the plugins that call it: each declares, ahead of
 // time, what it uses a model for, what kinds of data that sends, and what the
@@ -48,6 +48,24 @@ export interface AiOperation extends AiTerm {
 /** Whether a person has to decide on it every single time. */
 export const alwaysAsked = (operation: Pick<AiOperation, 'undo' | 'reach'>): boolean =>
   operation.undo === null || operation.reach === 'shared'
+
+/**
+ * One of the questions an ability asks, where they are not all for the same
+ * kind of model or do not all carry the same data.
+ *
+ * Which model answers it is the deployment's to say. An institution is told
+ * of every provider these reach, and a step is held to what its own data may
+ * be sent to: words to look a rule up by go where a certificate may not.
+ */
+export interface AiStep {
+  /** within the ability: `read`, `order` */
+  readonly id: string
+  readonly kind: ModelKind
+  /** which of the ability's data it is sent, by id; all of it where that is not said */
+  readonly data?: readonly string[]
+  /** whether the ability does its work without this one, only less well, where no model serves it */
+  readonly optional?: boolean
+}
 
 interface Declared {
   readonly code: string
@@ -107,8 +125,8 @@ export interface AiConversation extends Declared {
   /** who may use it; what each tool reads and does its owner checks as well */
   readonly permission: string
   readonly operations: readonly AiOperation[]
-  /** models it needs besides the one that answers for the service */
-  readonly models?: readonly ModelProfile[]
+  /** what it asks besides the conversation itself, of other models */
+  readonly steps?: readonly AiStep[]
 }
 
 /**
@@ -121,8 +139,8 @@ export interface AiBackground extends Declared {
   readonly icon?: string
   /** how long what it produced is kept */
   readonly retention: readonly AiRetention[]
-  /** models it needs besides the one that answers for it */
-  readonly models?: readonly ModelProfile[]
+  /** its questions, where there is more than one kind; every call then names one of them */
+  readonly steps?: readonly AiStep[]
   /**
    * What must hold for the data of each single call, where an institution
    * having opened the ability is not enough. What it is, and whether it
@@ -142,6 +160,16 @@ export const serviceIn = (catalog: readonly AiFeature[]): AiService | undefined 
 export const capabilitiesIn = (catalog: readonly AiFeature[]): readonly AiCapability[] =>
   catalog.filter((item) => item.kind !== 'service')
 
+/** the questions an ability asks of models of its own */
+export const stepsOf = (item: AiFeature): readonly AiStep[] =>
+  item.kind === 'service' ? [] : (item.steps ?? [])
+
+/** the kinds of data a step is sent, or the whole ability where it has none */
+export const classesOf = (item: AiFeature, step?: AiStep): readonly DataClass[] =>
+  item.data.flatMap(({ id, class: kind }) =>
+    step?.data === undefined || step.data.includes(id) ? [kind] : [],
+  )
+
 /** how long anything is kept; a conversation's own terms say it for what is used in it */
 export const retentionOf = (item: AiFeature): readonly AiRetention[] =>
   item.kind === 'conversation' ? [] : item.retention
@@ -156,6 +184,7 @@ export const AiDeclarations = ExtensionPoint.make<AiFeature>('@qualy/plugin-llm/
 })
 
 const PERIOD = /^P[1-9][0-9]*[DMY]$/
+const STEP = /^[a-z][a-z0-9-]{0,30}$/
 
 /** the declarations checked against each other; anything a tenant could not be told plainly is refused */
 export const compileFeatures = (items: readonly AiFeature[]): readonly AiFeature[] => {
@@ -178,6 +207,16 @@ export const compileFeatures = (items: readonly AiFeature[]): readonly AiFeature
     for (const { id } of item.data) claim(id, code)
     if (item.kind !== 'background' && !item.permission) refuse(`${code} names no permission`)
     if (item.kind !== 'service' && !services.length) refuse(`${code} belongs to no service`)
+    const steps = stepsOf(item)
+    for (const [n, step] of steps.entries()) {
+      if (!STEP.test(step.id)) refuse(`${code} has a step "${step.id}"`)
+      if (steps.findIndex(({ id }) => id === step.id) !== n)
+        refuse(`${code} has "${step.id}" twice`)
+      const unknown = step.data?.find((id) => !item.data.some((known) => known.id === id))
+      if (unknown !== undefined)
+        refuse(`${code} sends "${unknown}" in ${step.id}, and does not declare it`)
+      if (step.data?.length === 0) refuse(`${code} sends nothing in ${step.id}`)
+    }
     if (item.kind === 'conversation') {
       for (const { id } of item.operations) claim(id, code)
       continue

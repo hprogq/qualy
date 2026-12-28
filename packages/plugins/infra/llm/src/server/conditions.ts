@@ -3,11 +3,19 @@ import { literal, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type * as M from '#messages'
-import { retentionOf, serviceIn, type AiData, type AiFeature, type AiOperation } from '../plugin.ts'
-import { PROVIDER_RECORDS, productionReady, permits } from '../profiles.ts'
+import {
+  classesOf,
+  retentionOf,
+  serviceIn,
+  stepsOf,
+  type AiData,
+  type AiFeature,
+  type AiOperation,
+} from '../plugin.ts'
+import { PROVIDER_RECORDS, type ModelProfile } from '../profiles.ts'
 import { db } from './db.ts'
 import type { LlmSettings } from './config.ts'
-import { routeOf, PROVIDER_NAMES } from './disclosure.ts'
+import { routeOf, spareOf, PROVIDER_NAMES } from './disclosure.ts'
 const m = messageRefs<typeof M>(import.meta.url)
 const id = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,126}$/i))
 export const Condition = Schema.TaggedUnion({
@@ -69,39 +77,50 @@ export const derive = (
   catalog: readonly AiFeature[],
   feature: AiFeature,
 ) => {
+  const steps = stepsOf(feature)
   // what a conversation reads travels in the same requests as the rest of it,
   // to the model that answers for the service
   const host = feature.kind === 'conversation' ? serviceIn(catalog) : feature
   if (!host) return
-  const sent = host === feature ? feature.data : [...host.data, ...feature.data]
-  const profile = routeOf(settings, host.code, ...sent.map((item) => item.class))
+  const asked: ModelProfile[] = []
+  // one with steps asks nothing besides them
+  if (feature.kind !== 'background' || steps.length === 0) {
+    const classes =
+      host === feature ? classesOf(feature) : [host, feature].flatMap((x) => classesOf(x))
+    const answers = routeOf(settings, host.code, classes)
+    if (typeof answers === 'string') return
+    asked.push(answers)
+    const spare = host === feature ? spareOf(settings, feature.code, classes) : undefined
+    if (spare) asked.push(spare)
+  }
+  for (const step of steps) {
+    const classes = classesOf(feature, step)
+    const answers = routeOf(settings, feature.code, classes, step)
+    if (typeof answers === 'string') {
+      if (step.optional) continue
+      return
+    }
+    const spare = spareOf(settings, feature.code, classes, step)
+    asked.push(answers, ...(spare ? [spare] : []))
+  }
+  const profile = asked[0]
   const operator =
     settings.operatorId ??
     (!settings.operator && settings.environment === 'development'
       ? 'development-example'
       : undefined)
   if (
-    typeof profile === 'string' ||
-    profile.kind !== 'chat' ||
+    !profile ||
     !operator ||
     !Schema.is(id)(operator) ||
     (!settings.operator && settings.environment === 'production')
   )
     return
-  const extra = feature.kind === 'service' ? [] : (feature.models ?? [])
   // the models its own terms name: the service's names the one they share
-  const profiles = host === feature ? [profile, ...extra] : extra
+  const profiles = host === feature ? asked : asked.slice(1)
   const pairs: [Term, Text][] = []
   const destinations = new Set<string>()
   for (const model of profiles) {
-    const access = settings.providers.get(model.provider)
-    if (
-      !access ||
-      'refusal' in access ||
-      !feature.data.every((item) => permits(model, settings.environment, item.class)) ||
-      (settings.environment === 'production' && !productionReady(model))
-    )
-      return
     const record = PROVIDER_RECORDS[model.provider]
     const term: Term = { _tag: 'destination', id: model.recipientId, region: model.regionId }
     if (destinations.has(keyOf(term))) continue

@@ -1,11 +1,42 @@
-import { Deferred, Effect, Layer } from 'effect'
+import { Deferred, Effect, Layer, Redacted } from 'effect'
 import { HttpClient, HttpClientError, HttpClientResponse } from 'effect/http'
+import { profileByCode, type ProviderCode } from '../profiles.ts'
+import type { LlmSettings, ProviderAccess } from '../server/config.ts'
 
 // A stand-in for a model: a provider that answers over a scripted HttpClient.
 //
 // Everything between the service and the wire runs for real - the request the
 // compat client builds, the usage it reads, the decoder that rejects an
 // answer - and only the network is replaced.
+
+/** where a provider answers in a test, with a key nobody checks */
+export const testAccess: ProviderAccess = {
+  apiUrl: 'https://provider.test/v1',
+  apiKey: Redacted.make('k'),
+}
+
+/** what a deployment with one provider and nothing else said of it comes to */
+export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings => {
+  const settings: LlmSettings = {
+    environment: 'development',
+    operator: undefined,
+    madeUp: false,
+    defaultProfile: profileByCode('bailian/qwen4-max')!,
+    kindProfiles: {
+      embedding: profileByCode('bailian/qwen3.7-text-embedding')!,
+      rerank: profileByCode('bailian/qwen3.7-text-rerank')!,
+    },
+    featureProfiles: new Map(),
+    spareProfiles: new Map(),
+    providers: new Map<ProviderCode, ProviderAccess>([['bailian', testAccess]]),
+    budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
+    concurrency: 4,
+    backgroundConcurrency: 4,
+    timeoutMs: 30_000,
+    queueTimeoutMs: 30_000,
+  }
+  return { ...settings, ...overrides } as LlmSettings
+}
 
 /** one scripted answer from the provider */
 export type ProviderReply =
@@ -25,7 +56,10 @@ export type ProviderReply =
   | {
       readonly status: number
       readonly error?: { readonly code: string; readonly message: string }
+      readonly headers?: Readonly<Record<string, string>>
     }
+  /** what is not a chat completion, answered as it stands */
+  | { readonly body: unknown }
   | { readonly transportFailure: true }
 
 export interface RecordedRequest {
@@ -84,9 +118,17 @@ export const scriptedProvider = (
             }),
             {
               status: reply.status,
-              headers: { 'content-type': 'application/json' },
+              headers: { 'content-type': 'application/json', ...reply.headers },
             },
           ),
+        )
+      }
+      if ('body' in reply) {
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response(JSON.stringify(reply.body), {
+            headers: { 'content-type': 'application/json' },
+          }),
         )
       }
       if (requests.at(-1)?.body['stream']) {
@@ -148,7 +190,7 @@ export const scriptedProvider = (
             choices: [
               {
                 index: 0,
-                finish_reason: 'stop',
+                finish_reason: typeof reply.incomplete === 'string' ? reply.incomplete : 'stop',
                 message: { role: 'assistant', content: reply.content },
               },
             ],

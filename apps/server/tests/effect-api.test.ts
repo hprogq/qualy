@@ -26,7 +26,7 @@ import { RumReporting } from '@qualy/plugin-rum/server'
 import { TENCENT_RUM_ID_MISSING, TencentRumConfig } from '@qualy/plugin-rum-tencent/config'
 import { config as assistantConfig } from '@qualy/plugin-assistant/server'
 import { LlmConfig } from '@qualy/plugin-llm/server'
-import { profileByCode } from '@qualy/plugin-llm/profiles'
+import { testSettings } from '@qualy/plugin-llm/testkit'
 import { QUALY_API_PREFIX } from '@qualy/api-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { Plugin } from '@qualy/plugin-kit'
@@ -286,24 +286,12 @@ const shell = (url: string, assembled = normal) => {
           ? Layer.empty
           : Layer.succeed(
               LlmConfig,
-              LlmConfig.of({
-                environment: 'development',
-                operator: undefined,
-                defaultProfile: profileByCode('bailian/qwen4-max')!,
-                featureProfiles: new Map(),
+              testSettings({
                 providers: new Map([
                   ['bailian', { refusal: 'QUALY_LLM_BAILIAN_API_KEY is not set' }],
                   ['tokenhub', { refusal: 'QUALY_LLM_TOKENHUB_API_KEY is not set' }],
                   ['openai', { refusal: 'QUALY_LLM_OPENAI_API_KEY is not set' }],
                 ]),
-                budgets: {
-                  callMicros: 2_000_000n,
-                  tenantMicros: 100_000_000n,
-                  tenantWindowDays: 30,
-                },
-                concurrency: 4,
-                timeoutMs: 180_000,
-                queueTimeoutMs: 60_000,
               }),
             ),
         // mail is assembled too and nothing here sends any: a relay nobody

@@ -60,7 +60,7 @@ const reading = (name: string): AiBackground => ({
 })
 const item = reading('item')
 const textOnly = reading('text-only')
-const noImages = profileByCode('tokenhub/hy4-flash')!
+const noImages = profileByCode('bailian/qwen3.7-plus')!
 const providers: LlmSettings['providers'] = new Map([
   ['bailian', access],
   ['tokenhub', access],
@@ -405,7 +405,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
             yield* Fiber.join(first)
             return { second, rows: yield* ledger(tenantId) }
           }),
-        { concurrency: 1, queueTimeoutMs: 100 },
+        { backgroundConcurrency: 1, queueTimeoutMs: 100 },
         { hold: (index) => (index === 0 ? Deferred.await(release) : undefined) },
       )
       const { second, rows } = ok(exit)

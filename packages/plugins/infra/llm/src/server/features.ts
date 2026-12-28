@@ -142,11 +142,8 @@ export const makeFeatures = Effect.gen(function* () {
       ? [root, ...used].flatMap((item) => item.data.map((x) => x.class))
       : null
   }
-  /** a background ability's own declaration */
-  const background = (code: string) =>
-    capabilitiesIn(catalog)
-      .filter((item) => item.kind === 'background')
-      .find((item) => item.code === code)
+  /** an ability's own declaration */
+  const declared = (code: string) => capabilitiesIn(catalog).find((item) => item.code === code)
   /**
    * Why nothing may be sent for an institution under this ability now; null
    * when it may. The service comes first: its terms hold the agreement.
@@ -298,7 +295,7 @@ export const makeFeatures = Effect.gen(function* () {
     conditionKeys,
     capabilities,
     carried,
-    background,
+    declared,
     refusal,
   }
 })

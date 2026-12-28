@@ -141,6 +141,7 @@ export const runSpent = (input: { tenantId: string; runRef: string }) =>
 export const insertReservation = (input: {
   tenantId: string
   purpose: string
+  step: string | null
   dataClass: DataClass
   profile: string
   runRef: string | null
@@ -154,6 +155,7 @@ export const insertReservation = (input: {
         .values({
           tenantId: input.tenantId,
           purpose: input.purpose,
+          step: input.step,
           dataClass: input.dataClass,
           profile: input.profile,
           runRef: input.runRef,

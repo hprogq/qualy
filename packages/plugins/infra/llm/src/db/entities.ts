@@ -30,6 +30,8 @@ export const LlmCall = defineEntity({
     tenantId: p.uuid(),
     /** what the caller declared the call was for, e.g. `meetings.minutes` */
     purpose: p.string().length(63),
+    /** which of its steps, where it has any */
+    step: p.string().length(31).nullable(),
     /** the kind of data the caller declared it was sending */
     dataClass: p.string().length(31),
     /** provider and model, as the profile table names them */

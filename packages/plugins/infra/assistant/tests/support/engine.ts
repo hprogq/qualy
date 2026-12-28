@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Effect, Layer, Redacted } from 'effect'
+import { Effect, Layer } from 'effect'
 import { sql } from 'kysely'
 import { expect } from 'vitest'
 import { AuditActionCatalog } from '@qualy/audit-contract/effect'
@@ -13,7 +13,6 @@ import { llmActions } from '@qualy/plugin-llm/actions'
 import { entities as llmTables } from '@qualy/plugin-llm/db'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
 import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
-import { profileByCode } from '@qualy/plugin-llm/profiles'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import {
   featureLayer,
@@ -22,6 +21,7 @@ import {
   type ProviderReply,
   type RecordedRequest,
   type ScriptOptions,
+  testSettings,
 } from '@qualy/plugin-llm/testkit'
 import { entities as orgTables } from '@qualy/plugin-org/db'
 import { accessActions } from '@qualy/plugin-rbac/actions'
@@ -163,19 +163,7 @@ export const layerOf = (
           assistantFeature,
           ...abilities.map(({ ability }) => ability.declaration),
         ]),
-        Layer.succeed(LlmConfig, {
-          environment: 'development',
-          operator: undefined,
-          defaultProfile: profileByCode('bailian/qwen4-max')!,
-          featureProfiles: new Map(),
-          providers: new Map<'bailian', { apiUrl: string; apiKey: Redacted.Redacted<string> }>([
-            ['bailian', { apiUrl: 'https://provider.test/v1', apiKey: Redacted.make('test') }],
-          ]),
-          budgets: { callMicros: 2000000n, tenantMicros: 100000000n, tenantWindowDays: 30 },
-          concurrency: 3,
-          timeoutMs: 30000,
-          queueTimeoutMs: 30000,
-        }),
+        Layer.succeed(LlmConfig, testSettings({ concurrency: 3 })),
       ),
     ),
   )

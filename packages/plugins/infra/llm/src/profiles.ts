@@ -61,8 +61,11 @@ export interface ModelPrice {
   readonly checkedAt: string
 }
 
+/** what a model does: answers in words, places words among others, or puts passages in order */
+export type ModelKind = 'chat' | 'embedding' | 'rerank'
+
 export interface ModelProfile {
-  readonly kind: 'chat' | 'embedding' | 'rerank'
+  readonly kind: ModelKind
   readonly recipientId: string
   readonly regionId: string
   /** `provider/model`, which is what configuration and the ledger name */
@@ -79,6 +82,21 @@ export interface ModelProfile {
   readonly requestExtras: Readonly<Record<string, unknown>>
   /** whether an image may be sent with a structured request */
   readonly images: boolean
+  /**
+   * How an answer of a given shape is asked for.
+   *
+   * `schema` has the provider hold the model to it. `json` asks for a JSON
+   * object and leaves the shape to the prompt, and `text` for nothing at all.
+   * Whatever is asked for, the answer is decoded here.
+   *
+   * Being held to a shape is not free: a provider may write the fields by the
+   * alphabet, so that a model comes to its verdict before the words it rests
+   * on, and a number where only text was allowed becomes a null. Measured on
+   * the same questions, it cost one model a seventh of its answers.
+   */
+  readonly answers: 'schema' | 'json' | 'text'
+  /** how many calls a minute the provider lets this account make; null where it names no limit */
+  readonly perMinute: number | null
   readonly maxOutputTokens: number
   readonly price: ModelPrice
   /** where inference runs, as the provider documents it */
@@ -106,6 +124,8 @@ export interface ModelProfile {
 
 // probed 2026-12-19 with synthetic data and the public rules in docs/terms.md
 const PROBED = '2026-12-19'
+// and again with pictures, long lists and other kinds of model
+const PROBED_READING = '2026-12-28'
 
 const OPENAI_CNY_PER_USD = 7.2
 
@@ -119,6 +139,8 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'qwen4-max',
     requestExtras: { enable_thinking: false },
     images: true,
+    answers: 'schema',
+    perMinute: null,
     maxOutputTokens: 16384,
     price: {
       input: 10,
@@ -143,6 +165,8 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'qwen3.8-flash',
     requestExtras: { enable_thinking: false },
     images: true,
+    answers: 'schema',
+    perMinute: null,
     maxOutputTokens: 16384,
     price: {
       input: 0.8,
@@ -169,6 +193,8 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'qwen3.7-plus',
     requestExtras: { enable_thinking: false },
     images: false,
+    answers: 'schema',
+    perMinute: null,
     maxOutputTokens: 16384,
     price: {
       input: 2,
@@ -195,6 +221,8 @@ export const PROFILES: readonly ModelProfile[] = [
     // one short extraction took 149 seconds and 5,400 reasoning tokens.
     requestExtras: { thinking: { type: 'disabled' } },
     images: true,
+    answers: 'schema',
+    perMinute: null,
     maxOutputTokens: 16384,
     price: {
       input: 6,
@@ -211,8 +239,9 @@ export const PROFILES: readonly ModelProfile[] = [
     developmentOnly: false,
   },
   {
-    // text only: it accepts an image, and what it read from a table came back
-    // with every number at zero and the wording of one column in another
+    // The model behind this name was replaced on 2026-12-24, and has read
+    // pictures since: certificates, stamps and signatures as well as models
+    // that cost ten times as much. Asked by the shape it loses that.
     code: 'tokenhub/hy4-flash',
     provider: 'tokenhub',
     kind: 'chat',
@@ -220,19 +249,102 @@ export const PROFILES: readonly ModelProfile[] = [
     regionId: 'ap-guangzhou',
     model: 'hy4-flash',
     requestExtras: { thinking: { type: 'disabled' } },
-    images: false,
+    images: true,
+    answers: 'json',
+    perMinute: 300,
     maxOutputTokens: 16384,
     price: {
       input: 0.5,
       cachedInput: 0.02,
       output: 2,
       source: 'cloud.tencent.com/tokenhub/hy4-flash, list price',
-      checkedAt: PROBED,
+      checkedAt: PROBED_READING,
     },
     region: 'ap-guangzhou',
     inference: null,
     production: null,
-    probedAt: PROBED,
+    probedAt: PROBED_READING,
+    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    developmentOnly: false,
+  },
+  {
+    // Made for letters: it copies a page and says where each line stands to
+    // within a few thousandths, where the general models lose their place on
+    // a dense page. It follows no shape, and an answer is read piece by piece.
+    code: 'bailian/qwen3.5-ocr',
+    provider: 'bailian',
+    kind: 'chat',
+    recipientId: 'tongyi-yunqi-hangzhou',
+    regionId: 'cn-beijing',
+    model: 'qwen3.5-ocr',
+    requestExtras: {},
+    images: true,
+    answers: 'text',
+    perMinute: null,
+    maxOutputTokens: 8192,
+    price: {
+      input: 0.5,
+      cachedInput: 0.5,
+      output: 2,
+      source: 'help.aliyun.com/zh/model-studio/model-pricing, cn-beijing, list price',
+      checkedAt: PROBED_READING,
+    },
+    region: 'cn-beijing',
+    inference: null,
+    production: null,
+    probedAt: PROBED_READING,
+    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    developmentOnly: false,
+  },
+  {
+    code: 'bailian/qwen3.7-text-embedding',
+    provider: 'bailian',
+    kind: 'embedding',
+    recipientId: 'tongyi-yunqi-hangzhou',
+    regionId: 'cn-beijing',
+    model: 'qwen3.7-text-embedding',
+    requestExtras: { dimensions: 1024 },
+    images: false,
+    answers: 'text',
+    perMinute: null,
+    maxOutputTokens: 0,
+    price: {
+      input: 0.5,
+      cachedInput: 0.5,
+      output: 0,
+      source: 'help.aliyun.com/zh/model-studio/model-pricing, cn-beijing, list price',
+      checkedAt: PROBED_READING,
+    },
+    region: 'cn-beijing',
+    inference: null,
+    production: null,
+    probedAt: PROBED_READING,
+    dataClasses: ['synthetic', 'public', 'tenant_content'],
+    developmentOnly: false,
+  },
+  {
+    code: 'bailian/qwen3.7-text-rerank',
+    provider: 'bailian',
+    kind: 'rerank',
+    recipientId: 'tongyi-yunqi-hangzhou',
+    regionId: 'cn-beijing',
+    model: 'qwen3.7-text-rerank',
+    requestExtras: {},
+    images: false,
+    answers: 'text',
+    perMinute: null,
+    maxOutputTokens: 0,
+    price: {
+      input: 0.5,
+      cachedInput: 0.5,
+      output: 0,
+      source: 'third-party listings of the provider price page; to be read off the bill',
+      checkedAt: PROBED_READING,
+    },
+    region: 'cn-beijing',
+    inference: null,
+    production: null,
+    probedAt: PROBED_READING,
     dataClasses: ['synthetic', 'public', 'tenant_content'],
     developmentOnly: false,
   },
@@ -248,6 +360,8 @@ export const PROFILES: readonly ModelProfile[] = [
     model: 'gpt-6.3-astra',
     requestExtras: {},
     images: true,
+    answers: 'schema',
+    perMinute: null,
     maxOutputTokens: 16384,
     price: {
       input: 8 * OPENAI_CNY_PER_USD,
@@ -275,14 +389,17 @@ export type Environment = 'production' | 'development'
  * model.
  *
  * Personal data goes nowhere: no profile lists it, and lifting that is a
- * decision recorded in the design document, not a configuration change.
+ * decision recorded in the design document, not a configuration change. A
+ * deployment that has said it holds nothing but made-up people sends made-up
+ * data, whatever it is about.
  */
 export const permits = (
   profile: ModelProfile,
   environment: Environment,
   dataClass: DataClass,
+  madeUp = false,
 ): boolean => {
-  if (!profile.dataClasses.includes(dataClass)) return false
+  if (!profile.dataClasses.includes(madeUp ? 'synthetic' : dataClass)) return false
   if (environment === 'development') return true
   return productionReady(profile)
 }

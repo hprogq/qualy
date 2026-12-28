@@ -28,7 +28,11 @@ import { walkFiles } from '../lib/walk.ts'
 // that the platform has come to depend on what is built on it.
 
 const root = path.resolve(import.meta.dirname, '../..')
-const PLATFORM = ['packages/plugins/infra/llm', 'packages/plugins/infra/assistant']
+const PLATFORM = [
+  'packages/plugins/infra/llm',
+  'packages/plugins/infra/assistant',
+  'packages/plugins/infra/tasks',
+]
 const LOCALES = ['zh-CN', 'en-US'] as const
 
 const plugins: { readonly dir: string; readonly descriptor: PluginDescriptor }[] = []
@@ -198,6 +202,8 @@ const ORDINARY = [
   '已公示的第三方模型服务商',
   // the head of a table of terms, whose rows are particulars of any kind
   '| 项目 | 说明 |',
+  // what a provider calls how well a passage answers
+  'relevance_score',
 ]
 
 /** the names every ability brings along, so that a new one is looked for at once */
@@ -285,9 +291,9 @@ describe('the gateway and the assistant', () => {
     )
     expect([...above]).toContain('@qualy/plugin-assessment-assist')
     const reached: string[] = []
-    for (const [index, dir] of PLATFORM.entries()) {
-      // the gateway is below the assistant as well
-      const not = index === 0 ? [...above, '@qualy/plugin-assistant'] : [...above]
+    for (const dir of PLATFORM) {
+      // the assistant is built on the others as well
+      const not = dir.endsWith('/assistant') ? [...above] : [...above, '@qualy/plugin-assistant']
       const manifest = JSON.parse(
         fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8'),
       ) as Record<string, Record<string, string> | undefined>

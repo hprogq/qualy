@@ -9,23 +9,71 @@ import {
   type ModelProfile,
   type ProviderCode,
 } from '../profiles.ts'
+import type { AiStep } from '../plugin.ts'
 import type { LlmSettings } from './config.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
 
-/** the model that answers for a service or an ability here, if one may have all of this data */
-export const routeOf = (
+export type Unrouted = 'unconfigured' | 'not-permitted'
+
+/** why a model may not be sent all of this data here, or null when it may */
+const unsuited = (
   settings: LlmSettings,
-  feature: string,
-  ...classes: readonly DataClass[]
-): ModelProfile | 'unconfigured' | 'not-permitted' => {
-  const profile = settings.featureProfiles.get(feature) ?? settings.defaultProfile
+  profile: ModelProfile,
+  classes: readonly DataClass[],
+): Unrouted | null => {
   const access = settings.providers.get(profile.provider)
   if (access === undefined || 'refusal' in access) return 'unconfigured'
   if (settings.environment === 'production' && !productionReady(profile)) return 'unconfigured'
-  if (!classes.every((one) => permits(profile, settings.environment, one))) return 'not-permitted'
-  return profile
+  return classes.every((one) => permits(profile, settings.environment, one, settings.madeUp))
+    ? null
+    : 'not-permitted'
+}
+
+/** what configuration calls a step of an ability */
+export const stepCode = (code: string, step: string) => `${code}:${step}`
+
+/**
+ * The model that answers for a service, an ability or one of its steps here,
+ * if one may have all of this data.
+ *
+ * Named for the step, or for the ability where the step is one more question
+ * in words, or the deployment's own for that kind.
+ */
+export const routeOf = (
+  settings: LlmSettings,
+  code: string,
+  classes: readonly DataClass[],
+  step?: AiStep,
+): ModelProfile | Unrouted => {
+  const kind = step?.kind ?? 'chat'
+  const profile =
+    (step && settings.featureProfiles.get(stepCode(code, step.id))) ??
+    (kind === 'chat'
+      ? (settings.featureProfiles.get(code) ?? settings.defaultProfile)
+      : settings.kindProfiles[kind])
+  return unsuited(settings, profile, classes) ?? profile
+}
+
+/**
+ * The second model named for it, where one is and may have the data: asked
+ * when the first was tried and gave no answer. A step with a model of its own
+ * needs what that one can do, so the ability's second is no second to it.
+ */
+export const spareOf = (
+  settings: LlmSettings,
+  code: string,
+  classes: readonly DataClass[],
+  step?: AiStep,
+): ModelProfile | undefined => {
+  const own = step && stepCode(code, step.id)
+  const profile =
+    (own && settings.spareProfiles.get(own)) ||
+    ((step?.kind ?? 'chat') === 'chat' && !(own && settings.featureProfiles.has(own))
+      ? settings.spareProfiles.get(code)
+      : undefined)
+  return profile && unsuited(settings, profile, classes) === null ? profile : undefined
 }
 
 export interface TenantDetails {

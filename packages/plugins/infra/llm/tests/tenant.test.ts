@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { literal } from '@qualy/text'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { profileByCode } from '../src/profiles.ts'
+import type { LlmSettings } from '../src/server/config.ts'
 import { bodyDigest } from '../src/server/disclosure.ts'
 import {
   settings,
@@ -500,38 +501,26 @@ it.runIf(postgresAvailable)(
 
 it('keeps paired processing destinations, role-specific models and the material agreement distinct', () => {
   const config = settings()
-  const a = {
-    ...config.defaultProfile,
-    kind: 'embedding' as const,
-    recipientId: 'a',
-    regionId: 'north',
-  }
-  const b = {
-    ...config.defaultProfile,
-    kind: 'rerank' as const,
-    recipientId: 'b',
-    regionId: 'south',
-  }
-  const cap = ability('search', { models: [a, b] })
+  const { embedding, rerank } = config.kindProfiles
+  const a = { ...embedding, recipientId: 'a', regionId: 'north' }
+  const b = { ...rerank, recipientId: 'b', regionId: 'south' }
+  const cap = ability('search', {
+    steps: [
+      { id: 'place', kind: 'embedding' },
+      { id: 'order', kind: 'rerank' },
+    ],
+  })
   const catalog = [feature, cap]
+  const under = (embedding: typeof a, rerank: typeof b) =>
+    derive(settings({ kindProfiles: { embedding, rerank } }), catalog, cap)!
   expect(compileFeatures(catalog)).toHaveLength(2)
   expect(() => compileFeatures([cap])).toThrow()
-  const current = derive(config, catalog, cap)!
+  const current = under(a, b)
   expect(current.profiles.map((x) => x.kind)).toEqual(['embedding', 'rerank'])
-  const swapped = derive(config, catalog, {
-    ...cap,
-    models: [
-      { ...a, regionId: 'south' },
-      { ...b, regionId: 'north' },
-    ],
-  })!
+  const swapped = under({ ...a, regionId: 'south' }, { ...b, regionId: 'north' })
   expect(covers(current.terms, swapped.terms)).toBe(false)
-  expect(
-    covers(
-      current.terms,
-      derive(config, catalog, { ...cap, models: [{ ...a, model: 'other' }] })!.terms,
-    ),
-  ).toBe(true)
+  // another model of the same company in the same place is nothing new to say
+  expect(covers(current.terms, under({ ...a, model: 'other' }, b).terms)).toBe(true)
   const service = derive(config, catalog, feature)!
   expect(service.terms.some((t) => t._tag === 'agreement')).toBe(true)
   expect(
@@ -728,7 +717,7 @@ it.runIf(postgresAvailable)(
           { features },
         ),
       )
-      const states = async (features: AiFeature[]) =>
+      const states = async (features: AiFeature[], deployment?: LlmSettings) =>
         ok(
           await run(
             db.url,
@@ -737,7 +726,7 @@ it.runIf(postgresAvailable)(
                 .settings(as, 'en-US')
                 .pipe(Effect.map((v) => [v.service, ...v.capabilities])),
             ),
-            { features },
+            { features, ...(deployment && { settings: deployment }) },
           ),
         ).map((s) => s.state)
       const extra = { id: 'test.extra', label: literal('Extra'), class: 'synthetic' as const }
@@ -778,15 +767,13 @@ it.runIf(postgresAvailable)(
       expect(await states([{ ...feature, data: [...feature.data, extra] }, first, second])).toEqual(
         ['paused', 'paused', 'paused'],
       )
+      // and so does one that now also asks somebody elsewhere
+      const embedding = { ...settings().kindProfiles.embedding, regionId: 'elsewhere' }
       expect(
-        await states([
-          feature,
-          {
-            ...first,
-            models: [{ ...settings().defaultProfile, kind: 'embedding', regionId: 'elsewhere' }],
-          },
-          second,
-        ]),
+        await states(
+          [feature, { ...first, steps: [{ id: 'place', kind: 'embedding' }] }, second],
+          settings({ kindProfiles: { ...settings().kindProfiles, embedding } }),
+        ),
       ).toEqual(['on', 'paused', 'on'])
     } finally {
       await db.dispose()

@@ -7,10 +7,10 @@ import {
 } from '../../src/plugin.ts'
 import { featureLayer } from '../../src/server/features.ts'
 import { serviceLayer } from '../../src/server/service.ts'
-import { scriptedProvider } from '../../src/testkit/index.ts'
+import { scriptedProvider, testAccess, testSettings } from '../../src/testkit/index.ts'
 import { inspect } from 'node:util'
 import { sql } from 'kysely'
-import { Effect, Exit, Layer, Redacted } from 'effect'
+import { Effect, Exit, Layer } from 'effect'
 import { literal } from '@qualy/text'
 import { booted } from '@qualy/rbac-contract/testkit'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
@@ -30,30 +30,13 @@ import { databaseFor, runSql } from '@qualy/plugin-database/testkit'
 import { entities } from '../../src/db/entities.ts'
 import { permissions } from '../../src/permissions.ts'
 import { llmActions } from '../../src/actions.ts'
-import { profileByCode, type ProviderCode } from '../../src/profiles.ts'
-import { LlmConfig, type LlmSettings, type ProviderAccess } from '../../src/server/config.ts'
+import { LlmConfig, type LlmSettings } from '../../src/server/config.ts'
 import { type TenantDetails } from '../../src/server/disclosure.ts'
 
 // The gateway, what is open and the people who may touch that, on a scratch
 // database: what the suites about an institution's use of models start from.
 
-export const access: ProviderAccess = {
-  apiUrl: 'https://provider.test/v1',
-  apiKey: Redacted.make('k'),
-}
-
-export const settings = (overrides: Partial<LlmSettings> = {}): LlmSettings => ({
-  environment: 'development',
-  operator: undefined,
-  defaultProfile: profileByCode('bailian/qwen4-max')!,
-  featureProfiles: new Map(),
-  providers: new Map<ProviderCode, ProviderAccess>([['bailian', access]]),
-  budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
-  concurrency: 4,
-  timeoutMs: 30_000,
-  queueTimeoutMs: 30_000,
-  ...overrides,
-})
+export { testAccess as access, testSettings as settings }
 
 export const closure = [
   ...orgEntities,
@@ -127,7 +110,7 @@ export const stack = (
           Layer.succeed(FeatureCatalog, options.features ?? [feature]),
           databaseFor(url, { entities: closure }),
           uiLayer,
-          Layer.succeed(LlmConfig, options.settings ?? settings()),
+          Layer.succeed(LlmConfig, options.settings ?? testSettings()),
         ),
       ),
     ),

@@ -3,9 +3,16 @@
 
 export {
   Llm,
+  type Answered,
+  type AskedFor,
+  type Embedded,
+  type EmbedRequest,
   type GenerateObjectRequest,
   type GenerateObjectResult,
+  type GenerateTextRequest,
   type LlmService,
+  type Ranked,
+  type RankRequest,
 } from './service.ts'
 export { LlmConfig, Yuan, yuanToMicros } from './config.ts'
 export type { TokenUsage } from './cost.ts'

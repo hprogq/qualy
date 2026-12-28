@@ -6,6 +6,7 @@ import {
   productionReady,
   profileByCode,
   type Environment,
+  type ModelKind,
   type ModelProfile,
   type ProviderCode,
 } from '../profiles.ts'
@@ -31,8 +32,16 @@ export const Yuan = Schema.String.check(Schema.isPattern(YUAN))
 export const LlmManifestConfig = Schema.Struct({
   /** the profile that answers for everything not named below */
   profile: Schema.optional(Schema.String),
-  /** the code of a service or a background ability -> the profile that answers for it instead */
+  /** the profiles that place words among others and put passages in order, likewise */
+  embedding: Schema.optional(Schema.String),
+  rerank: Schema.optional(Schema.String),
+  /**
+   * What answers for one thing instead: by the code of a service or of a
+   * background ability, or by `code:step` for one of its steps.
+   */
   profiles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  /** the same, for what is asked when the first gave no answer */
+  spares: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   budgets: Schema.optional(
     Schema.Struct({
       /** the most one call may be allowed to cost, in yuan */
@@ -44,8 +53,12 @@ export const LlmManifestConfig = Schema.Struct({
       ),
     }),
   ),
-  /** calls this process lets run at once */
+  /** calls for somebody who waits that this process lets run at once */
   concurrency: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 }))),
+  /** and calls nobody waits for, which have places of their own */
+  backgroundConcurrency: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 64 })),
+  ),
   /** how long one call may take, once it is sent, before it is abandoned */
   timeoutSeconds: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 5, maximum: 900 }))),
   /** how long a call may wait for one of those places before it is turned away unsent */
@@ -77,9 +90,17 @@ export interface LlmSettings {
   /** undefined where the deployment did not say */
   readonly operatorId?: string | undefined
   readonly operator: Operator | undefined
+  /**
+   * Whether this deployment said that nobody in it is real. Then what it
+   * sends is made up, whatever it is about; nothing else is waived.
+   */
+  readonly madeUp: boolean
   readonly defaultProfile: ModelProfile
-  /** by the code of the service or the background ability it answers for */
+  readonly kindProfiles: Readonly<Record<Exclude<ModelKind, 'chat'>, ModelProfile>>
+  /** by the code of the service or the background ability it answers for, or `code:step` */
   readonly featureProfiles: ReadonlyMap<string, ModelProfile>
+  /** likewise, for a second try */
+  readonly spareProfiles: ReadonlyMap<string, ModelProfile>
   readonly providers: ReadonlyMap<ProviderCode, ProviderAccess>
   readonly budgets: {
     readonly callMicros: bigint
@@ -87,6 +108,7 @@ export interface LlmSettings {
     readonly tenantWindowDays: number
   }
   readonly concurrency: number
+  readonly backgroundConcurrency: number
   readonly timeoutMs: number
   readonly queueTimeoutMs: number
 }
@@ -96,6 +118,8 @@ export class LlmConfig extends Context.Service<LlmConfig, LlmSettings>()(
 ) {}
 
 export const DEFAULT_PROFILE = 'bailian/qwen4-max'
+export const DEFAULT_EMBEDDING = 'bailian/qwen3.7-text-embedding'
+export const DEFAULT_RERANK = 'bailian/qwen3.7-text-rerank'
 
 /** fixed endpoints; Bailian's is per workspace and comes from the environment */
 const TOKENHUB_URL = 'https://tokenhub.tencentmaas.com/v1'
@@ -193,11 +217,35 @@ export const config = (
           ),
         )
       }
-      const featureProfiles = new Map<string, ModelProfile>()
-      for (const [feature, code] of Object.entries(declared.profiles ?? {})) {
+      const named = Effect.fnUntraced(function* (given: Readonly<Record<string, string>>) {
+        const profiles = new Map<string, ModelProfile>()
+        for (const [feature, code] of Object.entries(given)) {
+          const profile = profileByCode(code)
+          if (profile === undefined) return yield* Effect.die(unknownProfile(code, feature))
+          profiles.set(feature, profile)
+        }
+        return profiles
+      })
+      const featureProfiles = yield* named(declared.profiles ?? {})
+      const spareProfiles = yield* named(declared.spares ?? {})
+      const ofKind = Effect.fnUntraced(function* (kind: Exclude<ModelKind, 'chat'>, code: string) {
         const profile = profileByCode(code)
-        if (profile === undefined) return yield* Effect.die(unknownProfile(code, feature))
-        featureProfiles.set(feature, profile)
+        if (profile?.kind === kind) return profile
+        return yield* Effect.die(
+          profile === undefined
+            ? unknownProfile(code, 'qualy.yml')
+            : new Error(`qualy.yml has ${code} for ${kind}, and it is a ${profile.kind} model`),
+        )
+      })
+      const kindProfiles = {
+        embedding: yield* ofKind('embedding', declared.embedding ?? DEFAULT_EMBEDDING),
+        rerank: yield* ofKind('rerank', declared.rerank ?? DEFAULT_RERANK),
+      }
+      const madeUp = yield* Config.Boolean('QUALY_LLM_MADE_UP_DATA').pipe(Config.withDefault(false))
+      if (madeUp) {
+        yield* Effect.logWarning(
+          'QUALY_LLM_MADE_UP_DATA is on: whatever is about people here is taken for made up and may be sent to a model',
+        )
       }
 
       const bailianUrl = yield* Config.option(Config.String('QUALY_LLM_BAILIAN_BASE_URL'))
@@ -247,7 +295,11 @@ export const config = (
         }
       }
 
-      const routed = [defaultProfile, ...featureProfiles.values()]
+      const routed = new Set([
+        defaultProfile,
+        ...featureProfiles.values(),
+        ...spareProfiles.values(),
+      ])
       if (environment === 'production') {
         for (const profile of routed) {
           if (!productionReady(profile)) {
@@ -266,8 +318,11 @@ export const config = (
           Config.withDefault(''),
           Effect.map((x) => x.trim() || undefined),
         ),
+        madeUp,
         defaultProfile,
+        kindProfiles,
         featureProfiles,
+        spareProfiles,
         providers,
         budgets: {
           callMicros: yuanToMicros(budgets.call ?? '2'),
@@ -275,6 +330,7 @@ export const config = (
           tenantWindowDays: budgets.tenantWindowDays ?? 30,
         },
         concurrency: declared.concurrency ?? 4,
+        backgroundConcurrency: declared.backgroundConcurrency ?? 8,
         timeoutMs: (declared.timeoutSeconds ?? 180) * 1000,
         queueTimeoutMs: (declared.queueTimeoutSeconds ?? 60) * 1000,
       })
