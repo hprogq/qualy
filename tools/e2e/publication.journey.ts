@@ -15,6 +15,16 @@ describe('a round published', () => {
   it('is made and confirmed by its lead, and read by somebody in it', async () => {
     const page = session.page()
     await signIn(page, 'lead')
+    // a round has one draft at a time, and the baseline may have been left with one
+    const publications = `/api/assessment/batches/${stack.round}/publications`
+    const { items: known } = (await (await page.request.get(publications)).json()) as {
+      items: readonly { id: string; state: string }[]
+    }
+    for (const { id, state } of known) {
+      if (state !== 'draft') continue
+      const gone = await page.request.delete(`/api/assessment/publications/${id}`)
+      expect(gone.status()).toBe(200)
+    }
     await page.goto(`/assessment/batches/${stack.round}/publications`)
     const name = page.getByRole('textbox', { name: '公示名称' })
     await press(page.getByTestId('publication-to-make'), name)
