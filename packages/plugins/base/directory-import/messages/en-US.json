@@ -40,7 +40,7 @@
   "record_file": "File",
   "record_reversed": "Reversed",
   "record_nodePresent": "Present",
-  "records_title": "Past imports",
+  "records_title": "Import history",
   "record_standing": "{living} still here, {deleted} deleted",
   "record_hiddenRows": "{count, plural, one {# more row is} other {# more rows are}} not yours to manage",
   "record_hiddenNodes": "{count, plural, one {# more unit is} other {# more units are}} not yours to manage",

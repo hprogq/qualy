@@ -15,7 +15,7 @@
   "error_valueInvalid": "The word for “{term}” cannot be used. Please change it and try again.",
   "audit_areaTerms": "Terminology",
   "terminology_all": "All terms",
-  "terminology_log": "Changes",
+  "terminology_log": "Change history",
   "terminology_categories": "Categories",
   "terminology_choose": "Choose a category",
   "terminology_seek": "Term or word",

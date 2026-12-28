@@ -112,7 +112,7 @@
   "role_peopleNote": "People who hold it",
   "role_all": "All roles",
   "role_choose": "Choose a role",
-  "role_log": "Change log",
+  "role_log": "Change history",
   "role_figure": "{count, number}",
   "role_people": "{count, plural, one {# person} other {# people}}",
   "role_peopleInAll": "{count, plural, one {# person} other {# people}} in all",
