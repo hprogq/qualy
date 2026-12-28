@@ -244,6 +244,13 @@ it('is taken out as a file of what is listed', async () => {
   })
 })
 
+it('says of an act to nothing in particular who did it, and no more', async () => {
+  await page.viewport(390, 844)
+  await open({ listAuditActs: framed([act('a1', { targets: [], many: 0 })], { actions: [] }) })
+  const line = page.getByRole('button', { name: /编辑用户/ })
+  await expect.element(line).toMatchTextContent(/编辑用户李老师/)
+})
+
 it('is a line to an act in the hand, and its parts come from below', async () => {
   await page.viewport(390, 844)
   await open()

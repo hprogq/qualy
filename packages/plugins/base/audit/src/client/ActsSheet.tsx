@@ -188,10 +188,14 @@ export function ActsSheet({ trail, title }: { trail: TrailState; title: string }
                     data-act={act.actionCode}
                     name={actWord(act)}
                     beside={act.many > 1 ? m.acts_targets({ count: act.many }) : undefined}
-                    under={m.acts_line({
-                      targets: act.targets.join(m.words_and()),
-                      actor: actorWord(act.actor),
-                    })}
+                    under={
+                      act.targets.length === 0
+                        ? actorWord(act.actor)
+                        : m.acts_line({
+                            targets: act.targets.join(m.words_and()),
+                            actor: actorWord(act.actor),
+                          })
+                    }
                     end={
                       <>
                         <span {...stylex.props(styles.under)}>{when.day(Date.parse(act.at))}</span>
