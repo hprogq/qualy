@@ -59,6 +59,7 @@
   "import_unitHint": "由该单位维护，该单位及下级单位的批次可以引用",
   "import_unitPlaceholder": "请选择单位",
   "import_drop": "将文件拖到此区域，或点击选择文件",
+  "import_press": "点击选择文件",
   "import_dropHint": "可以一次选择多份，单个文件不超过 20 MB、200 页",
   "import_tooLarge": "{names}超过 20 MB，没有导入",
   "import_file": "{unit}，{name}",

@@ -59,6 +59,7 @@
   "import_unitHint": "Kept by this unit. Batches of this unit and the units below it can refer to them.",
   "import_unitPlaceholder": "Choose a unit",
   "import_drop": "Drop files here, or click to choose them",
+  "import_press": "Choose files",
   "import_dropHint": "Several at once, each up to 20 MB and 200 pages",
   "import_tooLarge": "{names}: larger than 20 MB, not imported",
   "import_file": "{unit}, {name}",

@@ -811,6 +811,7 @@
   "entry_basis": "Scoring basis",
   "entry_flowStep": "Review step {n}",
   "entry_fileDrop": "Drop files here or click to select",
+  "entry_filePress": "Choose files",
   "entry_fileRoom": "{count, plural, one {# more file allowed} other {# more files allowed}}",
   "entry_rulesChangedTitle": "The requirements have been updated",
   "entry_rulesChangedBody": "An administrator has just updated what this item asks for. Take a look and carry on - what you have filled in is kept.",

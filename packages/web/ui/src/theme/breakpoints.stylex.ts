@@ -19,4 +19,6 @@ export const breakpoints = stylex.defineConsts({
   tablet: '@media (min-width: 768px) and (max-width: 1023.98px)',
   desktop: '@media (min-width: 1024px)',
   wide: '@media (min-width: 1280px)',
+  /** a finger and nothing else, however wide: there is nothing to hover or to drag a file with */
+  touch: '@media (hover: none) and (pointer: coarse)',
 })

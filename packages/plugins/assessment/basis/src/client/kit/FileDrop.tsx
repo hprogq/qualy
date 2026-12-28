@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { UploadIcon } from 'lucide-react'
-import { Dropzone } from '@qualy/ui/dropzone'
+import { Dropzone, DropWords } from '@qualy/ui/dropzone'
 import { Spinner } from '@qualy/ui/spinner'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -64,7 +64,9 @@ export function FileDrop({
       {sending === null ? (
         <>
           <UploadIcon aria-hidden {...stylex.props(styles.glyph)} />
-          <span {...stylex.props(styles.word)}>{m.import_drop()}</span>
+          <span {...stylex.props(styles.word)}>
+            <DropWords drop={m.import_drop()} press={m.import_press()} />
+          </span>
           <span {...stylex.props(styles.more)}>{hint}</span>
         </>
       ) : sending.done === null ? (

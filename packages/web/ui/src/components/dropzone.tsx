@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useDropzone, type Accept, type FileRejection as DropRejection } from 'react-dropzone'
 import * as stylex from '@stylexjs/stylex'
 import { seatOf } from '../lib/xstyle.ts'
+import { breakpoints } from '../theme/breakpoints.stylex.ts'
 import { tokens } from '../theme/tokens.stylex.ts'
 
 // Somewhere to drop files, and a row for each one that landed.
@@ -82,6 +83,8 @@ const styles = stylex.create({
     pointerEvents: 'none',
     opacity: 0.5,
   },
+  byDrop: { display: { default: null, [breakpoints.touch]: 'none' } },
+  byPress: { display: { default: 'none', [breakpoints.touch]: 'inline' } },
   tile: {
     display: 'flex',
     alignItems: 'center',
@@ -197,6 +200,16 @@ export function Dropzone({
       <input {...getInputProps()} />
       {typeof children === 'function' ? children({ dragging: isDragActive }) : children}
     </div>
+  )
+}
+
+/** how the area takes a file: by dropping one on it, or by a press alone where nothing can be dragged */
+export function DropWords({ drop, press }: { drop: ReactNode; press: ReactNode }) {
+  return (
+    <>
+      <span {...stylex.props(styles.byDrop)}>{drop}</span>
+      <span {...stylex.props(styles.byPress)}>{press}</span>
+    </>
   )
 }
 

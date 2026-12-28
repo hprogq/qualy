@@ -811,6 +811,7 @@
   "entry_basis": "评分依据",
   "entry_flowStep": "第 {n} 个审核环节",
   "entry_fileDrop": "将文件拖到此区域，或点击选择文件",
+  "entry_filePress": "点击选择文件",
   "entry_fileRoom": "还可添加 {count} 个",
   "entry_rulesChangedTitle": "填报要求已更新",
   "entry_rulesChangedBody": "管理员刚刚更新了本项目的填报要求。查看后可继续保存，已填内容会保留。",

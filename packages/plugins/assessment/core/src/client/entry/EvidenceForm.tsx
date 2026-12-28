@@ -13,7 +13,7 @@ import { DatePicker } from '@qualy/ui/date-picker'
 import { usePickerWords } from '@qualy/web-i18n/picker-words'
 import { Choice } from '../items/Choice.tsx'
 import { Field } from '@qualy/ui/admin'
-import { Dropzone, FileTile, type Accept, type FileRejection } from '@qualy/ui/dropzone'
+import { Dropzone, DropWords, FileTile, type Accept, type FileRejection } from '@qualy/ui/dropzone'
 import { Input } from '@qualy/ui/input'
 import { PhotoView } from '@qualy/ui/photo-view'
 import { AttachmentPhotos, RecoveringImage } from './AttachmentPhotos.tsx'
@@ -649,7 +649,7 @@ export function EvidenceForm({
                       >
                         <span {...stylex.props(styles.dropWords)}>
                           <UploadIcon aria-hidden className={stylex.props(styles.icon).className} />
-                          {m.entry_fileDrop()}
+                          <DropWords drop={m.entry_fileDrop()} press={m.entry_filePress()} />
                         </span>
                         {/* what the round will take, before anybody picks a
                           file: the rules are the administrator's and they
