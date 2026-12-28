@@ -90,6 +90,8 @@ const declared = (checking as unknown as { readonly value: AiFeature }).value
 
 /** what a question is judged by besides its own rule, as a suite wants it: by tenant */
 export const judgedBy = new Map<string, readonly BasisText[]>()
+/** and what its lists have for some words */
+export const listed = new Map<string, (words: readonly string[]) => readonly BasisText[]>()
 
 const servicesFor = (url: string) =>
   booted(
@@ -216,6 +218,12 @@ export const stackFor = (url: string, provider: ReturnType<typeof model>) => {
         itemTypes: [evidenceDriver],
         followers: [followed],
         basis: [{ of: (tenantId) => Effect.succeed(judgedBy.get(tenantId) ?? []) }],
+        basisFinders: [
+          {
+            near: (tenantId, _batchId, _itemId, words) =>
+              Effect.succeed(listed.get(tenantId)?.(words) ?? []),
+          },
+        ],
         advisers: [adviser],
         files,
       }),

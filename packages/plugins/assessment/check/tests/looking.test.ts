@@ -9,6 +9,7 @@ import { basisFollowed, REFRESH, refreshHandler } from '../src/server/refreshing
 import {
   failing,
   judgedBy,
+  listed,
   model,
   offered,
   ok,
@@ -306,6 +307,45 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     ])
     // and the page was still not read twice
     expect(provider.asked().filter((kind) => kind === 'read')).toHaveLength(1)
+  })
+
+  it('has the rows of a list that come near to it told, and is looked at anew with another list', async () => {
+    const provider = model(script())
+    const asked: (readonly string[])[] = []
+    const list = (version: string) =>
+      condition('list:1', '', { kind: 'list', source: '培训目录', version })
+    const seen = await inWorld('ck-lists', provider, (w) =>
+      Effect.gen(function* () {
+        const reviewer = w.principal(w.users.reviewer)
+        judgedBy.set(w.t, [list('first')])
+        listed.set(w.t, (words) => {
+          asked.push(words)
+          return [
+            condition('entry:1', '名称: 叉车操作培训; 级别: 甲类', {
+              kind: 'entry',
+              source: '培训目录',
+            }),
+          ]
+        })
+        yield* w.agree(w.users.luo)
+        const { instanceId } = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        yield* w.look(instanceId)
+        yield* w.assessment.wantAdvice(w.t, instanceId, reviewer)
+        const same = yield* w.waiting(instanceId)
+        judgedBy.set(w.t, [list('second')])
+        yield* w.assessment.wantAdvice(w.t, instanceId, reviewer)
+        return { same, other: yield* w.waiting(instanceId) }
+      }),
+    )
+    // looked up by what was filed and by what the material says
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toContain('叉车操作培训')
+    expect(asked[0]!.some((words) => words.includes('罗禾（H02317） 2025年3月8日完成'))).toBe(true)
+    const [question] = provider.questions('values').map(wordsOf)
+    expect(question).toContain('L1 《培训目录》 名称: 叉车操作培训; 级别: 甲类')
+    // a list by its name alone is told to nobody
+    expect(question).not.toMatch(/R1 《培训目录》/)
+    expect(seen).toEqual({ same: null, other: 'waiting' })
   })
 
   it('is taken up again with the others once what they are judged by has settled', async () => {

@@ -15,7 +15,14 @@ import { effectiveState } from './phase/engine/queue.ts'
 import { arrangementOf, toSnapshots } from './phase/plan.ts'
 import { type AdviserRegistration, Advisers, bindAdvisers } from './advice/advice.ts'
 import { Arrivals, type MaterialFollower } from './advice/arrivals.ts'
-import { BasisCatalog, BasisChanges, type BasisFollower, type BasisKeeper } from './advice/basis.ts'
+import {
+  BasisCatalog,
+  BasisChanges,
+  type BasisFinder,
+  BasisFinders,
+  type BasisFollower,
+  type BasisKeeper,
+} from './advice/basis.ts'
 import { claimsLayer } from './advice/reading.ts'
 import {
   ItemTypeCatalog,
@@ -89,6 +96,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
   kept = [],
   followers = [],
   basis = [],
+  basisFinders = [],
   basisFollowers = [],
   advisers = [],
   files = memoryBackend(),
@@ -102,6 +110,8 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
   /** whoever is told of material as it comes */
   readonly followers?: readonly MaterialFollower[]
   readonly basis?: readonly BasisKeeper[]
+  /** whoever looks the words of a claim up */
+  readonly basisFinders?: readonly BasisFinder[]
   /** whoever is told when that changes */
   readonly basisFollowers?: readonly BasisFollower[]
   readonly advisers?: readonly AdviserRegistration<A>[]
@@ -131,6 +141,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
         assembledLayer,
         Layer.succeed(Arrivals, Arrivals.of_(followers)),
         Layer.succeed(BasisCatalog, BasisCatalog.of_(basis)),
+        Layer.succeed(BasisFinders, BasisFinders.of_(basisFinders)),
         Layer.succeed(BasisChanges, BasisChanges.of_(basisFollowers)),
       ),
     ),

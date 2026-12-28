@@ -32,9 +32,9 @@ import { readHandler } from './charters/reading.ts'
 import { OriginalFiles } from './charters/files.ts'
 import { Charters, chartersLayer } from './charters/service.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
-import { dictionariesLayer } from './dictionaries/service.ts'
+import { Dictionaries, dictionariesLayer } from './dictionaries/service.ts'
 import { tidyHandler } from './charters/tidying.ts'
-import { keeper } from './keeper.ts'
+import { finderOver, keeper } from './keeper.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
 import { placeHandler } from './search/indexing.ts'
@@ -84,6 +84,7 @@ const plugin = Plugin.define(
   Audit.actions('assessment-basis', basisActions),
   keepingBooks,
   Basis.keep(keeper),
+  Basis.find({ bind: Effect.map(Dictionaries, finderOver) }),
   Storage.readContext(
     OriginalFiles,
     Effect.map(Charters, (charters) => ({

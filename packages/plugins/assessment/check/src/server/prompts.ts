@@ -107,4 +107,14 @@ export const ANSWERS: PromptOf = {
 只输出 JSON：{"answers":[{"about":"O1","why":"…","lines":["1-3"],"solved":"yes|no|unclear"}]}`,
 }
 
-export const PROMPTS = [READ, COPY, AGAIN, VALUES, CONDITIONS, ANSWERS] as const
+/**
+ * What stands over the rows of an institution's own lists, where some come
+ * near to what the claim is about: which of them it is, if any, only the
+ * material can say.
+ */
+export const ENTRIES: PromptOf = {
+  id: 'entries@1',
+  text: `以下条目按{entry}和材料中的文字从业务字典中查得，只是名称相近，不一定是同一个。材料写明的就是其中一条时，可以依据这一条填写材料没有写明的内容，read 照抄条目原文，并在 rules 写明编号；无法确认时不使用。`,
+}
+
+export const PROMPTS = [READ, COPY, AGAIN, VALUES, CONDITIONS, ANSWERS, ENTRIES] as const

@@ -1,6 +1,6 @@
 import { Context, Effect, Layer } from 'effect'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
-import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
+import { type Contributed, ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { announce } from '../live/events.ts'
 
 // What a question is judged by, beyond the rule written on it: whatever other
@@ -20,6 +20,10 @@ export interface BasisText {
     | 'method'
     /** a passage of a regulation */
     | 'clause'
+    /** a list too long to be told whole, of which this is only the name */
+    | 'list'
+    /** a row of one that comes near to what a claim says (`BasisFinder`) */
+    | 'entry'
   /** whether it is for this question or for every question of the round */
   readonly scope: 'round' | 'question'
   /** what it is called: an article's number, a point's place in the list */
@@ -96,15 +100,66 @@ export const basisChanged = Effect.fn('Assessment.basisChanged')(function* (chan
   yield* announce(change.tenantId, change.batchId, [{ kind: 'basis-changed' }])
 })
 
+/**
+ * Whoever keeps lists too long to be told whole. Asked with the words of one
+ * claim it answers with the rows nearest to them, the nearest first: a hint
+ * for whoever judges the claim, which nothing is counted by.
+ */
+export interface BasisFinder {
+  readonly near: (
+    tenantId: string,
+    batchId: string,
+    itemId: string,
+    words: readonly string[],
+  ) => Effect.Effect<readonly BasisText[]>
+}
+
+export interface BasisFinderRegistration<R = never> {
+  readonly bind: Effect.Effect<BasisFinder, never, R>
+}
+
+export const BasisFindersPoint = ExtensionPoint.make<BasisFinderRegistration<unknown>>(
+  '@qualy/plugin-assessment/basis-finders',
+  { phase: 'runtime' },
+)
+
+/** all of them as one, in the order of their plugins */
+export class BasisFinders extends Context.Service<BasisFinders, BasisFinder>()(
+  '@qualy/plugin-assessment/BasisFinders',
+) {
+  static readonly of_ = (finders: readonly BasisFinder[]) =>
+    BasisFinders.of({
+      near: (tenantId, batchId, itemId, words) =>
+        Effect.map(
+          Effect.forEach(finders, (finder) => finder.near(tenantId, batchId, itemId, words)),
+          (texts) => texts.flat(),
+        ),
+    })
+}
+
+export const bindBasisFinders = <R>(
+  contributions: readonly Contributed<BasisFinderRegistration<R>>[],
+) =>
+  Effect.map(
+    Effect.forEach(contributions, ({ value }) => value.bind),
+    (finders) => BasisFinders.of_(finders),
+  )
+
 export const Basis = {
   /** declares that this plugin keeps something questions are judged by */
   keep: (keeper: BasisKeeper): PluginFeature => Plugin.contribute(BasisKeepers, keeper),
+  /** declares that this plugin keeps lists the words of a claim are looked up in */
+  find: <R>(registration: BasisFinderRegistration<R>): PluginFeature =>
+    Plugin.contribute(BasisFindersPoint, registration),
   /** declares that this plugin has something to do whenever that changes */
   follow: (follower: BasisFollower): PluginFeature => Plugin.contribute(BasisFollowers, follower),
 
   provider: Plugin.provideExtension(BasisKeepers, {
     compile: (contributions) =>
       Layer.succeed(BasisCatalog, BasisCatalog.of_(contributions.map(({ value }) => value))),
+  }),
+  finderProvider: Plugin.provideExtension(BasisFindersPoint, {
+    compile: (contributions) => Layer.effect(BasisFinders, bindBasisFinders(contributions)),
   }),
   followerProvider: Plugin.provideExtension(BasisFollowers, {
     compile: (contributions) =>

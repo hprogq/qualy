@@ -12,6 +12,7 @@ import {
   rulesOf,
   valuesQuestion,
 } from '../src/server/claim-words.ts'
+import { wordsToLookUp } from '../src/server/looked-up.ts'
 import { PROMPTS } from '../src/server/prompts.ts'
 
 // What a model is told, and what it is not. This is used by institutions of
@@ -170,6 +171,61 @@ describe('a question to a model', () => {
     }
     // what is only a way to count is held against nobody
     expect(questions.conditions).toMatch(/## 要求\nT1 须盖章\n\n## 认定方法\nB1 按学时认定。\nR1/)
+  })
+
+  it('has the rows of a list apart from the rules, and says what they are', () => {
+    const rules = rulesOf(claim.question.rule, [
+      ...basis,
+      { ...basis[2]!, id: 'l', kind: 'list', source: '培训目录', name: null, text: '' },
+      { ...basis[2]!, id: 'e', kind: 'entry', source: '培训目录', name: null, text: '名称: 急救' },
+    ])
+    expect(rules.map(({ name }) => name)).toEqual(['B1', 'T1', 'R1', 'C1', 'L1'])
+    for (const ask of [
+      valuesQuestion({ ...given, rules, prompt: '' }),
+      conditionsQuestion({ ...given, rules, prompt: '' }),
+    ]) {
+      const [, before, after] = /([\s\S]*)## 名称相近的条目\n([\s\S]*)/.exec(ask)!
+      expect(after).toMatch(
+        /^以下条目按乙单和材料中的文字.*\nL1 《培训目录》 名称: 急救\n\n## 甲方/,
+      )
+      expect(before).not.toContain('培训目录')
+    }
+    // nothing is said of rows where there are none
+    expect(questions.values).not.toContain('名称相近的条目')
+  })
+
+  it('looks a claim up by the names filed and by what the material says', () => {
+    const { question } = claim
+    const text = (key: string, value: unknown) => ({
+      id: key,
+      key,
+      schema: { type: 'string' as const, title: key },
+      value,
+    })
+    const lines = Array.from({ length: 200 }, (_, n) => ({
+      text: `第 ${String(n)} 行 ${'字'.repeat(20)}`,
+      place: null,
+    }))
+    const words = wordsToLookUp(
+      {
+        question: {
+          ...question,
+          fields: [
+            ...question.fields,
+            text('name', '急救员培训'),
+            text('empty', ' '),
+            text('story', '长'.repeat(400)),
+            { ...text('level', 'x'), schema: { type: 'string', enum: ['x', 'y'] } },
+          ],
+        },
+      },
+      [{ ...sheet, lines }],
+    )
+    // neither what was chosen nor what was counted, nor a whole story
+    expect(words.slice(0, 2)).toEqual(['HT-2025-01', '急救员培训'])
+    expect(words).toHaveLength(7)
+    expect(words[2]).toMatch(/^第 0 行/)
+    expect(words.every((one) => one.length <= 500)).toBe(true)
   })
 
   it('has earlier words as questions, and nowhere else', () => {

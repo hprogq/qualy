@@ -11,6 +11,7 @@ import {
 } from '@qualy/plugin-assessment/plugin'
 import { type AtomicSchema, choiceLabel, displayTitle } from '@qualy/value-schema'
 import { plain } from './letters.ts'
+import { ENTRIES } from './prompts.ts'
 import { lineId, type Sheet, written } from './sheets.ts'
 
 // A claim and what it is judged by, as a question carries them. What stays
@@ -40,19 +41,38 @@ export const rulesOf = (rule: string | null, basis: readonly BasisText[]): reado
   }
   return [
     ...(rule === null ? [] : [{ name: 'B1', basis: null, text: rule }]),
-    ...basis.map((one): NamedRule => {
-      const from = one.source === null ? '' : `《${one.source}》`
-      return {
-        name: next(one.kind === 'clause' ? 'C' : one.scope === 'round' ? 'T' : 'R'),
-        basis: one,
-        text: `${from}${one.name ?? ''}${from || one.name ? ' ' : ''}${one.text}`,
-      }
-    }),
+    ...basis
+      // a list by its name says nothing; its rows do, where some come near
+      .filter(({ kind }) => kind !== 'list')
+      .map((one): NamedRule => {
+        const from = one.source === null ? '' : `《${one.source}》`
+        return {
+          name: next(letterOf(one)),
+          basis: one,
+          text: `${from}${one.name ?? ''}${from || one.name ? ' ' : ''}${one.text}`,
+        }
+      }),
   ]
 }
 
+const letterOf = ({ kind, scope }: BasisText) =>
+  kind === 'clause' ? 'C' : kind === 'entry' ? 'L' : scope === 'round' ? 'T' : 'R'
+
+const isEntry = ({ basis }: NamedRule) => basis?.kind === 'entry'
+
+const named = (rules: readonly NamedRule[]) =>
+  rules.map(({ name, text }) => `${name} ${text}`).join('\n')
+
 const listed = (rules: readonly NamedRule[]) =>
-  rules.map(({ name, text }) => `${name} ${text}`).join('\n') || '（没有写明）'
+  named(rules.filter((rule) => !isEntry(rule))) || '（没有写明）'
+
+/** the rows of the institution's lists that come near to the claim, where there are any */
+const nearby = (rules: readonly NamedRule[], words: PromptWords): readonly string[] => {
+  const entries = rules.filter(isEntry)
+  return entries.length === 0
+    ? []
+    : [`## 名称相近的条目\n${said(ENTRIES.text, words)}\n${named(entries)}`]
+}
 
 const itemOf = ({ question, range }: ClaimAtHand, words: PromptWords) =>
   `## ${words.item}
@@ -122,6 +142,7 @@ export const valuesQuestion = (input: {
     itemOf(claim, words),
     `## 字段\n${fieldsSaid(asked)}`,
     `## 评审依据\n${listed(rules)}`,
+    ...nearby(rules, words),
     personOf(claim, sheets, words),
     filedOf(claim, asked, words),
     material(sheets),
@@ -140,13 +161,13 @@ export const conditionsQuestion = (input: {
   readonly words: PromptWords
 }): string => {
   const { prompt, claim, asked, rules, sheets, words } = input
-  const list = (some: readonly NamedRule[]) =>
-    some.map(({ name, text }) => `${name} ${text}`).join('\n') || '（没有）'
+  const list = (some: readonly NamedRule[]) => named(some) || '（没有）'
   return [
     said(prompt, words),
     itemOf(claim, words),
     `## 要求\n${list(rules.filter(isCondition))}`,
-    `## 认定方法\n${list(rules.filter((rule) => !isCondition(rule)))}`,
+    `## 认定方法\n${list(rules.filter((rule) => !isCondition(rule) && !isEntry(rule)))}`,
+    ...nearby(rules, words),
     personOf(claim, sheets, words),
     filedOf(claim, asked, words),
     material(sheets),

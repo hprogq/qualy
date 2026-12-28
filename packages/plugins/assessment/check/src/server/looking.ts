@@ -3,6 +3,7 @@ import {
   adviceChanged,
   AssessmentClaims,
   BasisCatalog,
+  BasisFinders,
   type BasisText,
   type ClaimAtHand,
   promptWords,
@@ -23,6 +24,7 @@ import { askingOf, LOOK_TAKES, LookOver } from './asking.ts'
 import { addToFinding, beginCheck, type CheckRow, endCheck, setAside, standingCheck } from './db.ts'
 import { type Digests, digestsOf } from './digests.ts'
 import { answersFound, conditionsFound, settingOf, valuesFound } from './judging.ts'
+import { wordsToLookUp } from './looked-up.ts'
 import { materialOf } from './material.ts'
 import { agreedNow, openFor } from './standing.ts'
 
@@ -104,6 +106,7 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
   const { tenantId, subject: instanceId } = task
   const claims = yield* AssessmentClaims
   const catalog = yield* BasisCatalog
+  const finders = yield* BasisFinders
   const features = yield* LlmFeatures
   const llm = yield* Llm
   const storage = yield* Storage
@@ -161,7 +164,27 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
       'values',
     )
   } else {
-    const setting = yield* settingOf({ claim, basis, held: seen, documents, words, ask })
+    // only what is on the material can say which row of a list is meant, so
+    // the lists are looked into once it has been read
+    const entries = basis.some(({ kind }) => kind === 'list')
+      ? yield* finders.near(
+          tenantId,
+          batchId,
+          itemId,
+          wordsToLookUp(
+            claim,
+            seen.map(({ sheet }) => sheet),
+          ),
+        )
+      : []
+    const setting = yield* settingOf({
+      claim,
+      basis: [...basis, ...entries],
+      held: seen,
+      documents,
+      words,
+      ask,
+    })
     const todo = (part: Part) => !finding.done.includes(part)
     const parts = [
       ...(todo('values')
@@ -208,7 +231,15 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
   )
 })
 
-type Needs = AssessmentClaims | BasisCatalog | LlmFeatures | Llm | Storage | Documents | Orm
+type Needs =
+  | AssessmentClaims
+  | BasisCatalog
+  | BasisFinders
+  | LlmFeatures
+  | Llm
+  | Storage
+  | Documents
+  | Orm
 
 export const LOOK = 'assessment.check'
 

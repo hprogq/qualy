@@ -93,6 +93,8 @@ export {
   type BasisChange,
   basisChanged,
   BasisChanges,
+  type BasisFinder,
+  BasisFinders,
   type BasisFollower,
   type BasisKeeper,
   type BasisText,
