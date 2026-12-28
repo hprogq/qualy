@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     "./bits": "./src/Bits.tsx",
+    "./cell-editor": "./src/grid/CellEditor.tsx",
     "./choosing": "./src/choosing.ts",
     "./column": "./src/column.ts",
     "./data-table": "./src/DataTable.tsx",
@@ -14,6 +15,10 @@
     "./drawing": "./src/drawing.ts",
     "./field-cell": "./src/FieldCell.tsx",
     "./filters-rise": "./src/FiltersRise.tsx",
+    "./grid-columns": "./src/grid/column-size.ts",
+    "./grid-cursor": "./src/grid/use-grid-cursor.ts",
+    "./grid-seat": "./src/grid/GridSeat.tsx",
+    "./grid-styles": "./src/grid/grid-styles.ts",
     "./kind-words": "./src/kind-words.ts",
     "./layers": "./src/layers.ts",
     "./library-table": "./src/LibraryTable.tsx",

@@ -3,7 +3,6 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { noAutofill } from '@qualy/ui/autofill'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
 import { gridStyles as g } from './grid-styles.ts'
 
 // What a cell is written in with, laid over the cell while somebody does: a
@@ -56,7 +55,7 @@ export function BoxEditor({
   numeric = false,
   day = false,
   after,
-  mono = false,
+  xstyle,
   keeps = (text) => text,
   onWrite,
   onMove,
@@ -67,8 +66,8 @@ export function BoxEditor({
   readonly day?: boolean
   /** the words begin where the cell's own do, behind a mark */
   readonly after?: 'mark' | 'handle' | undefined
-  /** a word of the source */
-  readonly mono?: boolean
+  /** how the words are set, where that is not as in every cell */
+  readonly xstyle?: stylex.StyleXStyles
   /** what the cell will hold of a text, in the spelling `value` is in */
   readonly keeps?: ((text: string) => string) | undefined
 }) {
@@ -136,7 +135,7 @@ export function BoxEditor({
         {...stylex.props(
           g.box,
           numeric && g.numeric,
-          mono && [w.code, g.boxMono],
+          xstyle,
           after === 'mark' && g.boxMark,
           after === 'handle' && g.boxHandle,
         )}

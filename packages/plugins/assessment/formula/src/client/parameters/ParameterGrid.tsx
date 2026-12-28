@@ -15,12 +15,12 @@ import {
 import { useList, useLocale } from '@qualy/web-i18n'
 import { CopyIcon, GripVerticalIcon, PlusIcon } from 'lucide-react'
 import type { FormulaPlace } from '../../language/index.ts'
-import { sizeOf } from '../grid/column-size.ts'
+import { sizeOf } from '@qualy/web-table/grid-columns'
 import { RemoveKey } from '../examples/RowActs.tsx'
-import { BoxEditor, PickEditor, type Move } from '../grid/CellEditor.tsx'
-import { GridSeat } from '../grid/GridSeat.tsx'
+import { BoxEditor, PickEditor, type Move } from '@qualy/web-table/cell-editor'
+import { GridSeat } from '@qualy/web-table/grid-seat'
 import { gridStyles as g } from '../grid/grid-styles.ts'
-import { useGridCursor } from '../grid/use-grid-cursor.ts'
+import { useGridCursor } from '@qualy/web-table/grid-cursor'
 import { constraintRules } from '../words/constraint-words.ts'
 import { kindWords } from '../words/kind-words.ts'
 import { parameterReasonWords } from '../words/parameter-words.ts'
@@ -232,7 +232,7 @@ export function ParameterGrid({ bench }: { readonly bench: Bench }) {
             {...shared}
             value={naming?.of === name ? naming.text : name}
             wrong={namingProblem !== undefined}
-            mono
+            xstyle={[w.code, g.boxMono]}
             onWrite={(text) => setNaming({ of: name, text })}
             onMove={(way) => {
               const settled = settleName(name)

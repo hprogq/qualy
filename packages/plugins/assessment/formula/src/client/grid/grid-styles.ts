@@ -1,31 +1,14 @@
 import * as stylex from '@stylexjs/stylex'
+import { gridStyles as shared } from '@qualy/web-table/grid-styles'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 const LIT = `color-mix(in oklab, ${tokens.foreground} 4%, ${tokens.surface})`
 const LIT_HEAD = `color-mix(in oklab, ${tokens.foreground} 7%, ${tokens.surface})`
 
-// The table examples are written in: a line round every cell, a ring round the
-// one that is written in. The name stays at the one side, and what an example
-// should come to and does at the other, while the parameters go by between them.
-export const gridStyles = stylex.create({
-  scroll: {
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    overflow: 'auto',
-    // bouncing at an edge, it would take what stays in sight along
-    overscrollBehavior: 'none',
-    outline: 'none',
-    backgroundColor: tokens.surface,
-  },
-  table: {
-    width: '100%',
-    borderCollapse: 'separate',
-    borderSpacing: 0,
-    fontSize: 14,
-    lineHeight: '22px',
-  },
+// What a table of examples has besides what every table that is written in
+// has: what an example should come to and does stays at its far side, while
+// the parameters go by between that and the name.
+const own = stylex.create({
   // what stands at the far side is as wide as it is told: the one before it
   // has to know where to stop
   tail: (expected: string, actual: string, acts: string) => ({
@@ -33,31 +16,8 @@ export const gridStyles = stylex.create({
     '--actual': actual,
     '--acts': acts,
   }),
-  head: {
-    position: 'sticky',
-    insetBlockStart: 0,
-    zIndex: 3,
-    boxSizing: 'border-box',
-    height: 34,
-    paddingBlock: 0,
-    paddingInline: 10,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.border,
-    borderInlineEndWidth: 1,
-    borderInlineEndStyle: 'solid',
-    borderInlineEndColor: tokens.divider,
-    backgroundColor: tokens.surfaceInset,
-    fontSize: 12.5,
-    lineHeight: '18px',
-    fontWeight: 400,
-    textAlign: 'start',
-    whiteSpace: 'nowrap',
-    color: tokens.mutedForeground,
-  },
   headTall: { height: 50, lineHeight: '17px' },
   headLit: { backgroundColor: LIT_HEAD, fontWeight: 500, color: tokens.foreground },
-  headHere: { fontWeight: 500, color: tokens.foreground },
   headKey: {
     display: 'block',
     fontSize: 11.5,
@@ -73,54 +33,8 @@ export const gridStyles = stylex.create({
     borderRadius: 2,
     verticalAlign: 1,
   },
-  row: {
-    '--ground': { default: tokens.surface, ':hover': tokens.surfaceInset },
-    // the keys of a row wait faintly until the row is pointed at
-    '--keys': {
-      default: `color-mix(in oklab, ${tokens.foreground} 34%, transparent)`,
-      ':hover': tokens.mutedForeground,
-      ':focus-within': tokens.mutedForeground,
-    },
-  },
-  cell: {
-    position: 'relative',
-    boxSizing: 'border-box',
-    height: 38,
-    paddingBlock: 0,
-    paddingInline: 10,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-    borderInlineEndWidth: 1,
-    borderInlineEndStyle: 'solid',
-    borderInlineEndColor: tokens.divider,
-    backgroundColor: 'var(--ground)',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  written: { cursor: 'text' },
-  picked: { cursor: 'pointer' },
-  numeric: { textAlign: 'end', fontVariantNumeric: 'tabular-nums' },
   lit: { backgroundColor: LIT },
   gone: { color: tokens.mutedForeground },
-  // as wide as what it holds, unless somebody made it otherwise
-  sized: (width: string, most: string) => ({ width, minWidth: width, maxWidth: most }),
-  // takes what room is left over, so that no other column has to
-  spare: { width: '100%', padding: 0 },
-  wrong: { color: tokens.danger, boxShadow: `inset 0 0 0 1.5px ${tokens.danger}` },
-  // over its neighbours, whose edges its ring lies on
-  here: { zIndex: 4, overflow: 'visible' },
-  hereStuck: { zIndex: 5, overflow: 'visible' },
-  // ---- what stays while the rest goes by ----
-  name: {
-    position: 'sticky',
-    insetInlineStart: 0,
-    zIndex: 2,
-    paddingInline: '28px 12px',
-    borderInlineEndColor: tokens.border,
-  },
-  headName: { zIndex: 4 },
   expected: {
     position: 'sticky',
     insetInlineEnd: 'calc(var(--actual) + var(--acts))',
@@ -179,70 +93,7 @@ export const gridStyles = stylex.create({
     textDecorationLine: 'line-through',
   },
   moved: { fontWeight: 600 },
-  // ---- the line still to be written, always in sight ----
-  add: {
-    position: 'sticky',
-    insetBlockEnd: 0,
-    zIndex: 3,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: 'transparent',
-    borderBlockEndColor: tokens.divider,
-    backgroundColor: tokens.surface,
-  },
-  // over what goes by under it
-  addOver: { borderBlockStartColor: tokens.border },
-  addStuck: { zIndex: 4 },
-  addKey: {
-    position: 'absolute',
-    inset: 0,
-    display: 'flex',
-    alignItems: 'center',
-    gap: 10,
-    paddingBlock: 0,
-    paddingInline: '28px 12px',
-    borderWidth: 0,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceInset },
-    font: 'inherit',
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    whiteSpace: 'nowrap',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
-  // as wide as its words, which stand over the cell rather than in it
-  addRoom: { display: 'block', visibility: 'hidden', paddingInlineEnd: 28 },
-  // ---- what is written in ----
-  editor: {
-    position: 'absolute',
-    zIndex: 1,
-    inset: -1,
-    boxSizing: 'border-box',
-    borderWidth: 2,
-    borderStyle: 'solid',
-    borderColor: tokens.foreground,
-    borderRadius: 4,
-    backgroundColor: tokens.surface,
-  },
-  editorWrong: { borderColor: tokens.danger },
-  box: {
-    boxSizing: 'border-box',
-    width: '100%',
-    height: '100%',
-    margin: 0,
-    paddingBlock: 0,
-    paddingInline: 9,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    font: 'inherit',
-    fontWeight: 400,
-    color: 'inherit',
-    outline: 'none',
-  },
-  boxMark: { paddingInline: '53px 9px', fontWeight: 500 },
-  boxHandle: { paddingInline: '43px 9px', fontWeight: 500 },
   boxMono: { fontSize: 13 },
-  pick: { width: '100%', height: '100%' },
   // ---- what a column is about, under the cell that is written in ----
   note: { display: 'block', width: 250, whiteSpace: 'normal', textAlign: 'start' },
   noteName: { fontSize: 14, fontWeight: 600 },
@@ -263,3 +114,5 @@ export const gridStyles = stylex.create({
   },
   noteWrong: { color: tokens.danger },
 })
+
+export const gridStyles = { ...shared, ...own }
