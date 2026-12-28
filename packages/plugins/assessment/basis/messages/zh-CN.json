@@ -1,8 +1,8 @@
 {
   "ability_name": "章程识别与整理",
   "ability_purpose": "识别扫描件中的文字，为条款拟定主题，查找相关条款，整理要点和起草审核要点",
-  "ability_files": "导入的章程文件和条款",
-  "ability_items": "测评项目的名称、字段和评分依据",
+  "ability_files": "导入的章程文件",
+  "ability_items": "测评项目的配置",
   "ability_kept": "提问和回答的记录保存三年",
   "permission_manage": "管理章程",
   "permissionHint_manage": "导入、校对、发布和共享本单位的章程与业务字典",

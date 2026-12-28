@@ -1,6 +1,6 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:f89fbe366fef96e72799b87a1ace6c35d3fe50e3ff0e166437396d7f8d3b25f4",
+  "manifestHash": "sha256:6f3179f829f7fe50cc09158ef11ce2ce79b0c0b4b8cc1555e3b84e6cbe8b4f41",
   "resolutionHash": "sha256:2714a12604e6053ab999fa6b094ba49c7638e3a21a56fdd350f3dd79f497a2d1",
   "plugins": {
     "@qualy/plugin-assessment": {

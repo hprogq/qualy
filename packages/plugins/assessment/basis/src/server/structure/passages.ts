@@ -1,4 +1,4 @@
-import { soundsLikeHeading } from './lines.ts'
+import { soundsLikeHeading, widthOf } from './lines.ts'
 import { recordsIn } from './records.ts'
 
 // What is left between the numbers, put together as it belongs.
@@ -10,22 +10,30 @@ export interface Making {
   /** which kind of number it has; null for what has none */
   shape: string | null
   marker: string
+  /** what a line of its own right above it says it is about */
+  about: string
   text: string
   rows: string[][] | null
   lines: string[]
   gap: boolean
 }
 
-/** as many letters as a passage may have before it is cut where a sentence ends */
-export const PASSAGE_MOST = 500
-/** and as few as a piece of it is to have */
-const PASSAGE_LEAST = 200
+/**
+ * How long a passage may be before it is cut where a sentence ends, counted
+ * by how wide it is set: a word in letters of an alphabet takes as much room
+ * as two or three that stand for a word each, and says no more.
+ */
+export const PASSAGE_MOST = 1_000
+/** and as long as a piece of it is to be */
+const PASSAGE_LEAST = 400
 
-const SENTENCE = /[^。！？!?；;\n]*(?:[。！？!?；;]+["”’」』）)]*|\n|$)|.+?[.](?=\s|$)/gu
+/** a point ends a sentence where another begins after it, and not within a number or an address */
+const SENTENCE =
+  /(?:[^。！？!?；;.\n]|[.](?!["”’)]*(?:\s+["“‘(]*[^\p{Ll}\s\d]|\s*$)))*(?:[。！？!?；;]+["”’」』）)]*|[.]["”’)]*|\n|$)\s*/gu
 
 /** a long passage in pieces that end where a sentence does */
 export const inPieces = (text: string, most = PASSAGE_MOST): readonly string[] => {
-  if ([...text].length <= most) return [text]
+  if (widthOf(text) <= most) return [text]
   const sentences = [...text.matchAll(SENTENCE)].map(([one]) => one).filter((one) => one !== '')
   const pieces: string[] = []
   let open = ''
@@ -34,20 +42,21 @@ export const inPieces = (text: string, most = PASSAGE_MOST): readonly string[] =
     open = ''
   }
   for (const sentence of sentences) {
-    if ([...open].length >= PASSAGE_LEAST && [...open].length + [...sentence].length > most) close()
+    if (widthOf(open) >= PASSAGE_LEAST && widthOf(open) + widthOf(sentence) > most) close()
     open += sentence
     // words nobody ever put an end to are cut where they are
-    while ([...open].length > most * 1.5) {
+    while (widthOf(open) > most * 1.5) {
       const letters = [...open]
-      const room = letters.slice(0, most).findLastIndex((letter) => /[\s，,、]/u.test(letter))
-      const end = room > PASSAGE_LEAST ? room + 1 : most
+      const many = Math.floor((letters.length * most) / widthOf(open))
+      const room = letters.slice(0, many).findLastIndex((letter) => /[\s，,、]/u.test(letter))
+      const end = room > many * 0.4 ? room + 1 : many
       pieces.push(letters.slice(0, end).join('').trim())
       open = letters.slice(end).join('')
     }
   }
   close()
   // a short rest belongs to what it ends
-  if (pieces.length > 1 && [...pieces.at(-1)!].length < PASSAGE_LEAST / 2) {
+  if (pieces.length > 1 && widthOf(pieces.at(-1)!) < PASSAGE_LEAST / 2) {
     pieces.push(`${pieces.splice(-2, 1)[0]!}\n${pieces.pop()!}`)
   }
   return pieces

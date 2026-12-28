@@ -22,6 +22,12 @@ export interface Sheet {
   readonly read: (text: string) => readonly Reading[]
   /** the lines set to stand out */
   readonly standing: ReadonlySet<number>
+  /** the lines a table of contents names */
+  readonly listed: readonly boolean[]
+  /** the lines that say what the number right under each of them is about */
+  readonly captions: ReadonlySet<number>
+  /** how the lines rank by how they are set, the higher the farther out; 0 where nothing says it */
+  readonly ranks: readonly number[]
   /** the lines of few words that end no sentence */
   readonly brief: readonly boolean[]
   /** those of them that may be headings: by how they are set, or because nothing says how they are */
@@ -38,7 +44,7 @@ interface Level {
   /** the shape of its numbers; null for a heading that has none */
   readonly shape: string | null
   readonly path: readonly number[]
-  /** how a heading ranks among those without numbers: the higher, the larger */
+  /** how a heading ranks among those without numbers: the higher, the farther out */
   readonly rank: number
   readonly block: number
 }
@@ -56,6 +62,8 @@ interface Found {
 const SIGNED = '|sign'
 /** so many lines of few words one after another may still be headings of one another */
 const RUN_MOST = 2
+/** so much of where a kind of list is found most is often enough to be no slip */
+const OFTEN = 0.34
 /** numbers that are missing between two others, before it is another list altogether */
 const GAP_MOST = 3
 
@@ -84,12 +92,40 @@ const named = ({ shape }: Reading) =>
 /** what says that more is to come: the few words of a heading, or a colon at its end */
 const introduces = ({ text }: Making) => text === '' || opens(text) || soundsLikeHeading(text)
 
-/** how many lines there are before the first that says something: what the file is called, and by whom */
-export const titlesOf = ({ headed }: Sheet): number => Math.max(0, headed.indexOf(false))
+/**
+ * How many lines there are before the first that says something: what the
+ * file is called, and by whom. All of them are on one page, and none is a
+ * heading of what follows by what else is known of it: that it is listed, or
+ * that it stands right above a list as others set like it do.
+ */
+export const titlesOf = (sheet: Sheet): number => {
+  const { lines, headed, listed, captions, ranks, readings, orderly } = sheet
+  const end = Math.max(
+    0,
+    lines.findIndex(
+      ({ page }, at) => !headed[at] || listed[at] || captions.has(at) || page !== lines[0]!.page,
+    ),
+  )
+  const heads = (at: number) =>
+    headed[at]! &&
+    !BRACKETED.test(lines[at]!.text.trim()) &&
+    orderly(readings[at + 1] ?? []).length > 0
+  const last = end - 1
+  const another =
+    last > 0 && heads(last)
+      ? lines.some((_, at) => at > last && ranks[at] === ranks[last] && heads(at))
+      : false
+  return another ? last : end
+}
+
+const BRACKETED = /^[（(【[]\s*([^（(【[）)】\]]+)[）)】\]]$/u
+
+/** words that stand in brackets for being a caption are the caption without them */
+const captionOf = (text: string) => BRACKETED.exec(text.trim())?.[1]?.trim() ?? text.trim()
 
 export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
   const { lines, tabled, wraps, readings, shapes, orderly, read } = sheet
-  const { bullets, standing, brief, headed, words } = sheet
+  const { bullets, standing, captions, ranks, brief, headed, words } = sheet
   const titles = titlesOf(sheet)
   const blocks: Making[] = []
   let stack: readonly Level[] = []
@@ -101,6 +137,7 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
     blocks.push({
       shape: null,
       marker: '',
+      about: '',
       text: '',
       rows: null,
       lines: [],
@@ -128,16 +165,23 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
     return false
   }
 
-  /** under how many of the open levels lists like this one usually begin, if one of them is open */
+  /**
+   * Under how many of the open levels lists like this one begin, if one of
+   * them is open: the deepest of those where they often do. A list that stands
+   * under chapters here and under articles there is the article's where one is
+   * open.
+   */
   const usualHome = ({ shape: of }: Reading): number | null => {
     const known = homes.get(of)
-    let often = known?.get(null) ?? 0
-    let best = often > 0 ? 0 : null
-    for (const [d, { shape }] of stack.entries()) {
-      const many = shape === null ? 0 : (known?.get(shape) ?? 0)
-      if (many > 0 && many >= often) [best, often] = [d + 1, many]
-    }
-    return best
+    const seats = [
+      { keep: 0, many: known?.get(null) ?? 0 },
+      ...stack.map(({ shape }, d) => ({
+        keep: d + 1,
+        many: shape === null ? 0 : (known?.get(shape) ?? 0),
+      })),
+    ].filter(({ many }) => many > 0)
+    const most = Math.max(0, ...seats.map(({ many }) => many))
+    return seats.findLast(({ many }) => many >= most * OFTEN)?.keep ?? null
   }
 
   /** whether what was said last says that more is to come */
@@ -265,8 +309,8 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
 
   /** a heading without a number, and how much of what is open it closes */
   const head = (at: number): void => {
-    const { id, text, look } = lines[at]!
-    const rank = look?.size ?? 0
+    const { id, text } = lines[at]!
+    const rank = ranks[at]!
     let after = at + 1
     while (after < lines.length && headed[after]) after += 1
     // where a list goes on right after it, it is the heading of what goes on
@@ -384,11 +428,20 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
       outline(at, line.level)
       continue
     }
+    const caption = captions.has(at - 1) ? lines[at - 1]! : undefined
     const found = markerAt(at)
     if (found !== null) {
+      const block = blocks.length
       number(at, found)
+      if (caption) {
+        blocks[block]!.about = captionOf(caption.text)
+        blocks[block]!.lines.unshift(caption.id)
+      }
       continue
     }
+    // the number under it was none after all
+    if (caption) put({ kind: 'passage', text: caption.text.trim(), lines: [caption.id] })
+    if (captions.has(at)) continue
     const text = line.text.trim()
     const current = blocks.at(-1)
     if (current !== undefined && current.kind !== 'table' && wraps[at]) {

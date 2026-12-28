@@ -2,6 +2,8 @@ import {
   HEADING_MOST,
   leftOut,
   type LeftWhy,
+  plainWords,
+  ranksOf,
   soundsLikeHeading,
   type SourceLine,
   standingOut,
@@ -35,6 +37,8 @@ export interface Block {
   readonly shape: string | null
   /** as it is written, and empty for what has none */
   readonly marker: string
+  /** what a line of its own right above it says it is about: （目的） above 第1条 */
+  readonly about: string
   /** without the marker; paragraphs on lines of their own */
   readonly text: string
   /** the rows of a table, all as wide as the widest */
@@ -85,7 +89,7 @@ const distinct = (readings: readonly Reading[]): readonly Reading[] => [
 ]
 
 /** everything that can be told of the lines before they are gone through one by one */
-const sheetOf = (lines: readonly SourceLine[]): Sheet => {
+const sheetOf = (lines: readonly SourceLine[], named: ReadonlySet<string>): Sheet => {
   const tabled = rowsAt(lines)
   const texts = lines.flatMap(({ text }, at) => (tabled.has(at) ? [] : [text]))
   const units = unitsIn(texts)
@@ -94,13 +98,14 @@ const sheetOf = (lines: readonly SourceLine[]): Sheet => {
     const bullet = tabled.has(at) ? null : bulletOf(text)
     return bullet !== null && signs.has(bullet.sign) ? bullet : null
   })
+  const listed = lines.map(({ text }, at) => !tabled.has(at) && named.has(plainWords(text)))
   const read = (text: string) => readingsOf(text, units)
   const written = lines.map(({ text }, at) => (tabled.has(at) ? [] : read(text)))
   const wraps = wrapsIn(
     lines,
     (at) => tabled.has(at) || lines[at]!.level !== undefined,
     (at) => signed[at] !== null || written[at]!.length > 0,
-  ).map((one, at) => one && signed[at]?.sure !== true)
+  ).map((one, at) => one && signed[at]?.sure !== true && !listed[at] && listed[at - 1] !== true)
   const bullets = signed.map((one, at) => (wraps[at] ? null : one))
   // a line that goes on with a sentence begins with a number only by chance,
   // unless the number stands by itself
@@ -118,17 +123,21 @@ const sheetOf = (lines: readonly SourceLine[]): Sheet => {
       const known = shapes.get(shape)
       return known !== undefined && (apart || !known.apart)
     })
-  const standing = standingOut(lines)
+  const standing = new Set([
+    ...standingOut(lines),
+    ...listed.flatMap((one, at) => (one ? [at] : [])),
+  ])
   const brief = lines.map(
     ({ text }, at) =>
       !tabled.has(at) &&
       !wraps[at] &&
       bullets[at] === null &&
       orderly(readings[at]!).length === 0 &&
-      soundsLikeHeading(text.trim()),
+      (listed[at]! || soundsLikeHeading(text.trim())),
   )
   // where the file says how its lines are set, few words set like the rest are few words
   const headed = lines.map(({ look }, at) => brief[at]! && (standing.has(at) || look === undefined))
+  const captions = captionsOf(brief, (at) => orderly(readings[at] ?? [])[0]?.shape ?? null)
   const words = new Set(
     lines.flatMap(({ text }) => (text.toLowerCase().match(/\p{L}+/gu) ?? []).slice(0, 200)),
   )
@@ -142,15 +151,50 @@ const sheetOf = (lines: readonly SourceLine[]): Sheet => {
     orderly,
     read,
     standing,
+    listed,
+    captions,
+    ranks: ranksOf(lines, headed),
     brief,
     headed,
     words,
   }
 }
 
+/** as many numbers of one kind have a line of few words right above them for it to be their own */
+const CAPTIONS_LEAST = 2
+
+/**
+ * The lines that say what the number right under each of them is about. Where
+ * most numbers of a kind have one, each is its number's own; where a few do,
+ * they are the headings of several.
+ */
+const captionsOf = (
+  brief: readonly boolean[],
+  /** the kind of number a line begins with */
+  shapeAt: (at: number) => string | null,
+): ReadonlySet<number> => {
+  const kinds = new Map<string, { all: number; above: number[] }>()
+  for (const at of brief.keys()) {
+    const shape = shapeAt(at)
+    if (shape === null) continue
+    const found = kinds.get(shape) ?? { all: 0, above: [] }
+    found.all += 1
+    if (brief[at - 1]) found.above.push(at - 1)
+    kinds.set(shape, found)
+  }
+  return new Set(
+    [...kinds.values()].flatMap(({ all, above }) =>
+      above.length >= CAPTIONS_LEAST && above.length * 2 >= all ? above : [],
+    ),
+  )
+}
+
 export const cut = (all: readonly SourceLine[]): Cut => {
-  const left = leftOut(all)
-  const sheet = sheetOf(all.filter(({ id }) => !left.has(id)))
+  const { left, named } = leftOut(all)
+  const sheet = sheetOf(
+    all.filter(({ id }) => !left.has(id)),
+    named,
+  )
   // once to see which kinds of numbers stand under which, and once more knowing it
   const homes: Homes = new Map()
   walk(sheet, homes)

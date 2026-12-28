@@ -1,5 +1,5 @@
 import { type Block, type Cut } from '../server/structure/blocks.ts'
-import { type LeftWhy, soundsLikeHeading } from '../server/structure/lines.ts'
+import { type LeftWhy, soundsLikeHeading, widthOf } from '../server/structure/lines.ts'
 
 // The pieces of a file as the clauses an institution refers to.
 //
@@ -49,10 +49,10 @@ const tight = (marker: string) =>
 
 /** as many of them make a series somebody would refer to by number */
 const SERIES_LEAST = 4
-/** few enough words under a heading to be one clause and not a section of several */
-const WHOLE_MOST = 1_200
+/** few enough words under a heading to be one clause and not a section of several, by how wide they are set */
+const WHOLE_MOST = 2_400
 /** a list longer than this is several clauses, one to each thing in it */
-const LIST_MOST = 2_000
+const LIST_MOST = 4_000
 
 /** the kind of number the articles have, where there is one: named, and never beginning again */
 const articlesOf = (blocks: readonly Block[]): string | null => {
@@ -137,7 +137,7 @@ export const clausesOf = ({
         const plain = kind === 'passage' || kind === 'table' || shape?.endsWith('|sign') === true
         return plain && (children.get(child) ?? []).length === 0
       }) &&
-      under(at).said.reduce((sum, one) => sum + one.length, 0) <= WHOLE_MOST
+      under(at).said.reduce((sum, one) => sum + widthOf(one), 0) <= WHOLE_MOST
     )
   }
 
@@ -146,12 +146,16 @@ export const clausesOf = ({
   const add = (at: number, depth: number, topic: string, own: string) => {
     const block = blocks[at]!
     const below = under(at)
+    // a sign says that it is one of several, and not which
+    const signed = block.shape?.endsWith('|sign') === true
     clauses.push({
       kind: 'clause',
       depth,
-      label: block.marker,
-      topic,
-      body: [own, ...below.said].filter((one) => one !== '').join('\n'),
+      label: signed ? '' : block.marker,
+      topic: topic || block.about,
+      body: [signed && own !== '' ? saidIn(block) : own, ...below.said]
+        .filter((one) => one !== '')
+        .join('\n'),
       lines: [...block.lines, ...below.lines],
       gap: block.gap,
     })
@@ -185,7 +189,7 @@ export const clausesOf = ({
     if (loose && before?.kind === 'clause' && before.depth === depth) {
       const inside = under(at)
       const said = [saidIn(block), ...inside.said].join('\n')
-      if (block.kind === 'table' || before.body.length + said.length <= LIST_MOST) {
+      if (block.kind === 'table' || widthOf(before.body) + widthOf(said) <= LIST_MOST) {
         clauses[clauses.length - 1] = {
           ...before,
           body: `${before.body}\n${said}`,

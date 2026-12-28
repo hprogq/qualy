@@ -1,4 +1,4 @@
-import type { Place } from '@qualy/plugin-documents/document'
+import type { Look, Place } from '@qualy/plugin-documents/document'
 
 // The lines of a file as the page has them, before anything is made of them.
 
@@ -13,7 +13,7 @@ export interface SourceLine {
   /** how far down in the outline, from 1, where the file itself says it is a heading */
   readonly level?: number
   /** how it is set, as far as the file says */
-  readonly look?: { readonly size?: number; readonly bold?: boolean; readonly centred?: boolean }
+  readonly look?: Look
 }
 
 /** why a line is in none of the parts */
@@ -71,13 +71,24 @@ const entryOf = ({ text, cells }: SourceLine): { title: string; sure: boolean } 
   return spaced === undefined ? null : { title: spaced, sure: false }
 }
 
+/** words by their letters alone, which is how they are the same in a list of them and where they stand */
+export const plainWords = (text: string): string =>
+  text
+    .normalize('NFKC')
+    .replace(/[\s\p{P}\p{S}]/gu, '')
+    .toLowerCase()
+
 /**
  * The table of contents: lines that lead somewhere, one after another, and
  * whose words are said again where they lead. Points in a table look the
- * same and are said nowhere else.
+ * same and are said nowhere else. With them comes what they name: whatever
+ * else a heading looks like, one that is listed is one.
  */
-const contentsOf = (lines: readonly SourceLine[]): ReadonlySet<string> => {
+const contentsOf = (
+  lines: readonly SourceLine[],
+): { readonly ids: ReadonlySet<string>; readonly named: ReadonlySet<string> } => {
   const found = new Set<string>()
+  const named = new Set<string>()
   const beginnings = new Map<string, number>()
   const start = (text: string) => same(text).slice(0, 12)
   for (const { text } of lines) beginnings.set(start(text), (beginnings.get(start(text)) ?? 0) + 1)
@@ -86,7 +97,10 @@ const contentsOf = (lines: readonly SourceLine[]): ReadonlySet<string> => {
     const again = run.filter(({ title }) => title !== '' && (beginnings.get(start(title)) ?? 0) > 1)
     const sure = run.filter((one) => one.sure).length
     if (run.length >= 3 && (sure >= run.length / 2 || again.length >= run.length * 0.6)) {
-      for (const { id } of run) found.add(id)
+      for (const { id, title } of run) {
+        found.add(id)
+        named.add(plainWords(title))
+      }
     }
     run = []
   }
@@ -96,16 +110,34 @@ const contentsOf = (lines: readonly SourceLine[]): ReadonlySet<string> => {
     else run.push({ id: line.id, ...entry })
   }
   close()
-  return found
+  named.delete('')
+  return { ids: found, named }
 }
 
-export const leftOut = (lines: readonly SourceLine[]): ReadonlyMap<string, LeftWhy> => {
-  const furniture = furnitureOf(lines)
-  const rest = lines.filter(({ id }) => !furniture.has(id))
-  return new Map<string, LeftWhy>([
-    ...[...furniture].map((id) => [id, 'furniture'] as const),
-    ...[...contentsOf(rest)].map((id) => [id, 'contents'] as const),
+/** strokes, points and stars across a page: they part something from something, and say nothing */
+const RULED = /^[\s\p{Pd}\p{Pc}=*~.·…•─━]{3,}$/u
+
+export const leftOut = (
+  lines: readonly SourceLine[],
+): {
+  readonly left: ReadonlyMap<string, LeftWhy>
+  /** what the table of contents names, by its letters */
+  readonly named: ReadonlySet<string>
+} => {
+  const furniture = new Set([
+    ...furnitureOf(lines),
+    ...lines.flatMap(({ id, text, cells }) =>
+      cells === undefined && RULED.test(text) ? [id] : [],
+    ),
   ])
+  const { ids, named } = contentsOf(lines.filter(({ id }) => !furniture.has(id)))
+  return {
+    named,
+    left: new Map<string, LeftWhy>([
+      ...[...furniture].map((id) => [id, 'furniture'] as const),
+      ...[...ids].map((id) => [id, 'contents'] as const),
+    ]),
+  }
 }
 
 /** where a sentence ends, or a part of one that a line may end with */
@@ -116,13 +148,17 @@ const WIDE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303
 const HANGS = /^[，。；、：！？,.;:!?）)】\]」』”’》〉%％]$/u
 
 /** how wide words are set, in halves of a letter as wide as it is high */
-const widthOf = (text: string) =>
+export const widthOf = (text: string) =>
   [...text].reduce((sum, letter) => sum + (WIDE.test(letter) ? 2 : 1), 0)
+
+/** what never ends a line, and takes the letter after it along */
+const OPENS = /^[（(【[「『“‘《〈]$/u
 
 /** what of a line could not have been left on the line before it: its first word, or its first letter */
 const firstWord = (text: string): string => {
   const letters = [...text.trimStart()]
   if (letters.length === 0) return ''
+  if (OPENS.test(letters[0]!)) return letters[0]! + firstWord(letters.slice(1).join(''))
   if (WIDE.test(letters[0]!)) {
     const hanging = letters.slice(1).findIndex((letter) => !HANGS.test(letter))
     return letters.slice(0, hanging === -1 ? letters.length : hanging + 1).join('')
@@ -153,11 +189,21 @@ const TYPED_SHARE = 0.4
 const inMidSentence = (before: SourceLine, line: SourceLine) =>
   /^\p{Ll}/u.test(line.text) && !ENDS.test(before.text) && widthOf(before.text) >= TYPED_LEAST
 
-/** two lines set differently: in another size always, heavier where a sentence had ended */
-const setApart = ({ look: one, text }: SourceLine, { look: other }: SourceLine): boolean => {
+/**
+ * Two lines set differently: in another size always, and heavier or in other
+ * letters where a sentence had ended or the later one is a heading by its
+ * words as well. Part of a sentence may be set apart, and run over a line.
+ */
+const setApart = (before: SourceLine, line: SourceLine): boolean => {
+  const [one, other] = [before.look, line.look]
   const [large = 0, small = 0] = [one?.size, other?.size]
   if (large > 0 && small > 0 && Math.abs(large - small) > Math.min(large, small) * 0.08) return true
-  return (one?.bold ?? false) !== (other?.bold ?? false) && ENDS.test(text)
+  const heavier = (one?.bold ?? false) !== (other?.bold ?? false)
+  const lettered = one?.face !== undefined && other?.face !== undefined && one.face !== other.face
+  if (!heavier && !lettered) return false
+  return (
+    ENDS.test(before.text) || (!/^\p{Ll}/u.test(line.text) && soundsLikeHeading(line.text.trim()))
+  )
 }
 
 const placed = (
@@ -268,9 +314,15 @@ export const HEADING_MOST = 40
 /** what a heading does not end with; a question may be one, and so may what ends in a bracket */
 const GOES_ON = /[。；;！!：:，,、.…]\s*$/u
 
+/** a day or a number by itself names nothing that follows it */
+const ONLY_FIGURES = /^[\p{N}\p{P}\p{S}\s年月日号]*$/u
+/** neither does an address of the network */
+const ADDRESS = /^\S*(?:www\.|:\/\/|@\w)\S*$/iu
+
 /** whether words alone may be a heading: few of them, and no end or middle of a sentence */
 export const soundsLikeHeading = (text: string): boolean =>
-  text !== '' &&
+  !ONLY_FIGURES.test(text) &&
+  !ADDRESS.test(text) &&
   widthOf(text) <= HEADING_MOST * 2 &&
   !GOES_ON.test(text) &&
   !/[，,；;。]/u.test(text)
@@ -284,6 +336,8 @@ const inCapitals = (text: string) =>
 
 /** so much larger than the rest, it was set to be seen */
 const LARGER = 1.12
+/** letters other than those of the rest set a line apart where few lines have them */
+const OTHER_FACE = 0.3
 
 /** the lines set to stand out as headings do: larger, heavier or in the middle of the page */
 export const standingOut = (lines: readonly SourceLine[]): ReadonlySet<number> => {
@@ -296,6 +350,14 @@ export const standingOut = (lines: readonly SourceLine[]): ReadonlySet<number> =
   const heavy = lines.filter(({ look }) => look?.bold).length > lines.length * 0.5
   const loud = lines.filter(({ text }) => inCapitals(text)).length > lines.length * 0.5
   const left = share(sorted(lines.flatMap(({ place }) => (place === null ? [] : [place[0]]))), 0.2)
+  // which letters the file is set in, and how much of it in each
+  const faces = new Map<string, number>()
+  let all = 0
+  for (const { look, text } of lines) {
+    if (look?.face === undefined) continue
+    faces.set(look.face, (faces.get(look.face) ?? 0) + text.length)
+    all += text.length
+  }
   return new Set(
     lines.flatMap(({ look, place, text }, at) => {
       if (!soundsLikeHeading(text.trim())) return []
@@ -305,7 +367,62 @@ export const standingOut = (lines: readonly SourceLine[]): ReadonlySet<number> =
         look?.centred === true ||
         (place !== null && Math.abs(place[0] + place[2] - 1000) < 24 && place[0] > left + 60)
       const capitals = !loud && inCapitals(text)
-      return larger || bold || middle || capitals ? [at] : []
+      const smaller = look?.size !== undefined && look.size < body
+      const other = !smaller && look?.face !== undefined && faces.get(look.face)! < all * OTHER_FACE
+      return larger || bold || middle || capitals || other ? [at] : []
     }),
   )
+}
+
+/** how a line is set, but for its size */
+const styleOf = ({ look, text }: SourceLine): string =>
+  [
+    look?.face ?? '',
+    look?.bold ? 'b' : '',
+    look?.centred ? 'c' : '',
+    inCapitals(text) ? 'C' : '',
+  ].join('|')
+
+/** sizes a printer rounds differently are the same to whoever reads */
+const sizeStep = (size: number) => Math.round(size * 2) / 2
+
+/**
+ * How lines rank as headings: by their size first. Of two ways of setting
+ * them in one size, the one that stands right above the other more often than
+ * under it is the outer one.
+ */
+export const ranksOf = (
+  lines: readonly SourceLine[],
+  headed: readonly boolean[],
+): readonly number[] => {
+  const above = new Map<string, Map<string, number>>()
+  const keys = lines.map((line) => {
+    const size = line.look?.size
+    return size === undefined ? null : `${String(sizeStep(size))} ${styleOf(line)}`
+  })
+  const sizeOf = (key: string) => Number(key.split(' ')[0])
+  for (const [at, key] of keys.entries()) {
+    const next = keys[at + 1]
+    if (key === null || next == null || key === next || !headed[at] || !headed[at + 1]) continue
+    if (sizeOf(key) !== sizeOf(next)) continue
+    const known = above.get(key) ?? new Map<string, number>()
+    above.set(key, known.set(next, (known.get(next) ?? 0) + 1))
+  }
+  const under = (key: string) =>
+    [...(above.get(key) ?? [])].flatMap(([other, many]) =>
+      many > (above.get(other)?.get(key) ?? 0) ? [other] : [],
+    )
+  /** how many of them stand one under another below it */
+  const height = (key: string, seen: ReadonlySet<string>): number =>
+    seen.has(key)
+      ? 0
+      : Math.max(0, ...under(key).map((other) => 1 + height(other, new Set([...seen, key]))))
+  const heights = new Map<string, number>()
+  return keys.map((key) => {
+    if (key === null) return 0
+    const known = heights.get(key) ?? height(key, new Set())
+    heights.set(key, known)
+    // never as much as half a point, whatever stands under it
+    return sizeOf(key) + Math.min(known, 9) / 100
+  })
 }

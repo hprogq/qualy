@@ -275,20 +275,30 @@ describe('the parts of a numbered text', () => {
     expect(outline(blocks)).toEqual(['第一条', '第二条', '附件一', '  1.', '  2.', '附件二'])
   })
 
-  it('stand under their titles, on a line of their own or in brackets, or as questions', () => {
-    const { blocks } = cut(
+  it('are about what stands right above them, where most of them have such a line', () => {
+    const { blocks, titles } = cut(
       flow(
-        '（目的）\n第１条　表彰について定める。\n（対象）\n第２条　職員とする。\n（附則）\n第３条　四月から施行する。',
+        '表彰要綱\n（目的）\n第１条　表彰について定める。\n（対象）\n第２条　職員とする。\n（附則）\n第３条　四月から施行する。',
       ),
     )
-    expect(blocks.map(({ depth, marker, text }) => [depth, marker || text])).toEqual([
-      [0, '（目的）'],
-      [0, '第１条'],
-      [0, '（対象）'],
-      [1, '第２条'],
-      [0, '（附則）'],
-      [1, '第３条'],
+    expect(titles).toEqual(['1-1'])
+    expect(
+      blocks.slice(1).map(({ depth, marker, about, lines }) => [depth, marker, about, lines]),
+    ).toEqual([
+      [0, '第１条', '目的', ['1-2', '1-3']],
+      [0, '第２条', '対象', ['1-4', '1-5']],
+      [0, '第３条', '附則', ['1-6', '1-7']],
     ])
+    // a line above a few of them is the heading of several
+    const chapters = cut(
+      flow(
+        '须知\n总则\n1. 适用于全体人员。\n2. 由办公室解释。\n考勤\n3. 上班须打卡。\n4. 外出须登记。\n5. 迟到须说明。',
+      ),
+    )
+    expect(chapters.blocks.filter(({ kind }) => kind === 'heading')).toHaveLength(2)
+  })
+
+  it('stand under questions', () => {
     const asked = cut(
       flow('借阅须知\n如何办理？\n带上证件到服务台。\n可以续借吗？\n可以，每次三十天。'),
     )
@@ -299,6 +309,29 @@ describe('the parts of a numbered text', () => {
       ['heading', 0],
       ['passage', 1],
     ])
+  })
+
+  it('stand where a list like theirs is usual, as deep as something is open for it', () => {
+    const { blocks } = cut(
+      flow(`
+        一、时间
+        1. 四月申请。
+        2. 五月公布。
+        二、范围
+        （一）基本要求
+        1. 已经登记。
+        2. 按时完成。
+        （二）等级
+        按时长分为两级。
+        1. 一级满六十小时。
+        2. 二级满一百小时。
+      `),
+    )
+    const under = (words: string) => {
+      const { parent } = blocks.find(({ text }) => text.startsWith(words))!
+      return parent === null ? null : blocks[parent]!.marker
+    }
+    expect([under('四月'), under('已经'), under('一级')]).toEqual(['一、', '（一）', '（二）'])
   })
 
   it('say that a number is missing between them', () => {
@@ -567,4 +600,91 @@ describe('numbers', () => {
     expect(numeralsAt('2025年')).toEqual([])
     expect(numeralsAt('3.2.1 x')[0]).toMatchObject({ path: [3, 2, 1], length: 5 })
   })
+})
+
+describe('headings nobody numbered', () => {
+  const set = (
+    text: string,
+    look: NonNullable<SourceLine['look']>,
+    top: number,
+    page = 1,
+  ): SourceLine => ({
+    id: `${String(page)}-${String(top)}`,
+    page,
+    text,
+    look,
+    place: [100, top, Math.min(900, 100 + [...text].length * 12), top + 18],
+  })
+  const plain = { size: 11, face: 'Song' }
+  const said = 'Volunteers sign in before they begin and sign out when they are done for the day.'
+
+  it('are told by a table of contents, however they are set', () => {
+    const { blocks, left } = cut([
+      set('Signing in, and out ........ 2', plain, 200),
+      set('Meals ........ 2', plain, 230),
+      set('Travel ........ 3', plain, 260),
+      set('Signing in, and out', plain, 200, 2),
+      set(said, plain, 230, 2),
+      set('Meals', plain, 300, 2),
+      set(said, plain, 330, 2),
+      set('Travel', plain, 400, 2),
+      set(said, plain, 430, 2),
+    ])
+    expect(left.size).toBe(3)
+    expect(blocks.filter(({ kind }) => kind === 'heading').map(({ text }) => text)).toEqual([
+      'Signing in, and out',
+      'Meals',
+      'Travel',
+    ])
+  })
+
+  it('are told by letters few lines have, and rank by which stands above which', () => {
+    const [outer, inner] = [
+      { size: 11, face: 'Song-Bold', bold: true },
+      { size: 11, face: 'Song-Italic' },
+    ]
+    const { blocks } = cut([
+      set(said, plain, 60),
+      set('Conditions', outer, 100),
+      set('Phones', inner, 140),
+      set(said, plain, 180),
+      set('Computers', inner, 240),
+      set(said, plain, 280),
+      set('Ethics', outer, 340),
+      set(said, plain, 380),
+    ])
+    expect(blocks.slice(1).map(({ depth, text }) => [depth, text === said ? '' : text])).toEqual([
+      [0, 'Conditions'],
+      [1, 'Phones'],
+      [2, ''],
+      [1, 'Computers'],
+      [2, ''],
+      [0, 'Ethics'],
+      [1, ''],
+    ])
+  })
+
+  it('are no day, no address and no strokes across the page', () => {
+    const bold = { size: 11, face: 'Song-Bold', bold: true }
+    const { blocks, left } = cut([
+      set('2025年3月1日', bold, 100),
+      set(said, plain, 140),
+      set('________________', plain, 200),
+      set('www.example.org', bold, 240),
+      set(said, plain, 280),
+    ])
+    expect(blocks.some(({ kind }) => kind === 'heading')).toBe(false)
+    expect([...left.values()]).toEqual(['furniture'])
+  })
+})
+
+it('cuts a long passage where a sentence ends, in letters of an alphabet too', () => {
+  const sentence =
+    'Expenses of up to 12.50 a day are paid to whoever keeps the receipts, e.g. for meals.'
+  const pieces = cut(flow(Array(20).fill(sentence).join(' '))).blocks
+  expect(pieces.length).toBeGreaterThan(1)
+  for (const { text } of pieces) {
+    expect(text.startsWith('Expenses')).toBe(true)
+    expect(text.endsWith('meals.')).toBe(true)
+  }
 })
