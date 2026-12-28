@@ -51,6 +51,7 @@ import { configurationAccessLayer } from './server/configuration-access.ts'
 import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.ts'
 import { scoringUsesLayer } from './server/scoring-uses.ts'
 import { itemCandidatesLayer } from './server/item-candidates.ts'
+import { readersLayer } from './server/readers.ts'
 import { roundHistoryLayer } from './history/service.ts'
 import { claimsLayer } from './advice/reading.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
@@ -754,6 +755,8 @@ const plugin = Plugin.define(
   // questions another plugin proposes, through the editor's own gauntlet;
   // it consumes the service above by declaration order
   Plugin.layer(itemCandidatesLayer),
+  // who reads what another plugin keeps of a question or a claim
+  Plugin.layer(readersLayer),
   // a claim as it is, for whoever holds it against its material
   Plugin.layer(claimsLayer),
   // the round as it stood at a moment, for whoever publishes what it came to

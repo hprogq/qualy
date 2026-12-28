@@ -1,7 +1,14 @@
+import { useState } from 'react'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { ReviewFiles } from '../src/attachment/contexts.ts'
+import {
+  type ReviewBasisContext,
+  reviewBasisSlot,
+  type ReviewPieceContext,
+  reviewPieceSlot,
+} from '../src/surfaces.ts'
 import {
   ago,
   available,
@@ -98,54 +105,95 @@ describe('the bench on a desk', () => {
     await expect.element(rules.getByText('「能力拓展」计分上限')).toBeVisible()
   })
 
-  it('lists what else its question is judged by, and keeps it from one claim to the next', async () => {
-    const point = (id: string, kind: 'condition' | 'method', text: string) =>
-      ({ id, kind, scope: 'round', name: null, source: null, text }) as const
-    let slow = false
-    await open(1440, 900, {
-      stubs: {
-        getReviewBasis: () =>
-          slow
-            ? Effect.never
-            : Effect.succeed({
-                texts: [
-                  point('a', 'condition', '证明盖有签发单位的印章'),
-                  point('b', 'method', '一天按八学时计'),
-                ],
-              }),
-      },
-    })
+  it('has what other plugins keep of it between the rule and the limits, and gives it the tab', async () => {
+    const rows = Array.from({ length: 60 }, (_, n) => `第 ${String(n + 1)} 行`)
+    function Kept({ context }: { context: ReviewBasisContext }) {
+      const [paged, setPaged] = useState(false)
+      return (
+        <>
+          {context.part({
+            name: '另有规定',
+            tools: (
+              <button type="button" onClick={() => setPaged(true)}>
+                全部规定
+              </button>
+            ),
+            children: rows.map((row) => <p key={row}>{row}</p>),
+          })}
+          {paged &&
+            context.page({
+              name: '规定列表',
+              note: '60 条',
+              onBack: () => setPaged(false),
+              children: rows.map((row) => <p key={row}>{`${row}全文`}</p>),
+            })}
+        </>
+      )
+    }
+    await open(1440, 900, { slots: { [reviewBasisSlot.key]: Kept } })
     const rules = page.getByTestId('bench-basis')
-    await expect.element(rules.getByRole('heading', { name: '认定条件' })).toBeVisible()
-    await expect.element(rules.getByText('证明盖有签发单位的印章')).toBeVisible()
-    await expect.element(rules.getByRole('heading', { name: '认定方法' })).toBeVisible()
-    slow = true
-    await userEvent.keyboard('j')
-    await expect.poll(addressNow).toContain(roundId(2))
-    // the next claim is to the same question, so nothing has to come again
-    await expect.element(rules.getByText('一天按八学时计')).toBeVisible()
+    await expect.element(rules.getByRole('region', { name: '另有规定' })).toBeVisible()
+    const above = (one: string, other: string) =>
+      page.getByText(one, { exact: true }).element().getBoundingClientRect().top <
+      page.getByText(other, { exact: true }).element().getBoundingClientRect().top
+    expect(above('第十二条 学科竞赛获奖的，按级别计分。', '另有规定')).toBe(true)
+    expect(above('第 60 行', '每人可通过条数')).toBe(true)
+    const tab = page.getByTestId('bench-side').getByRole('tabpanel').element()
+    tab.scrollTop = 300
+    page
+      .getByRole('button', { name: '全部规定' })
+      .element()
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    // it begins at its beginning, and all that was there is out of the way
+    await expect.element(page.getByRole('heading', { name: '规定列表' })).toBeVisible()
+    await expect.element(page.getByText('第十二条 学科竞赛获奖的，按级别计分。')).not.toBeVisible()
+    expect(tab.scrollTop).toBe(0)
+    await expect.element(named('返回评审依据')).toHaveFocus()
+    // the way back leads to where the reader was
+    await userEvent.keyboard('{Escape}')
+    await expect.element(page.getByRole('heading', { name: '规定列表' })).not.toBeInTheDocument()
+    await expect.element(rules.getByRole('region', { name: '另有规定' })).toBeVisible()
+    await expect.poll(() => tab.scrollTop).toBe(300)
   })
 
-  it('shows a clause as it is written, tables and all', async () => {
+  it('opens what has to be read at length beside the papers, and leaves them where they were', async () => {
+    function Kept({ context }: { context: ReviewBasisContext }) {
+      return context.part({
+        name: '另有规定',
+        children: (
+          <button
+            type="button"
+            aria-pressed={context.opened === 'another/7'}
+            onClick={() => context.open({ key: 'another/7', name: '培训管理办法' })}
+          >
+            第七条
+          </button>
+        ),
+      })
+    }
+    const Piece = ({ context }: { context: ReviewPieceContext }) => (
+      <p>{`${context.piece} 的全文`}</p>
+    )
     await open(1440, 900, {
-      basis: [
-        {
-          id: 'c',
-          kind: 'clause',
-          scope: 'question',
-          name: '第三条',
-          source: '示例公司培训管理办法',
-          text: '按下表计算：\n\n| 级别 | 分值 |\n| --- | --- |\n| 一级 | 3 |',
-        },
-      ],
+      reviews: [withFiles()],
+      slots: { [reviewBasisSlot.key]: Kept, [reviewPieceSlot.key]: Piece },
     })
-    const rules = page.getByTestId('bench-basis')
-    await expect.element(rules.getByRole('heading', { name: '相关条款' })).toBeVisible()
-    await expect.element(rules.getByText('示例公司培训管理办法')).toBeVisible()
-    await expect.element(rules.getByRole('cell', { name: '分值' })).toBeVisible()
-    await expect.element(rules.getByRole('cell', { name: '一级' })).toBeVisible()
-    // of what is not there nothing is said
-    await expect.element(rules.getByRole('heading', { name: '认定条件' })).not.toBeInTheDocument()
+    const clause = page.getByRole('button', { name: '第七条' })
+    await clause.click()
+    const middle = page.getByTestId('bench-middle')
+    await expect.element(middle.getByText('another/7 的全文')).toBeVisible()
+    await expect
+      .element(middle.getByRole('tab', { name: '培训管理办法' }))
+      .toHaveAttribute('aria-selected', 'true')
+    await expect.element(clause).toHaveAttribute('aria-pressed', 'true')
+    // the reader sizes it as they do the papers
+    await userEvent.keyboard('+')
+    await expect.element(named('恢复为 100%')).toHaveTextContent('150%')
+    await userEvent.keyboard('{Escape}')
+    await expect.element(middle.getByText('another/7 的全文')).not.toBeVisible()
+    await expect.element(clause).toHaveAttribute('aria-pressed', 'false')
+    await named('关闭「培训管理办法」').click()
+    expect(middle.getByRole('tab').elements()).toHaveLength(1)
   })
 
   it('walks the run with its keys, and says where in it the claim stands', async () => {

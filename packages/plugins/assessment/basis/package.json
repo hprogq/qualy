@@ -25,9 +25,12 @@
       "default": "./src/client/DictionaryPage.tsx"
     },
     "./client/api": "./src/client/api.ts",
+    "./client/bench/ClaimBasis": "./src/client/bench/ClaimBasis.tsx",
+    "./client/bench/ClausePiece": "./src/client/bench/ClausePiece.tsx",
     "./client/points/RoundPoints": "./src/client/points/RoundPoints.tsx",
     "./client/points/RoundPointsFigure": "./src/client/points/RoundPointsFigure.tsx",
     "./client/question/QuestionBasis": "./src/client/question/QuestionBasis.tsx",
+    "./client/reading/QuestionClauses": "./src/client/reading/QuestionClauses.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json"
   },

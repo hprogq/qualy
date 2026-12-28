@@ -82,6 +82,9 @@ declare module '@qualy/ui-contract' {
     'assessment/round-setting-figure': RoundSettingFigureContext
     'assessment/filing-note': FilingNoteContext
     'assessment/own-claims-note': OwnClaimsNoteContext
+    'assessment/review-basis': ReviewBasisContext
+    'assessment/review-piece': ReviewPieceContext
+    'assessment/question-reading': QuestionReadingContext
   }
 }
 
@@ -260,6 +263,109 @@ export interface QuestionBasisContext {
   readonly item: { readonly id: string; readonly title: string } | null
   readonly editable: boolean
   readonly row: (row: QuestionBasisRow) => ReactNode
+}
+
+/**
+ * The same for whoever files under the question: what of it they should know,
+ * among what the question asks of them.
+ *
+ * A contributor draws what it has with `part`, or nothing where it has none.
+ */
+export const questionReadingSlot = defineUiSlot({
+  key: 'assessment/question-reading',
+  cardinality: 'many',
+})
+
+export interface QuestionReadingContext {
+  readonly batchId: string
+  readonly itemId: string
+  readonly part: (part: { readonly name: string; readonly children: ReactNode }) => ReactNode
+}
+
+/**
+ * And for whoever judges a claim to it, beside the claim: between the rule
+ * written on the question and the limits the claim stands under.
+ *
+ * A contributor draws its parts with `part`, so that they look like the ones
+ * around them, and may take the whole of the tab with `page` until the reader
+ * goes back. What has to be read at length it opens where the papers lie, by
+ * a name of its own, and draws it at the slot after this one.
+ */
+export const reviewBasisSlot = defineUiSlot({
+  key: 'assessment/review-basis',
+  cardinality: 'many',
+})
+
+/**
+ * What came of something a claim is judged by, as far as whoever looked at
+ * its material before can say: the material meets it or not, or does not say;
+ * or a value was worked out by it.
+ */
+export type BasisUse = 'met' | 'unmet' | 'unclear' | 'used'
+
+export interface ReviewBasisPart {
+  readonly name: string
+  /** at the end of the line it is named in */
+  readonly tools?: ReactNode
+  readonly children: ReactNode
+}
+
+export interface ReviewBasisPage {
+  readonly name: string
+  /** a few words after its name */
+  readonly note?: string
+  readonly tools?: ReactNode
+  /** what stays under the name while the rest goes by: a search, say */
+  readonly head?: ReactNode
+  readonly children: ReactNode
+  readonly onBack: () => void
+}
+
+export interface ReviewPiece {
+  /** what the contributor knows it by, begun with the contributor's own name */
+  readonly key: string
+  /** what its tab says */
+  readonly name: string
+}
+
+export interface ReviewBasisContext {
+  readonly instanceId: string
+  readonly batchId: string
+  readonly item: { readonly id: string; readonly title: string }
+  /** what whoever filed the claim called it; null where they called it nothing */
+  readonly called: string | null
+  /** by the id of what the claim was held against (`BasisText`); empty where nobody looked */
+  readonly uses: ReadonlyMap<string, BasisUse>
+  /** how such a use is marked everywhere at the desk */
+  readonly mark: (use: BasisUse) => ReactNode
+  /** another number each time something the round is judged by was changed by somebody */
+  readonly changes: number
+  readonly part: (part: ReviewBasisPart) => ReactNode
+  readonly page: (page: ReviewBasisPage) => ReactNode
+  /** which piece lies open now */
+  readonly opened: string | null
+  readonly open: (piece: ReviewPiece) => void
+}
+
+/**
+ * Something to be read at length where the papers of a claim lie, or in a
+ * sheet over the claim on a phone.
+ *
+ * Every contributor draws the pieces it opened and nothing for the others.
+ * The reader sizes it as they do the papers: `--paper-zoom` says how large,
+ * and what is as wide as a page carries `data-sheet`.
+ */
+export const reviewPieceSlot = defineUiSlot({
+  key: 'assessment/review-piece',
+  cardinality: 'many',
+})
+
+export interface ReviewPieceContext {
+  readonly instanceId: string
+  readonly batchId: string
+  readonly itemId: string
+  /** the one that is open */
+  readonly piece: string
 }
 
 /**

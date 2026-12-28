@@ -8,7 +8,7 @@ import { ReviewPointsChanged } from '../errors.ts'
 
 const kind = Schema.Literals(['condition', 'method'])
 
-const pointList = Schema.Struct({
+export const pointList = Schema.Struct({
   points: Schema.Array(
     Schema.Struct({
       id: Schema.String,

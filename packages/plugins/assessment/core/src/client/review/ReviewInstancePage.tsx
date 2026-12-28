@@ -15,6 +15,7 @@ import {
   usePageQueryState,
   useRunApi,
   usePageRouteParams,
+  useSlotsAhead,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AtWidth } from '@qualy/ui/at-width'
@@ -45,6 +46,7 @@ import { usePaperLook } from './bench/use-paper-look.ts'
 import { useSpot } from './bench/use-spot.ts'
 import { askedKey, openingValues, previewKey } from './decide/opening.ts'
 import type { WordedDecision } from './decide/worded.ts'
+import { reviewPieceSlot } from '../../surfaces.ts'
 import type { ReviewDto } from './dto.ts'
 import { listOf } from './desk/run.ts'
 import { useDeskRefresh } from './desk/use-desk.ts'
@@ -127,6 +129,7 @@ function Desk({ batch }: { batch: BatchDto }) {
   const navigate = usePageNavigate()
   const now = useNow()
 
+  const [basisChanges, setBasisChanges] = useState(0)
   // The channel carries wake-ups and never data: on each, whatever it names
   // is read again. While it is down the same reads go by the clock.
   const stands = useDeskRefresh(batch.id)
@@ -143,8 +146,8 @@ function Desk({ batch }: { batch: BatchDto }) {
     else if (kinds.has('review-inbox-changed')) stands(stale)
     if (kinds.has('sync') || kinds.has('advice-changed'))
       stale(query.assessment.getReviewAdvice.key({ params: { instanceId } }))
-    if (kinds.has('sync') || kinds.has('basis-changed'))
-      stale(query.assessment.getReviewBasis.key({ params: { instanceId } }))
+    // whoever keeps it is told, and reads its own again
+    if (kinds.has('sync') || kinds.has('basis-changed')) setBasisChanges((many) => many + 1)
   })
 
   // an address that cannot name a round is not asked about: the client would
@@ -171,6 +174,7 @@ function Desk({ batch }: { batch: BatchDto }) {
   const { look, setLook, zoom } = usePaperLook()
   const [listed, setListed] = useState<'queue' | 'keys' | null>(null)
   useDraftSweep()
+  useSlotsAhead(reviewPieceSlot)
 
   const goTo = useCallback(
     (id: string) =>
@@ -217,10 +221,6 @@ function Desk({ batch }: { batch: BatchDto }) {
         void queryClient.prefetchQuery({
           ...query.assessment.getReviewAdvice.queryOptions({ params }),
           staleTime: 10_000,
-        })
-        void queryClient.prefetchQuery({
-          ...query.assessment.getReviewBasis.queryOptions({ params }),
-          staleTime: 60_000,
         })
       })
     }, 400)
@@ -452,6 +452,7 @@ function Desk({ batch }: { batch: BatchDto }) {
           window={timetable.window}
           resubmits={timetable.takes(review.itemId)}
           now={now}
+          basisChanges={basisChanges}
           handled={decisions}
           sitting={sitting}
           way={way.current}

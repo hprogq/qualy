@@ -131,8 +131,7 @@ describe.runIf(postgresAvailable)('the points a round is judged by', () => {
             points: [{ kind: 'method', text: '按名次计。' }],
           })
           const instanceId = yield* w.filed
-          const read = (userId: string) =>
-            w.assessment.reviewBasis(w.t, instanceId, w.principal(userId))
+          const read = (userId: string) => w.reading.ofClaim(w.principal(userId), instanceId)
           const write = (userId: string) =>
             points.replace(w.principal(userId), w.batchId, null, { ...NEW, points: [] })
           return {
@@ -148,11 +147,15 @@ describe.runIf(postgresAvailable)('the points a round is judged by', () => {
         }),
       ),
     )
-    // those of the round first, then its own, and none of another question
-    expect(result.seen.map(({ kind, scope, text }) => [kind, scope, text])).toEqual([
-      ['condition', 'round', '证明盖有印章。'],
-      ['method', 'question', '按学时计。'],
+    // those of the round and its own, and none of another question
+    const { round, question } = result.seen.points
+    expect(round.points.map(({ kind, text }) => [kind, text])).toEqual([
+      ['condition', '证明盖有印章。'],
     ])
+    expect(question.points.map(({ kind, text }) => [kind, text])).toEqual([
+      ['method', '按学时计。'],
+    ])
+    expect(result.seen.manages).toBe(false)
     // whoever files a claim would file to them
     expect(result.hidden).toBe('ASSESSMENT_REVIEW_NOT_FOUND')
     expect(result.unknown).toBe('ASSESSMENT_REVIEW_NOT_FOUND')

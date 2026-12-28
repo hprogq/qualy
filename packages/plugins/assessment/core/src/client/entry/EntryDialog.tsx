@@ -14,7 +14,7 @@ import { Button } from '@qualy/ui/button'
 import { Textarea } from '@qualy/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { filingNoteSlot } from '../../surfaces.ts'
+import { filingNoteSlot, questionReadingSlot } from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 import { sayBlocked, sayOwnRefusal } from './refusals.ts'
 import { useRound } from './own-acts.ts'
@@ -22,7 +22,7 @@ import { issueSentence } from './issues.ts'
 import { toast } from '@qualy/ui/toast'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 
-import { Basis } from './Basis.tsx'
+import { AlsoKnown, Basis } from './Basis.tsx'
 import { EntryStanding } from './EntryStanding.tsx'
 import { EvidenceForm } from './EvidenceForm.tsx'
 import type { EvidencePayload } from './evidence-spec.ts'
@@ -833,7 +833,11 @@ function EntryDialogBody({
           </div>
 
           <aside {...stylex.props(styles.aside)} data-testid="form-aside">
-            <Basis text={basisOf(asked.currentRevision?.displayConfig)} compact />
+            <Basis text={basisOf(asked.currentRevision?.displayConfig)} />
+            <UiSlot
+              token={questionReadingSlot}
+              context={{ batchId, itemId: asked.id, part: (part) => <AlsoKnown {...part} /> }}
+            />
             <div {...stylex.props(styles.asideBlock)}>
               <p {...stylex.props(styles.asideLabel)}>{m.entries_scoring()}</p>
               <p {...stylex.props(styles.asideStrong)}>{calcLineOf(asked)}</p>

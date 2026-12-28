@@ -1,9 +1,9 @@
 import { Effect } from 'effect'
-import { HttpServerResponse } from 'effect/http'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import type { ClauseRow, EditionRow } from '../../charters/db.ts'
 import { Charters } from '../../charters/service.ts'
 import { handlersOf } from './handler.ts'
+import { pictureResponse, SIDE } from './picture.ts'
 
 const editionDto = (
   {
@@ -96,8 +96,6 @@ const comparedDto = ({ label, path, seat, origin, topic, body, kind }: ClauseRow
   body,
   kind,
 })
-
-const SIDE = 1_200
 
 export const charterHandlers = handlersOf({
   charterOverview: Effect.fn('assessmentBasis.charterOverview.handler')(function* () {
@@ -247,13 +245,7 @@ export const charterHandlers = handlersOf({
       Number(params.number),
       query.side === undefined ? SIDE : Number(query.side),
     )
-    return HttpServerResponse.uint8Array(new Uint8Array(Buffer.from(jpeg, 'base64')), {
-      contentType: 'image/jpeg',
-      headers: {
-        'x-content-type-options': 'nosniff',
-        'cache-control': 'private, max-age=604800, immutable',
-      },
-    })
+    return pictureResponse(jpeg)
   }),
 
   settleCharterDoubts: Effect.fn('assessmentBasis.settleCharterDoubts.handler')(function* ({

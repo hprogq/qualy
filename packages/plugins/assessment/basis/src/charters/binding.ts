@@ -134,7 +134,7 @@ export const inMarkdown = (body: string): string =>
     .map((part) => part.replaceAll('<br>', ' '))
     .join('\n\n')
 
-interface BoundRow extends Said {
+export interface BoundRow extends Said {
   readonly itemId: string
   readonly editionId: string
   readonly charterId: string
@@ -142,6 +142,8 @@ interface BoundRow extends Said {
   readonly code: string | null
   readonly number: number
   readonly withdrawn: boolean
+  /** whoever goes by a clause of it may look at the whole of it */
+  readonly open: boolean
   readonly keptOver: string | null
   readonly currentId: string | null
   readonly currentNumber: number | null
@@ -150,13 +152,13 @@ interface BoundRow extends Said {
 }
 
 /** the clauses questions of a round go by, with what the edition in force says instead */
-const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
+export const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
   shelf.query((k) =>
     sql<BoundRow>`
       select b.item_id as "itemId", l.id, l.key, l.label, l.path, l.seat, l.origin, l.topic,
         l.body,
         l.edition_id as "editionId", b.charter_id as "charterId", e.title as charter, e.code,
-        e.number, c.withdrawn_at is not null as withdrawn,
+        e.number, c.withdrawn_at is not null as withdrawn, c.open_original as open,
         b.kept_over as "keptOver", c.current_edition_id as "currentId",
         f.number as "currentNumber",
         case when n.id is null then null else jsonb_build_object(
@@ -178,7 +180,7 @@ const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
       .then(({ rows }) => rows),
   )
 
-const saidIn = ({ id, key, label, path, seat, origin, topic, body }: Said): Said => ({
+export const saidIn = ({ id, key, label, path, seat, origin, topic, body }: Said): Said => ({
   id,
   key,
   label,

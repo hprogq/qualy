@@ -7,6 +7,7 @@ import type {
   BatchReadOnly,
   ItemNotFound,
   MomentRefused,
+  ReviewNotFound,
   ScoreGroupInvalid,
   ScoringUnavailable,
 } from './errors.ts'
@@ -691,6 +692,37 @@ export class AssessmentConfigurationAccess extends Context.Service<
     ) => Effect.Effect<{ readonly managementAnchors: readonly string[] }, BatchNotFound>
   }
 >()('@qualy/plugin-assessment/ConfigurationAccess') {}
+
+/** where a question belongs, and whether whoever asked runs the round it is of */
+export interface QuestionPlace {
+  readonly batchId: string
+  readonly itemId: string
+  readonly manages: boolean
+}
+
+/**
+ * Who reads what another plugin keeps of a question or a claim.
+ *
+ * Told by what the pages of this plugin show: `ofQuestion` admits whoever the
+ * question itself is shown to, `ofClaim` whoever may judge the claim now or
+ * runs its round - and never the one whose claim it is, who would file to what
+ * reviewers note among themselves. To everybody else there is no such thing.
+ */
+export class AssessmentReaders extends Context.Service<
+  AssessmentReaders,
+  {
+    readonly ofQuestion: (
+      tenantId: string,
+      itemId: string,
+      as: Principal,
+    ) => Effect.Effect<QuestionPlace, ItemNotFound>
+    readonly ofClaim: (
+      tenantId: string,
+      instanceId: string,
+      as: Principal,
+    ) => Effect.Effect<QuestionPlace, ReviewNotFound>
+  }
+>()('@qualy/plugin-assessment/Readers') {}
 
 /**
  * What a question is scored by RIGHT NOW, as its frozen plan says.

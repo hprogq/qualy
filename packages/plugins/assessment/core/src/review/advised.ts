@@ -2,27 +2,27 @@ import { Effect } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { type Advice, Advisers } from '../advice/advice.ts'
-import { BasisCatalog, type BasisText } from '../advice/basis.ts'
 import { ReviewNotFound } from '../errors.ts'
+import type { QuestionPlace } from '../plugin.ts'
 import { dieQuery } from '../server/context.ts'
 import { instanceOf } from './db.ts'
 import type { ReviewDeps } from './deps.ts'
 import type { ReviewStanding } from './standing.ts'
 
-// What whoever judges a round has beside the claim: what its question is
-// judged by, and what advisers have to say of it.
+// What whoever judges a round has beside the claim: what advisers have to say
+// of it, and whatever other plugins keep for them.
 //
 // Not for its subject, who reads the rest of their round through another
 // door: these are notes among reviewers, and a claimant who read them would
 // file to them.
 
 export interface AdvisedMethods {
-  /** everything the question is judged by besides its own rule, in the order it is to be read */
-  readonly reviewBasis: (
+  /** which question a round is about, for whoever may judge it or runs its batch and for nobody else */
+  readonly reviewedQuestion: (
     tenantId: string,
     instanceId: string,
     as: Principal,
-  ) => Effect.Effect<readonly BasisText[], ReviewNotFound, BasisCatalog>
+  ) => Effect.Effect<QuestionPlace, ReviewNotFound>
   readonly reviewAdvice: (
     tenantId: string,
     instanceId: string,
@@ -57,11 +57,12 @@ export const makeAdvisedMethods = (
   })
 
   return {
-    reviewBasis: Effect.fn('Assessment.reviewBasis')(function* (tenantId, instanceId, as) {
-      const { batchId, itemId } = yield* requireReader(tenantId, instanceId, as)
-      const catalog = yield* BasisCatalog
-      return yield* dieQuery(withDb(catalog.of(tenantId, batchId, itemId)))
-    }),
+    reviewedQuestion: Effect.fn('Assessment.reviewedQuestion')(
+      function* (tenantId, instanceId, as) {
+        const { batchId, itemId } = yield* requireReader(tenantId, instanceId, as)
+        return { batchId, itemId, manages: yield* deps.rosterReach(as, tenantId, batchId) }
+      },
+    ),
 
     reviewAdvice: Effect.fn('Assessment.reviewAdvice')(
       function* (tenantId, instanceId, locale, as) {

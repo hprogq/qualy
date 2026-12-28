@@ -148,6 +148,8 @@ export interface BenchProps {
   /** what is not passed can be put right and handed in again now */
   readonly resubmits: boolean
   readonly now: number
+  /** another number each time what the round is judged by was changed */
+  readonly basisChanges: number
   /** what was decided in this sitting, in the order it was */
   readonly handled: readonly Decided[]
   readonly sitting: Sitting
@@ -282,7 +284,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             }),
     }),
   )
-  const middle = papers.length > 0 || claim.other !== null
+  const middle = papers.length > 0 || claim.other !== null || claim.piece !== null
   const decides = !shut && review.capabilities.canDecide
   const showCourse = () => {
     claim.setFace('course')
@@ -310,7 +312,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       showPaper(n)
     },
     wide: () => middle && onLook({ ...look, wide: !look.wide }),
-    size: (step) => papers.length > 0 && zoom.step(step),
+    size: (step) => middle && zoom.step(step),
     scroll: scrollPapers,
     turn: () => {
       const at = tabs.findIndex((tab) => tab.face === claim.face)
@@ -322,7 +324,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       if (claim.act !== null) claim.openAct(null)
       else if (out) setOut(false)
       else if (look.wide && middle) onLook({ ...look, wide: false })
-      else if (claim.other !== null && claim.reading === 'other') claim.setReading('papers')
+      else if (claim.reading !== 'papers') claim.setReading('papers')
       else return false
       return true
     },
@@ -418,13 +420,16 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
                 ? null
                 : { entryId: claim.other.claim.entryId, name: claim.other.name }
             }
+            piece={claim.piece}
             showing={claim.reading}
             look={look}
             zoom={zoom}
             instanceId={review.id}
-            batchName={batch.name}
+            itemId={review.itemId}
+            batch={batch}
             onShow={claim.setReading}
             onShut={claim.shutOther}
+            onShutPiece={claim.shutPiece}
             onLook={onLook}
             onRead={setRead}
             onSameAgain={shut ? undefined : claim.refuseAsDuplicate}
@@ -439,7 +444,16 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
         />
         <SideColumn tabs={tabs} face={claim.face} out={out} onFace={claim.setFace}>
           {claim.face === 'basis' ? (
-            <BasisTab review={review} />
+            <BasisTab
+              review={review}
+              hints={claim.hints}
+              changes={props.basisChanges}
+              opened={claim.reading === 'piece' ? (claim.piece?.key ?? null) : null}
+              onOpen={(piece) => {
+                claim.openPiece(piece)
+                setOut(false)
+              }}
+            />
           ) : claim.face === 'others' ? (
             <OthersTab
               others={others}

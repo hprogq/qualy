@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import { Effect, Stream } from 'effect'
 import type { assessmentApi } from '@qualy/plugin-assessment/client/api'
 import type { ApiResult } from '@qualy/web-runtime/api'
@@ -14,11 +15,6 @@ export type ReviewDto = ApiResult<typeof assessmentApi, 'assessment', 'getReview
 export type QueueDto = ApiResult<typeof assessmentApi, 'assessment', 'listReviewQueue'>
 export type WaitingDto = QueueDto['items'][number]
 export type HistoryDto = ApiResult<typeof assessmentApi, 'assessment', 'getEntryHistory'>
-export type BasisDto = ApiResult<
-  typeof assessmentApi,
-  'assessment',
-  'getReviewBasis'
->['texts'][number]
 export type HintsDto = ApiResult<
   typeof assessmentApi,
   'assessment',
@@ -517,8 +513,8 @@ export interface Scene {
   readonly shared?: readonly { readonly attachmentId: string; readonly entryId: string }[]
   /** what somebody who looked at the material before has to say; nothing where it is left out */
   readonly hints?: HintsDto
-  /** what the question is judged by besides its rule; nothing where it is left out */
-  readonly basis?: readonly BasisDto[]
+  /** what other plugins draw at the desk, by the slot it stands in */
+  readonly slots?: Readonly<Record<string, ComponentType<never>>>
   /** answers of its own for single reads and writes */
   readonly stubs?: Record<string, unknown>
   readonly locale?: 'zh-CN' | 'en-US'
@@ -554,7 +550,7 @@ export const openScene = ({
   onOthers,
   shared = [],
   hints,
-  basis = [],
+  slots = {},
   stubs = {},
   locale = 'zh-CN',
   reader = crypto.randomUUID(),
@@ -581,6 +577,9 @@ export const openScene = ({
             viewer: 'authenticated' as const,
             identity: identityOf(reader),
             pages: PAGES,
+            slots: Object.fromEntries(
+              Object.keys(slots).map((key) => [key, [{ id: 'another/part', order: 0 }]]),
+            ),
           }),
       },
       assessment: {
@@ -656,7 +655,6 @@ export const openScene = ({
         },
         getReviewAdvice: () => Effect.succeed({ advice: hints === undefined ? [] : [hints] }),
         wantReviewAdvice: () => Effect.succeed(undefined),
-        getReviewBasis: () => Effect.succeed({ texts: basis }),
         // nothing to work the amount out by on the page, unless a case brings it
         getReviewRule: () => Effect.fail(apiError('ASSESSMENT_REVIEW_NOT_FOUND')),
         previewDetermination: () => Effect.succeed({ issues: [], amount: '3.00', refusal: null }),
@@ -674,6 +672,11 @@ export const openScene = ({
         element: <Room>{<ReviewInstancePage />}</Room>,
       },
     ] as never,
+    registry: {
+      slots: Object.fromEntries(
+        Object.entries(slots).map(([key, part]) => [key, { 'another/part': part }]),
+      ),
+    } as never,
     route: `/assessment/batches/${BATCH_ID}${at}`,
   })
 }

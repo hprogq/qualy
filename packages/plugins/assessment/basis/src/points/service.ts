@@ -75,7 +75,7 @@ export class ReviewPoints extends Context.Service<
   }
 >()('@qualy/plugin-assessment-basis/ReviewPoints') {}
 
-const listOf = (rows: readonly PointRow[]): PointList => ({
+export const listOf = (rows: readonly PointRow[]): PointList => ({
   points: rows.map(({ id, kind, text, updatedAt, author }) => ({
     id,
     kind,

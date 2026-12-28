@@ -7,6 +7,8 @@ import type {
   RoundCharter,
 } from '../../src/client/question/use-bound.ts'
 import type { BoundDictionary } from '../../src/client/question/use-dictionaries.ts'
+import type { ApiResult } from '@qualy/web-runtime/api'
+import type { basisApi } from '../../src/client/api.ts'
 import { clause, idOf } from './charter.tsx'
 
 // What a round and its questions are judged by, on a server that is only
@@ -94,7 +96,33 @@ interface Given {
   readonly related?: readonly RelatedClause[]
   readonly drafted?: unknown
   readonly assisted?: boolean
+  /** whoever reads what a claim is judged by does not run the round */
+  readonly reads?: boolean
+  /** the charters whose file is open to whoever goes by them */
+  readonly open?: boolean
+  /** what the lists have for some words, whatever they are */
+  readonly rows?: readonly LookedUp[]
 }
+type LookedUp = ApiResult<typeof basisApi, 'assessmentBasis', 'lookUpForClaim'>['rows'][number]
+
+/** the columns every list here has */
+export const COLUMNS = [
+  { key: 'n', name: '名称', kind: 'text', role: 'name' },
+  { key: 'l', name: '级别', kind: 'choice', role: null, options: ['甲类', '乙类'] },
+] as const
+export const row = (
+  at: number,
+  name: string,
+  level: string,
+  how: LookedUp['why']['how'],
+): LookedUp => ({
+  dictionaryId: idOf('d300', 1),
+  key: idOf('d500', at),
+  cells: { n: name, l: level },
+  odd: [],
+  near: 1 - at / 10,
+  why: { word: name, name, column: 'n', how },
+})
 
 export const questionServer = (given: Given = {}) => {
   const library = given.library ?? []
@@ -132,6 +160,11 @@ export const questionServer = (given: Given = {}) => {
   }
   const listed = (own: PointList['points']) => ({ points: own, token: tokenOf(own) })
   type Points = { payload: { points: readonly PointWish[] } }
+  const read = () =>
+    clauses.map(({ number: _, withdrawn: __, later: ___, ...clause }) => ({
+      ...clause,
+      opens: given.open ?? false,
+    }))
   return {
     sent,
     instead,
@@ -148,6 +181,41 @@ export const questionServer = (given: Given = {}) => {
         points = kept(points, payload.points)
         return listed(points)
       }),
+      listQuestionClauses: answers('listQuestionClauses', () => ({ clauses: read() })),
+      getClauseOriginal: answers('getClauseOriginal', () => ({
+        charter: HANDBOOK.title,
+        fileName: '记录办法.txt',
+        pages: [],
+        lines: [
+          { text: '记录办法', level: 1, own: false },
+          { text: '第三条 每次记录不少于 2 小时。', own: true },
+          { text: '第四条 全年不超过 90 小时。', own: false },
+        ],
+      })),
+      getClaimBasis: answers('getClaimBasis', () => ({
+        batchId: BATCH,
+        itemId: ITEM.id,
+        points: { question: listed(points), round: listed(round) },
+        clauses: read(),
+        dictionaries: dictionaries.map(({ id, name, rows }) => ({ id, name, rows })),
+        manages: given.reads !== true,
+        assisted: given.assisted ?? false,
+      })),
+      lookUpForClaim: answers(
+        'lookUpForClaim',
+        ({ query }: { query: { q: string; dictionary?: string } }) => {
+          sent.push({ to: 'lookUpForClaim', payload: query })
+          return {
+            dictionaries: dictionaries.map(({ id, name, rows }) => ({
+              id,
+              name,
+              rows,
+              columns: COLUMNS,
+            })),
+            rows: given.rows ?? [],
+          }
+        },
+      ),
       listRoundCharters: answers('listRoundCharters', () => ({
         charters: CHARTERS,
         assisted: given.assisted ?? false,

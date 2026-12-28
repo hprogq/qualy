@@ -38,6 +38,8 @@ export interface Hints {
   readonly proposed: (determinationId: string) => ProposedValue | undefined
   readonly answer: (wordId: string) => AnswerHint | undefined
   readonly conditions: readonly ConditionHint[]
+  /** what of what the question is judged by a proposed value was worked out by */
+  readonly used: readonly string[]
   readonly notices: HintsDto['notices']
   readonly unread: HintsDto['unread']
   /** every one of them by how it came out, in the order they are read */
@@ -69,6 +71,7 @@ const hintsOf = (said: readonly HintsDto[]): Hints | null => {
     proposed: (id) => values.get(id),
     answer: (id) => answers.get(id),
     conditions,
+    used: [...values.values()].flatMap(({ basisIds }) => basisIds),
     notices: said.flatMap((one) => one.notices),
     unread: said.flatMap((one) => one.unread),
     tones: [

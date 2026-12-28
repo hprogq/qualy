@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { Trash2Icon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Textarea } from '@qualy/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
@@ -29,6 +30,7 @@ const styles = stylex.create({
   },
   foot: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   spring: { flexGrow: 1 },
+  glyph: { width: 15, height: 15 },
 })
 
 /** a point being written: what it says, and whether it is a condition or a way to work something out */
@@ -38,6 +40,7 @@ export function PointForm({
   busy,
   wide = false,
   onSave,
+  onRemove,
   onClose,
 }: {
   /** the one that is changed; missing for a new one */
@@ -47,6 +50,8 @@ export function PointForm({
   readonly busy: boolean
   readonly wide?: boolean
   readonly onSave: (point: PointWish) => void
+  /** takes the point off the list, where there is no other key for it */
+  readonly onRemove?: (() => void) | undefined
   readonly onClose: () => void
 }) {
   const [text, setText] = useState(point?.text ?? '')
@@ -90,6 +95,18 @@ export function PointForm({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+        {onRemove !== undefined && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={m.point_removeHint()}
+            title={m.point_removeHint()}
+            disabled={busy}
+            onClick={onRemove}
+          >
+            <Trash2Icon aria-hidden {...stylex.props(styles.glyph)} />
+          </Button>
+        )}
         <span {...stylex.props(styles.spring)} />
         <Button variant="outline" size="sm" onClick={onClose}>
           {m.common_cancel()}

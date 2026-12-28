@@ -96,13 +96,6 @@ export const reviewHandlers = handlersOf({
     }
   }),
 
-  getReviewBasis: Effect.fn('assessment.getReviewBasis.handler')(function* ({ params }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const texts = yield* assessment.reviewBasis(principal.tenantId, params.instanceId, principal)
-    return { texts: texts.map(({ version: _, ...text }) => text) }
-  }),
-
   getReviewAdvice: Effect.fn('assessment.getReviewAdvice.handler')(function* ({ params }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser

@@ -5,7 +5,9 @@ import { ChevronDownIcon } from 'lucide-react'
 import { Ring, type RingTone } from '@qualy/ui/ring'
 import { Strip } from '@qualy/ui/strip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { UiSlot } from '@qualy/web-runtime'
 import { basisOf, descriptionOf } from '../../item/display.ts'
+import { questionReadingSlot } from '../../surfaces.ts'
 import { useNow } from '../batch/use-now.ts'
 import { useWhen } from '@qualy/web-runtime/when'
 import type { OwnClaims } from '../claims/own/use-own-claims.ts'
@@ -124,6 +126,8 @@ function Told({ name, children }: { name: string; children: ReactNode }) {
   )
 }
 
+const told = (part: { readonly name: string; readonly children: ReactNode }) => <Told {...part} />
+
 function Steps({ name, steps }: { name: string; steps: readonly (string | null)[] }) {
   if (steps.length === 0) return null
   return (
@@ -153,7 +157,7 @@ export function ItemNeeds({
   /** what a claim must say is a press away: on a phone it would push the claims out of sight */
   folded?: boolean
 }) {
-  const [told, setTold] = useState(false)
+  const [open, setOpen] = useState(false)
   const now = useNow()
   const when = useWhen()
   const listed = useList()
@@ -200,6 +204,10 @@ export function ItemNeeds({
           </p>
         </Told>
       )}
+      <UiSlot
+        token={questionReadingSlot}
+        context={{ batchId: own.batch.id, itemId: item.id, part: told }}
+      />
       {files && <Steps name={m.mine_steps()} steps={chain.normal} />}
       {files && <Steps name={m.mine_stepsAppeal()} steps={chain.escalation} />}
       {item.status === 'voided' && (item.voidReason ?? '').trim() !== '' && (
@@ -306,15 +314,15 @@ export function ItemNeeds({
       {folded && (
         <button
           type="button"
-          aria-expanded={told}
-          onClick={() => setTold(!told)}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
           {...stylex.props(styles.unfold)}
         >
           {(files ? m.mine_needs : m.mine_about)()}
-          <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, told && styles.turned)} />
+          <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, open && styles.turned)} />
         </button>
       )}
-      {(!folded || told) && rules}
+      {(!folded || open) && rules}
     </div>
   )
 }

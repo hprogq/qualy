@@ -45,6 +45,8 @@ export interface LookupMethods {
     batchId: string,
     itemId: string,
     words: readonly string[],
+    /** one of them alone; all of the question's where it is missing */
+    dictionaryId?: string,
   ) => Effect.Effect<Lookup>
   /** the same for whoever runs the round */
   readonly tryLookup: (
@@ -82,8 +84,10 @@ export const makeLookup = Effect.fnUntraced(function* (
   )
 
   const lookUp: LookupMethods['lookUp'] = Effect.fn('Dictionaries.lookUp')(
-    function* (tenantId, batchId, itemId, words) {
-      const bound = yield* withDb(boundRows(tenantId, batchId, itemId))
+    function* (tenantId, batchId, itemId, words, dictionaryId) {
+      const bound = (yield* withDb(boundRows(tenantId, batchId, itemId))).filter(
+        ({ id }) => dictionaryId === undefined || id === dictionaryId,
+      )
       const found = yield* Effect.forEach(bound, (one) =>
         Effect.map(Cache.get(lists, `${tenantId} ${one.editionId}`), (list) =>
           nearest(list, words).map((near) => ({ ...near, from: one })),

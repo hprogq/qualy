@@ -4,6 +4,9 @@ import { Audit } from '@qualy/audit-contract/plugin'
 import { Basis } from '@qualy/plugin-assessment/plugin'
 import {
   questionBasisSlot,
+  questionReadingSlot,
+  reviewBasisSlot,
+  reviewPieceSlot,
   roundSettingFigureSlot,
   roundSettings,
   roundSettingSlot,
@@ -37,6 +40,7 @@ import { tidyHandler } from './charters/tidying.ts'
 import { finderOver, keeper } from './keeper.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
+import { basisReadingLayer } from './reading/service.ts'
 import { placeHandler } from './search/indexing.ts'
 import { basisApiHandlers } from './server/http/index.ts'
 
@@ -138,6 +142,24 @@ const plugin = Plugin.define(
         component: Ui.react('./client/question/QuestionBasis'),
         visibility: AUTHENTICATED,
       },
+      {
+        key: questionReadingSlot.key,
+        id: 'assessment-basis/question-clauses',
+        component: Ui.react('./client/reading/QuestionClauses'),
+        visibility: AUTHENTICATED,
+      },
+      {
+        key: reviewBasisSlot.key,
+        id: 'assessment-basis/claim',
+        component: Ui.react('./client/bench/ClaimBasis'),
+        visibility: AUTHENTICATED,
+      },
+      {
+        key: reviewPieceSlot.key,
+        id: 'assessment-basis/clause',
+        component: Ui.react('./client/bench/ClausePiece'),
+        visibility: AUTHENTICATED,
+      },
     ],
   }),
   Ui.page({
@@ -188,7 +210,7 @@ const plugin = Plugin.define(
     Layer.mergeAll(
       reviewPointsLayer,
       chartersLayer,
-      dictionariesLayer,
+      basisReadingLayer.pipe(Layer.provideMerge(dictionariesLayer)),
       keepingLayer,
       Layer.effectDiscard(
         Effect.gen(function* () {

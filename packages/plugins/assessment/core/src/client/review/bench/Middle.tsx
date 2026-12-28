@@ -4,6 +4,8 @@ import { Maximize2Icon, Minimize2Icon, XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { UiSlot } from '@qualy/web-runtime'
+import { type ReviewPiece, reviewPieceSlot } from '../../../surfaces.ts'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
 import type { Lit } from './lit.ts'
 import type { PaperZoom } from './paper-zoom.ts'
@@ -16,7 +18,8 @@ import * as m from '#messages'
 
 // Where the papers lie, beside the claim they came with: all of them one
 // under the other, at the size the reader set. Another claim of the same
-// person opens here as well, in a tab of its own, and what was being read
+// person opens here as well, and so does what the claim is judged by where it
+// has to be read at length, each in a tab of its own; what was being read
 // stays where it was.
 
 const styles = stylex.create({
@@ -106,6 +109,9 @@ const styles = stylex.create({
   none: { margin: 0, padding: 18, color: tokens.mutedForeground },
 })
 
+/** which of its tabs is in front */
+export type Showing = 'papers' | 'other' | 'piece'
+
 /** how the papers are shown, kept from one claim to the next */
 export interface PaperLook {
   /** they have the whole of the bench */
@@ -165,17 +171,60 @@ const useReading = (pane: HTMLElement | null, many: number) => {
   return n
 }
 
+/** a tab beside the papers', and the key that takes it away */
+function Tab({
+  name,
+  on,
+  shutName,
+  onPick,
+  onShut,
+}: {
+  name: string
+  on: boolean
+  shutName: string
+  onPick: () => void
+  onShut: () => void
+}) {
+  return (
+    <span {...stylex.props(styles.tab, on && styles.tabOn)}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={on}
+        title={name}
+        onClick={onPick}
+        {...stylex.props(styles.tabKey)}
+      >
+        <span {...stylex.props(styles.tabName)}>{name}</span>
+      </button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={shutName}
+        title={commonMessages.action_close()}
+        onClick={onShut}
+        className={stylex.props(styles.shut).className}
+      >
+        <XIcon aria-hidden {...stylex.props(styles.shutGlyph)} />
+      </Button>
+    </span>
+  )
+}
+
 export function Middle({
   papers,
   lit,
   other,
+  piece,
   showing,
   look,
   zoom,
   instanceId,
-  batchName,
+  itemId,
+  batch,
   onShow,
   onShut,
+  onShutPiece,
   onLook,
   onSameAgain,
   onRead,
@@ -185,13 +234,17 @@ export function Middle({
   lit: Lit
   /** the other claim that stands open, and what it is called */
   other: { readonly entryId: string; readonly name: string } | null
-  showing: 'papers' | 'other'
+  /** and something of what the claim is judged by */
+  piece: ReviewPiece | null
+  showing: Showing
   look: PaperLook
   zoom: PaperZoom
   instanceId: string
-  batchName: string
-  onShow: (showing: 'papers' | 'other') => void
+  itemId: string
+  batch: { readonly id: string; readonly name: string }
+  onShow: (showing: Showing) => void
   onShut: () => void
+  onShutPiece: () => void
   onLook: (look: PaperLook) => void
   /** where a refusal for being filed twice is on offer */
   onSameAgain: (() => void) | undefined
@@ -199,10 +252,14 @@ export function Middle({
   onRead: (n: number | null) => void
 }) {
   const [pane, setPane] = useState<HTMLDivElement | null>(null)
+  const [piecePane, setPiecePane] = useState<HTMLDivElement | null>(null)
   const reading = useReading(pane, papers.length)
+  const onPiece = showing === 'piece' && piece !== null
+  const onOther = showing === 'other' && other !== null
+  const onPapers = !onPiece && !onOther
   // before it is painted: it has the size the claim before it was read at
-  useLayoutEffect(() => (pane === null ? undefined : zoom.attach(pane)), [pane, zoom])
-  const onPapers = showing === 'papers' || other === null
+  const sized = onPiece ? piecePane : pane
+  useLayoutEffect(() => (sized === null ? undefined : zoom.attach(sized)), [sized, zoom])
   const read = onPapers ? reading : null
   useEffect(() => onRead(read), [read, onRead])
   return (
@@ -222,33 +279,27 @@ export function Middle({
             </button>
           </span>
           {other !== null && (
-            <span {...stylex.props(styles.tab, !onPapers && styles.tabOn)}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={!onPapers}
-                title={other.name}
-                onClick={() => onShow('other')}
-                {...stylex.props(styles.tabKey)}
-              >
-                <span {...stylex.props(styles.tabName)}>{other.name}</span>
-              </button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.bench_shutOther({ name: other.name })}
-                title={commonMessages.action_close()}
-                onClick={onShut}
-                className={stylex.props(styles.shut).className}
-              >
-                <XIcon aria-hidden {...stylex.props(styles.shutGlyph)} />
-              </Button>
-            </span>
+            <Tab
+              name={other.name}
+              on={onOther}
+              shutName={m.bench_shutOther({ name: other.name })}
+              onPick={() => onShow('other')}
+              onShut={onShut}
+            />
+          )}
+          {piece !== null && (
+            <Tab
+              name={piece.name}
+              on={onPiece}
+              shutName={m.bench_shutOther({ name: piece.name })}
+              onPick={() => onShow('piece')}
+              onShut={onShutPiece}
+            />
           )}
         </div>
         {onPapers && papers.length > 1 && <PaperNumbers papers={papers} reading={reading} />}
         <div {...stylex.props(styles.tools)}>
-          {onPapers && papers.length > 0 && <ZoomKeys zoom={zoom} />}
+          {(onPiece || (onPapers && papers.length > 0)) && <ZoomKeys zoom={zoom} />}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -289,13 +340,29 @@ export function Middle({
           <div
             role="region"
             aria-label={other.name}
-            inert={onPapers}
-            {...stylex.props(styles.other, onPapers && styles.away)}
+            inert={!onOther}
+            {...stylex.props(styles.other, !onOther && styles.away)}
           >
             <div key={other.entryId} data-other-papers="" {...stylex.props(styles.otherSheet)}>
-              <OtherReader instanceId={instanceId} entryId={other.entryId} batchName={batchName} />
+              <OtherReader instanceId={instanceId} entryId={other.entryId} batchName={batch.name} />
             </div>
             {onSameAgain !== undefined && <SameAgain onRefuse={onSameAgain} />}
+          </div>
+        )}
+        {piece !== null && (
+          <div
+            ref={setPiecePane}
+            role="region"
+            aria-label={piece.name}
+            data-testid="bench-piece"
+            inert={!onPiece}
+            {...stylex.props(styles.sheet, styles.papers, !onPiece && styles.away)}
+          >
+            <UiSlot
+              key={piece.key}
+              token={reviewPieceSlot}
+              context={{ instanceId, batchId: batch.id, itemId, piece: piece.key }}
+            />
           </div>
         )}
       </div>

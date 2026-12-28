@@ -4,6 +4,7 @@ import { clauseHandlers } from './clauses.ts'
 import { dictionaryHandlers } from './dictionaries.ts'
 import { local } from './handler.ts'
 import { pointHandlers } from './points.ts'
+import { readingHandlers } from './reading.ts'
 
 export const basisApiHandlers = HttpApiBuilder.group(local, 'assessmentBasis', (handlers) =>
   handlers.handleAll({
@@ -11,5 +12,6 @@ export const basisApiHandlers = HttpApiBuilder.group(local, 'assessmentBasis', (
     ...charterHandlers,
     ...clauseHandlers,
     ...dictionaryHandlers,
+    ...readingHandlers,
   }),
 )

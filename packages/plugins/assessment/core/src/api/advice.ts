@@ -1,19 +1,6 @@
 import { Schema } from 'effect'
 
-// What a round is judged by, and what an adviser says of it, as the review
-// desk reads them.
-
-/** something its question is judged by, whichever plugin keeps it */
-export const basisTextView = Schema.Struct({
-  id: Schema.String,
-  kind: Schema.Literals(['condition', 'method', 'clause']),
-  /** whether it is for this question or for every question of the round */
-  scope: Schema.Literals(['round', 'question']),
-  name: Schema.NullOr(Schema.String),
-  source: Schema.NullOr(Schema.String),
-  /** in Markdown */
-  text: Schema.String,
-})
+// What an adviser says of a round, as the review desk reads it.
 
 const thousandths = Schema.Number
 

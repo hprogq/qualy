@@ -5,9 +5,11 @@ import { useList, useLocale } from '@qualy/web-i18n'
 import { assessmentApi } from '../../api.ts'
 import { useWhen } from '@qualy/web-runtime/when'
 import { titleOf } from '../../claims/words.ts'
+import type { ReviewPiece } from '../../../surfaces.ts'
 import type { OtherClaimDto, ReviewDto } from '../dto.ts'
 import type { WordedDecision } from '../decide/worded.ts'
 import type { BenchAct } from './acts.ts'
+import type { Showing } from './Middle.tsx'
 import { papersOf } from './papers.ts'
 import { askedOf, type BenchRow, rowsOf, type Version } from './rows.ts'
 import { firstFace, type SideFace } from './side.ts'
@@ -81,7 +83,9 @@ export const useClaim = ({
   /** the version it is read against; undefined until the reader has said */
   const [chosen, setChosen] = useState<number | null>()
   const [other, setOther] = useState<OtherClaimDto | null>(null)
-  const [reading, setReading] = useState<'papers' | 'other'>('papers')
+  /** something of what it is judged by that is read at length */
+  const [piece, setPiece] = useState<ReviewPiece | null>(null)
+  const [reading, setReading] = useState<Showing>('papers')
   /** the hint that was pressed, whose places in the material are lit up */
   const [pointed, setPointed] = useState<Pointed | null>(null)
 
@@ -167,6 +171,15 @@ export const useClaim = ({
     openOther,
     shutOther: () => {
       setOther(null)
+      setReading('papers')
+    },
+    piece,
+    openPiece: (next: ReviewPiece) => {
+      setPiece(next)
+      setReading('piece')
+    },
+    shutPiece: () => {
+      setPiece(null)
       setReading('papers')
     },
     reading,

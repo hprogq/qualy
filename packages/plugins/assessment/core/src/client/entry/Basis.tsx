@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
@@ -12,9 +13,6 @@ const styles = stylex.create({
     gap: 8,
     borderRadius: `calc(${tokens.radiusLg} + 4px)`,
     backgroundColor: `color-mix(in oklab, ${tokens.surfaceMuted} 60%, transparent)`,
-    padding: 16,
-  },
-  blockCompact: {
     padding: 14,
   },
   title: {
@@ -36,16 +34,23 @@ const styles = stylex.create({
   },
 })
 
-/** nothing where the question names no clause */
-export function Basis({ text, compact = false }: { text: string | null; compact?: boolean }) {
+/** the rule a question is scored by, or nothing where it names none */
+export function Basis({ text }: { text: string | null }) {
   if (text === null) return null
   return (
-    <section
-      data-testid="entry-basis"
-      {...stylex.props(styles.block, compact && styles.blockCompact)}
-    >
+    <section data-testid="entry-basis" {...stylex.props(styles.block)}>
       <p {...stylex.props(styles.title)}>{m.entry_basis()}</p>
       <p {...stylex.props(styles.clause)}>{text}</p>
+    </section>
+  )
+}
+
+/** what else there is to know of it, in a block like the one over it */
+export function AlsoKnown({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <section {...stylex.props(styles.block)}>
+      <p {...stylex.props(styles.title)}>{name}</p>
+      {children}
     </section>
   )
 }

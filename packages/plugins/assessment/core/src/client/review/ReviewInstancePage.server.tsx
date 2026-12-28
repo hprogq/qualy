@@ -1,6 +1,7 @@
 import { firstScreen } from '@qualy/web-rsc/first-screen'
-import { renderRequest } from '@qualy/web-rsc/request'
+import { renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { settle } from '@qualy/web-rsc/queries'
+import { reviewBasisSlot } from '../../surfaces.ts'
 import { batchIdOf, keyed, keyedAs, namesRecord, readBatch } from '../batch/batch-reads.server.ts'
 import { firstOthers } from './bench/others-read.ts'
 import { RUN_ROWS } from './bench/run-rows.ts'
@@ -14,6 +15,15 @@ import { BenchOutline } from './bench/BenchOutline.tsx'
 // handed in, and the stretch of the run it stands in - read for a reader the
 // batch says reviews here, as the page reads them, and handed to the page,
 // which goes on keeping them current. What a window opens reads for itself.
+
+/** what other plugins keep of what a claim is judged by comes with the claim */
+export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
+  slotReferences: (manifest.slots[reviewBasisSlot.key] ?? []).map(({ id }) => ({
+    kind: 'slot' as const,
+    slot: reviewBasisSlot.key,
+    id,
+  })),
+})
 
 export default function ReviewInstance({
   params = {},
@@ -64,7 +74,6 @@ export default function ReviewInstance({
           ? [keyed('getReviewRule', round, (client) => client.assessment.getReviewRule(round))]
           : []),
         read,
-        keyed('getReviewBasis', round, (client) => client.assessment.getReviewBasis(round)),
         keyed('getTimeline', batch, (client) => client.assessment.getTimeline(batch)),
         keyed('listItems', batch, (client) => client.assessment.listItems(batch)),
         keyed('listScoreGroups', batch, (client) => client.assessment.listScoreGroups(batch)),

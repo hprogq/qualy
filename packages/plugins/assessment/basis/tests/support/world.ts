@@ -12,6 +12,7 @@ import { permissions as assessmentPermissions } from '@qualy/plugin-assessment/p
 import { type BasisChange, fixedScoring } from '@qualy/plugin-assessment/plugin'
 import { configurationAccessLayer } from '@qualy/plugin-assessment/server/configuration-access'
 import { itemCandidatesLayer } from '@qualy/plugin-assessment/server/item-candidates'
+import { readersLayer } from '@qualy/plugin-assessment/server/readers'
 import { Assessment, assessmentTestLayer, schedulePhase } from '@qualy/plugin-assessment/testkit'
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
 import { entities as auditEntities } from '@qualy/plugin-audit/db'
@@ -55,6 +56,7 @@ import { basisActions } from '../../src/actions.ts'
 import { READ, readHandler } from '../../src/charters/reading.ts'
 import { Charters, chartersLayer } from '../../src/charters/service.ts'
 import { Dictionaries, dictionariesLayer } from '../../src/dictionaries/service.ts'
+import { BasisReading, basisReadingLayer } from '../../src/reading/service.ts'
 import { entities } from '../../src/db/entities.ts'
 import { tidyHandler } from '../../src/charters/tidying.ts'
 import { keeper } from '../../src/keeper.ts'
@@ -228,8 +230,9 @@ export const stackFor = (url: string, provider = model()) => {
       ),
     ),
   )
-  return Layer.mergeAll(reviewPointsLayer, chartersLayer, dictionariesLayer).pipe(
-    Layer.provideMerge(Layer.merge(configurationAccessLayer, itemCandidatesLayer)),
+  return Layer.mergeAll(reviewPointsLayer, chartersLayer, basisReadingLayer).pipe(
+    Layer.provideMerge(dictionariesLayer),
+    Layer.provideMerge(Layer.mergeAll(configurationAccessLayer, itemCandidatesLayer, readersLayer)),
     Layer.provideMerge(
       assessmentTestLayer({
         itemTypes: [evidenceDriver],
@@ -492,10 +495,10 @@ export const world = (slug: string) =>
         return yield* charters.content(as, charterId, draft!.id)
       })
     /** published as it is, with nothing left to look at */
-    const publish = (charterId: string) =>
+    const publish = (charterId: string, openOriginal = false) =>
       Effect.gen(function* () {
         const { edition } = yield* draftOf(charterId)
-        yield* charters.publish(admin, charterId, edition.revision, false)
+        yield* charters.publish(admin, charterId, edition.revision, openOriginal)
         return edition.id
       })
 
@@ -506,6 +509,8 @@ export const world = (slug: string) =>
       admin,
       charters,
       dictionaries,
+      /** as those read it who do not run the round */
+      reading: yield* BasisReading,
       open,
       work,
       put,

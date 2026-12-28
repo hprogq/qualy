@@ -8,6 +8,8 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { useLingering } from '@qualy/ui/use-lingering'
+import { UiSlot } from '@qualy/web-runtime'
+import { reviewPieceSlot } from '../../../surfaces.ts'
 import { BasisTab } from './BasisTab.tsx'
 import type { BenchProps } from './Bench.tsx'
 import { ClaimFacts, ClaimHead } from './ClaimHead.tsx'
@@ -287,7 +289,7 @@ export function Hand({
   act,
   ...props
 }: { claim: OpenClaim; foot: ReactNode; act: ReactNode } & BenchProps) {
-  const { batch, review, shut, window, now, notice, head } = props
+  const { batch, review, shut, window, now, notice, head, basisChanges } = props
   const { papers, others, passing } = claim
   const [face, setFace] = useState<Face>('filed')
   const tabs = useRef<HTMLDivElement | null>(null)
@@ -296,6 +298,8 @@ export function Hand({
   // a sheet keeps what it shows while it goes down
   const other = useLingering(claim.other)
   const otherOpen = claim.other !== null && claim.reading === 'other'
+  const piece = useLingering(claim.piece)
+  const pieceOpen = claim.piece !== null && claim.reading === 'piece'
   const faces: readonly { readonly face: Face; readonly name: string; readonly dot?: string }[] = [
     { face: 'filed', name: m.review_payloadTitle() },
     {
@@ -407,7 +411,13 @@ export function Hand({
             )}
           </>
         ) : face === 'basis' ? (
-          <BasisTab review={review} />
+          <BasisTab
+            review={review}
+            hints={claim.hints}
+            changes={basisChanges}
+            opened={pieceOpen ? (piece?.key ?? null) : null}
+            onOpen={claim.openPiece}
+          />
         ) : face === 'others' ? (
           <OthersTab others={others} openId={null} onOpen={claim.openOther} />
         ) : (
@@ -471,6 +481,26 @@ export function Hand({
               />
             )}
           </>
+        )}
+      </Below>
+      <Below
+        open={pieceOpen}
+        name={piece?.name ?? ''}
+        testId="piece-sheet"
+        onShut={claim.shutPiece}
+      >
+        {piece !== null && (
+          <div data-testid="bench-piece" {...stylex.props(styles.papers)}>
+            <UiSlot
+              token={reviewPieceSlot}
+              context={{
+                instanceId: review.id,
+                batchId: review.batchId,
+                itemId: review.itemId,
+                piece: piece.key,
+              }}
+            />
+          </div>
         )}
       </Below>
       {act}

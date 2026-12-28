@@ -1,56 +1,18 @@
-import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
-import { basisApi, type Clause, type Content, type PaperLine } from '../api.ts'
+import { basisApi, type Clause, type Content } from '../api.ts'
+import { PaperLines } from '../reading/PaperLines.tsx'
 import { Bar, PaperSide } from './Bar.tsx'
 import { pagesRead } from './reads.ts'
 import * as m from '#messages'
 
-// A file that has no pages, as the flow of words it is: a line to each
-// paragraph, the ones that are spoken of beside it marked, and the words
-// something was drafted from lit.
+// A file that has no pages beside its clauses: the paragraphs that are spoken
+// of there marked, and the words something was drafted from lit.
 
 const styles = stylex.create({
-  // paper is light whatever the reader's scheme is
-  sheet: {
-    boxSizing: 'border-box',
-    minHeight: '100%',
-    paddingBlock: '30px 40px',
-    paddingInline: '18px 34px',
-    borderRadius: 2,
-    color: '#201e1a',
-    backgroundColor: '#ffffff',
-    boxShadow: '0 0 0 1px rgb(0 0 0 / 0.08), 0 8px 22px -10px rgb(0 0 0 / 0.28)',
-    fontFamily: `'Songti SC','STSong','Noto Serif SC','Source Han Serif SC','SimSun',serif`,
-    fontSize: 14.5,
-    lineHeight: '25px',
-    colorScheme: 'light',
-  },
-  stack: { padding: '18px 22px 40px' },
-  line: {
-    display: 'grid',
-    gridTemplateColumns: '26px minmax(0, 1fr)',
-    columnGap: 6,
-    margin: 0,
-    paddingBlock: 4,
-    borderRadius: 4,
-  },
-  on: { backgroundColor: 'rgb(28 27 24 / 0.055)' },
-  number: {
-    paddingInlineEnd: 6,
-    fontFamily: `'Inter Variable',Inter,sans-serif`,
-    fontSize: 12,
-    textAlign: 'end',
-    color: '#76736d',
-  },
-  words: { overflowWrap: 'anywhere' },
-  heading: {
-    fontFamily: `'PingFang SC','Noto Sans SC',sans-serif`,
-    fontWeight: 600,
-  },
-  cells: { display: 'grid', gridAutoColumns: 'minmax(0, 1fr)', gridAutoFlow: 'column' },
-  cell: { paddingInline: 6, borderInlineStartWidth: 1, borderInlineStartStyle: 'solid' },
+  stack: { boxSizing: 'border-box', minHeight: '100%', padding: '18px 22px 40px' },
   mark: { borderRadius: 2, color: 'inherit', backgroundColor: 'rgb(250 204 21 / 0.36)' },
   odd: { backgroundColor: 'rgb(245 166 35 / 0.32)' },
 })
@@ -76,32 +38,16 @@ const cutBy = (text: string, lit: readonly LitWords[]): readonly (string | LitWo
   return text === '' ? [] : [text]
 }
 
-function Words({ line, lit }: { readonly line: PaperLine; readonly lit: readonly LitWords[] }) {
-  if (line.cells !== undefined) {
-    return (
-      <span {...stylex.props(styles.cells)}>
-        {line.cells.map((cell, n) => (
-          <span key={n} {...stylex.props(styles.cell)}>
-            {cell}
-          </span>
-        ))}
-      </span>
-    )
-  }
-  return (
-    <span {...stylex.props(styles.words, line.level !== undefined && styles.heading)}>
-      {cutBy(line.text, lit).map((piece, n) =>
-        typeof piece === 'string' ? (
-          <Fragment key={n}>{piece}</Fragment>
-        ) : (
-          <mark key={n} {...stylex.props(styles.mark, piece.odd && styles.odd)}>
-            {piece.words}
-          </mark>
-        ),
-      )}
-    </span>
+const litIn = (text: string, lit: readonly LitWords[]): ReactNode =>
+  cutBy(text, lit).map((piece, n) =>
+    typeof piece === 'string' ? (
+      <Fragment key={n}>{piece}</Fragment>
+    ) : (
+      <mark key={n} {...stylex.props(styles.mark, piece.odd && styles.odd)}>
+        {piece.words}
+      </mark>
+    ),
   )
-}
 
 const NONE: readonly LitWords[] = []
 
@@ -140,18 +86,17 @@ export function FlowPaper({
       bar={<Bar work={false} title={m.paper_title()} note={content.edition.fileName} />}
     >
       <div {...stylex.props(styles.stack)}>
-        <div {...stylex.props(styles.sheet)}>
-          {lines.map((line) => (
-            <p
-              key={line.id}
-              data-line={line.id}
-              {...stylex.props(styles.line, own.has(line.id) && styles.on)}
-            >
-              <span {...stylex.props(styles.number)}>{numbers.get(line.id)}</span>
-              <Words line={line} lit={lit} />
-            </p>
-          ))}
-        </div>
+        <PaperLines
+          lines={lines.map(({ id, text, level, cells }) => ({
+            key: id,
+            text,
+            level,
+            cells,
+            on: own.has(id),
+            number: numbers.get(id),
+          }))}
+          draw={(text) => litIn(text, lit)}
+        />
       </div>
     </PaperSide>
   )

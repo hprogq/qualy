@@ -11,6 +11,7 @@ import { refusalWords } from '../words/refusal-words.ts'
 // somebody who says which list they had before them.
 
 type Lists = ApiResult<typeof basisApi, 'assessmentBasis', 'listReviewPoints'>
+type ClaimBasis = ApiResult<typeof basisApi, 'assessmentBasis', 'getClaimBasis'>
 export type PointList = Lists['round']
 export type Point = PointList['points'][number]
 export type PointKind = Point['kind']
@@ -51,6 +52,7 @@ export const usePointSaving = (batchId: string, itemId: string | null, list: Poi
   const query = useApiQuery(basisApi).assessmentBasis
   const queryClient = useQueryClient()
   const key = query.listReviewPoints.key(pointsRead(batchId))
+  const claims = query.getClaimBasis.key()
   return useApiMutation({
     mutationFn: (points: readonly PointWish[]) => {
       const payload = { token: list.token, points }
@@ -58,7 +60,7 @@ export const usePointSaving = (batchId: string, itemId: string | null, list: Poi
         ? assessmentBasis.putRoundReviewPoints({ params: { batchId }, payload })
         : assessmentBasis.putQuestionReviewPoints({ params: { batchId, itemId }, payload })
     },
-    onSuccess: (saved) =>
+    onSuccess: (saved) => {
       queryClient.setQueryData<Lists>(key, (before) => {
         if (before === undefined) return before
         if (itemId === null) return { ...before, round: saved }
@@ -67,9 +69,21 @@ export const usePointSaving = (batchId: string, itemId: string | null, list: Poi
           ...before,
           questions: saved.points.length === 0 ? others : [...others, { itemId, ...saved }],
         }
-      }),
+      })
+      // and beside every claim that is judged by them
+      queryClient.setQueriesData<ClaimBasis>({ queryKey: claims }, (before) =>
+        before === undefined || before.batchId !== batchId
+          ? before
+          : itemId === null
+            ? { ...before, points: { ...before.points, round: saved } }
+            : before.itemId === itemId
+              ? { ...before, points: { ...before.points, question: saved } }
+              : before,
+      )
+    },
     onError: (error) => void toast.error(refusalWords(error)),
     // whatever came of it, somebody else may have been at it as well
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSettled: () =>
+      Promise.all([key, claims].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
   })
 }
