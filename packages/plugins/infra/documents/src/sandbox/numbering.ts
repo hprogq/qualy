@@ -108,6 +108,9 @@ const WRITTEN: Readonly<Record<string, (value: number) => string>> = {
   none: () => '',
 }
 
+/** a number the way a format of the standard has it */
+export const written = (format: string, value: number): string => (WRITTEN[format] ?? String)(value)
+
 export class Numbering {
   readonly #levels = new Map<string, readonly Level[]>()
   /** lists made from one pattern count together */
@@ -148,7 +151,7 @@ export class Numbering {
       const { format, start } = levels[at] ?? own
       // a level nobody has counted yet stands at its first
       const value = Math.max(counts[at] ?? start, start)
-      return (WRITTEN[format] ?? String)(value)
+      return written(format, value)
     })
   }
 }

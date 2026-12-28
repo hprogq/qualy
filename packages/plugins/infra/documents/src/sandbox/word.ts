@@ -1,6 +1,7 @@
-import type { Opened, Piece, Remark } from '../document.ts'
+import type { Look, Opened, Piece, Remark } from '../document.ts'
 import { archiveOf } from './archive.ts'
 import { Numbering, numberedOf, type Numbered } from './numbering.ts'
+import { Album, even, type Pictures, targetsOf } from './office.ts'
 import { allOf, childOf, childrenOf, elementsOf, wordsIn, type Element } from './xml.ts'
 
 // A text document as the words a reader sees, in their order.
@@ -10,14 +11,30 @@ import { allOf, childOf, childrenOf, elementsOf, wordsIn, type Element } from '.
 // of two ages, and the head and foot of a page belong to no place in the
 // text. What is left out on somebody's behalf is said.
 
-/** a document is not a photo album: past these, whoever reads on has enough */
-const MOST_PICTURES = 8
-
 interface Style {
   readonly name: string
   readonly basedOn: string | undefined
   readonly numbered: Numbered | undefined
   readonly outline: number | undefined
+  readonly size: number | undefined
+  readonly bold: boolean | undefined
+  readonly centred: boolean | undefined
+}
+
+/** how a run or a style sets its words: sizes are counted in halves of a point */
+const setOf = (properties: Element | undefined) => {
+  const size = Number(childOf(properties, 'w:sz')?.attributes['w:val'])
+  const bold = childOf(properties, 'w:b')
+  return {
+    size: Number.isFinite(size) && size > 0 ? size / 2 : undefined,
+    bold:
+      bold === undefined ? undefined : !['0', 'false'].includes(bold.attributes['w:val'] ?? '1'),
+  }
+}
+
+const centredOf = (properties: Element | undefined): boolean | undefined => {
+  const side = childOf(properties, 'w:jc')?.attributes['w:val']
+  return side === undefined ? undefined : side === 'center'
 }
 
 /** what a paragraph came to, with what hangs on it and has no place of its own in the words */
@@ -26,15 +43,14 @@ interface Read {
   notes: string[]
   boxes: Element[]
   pictures: string[]
+  /** each stretch of words set in one way, and how many letters it has */
+  runs: { readonly letters: number; readonly size?: number; readonly bold?: boolean }[]
 }
 
-export const openWord = async (
-  file: Uint8Array,
-  /** a picture as one that can be sent, or null where it is none that can be read */
-  picture: (file: Uint8Array) => Promise<string | null>,
-): Promise<Opened> => {
+export const openWord = async (file: Uint8Array, picture: Pictures): Promise<Opened> => {
   const archive = archiveOf(file)
   const remarks = new Set<Remark>()
+  const album = new Album(archive, picture, remarks)
   const document = elementsOf(archive.text('word/document.xml'))
   const body = childOf(
     document.find(({ name }) => name === 'w:document'),
@@ -54,6 +70,8 @@ export const openWord = async (
           basedOn: childOf(style, 'w:basedOn')?.attributes['w:val'],
           numbered: numberedOf(properties),
           outline: outline === undefined ? undefined : Number(outline),
+          ...setOf(childOf(style, 'w:rPr')),
+          centred: centredOf(properties),
         } satisfies Style,
       ]
     }),
@@ -69,11 +87,9 @@ export const openWord = async (
       ),
     ),
   )
-  const targets = new Map(
-    allOf(elementsOf(archive.text('word/_rels/document.xml.rels')), 'Relationship').map((to) => [
-      to.attributes['Id'] ?? '',
-      to.attributes['TargetMode'] === 'External' ? '' : (to.attributes['Target'] ?? ''),
-    ]),
+  const targets = targetsOf(archive, 'word/document.xml')
+  const usual = setOf(
+    childOf(allOf(elementsOf(archive.text('word/styles.xml')), 'w:rPrDefault')[0], 'w:rPr'),
   )
 
   const inherited = <A>(id: string | undefined, of: (style: Style) => A | undefined) => {
@@ -97,7 +113,19 @@ export const openWord = async (
           break
         case 'w:r':
           if (childOf(childOf(child, 'w:rPr'), 'w:vanish')) remarks.add('hidden-words-left-out')
-          else read(child, into)
+          else {
+            const before = into.words.length
+            read(child, into)
+            const letters = into.words.slice(before).trim().length
+            const { size, bold } = setOf(childOf(child, 'w:rPr'))
+            if (letters > 0) {
+              into.runs.push({
+                letters,
+                ...(size === undefined ? {} : { size }),
+                ...(bold === undefined ? {} : { bold }),
+              })
+            }
+          }
           break
         case 'w:t':
           into.words += wordsIn(child)
@@ -144,11 +172,37 @@ export const openWord = async (
     return into
   }
   const readAll = (element: Element) =>
-    read(element, { words: '', notes: [], boxes: [], pictures: [] })
+    read(element, { words: '', notes: [], boxes: [], pictures: [], runs: [] })
+
+  /** how a paragraph is set: by its own words first, then by its style, then as all of the file is */
+  const lookOf = (
+    { runs }: Read,
+    style: string | undefined,
+    properties: Element | undefined,
+  ): Look | undefined => {
+    const all = runs.reduce((sum, { letters }) => sum + letters, 0)
+    const sizes = new Map<number, number>()
+    const own = inherited(style, (one) => one.size) ?? usual.size
+    let heavy = 0
+    const plainly = inherited(style, (one) => one.bold) ?? usual.bold ?? false
+    for (const { letters, size = own, bold = plainly } of runs) {
+      if (size !== undefined) sizes.set(size, (sizes.get(size) ?? 0) + letters)
+      if (bold) heavy += letters
+    }
+    const [size] = [...sizes].toSorted(([, a], [, b]) => b - a)[0] ?? []
+    const bold = all > 0 && heavy === all
+    const centred = centredOf(properties) ?? inherited(style, (one) => one.centred) ?? false
+    return size === undefined && !bold && !centred
+      ? undefined
+      : {
+          ...(size === undefined ? {} : { size }),
+          ...(bold ? { bold } : {}),
+          ...(centred ? { centred } : {}),
+        }
+  }
 
   const pieces: Piece[] = []
   let at = 0
-  let pictures = 0
   const add = (piece: Omit<Piece, 'part' | 'at'>) => {
     at += 1
     pieces.push({ part: 1, at, ...piece })
@@ -156,16 +210,8 @@ export const openWord = async (
 
   const hangingOn = async ({ boxes, pictures: ids }: Read) => {
     for (const id of ids) {
-      const target = targets.get(id)
-      const bytes = target ? archive.part(withinWord(target)) : null
-      const made = bytes === null ? null : pictures < MOST_PICTURES ? await picture(bytes) : null
-      if (made === null) {
-        // one that is only linked to is nowhere in the file, and is no loss of ours
-        if (bytes !== null) remarks.add('some-pictures-left-out')
-        continue
-      }
-      pictures += 1
-      add({ text: '', picture: made })
+      const made = await album.take(targets.get(id))
+      if (made !== null) add({ text: '', picture: made })
     }
     for (const box of boxes) await flow(box)
   }
@@ -184,10 +230,12 @@ export const openWord = async (
         childOf(properties, 'w:outlineLvl')?.attributes['w:val'] ??
         inherited(style, (one) => one.outline)
       const level = outline === undefined ? undefined : Number(outline) + 1
+      const look = lookOf(found, style, properties)
       add({
         text: number === '' ? words : `${number} ${words}`,
         // nine is what the program calls the body of the text
         ...(level !== undefined && level < 10 ? { level } : {}),
+        ...(look ? { look } : {}),
         ...(found.notes.length > 0 ? { notes: found.notes } : {}),
       })
     }
@@ -223,11 +271,7 @@ export const openWord = async (
       })
       .filter((row) => row.some((cell) => cell !== ''))
     if (rows.length > 0) {
-      const widest = Math.max(...rows.map((row) => row.length))
-      add({
-        text: '',
-        rows: rows.map((row) => [...row, ...Array<string>(widest - row.length).fill('')]),
-      })
+      add({ text: '', rows: even(rows) })
     }
     for (const found of hanging) await hangingOn(found)
   }
@@ -247,7 +291,3 @@ export const openWord = async (
   await flow(body)
   return { _tag: 'flow', pieces, remarks: [...remarks] }
 }
-
-/** a target is written from where the document is, or from the top */
-const withinWord = (target: string) =>
-  target.startsWith('/') ? target.slice(1) : `word/${target}`.replace(/word\/\.\.\//, '')

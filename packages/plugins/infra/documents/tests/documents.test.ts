@@ -9,7 +9,20 @@ import { chinese } from '../src/sandbox/numbering.ts'
 import { wordsOf } from '../src/sandbox/kind.ts'
 import { Documents, documentsLayer, PLUGIN } from '../src/server/service.ts'
 import { documentsInProcess } from '../src/testkit.ts'
-import { docx, paragraph, pdf, png, run, turnedJpeg, withoutLetters, written } from './make.ts'
+import {
+  box,
+  docx,
+  paragraph,
+  pdf,
+  png,
+  pptx,
+  run,
+  said,
+  turnedJpeg,
+  withoutLetters,
+  written,
+  xlsx,
+} from './make.ts'
 
 // What a file comes to, whatever it is called and whatever is wrong with it.
 
@@ -133,6 +146,59 @@ describe('a pdf', () => {
     // 740 from the foot of 800 is near the top
     expect(top).toBeGreaterThan(50)
     expect(bottom).toBeLessThan(90)
+  })
+
+  it('reads a ruled table by its lines, however many lines the words of a cell take', async () => {
+    const across = (x0: number, x1: number, y: number) => `${x0} ${y} m ${x1} ${y} l S`
+    const down = (x: number, y0: number, y1: number) => `${x} ${y0} m ${x} ${y1} l S`
+    const draw = [
+      written('Points for the year', 60, 760),
+      // a frame drawn as thin boxes, as text programs do, and its insides as lines
+      '60 720 440 0.5 re f 60 600 440 0.5 re f 60 600 0.5 120 re f 500 600 0.5 120 re f',
+      across(60, 500, 690),
+      // the first cell goes on over two rows
+      across(200, 500, 645),
+      down(200, 600, 720),
+      down(420, 600, 720),
+      written('Level', 70, 700),
+      written('What for', 210, 700),
+      written('Points', 430, 700),
+      written('National', 70, 640),
+      written('A first place in a match held', 210, 672),
+      written('by the whole society', 210, 656),
+      written('10', 430, 664),
+      written('Any other place', 210, 620),
+      written('5', 430, 620),
+      written('Nothing else counts.', 60, 570),
+    ].join('\n')
+    const [page] = await pagesOf(pdf([{ draw }]))
+    expect(page!.lines.map(({ text, cells }) => cells ?? text)).toEqual([
+      'Points for the year',
+      ['Level', 'What for', 'Points'],
+      ['National', 'A first place in a match held\nby the whole society', '10'],
+      ['National', 'Any other place', '5'],
+      'Nothing else counts.',
+    ])
+    // a frame around words is no table
+    const framed = [
+      '50 500 500 280 re S',
+      written('Only words', 60, 740),
+      written('in a frame', 60, 720),
+    ]
+    const [other] = await pagesOf(pdf([{ draw: framed.join('\n') }]))
+    expect(other!.lines.map(({ text, cells }) => cells ?? text)).toEqual([
+      'Only words',
+      'in a frame',
+    ])
+  })
+
+  it('says how its lines are set', async () => {
+    const draw = [
+      'BT /F 20 Tf 60 740 Td (Reading room) Tj ET',
+      written('Everybody is quiet.', 60, 700),
+    ].join('\n')
+    const [page] = await pagesOf(pdf([{ draw }]))
+    expect(page!.lines.map(({ look }) => look)).toEqual([{ size: 20 }, { size: 12 }])
   })
 
   it('shows a part of a page as large as it is asked for', async () => {
@@ -340,6 +406,28 @@ describe('a text document', () => {
     ])
   })
 
+  it('says how its paragraphs are set, by their own words before their style', async () => {
+    const set = (inner: string, side = 'left') =>
+      `<w:p><w:pPr><w:jc w:val="${side}"/></w:pPr>${inner}</w:p>`
+    const plain = '<w:sz w:val="24"/>'
+    const { pieces } = await flowOf(
+      docx(
+        [
+          set(run('Reading room', '<w:sz w:val="36"/><w:b/>'), 'center'),
+          set(
+            `${run('Everybody ', plain)}${run('must', `${plain}<w:b/>`)}${run(' be quiet.', plain)}`,
+          ),
+          paragraph(run('Nothing is said of this one.')),
+        ].join(''),
+      ),
+    )
+    expect(pieces.map(({ look }) => look)).toEqual([
+      { size: 18, bold: true, centred: true },
+      { size: 12 },
+      undefined,
+    ])
+  })
+
   it('is not read when it is made to do more than be read', async () => {
     const bomb = `<!DOCTYPE w [<!ENTITY a "aaaa">]><w:document xmlns:w="w"><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>`
     expect(await open(docx('', { document: bomb }))).toEqual({ _tag: 'broken' })
@@ -357,6 +445,187 @@ describe('a text document', () => {
   ])('writes %i as %s', (value, said) => expect(chinese(value)).toBe(said))
 })
 
+describe('slides', () => {
+  it('are read from their titles down, with the numbers they only count', async () => {
+    const count = (type: string, level = 0) =>
+      `<a:pPr lvl="${level}"><a:buAutoNum type="${type}"/></a:pPr>`
+    const { pieces, remarks } = await flowOf(
+      pptx([
+        {
+          boxes: [
+            box(
+              [
+                said('Sign in', { properties: count('ea1ChsPeriod') }),
+                said('at the gate', { properties: count('arabicParenR', 1) }),
+                said('with a card', { properties: count('arabicParenR', 1) }),
+                said('Sit down', { properties: count('ea1ChsPeriod') }),
+                said('anywhere', { properties: count('arabicParenR', 1) }),
+              ].join(''),
+              { top: 900 },
+            ),
+            // what stands higher is read first, whichever was drawn first
+            box(said('Reading room', { run: 'sz="4000" b="1"' }), { top: 5000, role: 'title' }),
+            box(said('For everybody'), { top: 300 }),
+            box(said('17'), { top: 100, role: 'sldNum' }),
+          ].join(''),
+          notes: box(said('Say this slowly.'), {}),
+        },
+        { boxes: box(said('An older version'), {}), hidden: true },
+        {
+          boxes: [
+            `<p:grpSp>${box(said('Inside a group'), { top: 10 })}</p:grpSp>`,
+            '<p:pic><p:blipFill><a:blip r:embed="rId9"/></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="600"/></a:xfrm></p:spPr></p:pic>',
+            `<p:graphicFrame><p:xfrm><a:off x="0" y="700"/></p:xfrm><a:graphic><a:graphicData><a:tbl><a:tr><a:tc><a:txBody>${said('Day')}</a:txBody></a:tc><a:tc><a:txBody>${said('Hours')}</a:txBody></a:tc></a:tr><a:tr><a:tc gridSpan="2"><a:txBody>${said('Closed')}</a:txBody></a:tc><a:tc hMerge="1"><a:txBody><a:p/></a:txBody></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>`,
+          ].join(''),
+        },
+      ]),
+    )
+    expect(pieces.map(({ part, text, rows }) => [part, rows ?? text])).toEqual([
+      [1, 'Reading room'],
+      [1, 'For everybody'],
+      [1, '一、 Sign in'],
+      [1, '1) at the gate'],
+      [1, '2) with a card'],
+      [1, '二、 Sit down'],
+      [1, '1) anywhere'],
+      [3, 'Inside a group'],
+      [3, ''],
+      [
+        3,
+        [
+          ['Day', 'Hours'],
+          ['Closed', 'Closed'],
+        ],
+      ],
+    ])
+    expect(pieces[0]).toMatchObject({
+      level: 1,
+      look: { size: 40, bold: true },
+      notes: ['Say this slowly.'],
+    })
+    expect(sizeOf(pieces[8]!.picture!)).toEqual([40, 20])
+    expect(remarks).toEqual(['hidden-parts-left-out'])
+  })
+})
+
+describe('a workbook', () => {
+  it('is read as it shows, and not as it is kept', async () => {
+    const { pieces, remarks } = await flowOf(
+      xlsx(
+        [
+          {
+            name: 'Matches',
+            before: '<cols><col min="6" max="6" hidden="1"/></cols>',
+            rows: [
+              '<row r="1"><c r="A1" t="s"><v>0</v></c></row>',
+              '<row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3" t="s"><v>2</v></c><c r="C3" t="inlineStr"><is><t>Share</t></is></c><c r="D3" t="str"><v>Last held</v></c><c r="E3" t="str"><v>Held</v></c></row>',
+              '<row r="4"><c r="A4" t="s"><v>3</v></c><c r="B4"><v>0.30000000000000004</v></c><c r="C4" s="2"><v>0.125</v></c><c r="D4" s="1"><v>45992</v></c><c r="E4" t="b"><v>1</v></c><c r="F4"><v>7</v></c></row>',
+              '<row r="5" hidden="1"><c r="A5"><v>1</v></c></row>',
+              '<row r="6"><c r="B6"><v>4</v></c><c r="D6" s="3"><v>45992.5</v></c></row>',
+            ].join(''),
+            after: '<mergeCells><mergeCell ref="A1:E1"/><mergeCell ref="A4:A6"/></mergeCells>',
+          },
+          { name: 'Old', state: 'hidden', rows: '<row r="1"><c r="A1"><v>1</v></c></row>' },
+          {
+            name: 'Names',
+            rows: '<row><c t="s"><v>4</v></c></row><row><c t="str"><v>Lin</v></c></row>',
+          },
+        ],
+        ['Matches of the year', 'Name', 'Points', 'Spring cup'],
+      ),
+    )
+    expect(pieces.map(({ part, level, text, rows }) => [part, level ?? 0, rows ?? text])).toEqual([
+      [1, 1, 'Matches'],
+      [1, 0, 'Matches of the year'],
+      [
+        1,
+        0,
+        [
+          ['Name', 'Points', 'Share', 'Last held', 'Held'],
+          ['Spring cup', '0.3', '12.5%', '2025-12-01', 'TRUE'],
+          ['Spring cup', '4', '', '2025-12-01 12:00', ''],
+        ],
+      ],
+      [2, 1, 'Names'],
+      [2, 0, 'half bold'],
+      [2, 0, 'Lin'],
+    ])
+    expect(remarks).toEqual(['hidden-parts-left-out'])
+  })
+})
+
+describe('plain words', () => {
+  const read = async (words: string) =>
+    (await flowOf(Buffer.from(words))).pieces.map(({ level, text, rows }) =>
+      level === undefined ? (rows ?? text) : [level, text],
+    )
+
+  it('are their lines', async () => {
+    expect(await read('一、时间\r\n\r\n  周一到周五\n二、地点')).toEqual([
+      '一、时间',
+      '周一到周五',
+      '二、地点',
+    ])
+    const { pieces } = await flowOf(Buffer.from('a\n\nb'))
+    expect(pieces.map(({ part, at }) => [part, at])).toEqual([
+      [1, 1],
+      [1, 3],
+    ])
+  })
+
+  it('are read by the signs they have, where they have some', async () => {
+    expect(
+      await read(
+        [
+          '# Reading room',
+          '',
+          'Everybody is **quiet**, and',
+          'nobody [eats](https://example.test).',
+          '',
+          'Hours',
+          '-----',
+          '| Day | Hours |',
+          '|---|:--:|',
+          '| Monday | 8 to 12 |',
+          '| Friday |',
+          '',
+          '- helmets',
+          '- gloves,',
+          '  both of them',
+          '```',
+          '# not a heading',
+          '```',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      [1, 'Reading room'],
+      'Everybody is quiet, and nobody eats.',
+      [2, 'Hours'],
+      [
+        ['Day', 'Hours'],
+        ['Monday', '8 to 12'],
+        ['Friday', ''],
+      ],
+      '- helmets',
+      '- gloves, both of them',
+      '# not a heading',
+    ])
+  })
+
+  it('are a table where every line has the same cells', async () => {
+    const file = ['Name,Points', '"Cup, spring",3', '"The ""open""",4', ''].join('\n')
+    expect(await read(file)).toEqual([
+      [
+        ['Name', 'Points'],
+        ['Cup, spring', '3'],
+        ['The "open"', '4'],
+      ],
+    ])
+    // a comma in every sentence makes no table of two lines
+    expect(await read('First, sit.\nThen, read.')).toEqual(['First, sit.', 'Then, read.'])
+  })
+})
+
 describe('any other file', () => {
   it('is said to be what it is', async () => {
     const container = (stream: string) =>
@@ -372,6 +641,12 @@ describe('any other file', () => {
       kind: 'unknown',
     })
     expect(await open(new Uint8Array(FILE_BYTES + 1))).toEqual({ _tag: 'tooLong' })
+    // words only the program that shows them can read
+    expect(await open(Buffer.from('<!DOCTYPE html><p>a</p>'))).toEqual({
+      _tag: 'unopened',
+      kind: 'html',
+    })
+    expect(await open(Buffer.from('{\\rtf1 a}'))).toEqual({ _tag: 'unopened', kind: 'rtf' })
   })
 
   it('is words in whichever of the usual encodings they are', () => {

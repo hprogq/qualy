@@ -1,5 +1,6 @@
 import * as mupdf from 'mupdf'
 import type { Line, Opened, Page, Place, Wanted, Wordless } from '../document.ts'
+import { type Part, type Rule, tablesOf } from './tables.ts'
 import { decodedWebp } from './webp.ts'
 
 // Files that have pages: PDFs, and pictures, which are one each.
@@ -177,7 +178,7 @@ const pdfPage = (page: mupdf.Page, number: number, wanted: Wanted): Page => {
   ]
   const seen = lookedAt(page, place)
   const lines = using(page.toStructuredText('preserve-whitespace'), (text) =>
-    linesOf(JSON.parse(text.asJSON()) as Structured, place),
+    linesOf(JSON.parse(text.asJSON()) as Structured, place, seen.rules),
   )
   const letters = lines.map(({ text }) => text.replace(/\s/gu, '')).join('')
   const covered = seen.figures.some(([l, t, r, b]) => (r - l) * (b - t) > 700_000)
@@ -204,14 +205,59 @@ const pdfPage = (page: mupdf.Page, number: number, wanted: Wanted): Page => {
   }
 }
 
+/** as thick as a line is ever drawn around a cell, in points */
+const THIN = 3
+
 /** what is on a page besides letters, found by going through how it is drawn */
 const lookedAt = (
   page: mupdf.Page,
   place: (l: number, t: number, r: number, b: number) => Place,
 ) => {
   const figures: Place[] = []
+  const rules: Rule[] = []
   let shapes = 0
   let unseen = 0
+  /** what of a drawn shape is a straight line across or down: a thin box, or the sides of one */
+  const ruled = (path: mupdf.Path, [a, b, c, d, e, f]: mupdf.Matrix, filled: boolean) => {
+    const at = (x: number, y: number) => [a * x + c * y + e, b * x + d * y + f] as const
+    let points: (readonly [number, number])[] = []
+    const add = ([x0, y0]: readonly [number, number], [x1, y1]: readonly [number, number]) => {
+      const across = Math.abs(y1 - y0) <= THIN
+      if (!across && Math.abs(x1 - x0) > THIN) return
+      const [l, t, r, b_] = place(
+        Math.min(x0, x1),
+        Math.min(y0, y1),
+        Math.max(x0, x1),
+        Math.max(y0, y1),
+      )
+      if (across ? r - l < 1 : b_ - t < 1) return
+      rules.push(
+        across
+          ? { across, at: (t + b_) / 2, from: l, to: r }
+          : { across, at: (l + r) / 2, from: t, to: b_ },
+      )
+    }
+    const end = () => {
+      if (filled && points.length >= 4) {
+        const [xs, ys] = [points.map(([x]) => x), points.map(([, y]) => y)]
+        add([Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)])
+      } else if (!filled) for (const [n, to] of points.entries()) if (n > 0) add(points[n - 1]!, to)
+      points = []
+    }
+    path.walk({
+      moveTo: (x, y) => {
+        end()
+        points.push(at(x, y))
+      },
+      lineTo: (x, y) => points.push(at(x, y)),
+      // a letter drawn as a shape is no part of a table
+      curveTo: () => (points = []),
+      closePath: () => {
+        if (!filled && points.length > 2) points.push(points[0]!)
+      },
+    })
+    end()
+  }
   const figure = ([a, b, c, d, e, f]: mupdf.Matrix) => {
     const [xs, ys] = [
       [e, e + a, e + c, e + a + c],
@@ -220,8 +266,14 @@ const lookedAt = (
     figures.push(place(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)))
   }
   const device = new mupdf.Device({
-    fillPath: () => (shapes += 1),
-    strokePath: () => (shapes += 1),
+    fillPath: (path: mupdf.Path, _evenOdd: boolean, matrix: mupdf.Matrix) => {
+      shapes += 1
+      ruled(path, matrix, true)
+    },
+    strokePath: (path: mupdf.Path, _stroke: unknown, matrix: mupdf.Matrix) => {
+      shapes += 1
+      ruled(path, matrix, false)
+    },
     ignoreText: () => (unseen += 1),
     fillImage: (_image: mupdf.Image, matrix: mupdf.Matrix) => figure(matrix),
     fillImageMask: (_image: mupdf.Image, matrix: mupdf.Matrix) => figure(matrix),
@@ -229,7 +281,7 @@ const lookedAt = (
   page.run(device, mupdf.Matrix.identity)
   device.close()
   device.destroy()
-  return { figures, shapes, unseen }
+  return { figures, rules, shapes, unseen }
 }
 
 /**
@@ -276,6 +328,7 @@ interface Structured {
     readonly type: string
     readonly lines?: readonly {
       readonly text: string
+      readonly font: { readonly weight: string; readonly size: number }
       readonly bbox: {
         readonly x: number
         readonly y: number
@@ -284,12 +337,6 @@ interface Structured {
       }
     }[]
   }[]
-}
-
-interface Part {
-  readonly text: string
-  readonly place: Place
-  readonly block: number
 }
 
 /** as far apart as two words of a sentence never are */
@@ -304,12 +351,26 @@ const CELL_LETTERS = 24
 const linesOf = (
   { blocks }: Structured,
   place: (l: number, t: number, r: number, b: number) => Place,
+  rules: readonly Rule[],
 ): readonly Line[] => {
-  const parts = blocks.flatMap(({ lines = [] }, block) =>
-    lines.flatMap(({ text, bbox: { x, y, w, h } }): Part[] =>
-      text.trim() === '' ? [] : [{ text: text.trim(), place: place(x, y, x + w, y + h), block }],
+  const all = blocks.flatMap(({ lines = [] }, block) =>
+    lines.flatMap(({ text, font, bbox: { x, y, w, h } }): Part[] =>
+      text.trim() === ''
+        ? []
+        : [
+            {
+              text: text.trim(),
+              place: place(x, y, x + w, y + h),
+              block,
+              size: font.size,
+              ...(font.weight === 'bold' ? { bold: true } : {}),
+            },
+          ],
     ),
   )
+  const tables = tablesOf(rules, all)
+  const tabled = new Set(tables.flatMap(({ parts }) => [...parts]))
+  const parts = all.filter((part) => !tabled.has(part))
   const rows: Part[][] = []
   const inColumns = columned(parts)
   for (const part of parts) {
@@ -323,29 +384,55 @@ const linesOf = (
     if (row) row.push(part)
     else rows.push([part])
   }
-  if (!inColumns) rows.sort((a, b) => a[0]!.place[1] - b[0]!.place[1])
-  return rows.map((row) => {
-    const across = row.toSorted((a, b) => a.place[0] - b.place[0])
-    const edges = across.map((part) => part.place)
-    const whole: Place = [
+  const lines = rows.map(lineOf)
+  const ruled = tables.map(({ rows: some }) =>
+    some.map(({ cells, place: at }): Line => ({
+      // what several cells share is said once
+      text: cells.filter((cell, n) => cell !== '' && cell !== cells[n - 1]).join(' '),
+      place: at,
+      cells,
+    })),
+  )
+  if (!inColumns) {
+    return [...lines, ...ruled.flat()].toSorted((a, b) => a.place[1] - b.place[1])
+  }
+  // where a page has columns a table stands before what follows it in its own
+  const placed = [...lines]
+  for (const table of ruled) {
+    const [l, , r, bottom] = table.at(-1)!.place
+    const after = placed.findIndex(({ place: at }) => at[1] >= bottom - 2 && at[0] < r && at[2] > l)
+    placed.splice(after === -1 ? placed.length : after, 0, ...table)
+  }
+  return placed
+}
+
+const lineOf = (row: readonly Part[]): Line => {
+  const across = row.toSorted((a, b) => a.place[0] - b.place[0])
+  const edges = across.map((part) => part.place)
+  const cells: string[] = []
+  let last = -Infinity
+  for (const { text, place: at } of across) {
+    if (at[0] - last > CELL_GAP) cells.push(text)
+    else cells[cells.length - 1] += text
+    last = at[2]
+  }
+  // the size most of its letters have
+  const letters = across.flatMap(({ text, size }) => [...text].map(() => size ?? 0))
+  const size = letters.toSorted((a, b) => a - b)[Math.floor(letters.length / 2)] ?? 0
+  const bold = across.every((part) => part.bold)
+  return {
+    text: cells.join(' '),
+    place: [
       Math.min(...edges.map(([l]) => l)),
       Math.min(...edges.map(([, t]) => t)),
       Math.max(...edges.map(([, , r]) => r)),
       Math.max(...edges.map(([, , , b]) => b)),
-    ]
-    const cells: string[] = []
-    let last = -Infinity
-    for (const { text, place: at } of across) {
-      if (at[0] - last > CELL_GAP) cells.push(text)
-      else cells[cells.length - 1] += text
-      last = at[2]
-    }
-    return {
-      text: cells.join(' '),
-      place: whole,
-      ...(cells.length > 1 ? { cells } : {}),
-    }
-  })
+    ],
+    ...(cells.length > 1 ? { cells } : {}),
+    ...(size > 0 || bold
+      ? { look: { ...(size > 0 ? { size } : {}), ...(bold ? { bold } : {}) } }
+      : {}),
+  }
 }
 
 /** whether a page is set in columns: long stretches side by side, more often than not */

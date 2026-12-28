@@ -53,9 +53,14 @@ export const kindOf = (bytes: Uint8Array): { readonly kind: Kind; readonly calle
     }
     return { kind: 'unknown', called: 'office' }
   }
-  return wordsOf(file) === null
-    ? { kind: 'unknown', called: 'unknown' }
-    : { kind: 'text', called: 'text' }
+  const words = wordsOf(file)?.slice(0, 512).trimStart().toLowerCase()
+  if (words === undefined) return { kind: 'unknown', called: 'unknown' }
+  // these are words only to the program that shows them
+  if (words.startsWith('{\\rtf')) return { kind: 'unknown', called: 'rtf' }
+  if (/^(?:<!doctype html|<html|<\?xml|<svg)/u.test(words)) {
+    return { kind: 'unknown', called: words.includes('html') ? 'html' : 'xml' }
+  }
+  return { kind: 'text', called: 'text' }
 }
 
 /**

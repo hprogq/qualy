@@ -17,11 +17,23 @@ const Thousandths = Schema.Number.check(Schema.isBetween({ minimum: -1000, maxim
 export const Place = Schema.Tuple([Thousandths, Thousandths, Thousandths, Thousandths])
 export type Place = typeof Place.Type
 
+/**
+ * How words are set, as far as the file says: how large, in points, and
+ * whether heavy or in the middle. It is what a reader tells a heading by.
+ */
+export const Look = Schema.Struct({
+  size: Schema.optionalKey(Schema.Number),
+  bold: Schema.optionalKey(Schema.Boolean),
+  centred: Schema.optionalKey(Schema.Boolean),
+})
+export type Look = typeof Look.Type
+
 /** one line as the file has it, with the cells of a row where it is one */
 export const Line = Schema.Struct({
   text: Schema.String,
   place: Place,
   cells: Schema.optionalKey(Schema.Array(Schema.String)),
+  look: Schema.optionalKey(Look),
 })
 export type Line = typeof Line.Type
 
@@ -62,6 +74,7 @@ export const Piece = Schema.Struct({
   picture: Schema.optionalKey(Schema.String),
   /** how far down in the outline, from 1, where the file says it is a heading */
   level: Schema.optionalKey(Schema.Int),
+  look: Schema.optionalKey(Look),
   /** what is said at the foot of the page about it */
   notes: Schema.optionalKey(Schema.Array(Schema.String)),
 })

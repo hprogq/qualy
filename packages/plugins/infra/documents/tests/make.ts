@@ -143,3 +143,112 @@ export const docx = (
     ),
     'word/media/one.png': over.picture ?? png(40, 20),
   })
+
+// ---------------------------------------------------------------------------
+// slides
+// ---------------------------------------------------------------------------
+
+const DRAWN = [
+  ['p', 'http://schemas.openxmlformats.org/presentationml/2006/main'],
+  ['a', 'http://schemas.openxmlformats.org/drawingml/2006/main'],
+  ['r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'],
+]
+  .map(([prefix, uri]) => `xmlns:${prefix}="${uri}"`)
+  .join(' ')
+
+export const said = (
+  text: string,
+  over: { readonly properties?: string; readonly run?: string } = {},
+) => `<a:p>${over.properties ?? ''}<a:r><a:rPr ${over.run ?? ''}/><a:t>${text}</a:t></a:r></a:p>`
+
+/** a box on a slide, with where it stands and what it is there for */
+export const box = (
+  paragraphs: string,
+  {
+    top = 0,
+    left = 0,
+    role,
+  }: { readonly top?: number; readonly left?: number; readonly role?: string },
+) =>
+  `<p:sp><p:nvSpPr><p:nvPr>${role ? `<p:ph type="${role}"/>` : ''}</p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${left}" y="${top}"/></a:xfrm></p:spPr><p:txBody>${paragraphs}</p:txBody></p:sp>`
+
+export interface Slide {
+  readonly boxes: string
+  readonly hidden?: boolean
+  readonly notes?: string
+}
+
+export const pptx = (slides: readonly Slide[]): Uint8Array =>
+  zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'ppt/presentation.xml': strToU8(
+      `<p:presentation ${DRAWN}><p:sldIdLst>${slides.map((_, n) => `<p:sldId id="${256 + n}" r:id="rId${n + 1}"/>`).join('')}</p:sldIdLst></p:presentation>`,
+    ),
+    'ppt/_rels/presentation.xml.rels': strToU8(
+      `<Relationships>${slides.map((_, n) => `<Relationship Id="rId${n + 1}" Target="slides/slide${n + 1}.xml"/>`).join('')}</Relationships>`,
+    ),
+    'ppt/media/one.png': png(40, 20),
+    ...Object.fromEntries(
+      slides.flatMap(({ boxes, hidden, notes }, n) => [
+        [
+          `ppt/slides/slide${n + 1}.xml`,
+          strToU8(
+            `<p:sld ${DRAWN}${hidden ? ' show="0"' : ''}><p:cSld><p:spTree>${boxes}</p:spTree></p:cSld></p:sld>`,
+          ),
+        ],
+        [
+          `ppt/slides/_rels/slide${n + 1}.xml.rels`,
+          strToU8(
+            `<Relationships><Relationship Id="rId9" Target="../media/one.png"/>${notes ? `<Relationship Id="rId8" Target="../notesSlides/notesSlide${n + 1}.xml"/>` : ''}</Relationships>`,
+          ),
+        ],
+        ...(notes
+          ? [
+              [
+                `ppt/notesSlides/notesSlide${n + 1}.xml`,
+                strToU8(
+                  `<p:notes ${DRAWN}><p:cSld><p:spTree>${notes}</p:spTree></p:cSld></p:notes>`,
+                ),
+              ],
+            ]
+          : []),
+      ]),
+    ),
+  })
+
+// ---------------------------------------------------------------------------
+// workbooks
+// ---------------------------------------------------------------------------
+
+export interface Sheet {
+  readonly name: string
+  /** rows as they are written in the part */
+  readonly rows: string
+  readonly after?: string
+  readonly before?: string
+  readonly state?: string
+}
+
+/** cells may show their numbers as they are, as a day, as a share or in a format of the file's own */
+export const xlsx = (sheets: readonly Sheet[], strings: readonly string[] = []): Uint8Array =>
+  zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'xl/workbook.xml': strToU8(
+      `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map(({ name, state }, n) => `<sheet name="${name}" sheetId="${n + 1}"${state ? ` state="${state}"` : ''} r:id="rId${n + 1}"/>`).join('')}</sheets></workbook>`,
+    ),
+    'xl/_rels/workbook.xml.rels': strToU8(
+      `<Relationships>${sheets.map((_, n) => `<Relationship Id="rId${n + 1}" Target="worksheets/sheet${n + 1}.xml"/>`).join('')}</Relationships>`,
+    ),
+    'xl/sharedStrings.xml': strToU8(
+      `<sst>${strings.map((one) => `<si><t xml:space="preserve">${one}</t></si>`).join('')}<si><r><t>half </t></r><r><rPr><b/></rPr><t>bold</t></r><rPh sb="0" eb="1"><t>unread</t></rPh></si></sst>`,
+    ),
+    'xl/styles.xml': strToU8(
+      '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="yyyy&quot;年&quot;m&quot;月&quot;d&quot;日&quot;"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="10"/><xf numFmtId="170"/></cellXfs></styleSheet>',
+    ),
+    ...Object.fromEntries(
+      sheets.map(({ rows, before = '', after = '' }, n) => [
+        `xl/worksheets/sheet${n + 1}.xml`,
+        strToU8(`<worksheet>${before}<sheetData>${rows}</sheetData>${after}</worksheet>`),
+      ]),
+    ),
+  })

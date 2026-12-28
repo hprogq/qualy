@@ -438,7 +438,11 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
         yield* w.agree(w.users.luo)
         const { instanceId } = yield* w.file(w.users.luo, [
           yield* w.upload(w.users.luo, photo()),
-          yield* w.upload(w.users.luo, Buffer.from('MZ not anything'), 'application/octet-stream'),
+          yield* w.upload(
+            w.users.luo,
+            Buffer.from('MZ\0\0not anything'),
+            'application/octet-stream',
+          ),
           yield* w.upload(
             w.users.luo,
             paper(...Array.from({ length: 12 }, (_, n) => [`Page ${n}, as long as it is`])),
@@ -450,7 +454,7 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
         const other = yield* w.file(w.users.luo, [
           yield* w.upload(
             w.users.luo,
-            Buffer.from('MZ nothing at all'),
+            Buffer.from('MZ\0\0nothing at all'),
             'application/octet-stream',
           ),
         ])

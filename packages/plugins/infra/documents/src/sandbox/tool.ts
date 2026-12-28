@@ -1,7 +1,10 @@
 import type { Json } from '@qualy/sandbox/module'
 import type { Opened, Wanted } from '../document.ts'
-import { kindOf } from './kind.ts'
+import { kindOf, wordsOf } from './kind.ts'
 import { openPdf, openPicture, openWebp } from './pages.ts'
+import { openSheets } from './sheets.ts'
+import { openSlides } from './slides.ts'
+import { openText } from './texts.ts'
 import { openWord } from './word.ts'
 
 // Opens a file somebody uploaded, where it can do no harm: in a process with
@@ -32,6 +35,12 @@ const opening = async (file: Uint8Array, wanted: Wanted): Promise<Opened> => {
         return await openWebp(file, wanted)
       case 'word':
         return await openWord(file, pictureOf)
+      case 'slides':
+        return await openSlides(file, pictureOf)
+      case 'sheets':
+        return openSheets(file)
+      case 'text':
+        return openText(wordsOf(file) ?? '')
       case 'locked':
         return { _tag: 'locked' }
       default:
