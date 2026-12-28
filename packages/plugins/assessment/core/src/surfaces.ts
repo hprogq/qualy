@@ -77,6 +77,10 @@ declare module '@qualy/ui-contract' {
     'assessment/round-notice': RoundNoticeContext
     'assessment/ending-advice': EndingAdviceContext
     'assessment/stage-follower': StageFollowerContext
+    'assessment/round-setting': RoundSettingContext
+    'assessment/round-setting-figure': RoundSettingFigureContext
+    'assessment/filing-note': FilingNoteContext
+    'assessment/own-claims-note': OwnClaimsNoteContext
   }
 }
 
@@ -296,4 +300,94 @@ export interface StageFollowerContext {
     | { readonly kind: 'moved'; readonly from: string | null; readonly until: string | null }
     /** the stage is about to be taken away */
     | { readonly kind: 'gone' }
+}
+
+/**
+ * One more part of a round's settings, kept by another plugin: a line among
+ * the parts, before how the round stands. What it holds is drawn at the slot
+ * below under the same id, and what the line says of it at the one after.
+ */
+export interface RoundSetting {
+  readonly id: `${string}/${string}`
+  readonly label: Text
+  readonly order: number
+}
+export const roundSettings = defineUiCollection<RoundSetting>({
+  key: 'assessment/round-settings',
+  schema: Schema.Struct({
+    id: Schema.TemplateLiteral([Schema.String, '/', Schema.String]),
+    label: TextSchema,
+    order: Schema.Number,
+  }),
+})
+export const roundSettingSlot = defineUiSlot({
+  key: 'assessment/round-setting',
+  cardinality: 'many',
+})
+
+/** a part as its contributor has it; where each goes is the page's to say */
+export interface RoundSettingPart {
+  /** a few words after its name */
+  readonly note?: string
+  /** what may be done with all of it */
+  readonly tools?: ReactNode
+  /** it is a list that brings its own margins, and not a few things to be set */
+  readonly list?: boolean
+  readonly children: ReactNode
+}
+
+export interface RoundSettingContext {
+  readonly batch: {
+    readonly id: string
+    readonly name: string
+    /** how many people are in it */
+    readonly people: number
+  }
+  /** the reader manages the round, and it is not over */
+  readonly editable: boolean
+  readonly draw: (part: RoundSettingPart) => ReactNode
+}
+
+/** what a line of the settings says its part holds now, in a word or two */
+export const roundSettingFigureSlot = defineUiSlot({
+  key: 'assessment/round-setting-figure',
+  cardinality: 'many',
+})
+
+export interface RoundSettingFigureContext {
+  readonly batch: { readonly id: string }
+}
+
+/**
+ * What somebody has to be told or asked as they write a claim, before they
+ * hand it in, and is another plugin's to know. It stands over the keys at the
+ * foot of the form, and says nothing of whether the claim may be handed in.
+ *
+ * A contributor draws one block, or nothing where there is nothing to say.
+ */
+export const filingNoteSlot = defineUiSlot({
+  key: 'assessment/filing-note',
+  cardinality: 'many',
+})
+
+export interface FilingNoteContext {
+  readonly batchId: string
+}
+
+/**
+ * How something stands that is about all of somebody's own claims in a round,
+ * and is another plugin's to know: what they agreed to, say.
+ */
+export const ownClaimsNoteSlot = defineUiSlot({
+  key: 'assessment/own-claims-note',
+  cardinality: 'many',
+})
+
+export interface OwnClaimsNoteContext {
+  readonly batchId: string
+  readonly shown:
+    /** a few words beside until when claims are handed in */
+    | 'line'
+    /** over the claims, for what waits for an answer */
+    | 'block'
 }

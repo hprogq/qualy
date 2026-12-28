@@ -3565,5 +3565,6 @@
   "bench_unreadBroken": "材料 {n} 无法打开。",
   "bench_unreadBlank": "材料 {n} 不清晰，无法辨认。",
   "bench_quote": "引用{name}",
-  "bench_quoted": "材料中的{name}为「{words}」。"
+  "bench_quoted": "材料中的{name}为「{words}」。",
+  "settings_partMissing": "暂时无法显示"
 }

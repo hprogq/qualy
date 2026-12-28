@@ -1,4 +1,6 @@
 import { firstScreen } from '@qualy/web-rsc/first-screen'
+import type { SurfacePrefetch } from '@qualy/web-rsc/request'
+import { filingNoteSlot, ownClaimsNoteSlot } from '../../surfaces.ts'
 import { batchIdOf, keyed } from '../batch/batch-reads.server.ts'
 import { readMyEntries } from './my-entries.server.ts'
 import MyEntriesPage from './MyEntriesPage.tsx'
@@ -10,6 +12,17 @@ import { MineSkeleton } from '../mine/MineSkeleton.tsx'
 // and handed to the page, which goes on keeping them current. A claim's
 // drawer, the form and the record of what was done read for themselves when
 // they are opened.
+
+/** what other plugins say of somebody's claims comes with the page they stand on */
+export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
+  slotReferences: [ownClaimsNoteSlot, filingNoteSlot].flatMap((slot) =>
+    (manifest.slots[slot.key] ?? []).map(({ id }) => ({
+      kind: 'slot' as const,
+      slot: slot.key,
+      id,
+    })),
+  ),
+})
 
 export default function MyEntries({
   params = {},

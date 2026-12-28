@@ -2,7 +2,7 @@ import { EntryFiles, StagedFiles } from '../../attachment/contexts.ts'
 import { AttachmentScope } from './AttachmentScope.tsx'
 import { assertNever, useLocale } from '@qualy/web-i18n'
 import { Effect } from 'effect'
-import { useApiMutation, useApi, useApiQuery, useRunApi } from '@qualy/web-runtime'
+import { UiSlot, useApiMutation, useApi, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { useEffect, useRef, useState } from 'react'
@@ -14,11 +14,13 @@ import { Button } from '@qualy/ui/button'
 import { Textarea } from '@qualy/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { filingNoteSlot } from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 import { sayBlocked, sayOwnRefusal } from './refusals.ts'
 import { useRound } from './own-acts.ts'
 import { issueSentence } from './issues.ts'
 import { toast } from '@qualy/ui/toast'
+import { useIsBelow } from '@qualy/ui/use-mobile'
 
 import { Basis } from './Basis.tsx'
 import { EntryStanding } from './EntryStanding.tsx'
@@ -52,6 +54,7 @@ const spin = stylex.keyframes({
 })
 
 const styles = stylex.create({
+  foot: { display: 'grid', width: '100%', gridTemplateColumns: 'minmax(0, 1fr)', gap: 16 },
   footer: {
     display: 'flex',
     width: '100%',
@@ -389,6 +392,7 @@ function EntryDialogBody({
   const locale = useLocale()
   // the stage the round is in, for saying which one holds handing it on
   const round = useRound(batchId)
+  const hand = useIsBelow(768)
   const [payload, setPayload] = useState<EvidencePayload>(
     () => (entry?.currentRevision?.payload as EvidencePayload | null) ?? {},
   )
@@ -664,65 +668,68 @@ function EntryDialogBody({
         description={[...trail, asked.title].join(' › ')}
         onClose={() => (dirty || uploading ? setDiscarding(true) : onClose())}
         footer={
-          <div {...stylex.props(styles.footer)}>
-            {submitShut && !uploading ? (
-              <p
-                data-testid="entry-held"
-                data-acts="submit"
-                data-reason={submitGate.reason ?? ''}
-                {...stylex.props(styles.quietNote, styles.heldNote)}
-              >
-                <ClockIcon aria-hidden {...stylex.props(styles.heldIcon)} />
-                {submitWhy}
-              </p>
-            ) : (
-              <p
-                {...stylex.props(styles.quietNote, !uploading && styles.quietIdle)}
-                data-uploading={uploading || undefined}
-              >
-                {(uploading ? m.entry_saveAfterUpload : m.entry_draftKept)()}
-              </p>
-            )}
-            <span {...stylex.props(styles.spacer)} />
-            {/* while the question is out of date both ways out are shut: either
+          <div {...stylex.props(styles.foot)}>
+            {!hand && <UiSlot token={filingNoteSlot} context={{ batchId }} />}
+            <div {...stylex.props(styles.footer)}>
+              {submitShut && !uploading ? (
+                <p
+                  data-testid="entry-held"
+                  data-acts="submit"
+                  data-reason={submitGate.reason ?? ''}
+                  {...stylex.props(styles.quietNote, styles.heldNote)}
+                >
+                  <ClockIcon aria-hidden {...stylex.props(styles.heldIcon)} />
+                  {submitWhy}
+                </p>
+              ) : (
+                <p
+                  {...stylex.props(styles.quietNote, !uploading && styles.quietIdle)}
+                  data-uploading={uploading || undefined}
+                >
+                  {(uploading ? m.entry_saveAfterUpload : m.entry_draftKept)()}
+                </p>
+              )}
+              <span {...stylex.props(styles.spacer)} />
+              {/* while the question is out of date both ways out are shut: either
               would file an answer under rules its author has not seen */}
-            <Button
-              variant="outline"
-              disabled={save.isPending || stale || !evidenceValid || uploading}
-              onClick={() => save.mutate(false)}
-            >
-              {m.entry_saveDraft()}
-            </Button>
-            {/* a phase may take drafts without taking submissions; then this
+              <Button
+                variant="outline"
+                disabled={save.isPending || stale || !evidenceValid || uploading}
+                onClick={() => save.mutate(false)}
+              >
+                {m.entry_saveDraft()}
+              </Button>
+              {/* a phase may take drafts without taking submissions; then this
               half is shut with its reason beside it and on hover, and the
               draft half works */}
-            {submitShut ? (
-              <TooltipProvider>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span tabIndex={0}>
-                      <Button
-                        data-testid="save-and-submit"
-                        data-gate={submitGate.state}
-                        disabled
-                        className={stylex.props(styles.noPointer).className}
-                      >
-                        {(resubmitting ? m.entry_resubmit : m.entry_saveAndSubmit)()}
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent>{submitWhy}</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            ) : (
-              <Button
-                data-testid="save-and-submit"
-                disabled={save.isPending || stale || !evidenceValid || uploading}
-                onClick={() => setAsking(true)}
-              >
-                {(resubmitting ? m.entry_resubmit : m.entry_saveAndSubmit)()}
-              </Button>
-            )}
+              {submitShut ? (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span tabIndex={0}>
+                        <Button
+                          data-testid="save-and-submit"
+                          data-gate={submitGate.state}
+                          disabled
+                          className={stylex.props(styles.noPointer).className}
+                        >
+                          {(resubmitting ? m.entry_resubmit : m.entry_saveAndSubmit)()}
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>{submitWhy}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              ) : (
+                <Button
+                  data-testid="save-and-submit"
+                  disabled={save.isPending || stale || !evidenceValid || uploading}
+                  onClick={() => setAsking(true)}
+                >
+                  {(resubmitting ? m.entry_resubmit : m.entry_saveAndSubmit)()}
+                </Button>
+              )}
+            </div>
           </div>
         }
       >
@@ -923,6 +930,8 @@ function EntryDialogBody({
             )}
           </aside>
         </div>
+        {/* in the hand the keys keep their place, and this comes at the end of the form */}
+        {hand && <UiSlot token={filingNoteSlot} context={{ batchId }} />}
 
         <ConfirmDialog
           open={discarding}

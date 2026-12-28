@@ -2,7 +2,13 @@ import { useRef, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useNavigate } from 'react-router'
 import * as commonMessages from '@qualy/web-i18n/messages'
-import { useApiQuery, useLoadFailure, usePageQueryState } from '@qualy/web-runtime'
+import {
+  useApiQuery,
+  useLoadFailure,
+  usePageQueryState,
+  useSlotsAhead,
+  useUiCollection,
+} from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
@@ -35,10 +41,23 @@ import { useBatchLive } from '../live.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { type BasicField, partOf } from './basics.ts'
 import { BasicsPanel } from './BasicsPanel.tsx'
+import {
+  type RoundSettingPart,
+  roundSettingFigureSlot,
+  roundSettings,
+  roundSettingSlot,
+} from '../../surfaces.ts'
 import { ChangesPanel } from './ChangesPanel.tsx'
+import { OtherFigure, OtherPart } from './OtherPart.tsx'
 import { AddReason } from './ReasonName.tsx'
 import { ReasonsPanel } from './ReasonsPanel.tsx'
-import { SECTIONS, type SettingsSection, sectionNamed, sectionTitle } from './sections.ts'
+import {
+  OWN_FIRST,
+  OWN_LAST,
+  type SettingsSection,
+  sectionNamed,
+  sectionTitle,
+} from './sections.ts'
 import { StatePanel } from './StatePanel.tsx'
 import { termsFigure } from './terms.ts'
 import { OfferedTimes, TermsPanel } from './TermsPanel.tsx'
@@ -288,10 +307,53 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
       ? m.settings_reasonsOn({ count: onOffer(held.reasons[one]) })
       : undefined
 
+  // what other plugins keep of a round stands among its own parts
+  const others = useUiCollection(roundSettings).toSorted((a, b) => a.order - b.order)
+  useSlotsAhead(roundSettingSlot, roundSettingFigureSlot)
+  const other = others.find(({ id }) => id === asked)
+  const lines: readonly {
+    readonly id: string
+    readonly name: string
+    readonly figure: ReactNode
+    readonly mark?: ReactNode
+  }[] = [
+    ...OWN_FIRST.map((one) => ({ id: one, one })),
+    ...others.map(({ id, label }) => ({ id, label })),
+    ...OWN_LAST.map((one) => ({ id: one, one })),
+  ].map((line) =>
+    'one' in line
+      ? {
+          id: line.id,
+          name: sectionTitle(line.one),
+          figure: figure[line.one],
+          mark: mark(line.one),
+        }
+      : {
+          id: line.id,
+          name: line.label,
+          figure: <OtherFigure id={line.id} batchId={batch.id} />,
+        },
+  )
+  const theirs = (id: string, draw: (part: RoundSettingPart) => ReactNode) => (
+    <OtherPart
+      key={id}
+      id={id}
+      batch={{ id: batch.id, name: batch.name, people: batch.participantCount }}
+      editable={editable}
+      draw={draw}
+    />
+  )
+  const unsaved = basics.edits.length > 0 && (
+    <FolioFoot acting label={m.settings_unsavedMark()}>
+      <Unsaved basics={basics} />
+    </FolioFoot>
+  )
+
   // at a desk something is always open
   const here = section ?? 'basics'
   // and a sheet on its way down keeps what it was showing
   const risen = useLingering(section)
+  const risenOther = useLingering(other ?? null)
   const shut = () => {
     if (opened.current) {
       opened.current = false
@@ -303,64 +365,79 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
     <>
       <AtWidth from={768}>
         <Folio
-          opened={here}
+          opened={other?.id ?? here}
           label={m.settings_tab()}
           contents={
             <>
               <ContentsHead title={m.settings_tab()} />
               <ContentsList label={m.settings_tab()}>
-                {SECTIONS.map((one) => (
+                {lines.map(({ id, ...line }) => (
                   <ContentsLine
-                    key={one}
-                    id={one}
-                    name={sectionTitle(one)}
-                    figure={figure[one]}
-                    mark={mark(one)}
-                    chosen={one === here}
+                    key={id}
+                    id={id}
+                    {...line}
+                    chosen={id === (other?.id ?? here)}
                     tall
-                    onPick={() => ask(one)}
+                    onPick={() => ask(id)}
                   />
                 ))}
               </ContentsList>
             </>
           }
         >
-          <FolioSheet label={sectionTitle(here)}>
-            <FolioHead
-              page={m.settings_tab()}
-              title={sectionTitle(here)}
-              note={noted(here)}
-              tools={adding(here, false)}
-              contentsLabel={m.settings_choose()}
-              ruled
-            />
-            {here === 'basics' ? (
-              <FolioSplit>
-                <FolioBody inset>{form}</FolioBody>
-                <FolioAside label={m.settings_facts()}>
-                  <Facts batch={batch} settings={held} />
-                </FolioAside>
-              </FolioSplit>
-            ) : here === 'terms' ? (
-              <FolioSplit>
-                <FolioBody inset>{terms}</FolioBody>
-                {offered !== false && (
-                  <FolioAside label={m.settings_termsOffered()}>{offered}</FolioAside>
+          {other !== undefined ? (
+            theirs(other.id, ({ note, tools, list = false, children }) => (
+              <FolioSheet label={other.label}>
+                <FolioHead
+                  page={m.settings_tab()}
+                  title={other.label}
+                  note={note}
+                  tools={tools}
+                  contentsLabel={m.settings_choose()}
+                  ruled
+                />
+                {list ? (
+                  <FolioBody xstyle={styles.table}>{children}</FolioBody>
+                ) : (
+                  <FolioBody inset>{children}</FolioBody>
                 )}
-              </FolioSplit>
-            ) : here === 'state' ? (
-              <FolioBody inset>{state}</FolioBody>
-            ) : (
-              <FolioBody xstyle={styles.table}>
-                {here === 'changes' ? <ChangesPanel batchId={batch.id} /> : reasons(here)}
-              </FolioBody>
-            )}
-            {basics.edits.length > 0 && (
-              <FolioFoot acting label={m.settings_unsavedMark()}>
-                <Unsaved basics={basics} />
-              </FolioFoot>
-            )}
-          </FolioSheet>
+                {unsaved}
+              </FolioSheet>
+            ))
+          ) : (
+            <FolioSheet label={sectionTitle(here)}>
+              <FolioHead
+                page={m.settings_tab()}
+                title={sectionTitle(here)}
+                note={noted(here)}
+                tools={adding(here, false)}
+                contentsLabel={m.settings_choose()}
+                ruled
+              />
+              {here === 'basics' ? (
+                <FolioSplit>
+                  <FolioBody inset>{form}</FolioBody>
+                  <FolioAside label={m.settings_facts()}>
+                    <Facts batch={batch} settings={held} />
+                  </FolioAside>
+                </FolioSplit>
+              ) : here === 'terms' ? (
+                <FolioSplit>
+                  <FolioBody inset>{terms}</FolioBody>
+                  {offered !== false && (
+                    <FolioAside label={m.settings_termsOffered()}>{offered}</FolioAside>
+                  )}
+                </FolioSplit>
+              ) : here === 'state' ? (
+                <FolioBody inset>{state}</FolioBody>
+              ) : (
+                <FolioBody xstyle={styles.table}>
+                  {here === 'changes' ? <ChangesPanel batchId={batch.id} /> : reasons(here)}
+                </FolioBody>
+              )}
+              {unsaved}
+            </FolioSheet>
+          )}
         </Folio>
       </AtWidth>
 
@@ -368,26 +445,32 @@ export function SettingsFolio({ batch }: { batch: BatchDto }) {
         <FolioSheet>
           <FolioHead page={m.settings_tab()} title={m.settings_tab()} />
           <RiseLines label={m.settings_tab()}>
-            {SECTIONS.map((one) => (
+            {lines.map(({ id, ...line }) => (
               <RiseLine
-                key={one}
-                id={one}
-                name={sectionTitle(one)}
-                figure={figure[one]}
-                mark={mark(one)}
+                key={id}
+                id={id}
+                {...line}
                 onPick={() => {
                   opened.current = true
-                  ask(one)
+                  ask(id)
                 }}
               />
             ))}
           </RiseLines>
-          {basics.edits.length > 0 && (
-            <FolioFoot acting label={m.settings_unsavedMark()}>
-              <Unsaved basics={basics} />
-            </FolioFoot>
-          )}
+          {unsaved}
         </FolioSheet>
+        {risenOther !== null &&
+          theirs(risenOther.id, ({ note, tools, children }) => (
+            <FolioRise
+              open={other !== undefined}
+              title={risenOther.label}
+              note={note}
+              onClose={shut}
+              foot={tools}
+            >
+              {children}
+            </FolioRise>
+          ))}
         <FolioRise
           open={section !== null}
           title={risen === null ? '' : sectionTitle(risen)}
