@@ -5,18 +5,21 @@ import { questionMakingSlot, questionReviewSlot } from '@qualy/plugin-assessment
 import { formulaReviewSlot } from '@qualy/plugin-assessment-formula/surfaces'
 import { formulas, formulaTools } from './server/formula-ability.ts'
 import { items, itemTools } from './server/item-ability.ts'
+import { regulations, regulationTools } from './server/regulation-ability.ts'
 
 // What assessment brings to the assistant: the ability to work on formulas
 // and the ability to set up the questions of a round, with the way in on the
 // round's page, the cards their changes are decided on and the review of one
-// in its editor. Whatever is saved goes through the checks and the save of
-// the plugin it belongs to, and by no other road.
+// in its editor; and answers out of the institution's regulations. Whatever
+// is saved goes through the checks and the save of the plugin it belongs to,
+// and by no other road.
 
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-assist',
   {
     dependsOn: [
       '@qualy/plugin-assessment',
+      '@qualy/plugin-assessment-basis',
       '@qualy/plugin-assessment-formula',
       '@qualy/plugin-assistant',
       '@qualy/plugin-ui-registry',
@@ -26,6 +29,8 @@ const plugin = Plugin.define(
   formulaTools,
   items,
   itemTools,
+  regulations,
+  regulationTools,
   Ui.surfaces({
     slots: [
       {

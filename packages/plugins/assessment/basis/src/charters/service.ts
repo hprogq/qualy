@@ -1,5 +1,4 @@
 import { Clock, Context, Effect, Layer } from 'effect'
-import { sql } from 'kysely'
 import type { Audit } from '@qualy/audit-contract/effect'
 import {
   AssessmentClaims,
@@ -51,7 +50,7 @@ import { makeProposing, type ProposingMethods } from './proposing.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
 import { makeRoundReach } from './round-reach.ts'
 import { makeSharing, type SharingMethods } from './sharing.ts'
-import { shelf, thereFor } from './access.ts'
+import { editionsFor, shelf } from './access.ts'
 import { makeTidying, type TidyingMethods } from './tidying.ts'
 
 // The library of regulations, as whoever keeps it and whoever refers to it
@@ -302,19 +301,9 @@ const make = Effect.gen(function* () {
       withDb(
         Effect.gen(function* () {
           const scope = yield* access.requireReach(as)
-          const editions = sql`
-            select c.current_edition_id from charters c
-            join org_nodes n on n.tenant_id = c.tenant_id and n.id = c.org_node_id
-            where c.tenant_id = ${as.tenantId} and c.current_edition_id is not null
-              and c.withdrawn_at is null
-              and ${thereFor(scope, sql.ref('c.id'), {
-                id: sql.ref('n.id'),
-                tenantId: sql.ref('n.tenant_id'),
-                path: sql.ref('n.path'),
-              })}`
           const found = yield* findClauses({
             tenantId: as.tenantId,
-            editions,
+            editions: editionsFor(as.tenantId, scope),
             question,
             most: 20,
             ask: null,

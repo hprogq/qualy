@@ -700,6 +700,14 @@ export interface QuestionPlace {
   readonly manages: boolean
 }
 
+/** a question somebody is shown, by the names it and its round have */
+export interface ShownQuestion {
+  readonly batchId: string
+  readonly batchName: string
+  readonly itemId: string
+  readonly title: string
+}
+
 /**
  * Who reads what another plugin keeps of a question or a claim.
  *
@@ -707,6 +715,8 @@ export interface QuestionPlace {
  * question itself is shown to, `ofClaim` whoever may judge the claim now or
  * runs its round - and never the one whose claim it is, who would file to what
  * reviewers note among themselves. To everybody else there is no such thing.
+ * `shown` is every question somebody is shown in the rounds that are under
+ * way, the newest of them first.
  */
 export class AssessmentReaders extends Context.Service<
   AssessmentReaders,
@@ -721,6 +731,7 @@ export class AssessmentReaders extends Context.Service<
       instanceId: string,
       as: Principal,
     ) => Effect.Effect<QuestionPlace, ReviewNotFound>
+    readonly shown: (tenantId: string, as: Principal) => Effect.Effect<readonly ShownQuestion[]>
   }
 >()('@qualy/plugin-assessment/Readers') {}
 

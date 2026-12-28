@@ -85,6 +85,21 @@ export const thereFor = (
     or ${reaches(scope, unit.path, unit.tenantId)}
     or ${offeredTo(scope, charterId, unit.tenantId)})`
 
+/** the editions in force that come to somebody who keeps charters somewhere, as ids */
+export const editionsFor = (
+  tenantId: string,
+  scope: AuthorizationScope,
+): RawBuilder<unknown> => sql`
+  select c.current_edition_id from charters c
+  join org_nodes n on n.tenant_id = c.tenant_id and n.id = c.org_node_id
+  where c.tenant_id = ${tenantId} and c.current_edition_id is not null
+    and c.withdrawn_at is null
+    and ${thereFor(scope, sql.ref('c.id'), {
+      id: sql.ref('n.id'),
+      tenantId: sql.ref('n.tenant_id'),
+      path: sql.ref('n.path'),
+    })}`
+
 /** a charter with what the reader may do with it */
 export interface Seen {
   readonly charter: CharterRow

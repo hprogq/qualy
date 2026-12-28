@@ -29,6 +29,7 @@
   "dependencies": {
     "@qualy/api-kit": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
+    "@qualy/plugin-assessment-basis": "workspace:*",
     "@qualy/plugin-assessment-formula": "workspace:*",
     "@qualy/plugin-assistant": "workspace:*",
     "@qualy/plugin-kit": "workspace:*",

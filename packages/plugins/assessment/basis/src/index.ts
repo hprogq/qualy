@@ -40,6 +40,7 @@ import { tidyHandler } from './charters/tidying.ts'
 import { finderOver, keeper } from './keeper.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
+import { regulationsLayer } from './reading/regulations.ts'
 import { basisReadingLayer } from './reading/service.ts'
 import { placeHandler } from './search/indexing.ts'
 import { basisApiHandlers } from './server/http/index.ts'
@@ -167,6 +168,7 @@ const plugin = Plugin.define(
     path: '/library/charters/:charterId',
     component: Ui.react('./client/CharterPage'),
     layout: APP_SHELL,
+    object: { type: 'assessment-charter', param: 'charterId' },
     title: text(m.library_title),
     visibility: permissionOf(MANAGE),
   }),
@@ -211,6 +213,7 @@ const plugin = Plugin.define(
       reviewPointsLayer,
       chartersLayer,
       basisReadingLayer.pipe(Layer.provideMerge(dictionariesLayer)),
+      regulationsLayer,
       keepingLayer,
       Layer.effectDiscard(
         Effect.gen(function* () {

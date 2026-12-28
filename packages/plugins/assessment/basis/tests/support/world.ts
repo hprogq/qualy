@@ -56,6 +56,8 @@ import { basisActions } from '../../src/actions.ts'
 import { READ, readHandler } from '../../src/charters/reading.ts'
 import { Charters, chartersLayer } from '../../src/charters/service.ts'
 import { Dictionaries, dictionariesLayer } from '../../src/dictionaries/service.ts'
+import { Regulations } from '../../src/plugin.ts'
+import { regulationsLayer } from '../../src/reading/regulations.ts'
 import { BasisReading, basisReadingLayer } from '../../src/reading/service.ts'
 import { entities } from '../../src/db/entities.ts'
 import { tidyHandler } from '../../src/charters/tidying.ts'
@@ -230,7 +232,7 @@ export const stackFor = (url: string, provider = model()) => {
       ),
     ),
   )
-  return Layer.mergeAll(reviewPointsLayer, chartersLayer, basisReadingLayer).pipe(
+  return Layer.mergeAll(reviewPointsLayer, chartersLayer, basisReadingLayer, regulationsLayer).pipe(
     Layer.provideMerge(dictionariesLayer),
     Layer.provideMerge(Layer.mergeAll(configurationAccessLayer, itemCandidatesLayer, readersLayer)),
     Layer.provideMerge(
@@ -511,6 +513,8 @@ export const world = (slug: string) =>
       dictionaries,
       /** as those read it who do not run the round */
       reading: yield* BasisReading,
+      /** and as somebody asks their way through them */
+      regulations: yield* Regulations,
       open,
       work,
       put,

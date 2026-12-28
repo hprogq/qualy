@@ -1,0 +1,121 @@
+import { Effect } from 'effect'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
+import { words } from './support/files.ts'
+import { ok, refusalOf, run, world } from './support/world.ts'
+
+// The regulations as somebody asks their way through them: how much of them
+// is there depends on who asks, and every clause has one name.
+
+const TRAINING = `培训管理办法
+第一章 认定
+第一条 参加培训的，按培训证明上的学时计分，每学时一分。
+第二条 学时不足八小时的培训不予计分。
+第二章 附则
+第三条 本办法由人力部门负责解释。`
+const TRAVEL = `出差管理办法
+第一条 出差须事先审批。
+第二条 出差期间参加培训的，按培训管理办法执行。`
+
+type World = Effect.Success<ReturnType<typeof world>>
+const asked = (question: string, most = 5) => ({
+  question,
+  most,
+  subject: '0199a0b0-0000-7000-8000-000000000001',
+  locale: 'zh-CN' as const,
+})
+
+describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
+  let db: Awaited<ReturnType<typeof createTestContext>>
+  beforeAll(async () => {
+    db = await createTestContext('basis-regulations')
+  })
+  afterAll(() => db?.dispose())
+
+  const inWorld = async <A, E>(slug: string, effect: (w: World) => Effect.Effect<A, E, any>) =>
+    ok(await run(db.url, Effect.flatMap(world(slug), effect)))
+
+  /** two charters in force, and a question that goes by the first clause of one of them */
+  const library = (w: World, openOriginal = false) =>
+    Effect.gen(function* () {
+      const training = yield* w.bring(w.units.north, words(TRAINING), '培训.txt')
+      const travel = yield* w.bring(w.units.north, words(TRAVEL), '出差.txt')
+      yield* w.publish(training.charterId, openOriginal)
+      yield* w.publish(travel.charterId)
+      const clauses = yield* w.charters.clausesFor(w.admin, w.batchId, training.charterId)
+      yield* w.charters.bind(w.admin, w.batchId, w.items.training, {
+        token: null,
+        clauseIds: [clauses.find(({ label }) => label === '第一条')!.id],
+      })
+      yield* w.filed
+      return { training: training.charterId, travel: travel.charterId }
+    })
+
+  it('are all that come to whoever keeps them, and to others what their questions go by', async () => {
+    const seen = await inWorld('rg-who', (w) =>
+      Effect.gen(function* () {
+        yield* library(w)
+        const [luo, stranger] = [w.principal(w.users.luo), w.principal(w.users.stranger)]
+        return {
+          kept: yield* w.regulations.find(w.admin, asked('参加培训怎么计分')),
+          filed: yield* w.regulations.find(luo, asked('参加培训怎么计分')),
+          // what they do not go by is not there, however exactly it is asked for
+          other: yield* w.regulations.find(luo, asked('出差须事先审批')),
+          none: yield* w.regulations.find(stranger, asked('参加培训怎么计分')),
+        }
+      }),
+    )
+    expect(seen.kept[0]).toMatchObject({
+      cite: '《培训管理办法》第一条',
+      text: '参加培训的，按培训证明上的学时计分，每学时一分。',
+      questions: [{ batchName: '年度评定', title: '参加培训' }],
+    })
+    expect(new Set(seen.kept.map(({ charter }) => charter))).toEqual(
+      new Set(['培训管理办法', '出差管理办法']),
+    )
+    expect(seen.filed.map(({ cite }) => cite)).toEqual(['《培训管理办法》第一条'])
+    expect(seen.other.map(({ cite }) => cite)).not.toContain('《出差管理办法》第一条')
+    expect(seen.none).toEqual([])
+  })
+
+  it('are read on where they are open, and otherwise clause by clause', async () => {
+    const read = await inWorld('rg-read', (w) =>
+      Effect.gen(function* () {
+        const { training, travel } = yield* library(w)
+        const luo = w.principal(w.users.luo)
+        const on = { from: 0, locale: 'zh-CN' as const }
+        return {
+          whole: yield* w.regulations.read(w.admin, training, on),
+          rest: yield* w.regulations.read(w.admin, training, { ...on, from: 2 }),
+          part: yield* w.regulations.read(luo, training, on),
+          none: yield* refusalOf(w.regulations.read(luo, travel, on)),
+        }
+      }),
+    )
+    expect(read.whole).toMatchObject({ charter: '培训管理办法', whole: true, next: null })
+    expect(read.whole.clauses.map(({ cite, under }) => [cite, under])).toEqual([
+      ['《培训管理办法》第一条', ['第一章 认定']],
+      ['《培训管理办法》第二条', ['第一章 认定']],
+      ['《培训管理办法》第三条', ['第二章 附则']],
+    ])
+    expect(read.rest.clauses.map(({ cite }) => cite)).toEqual(['《培训管理办法》第三条'])
+    // only what their questions go by, and nothing says that there is more
+    expect(read.part).toMatchObject({ whole: false, next: null })
+    expect(read.part.clauses.map(({ cite }) => cite)).toEqual(['《培训管理办法》第一条'])
+    expect(read.none).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
+  })
+
+  it('are there whole for those who file once their keepers open them', async () => {
+    const page = await inWorld('rg-open', (w) =>
+      Effect.gen(function* () {
+        const { training } = yield* library(w, true)
+        return yield* w.regulations.read(w.principal(w.users.luo), training, {
+          from: 0,
+          locale: 'en-US',
+        })
+      }),
+    )
+    expect(page.whole).toBe(true)
+    expect(page.clauses).toHaveLength(3)
+  })
+})

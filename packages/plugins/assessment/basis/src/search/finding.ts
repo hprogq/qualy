@@ -28,8 +28,19 @@ interface Hit extends Found {
   readonly id: string
 }
 
-/** passages of these editions with letters of the question in them, the most telling first */
-export const byLetters = (tenantId: string, editions: RawBuilder<unknown>, question: string) => {
+/** where to look: every clause of some editions, and some clauses by themselves */
+interface Among {
+  /** the ids of editions, as a query yields them */
+  readonly editions: RawBuilder<unknown>
+  readonly clauses?: RawBuilder<unknown> | undefined
+}
+const within = ({ editions, clauses }: Among) =>
+  clauses === undefined
+    ? sql`p.edition_id in (${editions})`
+    : sql`(p.edition_id in (${editions}) or p.clause_id in (${clauses}))`
+
+/** passages among these with letters of the question in them, the most telling first */
+export const byLetters = (tenantId: string, among: Among, question: string) => {
   const grams = distinctGrams(question)
   if (grams.length === 0) return Effect.succeed<readonly Hit[]>([])
   // how telling a pair of letters is comes from how few passages have it, and
@@ -40,7 +51,7 @@ export const byLetters = (tenantId: string, editions: RawBuilder<unknown>, quest
       here as (
         select p.id, p.clause_id, p.edition_id, p.words, p.grams, cardinality(p.grams) as many
         from charter_passages p
-        where p.tenant_id = ${tenantId} and p.edition_id in (${editions})
+        where p.tenant_id = ${tenantId} and ${within(among)}
       ),
       whole as (select greatest(count(*), 1)::float as n, coalesce(avg(many), 1)::float as usual from here),
       hits as (
@@ -71,14 +82,14 @@ const asVector = (values: readonly number[]) => `[${values.join(',')}]`
 /** passages that mean something near it, as one model reckons */
 export const byMeaning = (
   tenantId: string,
-  editions: RawBuilder<unknown>,
+  among: Among,
   placed: { readonly vector: readonly number[]; readonly profile: string },
 ) =>
   shelf.query((k) =>
     sql<Hit>`
       select p.id, p.clause_id as "clauseId", p.edition_id as "editionId", p.words
       from charter_passages p
-      where p.tenant_id = ${tenantId} and p.edition_id in (${editions})
+      where p.tenant_id = ${tenantId} and ${within(among)}
         and p.vector_by = ${placed.profile} and p.vector is not null
       order by p.vector <=> ${asVector(placed.vector)}::vector
       limit ${EACH}
@@ -119,16 +130,16 @@ const eachClause = (hits: readonly Hit[], most: number): readonly Found[] => {
  * The clauses that answer a question, the best first. `ask` is null where no
  * model is to be asked: while somebody is still typing, for one.
  */
-export const findClauses = Effect.fn('Library.find')(function* (input: {
-  readonly tenantId: string
-  /** the editions to look in, as the ids a query yields */
-  readonly editions: RawBuilder<unknown>
-  readonly question: string
-  readonly most: number
-  readonly ask: Asking | null
-}) {
-  const { tenantId, editions, question, most, ask } = input
-  const letters = yield* byLetters(tenantId, editions, question)
+export const findClauses = Effect.fn('Library.find')(function* (
+  input: Among & {
+    readonly tenantId: string
+    readonly question: string
+    readonly most: number
+    readonly ask: Asking | null
+  },
+) {
+  const { tenantId, question, most, ask } = input
+  const letters = yield* byLetters(tenantId, input, question)
   if (ask === null) return eachClause(letters, most)
   // whichever of the models is not to be had, the search goes on without it
   const otherwise = <A, R>(asked: Effect.Effect<A, AskError, R>, instead: A) =>
@@ -144,7 +155,7 @@ export const findClauses = Effect.fn('Library.find')(function* (input: {
   const meaning =
     vector === undefined || placed === null
       ? []
-      : yield* byMeaning(tenantId, editions, { vector, profile: placed.profile })
+      : yield* byMeaning(tenantId, input, { vector, profile: placed.profile })
   const joined = joinedOrders([letters, meaning]).slice(0, READ)
   if (joined.length < 2) return eachClause(joined, most)
   const ranked = yield* otherwise(

@@ -94,6 +94,13 @@ const REGISTER: Record<string, unknown> = {
       'assessment.items.change': 'every time',
     },
   },
+  'assessment.regulations': {
+    kind: 'conversation',
+    // what somebody may not read is not found; there is nothing here to be let into
+    permission: 'assistant.use',
+    data: { 'assistant.regulations': 'tenant_content' },
+    operations: {},
+  },
   'assessment.library': {
     kind: 'background',
     data: { 'library.files': 'tenant_content', 'library.items': 'tenant_content' },
