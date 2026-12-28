@@ -36,7 +36,7 @@ export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings 
     timeoutMs: 30_000,
     queueTimeoutMs: 30_000,
   }
-  return { ...settings, ...overrides } as LlmSettings
+  return { ...settings, ...overrides }
 }
 
 /** one scripted answer from the provider */

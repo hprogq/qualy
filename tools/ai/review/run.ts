@@ -75,20 +75,20 @@ const schemaOf = ({ label, type, help, options }: Field): AtomicSchema => {
   const said = { title: label, ...(help === undefined ? {} : { description: help }) }
   switch (type) {
     case 'date':
-      return { type: 'string', format: 'date', ...said } as AtomicSchema
+      return { type: 'string', format: 'date', ...said }
     case 'number':
-      return { type: 'string', format: DECIMAL_FORMAT, [MAX_SCALE]: 4, ...said } as AtomicSchema
+      return { type: 'string', format: DECIMAL_FORMAT, [MAX_SCALE]: 4, ...said }
     case 'yesno':
-      return { type: 'boolean', ...said } as AtomicSchema
+      return { type: 'boolean', ...said }
     case 'choice':
       return {
         type: 'string',
         enum: options!,
         [ENUM_LABELS]: Object.fromEntries(options!.map((one) => [one, one])),
         ...said,
-      } as AtomicSchema
+      }
     default:
-      return { type: 'string', ...said } as AtomicSchema
+      return { type: 'string', ...said }
   }
 }
 
@@ -144,7 +144,7 @@ const atHand = ({ id, question, person, as, filed, files }: SetClaim): ClaimAtHa
       answers: null,
     })),
     said: [],
-  } as ClaimAtHand
+  }
 }
 
 const basisOf = ({ question: { points, round = [] } }: SetClaim): readonly BasisText[] => {
@@ -253,7 +253,7 @@ const looked = (one: SetClaim) =>
         concurrency: 2,
       },
     )
-    return { ...none, ...values, ...conditions } as Result
+    return { ...none, ...values, ...conditions }
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.succeed<Result>({

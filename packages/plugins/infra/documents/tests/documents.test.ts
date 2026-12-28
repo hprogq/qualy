@@ -345,7 +345,7 @@ describe('a pdf', () => {
       document.addPage(
         [0, 0, 600, 800],
         0,
-        { Font: { F: font } } as never,
+        { Font: { F: font } },
         `BT /F 12 Tf 60 700 Td <${glyphs.join('')}> Tj ET`,
       ),
     )

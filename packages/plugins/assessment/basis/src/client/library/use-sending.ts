@@ -43,7 +43,7 @@ export const useSending = () => {
 
 /** what the library has against it, where nothing else went wrong */
 const refusalOf = (error: unknown): LibraryRefusal | null =>
-  isUseCaseApiFailure(error) ? (error as LibraryRefusal) : null
+  isUseCaseApiFailure(error) ? error : null
 
 /** why it did not arrive, in words */
 export const sendingWords = (error: unknown): string => {

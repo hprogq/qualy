@@ -286,10 +286,7 @@ export const paper = (...pages: readonly (readonly string[])[]): Uint8Array => {
     const drawn = lines
       .map((line, n) => `BT /F 14 Tf 60 ${740 - 30 * n} Td (${line}) Tj ET`)
       .join('\n')
-    document.insertPage(
-      -1,
-      document.addPage([0, 0, 600, 800], 0, { Font: { F: font } } as never, drawn),
-    )
+    document.insertPage(-1, document.addPage([0, 0, 600, 800], 0, { Font: { F: font } }, drawn))
   }
   return document.saveToBuffer('compress').asUint8Array().slice()
 }
@@ -375,8 +372,8 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
               }
             : {}),
         }
-        const { digest } = yield* features.admin.preview(admin, input as never, LOCALE)
-        yield* features.admin.change(admin, { ...input, digest } as never, LOCALE)
+        const { digest } = yield* features.admin.preview(admin, input, LOCALE)
+        yield* features.admin.change(admin, { ...input, digest }, LOCALE)
       })
     yield* enable('enable')
 

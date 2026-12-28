@@ -148,7 +148,7 @@ const readAs = (
     (best, one, at) => (cellsOf(one) > cellsOf(tables[best]!) ? at : best),
     0,
   )
-  const table = chosen ? reading.table! : largest
+  const table = chosen ? reading.table : largest
   const { rows: all } = tables[table]!
   const asked = reading.head
   const head =
@@ -195,7 +195,7 @@ const readAs = (
         return {
           ...mapping,
           name: heads[at]!,
-          seen: [...new Set(cells[at]!)].slice(0, SEEN_MOST),
+          seen: [...new Set(cells[at])].slice(0, SEEN_MOST),
           kind: column?.kind ?? mapping.as?.kind ?? 'text',
         }
       }),

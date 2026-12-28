@@ -1,6 +1,5 @@
 import { Context, Effect, Layer, Schema, Semaphore } from 'effect'
 import { Sandbox, type SandboxError } from '@qualy/plugin-sandbox/service'
-import type { Json } from '@qualy/sandbox/module'
 import { FILE_BYTES, Opened, PAGES_AT_ONCE, type Wanted } from '../document.ts'
 
 // Files as pages and words, for whoever has to work with what is in them.
@@ -49,7 +48,7 @@ export const documentsLayer: Layer.Layer<Documents, never, Sandbox> = Layer.effe
             ...wanted,
             // an answer has to fit a message, pictures and all
             count: Math.min(wanted.count ?? PAGES_AT_ONCE, PAGES_AT_ONCE),
-          } as Json),
+          }),
         )
         return yield* Semaphore.withPermits(
           room,

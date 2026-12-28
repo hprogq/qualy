@@ -45,7 +45,7 @@ export const partsOf = (body: string): readonly string[] => {
     }
     parts.push(
       cells
-        .map((cell, n) => (head?.[n] && cell !== '' ? `${head[n]!}：${cell}` : cell))
+        .map((cell, n) => (head?.[n] && cell !== '' ? `${head[n]}：${cell}` : cell))
         .filter((cell) => cell !== '')
         .join('；'),
     )

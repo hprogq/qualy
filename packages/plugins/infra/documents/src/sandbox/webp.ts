@@ -45,5 +45,5 @@ export const decodedWebp = async (file: Uint8Array, most: number): Promise<Pixel
   const codec = fileURLToPath(import.meta.resolve('@jsquash/webp/codec/dec/webp_dec.wasm'))
   ready ??= init(await surroundings.WebAssembly.compile(fs.readFileSync(codec)))
   await ready
-  return (await decode(file.slice().buffer)) as unknown as Pixels
+  return decode(file.slice().buffer)
 }

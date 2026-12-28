@@ -359,7 +359,7 @@ export const makeBackground = (deps: {
               return yield* Effect.fail(new LlmResultDiscarded({ callId }))
             }
             return {
-              value: outcome.value as A,
+              value: outcome.value,
               callId,
               profile: profile.code,
               usage,
@@ -569,7 +569,7 @@ export const makeBackground = (deps: {
                   .map(({ embedding }) => embedding)
                 return vectors.length === texts.length &&
                   vectors.every((vector) => typeof vector !== 'string')
-                  ? Effect.succeed(vectors as readonly (readonly number[])[])
+                  ? Effect.succeed(vectors)
                   : Effect.fail(new Unreadable('output-schema-mismatch', 'not one vector a text'))
               }),
             ),

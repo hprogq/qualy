@@ -167,7 +167,11 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     expect(wordsOf(provider.questions('conditions')[0]!)).toContain('R1 须盖有培训单位印章')
 
     // both sides of every question are kept, and a picture by its name alone
-    expect(exchanges.map(({ step }) => step).toSorted()).toEqual(['conditions', 'read', 'values'])
+    expect(exchanges.map(({ step }) => String(step)).toSorted()).toEqual([
+      'conditions',
+      'read',
+      'values',
+    ])
     expect(exchanges.every(({ pictures }) => /^\{?.*:1/.test(String(pictures)))).toBe(true)
     expect(exchanges.find(({ step }) => step === 'values')).toMatchObject({ prompt: 'values@2' })
     expect(ledger).toMatchObject([

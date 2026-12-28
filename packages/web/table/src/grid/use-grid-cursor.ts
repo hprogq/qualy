@@ -102,7 +102,6 @@ export const useGridCursor = ({
     if (box.top < top) scroller.scrollTop -= top - box.top
     else if (box.bottom > foot) scroller.scrollTop += box.bottom - foot
     // only a cell that is gone to is brought into view, not one that changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [at?.row, at?.column])
 
   const move = (way: Move, as?: string): boolean => {

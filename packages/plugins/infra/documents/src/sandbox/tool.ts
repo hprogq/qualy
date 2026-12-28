@@ -54,5 +54,5 @@ const opening = async (file: Uint8Array, wanted: Wanted): Promise<Opened> => {
 
 export const open = async (request: Json): Promise<Json> => {
   const { file, ...wanted } = request as unknown as OpenRequest
-  return (await opening(new Uint8Array(Buffer.from(file, 'base64')), wanted)) as unknown as Json
+  return opening(new Uint8Array(Buffer.from(file, 'base64')), wanted)
 }

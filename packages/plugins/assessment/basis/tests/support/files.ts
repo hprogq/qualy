@@ -15,7 +15,7 @@ const withPages = (pages: readonly (readonly string[])[]) => {
   for (const lines of pages) {
     document.insertPage(
       -1,
-      document.addPage([0, 0, 600, 800], 0, { Font: { F: font } } as never, page(lines)),
+      document.addPage([0, 0, 600, 800], 0, { Font: { F: font } }, page(lines)),
     )
   }
   return document
@@ -42,7 +42,7 @@ export const scan = (many = 1): Uint8Array => {
       document.addPage(
         [0, 0, 600, 800],
         0,
-        { XObject: { I: image } } as never,
+        { XObject: { I: image } },
         'q 600 0 0 800 0 0 cm /I Do Q',
       ),
     )

@@ -169,7 +169,7 @@ export const clausesOf = ({
    */
   const divides = (at: number): boolean => {
     const paragraphs = (children.get(at) ?? []).filter(
-      (child) => blocks[child]!.shape !== null && !blocks[child]!.shape!.endsWith('|sign'),
+      (child) => blocks[child]!.shape !== null && !blocks[child]!.shape.endsWith('|sign'),
     )
     if (paragraphs.length < 2 || !namesBelow(at)) return false
     const long = under(at).said.reduce((sum, one) => sum + widthOf(one), 0)

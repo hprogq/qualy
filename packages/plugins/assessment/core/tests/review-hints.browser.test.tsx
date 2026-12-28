@@ -84,7 +84,7 @@ const judged = (over: Partial<ReviewDto> = {}): ReviewDto =>
       filed: { 'rec-level': 'national' },
       sources: { 'rec-level': 'level' },
       locked: null,
-    } as never,
+    },
     ...over,
   })
 

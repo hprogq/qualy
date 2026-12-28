@@ -88,10 +88,10 @@ const onePicture = (width: number, height: number, picture: string | null): Open
 
 export const openPicture = (file: Uint8Array, called: string, wanted: Wanted): Opened => {
   // its size stands at its beginning: nothing is unpacked to learn it
-  const pixels = using(new mupdf.Image(file as never), (image) => [
+  const pixels = using(new mupdf.Image(file as never), (image): [number, number] => [
     image.getWidth(),
     image.getHeight(),
-  ]) as [number, number]
+  ])
   if (pixels[0] * pixels[1] > MOST_MEGAPIXELS * 1_000_000) return { _tag: 'broken' }
   // as a document it stands the way the camera was held
   return using(mupdf.Document.openDocument(file as never, called), (document) =>
@@ -278,7 +278,7 @@ const lookedAt = (
     ignoreText: () => (unseen += 1),
     fillImage: (_image: mupdf.Image, matrix: mupdf.Matrix) => figure(matrix),
     fillImageMask: (_image: mupdf.Image, matrix: mupdf.Matrix) => figure(matrix),
-  } as never)
+  })
   page.run(device, mupdf.Matrix.identity)
   device.close()
   device.destroy()

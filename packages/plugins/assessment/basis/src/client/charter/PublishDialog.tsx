@@ -127,8 +127,7 @@ function PublishForm({
   const [failure, setFailure] = useState<string | null>(null)
   const publish = useApiMutation<
     Effect.Success<ReturnType<typeof assessmentBasis.publishCharter>>,
-    | Effect.Error<ReturnType<typeof assessmentBasis.describeCharter>>
-    | Effect.Error<ReturnType<typeof assessmentBasis.publishCharter>>
+    Effect.Error<ReturnType<typeof assessmentBasis.publishCharter>>
   >({
     mutationFn: async () => {
       const params = { charterId: charter.id }
@@ -149,7 +148,7 @@ function PublishForm({
                 },
               }),
             )
-      return await run(
+      return run(
         assessmentBasis.publishCharter({ params, payload: { revision, openOriginal: open } }),
       )
     },

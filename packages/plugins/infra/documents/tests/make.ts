@@ -66,7 +66,7 @@ export const pdf = (pages: readonly PdfPage[], save = 'compress'): Uint8Array =>
     if (image) {
       resources['XObject'] = { I: document.addImage(new mupdf.Image(image as never)) }
     }
-    document.insertPage(-1, document.addPage([0, 0, 600, 800], 0, resources as never, draw))
+    document.insertPage(-1, document.addPage([0, 0, 600, 800], 0, resources, draw))
   }
   return document.saveToBuffer(save).asUint8Array().slice()
 }
@@ -76,10 +76,7 @@ export const written = (text: string, x: number, y: number) =>
 
 /** the table that says which letters a font's shapes are, taken out */
 export const withoutLetters = (file: Uint8Array): Uint8Array => {
-  const document = mupdf.Document.openDocument(
-    file as never,
-    'application/pdf',
-  ) as mupdf.PDFDocument
+  const document = mupdf.Document.openDocument(file, 'application/pdf') as mupdf.PDFDocument
   for (let n = 1; n < document.countObjects(); n++) {
     const object = document.newIndirect(n).resolve()
     if (object.isDictionary() && !object.get('ToUnicode').isNull()) object.delete('ToUnicode')

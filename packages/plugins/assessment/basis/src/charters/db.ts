@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { Db } from '@qualy/plugin-database/plugin'
 import { entities } from '../db/entities.ts'
-import type { Drafts, Dropped, EditionState, PageLine, Remark, Seen } from './shapes.ts'
+import type { Drafts, Dropped, EditionState, PageLine, Seen } from './shapes.ts'
 
 // The tables of the library, as queries. Who may see or change what is the
 // caller's to know; everything here is of one tenant.
@@ -163,7 +163,8 @@ type EditionChange = Partial<{
   readonly drafted: readonly string[]
   readonly likelyOf: string | null
   readonly likeness: EditionRow['likeness']
-  readonly remarks: readonly (Remark | string)[]
+  /** `Remark`s, and whatever a reading of another time left */
+  readonly remarks: readonly string[]
   readonly dropped: readonly Dropped[]
   readonly tidying: EditionRow['tidying']
   readonly drafts: Drafts | null

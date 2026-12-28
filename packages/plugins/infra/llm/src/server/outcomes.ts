@@ -37,7 +37,6 @@ export const outcomeOf = (error: LlmError): Outcome => {
         case 'run-budget':
           return { means: 'failed', reason: 'run-budget', final: true }
       }
-    // eslint-disable-next-line no-fallthrough -- every reason above returns
     case 'LLM_RESULT_DISCARDED':
       return { means: 'over', reason: 'discarded' }
     case 'LLM_OUTPUT_INVALID':

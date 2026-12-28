@@ -439,7 +439,7 @@ export const writeRows = Effect.fnUntraced(function* (
       const same =
         there !== undefined &&
         there.position === row.position &&
-        sameWritten(there.cells as Cells, row.cells)
+        sameWritten(there.cells, row.cells)
       return same ? [there] : []
     })
     if (again.length > 0) {
