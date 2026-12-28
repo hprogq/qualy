@@ -54,7 +54,10 @@ describe('the claims the checks are measured by', () => {
   })
 
   it('come from many kinds of organisations, none of them most of it', () => {
-    const { byArea } = scoreOf(SET.claims, SET.claims.map(({ id }) => ({ ...EMPTY, id })))
+    const { byArea } = scoreOf(
+      SET.claims,
+      SET.claims.map(({ id }) => ({ ...EMPTY, id })),
+    )
     expect(byArea.size).toBeGreaterThanOrEqual(8)
     for (const { claims } of byArea.values()) expect(claims).toBeLessThan(SET.claims.length / 2)
   })
