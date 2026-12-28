@@ -214,6 +214,10 @@ host key(不用 runner 自带的 known_hosts)。发布制品(tag)与批准部署
   非 root、pids / 内存 / 处理器限额、自己的一个卷;**不给 `.env`**——沙箱的环境只有 socket 路径,没有业务 secret。没有 TCP fallback:
   socket 不可达时发布公式与计分失败,不退回主进程。内存默认 1.5 GB(`QUALY_SANDBOX_MEMORY`),六人同时编辑再加编译的实测峰值约 720 MB,打开上传的文件另需约 330 MB;
   处理器 2 个。健康检查是连一次 socket:沙箱全部就绪后才有 socket。用量与速度的实测见[公式引擎对比](notes/formula-engines.md)。
+- AI 服务没有自己的容器,由 server 直接访问服务商。密钥写在部署的 `.env`(`QUALY_LLM_BAILIAN_API_KEY`、`QUALY_LLM_BAILIAN_BASE_URL`、
+  `QUALY_LLM_TOKENHUB_API_KEY`),不写时相应的能力显示为没有可用的服务商,其余功能不受影响。核对申报要上传图片,与网页共用出网带宽:
+  `QUALY_LLM_BACKGROUND_UPLOAD_MBPS` 限制后台上传的速度(单位 Mbps,不写不限),出网 5 Mbps 的服务器建议写 2;有人等着的提问不受限制。
+  PostgreSQL 需要 `vector` 扩展,镜像 `pgvector/pgvector` 已带。
 - `tools`(profile `tools`):当前 release 的 server 镜像 + 部署的 `.env` + `storage` 与 `web_releases` 卷,只跑一次性命令
   (`docker compose run --rm tools <命令>`),`QUALY_MIGRATIONS=off`。备份、恢复、基线导入与运维 CLI(`auth set-password`、
   `storage export`)都经它,不点名颜色,也不按带 project 前缀的名字找卷。

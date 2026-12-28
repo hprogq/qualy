@@ -110,10 +110,12 @@ plugins:
         assessment.library:read: bailian/qwen3.8-flash
         assessment.library:locate: bailian/qwen3.5-ocr
         assessment.library:name: tokenhub/hy4-flash
+        assessment.library:tidy: tokenhub/hy4-flash
       spares:
         assessment.check: bailian/qwen3.8-flash
         assessment.library:read: tokenhub/hy4-flash
         assessment.library:name: bailian/qwen3.8-flash
+        assessment.library:tidy: bailian/qwen3.8-flash
       budgets:
         # yuan, at list price: the most one call may reserve, and what one
         # tenant may spend in a rolling window
