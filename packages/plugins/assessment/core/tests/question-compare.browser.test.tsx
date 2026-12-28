@@ -223,8 +223,6 @@ describe('what is different between two compositions of a question', () => {
           m.items_listSeparator(),
         ),
       },
-      // words that were not there before have come, rather than changed
-      { area: 'basics', kind: 'added', name: m.items_basis(), to: 'Clause 12' },
       {
         area: 'scoring',
         kind: 'changed',
@@ -239,6 +237,8 @@ describe('what is different between two compositions of a question', () => {
         from: m.items_foldingSum(),
         to: m.items_foldingMax(),
       },
+      // words that were not there before have come, rather than changed
+      { area: 'basis', kind: 'added', name: m.items_basis(), to: 'Clause 12' },
     ])
   })
 

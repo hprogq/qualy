@@ -74,6 +74,7 @@ declare module '@qualy/ui-contract' {
     'assessment/calculator-summary': CalculatorSummaryContext
     'assessment/question-making': QuestionMakingContext
     'assessment/question-review': QuestionReviewContext
+    'assessment/question-basis': QuestionBasisContext
     'assessment/round-notice': RoundNoticeContext
     'assessment/ending-advice': EndingAdviceContext
     'assessment/stage-follower': StageFollowerContext
@@ -233,6 +234,32 @@ export interface QuestionReviewContext {
    * stays, as an edit of their own.
    */
   readonly propose: (proposal: QuestionProposal) => () => void
+}
+
+/**
+ * What a question is judged by besides the rule written into it, and is
+ * another plugin's to keep: the clauses it goes by, say. It stands in the same
+ * card, under the rule, and takes effect as it is changed there.
+ *
+ * A contributor draws its own rows with `row`, so that they look like the ones
+ * beside them, and says what it has to say to a question that was never saved.
+ */
+export const questionBasisSlot = defineUiSlot({
+  key: 'assessment/question-basis',
+  cardinality: 'many',
+})
+
+export interface QuestionBasisRow {
+  readonly label: string
+  readonly children: ReactNode
+}
+
+export interface QuestionBasisContext {
+  readonly batchId: string
+  /** the question as it is saved; null while it never was */
+  readonly item: { readonly id: string; readonly title: string } | null
+  readonly editable: boolean
+  readonly row: (row: QuestionBasisRow) => ReactNode
 }
 
 /**

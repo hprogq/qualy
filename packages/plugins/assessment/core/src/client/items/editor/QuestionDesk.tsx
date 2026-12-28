@@ -27,6 +27,7 @@ import { type ItemOptions } from '../options.ts'
 import { type TreeGroup } from '../paper.ts'
 import { groupChoicesOf, placementOf } from '../structure.ts'
 import { BasicsPart } from './BasicsPart.tsx'
+import { BasisPart } from './BasisPart.tsx'
 import { QuestionBar } from './QuestionBar.tsx'
 import { QuestionSheets } from './QuestionSheets.tsx'
 import { ReviewRouteTest } from './ReviewRouteTest.tsx'
@@ -434,6 +435,17 @@ export function QuestionDesk({
                 placement={placement}
                 attempted={saving.attempted}
                 busy={saving.saving}
+              />
+              <BasisPart
+                batchId={batchId}
+                item={
+                  question.item === null
+                    ? null
+                    : { id: question.item.id, title: question.item.title }
+                }
+                draft={draft}
+                readOnly={readOnly}
+                onPatch={question.patch}
               />
               {areas.includes('form') && (
                 <SubmissionPart question={question} attempted={saving.attempted} />

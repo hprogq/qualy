@@ -3566,5 +3566,6 @@
   "bench_unreadBlank": "File {n} is too unclear to be read.",
   "bench_quote": "Quote {name}",
   "bench_quoted": "The material gives {name} as “{words}”.",
-  "settings_partMissing": "Not available right now"
+  "settings_partMissing": "Not available right now",
+  "items_tabBasis": "What it is judged by"
 }

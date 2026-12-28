@@ -133,7 +133,7 @@ const styles = stylex.create({
 /** the round itself gone: nothing under it is there to read again */
 const BATCH_MISSING = 'ASSESSMENT_BATCH_NOT_FOUND'
 
-const AREAS: readonly EditorArea[] = ['basics', 'scoring', 'form', 'review', 'escalation']
+const AREAS: readonly EditorArea[] = ['basics', 'scoring', 'basis', 'form', 'review', 'escalation']
 
 /** the part of the form an address asks for; an older address says both routes with one word */
 const areaNamed = (panel: string): EditorArea | null =>

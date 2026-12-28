@@ -7,6 +7,7 @@ import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
 import {
   calculatorEditorSlot,
   calculatorSummarySlot,
+  questionBasisSlot,
   questionMakingSlot,
   questionReviewSlot,
 } from '../../surfaces.ts'
@@ -19,7 +20,13 @@ import ItemSettingsPage from './ItemSettingsPage.tsx'
 // Going from the paper to a question and back asks the server nothing, so what
 // either of them draws from its slots comes with the page: a part that had to
 // be asked for would arrive a moment after the row it stands in.
-const DRAWN = [questionMakingSlot, calculatorSummarySlot, calculatorEditorSlot, questionReviewSlot]
+const DRAWN = [
+  questionMakingSlot,
+  calculatorSummarySlot,
+  calculatorEditorSlot,
+  questionReviewSlot,
+  questionBasisSlot,
+]
 
 export const prefetch: SurfacePrefetch = async ({ manifest }) => ({
   slotReferences: DRAWN.flatMap((slot) =>

@@ -122,8 +122,10 @@ const basics = (was: Draft, now: Draft, naming: Naming): readonly Change[] => [
     ? []
     : said('basics', m.items_channels(), channelWords(was), channelWords(now))),
   ...said('basics', m.items_fieldDescription(), was.description.trim(), now.description.trim()),
-  ...said('basics', m.items_basis(), was.basis.trim(), now.basis.trim()),
 ]
+
+const basis = (was: Draft, now: Draft): readonly Change[] =>
+  said('basis', m.items_basis(), was.basis.trim(), now.basis.trim())
 
 // ---- what a record is worth -----------------------------------------------
 
@@ -567,6 +569,8 @@ export const compareDrafts = (was: Draft, now: Draft, naming: Naming): readonly 
         return basics(was, now, naming)
       case 'scoring':
         return scoring(was, now, naming)
+      case 'basis':
+        return basis(was, now)
       case 'form':
         return form(empty ? { ...was, fields: [], summaryFieldIds: [] } : was, now)
       case 'review':

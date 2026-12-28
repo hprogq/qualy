@@ -78,6 +78,7 @@ export const KIND_LABEL: Record<AtomicKind, Message> = {
 export const AREA_LABEL: Record<EditorArea, Message> = {
   basics: m.items_tabBasics,
   scoring: m.items_tabScoring,
+  basis: m.items_tabBasis,
   form: m.items_form,
   review: m.items_reviewChain,
   escalation: m.items_escalationTitle,

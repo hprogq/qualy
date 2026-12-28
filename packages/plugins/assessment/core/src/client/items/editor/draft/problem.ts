@@ -3,7 +3,7 @@ import type { Mode } from './shape.ts'
 // Something that keeps a draft from being saved, and where the form says it.
 
 /** the parts of the form, in the order they are read */
-export type EditorArea = 'basics' | 'scoring' | 'form' | 'review' | 'escalation'
+export type EditorArea = 'basics' | 'scoring' | 'basis' | 'form' | 'review' | 'escalation'
 
 export type EditorEntity =
   | { kind: 'parameter'; parameter: string }
@@ -47,6 +47,7 @@ export type EditorBlock =
   | 'form'
   | 'summary'
   | 'counts'
+  | 'basis'
   | 'review'
   | 'escalation'
 
@@ -59,6 +60,7 @@ const AREA_OF: Record<EditorBlock, EditorArea> = {
   parameters: 'scoring',
   recognitions: 'scoring',
   counts: 'scoring',
+  basis: 'basis',
   form: 'form',
   summary: 'form',
   review: 'review',
@@ -82,10 +84,10 @@ export const holdsSave = (problem: EditorProblem): boolean => problem.code !== '
  */
 export const areasOf = (mode: Mode): readonly EditorArea[] =>
   mode === 'automatic'
-    ? ['basics', 'scoring']
+    ? ['basics', 'scoring', 'basis']
     : mode === 'direct'
-      ? ['basics', 'scoring', 'form']
-      : ['basics', 'scoring', 'form', 'review', 'escalation']
+      ? ['basics', 'scoring', 'basis', 'form']
+      : ['basics', 'scoring', 'basis', 'form', 'review', 'escalation']
 
 /** one list out of two, the local reading first: the same thing is said once */
 export const mergedProblems = (
