@@ -55,14 +55,16 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
         ]
         const item = w.items.training
         const before = yield* refusalOf(w.reading.original(luo, item, first.id))
-        const kept = yield* w.reading.clauses(w.admin, item)
+        const clauses = (as: typeof luo, of: string) =>
+          Effect.map(w.reading.ofQuestion(as, of), (basis) => basis.clauses)
+        const kept = yield* clauses(w.admin, item)
         return {
           before,
           kept,
-          filed: yield* w.reading.clauses(luo, item),
-          judged: yield* w.reading.clauses(reviewer, item),
-          none: yield* w.reading.clauses(luo, w.items.contest),
-          outside: yield* refusalOf(w.reading.clauses(stranger, item)),
+          filed: yield* clauses(luo, item),
+          judged: yield* clauses(reviewer, item),
+          none: yield* clauses(luo, w.items.contest),
+          outside: yield* refusalOf(clauses(stranger, item)),
           whole: yield* w.reading.original(w.admin, item, first.id),
         }
       }),
@@ -88,7 +90,7 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
         const { first } = yield* goesBy(w, true)
         yield* w.filed
         const luo = w.principal(w.users.luo)
-        const all = yield* w.reading.clauses(luo, w.items.training)
+        const { clauses: all } = yield* w.reading.ofQuestion(luo, w.items.training)
         return {
           all,
           original: yield* w.reading.original(luo, w.items.training, first.id),
@@ -109,7 +111,7 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
     expect(result.other).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
   })
 
-  it('has the lists looked up by whoever judges the claim, and by nobody who files', async () => {
+  it('has its lists looked up by whoever files and by whoever judges, each by a way of their own', async () => {
     const result = await inWorld('rd-lists', (w) =>
       Effect.gen(function* () {
         const { dictionaryId } = yield* w.dictionaries.create(w.admin, {
@@ -125,10 +127,18 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
           dictionaryIds: [dictionaryId],
         })
         const instanceId = yield* w.filed
-        const [luo, reviewer] = [w.principal(w.users.luo), w.principal(w.users.reviewer)]
+        const [luo, reviewer, stranger] = [
+          w.principal(w.users.luo),
+          w.principal(w.users.reviewer),
+          w.principal(w.users.stranger),
+        ]
         const asked = { words: '叉车培训' }
         const near = finderOver(w.dictionaries).near
         return {
+          filed: yield* w.reading.ofQuestion(luo, w.items.training),
+          filedFound: yield* w.reading.lookUpFor(luo, w.items.training, asked),
+          elsewhere: yield* w.reading.lookUpFor(luo, w.items.contest, asked),
+          outside: yield* refusalOf(w.reading.lookUpFor(stranger, w.items.training, asked)),
           basis: yield* w.reading.ofClaim(reviewer, instanceId),
           own: yield* refusalOf(w.reading.ofClaim(luo, instanceId)),
           runs: (yield* w.reading.ofClaim(w.admin, instanceId)).manages,
@@ -145,6 +155,12 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
     expect(result.basis.dictionaries.map(({ name, rows }) => [name, rows])).toEqual([
       ['培训目录', 3],
     ])
+    expect(result.filed.dictionaries).toEqual(result.basis.dictionaries)
+    expect(result.filedFound).toEqual(result.found)
+    // a question without a list has nothing to look up, and one that is not there says so
+    expect(result.elsewhere).toEqual({ dictionaries: [], rows: [] })
+    expect(result.outside).toBe('ASSESSMENT_ITEM_NOT_FOUND')
+    // what a claim is judged by is not told to whoever filed it
     expect(result.basis.manages).toBe(false)
     expect(result.runs).toBe(true)
     expect(result.own).toBe('ASSESSMENT_REVIEW_NOT_FOUND')

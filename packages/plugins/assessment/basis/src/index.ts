@@ -146,7 +146,7 @@ const plugin = Plugin.define(
       {
         key: questionReadingSlot.key,
         id: 'assessment-basis/question-clauses',
-        component: Ui.react('./client/reading/QuestionClauses'),
+        component: Ui.react('./client/reading/QuestionReading'),
         visibility: AUTHENTICATED,
       },
       {

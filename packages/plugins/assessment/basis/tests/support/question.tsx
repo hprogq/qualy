@@ -165,6 +165,16 @@ export const questionServer = (given: Given = {}) => {
       ...clause,
       opens: given.open ?? false,
     }))
+  const lists = () => dictionaries.map(({ id, name, rows }) => ({ id, name, rows }))
+  const looksUp =
+    (to: string) =>
+    ({ query }: { query: { q: string; dictionary?: string } }) => {
+      sent.push({ to, payload: query })
+      return {
+        dictionaries: lists().map((list) => ({ ...list, columns: COLUMNS })),
+        rows: given.rows ?? [],
+      }
+    }
   return {
     sent,
     instead,
@@ -181,7 +191,10 @@ export const questionServer = (given: Given = {}) => {
         points = kept(points, payload.points)
         return listed(points)
       }),
-      listQuestionClauses: answers('listQuestionClauses', () => ({ clauses: read() })),
+      getQuestionBasis: answers('getQuestionBasis', () => ({
+        clauses: read(),
+        dictionaries: lists(),
+      })),
       getClauseOriginal: answers('getClauseOriginal', () => ({
         charter: HANDBOOK.title,
         fileName: '记录办法.txt',
@@ -197,25 +210,12 @@ export const questionServer = (given: Given = {}) => {
         itemId: ITEM.id,
         points: { question: listed(points), round: listed(round) },
         clauses: read(),
-        dictionaries: dictionaries.map(({ id, name, rows }) => ({ id, name, rows })),
+        dictionaries: lists(),
         manages: given.reads !== true,
         assisted: given.assisted ?? false,
       })),
-      lookUpForClaim: answers(
-        'lookUpForClaim',
-        ({ query }: { query: { q: string; dictionary?: string } }) => {
-          sent.push({ to: 'lookUpForClaim', payload: query })
-          return {
-            dictionaries: dictionaries.map(({ id, name, rows }) => ({
-              id,
-              name,
-              rows,
-              columns: COLUMNS,
-            })),
-            rows: given.rows ?? [],
-          }
-        },
-      ),
+      lookUpForClaim: answers('lookUpForClaim', looksUp('lookUpForClaim')),
+      lookUpForQuestion: answers('lookUpForQuestion', looksUp('lookUpForQuestion')),
       listRoundCharters: answers('listRoundCharters', () => ({
         charters: CHARTERS,
         assisted: given.assisted ?? false,

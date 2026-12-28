@@ -5,7 +5,7 @@ import { page, userEvent } from 'vitest/browser'
 import type { BasisUse, ReviewBasisContext, ReviewPiece } from '@qualy/plugin-assessment/surfaces'
 import ClaimBasis from '../src/client/bench/ClaimBasis.tsx'
 import ClausePiece from '../src/client/bench/ClausePiece.tsx'
-import QuestionClauses from '../src/client/reading/QuestionClauses.tsx'
+import QuestionReading from '../src/client/reading/QuestionReading.tsx'
 import { idOf } from './support/charter.tsx'
 import {
   BATCH,
@@ -211,11 +211,11 @@ describe('what a claim is judged by, beside the claim', () => {
   })
 })
 
-describe('the clauses whoever files should know', () => {
+describe('what whoever files should know', () => {
   const read = (server: QuestionServer) =>
     screen(
       server,
-      <QuestionClauses
+      <QuestionReading
         context={{
           batchId: BATCH,
           itemId: ITEM.id,
@@ -224,7 +224,7 @@ describe('the clauses whoever files should know', () => {
       />,
     )
 
-  it('are a press away from what they say, and the file is not where nobody opened it', async () => {
+  it('has the clauses a press away from what they say, and the file not where nobody opened it', async () => {
     await read(questionServer({ clauses: [bound(HOURS)] }))
     await part('章程')
       .getByRole('button', { name: /第三条/ })
@@ -237,12 +237,30 @@ describe('the clauses whoever files should know', () => {
     await expect.element(dialog).not.toBeInTheDocument()
   })
 
-  it('come with the file where its keepers opened it', async () => {
+  it('has them come with the file where its keepers opened it', async () => {
     await read(questionServer({ clauses: [bound(HOURS)], open: true }))
     await part('章程')
       .getByRole('button', { name: /第三条/ })
       .click()
     await page.getByRole('radio', { name: '原文' }).click()
     await expect.element(page.getByText('第四条 全年不超过 90 小时。')).toBeVisible()
+  })
+
+  it('has the lists looked through for the question, and nothing asked before a word is there', async () => {
+    const server = questionServer({
+      dictionaries: [dictionary(1, '培训目录')],
+      rows: [row(1, '记录整理培训', '甲类', 'same')],
+    })
+    await read(server)
+    await expect.element(part('章程')).not.toBeInTheDocument()
+    await part('业务字典')
+      .getByRole('button', { name: /培训目录/ })
+      .click()
+    const dialog = page.getByRole('dialog', { name: '培训目录' })
+    await expect.element(dialog.getByText('请输入名称')).toBeVisible()
+    expect(server.sent).toEqual([])
+    await dialog.getByRole('searchbox').fill('记录整理')
+    await expect.element(dialog.getByTestId('found-row')).toMatchTextContent('级别甲类')
+    expect(server.sent.map(({ to }) => to)).toEqual(['lookUpForQuestion'])
   })
 })

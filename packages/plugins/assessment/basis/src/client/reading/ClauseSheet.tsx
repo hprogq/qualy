@@ -8,7 +8,7 @@ import { useIsBelow } from '@qualy/ui/use-mobile'
 import { clauseName } from '../charter/clause-names.ts'
 import { ClauseText } from '../kit/ClauseText.tsx'
 import { ClausePaper } from './ClausePaper.tsx'
-import type { ReadClause } from './use-clauses.ts'
+import type { ReadClause } from './use-question-basis.ts'
 import * as m from '#messages'
 
 // One clause read by itself: what it says, and the file it stands in where

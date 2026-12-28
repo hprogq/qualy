@@ -24,10 +24,10 @@ import { type Original, originalOf } from './original.ts'
 // What a question is judged by, for those who read it and do not run the
 // round it is of.
 //
-// The clauses it goes by are there for everybody the question is there for:
-// whoever files should know them. What reviewers agreed on among themselves,
-// and the lists they look something up in, are for whoever judges the claim.
-// The rest of a charter is there only where its keepers opened it.
+// The clauses it goes by, and the lists names are looked up in, are there for
+// everybody the question is there for: whoever files should know them. What
+// reviewers agreed on among themselves is for whoever judges the claim. The
+// rest of a charter is there only where its keepers opened it.
 
 /** a clause a question goes by, as it is read */
 export interface ReadClause extends Said {
@@ -38,31 +38,46 @@ export interface ReadClause extends Said {
   readonly opens: boolean
 }
 
-/** what one claim is judged by, besides the rule on its question */
-export interface ClaimBasis {
-  readonly batchId: string
-  readonly itemId: string
-  readonly points: { readonly question: PointList; readonly round: PointList }
+/** what whoever files under a question may know of what it is judged by */
+export interface QuestionBasis {
   readonly clauses: readonly ReadClause[]
   readonly dictionaries: readonly {
     readonly id: string
     readonly name: string
     readonly rows: number
   }[]
+}
+
+/** what one claim is judged by, besides the rule on its question */
+export interface ClaimBasis extends QuestionBasis {
+  readonly batchId: string
+  readonly itemId: string
+  readonly points: { readonly question: PointList; readonly round: PointList }
   /** the reader runs the round, and may change the points of the question */
   readonly manages: boolean
   /** and may have a model draft some */
   readonly assisted: boolean
 }
 
+interface Asked {
+  readonly words: string
+  readonly dictionaryId?: string | undefined
+}
+
 export class BasisReading extends Context.Service<
   BasisReading,
   {
-    /** the clauses of a question, for whoever the question is shown to */
-    readonly clauses: (
+    /** the clauses and the lists of a question, for whoever the question is shown to */
+    readonly ofQuestion: (
       as: Principal,
       itemId: string,
-    ) => Effect.Effect<readonly ReadClause[], ItemNotFound>
+    ) => Effect.Effect<QuestionBasis, ItemNotFound>
+    /** the rows of its lists nearest to some words, or of one of them alone */
+    readonly lookUpFor: (
+      as: Principal,
+      itemId: string,
+      asked: Asked,
+    ) => Effect.Effect<Lookup, ItemNotFound>
     /** the file one of them stands in, where its charter is open to them */
     readonly original: (
       as: Principal,
@@ -82,11 +97,11 @@ export class BasisReading extends Context.Service<
       as: Principal,
       instanceId: string,
     ) => Effect.Effect<ClaimBasis, ReviewNotFound>
-    /** the rows of the question's dictionaries nearest to some words, or of one of them alone */
+    /** the same rows, for whoever judges a claim to it */
     readonly lookUp: (
       as: Principal,
       instanceId: string,
-      asked: { readonly words: string; readonly dictionaryId?: string | undefined },
+      asked: Asked,
     ) => Effect.Effect<Lookup, ReviewNotFound>
   }
 >()('@qualy/plugin-assessment-basis/BasisReading') {}
@@ -122,6 +137,11 @@ const make = Effect.gen(function* () {
     }))
   })
 
+  const listsFor = (tenantId: string, batchId: string, itemId: string) =>
+    Effect.map(boundDictionaries(tenantId, batchId, itemId), (lists) =>
+      lists.map(({ id, name, rows }) => ({ id, name, rows })),
+    )
+
   /** the edition a clause of a question stands in, for whoever may look at the whole of it */
   const opened = Effect.fnUntraced(function* (as: Principal, itemId: string, clauseId: string) {
     const { batchId } = yield* readers.ofQuestion(as.tenantId, itemId, as)
@@ -135,9 +155,19 @@ const make = Effect.gen(function* () {
   })
 
   return BasisReading.of({
-    clauses: Effect.fn('BasisReading.clauses')(function* (as, itemId) {
+    ofQuestion: Effect.fn('BasisReading.ofQuestion')(function* (as, itemId) {
       const { batchId } = yield* readers.ofQuestion(as.tenantId, itemId, as)
-      return yield* withDb(clausesFor(as, batchId, itemId))
+      return yield* withDb(
+        Effect.all({
+          clauses: clausesFor(as, batchId, itemId),
+          dictionaries: listsFor(as.tenantId, batchId, itemId),
+        }),
+      )
+    }),
+
+    lookUpFor: Effect.fn('BasisReading.lookUpFor')(function* (as, itemId, { words, dictionaryId }) {
+      const { batchId } = yield* readers.ofQuestion(as.tenantId, itemId, as)
+      return yield* dictionaries.lookUp(as.tenantId, batchId, itemId, [words], dictionaryId)
     }),
 
     original: Effect.fn('BasisReading.original')((as, itemId, clauseId) =>
@@ -168,7 +198,6 @@ const make = Effect.gen(function* () {
       return yield* withDb(
         Effect.gen(function* () {
           const points = yield* pointsOf(as.tenantId, batchId, itemId)
-          const lists = yield* boundDictionaries(as.tenantId, batchId, itemId)
           return {
             batchId,
             itemId,
@@ -177,7 +206,7 @@ const make = Effect.gen(function* () {
               round: listOf(points.filter((point) => point.itemId === null)),
             },
             clauses: yield* clausesFor(as, batchId, itemId),
-            dictionaries: lists.map(({ id, name, rows }) => ({ id, name, rows })),
+            dictionaries: yield* listsFor(as.tenantId, batchId, itemId),
             manages,
             assisted: manages && (yield* assisted(as.tenantId)),
           }

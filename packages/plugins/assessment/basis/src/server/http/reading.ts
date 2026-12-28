@@ -5,11 +5,19 @@ import { handlersOf } from './handler.ts'
 import { pictureResponse, SIDE } from './picture.ts'
 
 export const readingHandlers = handlersOf({
-  listQuestionClauses: Effect.fn('assessmentBasis.listQuestionClauses.handler')(function* ({
+  getQuestionBasis: Effect.fn('assessmentBasis.getQuestionBasis.handler')(function* ({ params }) {
+    return yield* (yield* BasisReading).ofQuestion(yield* CurrentUser, params.itemId)
+  }),
+
+  lookUpForQuestion: Effect.fn('assessmentBasis.lookUpForQuestion.handler')(function* ({
     params,
+    query,
   }) {
     const reading = yield* BasisReading
-    return { clauses: yield* reading.clauses(yield* CurrentUser, params.itemId) }
+    return yield* reading.lookUpFor(yield* CurrentUser, params.itemId, {
+      words: query.q,
+      dictionaryId: query.dictionary,
+    })
   }),
 
   getClauseOriginal: Effect.fn('assessmentBasis.getClauseOriginal.handler')(function* ({ params }) {

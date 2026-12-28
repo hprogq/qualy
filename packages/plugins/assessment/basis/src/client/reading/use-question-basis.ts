@@ -3,19 +3,18 @@ import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { basisApi } from '../api.ts'
 
+/** what whoever files under a question may know of what it is judged by */
+type QuestionBasis = ApiResult<typeof basisApi, 'assessmentBasis', 'getQuestionBasis'>
 /** a clause a question goes by, as somebody reads it who does not run the round */
-export type ReadClause = ApiResult<
-  typeof basisApi,
-  'assessmentBasis',
-  'listQuestionClauses'
->['clauses'][number]
+export type ReadClause = QuestionBasis['clauses'][number]
+export type ReadList = QuestionBasis['dictionaries'][number]
 
-export const useClauses = (itemId: string): readonly ReadClause[] | undefined => {
+export const useQuestionBasis = (itemId: string): QuestionBasis | undefined => {
   const query = useApiQuery(basisApi).assessmentBasis
   return useQuery({
-    ...query.listQuestionClauses.queryOptions({ params: { itemId } }),
+    ...query.getQuestionBasis.queryOptions({ params: { itemId } }),
     staleTime: 60_000,
-  }).data?.clauses
+  }).data
 }
 
 /** the clauses by the charter each is of, in the order they are gone by */

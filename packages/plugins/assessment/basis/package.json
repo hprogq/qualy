@@ -30,7 +30,7 @@
     "./client/points/RoundPoints": "./src/client/points/RoundPoints.tsx",
     "./client/points/RoundPointsFigure": "./src/client/points/RoundPointsFigure.tsx",
     "./client/question/QuestionBasis": "./src/client/question/QuestionBasis.tsx",
-    "./client/reading/QuestionClauses": "./src/client/reading/QuestionClauses.tsx",
+    "./client/reading/QuestionReading": "./src/client/reading/QuestionReading.tsx",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",
     "./package.json": "./package.json",

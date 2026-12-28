@@ -9,7 +9,8 @@ import { lookup } from './dictionaries.ts'
 import { pointList } from './points.ts'
 
 // What a question is judged by, for those who read it: the clauses it goes by
-// for whoever files, and all of it for whoever judges.
+// and the lists names are looked up in for whoever files, and all of it for
+// whoever judges.
 
 const clause = Schema.Struct({
   id: Schema.String,
@@ -26,19 +27,33 @@ const clause = Schema.Struct({
 })
 
 const thousandths = Schema.Number
+const list = Schema.Struct({ id: Schema.String, name: Schema.String, rows: Schema.Number })
+/** what the lists have for some words; a hint, and nothing is counted by it */
+const looked = Schema.Struct({
+  q: boundedText(600),
+  /** one of them alone; all of the question's where it is missing */
+  dictionary: Schema.optional(uuidInput),
+})
 const question = { params: Schema.Struct({ itemId: uuidInput }) }
 const claim = { params: Schema.Struct({ instanceId: uuidInput }) }
-const ofQuestion = '/assessment/items/:itemId/charter-clauses'
+const ofQuestion = '/assessment/items/:itemId/judged-by'
+const ofClause = '/assessment/items/:itemId/charter-clauses/:clauseId/original'
 const ofClaim = '/assessment/review/instances/:instanceId/judged-by'
 
 export const readingEndpoints = [
-  HttpApiEndpoint.get('listQuestionClauses', ofQuestion, {
+  HttpApiEndpoint.get('getQuestionBasis', ofQuestion, {
     ...question,
-    success: Schema.Struct({ clauses: Schema.Array(clause) }),
+    success: Schema.Struct({ clauses: Schema.Array(clause), dictionaries: Schema.Array(list) }),
     error: [ItemNotFound],
   }).middleware(Authenticated),
+  HttpApiEndpoint.get('lookUpForQuestion', `${ofQuestion}/dictionary-rows`, {
+    ...question,
+    query: looked,
+    success: lookup,
+    error: [ItemNotFound, BadRequest],
+  }).middleware(Authenticated),
   // the file a clause stands in, as pages to look at or as the words it is
-  HttpApiEndpoint.get('getClauseOriginal', `${ofQuestion}/:clauseId/original`, {
+  HttpApiEndpoint.get('getClauseOriginal', ofClause, {
     params: Schema.Struct({ itemId: uuidInput, clauseId: uuidInput }),
     success: Schema.Struct({
       charter: Schema.String,
@@ -64,7 +79,7 @@ export const readingEndpoints = [
     }),
     error: [ItemNotFound, CharterNotFound],
   }).middleware(Authenticated),
-  HttpApiEndpoint.get('getClausePicture', `${ofQuestion}/:clauseId/original/pages/:number`, {
+  HttpApiEndpoint.get('getClausePicture', `${ofClause}/pages/:number`, {
     params: Schema.Struct({
       itemId: uuidInput,
       clauseId: uuidInput,
@@ -83,9 +98,7 @@ export const readingEndpoints = [
       itemId: Schema.String,
       points: Schema.Struct({ question: pointList, round: pointList }),
       clauses: Schema.Array(clause),
-      dictionaries: Schema.Array(
-        Schema.Struct({ id: Schema.String, name: Schema.String, rows: Schema.Number }),
-      ),
+      dictionaries: Schema.Array(list),
       /** the reader runs the round, and may change the points of the question */
       manages: Schema.Boolean,
       /** and may have a model draft some */
@@ -93,13 +106,9 @@ export const readingEndpoints = [
     }),
     error: [ReviewNotFound],
   }).middleware(Authenticated),
-  // what the lists of its question have for some words; a hint, and nothing is counted by it
   HttpApiEndpoint.get('lookUpForClaim', `${ofClaim}/dictionary-rows`, {
     ...claim,
-    query: Schema.Struct({
-      q: boundedText(600),
-      dictionary: Schema.optional(uuidInput),
-    }),
+    query: looked,
     success: lookup,
     error: [ReviewNotFound, BadRequest],
   }).middleware(Authenticated),

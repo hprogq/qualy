@@ -5,7 +5,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { basisApi, basisUrls } from '../api.ts'
 import { PaperPage } from '../charter/PaperPage.tsx'
 import { PaperLines } from './PaperLines.tsx'
-import type { ReadClause } from './use-clauses.ts'
+import type { ReadClause } from './use-question-basis.ts'
 
 // The file a clause stands in, all of it, with the clause marked and in
 // sight: whoever wants to know what stands around it reads on.
