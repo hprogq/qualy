@@ -48,6 +48,55 @@ const card = (
   return { ...entry.lines[0], ...entry }
 }
 
+describe('what a reply rests on', () => {
+  const read = (over: Partial<typeof BOOKING> = {}, came = 'done'): readonly Row[] => [
+    { says: calls('read_booking', { id }) },
+    { says: answers('read_booking', { ...BOOKING, ...over }), artifact: { came } },
+  ]
+  const citesOf = (rows: readonly Row[], more: Partial<Parameters<typeof project>[0]> = {}) =>
+    show(rows, more).entries.flatMap((entry) => (entry.kind === 'text' ? [entry.cites] : []))
+
+  it('can be looked at wherever it is named, letter for letter', () => {
+    const [before, after, wrong] = citesOf([
+      { says: writes('二楼小会议室的预订还没有看过。') },
+      ...read(),
+      { says: writes('按照**二楼小会议室的预订**，改到周五可以。') },
+      { says: writes('三楼小会议室的预订也是周四。') },
+    ])
+    // what is found later was not what this rested on
+    expect(before).toEqual([])
+    expect(after).toEqual([
+      {
+        name: '二楼小会议室的预订',
+        text: '周四，**0** 人参加',
+        object: expect.objectContaining({ type: 'booking', id, name: '二楼小会议室' }),
+      },
+    ])
+    // a name nothing was found under is only words
+    expect(wrong).toEqual([])
+  })
+
+  it('is the longer one of two names that begin alike, and what was found last', () => {
+    const [cites] = citesOf([
+      ...read({ room: '二楼', time: '周一' }),
+      ...read({ room: '二楼', time: '周二' }),
+      ...read({ room: '二楼的预订和会议室' }),
+      { says: writes('见二楼的预订和会议室的预订；另见二楼的预订。') },
+    ])
+    expect(cites!.map(({ name, text }) => [name, text.slice(0, 2)])).toEqual([
+      ['二楼的预订和会议室的预订', '周四'],
+      ['二楼的预订', '周二'],
+    ])
+  })
+
+  it('is not shown of an ability that may not be used any more, nor of a read that failed', () => {
+    const reply: Row = { says: writes('按照二楼小会议室的预订，可以。') }
+    const closed = new Map([['rooms.booking', { ...today, usable: false }]])
+    expect(citesOf([...read(), reply], { standing: closed })).toEqual([[]])
+    expect(citesOf([...read({}, 'refused'), reply])).toEqual([[]])
+  })
+})
+
 describe('what a reader gets of a conversation', () => {
   const talk: readonly Row[] = [
     {

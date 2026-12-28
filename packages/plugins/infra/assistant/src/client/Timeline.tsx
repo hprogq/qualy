@@ -2,18 +2,17 @@ import { Fragment, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowRightIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
-import { Markdown } from '@qualy/ui/markdown'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import type { NamespacedId } from '@qualy/ui-contract'
 import { PageLink, uncoverPage, useManifest } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { ChangeEntry, Entry } from '../view.ts'
 import { Sent } from './Files.tsx'
+import { Reply } from './Reply.tsx'
 import { StepLine, type Line } from './Steps.tsx'
 import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
-  text: { marginBlock: 12 },
   asked: {
     display: 'flex',
     flexDirection: 'column',
@@ -158,11 +157,7 @@ export function Timeline({
           />
         )
       case 'text':
-        return (
-          <Markdown key={block.id} xstyle={s.text}>
-            {block.text}
-          </Markdown>
-        )
+        return <Reply key={block.id} text={block.text} cites={block.cites} />
       case 'answers':
         return <Asked key={block.id} pairs={block.pairs} />
       case 'steps':

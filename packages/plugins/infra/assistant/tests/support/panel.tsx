@@ -7,6 +7,7 @@ import '../../../../../../apps/web/src/app.css'
 import Panel from '../../src/client/Panel.tsx'
 import type {
   ChangeEntry,
+  Cited,
   Entry,
   LineEntry,
   OpenAbility,
@@ -52,7 +53,12 @@ export const said = (text: string, files: readonly string[] = []): Entry => ({
   text,
   files,
 })
-export const wrote = (text: string): Entry => ({ kind: 'text', id: `wrote:${text}`, text })
+export const wrote = (text: string, cites: readonly Cited[] = []): Entry => ({
+  kind: 'text',
+  id: `wrote:${text}`,
+  text,
+  cites,
+})
 export const step = (label: string, more: Partial<StepEntry> = {}): Entry => ({
   kind: 'step',
   id: `step:${label}`,

@@ -11,6 +11,7 @@ import {
   operationId,
   refused,
   type OperationTool,
+  type ReadContext,
   type Refused,
   type Step,
   type ToolContext,
@@ -197,7 +198,13 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     id: string,
     turnId: string,
     call: Prompt.ToolCallPart,
-    { open: opened, declined, standing, quoted }: Composed & Pick<ToolContext, 'quoted'>,
+    {
+      open: opened,
+      declined,
+      standing,
+      quoted,
+      locale,
+    }: Composed & Pick<ReadContext, 'quoted' | 'locale'>,
     asking: boolean,
   ): Effect.fn.Return<Ran> {
     const definition = catalog.tools.get(call.name)?.definition
@@ -233,7 +240,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       }
       const read = reads.get(call.name)
       if (!read) return corrected(UNKNOWN)
-      const found = yield* read(given, context)
+      const found = yield* read(given, { ...context, locale })
       const result = yield* S.encodeEffect(definition.result)(found).pipe(Effect.orDie)
       if (Buffer.byteLength(JSON.stringify(result) ?? '') > RESULT_BYTES)
         return yield* refused('too-large')
@@ -535,7 +542,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       const ran = new Map<string, Ran>()
       for (const call of calls)
         if (!isPlatform(call.name))
-          ran.set(call.id, yield* run(as, id, turnId, call, context, asking))
+          ran.set(call.id, yield* run(as, id, turnId, call, { ...context, locale }, asking))
 
       const { stands, grants } = yield* tx(
         as,

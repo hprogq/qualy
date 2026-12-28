@@ -6,7 +6,7 @@ import { isText, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import type { AbilityCatalog, AbilityTool, Outcome, Step, Target } from '../capability.ts'
-import type { ChangeEntry, Entry, LineEntry, Overview, StepEntry, Thing } from '../view.ts'
+import type { ChangeEntry, Cited, Entry, LineEntry, Overview, StepEntry, Thing } from '../view.ts'
 import { changesIn, type ChangeRow, type Line } from './changes.ts'
 import type { Message } from './db.ts'
 import {
@@ -249,6 +249,26 @@ export const project = (input: {
   }
 
   const entries: Entry[] = []
+  /** what was found so far that a reply can name, by its name */
+  const found = new Map<string, Cited>()
+  const remember = (definition: AbilityTool | undefined, came: Came, value: unknown) => {
+    if (came !== 'done' || definition?.kind !== 'read' || !definition.cites) return
+    const result = S.decodeUnknownOption(definition.result)(value)
+    if (Option.isNone(result)) return
+    for (const { name, text, object } of definition.cites(result.value))
+      if (name !== '') found.set(name, { name, text, object: thing(object?.type, object) })
+  }
+  /** the ones a text names; where one name begins with another, only the longer one is meant */
+  const citedIn = (text: string): readonly Cited[] => {
+    let rest = text
+    return [...found.values()]
+      .toSorted((a, b) => b.name.length - a.name.length)
+      .filter(({ name }) => {
+        if (!rest.includes(name)) return false
+        rest = rest.replaceAll(name, '\u0000')
+        return true
+      })
+  }
   /** the calls of the reply that is being answered */
   let calls = new Map<string, Prompt.ToolCallPart>()
   for (const row of rows) {
@@ -293,7 +313,12 @@ export const project = (input: {
         )
         for (const [at, part] of message.content.entries())
           if (part.type === 'text' && part.text.trim())
-            entries.push({ kind: 'text', id: `${id}:${index}:${at}`, text: part.text })
+            entries.push({
+              kind: 'text',
+              id: `${id}:${index}:${at}`,
+              text: part.text,
+              cites: citedIn(part.text),
+            })
         continue
       }
       if (message.role !== 'tool') continue
@@ -332,13 +357,12 @@ export const project = (input: {
           continue
         }
         if (isPlatform(part.name)) continue
-        const line = lineOf(
-          id,
-          catalog.tools.get(part.name)?.definition,
-          params,
-          cameOf(row) ?? (part.isFailure ? 'refused' : 'done'),
-          part.result,
-        )
+        const definition = catalog.tools.get(part.name)?.definition
+        const came = cameOf(row) ?? (part.isFailure ? 'refused' : 'done')
+        // of an ability that may not be used any more nothing is shown again
+        if (definition && standing.get(definition.ability)?.usable)
+          remember(definition, came, part.result)
+        const line = lineOf(id, definition, params, came, part.result)
         if (line) entries.push(line)
       }
       if (pairs.length) entries.push({ kind: 'answers', id, pairs })

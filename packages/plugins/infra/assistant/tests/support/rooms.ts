@@ -117,6 +117,13 @@ const read = rooms.read({
   parameters: { id },
   result: Booking,
   object: 'booking',
+  cites: ({ id, room, time, guests }) => [
+    {
+      name: `${room}的预订`,
+      text: `${time}，**${String(guests.length)}** 人参加`,
+      object: { type: 'booking', id, name: room },
+    },
+  ],
   say: (given, outcome) => ({
     doing: say('reading'),
     label: say('read'),

@@ -94,6 +94,7 @@
   "closedStill": "本轮暂无新的结果。请查看任务概览，或调整描述后重试。",
   "downloadFile": "下载 {name}",
   "openObject": "打开 {name}",
+  "showSource": "查看出处",
   "reason_closed": "本机构未开通此能力",
   "reason_paused": "使用条款已变更，待本机构管理员确认",
   "reason_unsupported": "当前没有可处理此类资料的模型",

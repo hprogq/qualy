@@ -44,7 +44,15 @@ const Said = S.Struct({
   text: S.String,
   files: S.Array(S.String),
 })
-const Written = S.Struct({ kind: S.Literal('text'), id, text: S.String })
+/** something a reply names that was found for it, by the name it has there */
+export const Cited = S.Struct({
+  name: S.String,
+  /** what it says, in Markdown */
+  text: S.String,
+  object: S.NullOr(Thing),
+})
+export type Cited = typeof Cited.Type
+const Written = S.Struct({ kind: S.Literal('text'), id, text: S.String, cites: S.Array(Cited) })
 const Step = S.Struct({
   kind: S.Literal('step'),
   id,

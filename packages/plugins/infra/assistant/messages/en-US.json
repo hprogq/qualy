@@ -94,6 +94,7 @@
   "closedStill": "Nothing new came of this round. Check the task overview, or rephrase your request and try again.",
   "downloadFile": "Download {name}",
   "openObject": "Open {name}",
+  "showSource": "Show the source",
   "reason_closed": "This institution has not turned it on",
   "reason_paused": "Its terms have changed and an administrator has yet to confirm them",
   "reason_unsupported": "No model here may process this kind of material",

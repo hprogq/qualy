@@ -1,5 +1,6 @@
 import { Data, Schema, type Effect } from 'effect'
 import { Tool } from 'effect/ai'
+import type { SupportedLocale } from '@qualy/i18n-contract'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { Ai, type AiConversation, type AiOperation } from '@qualy/plugin-llm/plugin'
 import type { Principal } from '@qualy/rbac-contract'
@@ -98,6 +99,25 @@ interface ToolOptions<Names extends Fields, Result extends Plain> {
   readonly say: (parameters: Values<Names>, outcome?: Outcome<Result['Type']>) => Step
 }
 
+/**
+ * Something a read found that a reply can rest on, and its reader can look at.
+ *
+ * Wherever a reply has its name, letter for letter, it can be pressed there
+ * and shows what was found. A name nothing was found under stays plain words:
+ * that is how a reader tells a source from something that sounds like one.
+ */
+export interface Cite {
+  readonly name: string
+  /** what it says, in Markdown */
+  readonly text: string
+  /** what it is a part of, which may have a page of its own */
+  readonly object?: { readonly type: string } & Omit<Target, 'version'>
+}
+
+type ReadOptions<Names extends Fields, Result extends Plain> = ToolOptions<Names, Result> & {
+  readonly cites?: (result: Result['Type']) => readonly Cite[]
+}
+
 /** What a person decides on is drawn by the plugin's own component, or is a list of facts. */
 type Shown<Card> =
   | { readonly component: NamespacedId; readonly facts?: undefined }
@@ -149,6 +169,7 @@ interface Defined<Parameters, Result> {
 export interface ReadTool<Parameters = any, Result = any> extends Defined<Parameters, Result> {
   readonly kind: 'read'
   readonly parameters: Schema.Codec<Parameters, unknown>
+  readonly cites: ((result: Result) => readonly Cite[]) | undefined
 }
 
 export interface OperationTool<
@@ -175,6 +196,11 @@ export interface ToolContext {
   readonly principal: Principal
   readonly conversationId: string
   readonly quoted: Quoted
+}
+
+/** A read may also be told by the name a thing has in its reader's language. */
+export interface ReadContext extends ToolContext {
+  readonly locale: SupportedLocale
 }
 
 /**
@@ -213,7 +239,7 @@ export const refused = (
 
 export type ReadHandler<Parameters, Result> = (
   parameters: Parameters,
-  context: ToolContext,
+  context: ReadContext,
 ) => Effect.Effect<Result, Refused>
 
 /** what an operation is done to; one that does not exist yet has no id */
@@ -291,7 +317,7 @@ export interface DeclaredAbility extends Omit<AbilityOptions<string>, 'operation
 export type Ability<Operations extends string> = PluginFeature & {
   readonly ability: DeclaredAbility
   readonly read: <Names extends Fields, Result extends Plain>(
-    options: ToolOptions<Names, Result>,
+    options: ReadOptions<Names, Result>,
   ) => ReadTool<Values<Names>, Result['Type']>
   readonly operation: <
     Names extends Fields,
@@ -339,7 +365,12 @@ const capability = <const Operations extends string>(
   return {
     ...Ai.declare(declaration),
     ability: { ...options, declaration },
-    read: (given) => ({ kind: 'read', ...define(given as never, given.parameters) }) as never,
+    read: (given) =>
+      ({
+        kind: 'read',
+        ...define(given as never, given.parameters),
+        cites: given.cites,
+      }) as never,
     operation: (id, given) => {
       const { card, detail, component, facts, parameters } = given
       for (const name of Object.keys(SUBMISSION))

@@ -79,6 +79,39 @@ describe('a reply that is being written', () => {
   })
 })
 
+describe('a reply that names what it rests on', () => {
+  it('shows it where it is named, and leaves every other name a word', async () => {
+    const of = talk({
+      entries: [
+        said('能改到周五吗？'),
+        wrote(
+          '按照**二楼小会议室的预订**，可以。`二楼小会议室的预订`是名称，大厅的预订没有查到。',
+          [
+            {
+              name: '二楼小会议室的预订',
+              text: '周四，**3** 人参加',
+              object: { ...booking('二楼小会议室'), id: 'b-1' },
+            },
+          ],
+        ),
+      ],
+      turn: turn('completed'),
+    })
+    await show(of)
+    await resume(of)
+    const cite = page.getByRole('button', { name: '二楼小会议室的预订' })
+    // in code a name is a part of the code
+    expect(cite.elements()).toHaveLength(1)
+    await cite.click()
+    const source = page.getByRole('dialog', { name: '二楼小会议室的预订' })
+    await expect.element(source.getByText('周四，3 人参加')).toBeVisible()
+    await expect.element(source.getByTestId('assistant-object')).toMatchTextContent('二楼小会议室')
+    await userEvent.keyboard('{Escape}')
+    await expect.element(source).not.toBeInTheDocument()
+    await expect.element(cite).toHaveFocus()
+  })
+})
+
 describe('docked assistant', () => {
   it('takes note of the terms, sends a request with all that goes with it, and answers what it is asked', async () => {
     const of = talk()

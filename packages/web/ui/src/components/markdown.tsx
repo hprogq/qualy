@@ -400,15 +400,68 @@ const documentComponents: Components = {
 const extended: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], numbered]
 const documentPlugins = [...extended, placed]
 
+interface Named {
+  readonly 'data-name'?: number | string
+}
+/** a piece of the text in elements, as far as names are looked for in it */
+interface Drawn {
+  type: string
+  value?: string
+  tagName?: string
+  properties?: Record<string, string | number>
+  children?: Drawn[]
+}
+/** in code a name is a part of the code, and a link leads somewhere already */
+const KEPT_WHOLE: ReadonlySet<string> = new Set(['code', 'pre', 'a'])
+
+/**
+ * Parts the words where one of these names stands. Of two that begin alike the
+ * longer one is meant. What each becomes is `named`'s to say.
+ */
+const parted = (names: readonly string[]) => () => (tree: Drawn) => {
+  const ordered = names
+    .map((name, index) => ({ name, index }))
+    .toSorted((a, b) => b.name.length - a.name.length)
+  const cut = (text: string): Drawn[] => {
+    for (const { name, index } of ordered) {
+      const at = text.indexOf(name)
+      if (at === -1) continue
+      return [
+        ...cut(text.slice(0, at)),
+        {
+          type: 'element',
+          tagName: 'mark',
+          properties: { dataName: index },
+          children: [{ type: 'text', value: name }],
+        },
+        ...cut(text.slice(at + name.length)),
+      ]
+    }
+    return text === '' ? [] : [{ type: 'text', value: text }]
+  }
+  const visit = (node: Drawn) => {
+    if (node.children === undefined || KEPT_WHOLE.has(node.tagName ?? '')) return
+    node.children = node.children.flatMap((child) => {
+      if (child.type === 'text') return cut(child.value ?? '')
+      visit(child)
+      return [child]
+    })
+  }
+  visit(tree)
+}
+
 function Markdown({
   children,
   variant = 'reply',
+  names,
   className,
   style,
   xstyle,
 }: {
   /** the markdown source, as written */
   children: string
+  /** names that are more than words, and how each is drawn where it stands in the text */
+  names?: { readonly all: readonly string[]; readonly draw: (index: number) => React.ReactNode }
   /** a reply in a conversation, or a document read from top to bottom */
   variant?: 'reply' | 'document'
   /** the formal StyleX extension seat */
@@ -418,6 +471,8 @@ function Markdown({
   style?: React.CSSProperties
 }) {
   const whole = variant === 'document'
+  const drawn: Components = whole ? documentComponents : components
+  const all = names?.all.filter((name) => name !== '') ?? []
   return (
     <div
       data-slot="markdown"
@@ -425,7 +480,15 @@ function Markdown({
     >
       <ReactMarkdown
         remarkPlugins={whole ? documentPlugins : extended}
-        components={whole ? documentComponents : components}
+        rehypePlugins={all.length === 0 ? [] : [parted(all)]}
+        components={
+          names === undefined || all.length === 0
+            ? drawn
+            : {
+                ...drawn,
+                mark: (mark) => names.draw(Number((mark as Named)['data-name'])),
+              }
+        }
       >
         {children}
       </ReactMarkdown>

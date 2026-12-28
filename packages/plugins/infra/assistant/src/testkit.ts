@@ -8,6 +8,7 @@ import type {
   AbilityTools,
   OperationHandler,
   Outcome,
+  ReadContext,
   ReadHandler,
   Ready,
   ToolContext,
@@ -97,12 +98,12 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
       )
     })
   return {
-    read: (name: string, given: Given, context: ToolContext) =>
+    read: (name: string, given: Given, context: ToolContext & Partial<ReadContext>) =>
       Effect.suspend(() => {
         const { handler, definition } = tool(name, 'read')
         return decodeParameters(definition.parameters, given).pipe(
           Effect.flatMap((parameters) =>
-            (handler as ReadHandler<unknown, unknown>)(parameters, context),
+            (handler as ReadHandler<unknown, unknown>)(parameters, { locale: 'zh-CN', ...context }),
           ),
           Effect.flatMap((result) => encoded(definition.result, result)),
         )
