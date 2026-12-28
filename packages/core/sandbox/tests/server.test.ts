@@ -121,7 +121,8 @@ describe('a sandbox', () => {
     expect(await use('hang')).toBe('SandboxOverrun')
     expect(await use('long')).toBe('SandboxRefused')
     expect(await use('hello', '@test/nowhere')).toBe('SandboxLacks')
-    expect(await use('hello', '@test/nothing')).toBe('SandboxRefused')
+    // nor has one that brought something else a tool
+    expect(await use('hello', '@test/nothing')).toBe('SandboxLacks')
     // and is as good as before, and knows nothing of the server's surroundings
     const known = (await use('look around')) as readonly string[]
     expect(known.filter((name) => ['PATH', 'HOME', 'DATABASE_URL'].includes(name))).toEqual([])

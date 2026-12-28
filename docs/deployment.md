@@ -212,7 +212,7 @@ host key(不用 runner 自带的 known_hosts)。发布制品(tag)与批准部署
   每色的沙箱卷分开,server 只连得到本色、也就是本 release 的沙箱。
 - `sandbox-<色>`:同一个镜像,命令换成沙箱,隔离按[沙箱架构](architecture/sandbox.md#隔离):`network_mode: none`、只读根、`cap_drop: ALL`、
   非 root、pids / 内存 / 处理器限额、自己的一个卷;**不给 `.env`**——沙箱的环境只有 socket 路径,没有业务 secret。没有 TCP fallback:
-  socket 不可达时发布公式与计分失败,不退回主进程。内存默认 1 GB(`QUALY_SANDBOX_MEMORY`),六人同时编辑再加编译的实测峰值约 720 MB;
+  socket 不可达时发布公式与计分失败,不退回主进程。内存默认 1.5 GB(`QUALY_SANDBOX_MEMORY`),六人同时编辑再加编译的实测峰值约 720 MB,打开上传的文件另需约 330 MB;
   处理器 2 个。健康检查是连一次 socket:沙箱全部就绪后才有 socket。用量与速度的实测见[公式引擎对比](notes/formula-engines.md)。
 - `tools`(profile `tools`):当前 release 的 server 镜像 + 部署的 `.env` + `storage` 与 `web_releases` 卷,只跑一次性命令
   (`docker compose run --rm tools <命令>`),`QUALY_MIGRATIONS=off`。备份、恢复、基线导入与运维 CLI(`auth set-password`、

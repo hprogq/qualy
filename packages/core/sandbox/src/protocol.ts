@@ -13,9 +13,11 @@ import { LanguageAnswer, LanguageQuestion } from './language.ts'
  * closes the connection under all of them, so both sides measure what they are
  * about to write against `MESSAGE_BYTES`, which leaves room for the envelope.
  *
- * The longest program and the most text one call may hand it fit together.
+ * As long as a file of twenty megabytes, which is a third longer as text, and
+ * what is asked about it. The longest program and the most text one call may
+ * hand it fit many times over.
  */
-export const FRAME_BYTES = 4 * 1024 * 1024
+export const FRAME_BYTES = 32 * 1024 * 1024
 export const MESSAGE_BYTES = FRAME_BYTES - 4 * 1024
 
 /** calls in one run; as many answers as long as an answer gets still fit a message */

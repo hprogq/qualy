@@ -22,7 +22,7 @@ import {
   SandboxRefused,
   type SandboxRefusal,
 } from '../errors.ts'
-import type { Json, LanguageServer, SandboxModule } from '../module.ts'
+import type { Json, LanguageServer, SandboxModule, ToolProcess } from '../module.ts'
 import {
   FRAME_BYTES,
   MESSAGE_BYTES,
@@ -45,14 +45,14 @@ export interface SandboxOptions {
   readonly conversations?: Partial<ConversationLimits>
 }
 
-const toolWorkers = (): Workers =>
+const toolWorkers = ({ memoryMb = 192, waiting = 8 }: ToolProcess = {}): Workers =>
   new Workers({
     module: new URL('./tool-worker.ts', import.meta.url),
     count: 1,
-    waiting: 8,
+    waiting,
     // enough for a whole compiler and its library, which are not kept for
     // somebody who may be back tomorrow
-    processMb: 192,
+    processMb: memoryMb,
     freshAfterMs: 5 * 60_000,
   })
 
@@ -127,8 +127,11 @@ class LanguageServers {
   }
 }
 
+const broughtBy = async (url: string): Promise<SandboxModule> =>
+  ((await import(url)) as { default: SandboxModule }).default
+
 const prepared = async (url: string, shared: string): Promise<Prepared | null> => {
-  const { default: brought } = (await import(url)) as { default: SandboxModule }
+  const brought = await broughtBy(url)
   const server = await brought.languageServer?.()
   if (server === undefined || server === null) return null
   fs.mkdirSync(shared, { recursive: true })
@@ -149,7 +152,11 @@ const handlersLayer = ({ modules, release, conversations: limits }: SandboxOptio
           (made) => Effect.promise(() => made.close()),
         )
       const programs = yield* workers(programWorkers)
-      const tools = yield* workers(toolWorkers)
+      const tools = new Map<string, Workers>()
+      for (const [plugin, url] of modules) {
+        const { tool, toolProcess } = yield* Effect.promise(() => broughtBy(url))
+        if (tool) tools.set(plugin, yield* workers(() => toolWorkers(toolProcess)))
+      }
       const directory = yield* Effect.acquireRelease(
         // its real name: a language server answers with that one
         Effect.sync(() =>
@@ -173,11 +180,12 @@ const handlersLayer = ({ modules, release, conversations: limits }: SandboxOptio
           ),
         Use: ({ plugin, request, deadlineMs }) => {
           const module = modules.get(plugin)
-          if (module === undefined) return Effect.fail(new SandboxLacks())
+          const tool = tools.get(plugin)
+          if (module === undefined || tool === undefined) return Effect.fail(new SandboxLacks())
           return answering(async () => {
             let answer: Json = null
             const job: ToolRequest = { module, request }
-            const timings = await tools.run(job, deadlineMs, (part) => (answer = part as Json))
+            const timings = await tool.run(job, deadlineMs, (part) => (answer = part as Json))
             return { answer, timings }
           })
         },

@@ -104,7 +104,7 @@ x-sandbox: &sandbox
   # what the editor's help stands on is laid out here when it starts
   tmpfs:
     - /tmp:size=128m,noexec,nosuid,nodev
-  mem_limit: ${QUALY_SANDBOX_MEMORY:-1g}
+  mem_limit: ${QUALY_SANDBOX_MEMORY:-1536m}
   cpus: 2
   # the image's own check asks the server; this process has a socket
   healthcheck:

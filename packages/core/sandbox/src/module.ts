@@ -18,7 +18,8 @@ export type Json =
  * Something the plugin can work out and the server must not: one request in,
  * one answer out. It runs in a process of its own, which is thrown away with
  * whatever it was doing when it does not come back in time or takes more
- * memory than there is.
+ * memory than there is. No other plugin's tool runs there, so one that has a
+ * thousand things to do keeps nobody waiting for another.
  */
 export type SandboxTool = (request: Json) => Json | Promise<Json>
 
@@ -54,8 +55,17 @@ export interface LanguageConversation {
   readonly laidOut?: (text: string) => string
 }
 
+/** what a tool is given, where the usual does not suit it */
+export interface ToolProcess {
+  /** heap, in megabytes; what it takes beside that the machine's own limit sees to */
+  readonly memoryMb?: number
+  /** requests that may wait for the one it is at; more are turned away */
+  readonly waiting?: number
+}
+
 export interface SandboxModule {
   readonly tool?: () => Promise<SandboxTool>
+  readonly toolProcess?: ToolProcess
   /** null where this machine has no such server */
   readonly languageServer?: () => Promise<LanguageServer | null>
 }
