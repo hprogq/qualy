@@ -12,14 +12,17 @@ import { CheckTermsChanged, CheckTooLate, CheckUnavailable } from './errors.ts'
 
 const round = { params: Schema.Struct({ batchId: uuidInput }) }
 
+/** what is asked of people, term by term: the first word of a key says what kind of term it is */
+const terms = Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String }))
+
 const choice = Schema.Struct({
   /** nothing until they said something */
   choice: Schema.NullOr(Schema.Literals(['agreed', 'declined', 'withdrawn'])),
   madeAt: Schema.NullOr(Schema.String),
   /** whether what they agreed to still covers what would be done now */
   holds: Schema.Boolean,
-  /** what they are asked, term by term, and the word that says which terms these were */
-  terms: Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String })),
+  terms,
+  /** the word that says which terms these were */
   digest: Schema.String,
 })
 
@@ -29,6 +32,16 @@ const policy = Schema.Struct({
   open: Schema.Boolean,
   /** whether it may still be turned on in this round */
   mayEnable: Schema.Boolean,
+  /** when claims begin to be handed in; null while nobody has set it */
+  filingFrom: Schema.NullOr(Schema.String),
+  filing: Schema.Boolean,
+  /** how many people said what to it by now */
+  agreed: Schema.Number,
+  declined: Schema.Number,
+  /** claims held against their material, and those that could not be */
+  checked: Schema.Number,
+  failed: Schema.Number,
+  terms,
 })
 
 export const checkApiGroup = HttpApiGroup.make('assessmentCheck').add(

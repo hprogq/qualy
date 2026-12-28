@@ -335,7 +335,7 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
         })
         const later = [yield* w.waiting(looked.instanceId), yield* w.waiting(other.instanceId)]
         // and nothing at all where the round has none of it
-        yield* w.decisions.decide(w.admin, w.batchId, false)
+        yield* w.decisions.decide(w.admin, w.batchId, false, 'zh-CN')
         yield* tasks.withdraw(REFRESH, [subject, w.batchId])
         yield* basisFollowed(change)
         const off = yield* tasks.standing(REFRESH, [subject])

@@ -93,6 +93,24 @@ export const writeChoice = ({
       .execute(),
   )
 
+/** how many people of a round said what, each of them by what they said last */
+export const choicesIn = (tenantId: string, batchId: string) =>
+  db
+    .query((k) =>
+      sql<{ choice: Choice; many: number }>`
+        select choice, count(*)::int as many
+        from (
+          select distinct on (user_id) choice from check_choices
+          where tenant_id = ${tenantId} and batch_id = ${batchId}
+          order by user_id, id desc
+        ) last
+        group by choice
+      `
+        .execute(k as never)
+        .then(({ rows }) => rows),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map(({ choice, many }) => [choice, many]))))
+
 // ---------------------------------------------------------------------------
 // looks at claims
 // ---------------------------------------------------------------------------
@@ -137,6 +155,21 @@ export const looked = (tenantId: string, instanceIds: readonly string[]) =>
             .execute(),
         )
         .pipe(Effect.map((rows) => rows.map(({ instanceId }) => instanceId)))
+
+/** how many claims of a batch were looked at, by what came of it */
+export const looksIn = (tenantId: string, batchId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('ReviewCheck')
+        .select(['state', (eb) => eb.fn.countAll<string>().as('many')])
+        .where('tenantId', '=', tenantId)
+        .where('batchId', '=', batchId)
+        .where('setAsideAt', 'is', null)
+        .groupBy('state')
+        .execute(),
+    )
+    .pipe(Effect.map((rows) => new Map(rows.map(({ state, many }) => [state, Number(many)]))))
 
 /** the look that speaks for a round now */
 export const standingCheck = (tenantId: string, instanceId: string) =>

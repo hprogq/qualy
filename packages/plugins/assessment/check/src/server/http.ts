@@ -4,11 +4,16 @@ import { requestLocale } from '@qualy/api-kit/locale'
 import { Api } from '@qualy/api-kit/plugin'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { checkApiGroup } from '../api.ts'
-import { CheckDecisions, type ChoiceView } from './deciding.ts'
+import { CheckDecisions, type ChoiceView, type PolicyView } from './deciding.ts'
 
 const wire = ({ madeAt, ...choice }: ChoiceView) => ({
   ...choice,
   madeAt: madeAt?.toISOString() ?? null,
+})
+
+const policyWire = ({ filingFrom, ...policy }: PolicyView) => ({
+  ...policy,
+  filingFrom: filingFrom?.toISOString() ?? null,
 })
 
 export const checkApiHandlers = HttpApiBuilder.group(
@@ -42,16 +47,23 @@ export const checkApiHandlers = HttpApiBuilder.group(
       .handle(
         'getCheckPolicy',
         Effect.fn('assessmentCheck.policy.handler')(function* ({ params }) {
-          return yield* (yield* CheckDecisions).policy(yield* CurrentUser, params.batchId)
+          const decisions = yield* CheckDecisions
+          return policyWire(
+            yield* decisions.policy(yield* CurrentUser, params.batchId, yield* requestLocale),
+          )
         }),
       )
       .handle(
         'putCheckPolicy',
         Effect.fn('assessmentCheck.decide.handler')(function* ({ params, payload }) {
-          return yield* (yield* CheckDecisions).decide(
-            yield* CurrentUser,
-            params.batchId,
-            payload.enabled,
+          const decisions = yield* CheckDecisions
+          return policyWire(
+            yield* decisions.decide(
+              yield* CurrentUser,
+              params.batchId,
+              payload.enabled,
+              yield* requestLocale,
+            ),
           )
         }),
       ),

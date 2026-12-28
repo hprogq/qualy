@@ -48,6 +48,7 @@
     "./theme/layout-preference.stylex": "./src/theme/layout-preference.stylex.ts",
     "./theme/people-picker.stylex": "./src/theme/people-picker.stylex.ts",
     "./layout-preference-spec": "./src/lib/layout-preference-spec.ts",
+    "./ai-mark": "./src/components/ai-mark.tsx",
     "./alert": "./src/components/alert.tsx",
     "./theme.css": "./src/styles/theme.css",
     "./primary-font": "./src/styles/primary-font.ts",

@@ -27,6 +27,19 @@ export const agreedNow = Effect.fn('Check.agreedNow')(function* (
   return last?.choice === 'agreed' && covers(last.terms, terms)
 })
 
+interface Stage {
+  readonly filing: boolean
+  readonly startsAt: number | null
+}
+
+/** when claims of a round begin to be handed in; null while nobody has set it */
+export const filingFrom = (stages: readonly Stage[]): number | null => {
+  const begins = stages.flatMap(({ filing, startsAt }) =>
+    filing && startsAt !== null ? [startsAt] : [],
+  )
+  return begins.length === 0 ? null : Math.min(...begins)
+}
+
 /**
  * Whether a round may have it at all: it was on when claims began to be
  * handed in, or none have been yet. Whoever filed before had no chance to say
@@ -35,14 +48,11 @@ export const agreedNow = Effect.fn('Check.agreedNow')(function* (
 export const mayBegin = Effect.fn('Check.mayBegin')(function* (
   tenantId: string,
   batchId: string,
-  stages: readonly { readonly filing: boolean; readonly startsAt: number | null }[],
+  stages: readonly Stage[],
 ) {
-  const now = yield* Clock.currentTimeMillis
-  const began = stages
-    .filter(({ filing, startsAt }) => filing && startsAt !== null && startsAt <= now)
-    .map(({ startsAt }) => startsAt!)
-  if (began.length === 0) return true
-  const then = yield* policyOf(tenantId, batchId, new Date(Math.min(...began)))
+  const from = filingFrom(stages)
+  if (from === null || from > (yield* Clock.currentTimeMillis)) return true
+  const then = yield* policyOf(tenantId, batchId, new Date(from))
   return then?.enabled === true
 })
 

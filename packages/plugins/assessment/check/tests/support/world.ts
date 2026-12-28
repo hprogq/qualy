@@ -540,7 +540,7 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
       )
 
     if (options.opened !== false) {
-      yield* decisions.decide(admin, batch.id, true)
+      yield* decisions.decide(admin, batch.id, true, 'zh-CN')
       yield* begin
     }
     return {

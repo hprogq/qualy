@@ -46,12 +46,17 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       (w) =>
         Effect.gen(function* () {
           const luo = w.principal(w.users.luo)
-          expect(yield* w.decisions.policy(w.admin, w.batchId)).toEqual({
+          expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({
             enabled: false,
             open: true,
             mayEnable: true,
+            filing: false,
+            agreed: 0,
+            checked: 0,
           })
-          expect(yield* Effect.flip(w.decisions.decide(luo, w.batchId, true))).toMatchObject({
+          expect(
+            yield* Effect.flip(w.decisions.decide(luo, w.batchId, true, LOCALE)),
+          ).toMatchObject({
             _tag: 'ACCESS_DENIED',
           })
           // nobody is asked about something that is not there
@@ -59,8 +64,10 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
             _tag: 'ASSESSMENT_CHECK_UNAVAILABLE',
           })
           yield* w.begin
-          expect((yield* w.decisions.policy(w.admin, w.batchId)).mayEnable).toBe(false)
-          expect(yield* Effect.flip(w.decisions.decide(w.admin, w.batchId, true))).toMatchObject({
+          expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).mayEnable).toBe(false)
+          expect(
+            yield* Effect.flip(w.decisions.decide(w.admin, w.batchId, true, LOCALE)),
+          ).toMatchObject({
             _tag: 'ASSESSMENT_CHECK_TOO_LATE',
           })
         }),
@@ -71,11 +78,21 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
     inWorld('cd-again', (w) =>
       Effect.gen(function* () {
         const { instanceId } = yield* looked(w)
-        yield* w.decisions.decide(w.admin, w.batchId, false)
+        // whoever runs the round sees how many, and nobody by name
+        expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({
+          filing: true,
+          agreed: 1,
+          declined: 0,
+          checked: 1,
+          failed: 0,
+        })
+        yield* w.decisions.decide(w.admin, w.batchId, false, LOCALE)
         expect(yield* w.advice(instanceId)).toBeNull()
         const quiet = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
         expect(yield* w.waiting(quiet.instanceId)).toBeNull()
-        expect(yield* w.decisions.decide(w.admin, w.batchId, true)).toMatchObject({ enabled: true })
+        expect(yield* w.decisions.decide(w.admin, w.batchId, true, LOCALE)).toMatchObject({
+          enabled: true,
+        })
         // what was found before does not come back
         expect(yield* w.advice(instanceId)).toBeNull()
         const { rows } = yield* runSql<{ enabled: boolean }>(sql`
@@ -192,7 +209,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         const { instanceId } = yield* looked(w)
         yield* w.enable('close')
         expect(yield* w.advice(instanceId)).toBeNull()
-        expect((yield* w.decisions.policy(w.admin, w.batchId)).open).toBe(false)
+        expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).open).toBe(false)
         // taking it back is possible even so
         yield* w.decisions.choose(
           w.principal(w.users.luo),
