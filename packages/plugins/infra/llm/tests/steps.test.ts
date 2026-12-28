@@ -212,9 +212,14 @@ describe.runIf(postgresAvailable)('the steps of an ability', () => {
         Effect.gen(function* () {
           const ask = llm.generateObject({ ...asked, ...letter, step: 'read' })
           expect((yield* ask).value).toEqual({ from: 'Lin', pages: null })
-          for (let n = 0; n < 4; n++) {
+          for (let n = 0; n < 3; n++) {
             expect(yield* Effect.flip(ask)).toMatchObject({ _tag: 'LLM_OUTPUT_INVALID' })
           }
+          // too much to say is no slip, and asking the same again would not help
+          expect(yield* Effect.flip(ask)).toMatchObject({
+            _tag: 'LLM_PROVIDER_FAILED',
+            kind: 'incomplete',
+          })
           expect((yield* ledger(tenantId)).map((row) => row['error_code'])).toEqual([
             null,
             'output-malformed-json',

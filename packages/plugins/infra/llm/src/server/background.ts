@@ -131,6 +131,9 @@ export interface Embedded {
 /** as many texts as every provider takes at once */
 const EMBED_AT_ONCE = 10
 
+/** what the ledger calls an answer that ran into its limit */
+const CUT_SHORT = 'output-cut-short'
+
 /** an answer that came and is not what was asked for */
 class Unreadable extends Error {
   readonly _tag = 'Unreadable'
@@ -362,7 +365,12 @@ export const makeBackground = (deps: {
                 errorCode: unread.code,
               })
               .pipe(Effect.orDie)
-            return yield* Effect.fail(new LlmOutputInvalid({ callId, issue: unread.issue }))
+            return yield* Effect.fail(
+              // asked again it would run into the same limit: not a slip, but too much
+              unread.code === CUT_SHORT
+                ? new LlmProviderFailed({ callId, kind: 'incomplete' })
+                : new LlmOutputInvalid({ callId, issue: unread.issue }),
+            )
           }
           const failure = failureOf(outcome)
           if (failure.provider === undefined) {
@@ -464,7 +472,7 @@ export const makeBackground = (deps: {
     spoken(LanguageModel.generateText({ prompt }), request, reach, told, asJson).pipe(
       Effect.flatMap((answer) =>
         answer.finishReason === 'length'
-          ? Effect.fail(new Unreadable('output-cut-short', 'the answer ran into its limit'))
+          ? Effect.fail(new Unreadable(CUT_SHORT, 'the answer ran into its limit'))
           : Effect.succeed(answer.text),
       ),
     )

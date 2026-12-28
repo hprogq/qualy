@@ -79,9 +79,13 @@ export interface ScriptOptions {
 /**
  * An HttpClient that answers chat completions from a script, in order, and
  * keeps every request body it was sent. Runs out loudly rather than looping.
+ * Questions asked side by side come in any order: for those the script is a
+ * function of the question.
  */
 export const scriptedProvider = (
-  replies: readonly ProviderReply[],
+  replies:
+    | readonly ProviderReply[]
+    | ((request: RecordedRequest, index: number) => ProviderReply | undefined),
   options: ScriptOptions = {},
 ) => {
   const requests: RecordedRequest[] = []
@@ -93,7 +97,8 @@ export const scriptedProvider = (
         request.body._tag === 'Uint8Array' ? new TextDecoder().decode(request.body.body) : '{}'
       requests.push({ url: request.url, body: JSON.parse(text) as Record<string, unknown> })
       const index = next
-      const reply = replies[next++]
+      const reply =
+        typeof replies === 'function' ? replies(requests.at(-1)!, next++) : replies[next++]
       for (const waiter of waiters) {
         if (waiter.count <= requests.length) yield* Deferred.succeed(waiter.arrived, undefined)
       }
