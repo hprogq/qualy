@@ -543,3 +543,49 @@ export const recoveryLinkHydration = async (browser: Browser) => {
     await context.close()
   }
 }
+
+/**
+ * The appearance somebody chose, on the page it is chosen on: said by the html of the
+ * next document, and by the page that takes it over.
+ */
+export const appearanceFirstPaint = async (browser: Browser) => {
+  const context = await signedInContext(browser, 'admin', { width: 1280 })
+  try {
+    const address = `${site}/account/profile`
+    const page = await context.newPage()
+    await page.goto(address)
+    await hydrated(page)
+    await page.locator('[data-look="dark"]').click()
+    await page.waitForFunction(`document.cookie.includes('qualy-theme=dark')`)
+    await page.close()
+    const next = await context.newPage()
+    const errors: string[] = []
+    next.on('pageerror', (error) => errors.push(error.message))
+    let resume!: () => void
+    const scripts = new Promise<void>((resolve) => {
+      resume = resolve
+    })
+    await next.route('**/*', async (route) => {
+      if (route.request().resourceType() === 'script') await scripts
+      await route.continue()
+    })
+    const chosen = () =>
+      inPage<string | undefined>(
+        next,
+        `document.querySelector('[data-look] input:checked')?.closest('[data-look]').dataset.look`,
+      )
+    await next.goto(address, { waitUntil: 'commit' })
+    await next.locator('[data-look]').first().waitFor()
+    const before = await chosen()
+    resume()
+    await hydrated(next)
+    const after = await chosen()
+    check(
+      'shows the chosen appearance from the html on',
+      before === 'dark' && after === 'dark' && errors.length === 0,
+      { before, after, errors },
+    )
+  } finally {
+    await context.close()
+  }
+}

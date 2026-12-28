@@ -3,6 +3,7 @@ export function prepareDocument(
   root: HTMLElement,
   entranceKey?: string,
   notice?: readonly [plain: string, secure: string, channel: string, storageKey: string],
+  themeCookie?: string,
 ): boolean {
   if (
     !('noModule' in document.createElement('script')) ||
@@ -50,6 +51,15 @@ export function prepareDocument(
   root.setAttribute('data-mantine-color-scheme', dark ? 'dark' : 'light')
   if (dark) root.classList.add('dark')
   root.style.colorScheme = dark ? 'dark' : 'light'
+  // The server draws the next document by what was chosen (theme-choice.ts). What it
+  // was told goes with the storage: chosen before it was asked, or cleared since.
+  if (themeCookie !== undefined)
+    try {
+      const said = document.cookie.split('; ').find((part) => part.startsWith(`${themeCookie}=`))
+      const now = `${themeCookie}=${choice === 'light' || choice === 'dark' ? choice : 'system'}`
+      if (said === undefined ? !now.endsWith('=system') : said !== now)
+        document.cookie = `${now}; Path=/; Max-Age=31536000; SameSite=Lax`
+    } catch {}
   // An external sign-in ended in an HTTP redirect. Tell existing documents
   // before hydration, without placing an identity or credential in the hint.
   if (notice !== undefined)

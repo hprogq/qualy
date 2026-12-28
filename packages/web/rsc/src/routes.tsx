@@ -51,6 +51,7 @@ export interface RouteFrames {
     readonly title?: string | undefined
     readonly nonce?: string | undefined
     readonly width?: RenderRequest['width']
+    readonly theme?: RenderRequest['theme']
     readonly children: ReactNode
   }>
   readonly DocumentError: ComponentType
@@ -360,7 +361,7 @@ export const serverRoutes = ({
       path: '',
       shouldRevalidate: frameRevalidation,
       Layout: function DocumentLayout({ children }: { children: ReactNode }) {
-        const { locale, release, nonce, routeTitle, width } = renderRequest()
+        const { locale, release, nonce, routeTitle, width, theme } = renderRequest()
         return (
           <frames.Html
             locale={locale}
@@ -368,6 +369,7 @@ export const serverRoutes = ({
             title={routeTitle}
             nonce={nonce}
             width={width}
+            theme={theme}
           >
             {children}
           </frames.Html>

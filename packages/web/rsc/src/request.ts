@@ -23,6 +23,7 @@ import {
 import { hashKey, type DehydratedState, type QueryKey } from '@tanstack/query-core'
 import type { Coming } from '@qualy/web-runtime/query-handoff'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
+import type { ThemeChoice } from '@qualy/web-runtime/theme-choice'
 
 type Manifest = HttpApiEndpoint.Success<typeof appApiGroup.endpoints.getManifest>['Type']
 
@@ -112,6 +113,8 @@ export interface RenderRequest {
   readonly zone?: string | undefined
   /** the window it is drawn for, as the browser said it or by its name (@qualy/ui/drawn-width) */
   readonly width?: { readonly px: number; readonly said: boolean } | undefined
+  /** the appearance its reader has chosen, as the browser said it (@qualy/web-runtime/theme-choice) */
+  readonly theme?: ThemeChoice | undefined
   /** the document's language, fixed for its whole life */
   readonly locale: SupportedLocale
   /** the build this document is rendered by, named to the api as the page's would be */

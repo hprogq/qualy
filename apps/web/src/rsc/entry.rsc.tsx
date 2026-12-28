@@ -52,6 +52,7 @@ import { DOCUMENT_ZONE_COOKIE, readableDocumentZone } from '@qualy/web-runtime/d
 import type { Manifest } from '@qualy/web-runtime'
 import { Document } from './Document.tsx'
 import { drawnFor, WIDTH_COOKIE } from '@qualy/ui/drawn-width'
+import { THEME_COOKIE, themeChoiceOf } from '@qualy/web-runtime/theme-choice'
 import { HtmlDocument } from './html-document.tsx'
 import { DocumentError, LayoutError, PageError } from './route-error.tsx'
 import { unavailableDocument } from './emergency-document.ts'
@@ -90,6 +91,7 @@ const renderRequestOf = (request: Request, context: RenderContext): RenderReques
       userAgent: request.headers.get('user-agent'),
       mobile: request.headers.get('sec-ch-ua-mobile'),
     }),
+    theme: themeChoiceOf(cookies[THEME_COOKIE]),
     release: { releaseId: webRelease.releaseId, clientProtocol: webRelease.clientProtocol },
     apiOrigin: context.apiOrigin ?? defaultApiOrigin,
     dispatchApi: context.dispatchApi,

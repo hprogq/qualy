@@ -35,6 +35,7 @@
     "./when": "./src/document/when.ts",
     "./span-words": "./src/document/span-words.ts",
     "./document-entrance": "./src/document/entrance.ts",
+    "./theme-choice": "./src/theme-choice.ts",
     "./query": "./src/data/query.ts"
   },
   "peerDependencies": {

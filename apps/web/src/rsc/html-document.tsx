@@ -9,7 +9,8 @@ import { DrawnWidth } from '@qualy/ui/use-mobile'
 import { UiProvider } from '@qualy/ui/provider'
 import { primaryFont } from '@qualy/ui/primary-font'
 import { DocumentLocaleContext } from '@qualy/web-i18n'
-import { ThemeProvider, useTheme, useHydrating } from '@qualy/web-runtime'
+import { type ThemeChoice, ThemeProvider, useTheme, useHydrating } from '@qualy/web-runtime'
+import { THEME_COOKIE } from '@qualy/web-runtime/theme-choice'
 import { bootstrapMessages } from '@qualy/web-i18n/bootstrap'
 import * as m from '@qualy/web-i18n/messages'
 import { releases } from '../release.ts'
@@ -42,7 +43,7 @@ const SESSION_NOTICE = [
  */
 const REVEAL_AT_ONCE = `Object.defineProperty(self,'$RT',{get:function(){},set:function(){},configurable:true});`
 
-const EARLY_DOCUMENT = `${REVEAL_AT_ONCE}(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)}))return;${earlyLayoutPreferences};${earlyColumnWidths};${earlyPressesScript}(root)})()`
+const EARLY_DOCUMENT = `${REVEAL_AT_ONCE}(function(){var root=document.documentElement;if(${settleWidthScript})return;if(!(${earlyDocumentScript})(root,${JSON.stringify(DOCUMENT_ENTRANCE_KEY)},${JSON.stringify(SESSION_NOTICE)},${JSON.stringify(THEME_COOKIE)}))return;${earlyLayoutPreferences};${earlyColumnWidths};${earlyPressesScript}(root)})()`
 
 // Plain selectors and colors: even a browser that cannot load the app must
 // be able to draw this explanation. The script only changes <html>, whose
@@ -73,6 +74,7 @@ export function HtmlDocument({
   title,
   nonce,
   width,
+  theme,
   children,
 }: {
   locale: SupportedLocale
@@ -81,6 +83,8 @@ export function HtmlDocument({
   nonce?: string | undefined
   /** the window this document is drawn for */
   width?: DrawnFor | undefined
+  /** and the appearance its reader has chosen, as far as their browser has said */
+  theme?: ThemeChoice | undefined
   children: ReactNode
 }) {
   // The hint is for the document response, not for an already styled client route.
@@ -136,7 +140,7 @@ export function HtmlDocument({
           <ReleaseRecoveryGate coordinator={releases} copy={bootstrapMessages}>
             <DocumentLocaleContext value={locale}>
               <DrawnWidth value={width}>
-                <ThemeProvider>
+                <ThemeProvider drawn={theme}>
                   <WidgetBridge>{children}</WidgetBridge>
                 </ThemeProvider>
               </DrawnWidth>

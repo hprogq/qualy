@@ -15,6 +15,7 @@ import { acceptRouteErrors } from './rsc/route-errors.ts'
 import { acceptShellHandoff } from './rsc/shell-handoff.ts'
 import { acceptTitleNavigation } from './rsc/title-navigation.ts'
 import {
+  appearanceFirstPaint,
   batchListFirstScreen,
   hydrationPositions,
   pageFirstScreen,
@@ -393,6 +394,7 @@ const checks = async () => {
     }),
   )
   await step('positions through hydration', () => hydrationPositions(browser, batch))
+  await step('the chosen appearance', () => appearanceFirstPaint(browser))
   await step('the first paint of a frame', () => shellFirstPaint(browser))
   await step('the way out of a failure', () => recoveryLinkHydration(browser))
   await step('who holds what', () => grantSurfaces(browser, scratch, batch))

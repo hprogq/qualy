@@ -9,11 +9,12 @@ import {
   type ReactNode,
 } from 'react'
 import { sharedContext } from './shared-context.ts'
+import { THEME_KEY, type ThemeChoice, themeChoiceOf, themeCookie } from './theme-choice.ts'
 
 // Light, dark, or whatever the machine prefers - the third is the default,
 // because a product that ignores the system setting is a product that glows
-// white at midnight. The choice lives in localStorage; nothing about it
-// reaches the server.
+// white at midnight. The choice lives in localStorage, and is said to the
+// server for the documents it draws (theme-choice.ts).
 //
 // The resolved scheme is told to the document root three ways at once, and
 // always together: `data-mode`, which the first frame's own style and the
@@ -25,9 +26,7 @@ import { sharedContext } from './shared-context.ts'
 // once disagreed for one frame in a fresh browser, and the page painted
 // light under a dark chrome.
 
-export type ThemeChoice = 'light' | 'dark' | 'system'
-
-const STORAGE_KEY = 'qualy.theme'
+export type { ThemeChoice }
 
 interface ThemeState {
   /** what the person chose, including "follow the system" */
@@ -44,13 +43,12 @@ const systemPrefersDark = () =>
 
 const storedChoice = (): ThemeChoice => {
   if (typeof window === 'undefined') return 'system'
-  let stored: string | null = null
   try {
-    stored = window.localStorage.getItem(STORAGE_KEY)
+    return themeChoiceOf(window.localStorage.getItem(THEME_KEY))
   } catch {
     // a browser that refuses storage still gets a theme: the system's
+    return 'system'
   }
-  return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
 }
 
 /** what the boot script resolved before any script of ours ran, if it did */
@@ -69,16 +67,22 @@ const applyMode = (mode: 'light' | 'dark') => {
   root.style.colorScheme = mode
 }
 
-// A document a server drew does not know the reader's scheme: the choice is
-// in this browser's storage and the preference in its system. So the server
-// draws the page as nobody chose and the system prefers light, the page's
-// first frame says the same while it hydrates, and the scheme the reader
-// actually has follows straight after (docs/adr/0012-rsc-data-mode.md). The
-// colours are right from the first frame regardless: they follow the root,
-// which the boot script marked before anything was drawn. What waits is only
-// what a component draws differently by scheme, such as an icon.
+// A document a server drew knows what was chosen, where this browser has said so
+// (`drawn`), and never what the system prefers. So the page's first frame says the
+// same as its html while it hydrates, and a system that prefers dark follows straight
+// after (docs/adr/0012-rsc-data-mode.md). The colours are right from the first frame
+// regardless: they follow the root, which the boot script marked before anything was
+// drawn. What waits is only what a component draws differently by a scheme nobody
+// chose, such as an icon.
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+export function ThemeProvider({
+  drawn = 'system',
+  children,
+}: {
+  /** the choice the document was drawn for, as this browser told the server */
+  drawn?: ThemeChoice | undefined
+  children: ReactNode
+}) {
   const [hydrating, setHydrating] = useState(true)
   useEffect(() => {
     // Adopt browser preferences without abandoning code-split server HTML.
@@ -132,7 +136,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setChoice = useCallback(
     (next: ThemeChoice) => {
       try {
-        window.localStorage.setItem(STORAGE_KEY, next)
+        window.localStorage.setItem(THEME_KEY, next)
+        // the next document is drawn by it
+        document.cookie = themeCookie(next)
       } catch {
         // the choice still applies to this page; it will not be remembered
       }
@@ -156,9 +162,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ThemeState>(
     () =>
       hydrating
-        ? { choice: 'system', resolved: 'light', setChoice }
+        ? { choice: drawn, resolved: drawn === 'dark' ? 'dark' : 'light', setChoice }
         : { choice, resolved, setChoice },
-    [hydrating, choice, resolved, setChoice],
+    [hydrating, drawn, choice, resolved, setChoice],
   )
   return <ThemeContext value={value}>{children}</ThemeContext>
 }
