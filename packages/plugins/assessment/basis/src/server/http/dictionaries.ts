@@ -12,6 +12,10 @@ const editionDto = (edition: EditionView) => ({
 })
 
 export const dictionaryHandlers = handlersOf({
+  dictionaryOverview: Effect.fn('assessmentBasis.dictionaryOverview.handler')(function* () {
+    return yield* (yield* Dictionaries).overview(yield* CurrentUser)
+  }),
+
   listDictionaries: Effect.fn('assessmentBasis.listDictionaries.handler')(function* ({ query }) {
     const { offered, ...asked } = query
     const { items, ...page } = yield* (yield* Dictionaries).list(yield* CurrentUser, {

@@ -181,6 +181,8 @@ export const matchColumns = (
   const name = columns.find(({ role }) => role === 'name')
   const empty = known.length === 0
   const names = name === undefined || taken.has(name.key) ? undefined : namesAt(heads, rows, free)
+  /** where the names stand, whether the file calls them as the dictionary does or not */
+  const called = names ?? ats.find((at) => name !== undefined && to.get(at) === name.key)
   return ats.map((at): Mapping => {
     const known_ = to.get(at)
     if (known_ !== undefined) return { at, to: known_ }
@@ -192,7 +194,7 @@ export const matchColumns = (
     }
     // a list that is kept already has the columns somebody wanted: more are for them to ask for
     if (!empty) return { at, to: null }
-    return names !== undefined && callsThem(cells[names]!, cells[at]!)
+    return called !== undefined && callsThem(cells[called]!, cells[at]!)
       ? { at, to: null, as: { name: head, kind: 'text', role: 'other-names' } }
       : { at, to: null, as: { name: head, role: null, ...kindOf(cells[at]!) } }
   })

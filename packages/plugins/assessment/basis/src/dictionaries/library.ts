@@ -45,11 +45,66 @@ export const windowOf = ({ page, limit }: Asked, total: number) => {
   return { size, ...pageWindow(pageNumber(page), size, total) }
 }
 
+/** how many dictionaries come to somebody, by the unit that keeps them */
+export interface DictionariesOverview {
+  readonly all: number
+  readonly units: readonly {
+    readonly id: string
+    readonly name: string
+    readonly many: number
+  }[]
+  /** what only comes to the reader because another unit offers it */
+  readonly offered: number
+}
+
 /** its keepers see what is being changed, and everybody else what is in force */
 const speaking = (scope: AuthorizationScope) =>
   sql<boolean>`${sql.ref('e.id')} = case when ${keptBy(scope, UNIT)}
     then coalesce(${sql.ref('d.draft_edition_id')}, ${sql.ref('d.current_edition_id')})
     else ${sql.ref('d.current_edition_id')} end`
+
+/** the dictionaries that come to somebody, each in the edition they work with */
+const comingTo = (k: Shelf, tenantId: string, scope: AuthorizationScope) =>
+  k
+    .selectFrom('Dictionary as d')
+    .innerJoin('OrgNode as n', (join) =>
+      join.onRef('n.tenantId', '=', 'd.tenantId').onRef('n.id', '=', 'd.orgNodeId'),
+    )
+    .innerJoin('DictionaryEdition as e', (join) =>
+      join.onRef('e.tenantId', '=', 'd.tenantId').on(speaking(scope)),
+    )
+    .where('d.tenantId', '=', tenantId)
+    .where(reach.thereFor(scope, DICTIONARY_ID, UNIT))
+
+export const overviewOf = Effect.fn('Dictionaries.overview')(function* (
+  tenantId: string,
+  scope: AuthorizationScope,
+) {
+  const others = reach.offeredOnly(scope, DICTIONARY_ID, UNIT)
+  const [units, offered] = yield* Effect.all([
+    shelf.query((k) =>
+      comingTo(k, tenantId, scope)
+        .where((eb) => eb.not(others))
+        .select((eb) => ['n.id', 'n.name', eb.fn.countAll<string>().as('many')])
+        .groupBy(['n.id', 'n.name', 'n.path'])
+        .orderBy('n.path')
+        .execute(),
+    ),
+    shelf.query((k) =>
+      comingTo(k, tenantId, scope)
+        .where(others)
+        .select((eb) => eb.fn.countAll<string>().as('many'))
+        .executeTakeFirst(),
+    ),
+  ])
+  const own = units.map(({ id, name, many }) => ({ id, name, many: Number(many) }))
+  const elsewhere = Number(offered?.many ?? 0)
+  return {
+    all: own.reduce((sum, { many }) => sum + many, elsewhere),
+    units: own,
+    offered: elsewhere,
+  } satisfies DictionariesOverview
+})
 
 export const listDictionaries = Effect.fn('Dictionaries.list')(function* (
   tenantId: string,
@@ -64,16 +119,7 @@ export const listDictionaries = Effect.fn('Dictionaries.list')(function* (
 ) {
   const search = asked.search?.trim() ?? ''
   const matching = (k: Shelf) =>
-    k
-      .selectFrom('Dictionary as d')
-      .innerJoin('OrgNode as n', (join) =>
-        join.onRef('n.tenantId', '=', 'd.tenantId').onRef('n.id', '=', 'd.orgNodeId'),
-      )
-      .innerJoin('DictionaryEdition as e', (join) =>
-        join.onRef('e.tenantId', '=', 'd.tenantId').on(speaking(scope)),
-      )
-      .where('d.tenantId', '=', tenantId)
-      .where(reach.thereFor(scope, DICTIONARY_ID, UNIT))
+    comingTo(k, tenantId, scope)
       .$if(asked.unit !== undefined, (q) => q.where('d.orgNodeId', '=', asked.unit!))
       .$if(asked.offered === true, (q) => q.where(reach.offeredOnly(scope, DICTIONARY_ID, UNIT)))
       .$if(search !== '', (q) =>

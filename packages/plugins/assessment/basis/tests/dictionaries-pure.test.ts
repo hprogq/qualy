@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   type Column,
   fit,
+  HEAD_WITHIN,
   kindOf,
   namesIn,
   plainName,
   readCells,
+  ROWS_MOST,
 } from '../src/dictionaries/columns.ts'
 import { figuresOf } from '../src/dictionaries/db.ts'
 import { listNames, nameColumns, nearest } from '../src/dictionaries/finding.ts'
@@ -157,6 +159,22 @@ describe('the columns of a file', () => {
     // what else each is called is told by the names beside it, whatever the column is called
     const listed = matchColumns([empty!], [], heads.slice(0, 4), rows)
     expect(listed.map(({ as }) => as?.role)).toEqual(['name', 'other-names', null, null])
+    // and so it is where the file calls the names as the dictionary does
+    const same = matchColumns([empty!], [], ['名称', ...heads.slice(1, 4)], rows)
+    expect(same.map(({ to, as }) => to ?? as?.role)).toEqual(['a', 'other-names', null, null])
+    // two letters of each name are as good, and two letters of something else are not
+    const cut = matchColumns(
+      [empty!],
+      [],
+      ['机构', '甲', '乙'],
+      [
+        ['澄州技术中心', '澄技', '王宁'],
+        ['远江信息中心', '远信', '李文'],
+        ['海湾职业中心', '海职', '陈远'],
+        ['临川管理中心', '临管', '林知'],
+      ],
+    )
+    expect(cut.map(({ as }) => as?.role)).toEqual(['name', 'other-names', null])
     let n = 0
     const after = columnsAfter([empty!], found, () => `k${String((n += 1))}`)
     expect(after.columns.map(({ name, role }) => [name, role])).toEqual([
@@ -215,6 +233,56 @@ describe('the columns of a file', () => {
         COLUMNS,
       ),
     ).toBe(1)
+  })
+
+  it('stand under whatever is said of the list as a whole', () => {
+    const rows = [
+      ['甲', '核心', '2019', '是'],
+      ['乙', '一般', '2020', '是'],
+      ['丙', '核心', '2020', '否'],
+    ]
+    const head = ['刊名', '级别', '年份', '在办']
+    for (const over of [
+      // who filled it in, and when
+      [['填报单位：资料处', '', '填报日期：', '2027-12-29']],
+      [
+        ['期刊目录', '期刊目录', '期刊目录', '期刊目录'],
+        ['单位', '资料处', '', ''],
+      ],
+      // a heading over several columns
+      [['基本信息', '基本信息', '收录情况', '收录情况']],
+    ]) {
+      expect(headOf([...over, head, ...rows])).toBe(over.length)
+    }
+    // and none of it makes a head of a row that is one of the list
+    expect(headOf([['填报单位：资料处', '', '', ''], ...rows])).toBeNull()
+    expect(
+      headOf([
+        ['示例网', 'https://example.org/甲', '核心'],
+        ['样例网', 'https://example.org/乙', '核心'],
+      ]),
+    ).toBeNull()
+  })
+
+  it('may be as many rows long as a list is, whatever stands over the first', () => {
+    const long = (many: number) =>
+      tablesIn({
+        _tag: 'flow',
+        remarks: [],
+        pieces: [
+          {
+            part: 1,
+            at: 1,
+            text: '',
+            rows: [
+              ['名称', '简称'],
+              ...Array.from({ length: many }, (_, at) => [`名录 ${String(at)}`, String(at)]),
+            ],
+          },
+        ],
+      })
+    expect(long(ROWS_MOST)).toHaveLength(1)
+    expect(long(ROWS_MOST + HEAD_WITHIN)).toBe('too-long')
   })
 
   it('may be one, with a name on every line', () => {

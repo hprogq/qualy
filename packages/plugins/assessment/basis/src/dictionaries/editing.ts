@@ -14,6 +14,7 @@ import {
   type ColumnRole,
   COLUMNS_MOST,
   namesIn,
+  ROWS_MOST,
 } from './columns.ts'
 import {
   addDictionary,
@@ -30,7 +31,6 @@ import {
   writeRows,
 } from './db.ts'
 import { type Counts, draftFor, recount } from './draft.ts'
-import { ROWS_MOST } from './tables.ts'
 
 // A dictionary written by hand: its columns, and its rows cell by cell. All
 // of it goes into the edition nobody has published yet.

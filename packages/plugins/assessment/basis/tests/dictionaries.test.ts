@@ -149,6 +149,9 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
       nameless: 0,
     })
     expect(next.columns[0]!.seen).toHaveLength(3)
+    // each of the first rows, by a few words of it
+    expect(preview.heads[0]).toEqual(preview.columns.map(({ name }) => name).slice(0, 6))
+    expect(preview.heads.length).toBeLessThanOrEqual(10)
     // looking at a file changes nothing
     expect(result.untouched.draft).toBeNull()
     expect(result.other.counts).toMatchObject({ fresh: 2, changed: 0, same: 2 })
@@ -470,6 +473,10 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
           late,
           offered: yield* names({ offered: true }),
           all: yield* names(),
+          counts: [yield* d.overview(south), yield* d.overview(w.admin)].map((one) => ({
+            ...one,
+            units: one.units.map(({ name, many }) => [name, many]),
+          })),
           seen,
           rows: rows.total,
           own: own.items.map(({ unit, changes, published }) => [unit.name, changes, published]),
@@ -489,6 +496,18 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(result.late).toBe('ASSESSMENT_DICTIONARY_CHANGED')
     expect(result.offered).toEqual([['北区', true]])
     expect(result.all).toHaveLength(2)
+    // counted as they are listed: what nobody published is its keepers' alone
+    expect(result.counts).toEqual([
+      { all: 2, units: [['示例公司', 1]], offered: 1 },
+      {
+        all: 3,
+        units: [
+          ['示例公司', 2],
+          ['北区', 1],
+        ],
+        offered: 0,
+      },
+    ])
     // what is being changed is nobody's but its keepers'
     expect(result.seen).toMatchObject({ keeps: false, draft: null, current: { number: 1 } })
     expect(result.rows).toBe(6)

@@ -99,20 +99,27 @@ export function Work({
   children,
   foot,
   label,
+  still = false,
   onScroll,
 }: {
   readonly bar: ReactNode
   readonly children: ReactNode
   readonly foot?: ReactNode
   readonly label: string
+  /** what stands in it scrolls by itself */
+  readonly still?: boolean
   readonly onScroll?: UIEventHandler<HTMLDivElement>
 }) {
   return (
     <section aria-label={label} {...stylex.props(styles.work)}>
       {bar}
-      <div data-work-scroll="" onScroll={onScroll} {...stylex.props(styles.scroll)}>
-        {children}
-      </div>
+      {still ? (
+        children
+      ) : (
+        <div data-work-scroll="" onScroll={onScroll} {...stylex.props(styles.scroll)}>
+          {children}
+        </div>
+      )}
       {foot}
     </section>
   )

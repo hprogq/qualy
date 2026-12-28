@@ -27,6 +27,10 @@ export interface Column {
 /** what a row says, by the keys of the columns; nothing for an empty cell */
 export type Cells = Readonly<Record<string, string>>
 
+/** longer than this it is somebody's database, and no list anybody keeps by hand */
+export const ROWS_MOST = 20_000
+/** the table of a file begins within as many rows, whatever is said over it */
+export const HEAD_WITHIN = 10
 /** as many columns, as many letters in a cell, and as many choices as anybody looks through */
 export const COLUMNS_MOST = 60
 export const CELL_MOST = 2_000

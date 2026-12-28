@@ -9,7 +9,7 @@ import { FILE_MOST } from '../charters/importing.ts'
 import { fileOf } from '../charters/pictures.ts'
 import { DictionaryImportRefused, type DictionaryNotFound, DictionaryRefused } from '../errors.ts'
 import type { DictionaryAccess } from './access.ts'
-import { type Column, type ColumnKind, COLUMNS_MOST } from './columns.ts'
+import { type Column, type ColumnKind, COLUMNS_MOST, HEAD_WITHIN, ROWS_MOST } from './columns.ts'
 import {
   changeEdition,
   type DictionaryRecord,
@@ -23,7 +23,7 @@ import { draftFor, recount } from './draft.ts'
 import { columnKey } from './editing.ts'
 import { followable, type Mapping, matchColumns } from './matching.ts'
 import { columnsAfter, type KnownRow, type Plan, planOf } from './planning.ts'
-import { type FoundTable, headOf, ROWS_MOST, tablesIn } from './tables.ts'
+import { type FoundTable, headOf, tablesIn } from './tables.ts'
 
 // A list somebody has as a file, brought into a dictionary.
 //
@@ -51,6 +51,8 @@ export interface Preview {
   readonly tables: readonly { readonly name: string; readonly rows: number }[]
   readonly table: number
   readonly head: number | null
+  /** what the first rows of it say, for whoever knows better which of them names the columns */
+  readonly heads: readonly (readonly string[])[]
   readonly existing: 'update' | 'keep'
   readonly columns: readonly (Mapping & {
     /** what the file calls it; empty where it does not */
@@ -100,6 +102,9 @@ export interface ImportingMethods {
 
 /** as many different words as show what is in a column */
 const SEEN_MOST = 3
+/** as many as tell one row from another, and as much of each */
+const HEAD_CELLS = 6
+const HEAD_LETTERS = 24
 
 interface Kept {
   readonly id: string
@@ -176,6 +181,13 @@ const readAs = (
       tables: tables.map((one) => ({ name: one.name, rows: one.rows.length })),
       table,
       head,
+      heads: all
+        .slice(0, HEAD_WITHIN)
+        .map((row) =>
+          [...new Set(row.filter((cell) => cell !== ''))]
+            .slice(0, HEAD_CELLS)
+            .map((cell) => [...cell].slice(0, HEAD_LETTERS).join('')),
+        ),
       existing,
       columns: mappings.map((mapping, at) => {
         const key = after.keys.get(at)

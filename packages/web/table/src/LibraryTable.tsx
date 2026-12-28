@@ -83,6 +83,8 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
+  // nothing is said beside it that it would have to leave room for
+  alone: { minWidth: 0, maxWidth: 'none', flexShrink: 1 },
   about: {
     minWidth: 0,
     overflow: 'hidden',
@@ -247,14 +249,16 @@ function Rows<Row extends LibraryRow>({
                 type="button"
                 title={row.name}
                 onClick={() => onOpen(row.id)}
-                {...stylex.props(styles.name)}
+                {...stylex.props(styles.name, !row.description && styles.alone)}
               >
                 {row.name}
               </button>
               {row.tag}
-              <span title={row.description ?? undefined} {...stylex.props(styles.about)}>
-                {row.description}
-              </span>
+              {row.description && (
+                <span title={row.description} {...stylex.props(styles.about)}>
+                  {row.description}
+                </span>
+              )}
             </span>
           </td>
           {columns.map((column, at) => (

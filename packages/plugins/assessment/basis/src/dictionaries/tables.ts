@@ -1,5 +1,5 @@
 import type { Opened } from '@qualy/plugin-documents/document'
-import { type Column, grouped } from './columns.ts'
+import { type Column, COLUMNS_MOST, grouped, HEAD_WITHIN, ROWS_MOST } from './columns.ts'
 import { alike } from './matching.ts'
 
 // The tables in a file somebody brings, whatever kind of file it is: the
@@ -14,10 +14,6 @@ export interface FoundTable {
 }
 
 export type TablesRefused = 'locked' | 'kind' | 'broken' | 'too-long' | 'no-table'
-
-/** longer or wider than this it is somebody's database and no list anybody keeps by hand */
-export const ROWS_MOST = 20_000
-export const WIDE_MOST = 60
 
 const even = (rows: readonly (readonly string[])[]): readonly (readonly string[])[] => {
   const wide = Math.max(0, ...rows.map((row) => row.length))
@@ -109,23 +105,44 @@ export const tablesIn = (opened: Opened): readonly FoundTable[] | TablesRefused 
     }
   }
   if (tables.length === 0) return 'no-table'
-  return tables.some(({ rows }) => rows.length > ROWS_MOST || rows[0]!.length > WIDE_MOST)
+  // what stands over the first row of a list is none of its rows
+  return tables.some(
+    ({ rows }) => rows.length > ROWS_MOST + HEAD_WITHIN || rows[0]!.length > COLUMNS_MOST,
+  )
     ? 'too-long'
     : tables
 }
 
-/** a table begins within as many rows, whatever is said over it */
-const HEAD_WITHIN = 10
 /** as alike as a column's name and what a file calls it have to be */
 const SURELY = 0.75
+
+/** as many of the columns as a row has a word for, where it is about the columns at all */
+const NAMED = 0.6
+/** a cell that says something of the whole list, and names no column: who filled it in, and when */
+const SPEAKS = /\p{L}\s*[:：](?!\/\/)\s*\S/u
+
+/**
+ * Whether a row stands over the one that names the columns: a title, which is
+ * the same all the way across, what is said of the list as a whole, or a
+ * heading that several columns next to each other have in common.
+ */
+const overTheHead = (row: readonly string[], said: readonly string[]): boolean => {
+  const apart = row.filter((cell, n) => cell !== '' && cell !== row[n - 1]).length
+  const distinct = new Set(said).size
+  return (
+    distinct < 2 ||
+    said.length < row.length * NAMED ||
+    said.some((cell) => SPEAKS.test(cell)) ||
+    (distinct < said.length && apart === distinct)
+  )
+}
 
 /**
  * Which row says what the columns are; null where none does.
  *
  * It names every column, no two alike, and says of none what the rows under
- * it say. A title set across the whole table is the same all the way. A row
- * that calls its columns as the dictionary does needs no other sign, and a
- * list of one column has none.
+ * it say. A row that calls its columns as the dictionary does needs no other
+ * sign, and a list of one column has none.
  */
 export const headOf = (
   rows: readonly (readonly string[])[],
@@ -141,10 +158,9 @@ export const headOf = (
   if (called !== -1) return called
   for (const [at, row] of first.entries()) {
     const said = row.filter((cell) => cell !== '')
-    const distinct = new Set(said)
-    if (distinct.size < 2) continue
+    if (overTheHead(row, said)) continue
     const under = rows.slice(at + 1, at + 40)
-    const names = distinct.size === said.length && said.length >= row.length * 0.6
+    const names = new Set(said).size === said.length
     const figures = said.filter((cell) => /^[\d.,%/\-年月日\s]+$/u.test(cell.normalize('NFKC')))
     const again = row.filter(
       (cell, n) => cell !== '' && under.filter((other) => other[n] === cell).length > 0,

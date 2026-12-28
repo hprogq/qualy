@@ -147,6 +147,8 @@ const preview = Schema.Struct({
   tables: Schema.Array(Schema.Struct({ name: Schema.String, rows: Schema.Number })),
   table: Schema.Number,
   head: Schema.NullOr(Schema.Number),
+  /** what the first rows say, one of which may name the columns */
+  heads: Schema.Array(Schema.Array(Schema.String)),
   existing: Schema.Literals(['update', 'keep']),
   columns: Schema.Array(
     Schema.Struct({
@@ -238,6 +240,16 @@ const refusals = [DictionaryNotFound, AccessDenied] as const
 const root = '/assessment/dictionaries'
 
 export const dictionaryEndpoints = [
+  /** how many there are, by the unit that keeps them */
+  HttpApiEndpoint.get('dictionaryOverview', `${root}/overview`, {
+    success: Schema.Struct({
+      all: Schema.Number,
+      units: Schema.Array(Schema.Struct({ ...unit.fields, many: Schema.Number })),
+      /** what only comes to the reader because another unit offers it */
+      offered: Schema.Number,
+    }),
+    error: [AccessDenied],
+  }).middleware(Authenticated),
   HttpApiEndpoint.get('listDictionaries', root, {
     query: Schema.Struct({
       ...numberedPageQuery,

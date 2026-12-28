@@ -16,6 +16,14 @@
       "react-server": "./src/client/ChartersPage.server.tsx",
       "default": "./src/client/ChartersPage.tsx"
     },
+    "./client/DictionariesPage": {
+      "react-server": "./src/client/DictionariesPage.server.tsx",
+      "default": "./src/client/DictionariesPage.tsx"
+    },
+    "./client/DictionaryPage": {
+      "react-server": "./src/client/DictionaryPage.server.tsx",
+      "default": "./src/client/DictionaryPage.tsx"
+    },
     "./client/api": "./src/client/api.ts",
     "./client/points/RoundPoints": "./src/client/points/RoundPoints.tsx",
     "./client/points/RoundPointsFigure": "./src/client/points/RoundPointsFigure.tsx",

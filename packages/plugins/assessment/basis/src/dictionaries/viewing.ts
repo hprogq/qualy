@@ -32,8 +32,10 @@ import {
 } from './db.ts'
 import {
   type Asked,
+  type DictionariesOverview,
   type DictionaryLine,
   listDictionaries,
+  overviewOf,
   type Paged,
   usesOf,
   windowOf,
@@ -90,6 +92,7 @@ interface InColumns {
 type Uses = Effect.Success<ReturnType<typeof usesOf>>
 
 export interface ViewingMethods {
+  readonly overview: (as: Principal) => Effect.Effect<DictionariesOverview, AccessDenied>
   readonly list: (
     as: Principal,
     asked: Asked & {
@@ -176,6 +179,10 @@ export const makeViewing = (
   })
 
   return {
+    overview: Effect.fn('Dictionaries.overviewFor')((as) =>
+      withDb(Effect.flatMap(access.requireReach(as), (scope) => overviewOf(as.tenantId, scope))),
+    ),
+
     list: Effect.fn('Dictionaries.listFor')((as, asked) =>
       withDb(
         Effect.flatMap(access.requireReach(as), (scope) =>

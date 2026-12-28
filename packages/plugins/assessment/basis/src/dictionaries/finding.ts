@@ -116,11 +116,20 @@ const meeting = (word: Said, pairs: ReadonlySet<string>, name: Said): Found | nu
   return ways.toSorted((one, other) => other.near - one.near)[0] ?? null
 }
 
-/** whether one name is another cut short */
+/**
+ * Whether one name may be another cut short. Two letters of a name in their
+ * order are enough: by themselves they say little, and this is asked of a
+ * whole column of them at a time.
+ */
 export const shortens = (short: string, long: string): boolean => {
-  const word = saidOf(short)
-  const how = word.plain === '' ? null : meeting(word, new Set(word.grams), saidOf(long))?.how
-  return how === 'part' || how === 'short'
+  const [word, name] = [saidOf(short), saidOf(long)]
+  if (word.plain === '') return false
+  const how = meeting(word, new Set(word.grams), name)?.how
+  if (how === 'part' || how === 'short') return true
+  const { words } = word
+  return (
+    words.length >= LETTERS_LEAST && words.length < name.words.length && inOrder(words, name.words)
+  )
 }
 
 /** a name of a row, where it stands, and how sure it is that the row is meant by it */
