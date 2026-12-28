@@ -13,7 +13,10 @@
       "react-server": "./src/client/TerminologyPage.server.tsx",
       "default": "./src/client/TerminologyPage.tsx"
     },
-    "./client/TermsFigure": "./src/client/TermsFigure.tsx",
+    "./client/TermsFigure": {
+      "react-server": "./src/client/TermsFigure.server.tsx",
+      "default": "./src/client/TermsFigure.tsx"
+    },
     "./client/api": "./src/client/api.ts",
     "./client/terms": "./src/client/terms.ts",
     "./db": "./src/db/entities.ts",

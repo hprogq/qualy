@@ -111,6 +111,25 @@ describe('the terminology screen', () => {
     expect(first()).toBe(before)
   })
 
+  it('waits with as many terms as there are, which every page knows', async () => {
+    for (const many of [1, 2]) {
+      const terms = later(terminology())
+      const words = Object.fromEntries(['a', 'b'].slice(0, many).map((id) => [id, id]))
+      const { unmount } = await open(
+        { getTerminology: terms.read },
+        {
+          manifest: vi.fn(() =>
+            Effect.succeed({ ...emptyManifest(), context: { [TERMS_CONTEXT]: words } }),
+          ),
+        },
+      )
+      await expect.element(page.getByText('简体中文').first()).toBeVisible()
+      expect(page.getByText('简体中文').elements()).toHaveLength(many)
+      expect(page.getByText('English').elements()).toHaveLength(many)
+      await unmount()
+    }
+  })
+
   it("has a line to each language, with the product's own word beside it", async () => {
     await open({ getTerminology: () => Effect.succeed(terminology({ 'zh-CN': '工号' }, 1)) })
     await expect.element(field('简体中文')).toHaveValue('工号')

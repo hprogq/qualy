@@ -33,7 +33,7 @@ import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Seek } from '@qualy/web-table/seek'
 import { TermLines, TermsHead, TermsWait } from './TermLines.tsx'
-import { useTerminology } from './terms.ts'
+import { useTermCount, useTerminology } from './terms.ts'
 import { useTermDrafts } from './use-term-drafts.ts'
 import * as m from '#messages'
 
@@ -44,6 +44,8 @@ import * as m from '#messages'
 const LOG = 'log'
 /** so many terms are found by looking */
 const FEW = 8
+/** more of them than a window holds are not drawn while they are waited for */
+const MOST_WAITING = 6
 
 const styles = stylex.create({
   moved: { fontWeight: 600 },
@@ -67,6 +69,7 @@ export default function TerminologyPage() {
   const [sought, setSought] = usePageQueryState('q')
   const write = usePageQueryUpdate()
   const read = useTerminology()
+  const many = useTermCount()
   const terms = [...(read.data?.terms ?? [])].sort((a, b) => a.order - b.order)
   const categories = [...(read.data?.categories ?? [])]
     .sort((a, b) => a.order - b.order)
@@ -180,7 +183,7 @@ export default function TerminologyPage() {
                 skeleton={
                   <>
                     <TermsHead />
-                    <TermsWait />
+                    <TermsWait terms={Math.min(Math.max(1, many), MOST_WAITING)} />
                   </>
                 }
               >

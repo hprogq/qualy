@@ -166,8 +166,12 @@ export function TermLines({ term, drafts }: { term: TermView; drafts: TermDrafts
   )
 }
 
-/** a few terms before their words are here, each with a line to every language */
-export function TermsWait({ terms = 3 }: { terms?: number }) {
+/**
+ * The terms before their words are here, each with a line to every language. How many
+ * there are is known on every page, and no more of them are drawn: a reader took the
+ * languages that stood there again and again for a page drawn twice.
+ */
+export function TermsWait({ terms }: { terms: number }) {
   return (
     <div aria-hidden>
       {Array.from({ length: terms }, (_, at) => (
@@ -175,6 +179,7 @@ export function TermsWait({ terms = 3 }: { terms?: number }) {
           <div {...stylex.props(styles.about)}>
             <Words w={[64, 88, 72][at % 3]!} h={12} xstyle={styles.name} />
             <Words w={[168, 140, 184][at % 3]!} h={9} xstyle={styles.says} />
+            <Words w={[196, 164, 212][at % 3]!} h={9} xstyle={styles.seen} />
           </div>
           <div {...stylex.props(styles.words)}>
             {supportedLocales.map((locale) => (
