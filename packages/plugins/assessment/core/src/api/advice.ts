@@ -57,7 +57,12 @@ export const adviceView = Schema.Struct({
       determinationId: Schema.String,
       value: Schema.Union([Schema.String, Schema.Number, Schema.Boolean]),
       note: Schema.NullOr(Schema.String),
-      basisIds: Schema.Array(Schema.String),
+      by: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          kind: Schema.Literals(['rule', 'condition', 'method', 'clause', 'list', 'entry']),
+        }),
+      ),
       at,
     }),
   ),

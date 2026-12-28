@@ -259,18 +259,20 @@ export const comparedTo = (
             determinationId: determination.id,
             value,
             note: sum,
-            basisIds: basisIdsOf(rules, answer.rules ?? []),
+            by: workedOutBy(rules, answer.rules ?? []),
             at,
           },
   }
 }
 
 /** the things a question is judged by, by the names an answer gives them */
-export const basisIdsOf = (
-  rules: readonly NamedRule[],
-  names: readonly string[],
-): readonly string[] =>
-  names.flatMap((name) => {
+const workedOutBy = (rules: readonly NamedRule[], names: readonly string[]): ValueFound['by'] =>
+  names.flatMap((name): ValueFound['by'] => {
     const rule = rules.find((one) => one.name === name.trim())
-    return rule ? [rule.basis?.id ?? 'rule'] : []
+    if (rule === undefined) return []
+    return [
+      rule.basis === null
+        ? { id: 'rule', kind: 'rule' }
+        : { id: rule.basis.id, kind: rule.basis.kind },
+    ]
   })

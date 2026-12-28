@@ -71,7 +71,7 @@ const hintsOf = (said: readonly HintsDto[]): Hints | null => {
     proposed: (id) => values.get(id),
     answer: (id) => answers.get(id),
     conditions,
-    used: [...values.values()].flatMap(({ basisIds }) => basisIds),
+    used: [...values.values()].flatMap(({ by }) => by.map(({ id }) => id)),
     notices: said.flatMap((one) => one.notices),
     unread: said.flatMap((one) => one.unread),
     tones: [

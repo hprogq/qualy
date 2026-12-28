@@ -162,7 +162,13 @@ describe('what the material says beside what was filed', () => {
       says: 'same',
       note: { _tag: 'sum', parts: ['3.5', '4', '2'], total: '9.5' },
     })
-    expect(sum.value).toMatchObject({ value: '9.5', basisIds: ['point-1', 'rule'] })
+    expect(sum.value).toMatchObject({
+      value: '9.5',
+      by: [
+        { id: 'point-1', kind: 'method' },
+        { id: 'rule', kind: 'rule' },
+      ],
+    })
     expect(sameNumber(3.3333, '3.33')).toBe(true)
     expect(sameNumber(99.8, '100')).toBe(false)
     expect(sameNumber(2024, 2025)).toBe(false)

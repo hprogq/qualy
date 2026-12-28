@@ -11,7 +11,7 @@ import {
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useLocale } from '@qualy/web-i18n'
+import { useList, useLocale } from '@qualy/web-i18n'
 import { usePickerWords } from '@qualy/web-i18n/picker-words'
 import { AtomicValueField } from '@qualy/web-value-form/InputValueForm'
 import { useWhen } from '@qualy/web-runtime/when'
@@ -438,6 +438,7 @@ function Proposed({
   passing: Passing
   hints: Hints | null
 }) {
+  const listed = useList()
   const value = hints?.proposed(id)
   if (value === undefined || determination.locked) return null
   const says = determination.say(id, value.value)
@@ -446,7 +447,7 @@ function Proposed({
     <Proposal
       name={name}
       says={says}
-      from={proposedBy(value.basisIds)}
+      from={proposedBy(value, listed)}
       disabled={determination.locked}
       onTake={() => determination.take(id, value.value)}
     />

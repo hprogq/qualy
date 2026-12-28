@@ -2,6 +2,7 @@ import { Context, Effect, Layer } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { type Contributed, ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { announce } from '../live/events.ts'
+import type { BasisText } from './basis.ts'
 
 // What somebody who looked at the material before has to say about it, for
 // whoever judges the claim.
@@ -65,14 +66,20 @@ export interface Notice {
   readonly at: readonly Spot[]
 }
 
+/** something a question is judged by: a `BasisText`, or the rule written on the question itself */
+export interface WorkedOutBy {
+  /** the text's own, and `rule` for the rule */
+  readonly id: string
+  readonly kind: 'rule' | BasisText['kind']
+}
+
 /** a value a determination could take, for the reviewer to take or leave */
 export interface ProposedValue {
   readonly determinationId: string
   readonly value: string | number | boolean
   /** why: in one sentence, and by which of the things the question is judged by */
   readonly note: string | null
-  /** `BasisText`s, and `rule` for the one written on the question itself */
-  readonly basisIds: readonly string[]
+  readonly by: readonly WorkedOutBy[]
   readonly at: readonly Spot[]
 }
 

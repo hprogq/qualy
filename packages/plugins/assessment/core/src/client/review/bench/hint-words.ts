@@ -1,16 +1,29 @@
-import { type Hints, SUBJECT, toneOf } from './hints.ts'
+import { type Hints, type ProposedValue, SUBJECT, toneOf } from './hints.ts'
 import type { BenchRow } from './rows.ts'
 import * as m from '#messages'
 
 // What hints say, in the words of the bench.
 
-/** what a value was proposed by */
-export const proposedBy = (basisIds: readonly string[]): string =>
-  basisIds.length === 0
-    ? m.bench_hintByMaterial()
-    : basisIds.every((id) => id === 'rule')
-      ? m.bench_hintByRule()
-      : m.bench_hintByBasis()
+const BY: Readonly<Record<ProposedValue['by'][number]['kind'], () => string>> = {
+  rule: m.bench_hintByRule,
+  condition: m.bench_hintByPoints,
+  method: m.bench_hintByPoints,
+  clause: m.bench_hintByClauses,
+  list: m.bench_hintByLists,
+  entry: m.bench_hintByLists,
+}
+
+/** what a value was worked out by: each kind of it once, and the material where there is none */
+export const proposedBy = (
+  { by }: ProposedValue,
+  listed: (names: readonly string[]) => string,
+): string =>
+  m.bench_hintBy({
+    what:
+      by.length === 0
+        ? m.bench_hintByMaterial()
+        : listed([...new Set(by.map(({ kind }) => BY[kind]()))]),
+  })
 
 export interface Quote {
   readonly key: string

@@ -57,7 +57,7 @@ const hintsOf = (over: Partial<HintsDto> = {}): HintsDto => ({
       determinationId: 'rec-level',
       value: 'provincial',
       note: null,
-      basisIds: [],
+      by: [],
       at: [spot({ attachmentId: two.id })],
     },
   ],
@@ -139,6 +139,22 @@ describe('the hints of the bench', () => {
     await page.getByRole('button', { name: '恢复' }).click()
     await expect.poll(says).toContain('国家级')
     await expect.element(offer).toBeVisible()
+  })
+
+  it.each([
+    { by: [], says: '根据材料' },
+    {
+      by: [
+        { id: 'clause:1', kind: 'clause' },
+        { id: 'entry:1:2', kind: 'entry' },
+        { id: 'clause:2', kind: 'clause' },
+      ],
+      says: '根据章程、业务字典',
+    },
+  ] as const)('say what a value was worked out by: $says', async ({ by, says }) => {
+    const [value] = hintsOf().values
+    await open({ hints: hintsOf({ values: [{ ...value!, by }] }) })
+    await expect.element(page.getByText(says, { exact: true })).toBeVisible()
   })
 
   it('list the conditions, those that are met folded away among many', async () => {

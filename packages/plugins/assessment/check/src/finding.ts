@@ -87,11 +87,17 @@ export const NoticeFound = Schema.Struct({
 })
 export type NoticeFound = typeof NoticeFound.Type
 
+/** a thing the question is judged by, and `rule` for the rule written on it */
+const WorkedOutBy = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(['rule', 'condition', 'method', 'clause', 'list', 'entry']),
+})
+
 export const ValueFound = Schema.Struct({
   determinationId: Schema.String,
   value: Schema.Union([Schema.String, Schema.Number, Schema.Boolean]),
   note: Schema.NullOr(Note),
-  basisIds: Schema.Array(Schema.String),
+  by: Schema.Array(WorkedOutBy),
   at,
 })
 export type ValueFound = typeof ValueFound.Type
