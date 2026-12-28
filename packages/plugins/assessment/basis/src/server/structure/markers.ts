@@ -62,10 +62,12 @@ const beginningsOf = (line: string): readonly Beginning[] => {
   if (word !== undefined) starts.add(word.length)
   return [...starts].flatMap((at) => {
     const prefix = text.slice(0, at)
-    // a letter of a word is no number
+    // a letter of a word is no number, and the end of a number is none of its own: 十一 is not 一
     const inWord = /\p{L}$/u.test(prefix) && !WIDE_LETTER.test(prefix.slice(-1))
+    const inNumber = HAN_NUMERAL.test(prefix)
     return numeralsAt(text.slice(at))
       .filter(({ kind }) => !inWord || (kind !== 'letter' && kind !== 'roman'))
+      .filter(({ kind }) => !inNumber || kind !== 'han')
       .map(({ kind, style, path, length }) => ({
         prefix,
         kind,
@@ -77,6 +79,7 @@ const beginningsOf = (line: string): readonly Beginning[] => {
   })
 }
 
+const HAN_NUMERAL = /[零〇一二三四五六七八九十百]$/u
 const WIDE_LETTER = /[\p{sc=Han}\p{sc=Hangul}\p{sc=Hiragana}\p{sc=Katakana}]/u
 
 const siteOf = ({ prefix, kind, style }: Beginning) => `${norm(prefix)}|${kind}${style}`
@@ -164,6 +167,28 @@ export const follows = (next: readonly number[], before: readonly number[]): boo
   over(next) === over(before) &&
   lastOf(next) === lastOf(before) + 1
 
+/** numbers that are missing between two others, before it may be another list altogether */
+const GAP_MOST = 3
+
+/** by how many a number of the same list comes after another; 0 where it does not */
+const stepsTo = (next: readonly number[], before: readonly number[]): number =>
+  next.length === before.length && over(next) === over(before)
+    ? Math.max(0, lastOf(next) - lastOf(before))
+    : 0
+
+/** whether one number comes after another with no more than a few of them missing between the two */
+export const leapsTo = (next: readonly number[], before: readonly number[]): boolean => {
+  const steps = stepsTo(next, before)
+  return steps > 0 && steps <= GAP_MOST
+}
+
+/** whether one comes after another at all, however many of them are missing: whole pages may be */
+export const comesAfter = (next: readonly number[], before: readonly number[]): boolean =>
+  stepsTo(next, before) > 0
+
+/** whether the numbers of a shape say what they are numbers of: 第3条, Article 3, § 3 */
+export const worded = (shape: string): boolean => /^[^|]*[\p{L}§]|[\p{L}§][^|]*$/u.test(shape)
+
 /** whether a number begins something: 1, or 3.1 */
 export const begins = (path: readonly number[]): boolean => lastOf(path) === 1
 
@@ -200,6 +225,16 @@ export const shapesIn = (lines: readonly Marked[]): ReadonlyMap<string, Shape> =
       const later = all[n + 1]?.path
       if (before !== undefined && follows(path, before)) onwards += 1
       else if (begins(path) || (before === undefined && later && follows(later, path))) anew += 1
+      // some were struck out or could not be read, and the list goes on after them
+      else if (
+        before &&
+        later &&
+        ((leapsTo(path, before) && leapsTo(later, path)) ||
+          (worded(key) && comesAfter(path, before) && follows(later, path)))
+      ) {
+        last.set(part, path)
+        continue
+      }
       // one that fits nowhere is another kind of number that looks the same, and breaks nothing
       else {
         if (sure) odd += 1

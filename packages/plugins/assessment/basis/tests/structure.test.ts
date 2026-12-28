@@ -345,6 +345,71 @@ describe('the parts of a numbered text', () => {
   })
 })
 
+describe('a numbered text with parts missing', () => {
+  const HAN = '一 二 三 四 五 六 七 八 九 十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十'
+  const numbers = HAN.split(' ')
+  /** twenty articles in four chapters, but for the ones that were struck out or not read */
+  const book = (missing: readonly number[]) =>
+    flow(
+      numbers
+        .flatMap((number, n) => [
+          ...(n % 6 === 0 ? [`第${numbers[n / 6]!}章　作业${number}`] : []),
+          ...(missing.includes(n + 1) ? [] : [`第${number}条　作业人员应当按规定登记。`]),
+        ])
+        .join('\n'),
+    )
+
+  it.each([[2], [5], [7], [10], [11], [13], [15], [5, 6], [6, 7, 8]])(
+    'has all the others in their chapters without article %s',
+    (...missing) => {
+      const { blocks } = cut(book(missing))
+      const there = numbers.filter((_, n) => !missing.includes(n + 1))
+      expect(
+        blocks.filter(({ shape }) => shape === '第|han|条').map(({ marker }) => marker),
+      ).toEqual(there.map((number) => `第${number}条`))
+      expect(outline(blocks).filter((line) => !line.startsWith('  '))).toHaveLength(4)
+      const after = numbers[missing.at(-1)!]!
+      expect(blocks.filter(({ gap }) => gap).map(({ marker }) => marker)).toEqual([`第${after}条`])
+    },
+  )
+
+  it('goes on after whole pages of it, where its numbers say what they are and go on', () => {
+    const { blocks } = cut(
+      flow(`
+        第一条　作业人员应当按规定登记。
+        第二条　登记须写明日期。
+        第三条　登记保存三年。
+        第十四条　违反规定的，暂停作业。
+        第十五条　暂停作业由主管决定。
+        第二十二条　本办法自发布之日起施行。
+        第二十三条　本办法由仓库管理部门解释。
+      `),
+    )
+    expect(blocks.map(({ marker, gap }) => [marker, gap])).toEqual([
+      ['第一条', false],
+      ['第二条', false],
+      ['第三条', false],
+      ['第十四条', true],
+      ['第十五条', false],
+      ['第二十二条', true],
+      ['第二十三条', false],
+    ])
+  })
+
+  it('takes no number far ahead for the next one where it says nothing of itself', () => {
+    const { blocks } = cut(
+      flow(`
+        领用须知
+        1. 领用人须签字。
+        2. 当日归还的，可以口头登记。
+        40. 号仓库暂不开放。
+        3. 遗失的按原价赔偿。
+      `),
+    )
+    expect(outline(blocks)).toEqual(['1.', '2.', '3.'])
+  })
+})
+
 describe('what only looks like a number of a part', () => {
   it('is a date, a count or the end of a sentence', () => {
     const text = `

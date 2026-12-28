@@ -1,5 +1,14 @@
 import { BRACKETED, inMiddle, joined, opens, soundsLikeHeading, type SourceLine } from './lines.ts'
-import { begins, type Bullet, follows, type Reading, type Shape } from './markers.ts'
+import {
+  begins,
+  type Bullet,
+  comesAfter,
+  follows,
+  leapsTo,
+  type Reading,
+  type Shape,
+  worded,
+} from './markers.ts'
 import type { Making } from './passages.ts'
 
 // The lines gone through once, from the first to the last, with what is open
@@ -64,10 +73,6 @@ const SIGNED = '|sign'
 const RUN_MOST = 2
 /** so much of where a kind of list is found most is often enough to be no slip */
 const OFTEN = 0.34
-/** numbers that are missing between two others, before it is another list altogether */
-const GAP_MOST = 3
-
-const lastOf = (path: readonly number[]) => path[path.length - 1]!
 const samePath = (one: readonly number[], other: readonly number[]) =>
   one.join('.') === other.join('.')
 /** the list a number belongs to, whatever stands between its lines */
@@ -165,6 +170,17 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
   }
 
   /**
+   * Whether a list goes on with a number although some before it are missing:
+   * struck out, or on a page nobody could read. After more than a few it does
+   * only where the number says what it is, and the list goes on from there.
+   */
+  const resumes = (one: Reading, before: readonly number[], at: number): boolean =>
+    !wraps[at] &&
+    orderly([one]).length > 0 &&
+    (leapsTo(one.path, before) ||
+      (worded(one.shape) && comesAfter(one.path, before) && goesOn(one.shape, one.path, at + 1)))
+
+  /**
    * Under how many of the open levels lists like this one begin, if one of
    * them is open: the deepest of those where they often do. A list that stands
    * under chapters here and under articles there is the article's where one is
@@ -230,28 +246,28 @@ export const walk = (sheet: Sheet, homes: Homes): readonly Making[] => {
       const same = stack.findIndex(
         ({ shape, path }) => shape === one.shape && path.length === one.path.length,
       )
+      // the list of the chapter before goes on in this one, and what was between them is missing
+      const missed =
+        before !== undefined &&
+        same === -1 &&
+        !follows(one.path, before) &&
+        resumes(one, before, at) &&
+        (worded(one.shape) || goesOn(one.shape, one.path, at + 1))
       const anew =
         begins(one.path) ||
         (before !== undefined && follows(one.path, before)) ||
+        missed ||
         // a part of a book begins where it begins
         (before === undefined && same === -1 && goesOn(one.shape, one.path, at + 1))
       if (!anew) continue
       const keep =
         // a list that begins again stands beside the one it repeats, not inside it
         same !== -1 ? same : one.path.length > 1 ? ownerOf(stack, one.path) : homeFor(one, at)
-      return { reading: one, keep, gap: false }
+      return { reading: one, keep, gap: missed }
     }
-    if (wraps[at]) return null
     for (let d = stack.length - 1; d >= 0; d--) {
       const level = stack[d]!
-      const missed = known.find(
-        ({ shape, path, apart }) =>
-          shape === level.shape &&
-          path.length === level.path.length &&
-          apart &&
-          lastOf(path) > lastOf(level.path) + 1 &&
-          lastOf(path) <= lastOf(level.path) + GAP_MOST,
-      )
+      const missed = known.find((one) => one.shape === level.shape && resumes(one, level.path, at))
       if (missed !== undefined) return { reading: missed, keep: d, gap: true }
     }
     return null
