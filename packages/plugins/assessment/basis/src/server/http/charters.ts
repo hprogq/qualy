@@ -5,32 +5,38 @@ import type { ClauseRow, EditionRow } from '../../charters/db.ts'
 import { Charters } from '../../charters/service.ts'
 import { handlersOf } from './handler.ts'
 
-const editionDto = ({
+const editionDto = (
+  {
+    id,
+    number,
+    state,
+    reason,
+    attachmentId,
+    fileName,
+    paged,
+    pagesRead,
+    pagesTotal,
+    title,
+    code,
+    issuer,
+    effectiveOn,
+    summary,
+    drafted,
+    remarks,
+    tidying,
+    revision,
+    createdAt,
+    publishedAt,
+  }: EditionRow,
+  /** whether the reader may open the file it came as */
+  opens: boolean,
+) => ({
   id,
   number,
   state,
   reason,
   fileName,
-  paged,
-  pagesRead,
-  pagesTotal,
-  title,
-  code,
-  issuer,
-  effectiveOn,
-  summary,
-  drafted,
-  remarks,
-  tidying,
-  revision,
-  createdAt,
-  publishedAt,
-}: EditionRow) => ({
-  id,
-  number,
-  state,
-  reason,
-  fileName,
+  originalId: opens ? attachmentId : null,
   paged,
   pagesRead,
   pagesTotal,
@@ -53,6 +59,8 @@ export const clauseDto = ({
   kind,
   depth,
   label,
+  path,
+  seat,
   topic,
   topicDrafted,
   body,
@@ -67,6 +75,8 @@ export const clauseDto = ({
   kind,
   depth,
   label,
+  path,
+  seat,
   topic,
   topicDrafted,
   body,
@@ -77,7 +87,15 @@ export const clauseDto = ({
   gap,
 })
 
-const comparedDto = ({ label, topic, body, kind }: ClauseRow) => ({ label, topic, body, kind })
+const comparedDto = ({ label, path, seat, origin, topic, body, kind }: ClauseRow) => ({
+  label,
+  path,
+  seat,
+  origin,
+  topic,
+  body,
+  kind,
+})
 
 const SIDE = 1_200
 
@@ -134,14 +152,15 @@ export const charterHandlers = handlersOf({
       yield* CurrentUser,
       params.charterId,
     )
+    const opens = detail.keeps || charter.openOriginal
     return {
       ...detail,
       id: charter.id,
       withdrawn: charter.withdrawnAt !== null,
       openOriginal: charter.openOriginal,
-      current: current === null ? null : editionDto(current),
-      draft: draft === null ? null : editionDto(draft),
-      editions: editions.map(editionDto),
+      current: current === null ? null : editionDto(current, opens),
+      draft: draft === null ? null : editionDto(draft, opens),
+      editions: editions.map((edition) => editionDto(edition, opens)),
     }
   }),
 
@@ -186,7 +205,7 @@ export const charterHandlers = handlersOf({
       params.editionId,
     )
     return {
-      edition: editionDto(edition),
+      edition: editionDto(edition, false),
       drafts: edition.drafts,
       clauses: clauses.map(({ uses, ...clause }) => ({ ...clauseDto(clause), uses })),
       doubts: doubts.map(({ position: _, ...doubt }) => doubt),

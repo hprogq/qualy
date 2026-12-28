@@ -353,6 +353,9 @@ export interface ClauseRow {
   readonly position: number
   readonly depth: number
   readonly label: string
+  /** what it is called among all of them, as it was published; empty until then */
+  readonly path: string
+  readonly seat: number | null
   readonly topic: string
   readonly topicDrafted: boolean
   readonly body: string
@@ -371,6 +374,8 @@ export const CLAUSE = [
   'position',
   'depth',
   'label',
+  'path',
+  'seat',
   'topic',
   'topicDrafted',
   'body',
@@ -398,7 +403,7 @@ export const clausesIn = (tenantId: string, editionId: string) =>
 
 /** what is written for a clause; what is not said is as the table has it */
 export type NewClause = Pick<ClauseRow, 'kind' | 'position' | 'depth'> &
-  Partial<Omit<ClauseRow, 'id' | 'kind' | 'position' | 'depth'>>
+  Partial<Omit<ClauseRow, 'id' | 'kind' | 'position' | 'depth' | 'path' | 'seat'>>
 
 const AT_ONCE = 200
 
@@ -436,6 +441,24 @@ export const addClauses = (tenantId: string, editionId: string, clauses: readonl
     }
     return ids
   })
+
+/** writes down what each clause is called, for whoever refers to one by itself */
+export const callClauses = (
+  tenantId: string,
+  editionId: string,
+  clauses: readonly Pick<ClauseRow, 'id' | 'path' | 'seat'>[],
+) =>
+  db.query((k) =>
+    sql`
+      update charter_clauses c set path = v.path, seat = v.seat
+      from unnest(
+        ${clauses.map(({ id }) => id)}::uuid[],
+        ${clauses.map(({ path }) => path)}::text[],
+        ${clauses.map(({ seat }) => seat)}::int[]
+      ) as v (id, path, seat)
+      where c.tenant_id = ${tenantId} and c.edition_id = ${editionId} and c.id = v.id
+    `.execute(k as never),
+  )
 
 /** takes away what an edition was made into, for it to be made anew */
 export const clearEdition = (tenantId: string, editionId: string) =>

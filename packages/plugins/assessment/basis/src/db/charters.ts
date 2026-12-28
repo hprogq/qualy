@@ -225,6 +225,9 @@ export const CharterClause = defineEntity({
     /** how many sections it stands in */
     depth: p.integer(),
     label: p.string().length(63).default(''),
+    /** what it is called among all of them, once they are published (`charters/places.ts`) */
+    path: p.string().length(255).default(''),
+    seat: p.integer().nullable(),
     /** what a section is called, and what a clause is about in a few words */
     topic: p.string().length(255).default(''),
     /** whether a model proposed that and nobody has put it right */

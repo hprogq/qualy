@@ -57,6 +57,8 @@ const importLine = Schema.Struct({
   charterId: Schema.String,
   editionId: Schema.String,
   number: Schema.Number,
+  /** which state of it this is, for publishing it from the list */
+  revision: Schema.Number,
   title: Schema.String,
   code: nullable,
   fileName: Schema.String,
@@ -92,6 +94,8 @@ const edition = Schema.Struct({
   state,
   reason: nullable,
   fileName: Schema.String,
+  /** the file itself, for whoever may open the whole of it */
+  originalId: nullable,
   /** whether its pages can be looked at, or it is a flow of words */
   paged: Schema.NullOr(Schema.Boolean),
   pagesRead: Schema.Number,
@@ -129,13 +133,23 @@ const charterDetail = Schema.Struct({
   assisted: Schema.Boolean,
 })
 
+/** what a clause is called, and what it is about */
+export const calledView = {
+  label: Schema.String,
+  /** its number with those it stands under, as far as it takes to say which it is; empty without one */
+  path: Schema.String,
+  /** which passage of the file, or which point taken in, one without a number is */
+  seat: Schema.NullOr(Schema.Number),
+  origin: Schema.Literals(['file', 'drafted', 'written']),
+  topic: Schema.String,
+}
+
 export const clauseView = Schema.Struct({
   id: Schema.String,
   key: Schema.String,
   kind,
   depth: Schema.Number,
-  label: Schema.String,
-  topic: Schema.String,
+  ...calledView,
   topicDrafted: Schema.Boolean,
   /** a paragraph to a line, and tables with strokes between their cells */
   body: Schema.String,
@@ -143,7 +157,6 @@ export const clauseView = Schema.Struct({
   readBody: nullable,
   readLabel: nullable,
   lines: Schema.Array(Schema.String),
-  origin: Schema.Literals(['file', 'drafted', 'written']),
   gap: Schema.Boolean,
 })
 
@@ -210,12 +223,7 @@ const pageView = Schema.Struct({
   ),
 })
 
-const comparedClause = Schema.Struct({
-  label: Schema.String,
-  topic: Schema.String,
-  body: Schema.String,
-  kind,
-})
+const comparedClause = Schema.Struct({ ...calledView, body: Schema.String, kind })
 
 const charterParams = { params: Schema.Struct({ charterId: uuidInput }) }
 const editionParams = { params: Schema.Struct({ charterId: uuidInput, editionId: uuidInput }) }

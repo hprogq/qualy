@@ -46,6 +46,7 @@ import {
   usesOf,
 } from './library.ts'
 import { pictureOf } from './pictures.ts'
+import { placed } from './places.ts'
 import { makeProposing, type ProposingMethods } from './proposing.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
 import { makeRoundReach } from './round-reach.ts'
@@ -113,6 +114,12 @@ export interface ReadingMethods {
     editionId: string,
     pages: readonly number[] | undefined,
   ) => Effect.Effect<readonly PageRow[], CharterNotFound>
+  /** the file of an edition, for whoever may open the whole of it; null for anybody else */
+  readonly original: (
+    as: Principal,
+    charterId: string,
+    editionId: string,
+  ) => Effect.Effect<string | null>
   readonly picture: (
     as: Principal,
     charterId: string,
@@ -229,7 +236,10 @@ const make = Effect.gen(function* () {
           ])
           return {
             edition,
-            clauses: clauses.map((clause) => ({ ...clause, uses: uses.get(clause.key) ?? 0 })),
+            clauses: placed(clauses).map((clause) => ({
+              ...clause,
+              uses: uses.get(clause.key) ?? 0,
+            })),
             doubts,
             pages: pages.map(({ lines: _, seen, ...page }) => ({ ...page, read: seen !== null })),
           } satisfies EditionContent
@@ -243,6 +253,16 @@ const make = Effect.gen(function* () {
           yield* readable(as, charterId, editionId)
           return yield* pagesOf(as.tenantId, editionId, pages)
         }),
+      ),
+    ),
+
+    original: Effect.fn('Library.original')((as, charterId, editionId) =>
+      withDb(
+        Effect.gen(function* () {
+          const edition = yield* readable(as, charterId, editionId)
+          const { charter, keeps } = yield* access.seen(as, charterId)
+          return keeps || charter.openOriginal ? edition.attachmentId : null
+        }).pipe(Effect.catchTag('ASSESSMENT_CHARTER_NOT_FOUND', () => Effect.succeed(null))),
       ),
     ),
 
@@ -266,7 +286,7 @@ const make = Effect.gen(function* () {
             clausesIn(as.tenantId, to),
             usesByKey(as.tenantId, charterId),
           ])
-          return changesBetween(before, after).map((change) => ({
+          return changesBetween(placed(before), placed(after)).map((change) => ({
             change,
             uses: uses.get((change.kind === 'added' ? change.now : change.was).key) ?? 0,
           }))

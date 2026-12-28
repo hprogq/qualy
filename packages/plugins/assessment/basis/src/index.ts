@@ -4,19 +4,26 @@ import { Audit } from '@qualy/audit-contract/plugin'
 import { Basis } from '@qualy/plugin-assessment/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Plugin } from '@qualy/plugin-kit'
+import { Storage } from '@qualy/plugin-storage/plugin'
 import { Tasks } from '@qualy/plugin-tasks/server'
+import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
+import { text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import { APP_SHELL, navigationGroups, permissionOf, PUBLIC } from '@qualy/ui-contract'
+import type * as M from '#messages'
 import { keepingBooks } from './ability.ts'
 import { basisActions } from './actions.ts'
 import { basisApiGroup } from './api.ts'
 import { keepingLayer } from './charters/exchanges.ts'
 import { readHandler } from './charters/reading.ts'
-import { chartersLayer } from './charters/service.ts'
+import { OriginalFiles } from './charters/files.ts'
+import { Charters, chartersLayer } from './charters/service.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { dictionariesLayer } from './dictionaries/service.ts'
 import { tidyHandler } from './charters/tidying.ts'
 import { keeper } from './keeper.ts'
-import { permissions } from './permissions.ts'
+import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
 import { placeHandler } from './search/indexing.ts'
 import { basisApiHandlers } from './server/http/index.ts'
@@ -29,6 +36,9 @@ import { basisApiHandlers } from './server/http/index.ts'
 // published; a question of a round then goes by some of them, in the words
 // they had. Models help where an institution lets them, and nothing here
 // needs them to.
+
+// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
+const m = messageRefs<typeof M>(import.meta.url)
 
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-basis',
@@ -45,6 +55,7 @@ const plugin = Plugin.define(
       '@qualy/plugin-secrets',
       '@qualy/plugin-storage',
       '@qualy/plugin-tasks',
+      '@qualy/plugin-ui-registry',
     ],
   },
   Db.entities([...entities], {
@@ -58,6 +69,52 @@ const plugin = Plugin.define(
   Audit.actions('assessment-basis', basisActions),
   keepingBooks,
   Basis.keep(keeper),
+  Storage.readContext(
+    OriginalFiles,
+    Effect.map(Charters, (charters) => ({
+      authorize: ({ principal, context, attachmentIds }) =>
+        Effect.map(charters.original(principal, context.charterId, context.editionId), (own) =>
+          attachmentIds.filter((id) => id === own),
+        ),
+    })),
+  ),
+  Ui.surfaces({
+    collections: [
+      {
+        collection: navigationGroups,
+        id: 'assessment-basis/library',
+        value: {
+          id: 'assessment-basis/library',
+          label: text(m.navGroup_library),
+          order: 5,
+          parent: 'library/main',
+        },
+        visibility: PUBLIC,
+      },
+    ],
+  }),
+  Ui.page({
+    id: 'assessment-basis/charter',
+    path: '/library/charters/:charterId',
+    component: Ui.react('./client/CharterPage'),
+    layout: APP_SHELL,
+    title: text(m.library_title),
+    visibility: permissionOf(MANAGE),
+  }),
+  Ui.page({
+    id: 'assessment-basis/charters',
+    path: '/library/charters',
+    component: Ui.react('./client/ChartersPage'),
+    layout: APP_SHELL,
+    title: text(m.library_title),
+    visibility: permissionOf(MANAGE),
+    navigation: {
+      label: text(m.library_title),
+      icon: 'scroll-text',
+      order: 10,
+      group: 'assessment-basis/library',
+    },
+  }),
   Plugin.layer(
     Layer.mergeAll(
       reviewPointsLayer,

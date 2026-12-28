@@ -258,6 +258,7 @@ export interface ImportLine {
   readonly charterId: string
   readonly editionId: string
   readonly number: number
+  readonly revision: number
   readonly title: string
   readonly code: string | null
   readonly fileName: string
@@ -306,6 +307,7 @@ export const listImports = Effect.fn('Library.imports')(function* (
         'c.id as charterId',
         'e.id as editionId',
         'e.number',
+        'e.revision',
         'e.title',
         'e.code',
         'e.fileName',

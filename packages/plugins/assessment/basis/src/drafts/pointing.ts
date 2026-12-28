@@ -14,14 +14,16 @@ export interface Regulation {
   readonly id: string
   readonly charter: string
   readonly label: string
+  /** the same with the numbers it stands under, where it takes them to say which it is */
+  readonly path?: string
   readonly topic: string
   readonly body: string
 }
 
 const clausesSaid = (clauses: readonly Regulation[]) =>
   clauses
-    .map(({ charter, label, topic, body }, n) => {
-      const name = [label, topic].filter((one) => one !== '').join(' ')
+    .map(({ charter, label, path, topic, body }, n) => {
+      const name = [path || label, topic].filter((one) => one !== '').join(' ')
       return `C${String(n + 1)} 《${charter}》${name} ${body.replaceAll('\n', ' ')}`
     })
     .join('\n')

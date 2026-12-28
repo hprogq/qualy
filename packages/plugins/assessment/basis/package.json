@@ -8,6 +8,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./client/CharterPage": {
+      "react-server": "./src/client/CharterPage.server.tsx",
+      "default": "./src/client/CharterPage.tsx"
+    },
+    "./client/ChartersPage": {
+      "react-server": "./src/client/ChartersPage.server.tsx",
+      "default": "./src/client/ChartersPage.tsx"
+    },
+    "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json"
   },
@@ -34,17 +43,34 @@
     "@qualy/plugin-secrets": "workspace:*",
     "@qualy/plugin-storage": "workspace:*",
     "@qualy/plugin-tasks": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
     "@qualy/rbac-contract": "workspace:*",
     "@qualy/text": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/ui-contract": "workspace:*",
     "@qualy/value-schema": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-table": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-query": "catalog:",
     "effect": "catalog:",
-    "kysely": "catalog:"
+    "kysely": "catalog:",
+    "lucide-react": "catalog:"
   },
   "devDependencies": {
     "@qualy/plugin-assessment-evidence": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/testkit": "workspace:*",
     "@qualy/tsconfig": "workspace:*",
-    "mupdf": "catalog:"
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "mupdf": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

@@ -19,6 +19,7 @@ import { askingOf } from './asking.ts'
 import type { LibraryContext } from './context.ts'
 import type { RoundReach } from './round-reach.ts'
 import { type ClauseRow, clausesIn, db } from './db.ts'
+import { placed } from './places.ts'
 
 // The clauses the questions of a round are judged by.
 //
@@ -27,12 +28,11 @@ import { type ClauseRow, clausesIn, db } from './db.ts'
 // because somebody published something. Whoever runs the round is told that
 // there is a later edition, and says of each clause whether to follow.
 
-export interface Bound {
-  readonly id: string
+/** a clause by itself: what it is called, what it is about and what it says */
+export type Said = Pick<ClauseRow, 'id' | 'label' | 'path' | 'seat' | 'origin' | 'topic' | 'body'>
+
+export interface Bound extends Said {
   readonly key: string
-  readonly label: string
-  readonly topic: string
-  readonly body: string
   readonly charterId: string
   readonly charter: string
   readonly code: string | null
@@ -46,7 +46,7 @@ export interface Bound {
   readonly later: {
     readonly number: number
     /** null where it is not in that edition any more */
-    readonly now: Pick<ClauseRow, 'id' | 'label' | 'topic' | 'body'> | null
+    readonly now: Said | null
   } | null
 }
 
@@ -65,13 +65,9 @@ export interface Choice {
   readonly unit: string
 }
 
-export interface FoundClause {
-  readonly id: string
+export interface FoundClause extends Said {
   readonly charterId: string
   readonly charter: string
-  readonly label: string
-  readonly topic: string
-  readonly body: string
 }
 
 /** as many clauses as one question goes by */
@@ -136,13 +132,9 @@ export const inMarkdown = (body: string): string =>
     .map((part) => part.replaceAll('<br>', ' '))
     .join('\n\n')
 
-interface BoundRow {
+interface BoundRow extends Said {
   readonly itemId: string
-  readonly id: string
   readonly key: string
-  readonly label: string
-  readonly topic: string
-  readonly body: string
   readonly editionId: string
   readonly charterId: string
   readonly charter: string
@@ -152,22 +144,23 @@ interface BoundRow {
   readonly keptOver: string | null
   readonly currentId: string | null
   readonly currentNumber: number | null
-  readonly nowId: string | null
-  readonly nowLabel: string | null
-  readonly nowTopic: string | null
-  readonly nowBody: string | null
+  /** the same clause in the edition in force; null where it is not in it */
+  readonly now: Said | null
 }
 
 /** the clauses questions of a round go by, with what the edition in force says instead */
 const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
   shelf.query((k) =>
     sql<BoundRow>`
-      select b.item_id as "itemId", l.id, l.key, l.label, l.topic, l.body,
+      select b.item_id as "itemId", l.id, l.key, l.label, l.path, l.seat, l.origin, l.topic,
+        l.body,
         l.edition_id as "editionId", b.charter_id as "charterId", e.title as charter, e.code,
         e.number, c.withdrawn_at is not null as withdrawn,
         b.kept_over as "keptOver", c.current_edition_id as "currentId",
         f.number as "currentNumber",
-        n.id as "nowId", n.label as "nowLabel", n.topic as "nowTopic", n.body as "nowBody"
+        case when n.id is null then null else jsonb_build_object('id', n.id, 'label', n.label,
+          'path', n.path, 'seat', n.seat, 'origin', n.origin, 'topic', n.topic, 'body', n.body)
+        end as now
       from item_clauses b
       join charter_clauses l on l.tenant_id = b.tenant_id and l.id = b.clause_id
       join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
@@ -183,16 +176,24 @@ const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
       .then(({ rows }) => rows),
   )
 
+const saidIn = ({ id, label, path, seat, origin, topic, body }: Said): Said => ({
+  id,
+  label,
+  path,
+  seat,
+  origin,
+  topic,
+  body,
+})
+
 const listOf = (rows: readonly BoundRow[]): BoundList => ({
   clauses: rows.map((row): Bound => {
     const other = row.currentId !== null && row.currentId !== row.editionId
-    const same = row.nowId !== null && row.nowBody === row.body && row.nowLabel === row.label
+    const { now } = row
+    const same = now !== null && now.body === row.body && now.label === row.label
     return {
-      id: row.id,
+      ...saidIn(row),
       key: row.key,
-      label: row.label,
-      topic: row.topic,
-      body: row.body,
       charterId: row.charterId,
       charter: row.charter,
       code: row.code,
@@ -200,18 +201,7 @@ const listOf = (rows: readonly BoundRow[]): BoundList => ({
       withdrawn: row.withdrawn,
       later:
         other && !same && row.keptOver !== row.currentId
-          ? {
-              number: row.currentNumber ?? 0,
-              now:
-                row.nowId === null
-                  ? null
-                  : {
-                      id: row.nowId,
-                      label: row.nowLabel ?? '',
-                      topic: row.nowTopic ?? '',
-                      body: row.nowBody ?? '',
-                    },
-            }
+          ? { number: row.currentNumber ?? 0, now }
           : null,
     }
   }),
@@ -226,11 +216,11 @@ const listOf = (rows: readonly BoundRow[]): BoundList => ({
 /** the clauses of one question as whoever judges by them reads them, in their order */
 export const clauseTexts = (tenantId: string, batchId: string, itemId: string) =>
   Effect.map(boundRows(tenantId, batchId, itemId), (rows) =>
-    rows.map(({ id, key, label, topic, body, charter }): BasisText => ({
+    rows.map(({ id, key, label, path, topic, body, charter }): BasisText => ({
       id: `clause:${key}`,
       kind: 'clause',
       scope: 'question',
-      name: [label, topic].filter((one) => one !== '').join(' ') || null,
+      name: [path || label, topic].filter((one) => one !== '').join(' ') || null,
       source: charter,
       text: inMarkdown(body),
       version: id,
@@ -240,13 +230,10 @@ export const clauseTexts = (tenantId: string, batchId: string, itemId: string) =
 /** the clauses one question goes by, each with the charter it is of */
 export const boundClauses = (tenantId: string, batchId: string, itemId: string) =>
   Effect.map(boundRows(tenantId, batchId, itemId), (rows): readonly FoundClause[] =>
-    rows.map(({ id, charterId, charter, label, topic, body }) => ({
-      id,
-      charterId,
-      charter,
-      label,
-      topic,
-      body,
+    rows.map((row) => ({
+      ...saidIn(row),
+      charterId: row.charterId,
+      charter: row.charter,
     })),
   )
 
@@ -383,9 +370,9 @@ export const makeBinding = (
               if (keep.includes(row.id)) return [{ ...own, keptOver: row.currentId }]
               if (!follow.includes(row.id)) return [own]
               // one that is not in the later edition goes with it
-              return row.nowId === null
+              return row.now === null
                 ? []
-                : [{ id: row.nowId, charterId: row.charterId, keptOver: null }]
+                : [{ id: row.now.id, charterId: row.charterId, keptOver: null }]
             })
             const once = [...new Map(next.map((one) => [one.id, one])).values()]
             yield* writeAll(as, batchId, itemId, once)
@@ -434,7 +421,7 @@ export const makeBinding = (
               .then(({ rows }) => rows),
           )
           if (edition === undefined) return yield* new CharterNotFound()
-          return yield* clausesIn(as.tenantId, edition.id)
+          return placed(yield* clausesIn(as.tenantId, edition.id))
         }),
       ),
     ),
@@ -467,7 +454,8 @@ export const quoted = (tenantId: string, ids: readonly string[]) =>
     ? Effect.succeed<readonly FoundClause[]>([])
     : shelf.query((k) =>
         sql<FoundClause>`
-          select l.id, e.charter_id as "charterId", e.title as charter, l.label, l.topic, l.body
+          select l.id, e.charter_id as "charterId", e.title as charter, l.label, l.path, l.seat,
+            l.origin, l.topic, l.body
           from charter_clauses l
           join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
           where l.tenant_id = ${tenantId} and l.id = any(${[...ids]}::uuid[])

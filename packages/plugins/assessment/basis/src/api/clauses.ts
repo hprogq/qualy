@@ -5,15 +5,11 @@ import { Authenticated } from '@qualy/auth-contract/session'
 import { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { CharterNotFound, NoModel, ReviewPointsChanged } from '../errors.ts'
-import { clauseView } from './charters.ts'
+import { calledView, clauseView } from './charters.ts'
 
 // The clauses the questions of a round are judged by, for whoever runs it.
 
-const said = {
-  label: Schema.String,
-  topic: Schema.String,
-  body: Schema.String,
-}
+const said = { ...calledView, body: Schema.String }
 const boundClause = Schema.Struct({
   id: Schema.String,
   ...said,

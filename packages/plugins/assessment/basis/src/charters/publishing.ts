@@ -9,7 +9,17 @@ import { CharterChanged, CharterNotFound, CharterRefused } from '../errors.ts'
 import { PLACE, writePassages } from '../search/indexing.ts'
 import { actorOf } from './access.ts'
 import type { LibraryContext } from './context.ts'
-import { addClauses, changeEdition, clausesIn, db, doubtsOf, editionOf, pagesOf } from './db.ts'
+import {
+  addClauses,
+  callClauses,
+  changeEdition,
+  clausesIn,
+  db,
+  doubtsOf,
+  editionOf,
+  pagesOf,
+} from './db.ts'
+import { placed } from './places.ts'
 
 // An edition becoming what is in force, and what is in force being taken up
 // again to be revised.
@@ -122,6 +132,7 @@ export const makePublishing = ({
                 .execute(),
             )
             yield* setOriginal(as, charter, edition.title, openOriginal)
+            yield* callClauses(tenantId, edition.id, placed(clauses))
             // found by its letters from this moment, and by its meaning a little later
             yield* writePassages(tenantId, edition.id, edition.title, clauses)
             yield* enqueue({ tenantId, kind: PLACE, subject: edition.id })
