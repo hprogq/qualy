@@ -1,6 +1,6 @@
 'use client'
 
-import { Children, createContext, isValidElement, useContext } from 'react'
+import { Children, createContext, isValidElement, useContext, useMemo } from 'react'
 import type * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
 import ReactMarkdown, { type Components, type Options } from 'react-markdown'
@@ -200,6 +200,36 @@ const doc = stylex.create({
   },
 })
 
+/** `**` with words between two of them, which begin and end with none */
+const HEAVY = /\*\*(?!\s)([^*]+?)(?<!\s)\*\*/u
+
+/**
+ * Words that were meant to be heavy and are not. The rules for `**` go by the
+ * blanks between words: after a full stop it only ends what is heavy where a
+ * blank follows, and Chinese has none. What is left over of such pairs is
+ * taken for what it was meant to be.
+ */
+const heavy = () => (tree: Block) => {
+  const parts = (value: string): Block[] => {
+    const found = HEAVY.exec(value)
+    if (found === null) return value === '' ? [] : [{ type: 'text', value }]
+    return [
+      ...parts(value.slice(0, found.index)),
+      { type: 'strong', children: [{ type: 'text', value: found[1]! }] },
+      ...parts(value.slice(found.index + found[0].length)),
+    ]
+  }
+  const visit = (block: Block) => {
+    if (block.children === undefined) return
+    block.children = block.children.flatMap((child) => {
+      if (child.type === 'text' && child.value?.includes('**') === true) return parts(child.value)
+      visit(child)
+      return [child]
+    })
+  }
+  visit(tree)
+}
+
 type Place = 'sheet' | 'meta' | 'meta-last' | 'clause' | 'item' | 'under-clause' | 'under-item'
 interface Block {
   type: string
@@ -286,6 +316,9 @@ const placed = () => (tree: Block) => {
   }
 }
 
+/** how the names of a text are drawn, by their places in the list it was given */
+const Names = createContext<((index: number) => React.ReactNode) | undefined>(undefined)
+
 const components: Components = {
   p: ({ children }) => <p {...stylex.props(styles.p)}>{children}</p>,
   h1: ({ children }) => <h3 {...stylex.props(styles.heading)}>{children}</h3>,
@@ -329,6 +362,11 @@ const components: Components = {
   th: ({ children }) => <th {...stylex.props(styles.cell, styles.head)}>{children}</th>,
   td: ({ children }) => <td {...stylex.props(styles.cell)}>{children}</td>,
   img: ({ alt }) => <span>{alt}</span>,
+  // One component for every name in every text, told by its place what to draw:
+  // one made anew with each drawing would lose whatever stands open in it.
+  mark: function Name(mark) {
+    return useContext(Names)?.(Number((mark as { 'data-name'?: string })['data-name'])) ?? null
+  },
 }
 
 const PLACES = {
@@ -397,12 +435,10 @@ const documentComponents: Components = {
 
 // Two ranges in one paragraph, "2~5" and "10~20", are no words struck out:
 // that takes the tilde doubled.
-const extended: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], numbered]
+const extended: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], numbered, heavy]
 const documentPlugins = [...extended, placed]
 
-interface Named {
-  readonly 'data-name'?: number | string
-}
+const NO_NAMES: readonly string[] = []
 /** a piece of the text in elements, as far as names are looked for in it */
 interface Drawn {
   type: string
@@ -420,7 +456,7 @@ const KEPT_WHOLE: ReadonlySet<string> = new Set(['code', 'pre', 'a'])
  */
 const parted = (names: readonly string[]) => () => (tree: Drawn) => {
   const ordered = names
-    .map((name, index) => ({ name, index }))
+    .flatMap((name, index) => (name === '' ? [] : [{ name, index }]))
     .toSorted((a, b) => b.name.length - a.name.length)
   const cut = (text: string): Drawn[] => {
     for (const { name, index } of ordered) {
@@ -471,27 +507,27 @@ function Markdown({
   style?: React.CSSProperties
 }) {
   const whole = variant === 'document'
-  const drawn: Components = whole ? documentComponents : components
-  const all = names?.all.filter((name) => name !== '') ?? []
+  const all = names?.all ?? NO_NAMES
+  const plugins = useMemo(
+    () => (all.some((name) => name !== '') ? [parted(all)] : []),
+    // a list that says the same is the same list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all.join('\n')],
+  )
   return (
     <div
       data-slot="markdown"
       {...seatOf(stylex.props(whole ? doc.root : styles.root, xstyle), className, style)}
     >
-      <ReactMarkdown
-        remarkPlugins={whole ? documentPlugins : extended}
-        rehypePlugins={all.length === 0 ? [] : [parted(all)]}
-        components={
-          names === undefined || all.length === 0
-            ? drawn
-            : {
-                ...drawn,
-                mark: (mark) => names.draw(Number((mark as Named)['data-name'])),
-              }
-        }
-      >
-        {children}
-      </ReactMarkdown>
+      <Names value={names?.draw}>
+        <ReactMarkdown
+          remarkPlugins={whole ? documentPlugins : extended}
+          rehypePlugins={plugins}
+          components={whole ? documentComponents : components}
+        >
+          {children}
+        </ReactMarkdown>
+      </Names>
     </div>
   )
 }

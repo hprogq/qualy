@@ -42,6 +42,32 @@ describe('Markdown', () => {
     expect(root.textContent).not.toContain('**')
   })
 
+  it('takes words for heavy that were meant to be, where a language has no blanks', async () => {
+    const view = await show(
+      '**每年不少于 90 学时。**其中公共科目 30 学时，`**不变**`，2 ** 3 ** 4。',
+    )
+    const heavy = [...view.container.querySelectorAll('strong')].map((one) => one.textContent)
+    expect(heavy).toEqual(['每年不少于 90 学时。'])
+    expect(view.container.querySelector('[data-slot="markdown"]')?.textContent).toBe(
+      '每年不少于 90 学时。其中公共科目 30 学时，**不变**，2 ** 3 ** 4。',
+    )
+  })
+
+  it('draws a name its own way wherever it stands, the longer of two that begin alike', async () => {
+    const view = await render(
+      <UiProvider scheme="light">
+        <Markdown
+          names={{ all: ['第一条', '第一条第二款'], draw: (index) => <mark>{`<${index}>`}</mark> }}
+        >
+          {'按**第一条第二款**和第一条，`第一条`与[第一条](https://example.test)不算。'}
+        </Markdown>
+      </UiProvider>,
+    )
+    const said = view.container.querySelector('[data-slot="markdown"]')?.textContent
+    expect(said).toBe('按<1>和<0>，第一条与第一条不算。')
+    expect(view.container.querySelector('strong mark')?.textContent).toBe('<1>')
+  })
+
   it('leaves a range written with a tilde as it is', async () => {
     const view = await show('Each time 2~5, over the year 10~20. ~~Three~~ four at most.')
     const root = view.container.querySelector('[data-slot="markdown"]')!
