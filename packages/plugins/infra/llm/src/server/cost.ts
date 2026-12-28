@@ -96,6 +96,26 @@ export type PromptInspection =
   | { readonly ok: true; readonly inputTokens: number; readonly images: number }
   | { readonly ok: false; readonly reason: 'images-not-supported' | 'input-rejected' }
 
+/** how many bytes a prompt goes out as: its words, and its pictures written out in letters */
+export const bytesSent = (prompt: Prompt.Prompt): number =>
+  prompt.content.reduce(
+    (sum, { content }) =>
+      sum +
+      (typeof content === 'string'
+        ? bytesOf(content)
+        : content.reduce(
+            (part, one) =>
+              part +
+              (one.type === 'text'
+                ? bytesOf(one.text)
+                : one.type === 'file' && one.data instanceof Uint8Array
+                  ? Math.ceil(one.data.byteLength / 3) * 4
+                  : 0),
+            0,
+          )),
+    0,
+  )
+
 /**
  * The prompt's upper bound in tokens, or why it may not be sent.
  *

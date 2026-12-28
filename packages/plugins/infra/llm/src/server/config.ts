@@ -109,6 +109,8 @@ export interface LlmSettings {
   }
   readonly concurrency: number
   readonly backgroundConcurrency: number
+  /** as many bytes a second as those calls may send together; null where nobody set a limit */
+  readonly backgroundUploadBytes: number | null
   readonly timeoutMs: number
   readonly queueTimeoutMs: number
 }
@@ -130,6 +132,18 @@ export const yuanToMicros = (value: string): bigint => {
   if (!YUAN.test(value)) throw new Error(`not an amount of yuan: ${JSON.stringify(value)}`)
   const [whole, fraction = ''] = value.split('.')
   return BigInt(whole!) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))
+}
+
+/** a rate as somebody says it, in bytes a second; nothing where nobody says any */
+const bytesPerSecond = (megabits: string): Effect.Effect<number | null> => {
+  const said = megabits.trim()
+  if (said === '') return Effect.succeed(null)
+  const rate = /^\d{1,5}(?:\.\d{1,3})?$/.test(said) ? Number(said) : 0
+  return rate > 0
+    ? Effect.succeed((rate * 1_000_000) / 8)
+    : Effect.die(
+        new Error(`QUALY_LLM_BACKGROUND_UPLOAD_MBPS is no rate in Mbit/s: ${JSON.stringify(said)}`),
+      )
 }
 
 const OperatorSettings = Schema.Struct({
@@ -248,6 +262,11 @@ export const config = (
         )
       }
 
+      // how narrow its line is belongs to the server, not to the product
+      const uploads = yield* Config.String('QUALY_LLM_BACKGROUND_UPLOAD_MBPS').pipe(
+        Config.withDefault(''),
+        Effect.flatMap(bytesPerSecond),
+      )
       const bailianUrl = yield* Config.option(Config.String('QUALY_LLM_BAILIAN_BASE_URL'))
       const providers = new Map<ProviderCode, ProviderAccess>([
         [
@@ -331,6 +350,7 @@ export const config = (
         },
         concurrency: declared.concurrency ?? 4,
         backgroundConcurrency: declared.backgroundConcurrency ?? 8,
+        backgroundUploadBytes: uploads,
         timeoutMs: (declared.timeoutSeconds ?? 180) * 1000,
         queueTimeoutMs: (declared.queueTimeoutSeconds ?? 60) * 1000,
       })

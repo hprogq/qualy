@@ -17,6 +17,7 @@ import { makeCalls } from './calls.ts'
 import { LlmConfig } from './config.ts'
 import { purgeExpiredCalls, writeOffAbandoned } from './db.ts'
 import type { LlmFeatures } from './features.ts'
+import { makeOutflow, noOutflowLimit } from './pace.ts'
 import { buildReaches } from './providers.ts'
 import type { Ranked } from './rerank.ts'
 import { makeTurn, type TurnRequest } from './turn.ts'
@@ -86,7 +87,16 @@ export const make = Effect.fn('Llm.make')(function* () {
   const background = yield* Semaphore.make(settings.backgroundConcurrency)
   return Llm.of({
     streamTurn: makeTurn({ settings, calls, reaches, waited }),
-    ...makeBackground({ settings, calls, reaches, lanes: { waited, background } }),
+    ...makeBackground({
+      settings,
+      calls,
+      reaches,
+      lanes: { waited, background },
+      uploads:
+        settings.backgroundUploadBytes === null
+          ? noOutflowLimit
+          : makeOutflow(settings.backgroundUploadBytes),
+    }),
   })
 })
 

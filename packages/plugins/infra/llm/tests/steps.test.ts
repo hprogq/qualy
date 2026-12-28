@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Duration, Effect, Exit, Fiber, Schema } from 'effect'
+import { Clock, Duration, Effect, Exit, Fiber, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -15,7 +15,7 @@ import { permits, profileByCode, type ModelProfile } from '../src/profiles.ts'
 import { derive } from '../src/server/conditions.ts'
 import { LlmConfig, type LlmSettings } from '../src/server/config.ts'
 import { db } from '../src/server/db.ts'
-import { makePace } from '../src/server/pace.ts'
+import { makeOutflow, makePace } from '../src/server/pace.ts'
 import { rerankUrl } from '../src/server/rerank.ts'
 import { Llm, type GenerateObjectRequest } from '../src/server/service.ts'
 import {
@@ -449,6 +449,45 @@ describe('the pace of a model', () => {
         expect(next.pollUnsafe()).toBeUndefined()
         yield* TestClock.adjust(Duration.seconds(1))
         yield* Fiber.join(next)
+      }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+    ))
+})
+
+describe('the line of a server', () => {
+  const at = (outflow: ReturnType<typeof makeOutflow>, bytes: number) =>
+    Effect.andThen(outflow(bytes), Clock.currentTimeMillis)
+
+  it('is taken by one after another, each for as long as what it sends', () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        // a kilobyte a second
+        const outflow = makeOutflow(1_000)
+        const began = yield* Clock.currentTimeMillis
+        const all = yield* Effect.forEach([2_000, 500, 100], (bytes) =>
+          Effect.forkChild(at(outflow, bytes)),
+        )
+        yield* TestClock.adjust(Duration.seconds(10))
+        const sent = yield* Effect.forEach(all, Fiber.join)
+        // what stands first goes at once, and the next as soon as it is through
+        expect(sent.map((time) => time - began)).toEqual([0, 2_000, 2_500])
+        // a line nobody used for a while owes nobody anything
+        const now = yield* Clock.currentTimeMillis
+        expect((yield* at(outflow, 100)) - now).toBe(0)
+      }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+    ))
+
+  it('is left to the next by whoever gives up waiting for it', () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const outflow = makeOutflow(1_000)
+        const began = yield* Clock.currentTimeMillis
+        yield* outflow(1_000)
+        const gone = yield* Effect.forkChild(outflow(60_000))
+        yield* Effect.yieldNow
+        yield* Fiber.interrupt(gone)
+        const next = yield* Effect.forkChild(at(outflow, 10))
+        yield* TestClock.adjust(Duration.seconds(1))
+        expect((yield* Fiber.join(next)) - began).toBe(1_000)
       }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
     ))
 })

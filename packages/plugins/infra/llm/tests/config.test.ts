@@ -124,6 +124,20 @@ describe('gateway configuration', () => {
     )
   })
 
+  it('is told how much may go out for what nobody waits for, or holds nothing back', async () => {
+    const rate = async (said?: string) => {
+      const env = said === undefined ? {} : { QUALY_LLM_BACKGROUND_UPLOAD_MBPS: said }
+      const exit = await configured({}, env as Record<string, string>)
+      return Exit.isSuccess(exit) ? exit.value.backgroundUploadBytes : Cause.pretty(exit.cause)
+    }
+    expect(await rate()).toBeNull()
+    expect(await rate(' 2 ')).toBe(250_000)
+    expect(await rate('0.5')).toBe(62_500)
+    for (const wrong of ['0', '-1', 'fast', '2 Mbps']) {
+      expect(await rate(wrong)).toContain('QUALY_LLM_BACKGROUND_UPLOAD_MBPS')
+    }
+  })
+
   it('refuses an amount that is not yuan', async () => {
     const exit = await configured({ budgets: { call: '2 yuan' } }, {})
     expect(Exit.isFailure(exit)).toBe(true)

@@ -32,6 +32,7 @@ export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings 
     budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
     concurrency: 4,
     backgroundConcurrency: 4,
+    backgroundUploadBytes: null,
     timeoutMs: 30_000,
     queueTimeoutMs: 30_000,
   }

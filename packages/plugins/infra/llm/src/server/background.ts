@@ -23,6 +23,7 @@ import {
 } from './calls.ts'
 import type { LlmSettings } from './config.ts'
 import {
+  bytesSent,
   inspectPrompt,
   REQUEST_FRAMING_TOKENS,
   reservationMicros,
@@ -32,6 +33,7 @@ import {
 } from './cost.ts'
 import { routeOf, spareOf } from './disclosure.ts'
 import { LlmFeatures } from './features.ts'
+import type { Outflow } from './pace.ts'
 import type { Reach } from './providers.ts'
 import type { Ranked } from './rerank.ts'
 
@@ -176,8 +178,10 @@ export const makeBackground = (deps: {
   readonly reaches: ReadonlyMap<string, Reach>
   /** the places for calls: for whoever waits, and for the rest */
   readonly lanes: { readonly waited: Semaphore.Semaphore; readonly background: Semaphore.Semaphore }
+  /** how much of what nobody waits for goes out in a second */
+  readonly uploads: Outflow
 }) => {
-  const { settings, calls, reaches, lanes } = deps
+  const { settings, calls, reaches, lanes, uploads } = deps
 
   /**
    * One call, through every gate.
@@ -193,6 +197,8 @@ export const makeBackground = (deps: {
       readonly kind: ModelKind
       /** what the call may come to at most, or why it is not one to be made */
       readonly measure: (profile: ModelProfile) => Effect.Effect<bigint, LlmRefused>
+      /** how many bytes it sends, or nearly */
+      readonly sends: number
       /** sends it, and says what was used as soon as that is known, whatever becomes of the rest */
       readonly send: (
         profile: ModelProfile,
@@ -254,7 +260,11 @@ export const makeBackground = (deps: {
         Effect.gen(function* () {
           const places = request.waitedFor ? lanes.waited : lanes.background
           const admitted = yield* Semaphore.takeScoped(places, 1).pipe(
-            Effect.andThen(request.waitedFor ? reach.pace.note : reach.pace.take),
+            Effect.andThen(
+              request.waitedFor
+                ? reach.pace.note
+                : Effect.andThen(reach.pace.take, uploads(how.sends)),
+            ),
             Effect.timeoutOption(Duration.millis(settings.queueTimeoutMs)),
           )
           if (Option.isNone(admitted)) return yield* Effect.fail(new LlmRefused({ reason: 'busy' }))
@@ -482,6 +492,7 @@ export const makeBackground = (deps: {
     return through(request, {
       kind: 'chat',
       measure: measureWords(request, prompt, () => 0),
+      sends: bytesSent(prompt),
       send: (_, reach, told) => words(request, prompt, reach, told),
     })
   }
@@ -495,6 +506,7 @@ export const makeBackground = (deps: {
       measure: measureWords(request, prompt, (profile) =>
         profile.answers === 'schema' ? schemaBytes(request.schema) : 0,
       ),
+      sends: bytesSent(prompt),
       send: (profile, reach, told) =>
         profile.answers === 'schema'
           ? spoken(
@@ -547,6 +559,7 @@ export const makeBackground = (deps: {
         through(request, {
           kind: 'embedding',
           measure: measureTexts(bytesOf(texts)),
+          sends: bytesOf(texts),
           send: (_, reach, told) =>
             reach.embed!(texts).pipe(
               Effect.tap((answer) => Effect.sync(() => told(counted(answer.usage?.total_tokens)))),
@@ -578,6 +591,7 @@ export const makeBackground = (deps: {
       kind: 'rerank',
       // every passage is read together with the question
       measure: measureTexts(bytesOf([query]) * documents.length + bytesOf(documents)),
+      sends: bytesOf([query]) + bytesOf(documents),
       send: (_, reach, told) =>
         reach.rank!({ query, documents, top }).pipe(
           Effect.map(({ ranked, tokens }) => {

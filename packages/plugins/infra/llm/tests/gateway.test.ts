@@ -415,6 +415,36 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     })
   })
 
+  describe('the line of the server', () => {
+    it('sends no more in a second than it was told to, unless somebody waits', async () => {
+      const tenantId = randomUUID()
+      const took = (effect: Effect.Effect<unknown, unknown, any>) =>
+        Effect.gen(function* () {
+          const began = performance.now()
+          yield* effect
+          return performance.now() - began
+        })
+      const { exit } = await runWith(
+        Array.from({ length: 6 }, () => answer()),
+        () =>
+          Effect.gen(function* () {
+            yield* open(tenantId)
+            const three = (more: object) =>
+              Effect.forEach([1, 2, 3], () => ask(tenantId, more), { concurrency: 3 })
+            return {
+              behind: yield* took(three({})),
+              waited: yield* took(three({ waitedFor: true })),
+            }
+          }),
+        // so narrow that each of these small questions takes a while
+        { backgroundUploadBytes: 100 },
+      )
+      const { behind, waited } = ok(exit)
+      expect(behind).toBeGreaterThan(300)
+      expect(waited).toBeLessThan(behind)
+    })
+  })
+
   describe('settling against the ledger', () => {
     it('replaces a write-off made while the call was still out with what it cost', async () => {
       const tenantId = randomUUID()

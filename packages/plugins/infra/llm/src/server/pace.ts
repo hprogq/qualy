@@ -45,3 +45,36 @@ export const makePace = (perMinute: number): Pace => {
 
 /** a model whose provider names no limit is asked as often as there are places for a call */
 export const noPace: Pace = { note: Effect.void, take: Effect.void }
+
+// How much goes out in a second for what nobody waits for.
+//
+// Pictures are read by models elsewhere, and a server whose line is narrow
+// has the same line for the pages people look at. What waits for nobody goes
+// out one after another at a rate somebody set, and leaves them the rest.
+
+/** waits until so many bytes may go out, and takes their time on the line */
+export type Outflow = (bytes: number) => Effect.Effect<void>
+
+export const makeOutflow = (bytesPerSecond: number): Outflow => {
+  let freeAt = 0
+  return (bytes) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const takes = (bytes / bytesPerSecond) * 1_000
+      const from = Math.max(now, freeAt)
+      freeAt = from + takes
+      if (from > now) {
+        yield* Effect.sleep(from - now).pipe(
+          // whoever gave up waiting sends nothing, and leaves the line to the next
+          Effect.onInterrupt(() =>
+            Effect.sync(() => {
+              freeAt -= takes
+            }),
+          ),
+        )
+      }
+    })
+}
+
+/** nobody said how narrow the line is */
+export const noOutflowLimit: Outflow = () => Effect.void
