@@ -56,6 +56,29 @@ afterEach(async () => {
   await page.viewport(1280, 800)
 })
 
+describe('a reply that is being written', () => {
+  it('is read along where it will stand, and is there once when it is whole', async () => {
+    const of = talk({
+      entries: [said('有哪些会议室？')],
+      turn: turn('running', { writing: '有**两间**空着' }),
+    })
+    await show(of)
+    await resume(of)
+    const writing = page.getByTestId('assistant-writing')
+    await expect.element(writing).toMatchTextContent('有两间空着')
+    // it is its own sign that the assistant is at work
+    await expect.element(page.getByTestId('assistant-current')).not.toBeInTheDocument()
+    of.go({ turn: turn('running', { writing: '有**两间**空着，都可以坐十个人' }) })
+    await expect.element(writing).toMatchTextContent('有两间空着，都可以坐十个人')
+    of.go({
+      entries: [said('有哪些会议室？'), wrote('有**两间**空着，都可以坐十个人。')],
+      turn: turn('completed'),
+    })
+    await expect.element(writing).not.toBeInTheDocument()
+    expect(page.getByText('有两间空着，都可以坐十个人。').elements()).toHaveLength(1)
+  })
+})
+
 describe('docked assistant', () => {
   it('takes note of the terms, sends a request with all that goes with it, and answers what it is asked', async () => {
     const of = talk()

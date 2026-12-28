@@ -216,6 +216,8 @@ export const View = S.Struct({
       broken: S.NullOr(Broken),
       /** the step under way */
       current: S.NullOr(S.Struct({ label: S.String, object: S.NullOr(Thing) })),
+      /** as much as there is of the reply that is being written */
+      writing: S.NullOr(S.String),
     }),
   ),
   waiting: S.NullOr(Waiting),

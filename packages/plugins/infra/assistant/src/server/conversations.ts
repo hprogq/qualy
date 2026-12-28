@@ -566,6 +566,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 broken:
                   status === 'interrupted' ? brokenBy(lapsed ? LAPSED : turn.errorCode) : null,
                 current: running,
+                writing: turn.status === 'running' ? turns.saying(turn.id, rows) : null,
               }
             : null,
           waiting,

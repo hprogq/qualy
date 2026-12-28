@@ -47,6 +47,8 @@ export type ProviderReply =
       /** a stream that breaks off without a word, or an answer that ran into its limit */
       readonly incomplete?: true | 'length'
       readonly content: string
+      /** in a stream, the rest of it: it comes once the effect completes, and all that ends the stream after it */
+      readonly later?: { readonly content: string; readonly after: Effect.Effect<void> }
       /** omit to answer without a usage block */
       readonly usage?: {
         readonly prompt: number
@@ -180,9 +182,26 @@ export const scriptedProvider = (
                   })
                 : '') +
               'data: [DONE]\n\n')
+        const { later } = reply
+        const piece = event([{ index: 0, delta: { content: later?.content }, finish_reason: null }])
+        // after the first event of the body, which has what comes at once
+        const cut = body.indexOf('\n\n') + 2
+        const encoder = new TextEncoder()
         return HttpClientResponse.fromWeb(
           request,
-          new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+          new Response(
+            later === undefined
+              ? body
+              : new ReadableStream({
+                  start: async (sink) => {
+                    sink.enqueue(encoder.encode(body.slice(0, cut)))
+                    await Effect.runPromise(later.after)
+                    sink.enqueue(encoder.encode(piece + body.slice(cut)))
+                    sink.close()
+                  },
+                }),
+            { headers: { 'content-type': 'text/event-stream' } },
+          ),
         )
       }
       return HttpClientResponse.fromWeb(

@@ -4,6 +4,7 @@ import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { RecordedRequest } from '@qualy/plugin-llm/testkit'
+import type { View } from '../src/view.ts'
 import {
   ROOMS,
   begin,
@@ -237,6 +238,58 @@ describe.runIf(postgresAvailable)('a turn', () => {
         expect(yield* recorded).toEqual({ status: 'interrupted', why })
         // and can be gone on with
         expect((yield* say('再试一次')).turn).toMatchObject({ status: 'completed', broken: null })
+      }),
+    )
+  })
+
+  it('is read along while it is written, and stands once when it is whole', async () => {
+    const rest = Deferred.makeUnsafe<void>()
+    const provider = script(calls(search()), {
+      ...writes('有两间空着，'),
+      later: { content: '都可以坐十个人。', after: Deferred.await(rest) },
+    })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, read } = yield* begin()
+        yield* post('有哪些会议室？', { ability: ROOMS })
+        const until = (right: (view: View) => boolean): Effect.Effect<View, any, any> =>
+          Effect.flatMap(read, (view) =>
+            right(view)
+              ? Effect.succeed(view)
+              : Effect.andThen(
+                  Effect.sleep('10 millis'),
+                  Effect.suspend(() => until(right)),
+                ),
+          )
+        const half = yield* until(({ turn }) => turn?.writing != null)
+        expect(half.turn).toMatchObject({ status: 'running', writing: '有两间空着，' })
+        // it is no part of the conversation yet
+        expect(kindsIn(half)).toEqual(['user', 'step done'])
+        yield* Deferred.succeed(rest, undefined)
+        const whole = yield* until(({ turn }) => turn?.status === 'completed')
+        expect(whole.turn?.writing).toBeNull()
+        expect(whole.entries!.at(-1)).toMatchObject({ text: '有两间空着，都可以坐十个人。' })
+      }),
+    )
+  })
+
+  it('leaves nothing of what was half written when it is stopped', async () => {
+    const provider = script(
+      { ...writes('有两间'), later: { content: '……', after: Effect.never } },
+      writes('好的。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, read, service, admin, id, say } = yield* begin()
+        const { id: turn } = yield* post('有哪些会议室？')
+        while ((yield* read).turn?.writing == null) yield* Effect.sleep('10 millis')
+        yield* service.cancel(admin, id, turn)
+        const after = yield* read
+        expect(after.turn).toMatchObject({ status: 'interrupted', writing: null })
+        expect(kindsIn(after)).toEqual(['user'])
+        expect((yield* say('继续')).turn?.status).toBe('completed')
       }),
     )
   })

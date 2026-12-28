@@ -10,6 +10,7 @@ import { Sent } from './Files.tsx'
 import { ObjectName } from './Steps.tsx'
 import { Asked, Timeline } from './Timeline.tsx'
 import { waitingIn, type Thread as View } from './use-thread.ts'
+import { Writing } from './Writing.tsx'
 import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
@@ -183,6 +184,8 @@ export function Thread({
   }
   const turn = thread?.turn
   const current = turn?.status === 'running' ? turn.current : null
+  // a reply is its own sign that the assistant is at work
+  const writing = (turn?.status === 'running' && !posting && turn.writing) || null
   const questions = thread?.waiting?.kind === 'questions' ? thread.waiting.questions.length : 0
   return (
     <div {...stylex.props(s.threadFrame)}>
@@ -258,7 +261,8 @@ export function Thread({
             ) : (
               <Sent text={outbox.text} files={outbox.files ?? []} />
             ))}
-          {processing && (
+          {writing !== null && <Writing text={writing} />}
+          {processing && writing === null && (
             <div data-testid="assistant-current" {...stylex.props(shared.row, s.tool)}>
               <Spinner />
               <span {...stylex.props(current?.object ? shared.stepWords : shared.clip)}>

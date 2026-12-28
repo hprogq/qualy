@@ -145,7 +145,29 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   const scope = yield* Effect.scope
   /** the call each turn is at, in the words of its ability */
   const under = new Map<string, { readonly type: string | null; readonly step: Step }>()
+  /**
+   * What the model of each turn has written of its next reply. It is there to
+   * be read along, and nothing is done with it: what counts is the reply that
+   * is written down once it is whole and the gateway has let it through.
+   */
+  const writing = new Map<string, { readonly replies: number; readonly text: string }>()
   const fibers = new Map<string, Fiber.Fiber<void>>()
+
+  /** hands a reply on as it comes, and to whoever reads along */
+  const readAlong =
+    (turnId: string, replies: number) =>
+    <A extends { readonly type: string }, E, R>(reply: Stream.Stream<A, E, R>) =>
+      Stream.tap(reply, (part) =>
+        Effect.sync(() => {
+          if (part.type !== 'text-delta' || !('delta' in part)) return
+          const { text = '' } = writing.get(turnId) ?? {}
+          writing.set(turnId, { replies, text: text + String(part.delta) })
+        }),
+      )
+  /** what was written along the way is in the conversation by then, or never will be */
+  const written = (turnId: string) => Effect.ensuring(Effect.sync(() => writing.delete(turnId)))
+  const repliesIn = (rows: Log['rows'], turnId: string) =>
+    rows.filter((row) => row.turnId === turnId && isReply(row)).length
 
   const ask = (
     as: Principal,
@@ -400,263 +422,278 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     }
   })
 
-  const step = Effect.fn('Assistant.step')(function* (
-    as: Principal,
-    id: string,
-    turnId: string,
-    locale: SupportedLocale,
-    named: Effect.Effect<void>,
-  ) {
-    const context = yield* tx(
-      as,
-      Effect.gen(function* () {
-        const row = yield* active(as, id, turnId)
-        const log = yield* open(row)
-        const last = log.rows.at(-1)
-        const gate = last && gateOf(last)
-        // somebody has answered for the ability: the reply that asked for it goes on
-        const held =
-          last?.turnId === turnId && (gate?.decision === 'allow' || gate?.decision === 'decline')
-            ? decode(last.parts)
-            : undefined
-        yield* log.tell(turnId)
-        if (log.revision !== row.revision) yield* log.save()
-        const composed = yield* compose(as, log.rows, workOf(row), locale)
-        if (composed.bytes > REQUEST_BYTES) return yield* new ConversationFull()
-        return { ...composed, held, quoted: quoting(log.rows) }
-      }),
-    )
-    const response =
-      context.held ??
-      (yield* withDb(
-        ask(as, id, turnId, {
-          prompt: context.prompt,
-          tools: context.tools,
-          capabilities: context.includes,
-          maxOutputTokens: 8192,
-        }).pipe(Stream.runCollect),
-      ).pipe(
-        // One completed part per message, never a row per delta. No tool runs
-        // until the gateway has settled the turn and accepted the reply.
-        Effect.map((parts) =>
-          parts.at(-1)?.type === 'finish' ? Prompt.fromResponseParts(parts) : 'unusable',
-        ),
-        Effect.catch((error) => {
-          const cut = cutBy(error)
-          return cut ? Effect.succeed(cut) : Effect.fail(error)
-        }),
-      ))
-    // whoever has the answer on the screen is not told of a title after it
-    yield* named
-    if (typeof response === 'string') return response
-    const reply = response.content[0]
-    if (reply?.role !== 'assistant') return 'unusable'
-    const calls = reply.content.filter((part) => part.type === 'tool-call')
-    const wrote = reply.content.some((part) => part.type === 'text' && !!part.text.trim())
-    if (
-      (!calls.length && !wrote) ||
-      calls.length > CALLS ||
-      calls.some((call) => !call.id || call.id.length > 256) ||
-      new Set(calls.map((call) => call.id)).size !== calls.length
-    )
-      return 'unusable'
-    const asking = calls.some((call) => call.name === 'ask_user')
-
-    // Whoever has not yet allowed an ability is asked before anything of the
-    // reply runs, and the reply is kept as it came. With a question in it the
-    // tools of an ability wait for the answer anyway.
-    const wanted = asking
-      ? []
-      : [
-          ...new Set(
-            calls.flatMap((call) => catalog.tools.get(call.name)?.definition.ability ?? []),
-          ),
-        ].filter((code) => {
-          const now = context.standing.get(code)
-          return context.open.includes(code) && now?.usable && !now.allowed
-        })
-    if (wanted.length) {
-      const waits = yield* tx(
+  const step = Effect.fn('Assistant.step')(
+    function* (
+      as: Principal,
+      id: string,
+      turnId: string,
+      locale: SupportedLocale,
+      named: Effect.Effect<void>,
+    ) {
+      const context = yield* tx(
         as,
         Effect.gen(function* () {
           const row = yield* active(as, id, turnId)
-          const abilities = yield* access(as, locale, true)
-          const ability = wanted
-            .map((code) => abilities.find((one) => one.code === code))
-            .find((one) => one?.usable && !one.allowed)
-          if (!ability) return false
           const log = yield* open(row)
-          yield* log.append(turnId, {
-            prompt: response,
-            artifact: {
-              gate: true,
-              requiresCapability: ability.code,
-              conditions: conditions.get(ability.code) ?? '',
-              name: ability.name,
-            },
-          })
-          yield* log.save()
-          yield* end(row, turnId, 'permission')
-          return true
+          const last = log.rows.at(-1)
+          const gate = last && gateOf(last)
+          // somebody has answered for the ability: the reply that asked for it goes on
+          const held =
+            last?.turnId === turnId && (gate?.decision === 'allow' || gate?.decision === 'decline')
+              ? decode(last.parts)
+              : undefined
+          yield* log.tell(turnId)
+          if (log.revision !== row.revision) yield* log.save()
+          const composed = yield* compose(as, log.rows, workOf(row), locale)
+          if (composed.bytes > REQUEST_BYTES) return yield* new ConversationFull()
+          return {
+            ...composed,
+            held,
+            quoted: quoting(log.rows),
+            replies: repliesIn(log.rows, turnId),
+          }
         }),
-        true,
       )
-      if (waits) return 'over'
-    }
+      const response =
+        context.held ??
+        (yield* withDb(
+          ask(as, id, turnId, {
+            prompt: context.prompt,
+            tools: context.tools,
+            capabilities: context.includes,
+            maxOutputTokens: 8192,
+          }).pipe(readAlong(turnId, context.replies), Stream.runCollect),
+        ).pipe(
+          // One completed part per message, never a row per delta. No tool runs
+          // until the gateway has settled the turn and accepted the reply.
+          Effect.map((parts) =>
+            parts.at(-1)?.type === 'finish' ? Prompt.fromResponseParts(parts) : 'unusable',
+          ),
+          Effect.catch((error) => {
+            const cut = cutBy(error)
+            return cut ? Effect.succeed(cut) : Effect.fail(error)
+          }),
+        ))
+      // whoever has the answer on the screen is not told of a title after it
+      yield* named
+      if (typeof response === 'string') return response
+      const reply = response.content[0]
+      if (reply?.role !== 'assistant') return 'unusable'
+      const calls = reply.content.filter((part) => part.type === 'tool-call')
+      const wrote = reply.content.some((part) => part.type === 'text' && !!part.text.trim())
+      if (
+        (!calls.length && !wrote) ||
+        calls.length > CALLS ||
+        calls.some((call) => !call.id || call.id.length > 256) ||
+        new Set(calls.map((call) => call.id)).size !== calls.length
+      )
+        return 'unusable'
+      const asking = calls.some((call) => call.name === 'ask_user')
 
-    const ran = new Map<string, Ran>()
-    for (const call of calls)
-      if (!isPlatform(call.name))
-        ran.set(call.id, yield* run(as, id, turnId, call, context, asking))
-
-    const { stands, grants } = yield* tx(
-      as,
-      Effect.gen(function* () {
-        const row = yield* active(as, id, turnId)
-        // Renaming and deciding can move the conversation on meanwhile. Only
-        // the active turn says anything in it, and from what is there now.
-        const log = yield* open(row)
-        yield* log.append(turnId, { prompt: response })
-        // that a page was offered is no news to a model: with its text written, it is done
-        let quiet = true
-        const questions: Work['pending'][number][] = []
-        const grants: Parameters<Approvals['granted']>[] = []
-        const still = new Map<string, boolean>()
-        /** the ones whose tools did something, if only to say no */
-        const used = new Set<string>()
-        for (const call of calls) {
-          const { id: callId, name } = call
-          if (isPlatform(name)) {
-            const said = yield* answer({ ...call, name }, log, context).pipe(
-              Effect.catchTag('Refused', (refusal) =>
-                Effect.succeed<Said>({ result: refusalOf(refusal).result, failed: true }),
-              ),
-            )
-            if ('asks' in said) {
-              questions.push(said.asks)
-              continue
-            }
-            if (said.failed || name !== 'offer_page') quiet = false
-            yield* log.append(turnId, {
-              prompt: toolMessage(resultPart(call, said.result, !!said.failed)),
-              artifact: said.artifact ?? null,
-            })
-            continue
-          }
-          quiet = false
-          let made = ran.get(callId) ?? corrected(UNKNOWN)
-          const ability = catalog.tools.get(name)?.definition.ability
-          // what it found is not kept if it may no longer be used by now
-          if (ability && ('worked' in made || made.came !== 'corrected')) {
-            const now = still.get(ability) ?? (yield* may(as, ability, true))
-            still.set(ability, now)
-            if (!now && !('came' in made && made.came === 'unavailable'))
-              made = unavailable(UNAVAILABLE)
-          }
-          if (ability && ('worked' in made || !IDLE.has(made.came))) used.add(ability)
-          if ('worked' in made) {
-            const put = yield* submit(log, turnId, call, made)
-            if ('submitted' in put) {
-              if (put.granted) grants.push([as, id, put.submitted, made])
-              continue
-            }
-            made = put
-          }
-          const { came, result } = made
-          yield* log.append(turnId, {
-            prompt: toolMessage(resultPart(call, result, came !== 'done' && came !== 'unchanged')),
-            artifact: { came },
+      // Whoever has not yet allowed an ability is asked before anything of the
+      // reply runs, and the reply is kept as it came. With a question in it the
+      // tools of an ability wait for the answer anyway.
+      const wanted = asking
+        ? []
+        : [
+            ...new Set(
+              calls.flatMap((call) => catalog.tools.get(call.name)?.definition.ability ?? []),
+            ),
+          ].filter((code) => {
+            const now = context.standing.get(code)
+            return context.open.includes(code) && now?.usable && !now.allowed
           })
-        }
-        if (questions.length) log.note({ ...workOf(row), pending: questions })
-        if (used.size) yield* noteAbilities(row, turnId, [...used])
-        yield* log.save()
-        under.delete(turnId)
-        if (questions.length) {
-          yield* end(row, turnId, 'waiting')
-          return { stands: 'over' as const, grants }
-        }
-        // something was decided while the model wrote: it has yet to hear of it
-        const news = untold(log.rows).some((one) => continues(log.rows, one.turnId))
-        const over = !news && (!calls.length || (quiet && wrote))
-        if (over) yield* end(row, turnId, 'completed')
-        const stands: Stands = over ? 'over' : circles(log.rows, turnId) ? 'circles' : 'on'
-        return { stands, grants }
-      }),
-      ran.size > 0,
-    )
-    for (const grant of grants) yield* approvals.granted(...grant)
-    return stands
-  })
+      if (wanted.length) {
+        const waits = yield* tx(
+          as,
+          Effect.gen(function* () {
+            const row = yield* active(as, id, turnId)
+            const abilities = yield* access(as, locale, true)
+            const ability = wanted
+              .map((code) => abilities.find((one) => one.code === code))
+              .find((one) => one?.usable && !one.allowed)
+            if (!ability) return false
+            const log = yield* open(row)
+            yield* log.append(turnId, {
+              prompt: response,
+              artifact: {
+                gate: true,
+                requiresCapability: ability.code,
+                conditions: conditions.get(ability.code) ?? '',
+                name: ability.name,
+              },
+            })
+            yield* log.save()
+            yield* end(row, turnId, 'permission')
+            return true
+          }),
+          true,
+        )
+        if (waits) return 'over'
+      }
+
+      const ran = new Map<string, Ran>()
+      for (const call of calls)
+        if (!isPlatform(call.name))
+          ran.set(call.id, yield* run(as, id, turnId, call, context, asking))
+
+      const { stands, grants } = yield* tx(
+        as,
+        Effect.gen(function* () {
+          const row = yield* active(as, id, turnId)
+          // Renaming and deciding can move the conversation on meanwhile. Only
+          // the active turn says anything in it, and from what is there now.
+          const log = yield* open(row)
+          yield* log.append(turnId, { prompt: response })
+          // that a page was offered is no news to a model: with its text written, it is done
+          let quiet = true
+          const questions: Work['pending'][number][] = []
+          const grants: Parameters<Approvals['granted']>[] = []
+          const still = new Map<string, boolean>()
+          /** the ones whose tools did something, if only to say no */
+          const used = new Set<string>()
+          for (const call of calls) {
+            const { id: callId, name } = call
+            if (isPlatform(name)) {
+              const said = yield* answer({ ...call, name }, log, context).pipe(
+                Effect.catchTag('Refused', (refusal) =>
+                  Effect.succeed<Said>({ result: refusalOf(refusal).result, failed: true }),
+                ),
+              )
+              if ('asks' in said) {
+                questions.push(said.asks)
+                continue
+              }
+              if (said.failed || name !== 'offer_page') quiet = false
+              yield* log.append(turnId, {
+                prompt: toolMessage(resultPart(call, said.result, !!said.failed)),
+                artifact: said.artifact ?? null,
+              })
+              continue
+            }
+            quiet = false
+            let made = ran.get(callId) ?? corrected(UNKNOWN)
+            const ability = catalog.tools.get(name)?.definition.ability
+            // what it found is not kept if it may no longer be used by now
+            if (ability && ('worked' in made || made.came !== 'corrected')) {
+              const now = still.get(ability) ?? (yield* may(as, ability, true))
+              still.set(ability, now)
+              if (!now && !('came' in made && made.came === 'unavailable'))
+                made = unavailable(UNAVAILABLE)
+            }
+            if (ability && ('worked' in made || !IDLE.has(made.came))) used.add(ability)
+            if ('worked' in made) {
+              const put = yield* submit(log, turnId, call, made)
+              if ('submitted' in put) {
+                if (put.granted) grants.push([as, id, put.submitted, made])
+                continue
+              }
+              made = put
+            }
+            const { came, result } = made
+            yield* log.append(turnId, {
+              prompt: toolMessage(
+                resultPart(call, result, came !== 'done' && came !== 'unchanged'),
+              ),
+              artifact: { came },
+            })
+          }
+          if (questions.length) log.note({ ...workOf(row), pending: questions })
+          if (used.size) yield* noteAbilities(row, turnId, [...used])
+          yield* log.save()
+          under.delete(turnId)
+          if (questions.length) {
+            yield* end(row, turnId, 'waiting')
+            return { stands: 'over' as const, grants }
+          }
+          // something was decided while the model wrote: it has yet to hear of it
+          const news = untold(log.rows).some((one) => continues(log.rows, one.turnId))
+          const over = !news && (!calls.length || (quiet && wrote))
+          if (over) yield* end(row, turnId, 'completed')
+          const stands: Stands = over ? 'over' : circles(log.rows, turnId) ? 'circles' : 'on'
+          return { stands, grants }
+        }),
+        ran.size > 0,
+      )
+      for (const grant of grants) yield* approvals.granted(...grant)
+      return stands
+    },
+    (step, _as, _id, turnId) => step.pipe(written(turnId)),
+  )
 
   /**
    * The end of a turn that is cut short. Its model is told where it stands and
    * writes the last message itself, with nothing left to call. Only when it
    * does not manage that either is there a sentence ready in its place.
    */
-  const sumUp = Effect.fn('Assistant.sumUp')(function* (
-    as: Principal,
-    id: string,
-    turnId: string,
-    locale: SupportedLocale,
-    named: Effect.Effect<void>,
-    cut: Cut,
-  ) {
-    const context = yield* tx(
-      as,
-      Effect.gen(function* () {
-        const row = yield* active(as, id, turnId)
-        const log = yield* open(row)
-        yield* log.tell(turnId)
-        if (log.revision !== row.revision) yield* log.save()
-        return yield* compose(as, log.rows, workOf(row), locale)
-      }),
-    )
-    const words =
-      context.bytes > REQUEST_BYTES
-        ? ''
-        : yield* withDb(
-            ask(
-              as,
-              id,
-              turnId,
-              {
-                prompt: Prompt.concat(
-                  context.prompt,
-                  Prompt.make([{ role: 'user', content: CLOSING[cut] }]),
-                ),
-                tools: [],
-                capabilities: context.includes,
-                maxOutputTokens: 2048,
-              },
-              true,
-            ).pipe(
-              Stream.runCollect,
-              Effect.match({
-                onFailure: () => '',
-                onSuccess: (parts) =>
-                  parts
-                    .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
-                    .join('')
-                    .trim(),
-              }),
-            ),
-          )
-    yield* named
-    const leftOff = cut === 'steps' || cut === 'budget'
-    const said = words || render(text(leftOff ? m.closedOpen : m.closedStill), { locale })
-    yield* tx(
-      as,
-      Effect.gen(function* () {
-        const row = yield* active(as, id, turnId)
-        const log = yield* open(row)
-        yield* log.append(turnId, { prompt: Prompt.make([{ role: 'assistant', content: said }]) })
-        yield* log.save()
-        // why it was cut short is for whoever runs this, and for nobody who reads it
-        yield* end(row, turnId, 'completed', cut)
-      }),
-    )
-  })
+  const sumUp = Effect.fn('Assistant.sumUp')(
+    function* (
+      as: Principal,
+      id: string,
+      turnId: string,
+      locale: SupportedLocale,
+      named: Effect.Effect<void>,
+      cut: Cut,
+    ) {
+      const context = yield* tx(
+        as,
+        Effect.gen(function* () {
+          const row = yield* active(as, id, turnId)
+          const log = yield* open(row)
+          yield* log.tell(turnId)
+          if (log.revision !== row.revision) yield* log.save()
+          const composed = yield* compose(as, log.rows, workOf(row), locale)
+          return { ...composed, replies: repliesIn(log.rows, turnId) }
+        }),
+      )
+      const words =
+        context.bytes > REQUEST_BYTES
+          ? ''
+          : yield* withDb(
+              ask(
+                as,
+                id,
+                turnId,
+                {
+                  prompt: Prompt.concat(
+                    context.prompt,
+                    Prompt.make([{ role: 'user', content: CLOSING[cut] }]),
+                  ),
+                  tools: [],
+                  capabilities: context.includes,
+                  maxOutputTokens: 2048,
+                },
+                true,
+              ).pipe(
+                readAlong(turnId, context.replies),
+                Stream.runCollect,
+                Effect.match({
+                  onFailure: () => '',
+                  onSuccess: (parts) =>
+                    parts
+                      .flatMap((part) => (part.type === 'text-delta' ? [part.delta] : []))
+                      .join('')
+                      .trim(),
+                }),
+              ),
+            )
+      yield* named
+      const leftOff = cut === 'steps' || cut === 'budget'
+      const said = words || render(text(leftOff ? m.closedOpen : m.closedStill), { locale })
+      yield* tx(
+        as,
+        Effect.gen(function* () {
+          const row = yield* active(as, id, turnId)
+          const log = yield* open(row)
+          yield* log.append(turnId, { prompt: Prompt.make([{ role: 'assistant', content: said }]) })
+          yield* log.save()
+          // why it was cut short is for whoever runs this, and for nobody who reads it
+          yield* end(row, turnId, 'completed', cut)
+        }),
+      )
+    },
+    (last, _as, _id, turnId) => last.pipe(written(turnId)),
+  )
 
   const loop = Effect.fn('Assistant.loop')(function* (
     as: Principal,
@@ -668,8 +705,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     const used = yield* tx(
       as,
       Effect.gen(function* () {
-        const { rows } = yield* open(yield* active(as, id, turnId))
-        return rows.filter((row) => row.turnId === turnId && isReply(row)).length
+        return repliesIn((yield* open(yield* active(as, id, turnId))).rows, turnId)
       }),
     )
     let stands: Stands = 'on'
@@ -844,6 +880,13 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     if (fiber) yield* Fiber.interrupt(fiber)
   })
 
-  return { launch, stop, underWay: (turnId: string) => under.get(turnId) }
+  /** what is there of the reply that is being written, until it is among the others */
+  const saying = (turnId: string, rows: Log['rows']): string | null => {
+    const now = writing.get(turnId)
+    const text = now?.text.trim() ?? ''
+    return now === undefined || text === '' || repliesIn(rows, turnId) > now.replies ? null : text
+  }
+
+  return { launch, stop, underWay: (turnId: string) => under.get(turnId), saying }
 })
 export type Turns = Effect.Success<ReturnType<typeof makeTurns>>

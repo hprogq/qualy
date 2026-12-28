@@ -111,6 +111,7 @@ export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => 
   status,
   broken: null,
   current: null,
+  writing: null,
   ...more,
 })
 const nothing: View['overview'] = {

@@ -11,6 +11,10 @@ export interface Thread extends View {
   readonly overview: Overview
 }
 
+/** how often it is read again while the assistant is at work, and while it writes */
+const AT_WORK_MS = 850
+export const READ_ALONG_MS = 350
+
 /** a conversation, read again while the assistant is at work */
 export function useThread(id: string) {
   const api = useApi(client).assistant
@@ -32,7 +36,12 @@ export function useThread(id: string) {
     },
     enabled: !!id,
     retry: false,
-    refetchInterval: (x) => (x.state.data?.turn?.status === 'running' ? 850 : false),
+    refetchInterval: ({ state: { data } }) =>
+      data?.turn?.status !== 'running'
+        ? false
+        : data.turn.writing === null
+          ? AT_WORK_MS
+          : READ_ALONG_MS,
   })
 }
 
