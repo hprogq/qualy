@@ -1,31 +1,12 @@
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import type { Hints } from './hints.ts'
-import { SUBJECT, toneOf } from './hints.ts'
 import { Sparkle } from './HintMarks.tsx'
-import type { BenchRow } from './rows.ts'
+import type { Quote } from './hint-words.ts'
 import * as m from '#messages'
 
 // What the material says instead, a press away from the words a reviewer
 // writes: the sentence is put among theirs, to be changed like any of them.
-
-export interface Quote {
-  readonly key: string
-  readonly name: string
-  readonly says: string
-}
-
-/** a sentence for each field where the material says something else */
-export const quotesOf = (hints: Hints | null, rows: readonly BenchRow[]): readonly Quote[] =>
-  hints === null
-    ? []
-    : [{ key: SUBJECT, name: m.queue_person() }, ...rows].flatMap(({ key, name }): Quote[] => {
-        const hint = hints.field(key)
-        if (hint === undefined || toneOf(hint.says) !== 'odd') return []
-        const says = hint.found === null ? hint.note : m.bench_quoted({ name, words: hint.found })
-        return says === null ? [] : [{ key, name, says }]
-      })
 
 const styles = stylex.create({
   list: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBlockStart: 8 },

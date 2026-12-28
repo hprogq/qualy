@@ -24,7 +24,6 @@ import {
   FieldHintLines,
   HintMark,
   Proposal,
-  proposedBy,
   type ShowSpots,
   Sparkle,
 } from './HintMarks.tsx'
@@ -34,6 +33,7 @@ import type { Passing } from './use-passing.ts'
 import { bench } from './widths.stylex.ts'
 import { worthWords } from './worth-words.ts'
 import type { WhyHere } from './why-here.ts'
+import { proposedBy } from './hint-words.ts'
 import * as m from '#messages'
 
 // The claim itself, field by field: what was answered, and beside it what the

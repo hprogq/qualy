@@ -307,13 +307,6 @@ export function Proposal({
   )
 }
 
-export const proposedBy = (basisIds: readonly string[]): string =>
-  basisIds.length === 0
-    ? m.bench_hintByMaterial()
-    : basisIds.every((id) => id === 'rule')
-      ? m.bench_hintByRule()
-      : m.bench_hintByBasis()
-
 const CONDITION_WORD: Readonly<Record<ConditionHint['says'], () => string>> = {
   met: m.bench_hintConditionMet,
   unmet: m.bench_hintConditionUnmet,

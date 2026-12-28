@@ -3,7 +3,8 @@ import * as stylex from '@stylexjs/stylex'
 import { Field } from '@qualy/ui/admin'
 import { Textarea } from '@qualy/ui/textarea'
 import { WORDS_MAX } from '../decide/worded.ts'
-import { type Quote, Quotes } from './Quotes.tsx'
+import type { Quote } from './hint-words.ts'
+import { Quotes } from './Quotes.tsx'
 
 const styles = stylex.create({ box: { width: '100%' } })
 
