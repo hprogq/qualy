@@ -308,6 +308,7 @@ function Retype({
       }
     >
       <TickCards
+        one
         label={m.type()}
         cards={shape.types.map((type) => ({
           key: type.id,

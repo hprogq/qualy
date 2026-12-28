@@ -411,6 +411,37 @@ describe('the kinds of people in the hand', () => {
   })
 })
 
+it('draws the place of every tick, whether or not there is one in it', async () => {
+  await page.viewport(1280, 800)
+  await open(`?type=${PEOPLE.guest}`, {
+    getUserTypeRules: () =>
+      Effect.succeed(
+        rules({
+          userTypes: [
+            kind({
+              id: PEOPLE.guest,
+              name: '访客',
+              placementPolicy: { mode: 'allow-list', orgTypeIds: [] },
+            }),
+          ],
+        }),
+      ),
+  })
+  const places = page.getByRole('group', { name: '可归属的单位类型' })
+  await expect.element(places.getByRole('button', { name: '学院' })).toBeVisible()
+  const cards = places.getByRole('button').elements()
+  expect(cards).toHaveLength(3)
+  for (const card of cards) {
+    const box = card.querySelector('[data-slot="tick-box"]')!.getBoundingClientRect()
+    expect([box.width, box.height]).toEqual([16, 16])
+    expect(box.left - card.getBoundingClientRect().left).toBeLessThan(16)
+  }
+  const tick = () => cards[1]!.querySelector('svg')
+  expect(tick()).toBeNull()
+  await places.getByRole('button', { name: '学院' }).click()
+  await expect.poll(tick).not.toBeNull()
+})
+
 describe('what the first page of the application says of them in the hand', () => {
   const told = async (userTypes: readonly UserType[], navigationId = 'auth/user-types/nav') => {
     const getUserTypeRules = vi.fn(() => Effect.succeed(rules({ userTypes })))

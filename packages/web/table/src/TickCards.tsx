@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -7,6 +8,14 @@ import * as m from '#messages'
 
 // One row of ticks as cards, on the page of the one thing the row is about:
 // the same pairs, and a change is told apart the same way.
+//
+// In the table a tick stands under the name of its column. A card has no such line
+// to be read by, so the place of its tick is drawn while it is empty: with nothing
+// ticked, the names looked set in from an edge that nobody saw. It is the product's
+// own checkbox, or its radio where one of them is chosen and no more.
+
+/** the edge of an empty one: to be seen, and not before the names */
+const EMPTY = `color-mix(in srgb, ${tokens.foreground} 26%, ${tokens.surface})`
 
 const styles = stylex.create({
   cards: {
@@ -58,7 +67,34 @@ const styles = stylex.create({
   still: { cursor: 'default', backgroundColor: { default: null, ':hover': 'transparent' } },
   seat: { display: 'inline-flex', width: 16, height: 16, flexShrink: 0 },
   tick: { width: 16, height: 16, strokeWidth: 2.25 },
-  fresh: { color: tokens.successForeground },
+  box: {
+    display: 'inline-grid',
+    boxSizing: 'border-box',
+    width: 16,
+    height: 16,
+    flexShrink: 0,
+    placeItems: 'center',
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: EMPTY,
+    borderRadius: 4,
+    backgroundColor: tokens.surface,
+  },
+  round: { borderRadius: 8 },
+  boxOn: {
+    borderColor: tokens.primary,
+    color: tokens.primaryForeground,
+    backgroundColor: tokens.primary,
+  },
+  // what is not saved yet is told apart in the table by the same green
+  boxFresh: {
+    borderColor: tokens.successForeground,
+    color: tokens.surface,
+    backgroundColor: tokens.successForeground,
+  },
+  boxOff: { opacity: 0.5 },
+  mark: { width: 12, height: 12, strokeWidth: 3 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'currentColor' },
   name: {
     minWidth: 0,
     flexGrow: 1,
@@ -89,28 +125,75 @@ export interface TickCard {
   readonly many?: number
 }
 
+/** the place of a tick, whether or not it is in it */
+function Box({ on, fresh, off, one }: Record<'on' | 'fresh' | 'off' | 'one', boolean>) {
+  return (
+    <span
+      aria-hidden
+      data-slot="tick-box"
+      {...stylex.props(
+        styles.box,
+        one && styles.round,
+        on && styles.boxOn,
+        on && fresh && styles.boxFresh,
+        off && styles.boxOff,
+      )}
+    >
+      {on &&
+        (one ? <i {...stylex.props(styles.dot)} /> : <CheckIcon {...stylex.props(styles.mark)} />)}
+    </span>
+  )
+}
+
 export function TickCards({
   label,
   cards,
+  one = false,
   dense = false,
   onTurn,
 }: {
   label: string
   cards: readonly TickCard[]
+  /** one of them is chosen, and no more */
+  one?: boolean
   /** in a small window, beside other fields */
   dense?: boolean
   /** without it they are read only, and only the ones that are ticked are shown */
   onTurn?: ((key: string) => void) | undefined
 }) {
   const shown = onTurn === undefined ? cards.filter(({ on }) => on) : cards
+  // the arrows go from one to the next where one is chosen, and Tab to the group
+  const free = shown.filter(({ disabled }) => disabled !== true)
+  const stop = free.find(({ on }) => on) ?? free[0]
+  const step = (event: KeyboardEvent<HTMLElement>) => {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    const at = free.findIndex(({ key }) => key === (event.target as HTMLElement).dataset['card'])
+    if (by === undefined || at < 0) return
+    event.preventDefault()
+    const next = free[(at + by + free.length) % free.length]!
+    event.currentTarget.querySelector<HTMLElement>(`[data-card="${next.key}"]`)?.focus()
+    if (!next.on) onTurn?.(next.key)
+  }
   return (
-    <div role="group" aria-label={label} {...stylex.props(styles.cards, dense && styles.dense)}>
+    <div
+      role={one ? 'radiogroup' : 'group'}
+      aria-label={label}
+      {...(one ? { onKeyDown: step } : {})}
+      {...stylex.props(styles.cards, dense && styles.dense)}
+    >
       {shown.map((card) => {
         const drawn = (
           <>
-            <span aria-hidden {...stylex.props(styles.seat, card.moved === true && styles.fresh)}>
-              {card.on && <CheckIcon {...stylex.props(styles.tick)} />}
-            </span>
+            {onTurn === undefined ? (
+              <CheckIcon aria-hidden {...stylex.props(styles.seat, styles.tick)} />
+            ) : (
+              <Box
+                on={card.on}
+                fresh={card.moved === true}
+                off={card.disabled === true}
+                one={one}
+              />
+            )}
             <span {...stylex.props(styles.name)}>{card.name}</span>
             {card.moved === true && !card.on ? (
               <span {...stylex.props(styles.gone)}>{m.tickGone()}</span>
@@ -130,7 +213,10 @@ export function TickCards({
           <button
             key={card.key}
             type="button"
-            aria-pressed={card.on}
+            data-card={card.key}
+            {...(one
+              ? { role: 'radio', 'aria-checked': card.on, tabIndex: card === stop ? 0 : -1 }
+              : { 'aria-pressed': card.on })}
             aria-label={card.name}
             title={card.why}
             disabled={card.disabled === true}
@@ -156,7 +242,7 @@ export function TickCardsWait({ cards = 6 }: { cards?: number }) {
     <div aria-hidden {...stylex.props(styles.cards)}>
       {Array.from({ length: cards }, (_, at) => (
         <div key={at} {...stylex.props(styles.card, styles.still, waveAt(at))}>
-          <span {...stylex.props(styles.seat)} />
+          <span {...stylex.props(styles.box, styles.boxOff)} />
           <Words w={[54, 70, 46][at % 3]!} xstyle={styles.name} />
         </div>
       ))}

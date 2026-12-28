@@ -74,6 +74,7 @@ export function RetypePeople({
       <Field label={m.field_userType()}>
         {() => (
           <TickCards
+            one
             label={m.field_userType()}
             cards={frame.userTypes
               .filter(({ id, assignable }) => assignable || now.includes(id))
