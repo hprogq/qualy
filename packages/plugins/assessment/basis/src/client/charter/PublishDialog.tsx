@@ -6,7 +6,6 @@ import { Feedback, Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { DatePicker } from '@qualy/ui/date-picker'
 import { Input } from '@qualy/ui/input'
-import { Switch } from '@qualy/ui/switch'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -14,6 +13,7 @@ import { useLocale } from '@qualy/web-i18n'
 import { useApi, useApiMutation, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { basisApi, type Charter, type ComparedClause, type Edition } from '../api.ts'
+import { OriginalSwitch } from '../kit/OriginalSwitch.tsx'
 import { refusalWords } from '../words/refusal-words.ts'
 import { sumsOf } from './change-sums.ts'
 import { charterRead, comparisonRead } from './reads.ts'
@@ -53,26 +53,6 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   see: { marginInlineStart: 'auto' },
-  offer: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: 16,
-    paddingBlockStart: 16,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.divider,
-    fontSize: 14,
-    lineHeight: '22px',
-  },
-  offerName: { display: 'block', fontWeight: 500 },
-  offerSays: {
-    display: 'block',
-    fontSize: 13,
-    lineHeight: '20px',
-    color: tokens.surfaceMutedForeground,
-    textWrap: 'pretty',
-  },
-  offerKey: { display: 'flex', marginInlineStart: 'auto' },
 })
 
 const NO_CHANGES: readonly ComparedClause[] = []
@@ -239,15 +219,7 @@ function PublishForm({
         </Field>
       </div>
       {charter.current !== null && <Sums charter={charter} draft={draft} onCompare={onCompare} />}
-      <div {...stylex.props(styles.offer)}>
-        <span>
-          <span {...stylex.props(styles.offerName)}>{m.original_open()}</span>
-          <span {...stylex.props(styles.offerSays)}>{m.original_openHint()}</span>
-        </span>
-        <span {...stylex.props(styles.offerKey)}>
-          <Switch checked={open} onCheckedChange={setOpen} aria-label={m.original_open()} />
-        </span>
-      </div>
+      <OriginalSwitch open={open} onChange={setOpen} />
       <Feedback message={failure} />
     </FormDialog>
   )

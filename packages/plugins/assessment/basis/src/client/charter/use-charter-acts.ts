@@ -66,11 +66,6 @@ export const useCharterActs = (charterId: string) => {
     onSuccess: (_, withdrawn) =>
       toast.success(withdrawn ? m.charter_withdrawnDone() : m.charter_reinstatedDone()),
   })
-  const openOriginal = useApiMutation({
-    mutationFn: (open: boolean) =>
-      assessmentBasis.openCharterOriginal({ params, payload: { open } }),
-    ...common,
-  })
   const tidy = useApiMutation({
     mutationFn: () => assessmentBasis.tidyCharter({ params }),
     ...common,
@@ -87,7 +82,6 @@ export const useCharterActs = (charterId: string) => {
     revise,
     drop,
     withdraw,
-    openOriginal,
     tidy,
     leave,
     busy: change.isPending || settle.isPending || confirm.isPending || readPage.isPending,

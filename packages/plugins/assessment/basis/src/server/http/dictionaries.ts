@@ -32,6 +32,13 @@ export const dictionaryHandlers = handlersOf({
     return yield* (yield* Dictionaries).create(yield* CurrentUser, payload)
   }),
 
+  createDictionaryFromClause: Effect.fn('assessmentBasis.createDictionaryFromClause.handler')(
+    function* ({ params, payload }) {
+      const dictionaries = yield* Dictionaries
+      return yield* dictionaries.createFromClause(yield* CurrentUser, { ...params, ...payload })
+    },
+  ),
+
   getDictionary: Effect.fn('assessmentBasis.getDictionary.handler')(function* ({ params }) {
     const { dictionary, current, draft, editions, ...detail } = yield* (yield* Dictionaries).detail(
       yield* CurrentUser,

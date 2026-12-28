@@ -556,6 +556,72 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(result.begun).toEqual({ repeated: 0, unpublished: 1 })
   })
 
+  it('may be made of a table that stands in a charter, by whoever keeps that', async () => {
+    const annex = `# 附件：认可的培训机构
+
+| 序号 | 机构全称 | 简称 | 合作起始 |
+| --- | --- | --- | --- |
+| 1 | 澄州技术中心 | 澄技 | 2021.3.1 |
+| 2 | 远江信息中心 | 远信 | 2022.3.1 |
+| 3 | 海湾职业中心 | 海职 | 2023.3.1 |
+| 4 |  |  | 2024.3.1 |
+
+# 附则
+
+本办法由人力部门解释。`
+    const result = await inWorld('bk-clause', (w) =>
+      Effect.gen(function* () {
+        yield* w.manages(w.users.reviewer, w.units.south)
+        const south = w.principal(w.users.reviewer)
+        const d = w.dictionaries
+        const { charterId } = yield* w.bring(w.units.root, words(annex), '培训办法.md')
+        yield* w.publish(charterId)
+        const { clauses } = yield* w.charters.content(
+          w.admin,
+          charterId,
+          (yield* w.charters.detail(w.admin, charterId)).current!.id,
+        )
+        const [table, rest] = [true, false].map((has) =>
+          clauses.find(({ kind, body }) => kind === 'clause' && body.includes('|') === has)!,
+        )
+        const make = (as: typeof south, clauseId: string) =>
+          d.createFromClause(as, { charterId, clauseId, name: ' 认可的培训机构 ' })
+        const refused = [
+          yield* refusalOf(make(south, table!.id)),
+          yield* refusalOf(make(w.admin, rest!.id)),
+          yield* refusalOf(make(w.admin, charterId)),
+        ]
+        const none = yield* d.list(w.admin, {})
+        const { dictionaryId } = yield* make(w.admin, table!.id)
+        const detail = yield* d.detail(w.admin, dictionaryId)
+        return { refused, none: none.total, detail, rows: yield* d.rows(w.admin, dictionaryId, {}) }
+      }),
+    )
+    // somebody it only comes to may read it, and make nothing for its unit
+    expect(result.refused).toEqual(['ACCESS_DENIED', 'BAD_REQUEST', 'BAD_REQUEST'])
+    expect(result.none).toBe(0)
+    expect(result.detail).toMatchObject({
+      dictionary: { name: '认可的培训机构' },
+      unit: { name: '示例公司' },
+      current: null,
+      draft: { number: 1, rows: 4 },
+    })
+    const { columns, items } = result.rows
+    expect(columns.map(({ name, kind, role }) => [name, kind, role])).toEqual([
+      ['机构全称', 'text', 'name'],
+      ['序号', 'number', null],
+      ['简称', 'text', 'other-names'],
+      ['合作起始', 'date', null],
+    ])
+    // a row without a name is there as well: what it is called is for somebody to say
+    expect(items.map(({ cells }) => columns.map(({ key }) => cells[key] ?? ''))).toEqual([
+      ['澄州技术中心', '1', '澄技', '2021-03-01'],
+      ['远江信息中心', '2', '远信', '2022-03-01'],
+      ['海湾职业中心', '3', '海职', '2023-03-01'],
+      ['', '4', '', '2024-03-01'],
+    ])
+  })
+
   it('reads a workbook sheet by sheet, and says why it can take nothing from a file', async () => {
     const book = workbook({
       说明: [

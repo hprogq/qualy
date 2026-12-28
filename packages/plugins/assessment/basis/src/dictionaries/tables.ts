@@ -28,7 +28,7 @@ const letters = (text: string) =>
     .trim()
 
 /** without the rows and columns that have nothing in them */
-const filled = (rows: readonly (readonly string[])[]): readonly (readonly string[])[] => {
+export const filled = (rows: readonly (readonly string[])[]): readonly (readonly string[])[] => {
   const said = even(rows)
     .map((row) => row.map(letters))
     .filter((row) => row.some((cell) => cell !== ''))

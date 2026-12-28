@@ -13,6 +13,7 @@ import { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { CELL_MOST, COLUMNS_MOST, KINDS, OPTIONS_MOST, ROLES } from '../dictionaries/columns.ts'
 import {
+  CharterNotFound,
   DictionaryChanged,
   DictionaryImportRefused,
   DictionaryNotFound,
@@ -272,6 +273,17 @@ export const dictionaryEndpoints = [
     success: Schema.Struct({ dictionaryId: Schema.String }),
     error: [AccessDenied],
   }).middleware(Authenticated),
+  // the table that stands in a clause of a charter, as a dictionary of the same unit
+  HttpApiEndpoint.post(
+    'createDictionaryFromClause',
+    '/assessment/charters/:charterId/clauses/:clauseId/dictionaries',
+    {
+      params: Schema.Struct({ charterId: uuidInput, clauseId: uuidInput }),
+      payload: Schema.Struct({ name: trimmedName(255) }),
+      success: Schema.Struct({ dictionaryId: Schema.String }),
+      error: [CharterNotFound, AccessDenied, DictionaryRefused, BadRequest],
+    },
+  ).middleware(Authenticated),
   HttpApiEndpoint.get('getDictionary', `${root}/:dictionaryId`, {
     ...of,
     success: detail,

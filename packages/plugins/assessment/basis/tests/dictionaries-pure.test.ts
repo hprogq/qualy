@@ -11,6 +11,7 @@ import {
 } from '../src/dictionaries/columns.ts'
 import { figuresOf } from '../src/dictionaries/db.ts'
 import { listNames, nameColumns, nearest } from '../src/dictionaries/finding.ts'
+import { wholeTable } from '../src/charters/clause-parts.ts'
 import { alike, followable, matchColumns } from '../src/dictionaries/matching.ts'
 import { columnsAfter, planOf } from '../src/dictionaries/planning.ts'
 import { headOf, tablesIn } from '../src/dictionaries/tables.ts'
@@ -416,5 +417,83 @@ describe('a date that is looked for', () => {
     expect(written.test('2027-08-03')).toBe(false)
     expect(new RegExp(figuresOf('1200')!).test('1,200')).toBe(true)
     expect(figuresOf('第3期')).toBeNull()
+  })
+})
+
+describe('a table that stands in a charter', () => {
+  const HEAD = '| 名称 | 级别 |\n| --- | --- |'
+  const said = (id: string, body: string, more: object = {}) => ({
+    id,
+    kind: 'clause' as const,
+    label: '',
+    topic: '',
+    topicDrafted: false,
+    body,
+    ...more,
+  })
+  const over = (id: string) => said(id, '', { kind: 'section' as const })
+  const rowsOf = (clauses: Parameters<typeof wholeTable>[0], id: string) =>
+    wholeTable(clauses, id)?.rows.map(([cell]) => cell)
+
+  it('is the longest of what a clause has, where there is a row under its head', () => {
+    const one = said(
+      'a',
+      `按下列目录认定：\n${HEAD}\n| 甲赛 | 一级 |\n| 乙\\|赛 | 二级 |\n说明如下：\n| 项 |\n| --- |\n| 备注 |`,
+    )
+    expect(wholeTable([one], 'a')).toEqual({
+      rows: [
+        ['名称', '级别'],
+        ['甲赛', '一级'],
+        ['乙|赛', '二级'],
+      ],
+      parts: [one],
+    })
+    expect(wholeTable([said('a', '没有表格的条款。')], 'a')).toBeNull()
+    expect(wholeTable([said('a', HEAD)], 'a')).toBeNull()
+  })
+
+  it('is put together again where it was cut into several clauses', () => {
+    const clauses = [
+      over('s'),
+      said('a', `${HEAD}\n| 甲赛 | 一级 |`, { topic: '甲赛' }),
+      // a remark across the whole of it, which a model found words for
+      said('b', '名次以公布的为准。', { topic: '名次', topicDrafted: true }),
+      said('c', `${HEAD}\n| 3 | 乙赛 |`, { label: '3', topic: '乙赛' }),
+      said('d', `${HEAD}\n| 丙<br>赛 | 二级 |`, { topic: '丙 赛' }),
+      over('t'),
+      said('e', `${HEAD}\n| 丁赛 | 一级 |`, { topic: '丁赛' }),
+    ]
+    for (const id of ['a', 'c', 'd']) {
+      expect(rowsOf(clauses, id)).toEqual(['名称', '甲赛', '3', '丙\n赛'])
+    }
+    expect(wholeTable(clauses, 'c')?.parts.map(({ id }) => id)).toEqual(['a', 'c', 'd'])
+    // what stands under the next heading is another table, however alike the two are
+    expect(rowsOf(clauses, 'e')).toEqual(['名称', '丁赛'])
+    expect(wholeTable(clauses, 'b')).toBeNull()
+  })
+
+  it('is one of its own in an article that says something of it, and under a head of two lines', () => {
+    const articles = [
+      said('a', `${HEAD}\n| 甲赛 | 一级 |`, { label: '（一）', topic: '竞赛' }),
+      said('b', `${HEAD}\n| 乙刊 | 一级 |`, { label: '（二）', topic: '论文' }),
+      said('c', `计分如下：\n${HEAD}\n| 丙 | 一级 |`),
+    ]
+    expect(articles.map(({ id }) => rowsOf(articles, id))).toEqual([
+      ['名称', '甲赛'],
+      ['名称', '乙刊'],
+      ['名称', '丙'],
+    ])
+    const head = '| 名称 | 名称 |\n| --- | --- |\n| 名称 | 简称 |'
+    const cut = [
+      said('a', `${head}\n| 甲中心 | 甲 |`, { topic: '甲中心' }),
+      said('b', `${head}\n| 乙中心 | 乙 |\n| 乙中心 | 二 |`, { topic: '乙中心' }),
+    ]
+    expect(wholeTable(cut, 'b')?.rows).toEqual([
+      ['名称', '名称'],
+      ['名称', '简称'],
+      ['甲中心', '甲'],
+      ['乙中心', '乙'],
+      ['乙中心', '二'],
+    ])
   })
 })

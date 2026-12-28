@@ -6,7 +6,7 @@ import { refusalWords } from '../words/refusal-words.ts'
 import * as m from '#messages'
 
 /** what may be done to a file that is on its way into the library */
-export const useImportActs = (one: ImportedCharter) => {
+export const useImportActs = (one: Pick<ImportedCharter, 'charterId' | 'editionId'>) => {
   const { assessmentBasis } = useApi(basisApi)
   const query = useApiQuery(basisApi)
   const queryClient = useQueryClient()

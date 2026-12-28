@@ -401,6 +401,27 @@ export const clausesIn = (tenantId: string, editionId: string) =>
     )
     .pipe(Effect.map((rows) => rows as readonly ClauseRow[]))
 
+/** all the clauses of the edition one of them is in, where that is an edition of this charter */
+export const clausesBeside = Effect.fnUntraced(function* (
+  tenantId: string,
+  charterId: string,
+  clauseId: string,
+) {
+  const own = yield* db.query((k) =>
+    k
+      .selectFrom('CharterClause as l')
+      .innerJoin('CharterEdition as e', (join) =>
+        join.onRef('e.tenantId', '=', 'l.tenantId').onRef('e.id', '=', 'l.editionId'),
+      )
+      .select('l.editionId')
+      .where('l.tenantId', '=', tenantId)
+      .where('l.id', '=', clauseId)
+      .where('e.charterId', '=', charterId)
+      .executeTakeFirst(),
+  )
+  return own === undefined ? [] : yield* clausesIn(tenantId, own.editionId)
+})
+
 /** what is written for a clause; what is not said is as the table has it */
 export type NewClause = Pick<ClauseRow, 'kind' | 'position' | 'depth'> &
   Partial<Omit<ClauseRow, 'id' | 'kind' | 'position' | 'depth' | 'path' | 'seat'>>

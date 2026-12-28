@@ -367,6 +367,7 @@ export const FROZEN_ROUTES = [
   'GET /assessment/charters/{charterId}/uses',
   'GET /assessment/charters/{charterId}/sharing',
   'PUT /assessment/charters/{charterId}/sharing',
+  'POST /assessment/charters/{charterId}/clauses/{clauseId}/dictionaries',
   'GET /assessment/dictionaries/overview',
   'GET /assessment/dictionaries',
   'POST /assessment/dictionaries',

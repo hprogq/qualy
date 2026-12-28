@@ -1,11 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { formatPlatformFailure, isUseCaseApiFailure } from '@qualy/web-i18n'
-import { upload } from '@qualy/plugin-storage/client'
 import { useApi, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { basisApi } from '../api.ts'
-import { refusalWords } from '../words/refusal-words.ts'
-import * as m from '#messages'
+import { sendingWords, useSending } from './use-sending.ts'
 
 // Files on their way to the library, several side by side, each from the
 // browser to where files are kept and then to the list of what is to be read.
@@ -28,8 +25,9 @@ export interface Uploads {
 }
 
 export const useUploads = (): Uploads => {
-  const api = useApi(basisApi)
+  const { assessmentBasis } = useApi(basisApi)
   const run = useRunApi()
+  const toStore = useSending()
   const query = useApiQuery(basisApi)
   const queryClient = useQueryClient()
   const [files, setFiles] = useState<readonly Upload[]>([])
@@ -43,35 +41,15 @@ export const useUploads = (): Uploads => {
 
   const send = async (id: number, file: File, unitId: string) => {
     try {
-      const { assessmentBasis } = api
-      const ticket = await run(
-        assessmentBasis.prepareCharterUpload({
-          payload: {
-            orgNodeId: unitId,
-            fileName: file.name.slice(-255),
-            declaredMime: file.type || 'application/octet-stream',
-            size: String(file.size),
-          },
-        }),
-      )
-      await upload({ ...ticket, expiresAt: Date.parse(ticket.expiresAt) }, file, {
-        onProgress: ({ loaded, total }) => change(id, { done: total === 0 ? 0 : loaded / total }),
+      const reservationId = await toStore(file, unitId, {
+        onProgress: (done) => change(id, { done }),
       })
-      await run(
-        assessmentBasis.importCharter({
-          payload: { reservationId: ticket.reservationId, orgNodeId: unitId },
-        }),
-      )
+      await run(assessmentBasis.importCharter({ payload: { reservationId, orgNodeId: unitId } }))
       // from here on it is on the list with the others
       await queryClient.invalidateQueries({ queryKey: query.assessmentBasis.key() })
       setFiles((all) => all.filter((one) => one.id !== id))
     } catch (error) {
-      const failure = isUseCaseApiFailure(error)
-        ? refusalWords(error as never)
-        : error instanceof Error && !('_tag' in error)
-          ? m.upload_failed()
-          : formatPlatformFailure(error)
-      change(id, { failure })
+      change(id, { failure: sendingWords(error) })
     }
   }
 

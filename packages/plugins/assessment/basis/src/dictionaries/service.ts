@@ -16,6 +16,7 @@ import { makeRoundReach } from '../charters/round-reach.ts'
 import { makeDictionaryAccess } from './access.ts'
 import { type BindingMethods, makeBinding } from './binding.ts'
 import { type EditingMethods, makeEditing } from './editing.ts'
+import { type FromClauseMethods, makeFromClause } from './from-clause.ts'
 import { type ImportingMethods, makeImporting } from './importing.ts'
 import { type LookupMethods, makeLookup } from './looking.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
@@ -29,6 +30,7 @@ export class Dictionaries extends Context.Service<
   Dictionaries,
   ViewingMethods &
     EditingMethods &
+    FromClauseMethods &
     ImportingMethods &
     PublishingMethods &
     BindingMethods &
@@ -44,6 +46,7 @@ const make = Effect.gen(function* () {
   return Dictionaries.of({
     ...makeViewing(context, access),
     ...makeEditing(context, access),
+    ...makeFromClause(context),
     ...makeImporting(context, access),
     ...makePublishing(context, rbac, access),
     ...makeBinding(context, rounds, reach, yield* BasisChanges),

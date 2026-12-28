@@ -1,14 +1,10 @@
 import * as stylex from '@stylexjs/stylex'
-import { UploadIcon } from 'lucide-react'
-import { Dropzone } from '@qualy/ui/dropzone'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
-import { Spinner } from '@qualy/ui/spinner'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { toast } from '@qualy/ui/toast'
 import { WorkBody, WorkWindow } from '@qualy/ui/work-window'
 import { KINDS } from '../../../dictionaries/columns.ts'
 import type { BringPreview, ColumnKind, DictionaryColumn } from '../../api.ts'
-import { Uploads } from '../../library/Reads.tsx'
+import { FileDrop } from '../../kit/FileDrop.tsx'
 import { broughtWords, KIND } from '../../words/dictionary-words.ts'
 import {
   choiceOf,
@@ -34,11 +30,6 @@ const styles = stylex.create({
     overflowY: 'auto',
     padding: 26,
   },
-  drop: { minHeight: 220, borderRadius: 14 },
-  glyph: { width: 20, height: 20, marginBlockEnd: 5, color: tokens.mutedForeground },
-  word: { fontSize: 14, lineHeight: '22px', fontWeight: 500, color: tokens.foreground },
-  more: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground },
-  way: { width: 280 },
   rulesName: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
   rules: {
     display: 'flex',
@@ -123,40 +114,17 @@ const styles = stylex.create({
 /** a row that is none, as a choice of a list */
 const NO_HEAD = 'none'
 
-/** a file larger than this is not opened by the server */
-const FILE_MOST = 20 * 1024 * 1024
-
 /** where the file is handed over, and what it may be */
 function FileStep({ bringing }: { readonly bringing: Bringing }) {
   const { sending, failure, send } = bringing
   return (
     <div {...stylex.props(styles.step)}>
-      <Dropzone
-        multiple={false}
-        maxFiles={1}
-        maxSize={FILE_MOST}
-        disabled={sending !== null}
-        xstyle={styles.drop}
-        onRejected={() => toast.error(m.upload_tooLarge())}
+      <FileDrop
+        tall
+        hint={m.bring_kinds()}
+        sending={sending}
         onFiles={([file]) => file !== undefined && send(file)}
-      >
-        {sending === null ? (
-          <>
-            <UploadIcon aria-hidden {...stylex.props(styles.glyph)} />
-            <span {...stylex.props(styles.word)}>{m.import_drop()}</span>
-            <span {...stylex.props(styles.more)}>{m.bring_kinds()}</span>
-          </>
-        ) : sending.done === null ? (
-          <>
-            <Spinner />
-            <span {...stylex.props(styles.word)}>{m.reads_reading()}</span>
-          </>
-        ) : (
-          <span {...stylex.props(styles.way)}>
-            <Uploads done={sending.done} />
-          </span>
-        )}
-      </Dropzone>
+      />
       {failure !== null && (
         <p role="alert" {...stylex.props(styles.wrong)}>
           {failure}

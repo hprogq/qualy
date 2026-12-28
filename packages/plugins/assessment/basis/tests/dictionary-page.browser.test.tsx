@@ -9,6 +9,7 @@ import {
   DICTIONARY,
   dictionaryServer,
   type DictionaryServer,
+  OTHER_UNIT,
   row,
 } from './support/dictionary.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -453,6 +454,33 @@ describe('a dictionary that is sent out', () => {
       .element(page.getByTestId('dictionary-state'))
       .toHaveTextContent(m.dictionaries_withdrawn())
     expect(waysOf(server)).toEqual(['discardDictionaryDraft', 'withdrawDictionary'])
+  })
+})
+
+describe('whom a dictionary is offered to', () => {
+  it('is changed as a whole, on top of what stood there', async () => {
+    const saved: unknown[] = []
+    await open(kept(), {
+      more: {
+        listCharterUnits: () =>
+          Effect.succeed({ units: [{ ...OTHER_UNIT, parentId: null, depth: 0 }] }),
+        getDictionarySharing: () => Effect.succeed({ units: [OTHER_UNIT], token: 'first' }),
+        putDictionarySharing: ({ payload }: { payload: unknown }) => {
+          saved.push(payload)
+          return Effect.succeed({ units: [], token: 'second' })
+        },
+      },
+    })
+    await rail(m.view_sharing()).click()
+    const dialog = page.getByRole('dialog', { name: m.view_sharing() })
+    const save = dialog.getByRole('button', { name: m.common_save(), exact: true })
+    await expect.element(save).toBeDisabled()
+    // it was typed in here or brought in: there is no file to be opened with it
+    expect(dialog.getByRole('switch').elements()).toHaveLength(0)
+    await dialog.getByRole('group').getByRole('button').first().click()
+    await save.click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(saved).toEqual([{ token: 'first', unitIds: [] }])
   })
 })
 

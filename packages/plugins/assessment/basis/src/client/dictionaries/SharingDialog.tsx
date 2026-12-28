@@ -4,7 +4,7 @@ import { toast } from '@qualy/ui/toast'
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { basisApi } from '../api.ts'
-import { SharingForm } from '../kit/SharingForm.tsx'
+import { SharingWindow } from '../kit/SharingWindow.tsx'
 import { dictionaryWords } from '../words/dictionary-words.ts'
 import { dictionaryRead } from './reads.ts'
 import * as m from '#messages'
@@ -48,16 +48,14 @@ export function SharingDialog({
     onError: (error) => setFailure(dictionaryWords(error)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: query.key() }),
   })
-  if (!open || shared.data === undefined || units.data === undefined) return null
-  const { token } = shared.data
+  if (!open) return null
   return (
-    <SharingForm
-      key={token}
-      shared={shared.data}
-      units={units.data.units}
+    <SharingWindow
+      shared={shared}
+      units={units}
       saving={save.isPending}
       failure={failure}
-      onSave={(unitIds) => save.mutate({ token, unitIds })}
+      onSave={({ token, unitIds }) => unitIds !== null && save.mutate({ token, unitIds })}
       onClose={() => {
         setFailure(null)
         onClose()

@@ -186,7 +186,8 @@ export const matchColumns = (
   return ats.map((at): Mapping => {
     const known_ = to.get(at)
     if (known_ !== undefined) return { at, to: known_ }
-    const head = heads[at]?.trim() || nameless(at)
+    // a name set in two lines is one name
+    const head = heads[at]?.replace(/\s+/gu, ' ').trim() || nameless(at)
     if (at === names) {
       return empty
         ? { at, to: null, as: { name: head, kind: 'text', role: 'name' } }

@@ -127,6 +127,26 @@ export const mergedCells = (columns: readonly Column[], rows: readonly Cells[]):
     }),
   )
 
+/** a new dictionary with nothing in it yet but its columns, as an edition nobody has published */
+export const begin = Effect.fnUntraced(function* (
+  tenantId: string,
+  {
+    orgNodeId,
+    name,
+    columns,
+  }: { readonly orgNodeId: string; readonly name: string; readonly columns: readonly Column[] },
+  who: By,
+) {
+  const dictionaryId = yield* addDictionary(tenantId, { orgNodeId, name }, who)
+  const draft = yield* addEdition(
+    tenantId,
+    { dictionaryId, number: 1, name, columns, rows: 0, repeated: 0, revision: 1 },
+    who,
+  )
+  yield* changeDictionary(tenantId, dictionaryId, { draftEditionId: draft.id }, who)
+  return draft
+})
+
 export const makeEditing = (
   { withDb, by, access }: LibraryContext,
   { hold }: DictionaryAccess,
@@ -162,25 +182,18 @@ export const makeEditing = (
           Effect.gen(function* () {
             yield* access.holdTenant(as.tenantId)
             yield* access.requireAt(as, orgNodeId)
-            const who = yield* by(as)
-            const id = yield* addDictionary(as.tenantId, { orgNodeId, name: name.trim() }, who)
-            const draft = yield* addEdition(
+            const names: Column = {
+              key: columnKey(),
+              name: nameColumn.trim(),
+              kind: 'text',
+              role: 'name',
+            }
+            const { dictionaryId } = yield* begin(
               as.tenantId,
-              {
-                dictionaryId: id,
-                number: 1,
-                name: name.trim(),
-                columns: [
-                  { key: columnKey(), name: nameColumn.trim(), kind: 'text', role: 'name' },
-                ],
-                rows: 0,
-                repeated: 0,
-                revision: 1,
-              },
-              who,
+              { orgNodeId, name: name.trim(), columns: [names] },
+              yield* by(as),
             )
-            yield* changeDictionary(as.tenantId, id, { draftEditionId: draft.id }, who)
-            return { dictionaryId: id }
+            return { dictionaryId }
           }),
         ),
       )

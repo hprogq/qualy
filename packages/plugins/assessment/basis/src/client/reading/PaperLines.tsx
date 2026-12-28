@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { cellsSeen } from '../../charters/clause-parts.ts'
 
 // A file that has no pages, as the flow of words it is: a line to each
 // paragraph, on a sheet of paper.
@@ -77,7 +78,7 @@ export function PaperLines({
             </span>
           ) : (
             <span {...stylex.props(styles.cells)}>
-              {cells.map((cell, n) => (
+              {cellsSeen(cells).map((cell, n) => (
                 <span key={n} {...stylex.props(styles.cell)}>
                   {cell}
                 </span>

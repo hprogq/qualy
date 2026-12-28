@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { UploadIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { ContentsLine, ContentsList, HandWaits, ToldNote } from '@qualy/ui/folio'
 import { bench } from '@qualy/ui/theme/bench.stylex'
@@ -14,6 +15,7 @@ import { Bar, Columns, Work } from './Bar.tsx'
 import { ChangeRow } from './ChangeRow.tsx'
 import { sumsOf } from './change-sums.ts'
 import { comparisonRead } from './reads.ts'
+import { isUnread } from './standing.ts'
 import * as m from '#messages'
 
 // The versions of a charter, the newest first, and what each says otherwise
@@ -65,11 +67,13 @@ function Comparison({
 }) {
   const query = useApiQuery(basisApi).assessmentBasis
   const failure = useLoadFailure()
+  // nobody knows what it says before its file has been read
+  const unread = isUnread(of)
   const { data, isError, error, refetch, isFetching } = useQuery({
     ...query.compareCharterEditions.queryOptions(
       comparisonRead(charter.id, before?.id ?? '', of.id),
     ),
-    enabled: before !== undefined,
+    enabled: before !== undefined && !unread,
   })
   const changes = data?.changes ?? []
   const { changed, added, removed } = sumsOf(changes)
@@ -93,7 +97,9 @@ function Comparison({
         </Bar>
       }
     >
-      {before === undefined ? (
+      {unread ? (
+        <p {...stylex.props(styles.none)}>{m.version_unread()}</p>
+      ) : before === undefined ? (
         <p {...stylex.props(styles.none)}>{m.version_first()}</p>
       ) : isError && data === undefined ? (
         <LoadFailure
@@ -135,11 +141,14 @@ export function VersionsPane({
   charter,
   onOpen,
   onPublish,
+  onUpload,
 }: {
   readonly charter: Charter
   /** opens the clauses of one of them */
   readonly onOpen: (edition: Edition) => void
   readonly onPublish?: (() => void) | undefined
+  /** brings in the file of the next one; missing where that may not be */
+  readonly onUpload?: (() => void) | undefined
 }) {
   const day = useDay()
   const when = useWhen()
@@ -160,7 +169,14 @@ export function VersionsPane({
   return (
     <Columns>
       <section aria-label={m.view_versions()} {...stylex.props(styles.versions)}>
-        <Bar work={false} title={m.view_versions()} />
+        <Bar work={false} title={m.view_versions()}>
+          {onUpload !== undefined && (
+            <Button size="sm" variant="outline" onClick={onUpload} data-testid="edition-upload">
+              <UploadIcon aria-hidden />
+              {m.edition_upload()}
+            </Button>
+          )}
+        </Bar>
         <ContentsList label={m.view_versions()}>
           {editions.map((edition) => (
             <ContentsLine

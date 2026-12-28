@@ -98,7 +98,12 @@ const revised = (content: Content): Content => ({
 })
 
 export const charterServer = (
-  given: { readonly charter?: Partial<Charter>; readonly content?: Partial<Content> } = {},
+  given: {
+    readonly charter?: Partial<Charter>
+    readonly content?: Partial<Content>
+    /** the units it is offered to, of those the reader may offer it to */
+    readonly shared?: readonly { readonly id: string; readonly name: string }[]
+  } = {},
 ) => {
   let content = contentOf(given.content)
   let charter: Charter = {
@@ -115,6 +120,8 @@ export const charterServer = (
     assisted: false,
     ...given.charter,
   }
+  const known = given.shared ?? []
+  let sharing = { units: known, token: 'first' }
   const sent: { readonly to: string; readonly payload: unknown }[] = []
   /** what answers in place of the server, once each */
   const instead = new Map<string, Effect.Effect<unknown, unknown>>()
@@ -131,7 +138,8 @@ export const charterServer = (
     <Request,>(to: string, answer: (request: Request) => unknown) =>
     (request: Request) =>
       Effect.suspend(() => {
-        const { payload } = request as { payload?: unknown }
+        // what asks for nothing in particular is asked without anything
+        const { payload } = (request ?? {}) as { payload?: unknown }
         if (payload !== undefined || /^(put|drop|revise|tidy|leave)/.test(to)) {
           sent.push({ to, payload })
         }
@@ -166,8 +174,26 @@ export const charterServer = (
       })),
       compareCharterEditions: answers('compareCharterEditions', () => ({ changes: [] })),
       listCharterUses: answers('listCharterUses', () => ({ uses: [] })),
-      listCharterUnits: answers('listCharterUnits', () => ({ units: [] })),
-      getCharterSharing: answers('getCharterSharing', () => ({ units: [], token: 'none' })),
+      listCharterUnits: answers('listCharterUnits', () => ({
+        units: known.map((unit) => ({ ...unit, parentId: null, depth: 0 })),
+      })),
+      getCharterSharing: answers('getCharterSharing', () => sharing),
+      putCharterSharing: answers(
+        'putCharterSharing',
+        ({ payload }: { payload: { unitIds: readonly string[] } }) => {
+          sharing = {
+            units: known.filter(({ id }) => payload.unitIds.includes(id)),
+            token: 'second',
+          }
+          return sharing
+        },
+      ),
+      openCharterOriginal: answers(
+        'openCharterOriginal',
+        ({ payload }: { payload: { open: boolean } }) => {
+          charter = { ...charter, openOriginal: payload.open }
+        },
+      ),
       settleCharterDoubts: answers(
         'settleCharterDoubts',
         ({ payload }: { payload: { doubtIds: readonly string[]; settled: string } }) => {

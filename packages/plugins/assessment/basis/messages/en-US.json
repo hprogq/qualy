@@ -565,5 +565,14 @@
   "imports_proofMany": "{count, number} to proofread",
   "imports_readyMany": "{count, number} ready to publish",
   "dictionaries_repeatedMany": "{count, number} with repeated names",
-  "dictionaries_unpublishedMany": "{count, number} with unpublished content"
+  "dictionaries_unpublishedMany": "{count, number} with unpublished content",
+  "drop_oneOnly": "Choose one file at a time",
+  "edition_upload": "Upload new version",
+  "edition_uploadHint": "Up to 20 MB and 200 pages",
+  "edition_uploadSays": "It takes effect once it is proofread and published. Until then the current version stays in force.",
+  "arriving_says": "Proofread and publish it once it has been read.",
+  "version_unread": "The differences from the previous version can be viewed once the file has been read.",
+  "dictionary_ofTable": "Create dictionary",
+  "dictionary_ofCharter": "{name} ({title})",
+  "dictionary_madeOfTable": "Dictionary created. Check it and publish it."
 }

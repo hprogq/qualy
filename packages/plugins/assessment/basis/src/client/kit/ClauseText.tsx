@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { partsOf } from './clause-parts.ts'
+import { cellsSeen, partsOf } from '../../charters/clause-parts.ts'
 
 // What a clause says: a paragraph to a line, and its tables as tables. Words
 // somebody looked for are lit where they stand.
@@ -54,21 +54,25 @@ const TableOf = ({
   <span {...stylex.props(styles.scroll)}>
     <table {...stylex.props(styles.table)}>
       <tbody>
-        {rows.map((row, at) => (
-          <tr key={at}>
-            {row.map((cell, n) =>
-              at === 0 ? (
-                <th key={n} scope="col" {...stylex.props(styles.cell, styles.head)}>
-                  <Lit text={cell} find={find} />
-                </th>
-              ) : (
-                <td key={n} {...stylex.props(styles.cell)}>
-                  <Lit text={cell} find={find} />
-                </td>
-              ),
-            )}
-          </tr>
-        ))}
+        {rows.map((row, at) => {
+          const seen = cellsSeen(row)
+          const across = seen.length < row.length ? { colSpan: row.length } : {}
+          return (
+            <tr key={at}>
+              {seen.map((cell, n) =>
+                at === 0 ? (
+                  <th key={n} scope="col" {...across} {...stylex.props(styles.cell, styles.head)}>
+                    <Lit text={cell} find={find} />
+                  </th>
+                ) : (
+                  <td key={n} {...across} {...stylex.props(styles.cell)}>
+                    <Lit text={cell} find={find} />
+                  </td>
+                ),
+              )}
+            </tr>
+          )
+        })}
       </tbody>
     </table>
   </span>

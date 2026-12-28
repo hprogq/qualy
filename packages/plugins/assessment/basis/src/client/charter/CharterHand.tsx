@@ -37,6 +37,7 @@ const styles = stylex.create({
   read: { display: 'grid', gap: 12, fontSize: 15, lineHeight: '24px' },
   number: { fontWeight: 600 },
   whole: { display: 'contents' },
+  acts: { display: 'flex', paddingBlockStart: { default: 18, ':empty': 0 } },
 })
 
 const NAME: Partial<Readonly<Record<View, () => string>>> = {
@@ -60,6 +61,8 @@ export function CharterHand({
   publishKey,
   blocked,
   working,
+  arriving,
+  acts,
   proof,
   page,
   pageKeys,
@@ -84,6 +87,10 @@ export function CharterHand({
   /** what is left to be done before it can be published */
   readonly blocked: string | undefined
   readonly working: boolean
+  /** what there is to say of it for as long as nobody can read it */
+  readonly arriving: ReactNode
+  /** what may be done with the clause that is open */
+  readonly acts: ReactNode
   /** the place at hand, and all of them */
   readonly proof: ReactNode
   /** a page opened by itself, to be held against what was read on it */
@@ -150,7 +157,7 @@ export function CharterHand({
             <FolioBody>{view === 'proof' ? proof : list}</FolioBody>
           </Tabs>
         ) : (
-          <FolioBody>{list}</FolioBody>
+          <FolioBody>{arriving ?? list}</FolioBody>
         )}
         {working && (
           <FolioFoot acting label={m.act_publish()}>
@@ -218,6 +225,7 @@ export function CharterHand({
             ...facts,
           ]}
         />
+        <div {...stylex.props(styles.acts)}>{acts}</div>
       </FolioRise>
     </Folio>
   )

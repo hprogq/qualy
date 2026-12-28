@@ -82,7 +82,12 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  number: { maxWidth: 132, fontWeight: 600, overflowWrap: 'anywhere' },
+  // a column of its own on a desk, and in the hand a line with what it is about
+  number: {
+    maxWidth: { default: 132, [breakpoints.phone]: 'none' },
+    fontWeight: 600,
+    overflowWrap: 'anywhere',
+  },
   topic: {
     display: { default: 'flex', [breakpoints.phone]: 'none' },
     alignItems: 'center',

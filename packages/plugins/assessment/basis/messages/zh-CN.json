@@ -565,5 +565,14 @@
   "imports_proofMany": "{count, number} 份待校对",
   "imports_readyMany": "{count, number} 份可以发布",
   "dictionaries_repeatedMany": "{count, number} 个有重复名称",
-  "dictionaries_unpublishedMany": "{count, number} 个有未发布的内容"
+  "dictionaries_unpublishedMany": "{count, number} 个有未发布的内容",
+  "drop_oneOnly": "一次只能选择一个文件",
+  "edition_upload": "上传新版本",
+  "edition_uploadHint": "不超过 20 MB、200 页",
+  "edition_uploadSays": "校对并发布后生效，发布前仍以现行版本为准。",
+  "arriving_says": "读取完成后，请校对并发布。",
+  "version_unread": "文件读取完成后，可以查看与上一版的差异。",
+  "dictionary_ofTable": "生成业务字典",
+  "dictionary_ofCharter": "{name}（{title}）",
+  "dictionary_madeOfTable": "已生成业务字典，请核对后发布"
 }

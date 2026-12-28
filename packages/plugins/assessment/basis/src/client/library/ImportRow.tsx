@@ -1,7 +1,6 @@
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
-import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useList } from '@qualy/web-i18n'
@@ -11,6 +10,7 @@ import { Sparkle } from '../kit/Sparkle.tsx'
 import { Tag } from '../kit/Tag.tsx'
 import { lockedWords, unreadableWords, wayWords } from '../words/reading-words.ts'
 import { Reads, Uploads } from './Reads.tsx'
+import { Unlock } from './Unlock.tsx'
 import type { Upload } from './use-uploads.ts'
 import { type ImportActs, useImportActs } from './use-import-acts.ts'
 import * as m from '#messages'
@@ -72,11 +72,6 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
-  secret: {
-    width: { default: 190, [breakpoints.phone]: 'auto' },
-    flexGrow: { default: 0, [breakpoints.phone]: 1 },
-  },
-  unlock: { display: 'contents' },
 })
 
 const small = { size: 'sm', variant: 'outline' } as const
@@ -119,34 +114,6 @@ function Row({
       </div>
       <div {...stylex.props(styles.ends)}>{children}</div>
     </li>
-  )
-}
-
-/** asks for what a file opens with */
-function Unlock({ acts }: { readonly acts: ImportActs }) {
-  const [password, setPassword] = useState('')
-  return (
-    <form
-      {...stylex.props(styles.unlock)}
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (password !== '' && !acts.busy) acts.unlock.mutate(password)
-      }}
-    >
-      <Input
-        type="password"
-        autoComplete="off"
-        aria-label={m.locked_password()}
-        placeholder={m.locked_passwordPlaceholder()}
-        value={password}
-        maxLength={255}
-        onChange={(event) => setPassword(event.target.value)}
-        className={stylex.props(styles.secret).className}
-      />
-      <Button type="submit" variant="outline" disabled={password === '' || acts.busy}>
-        {m.locked_go()}
-      </Button>
-    </form>
   )
 }
 
@@ -207,7 +174,11 @@ function Ends({
   )
   switch (state) {
     case 'locked':
-      return reason === 'office' ? drop : <Unlock acts={acts} />
+      return reason === 'office' ? (
+        drop
+      ) : (
+        <Unlock busy={acts.busy} onUnlock={(password) => acts.unlock.mutate(password)} />
+      )
     case 'unreadable':
       return (
         <>
