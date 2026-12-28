@@ -28,7 +28,13 @@ export interface StorageLimits {
   readonly uploadCleanupGraceMinutes: number
   /** how long an attachment nobody saved is kept */
   readonly stagedTtlHours: number
-  /** how many upload tickets one person may ask for in an hour */
+  /**
+   * How many upload tickets one person may ask for in an hour.
+   *
+   * It stops a program, not a person: somebody who files everything on the
+   * last evening, or brings in a shelf of documents at once, asks for dozens.
+   * What they may hold is bounded by the lines above.
+   */
   readonly prepareRatePerHour: number
   /**
    * What a whole tenant may hold, counting reservations.
@@ -62,7 +68,7 @@ export const DEFAULT_LIMITS: StorageLimits = {
   uploadGrantTtlMinutes: 15,
   uploadCleanupGraceMinutes: 30,
   stagedTtlHours: 24,
-  prepareRatePerHour: 20,
+  prepareRatePerHour: 200,
   tenantWarningBytes: 48n * 1024n * MIB,
   tenantCriticalBytes: 56n * 1024n * MIB,
   tenantHardBytes: 64n * 1024n * MIB,
