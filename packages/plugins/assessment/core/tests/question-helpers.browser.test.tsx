@@ -128,9 +128,9 @@ describe('the parts of the form and what each still wants', () => {
   it('has a part only where the way of handling has one', () => {
     const areas = (mode: 'review' | 'direct' | 'automatic') =>
       outlineOf(mode, []).map(({ area }) => area)
-    expect(areas('review')).toEqual(['basics', 'scoring', 'form', 'review', 'escalation'])
-    expect(areas('direct')).toEqual(['basics', 'scoring', 'form'])
-    expect(areas('automatic')).toEqual(['basics', 'scoring'])
+    expect(areas('review')).toEqual(['basics', 'scoring', 'basis', 'form', 'review', 'escalation'])
+    expect(areas('direct')).toEqual(['basics', 'scoring', 'basis', 'form'])
+    expect(areas('automatic')).toEqual(['basics', 'scoring', 'basis'])
   })
 
   it('says a part is wrong when anything in it is, and waiting when something is only missing', () => {
@@ -142,6 +142,7 @@ describe('the parts of the form and what each still wants', () => {
     expect(outline.map(({ area, tone }) => `${area} ${tone}`)).toEqual([
       'basics pending',
       'scoring error',
+      'basis ok',
       'form ok',
       'review ok',
       'escalation ok',

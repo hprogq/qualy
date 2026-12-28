@@ -43,7 +43,7 @@ describe('choosing how a question is handled', () => {
     await expect.element(page.getByRole('radio', { name: '审核后生效' })).toBeChecked()
     await expect.element(page.getByRole('checkbox', { name: '参评人申报' })).toBeChecked()
     await expect.element(page.getByRole('checkbox', { name: '工作人员统一认定' })).not.toBeChecked()
-    expect(partsShown()).toEqual(['basics', 'scoring', 'form', 'review', 'escalation'])
+    expect(partsShown()).toEqual(['basics', 'scoring', 'basis', 'form', 'review', 'escalation'])
   })
 
   it('leaves nothing but the amount to set under automatic scoring', async () => {
@@ -51,7 +51,7 @@ describe('choosing how a question is handled', () => {
     await page.getByRole('radio', { name: '自动计分' }).click()
     await expect.element(editor()).toHaveAttribute('data-mode', 'automatic')
     expect(page.getByRole('checkbox').elements()).toHaveLength(0)
-    await vi.waitFor(() => expect(partsShown()).toEqual(['basics', 'scoring']))
+    await vi.waitFor(() => expect(partsShown()).toEqual(['basics', 'scoring', 'basis']))
   })
 
   it('refuses to open both doors shut, and says so in the pending list', async () => {
@@ -176,7 +176,7 @@ describe('feeding the arithmetic', () => {
     await expect
       .element(page.getByRole('combobox', { name: '「等级分」的取值' }))
       .toHaveTextContent('申报内容')
-    expect(partsShown()).toEqual(['basics', 'scoring', 'form'])
+    expect(partsShown()).toEqual(['basics', 'scoring', 'basis', 'form'])
   })
 
   it('keeps the kind of a published question, and says so where the choices are off', async () => {
