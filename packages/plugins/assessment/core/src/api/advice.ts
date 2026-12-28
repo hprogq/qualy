@@ -14,6 +14,8 @@ const at = Schema.Array(spot)
 
 export const adviceView = Schema.Struct({
   source: Schema.String,
+  name: Schema.String,
+  caution: Schema.NullOr(Schema.String),
   state: Schema.Literals(['working', 'ready', 'failed']),
   mark: Schema.String,
   note: Schema.NullOr(Schema.String),

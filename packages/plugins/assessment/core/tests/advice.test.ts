@@ -264,6 +264,8 @@ describe.runIf(postgresAvailable)('what others are told of a claim', () => {
   it('and says it only to whoever may judge the claim, or runs the round', async () => {
     const said: Advice = {
       source: 'test',
+      name: 'Test',
+      caution: null,
       state: 'ready',
       mark: '1',
       note: null,

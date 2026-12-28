@@ -144,9 +144,13 @@ export const valuesFound = Effect.fnUntraced(function* (setting: Setting) {
     comparedTo(one, answerFor(one.key, said), { sheets, range: claim.range, rules }),
   )
   const about = first!.about ?? []
+  const fields = compared.flatMap(({ field }) => (field === null ? [] : [field]))
   return {
     note:
-      about.length > 0 && about.every((one) => one === 'unrelated')
+      about.length > 0 &&
+      about.every((one) => one === 'unrelated') &&
+      // something of what was filed stands in it: then it has to do with it
+      fields.every(({ says }) => says !== 'same')
         ? { _tag: 'unrelated' as const }
         : null,
     fields: [
@@ -157,7 +161,7 @@ export const valuesFound = Effect.fnUntraced(function* (setting: Setting) {
         sheets,
         looked,
       }),
-      ...compared.flatMap(({ field }) => (field === null ? [] : [field])),
+      ...fields,
     ],
     values: compared.flatMap(({ value }) => (value === null ? [] : [value])),
   }

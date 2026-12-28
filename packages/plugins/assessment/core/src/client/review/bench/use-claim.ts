@@ -11,6 +11,9 @@ import type { BenchAct } from './acts.ts'
 import { papersOf } from './papers.ts'
 import { askedOf, type BenchRow, rowsOf, type Version } from './rows.ts'
 import { firstFace, type SideFace } from './side.ts'
+import { type HintSpot, type HintTone, SUBJECT, useHints } from './hints.ts'
+import { litOf, type Pointed } from './lit.ts'
+import { showPaper } from './show-paper.ts'
 import { useOthers } from './use-others.ts'
 import { usePassing } from './use-passing.ts'
 import { whyHere } from './why-here.ts'
@@ -68,6 +71,7 @@ export const useClaim = ({
   const others = useOthers(review.id, review.context !== null)
   const passing = usePassing(review, held)
   const papers = useMemo(() => papersOf(review), [review])
+  const hints = useHints(review)
   const versions = useMemo(() => earlierVersions(review, history), [review, history])
 
   const [act, setAct] = useState<BenchAct | null>(null)
@@ -78,6 +82,8 @@ export const useClaim = ({
   const [chosen, setChosen] = useState<number | null>()
   const [other, setOther] = useState<OtherClaimDto | null>(null)
   const [reading, setReading] = useState<'papers' | 'other'>('papers')
+  /** the hint that was pressed, whose places in the material are lit up */
+  const [pointed, setPointed] = useState<Pointed | null>(null)
 
   // what somebody filed again is read for what they changed: against the
   // version before it, unless the reader has said otherwise
@@ -92,6 +98,18 @@ export const useClaim = ({
     () => whyHere(review, history, listed, (at) => when.moment(Date.parse(at))),
     [review, history, listed, when],
   )
+  const lit = useMemo(
+    () => litOf(hints, [SUBJECT, ...rows.map(({ key }) => key)], pointed),
+    [hints, rows, pointed],
+  )
+  /** lights places of the material up, and brings the first of them into sight */
+  const point = (key: string, spots: readonly HintSpot[], tone: HintTone) => {
+    const [first] = spots
+    const paper = papers.find(({ id }) => id === first?.attachmentId)
+    setPointed({ key, spots, tone })
+    setReading('papers')
+    if (paper !== undefined) showPaper(paper.n, 'papers', first!.place)
+  }
   const openOther = (entryId: string) => {
     const claim = others.find(entryId)
     if (claim === undefined) return
@@ -107,6 +125,10 @@ export const useClaim = ({
     others,
     passing,
     papers,
+    /** what somebody who looked at the material before has to say of it; null for nothing */
+    hints,
+    lit,
+    point,
     rows,
     /** what was handed in later, when more was asked for */
     asked,

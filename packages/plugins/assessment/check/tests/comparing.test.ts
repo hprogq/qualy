@@ -13,7 +13,7 @@ import { bare, distance, isHanName, standsIn } from '../src/server/letters.ts'
 import { partAround } from '../src/server/names.ts'
 import { lineOf, linesIn, placedBy } from '../src/server/pages.ts'
 import { named, type Sheet, written } from '../src/server/sheets.ts'
-import { spotsOf } from '../src/server/spots.ts'
+import { placeWithin, spotsOf } from '../src/server/spots.ts'
 import { partlyHidden, subjectFound } from '../src/server/subject.ts'
 
 // What the program makes of an answer: everything that can be worked out,
@@ -412,6 +412,23 @@ describe('lines and their places', () => {
     expect(written(sheets)).toContain('### 材料 2（文件 1 的第 2 页）\n2-1 戊己')
     // long numbers are spelled out, for whoever counts at a glance
     expect(written([sheet(['证号 210204199001017516'])])).toContain('210204199001017516＝1:2 2:1')
+  })
+
+  it('are as narrow as the words they are about', () => {
+    const line = { text: '完成叉车操作培训，成绩合格', place: [100, 300, 620, 340] as const }
+    // twelve letters of one width and a comma, 40 each
+    expect(placeWithin(line, ['叉车操作培训'])).toEqual([180, 300, 420, 340])
+    expect(placeWithin(line, ['焊接', '成绩'])).toEqual([460, 300, 540, 340])
+    // letters of an alphabet take about half as much room
+    const mixed = { text: '编号 AB12 有效', place: [0, 0, 600, 20] as const }
+    const [l, , r] = placeWithin(mixed, ['ab12'])!
+    expect(l).toBeGreaterThan(180)
+    expect(r).toBeLessThan(420)
+    // most of a line is the line, and of a table it is the row
+    expect(placeWithin(line, ['完成叉车操作培训成绩合格'])).toEqual(line.place)
+    const row = { text: '1 | 罗禾 | 9.5', place: line.place }
+    expect(placeWithin(row, ['罗禾'])).toEqual(line.place)
+    expect(placeWithin({ text: '罗禾', place: null }, ['罗禾'])).toBeNull()
   })
 
   it('are cut around a name, and not across the whole page', () => {

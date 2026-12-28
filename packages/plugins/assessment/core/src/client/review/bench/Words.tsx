@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { Field } from '@qualy/ui/admin'
 import { Textarea } from '@qualy/ui/textarea'
 import { WORDS_MAX } from '../decide/worded.ts'
+import { type Quote, Quotes } from './Quotes.tsx'
 
 const styles = stylex.create({ box: { width: '100%' } })
 
@@ -15,6 +16,7 @@ export function Words({
   required = false,
   rows = 3,
   most = WORDS_MAX,
+  quotes = [],
   boxRef,
   onChange,
 }: {
@@ -27,23 +29,28 @@ export function Words({
   required?: boolean
   rows?: number
   most?: number
+  /** sentences there are already, to be put among theirs */
+  quotes?: readonly Quote[]
   boxRef?: Ref<HTMLTextAreaElement>
   onChange: (next: string) => void
 }) {
   return (
     <Field label={label} required={required} {...(seenBy === undefined ? {} : { note: seenBy })}>
       {(id) => (
-        <Textarea
-          id={id}
-          ref={boxRef}
-          rows={rows}
-          maxLength={most}
-          placeholder={hint}
-          aria-required={required || undefined}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          className={stylex.props(styles.box).className}
-        />
+        <>
+          <Textarea
+            id={id}
+            ref={boxRef}
+            rows={rows}
+            maxLength={most}
+            placeholder={hint}
+            aria-required={required || undefined}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            className={stylex.props(styles.box).className}
+          />
+          <Quotes quotes={quotes} value={value} most={most} onChange={onChange} />
+        </>
       )}
     </Field>
   )

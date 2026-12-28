@@ -14,6 +14,7 @@ import type { ReviewDto } from '../dto.ts'
 import { type DraftReceipt, stageDraftId, useLocalDraft } from '../use-draft.ts'
 import { DecisionWindow } from './DecisionWindow.tsx'
 import { revisitOf } from './route.ts'
+import type { Quote } from './Quotes.tsx'
 import type { WindowSpot } from './use-spot.ts'
 import { Words } from './Words.tsx'
 import * as m from '#messages'
@@ -100,6 +101,7 @@ export function AskWindow({
   rule,
   held,
   about,
+  quotes,
   spot,
   onClose,
   onConfirm,
@@ -109,6 +111,7 @@ export function AskWindow({
   rule: ResponseRule | null
   held: WordedSupplement | undefined
   about: string
+  quotes: readonly Quote[]
   spot: WindowSpot
   onClose: () => void
   onConfirm: (worded: WordedSupplement, receipt?: Promise<DraftReceipt | null>) => void
@@ -179,6 +182,7 @@ export function AskWindow({
         hint={m.bench_askHint()}
         seenBy={m.bench_seenByParticipant()}
         most={INSTRUCTIONS_MAX}
+        quotes={quotes}
         boxRef={box}
         value={instructions}
         onChange={setInstructions}

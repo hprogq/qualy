@@ -17,6 +17,17 @@ import { AtomicValueField } from '@qualy/web-value-form/InputValueForm'
 import { useWhen } from '@qualy/web-runtime/when'
 import { Long } from '../../claims/Long.tsx'
 import { AttachmentLink } from '../../entry/AttachmentLink.tsx'
+import type { ReviewDto } from '../dto.ts'
+import { type FieldHint, type Hints, SUBJECT, toneOf } from './hints.ts'
+import {
+  AnswerLine,
+  FieldHintLines,
+  HintMark,
+  Proposal,
+  proposedBy,
+  type ShowSpots,
+  Sparkle,
+} from './HintMarks.tsx'
 import type { Paper } from './papers.ts'
 import type { AskedPart, BenchRow } from './rows.ts'
 import type { Passing } from './use-passing.ts'
@@ -135,7 +146,28 @@ const styles = stylex.create({
       [breakpoints.phone]: '76px minmax(0, 1fr) 40%',
     },
   },
+  // with a mark between what it is called and what it says
+  plainHinted: {
+    columnGap: { default: 10, [breakpoints.phone]: 8 },
+    gridTemplateColumns: {
+      default: '88px 16px minmax(0, 1fr)',
+      [breakpoints.phone]: '68px 16px minmax(0, 1fr)',
+    },
+  },
+  judgedHinted: {
+    columnGap: { default: 10, [breakpoints.phone]: 8 },
+    gridTemplateColumns: {
+      default: '88px 16px minmax(0, 1fr) minmax(164px, 38%)',
+      [breakpoints.phone]: '68px 16px minmax(0, 1fr) 38%',
+    },
+  },
+  markCell: { paddingBlock: { default: 6, [breakpoints.phone]: 10 } },
+  headMark: { display: 'grid', placeItems: 'center' },
+  // the material says something else: it is found by going down the column with the eyes
+  odd: { backgroundColor: `color-mix(in oklab, ${tokens.warning} 7%, transparent)` },
   across: { gridColumnStart: '2', gridColumnEnd: '-1' },
+  acrossHinted: { gridColumnStart: '3', gridColumnEnd: '-1' },
+  whose: { display: 'flex', flexWrap: 'wrap', columnGap: 9, whiteSpace: 'normal' },
   name: {
     paddingBlock: { default: 6, [breakpoints.phone]: 10 },
     fontSize: { default: 14, [breakpoints.phone]: 14 },
@@ -324,7 +356,15 @@ export function WhyLine({ why, onCourse }: { why: WhyHere | null; onCourse: () =
   )
 }
 
-function Determine({ row, passing }: { row: BenchRow; passing: Passing }) {
+function Determine({
+  row,
+  passing,
+  hints,
+}: {
+  row: BenchRow
+  passing: Passing
+  hints: Hints | null
+}) {
   const locale = useLocale()
   const words = usePickerWords()
   const { determination } = passing
@@ -361,6 +401,7 @@ function Determine({ row, passing }: { row: BenchRow; passing: Passing }) {
                 {problem}
               </p>
             )}
+            <Proposed id={id} name={name} passing={passing} hints={hints} />
             {changed && (
               <p {...stylex.props(styles.first)}>
                 {/* what was filed stands beside it already; what an earlier step made of it does not */}
@@ -385,11 +426,101 @@ function Determine({ row, passing }: { row: BenchRow; passing: Passing }) {
   )
 }
 
+/** the value the material would have it say, for as long as it says another */
+function Proposed({
+  id,
+  name,
+  passing: { determination },
+  hints,
+}: {
+  id: string
+  name: string
+  passing: Passing
+  hints: Hints | null
+}) {
+  const value = hints?.proposed(id)
+  if (value === undefined || determination.locked) return null
+  const says = determination.say(id, value.value)
+  if (says === determination.saysNow(id)) return null
+  return (
+    <Proposal
+      name={name}
+      says={says}
+      from={proposedBy(value.basisIds)}
+      disabled={determination.locked}
+      onTake={() => determination.take(id, value.value)}
+    />
+  )
+}
+
+/** which grid a row stands in: with a column for what is determined, and one for the marks */
+const gridOf = (judged: boolean, hinted: boolean) =>
+  hinted
+    ? judged
+      ? styles.judgedHinted
+      : styles.plainHinted
+    : judged
+      ? styles.judged
+      : styles.plain
+
+function Mark({ hint, waits }: { hint: FieldHint | undefined; waits: boolean }) {
+  return (
+    <div role="cell" {...stylex.props(styles.markCell)}>
+      <HintMark tone={hint === undefined ? undefined : toneOf(hint.says)} waits={waits} />
+    </div>
+  )
+}
+
+/** whose claim it is, held against whose the material is */
+function SubjectRow({
+  review,
+  hints,
+  judged,
+  onShow,
+}: {
+  review: ReviewDto
+  hints: Hints
+  judged: boolean
+  onShow: ShowSpots
+}) {
+  const hint = hints.field(SUBJECT)
+  const odd = hint?.says === 'differs'
+  return (
+    <div
+      role="row"
+      data-field={SUBJECT}
+      data-odd={odd || undefined}
+      {...stylex.props(styles.row, gridOf(judged, true), odd && styles.odd)}
+    >
+      <div role="rowheader" {...stylex.props(styles.name)}>
+        {m.queue_person()}
+      </div>
+      <Mark hint={hint} waits={hints.state === 'working'} />
+      <div role="cell" {...stylex.props(styles.says, styles.acrossHinted)}>
+        <span {...stylex.props(styles.whose)}>
+          {review.participantName}
+          {[review.unitName, review.businessNo].map(
+            (one) =>
+              one !== null && (
+                <span key={one} {...stylex.props(styles.quiet)}>
+                  {one}
+                </span>
+              ),
+          )}
+        </span>
+        {hint !== undefined && <FieldHintLines hint={hint} onShow={onShow} />}
+      </div>
+    </div>
+  )
+}
+
 function Row({
   row,
   judged,
   versus,
   passing,
+  hints,
+  onShow,
   shared,
   paperOf,
   oldFiles,
@@ -400,6 +531,8 @@ function Row({
   judged: boolean
   versus: number | null
   passing: Passing
+  hints: Hints | null
+  onShow: ShowSpots
   /** the files of the claim that came with another of theirs, too */
   shared: ReactNode
   paperOf: (paper: Paper) => ReactNode
@@ -407,18 +540,34 @@ function Row({
   children?: ReactNode
 }) {
   const across = !judged || row.determined.length === 0
+  const hint = hints?.field(row.key)
+  const odd = hint?.says === 'differs'
   return (
     <div
       role="row"
       data-field={row.key}
       data-changed={row.was !== null || undefined}
-      {...stylex.props(styles.row, judged ? styles.judged : styles.plain)}
+      data-odd={odd || undefined}
+      {...stylex.props(styles.row, gridOf(judged, hints !== null), odd && styles.odd)}
     >
       <div role="rowheader" {...stylex.props(styles.name)}>
         <Long text={row.name} lines={4} room={6} />
         {row.was !== null && <span {...stylex.props(styles.moved)}>{m.bench_fieldChanged()}</span>}
       </div>
-      <div role="cell" {...stylex.props(styles.says, across && styles.across)}>
+      {hints !== null && (
+        <Mark
+          hint={hint}
+          // files and what only a reviewer fills in are held against nothing
+          waits={hints.state === 'working' && row.papers === null && row.says !== ''}
+        />
+      )}
+      <div
+        role="cell"
+        {...stylex.props(
+          styles.says,
+          across && (hints === null ? styles.across : styles.acrossHinted),
+        )}
+      >
         {row.papers !== null && row.papers.length > 0 ? (
           <div {...stylex.props(styles.files)}>{row.papers.map(paperOf)}</div>
         ) : row.reviewersOwn ? (
@@ -430,6 +579,7 @@ function Row({
         ) : (
           <Long text={row.says} lines={6} room={across ? 24 : 12} />
         )}
+        {hint !== undefined && <FieldHintLines hint={hint} onShow={onShow} />}
         {row.was !== null && versus !== null && (
           <div {...stylex.props(styles.was, row.was.files !== null && styles.wasFiles)}>
             {row.was.files !== null ? (
@@ -451,7 +601,7 @@ function Row({
       </div>
       {judged && row.determined.length > 0 && (
         <div role="cell">
-          <Determine row={row} passing={passing} />
+          <Determine row={row} passing={passing} hints={hints} />
         </div>
       )}
     </div>
@@ -459,8 +609,19 @@ function Row({
 }
 
 /** what was handed in when more was asked for: its pieces are fields like the others */
-function LaterPart({ part, paperOf }: { part: AskedPart; paperOf: (paper: Paper) => ReactNode }) {
+function LaterPart({
+  part,
+  hints,
+  onShow,
+  paperOf,
+}: {
+  part: AskedPart
+  hints: Hints | null
+  onShow: ShowSpots
+  paperOf: (paper: Paper) => ReactNode
+}) {
   const when = useWhen()
+  const answer = hints?.answer(part.id)
   return (
     <>
       <div role="row" data-testid="bench-later" data-ask={part.id} {...stylex.props(styles.part)}>
@@ -478,6 +639,7 @@ function LaterPart({ part, paperOf }: { part: AskedPart; paperOf: (paper: Paper)
           <div {...stylex.props(styles.partAsk)}>
             <Long text={m.bench_askedFor({ what: part.instructions })} lines={3} room={30} />
           </div>
+          {answer !== undefined && <AnswerLine hint={answer} onShow={onShow} />}
         </div>
       </div>
       {part.rows.map((row) => (
@@ -515,15 +677,19 @@ const isJudged = (passing: Passing, decides: boolean) =>
   decides && passing.determination.fields.length > 0
 
 export function FiledTable({
+  review,
   rows,
   asked,
   comparison,
   passing,
   decides,
+  hints,
+  onShow,
   paperOf,
   oldFiles,
   sharedNote,
 }: {
+  review: ReviewDto
   rows: readonly BenchRow[]
   /** what was handed in later */
   asked: readonly AskedPart[]
@@ -531,6 +697,9 @@ export function FiledTable({
   passing: Passing
   /** the reader is the one to decide: what it comes to is theirs to see */
   decides: boolean
+  /** what somebody who looked at the material before has to say of it */
+  hints: Hints | null
+  onShow: ShowSpots
   paperOf: (paper: Paper) => ReactNode
   oldFiles: (ids: readonly string[]) => ReactNode
   sharedNote: (row: BenchRow) => ReactNode
@@ -538,19 +707,34 @@ export function FiledTable({
   const judged = isJudged(passing, decides)
   return (
     <div role="table" aria-label={m.review_payloadTitle()} data-testid="bench-fields">
-      <div role="row" {...stylex.props(styles.head, judged ? styles.judged : styles.plain)}>
+      <div role="row" {...stylex.props(styles.head, gridOf(judged, hints !== null))}>
         <span role="columnheader">{m.claims_field()}</span>
+        {hints !== null && (
+          <span
+            role="columnheader"
+            aria-label={hints.name}
+            title={hints.name}
+            {...stylex.props(styles.headMark)}
+          >
+            <Sparkle />
+          </span>
+        )}
         <span role="columnheader" {...stylex.props(styles.headFiled)}>
           {m.claims_filed()}
           {comparison !== null && <VersionChoice comparison={comparison} />}
         </span>
         {judged && <span role="columnheader">{m.claims_determined()}</span>}
       </div>
+      {hints !== null && (
+        <SubjectRow review={review} hints={hints} judged={judged} onShow={onShow} />
+      )}
       {rows.map((row) => (
         <Row
           key={row.key}
           row={row}
           judged={judged}
+          hints={hints}
+          onShow={onShow}
           versus={comparison?.versus ?? null}
           passing={passing}
           shared={sharedNote(row)}
@@ -559,14 +743,23 @@ export function FiledTable({
         />
       ))}
       {asked.map((part) => (
-        <LaterPart key={part.id} part={part} paperOf={paperOf} />
+        <LaterPart key={part.id} part={part} hints={hints} onShow={onShow} paperOf={paperOf} />
       ))}
     </div>
   )
 }
 
 /** what the claim comes to as it is determined now, under its fields and not among them */
-export function Worth({ passing, xstyle }: { passing: Passing; xstyle?: stylex.StyleXStyles }) {
+export function Worth({
+  passing,
+  hinted,
+  xstyle,
+}: {
+  passing: Passing
+  /** there is a column of marks above it, and it stands under the same edges */
+  hinted: boolean
+  xstyle?: stylex.StyleXStyles
+}) {
   const { preview } = passing.determination
   const judged = isJudged(passing, true)
   const worth = worthWords(passing.determination)
@@ -576,7 +769,7 @@ export function Worth({ passing, xstyle }: { passing: Passing; xstyle?: stylex.S
       aria-label={m.bench_worth()}
       data-testid="bench-worth"
       data-worth={preview.kind === 'amount' ? preview.amount : preview.kind}
-      {...stylex.props(styles.worth, judged ? styles.judged : styles.plain, xstyle)}
+      {...stylex.props(styles.worth, gridOf(judged, hinted), xstyle)}
     >
       <span {...stylex.props(styles.worthName)}>{m.bench_worth()}</span>
       <div

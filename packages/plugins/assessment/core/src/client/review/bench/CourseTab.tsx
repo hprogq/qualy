@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -11,6 +11,8 @@ import { ReviewersNamed } from '../../claims/sheet/WhoseTurn.tsx'
 import { useWhen } from '@qualy/web-runtime/when'
 import { Long } from '../../claims/Long.tsx'
 import type { ReviewDto } from '../dto.ts'
+import type { Hints } from './hints.ts'
+import { AnswerLine, type ShowSpots } from './HintMarks.tsx'
 import type { WhyHere } from './why-here.ts'
 import * as m from '#messages'
 
@@ -131,7 +133,7 @@ function DeterminedThen({
 }
 
 /** what somebody disputes, or wants looked at again: it is read before anything else */
-function Why({ why }: { why: WhyHere }) {
+function Why({ why, children }: { why: WhyHere; children: ReactNode }) {
   const when = useWhen()
   return (
     <section data-testid="bench-why" data-why={why.kind} {...stylex.props(styles.why)}>
@@ -149,6 +151,7 @@ function Why({ why }: { why: WhyHere }) {
           <Long text={why.foot} lines={4} room={23} />
         </div>
       )}
+      {children}
     </section>
   )
 }
@@ -157,10 +160,14 @@ export function CourseTab({
   review,
   history,
   why,
+  hints,
+  onShow,
 }: {
   review: ReviewDto
   history: HistoryDto
   why: WhyHere | null
+  hints: Hints | null
+  onShow: ShowSpots
 }) {
   // a claim handed in again says so by its course alone: what was wrong with
   // it and what was changed stand one under the other there
@@ -169,7 +176,18 @@ export function CourseTab({
   const here = [...review.chain.normal, ...review.chain.escalation].find(
     (one) => one.id === review.chain.stageId,
   )
-  const more = ({ key, mark, judged }: TrailRow) => {
+  /** whether the material answers what was said in an event, or for a piece asked for then */
+  const answered = (wordId: string | undefined) => {
+    const hint = wordId === undefined ? undefined : hints?.answer(wordId)
+    return hint === undefined ? null : <AnswerLine hint={hint} onShow={onShow} />
+  }
+  const more = (row: TrailRow) => (
+    <>
+      {answered(row.key)}
+      {judgedThen(row)}
+    </>
+  )
+  const judgedThen = ({ key, mark, judged }: TrailRow) => {
     if (mark === 'now') return <ReviewersNamed names={here?.reviewers ?? []} />
     if (judged === null) return null
     const event = review.events.find((one) => one.at === judged.at && one.kind === judged.kind)
@@ -210,7 +228,15 @@ export function CourseTab({
   }
   return (
     <div data-testid="bench-course" {...stylex.props(styles.tab)}>
-      {above !== null && <Why why={above} />}
+      {above !== null && (
+        <Why why={above}>
+          {answered(
+            history.rounds
+              .flatMap((round) => round.events)
+              .find((event) => event.at === above.at && event.kind !== 'submitted')?.id,
+          )}
+        </Why>
+      )}
       <TrailList history={history} office={null} whole toldAt={above?.at ?? null} more={more} />
     </div>
   )

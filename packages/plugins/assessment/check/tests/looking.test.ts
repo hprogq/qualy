@@ -140,7 +140,8 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
       answers: [],
       unread: [],
     })
-    expect(said!.fields[3]!.at).toMatchObject([{ page: 1, place: [100, 250, 600, 280] }])
+    // at the words themselves, and not at all of their line
+    expect(said!.fields[3]!.at).toMatchObject([{ page: 1, place: [443, 250, 600, 280] }])
     expect(subject).toMatchObject({ _tag: 'ASSESSMENT_REVIEW_NOT_FOUND' })
 
     // whoever copies the page is told nothing of the claim
@@ -165,7 +166,7 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     // both sides of every question are kept, and a picture by its name alone
     expect(exchanges.map(({ step }) => step).toSorted()).toEqual(['conditions', 'read', 'values'])
     expect(exchanges.every(({ pictures }) => /^\{?.*:1/.test(String(pictures)))).toBe(true)
-    expect(exchanges.find(({ step }) => step === 'values')).toMatchObject({ prompt: 'values@1' })
+    expect(exchanges.find(({ step }) => step === 'values')).toMatchObject({ prompt: 'values@2' })
     expect(ledger).toMatchObject([
       { step: 'conditions' },
       { step: 'read', profile: 'tokenhub/hy4-flash', data_class: 'personal', status: 'succeeded' },

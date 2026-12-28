@@ -24,11 +24,14 @@ import { ClaimHead } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
 import { FiledTable, OldFiles, WhyLine, Worth } from './FiledColumn.tsx'
 import { Hand } from './Hand.tsx'
+import { ConditionHints, HintFoot } from './HintMarks.tsx'
+import { nextHint } from './next-hint.ts'
 import { type PaperLook, Middle } from './Middle.tsx'
 import type { PaperZoom } from './paper-zoom.ts'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperKey } from './PaperPane.tsx'
 import { PassWindow } from './PassWindow.tsx'
+import { quotesOf } from './Quotes.tsx'
 import { RaiseWindow } from './RaiseWindow.tsx'
 import { RefuseWindow } from './RefuseWindow.tsx'
 import { scrollPapers, showPaper } from './show-paper.ts'
@@ -86,6 +89,14 @@ const styles = stylex.create({
     scrollbarColor: `${tokens.border} transparent`,
     // reached by a press, for the arrows to scroll it, and by no key
     outline: 'none',
+  },
+  hints: {
+    flexShrink: 0,
+    paddingInlineStart: 28,
+    paddingInlineEnd: 20,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
   },
   worth: {
     flexShrink: 0,
@@ -170,6 +181,7 @@ export interface BenchProps {
 function ActWindow({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
   const { batch, review, sitting, spots, resubmits, onDecide, onAsk } = props
   const { reject, escalate } = batch.reviewReasons
+  const quotes = quotesOf(claim.hints, claim.rows)
   const shared = {
     review,
     spot: spots[claim.act === null ? 'end' : END_OF[claim.act]],
@@ -199,6 +211,7 @@ function ActWindow({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           reasons={reject}
           held={claim.refusal ?? sitting.heldDecision(review.id, 'reject')}
           resubmits={resubmits}
+          quotes={quotes}
           onConfirm={(decision, receipt) => onDecide('reject', decision, receipt)}
         />
       )
@@ -208,6 +221,7 @@ function ActWindow({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           {...shared}
           reasons={escalate}
           held={sitting.heldDecision(review.id, 'escalate')}
+          quotes={quotes}
           onConfirm={(decision) => onDecide('escalate', decision)}
         />
       )
@@ -217,6 +231,7 @@ function ActWindow({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           {...shared}
           rule={responseRuleOf(batch)}
           held={sitting.heldAsk(review.id)}
+          quotes={quotes}
           onConfirm={onAsk}
         />
       )
@@ -356,18 +371,35 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             <div {...stylex.props(!middle && styles.measure)}>
               <WhyLine why={claim.why} onCourse={showCourse} />
               <FiledTable
+                review={review}
                 rows={claim.rows}
                 asked={claim.asked}
                 comparison={claim.comparison}
                 passing={passing}
                 decides={decides}
+                hints={claim.hints}
+                onShow={claim.point}
                 paperOf={paperOf}
                 oldFiles={(ids) => <OldFiles ids={ids} />}
                 sharedNote={sharedNote}
               />
+              {claim.hints !== null && (
+                <ConditionHints conditions={claim.hints.conditions} onShow={claim.point} />
+              )}
             </div>
           </div>
-          {decides && <Worth passing={passing} xstyle={styles.worth} />}
+          {decides && (
+            <Worth passing={passing} hinted={claim.hints !== null} xstyle={styles.worth} />
+          )}
+          {claim.hints !== null && (
+            <HintFoot
+              hints={claim.hints}
+              papers={papers}
+              onShow={claim.point}
+              onNext={nextHint}
+              xstyle={styles.hints}
+            />
+          )}
         </div>
         {middle && (
           <ColumnHandle
@@ -380,6 +412,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
         {middle && (
           <Middle
             papers={papers}
+            lit={claim.lit}
             other={
               claim.other === null
                 ? null
@@ -415,7 +448,13 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             />
           ) : (
             claim.history !== undefined && (
-              <CourseTab review={review} history={claim.history} why={claim.why} />
+              <CourseTab
+                review={review}
+                history={claim.history}
+                why={claim.why}
+                hints={claim.hints}
+                onShow={claim.point}
+              />
             )
           )}
         </SideColumn>

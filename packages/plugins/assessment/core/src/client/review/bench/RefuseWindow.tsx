@@ -8,6 +8,7 @@ import { type OfferedReason, ReasonList } from './ReasonList.tsx'
 import { revisitOf } from './route.ts'
 import { type Advice, adviceOf, adviceSent, adviceWrong, advisable } from './advice.ts'
 import { AdviceList } from './AdviceList.tsx'
+import type { Quote } from './Quotes.tsx'
 import type { WindowSpot } from './use-spot.ts'
 import { Words } from './Words.tsx'
 import * as m from '#messages'
@@ -22,6 +23,7 @@ export function RefuseWindow({
   held,
   about,
   resubmits,
+  quotes,
   spot,
   caution,
   onClose,
@@ -34,6 +36,7 @@ export function RefuseWindow({
   about: string
   /** the round takes claims in again at the moment */
   resubmits: boolean
+  quotes: readonly Quote[]
   spot: WindowSpot
   caution?: ReactNode
   onClose: () => void
@@ -124,6 +127,7 @@ export function RefuseWindow({
           ? m.bench_seenByParticipant
           : m.bench_seenByReviewers)()}
         rows={2}
+        quotes={quotes}
         boxRef={box}
         value={comment}
         onChange={setComment}

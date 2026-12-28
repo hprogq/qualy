@@ -13,6 +13,8 @@ import type { BenchProps } from './Bench.tsx'
 import { ClaimFacts, ClaimHead } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
 import { FiledTable, OldFiles, WhyLine, Worth } from './FiledColumn.tsx'
+import { ConditionHints, HintFoot, type ShowSpots } from './HintMarks.tsx'
+import { nextHint } from './next-hint.ts'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperCard, PaperCover, PaperView } from './PaperPane.tsx'
@@ -317,6 +319,11 @@ export function Hand({
     // once the sheet is there to scroll
     if (paper !== undefined) setTimeout(() => showPaper(paper.n), 60)
   }
+  /** the sheet of the papers comes up first, and the place is gone to in it */
+  const show: ShowSpots = (key, spots, tone) => {
+    setPapersOpen(true)
+    setTimeout(() => claim.point(key, spots, tone), 60)
+  }
   const sharedNote = (row: BenchRow) => {
     const entryId = claim.sharedWith(row)
     return entryId === undefined ? null : (
@@ -375,18 +382,29 @@ export function Hand({
           <>
             <WhyLine why={claim.why} onCourse={() => setFace('course')} />
             <FiledTable
+              review={review}
               rows={claim.rows}
               asked={claim.asked}
               comparison={claim.comparison}
               passing={passing}
               decides={decides}
+              hints={claim.hints}
+              onShow={show}
               paperOf={(paper) => (
                 <PaperCard key={paper.id} id={paper.id} onPick={() => showPapers(paper)} />
               )}
               oldFiles={(ids) => <OldFiles ids={ids} />}
               sharedNote={sharedNote}
             />
-            {decides && <Worth passing={passing} xstyle={styles.worth} />}
+            {claim.hints !== null && (
+              <ConditionHints conditions={claim.hints.conditions} onShow={show} />
+            )}
+            {claim.hints !== null && (
+              <HintFoot hints={claim.hints} papers={papers} onShow={show} onNext={nextHint} />
+            )}
+            {decides && (
+              <Worth passing={passing} hinted={claim.hints !== null} xstyle={styles.worth} />
+            )}
           </>
         ) : face === 'basis' ? (
           <BasisTab review={review} />
@@ -396,7 +414,13 @@ export function Hand({
           <>
             <ClaimFacts review={review} history={claim.history} window={window} now={now} />
             {claim.history !== undefined && (
-              <CourseTab review={review} history={claim.history} why={claim.why} />
+              <CourseTab
+                review={review}
+                history={claim.history}
+                why={claim.why}
+                hints={claim.hints}
+                onShow={show}
+              />
             )}
           </>
         )}
@@ -411,7 +435,14 @@ export function Hand({
       >
         <div data-papers="" {...stylex.props(styles.papers)}>
           {papers.map((paper) => (
-            <PaperView key={paper.id} id={paper.id} n={paper.n} of={paper.of} added={paper.added} />
+            <PaperView
+              key={paper.id}
+              id={paper.id}
+              n={paper.n}
+              of={paper.of}
+              added={paper.added}
+              lit={claim.lit.get(paper.id) ?? []}
+            />
           ))}
         </div>
         <FiledStrip rows={claim.rows} />

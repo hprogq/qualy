@@ -10,6 +10,9 @@ import {
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { Tasks } from '@qualy/plugin-tasks/server'
+import { render, text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
 import { CHECK } from '../ability.ts'
 import { NOTHING_YET } from '../finding.ts'
 import { standingCheck } from './db.ts'
@@ -19,6 +22,8 @@ import { sayingIn } from './notes.ts'
 import { agreedNow, openFor } from './standing.ts'
 
 // What was found, for whoever judges the claim.
+
+const m = messageRefs<typeof M>(import.meta.url)
 
 export const SOURCE = 'assessment.check'
 
@@ -66,6 +71,8 @@ const make = Effect.gen(function* () {
           check?.finding ?? NOTHING_YET
         const said: Omit<Advice, 'mark'> = {
           source: SOURCE,
+          name: render(text(m.desk_name), { locale }),
+          caution: render(text(m.desk_caution), { locale }),
           // one that is done and to be done again is being worked on
           state: coming ? 'working' : (check?.state ?? 'working'),
           note: say(note),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon, FileIcon, RotateCwIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -9,6 +9,7 @@ import { RecoveringImage } from '../../entry/AttachmentPhotos.tsx'
 import { LOOKS_LIKE_A_DOCUMENT, LOOKS_LIKE_A_PHOTOGRAPH, sizeLabel } from '../../entry/model.ts'
 import { useAttachmentDescriptor } from '../../entry/use-attachment-descriptor.ts'
 import { useDocument } from '../../entry/use-document.ts'
+import { type LitPlace, turnedPlace } from './lit.ts'
 import * as m from '#messages'
 
 // The papers of a claim one under the other, as they would lie on a desk:
@@ -102,6 +103,28 @@ const styles = stylex.create({
     transform: `translate(-50%, -50%) rotate(${String(degrees)}deg)`,
   }),
   document: { aspectRatio: '1 / 1.3', maxHeight: '88vh' },
+  // a place that stands out, a little wider than what is written there
+  lit: (l: number, t: number, r: number, b: number) => ({
+    position: 'absolute',
+    insetInlineStart: `calc(${String(l / 10)}% - 4px)`,
+    insetBlockStart: `calc(${String(t / 10)}% - 3px)`,
+    width: `calc(${String((r - l) / 10)}% + 8px)`,
+    height: `calc(${String((b - t) / 10)}% + 6px)`,
+    borderRadius: 4,
+    pointerEvents: 'none',
+    borderWidth: 1.5,
+    borderStyle: 'solid',
+    transitionProperty: 'background-color, box-shadow',
+    transitionDuration: '180ms',
+  }),
+  litOdd: {
+    borderColor: '#d9860b',
+    backgroundColor: 'rgb(245 166 35 / 0.16)',
+  },
+  litSame: { borderColor: '#17946a', backgroundColor: 'rgb(23 148 106 / 0.13)' },
+  litUnsaid: { borderColor: '#6f6d69', backgroundColor: 'rgb(111 109 105 / 0.13)' },
+  // the one that was pressed, on whatever colour the paper is
+  litOn: { boxShadow: '0 0 0 3px rgb(255 255 255 / 0.75), 0 2px 10px rgb(0 0 0 / 0.3)' },
   viewer: { display: 'block', width: '100%', height: '100%', borderWidth: 0 },
   waiting: {
     position: 'absolute',
@@ -139,22 +162,36 @@ const useSeen = () => {
   return [setNode, seen] as const
 }
 
+const LIT = { odd: styles.litOdd, same: styles.litSame, unsaid: styles.litUnsaid } as const
+
 function Picture({
   src,
   name,
   turns,
+  lit,
   renew,
 }: {
   src: string
   name: string
   /** quarter turns to the right */
   turns: number
+  /** places on it that stand out */
+  lit: readonly LitPlace[]
   renew: () => Promise<string | null>
 }) {
   const [ratio, setRatio] = useState<number | null>(null)
   const beside = turns % 2 === 1 && ratio !== null
+  const measure = ({ naturalWidth, naturalHeight }: HTMLImageElement) => {
+    if (naturalWidth > 0 && naturalHeight > 0) setRatio(naturalWidth / naturalHeight)
+  }
+  // one the server drew may be there before the page listens for it
+  const seat = useCallback((frame: HTMLElement | null) => {
+    const picture = frame?.querySelector('img')
+    if (picture?.complete) measure(picture)
+  }, [])
   return (
     <div
+      ref={seat}
       data-sheet=""
       {...stylex.props(
         styles.frame,
@@ -167,10 +204,7 @@ function Picture({
         loading="lazy"
         decoding="async"
         renew={renew}
-        onLoad={(event) => {
-          const { naturalWidth, naturalHeight } = event.currentTarget
-          if (naturalWidth > 0 && naturalHeight > 0) setRatio(naturalWidth / naturalHeight)
-        }}
+        onLoad={(event) => measure(event.currentTarget)}
         {...stylex.props(
           turns === 0 || ratio === null
             ? styles.picture
@@ -178,6 +212,22 @@ function Picture({
               styles.turned(beside ? ratio : 1, turns * 90),
         )}
       />
+      {/* not before the picture has said how tall it is: they would stand elsewhere */}
+      {ratio !== null &&
+        lit.map(({ place, tone, on }) =>
+          place === null ? null : (
+            <span
+              key={place.join(' ')}
+              aria-hidden
+              data-spot={on ? 'on' : tone}
+              {...stylex.props(
+                styles.lit(...turnedPlace(place, turns)),
+                LIT[tone],
+                on && styles.litOn,
+              )}
+            />
+          ),
+        )}
     </div>
   )
 }
@@ -187,19 +237,28 @@ function Document({
   mime,
   name,
   wanted,
+  page,
   renew,
 }: {
   href: string
   mime: string
   name: string
   wanted: boolean
+  /** the page it opens on; null for wherever its reader is */
+  page: number | null
   renew: () => Promise<string | null>
 }) {
   const shown = useDocument({ href, mime, renew, wanted })
   return (
     <div data-sheet="" {...stylex.props(styles.frame, styles.document)}>
       {shown.kind === 'ready' ? (
-        <iframe src={shown.url} title={name} {...stylex.props(styles.viewer)} />
+        // its reader is the browser's own, which takes the page from the address
+        <iframe
+          key={page}
+          src={page === null ? shown.url : `${shown.url}#page=${String(page)}`}
+          title={name}
+          {...stylex.props(styles.viewer)}
+        />
       ) : (
         <div {...stylex.props(styles.waiting)}>
           {shown.kind === 'failed' ? <p role="status">{m.entry_previewFailed()}</p> : <Spinner />}
@@ -215,6 +274,7 @@ export function PaperView({
   of = null,
   added = false,
   same = false,
+  lit = [],
 }: {
   id: string
   /** its number among the files of the claim it came with */
@@ -225,6 +285,8 @@ export function PaperView({
   added?: boolean
   /** the claim being judged came with the same file */
   same?: boolean
+  /** places in it that stand out */
+  lit?: readonly LitPlace[]
 }) {
   const file = useAttachmentDescriptor(id)
   const [turns, setTurns] = useState(0)
@@ -278,7 +340,7 @@ export function PaperView({
         </span>
       </figcaption>
       {picture ? (
-        <Picture src={file.contentUrl} name={name} turns={turns} renew={file.renew} />
+        <Picture src={file.contentUrl} name={name} turns={turns} lit={lit} renew={file.renew} />
       ) : document ? (
         <Document
           key={id}
@@ -286,6 +348,7 @@ export function PaperView({
           mime={metadata.declaredMime}
           name={name}
           wanted={seen}
+          page={lit.find(({ on }) => on)?.page ?? null}
           renew={file.renew}
         />
       ) : (

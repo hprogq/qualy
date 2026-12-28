@@ -83,6 +83,17 @@ export const useDetermination = (
     /** what keeps a value from being taken: words, or null where it is only still to be filled in */
     problemOf: (id: string): string | null | undefined => issues.get(id),
     nameOf,
+    /** a value in words, as a determination would say it */
+    say,
+    /** makes a determination say a value */
+    take: (id: string, value: unknown) =>
+      setDrafts((current) => ({
+        ...current,
+        ...draftsFromFields(
+          fields.filter((field) => field.id === id),
+          { [id]: value },
+        ),
+      })),
     /** what a determination says now, and what it was opened with */
     saysNow: (id: string) => say(id, locked === null ? now(id) : locked[id]),
     saysFirst: (id: string) => say(id, seed[id]),

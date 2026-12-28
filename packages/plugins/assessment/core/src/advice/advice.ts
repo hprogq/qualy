@@ -85,8 +85,12 @@ export interface Unread {
 }
 
 export interface Advice {
-  /** who it is from: a code the browser has a name for */
+  /** who it is from: a code, for telling two of them apart */
   readonly source: string
+  /** what it stands under at the desk */
+  readonly name: string
+  /** how far it is to be trusted, said beneath it wherever it is shown */
+  readonly caution: string | null
   readonly state:
     /** somebody is at it; what is there already is there */
     | 'working'

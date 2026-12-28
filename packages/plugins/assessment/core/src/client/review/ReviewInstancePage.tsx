@@ -141,6 +141,8 @@ function Desk({ batch }: { batch: BatchDto }) {
     const round = ['sync', 'phase-changed', 'review-instance-changed'] as const
     if (round.some((kind) => kinds.has(kind))) refresh(stale)
     else if (kinds.has('review-inbox-changed')) stands(stale)
+    if (kinds.has('sync') || kinds.has('advice-changed'))
+      stale(query.assessment.getReviewAdvice.key({ params: { instanceId } }))
   })
 
   // an address that cannot name a round is not asked about: the client would
@@ -208,6 +210,11 @@ function Desk({ batch }: { batch: BatchDto }) {
         void queryClient.prefetchQuery({
           ...query.assessment.getReviewRule.queryOptions({ params }),
           staleTime: 60_000,
+        })
+        // with its hints, so that they stand there and do not come after it
+        void queryClient.prefetchQuery({
+          ...query.assessment.getReviewAdvice.queryOptions({ params }),
+          staleTime: 10_000,
         })
       })
     }, 400)

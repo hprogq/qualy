@@ -35,14 +35,35 @@ export type PaperPlace = 'papers' | 'other-papers'
 /** told to the pane with the number of the file that was asked for */
 export const PAPER_ASKED = 'qualy:paper-asked'
 
-/** brings a file into sight in the pane it lies in */
-export const showPaper = (n: number, place: PaperPlace = 'papers'): void => {
+/** how far down the pane a part of a file is brought: what stands above it is read with it */
+const DOWN_THE_PANE = 0.32
+
+/**
+ * Brings a file into sight in the pane it lies in, or a part of it: that is
+ * four edges in thousandths of the sheet.
+ */
+export const showPaper = (
+  n: number,
+  place: PaperPlace = 'papers',
+  part: readonly [number, number, number, number] | null = null,
+): void => {
   const pane = document.querySelector<HTMLElement>(`[data-${place}]`)
   const paper = pane?.querySelector<HTMLElement>(`[data-paper="${String(n)}"]`)
   if (pane == null || paper == null) return
   pane.dispatchEvent(new CustomEvent(PAPER_ASKED, { detail: n }))
+  const from = pane.getBoundingClientRect()
+  const top = pane.scrollTop + paper.getBoundingClientRect().top - from.top - 14
+  const sheet = part === null ? null : paper.querySelector<HTMLElement>('[data-sheet]')
+  if (part === null || sheet === null) return pane.scrollTo({ top, behavior: scrollMotion() })
+  const box = sheet.getBoundingClientRect()
+  const [l, t, r] = part
   pane.scrollTo({
-    top: pane.scrollTop + paper.getBoundingClientRect().top - pane.getBoundingClientRect().top - 14,
+    top: Math.max(
+      top,
+      pane.scrollTop + box.top - from.top + (t / 1000) * box.height - DOWN_THE_PANE * from.height,
+    ),
+    // drawn larger than the pane, it is brought into its middle from the side as well
+    left: pane.scrollLeft + box.left - from.left + ((l + r) / 2000) * box.width - from.width / 2,
     behavior: scrollMotion(),
   })
 }

@@ -7,6 +7,8 @@
   "ability_rules": "Scoring bases of items, review points and related regulations",
   "ability_kept": "Checks and their results are kept for three years",
   "ability_basis": "Consent of each participant, which can be withdrawn at any time",
+  "desk_name": "AI check",
+  "desk_caution": "AI-generated content may be wrong. Rely on the original material.",
   "audit_area": "AI review suggestions",
   "audit_policy": "Change AI review suggestions for a batch",
   "note_numberOnly": "No name is given in the material; it contains {identifier} {number}",

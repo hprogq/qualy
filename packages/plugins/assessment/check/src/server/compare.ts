@@ -11,7 +11,7 @@ import {
 import { validateValue } from '@qualy/value-schema/validate'
 import type { FieldFound, Note, ValueFound } from '../finding.ts'
 import type { FieldAnswer } from './answers.ts'
-import { type Asked, isCode, type NamedRule } from './claim-words.ts'
+import { type Asked, isCode, type NamedRule, shown } from './claim-words.ts'
 import { bare, standsIn } from './letters.ts'
 import { allWords, type Sheet } from './sheets.ts'
 import { spotsOf } from './spots.ts'
@@ -217,7 +217,9 @@ export const comparedTo = (
   const words = allWords(sheets)
   const read = answer.read ?? ''
   const there = standsIn(words, read)
-  const at = there ? spotsOf(sheets, answer.lines ?? [], read) : []
+  const at = there
+    ? spotsOf(sheets, answer.lines ?? [], read, [String(answer.value ?? ''), read])
+    : []
   const found = foundIn(answer, schema)
   // a value may follow from a rule, and then the rule is what was read
   if (!there && !rules.some(({ text }) => text !== '' && standsIn(text, read))) {
@@ -246,7 +248,7 @@ export const comparedTo = (
     field: mark({
       says: doubt ? 'unsaid' : says,
       // what reads the same needs no second telling
-      found: says === 'same' && bare(found) === bare(field?.value) ? null : found,
+      found: says === 'same' && bare(found) === bare(shown(schema, field?.value)) ? null : found,
       note: doubt ?? (late ? { _tag: 'outOfRange', start: range.start, end: range.end } : sum),
       at,
     }),

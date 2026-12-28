@@ -7,6 +7,7 @@ import type { ReviewDto } from '../dto.ts'
 import { DecisionWindow, WhatFollows } from './DecisionWindow.tsx'
 import { type OfferedReason, ReasonList } from './ReasonList.tsx'
 import { recheckSteps, stageWord } from './route.ts'
+import type { Quote } from './Quotes.tsx'
 import type { WindowSpot } from './use-spot.ts'
 import { Words } from './Words.tsx'
 import * as m from '#messages'
@@ -47,6 +48,7 @@ export function RaiseWindow({
   reasons,
   held,
   about,
+  quotes,
   spot,
   onClose,
   onConfirm,
@@ -55,6 +57,7 @@ export function RaiseWindow({
   reasons: readonly OfferedReason[]
   held: WordedDecision | undefined
   about: string
+  quotes: readonly Quote[]
   spot: WindowSpot
   onClose: () => void
   onConfirm: (decision: WordedDecision) => void
@@ -103,6 +106,7 @@ export function RaiseWindow({
         label={m.bench_raiseWhat()}
         hint={m.bench_raiseHint()}
         seenBy={m.bench_seenByReviewers()}
+        quotes={quotes}
         boxRef={box}
         value={comment}
         onChange={setComment}

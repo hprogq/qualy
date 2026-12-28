@@ -8,3 +8,10 @@ export type ReviewDto = ApiResult<typeof assessmentApi, 'assessment', 'getReview
 export type OthersDto = ApiResult<typeof assessmentApi, 'assessment', 'listOtherClaims'>
 export type OtherClaimDto = OthersDto['items'][number]
 export type OtherFilingDto = ApiResult<typeof assessmentApi, 'assessment', 'getOtherClaim'>['claim']
+
+/** what somebody who looked at the material before has to say of a claim */
+export type HintsDto = ApiResult<
+  typeof assessmentApi,
+  'assessment',
+  'getReviewAdvice'
+>['advice'][number]

@@ -174,7 +174,11 @@ const fieldsOf = (asked: readonly Asked[]) =>
   asked
     .map((one) => {
       const title = displayTitle(one.schema, one.field?.key ?? one.key, LOCALE)
-      const help = displayDescription(one.schema, LOCALE)
+      // what is said to whoever files, and to whoever determines it
+      const help = [one.schema, one.determination?.schema]
+        .flatMap((schema) => (schema && displayDescription(schema, LOCALE)) || [])
+        .filter((said, n, all) => all.indexOf(said) === n)
+        .join('；')
       return `- ${one.key} ${title}（${kindSaid(one)}${help ? `，${help}` : ''}）`
     })
     .join('\n')

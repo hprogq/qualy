@@ -104,9 +104,12 @@ export const subjectFound = (input: {
       return holder ? byNumber() : mark('same', { _tag: 'unit', unit: written })
     case 'other':
       if (holder) return byNumber()
-      // they are in it, and not as who it is about
+      // their own name, and not as who it is about: that is for whoever judges to weigh
+      if (theirs) {
+        return mark('unsaid', person.as ? { _tag: 'role', role: person.as } : { _tag: 'elsewhere' })
+      }
       if (person.as) return others({ _tag: 'role', role: person.as })
-      return theirs || named ? mark('unsaid', { _tag: 'elsewhere' }) : others(null)
+      return named ? mark('unsaid', { _tag: 'elsewhere' }) : others(null)
     case 'absent':
     case 'unclear': {
       if (holder) return byNumber()
@@ -127,7 +130,8 @@ export const subjectFound = (input: {
             null,
             { lines: clue.lines, words: clue.written ?? '' },
           )
-        : mark('unsaid', { _tag: 'nobody' })
+        : // what is there says nothing of anybody, and is not worth repeating
+          mark('unsaid', { _tag: 'nobody' }, null)
     }
   }
 }

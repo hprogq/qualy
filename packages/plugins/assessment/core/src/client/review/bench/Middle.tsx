@@ -5,6 +5,7 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
+import type { Lit } from './lit.ts'
 import type { PaperZoom } from './paper-zoom.ts'
 import { PaperNumbers } from './PaperNumbers.tsx'
 import type { Paper } from './papers.ts'
@@ -166,6 +167,7 @@ const useReading = (pane: HTMLElement | null, many: number) => {
 
 export function Middle({
   papers,
+  lit,
   other,
   showing,
   look,
@@ -179,6 +181,8 @@ export function Middle({
   onRead,
 }: {
   papers: readonly Paper[]
+  /** places in them that stand out */
+  lit: Lit
   /** the other claim that stands open, and what it is called */
   other: { readonly entryId: string; readonly name: string } | null
   showing: 'papers' | 'other'
@@ -270,7 +274,14 @@ export function Middle({
           {...stylex.props(styles.sheet, styles.papers, !onPapers && styles.away)}
         >
           {papers.map((paper) => (
-            <PaperView key={paper.id} id={paper.id} n={paper.n} of={paper.of} added={paper.added} />
+            <PaperView
+              key={paper.id}
+              id={paper.id}
+              n={paper.n}
+              of={paper.of}
+              added={paper.added}
+              lit={lit.get(paper.id) ?? []}
+            />
           ))}
           {papers.length === 0 && <p {...stylex.props(styles.none)}>{m.bench_noFiles()}</p>}
         </div>
