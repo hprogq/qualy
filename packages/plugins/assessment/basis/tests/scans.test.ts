@@ -86,6 +86,17 @@ describe('a page read twice', () => {
     ])
   })
 
+  it('takes marks for marks, and those in a number for a part of it', () => {
+    const asked = (one: string, other: string) =>
+      twiceRead(1, lines(one), lines(other)).doubts.map(({ readings }) => readings)
+    expect(asked('— 2 —', '-2-')).toEqual([])
+    expect(asked('称为“甲类”、“乙类”', '称为"甲类","乙类"')).toEqual([])
+    expect(asked('计 5 分。', '计 5 分')).toEqual([])
+    expect(asked('每次扣 0.5 分', '每次扣 05 分')).toEqual([['0.5', '05']])
+    expect(asked('占 5% 以上', '占 5 以上')).toEqual([['5%', '5']])
+    expect(asked('2-3 次', '23 次')).toEqual([['2-3', '23']])
+  })
+
   it('knows a row by its cells, wherever the other put them', () => {
     const cells: readonly ReadLine[] = [
       { text: '签发日期', place: [100, 40, 300, 60] },

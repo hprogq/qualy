@@ -310,6 +310,12 @@ const plainTitle = (
   return (own ?? edition.fileName.replace(/\.[^.]+$/u, '')).slice(0, 255) || edition.fileName
 }
 
+/** the lines that are printed around the pages of a file and no part of what it says */
+export const aroundPages = (
+  left: readonly { readonly why: string; readonly lines: readonly string[] }[],
+): ReadonlySet<string> =>
+  new Set(left.filter(({ why }) => why === 'furniture').flatMap(({ lines }) => lines))
+
 /**
  * The clauses of an edition out of its pages, and the places somebody has to
  * look at in the order in which they stand.
@@ -318,11 +324,13 @@ export const made = (pages: readonly PageRow[]) => {
   const source = sourceOf(pages)
   const { clauses, left } = clausesOf(cut(source))
   const order = new Map(source.map(({ id }, at) => [id, at]))
+  const aside = aroundPages(left)
   const doubts = seated(
     pages
       .flatMap(({ number, seen }) =>
         (seen?.doubts ?? []).map((doubt) => ({ page: number, ...doubt })),
       )
+      .filter(({ line }) => !aside.has(line))
       .toSorted((a, b) => (order.get(a.line) ?? 0) - (order.get(b.line) ?? 0)),
   )
   return { source, clauses, left, doubts }

@@ -222,7 +222,8 @@ const besides = (
 
 /** a letter that is part of a number or a word, and says little without the rest of it */
 const JOINED = /^[\p{Nd}\p{Script=Latin}.%]$/u
-const POINTS = /^[\p{P}\p{S}]*$/u
+/** marks that say nothing: all but those between two figures, which make another number of them */
+const POINTS = /(?<!\p{N})[\p{P}\p{S}]+|(?<=\p{N})[\p{P}\p{S}]+(?!\p{N}|(?<=%))/gu
 /** two places as near as this are one */
 const NEAR = 2
 /** a letter or two left out is misread as much as one taken for another */
@@ -317,12 +318,17 @@ const heldAgainst = (page: number, first: readonly Row[], second: readonly Row[]
   const [ownCells, otherCells] = [cellsIn(one, first), cellsIn(other, second)]
   const doubts: DoubtDraft[] = []
   let [odd, asked] = [0, 0]
+  const saying = (letters: readonly Letter[]) =>
+    letters
+      .map(({ said }) => said)
+      .join('')
+      .replace(POINTS, '')
   for (const each of stretchesOf(apart, one)) {
     const own = one.slice(each.from, each.to)
     const theirs = other.slice(each.otherFrom, each.otherTo)
-    if ([own, theirs].every((letters) => POINTS.test(letters.map(({ said }) => said).join('')))) {
-      continue
-    }
+    const { from, to, otherFrom, otherTo } = whole(each, one, other)
+    // marks set in another way are nothing to ask about, unless they stand in a number
+    if (saying(one.slice(from, to)) === saying(other.slice(otherFrom, otherTo))) continue
     // a cell both of them saw in the same place was only read at another turn
     if (besides(own, ownCells, otherCells) === besides(theirs, otherCells, ownCells)) continue
     // a stretch only one of them saw says something of the other, not of the page
@@ -330,7 +336,6 @@ const heldAgainst = (page: number, first: readonly Row[], second: readonly Row[]
     if ((own.length > 0 && theirs.length > 0) || longest <= SLIP) odd += longest
     asked += longest
 
-    const { from, to, otherFrom, otherTo } = whole(each, one, other)
     // what only the second saw stands after the letter before it
     const seat = one[Math.min(from, one.length - 1)]!
     const { line } =

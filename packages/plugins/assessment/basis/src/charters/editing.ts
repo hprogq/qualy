@@ -28,7 +28,7 @@ import {
 } from './db.ts'
 import { pictureOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
-import { made } from './reading.ts'
+import { aroundPages, made } from './reading.ts'
 import { type ReadLine, seated, twiceRead } from './scans.ts'
 import type { Dropped } from './shapes.ts'
 
@@ -537,8 +537,10 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
             ({ page: on, settled: words }) => on === number && words !== null,
           )
           // and a place somebody has settled is not asked about once more
+          const aside = aroundPages(held.dropped)
           const fresh = doubts.filter(
             ({ line, readings }) =>
+              !aside.has(line) &&
               !settled.some((one) => one.line === line && readings.includes(one.settled!)),
           )
           yield* addDoubts(
