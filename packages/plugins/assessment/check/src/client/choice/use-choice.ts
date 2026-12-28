@@ -8,8 +8,8 @@ import { refusalWords } from '../refusal-words.ts'
 export type Said = 'agreed' | 'declined' | 'withdrawn'
 
 /**
- * What somebody said to having their claims of a round read, and saying it. A
- * round that has no such thing answers so, and there is nothing to be shown.
+ * What somebody said to having their claims of a round read, and saying it.
+ * Where the round has no such thing there is nothing to be shown.
  */
 export const useChoice = (batchId: string) => {
   const { assessmentCheck } = useApi(checkApi)
@@ -19,19 +19,18 @@ export const useChoice = (batchId: string) => {
   const { data } = useQuery({
     ...query.getCheckChoice.queryOptions(roundRead(batchId)),
     staleTime: 60_000,
-    // that there is nothing of the kind here does not change by asking again
-    retry: false,
   })
+  const mine = data?.mine ?? undefined
   const say = useApiMutation({
     mutationFn: (said: Said) =>
       assessmentCheck.putCheckChoice({
         ...roundRead(batchId),
         payload:
-          said === 'agreed' ? { choice: said, digest: data?.digest ?? '' } : { choice: said },
+          said === 'agreed' ? { choice: said, digest: mine?.digest ?? '' } : { choice: said },
       }),
-    onSuccess: (choice) => queryClient.setQueryData<Choice>(key, choice),
+    onSuccess: (choice) => queryClient.setQueryData<{ mine: Choice }>(key, { mine: choice }),
     onError: (error) => void toast.error(refusalWords(error)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   })
-  return { choice: data, say }
+  return { choice: mine, say }
 }

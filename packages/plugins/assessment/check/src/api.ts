@@ -45,11 +45,11 @@ const policy = Schema.Struct({
 })
 
 export const checkApiGroup = HttpApiGroup.make('assessmentCheck').add(
-  // a round without it answers as one that has no such thing
+  // most rounds have no such thing, and everybody's own page asks: that there
+  // is nothing to be said to is an answer, and no refusal
   HttpApiEndpoint.get('getCheckChoice', '/assessment/batches/:batchId/checks/choice', {
     ...round,
-    success: choice,
-    error: [CheckUnavailable],
+    success: Schema.Struct({ mine: Schema.NullOr(choice) }),
   }).middleware(Authenticated),
   HttpApiEndpoint.put('putCheckChoice', '/assessment/batches/:batchId/checks/choice', {
     ...round,

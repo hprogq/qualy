@@ -59,11 +59,12 @@ export interface PolicyView {
 export class CheckDecisions extends Context.Service<
   CheckDecisions,
   {
+    /** null where the round has no such thing for them */
     readonly choice: (
       as: Principal,
       batchId: string,
       locale: SupportedLocale,
-    ) => Effect.Effect<ChoiceView, CheckUnavailable>
+    ) => Effect.Effect<ChoiceView | null>
     readonly choose: (
       as: Principal,
       batchId: string,
@@ -167,10 +168,10 @@ const make = Effect.gen(function* () {
   return CheckDecisions.of({
     choice: Effect.fn('CheckDecisions.choice')((as, batchId, locale) =>
       withDb(
-        Effect.gen(function* () {
-          yield* requireSubject(as, batchId)
-          return yield* choiceView(as, batchId, locale)
-        }),
+        requireSubject(as, batchId).pipe(
+          Effect.andThen(choiceView(as, batchId, locale)),
+          Effect.catchTag('ASSESSMENT_CHECK_UNAVAILABLE', () => Effect.succeed(null)),
+        ),
       ),
     ),
 

@@ -25,9 +25,12 @@ export const checkApiHandlers = HttpApiBuilder.group(
         'getCheckChoice',
         Effect.fn('assessmentCheck.choice.handler')(function* ({ params }) {
           const decisions = yield* CheckDecisions
-          return wire(
-            yield* decisions.choice(yield* CurrentUser, params.batchId, yield* requestLocale),
+          const mine = yield* decisions.choice(
+            yield* CurrentUser,
+            params.batchId,
+            yield* requestLocale,
           )
+          return { mine: mine === null ? null : wire(mine) }
         }),
       )
       .handle(

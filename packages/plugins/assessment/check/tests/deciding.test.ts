@@ -60,9 +60,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
             _tag: 'ACCESS_DENIED',
           })
           // nobody is asked about something that is not there
-          expect(yield* Effect.flip(w.decisions.choice(luo, w.batchId, LOCALE))).toMatchObject({
-            _tag: 'ASSESSMENT_CHECK_UNAVAILABLE',
-          })
+          expect(yield* w.decisions.choice(luo, w.batchId, LOCALE)).toBeNull()
           yield* w.begin
           expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).mayEnable).toBe(false)
           expect(
@@ -107,7 +105,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
     inWorld('cd-person', (w) =>
       Effect.gen(function* () {
         const luo = w.principal(w.users.luo)
-        const asked = yield* w.decisions.choice(luo, w.batchId, LOCALE)
+        const asked = (yield* w.decisions.choice(luo, w.batchId, LOCALE))!
         expect(asked).toMatchObject({ choice: null, madeAt: null, holds: false })
         const labels = asked.terms.map(({ label }) => label).join('\n')
         for (const said of ['参评人的姓名、编号', '以往的审核意见', '保存三年', '可以随时撤回']) {
@@ -115,7 +113,8 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         }
         // and by which company, in the language of whoever is asked
         expect(asked.terms.some(({ key }) => key.startsWith('destination:'))).toBe(true)
-        expect((yield* w.decisions.choice(luo, w.batchId, 'en-US')).digest).not.toBe(asked.digest)
+        const translated = yield* w.decisions.choice(luo, w.batchId, 'en-US')
+        expect(translated?.digest).not.toBe(asked.digest)
 
         const stale = { choice: 'agreed' as const, digest: 'of other terms' }
         expect(yield* Effect.flip(w.decisions.choose(luo, w.batchId, stale, LOCALE))).toMatchObject(
@@ -125,13 +124,12 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         )
         expect(yield* w.agree(w.users.luo)).toMatchObject({ choice: 'agreed', holds: true })
         // somebody who is not in the round has nothing to say to it
+        const stranger = w.principal('00000000-0000-7000-8000-000000000001')
+        expect(yield* w.decisions.choice(stranger, w.batchId, LOCALE)).toBeNull()
+        // nor is anything they say taken down
         expect(
           yield* Effect.flip(
-            w.decisions.choice(
-              w.principal('00000000-0000-7000-8000-000000000001'),
-              w.batchId,
-              LOCALE,
-            ),
+            w.decisions.choose(stranger, w.batchId, { choice: 'declined' }, LOCALE),
           ),
         ).toMatchObject({ _tag: 'ASSESSMENT_CHECK_UNAVAILABLE' })
       }),

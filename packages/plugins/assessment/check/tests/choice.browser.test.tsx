@@ -4,7 +4,7 @@ import { page } from 'vitest/browser'
 import type { Choice } from '../src/client/api.ts'
 import FilingChoice from '../src/client/choice/FilingChoice.tsx'
 import OwnChoice from '../src/client/choice/OwnChoice.tsx'
-import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // What somebody says to having their claims read by a model: where they hand
 // one in for the first time, and where all of theirs stand.
@@ -29,10 +29,7 @@ const server = (first: Choice | null) => {
     client: fakeClient({
       app: { getManifest: () => Effect.succeed(emptyManifest()) },
       assessmentCheck: {
-        getCheckChoice: () =>
-          choice === null
-            ? Effect.fail(apiError('ASSESSMENT_CHECK_UNAVAILABLE'))
-            : Effect.succeed(choice),
+        getCheckChoice: () => Effect.succeed({ mine: choice }),
         putCheckChoice: ({
           payload,
         }: {

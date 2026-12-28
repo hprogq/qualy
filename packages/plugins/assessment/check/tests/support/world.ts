@@ -470,7 +470,7 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
     const agree = (userId: string) =>
       Effect.gen(function* () {
         const as = principal(userId)
-        const { digest } = yield* decisions.choice(as, batch.id, LOCALE)
+        const { digest } = (yield* decisions.choice(as, batch.id, LOCALE))!
         return yield* decisions.choose(as, batch.id, { choice: 'agreed', digest }, LOCALE)
       })
     const upload = (userId: string, bytes: Uint8Array, mime = 'image/png') =>

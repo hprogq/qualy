@@ -11,7 +11,10 @@
     "./api": "./src/api.ts",
     "./client/api": "./src/client/api.ts",
     "./client/choice/FilingChoice": "./src/client/choice/FilingChoice.tsx",
-    "./client/choice/OwnChoice": "./src/client/choice/OwnChoice.tsx",
+    "./client/choice/OwnChoice": {
+      "react-server": "./src/client/choice/OwnChoice.server.tsx",
+      "default": "./src/client/choice/OwnChoice.tsx"
+    },
     "./client/round/RoundChecks": "./src/client/round/RoundChecks.tsx",
     "./client/round/RoundChecksFigure": "./src/client/round/RoundChecksFigure.tsx",
     "./db": "./src/db/entities.ts",
@@ -46,6 +49,7 @@
     "@qualy/ui-contract": "workspace:*",
     "@qualy/value-schema": "workspace:*",
     "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
     "@stylexjs/stylex": "catalog:",
     "@tanstack/react-query": "catalog:",
