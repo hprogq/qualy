@@ -11,6 +11,7 @@ import {
 } from '@qualy/plugin-assessment/surfaces'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Plugin } from '@qualy/plugin-kit'
+import { Cli } from '@qualy/plugin-kit/cli'
 import { Tasks } from '@qualy/plugin-tasks/server'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { text } from '@qualy/text'
@@ -63,6 +64,13 @@ const plugin = Plugin.define(
   Db.entities([...entities]),
   Audit.actions('assessment-check', checkActions),
   checking,
+  Cli.command({
+    namespace: 'claim-checks',
+    name: 'trace',
+    summary: 'write everything on record of the checks of one claim to a file',
+    context: 'runtime',
+    load: () => import('./cli/trace.ts'),
+  }),
   Material.follow(followed),
   Basis.follow(basisFollowed),
   Advising.adviser(adviser),

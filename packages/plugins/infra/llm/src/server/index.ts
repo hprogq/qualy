@@ -28,3 +28,4 @@ export {
 } from '../errors.ts'
 export type { DataClass } from '../profiles.ts'
 export { LlmFeatures, type AbilityState } from './features.ts'
+export { callsOf, type CallRecord } from './db.ts'

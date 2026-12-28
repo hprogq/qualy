@@ -104,6 +104,48 @@ export const spentFrom = (input: { tenantId: string; since: Date; micros: bigint
     )
     .pipe(Effect.map((row) => row?.createdAt))
 
+/** what is on record of one call, whatever it was made for */
+export interface CallRecord {
+  readonly id: string
+  /** the model that was asked */
+  readonly profile: string
+  readonly status: string
+  readonly inputTokens: number | null
+  readonly outputTokens: number | null
+  readonly costMicros: bigint | null
+  readonly latencyMs: number | null
+}
+
+/** some calls as they are on record, for whoever has to account for what was asked with them */
+export const callsOf = (tenantId: string, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.succeed<readonly CallRecord[]>([])
+    : db
+        .query((k) =>
+          k
+            .selectFrom('LlmCall')
+            .select([
+              'id',
+              'profile',
+              'status',
+              'inputTokens',
+              'outputTokens',
+              'costMicros',
+              'latencyMs',
+            ])
+            .where('tenantId', '=', tenantId)
+            .where('id', 'in', [...ids])
+            .execute(),
+        )
+        .pipe(
+          Effect.map((rows): readonly CallRecord[] =>
+            rows.map((row) => ({
+              ...row,
+              costMicros: row.costMicros === null ? null : microsOf(row.costMicros),
+            })),
+          ),
+        )
+
 /** the calls made for these abilities on each day, in the calendar of a zone */
 export const callsByDay = (input: {
   tenantId: string
