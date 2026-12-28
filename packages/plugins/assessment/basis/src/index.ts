@@ -21,6 +21,7 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import {
   APP_SHELL,
+  applicationFigure,
   AUTHENTICATED,
   navigationGroups,
   permissionOf,
@@ -207,6 +208,12 @@ const plugin = Plugin.define(
       order: 20,
       group: 'assessment-basis/library',
     },
+  }),
+  Ui.slot({
+    key: applicationFigure.key,
+    id: 'assessment-basis/figures',
+    component: Ui.react('./client/FrontFigures'),
+    visibility: permissionOf(MANAGE),
   }),
   Plugin.layer(
     Layer.mergeAll(

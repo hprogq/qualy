@@ -24,6 +24,10 @@
       "react-server": "./src/client/DictionaryPage.server.tsx",
       "default": "./src/client/DictionaryPage.tsx"
     },
+    "./client/FrontFigures": {
+      "react-server": "./src/client/FrontFigures.server.tsx",
+      "default": "./src/client/FrontFigures.tsx"
+    },
     "./client/api": "./src/client/api.ts",
     "./client/bench/ClaimBasis": "./src/client/bench/ClaimBasis.tsx",
     "./client/bench/ClausePiece": "./src/client/bench/ClausePiece.tsx",

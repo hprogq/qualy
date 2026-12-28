@@ -561,5 +561,9 @@
   "bring_restKept": "其余保留字典中的内容",
   "bring_allSame": "文件内容与字典相同，没有需要导入的行",
   "bring_allKept": "文件中的名称均已在字典中，没有需要导入的行",
-  "rows_pickPlaceholder": "请选择{name}"
+  "rows_pickPlaceholder": "请选择{name}",
+  "imports_proofMany": "{count, number} 份待校对",
+  "imports_readyMany": "{count, number} 份可以发布",
+  "dictionaries_repeatedMany": "{count, number} 个有重复名称",
+  "dictionaries_unpublishedMany": "{count, number} 个有未发布的内容"
 }

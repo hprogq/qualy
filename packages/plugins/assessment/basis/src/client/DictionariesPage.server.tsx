@@ -8,6 +8,7 @@ import { basisApi } from './api.ts'
 import { dictionariesRead, listPlaceOf } from './dictionaries/reads.ts'
 import DictionariesPage from './DictionariesPage.tsx'
 import { OFFERED } from './library/reads.ts'
+import { dictionariesAnswer } from './read.server.ts'
 
 // The dictionaries as a server draws them (docs/adr/0012-rsc-data-mode.md):
 // whatever the address has open, read as the page reads it and handed to it.
@@ -17,15 +18,7 @@ const namesUnit = Schema.is(uuidInput)
 export default async function Dictionaries() {
   const { searchParams } = renderRequest().url
   const place = listPlaceOf((key) => searchParams.get(key) ?? '')
-  const counted = queryKeyOf('assessmentBasis', 'dictionaryOverview')
-  const answers = [
-    {
-      key: counted,
-      exit: readApiExit(basisApi, (client) => client.assessmentBasis.dictionaryOverview(), {
-        key: counted,
-      }),
-    },
-  ]
+  const answers = [dictionariesAnswer()]
   if (place.at === '' || place.at === OFFERED || namesUnit(place.at)) {
     const read = dictionariesRead(place)
     const key = queryKeyOf('assessmentBasis', 'listDictionaries', read)

@@ -55,6 +55,13 @@ export interface DictionariesOverview {
   }[]
   /** what only comes to the reader because another unit offers it */
   readonly offered: number
+  /** how many of those the reader keeps wait for them, by what they wait for */
+  readonly waiting: {
+    /** some name in it stands on more than one row */
+    readonly repeated: number
+    /** something in it has not been published */
+    readonly unpublished: number
+  }
 }
 
 /** its keepers see what is being changed, and everybody else what is in force */
@@ -81,7 +88,7 @@ export const overviewOf = Effect.fn('Dictionaries.overview')(function* (
   scope: AuthorizationScope,
 ) {
   const others = reach.offeredOnly(scope, DICTIONARY_ID, UNIT)
-  const [units, offered] = yield* Effect.all([
+  const [units, offered, waiting] = yield* Effect.all([
     shelf.query((k) =>
       comingTo(k, tenantId, scope)
         .where((eb) => eb.not(others))
@@ -96,6 +103,20 @@ export const overviewOf = Effect.fn('Dictionaries.overview')(function* (
         .select((eb) => eb.fn.countAll<string>().as('many'))
         .executeTakeFirst(),
     ),
+    shelf.query((k) =>
+      comingTo(k, tenantId, scope)
+        .where(keptBy(scope, UNIT))
+        // nobody has to do anything about one that is out of use
+        .where('d.withdrawnAt', 'is', null)
+        .select([
+          sql<string>`count(*) filter (where ${sql.ref('e.repeated')} > 0)`.as('repeated'),
+          sql<string>`count(*) filter (where ${sql.ref('d.current_edition_id')} is null
+            or (${sql.ref('e.state')} = 'draft' and ${sql.ref('e.changes')} > 0))`.as(
+            'unpublished',
+          ),
+        ])
+        .executeTakeFirst(),
+    ),
   ])
   const own = units.map(({ id, name, many }) => ({ id, name, many: Number(many) }))
   const elsewhere = Number(offered?.many ?? 0)
@@ -103,6 +124,10 @@ export const overviewOf = Effect.fn('Dictionaries.overview')(function* (
     all: own.reduce((sum, { many }) => sum + many, elsewhere),
     units: own,
     offered: elsewhere,
+    waiting: {
+      repeated: Number(waiting?.repeated ?? 0),
+      unpublished: Number(waiting?.unpublished ?? 0),
+    },
   } satisfies DictionariesOverview
 })
 

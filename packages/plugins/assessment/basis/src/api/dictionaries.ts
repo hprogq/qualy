@@ -247,6 +247,8 @@ export const dictionaryEndpoints = [
       units: Schema.Array(Schema.Struct({ ...unit.fields, many: Schema.Number })),
       /** what only comes to the reader because another unit offers it */
       offered: Schema.Number,
+      /** how many of those they keep have repeated names, or something nobody published */
+      waiting: Schema.Struct({ repeated: Schema.Number, unpublished: Schema.Number }),
     }),
     error: [AccessDenied],
   }).middleware(Authenticated),

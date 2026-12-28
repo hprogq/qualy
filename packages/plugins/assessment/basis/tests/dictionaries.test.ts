@@ -498,7 +498,12 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(result.all).toHaveLength(2)
     // counted as they are listed: what nobody published is its keepers' alone
     expect(result.counts).toEqual([
-      { all: 2, units: [['示例公司', 1]], offered: 1 },
+      {
+        all: 2,
+        units: [['示例公司', 1]],
+        offered: 1,
+        waiting: { repeated: 0, unpublished: 0 },
+      },
       {
         all: 3,
         units: [
@@ -506,6 +511,8 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
           ['北区', 1],
         ],
         offered: 0,
+        // one that nobody published, and one that was changed since
+        waiting: { repeated: 0, unpublished: 2 },
       },
     ])
     // what is being changed is nobody's but its keepers'
@@ -518,6 +525,35 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
       ['北区', 1, true],
     ])
     expect(result.audit.map(({ code }) => code)).toEqual(['assessment.dictionary.sharing.change'])
+  })
+
+  it('says what waits in them to whoever keeps them, and to nobody else', async () => {
+    const result = await inWorld('bk-waits', (w) =>
+      Effect.gen(function* () {
+        yield* w.manages(w.users.reviewer, w.units.south)
+        const d = w.dictionaries
+        const { dictionaryId: id } = yield* kept(w, w.units.root)
+        const waits = (as = w.admin) => Effect.map(d.overview(as), ({ waiting }) => waiting)
+        const clean = yield* waits()
+        const { columns } = yield* d.rows(w.admin, id, {})
+        yield* d.addRows(w.admin, id, [{ [columns[0]!.key]: '远江临床检验' }])
+        const twice = yield* waits()
+        const theirs = yield* waits(w.principal(w.users.reviewer))
+        yield* d.withdraw(w.admin, id, true)
+        const unused = yield* waits()
+        yield* d.withdraw(w.admin, id, false)
+        yield* d.discard(w.admin, id)
+        yield* d.create(w.admin, { orgNodeId: w.units.north, name: '新目录', nameColumn: '名称' })
+        return { clean, twice, theirs, unused, begun: yield* waits() }
+      }),
+    )
+    const nothing = { repeated: 0, unpublished: 0 }
+    expect(result.clean).toEqual(nothing)
+    expect(result.twice).toEqual({ repeated: 1, unpublished: 1 })
+    // one that comes from above is somebody else's to put right
+    expect(result.theirs).toEqual(nothing)
+    expect(result.unused).toEqual(nothing)
+    expect(result.begun).toEqual({ repeated: 0, unpublished: 1 })
   })
 
   it('reads a workbook sheet by sheet, and says why it can take nothing from a file', async () => {

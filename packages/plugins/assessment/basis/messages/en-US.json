@@ -561,5 +561,9 @@
   "bring_restKept": "the rest kept as they are",
   "bring_allSame": "The file says the same as the dictionary. There is nothing to import.",
   "bring_allKept": "Every name in the file is in the dictionary. There is nothing to import.",
-  "rows_pickPlaceholder": "Choose {name}"
+  "rows_pickPlaceholder": "Choose {name}",
+  "imports_proofMany": "{count, number} to proofread",
+  "imports_readyMany": "{count, number} ready to publish",
+  "dictionaries_repeatedMany": "{count, number} with repeated names",
+  "dictionaries_unpublishedMany": "{count, number} with unpublished content"
 }
