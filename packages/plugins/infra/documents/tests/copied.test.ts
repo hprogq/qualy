@@ -24,6 +24,21 @@ describe('the lines of a page a model wrote down', () => {
     ]) {
       expect(linesIn(said)).toEqual([line, { text: '乙', place: [10, 60, 300, 80] }])
     }
+    // or with a quote or a bracket lost on the way, which is no reason to lose the words
+    for (const said of [
+      '[{"lines":[{"10,20,300,40,"甲"},{"10,60,300,80,"乙"}]}]',
+      '[{"lines":[{"10,20,300,40],"甲"},{"10,60,300,80],"乙"}]}]',
+      '[["10,20,300,40,"甲"],["10,60,300,80,"乙"]]',
+      '10,20,300,40 甲\n10,60,300,80 乙',
+    ]) {
+      expect(linesIn(said)).toEqual([line, { text: '乙', place: [10, 60, 300, 80] }])
+    }
+    // what is written in the words themselves stays, commas and quotes and numbers
+    expect(
+      linesIn(
+        '[{"lines":[{"10,20,300,40,"State of Vermont,"},{"10,60,300,80],"Level: \\"B\\" (1), 2,3,4,5 of them"},{"10,90,300,99],"End."}]}]',
+      ).map(({ text }) => text),
+    ).toEqual(['State of Vermont,', 'Level: "B" (1), 2,3,4,5 of them', 'End.'])
     // one that broke off in the middle still has its lines
     expect(linesIn('{"lines":["10,20,300,40 甲","10,60,300,80 乙 \\"丙\\"","10,1')).toEqual([
       { text: '甲', place: [10, 20, 300, 40] },

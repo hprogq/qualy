@@ -54,10 +54,10 @@ const paired = (said: readonly string[]): readonly string[] => {
   return lines
 }
 
-/** every line of an answer that says where it stands */
-export const linesIn = (
-  answer: string,
-): readonly { readonly text: string; readonly place: Place }[] => {
+type Placed = { readonly text: string; readonly place: Place }
+
+/** the lines of an answer whose quotes and brackets are where they belong */
+const written = (answer: string): readonly Placed[] => {
   const pieces = answer.match(/\{[^{}]*\}?/gu) ?? []
   const objects = pieces.filter((piece) => FOUR.test(piece))
   const said =
@@ -72,4 +72,50 @@ export const linesIn = (
         })
       : paired(wordsIn(answer)).map(lineOf)
   return said.flatMap(({ text, place }) => (text === '' || place === null ? [] : [{ text, place }]))
+}
+
+/** four numbers where something begins, and not in the middle of some words */
+const BEGINS = new RegExp(`(?<=[[({"'\\n]\\s*|^\\s*)${FOUR.source}`, 'gu')
+/** the quotes, brackets and names an answer is put together with */
+const JOINTS = `(?:"[^"\\\\]{1,20}"\\s*:|[\\s\\[\\](){},，:："'])*`
+const ONLY_JOINTS = new RegExp(`^${JOINTS}$`, 'u')
+/** the other two corners of a place that was given all four */
+const CORNERS = /^(?:\s*[,，]\s*-?\d+(?:\.\d+)?){4}(?=\s*["'\])])/u
+/** what stands between a place and its words: joints up to the quote they begin with, or hardly anything */
+const UP_TO = new RegExp(`^(?:${JOINTS}["']|\\s*[\\])]?\\s*[,，:：]?\\s*)`, 'u')
+/** where something else begins that has words of its own */
+const NEXT = /(?<!\\)["']\s*[\])},，:：][\s[\](){},，:：]*["'].*$/su
+/** and after them: the quote they end with, and joints up to the next place */
+const FROM = new RegExp(`(?<!\\\\)["']${JOINTS}$`, 'u')
+
+/** the same of one that lost some of them: the words are what stands between one place and the next */
+const between = (answer: string): readonly Placed[] => {
+  const places = [...answer.matchAll(BEGINS)]
+  return places.flatMap((found, at) => {
+    const place = placeOf(found[0])
+    const after = answer
+      .slice(found.index + found[0].length, places[at + 1]?.index ?? answer.length)
+      .replace(CORNERS, '')
+    // the same place said twice has its words after the second
+    if (place === null || ONLY_JOINTS.test(after)) return []
+    const words = after
+      .replace(UP_TO, '')
+      .replace(NEXT, '')
+      .replace(FROM, '')
+      .replaceAll('\\"', '"')
+      .trim()
+    return words === '' ? [] : [{ text: words, place }]
+  })
+}
+
+const lettersIn = (lines: readonly Placed[]): number =>
+  lines.reduce((sum, { text }) => sum + (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0)
+
+/** as much of the words as a reading by the quotes has to find to be the one that is taken */
+const MOST_OF_IT = 0.9
+
+/** every line of an answer that says where it stands */
+export const linesIn = (answer: string): readonly Placed[] => {
+  const [whole, mended] = [written(answer), between(answer)]
+  return lettersIn(whole) >= lettersIn(mended) * MOST_OF_IT ? whole : mended
 }
