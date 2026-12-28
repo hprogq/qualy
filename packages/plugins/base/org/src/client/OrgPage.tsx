@@ -1,5 +1,5 @@
 'use client'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { AtWidth } from '@qualy/ui/at-width'
 import {
   ContentsGap,
@@ -34,7 +34,6 @@ import type { UnitAct } from './structure/acts.ts'
 import { BinSheet } from './structure/BinSheet.tsx'
 import { StructureWaiting } from './structure/StructureWaiting.tsx'
 import { StructureHand } from './structure/StructureHand.tsx'
-import { UnitDialogs } from './structure/UnitDialogs.tsx'
 import { UnitSheet } from './structure/UnitSheet.tsx'
 import { treeUnits } from './structure/units-of.ts'
 import { WholeSheet } from './structure/WholeSheet.tsx'
@@ -50,6 +49,12 @@ const BIN = 'bin'
 const ALL = 'all'
 /** so many lines of the tree stand open until somebody opens more */
 const AT_FIRST = 40
+
+/** the windows for whatever is asked for with some units: none of them opens by itself */
+const loadDialogs = () => import('./structure/UnitDialogs.tsx')
+const UnitDialogs = lazy(() => loadDialogs().then((one) => ({ default: one.UnitDialogs })))
+/** how long the page stands before they are fetched */
+const SETTLED_MS = 800
 /** so few units are found by reading down them */
 const FEW = 12
 
@@ -74,6 +79,13 @@ function Structure({ shape, refresh }: { shape: OrgShape; refresh: () => Promise
   const [nodeId] = usePageQueryState('node', '', { history: 'push' })
   const write = usePageQueryUpdate()
   const [act, setAct] = useState<UnitAct | null>(null)
+  // a window that was open goes away by itself, and is there until it has
+  const [asked, setAsked] = useState(false)
+  if (act !== null && !asked) setAsked(true)
+  useEffect(() => {
+    const later = setTimeout(() => void loadDialogs().catch(() => {}), SETTLED_MS)
+    return () => clearTimeout(later)
+  }, [])
   // what was taken away is the whole organization's, and read at its top
   const mayBin = shape.nodes.some((node) => node.parentId === null && node.manageable)
   const bin = useQuery({
@@ -206,18 +218,22 @@ function Structure({ shape, refresh }: { shape: OrgShape; refresh: () => Promise
           </>
         )}
       </FolioPage>
-      <UnitDialogs
-        shape={shape}
-        act={act}
-        refresh={refresh}
-        onClose={() => setAct(null)}
-        onOpen={open}
-        onDone={(done) => {
-          // the unit that was open is gone: back to the one it stood under
-          if (done.kind === 'delete' && node !== undefined && done.ids.includes(node.id))
-            show(node.parentId === null ? {} : { node: node.parentId })
-        }}
-      />
+      <Suspense fallback={null}>
+        {asked && (
+          <UnitDialogs
+            shape={shape}
+            act={act}
+            refresh={refresh}
+            onClose={() => setAct(null)}
+            onOpen={open}
+            onDone={(done) => {
+              // the unit that was open is gone: back to the one it stood under
+              if (done.kind === 'delete' && node !== undefined && done.ids.includes(node.id))
+                show(node.parentId === null ? {} : { node: node.parentId })
+            }}
+          />
+        )}
+      </Suspense>
     </>
   )
 }

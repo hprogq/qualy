@@ -1,5 +1,5 @@
 import OrgPage from '../src/client/OrgPage.tsx'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
 import { later, standing } from '@qualy/testkit/browser'
@@ -8,6 +8,10 @@ import { open, TYPES, UNITS, units, write } from './support/world.tsx'
 
 // The structure as somebody keeps it: the whole of it at once, one unit with
 // what stands under it, and everything that is done to units by the dozen.
+
+// The page fetches them once it stands. Made from their sources that can take longer
+// than a test waits, and only for the first of them.
+beforeAll(() => import('../src/client/structure/UnitDialogs.tsx'))
 
 const at = (route: string, options?: Parameters<typeof open>[2]) =>
   open(<OrgPage />, route, options)
