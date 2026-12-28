@@ -169,7 +169,7 @@ export const advised: { of: Adviser['of']; wanted: string[] } = {
   wanted: [],
 }
 const adviser: Adviser = {
-  of: (tenantId, instanceId) => advised.of(tenantId, instanceId),
+  of: (tenantId, instanceId, locale) => advised.of(tenantId, instanceId, locale),
   wanted: (_tenantId, instanceId) => Effect.sync(() => void advised.wanted.push(instanceId)),
 }
 

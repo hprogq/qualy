@@ -266,6 +266,7 @@ describe.runIf(postgresAvailable)('what others are told of a claim', () => {
       source: 'test',
       state: 'ready',
       mark: '1',
+      note: null,
       fields: [{ field: 'subject', says: 'same', found: null, note: null, at: [] }],
       conditions: [],
       answers: [],
@@ -282,7 +283,7 @@ describe.runIf(postgresAvailable)('what others are told of a claim', () => {
           const { instanceId } = yield* file()
           advised.of = (tenantId) => Effect.succeed(tenantId === f.t ? said : null)
           const read = (userId: string) =>
-            Effect.exit(assessment.reviewAdvice(f.t, instanceId, f.principal(userId)))
+            Effect.exit(assessment.reviewAdvice(f.t, instanceId, 'zh-CN', f.principal(userId)))
           const answers = {
             reviewer: yield* read(f.reviewer),
             admin: yield* read(f.admin),

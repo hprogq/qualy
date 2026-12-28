@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { type Advice, Advisers } from '../advice/advice.ts'
 import { ReviewNotFound } from '../errors.ts'
@@ -17,6 +18,7 @@ export interface AdvisedMethods {
   readonly reviewAdvice: (
     tenantId: string,
     instanceId: string,
+    locale: SupportedLocale,
     as: Principal,
   ) => Effect.Effect<readonly Advice[], ReviewNotFound, Advisers>
   /** a reviewer has the round open: what is still being looked at is looked at first */
@@ -46,13 +48,15 @@ export const makeAdvisedMethods = (
   })
 
   return {
-    reviewAdvice: Effect.fn('Assessment.reviewAdvice')(function* (tenantId, instanceId, as) {
-      yield* requireReader(tenantId, instanceId, as)
-      const said = yield* Effect.forEach(yield* Advisers, (adviser) =>
-        adviser.of(tenantId, instanceId),
-      )
-      return said.filter((one) => one !== null)
-    }),
+    reviewAdvice: Effect.fn('Assessment.reviewAdvice')(
+      function* (tenantId, instanceId, locale, as) {
+        yield* requireReader(tenantId, instanceId, as)
+        const said = yield* Effect.forEach(yield* Advisers, (adviser) =>
+          adviser.of(tenantId, instanceId, locale),
+        )
+        return said.filter((one) => one !== null)
+      },
+    ),
 
     wantAdvice: Effect.fn('Assessment.wantAdvice')(function* (tenantId, instanceId, as) {
       yield* requireReader(tenantId, instanceId, as)

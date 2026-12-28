@@ -1,4 +1,5 @@
 import { Context, Effect, Layer } from 'effect'
+import type { SupportedLocale } from '@qualy/i18n-contract'
 import { type Contributed, ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { announce } from '../live/events.ts'
 
@@ -70,6 +71,7 @@ export interface ProposedValue {
   readonly value: string | number | boolean
   /** why: in one sentence, and by which of the things the question is judged by */
   readonly note: string | null
+  /** `BasisText`s, and `rule` for the one written on the question itself */
   readonly basisIds: readonly string[]
   readonly at: readonly Spot[]
 }
@@ -93,6 +95,8 @@ export interface Advice {
     | 'failed'
   /** changes with everything it says */
   readonly mark: string
+  /** one sentence about all of it, where it has little to say and this is why */
+  readonly note: string | null
   readonly fields: readonly FieldMark[]
   readonly conditions: readonly ConditionMark[]
   readonly answers: readonly AnswerMark[]
@@ -102,8 +106,15 @@ export interface Advice {
 }
 
 export interface Adviser {
-  /** null where it has nothing to do with this round, and nobody need know */
-  readonly of: (tenantId: string, instanceId: string) => Effect.Effect<Advice | null>
+  /**
+   * In the language of whoever reads it; null where it has nothing to do with
+   * this round, and nobody need know.
+   */
+  readonly of: (
+    tenantId: string,
+    instanceId: string,
+    locale: SupportedLocale,
+  ) => Effect.Effect<Advice | null>
   /** a reviewer has it open: whatever is still to be done is done first */
   readonly wanted: (tenantId: string, instanceId: string) => Effect.Effect<void>
 }

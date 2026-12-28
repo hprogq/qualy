@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { requestLocale } from '@qualy/api-kit/locale'
 import { BadRequest, pageNumber, pageSize } from '@qualy/api-kit/schema'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
@@ -99,7 +100,12 @@ export const reviewHandlers = handlersOf({
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
     return {
-      advice: yield* assessment.reviewAdvice(principal.tenantId, params.instanceId, principal),
+      advice: yield* assessment.reviewAdvice(
+        principal.tenantId,
+        params.instanceId,
+        yield* requestLocale,
+        principal,
+      ),
     }
   }),
 

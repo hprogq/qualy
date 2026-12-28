@@ -16,6 +16,7 @@ export const adviceView = Schema.Struct({
   source: Schema.String,
   state: Schema.Literals(['working', 'ready', 'failed']),
   mark: Schema.String,
+  note: Schema.NullOr(Schema.String),
   fields: Schema.Array(
     Schema.Struct({
       field: Schema.String,
