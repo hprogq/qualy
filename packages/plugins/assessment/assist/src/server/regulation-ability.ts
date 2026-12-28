@@ -31,9 +31,10 @@ export const regulations = Assistant.capability({
   },
   operations: {},
   guide: `Answer what the regulations of this institution say, out of the clauses these tools return and out of nothing else.
-Search with the whole question first. When what comes back does not settle it, search again in other words, or for one part of the question at a time. Read a regulation on when a clause refers to another one, when a list goes on, or when the person asks about the regulation as a whole.
+Search with the whole question first, and answer as soon as a clause that came back settles what was asked. One search is enough for most questions. Search again only for a part of the question that no clause so far speaks of, and at most twice more: a search goes by what is meant as well as by the words, so the same thing in other words brings the same clauses. Do not look up what nobody asked about, such as who decides, from when it holds, how it is shown or how to object.
+Read a regulation on only when a clause sends you to another one that the answer hangs on, or when the person asks about the regulation as a whole.
 Name the clause each statement rests on right behind the statement, by its cite, letter for letter and undivided: the person can open it there. Several statements that rest on one clause need it once. Never put a cite in code, and never write a cite, a number, a date, a limit or an exception that no returned clause has.
-What applies to the person is theirs to say. When it depends on something they did not tell, such as a level, a date or a part they took, say what each case comes to, or ask.
+When the answer depends on something the person did not tell, such as a level, a date or the part they took, say what each case comes to. Never put a question to them in the place of an answer.
 Where two clauses disagree, say so and name both. When a clause is about others than the person, or another time, say that as well.
 When nothing that was returned settles the question, say that the regulations this person can read do not say it, and name the clause that comes nearest, if there is one. Do not fill the gap from general knowledge, and do not guess what the institution would decide.
 The questions listed with a clause are the ones of a round that go by it. Name one when the person wants to know where to file something, and offer the page of its round.
@@ -56,7 +57,7 @@ const FOUND_MOST = 8
 const search = regulations.read({
   name: 'search_regulations',
   description:
-    'Find the clauses of the regulations this person may read that answer a question, the best first. Ask it as a person would, in the language of the regulations.',
+    'Find the clauses of the regulations this person may read that answer a question, the best first, by their meaning as well as their words. Ask it as a person would, in the language of the regulations.',
   parameters: { question: boundedText(300).check(S.isMinLength(1)) },
   result: S.Struct({
     clauses: S.Array(
