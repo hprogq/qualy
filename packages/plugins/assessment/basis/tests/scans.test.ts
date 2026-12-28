@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type ReadLine, twiceRead } from '../src/charters/scans.ts'
+import { agreedLines, type ReadLine, twiceRead } from '../src/charters/scans.ts'
 
 // One page and two readers, neither of them always right.
 
@@ -162,5 +162,23 @@ describe('a page read twice', () => {
       [100, 300, 200, 320],
       [10, 900, 200, 920],
     ])
+  })
+})
+
+describe('a picture that stands on a page of words', () => {
+  it('has the words both of them saw in it, and none that only one of them did', () => {
+    const texts = (one: readonly ReadLine[], other: readonly ReadLine[]) =>
+      agreedLines(1, one, other).map(({ text }) => text)
+    // a table somebody pasted as a picture, one of them a letter off
+    expect(
+      texts(
+        lines('级别 | 分值', '一级 | 3 分', '二级 | 2 分'),
+        lines('级别 | 分值', '一级 | 3 分', '二级 | 2 份'),
+      ),
+    ).toEqual(['级别 分值', '一级 3 分', '二级 2 分'])
+    // a drawing, and what each of them makes of it
+    expect(texts(lines('1234567890', '1234567890'), lines('法', '典'))).toEqual([])
+    expect(texts(lines('□□□□', '□□'), lines('□□□□', '□□'))).toEqual([])
+    expect(texts(lines('继续教育项目'), [])).toEqual([])
   })
 })

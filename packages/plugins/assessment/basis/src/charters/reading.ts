@@ -35,7 +35,7 @@ import { likenessOf } from './likeness.ts'
 import { type NameFound, nameOf, topicsOf } from './naming.ts'
 import { secretOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
-import { type DoubtDraft, seated, twiceRead } from './scans.ts'
+import { agreedLines, type DoubtDraft, seated, twiceRead } from './scans.ts'
 import type { Dropped, PageLine, Remark, Seen } from './shapes.ts'
 import { type Inlaid, linesOfPage, partsOf, refusalOf, sourceOf } from './source.ts'
 
@@ -60,6 +60,8 @@ const SIDE = 1_600
 /** pages read by models side by side */
 const PAGES_BESIDE = 3
 const PAGE_TOKENS = 8_000
+/** a picture on a page of words says less, and one that says nothing is not looked at for long */
+const FIGURE_TOKENS = 3_000
 /** a picture smaller than this part of its page is a mark and has nothing to say */
 const FIGURE_LEAST = 40_000
 const FIGURES_MOST = 4
@@ -86,23 +88,43 @@ interface ReadByModels {
   readonly doubts: readonly DoubtDraft[]
 }
 
-/** a picture with words on it, read by the two who read; null where nobody may be asked */
-const readPicture = Effect.fnUntraced(function* (
-  ask: Asking,
-  page: number,
-  picture: { readonly of: string; readonly jpeg: string },
-) {
+interface PictureOf {
+  readonly of: string
+  readonly jpeg: string
+}
+
+/** what each of the two who read makes of a picture: its words, or whether there was anybody to ask */
+const bothAsked = (ask: Asking, picture: PictureOf, maxOutputTokens: number) => {
   const asked = (step: 'read' | 'locate') =>
-    ask
-      .words({
-        step,
-        prompt: COPY,
-        text: COPY.text,
-        pictures: [picture],
-        maxOutputTokens: PAGE_TOKENS,
-      })
-      .pipe(Effect.catchTag('Unasked', () => Effect.succeed(null)))
-  const [first, second] = yield* Effect.all([asked('read'), asked('locate')], { concurrency: 2 })
+    ask.words({ step, prompt: COPY, text: COPY.text, pictures: [picture], maxOutputTokens }).pipe(
+      Effect.map((said) => ({ said, tried: true })),
+      Effect.catchTag('Unasked', ({ tried }) => Effect.succeed({ said: null, tried })),
+    )
+  return Effect.all([asked('read'), asked('locate')], { concurrency: 2 })
+}
+
+/**
+ * The words in a picture that stands on a page of words; null where there is
+ * nobody to ask.
+ *
+ * Most such pictures have none: a badge, an arrow, a scale drawn beside a
+ * heading. A model that is asked for words finds some even there, and no two
+ * of them find the same, so what only one of them saw is not taken for any.
+ */
+const readFigure = Effect.fnUntraced(function* (ask: Asking, page: number, picture: PictureOf) {
+  const [first, second] = yield* bothAsked(ask, picture, FIGURE_TOKENS)
+  if (first.said !== null && second.said !== null) {
+    return agreedLines(page, linesIn(first.said), linesIn(second.said))
+  }
+  const alone = first.said ?? second.said
+  if (alone === null) return first.tried || second.tried ? [] : null
+  // the other could make nothing of it, and one by itself is not believed
+  return first.tried && second.tried ? [] : twiceRead(page, linesIn(alone), []).lines
+})
+
+/** a page that is a picture, read by the two who read; null where nobody may be asked */
+const readPicture = Effect.fnUntraced(function* (ask: Asking, page: number, picture: PictureOf) {
+  const [{ said: first }, { said: second }] = yield* bothAsked(ask, picture, PAGE_TOKENS)
   // either of them can be read alone; it is only less sure
   const words = first ?? second
   if (words === null) return null
@@ -241,11 +263,11 @@ const readPages = Effect.fnUntraced(function* (
           .slice(0, FIGURES_MOST)
         for (const figure of figures) {
           const jpeg = yield* drawn(SIDE, figure)
-          const read = jpeg === null ? null : yield* readPicture(ask, number, { of, jpeg })
-          if (read === null) continue
+          const read = jpeg === null ? null : yield* readFigure(ask, number, { of, jpeg })
+          if (read === null || read.length === 0) continue
           lines = inOrder(number, [
             ...lines,
-            ...read.lines.map((line) => ({ ...line, place: onPage(figure, line.place) })),
+            ...read.map((line) => ({ ...line, place: onPage(figure, line.place) })),
           ])
         }
         yield* keep({ number, width, height, lines, seen: null, unclear: false }, total)
@@ -267,7 +289,7 @@ const withPictures = Effect.fnUntraced(function* (
 ) {
   const all: PageLine[] = [...lines]
   for (const [n, { part, after, picture }] of pictures.entries()) {
-    const read = yield* readPicture(ask, part, {
+    const read = yield* readFigure(ask, part, {
       of: `${editionId}:${String(part)}:${String(n + 1)}`,
       jpeg: picture,
     })
@@ -280,7 +302,7 @@ const withPictures = Effect.fnUntraced(function* (
       seat,
       0,
       // a place on a picture inside a flow is a place on nothing anybody can be shown
-      ...read.lines.map((line, at) => ({
+      ...read.map((line, at) => ({
         ...line,
         id: `${after ?? `${String(part)}-0`}.${String(n + 1)}.${String(at + 1)}`,
         place: null,

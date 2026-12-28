@@ -25,9 +25,9 @@ export const COPY: PromptOf = {
 
 /** what a file is called, by whom, from when, and what it is about */
 export const NAME: PromptOf = {
-  id: 'name@2',
+  id: 'name@3',
   text: `下面是一份文件开头和结尾的内容，每行前面是行号。请写出：
-- title：文件的名称，照抄原文，分成几行的连起来写；前面的单位名称和后面的说明是名称的一部分时才写。没有写明名称的，按内容拟一个不超过二十字的名称。
+- title：文件的名称，照抄原文，分成几行的连起来写；前面的单位名称和后面的说明是名称的一部分时才写。没有写明名称的，按内容拟一个不超过二十字的名称，使用文件自己的语言。
 - titled：文件里写明了名称填 true，由你拟的填 false。
 - code：文件自己的编号，照抄；没有为 null。
 - issuer：发布或制定这份文件的单位或组织，照抄；没有为 null。

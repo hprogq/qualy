@@ -10,6 +10,7 @@ import {
 } from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
+import { isDay } from '../day.ts'
 import {
   CharterChanged,
   CharterNotFound,
@@ -229,11 +230,7 @@ const charterParams = { params: Schema.Struct({ charterId: uuidInput }) }
 const editionParams = { params: Schema.Struct({ charterId: uuidInput, editionId: uuidInput }) }
 /** a day of the calendar, as `2025-03-08` */
 const day = Schema.String.check(
-  Schema.makeFilter((value: string) =>
-    /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
-      ? undefined
-      : 'not a day of the calendar',
-  ),
+  Schema.makeFilter((value: string) => (isDay(value) ? undefined : 'not a day of the calendar')),
 )
 const pageNumberInput = Schema.String.check(Schema.isPattern(/^[1-9]\d{0,3}$/))
 

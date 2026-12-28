@@ -1,4 +1,5 @@
 import { Effect, Schema } from 'effect'
+import { isDay } from '../day.ts'
 import type { SourceLine } from '../server/structure/lines.ts'
 import type { Asking } from './asking.ts'
 import type { ClauseDraft } from './clauses.ts'
@@ -41,7 +42,7 @@ const HAN = '〇一二三四五六七八九'
 /** whether a day the model named is written anywhere in what it read, however it is written */
 export const dayStands = (day: string, said: string): boolean => {
   const found = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(day)
-  if (found === null || Number.isNaN(Date.parse(day))) return false
+  if (found === null || !isDay(day)) return false
   const [, year = '', month = '', date = ''] = found
   const [m, d] = [Number(month), Number(date)]
   const text = said.normalize('NFKC').replace(/\s/gu, '')
@@ -54,6 +55,27 @@ export const dayStands = (day: string, said: string): boolean => {
   if (text.replaceAll('零', '〇').includes(han)) return true
   // another way round, or with the month by its name
   return text.includes(year) && new RegExp(`(?<!\\d)0?${String(d)}(?!\\d)`, 'u').test(text)
+}
+
+/** as many of the pairs of letters of a name as have to be in what was read */
+const NEARLY = 0.9
+const NAME_LEAST = 4
+
+/**
+ * Whether a name is written in what was read. A name that is set in several
+ * lines has a badge between them, or is put together from a heading and the
+ * words under it, so nearly all of its letters are enough; every number in it
+ * has to be there as it is.
+ */
+export const nameStands = (name: string, said: string): boolean => {
+  const [own, all] = [bare(name), bare(said)]
+  if (own === '' || all.includes(own)) return own !== ''
+  const letters = [...own]
+  if (letters.length < NAME_LEAST) return false
+  const pairs = letters.slice(1).map((letter, at) => letters[at]! + letter)
+  const there = pairs.filter((pair) => all.includes(pair)).length
+  const numbers = own.match(/\p{N}+/gu) ?? []
+  return there >= pairs.length * NEARLY && numbers.every((number) => all.includes(number))
 }
 
 const short = (text: string | null | undefined, most: number): string | null => {
@@ -85,7 +107,7 @@ export const nameOf = Effect.fn('Library.nameOf')(function* (
   const title = short(answer.title, 255)
   return {
     // one it was asked to make up need not stand anywhere
-    title: answer.titled === false ? title : stands(title),
+    title: answer.titled === false || (title !== null && nameStands(title, text)) ? title : null,
     code: stands(short(answer.code, 127)),
     issuer: stands(short(answer.issuer, 255)),
     effectiveOn: answer.effective && dayStands(answer.effective, text) ? answer.effective : null,

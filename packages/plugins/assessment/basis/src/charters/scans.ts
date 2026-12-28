@@ -394,3 +394,31 @@ export const twiceRead = (
   if (apart > STRANGERS) return { lines, doubts: [], unclear: true }
   return { lines, doubts, unclear: apart > UNCLEAR && doubts.length >= UNCLEAR_LEAST }
 }
+
+/** as much of a line as both have to have seen for it to be one */
+const AGREED = 0.6
+
+/**
+ * The lines of the first that the second saw as well, about as they are
+ * written: what models make up where there is nothing to read, each makes up
+ * for itself.
+ */
+export const agreedLines = (
+  page: number,
+  first: readonly ReadLine[],
+  second: readonly ReadLine[],
+): readonly PageLine[] => {
+  const [own, theirs] = [first.map(rowOf), second.map(rowOf)]
+  const [one, other] = [lettersOf(own), lettersOf(inTheOrderOf(own, theirs))]
+  if (one.length === 0 || other.length === 0 || Math.max(one.length, other.length) > MOST_LETTERS) {
+    return []
+  }
+  const { matches } = compared(one, other)
+  const seen = own.map((_, line) => {
+    const letters = one.flatMap(({ said, line: of }, at) =>
+      of === line && /[\p{L}\p{N}]/u.test(said) ? [matches[at] !== -1] : [],
+    )
+    return letters.length > 0 && letters.filter(Boolean).length >= letters.length * AGREED
+  })
+  return heldAgainst(page, own, theirs).lines.filter((_, line) => seen[line])
+}

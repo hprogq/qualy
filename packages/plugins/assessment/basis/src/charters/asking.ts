@@ -21,6 +21,8 @@ import type { PromptOf } from './prompts.ts'
 /** there is no answer to be had: not opened, not configured, or not to be had from this file */
 export class Unasked extends Schema.TaggedError<Unasked>()('Unasked', {
   reason: Schema.String,
+  /** somebody was asked, and could make nothing of it */
+  tried: Schema.Boolean,
 }) {}
 
 export type AskError = Unasked | TaskFailed | TaskPostponed | QueryFailed
@@ -59,7 +61,11 @@ const meaningOf = (error: LlmError): Unasked | TaskFailed | TaskPostponed => {
   switch (outcome.means) {
     case 'over':
     case 'unanswerable':
-      return new Unasked({ reason: outcome.reason })
+      return new Unasked({
+        reason: outcome.reason,
+        // a question that never left was put to nobody
+        tried: error._tag !== 'LLM_REFUSED' || error.reason === 'input-rejected',
+      })
     case 'later':
       return new TaskPostponed({ reason: outcome.reason, seconds: outcome.seconds })
     case 'failed':
