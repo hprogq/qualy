@@ -11,7 +11,8 @@
     "./package.json": "./package.json",
     "./sandbox": "./src/sandbox/index.ts",
     "./server": "./src/server/index.ts",
-    "./testkit": "./src/testkit.ts"
+    "./testkit": "./src/testkit.ts",
+    "./transcript": "./src/transcript.ts"
   },
   "dependencies": {
     "@jsquash/webp": "catalog:",

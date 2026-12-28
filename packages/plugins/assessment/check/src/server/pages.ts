@@ -1,5 +1,6 @@
 import { Clock, Effect } from 'effect'
 import type { Page } from '@qualy/plugin-documents/document'
+import { lineOf, linesIn } from '@qualy/plugin-documents/transcript'
 import type { Reading, Where } from '../reading.ts'
 import type { ReadAnswer } from './answers.ts'
 import { ReadAnswer as ReadShape } from './answers.ts'
@@ -16,59 +17,6 @@ const READ_TOKENS = 8_000
 const CROWDED = 12
 /** nearly all neighbouring letters of a line are those of another: it is the same line */
 const SAME_LINE = 0.6
-
-const PLACED =
-  /^\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)\s*[:：,，]?\s*/u
-
-const whereOf = (numbers: readonly (string | undefined)[]): Where | null => {
-  const [l, t, r, b] = numbers.map(Number) as [number, number, number, number]
-  const within = [l, t, r, b].every((edge) => edge >= -5 && edge <= 1005)
-  return within && r > l && b > t ? [l, t, r, b] : null
-}
-
-/** a line as it is answered: where it stands, and then its words */
-export const lineOf = (said: string): { readonly text: string; readonly place: Where | null } => {
-  const found = PLACED.exec(said)
-  return found
-    ? { text: said.slice(found[0].length).trim(), place: whereOf(found.slice(1, 5)) }
-    : { text: said.trim(), place: null }
-}
-
-const STRING = /"((?:[^"\\]|\\.)*)"(\s*:)?/gu
-const FOUR = /-?\d+(?:\.\d+)?(?:\s*[,，]\s*-?\d+(?:\.\d+)?){3}/u
-
-/** the strings of an answer that are not the name of something */
-const wordsIn = (piece: string): readonly string[] =>
-  [...piece.matchAll(STRING)].flatMap(([, said, names]) =>
-    names === undefined ? [said!.replaceAll('\\"', '"').replaceAll('\\\\', '\\')] : [],
-  )
-
-/**
- * The lines of an answer that keeps to no shape.
- *
- * A model made for letters writes down what stands where and little else: as
- * it was asked, or as objects with a place under one name and the words under
- * another, whole or broken off. So four numbers and the words beside them are
- * a line, however they are put.
- */
-export const linesIn = (
-  answer: string,
-): readonly { readonly text: string; readonly place: Where }[] => {
-  const pieces = answer.match(/\{[^{}]*\}?/gu) ?? []
-  const objects = pieces.filter((piece) => FOUR.test(piece))
-  const said =
-    objects.length > 1
-      ? objects.flatMap((piece) => {
-          const words = wordsIn(piece)
-          const whole = words.map(lineOf).filter(({ text, place }) => place !== null && text !== '')
-          if (whole.length > 0) return whole
-          const text = words.find((one) => one.trim() !== '' && !FOUR.test(one))
-          const [place] = FOUR.exec(piece) ?? []
-          return text === undefined || place === undefined ? [] : [lineOf(`${place} ${text}`)]
-        })
-      : wordsIn(answer).map(lineOf)
-  return said.flatMap(({ text, place }) => (text === '' || place === null ? [] : [{ text, place }]))
-}
 
 const readingOf = (answer: ReadAnswer): Reading => ({
   what: (answer.what ?? '').trim(),

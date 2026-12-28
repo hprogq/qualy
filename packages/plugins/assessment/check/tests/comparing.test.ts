@@ -11,7 +11,7 @@ import type { Asked } from '../src/server/claim-words.ts'
 import { comparedTo, datesOf, sameDay, sameNumber } from '../src/server/compare.ts'
 import { bare, distance, isHanName, standsIn } from '../src/server/letters.ts'
 import { partAround } from '../src/server/names.ts'
-import { lineOf, linesIn, placedBy } from '../src/server/pages.ts'
+import { placedBy } from '../src/server/pages.ts'
 import { named, type Sheet, written } from '../src/server/sheets.ts'
 import { placeWithin, spotsOf } from '../src/server/spots.ts'
 import { partlyHidden, subjectFound } from '../src/server/subject.ts'
@@ -360,31 +360,6 @@ describe('letters', () => {
 })
 
 describe('lines and their places', () => {
-  it('are taken from an answer however it is written down', () => {
-    expect(lineOf('120,85,880,140 第一行 2025')).toEqual({
-      text: '第一行 2025',
-      place: [120, 85, 880, 140],
-    })
-    expect(lineOf('第一行')).toEqual({ text: '第一行', place: null })
-    // pixels instead of thousandths say nothing about where
-    expect(lineOf('120,85,1880,2140 第一行').place).toBeNull()
-    // or under names nobody asked for, in either order, whole or broken off
-    const line = { text: '甲', place: [10, 20, 300, 40] }
-    for (const said of [
-      '{"lines":[{"bbox_2d":[10,20,300,40],"text":"甲"},{"bbox_2d":[10,60,300,80],"text":"乙"}]}',
-      '[{"lines":"甲","pos":[10,20,300,40],"text":"甲"},{"pos":[10,60,300,80],"text":"乙"}]',
-      '[{"lines":["10,20,300,40"],"text":"甲"},{"lines":["10,60,300,80"],"text":"乙"}]',
-      '[{"lines":["10,20,300,40 甲"},{"text":"乙","位置":[10,60,300,80]},{"text":"丙","位',
-    ]) {
-      expect(linesIn(said)).toEqual([line, { text: '乙', place: [10, 60, 300, 80] }])
-    }
-    // one that broke off in the middle still has its lines
-    expect(linesIn('{"lines":["10,20,300,40 甲","10,60,300,80 乙 \\"丙\\"","10,1')).toEqual([
-      { text: '甲', place: [10, 20, 300, 40] },
-      { text: '乙 "丙"', place: [10, 60, 300, 80] },
-    ])
-  })
-
   it('are found again in what somebody else copied', () => {
     const lines = [
       { text: '序号 | 姓名 | 学时', place: null },
