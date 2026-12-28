@@ -53,6 +53,30 @@ const initialReads = (page: Page) => {
   }
 }
 
+/**
+ * What of a page nobody can get to on a phone shorter than it: something that stands
+ * wholly under the foot of a part that hides it, with nothing around it to scroll. A
+ * page that says it fills the window (`ScreenFill`) has to scroll in itself.
+ */
+const outOfReach = async (page: Page): Promise<string | undefined> => {
+  await page.setViewportSize({ width: 390, height: 440 })
+  await page.waitForTimeout(50)
+  return page.evaluate<string | undefined>(`(() => {
+    for (const part of document.querySelectorAll('main :is(a, button, input, h1, h2, h3, p)')) {
+      const box = part.getBoundingClientRect()
+      if (box.height === 0 || !part.checkVisibility({ visibilityProperty: true })) continue
+      for (let at = part.parentElement; at !== null; at = at.parentElement) {
+        const { overflowY } = getComputedStyle(at)
+        if (overflowY === 'auto' || overflowY === 'scroll') break
+        const { bottom, height } = at.getBoundingClientRect()
+        // what is folded away is no part of the page until it is opened
+        if (overflowY !== 'visible' && height > 60 && box.top > bottom)
+          return (part.textContent || part.getAttribute('aria-label') || part.tagName).trim()
+      }
+    }
+  })()`)
+}
+
 export const acceptEntries = async ({
   site,
   expectedPages,
@@ -149,6 +173,10 @@ export const acceptEntries = async ({
               await fs.writeFile(path.join(directory, `${name}-client.html`), await page.content())
             }
             if (ok) covered.add(entry.id)
+            if (ok && width < 768) {
+              const beyond = await outOfReach(page)
+              check(`can be scrolled to its end on a short phone (${label})`, !beyond, beyond)
+            }
           } catch (error) {
             check(`renders and hydrates the plugin entry (${label})`, false, {
               error: String(error),

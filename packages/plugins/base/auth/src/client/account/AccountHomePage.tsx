@@ -3,10 +3,9 @@ import * as stylex from '@stylexjs/stylex'
 import { ChevronRightIcon, LogOutIcon } from 'lucide-react'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
-import { FolioPage } from '@qualy/ui/folio'
+import { FolioPage, FolioSheet, HandCard, handGlyph, HandPage, HandRow } from '@qualy/ui/folio'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { Bone, Words } from '@qualy/ui/outline'
-import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import {
   accountNavigation,
@@ -41,13 +40,6 @@ import * as m from '#messages'
 // under who the reader is, every one of them a page away.
 
 const styles = stylex.create({
-  home: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    paddingBlock: '14px 28px',
-    paddingInline: layout.pageGutter,
-  },
   who: { display: 'flex', alignItems: 'center', gap: 14, paddingBlock: '6px 8px' },
   words: { minWidth: 0, flexGrow: 1 },
   name: { margin: 0, fontSize: 19, lineHeight: '28px', fontWeight: 600, letterSpacing: '-0.015em' },
@@ -72,46 +64,6 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
   score: { display: 'block', fontSize: 16, lineHeight: '24px', fontWeight: 600 },
-  heading: {
-    margin: 0,
-    marginBlockEnd: -4,
-    paddingInline: 4,
-    paddingBlockStart: 6,
-    fontSize: 13,
-    fontWeight: 500,
-    color: tokens.mutedForeground,
-  },
-  row: {
-    display: 'flex',
-    boxSizing: 'border-box',
-    width: '100%',
-    minHeight: 54,
-    alignItems: 'center',
-    gap: 12,
-    paddingBlock: 8,
-    paddingInline: 16,
-    borderWidth: 0,
-    borderBlockEndWidth: { default: 1, ':last-child': 0 },
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-    fontFamily: 'inherit',
-    fontSize: 15,
-    lineHeight: '22px',
-    textAlign: 'start',
-    textDecoration: 'none',
-    color: 'inherit',
-    backgroundColor: { default: 'transparent', ':active': tokens.hoverSurface },
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
-  glyph: { width: 18, height: 18, flexShrink: 0 },
-  figure: {
-    marginInlineStart: 'auto',
-    fontSize: 14,
-    fontVariantNumeric: 'tabular-nums',
-    color: tokens.mutedForeground,
-  },
   onward: { width: 17, height: 17, flexShrink: 0, color: tokens.mutedForeground },
 })
 
@@ -147,26 +99,23 @@ function Sections({
   items: readonly ResolvedNavigationItem[]
 }) {
   return (
-    <>
-      {heading !== undefined && <h2 {...stylex.props(styles.heading)}>{heading}</h2>}
-      <nav aria-label={heading ?? m.account_sections()} {...stylex.props(styles.tile)}>
-        {items.map(({ id, label, icon, target }) => (
-          <Link
-            key={id}
-            to={target.kind === 'page' ? target.path : target.href}
-            data-section={id}
-            {...stylex.props(styles.row)}
-          >
-            <NamedIcon name={icon} className={stylex.props(styles.glyph).className} />
-            {label}
-            <span {...stylex.props(styles.figure)}>
-              <UiSlot token={accountNavigationFigure} context={{ navigationId: id }} />
-            </span>
-            <ChevronRightIcon aria-hidden {...stylex.props(styles.onward)} />
-          </Link>
-        ))}
-      </nav>
-    </>
+    <HandCard leads name={heading} label={m.account_sections()}>
+      {items.map(({ id, label, icon, target }) => (
+        <HandRow
+          key={id}
+          lead={<NamedIcon name={icon} className={stylex.props(handGlyph).className} />}
+          name={label}
+          figure={<UiSlot token={accountNavigationFigure} context={{ navigationId: id }} />}
+          link={(key) => (
+            <Link
+              to={target.kind === 'page' ? target.path : target.href}
+              data-section={id}
+              {...key}
+            />
+          )}
+        />
+      ))}
+    </HandCard>
   )
 }
 
@@ -179,7 +128,7 @@ function Home() {
   const read = useQuery(query.self.getSelf.queryOptions())
   const own = read.data
   return (
-    <div data-testid="account-home" {...stylex.props(styles.home)}>
+    <HandPage data-testid="account-home">
       <AsyncSection
         pending={read.isPending}
         error={read.isError ? failures.of(read.error) : null}
@@ -214,14 +163,16 @@ function Home() {
       {filedEntries(entries, groups).map(({ id, label, items }) => (
         <Sections key={id} heading={label} items={items} />
       ))}
-      <div {...stylex.props(styles.tile)}>
-        <button type="button" onClick={ask} {...stylex.props(styles.row)}>
-          <LogOutIcon aria-hidden {...stylex.props(styles.glyph)} />
-          {m.action_signOut()}
-        </button>
-      </div>
+      <HandCard>
+        <HandRow
+          stays
+          lead={<LogOutIcon aria-hidden {...stylex.props(handGlyph)} />}
+          name={m.action_signOut()}
+          onPick={ask}
+        />
+      </HandCard>
       {confirmation}
-    </div>
+    </HandPage>
   )
 }
 
@@ -231,7 +182,11 @@ export default function AccountHomePage() {
     <>
       <ScreenFill />
       <AtWidth below={768}>
-        <Home />
+        <FolioPage title={m.account_home()} opened="">
+          <FolioSheet alone>
+            <Home />
+          </FolioSheet>
+        </FolioPage>
       </AtWidth>
       <AtWidth from={768}>
         <FolioPage title={m.account_profile()} opened="">
