@@ -120,6 +120,28 @@ describe.runIf(postgresAvailable)('what people see of a publication', () => {
     })
   })
 
+  it('is asked for again after it could not be read once', async () => {
+    const read = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const w = yield* world('show-again')
+          const id = yield* drafted(w)
+          yield* with_(w, id, { others: 'total' })
+          yield* confirmed(w, id)
+          const people = 'assessment_publication_accounts'
+          const named = (from: string, to: string) =>
+            runSql(sql.raw(`alter table ${from} rename to ${to}`))
+          yield* named(people, 'away')
+          const without = yield* Effect.exit(lists(w, id, 'li'))
+          yield* named('away', people)
+          return { without: without._tag, since: (yield* lists(w, id, 'li')).total }
+        }),
+      ),
+    )
+    expect(read).toEqual({ without: 'Failure', since: 5 })
+  })
+
   it('is noted the first time somebody has their result before them, and never again', async () => {
     const seen = ok(
       await run(

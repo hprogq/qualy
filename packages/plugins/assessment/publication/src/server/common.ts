@@ -1,4 +1,4 @@
-import { Cache, Clock, Effect, Option } from 'effect'
+import { Cache, Clock, type Duration, Effect, Exit, Option } from 'effect'
 import { Audit } from '@qualy/audit-contract/effect'
 import { authTerms } from '@qualy/auth-contract/terms'
 import type { SupportedLocale } from '@qualy/i18n-contract'
@@ -22,8 +22,16 @@ import { sideAt } from './sides.ts'
 
 /** as many publications as are held side by side in the process at a time */
 const HELD = 8
+/** and for how long, though none of them ever changes */
+const SHEET_STANDS = '30 minutes'
 /** how long the round is taken to be what it was when somebody last looked */
 const NOW_STANDS = '20 seconds'
+
+/** what was read stands for a while; what could not be read is asked for again */
+const standsFor =
+  (time: Duration.Input) =>
+  <A, E>(exit: Exit.Exit<A, E>) =>
+    Exit.isSuccess(exit) ? time : 0
 
 export const servicesOf = Effect.gen(function* () {
   const provided = yield* withDatabase
@@ -72,10 +80,8 @@ export const servicesOf = Effect.gen(function* () {
    * once it was put together it stands for everybody who asks - who are all
    * of them, the moment it opens - until it is made again.
    */
-  const sheets = yield* Cache.make({
-    capacity: HELD,
-    timeToLive: '30 minutes',
-    lookup: (key: string) => {
+  const sheets = yield* Cache.makeWith(
+    (key: string) => {
       const [tenantId, id, hash] = key.split(' ') as [string, string, string]
       return withDb(sheetRowsOf(tenantId, id, hash)).pipe(
         Effect.map((found): Sheet | null => {
@@ -91,7 +97,8 @@ export const servicesOf = Effect.gen(function* () {
         }),
       )
     },
-  })
+    { capacity: HELD, timeToLive: standsFor(SHEET_STANDS) },
+  )
   const sheetFor = Effect.fn('Publications.sheet')(function* (
     tenantId: string,
     { id, contentHash }: Pick<PublicationRow, 'id' | 'contentHash'>,
@@ -108,10 +115,8 @@ export const servicesOf = Effect.gen(function* () {
    * The round as it is now, side by side. Reading all of it takes a while,
    * and whoever turns the pages of a comparison is not to wait for each.
    */
-  const rounds = yield* Cache.make({
-    capacity: 4,
-    timeToLive: NOW_STANDS,
-    lookup: Effect.fnUntraced(function* (key: string) {
+  const rounds = yield* Cache.makeWith(
+    Effect.fnUntraced(function* (key: string) {
       const [tenantId, batchId] = key.split(' ') as [string, string]
       const moment = yield* history.moment(tenantId, batchId, null).pipe(
         Effect.catchTags({
@@ -124,7 +129,8 @@ export const servicesOf = Effect.gen(function* () {
       const round = yield* history.read(tenantId, batchId, moment.position)
       return { at: moment.at, round, side: sideAt(round) }
     }),
-  })
+    { capacity: 4, timeToLive: standsFor(NOW_STANDS) },
+  )
   const roundNow = (tenantId: string, batchId: string) =>
     Cache.get(rounds, `${tenantId} ${batchId}`)
 
