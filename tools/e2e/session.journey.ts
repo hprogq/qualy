@@ -66,14 +66,18 @@ describe('a session that ends under an open page', () => {
       }
     })
 
-    // the session is gone while the reader is away, and what they ask the
-    // page for as they come back to it is refused
+    // the session is gone while the reader is away, and the next thing they
+    // ask of the page, one of their claims, is refused
     await page.context().clearCookies()
+    await claims(page).first().click()
     const lost = page.getByTestId('session-recovery')
-    await comesBackTo(page, async () => (await lost.count()) > 0)
+    await lost.waitFor()
     await expect.poll(() => lost.getAttribute('data-state'), { timeout: 20_000 }).toBe('expired')
     expect(new URL(page.url()).pathname).toBe(where)
-    const refused = answers.filter((answer) => answer.status === 401).map((answer) => answer.url)
+    // but for pictures: their elements ask for them, and for whichever the claim shows by then
+    const refused = answers
+      .filter(({ status, url }) => status === 401 && !url.includes('/api/contents/'))
+      .map(({ url }) => url)
     expect(refused.length).toBeGreaterThan(0)
 
     const opening = page.context().waitForEvent('page')
@@ -101,6 +105,11 @@ describe('a session that ends under an open page', () => {
     await page.bringToFront()
     await expect.poll(() => lost.count(), { timeout: 20_000 }).toBe(0)
     expect(new URL(page.url()).pathname).toBe(where)
+    // the claim they asked for has opened over the page; what they typed is under it
+    const claim = page.getByRole('dialog')
+    await claim.waitFor()
+    await page.keyboard.press('Escape')
+    await claim.waitFor({ state: 'detached' })
     expect(await search.inputValue()).toBe('成绩')
     // every refused call was made again, and answered
     await expect
