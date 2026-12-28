@@ -215,6 +215,14 @@ export const makeContestMethods = (
         currentReviewInstanceId: opened,
       })
       if (!moved) return yield* refuse(action, 'nothing-to-appeal')
+      yield* deps.arrived({
+        tenantId,
+        batchId: row.batchId,
+        entryId: row.entryId,
+        subjectUserId: row.subjectUserId,
+        instanceId: opened,
+        because: 'contested',
+      })
       yield* announce(tenantId, row.batchId, [
         { kind: 'review-instance-changed' },
         { kind: 'review-inbox-changed' },

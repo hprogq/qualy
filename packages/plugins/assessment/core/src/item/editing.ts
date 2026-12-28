@@ -594,6 +594,7 @@ export const makeItemEditing = (
                       nextPolicy: config.reviewPolicy,
                       actorId: as.userId,
                       reason: input.reason ?? null,
+                      arrived: deps.arrived,
                     })
                     // one change, one line: what was chosen and what it did
                     fieldDiff['propagation'] = {

@@ -1,0 +1,68 @@
+import { Schema } from 'effect'
+
+// What an adviser says of a round, as the review desk reads it.
+
+const thousandths = Schema.Number
+
+const spot = Schema.Struct({
+  attachmentId: Schema.String,
+  page: Schema.Number,
+  place: Schema.NullOr(Schema.Tuple([thousandths, thousandths, thousandths, thousandths])),
+  words: Schema.String,
+})
+const at = Schema.Array(spot)
+
+export const adviceView = Schema.Struct({
+  source: Schema.String,
+  state: Schema.Literals(['working', 'ready', 'failed']),
+  mark: Schema.String,
+  fields: Schema.Array(
+    Schema.Struct({
+      field: Schema.String,
+      says: Schema.Literals(['same', 'differs', 'unsaid']),
+      found: Schema.NullOr(Schema.String),
+      note: Schema.NullOr(Schema.String),
+      at,
+    }),
+  ),
+  conditions: Schema.Array(
+    Schema.Struct({
+      basisId: Schema.String,
+      text: Schema.String,
+      says: Schema.Literals(['met', 'unmet', 'unclear']),
+      note: Schema.String,
+      at,
+    }),
+  ),
+  answers: Schema.Array(
+    Schema.Struct({
+      wordId: Schema.String,
+      says: Schema.Literals(['settled', 'open', 'unclear']),
+      note: Schema.String,
+      at,
+    }),
+  ),
+  notices: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(['void', 'expired', 'sample', 'partial', 'corrected', 'altered']),
+      note: Schema.String,
+      at,
+    }),
+  ),
+  values: Schema.Array(
+    Schema.Struct({
+      determinationId: Schema.String,
+      value: Schema.Union([Schema.String, Schema.Number, Schema.Boolean]),
+      note: Schema.NullOr(Schema.String),
+      basisIds: Schema.Array(Schema.String),
+      at,
+    }),
+  ),
+  unread: Schema.Array(
+    Schema.Struct({
+      attachmentId: Schema.String,
+      why: Schema.Literals(['locked', 'kind', 'too-long', 'broken', 'unreadable']),
+      pages: Schema.Number,
+    }),
+  ),
+})

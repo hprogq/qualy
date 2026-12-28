@@ -35,6 +35,7 @@ import { Assembled } from '@qualy/api-kit/assembled'
 import { type Orm } from '@qualy/plugin-database/server'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import { Audit } from '@qualy/audit-contract/effect'
+import type { Arrivals } from '../advice/arrivals.ts'
 import type { Principal } from '@qualy/rbac-contract'
 import { ItemTypeCatalog, ScoringDefinitionCatalog } from '../plugin.ts'
 import { makeItemMethods, type ItemMethods } from '../item/service.ts'
@@ -96,6 +97,7 @@ const localeOf = (tag: string): SupportedLocale =>
 export const make = Effect.fn('Assessment.make')(function* () {
   const context = yield* serviceContext
   const { withDb, itemTypes, scoring, storage } = context
+  const arrived = context.arrivals.tell
 
   const access = makeAccessReading(context)
   const authority = makeBatchAuthority(context, access)
@@ -151,6 +153,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
     requireBatchVisible,
     parseRange,
     itemTypes,
+    arrived,
     storage,
   })
 
@@ -165,6 +168,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
     rosterReach,
     parseRange,
     itemTypes,
+    arrived,
     storage,
   })
 
@@ -204,6 +208,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
       requireRosterReach,
       recordConfigChange,
       parseRange,
+      arrived,
       // the same judgment the batch capabilities and the record page use
       hasRecordAuthority: holdsRecord,
       catalogs: {
@@ -303,5 +308,5 @@ export const make = Effect.fn('Assessment.make')(function* () {
 export const serviceLayer: Layer.Layer<
   Assessment,
   never,
-  Orm | Rbac | Audit | ItemTypeCatalog | ScoringDefinitionCatalog | Storage | Assembled
+  Orm | Rbac | Audit | ItemTypeCatalog | ScoringDefinitionCatalog | Storage | Assembled | Arrivals
 > = Layer.effect(Assessment, make())

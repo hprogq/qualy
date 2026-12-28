@@ -4,6 +4,7 @@ import type { AttachmentMeta } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, EntryActionRefused } from '../errors.ts'
+import type { MaterialFollower } from '../advice/arrivals.ts'
 import type { ActionDecision, GateContext, GateDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 import type { AccountReading } from './participant-db.ts'
@@ -108,6 +109,8 @@ export interface EntryDeps {
   ) => Effect.Effect<void, AccessDenied>
   readonly parseRange: (text: string) => { start: string; end: string }
   readonly itemTypes: ReadonlyMap<string, ItemTypeDriver>
+  /** told, in the transaction that opens it, of a round that has something to look at */
+  readonly arrived: MaterialFollower
   /** the two storage doors this module walks through, typed to what it uses */
   readonly storage: {
     readonly metadata: (input: {

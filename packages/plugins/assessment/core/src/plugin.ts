@@ -70,6 +70,43 @@ export {
 export type { ScoringConfigurationDraft } from './scoring/authoring.ts'
 export { MAX_ISSUES } from './issues.ts'
 export {
+  Arrivals,
+  Material,
+  type MaterialArrival,
+  type MaterialFollower,
+} from './advice/arrivals.ts'
+export {
+  AssessmentClaims,
+  type ClaimAtHand,
+  type ClaimField,
+  type ClaimFile,
+  type Determination,
+  type EarlierWord,
+  type UnitAbove,
+} from './advice/claim.ts'
+export {
+  Basis,
+  BasisCatalog,
+  type BasisKeeper,
+  type BasisRegistration,
+  type BasisText,
+} from './advice/basis.ts'
+export {
+  adviceChanged,
+  Advisers,
+  Advising,
+  type Advice,
+  type Adviser,
+  type AdviserRegistration,
+  type AnswerMark,
+  type ConditionMark,
+  type FieldMark,
+  type Notice,
+  type ProposedValue,
+  type Spot,
+  type Unread,
+} from './advice/advice.ts'
+export {
   Kept,
   KeptRoundCatalog,
   type KeptAccounts,

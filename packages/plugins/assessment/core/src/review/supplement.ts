@@ -516,6 +516,14 @@ export const makeSupplementMethods = (
             route: row.currentRoute,
             stageId: row.currentStageId,
           })
+          yield* deps.arrived({
+            tenantId,
+            batchId: row.batchId,
+            entryId: row.entryId,
+            subjectUserId: row.subjectUserId,
+            instanceId: row.id,
+            because: 'added',
+          })
           // A sitting judges one body of evidence, and the answer changed
           // it: ballots already cast no longer speak to what is on the
           // table. The sitting dissolves - its votes stay as history that

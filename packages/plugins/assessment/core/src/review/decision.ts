@@ -66,7 +66,7 @@ export const makeDecisionMethods = (
   const determiningOf = makeDetermining(deps, detail)
 
   /** the round as it now stands, for whoever moved it and whoever watches */
-  const written = ({ tenantId, instanceId, row }: DecisionSite) =>
+  const written = ({ tenantId, instanceId, row }: DecisionSite, inWords: boolean) =>
     Effect.gen(function* () {
       yield* announce(tenantId, row.batchId, [
         { kind: 'review-instance-changed' },
@@ -75,6 +75,18 @@ export const makeDecisionMethods = (
         { kind: 'result-changed', subjectUserId: row.subjectUserId },
       ])
       const after = (yield* instanceOf(tenantId, instanceId))!
+      // it went on to somebody else, with something they are to look into
+      const passedOn = after.state !== 'completed' && after.currentStageId !== row.currentStageId
+      if (inWords && passedOn) {
+        yield* deps.arrived({
+          tenantId,
+          batchId: row.batchId,
+          entryId: row.entryId,
+          subjectUserId: row.subjectUserId,
+          instanceId,
+          because: 'remarked',
+        })
+      }
       return yield* detail.assembleDetail(tenantId, after, {
         canDecide: false,
         resolveReviewers: false,
@@ -103,7 +115,7 @@ export const makeDecisionMethods = (
               yield* isPanelStage(site.here)
                 ? decideInSitting(site, wording, determining, prove, acts)
                 : decideAlone(site, determining, prove, acts)
-              return yield* written(site)
+              return yield* written(site, wording.comment !== null || wording.reason !== null)
             }),
           ).pipe(Effect.catchTag('QueryFailed', (error: QueryFailed) => Effect.die(error))),
         )

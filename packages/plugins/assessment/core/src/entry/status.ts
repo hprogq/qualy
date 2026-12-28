@@ -398,6 +398,14 @@ export const makeStatusMethods = (
                 // checked so a future reordering fails loudly instead of
                 // leaving a review round attached to nothing
                 if (!moved) return yield* refuse(action, 'entry-not-submittable')
+                yield* deps.arrived({
+                  tenantId,
+                  batchId: entry.batchId,
+                  entryId,
+                  subjectUserId: participant.userId,
+                  instanceId,
+                  because: 'filed',
+                })
               } else if (to === 'voided') {
                 // Walking away from a claim (§32.65, widened by §32.69): the
                 // history stays - the rounds, the words, the versions - and

@@ -40,6 +40,7 @@ import {
   responseWithin,
   stepName,
 } from './shared.ts'
+import { adviceView } from './advice.ts'
 import { recognitionSnapshotView } from './recognitions.ts'
 import { reviewSupplementView } from './supplements.ts'
 
@@ -545,6 +546,18 @@ export const reviewEndpoints = [
     params: Schema.Struct({ instanceId: uuidInput }),
     success: Schema.Struct({ review: reviewDetailView }),
     error: [ReviewNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // what somebody who looked at the material before has to say of it, for
+  // whoever judges the claim and nobody else
+  HttpApiEndpoint.get('getReviewAdvice', '/assessment/review/instances/:instanceId/advice', {
+    params: Schema.Struct({ instanceId: uuidInput }),
+    success: Schema.Struct({ advice: Schema.Array(adviceView) }),
+    error: [ReviewNotFound],
+  }).middleware(Authenticated),
+  // a reviewer has it open and it is not there yet: this one first
+  HttpApiEndpoint.post('wantReviewAdvice', '/assessment/review/instances/:instanceId/advice', {
+    params: Schema.Struct({ instanceId: uuidInput }),
+    error: [ReviewNotFound],
   }).middleware(Authenticated),
   // everything else this person has handed in, under any question and in the
   // rounds before this one, for whoever is judging the claim

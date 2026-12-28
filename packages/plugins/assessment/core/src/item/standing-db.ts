@@ -255,6 +255,7 @@ export interface OpenRoundRow {
   entryId: string
   revisionId: string
   participantId: string
+  subjectUserId: string
   state: 'active' | 'blocked' | 'awaiting_supplement'
   route: 'normal' | 'escalation'
   stageId: string
@@ -292,6 +293,9 @@ export const openRoundsOfItem = (tenantId: string, itemId: string) =>
         .innerJoin('EntryRevision as er', (join) =>
           join.onRef('er.tenantId', '=', 'ri.tenantId').onRef('er.id', '=', 'ri.revisionId'),
         )
+        .innerJoin('BatchParticipant as bp', (join) =>
+          join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
+        )
         .select([
           'ri.id',
           'ri.entryId',
@@ -306,6 +310,7 @@ export const openRoundsOfItem = (tenantId: string, itemId: string) =>
           'ri.effectivePolicy',
           'ri.recognitionRevisionId',
           'e.participantId',
+          'bp.userId as subjectUserId',
           'er.actorId',
         ])
         .select(
@@ -324,6 +329,7 @@ export const openRoundsOfItem = (tenantId: string, itemId: string) =>
           entryId: String(row.entryId),
           revisionId: String(row.revisionId),
           participantId: String(row.participantId),
+          subjectUserId: String(row.subjectUserId),
           state: row.state as OpenRoundRow['state'],
           route: row.currentRoute as OpenRoundRow['route'],
           stageId: String(row.currentStageId),

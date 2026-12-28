@@ -11,6 +11,8 @@ export interface StageWindow {
   readonly name: string
   readonly startsAt: Instant | null
   readonly endsAt: Instant | null
+  /** whether claims are handed in while it is in force */
+  readonly filing: boolean
   /** whether a conclusion can be contested while it is in force */
   readonly appeals: boolean
 }

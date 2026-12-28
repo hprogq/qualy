@@ -84,6 +84,7 @@ const report = (next: { formConfig: unknown; reviewPolicy: unknown }) =>
         entryId: 'e1',
         revisionId: 'er-1',
         participantId: 'p-1',
+        subjectUserId: 'user-1',
         origin: 'submit',
         appealedInstanceId: null,
         appealedRecognitionId: null,

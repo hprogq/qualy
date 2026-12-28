@@ -13,6 +13,10 @@ import type { Principal } from '@qualy/rbac-contract'
 import { Clock, Effect, Layer } from 'effect'
 import { effectiveState } from './phase/engine/queue.ts'
 import { arrangementOf, toSnapshots } from './phase/plan.ts'
+import { type AdviserRegistration, Advisers, bindAdvisers } from './advice/advice.ts'
+import { Arrivals, type MaterialFollower } from './advice/arrivals.ts'
+import { BasisCatalog, type BasisRegistration, bindBasis } from './advice/basis.ts'
+import { claimsLayer } from './advice/reading.ts'
 import {
   ItemTypeCatalog,
   KeptRoundCatalog,
@@ -78,11 +82,14 @@ const byKey = <K extends string, T extends { readonly [key in K]: string }>(
  * the way the host does. The suite brings the rest: rbac, audit, a database
  * with every table, and whatever its calculators ask for.
  */
-export const assessmentTestLayer = <C = never, P = never, K = never>({
+export const assessmentTestLayer = <C = never, P = never, K = never, B = never, A = never>({
   itemTypes,
   calculators = [],
   policies = [],
   kept = [],
+  followers = [],
+  basis = [],
+  advisers = [],
 }: {
   readonly itemTypes: readonly ItemTypeDriver[]
   /** besides the ones this plugin has */
@@ -90,11 +97,17 @@ export const assessmentTestLayer = <C = never, P = never, K = never>({
   readonly policies?: readonly ScoringAuthoringPolicyRegistration<P>[]
   /** whoever keeps copies of the rounds */
   readonly kept?: readonly KeptRoundsRegistration<K>[]
+  /** whoever is told of material as it comes */
+  readonly followers?: readonly MaterialFollower[]
+  readonly basis?: readonly BasisRegistration<B>[]
+  readonly advisers?: readonly AdviserRegistration<A>[]
 }) => {
   const contributed = <T>(values: readonly T[]): readonly Contributed<T>[] =>
     values.map((value) => ({ pluginId: '@qualy/plugin-under-test', value }))
   const installed: readonly CalculatorRegistration<C>[] = [...builtinCalculators, ...calculators]
-  return serviceLayer.pipe(
+  return Layer.effect(Advisers, bindAdvisers(contributed(advisers))).pipe(
+    Layer.provideMerge(Layer.effect(BasisCatalog, bindBasis(contributed(basis)))),
+    Layer.provideMerge(Layer.merge(serviceLayer, claimsLayer)),
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.effect(ScoringRuntimeCatalog, bindScoringRuntimes(contributed(installed))),
@@ -111,6 +124,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never>({
         }),
         storageOver(memoryBackend()),
         assembledLayer,
+        Layer.succeed(Arrivals, Arrivals.of_(followers)),
       ),
     ),
   )

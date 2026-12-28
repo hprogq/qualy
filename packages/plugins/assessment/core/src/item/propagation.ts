@@ -20,6 +20,7 @@ import {
 import { createPanel } from '../review/panel-db.ts'
 import { readPolicy } from '../review/policy.ts'
 import type { ItemRow } from './db.ts'
+import type { MaterialFollower } from '../advice/arrivals.ts'
 import type { OpenRoundRow } from './standing-db.ts'
 import type { ChangeEffects, Incompatible } from './impact.ts'
 
@@ -47,6 +48,8 @@ export const propagate = (input: {
   nextPolicy: unknown
   actorId: string
   reason: string | null
+  /** told of every round that goes on as another one */
+  arrived: MaterialFollower
 }) =>
   Effect.gen(function* () {
     const form = input.effects.form
@@ -316,6 +319,14 @@ export const propagate = (input: {
           ),
         )
       }
+      yield* input.arrived({
+        tenantId: input.tenantId,
+        batchId: input.item.batchId,
+        entryId: round.entryId,
+        subjectUserId: round.subjectUserId,
+        instanceId: opened,
+        because: 'rerouted',
+      })
       rerouted += 1
     }
 

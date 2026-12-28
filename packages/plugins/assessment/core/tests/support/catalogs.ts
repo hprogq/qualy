@@ -3,6 +3,7 @@ import { Effect, Layer, Schema } from 'effect'
 import { normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
 import type { Contributed, ProvideExtension } from '@qualy/plugin-kit'
 import {
+  Arrivals,
   CalculatorContractError,
   CalculatorEvaluationError,
   CalculatorRuntimeError,
@@ -14,6 +15,7 @@ import {
   type CalculatorHostContext,
   type CalculatorRegistration,
   type ItemTypeDriver,
+  type MaterialFollower,
   type FrozenCalculatorContract,
   type ScoringDefinition,
   type ScoringDefinitionCatalog,
@@ -711,7 +713,12 @@ export const testDefinitions = (
 /** a compile-time host context for suites that never touch rows */
 export const testHost = { tenantId: 'tenant-under-test', batchId: 'batch-under-test' }
 
+/** whatever a suite wants told of material as it comes; put back when it is done */
+export const followed: { by: MaterialFollower } = { by: () => Effect.void }
+const follower: MaterialFollower = (arrival) => followed.by(arrival)
+
 export const catalogLayers = Layer.mergeAll(
+  Layer.succeed(Arrivals, Arrivals.of_([follower])),
   // the granted kind is core's own; the suites exercise it as shipped
   Layer.succeed(
     ItemTypeCatalog,

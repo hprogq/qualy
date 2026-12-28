@@ -48,6 +48,7 @@ export const batchLiveEvent = Schema.Struct({
     'entries-changed',
     'item-changed',
     'result-changed',
+    'advice-changed',
     'roster-changed',
     'phase-changed',
     'plan-changed',

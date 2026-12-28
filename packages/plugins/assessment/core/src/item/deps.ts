@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
+import type { MaterialFollower } from '../advice/arrivals.ts'
 import type { MaterialRange } from '../batch/detail.ts'
 import type { Catalogs } from './config.ts'
 
@@ -28,6 +29,8 @@ export interface ItemDeps {
     reason: string | null,
   ) => Effect.Effect<void, QueryFailed, Orm>
   readonly parseRange: (text: string) => MaterialRange
+  /** told, in the transaction that opens it, of a round that goes on as another one */
+  readonly arrived: MaterialFollower
   /** whether this person holds the record authority inside the batch */
   readonly hasRecordAuthority: (
     tenantId: string,

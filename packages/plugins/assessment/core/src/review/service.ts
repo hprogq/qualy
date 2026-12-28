@@ -1,4 +1,5 @@
 import { type ActMethods, makeActMethods } from './acts.ts'
+import { type AdvisedMethods, makeAdvisedMethods } from './advised.ts'
 import { type ContestMethods, makeContestMethods } from './contest.ts'
 import { type DecisionMethods, makeDecisionMethods } from './decision.ts'
 import type { ReviewDeps } from './deps.ts'
@@ -22,6 +23,7 @@ export interface ReviewMethods
   extends
     QueueMethods,
     ActMethods,
+    AdvisedMethods,
     OpeningMethods,
     DecisionMethods,
     ContestMethods,
@@ -34,6 +36,7 @@ export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
   return {
     ...makeQueueMethods(deps),
     ...makeActMethods(deps),
+    ...makeAdvisedMethods(deps, standing),
     ...makeOpeningMethods(deps, detail, standing),
     ...makeOtherMethods(deps, standing),
     ...makeDecisionMethods(deps, detail, standing),

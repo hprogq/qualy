@@ -36,6 +36,7 @@ export interface ReviewInstanceDetailRow {
   createdAt: number
   completedAt: number | null
   batchId: string
+  batchName: string
   batchStatus: string
   itemId: string
   itemTitle: string
@@ -210,6 +211,7 @@ export const instanceOf = (tenantId: string, instanceId: string) =>
           'ri.currentNodeId',
           'ri.currentRoleIds',
           'e.batchId',
+          'b.name as batchName',
           'b.status as batchStatus',
           'b.reviewReasons as batchReviewReasons',
           'e.itemId',
@@ -270,6 +272,7 @@ export const instanceOf = (tenantId: string, instanceId: string) =>
               createdAt: msOf(row.createdMs),
               completedAt: row.completedMs == null ? null : msOf(row.completedMs),
               batchId: row.batchId,
+              batchName: row.batchName,
               batchStatus: row.batchStatus,
               itemId: row.itemId,
               itemTitle: row.itemTitle,

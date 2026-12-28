@@ -40,12 +40,16 @@ import { DEFAULT_RESPONSE_TERMS, type ResponseWithin } from '../../src/review/te
 import { copiesLayer } from './copies.ts'
 import { catalogLayers, scoringAuthoringPolicyLayer, scoringRuntimeLayer } from './catalogs.ts'
 import {
+  type Adviser,
+  Advisers,
+  type AssessmentClaims,
   type KeptRoundCatalog,
   ScoringAuthoringPolicyCatalog,
   ScoringRuntimeCatalog,
   AssessmentRoundHistory,
 } from '../../src/plugin.ts'
 import { roundHistoryLayer } from '../../src/history/service.ts'
+import { claimsLayer } from '../../src/advice/reading.ts'
 import { fixedScoring } from '../../src/scoring/configuration.ts'
 import { schedulePhase } from '../../src/testkit.ts'
 
@@ -102,11 +106,14 @@ export const stack = (url: string) => {
   // these suites do not boot one)
   const runtimeCatalog = Layer.mergeAll(scoringRuntimeLayer, scoringAuthoringPolicyLayer).pipe(
     Layer.provideMerge(copiesLayer),
+    Layer.provideMerge(Layer.succeed(Advisers, [adviser])),
     Layer.provide(services),
     Layer.provide(catalogLayers),
     Layer.provide(assembledLayer),
-  ) as Layer.Layer<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog | KeptRoundCatalog>
-  return Layer.mergeAll(serviceLayer, roundHistoryLayer).pipe(
+  ) as Layer.Layer<
+    ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog | KeptRoundCatalog | Advisers
+  >
+  return Layer.mergeAll(serviceLayer, roundHistoryLayer, claimsLayer).pipe(
     Layer.provideMerge(storage),
     // the tenant's words, as the host provides them: this harness answers
     // with a word of its own so a suite can see the term reach a workbook
@@ -153,6 +160,18 @@ type RunServices =
   | ScoringRuntimeCatalog
   | ScoringAuthoringPolicyCatalog
   | KeptRoundCatalog
+  | Advisers
+  | AssessmentClaims
+
+/** what a suite wants said to whoever judges; nothing, unless it says so */
+export const advised: { of: Adviser['of']; wanted: string[] } = {
+  of: () => Effect.succeed(null),
+  wanted: [],
+}
+const adviser: Adviser = {
+  of: (tenantId, instanceId) => advised.of(tenantId, instanceId),
+  wanted: (_tenantId, instanceId) => Effect.sync(() => void advised.wanted.push(instanceId)),
+}
 
 const runtimeFor = (url: string) => {
   let runtime = runtimes.get(url)

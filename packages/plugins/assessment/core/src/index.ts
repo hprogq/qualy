@@ -36,7 +36,7 @@ import {
 } from '@qualy/ui-contract'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { calculatorAuthoringOptions, calculatorEditorSlot } from './surfaces.ts'
-import { ItemTypes, Kept, Scoring } from './plugin.ts'
+import { ItemTypes, Kept, Scoring, Material, Basis, Advising } from './plugin.ts'
 import { constantDriver } from './item/constant.ts'
 import { declarationDriver } from './item/declaration.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
@@ -52,6 +52,7 @@ import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.t
 import { scoringUsesLayer } from './server/scoring-uses.ts'
 import { itemCandidatesLayer } from './server/item-candidates.ts'
 import { roundHistoryLayer } from './history/service.ts'
+import { claimsLayer } from './advice/reading.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
 import { assessmentApiHandlers } from './server/http/index.ts'
 import { serviceLayer } from './server/index.ts'
@@ -110,6 +111,9 @@ const plugin = Plugin.define(
   People.changeReporter(roundsInChange),
   scoringAuthoringPolicyProvider,
   Kept.provider,
+  Material.provider,
+  Basis.provider,
+  Advising.provider,
   ...builtinCalculators.flatMap((calculator) => [...Scoring.calculator(calculator)]),
   ...builtinAggregators.map((aggregator) => Scoring.aggregator(aggregator)),
   Access.permissions('assessment', permissions),
@@ -748,6 +752,8 @@ const plugin = Plugin.define(
   // questions another plugin proposes, through the editor's own gauntlet;
   // it consumes the service above by declaration order
   Plugin.layer(itemCandidatesLayer),
+  // a claim as it is, for whoever holds it against its material
+  Plugin.layer(claimsLayer),
   // the round as it stood at a moment, for whoever publishes what it came to
   Plugin.layer(roundHistoryLayer),
   // the live bus: one LISTEN session fanned out to the open connections;

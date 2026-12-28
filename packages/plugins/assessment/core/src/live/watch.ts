@@ -58,6 +58,9 @@ export const hears = (
   switch (event.kind) {
     case 'review-inbox-changed':
       return standing.review
+    // a note among reviewers, of which its subject hears nothing
+    case 'advice-changed':
+      return standing.review || standing.manage
     case 'review-instance-changed':
       // a round moving is a claim waiting on something else, and on the
       // results roster a total that may have moved

@@ -10,6 +10,7 @@ const stage = (id: string, startsAt: number | null, endsAt: number | null): Stag
   name: id,
   startsAt,
   endsAt,
+  filing: false,
   appeals: false,
 })
 const publication = (

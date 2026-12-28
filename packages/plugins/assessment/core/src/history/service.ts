@@ -103,6 +103,7 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
           return {
             id,
             name: displayName,
+            filing: permissionProfile.includes('assessment.entry.submit'),
             appeals: permissionProfile.includes('assessment.entry.appeal'),
             startsAt,
             endsAt: ends.length === 0 ? null : Math.min(...ends),

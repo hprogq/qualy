@@ -1,0 +1,211 @@
+import { Effect, Layer } from 'effect'
+import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
+import { entryRevisionOf, revisionAttachmentsOf } from '../entry/db.ts'
+import { revisionOf } from '../item/db.ts'
+import { basisOf, descriptionOf } from '../item/display.ts'
+import { ItemTypeCatalog } from '../plugin.ts'
+import { groupsAbove } from '../review/context-db.ts'
+import { instanceOf } from '../review/db.ts'
+import { supplementsOf, type SupplementRow } from '../review/supplement-db.ts'
+import { readScoringPlan } from '../scoring/read-plan.ts'
+import { recognitionFormFields } from '../scoring/recognition.ts'
+import { dieQuery } from '../server/context.ts'
+import { parseRange } from '../batch/detail.ts'
+import {
+  AssessmentClaims,
+  type ClaimAtHand,
+  type ClaimFile,
+  type Determination,
+  type EarlierWord,
+} from './claim.ts'
+import { openRounds, placedAs, wordsOnClaim } from './reading-db.ts'
+
+// One claim put together for whoever holds it against its material.
+
+const asRecord = (value: unknown): Readonly<Record<string, unknown>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : {}
+
+/** the words said on a claim that are still to be answered, as what they are to the material */
+const KIND_OF: Readonly<Record<string, EarlierWord['kind']>> = {
+  rejected: 'refused',
+  escalated: 'doubted',
+  appealed: 'contested',
+  reopened: 'contested',
+  approved: 'remarked',
+  'opinion-approved': 'remarked',
+  'opinion-rejected': 'remarked',
+}
+
+/**
+ * What was said before that this round has to answer.
+ *
+ * Of this round: whatever was passed on with it, and what was asked for. Of
+ * the rounds before: why the last one refused it, since that is why the claim
+ * is here again - and nothing older, which a later round has answered. That
+ * somebody approved or refused is said by nothing here; only their words are.
+ */
+const stillToAnswer = (
+  words: readonly {
+    readonly id: string
+    readonly kind: string
+    readonly reason: string | null
+    readonly comment: string | null
+    readonly instanceId: string
+    readonly roundNo: number
+  }[],
+  supplements: readonly SupplementRow[],
+  instanceId: string,
+): readonly EarlierWord[] => {
+  const refusal = words.findLast(
+    (word) => word.instanceId !== instanceId && word.kind === 'rejected',
+  )
+  const said = words.filter(
+    (word) => word === refusal || (word.instanceId === instanceId && KIND_OF[word.kind]),
+  )
+  return [
+    ...said.map((word): EarlierWord => ({
+      id: word.id,
+      kind: KIND_OF[word.kind]!,
+      reason: word.reason,
+      words: word.comment,
+      pieces: [],
+    })),
+    ...supplements
+      .filter(({ status }) => status === 'answered')
+      .map((asked): EarlierWord => {
+        const answers = asRecord(asked.response?.payload)
+        return {
+          id: asked.id,
+          kind: 'asked',
+          reason: null,
+          words: asked.instructions,
+          pieces: asked.requirements.map(({ key, label }) => ({
+            label,
+            answer: typeof answers[key] === 'string' ? answers[key] : null,
+          })),
+        }
+      }),
+  ]
+}
+
+const make = Effect.gen(function* () {
+  const withDb = yield* withDatabase
+  const itemTypes = yield* ItemTypeCatalog
+
+  const atHand = Effect.fn('AssessmentClaims.atHand')(function* (
+    tenantId: string,
+    instanceId: string,
+  ) {
+    const row = yield* instanceOf(tenantId, instanceId)
+    if (row === null) return null
+    const revision = yield* entryRevisionOf(tenantId, row.revisionId)
+    // the round judges by the question as it froze it, and the filing is read
+    // as an answer to that, whatever form it was written under
+    const written = revision && (yield* revisionOf(tenantId, revision.itemRevisionId))
+    const judged = yield* revisionOf(tenantId, row.recognitionRevisionId)
+    if (!revision || !written || !judged) return null
+    const driver = itemTypes.get(row.itemType)
+    const range = parseRange(row.batchMaterialRange)
+    const payload = asRecord(
+      driver?.projectPayload === undefined
+        ? revision.payload
+        : driver.projectPayload(written.formConfig, judged.formConfig, revision.payload),
+    )
+    const plan = yield* Effect.option(readScoringPlan(judged))
+    const bindings = plan._tag === 'Some' ? plan.value.defaultBindings : {}
+    const determinations =
+      plan._tag === 'Some'
+        ? (recognitionFormFields(plan.value) ?? []).map(({ id, schema }): Determination => ({
+            id,
+            schema,
+            from: Object.hasOwn(bindings, id) ? (bindings[id]?.payloadKey ?? null) : null,
+          }))
+        : []
+
+    const cited = new Map(
+      (driver?.attachmentRefs(written.formConfig, revision.payload) ?? []).map((ref) => [
+        ref.attachmentId,
+        ref.field,
+      ]),
+    )
+    const filed = (yield* revisionAttachmentsOf(tenantId, row.revisionId)).map(
+      ({ attachmentId }): ClaimFile => ({
+        attachmentId,
+        field: cited.get(attachmentId) ?? null,
+        answers: null,
+      }),
+    )
+    const supplements = yield* supplementsOf(tenantId, instanceId)
+    const added = supplements.flatMap(({ requestNo, response }) =>
+      (response?.attachments ?? []).map(({ attachmentId }): ClaimFile => ({
+        attachmentId,
+        field: null,
+        answers: requestNo,
+      })),
+    )
+    const placed = yield* placedAs(tenantId, row.participantId)
+    const groups = yield* groupsAbove({
+      tenantId,
+      batchId: row.batchId,
+      groupId: row.scoreGroupId,
+    })
+    return {
+      tenantId,
+      batchId: row.batchId,
+      batchName: row.batchName,
+      entryId: row.entryId,
+      instanceId: row.id,
+      itemId: row.itemId,
+      revisionId: row.revisionId,
+      questionRevisionId: judged.id,
+      open: row.state !== 'completed',
+      roundNo: row.roundNo,
+      contested: row.origin === 'appeal' || row.origin === 'reopen',
+      range,
+      question: {
+        title: row.itemTitle,
+        groups: groups.map(({ name }) => name),
+        guidance: descriptionOf(judged.displayConfig),
+        rule: basisOf(judged.displayConfig),
+        fields: (driver?.bindableFields?.(judged.formConfig, { materialRange: range }) ?? []).map(
+          ({ fieldId, payloadKey, schema }) => ({
+            id: fieldId,
+            key: payloadKey,
+            schema,
+            value: Object.hasOwn(payload, payloadKey) ? payload[payloadKey] : undefined,
+          }),
+        ),
+        determinations,
+      },
+      subject: {
+        participantId: row.participantId,
+        userId: row.subjectUserId,
+        name: row.subjectName,
+        businessNo: row.subjectBusinessNo,
+        ...placed,
+      },
+      note: revision.note,
+      // one file may answer two things, and is one piece of material
+      files: [...new Map([...filed, ...added].map((file) => [file.attachmentId, file])).values()],
+      said: stillToAnswer(yield* wordsOnClaim(tenantId, row.entryId), supplements, instanceId),
+    } satisfies ClaimAtHand
+  })
+
+  return AssessmentClaims.of({
+    atHand: (tenantId, instanceId) =>
+      dieQuery(
+        withDb(
+          transaction(atHand(tenantId, instanceId), {
+            isolation: 'repeatable read',
+            readOnly: true,
+          }),
+        ),
+      ),
+    open: (tenantId, filter) => dieQuery(withDb(openRounds(tenantId, filter))),
+  })
+})
+
+export const claimsLayer: Layer.Layer<AssessmentClaims, never, Orm | ItemTypeCatalog> =
+  Layer.effect(AssessmentClaims, make)

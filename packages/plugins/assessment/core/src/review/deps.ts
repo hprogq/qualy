@@ -4,6 +4,7 @@ import type { AttachmentMeta } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { BatchNotFound, EntryActionRefused } from '../errors.ts'
+import type { MaterialFollower } from '../advice/arrivals.ts'
 import type { ActionDecision, GateDecision } from '../phase/gate.ts'
 import type { ItemTypeDriver } from '../plugin.ts'
 
@@ -27,6 +28,8 @@ export interface ReviewDeps {
   readonly rosterReach: (as: Principal, tenantId: string, batchId: string) => Effect.Effect<boolean>
   readonly parseRange: (text: string) => { start: string; end: string }
   readonly itemTypes: ReadonlyMap<string, ItemTypeDriver>
+  /** told, in the transaction that brings it, of material or a word somebody has to look at */
+  readonly arrived: MaterialFollower
   /** the storage doors a supplement answer walks, and what tells two files are one */
   readonly storage: {
     readonly metadata: (input: {

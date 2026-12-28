@@ -95,6 +95,20 @@ export const reviewHandlers = handlersOf({
     }
   }),
 
+  getReviewAdvice: Effect.fn('assessment.getReviewAdvice.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return {
+      advice: yield* assessment.reviewAdvice(principal.tenantId, params.instanceId, principal),
+    }
+  }),
+
+  wantReviewAdvice: Effect.fn('assessment.wantReviewAdvice.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    yield* assessment.wantAdvice(principal.tenantId, params.instanceId, principal)
+  }),
+
   listOtherClaims: Effect.fn('assessment.listOtherClaims.handler')(function* ({ params, query }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
