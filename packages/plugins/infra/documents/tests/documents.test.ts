@@ -230,6 +230,45 @@ describe('a pdf', () => {
     ])
   })
 
+  it('reads the boxes of a slide one after the other, each under its own words', async () => {
+    const box = (left: number, words: readonly string[]) =>
+      words.map((text, n) => written(text, left, 600 - n * 20))
+    const draw = [
+      written('What changes this year for everybody', 40, 740),
+      written('Hours', 40, 640),
+      written('Meals', 330, 640),
+      ...box(40, [
+        'Hours are counted by the lead',
+        'who was there on the day, and',
+        'by nobody else',
+      ]),
+      ...box(330, ['Meals are paid for whoever is', 'away from home for more than', 'eight hours']),
+    ].join('\n')
+    const [page] = await pagesOf(pdf([{ draw }]))
+    expect(page!.lines.map(({ text, column }) => [column, text.split(' ')[0]])).toEqual([
+      [1, 'What'],
+      [1, 'Hours'],
+      [1, 'Hours'],
+      [1, 'who'],
+      [1, 'by'],
+      [2, 'Meals'],
+      [2, 'Meals'],
+      [2, 'away'],
+      [2, 'eight'],
+    ])
+    // cells of a table end where their words do, and are read across
+    const table = [
+      ['Level of the award', 'Points'],
+      ['National, first place', '10'],
+      ['Regional', '6'],
+    ].flatMap(([one = '', other = ''], n) => [
+      written(one, 40, 700 - n * 20),
+      written(other, 330, 700 - n * 20),
+    ])
+    const [rows] = await pagesOf(pdf([{ draw: table.join('\n') }]))
+    expect(rows!.lines.map(({ cells }) => cells?.length)).toEqual([2, 2, 2])
+  })
+
   it('is told apart from what only looks like words', async () => {
     const words = written('These words can be read by anybody who opens the page', 60, 700)
     const across = 'q 600 0 0 800 0 0 cm /I Do Q'

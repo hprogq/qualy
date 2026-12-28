@@ -37,6 +37,8 @@ export const Line = Schema.Struct({
   place: Place,
   cells: Schema.optionalKey(Schema.Array(Schema.String)),
   look: Schema.optionalKey(Look),
+  /** which of the columns or boxes of its page it stands in, from 1, where there are several */
+  column: Schema.optionalKey(Schema.Number),
 })
 export type Line = typeof Line.Type
 

@@ -1,5 +1,6 @@
 import * as mupdf from 'mupdf'
 import type { Line, Opened, Page, Place, Wanted, Wordless } from '../document.ts'
+import { stretchesOf } from './columns.ts'
 import { type Part, type Rule, tablesOf } from './tables.ts'
 import { decodedWebp } from './webp.ts'
 
@@ -400,8 +401,6 @@ const setAs = (text: mupdf.StructuredText): readonly SetAs[] => {
 
 /** as far apart as two words of a sentence never are */
 const CELL_GAP = 18
-/** a cell holds a few words; two stretches longer than this side by side are columns */
-const CELL_LETTERS = 24
 
 /**
  * The lines of a page in the order in which they are read, with what stands
@@ -424,21 +423,12 @@ const linesOf = (
   )
   const tables = tablesOf(rules, all)
   const tabled = new Set(tables.flatMap(({ parts }) => [...parts]))
-  const parts = all.filter((part) => !tabled.has(part))
-  const rows: Part[][] = []
-  const inColumns = columned(parts)
-  for (const part of parts) {
-    const middle = (part.place[1] + part.place[3]) / 2
-    const row = inColumns
-      ? undefined
-      : rows.findLast((some) => {
-          const [, top, , bottom] = some[0]!.place
-          return Math.abs((top + bottom) / 2 - middle) < Math.max(3, (bottom - top) * 0.35)
-        })
-    if (row) row.push(part)
-    else rows.push([part])
-  }
-  const lines = rows.map(lineOf)
+  const stretches = stretchesOf(all.filter((part) => !tabled.has(part)))
+  const lines = stretches.flatMap((stretch, n) =>
+    rowsOf(stretch)
+      .map((row): Line => ({ ...lineOf(row), ...(stretches.length > 1 ? { column: n + 1 } : {}) }))
+      .toSorted((a, b) => a.place[1] - b.place[1]),
+  )
   const ruled = tables.map(({ rows: some }) =>
     some.map(({ cells, place: within }): Line => ({
       // what several cells share is said once
@@ -447,7 +437,7 @@ const linesOf = (
       cells,
     })),
   )
-  if (!inColumns) {
+  if (stretches.length === 1) {
     return [...lines, ...ruled.flat()].toSorted((a, b) => a.place[1] - b.place[1])
   }
   // where a page has columns a table stands before what follows it in its own
@@ -460,13 +450,30 @@ const linesOf = (
   return placed
 }
 
+/** what stands side by side, together */
+const rowsOf = (parts: readonly Part[]): readonly (readonly Part[])[] => {
+  const rows: Part[][] = []
+  for (const part of parts) {
+    const middle = (part.place[1] + part.place[3]) / 2
+    const row = rows.findLast((some) => {
+      const [, top, , bottom] = some[0]!.place
+      return Math.abs((top + bottom) / 2 - middle) < Math.max(3, (bottom - top) * 0.35)
+    })
+    if (row) row.push(part)
+    else rows.push([part])
+  }
+  return rows
+}
+
 const lineOf = (row: readonly Part[]): Line => {
   const across = row.toSorted((a, b) => a.place[0] - b.place[0])
   const edges = across.map((part) => part.place)
   const cells: string[] = []
   let last = -Infinity
   for (const { text, place: at } of across) {
-    if (at[0] - last > CELL_GAP) cells.push(text)
+    // large letters stand farther apart, and a title set wide has no cells
+    const letter = (at[2] - at[0]) / Math.max(1, [...text].length)
+    if (at[0] - last > Math.max(CELL_GAP, letter)) cells.push(text)
     else cells[cells.length - 1] += text
     last = at[2]
   }
@@ -495,20 +502,4 @@ const lineOf = (row: readonly Part[]): Line => {
         }
       : {}),
   }
-}
-
-/** whether a page is set in columns: long stretches side by side, more often than not */
-const columned = (parts: readonly Part[]): boolean => {
-  let beside = 0
-  let long = 0
-  for (const [n, a] of parts.entries()) {
-    for (const b of parts.slice(n + 1)) {
-      const together = Math.min(a.place[3], b.place[3]) - Math.max(a.place[1], b.place[1])
-      const apart = Math.max(a.place[0], b.place[0]) - Math.min(a.place[2], b.place[2])
-      if (together <= 0 || apart < CELL_GAP) continue
-      beside += 1
-      if (a.text.length > CELL_LETTERS && b.text.length > CELL_LETTERS) long += 1
-    }
-  }
-  return long > 4 && long > beside * 0.5
 }
