@@ -42,6 +42,7 @@
     "@qualy/plugin-storage": "workspace:*",
     "@qualy/plugin-storage-cos": "workspace:*",
     "@qualy/plugin-storage-local": "workspace:*",
+    "@qualy/plugin-tasks": "workspace:*",
     "@qualy/plugin-ui-registry": "workspace:*",
     "@qualy/plugin-web": "workspace:*"
   },

@@ -118,3 +118,4 @@ plugins:
         steps: 32
         budget: '3'
   '@qualy/plugin-assessment-publication': {}
+  '@qualy/plugin-tasks': {}

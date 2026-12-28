@@ -29,4 +29,6 @@ export const BOOT_HOOKS: Readonly<Record<string, 'run' | 'skip'>> = {
   'storage-local/staging-sweep': 'skip',
   'assessment/live-listener': 'skip',
   'assessment/phase-scheduler': 'skip',
+  // what is left to be done waits for the server that opens the finished data
+  'tasks/runner': 'skip',
 }

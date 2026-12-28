@@ -514,6 +514,9 @@ importers:
       '@qualy/plugin-storage-local':
         specifier: workspace:*
         version: link:packages/plugins/infra/storage-local
+      '@qualy/plugin-tasks':
+        specifier: workspace:*
+        version: link:packages/plugins/infra/tasks
       '@qualy/plugin-ui-registry':
         specifier: workspace:*
         version: link:packages/plugins/infra/ui-registry
@@ -3302,6 +3305,34 @@ importers:
       '@qualy/plugin-ui-registry':
         specifier: workspace:*
         version: link:../ui-registry
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
+      kysely:
+        specifier: 'catalog:'
+        version: 0.29.9
+    devDependencies:
+      '@qualy/tsconfig':
+        specifier: workspace:*
+        version: link:../../../build/tsconfig
+
+  packages/plugins/infra/tasks:
+    dependencies:
+      '@mikro-orm/core':
+        specifier: 'catalog:'
+        version: 7.2.15
+      '@qualy/api-kit':
+        specifier: workspace:*
+        version: link:../../../core/api-kit
+      '@qualy/plugin-database':
+        specifier: workspace:*
+        version: link:../database
+      '@qualy/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../core/plugin-kit
+      '@qualy/telemetry':
+        specifier: workspace:*
+        version: link:../../../core/telemetry
       effect:
         specifier: 'catalog:'
         version: 4.2.2
