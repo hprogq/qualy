@@ -54,6 +54,8 @@ export const gridStyles = stylex.create({
       ':focus-within': tokens.mutedForeground,
     },
   },
+  // where they stand
+  keys: { color: 'var(--keys)' },
   cell: {
     position: 'relative',
     boxSizing: 'border-box',

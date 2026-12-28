@@ -65,7 +65,6 @@ const own = stylex.create({
     paddingInline: '10px 8px',
     borderInlineEndWidth: 0,
   },
-  keys: { color: 'var(--keys)' },
   headStuck: { zIndex: 4 },
   // ---- the name, with what became of it and what is proposed of it ----
   named: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 10 },
