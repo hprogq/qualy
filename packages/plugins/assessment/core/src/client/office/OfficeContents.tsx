@@ -2,7 +2,7 @@ import * as stylex from '@stylexjs/stylex'
 import { CoverRing } from '@qualy/ui/ring'
 import { ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { HandQuestions, HandTiles } from '../contents/HandContents.tsx'
+import { HandQuestions, HandTops } from '../contents/HandContents.tsx'
 import { questionsIn } from '../contents/question-tree.ts'
 import { QuestionLines } from '../contents/QuestionLines.tsx'
 import type { ItemDto } from '../entry/model.ts'
@@ -100,7 +100,7 @@ export function OfficeHand({ work, go }: { work: Office; go: OfficeGo }) {
   }
   return (
     <>
-      <HandTiles
+      <HandTops
         tiles={[
           {
             id: 'all',

@@ -3,7 +3,7 @@ import { CoverRing } from '@qualy/ui/ring'
 import { ContentsHead, ContentsLine, ContentsList } from '@qualy/ui/folio'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { HandQuestions, HandTiles } from '../contents/HandContents.tsx'
+import { HandQuestions, HandTops } from '../contents/HandContents.tsx'
 import { QuestionLines } from '../contents/QuestionLines.tsx'
 import { type ItemDto, recordedOnly } from '../entry/model.ts'
 import type { ClaimsGo } from './use-claims-go.ts'
@@ -147,7 +147,7 @@ export function ClaimsHand({ work, go }: { work: RoundClaims; go: ClaimsGo }) {
     )
   return (
     <>
-      <HandTiles
+      <HandTops
         tiles={[
           {
             id: 'all',

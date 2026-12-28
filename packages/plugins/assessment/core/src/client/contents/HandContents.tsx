@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
+import { type HandTile, HandTiles } from '@qualy/ui/folio'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { type Branch, pruned, questionsIn, type QuestionTree } from './question-tree.ts'
@@ -12,39 +13,7 @@ import type { QuestionItem } from './QuestionLines.tsx'
 // and in words, instead of by a figure under a heading that is out of sight.
 
 const styles = stylex.create({
-  tiles: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-    gap: 10,
-    paddingInline: layout.pageGutter,
-    paddingBlockStart: 8,
-  },
-  tile: {
-    boxSizing: 'border-box',
-    display: 'flex',
-    minHeight: 72,
-    flexDirection: 'column',
-    justifyContent: 'center',
-    gap: 2,
-    paddingBlock: 12,
-    paddingInline: 16,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    borderRadius: 14,
-    textAlign: 'start',
-    backgroundColor: { default: tokens.surface, ':active': tokens.surfaceInset },
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
-  },
-  tileName: { fontSize: 16, lineHeight: '24px', fontWeight: 600 },
-  tileSays: {
-    fontSize: 13,
-    lineHeight: '19px',
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
+  tops: { paddingInline: layout.pageGutter, paddingBlockStart: 8 },
   group: { paddingInline: layout.pageGutter, paddingBlockStart: 22 },
   heading: {
     display: 'flex',
@@ -141,30 +110,11 @@ const styles = stylex.create({
   end: { height: 24 },
 })
 
-export function HandTiles({
-  tiles,
-}: {
-  tiles: readonly {
-    readonly id: string
-    readonly name: string
-    readonly says: ReactNode
-    readonly onPick: () => void
-  }[]
-}) {
+/** the lists that are of everything, over the questions */
+export function HandTops({ tiles }: { tiles: readonly HandTile[] }) {
   return (
-    <div {...stylex.props(styles.tiles)}>
-      {tiles.map(({ id, name, says, onPick }) => (
-        <button
-          key={id}
-          type="button"
-          data-line={id}
-          onClick={onPick}
-          {...stylex.props(styles.tile)}
-        >
-          <span {...stylex.props(styles.tileName)}>{name}</span>
-          <span {...stylex.props(styles.tileSays)}>{says}</span>
-        </button>
-      ))}
+    <div {...stylex.props(styles.tops)}>
+      <HandTiles tiles={tiles} />
     </div>
   )
 }
