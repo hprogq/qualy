@@ -217,5 +217,6 @@
   "declare_ability": "我已获本机构授权开通该能力",
   "again_since": "条款自 {day}确认后没有变化。",
   "stop_abilityUsed": "近 30 天有 {count, number} 人使用。关闭后，助手不能再使用该能力，已保存的内容和会话不受影响。",
-  "enable_missingAbility": "请选择要开通的能力，然后阅读服务协议"
+  "enable_missingAbility": "请选择要开通的能力，然后阅读服务协议",
+  "region_guangzhou": "广州"
 }

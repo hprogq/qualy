@@ -7,7 +7,7 @@ import { PROVIDER_RECORDS, type ModelProfile } from '../profiles.ts'
 import { alwaysAsked, retentionOf, type AiFeature } from '../plugin.ts'
 import { PROVIDER_NAMES, type TenantDetails } from './disclosure.ts'
 import type { LlmSettings } from './config.ts'
-import { agreementVersion, type Ready } from './conditions.ts'
+import { agreementVersion, type Ready, regionName } from './conditions.ts'
 
 const m = messageRefs<typeof M>(import.meta.url)
 // The agreement takes effect on the day it is confirmed, and says which day
@@ -68,7 +68,7 @@ export const providersFor = (
     // what no record says is left out rather than guessed at; a provider
     // without one is never offered in production (profiles.ts)
     const said = (label?: Text) => (label ? say(label) : '')
-    const access = record ? say(record.accessRegion) : model.region
+    const access = say(record?.accessRegion ?? regionName(model.region))
     return {
       provider: model.provider,
       name: say(PROVIDER_NAMES[model.provider]),

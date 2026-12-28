@@ -217,5 +217,6 @@
   "declare_ability": "I am authorized by my institution to open this ability",
   "again_since": "The terms have not changed since they were confirmed on {day}.",
   "stop_abilityUsed": "{count, plural, =1 {1 person has} other {{count, number} people have}} used it in the last 30 days. The assistant can no longer use this ability. What was saved and the conversations stay.",
-  "enable_missingAbility": "Choose the abilities to open to read the service agreement"
+  "enable_missingAbility": "Choose the abilities to open to read the service agreement",
+  "region_guangzhou": "Guangzhou"
 }

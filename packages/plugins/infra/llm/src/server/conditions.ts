@@ -17,6 +17,13 @@ import { db } from './db.ts'
 import type { LlmSettings } from './config.ts'
 import { routeOf, spareOf, PROVIDER_NAMES } from './disclosure.ts'
 const m = messageRefs<typeof M>(import.meta.url)
+
+/** a region as it is called, for a provider nobody has written the record of yet */
+const REGIONS: Readonly<Record<string, Text>> = {
+  'cn-beijing': text(m.provider_bailian_region),
+  'ap-guangzhou': text(m.region_guangzhou),
+}
+export const regionName = (region: string): Text => REGIONS[region] ?? literal(region)
 const id = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,126}$/i))
 export const Condition = Schema.TaggedUnion({
   destination: { id, region: id },
@@ -129,7 +136,7 @@ export const derive = (
       term,
       text(m.feature_destination, {
         recipient: record?.recipient ?? PROVIDER_NAMES[model.provider],
-        region: model.inference ?? record?.accessRegion ?? literal(model.region),
+        region: model.inference ?? record?.accessRegion ?? regionName(model.region),
       }),
     ])
   }
