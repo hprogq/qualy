@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Locator, page, userEvent } from 'vitest/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
 import type { ApiResult } from '@qualy/web-runtime/api'
@@ -11,6 +11,10 @@ import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from '.
 // it is there, its columns are taken by what they are headed, and what it
 // comes to is worked out by itself as soon as it can be, again after every
 // change. The server does every reading of the file.
+
+// The key fetches it a moment after the page stands. Made from its sources that can
+// take longer than a test waits, and only for the first of them.
+beforeAll(() => import('../src/client/window/ImportWindow.tsx'))
 
 type Options = ApiResult<typeof directoryApi, 'directory', 'getUserImportOptions'>
 type Workbook = ApiResult<typeof directoryApi, 'directory', 'inspectUserImportUpload'>
