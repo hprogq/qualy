@@ -41,6 +41,12 @@ const STAFF_BADGES = [
 // Later that day an animation library and the one that draws toasts stopped
 // being part of every page: login 42 / 411090, batches 54 / 458370,
 // batch-overview 56 / 465159, my-entries 64 / 491734, org-tree 54 / 460033.
+// On 2026-12-29, with regulations and dictionaries in the library, hints at
+// the review desk and a phone's own ways through the pages: login 43 / 418074,
+// batches 58 / 473638, batch-overview 60 / 476379, my-entries 70 / 506429,
+// org-tree 57 / 470305. Compared module by module, it is their icons, which
+// share one file, the api of the hints and the names of more pages: a few
+// hundred bytes each, and nothing that only one page uses.
 //
 // Each is held to what it was measured at and a little: five requests, 3% of
 // the bytes, four of the smallest files. A budget further off lets a page
@@ -49,8 +55,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
   {
     name: 'login',
     surfaces: ['page:auth/login', 'layout:blank-shell/v1', 'login:local'],
-    requests: 47,
-    brotli: 414 * 1024,
+    requests: 48,
+    brotli: 420 * 1024,
     small1: 12,
     small2: 17,
   },
@@ -58,8 +64,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'batches',
     surfaces: ['page:assessment/batches', 'layout:app-shell/v1'],
     slots: TOP_BAR_SLOTS,
-    requests: 59,
-    brotli: 461 * 1024,
+    requests: 63,
+    brotli: 476 * 1024,
     small1: 12,
     small2: 21,
   },
@@ -67,8 +73,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'batch-overview',
     surfaces: ['page:assessment/batch', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...STAFF_BADGES, ...RAIL_SLOTS],
-    requests: 61,
-    brotli: 468 * 1024,
+    requests: 65,
+    brotli: 479 * 1024,
     small1: 12,
     small2: 20,
   },
@@ -76,8 +82,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'my-entries',
     surfaces: ['page:assessment/batch-my-entries', 'layout:workspace-shell/v1'],
     slots: [BATCH_CONTEXT, DESK_COUNT, ...RAIL_SLOTS],
-    requests: 69,
-    brotli: 495 * 1024,
+    requests: 75,
+    brotli: 509 * 1024,
     small1: 14,
     small2: 23,
   },
@@ -85,8 +91,8 @@ export const documentBudgets: readonly ScreenBudget[] = [
     name: 'org-tree',
     surfaces: ['page:org/page', 'layout:app-shell/v1'],
     slots: [...TOP_BAR_SLOTS, 'slot:app-shell/navigation-badge:llm/attention'],
-    requests: 59,
-    brotli: 463 * 1024,
+    requests: 62,
+    brotli: 473 * 1024,
     small1: 13,
     small2: 19,
   },
