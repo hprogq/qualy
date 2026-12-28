@@ -23,28 +23,74 @@ export interface DoubtDraft {
   readonly readings: readonly [string, string]
 }
 
+/** each where it stands among those of its page: with its line, whenever it was found */
+export const seated = <D extends { readonly line: string }>(
+  doubts: readonly D[],
+): readonly (D & { readonly position: number })[] => {
+  const many = new Map<string, number>()
+  return doubts.map((doubt) => {
+    const before = many.get(doubt.line) ?? 0
+    many.set(doubt.line, before + 1)
+    return {
+      ...doubt,
+      position: Number(doubt.line.split('-')[1] ?? 0) * 100 + Math.min(before, 99),
+    }
+  })
+}
+
 export interface TwiceRead {
   readonly lines: readonly PageLine[]
   readonly doubts: readonly DoubtDraft[]
+  /** whether so much of it was read differently that nobody can be sure of any of it */
+  readonly unclear: boolean
+}
+
+interface HeldAgainst extends Omit<TwiceRead, 'unclear'> {
   /** how much of what both of them read they read differently, from 0 to 1 */
   readonly apart: number
+  /** how many letters somebody has to look at */
+  readonly asked: number
+}
+
+/** a line as it is kept, a row of a table by its cells */
+interface Row {
+  readonly text: string
+  readonly cells?: readonly string[]
+  readonly place: Place | null
+}
+
+const rowOf = ({ text, place }: ReadLine): Row => {
+  const cells = text.split('|').map((cell) => cell.trim())
+  return cells.length > 1
+    ? { text: cells.filter((cell) => cell !== '').join(' '), cells, place }
+    : { text, place }
 }
 
 interface Letter {
   readonly said: string
   readonly line: number
+  /** which cell of its line it is in, where the line is a row of a table */
+  readonly cell: number
   readonly at: number
+  readonly length: number
 }
 
-/** a wide letter and a narrow one of the same are the same, and room between them is no letter */
-const lettersOf = (lines: readonly ReadLine[]): readonly Letter[] =>
-  lines.flatMap(({ text }, line) => {
-    let at = 0
+/**
+ * A wide letter and a narrow one of the same are the same, and so are a large
+ * one and a small one; and the room between them is no letter.
+ */
+const lettersOf = (rows: readonly Row[]): readonly Letter[] =>
+  rows.flatMap(({ text, cells }, line) => {
     const letters: Letter[] = []
-    for (const letter of text) {
-      const said = letter.normalize('NFKC')
-      if (!/^[\s|]*$/u.test(said)) letters.push({ said, line, at })
-      at += letter.length
+    let at = 0
+    for (const [cell, part] of (cells?.filter((one) => one !== '') ?? [text]).entries()) {
+      // as they are joined in the text of the row
+      if (cell > 0) at += 1
+      for (const letter of part) {
+        const said = letter.normalize('NFKC').toLowerCase()
+        if (!/^\s*$/u.test(said)) letters.push({ said, line, cell, at, length: letter.length })
+        at += letter.length
+      }
     }
     return letters
   })
@@ -122,6 +168,58 @@ const compared = (
   return { matches, apart }
 }
 
+interface Cell {
+  readonly said: string
+  readonly place: Place | null
+}
+
+const cellOf = ({ line, cell }: Letter) => `${String(line)}/${String(cell)}`
+
+const cellsIn = (letters: readonly Letter[], rows: readonly Row[]): ReadonlyMap<string, Cell> => {
+  const cells = new Map<string, Cell>()
+  for (const letter of letters) {
+    const key = cellOf(letter)
+    cells.set(key, {
+      said: (cells.get(key)?.said ?? '') + letter.said,
+      place: rows[letter.line]!.place,
+    })
+  }
+  return cells
+}
+
+const shared = ([al, at, ar, ab]: Place, [bl, bt, br, bb]: Place): number =>
+  Math.max(0, Math.min(ar, br) - Math.max(al, bl)) *
+  Math.max(0, Math.min(ab, bb) - Math.max(at, bt))
+const areaOf = ([l, t, r, b]: Place): number => (r - l) * (b - t)
+/** as much of the smaller of two as means that they stand in one place */
+const TOGETHER = 0.3
+
+/** what a stretch says besides the whole cells the other reader has in the same place */
+const besides = (
+  stretch: readonly Letter[],
+  own: ReadonlyMap<string, Cell>,
+  others: ReadonlyMap<string, Cell>,
+): string => {
+  const pieces = new Map<string, string>()
+  for (const letter of stretch) {
+    const key = cellOf(letter)
+    pieces.set(key, (pieces.get(key) ?? '') + letter.said)
+  }
+  return [...pieces]
+    .filter(([key, said]) => {
+      const { said: whole, place } = own.get(key)!
+      if (said !== whole || place === null) return true
+      return ![...others.values()].some(
+        (other) =>
+          other.said === said &&
+          other.place !== null &&
+          shared(place, other.place) > Math.min(areaOf(place), areaOf(other.place)) * TOGETHER,
+      )
+    })
+    .map(([, said]) => said)
+    .join('')
+}
+
 /** a letter that is part of a number or a word, and says little without the rest of it */
 const JOINED = /^[\p{Nd}\p{Script=Latin}.%]$/u
 const POINTS = /^[\p{P}\p{S}]*$/u
@@ -139,28 +237,63 @@ const boxOf = (places: readonly Place[]): Place => [
   Math.max(...places.map(([, , , b]) => b)),
 ]
 
-export const twiceRead = (
-  page: number,
-  first: readonly ReadLine[],
-  second: readonly ReadLine[],
-): TwiceRead => {
+/** the words of a stretch as they are written, with the room they have */
+const say = (letters: readonly Letter[], rows: readonly Row[]): string => {
+  const lines = new Map<number, { from: number; to: number }>()
+  for (const { line, at, length } of letters) {
+    const from = lines.get(line)?.from ?? at
+    lines.set(line, { from, to: at + length })
+  }
+  return [...lines].map(([line, { from, to }]) => rows[line]!.text.slice(from, to)).join(' ')
+}
+
+/** the stretches where they differ, those next to each other in a line as one */
+const stretchesOf = (apart: readonly Apart[], one: readonly Letter[]): readonly Apart[] => {
+  const joined: Apart[] = []
+  for (const each of apart) {
+    const last = joined.at(-1)
+    const sameLine =
+      last !== undefined && one[last.from]?.line === one[Math.min(each.from, one.length - 1)]?.line
+    if (last !== undefined && sameLine && each.from - last.to <= NEAR) {
+      joined[joined.length - 1] = { ...last, to: each.to, otherTo: each.otherTo }
+    } else joined.push(each)
+  }
+  return joined
+}
+
+/** a stretch as far as the numbers and words it begins and ends in go: half a number is no reading of it */
+const whole = (
+  { from, to, otherFrom, otherTo }: Apart,
+  one: readonly Letter[],
+  other: readonly Letter[],
+): Apart => {
+  const { line } = one[Math.min(from, one.length - 1)]!
+  const goesOn = (at: number, there: number, beside: readonly (Letter | undefined)[]) =>
+    one[at]?.line === line &&
+    JOINED.test(one[at].said) &&
+    one[at].said === other[there]?.said &&
+    beside.some((letter) => letter !== undefined && JOINED.test(letter.said))
+  while (goesOn(from - 1, otherFrom - 1, [one[from], other[otherFrom]])) {
+    from -= 1
+    otherFrom -= 1
+  }
+  while (goesOn(to, otherTo, [one[to - 1], other[otherTo - 1]])) {
+    to += 1
+    otherTo += 1
+  }
+  return { from, to, otherFrom, otherTo }
+}
+
+const heldAgainst = (page: number, first: readonly Row[], second: readonly Row[]): HeldAgainst => {
   const [one, other] = [lettersOf(first), lettersOf(second)]
   const idOf = (line: number) => `${String(page)}-${String(line + 1)}`
-  const cellsOf = (text: string): readonly string[] | undefined => {
-    const cells = text.split('|').map((cell) => cell.trim())
-    return cells.length > 1 ? cells : undefined
-  }
-  const plain = (line: ReadLine, at: number, place = line.place): PageLine => {
-    const cells = cellsOf(line.text)
-    return {
-      id: idOf(at),
-      text: cells === undefined ? line.text : cells.filter((cell) => cell !== '').join(' '),
-      place,
-      ...(cells ? { cells } : {}),
-    }
-  }
+  const kept = (row: Row, at: number, place = row.place): PageLine => ({
+    id: idOf(at),
+    ...row,
+    place,
+  })
   if (one.length === 0 || other.length === 0 || Math.max(one.length, other.length) > MOST_LETTERS) {
-    return { lines: first.map((line, at) => plain(line, at)), doubts: [], apart: 0 }
+    return { lines: first.map((row, at) => kept(row, at)), doubts: [], apart: 0, asked: 0 }
   }
   const { matches, apart } = compared(one, other)
 
@@ -172,92 +305,41 @@ export const twiceRead = (
     const there = other[match]!.line
     seats[line]!.set(there, (seats[line]!.get(there) ?? 0) + 1)
   }
-  const lines = first.map((line, at) => {
+  const lines = first.map((row, at) => {
     const own = one.filter((letter) => letter.line === at).length
     const places = [...seats[at]!].flatMap(([there, many]) => {
       const { place } = second[there]!
       return place !== null && many >= Math.max(1, own * 0.2) ? [place] : []
     })
-    return plain(line, at, places.length > 0 ? boxOf(places) : line.place)
+    return kept(row, at, places.length > 0 ? boxOf(places) : row.place)
   })
 
-  const joined: Apart[] = []
-  for (const each of apart) {
-    const last = joined.at(-1)
-    const sameLine =
-      last !== undefined && one[last.from]?.line === one[Math.min(each.from, one.length - 1)]?.line
-    if (last !== undefined && sameLine && each.from - last.to <= NEAR) {
-      joined[joined.length - 1] = { ...last, to: each.to, otherTo: each.otherTo }
-    } else joined.push(each)
-  }
-
-  const say = (letters: readonly Letter[], lines_: readonly ReadLine[]): string => {
-    if (letters.length === 0) return ''
-    const [begin, end] = [letters[0]!, letters.at(-1)!]
-    // as it is written, with the room it has
-    if (begin.line === end.line) {
-      return lines_[begin.line]!.text.slice(begin.at, end.at + end.said.length)
-    }
-    return letters.map(({ said }) => said).join('')
-  }
-
+  const [ownCells, otherCells] = [cellsIn(one, first), cellsIn(other, second)]
   const doubts: DoubtDraft[] = []
-  let odd = 0
-  for (const each of joined) {
-    let { from, to, otherFrom, otherTo } = each
-    const said = [one.slice(from, to), other.slice(otherFrom, otherTo)] as const
-    if (said.every((letters) => POINTS.test(letters.map((letter) => letter.said).join(''))))
+  let [odd, asked] = [0, 0]
+  for (const each of stretchesOf(apart, one)) {
+    const own = one.slice(each.from, each.to)
+    const theirs = other.slice(each.otherFrom, each.otherTo)
+    if ([own, theirs].every((letters) => POINTS.test(letters.map(({ said }) => said).join('')))) {
       continue
+    }
+    // a cell both of them saw in the same place was only read at another turn
+    if (besides(own, ownCells, otherCells) === besides(theirs, otherCells, ownCells)) continue
     // a stretch only one of them saw says something of the other, not of the page
-    const longest = Math.max(to - from, otherTo - otherFrom)
-    if ((to > from && otherTo > otherFrom) || longest <= SLIP) odd += longest
-    // half a number is no reading of it
-    const within = (i: number) =>
-      one[i] !== undefined && one[i]!.line === one[Math.min(from, one.length - 1)]!.line
-    while (
-      from > 0 &&
-      otherFrom > 0 &&
-      within(from - 1) &&
-      JOINED.test(one[from - 1]!.said) &&
-      one[from - 1]!.said === other[otherFrom - 1]!.said &&
-      [one[from], other[otherFrom]].some(
-        (letter) => letter !== undefined && JOINED.test(letter.said),
-      )
-    ) {
-      from -= 1
-      otherFrom -= 1
-    }
-    while (
-      to < one.length &&
-      otherTo < other.length &&
-      within(to) &&
-      JOINED.test(one[to]!.said) &&
-      one[to]!.said === other[otherTo]!.said &&
-      [one[to - 1], other[otherTo - 1]].some(
-        (letter) => letter !== undefined && JOINED.test(letter.said),
-      )
-    ) {
-      to += 1
-      otherTo += 1
-    }
+    const longest = Math.max(own.length, theirs.length)
+    if ((own.length > 0 && theirs.length > 0) || longest <= SLIP) odd += longest
+    asked += longest
+
+    const { from, to, otherFrom, otherTo } = whole(each, one, other)
     // what only the second saw stands after the letter before it
     const seat = one[Math.min(from, one.length - 1)]!
-    const line =
-      from < one.length && (to > from || from === 0 || seat.at > 0)
-        ? seat.line
-        : one[from - 1]!.line
-    const text = lines[line]!.text
-    const reading = say(
-      one.slice(from, to).filter((letter) => letter.line === line),
-      lines,
-    )
-    const at =
-      to > from
-        ? text.indexOf(reading, Math.max(0, one[from]!.at - 2))
-        : from > 0 && one[from - 1]!.line === line
-          ? one[from - 1]!.at + one[from - 1]!.said.length
-          : 0
-    const start = at === -1 ? 0 : at
+    const { line } =
+      from < one.length && (to > from || from === 0 || seat.at > 0) ? seat : one[from - 1]!
+    const { text } = first[line]!
+    const inLine = one.slice(from, to).filter((letter) => letter.line === line)
+    const before = one[from - 1]
+    const start = inLine[0]?.at ?? (before?.line === line ? before.at + before.length : 0)
+    const reading = say(inLine, first)
     doubts.push({
       line: idOf(line),
       before: text.slice(Math.max(0, start - AROUND), start),
@@ -265,5 +347,45 @@ export const twiceRead = (
       readings: [reading, say(other.slice(otherFrom, otherTo), second)],
     })
   }
-  return { lines, doubts, apart: odd / one.length }
+  return { lines, doubts, apart: odd / one.length, asked }
+}
+
+/**
+ * The lines of the second in the order the first has them, by where both of
+ * them stand: one reads a table across and the other down it, and neither is
+ * wrong. A line that stands on none of the first's stays behind the one before.
+ */
+const inTheOrderOf = (first: readonly Row[], second: readonly Row[]): readonly Row[] => {
+  let last = -1
+  return second
+    .map((line, at) => {
+      const over = first.map(({ place }) =>
+        place === null || line.place === null ? 0 : shared(place, line.place),
+      )
+      const most = Math.max(0, ...over)
+      if (most > 0) last = over.findIndex((area) => area >= most / 2)
+      return { line, at, seat: last }
+    })
+    .toSorted((a, b) => a.seat - b.seat || a.at - b.at)
+    .map(({ line }) => line)
+}
+
+/** so much of a page read in two ways is a page nobody can be sure of */
+const UNCLEAR = 0.015
+const UNCLEAR_LEAST = 4
+/** and as much of it as this means that one of them did not read this page at all */
+const STRANGERS = 0.5
+
+export const twiceRead = (
+  page: number,
+  first: readonly ReadLine[],
+  second: readonly ReadLine[],
+): TwiceRead => {
+  const [own, theirs] = [first.map(rowOf), second.map(rowOf)]
+  const asRead = heldAgainst(page, own, theirs)
+  const ordered = asRead.asked === 0 ? asRead : heldAgainst(page, own, inTheOrderOf(own, theirs))
+  const { lines, doubts, apart } = ordered.asked < asRead.asked ? ordered : asRead
+  // two that have next to nothing in common say nothing of any place on it
+  if (apart > STRANGERS) return { lines, doubts: [], unclear: true }
+  return { lines, doubts, unclear: apart > UNCLEAR && doubts.length >= UNCLEAR_LEAST }
 }

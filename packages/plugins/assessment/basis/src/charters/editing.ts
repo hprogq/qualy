@@ -17,8 +17,10 @@ import {
   confirmPage,
   db,
   doubtsOf,
+  dropOpenDoubts,
   type EditionRow,
   keepPage,
+  markPage,
   type PageRow,
   pagesOf,
   settleDoubt,
@@ -27,7 +29,7 @@ import {
 import { pictureOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
 import { made } from './reading.ts'
-import { type ReadLine, twiceRead } from './scans.ts'
+import { type ReadLine, seated, twiceRead } from './scans.ts'
 import type { Dropped } from './shapes.ts'
 
 // An edition put right before it is published.
@@ -521,8 +523,7 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
             yield* firstRead(as.tenantId, held, page, again, said)
             return { doubts: 0 }
           }
-          const before = yield* doubtsOf(as.tenantId, held.id)
-          const { doubts } = twiceRead(
+          const { doubts, unclear } = twiceRead(
             number,
             page.lines.map(({ text, cells, place }) => ({
               text: cells ? cells.join(' | ') : text,
@@ -530,19 +531,22 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
             })),
             again,
           )
-          const known = new Set(before.map(({ line, readings }) => `${line} ${readings.join('/')}`))
-          // a place somebody has settled is not asked about once more
-          const fresh = doubts.filter(({ line, readings }) => {
-            const same = before.some(
-              (one) => one.line === line && one.settled !== null && readings.includes(one.settled),
-            )
-            return !same && !known.has(`${line} ${readings.join('/')}`)
-          })
+          // where two of the three who read it by now say the same there is no doubt any more
+          yield* dropOpenDoubts(as.tenantId, held.id, number)
+          const settled = (yield* doubtsOf(as.tenantId, held.id)).filter(
+            ({ page: on, settled: words }) => on === number && words !== null,
+          )
+          // and a place somebody has settled is not asked about once more
+          const fresh = doubts.filter(
+            ({ line, readings }) =>
+              !settled.some((one) => one.line === line && readings.includes(one.settled!)),
+          )
           yield* addDoubts(
             as.tenantId,
             held.id,
-            fresh.map((doubt, n) => ({ ...doubt, page: number, position: before.length + n })),
+            seated(fresh).map((doubt) => ({ ...doubt, page: number })),
           )
+          yield* markPage(as.tenantId, held.id, number, unclear)
           return { doubts: fresh.length }
         }),
       )

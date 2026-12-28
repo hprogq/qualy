@@ -35,7 +35,7 @@ import { likenessOf } from './likeness.ts'
 import { type NameFound, nameOf, topicsOf } from './naming.ts'
 import { secretOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
-import { type DoubtDraft, twiceRead } from './scans.ts'
+import { type DoubtDraft, seated, twiceRead } from './scans.ts'
 import type { Dropped, PageLine, Remark, Seen } from './shapes.ts'
 import { type Inlaid, linesOfPage, partsOf, refusalOf, sourceOf } from './source.ts'
 
@@ -60,9 +60,6 @@ const SIDE = 1_600
 /** pages read by models side by side */
 const PAGES_BESIDE = 3
 const PAGE_TOKENS = 8_000
-/** so much of a page read in two ways is a page nobody can be sure of */
-const UNCLEAR = 0.015
-const UNCLEAR_LEAST = 4
 /** a picture smaller than this part of its page is a mark and has nothing to say */
 const FIGURE_LEAST = 40_000
 const FIGURES_MOST = 4
@@ -109,7 +106,7 @@ const readPicture = Effect.fnUntraced(function* (
   // either of them can be read alone; it is only less sure
   const words = first ?? second
   if (words === null) return null
-  const { lines, doubts, apart } = twiceRead(
+  const { lines, doubts, unclear } = twiceRead(
     page,
     linesIn(words),
     first === null || second === null ? [] : linesIn(second),
@@ -117,7 +114,7 @@ const readPicture = Effect.fnUntraced(function* (
   return {
     lines,
     doubts,
-    unclear: apart > UNCLEAR && doubts.length >= UNCLEAR_LEAST,
+    unclear,
     seen: {
       by: [
         ...(first === null ? [] : [{ model: 'read', prompt: COPY.id, said: first }]),
@@ -321,12 +318,13 @@ export const made = (pages: readonly PageRow[]) => {
   const source = sourceOf(pages)
   const { clauses, left } = clausesOf(cut(source))
   const order = new Map(source.map(({ id }, at) => [id, at]))
-  const doubts = pages
-    .flatMap(({ number, seen }) =>
-      (seen?.doubts ?? []).map((doubt) => ({ page: number, ...doubt })),
-    )
-    .toSorted((a, b) => (order.get(a.line) ?? 0) - (order.get(b.line) ?? 0))
-    .map((doubt, position) => ({ ...doubt, position }))
+  const doubts = seated(
+    pages
+      .flatMap(({ number, seen }) =>
+        (seen?.doubts ?? []).map((doubt) => ({ page: number, ...doubt })),
+      )
+      .toSorted((a, b) => (order.get(a.line) ?? 0) - (order.get(b.line) ?? 0)),
+  )
   return { source, clauses, left, doubts }
 }
 

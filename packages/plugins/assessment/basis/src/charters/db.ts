@@ -278,6 +278,17 @@ export const confirmPage = (
       .execute(),
   )
 
+export const markPage = (tenantId: string, editionId: string, number: number, unclear: boolean) =>
+  db.query((k) =>
+    k
+      .updateTable('CharterPage')
+      .set({ unclear })
+      .where('tenantId', '=', tenantId)
+      .where('editionId', '=', editionId)
+      .where('number', '=', number)
+      .execute(),
+  )
+
 export interface DoubtRow {
   readonly id: string
   readonly page: number
@@ -299,11 +310,24 @@ export const doubtsOf = (tenantId: string, editionId: string) =>
         .select(DOUBT)
         .where('tenantId', '=', tenantId)
         .where('editionId', '=', editionId)
+        .orderBy('page')
         .orderBy('position')
         .orderBy('id')
         .execute(),
     )
     .pipe(Effect.map((rows) => rows as readonly DoubtRow[]))
+
+/** what is still in doubt on a page, taken away for another reading of it to say anew */
+export const dropOpenDoubts = (tenantId: string, editionId: string, page: number) =>
+  db.query((k) =>
+    k
+      .deleteFrom('CharterDoubt')
+      .where('tenantId', '=', tenantId)
+      .where('editionId', '=', editionId)
+      .where('page', '=', page)
+      .where('settled', 'is', null)
+      .execute(),
+  )
 
 export const settleDoubt = (
   tenantId: string,
