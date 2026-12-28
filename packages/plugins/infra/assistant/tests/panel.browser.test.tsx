@@ -106,6 +106,10 @@ describe('a reply that names what it rests on', () => {
     const source = page.getByRole('dialog', { name: '二楼小会议室的预订' })
     await expect.element(source.getByText('周四，3 人参加')).toBeVisible()
     await expect.element(source.getByTestId('assistant-object')).toMatchTextContent('二楼小会议室')
+    // the conversation may be read again meanwhile, and what is open stays so
+    of.go({ turn: turn('completed') })
+    await new Promise((done) => setTimeout(done, 400))
+    await expect.element(source).toBeVisible()
     await userEvent.keyboard('{Escape}')
     await expect.element(source).not.toBeInTheDocument()
     await expect.element(cite).toHaveFocus()

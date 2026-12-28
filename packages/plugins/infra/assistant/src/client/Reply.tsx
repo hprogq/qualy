@@ -10,13 +10,8 @@ const s = stylex.create({
   text: { marginBlock: 12 },
   // it reads on as a part of the sentence, and says that there is more behind it
   cite: {
-    padding: 0,
-    borderWidth: 0,
     borderRadius: 3,
-    font: 'inherit',
-    textAlign: 'start',
-    color: 'inherit',
-    backgroundColor: 'transparent',
+    boxDecorationBreak: 'clone',
     textDecorationLine: 'underline',
     textDecorationStyle: 'dotted',
     textDecorationColor: {
@@ -46,14 +41,21 @@ function Source({ cite }: { cite: Cited }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        {/* a long name goes on over the end of a line, which a button never does */}
+        <span
+          role="button"
+          tabIndex={0}
           data-testid="assistant-cite"
           title={m.showSource()}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            event.currentTarget.click()
+          }}
           {...stylex.props(s.cite)}
         >
           {cite.name}
-        </button>
+        </span>
       </PopoverTrigger>
       <PopoverContent align="start" width={340} aria-label={cite.name}>
         <div {...stylex.props(s.head)}>
