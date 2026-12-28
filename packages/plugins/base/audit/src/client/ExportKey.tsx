@@ -2,6 +2,7 @@ import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
+import { FolioKey } from '@qualy/ui/folio'
 import { Effect, Stream } from 'effect'
 import { Button } from '@qualy/ui/button'
 import { Checkbox } from '@qualy/ui/checkbox'
@@ -77,10 +78,14 @@ export function ExportKey({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={total === 0} data-testid="trail-export">
-          <DownloadIcon aria-hidden />
-          {m.export_key()}
-        </Button>
+        <FolioKey
+          worded
+          variant="outline"
+          disabled={total === 0}
+          data-testid="trail-export"
+          icon={DownloadIcon}
+          label={m.export_key()}
+        />
       </PopoverTrigger>
       <PopoverContent align="end" width={300}>
         <div {...stylex.props(styles.box)}>

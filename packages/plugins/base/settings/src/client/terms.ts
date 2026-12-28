@@ -30,3 +30,8 @@ export function useTerm(term: TermRef): string {
   // settings plugin provides one, which is a harness and never a product
   return words?.[term.id] ?? term.id
 }
+
+/** how many words the tenant may choose; none where nothing provides them */
+export function useTermCount(): number {
+  return Object.keys(useDocumentContext(TERMS_CONTEXT) ?? {}).length
+}

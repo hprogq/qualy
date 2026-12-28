@@ -6,6 +6,7 @@ import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import {
   actLog,
+  actLogFigure,
   APP_SHELL,
   permissionOf,
   personAside,
@@ -59,6 +60,12 @@ const plugin = Plugin.define(
     key: actLog.key,
     id: 'audit/act-log',
     component: Ui.react('./client/ActLogSlot'),
+    visibility: permissionOf('audit.event.read'),
+  }),
+  Ui.slot({
+    key: actLogFigure.key,
+    id: 'audit/act-log-figure',
+    component: Ui.react('./client/ActLogFigure'),
     visibility: permissionOf('audit.event.read'),
   }),
   // somebody's part of the trail, among the sides of them

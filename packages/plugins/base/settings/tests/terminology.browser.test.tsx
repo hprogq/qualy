@@ -215,3 +215,23 @@ it('is written in the hand as it is at a desk, within the window', async () => {
   await vi.waitFor(() => expect(put).toHaveBeenCalledOnce())
   await page.viewport(1280, 800)
 })
+
+it('stands the terms under what they belong to where the contents are not beside them', async () => {
+  const { categories, terms } = terminology()
+  const two = {
+    categories: [...categories, { id: 'probe/units', label: '组织', order: 20 }],
+    terms: [...terms, { ...terms[0]!, id: 'probe/unit', categoryId: 'probe/units', label: '单位' }],
+  }
+  await page.viewport(390, 844)
+  await open({ getTerminology: () => Effect.succeed(two) })
+  const headings = () =>
+    page
+      .getByTestId('terminology-page')
+      .getByRole('heading', { level: 2 })
+      .elements()
+      .map((one) => one.textContent)
+  await expect.poll(headings).toEqual(['用户与登录', '组织'])
+  // a desk has their names in the contents
+  await page.viewport(1280, 800)
+  await expect.poll(headings).toEqual([])
+})

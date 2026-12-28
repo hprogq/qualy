@@ -1,24 +1,22 @@
 import { useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { PlusIcon, UsersIcon } from 'lucide-react'
+import { UsersIcon } from 'lucide-react'
+import { aboveIn } from '@qualy/web-table/unit-cards'
+import { PeopleLines } from './PeopleLines.tsx'
+import { AddKeys } from './AddKeys.tsx'
 import { authTerms } from '@qualy/auth-contract/terms'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { FolioBody, FolioHead, FolioNote, FolioSheet, HandLine } from '@qualy/ui/folio'
+import { FolioBody, FolioHead, FolioNote, FolioSheet } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { Nothing } from '@qualy/ui/nothing'
 import { Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import {
-  peopleActs,
-  type PeopleActsContext,
-  usersPageActions,
-  type UsersPageActionsContext,
-} from '@qualy/ui-contract'
+import { peopleActs, type PeopleActsContext } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { UiSlot, useApi, useLoadFailure, useRunApi } from '@qualy/web-runtime'
 import { useWhen } from '@qualy/web-runtime/when'
@@ -39,7 +37,6 @@ import { authApi } from '../../api.ts'
 import { type PersonState, stateWords } from '../state-words.ts'
 import { ExportKey } from './ExportKey.tsx'
 import type { PeopleFrame, PersonLine } from './frame.ts'
-import { NewUser } from './NewUser.tsx'
 import { numbersListed } from './numbers.ts'
 import { NumbersDialog } from './NumbersDialog.tsx'
 import type { PeopleAct } from './PeopleDialogs.tsx'
@@ -110,7 +107,6 @@ export function DirectorySheet({
   const when = useWhen()
   const words = useColumnWords('people')
   const number = useTerm(authTerms.businessNumber)
-  const [making, setMaking] = useState(false)
   const [finding, setFinding] = useState(false)
   const { table, numbers } = place
   const page = waits ? undefined : list.data
@@ -242,30 +238,14 @@ export function DirectorySheet({
       }}
     />
   )
-  const adding = manages && (
-    <>
-      <UiSlot
-        token={usersPageActions}
-        waitForFirstPaint
-        context={
-          {
-            anchorNodeId: table.unitId,
-            onChanged: () => void refresh(),
-          } satisfies UsersPageActionsContext
-        }
-      />
-      <Button data-testid="user-new" onClick={() => setMaking(true)}>
-        <PlusIcon aria-hidden />
-        {m.users_new()}
-      </Button>
-    </>
-  )
+  const adding = manages && <AddKeys directory={directory} frame={frame} unitId={table.unitId} />
   return (
     <FolioSheet>
       <FolioHead
         page={m.users_title()}
         title={waits && table.unitId !== null ? <Words w={104} h={16} /> : title}
         contentsLabel={m.people_choose()}
+        within={unit === undefined ? '' : aboveIn(frame.units, unit.id)}
         {...(line.length > 1
           ? {
               crumb: line
@@ -274,9 +254,9 @@ export function DirectorySheet({
                 .join(' / '),
             }
           : {})}
-        tools={
+        tools={seek}
+        keys={
           <>
-            {seek}
             <ExportKey
               place={place}
               title={title}
@@ -443,24 +423,7 @@ export function DirectorySheet({
                 />
               </AtWidth>
               <AtWidth below={768}>
-                {people.map((row) => (
-                  <HandLine
-                    key={row.id}
-                    data-row={row.id}
-                    name={<Marked text={row.displayName} sought={sought} />}
-                    beside={row.businessNo}
-                    under={
-                      row.roles.length === 0
-                        ? row.unit.name
-                        : m.people_line({
-                            unit: row.unit.name,
-                            roles: row.roles.map(({ name }) => name).join(m.numbers_and()),
-                          })
-                    }
-                    end={row.state === 'active' ? last(row) : <StateMark state={row.state} />}
-                    onOpen={() => open(row.id)}
-                  />
-                ))}
+                <PeopleLines people={people} sought={sought} onOpen={open} />
               </AtWidth>
             </>
           )}
@@ -500,15 +463,6 @@ export function DirectorySheet({
           )}
           <PickedKey name={m.people_delete()} {...many(mine)} onPress={act('delete', mine)} />
         </ListFoot>
-      )}
-      {making && (
-        <NewUser
-          frame={frame}
-          unitId={table.unitId}
-          usual={factsOf(page?.facts ?? [], 'type').values[0]?.key}
-          onMade={refresh}
-          onClose={() => setMaking(false)}
-        />
       )}
       {finding && (
         <NumbersDialog

@@ -1,6 +1,7 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { type ReactNode, use } from 'react'
+import * as stylex from '@stylexjs/stylex'
 import { MoreHorizontalIcon } from 'lucide-react'
 
 import { Button } from './button.tsx'
@@ -11,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './dropdown-menu.tsx'
+import { InLevel, levelGlyph, levelKey } from './folio/key.tsx'
 
 export interface MoreAct {
   readonly name: ReactNode
@@ -40,6 +42,7 @@ export function MoreMenu({
   disabled?: boolean
   testId?: string
 }) {
+  const level = use(InLevel)
   const shown = groups
     .map((group) => group.filter((act) => act !== false))
     .filter((group) => group.length > 0)
@@ -48,13 +51,14 @@ export function MoreMenu({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant={outlined ? 'outline' : 'ghost'}
-          size={outlined ? 'icon' : 'icon-sm'}
+          variant={outlined && !level ? 'outline' : 'ghost'}
+          size={outlined || level ? 'icon' : 'icon-sm'}
           disabled={disabled}
           aria-label={label}
           data-testid={testId}
+          {...(level ? { className: stylex.props(levelKey).className } : {})}
         >
-          <MoreHorizontalIcon aria-hidden />
+          <MoreHorizontalIcon aria-hidden {...(level ? stylex.props(levelGlyph.sign) : {})} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

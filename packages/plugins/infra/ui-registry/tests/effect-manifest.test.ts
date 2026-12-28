@@ -44,6 +44,7 @@ const label = literal('Item')
 const publicPage = definePage({ id: 'test/public', path: '/public' })
 const memberPage = definePage({ id: 'test/member', path: '/member' })
 const gatedPage = definePage({ id: 'test/gated', path: '/shelves/:shelfId/:thingId' })
+const frontPage = definePage({ id: 'test/front', path: '/things' })
 const orphanPage = definePage({ id: 'test/orphan', path: '/orphan' })
 
 /** one plugin's worth of surfaces, since the registry takes them one at a time */
@@ -92,6 +93,13 @@ const surfaces = [
         visibility: permissionOf('test.thing.read'),
         navigation: { label, order: 3, group: 'test/restricted' },
       },
+      // the front page of the section the gated page is filed under
+      {
+        page: frontPage,
+        component: reactComponent('./client/FrontPage'),
+        layout: APP_SHELL,
+        visibility: AUTHENTICATED,
+      },
       // no provider ships this contract, so the page cannot be framed
       {
         page: orphanPage,
@@ -105,7 +113,7 @@ const surfaces = [
       {
         collection: navigationGroups,
         id: 'test/restricted',
-        value: { id: 'test/restricted', label, order: 1 },
+        value: { id: 'test/restricted', label, order: 1, home: 'test/front' },
         visibility: AUTHENTICATED,
       },
       {
@@ -257,6 +265,21 @@ describe('the manifest over the wire', () => {
     expect(groups(denied)).toEqual([])
   })
 
+  it('offers the front page of a section to whoever finds something under it', async () => {
+    const held = await build(viewer, ['test.thing.read'])
+    const denied = await build(viewer, [])
+    const fronts = (manifest: typeof held) =>
+      (manifest.collections['app-shell/navigation-groups'] ?? []).map(
+        (group) => (group as { home?: string }).home,
+      )
+    // by its address, as the entries of a navigation are
+    expect(fronts(held)).toEqual(['/things'])
+    expect(held.pages.map((page) => page.id)).toContain('test/front')
+    // the page itself asks for a session alone, and would be a list of nothing
+    expect(fronts(denied)).toEqual([])
+    expect(denied.pages.map((page) => page.id)).not.toContain('test/front')
+  })
+
   it('encodes as the response schema it declares', async () => {
     const response = await fetch(`http://127.0.0.1:${port}/api/app/manifest`)
     expect(response.status).toBe(200)
@@ -268,6 +291,7 @@ describe('the manifest over the wire', () => {
     // what the page reads whole, for a reader who named no language: the product's
     expect(body.context).toEqual({ 'probe/words': { locale: 'zh-CN' } })
     expect(body.pages.map((page) => page.id).sort()).toEqual([
+      'test/front',
       'test/gated',
       'test/member',
       'test/public',
@@ -342,6 +366,7 @@ describe('the manifest a viewer receives', () => {
   it('adds a gated surface exactly when the viewer holds its code', async () => {
     const manifest = await build(viewer, ['test.thing.read'])
     expect(manifest.pages.map((page) => page.id).sort()).toEqual([
+      'test/front',
       'test/gated',
       'test/member',
       'test/public',

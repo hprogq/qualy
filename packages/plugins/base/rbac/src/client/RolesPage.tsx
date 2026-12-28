@@ -4,13 +4,13 @@ import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { PlusIcon } from 'lucide-react'
 import { ConfirmDialog } from '@qualy/ui/admin'
-import { Button } from '@qualy/ui/button'
 import {
   ContentsGap,
   ContentsHeading,
   ContentsLine,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioLine,
   FolioPage,
   FolioSheet,
@@ -42,6 +42,7 @@ import { NewRole } from './roles/NewRole.tsx'
 import { permissionsRead } from './roles/reads.ts'
 import { RoleActs } from './roles/RoleActs.tsx'
 import { RoleSheet, type RoleTab } from './roles/RoleSheet.tsx'
+import { useRolesBack } from './roles/use-roles-back.ts'
 import { RolesWaiting } from './roles/RolesWaiting.tsx'
 import { useStanding } from './roles/use-standing.ts'
 import { kindWords } from './roles/words.ts'
@@ -102,19 +103,23 @@ function RoleHead({
           )}
         </span>
       }
-      tools={
+      keys={
         <>
           {role.status === 'draft'
             ? canManage && (
-                <Button disabled={standing.isPending} onClick={() => standing.setStatus('active')}>
-                  {m.role_enable()}
-                </Button>
+                <FolioKey
+                  label={m.role_enable()}
+                  disabled={standing.isPending}
+                  onClick={() => standing.setStatus('active')}
+                />
               )
             : onGive !== undefined && (
-                <Button data-testid="role-give" onClick={onGive}>
-                  <PlusIcon aria-hidden />
-                  {m.role_give()}
-                </Button>
+                <FolioKey
+                  data-testid="role-give"
+                  icon={PlusIcon}
+                  label={m.role_give()}
+                  onClick={onGive}
+                />
               )}
           {canManage && (
             <RoleActs
@@ -222,12 +227,14 @@ function Roles({
   const openRole = (id: string) => show({ role: id })
   const onTab = (next: string) => write({ tab: next === 'codes' ? '' : next, q: '' })
   const { canManage } = rules.capabilities
+  const back = useRolesBack()
   return (
     <>
       <FolioPage
         title={m.roles_title()}
         note={m.role_peopleNote()}
         opened={log ? LOG : (role?.id ?? '')}
+        back={back}
         lines={
           <>
             <ContentsLine
@@ -313,13 +320,22 @@ function Roles({
                 page={m.roles_title()}
                 title={m.role_all()}
                 contentsLabel={m.role_choose()}
+                {...(readable
+                  ? {
+                      handKeys: (
+                        <FolioKey label={m.role_log()} onClick={() => show({ view: LOG })} />
+                      ),
+                    }
+                  : {})}
                 {...(canManage
                   ? {
-                      tools: (
-                        <Button data-testid="role-new" onClick={() => setMaking(true)}>
-                          <PlusIcon aria-hidden />
-                          {m.role_new()}
-                        </Button>
+                      keys: (
+                        <FolioKey
+                          data-testid="role-new"
+                          icon={PlusIcon}
+                          label={m.role_new()}
+                          onClick={() => setMaking(true)}
+                        />
                       ),
                     }
                   : {})}

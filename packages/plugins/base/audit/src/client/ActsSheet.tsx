@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ScrollTextIcon } from 'lucide-react'
+import { TrailFilterKey, TrailTabs } from './TrailHand.tsx'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -112,16 +113,17 @@ export function ActsSheet({ trail, title }: { trail: TrailState; title: string }
         contentsLabel={m.trail_choose()}
         tools={
           <>
-            <Seek
-              alone
-              label={m.acts_seek()}
-              sought={sought}
-              onSeek={(search) => moves.go({ search })}
-            />
-            <DaysKey trail={trail} />
-            <ExportKey trail={trail} title={title} total={total} />
+            <Seek label={m.acts_seek()} sought={sought} onSeek={(search) => moves.go({ search })} />
+            <AtWidth from={768}>
+              <DaysKey trail={trail} />
+            </AtWidth>
+            <AtWidth below={768}>
+              <TrailFilterKey trail={trail} />
+            </AtWidth>
           </>
         }
+        keys={<ExportKey trail={trail} title={title} total={total} />}
+        handLine={<TrailTabs trail={trail} />}
       />
       <FolioBody xstyle={styles.body} data-testid="trail-body">
         <DaysBand

@@ -392,15 +392,21 @@ export const shellFirstPaint = async (browser: Browser) => {
         try {
           await page.goto(site + address, { waitUntil: 'commit' })
           const heading = page.getByRole('heading', { level: 1 })
-          const head = page.locator('[data-shell-head]')
+          // on a phone each of them is a page under the first of its application, and
+          // begins with a line of its own in the place of the product's
+          const hand = width < 768
+          const head = page
+            .locator(hand ? '[data-slot="folio-under"]' : '[data-shell-head]')
+            .filter({ visible: true })
+            .first()
           const side = page.getByTestId('side-nav')
           await heading.waitFor()
-          // drawn as a chart in a wide window and as lines in the hand; where
-          // the width is not known yet both are there, and one of them is seen
+          // drawn as a chart in a wide window, and in the hand as cards of the units
+          // that stand under each other
           const treeRows = () =>
             inPage<readonly { name: string; says: string }[]>(
               page,
-              `[...document.querySelectorAll('[data-testid="structure-chart"] [data-unit], [data-testid="units-list"] [data-row]')]
+              `[...document.querySelectorAll('[data-testid="structure-chart"] [data-unit], [data-testid="structure-contents"] [data-line*="-"]')]
                 .filter(row => row.getClientRects().length > 0)
                 .map(row => ({
                   name: (row.querySelector('span span span') ?? row.querySelector('span')).textContent,
@@ -410,7 +416,7 @@ export const shellFirstPaint = async (browser: Browser) => {
           if (address === '/organization/tree')
             await page
               .getByTestId('structure-chart')
-              .or(page.getByTestId('units-list'))
+              .or(page.getByTestId('structure-contents').locator('[data-line*="-"]'))
               .filter({ visible: true })
               .first()
               .waitFor()

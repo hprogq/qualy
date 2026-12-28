@@ -28,6 +28,10 @@
       "react-server": "./src/client/FormulaTemplatesPage.server.tsx",
       "default": "./src/client/FormulaTemplatesPage.tsx"
     },
+    "./client/FrontFigures": {
+      "react-server": "./src/client/FrontFigures.server.tsx",
+      "default": "./src/client/FrontFigures.tsx"
+    },
     "./client/api": "./src/client/api.ts",
     "./client/browser": "./src/client/browser.ts",
     "./client/monaco-setup": "./src/client/code/monaco-setup.ts",

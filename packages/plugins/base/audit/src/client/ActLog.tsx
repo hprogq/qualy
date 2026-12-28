@@ -18,6 +18,7 @@ import { ActDrawer } from './ActDrawer.tsx'
 import { auditApi } from './api.ts'
 import { Ended, Targets } from './cells.tsx'
 import { ChangeWords } from './ChangeWords.tsx'
+import { logRead } from './reads.ts'
 import { actorWord, actWord } from './words.ts'
 import * as m from '#messages'
 
@@ -124,19 +125,10 @@ export function ActLog(of: ActLogContext) {
   const zone = useReaderZone()
   const { moment } = useWhen()
   const [open, setOpen] = useState('')
-  const asked = {
-    zone,
-    ...('kinds' in of
-      ? { kinds: of.kinds.join(',') }
-      : 'by' in of
-        ? { actorId: of.by }
-        : { targetKind: of.kind, targetId: of.id }),
-  }
   const read = useInfiniteQuery({
-    queryKey: [...query.audit.listAuditActs.key({ query: asked }), 'pages'],
+    queryKey: [...query.audit.listAuditActs.key(logRead(of, zone)), 'pages'],
     ...numberedPages,
-    queryFn: ({ pageParam }) =>
-      run(api.audit.listAuditActs({ query: { ...asked, page: String(pageParam) } })),
+    queryFn: ({ pageParam }) => run(api.audit.listAuditActs(logRead(of, zone, pageParam))),
   })
   const acts: readonly AuditActView[] = read.data?.pages.flatMap(({ items }) => items) ?? []
   return (

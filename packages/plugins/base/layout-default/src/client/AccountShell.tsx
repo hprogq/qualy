@@ -1,5 +1,5 @@
-import { type ReactNode, useMemo } from 'react'
-import { NavLink, useLocation } from 'react-router'
+import { useMemo } from 'react'
+import { useLocation } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
 import {
   accountHeader,
@@ -11,7 +11,8 @@ import {
 import { FolioBack } from '@qualy/ui/folio'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
 import { Skeleton } from '@qualy/ui/skeleton'
-import { UiSlot, usePagesAhead, useUiCollection } from '@qualy/web-runtime'
+import { useIsBelow } from '@qualy/ui/use-mobile'
+import { UiSlot, useBackTo, usePagesAhead, useUiCollection } from '@qualy/web-runtime'
 import { AppFrame } from './AppFrame.tsx'
 import { SideNav } from './SideNav.tsx'
 import { leadsTo, pathsOf, useAppNavigation } from './useAppNavigation.ts'
@@ -56,21 +57,13 @@ export default function AccountShell() {
   const entries = useUiCollection(accountNavigation)
   const groups = useUiCollection(navigationGroups)
   const sections = useMemo(() => filedEntries(entries, groups), [entries, groups])
-  usePagesAhead(leadsTo(pathsOf(sections.flatMap(({ items }) => items)), apps))
+  usePagesAhead(leadsTo(pathsOf(sections.flatMap(({ items }) => items)), apps, useIsBelow(768)))
   const home = apps.find(({ id }) => id === activeApp)?.path
   const atHome = home === undefined || pathname === home
   const first = sections[0]?.items[0]
-  const back = useMemo(
-    () =>
-      atHome
-        ? null
-        : (key: { readonly className: string; readonly children: ReactNode }) => (
-            <NavLink to={home} aria-label={m.account_back()} {...key} />
-          ),
-    [atHome, home],
-  )
+  const back = useBackTo(home ?? '/', m.account_back())
   return (
-    <FolioBack value={back}>
+    <FolioBack value={atHome ? null : back}>
       <AppFrame
         apps={apps}
         activeApp={activeApp}

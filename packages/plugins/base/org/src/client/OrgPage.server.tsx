@@ -2,10 +2,11 @@ import { Schema } from 'effect'
 import { uuidInput } from '@qualy/api-kit/schema'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { QueryHydration } from '@qualy/web-runtime/query-hydration'
-import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
+import { actLogFigure } from '@qualy/ui-contract'
+import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { answersOf } from '@qualy/web-rsc/queries'
 import { orgApi } from './api.ts'
-import { binPage } from './reads.ts'
+import { binPage, UNITS_LOG } from './reads.ts'
 import { structureReads } from './structure-reads.server.ts'
 import OrgPage from './OrgPage.tsx'
 
@@ -14,6 +15,21 @@ import OrgPage from './OrgPage.tsx'
 // when the open one was made.
 
 const namesUnit = Schema.is(uuidInput)
+
+/** at its contents, with which it begins on a phone, how much there is of the record of them */
+export const prefetch: SurfacePrefetch = async ({ manifest, url }) => {
+  const opened = ['node', 'view'].some((word) => (url.searchParams.get(word) ?? '') !== '')
+  return {
+    slotReferences: opened
+      ? []
+      : (manifest.slots[actLogFigure.key] ?? []).map(({ id }) => ({
+          kind: 'slot',
+          slot: actLogFigure.key,
+          id,
+          contexts: [UNITS_LOG],
+        })),
+  }
+}
 
 export default async function Org() {
   const nodeId = renderRequest().url.searchParams.get('node') ?? ''

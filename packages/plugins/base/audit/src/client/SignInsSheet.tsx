@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { LogInIcon } from 'lucide-react'
+import { TrailFilterKey, TrailTabs } from './TrailHand.tsx'
 import { deviceWords } from '@qualy/auth-contract/user-agent'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { ObjectLink, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
@@ -153,15 +154,20 @@ export function SignInsSheet({ trail }: { trail: TrailState }) {
         tools={
           <>
             <Seek
-              alone
               label={m.signIns_seek()}
               sought={sought}
               onSeek={(search) => moves.go({ search })}
             />
-            <DaysKey trail={trail} />
-            <ExportKey trail={trail} title={m.signIns_title()} total={total} />
+            <AtWidth from={768}>
+              <DaysKey trail={trail} />
+            </AtWidth>
+            <AtWidth below={768}>
+              <TrailFilterKey trail={trail} />
+            </AtWidth>
           </>
         }
+        keys={<ExportKey trail={trail} title={m.signIns_title()} total={total} />}
+        handLine={<TrailTabs trail={trail} />}
       />
       <FolioBody xstyle={styles.body} data-testid="trail-body">
         <DaysBand

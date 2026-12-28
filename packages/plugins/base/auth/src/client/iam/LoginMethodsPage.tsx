@@ -8,6 +8,7 @@ import {
   ContentsWaits,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioPage,
   FolioSheet,
   KeyWaits,
@@ -26,6 +27,7 @@ import {
   usePageQueryUpdate,
   usePageTitle,
   useSlotOffered,
+  useWayBack,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useReaderZone } from '@qualy/web-runtime/when'
@@ -83,6 +85,11 @@ export default function LoginMethodsPage() {
     write({ provider: '', view: '', trial: '', ...next }, { history: 'push' })
   const { canManage = false, canManageTrust = false } = doors.data?.capabilities ?? {}
   const { primary, secondary, resting } = groupsOf(rows)
+  const back = useWayBack({
+    page: 'auth/login-methods',
+    by: ['provider', 'view'],
+    label: commonMessages.action_backTo({ name: m.doors_title() }),
+  })
   const lines = (some: readonly Door[]) =>
     some.map((one) => (
       <ContentsLine
@@ -109,7 +116,8 @@ export default function LoginMethodsPage() {
       <FolioPage
         title={m.doors_title()}
         {...(activity.data === undefined ? {} : { note: m.doors_lately() })}
-        opened={log ? LOG : (door?.id ?? '')}
+        opened={log ? LOG : doors.data === undefined ? doorId : (door?.id ?? '')}
+        back={back}
         {...(doors.isError && doors.data === undefined
           ? {}
           : {
@@ -175,11 +183,16 @@ export default function LoginMethodsPage() {
                     </span>
                   ),
                 })}
+            {...(!log && door === undefined && doorId === '' && readable
+              ? {
+                  handKeys: <FolioKey label={m.log()} onClick={() => show({ view: LOG })} />,
+                }
+              : {})}
             {...(!log && doors.isPending
-              ? { tools: <KeyWaits w={132} /> }
+              ? { keys: <KeyWaits w={132} /> }
               : door !== undefined && (canManage || canManageTrust)
                 ? {
-                    tools: (
+                    keys: (
                       <>
                         {detail.data?.triable === true && (
                           <DoorTrial
@@ -203,7 +216,7 @@ export default function LoginMethodsPage() {
                   }
                 : !log && canManageTrust && (kinds.data?.kinds.length ?? 0) > 0
                   ? {
-                      tools: (
+                      keys: (
                         <NewDoor
                           kinds={kinds.data!.kinds}
                           refresh={refresh}

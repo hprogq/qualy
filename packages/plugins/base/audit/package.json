@@ -8,6 +8,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./api": "./src/api.ts",
+    "./client/ActLogFigure": {
+      "react-server": "./src/client/ActLogFigure.server.tsx",
+      "default": "./src/client/ActLogFigure.tsx"
+    },
     "./client/ActLogSlot": "./src/client/ActLogSlot.tsx",
     "./client/AuditEventsPage": {
       "react-server": "./src/client/AuditEventsPage.server.tsx",

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { useLocation, useNavigation } from 'react-router'
+import { useLocation, useNavigation, useNavigationType } from 'react-router'
 import { askEarly } from './early-pages.ts'
 import { pageShown } from './revisit.ts'
+import { walked } from './trail.ts'
 
 /** how long a pointer rests on a link before its page is asked for */
 const REST_MS = 60
@@ -35,11 +36,13 @@ const isHere = (href: string): boolean => {
  * last but one of a few quick presses that decided where they ended up.
  *
  * It stands in the document through all of its pages, and so also says which of
- * them is on screen (revisit.ts).
+ * them is on screen (revisit.ts), and by which addresses the reader came (trail.ts).
  */
 export function LinkIntent() {
-  const { pathname } = useLocation()
+  const { pathname, search, key } = useLocation()
+  const how = useNavigationType()
   useLayoutEffect(() => pageShown(pathname), [pathname])
+  useLayoutEffect(() => walked(how, key, pathname + search), [how, key, pathname, search])
   const leaving = useNavigation().state !== 'idle'
   const going = useRef(false)
   useLayoutEffect(() => {

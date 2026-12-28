@@ -13,7 +13,7 @@ import { SectionNavigation } from './section-navigation.ts'
 import { useHydrating, usePendingNavigation } from '@qualy/web-runtime'
 
 import type { AppEntry } from './TopBar.tsx'
-import { applicationAt } from './useAppNavigation.ts'
+import { applicationAt, frontOf } from './useAppNavigation.ts'
 import * as m from '#messages'
 
 // The bar at the foot of a narrow window, and the one question it answers:
@@ -555,7 +555,7 @@ export function AppsBar({ apps, activeApp }: { apps: readonly AppEntry[]; active
         id: app.id,
         label: app.label,
         icon: app.icon,
-        to: app.path,
+        to: frontOf(app),
         active: app.id === open,
         current: app.id === activeApp,
       }))}

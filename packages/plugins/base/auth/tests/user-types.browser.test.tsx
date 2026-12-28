@@ -4,6 +4,7 @@ import { Effect } from 'effect'
 import { later, standing } from '@qualy/testkit/browser'
 import type { authApi } from '@qualy/plugin-auth/client/api'
 import type { ApiResult } from '@qualy/web-runtime/api'
+import FrontFigures from '../src/client/iam/FrontFigures.tsx'
 import UserTypesPage from '../src/client/iam/UserTypesPage.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
@@ -407,5 +408,50 @@ describe('the kinds of people in the hand', () => {
     await expect.poll(addressNow).toContain(`type=${PEOPLE.staff}`)
     await page.getByRole('switch', { name: '邮箱密码' }).click()
     await expect.element(foot()).toMatchTextContent('1 处修改未保存')
+  })
+})
+
+describe('what the first page of the application says of them in the hand', () => {
+  const told = async (userTypes: readonly UserType[], navigationId = 'auth/user-types/nav') => {
+    const getUserTypeRules = vi.fn(() => Effect.succeed(rules({ userTypes })))
+    await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        identity: {
+          getUserTypeRules,
+          listAuthProviders: () =>
+            Effect.succeed({
+              providers: [{ status: 'active' }, { status: 'active' }, { status: 'disabled' }],
+              capabilities: { canManage: true, canManageTrust: true },
+            }),
+        },
+      }),
+      children: (
+        <p data-testid="figure">
+          <FrontFigures context={{ navigationId }} />
+        </p>
+      ),
+    })
+    return getUserTypeRules
+  }
+  const figure = () => page.getByTestId('figure')
+
+  it('says how many cannot sign in before it says how many kinds there are', async () => {
+    await told(kinds)
+    await expect.element(figure()).toHaveTextContent('9 人无法登录')
+  })
+
+  it('says how many kinds there are while everybody in use has a way in', async () => {
+    // somebody of a kind that is out of use is not waited for
+    await told(
+      kinds.map((one) => ({ ...one, ...(one.states.shut > 0 && { status: 'disabled' as const }) })),
+    )
+    await expect.poll(() => figure().element().textContent).toBe('4')
+  })
+
+  it('says how many ways in are in service, and asks for nothing else', async () => {
+    const asked = await told(kinds, 'auth/login-methods/nav')
+    await expect.poll(() => figure().element().textContent).toBe('2')
+    expect(asked).not.toHaveBeenCalled()
   })
 })

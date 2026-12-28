@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useState } from 'react'
+import { AtWidth } from '@qualy/ui/at-width'
 import {
   ContentsGap,
   ContentsLine,
@@ -8,7 +9,8 @@ import {
   FolioPage,
   FolioSheet,
 } from '@qualy/ui/folio'
-import { actLog, type ActLogContext } from '@qualy/ui-contract'
+import { actLog } from '@qualy/ui-contract'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import {
   LoadFailure,
   ScreenFill,
@@ -18,17 +20,20 @@ import {
   usePageQueryUpdate,
   usePageTitle,
   useSlotOffered,
+  useWayBack,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
+import { cardedAt } from '@qualy/web-table/unit-cards'
 import { UnitSeek } from '@qualy/web-table/unit-seek'
 import { UnitTreeLines } from '@qualy/web-table/unit-tree-lines'
 import { useUnitTree } from '@qualy/web-table/use-unit-tree'
 import { orgApi } from './api.ts'
-import { binPage } from './reads.ts'
+import { binPage, UNITS_LOG } from './reads.ts'
 import type { OrgShape } from './shape.ts'
 import type { UnitAct } from './structure/acts.ts'
 import { BinSheet } from './structure/BinSheet.tsx'
 import { StructureWaiting } from './structure/StructureWaiting.tsx'
+import { StructureHand } from './structure/StructureHand.tsx'
 import { UnitDialogs } from './structure/UnitDialogs.tsx'
 import { UnitSheet } from './structure/UnitSheet.tsx'
 import { treeUnits } from './structure/units-of.ts'
@@ -41,6 +46,8 @@ import * as m from '#messages'
 
 const LOG = 'log'
 const BIN = 'bin'
+/** the list of all of them, which is opened in the hand: the page begins with its contents there */
+const ALL = 'all'
 /** so many lines of the tree stand open until somebody opens more */
 const AT_FIRST = 40
 /** so few units are found by reading down them */
@@ -88,11 +95,24 @@ function Structure({ shape, refresh }: { shape: OrgShape; refresh: () => Promise
     show({ node: id })
   }
   const whole = !log && !binned && node === undefined
+  // a unit is listed on the page of the one over it, or among the contents
+  const up =
+    node === undefined || cardedAt(shape.nodes, node.id) === null
+      ? undefined
+      : shape.byId.get(node.parentId ?? '')
+  const back = useWayBack({
+    page: 'org/page',
+    ...(up === undefined ? {} : { search: { node: up.id } }),
+    // whichever of them it was opened from
+    isIt: () => true,
+    label: commonMessages.action_backTo({ name: up?.name ?? m.navigation_organization() }),
+  })
   return (
     <>
       <FolioPage
         title={m.navigation_organization()}
-        opened={log ? LOG : binned ? BIN : (node?.id ?? '')}
+        opened={whole ? (view === ALL ? ALL : '') : log ? LOG : binned ? BIN : (node?.id ?? '')}
+        back={back}
         {...(shape.people === null ? {} : { note: m.headcount() })}
         {...(shape.nodes.length > FEW ? { tools: <UnitSeek tree={tree} /> } : {})}
         lines={
@@ -150,7 +170,7 @@ function Structure({ shape, refresh }: { shape: OrgShape; refresh: () => Promise
               contentsLabel={m.units_choose()}
             />
             <FolioBody>
-              <UiSlot token={actLog} context={{ kinds: ['org.node'] } satisfies ActLogContext} />
+              <UiSlot token={actLog} context={UNITS_LOG} />
             </FolioBody>
           </FolioSheet>
         ) : binned ? (
@@ -164,8 +184,26 @@ function Structure({ shape, refresh }: { shape: OrgShape; refresh: () => Promise
             onOpen={open}
             onAct={setAct}
           />
-        ) : (
+        ) : view === ALL ? (
           <WholeSheet shape={shape} refresh={refresh} onOpen={open} onAct={setAct} />
+        ) : (
+          <>
+            <AtWidth from={768}>
+              <WholeSheet shape={shape} refresh={refresh} onOpen={open} onAct={setAct} />
+            </AtWidth>
+            <AtWidth below={768}>
+              <StructureHand
+                shape={shape}
+                readable={readable}
+                deleted={mayBin ? bin.data?.total : null}
+                ways={{ all: ALL, log: LOG, bin: BIN }}
+                refresh={refresh}
+                onShow={(next) => show({ view: next })}
+                onOpen={open}
+                onAct={setAct}
+              />
+            </AtWidth>
+          </>
         )}
       </FolioPage>
       <UnitDialogs

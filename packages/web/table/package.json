@@ -38,6 +38,7 @@
     "./table-menus": "./src/TableMenus.tsx",
     "./tick-cards": "./src/TickCards.tsx",
     "./tick-table": "./src/TickTable.tsx",
+    "./unit-cards": "./src/UnitCards.tsx",
     "./unit-field": "./src/UnitField.tsx",
     "./unit-lines": "./src/unit-lines.ts",
     "./unit-pick": "./src/UnitPick.tsx",

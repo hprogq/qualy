@@ -13,7 +13,13 @@ import {
 } from '@qualy/plugin-assessment/surfaces'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
-import { APP_SHELL, PUBLIC, navigationGroups, permissionOf } from '@qualy/ui-contract'
+import {
+  APP_SHELL,
+  applicationFigure,
+  PUBLIC,
+  navigationGroups,
+  permissionOf,
+} from '@qualy/ui-contract'
 import type * as M from '#messages'
 import { formulaActions } from './actions.ts'
 import { formulaApiGroup } from './api.ts'
@@ -110,6 +116,12 @@ const plugin = Plugin.define(
       order: 30,
       group: 'assessment-formula/library',
     },
+  }),
+  Ui.slot({
+    key: applicationFigure.key,
+    id: 'assessment-formula/figures',
+    component: Ui.react('./client/FrontFigures'),
+    visibility: permissionOf('assessment.formula.author'),
   }),
   Ui.page({
     id: 'assessment-formula/editor',

@@ -19,6 +19,10 @@
       "react-server": "./src/client/BatchListPage.server.tsx",
       "default": "./src/client/BatchListPage.tsx"
     },
+    "./client/LibraryFront": {
+      "react-server": "./src/client/LibraryFront.server.tsx",
+      "default": "./src/client/LibraryFront.tsx"
+    },
     "./client/BatchOverviewPage": {
       "react-server": "./src/client/BatchOverviewPage.server.tsx",
       "default": "./src/client/BatchOverviewPage.tsx"

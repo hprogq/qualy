@@ -2,15 +2,17 @@
 import * as stylex from '@stylexjs/stylex'
 import { BookAIcon } from 'lucide-react'
 import { actLog, type ActLogContext } from '@qualy/ui-contract'
+import { AtWidth } from '@qualy/ui/at-width'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import {
   ScreenFill,
+  UiSlot,
   useLoadFailure,
   usePageQueryState,
   usePageQueryUpdate,
   usePageTitle,
-  UiSlot,
   useSlotOffered,
+  useWayBack,
 } from '@qualy/web-runtime'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
@@ -21,11 +23,13 @@ import {
   FolioBody,
   FolioFoot,
   FolioHead,
+  FolioKey,
   FolioPage,
   FolioSheet,
   FootSpace,
 } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
+import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Seek } from '@qualy/web-table/seek'
 import { TermLines, TermsHead, TermsWait } from './TermLines.tsx'
@@ -44,6 +48,15 @@ const FEW = 8
 const styles = stylex.create({
   moved: { fontWeight: 600 },
   says: { fontSize: 13, color: tokens.mutedForeground },
+  category: {
+    margin: 0,
+    paddingBlock: '18px 4px',
+    paddingInline: layout.pageGutter,
+    fontSize: 13,
+    lineHeight: '20px',
+    fontWeight: 500,
+    color: tokens.mutedForeground,
+  },
 })
 
 export default function TerminologyPage() {
@@ -84,12 +97,18 @@ export default function TerminologyPage() {
     .filter((category) => category.terms.length > 0)
   const show = (next: string) => write({ view: next, q: '' }, { history: 'push' })
   const title = log ? m.terminology_log() : (chosen?.label ?? m.terminology_all())
+  const back = useWayBack({
+    page: 'settings/terminology',
+    by: ['view'],
+    label: commonMessages.action_backTo({ name: m.terminology_title() }),
+  })
   return (
     <>
       <ScreenFill />
       <FolioPage
         title={m.terminology_title()}
         opened={view}
+        back={back}
         lines={
           <>
             <ContentsLine
@@ -134,6 +153,9 @@ export default function TerminologyPage() {
             page={m.terminology_title()}
             title={title}
             contentsLabel={m.terminology_choose()}
+            {...(view === '' && readable
+              ? { handKeys: <FolioKey label={m.terminology_log()} onClick={() => show(LOG)} /> }
+              : {})}
             {...(log || terms.length <= FEW
               ? {}
               : {
@@ -174,6 +196,12 @@ export default function TerminologyPage() {
                     <TermsHead />
                     {listed.map((category) => (
                       <div key={category.id} role="group" aria-label={category.label}>
+                        {/* at a desk the contents beside it have their names */}
+                        {listed.length > 1 && (
+                          <AtWidth below={768}>
+                            <h2 {...stylex.props(styles.category)}>{category.label}</h2>
+                          </AtWidth>
+                        )}
                         {category.terms.map((term) => (
                           <TermLines key={term.id} term={term} drafts={drafts} />
                         ))}

@@ -301,7 +301,10 @@ const styles = stylex.create({
 export interface AppEntry {
   id: string
   label: ResolvedNavigationItem['label']
+  /** its first page */
   path: string
+  /** the page that lists its pages, which is where a phone begins */
+  home?: string | undefined
   items: readonly ResolvedNavigationItem[]
   /** the module's own mark, for surfaces that draw one; the top bar does not */
   icon?: string

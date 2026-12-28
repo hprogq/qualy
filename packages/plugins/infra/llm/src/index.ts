@@ -6,7 +6,7 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { APP_SHELL, appNavigationBadge, permissionOf } from '@qualy/ui-contract'
+import { APP_SHELL, applicationFigure, appNavigationBadge, permissionOf } from '@qualy/ui-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -71,6 +71,12 @@ const plugin = Plugin.define(
         key: appNavigationBadge.key,
         id: 'llm/attention',
         component: Ui.react('./client/AttentionBadge'),
+        visibility: permissionOf(MANAGE),
+      },
+      {
+        key: applicationFigure.key,
+        id: 'llm/figures',
+        component: Ui.react('./client/StageFigure'),
         visibility: permissionOf(MANAGE),
       },
     ],

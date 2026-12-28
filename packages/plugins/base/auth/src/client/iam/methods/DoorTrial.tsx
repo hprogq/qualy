@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { FolioKey } from '@qualy/ui/folio'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -57,14 +58,13 @@ export function DoorTrial({
   })
   return (
     <>
-      <Button
+      <FolioKey
         variant="outline"
         // what is not finished says so on its sheet
         disabled={door.setup !== 'complete'}
+        label={m.trial_act()}
         onClick={() => setAsking(true)}
-      >
-        {m.trial_act()}
-      </Button>
+      />
       <FormDialog
         open={asking}
         title={m.trial_title({ name: door.name })}

@@ -1,5 +1,6 @@
 import type { ApiResult } from '@qualy/web-runtime/api'
 import type { PickedUnit } from '@qualy/web-table/unit-pick'
+import type { CardedUnit } from '@qualy/web-table/unit-cards'
 import type { TableUnit } from '@qualy/web-table/unit-lines'
 import type { authApi } from '../../api.ts'
 
@@ -31,6 +32,16 @@ export const treeOf = (
     many: own.get(id) ?? 0,
     within: under.get(id) ?? 0,
   }))
+}
+
+/** the same as the contents have them in the hand, with what kind each is */
+export const cardedOf = (
+  { units, orgTypes }: Pick<PeopleFrame, 'units' | 'orgTypes'>,
+  counted: PeoplePage['units'],
+): readonly CardedUnit[] => {
+  const kinds = new Map(orgTypes.map(({ id, name }) => [id, name]))
+  const kindOf = new Map(units.map(({ id, orgTypeId }) => [id, kinds.get(orgTypeId)]))
+  return treeOf(units, counted).map((unit) => ({ ...unit, kind: kindOf.get(unit.id) }))
 }
 
 /** and as one of them is chosen, with what kind each is */

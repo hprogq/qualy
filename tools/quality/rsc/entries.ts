@@ -14,6 +14,11 @@ interface PageEntry {
   readonly path: string
 }
 
+/** the first page of an application, which a desk has no use for: its sections are beside every page there */
+interface Application {
+  readonly home?: string
+}
+
 interface EntryChecks {
   readonly site: string
   readonly expectedPages: readonly string[]
@@ -63,7 +68,13 @@ export const acceptEntries = async ({
       try {
         const manifest = await context.request.get(`${site}/api/app/manifest`)
         if (!manifest.ok()) throw new Error(`manifest refused: ${manifest.status()}`)
-        const { pages } = (await manifest.json()) as { readonly pages: readonly PageEntry[] }
+        const { pages, collections } = (await manifest.json()) as {
+          readonly pages: readonly PageEntry[]
+          readonly collections: { readonly 'app-shell/navigation-groups'?: readonly Application[] }
+        }
+        const fronts = new Set(
+          collections['app-shell/navigation-groups']?.flatMap(({ home }) => home ?? []),
+        )
         console.log(`rsc-acceptance: ${viewer.name} entries at ${width}px (${pages.length})`)
         for (const entry of pages) {
           const absent: string[] = []
@@ -108,6 +119,11 @@ export const acceptEntries = async ({
               entry.id === SIGN_IN_PAGE &&
               viewer.name !== 'anonymous' &&
               new URL(page.url()).pathname !== address
+            const ledOn =
+              width >= 768 &&
+              fronts.has(entry.path) &&
+              matches.some((id) => id.startsWith('page:')) &&
+              new URL(page.url()).pathname !== address
             const serverFailed = html === undefined || /<template\b[^>]*\bdata-dgst=/.test(html)
             const failed = page
               .getByTestId('session-recovery')
@@ -117,7 +133,7 @@ export const acceptEntries = async ({
               response.headers()['cache-control'] === 'private, no-store' &&
               !serverFailed &&
               errors.length === 0 &&
-              (matched || signedInRedirect) &&
+              (matched || signedInRedirect || ledOn) &&
               !(await failed.isVisible())
             check(`renders and hydrates the plugin entry (${label})`, ok, {
               status: response?.status(),

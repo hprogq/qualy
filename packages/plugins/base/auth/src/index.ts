@@ -30,6 +30,7 @@ import {
   drawerAccount,
   drawerIdentity,
   drawerSignOut,
+  applicationFigure,
   sidebarUser,
   ACCOUNT_SHELL,
   accountAside,
@@ -299,6 +300,14 @@ const plugin = Plugin.define(
       order: 40,
       group: 'org/people',
     },
+  }),
+  // how it stands with each of the three, on the application's first page in the hand;
+  // which of them the reader may see is asked with the line itself
+  Ui.slot({
+    key: applicationFigure.key,
+    id: 'auth/figures',
+    component: Ui.react('./client/iam/FrontFigures'),
+    visibility: AUTHENTICATED,
   }),
   // the account at the end of the top bar; it shows a sign-in link to
   // anonymous visitors, so it is public

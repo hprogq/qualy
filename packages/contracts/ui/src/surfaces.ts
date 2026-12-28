@@ -79,6 +79,7 @@ export interface UiSlotContextTypes {
   'workspace-shell/navigation-badge': NavigationBadgeContext
   'account-shell/header': undefined
   'account-shell/navigation-figure': NavigationBadgeContext
+  'app-front/navigation-figure': NavigationBadgeContext
   'iam/account-aside': undefined
   'iam/resource-grant-renderer': ResourceGrantContext
   'iam/person-section': PersonContext
@@ -86,7 +87,9 @@ export interface UiSlotContextTypes {
   'iam/person-places': PersonPlacesContext
   'iam/people-acts': PeopleActsContext
   'iam/people-view': PeopleViewContext
+  'iam/people-view-figure': PeopleViewFigureContext
   'audit/act-log': ActLogContext
+  'audit/act-log-figure': ActLogContext
   'org/unit-aside': UnitAsideContext
   'auth/user-type-part': UserTypePartContext
   'iam/people-picker': PeoplePickerContext
@@ -141,6 +144,12 @@ export interface NavigationGroup {
   parent?: NamespacedId
   // an icon name from the layout's icon set, shown on cluster rows
   icon?: string
+  /**
+   * The front page of a top-level section: what is filed under it, as a page. A
+   * phone has no room for that list beside a page, and begins there; the page is
+   * offered to nobody who would find it empty (`ApplicationFront`).
+   */
+  home?: NamespacedId
 }
 
 export interface NavigationItem {
@@ -178,8 +187,10 @@ export interface ResolvedNavigationItem extends Omit<NavigationItem, 'target' | 
 }
 
 /** a section heading as the browser receives it: in the reader's language */
-export interface ResolvedNavigationGroup extends Omit<NavigationGroup, 'label'> {
+export interface ResolvedNavigationGroup extends Omit<NavigationGroup, 'label' | 'home'> {
   label: string
+  /** the address of its front page, where it has one */
+  home?: string
 }
 
 // only same-document schemes may be linked; javascript: and data: are the
@@ -213,6 +224,7 @@ const navigationGroupSchema = Schema.Struct({
   order: Schema.optional(Schema.Number),
   parent: Schema.optional(namespaced),
   icon: Schema.optional(Schema.String),
+  home: Schema.optional(namespaced),
 })
 
 /** what the whole product offers: applications, and the sections inside one */
@@ -397,6 +409,16 @@ export interface NavigationBadgeContext {
   readonly navigationId: string
 }
 
+/**
+ * How it stands with a section of an application, at the end of its line on the
+ * front page of that: how many there are of what it holds, or what waits there for
+ * somebody (`HandDue`). Whoever owns the section answers for it and for no other.
+ */
+export const applicationFigure = defineUiSlot({
+  key: 'app-front/navigation-figure',
+  cardinality: 'many',
+})
+
 /** who the reader is, at the head of the account's rail, said by whoever owns sessions */
 export const accountHeader = defineUiSlot({
   key: 'account-shell/header',
@@ -543,6 +565,14 @@ export interface PeopleViewContext {
   /** what a phone calls the way to the contents */
   readonly contentsLabel: string
 }
+/** how many there are of what such a list holds, under its name among the contents in the hand */
+export const peopleViewFigure = defineUiSlot({
+  key: 'iam/people-view-figure',
+  cardinality: 'many',
+})
+export interface PeopleViewFigureContext {
+  readonly view: string
+}
 
 /**
  * What was done to the things a page is about, told on that page.
@@ -553,6 +583,12 @@ export interface PeopleViewContext {
  */
 export const actLog = defineUiSlot({
   key: 'audit/act-log',
+  cardinality: 'one',
+})
+
+/** how much of it there is, for a page that has the way to it among its contents */
+export const actLogFigure = defineUiSlot({
+  key: 'audit/act-log-figure',
   cardinality: 'one',
 })
 

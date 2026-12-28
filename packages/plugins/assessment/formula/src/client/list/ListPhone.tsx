@@ -1,8 +1,15 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PlusIcon } from 'lucide-react'
-import { Button } from '@qualy/ui/button'
-import { Folio, FolioBody, FolioHead, FolioSheet, HandLine, HandWaits } from '@qualy/ui/folio'
+import {
+  Folio,
+  FolioBody,
+  FolioHead,
+  FolioKey,
+  FolioSheet,
+  HandLine,
+  HandWaits,
+} from '@qualy/ui/folio'
 import { Seek } from '@qualy/web-table/seek'
 import * as m from '#messages'
 
@@ -58,17 +65,19 @@ export function ListPhone({
           ruled
           page={title}
           title={title}
-          tools={
-            <>
-              <Seek label={m.list_search()} sought={search} onSeek={onSearch} />
-              {onNew !== undefined && (
-                <Button data-testid="formula-new" onClick={onNew}>
-                  <PlusIcon aria-hidden />
-                  {m.list_new()}
-                </Button>
-              )}
-            </>
-          }
+          tools={<Seek label={m.list_search()} sought={search} onSeek={onSearch} />}
+          {...(onNew === undefined
+            ? {}
+            : {
+                keys: (
+                  <FolioKey
+                    data-testid="formula-new"
+                    icon={PlusIcon}
+                    label={m.list_new()}
+                    onClick={onNew}
+                  />
+                ),
+              })}
         />
         <FolioBody>
           {rows === undefined ? (

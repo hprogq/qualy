@@ -7,24 +7,13 @@ import { answersOf } from '@qualy/web-rsc/queries'
 import { formulaApi } from './api.ts'
 import FormulaListPage from './FormulaListPage.tsx'
 import { activeRead, archivedRead, formulaRead, listPlaceOf, tableRead } from './list/reads.ts'
+import { formulasListed } from './listed.server.ts'
 
 // The formulas somebody has written as a server draws them
 // (docs/adr/0012-rsc-data-mode.md): the list, and whatever the address has open
 // or looks for, read as the page reads it and handed to it.
 
 const namesFormula = Schema.is(uuidInput)
-
-type ListRead = typeof archivedRead | ReturnType<typeof tableRead>
-
-const listed = (read: ListRead) => {
-  const key = queryKeyOf('assessmentFormula', 'listFormulaFunctions', read)
-  return {
-    key,
-    exit: readApiExit(formulaApi, (client) => client.assessmentFormula.listFormulaFunctions(read), {
-      key,
-    }),
-  }
-}
 
 const opened = (functionId: string) => {
   const read = formulaRead(functionId)
@@ -41,9 +30,9 @@ export default async function Library() {
   const { searchParams } = renderRequest().url
   const place = listPlaceOf((key) => searchParams.get(key) ?? '')
   const handed = await answersOf([
-    listed(activeRead),
-    listed(archivedRead),
-    ...(place.search === '' && place.page === 1 ? [] : [listed(tableRead(place))]),
+    formulasListed(activeRead),
+    formulasListed(archivedRead),
+    ...(place.search === '' && place.page === 1 ? [] : [formulasListed(tableRead(place))]),
     ...(namesFormula(place.formula) ? [opened(place.formula)] : []),
   ])
   return (

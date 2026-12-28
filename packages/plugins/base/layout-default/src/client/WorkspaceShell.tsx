@@ -42,7 +42,7 @@ import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-prefe
 import { TopBar } from './TopBar.tsx'
 import { AppsBar, BottomBar, MOST_CELLS } from './BottomBar.tsx'
 import { navigationInk } from './navigation-ink.styles.ts'
-import { leadsTo, useAppNavigation } from './useAppNavigation.ts'
+import { frontOf, leadsTo, useAppNavigation } from './useAppNavigation.ts'
 import { byOrder, fill, hasEntriesBelow, isHere, useNavDrawer } from './rail.ts'
 import * as m from '#messages'
 
@@ -218,7 +218,7 @@ function Workspace() {
   const others = JSON.stringify(
     apps
       .filter(({ id }) => id !== activeApp)
-      .map(({ id, label, icon, path }) => ({ id, label, icon, path })),
+      .map((app) => ({ id: app.id, label: app.label, icon: app.icon, path: frontOf(app) })),
   )
   const context = useMemo(
     (): WorkspaceContextForms => ({

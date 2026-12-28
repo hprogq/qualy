@@ -198,6 +198,7 @@ const plugin = Plugin.define(
           label: text(m.navGroup_library),
           order: 30,
           icon: 'library',
+          home: 'assessment/library',
         },
         visibility: PUBLIC,
       },
@@ -240,6 +241,15 @@ const plugin = Plugin.define(
         visibility: PUBLIC,
       },
     ],
+  }),
+  // the first page of the library on a phone: what is filed in it
+  Ui.page({
+    id: 'assessment/library',
+    path: '/library',
+    component: Ui.react('./client/LibraryFront'),
+    layout: APP_SHELL,
+    title: text(m.navGroup_library),
+    visibility: AUTHENTICATED,
   }),
   Ui.page({
     id: 'assessment/batches',

@@ -3,7 +3,13 @@ import { Api } from '@qualy/api-kit/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { peopleView, peopleViews, permissionOf, usersPageActions } from '@qualy/ui-contract'
+import {
+  peopleView,
+  peopleViewFigure,
+  peopleViews,
+  permissionOf,
+  usersPageActions,
+} from '@qualy/ui-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -63,6 +69,12 @@ const plugin = Plugin.define(
         component: Ui.react('./client/ImportKey'),
         visibility: permissionOf('auth.user.manage'),
         order: 10,
+      },
+      {
+        key: peopleViewFigure.key,
+        id: RECORDS_VIEW,
+        component: Ui.react('./client/records/RecordsFigure'),
+        visibility: permissionOf('auth.user.manage'),
       },
       {
         key: peopleView.key,

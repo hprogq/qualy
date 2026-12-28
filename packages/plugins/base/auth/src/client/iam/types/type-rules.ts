@@ -10,6 +10,10 @@ export type RuleChanges = Parameters<
   ClientOf<typeof authApi>['identity']['changeUserTypeRules']
 >[0]['payload']
 
+/** the kinds in use some people of which have no way in */
+export const shutIn = (userTypes: readonly UserType[]) =>
+  userTypes.filter(({ status, states }) => status === 'active' && states.shut > 0)
+
 /** the states an account may be in, the ones that need nobody first */
 export const STATES = ['active', 'never', 'shut', 'disabled'] as const
 

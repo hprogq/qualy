@@ -1,6 +1,7 @@
 {
   "action_retry": "重试",
   "action_back": "返回",
+  "action_backTo": "返回{name}",
   "action_cancel": "取消",
   "action_close": "关闭",
   "action_closeDialog": "关闭对话框",
@@ -103,6 +104,7 @@
   "drawer_withKey": "{name} {key}",
   "drawer_place": "{at} / {of}",
   "drawer_many": "{count, number}",
+  "figure_many": "{count, number}",
   "span_daysHours": "{days} 天 {hours} 小时",
   "span_days": "{days} 天",
   "span_hoursMinutes": "{hours} 小时 {minutes} 分",

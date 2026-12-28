@@ -73,6 +73,7 @@ const styles = stylex.create({
       default: 0,
       [breakpoints.phone]: {
         default: shell.phoneTopBarHeight,
+        [stylex.when.ancestor(':has([data-screen-under])', shellRoot)]: 'env(safe-area-inset-top)',
         [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: 0,
       },
     },
@@ -109,6 +110,11 @@ const styles = stylex.create({
     display: {
       default: 'block',
       [stylex.when.ancestor(':has([data-screen-cover-phone])', shellRoot)]: {
+        default: 'block',
+        [breakpoints.phone]: 'none',
+      },
+      // what is opened from the only page of an application says so in its html
+      [stylex.when.ancestor(':has([data-screen-under])', shellRoot)]: {
         default: 'block',
         [breakpoints.phone]: 'none',
       },
@@ -279,7 +285,7 @@ interface AppFrameProps {
   side?: ReactNode
   /** the page is under another, and has the way back to it at its head on a phone */
   under?: boolean
-  /** the sections as a phone has them, in a row over the page; fewer than two are none */
+  /** the sections in a row over the page on a phone, where they have no page of their own */
   sections?: readonly ResolvedNavigationItem[]
 }
 

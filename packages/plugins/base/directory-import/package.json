@@ -11,6 +11,10 @@
     "./api": "./src/api.ts",
     "./client/ImportKey": "./src/client/ImportKey.tsx",
     "./client/api": "./src/client/api.ts",
+    "./client/records/RecordsFigure": {
+      "react-server": "./src/client/records/RecordsFigure.server.tsx",
+      "default": "./src/client/records/RecordsFigure.tsx"
+    },
     "./client/records/RecordsView": "./src/client/records/RecordsView.tsx",
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
@@ -47,6 +51,7 @@
     "@qualy/ui-contract": "workspace:*",
     "@qualy/value-schema": "workspace:*",
     "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
     "@qualy/web-runtime": "workspace:*",
     "@qualy/web-table": "workspace:*",
     "@stylexjs/stylex": "catalog:",

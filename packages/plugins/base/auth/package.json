@@ -42,6 +42,10 @@
       "default": "./src/client/UserMenu.tsx"
     },
     "./client/api": "./src/client/api.ts",
+    "./client/iam/FrontFigures": {
+      "react-server": "./src/client/iam/FrontFigures.server.tsx",
+      "default": "./src/client/iam/FrontFigures.tsx"
+    },
     "./client/iam/LoginMethodsPage": {
       "react-server": "./src/client/iam/LoginMethodsPage.server.tsx",
       "default": "./src/client/iam/LoginMethodsPage.tsx"

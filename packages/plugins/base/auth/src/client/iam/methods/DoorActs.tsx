@@ -2,7 +2,7 @@ import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ConfirmDialog, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { ToldNote } from '@qualy/ui/folio'
+import { ToldNote, useInLevel } from '@qualy/ui/folio'
 import { MoreMenu } from '@qualy/ui/more-menu'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
@@ -35,6 +35,7 @@ export function DoorActs({
   const [asking, setAsking] = useState<'off' | 'delete' | null>(null)
   const close = () => setAsking(null)
   const params = { providerId: door.id }
+  const level = useInLevel()
   const stand = useApiMutation({
     mutationFn: (status: 'active' | 'disabled') =>
       api.identity.setAuthProviderStatus({ params, payload: { version: door.version, status } }),
@@ -52,6 +53,7 @@ export function DoorActs({
     },
     onSettled: refresh,
   })
+  const mayServe = door.setup === 'complete' && !stand.isPending
   const remove = useApiMutation({
     mutationFn: () =>
       api.identity.deleteAuthProvider({ params, query: { version: String(door.version) } }),
@@ -70,25 +72,33 @@ export function DoorActs({
   const { sessions = 0, onlyWay = 0, bindings = 0 } = detail?.usage ?? {}
   return (
     <>
-      {on ? (
-        <Button variant="outline" onClick={() => setAsking('off')}>
-          {m.types_disable()}
-        </Button>
-      ) : (
-        // what is not finished says so on its sheet, and cannot be put in service
-        <Button
-          disabled={door.setup !== 'complete' || stand.isPending}
-          onClick={() => stand.mutate('active')}
-        >
-          {m.types_enable()}
-        </Button>
-      )}
+      {/* what is not finished says so on its sheet, and cannot be put in service */}
+      {!level &&
+        (on ? (
+          <Button variant="outline" onClick={() => setAsking('off')}>
+            {m.types_disable()}
+          </Button>
+        ) : (
+          <Button disabled={!mayServe} onClick={() => stand.mutate('active')}>
+            {m.types_enable()}
+          </Button>
+        ))}
       {/* the platform's own door can be closed, never taken away */}
       <MoreMenu
         outlined
         testId="door-more"
         label={m.doors_more({ name: door.name })}
         groups={[
+          [
+            level &&
+              (on
+                ? { name: m.types_disable(), onAct: () => setAsking('off') }
+                : {
+                    name: m.types_enable(),
+                    disabled: !mayServe,
+                    onAct: () => stand.mutate('active'),
+                  }),
+          ],
           [
             !door.isSystem && {
               name: m.types_delete(),

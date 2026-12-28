@@ -9,6 +9,7 @@ import {
   type NamespacedId,
   type NavigationGroup,
   type NavigationItem,
+  type ResolvedNavigationGroup,
   type ResolvedNavigationItem,
   type UiVisibility,
   type ViewerAccess,
@@ -145,6 +146,15 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
             } satisfies Omit<ResolvedNavigationItem, 'label'>
           }
         }
+        if (item.collection.key === navigationGroups.key) {
+          // its front page is an address to the browser as well, or nothing
+          const { home, ...group } = value as NavigationGroup
+          const front = home === undefined ? undefined : shownById.get(home)
+          value = {
+            ...group,
+            ...(front === undefined ? {} : { home: front.declaration.page.path }),
+          } satisfies Omit<ResolvedNavigationGroup, 'label'>
+        }
         // what a plugin filed says its words as Texts; the reader gets them
         // in the language of the page that asked
         ;(projectedCollections[item.collection.key] ??= []).push(renderTexts(value, { locale }))
@@ -183,6 +193,22 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
         )
       }
 
+      // The front page of a section is the list of what is filed under it. Whoever
+      // is not told of the section is not told of its front page either.
+      const told = new Set(
+        (projectedCollections[navigationGroups.key] ?? []).map(
+          (group) => (group as ResolvedNavigationGroup).id,
+        ),
+      )
+      const untold = new Set(
+        collections.flatMap((item) => {
+          if (item.collection.key !== navigationGroups.key) return []
+          const { id, home } = item.value as NavigationGroup
+          return home === undefined || told.has(id) ? [] : [home]
+        }),
+      )
+      const offered = shown.filter(({ declaration }) => !untold.has(declaration.page.id))
+
       // An item is its slot and its id. That pair is what the browser
       // resolves the renderer by, and the module reference stays here.
       const projectedSlots: Record<string, { id: string; order: number }[]> = {}
@@ -199,7 +225,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
       }
 
       // only the layouts the surviving pages actually need
-      const used = new Set(shown.map((page) => page.declaration.layout))
+      const used = new Set(offered.map((page) => page.declaration.layout))
       return {
         viewer: viewer.authenticated ? ('authenticated' as const) : ('anonymous' as const),
         ...(principal === undefined ? {} : { identity: identityKeyOf(principal) }),
@@ -207,7 +233,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
           .filter((layout) => used.has(layout.declaration.contract))
           .sort((a, b) => a.declaration.contract.localeCompare(b.declaration.contract))
           .map((layout) => ({ contract: layout.declaration.contract })),
-        pages: shown.map((page) => {
+        pages: offered.map((page) => {
           // the menu entry's words when there is one, so a page and its tab
           // cannot come to disagree about what the page is called
           const title = page.declaration.title ?? page.declaration.navigation?.label

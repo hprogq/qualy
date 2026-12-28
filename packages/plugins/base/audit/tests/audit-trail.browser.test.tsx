@@ -251,16 +251,31 @@ it('says of an act to nothing in particular who did it, and no more', async () =
   await expect.element(line).toMatchTextContent(/编辑用户李老师/)
 })
 
-it('is a line to an act in the hand, and its parts come from below', async () => {
+it('is a line to an act in the hand, and is narrowed in a sheet from below', async () => {
   await page.viewport(390, 844)
   await open()
   const line = page.getByRole('button', { name: /编辑用户/ })
   await expect.element(line).toMatchTextContent(/张三，李老师/)
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
-  await page.getByRole('button', { name: '选择类别' }).click()
-  await page.getByRole('dialog').getByText('术语').click()
+  await page.getByTestId('trail-filter').click()
+  const sheet = page.getByRole('dialog', { name: '筛选' })
+  await sheet.getByRole('radio', { name: /^术语/ }).click()
   await expect.poll(addressNow).toBe('/trail?view=words')
-  await expect.poll(() => page.getByRole('dialog').elements().length).toBe(0)
+  await expect.element(sheet.getByRole('radio', { name: /^术语/ })).toBeChecked()
+  await sheet.getByRole('button', { name: /^查看/ }).click()
+  await expect.element(sheet).not.toBeInTheDocument()
   await line.click()
   await expect.element(drawer()).toMatchTextContent('编辑用户')
+})
+
+it('has who came in as the other tab of the page in the hand', async () => {
+  await page.viewport(390, 844)
+  await open()
+  await page.getByRole('tab', { name: '登录记录' }).click()
+  await expect.poll(addressNow).toBe('/trail?view=sign-ins')
+  await expect
+    .element(page.getByRole('tab', { name: '登录记录' }))
+    .toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: '全部操作' }).click()
+  await expect.poll(addressNow).toBe('/trail')
 })

@@ -1,5 +1,6 @@
 import { requestAt, placeOf, type TablePlace } from '@qualy/web-table/place'
 import { orderOf, type TableOrder } from '@qualy/table'
+import type { ActLogContext } from '@qualy/ui-contract'
 
 // What the page of the trail asks, as its address says it. Read by the page as
 // it is open and by the server drawing it, which must ask the same.
@@ -74,3 +75,16 @@ const LATEST: TableOrder = { column: 'at', down: true }
 const ANY = { has: () => true } as unknown as ReadonlySet<string>
 export const orderAt = ({ sort }: TablePlace): TableOrder =>
   sort === null ? LATEST : orderOf(`${sort.down ? '-' : ''}${sort.column}`, ANY, LATEST)
+
+/** the acts some other page has asked for, as that says which */
+export const logRead = (of: ActLogContext, zone: string, page = 1) => ({
+  query: {
+    zone,
+    ...('kinds' in of
+      ? { kinds: of.kinds.join(',') }
+      : 'by' in of
+        ? { actorId: of.by }
+        : { targetKind: of.kind, targetId: of.id }),
+    page: String(page),
+  },
+})

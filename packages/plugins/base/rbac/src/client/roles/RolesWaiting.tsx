@@ -4,6 +4,7 @@ import {
   ContentsWaits,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioLine,
   FolioPage,
   FolioPart,
@@ -19,6 +20,7 @@ import { actLog, type ActLogContext } from '@qualy/ui-contract'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { UiSlot, usePageQueryState, useSlotOffered } from '@qualy/web-runtime'
 import { TickWaits } from '@qualy/web-table/tick-table'
+import { useRolesBack } from './use-roles-back.ts'
 import * as m from '#messages'
 
 // The roles before they are here, all of them or the one that is open: the
@@ -29,7 +31,7 @@ const nothing = () => {}
 export function RolesWaiting() {
   const readable = useSlotOffered(actLog)
   const [roleId] = usePageQueryState('role')
-  const [view] = usePageQueryState('view')
+  const [view, setView] = usePageQueryState('view', '', { history: 'push' })
   const [tab] = usePageQueryState('tab')
   const log = view === 'log' && readable
   const one = !log && roleId !== ''
@@ -46,11 +48,13 @@ export function RolesWaiting() {
         { value: 'who', name: m.role_tabWho() },
       ]
   const chosen = tabs.find(({ value }) => value === tab)?.value ?? 'codes'
+  const back = useRolesBack()
   return (
     <FolioPage
       title={m.roles_title()}
       note={m.role_peopleNote()}
       opened={log ? view : roleId}
+      back={back}
       lines={
         <>
           <ContentsLine
@@ -74,7 +78,10 @@ export function RolesWaiting() {
             page={m.roles_title()}
             title={one ? <Words w={88} h={16} /> : log ? m.role_log() : m.role_all()}
             contentsLabel={m.role_choose()}
-            {...(log ? {} : { tools: <KeyWaits w={104} /> })}
+            {...(log || one || !readable
+              ? {}
+              : { handKeys: <FolioKey label={m.role_log()} onClick={() => setView('log')} /> })}
+            {...(log ? {} : { keys: <KeyWaits w={104} /> })}
           />
           {log ? (
             <FolioBody>

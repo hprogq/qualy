@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
-import { BuildingIcon, ChevronLeftIcon } from 'lucide-react'
+import { BuildingIcon } from 'lucide-react'
 import { AtWidth } from '@qualy/ui/at-width'
 import {
   AsidePart,
@@ -19,8 +19,6 @@ import { linkStyles } from '@qualy/ui/link-styles'
 import { MoreMenu } from '@qualy/ui/more-menu'
 import { Nothing } from '@qualy/ui/nothing'
 import { Tag } from '@qualy/ui/screen'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
 import { unitAside } from '@qualy/ui-contract'
@@ -30,6 +28,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { useWhen } from '@qualy/web-runtime/when'
 import { PickedKey } from '@qualy/web-table/list-foot'
 import { PlainTable } from '@qualy/web-table/plain-table'
+import { aboveIn } from '@qualy/web-table/unit-cards'
 import { usePicks } from '@qualy/web-table/use-picks'
 import { SharePieces } from '@qualy/web-table/share-pieces'
 import { orgApi } from '../api.ts'
@@ -61,22 +60,6 @@ const styles = stylex.create({
   none: { color: tokens.mutedForeground },
   share: { display: 'flex', alignItems: 'center', gap: 10 },
   pieces: { width: 58, flexShrink: 0 },
-  up: {
-    display: 'flex',
-    boxSizing: 'border-box',
-    width: '100%',
-    minHeight: 44,
-    alignItems: 'center',
-    gap: 6,
-    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-    fontSize: 14,
-    textDecoration: 'none',
-    color: tokens.surfaceMutedForeground,
-  },
-  glyph: { width: 16, height: 16 },
   toPeople: { marginBlockStart: 10 },
 })
 
@@ -212,10 +195,11 @@ export function UnitSheet({
         title={node.name}
         note={<Tag>{typeOf(node)}</Tag>}
         contentsLabel={m.units_choose()}
+        within={aboveIn(shape.nodes, node.id)}
         {...(isRoot ? {} : { crumb: <Crumbs shape={shape} node={node} /> })}
         {...(node.manageable
           ? {
-              tools: (
+              keys: (
                 <>
                   {(types.length > 0 || children.length > 0) && (
                     <NewUnits
@@ -272,18 +256,6 @@ export function UnitSheet({
       />
       <FolioSplit>
         <FolioBody data-testid="unit-children">
-          {!isRoot && shape.byId.has(node.parentId ?? '') && (
-            <AtWidth below={768}>
-              <PageLink
-                page="org/page"
-                search={{ node: node.parentId }}
-                className={stylex.props(styles.up).className}
-              >
-                <ChevronLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
-                {shape.byId.get(node.parentId)?.name}
-              </PageLink>
-            </AtWidth>
-          )}
           {children.length === 0 ? (
             !node.subtreeVisible ? (
               <Nothing fills icon={BuildingIcon} title={m.units_notShown()} />

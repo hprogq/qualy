@@ -1,4 +1,6 @@
 'use client'
+import { TrailFilter } from './TrailHand.tsx'
+import { AtWidth } from '@qualy/ui/at-width'
 import {
   ContentsGap,
   ContentsHeading,
@@ -84,6 +86,10 @@ export default function AuditEventsPage() {
           />
         )}
       </FolioPage>
+      {/* over whichever list is narrowed by it */}
+      <AtWidth below={768}>
+        <TrailFilter trail={trail} />
+      </AtWidth>
       <ActDrawer eventId={place.act} onOpen={open} onClose={() => open('')} />
     </>
   )

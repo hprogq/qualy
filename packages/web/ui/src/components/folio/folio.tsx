@@ -178,8 +178,6 @@ interface FolioState {
   readonly over: boolean
   readonly setOver: (next: boolean) => void
   readonly contentsId: string
-  /** brings the contents from below on a phone, where the page has them there */
-  readonly choose?: (() => void) | undefined
 }
 
 const FolioCtx = createContext<FolioState>({
@@ -190,9 +188,6 @@ const FolioCtx = createContext<FolioState>({
 
 /** the folio's own state, for the parts that open and close its contents */
 export const useFolio = (): FolioState => useContext(FolioCtx)
-
-/** what brings the contents from below, for whatever stands on the sheet to call (`FolioPage`) */
-export const ChooseCtx = createContext<(() => void) | undefined>(undefined)
 
 /**
  * The frame: the contents, and the sheet for whatever is chosen in them.
@@ -246,11 +241,7 @@ export function Folio({
       }
     }
   }, [over, close])
-  const choose = useContext(ChooseCtx)
-  const state = useMemo(
-    () => ({ opened, over, setOver, contentsId, choose }),
-    [opened, over, contentsId, choose],
-  )
+  const state = useMemo(() => ({ opened, over, setOver, contentsId }), [opened, over, contentsId])
   return (
     <FolioCtx value={state}>
       <div data-slot="folio" {...stylex.props(styles.root, xstyle)}>

@@ -3,12 +3,12 @@ import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
-import { Button } from '@qualy/ui/button'
 import {
   ContentsGap,
   ContentsLine,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioNote,
   FolioPage,
   FolioSheet,
@@ -38,10 +38,11 @@ import { peopleWho } from './people-address.ts'
 import { AllTypes } from './types/AllTypes.tsx'
 import { NewType } from './types/NewType.tsx'
 import { TypeActs } from './types/TypeActs.tsx'
-import { peopleAt, type TypeRules, type UserType } from './types/type-rules.ts'
+import { peopleAt, shutIn, type TypeRules, type UserType } from './types/type-rules.ts'
 import { TypeSheet } from './types/TypeSheet.tsx'
 import { TypesWaiting } from './types/TypesWaiting.tsx'
 import { useTypeDrafts } from './types/use-type-drafts.ts'
+import { useTypesBack } from './types/use-types-back.ts'
 import * as m from '#messages'
 
 // The kinds of people there are: where each may stand and how it signs in.
@@ -63,8 +64,9 @@ function Types({ rules, refresh }: { rules: TypeRules; refresh: () => Promise<un
   const type = log ? undefined : rules.userTypes.find((one) => one.id === typeId)
   const show = (next: { type?: string; view?: string }) =>
     write({ type: '', view: '', ...next }, { history: 'push' })
+  const back = useTypesBack()
   const { canManage } = rules.capabilities
-  const shut = rules.userTypes.filter((one) => one.status === 'active' && one.states.shut > 0)
+  const shut = shutIn(rules.userTypes)
   const kindOf = (id: string) => rules.orgTypes.find((one) => one.id === id)?.name ?? ''
   return (
     <>
@@ -72,6 +74,7 @@ function Types({ rules, refresh }: { rules: TypeRules; refresh: () => Promise<un
         title={m.types_title()}
         note={m.types_peopleNote()}
         opened={log ? LOG : (type?.id ?? '')}
+        back={back}
         lines={
           <>
             <ContentsLine
@@ -126,29 +129,31 @@ function Types({ rules, refresh }: { rules: TypeRules; refresh: () => Promise<un
                     </Status>
                   ),
                 })}
-            {...(log
+            {...(log || type !== undefined || !readable
               ? {}
               : {
-                  tools:
+                  handKeys: <FolioKey label={m.log()} onClick={() => show({ view: LOG })} />,
+                })}
+            {...(log || (type === undefined && !canManage)
+              ? {}
+              : {
+                  keys:
                     type === undefined ? (
-                      canManage && (
-                        <NewType
-                          rules={rules}
-                          refresh={refresh}
-                          onMade={(id) => show({ type: id })}
-                        />
-                      )
+                      <NewType
+                        rules={rules}
+                        refresh={refresh}
+                        onMade={(id) => show({ type: id })}
+                      />
                     ) : (
                       <>
                         {listsPeople && type.userCount > 0 && (
-                          <Button
+                          <FolioKey
                             variant="outline"
+                            label={m.types_people2()}
                             onClick={() =>
                               go('auth/users', { search: peopleWho({ type: type.id }) })
                             }
-                          >
-                            {m.types_people2()}
-                          </Button>
+                          />
                         )}
                         {canManage && !type.isSystem && (
                           <TypeActs

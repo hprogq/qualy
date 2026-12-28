@@ -15,6 +15,7 @@ import { Bone } from '../outline/bone.tsx'
 import { Popover, PopoverContent, PopoverTrigger } from '../popover.tsx'
 import { TabsList, TabsTrigger } from '../tabs.tsx'
 import { useFolio } from './folio.tsx'
+import { InLevel } from './key.tsx'
 import { FolioLevel, type WayBack } from './level.tsx'
 import { folio as at } from './widths.stylex.ts'
 
@@ -23,8 +24,10 @@ import { folio as at } from './widths.stylex.ts'
 // when a filter is on or a longer name is open.
 //
 // Where the contents do not stand beside the sheet, the name of what is open
-// is followed by the key that brings them back. On a phone the head says the
-// page's own name instead, and what is open is the key itself.
+// is followed by the key that brings them back. On a phone a page stands under
+// another (`FolioBack`): its first line has the way back, the name of what is
+// open and what may be done with all of it, and the rest of the head is under
+// that. A page that stands under none says its own name there instead.
 
 const styles = stylex.create({
   head: {
@@ -51,7 +54,9 @@ const styles = stylex.create({
     columnGap: 12,
     rowGap: 10,
   },
+  // in the hand all of it is said elsewhere
   named: {
+    display: { default: 'block', [breakpoints.phone]: 'none' },
     // what is said beside the name says less where there is less room for it
     containerType: { default: 'inline-size', [breakpoints.phone]: 'normal' },
     containerName: 'folio-name',
@@ -110,30 +115,13 @@ const styles = stylex.create({
     fontWeight: 600,
     letterSpacing: '-0.015em',
   },
-  choice: {
+  // what may be done with all of it, at the end of the page's own name
+  pageKeys: {
     display: 'flex',
-    // it is cut short before the name of the page beside it is
-    flexShrink: 999,
-    minWidth: 0,
-    height: 44,
     marginInlineStart: 'auto',
-    marginInlineEnd: -6,
+    marginInlineEnd: -10,
     alignItems: 'center',
-    gap: 5,
-    paddingInline: 6,
-    borderRadius: tokens.radiusMd,
-    fontSize: 15,
-    fontWeight: 500,
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
-  choiceName: {
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  choiceGlyph: { width: 15, height: 15, flexShrink: 0, color: tokens.mutedForeground },
   tools: {
     display: 'flex',
     minWidth: 0,
@@ -143,6 +131,8 @@ const styles = stylex.create({
     flexGrow: { default: 0, [breakpoints.phone]: 1 },
     flexBasis: { default: 'auto', [breakpoints.phone]: '100%' },
   },
+  // in the hand all there was of them is at the end of the first line
+  toolsAbove: { display: { default: 'flex', [breakpoints.phone]: 'none' } },
   under: { marginBlockStart: 12 },
   // in the hand how it stands is said beside the keys, which are at the far end
   stands: { marginInlineEnd: 'auto', fontSize: 14 },
@@ -163,6 +153,7 @@ const styles = stylex.create({
     height: { default: 36, [breakpoints.phone]: 40 },
     borderRadius: tokens.radiusMd,
   },
+  signWaits: { display: 'grid', width: 44, height: 44, flexShrink: 0, placeItems: 'center' },
   tabList: { alignSelf: 'stretch', gap: { default: 26, [breakpoints.phone]: 20 } },
   tab: { height: 50, paddingInline: 0, fontWeight: 400 },
   tabChosen: { fontWeight: 600 },
@@ -233,21 +224,26 @@ const styles = stylex.create({
  */
 export const FolioBack = createContext<WayBack | null>(null)
 
+/** whether something was opened over the page as it began, and has the page to go back to */
+export const OpenedOver = createContext(false)
+
 /**
  * The name of what is open, with what may be done about it.
  *
  * `page` is what the contents beside the sheet are headed with; a phone, which
- * has no contents beside it, says it here, and `onChoose` opens them there.
+ * has no contents beside it, says it here for as long as nothing is opened.
  */
 export function FolioHead({
   page,
   title,
   crumb,
+  within,
   note,
   standing,
   tools,
-  onChoose,
-  chooseLabel,
+  keys,
+  handKeys,
+  handLine,
   contentsLabel,
   ruled = false,
   children,
@@ -256,16 +252,20 @@ export function FolioHead({
   title: ReactNode
   /** what it belongs to, above its name */
   crumb?: ReactNode
+  /** the same in a few words, under its name in the hand */
+  within?: string | undefined
   /** a few words after the name, which a phone has no room for */
   note?: ReactNode
   /** how it stands, after the name; a phone says it beside the keys */
   standing?: ReactNode
-  /** the field that searches and the keys that act on all of it */
+  /** the field that searches, and whatever else stays under the name in the hand */
   tools?: ReactNode
-  /** opens the contents on a phone, where they come from below */
-  onChoose?: () => void
-  /** what the phone's key does, for a reader who cannot see where it stands */
-  chooseLabel?: string
+  /** what may be done with all of it: after the tools, and in the hand at the end of the first line */
+  keys?: ReactNode
+  /** what stands there in the hand before them, and at a desk among the contents */
+  handKeys?: ReactNode
+  /** its tabs in the hand, right under the first line, where a desk has them among the contents */
+  handLine?: ReactNode
   /** what the key that brings the contents back does */
   contentsLabel?: string
   /** the head is all there is above the body: it draws the rule itself */
@@ -273,22 +273,11 @@ export function FolioHead({
   /** lines under the name: chips, a strip, what a filter left */
   children?: ReactNode
 }) {
-  const { over, setOver, contentsId, choose } = useFolio()
-  const opens = onChoose ?? choose
+  const { over, setOver, contentsId } = useFolio()
   const back = use(FolioBack)
-  // on a phone what is open is the key that chooses another
-  const choice = opens !== undefined && (
-    <button
-      type="button"
-      aria-label={chooseLabel ?? contentsLabel}
-      onClick={opens}
-      {...stylex.props(styles.choice)}
-    >
-      <span {...stylex.props(styles.choiceName)}>{title}</span>
-      <ChevronDownIcon aria-hidden {...stylex.props(styles.choiceGlyph)} />
-    </button>
-  )
-  const bare = tools === undefined && standing === undefined && !children
+  const opened = use(OpenedOver)
+  const kept = tools !== undefined || standing !== undefined
+  const bare = !kept && !children
   const head = (
     <header
       data-slot="folio-head"
@@ -302,7 +291,14 @@ export function FolioHead({
       {back === null && (
         <div {...stylex.props(styles.page)}>
           <h1 {...stylex.props(styles.pageName)}>{page}</h1>
-          {choice}
+          <InLevel value>
+            <AtWidth below={768}>
+              <span {...stylex.props(styles.pageKeys)}>
+                {handKeys}
+                {keys}
+              </span>
+            </AtWidth>
+          </InLevel>
         </div>
       )}
       <div {...stylex.props(styles.row)}>
@@ -327,14 +323,15 @@ export function FolioHead({
             {note !== undefined && <span {...stylex.props(styles.note)}>{note}</span>}
           </div>
         </div>
-        {(tools !== undefined || standing !== undefined) && (
-          <div {...stylex.props(styles.tools)}>
+        {(kept || keys !== undefined) && (
+          <div {...stylex.props(styles.tools, !kept && styles.toolsAbove)}>
             {standing !== undefined && (
               <AtWidth below={768}>
                 <span {...stylex.props(styles.stands)}>{standing}</span>
               </AtWidth>
             )}
             {tools}
+            <AtWidth from={768}>{keys}</AtWidth>
           </div>
         )}
       </div>
@@ -343,12 +340,32 @@ export function FolioHead({
       )}
     </header>
   )
-  if (back === null) return head
+  if (back === null) {
+    return (
+      <>
+        {head}
+        {handLine}
+      </>
+    )
+  }
   return (
     <>
-      <FolioLevel back={back} name={page}>
-        {choice}
-      </FolioLevel>
+      <FolioLevel
+        back={back}
+        name={opened ? title : page}
+        {...(opened ? { crumb: within } : {})}
+        {...(keys === undefined && handKeys === undefined
+          ? {}
+          : {
+              keys: (
+                <AtWidth below={768}>
+                  {handKeys}
+                  {keys}
+                </AtWidth>
+              ),
+            })}
+      />
+      {handLine}
       {head}
     </>
   )
@@ -476,5 +493,13 @@ export function FolioNotice({
  * everything under it went down by one when they came.
  */
 export function KeyWaits({ w = 104 }: { w?: number }) {
+  // in the first line of a page it is a sign
+  if (use(InLevel)) {
+    return (
+      <span aria-hidden {...stylex.props(styles.signWaits)}>
+        <Bone w={20} h={20} />
+      </span>
+    )
+  }
   return <Bone w={w} h={36} xstyle={styles.keyWaits} />
 }

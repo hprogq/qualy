@@ -130,9 +130,27 @@ export function DaysBand({
 }
 
 /** the same days chosen in a field, for whoever knows them */
-export function DaysKey({ trail: { place, write } }: { trail: TrailState }) {
+export function DaysField({ trail: { place, write } }: { trail: TrailState }) {
   const locale = useLocale()
   const words = usePickerWords()
+  return (
+    <div {...stylex.props(styles.dates)}>
+      <DateRangePicker
+        value={{ start: place.from, end: place.to }}
+        localeTag={locale}
+        placeholder={m.days_placeholder()}
+        monthLabel={words.month}
+        yearLabel={words.year}
+        onChange={({ start, end }) => {
+          if ((start === '') === (end === '')) write({ from: start, to: end, page: '' })
+        }}
+      />
+      <span {...stylex.props(styles.hint)}>{m.days_hint()}</span>
+    </div>
+  )
+}
+
+export function DaysKey({ trail }: { trail: TrailState }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -144,17 +162,7 @@ export function DaysKey({ trail: { place, write } }: { trail: TrailState }) {
       <PopoverContent align="end" width={320}>
         <div {...stylex.props(styles.dates)}>
           <span {...stylex.props(styles.name)}>{m.days_choose()}</span>
-          <DateRangePicker
-            value={{ start: place.from, end: place.to }}
-            localeTag={locale}
-            placeholder={m.days_placeholder()}
-            monthLabel={words.month}
-            yearLabel={words.year}
-            onChange={({ start, end }) => {
-              if ((start === '') === (end === '')) write({ from: start, to: end, page: '' })
-            }}
-          />
-          <span {...stylex.props(styles.hint)}>{m.days_hint()}</span>
+          <DaysField trail={trail} />
         </div>
       </PopoverContent>
     </Popover>

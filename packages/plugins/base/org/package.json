@@ -9,9 +9,17 @@
     ".": "./src/index.ts",
     "./actions": "./src/actions.ts",
     "./api": "./src/api.ts",
+    "./client/FrontFigures": {
+      "react-server": "./src/client/FrontFigures.server.tsx",
+      "default": "./src/client/FrontFigures.tsx"
+    },
     "./client/OrgPage": {
       "react-server": "./src/client/OrgPage.server.tsx",
       "default": "./src/client/OrgPage.tsx"
+    },
+    "./client/OrganizationFront": {
+      "react-server": "./src/client/OrganizationFront.server.tsx",
+      "default": "./src/client/OrganizationFront.tsx"
     },
     "./client/TypesPage": {
       "react-server": "./src/client/TypesPage.server.tsx",

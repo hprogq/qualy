@@ -29,11 +29,26 @@ export const useDirectory = () => {
   const [personId] = usePageQueryState('person')
   const [side] = usePageQueryState('side')
   const [no] = usePageQueryState('no')
+  const [within] = usePageQueryState('within', '', { history: 'push' })
   const write = usePageQueryUpdate()
+  const [unit] = usePageQueryState('unit')
+  const [q] = usePageQueryState('q')
+  const [f] = usePageQueryState('f')
+  const [turned] = usePageQueryState('page')
   const place = useMemo(() => {
-    const said: Record<string, string> = { view, person: personId, side, no }
+    const said: Record<string, string> = {
+      view,
+      person: personId,
+      side,
+      no,
+      within,
+      unit,
+      q,
+      f,
+      page: turned,
+    }
     return { ...peoplePlaceOf((key) => said[key] ?? ''), table: moves.place }
-  }, [view, personId, side, no, moves.place])
+  }, [view, personId, side, no, within, unit, q, f, turned, moves.place])
   // somebody a link led to is where the list begins, until it is of something else
   const at = JSON.stringify([place.table, no])
   const [landed] = useState({ id: personId, at })
@@ -113,6 +128,23 @@ export const useDirectory = () => {
     show: (next: { view?: string; unitId?: string | null }) =>
       write(
         { view: next.view ?? '', unit: next.unitId ?? '', person: '', side: '', page: '' },
+        { history: 'push' },
+      ),
+    /** in the hand: a list opened from the contents, which begins with nothing narrowed */
+    into: (next: { view?: string; unitId?: string; within?: string }) =>
+      write(
+        {
+          view: next.view ?? '',
+          unit: next.unitId ?? '',
+          within: next.within ?? '',
+          person: '',
+          side: '',
+          q: '',
+          f: '',
+          no: '',
+          sort: '',
+          page: '',
+        },
         { history: 'push' },
       ),
     clear: () => write({ q: '', f: '', no: '', page: '' }),

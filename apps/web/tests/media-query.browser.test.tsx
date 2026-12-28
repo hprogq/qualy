@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { renderToString } from 'react-dom/server'
-import { hydrateRoot } from 'react-dom/client'
+import { createRoot, hydrateRoot } from 'react-dom/client'
+import { flushSync } from 'react-dom'
 import { AtWidth } from '@qualy/ui/at-width'
 import type { DrawnFor } from '@qualy/ui/drawn-width'
 import { DrawnWidth, useIsMobile, useMediaQuery } from '@qualy/ui/use-mobile'
@@ -85,6 +86,37 @@ it.each([
   try {
     await expect.poll(drawn).toEqual(['hand'])
     expect(errors).toEqual([])
+  } finally {
+    root.unmount()
+    host.remove()
+    await page.viewport(1280, 800)
+  }
+})
+
+it('is the same part where it exists anyway, and comes and goes at the other widths', async () => {
+  const list = (everywhere: boolean) => (
+    <AtWidth from={768} everywhere={everywhere}>
+      <input aria-label="list" />
+    </AtWidth>
+  )
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const field = () => host.querySelector<HTMLInputElement>('input')
+  const draw = (everywhere: boolean) => flushSync(() => root.render(list(everywhere)))
+  try {
+    await page.viewport(1280, 800)
+    draw(false)
+    const first = field()!
+    first.value = 'half a word'
+    draw(true)
+    draw(false)
+    expect(field()).toBe(first)
+    expect(field()!.value).toBe('half a word')
+    await page.viewport(390, 844)
+    await expect.poll(field).toBeNull()
+    draw(true)
+    expect(field()!.checkVisibility()).toBe(true)
   } finally {
     root.unmount()
     host.remove()

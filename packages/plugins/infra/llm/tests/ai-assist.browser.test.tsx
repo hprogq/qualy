@@ -11,6 +11,7 @@ import type {
 } from '../src/api.ts'
 import AiAssistPage from '../src/client/AiAssistPage.tsx'
 import AttentionBadge from '../src/client/AttentionBadge.tsx'
+import StageFigure from '../src/client/StageFigure.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // The institution's AI settings (§32.111): what is open and who works for it,
@@ -660,4 +661,39 @@ it('marks the entry only while something waits to be confirmed', async () => {
   const elsewhere = await mount(true, 'org/page/nav')
   await expect.element(page.getByTestId('ai-attention')).not.toBeInTheDocument()
   await elsewhere.unmount()
+})
+
+it('says on the first page of the application where AI stands', async () => {
+  const settings = vi.fn((over: Partial<SettingsView>) => Effect.succeed(view(over)))
+  const told = async (over: Partial<SettingsView>, navigationId = 'llm/tenant/nav') => {
+    const { unmount } = await renderScreen({
+      client: fakeClient({
+        app: { getManifest: () => Effect.succeed(emptyManifest()) },
+        llmFeatures: { settings: () => settings(over) },
+      }),
+      children: (
+        <p data-testid="stands">
+          <StageFigure context={{ navigationId }} />
+        </p>
+      ),
+    })
+    const stands = page.getByTestId('stands')
+    await expect.element(stands).toBeInTheDocument()
+    if (navigationId === 'llm/tenant/nav')
+      await expect.poll(() => stands.element().textContent).not.toBe('')
+    const words = stands.element().textContent
+    await unmount()
+    return words
+  }
+  const service = (over: Partial<CapabilityState>) =>
+    state({ code: 'assistant', name: '助手', ...over })
+  const off = service({ state: 'off', enabled: false })
+  // beside another page it says nothing, and asks nothing
+  expect(await told({}, 'org/page/nav')).toBe('')
+  expect(settings).not.toHaveBeenCalled()
+  expect(await told({})).toBe('已启用')
+  expect(await told({ needsAttention: true })).toBe('需要重新确认')
+  expect(await told({ service: service({ state: 'paused' }), needsAttention: true })).toBe('已暂停')
+  expect(await told({ service: off })).toBe('已停用')
+  expect(await told({ service: off, details: null })).toBe('未启用')
 })

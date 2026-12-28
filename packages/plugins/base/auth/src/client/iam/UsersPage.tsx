@@ -1,5 +1,6 @@
 'use client'
 import { useMemo, useState } from 'react'
+import { AtWidth } from '@qualy/ui/at-width'
 import {
   ContentsGap,
   ContentsLine,
@@ -11,7 +12,6 @@ import {
 } from '@qualy/ui/folio'
 import {
   actLog,
-  type ActLogContext,
   peopleView,
   type PeopleViewContext,
   peopleViews,
@@ -19,6 +19,7 @@ import {
   personPlaces,
   personSection,
 } from '@qualy/ui-contract'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import {
   LoadFailure,
   PluginSurface,
@@ -29,8 +30,10 @@ import {
   useSlotOffered,
   useSlotsAhead,
   useUiCollection,
+  useWayBack,
 } from '@qualy/web-runtime'
 import { isNarrowed } from '@qualy/web-table/place'
+import { cardedAt } from '@qualy/web-table/unit-cards'
 import { UnitSeek } from '@qualy/web-table/unit-seek'
 import { UnitTreeLines } from '@qualy/web-table/unit-tree-lines'
 import { useUnitTree } from '@qualy/web-table/use-unit-tree'
@@ -38,7 +41,8 @@ import { DirectorySheet } from './users/DirectorySheet.tsx'
 import { type PeopleFrame, treeOf } from './users/frame.ts'
 import { type PeopleAct, PeopleDialogs } from './users/PeopleDialogs.tsx'
 import { PersonPanel } from './users/PersonPanel.tsx'
-import { LOG } from './users/reads.ts'
+import { PeopleHand } from './users/PeopleHand.tsx'
+import { EVERYBODY, LOG, PEOPLE_LOG, peoplePlaceOf } from './users/reads.ts'
 import { type Directory, useDirectory } from './users/use-directory.ts'
 import * as m from '#messages'
 
@@ -80,6 +84,18 @@ function People({
   const counted = list.data?.units
   const units = useMemo(() => treeOf(frame.units, counted ?? []), [frame.units, counted])
   const tree = useUnitTree(units, unitId, { whole: true, atFirst: AT_FIRST })
+  /** in the hand a list is a page over the contents it was opened from */
+  const over = useMemo(() => {
+    const at = place.within === '' ? place.table.unitId : place.within
+    const listing = at === null ? null : cardedAt(frame.units, at)
+    return frame.units.find(({ id }) => id === listing)
+  }, [place.within, place.table.unitId, frame.units])
+  const back = useWayBack({
+    page: 'auth/users',
+    ...(over === undefined ? {} : { search: { within: over.id } }),
+    isIt: (before) => !peoplePlaceOf((key) => before.searchParams.get(key) ?? '').listed,
+    label: commonMessages.action_backTo({ name: over?.name ?? m.users_title() }),
+  })
   const narrowed = place.numbers.length > 0 || isNarrowed({ ...place.table, unitId: null })
   const all = units.reduce((sum, { many }) => sum + many, 0)
   const open = (id: string) => {
@@ -90,7 +106,8 @@ function People({
     <>
       <FolioPage
         title={m.users_title()}
-        opened={whole ? (unitId ?? '') : place.view}
+        opened={!whole ? place.view : (unitId ?? (place.listed ? EVERYBODY : place.within))}
+        back={back}
         note={narrowed && whole ? m.people_noteMatching() : m.people_note()}
         {...(frame.units.length > FEW || waits
           ? {
@@ -184,11 +201,27 @@ function People({
               contentsLabel={m.people_choose()}
             />
             <FolioBody>
-              <UiSlot token={actLog} context={{ kinds: ['auth.user'] } satisfies ActLogContext} />
+              <UiSlot token={actLog} context={PEOPLE_LOG} />
             </FolioBody>
           </FolioSheet>
         ) : (
-          <DirectorySheet directory={directory} frame={frame} waits={waits} onAct={setAct} />
+          <>
+            {/* a desk has the list there all along, whatever it is narrowed to */}
+            <AtWidth from={768} everywhere={place.listed}>
+              <DirectorySheet directory={directory} frame={frame} waits={waits} onAct={setAct} />
+            </AtWidth>
+            {!place.listed && (
+              <AtWidth below={768}>
+                <PeopleHand
+                  directory={directory}
+                  frame={frame}
+                  waits={waits}
+                  views={views}
+                  readable={readable}
+                />
+              </AtWidth>
+            )}
+          </>
         )}
       </FolioPage>
       {!waits && (

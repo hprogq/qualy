@@ -5,7 +5,13 @@ import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { Settings } from '@qualy/settings-contract/plugin'
-import { APP_SHELL, PUBLIC, navigationGroups, permissionOf } from '@qualy/ui-contract'
+import {
+  APP_SHELL,
+  applicationFigure,
+  PUBLIC,
+  navigationGroups,
+  permissionOf,
+} from '@qualy/ui-contract'
 import { settingsActions } from './actions.ts'
 import { settingsApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
@@ -77,6 +83,12 @@ const plugin = Plugin.define(
       order: 40,
       group: 'settings/tenant',
     },
+  }),
+  Ui.slot({
+    key: applicationFigure.key,
+    id: 'settings/figures',
+    component: Ui.react('./client/TermsFigure'),
+    visibility: permissionOf('settings.terminology.manage'),
   }),
   Api.group(settingsApiGroup, settingsApiHandlers),
   Plugin.layer(serviceLayer),

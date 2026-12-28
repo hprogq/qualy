@@ -50,25 +50,32 @@ const from = stylex.create({
   w1280: { display: { default: 'contents', '@media (max-width: 1279.98px)': 'none' } },
 })
 
+const anywhere = stylex.create({ all: { display: 'contents' } })
+
 /**
  * Children that exist only below a width (`below`) or from it up (`from`).
  * `as` keeps the html valid where the shape stands in running text.
+ *
+ * `everywhere` is for a part that exists at the other widths too while it is asked
+ * for there: it comes and goes at those, and where it exists anyway it is the same
+ * one all along, with whatever it holds.
  */
 export function AtWidth({
   children,
   as: Element = 'div',
+  everywhere = false,
   ...at
 }: ({ below: FoldWidth; from?: never } | { from: FoldWidth; below?: never }) & {
   children: ReactNode
   as?: 'div' | 'span'
+  everywhere?: boolean
 }) {
   const width = at.below ?? at.from
   const narrow = at.below !== undefined
   const told = useContext(DrawnWidth)?.said === true
   const hydrating = useHydrating()
   const isBelow = useIsBelow(width)
-  if ((told || !hydrating) && isBelow !== narrow) return null
-  return (
-    <Element {...stylex.props(narrow ? below[`w${width}`] : from[`w${width}`])}>{children}</Element>
-  )
+  if (!everywhere && (told || !hydrating) && isBelow !== narrow) return null
+  const shown = everywhere ? anywhere.all : narrow ? below[`w${width}`] : from[`w${width}`]
+  return <Element {...stylex.props(shown)}>{children}</Element>
 }

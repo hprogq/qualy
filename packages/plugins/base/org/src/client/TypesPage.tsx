@@ -6,6 +6,7 @@ import {
   ContentsLine,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioPage,
   FolioSheet,
   SaveFoot,
@@ -29,6 +30,7 @@ import { TypeActs } from './types/TypeActs.tsx'
 import { TypeSheet } from './types/TypeSheet.tsx'
 import { TypesWaiting } from './types/TypesWaiting.tsx'
 import { useRuleDrafts } from './types/use-rule-drafts.ts'
+import { useTypesBack } from './types/use-types-back.ts'
 import { useStructure } from './use-structure.ts'
 import * as m from '#messages'
 
@@ -52,6 +54,7 @@ function Types({ shape, refresh }: { shape: OrgShape; refresh: () => Promise<unk
   const show = (next: { type?: string; view?: string; under?: string }) =>
     write({ type: '', view: '', under: '', ...next }, { history: 'push' })
   const named = (id: string) => shape.typeById.get(id)?.name ?? ''
+  const back = useTypesBack()
   const { count } = drafts.turned
   const changes = [
     ...(drafts.added > 0 ? [m.rules_added({ count: drafts.added })] : []),
@@ -63,6 +66,7 @@ function Types({ shape, refresh }: { shape: OrgShape; refresh: () => Promise<unk
         title={m.types_title()}
         note={m.types_unitCount()}
         opened={log ? LOG : (type?.id ?? '')}
+        back={back}
         lines={
           <>
             <ContentsLine
@@ -102,10 +106,15 @@ function Types({ shape, refresh }: { shape: OrgShape; refresh: () => Promise<unk
             page={m.types_title()}
             title={log ? m.log() : (type?.name ?? m.types_all())}
             contentsLabel={m.types_choose()}
+            {...(log || type !== undefined || !readable
+              ? {}
+              : {
+                  handKeys: <FolioKey label={m.log()} onClick={() => show({ view: LOG })} />,
+                })}
             {...(log || !mayChange
               ? {}
               : {
-                  tools:
+                  keys:
                     type === undefined ? (
                       <NewType
                         shape={shape}

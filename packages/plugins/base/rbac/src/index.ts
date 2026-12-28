@@ -16,6 +16,7 @@ import {
   accountAside,
   accountNavigation,
   accountNavigationFigure,
+  applicationFigure,
   permissionOf,
   unitAside,
   userTypePart,
@@ -64,6 +65,12 @@ const plugin = Plugin.define(
       order: 30,
       group: 'org/people',
     },
+  }),
+  Ui.slot({
+    key: applicationFigure.key,
+    id: 'rbac/figures',
+    component: Ui.react('./client/roles/RolesCount'),
+    visibility: permissionOf('iam.role.read'),
   }),
   // The roles somebody holds, on the units they stand under; a key that gives
   // one to several people at once; and what all of it lets a person do.

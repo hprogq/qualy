@@ -66,9 +66,9 @@ export function WholeSheet({
         page={m.navigation_organization()}
         title={m.units_all()}
         contentsLabel={m.units_choose()}
-        tools={
+        tools={list ? seek : <AtWidth below={768}>{seek}</AtWidth>}
+        keys={
           <>
-            {list ? seek : <AtWidth below={768}>{seek}</AtWidth>}
             <ExportStructure />
             {root?.manageable === true && (
               <NewUnits shape={shape} parent={root} refresh={refresh} onAct={onAct} />

@@ -29,9 +29,22 @@ const pathOf = (item: ResolvedNavigationItem): string | undefined =>
 export const leadsTo = (
   sections: readonly (string | undefined)[],
   apps: readonly AppEntry[],
+  /** in the hand, where an application begins at its front page */
+  hand = false,
 ): readonly string[] => [
-  ...new Set([...sections, ...apps.map(({ path }) => path)].filter((path) => path !== undefined)),
+  ...new Set(
+    [...sections, ...apps.map((app) => (hand ? frontOf(app) : app.path))].filter(
+      (path) => path !== undefined,
+    ),
+  ),
 ]
+
+/**
+ * Where an application begins in the hand: at its front page, which lists the others.
+ * Of a single page there is nothing to list, and it begins there.
+ */
+export const frontOf = ({ home, path, items }: AppEntry) =>
+  items.length > 1 ? (home ?? path) : path
 
 export const pathsOf = (items: readonly ResolvedNavigationItem[]) => items.map(pathOf)
 
@@ -40,7 +53,9 @@ export function applicationAt(apps: readonly AppEntry[], pathname: string) {
   const inside = (path: string) => pathname === path || pathname.startsWith(`${path}/`)
   return apps
     .flatMap((app) => {
-      const paths = [app.path, ...app.items.flatMap((item) => pathOf(item) ?? [])]
+      const paths = [app.path, app.home, ...app.items.map(pathOf)].filter(
+        (path) => path !== undefined,
+      )
       const match = paths.filter(inside).sort((a, b) => b.length - a.length)[0]
       return match === undefined ? [] : [{ app, length: match.length }]
     })
@@ -94,7 +109,7 @@ export function useAppNavigation(): AppNavigation {
       // application they have
       return path === undefined
         ? []
-        : [{ id: group.id, label: group.label, path, items, icon: group.icon }]
+        : [{ id: group.id, label: group.label, path, home: group.home, items, icon: group.icon }]
     })
 
   // an entry belonging to no registered group is an application of one page

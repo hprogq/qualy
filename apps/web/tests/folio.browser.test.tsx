@@ -13,6 +13,7 @@ import {
   FolioBody,
   FolioFoot,
   FolioHead,
+  FolioKey,
   FolioLevel,
   FolioRise,
   FolioSheet,
@@ -20,6 +21,7 @@ import {
   RiseLines,
 } from '@qualy/ui/folio'
 import { UiProvider } from '@qualy/ui/provider'
+import { PlusIcon } from 'lucide-react'
 import '../src/app.css'
 
 // A page with its contents beside it: which of its two halves stands where in
@@ -66,8 +68,7 @@ function Harness({
               page="settings"
               title={chosen}
               contentsLabel="show sections"
-              onChoose={() => {}}
-              chooseLabel={`${chosen}, choose a section`}
+              keys={<FolioKey icon={PlusIcon} label="add one" />}
               ruled
             />
             <FolioBody inset data-testid="body">
@@ -191,10 +192,15 @@ describe('the page in the hand', () => {
   it('is the page: it says its own name, flows in the window and keeps the foot in reach', async () => {
     await page.viewport(390, 760)
     await render(<Harness height={0} long />)
-    await expect.element(page.getByRole('heading', { level: 1, name: 'settings' })).toBeVisible()
-    await expect
-      .element(page.getByRole('button', { name: 'general, choose a section' }))
-      .toBeVisible()
+    const name = page.getByRole('heading', { level: 1, name: 'settings' })
+    await expect.element(name).toBeVisible()
+    // what may be done with all of it is a sign at the end of the same line
+    const key = page.getByRole('button', { name: 'add one' })
+    await expect.element(key).toBeVisible()
+    const { top, bottom, width, height } = key.element().getBoundingClientRect()
+    expect([width, height]).toEqual([44, 44])
+    const middle = name.element().getBoundingClientRect()
+    expect((top + bottom) / 2).toBeCloseTo((middle.top + middle.bottom) / 2, 0)
     expect(page.getByRole('button', { name: 'show sections' }).elements()).toHaveLength(0)
     expect(getComputedStyle(slot('folio-body')).overflowY).toBe('visible')
     expect(box('folio-sheet').left).toBe(0)

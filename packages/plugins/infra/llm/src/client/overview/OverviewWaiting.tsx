@@ -6,13 +6,14 @@ import {
   FactWaits,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioPage,
   FolioSheet,
   KeyWaits,
 } from '@qualy/ui/folio'
 import { Bone, Outline, OutlineLines, waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { ScreenFill } from '@qualy/web-runtime'
+import { ScreenFill, usePageQueryState } from '@qualy/web-runtime'
 import { Budget } from './Budget.tsx'
 import { Cell, Rule } from './Cell.tsx'
 import { Days, Figures } from './Figures.tsx'
@@ -59,6 +60,7 @@ const styles = stylex.create({
 const nothing = () => {}
 
 export function OverviewWaiting({ whole = false }: { whole?: boolean }) {
+  const [, setView] = usePageQueryState('view', '', { history: 'push' })
   const page = (
     <FolioPage
       title={m.ai_title()}
@@ -85,6 +87,7 @@ export function OverviewWaiting({ whole = false }: { whole?: boolean }) {
           page={m.ai_title()}
           title={m.view_overview()}
           contentsLabel={m.page_choose()}
+          handKeys={<FolioKey label={m.view_changes()} onClick={() => setView(CHANGES)} />}
           standing={<Words w={52} />}
           tools={<KeyWaits w={60} />}
         />

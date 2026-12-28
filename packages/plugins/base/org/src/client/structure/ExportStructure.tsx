@@ -1,6 +1,6 @@
 import { DownloadIcon } from 'lucide-react'
 import { Effect, Stream } from 'effect'
-import { Button } from '@qualy/ui/button'
+import { FolioKey } from '@qualy/ui/folio'
 import { downloadFile, fileNameOf } from '@qualy/ui/download'
 import { dayKeyOf } from '@qualy/ui/instant'
 import { toast } from '@qualy/ui/toast'
@@ -37,14 +37,13 @@ export function ExportStructure() {
     },
   })
   return (
-    <Button
+    <FolioKey
       variant="outline"
       data-testid="structure-export"
       disabled={take.isPending}
+      icon={DownloadIcon}
+      label={m.export_key()}
       onClick={() => take.mutate()}
-    >
-      <DownloadIcon aria-hidden />
-      {m.export_key()}
-    </Button>
+    />
   )
 }

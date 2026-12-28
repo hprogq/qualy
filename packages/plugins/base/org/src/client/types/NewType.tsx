@@ -4,7 +4,7 @@ import { PlusIcon } from 'lucide-react'
 import { Field } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { FolioRise } from '@qualy/ui/folio'
+import { FolioKey, FolioRise } from '@qualy/ui/folio'
 import { Input } from '@qualy/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -59,12 +59,6 @@ export function NewType({
     },
     onSettled: refresh,
   })
-  const says = (
-    <>
-      <PlusIcon aria-hidden />
-      {m.types_new()}
-    </>
-  )
   const form = (
     <form
       {...stylex.props(styles.form)}
@@ -124,7 +118,7 @@ export function NewType({
       <AtWidth from={768}>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button data-testid="type-new">{says}</Button>
+            <FolioKey data-testid="type-new" icon={PlusIcon} label={m.types_new()} />
           </PopoverTrigger>
           <PopoverContent align="end" width={380} aria-label={m.types_new()}>
             {form}
@@ -132,9 +126,12 @@ export function NewType({
         </Popover>
       </AtWidth>
       <AtWidth below={768}>
-        <Button data-testid="type-new" onClick={() => setOpen(true)}>
-          {says}
-        </Button>
+        <FolioKey
+          data-testid="type-new"
+          icon={PlusIcon}
+          label={m.types_new()}
+          onClick={() => setOpen(true)}
+        />
         <FolioRise open={open} short title={m.types_new()} onClose={() => setOpen(false)}>
           {form}
         </FolioRise>

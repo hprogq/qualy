@@ -17,6 +17,10 @@
       "react-server": "./src/client/AttentionBadge.server.tsx",
       "default": "./src/client/AttentionBadge.tsx"
     },
+    "./client/StageFigure": {
+      "react-server": "./src/client/StageFigure.server.tsx",
+      "default": "./src/client/StageFigure.tsx"
+    },
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",

@@ -29,6 +29,10 @@
     "./client/person/PeopleKey": "./src/client/person/PeopleKey.tsx",
     "./client/person/PermissionsSide": "./src/client/person/PermissionsSide.tsx",
     "./client/person/PersonRoles": "./src/client/person/PersonRoles.tsx",
+    "./client/roles/RolesCount": {
+      "react-server": "./src/client/roles/RolesCount.server.tsx",
+      "default": "./src/client/roles/RolesCount.tsx"
+    },
     "./db": "./src/db/entities.ts",
     "./package.json": "./package.json",
     "./permissions": "./src/permissions.ts",

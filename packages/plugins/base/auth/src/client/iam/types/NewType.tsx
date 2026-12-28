@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { PlusIcon } from 'lucide-react'
 import { Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { FolioKey } from '@qualy/ui/folio'
 import { Input } from '@qualy/ui/input'
 import { Switch } from '@qualy/ui/switch'
 import { Textarea } from '@qualy/ui/textarea'
@@ -87,10 +88,12 @@ export function NewType({
   const { ways, orgTypes, capabilities } = rules
   return (
     <>
-      <Button data-testid="user-type-new" onClick={() => setOpen(true)}>
-        <PlusIcon aria-hidden />
-        {m.types_new()}
-      </Button>
+      <FolioKey
+        data-testid="user-type-new"
+        icon={PlusIcon}
+        label={m.types_new()}
+        onClick={() => setOpen(true)}
+      />
       <FormDialog
         open={open}
         size="medium"

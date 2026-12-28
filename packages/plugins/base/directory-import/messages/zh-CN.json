@@ -41,6 +41,7 @@
   "record_reversed": "已撤销",
   "record_nodePresent": "存在",
   "records_title": "导入记录",
+  "records_many": "{count, number} 次",
   "record_standing": "当前仍有 {living} 人，已删除 {deleted} 人",
   "record_hiddenRows": "另有 {count, number} 行不在您的管理范围内",
   "record_hiddenNodes": "另有 {count, number} 个单位不在您的管理范围内",

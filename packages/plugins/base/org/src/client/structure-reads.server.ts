@@ -3,19 +3,29 @@ import { readApiExit } from '@qualy/web-rsc/request'
 import { orgApi } from './api.ts'
 import { WHOLE } from './reads.ts'
 
+/** the units, with how they stand to each other */
+export const treeRead = () => {
+  const key = queryKeyOf('org', 'getTree', WHOLE)
+  return { key, exit: readApiExit(orgApi, (client) => client.org.getTree(WHOLE), { key }) }
+}
+
+/** the kinds of units there are */
+export const typesRead = () => {
+  const key = queryKeyOf('org', 'listTypes', undefined)
+  return { key, exit: readApiExit(orgApi, (client) => client.org.listTypes(), { key }) }
+}
+
 /**
  * What every page of the organization is drawn from: the units, their kinds,
  * the rules between those and how many people stand where. The headcounts are
  * a grant of their own: refused, they are the page's to leave out.
  */
 export const structureReads = () => {
-  const tree = queryKeyOf('org', 'getTree', WHOLE)
-  const types = queryKeyOf('org', 'listTypes', undefined)
   const rules = queryKeyOf('org', 'listRules', undefined)
   const headcounts = queryKeyOf('identity', 'getHeadcounts', undefined)
   return [
-    { key: tree, exit: readApiExit(orgApi, (client) => client.org.getTree(WHOLE), { key: tree }) },
-    { key: types, exit: readApiExit(orgApi, (client) => client.org.listTypes(), { key: types }) },
+    treeRead(),
+    typesRead(),
     { key: rules, exit: readApiExit(orgApi, (client) => client.org.listRules(), { key: rules }) },
     {
       key: headcounts,

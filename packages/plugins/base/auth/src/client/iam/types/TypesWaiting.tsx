@@ -7,6 +7,7 @@ import {
   FolioAside,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioPage,
   FolioPart,
   FolioSheet,
@@ -22,6 +23,7 @@ import { UiSlot, usePageQueryState, useSlotOffered } from '@qualy/web-runtime'
 import { TickCardsWait } from '@qualy/web-table/tick-cards'
 import { TickWaits } from '@qualy/web-table/tick-table'
 import { WaysWait } from './TypeSheet.tsx'
+import { useTypesBack } from './use-types-back.ts'
 import * as m from '#messages'
 
 // The kinds of people before they are here, all of them or the one that is
@@ -32,14 +34,16 @@ const nothing = () => {}
 export function TypesWaiting() {
   const readable = useSlotOffered(actLog)
   const [typeId] = usePageQueryState('type')
-  const [view] = usePageQueryState('view')
+  const [view, setView] = usePageQueryState('view', '', { history: 'push' })
   const log = view === 'log' && readable
   const one = !log && typeId !== ''
+  const back = useTypesBack()
   return (
     <FolioPage
       title={m.types_title()}
       note={m.types_peopleNote()}
       opened={log ? view : typeId}
+      back={back}
       lines={
         <>
           <ContentsLine
@@ -63,7 +67,10 @@ export function TypesWaiting() {
             page={m.types_title()}
             title={one ? <Words w={72} h={16} /> : log ? m.log() : m.types_all()}
             contentsLabel={m.types_choose()}
-            {...(log ? {} : { tools: <KeyWaits w={118} /> })}
+            {...(log || one || !readable
+              ? {}
+              : { handKeys: <FolioKey label={m.log()} onClick={() => setView('log')} /> })}
+            {...(log ? {} : { keys: <KeyWaits w={118} /> })}
           />
           {log ? (
             <FolioBody>

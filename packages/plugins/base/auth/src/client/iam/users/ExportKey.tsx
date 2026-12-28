@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon } from 'lucide-react'
+import { FolioKey } from '@qualy/ui/folio'
 import { Effect, Stream } from 'effect'
 import { authTerms } from '@qualy/auth-contract/terms'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
@@ -95,10 +96,13 @@ export function ExportKey({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={total === 0} data-testid="people-export">
-          <DownloadIcon aria-hidden />
-          {m.export_key()}
-        </Button>
+        <FolioKey
+          variant="outline"
+          disabled={total === 0}
+          data-testid="people-export"
+          icon={DownloadIcon}
+          label={m.export_key()}
+        />
       </PopoverTrigger>
       <PopoverContent align="end" width={300}>
         <div {...stylex.props(styles.box)}>

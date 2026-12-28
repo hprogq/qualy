@@ -3,6 +3,7 @@ import * as stylex from '@stylexjs/stylex'
 import { PlusIcon } from 'lucide-react'
 import { Field, FormDialog, useSettledCheck } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { FolioKey } from '@qualy/ui/folio'
 import { Input } from '@qualy/ui/input'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -119,10 +120,12 @@ export function NewDoor({
   const ready = kind !== undefined && name.trim() !== '' && ADDRESS.test(address) && !make.isPending
   return (
     <>
-      <Button data-testid="door-new" onClick={() => setOpen(true)}>
-        <PlusIcon aria-hidden />
-        {m.doors_new()}
-      </Button>
+      <FolioKey
+        data-testid="door-new"
+        icon={PlusIcon}
+        label={m.doors_new()}
+        onClick={() => setOpen(true)}
+      />
       <FormDialog
         open={open}
         size="medium"

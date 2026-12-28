@@ -12,6 +12,7 @@ import {
   DOOR,
   entrance,
   frame,
+  id,
   type Line,
   line,
   people,
@@ -27,6 +28,11 @@ import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from '.
 
 type Calls = ClientOf<typeof authApi>['identity']
 type Stubs = Partial<Record<keyof Calls, (...args: never[]) => unknown>>
+
+/** a unit over the college, and one beside it */
+const UNIT_ABOVE = id(2, 8)
+const OFFICE = id(2, 9)
+const YEAR = id(2, 7)
 
 const some: readonly Line[] = [
   line(1, { displayName: '林听澜', state: 'active', lastSignInAt: '2026-05-01T04:00:00.000Z' }),
@@ -112,6 +118,8 @@ describe('the people as a list', () => {
     const listPeople = vi.fn(() => Effect.succeed(people(some)))
     await open({ listPeople })
     const states = page.getByRole('group', { name: '状态' }).first()
+    await expect.element(states).toBeVisible()
+    const sheet = document.querySelector('[data-slot="folio-sheet"]')
     await states.getByRole('button', { name: /已停用/ }).click()
     await expect.poll(() => asked(listPeople)['filter']).toBe('{"state":["disabled"]}')
     await expect.element(page.getByText('符合条件 4 人')).toBeVisible()
@@ -128,6 +136,8 @@ describe('the people as a list', () => {
     await expect.element(page.getByRole('heading', { name: '2班' })).toBeVisible()
     await page.getByRole('button', { name: '清除筛选' }).first().click()
     await expect.poll(() => asked(listPeople)).toEqual({ page: '1', limit: '50', unitId: UNIT.two })
+    // it is one list all along, with whatever is open over it
+    expect(document.querySelector('[data-slot="folio-sheet"]')).toBe(sheet)
   })
 
   it('takes a pasted list of numbers, and says which of them nobody has', async () => {
@@ -196,13 +206,164 @@ describe('the people as a list', () => {
     await again.click()
     await expect.element(page.getByText('沈嘉禾')).toBeVisible()
   })
+})
 
-  it('is lines on a phone, and opens somebody from below', async () => {
-    await page.viewport(390, 844)
-    await open()
-    await page.getByRole('button', { name: /沈嘉禾/ }).click()
+describe('the people in the hand', () => {
+  beforeEach(() => page.viewport(390, 844))
+  const PAGES = { pages: [{ id: 'auth/users', path: '/organization/users', layout: 'app' }] }
+  const contents = () => page.getByTestId('people-contents')
+  const row = (name: string) => contents().getByRole('button', { name: new RegExp(`^${name}`) })
+  const back = () => page.getByRole('link', { name: '返回用户' })
+
+  it('begins with the units people stand at, and has no list there', async () => {
+    await open({}, { manifest: PAGES })
+    await expect.element(row('全部用户')).toMatchTextContent('全部用户4 人')
+    // the one unit everything stands under is everybody, and is not said twice
+    expect(
+      contents()
+        .getByRole('button', { name: /^软件学院/ })
+        .elements(),
+    ).toHaveLength(0)
+    await expect.element(row('1班')).toMatchTextContent('1班3')
+    await expect.element(row('2班')).toMatchTextContent('2班1')
+    await expect.element(row('3班')).toMatchTextContent('3班0')
+    expect(page.getByText('沈嘉禾').elements()).toHaveLength(0)
+    // it is the first of its pages: nothing leads back from it
+    expect(back().elements()).toHaveLength(0)
+    expect(document.documentElement.scrollWidth).toBe(390)
+  })
+
+  it('opens a unit as a page of its own, under its name, and leads back', async () => {
+    const listPeople = vi.fn(() => Effect.succeed(people(some)))
+    await open({ listPeople }, { manifest: PAGES })
+    await row('2班').click()
+    await expect.poll(() => said('unit')).toBe(UNIT.two)
+    await expect.element(page.getByRole('heading', { level: 1, name: '2班' })).toBeVisible()
+    await expect.poll(() => asked(listPeople)['unitId']).toBe(UNIT.two)
+    await expect.element(page.getByRole('button', { name: /^沈嘉禾/ })).toBeVisible()
+    await back().click()
+    await expect.element(contents()).toBeVisible()
+    expect(addressNow()).toBe('/organization/users')
+  })
+
+  it('shows two levels of the units, the upper one as the heading of its card', async () => {
+    const [college, ...classes] = frame.units
+    const units = [
+      { ...college!, id: UNIT_ABOVE, name: '示例大学' },
+      { ...college!, parentId: UNIT_ABOVE },
+      ...classes,
+      { ...college!, id: OFFICE, name: '教务处', parentId: UNIT_ABOVE },
+    ]
+    await open({ getPeopleFrame: () => Effect.succeed({ ...frame, units }) }, { manifest: PAGES })
+    const part = contents().getByRole('region', { name: '软件学院' })
+    await expect.element(part.getByRole('heading', { name: /^软件学院/ })).toBeVisible()
+    await expect.element(part.getByRole('button', { name: /^1班/ })).toBeVisible()
+    // what holds none of its own is on a card at the end
+    const others = contents().getByRole('region', { name: '其他单位' })
+    await expect.element(others.getByRole('button', { name: /^教务处/ })).toBeVisible()
+    // one that holds others leads to the page of those, with everybody of it on top
+    await part.getByRole('button', { name: /^软件学院/ }).click()
+    await expect.poll(() => said('within')).toBe(UNIT.college)
+    await expect.element(page.getByRole('heading', { level: 1, name: '软件学院' })).toBeVisible()
+    await row('全部用户').click()
+    await expect.poll(() => said('unit')).toBe(UNIT.college)
+    expect(said('within')).toBeNull()
+    // the college is on the first page of the contents
+    await expect.element(back()).toHaveAttribute('href', '/organization/users')
+  })
+
+  it('leads from a unit further down back to the page that lists it, by its name', async () => {
+    const [college, one, ...classes] = frame.units
+    const units = [
+      { ...college!, id: UNIT_ABOVE, name: '示例大学' },
+      { ...college!, parentId: UNIT_ABOVE },
+      { ...college!, id: YEAR, name: '2023级', parentId: UNIT.college },
+      { ...one!, parentId: YEAR },
+      ...classes,
+    ]
+    await open(
+      { getPeopleFrame: () => Effect.succeed({ ...frame, units }) },
+      { route: `/organization/users?unit=${UNIT.one}`, manifest: PAGES },
+    )
+    const link = page.getByRole('link', { name: '返回软件学院' })
+    await expect.element(link).toHaveAttribute('href', `/organization/users?within=${UNIT.college}`)
+    await link.click()
+    const year = contents().getByRole('region', { name: '2023级' })
+    await expect.element(year.getByRole('button', { name: /^1班/ })).toBeVisible()
+  })
+
+  it('begins with every unit the reader may see where none of them stands over the others', async () => {
+    // a college whose university is somebody else's to see, and an office beside it
+    const [college, ...classes] = frame.units
+    const units = [
+      { ...college!, parentId: UNIT_ABOVE },
+      ...classes,
+      { ...college!, id: OFFICE, name: '教务处', parentId: UNIT_ABOVE },
+    ]
+    await open({ getPeopleFrame: () => Effect.succeed({ ...frame, units }) }, { manifest: PAGES })
+    const part = contents().getByRole('region', { name: '软件学院' })
+    await expect.element(part.getByRole('button', { name: /^1班/ })).toBeVisible()
+    await expect.element(row('教务处')).toBeVisible()
+    // a class is listed on this very page, and leads back to it
+    await part.getByRole('button', { name: /^1班/ }).click()
+    await expect.element(back()).toHaveAttribute('href', '/organization/users')
+  })
+
+  it('finds a person or a unit from the contents, and opens one of them over what was found', async () => {
+    const listPeople = vi.fn(() => Effect.succeed(people(some)))
+    await open({ listPeople }, { manifest: PAGES })
+    await page.getByRole('searchbox', { name: '姓名、学工号、邮箱或单位' }).fill('班')
+    await expect.poll(() => said('q')).toBe('班')
+    const units = page.getByRole('region', { name: '单位' })
+    await expect.element(units.getByRole('button', { name: /^1班/ })).toBeVisible()
+    await page.getByRole('button', { name: /^沈嘉禾/ }).click()
     await expect.element(panel().getByRole('heading', { name: '学生1' })).toBeVisible()
     expect(said('person')).toBe(person(2))
+    expect(said('q')).toBe('班')
+    await panel().getByRole('button', { name: '关闭' }).first().click()
+    await expect.element(panel()).not.toBeInTheDocument()
+    await expect.element(units.getByRole('button', { name: /^2班/ })).toBeVisible()
+  })
+
+  it('says that nothing is called so only where neither a person nor a unit is', async () => {
+    const listPeople = vi.fn(() => Effect.succeed(people([])))
+    await open({ listPeople }, { manifest: PAGES })
+    const field = page.getByRole('searchbox', { name: '姓名、学工号、邮箱或单位' })
+    await field.fill('2班')
+    await expect.poll(() => asked(listPeople)['search']).toBe('2班')
+    await expect.element(page.getByRole('button', { name: /^2班/ })).toBeVisible()
+    await expect.element(page.getByTestId('people-empty')).not.toBeInTheDocument()
+    await field.fill('9班')
+    await expect.element(page.getByText('没有符合条件的用户或单位')).toBeVisible()
+  })
+
+  it('turns through whom it found without going anywhere', async () => {
+    const listPeople = vi.fn(() => Effect.succeed(people(some, { total: 120 })))
+    await open({ listPeople }, { route: '/organization/users?q=学', manifest: PAGES })
+    await page.getByRole('button', { name: '2', exact: true }).click()
+    await expect.poll(() => asked(listPeople)['page']).toBe('2')
+    await expect
+      .element(page.getByRole('searchbox', { name: '姓名、学工号、邮箱或单位' }))
+      .toHaveValue('学')
+    await expect.element(page.getByRole('heading', { level: 1, name: '用户' })).toBeVisible()
+  })
+
+  it('is lines in a list of them, and opens somebody from below', async () => {
+    await open({}, { route: '/organization/users?view=all', manifest: PAGES })
+    await expect.element(page.getByRole('heading', { level: 1, name: '全部用户' })).toBeVisible()
+    await page.getByRole('button', { name: /^沈嘉禾/ }).click()
+    await expect.element(panel().getByRole('heading', { name: '学生1' })).toBeVisible()
+    expect(said('person')).toBe(person(2))
+  })
+
+  it('has the key for a new one at the end of its first line', async () => {
+    await open({}, { route: `/organization/users?unit=${UNIT.one}`, manifest: PAGES })
+    const key = page.getByRole('button', { name: '新建用户' })
+    await expect.element(key).toBeVisible()
+    const line = document.querySelector('[data-slot="folio-under"]')!
+    expect(line.contains(key.element())).toBe(true)
+    const { width, height } = key.element().getBoundingClientRect()
+    expect([width, height]).toEqual([44, 44])
   })
 })
 
@@ -344,7 +505,9 @@ describe('one more person', () => {
     await open({ createUser }, { route: `/organization/users?unit=${UNIT.one}` })
     await page.getByTestId('user-new').click()
     const dialog = page.getByRole('dialog', { name: '新建用户' })
-    await expect.element(dialog.getByRole('button', { name: '所属单位: 1班 软件学院' })).toBeVisible()
+    await expect
+      .element(dialog.getByRole('button', { name: '所属单位: 1班 软件学院' }))
+      .toBeVisible()
     await holds(dialog.getByTestId('new-user-ways'), '学生可用的登录方式统一身份认证，按学工号识别')
     await dialog.getByRole('textbox', { name: '姓名' }).fill('新同学')
     await dialog.getByRole('textbox', { name: '学工号' }).fill('230990199')
@@ -359,7 +522,9 @@ describe('one more person', () => {
     })
     // the next one begins at the same unit, with nobody's name
     await expect.element(dialog.getByRole('textbox', { name: '姓名' })).toHaveValue('')
-    await expect.element(dialog.getByRole('button', { name: '所属单位: 1班 软件学院' })).toBeVisible()
+    await expect
+      .element(dialog.getByRole('button', { name: '所属单位: 1班 软件学院' }))
+      .toBeVisible()
   })
 
   it('says under the field what somebody else has already', async () => {

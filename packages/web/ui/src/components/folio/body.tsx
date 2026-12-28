@@ -71,6 +71,8 @@ const styles = stylex.create({
   },
   aside: {
     boxSizing: 'border-box',
+    // under a short list on a phone it follows that, and what room is left is under it
+    flexGrow: { default: 0, [breakpoints.phone]: 999 },
     flexShrink: 0,
     width: { default: 296, [breakpoints.phone]: 'auto' },
     minHeight: 0,

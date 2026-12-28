@@ -421,18 +421,51 @@ describe('taking units away', () => {
 describe('the organization in the hand', () => {
   beforeEach(() => page.viewport(390, 844))
 
-  it('lists the units, and goes down to one and back up', async () => {
+  const line = (name: string) => button(new RegExp(`^${name}`))
+  const contents = () => page.getByTestId('structure-contents')
+
+  it('begins with the units under the topmost, and goes down to one and back up', async () => {
     await at('/')
-    const line = (name: string) => button(new RegExp(`^${name}`))
     // the drawing is for a wide window
     expect(page.getByRole('group', { name: '组织结构图' }).elements()).toHaveLength(0)
-    await line('2023级\\s*年级').click()
+    await expect.element(line('全部单位')).toMatchTextContent('全部单位8 个')
+    await expect.element(line('回收站')).toMatchTextContent('回收站0 个')
+    await expect.element(line('示例大学')).toMatchTextContent('2 个学院、1 个部门60')
+    const college = contents().getByRole('region', { name: '软件学院' })
+    await college.getByRole('button', { name: /^2023级/ }).click()
+    await expect.poll(addressNow).toContain(`node=${UNITS.grade}`)
+    await expect.element(page.getByRole('heading', { level: 1, name: '2023级' })).toBeVisible()
+    await line('2023级1班').click()
+    await expect.poll(addressNow).toContain(`node=${UNITS.one}`)
+    // to the unit it is listed under, and from there to where it began
+    await page.getByRole('link', { name: '返回2023级' }).click()
     await expect.poll(addressNow).toContain(`node=${UNITS.grade}`)
     await expect.element(line('2023级1班')).toMatchTextContent('30 人')
-    await page.getByRole('link', { name: '软件学院' }).click()
-    await expect.poll(addressNow).toContain(`node=${UNITS.software}`)
-    // the tree of all of them comes from below
-    await button('选择单位').click()
-    await expect.element(dialog().getByRole('button', { name: /^外语学院/ })).toBeVisible()
+    await page.getByRole('link', { name: '返回组织结构' }).click()
+    await expect.element(contents()).toBeVisible()
+    expect(addressNow()).toBe('/')
+  })
+
+  it('finds a unit by its name, wherever it stands', async () => {
+    await at('/')
+    await page.getByRole('searchbox', { name: '单位名称' }).fill('1')
+    const found = contents().getByRole('region', { name: '单位' })
+    await expect.element(found.getByRole('button', { name: /^2023级1班/ })).toBeVisible()
+    await expect.element(found.getByRole('button', { name: /^2023级10班/ })).toBeVisible()
+    expect(found.getByRole('button').elements()).toHaveLength(2)
+    // where each of them belongs
+    await expect.element(line('2023级1班')).toMatchTextContent('软件学院 / 2023级')
+  })
+
+  it('opens the list of them all and what was deleted, each with a way back', async () => {
+    await at('/')
+    await line('全部单位').click()
+    await expect.poll(addressNow).toBe('/?view=all')
+    await expect.element(page.getByRole('heading', { level: 1, name: '全部单位' })).toBeVisible()
+    await expect.element(line('2023级1班')).toBeVisible()
+    await page.getByRole('link', { name: '返回组织结构' }).click()
+    await line('回收站').click()
+    await expect.poll(addressNow).toBe('/?view=bin')
+    await expect.element(page.getByRole('heading', { level: 1, name: '回收站' })).toBeVisible()
   })
 })

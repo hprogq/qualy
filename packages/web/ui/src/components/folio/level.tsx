@@ -7,6 +7,7 @@ import { ChevronLeftIcon } from 'lucide-react'
 import { breakpoints } from '../../theme/breakpoints.stylex.ts'
 import { layout } from '../../theme/layout.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
+import { InLevel } from './key.tsx'
 
 // The first line of a page that is under another, in the hand.
 //
@@ -66,6 +67,18 @@ const styles = stylex.create({
     overflowWrap: 'anywhere',
     outline: 'none',
   },
+  // where it belongs, for a name that alone does not say it
+  words: { minWidth: 0 },
+  nameOver: { WebkitLineClamp: 1 },
+  crumb: {
+    display: 'block',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 12.5,
+    lineHeight: '17px',
+    color: tokens.mutedForeground,
+  },
   // their words end where the page does
   keys: {
     display: 'flex',
@@ -85,12 +98,15 @@ export type WayBack = (key: {
 export function FolioLevel({
   back,
   name,
+  crumb,
   keys,
   children,
 }: {
   back: WayBack
   /** what the page is about */
   name: ReactNode
+  /** what that belongs to */
+  crumb?: ReactNode
   /** what may be done with all of it, at the far end */
   keys?: ReactNode
   /** something else after the name, which gives way before the name does */
@@ -103,11 +119,24 @@ export function FolioLevel({
         children: <ChevronLeftIcon aria-hidden {...stylex.props(styles.glyph)} />,
       })}
       {/* where a reader who cannot see it is put when the page opens */}
-      <h1 tabIndex={-1} {...stylex.props(styles.name)}>
-        {name}
-      </h1>
+      {crumb === undefined || crumb === '' ? (
+        <h1 tabIndex={-1} {...stylex.props(styles.name)}>
+          {name}
+        </h1>
+      ) : (
+        <div {...stylex.props(styles.words)}>
+          <h1 tabIndex={-1} {...stylex.props(styles.name, styles.nameOver)}>
+            {name}
+          </h1>
+          <span {...stylex.props(styles.crumb)}>{crumb}</span>
+        </div>
+      )}
       {children}
-      {keys !== undefined && keys !== false && <span {...stylex.props(styles.keys)}>{keys}</span>}
+      {keys !== undefined && keys !== false && (
+        <InLevel value>
+          <span {...stylex.props(styles.keys)}>{keys}</span>
+        </InLevel>
+      )}
     </div>
   )
 }

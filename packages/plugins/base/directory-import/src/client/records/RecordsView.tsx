@@ -6,7 +6,7 @@ import { FileSpreadsheetIcon, UploadIcon } from 'lucide-react'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { FolioBody, FolioHead, HandLine } from '@qualy/ui/folio'
+import { FolioBody, FolioHead, FolioKey, HandLine } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { PeopleViewContext } from '@qualy/ui-contract'
@@ -21,13 +21,12 @@ import { WaitingPlain } from '@qualy/web-table/waiting'
 import { useWalk } from '@qualy/web-table/use-walk'
 import { directoryApi } from '../api.ts'
 import { ImportWindow } from '../window/ImportWindow.tsx'
+import { recordsRead, ROWS } from './reads.ts'
 import { RecordPanel } from './RecordPanel.tsx'
 import * as m from '#messages'
 
 // What was brought in, a file to a line, as a list of the page of people. A
 // line opens what the file came to beside it.
-
-const ROWS = 20
 
 export type ImportRecord = ApiResult<
   typeof directoryApi,
@@ -61,9 +60,7 @@ export default function RecordsView({
   const [importing, setImporting] = useState(false)
   const at = Number.isInteger(Number(page)) && Number(page) > 1 ? Number(page) : 1
   const read = useQuery({
-    ...query.directory.listUserImports.queryOptions({
-      query: { page: String(at), limit: String(ROWS) },
-    }),
+    ...query.directory.listUserImports.queryOptions(recordsRead(at)),
     placeholderData: (before) => before,
   })
   const rows = read.data?.items ?? []
@@ -85,15 +82,22 @@ export default function RecordsView({
     { key: 'at', name: m.rec_at(), width: 176 },
     { key: 'state', name: m.record_columnStanding(), width: 96 },
   ]
-  const key = (
-    <Button data-testid="import-open" onClick={() => setImporting(true)}>
-      <UploadIcon aria-hidden />
-      {m.win_title()}
-    </Button>
-  )
   return (
     <>
-      <FolioHead ruled page={title} title={name} contentsLabel={contentsLabel} tools={key} />
+      <FolioHead
+        ruled
+        page={title}
+        title={name}
+        contentsLabel={contentsLabel}
+        keys={
+          <FolioKey
+            data-testid="import-open"
+            icon={UploadIcon}
+            label={m.win_title()}
+            onClick={() => setImporting(true)}
+          />
+        }
+      />
       <FolioBody data-testid="import-records">
         <AsyncSection
           pending={read.isPending}
@@ -106,7 +110,10 @@ export default function RecordsView({
         >
           {total === 0 ? (
             <Nothing fills icon={FileSpreadsheetIcon} title={m.rec_none()} says={m.rec_noneSays()}>
-              {key}
+              <Button onClick={() => setImporting(true)}>
+                <UploadIcon aria-hidden />
+                {m.win_title()}
+              </Button>
             </Nothing>
           ) : (
             <>

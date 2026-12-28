@@ -4,7 +4,7 @@ import { PlusIcon } from 'lucide-react'
 import { Field } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { FolioRise } from '@qualy/ui/folio'
+import { FolioKey, FolioRise } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
@@ -102,12 +102,6 @@ export function NewUnits({
     onSettled: refresh,
   })
   const ready = names.length > 0 && problem === undefined && typeId !== undefined
-  const says = (
-    <>
-      <PlusIcon aria-hidden />
-      {m.new_title()}
-    </>
-  )
   const inside =
     types.length === 0 ? (
       <div {...stylex.props(styles.form)}>
@@ -204,9 +198,12 @@ export function NewUnits({
       <AtWidth from={768}>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button variant={outlined ? 'outline' : 'default'} data-testid="unit-new">
-              {says}
-            </Button>
+            <FolioKey
+              variant={outlined ? 'outline' : 'default'}
+              data-testid="unit-new"
+              icon={PlusIcon}
+              label={m.new_title()}
+            />
           </PopoverTrigger>
           <PopoverContent
             align={outlined ? 'center' : 'end'}
@@ -218,13 +215,13 @@ export function NewUnits({
         </Popover>
       </AtWidth>
       <AtWidth below={768}>
-        <Button
+        <FolioKey
           variant={outlined ? 'outline' : 'default'}
           data-testid="unit-new"
+          icon={PlusIcon}
+          label={m.new_title()}
           onClick={() => setOpen(true)}
-        >
-          {says}
-        </Button>
+        />
         <FolioRise open={open} short title={m.new_title()} onClose={() => setOpen(false)}>
           {inside}
         </FolioRise>

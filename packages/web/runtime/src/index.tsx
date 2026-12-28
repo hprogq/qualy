@@ -43,6 +43,7 @@ export {
 } from './live/live-channel.ts'
 export { useLiveChannel } from './live/live-channel-context.tsx'
 export { ObjectLink, PageLink } from './routing/links.tsx'
+export { type BackLink, useBackTo, useWayBack } from './routing/way-back.tsx'
 export { usePendingNavigation, type PendingNavigation } from './routing/navigation.tsx'
 export { NavigationProgressScope, useNavigationProgress } from './routing/navigation-progress.tsx'
 export { LinkIntent } from './routing/link-intent.tsx'

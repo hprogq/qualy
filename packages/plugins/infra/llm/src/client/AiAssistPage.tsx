@@ -9,6 +9,7 @@ import {
   ContentsLine,
   FolioBody,
   FolioHead,
+  FolioKey,
   FolioPage,
   FolioSheet,
 } from '@qualy/ui/folio'
@@ -23,6 +24,7 @@ import {
   DialogTitle,
 } from '@qualy/ui/dialog'
 import { useLingering } from '@qualy/ui/use-lingering'
+import * as commonMessages from '@qualy/web-i18n/messages'
 import {
   LoadFailure,
   ScreenFill,
@@ -31,6 +33,7 @@ import {
   usePageQueryState,
   usePageTitle,
   useReadAhead,
+  useWayBack,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useReaderZone, useWhen } from '@qualy/web-runtime/when'
@@ -197,6 +200,11 @@ function Settings({ settings }: { settings: SettingsView }) {
         {m.ability_open()}
       </Button>
     )
+  const back = useWayBack({
+    page: 'llm/tenant',
+    by: ['view'],
+    label: commonMessages.action_backTo({ name: m.ai_title() }),
+  })
   const tools = ability !== undefined ? abilityKey(ability) : page === '' ? serviceKey : undefined
   const reviewAll = () => begin({ kind: 'reconfirm' })
   const review = (one: CapabilityState) => begin({ kind: 'reconfirm', capabilities: [one.code] })
@@ -207,6 +215,7 @@ function Settings({ settings }: { settings: SettingsView }) {
       <FolioPage
         title={m.ai_title()}
         opened={page}
+        back={back}
         onAhead={(id) => {
           if (id === AGREEMENT) ahead(query.llmFeatures.agreement.queryOptions())
         }}
@@ -275,6 +284,11 @@ function Settings({ settings }: { settings: SettingsView }) {
                 : page === AGREEMENT
                   ? { note: <Tag>{m.agreement_version({ version: settings.version })}</Tag> }
                   : {})}
+            {...(page === ''
+              ? {
+                  handKeys: <FolioKey label={m.view_changes()} onClick={() => show(CHANGES)} />,
+                }
+              : {})}
             {...(tools === undefined ? {} : { tools })}
           />
           {ability !== undefined ? (

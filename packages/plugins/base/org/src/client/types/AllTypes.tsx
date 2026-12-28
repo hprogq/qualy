@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { NetworkIcon } from 'lucide-react'
+import { flush } from './flush.ts'
 import { useList } from '@qualy/web-i18n'
 import { AtWidth } from '@qualy/ui/at-width'
 import { FolioPart, HandLine } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
-import { layout } from '@qualy/ui/theme/layout.stylex'
 import { LinkGraph } from '@qualy/web-table/link-graph'
 import { TickTable } from '@qualy/web-table/tick-table'
 import { childTypesOf, type OrgShape } from '../shape.ts'
@@ -14,11 +14,6 @@ import * as m from '#messages'
 
 // Every kind of unit, by what may stand under it: drawn from the top down, and
 // under that as ticks to be turned.
-
-const styles = stylex.create({
-  // lines of the hand bring the page's margins themselves
-  flush: { marginInline: `calc(${layout.pageGutter} * -1)` },
-})
 
 export function AllTypes({
   shape,
@@ -120,7 +115,7 @@ export function AllTypes({
       </AtWidth>
       <AtWidth below={768}>
         <FolioPart ruled last name={m.types_children()}>
-          <div data-testid="types-lines" {...stylex.props(styles.flush)}>
+          <div data-testid="types-lines" {...stylex.props(flush)}>
             {types.map((type) => {
               const children = childTypesOf(shape, type.id)
               return (

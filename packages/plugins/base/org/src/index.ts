@@ -6,7 +6,14 @@ import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { orgActions } from './actions.ts'
-import { APP_SHELL, PUBLIC, navigationGroups, permissionOf } from '@qualy/ui-contract'
+import {
+  APP_SHELL,
+  AUTHENTICATED,
+  PUBLIC,
+  applicationFigure,
+  navigationGroups,
+  permissionOf,
+} from '@qualy/ui-contract'
 import { orgApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
@@ -65,6 +72,23 @@ const plugin = Plugin.define(
       group: 'org/structure',
     },
   }),
+  // The first page of the application on a phone, which has no room for the list of
+  // its pages beside one of them. Asked of a session alone: it is offered to whoever
+  // may see something it lists, and lists only that.
+  Ui.page({
+    id: 'org/front',
+    path: '/organization',
+    component: Ui.react('./client/OrganizationFront'),
+    layout: APP_SHELL,
+    title: text(m.navGroup_organization),
+    visibility: AUTHENTICATED,
+  }),
+  Ui.slot({
+    key: applicationFigure.key,
+    id: 'org/figures',
+    component: Ui.react('./client/FrontFigures'),
+    visibility: permissionOf('org.tree.read'),
+  }),
   // The application this domain anchors, which auth and rbac also file their
   // pages under: the tree, the people in it, and what they are allowed to do
   // are one subject, and calling it "administration" said only who was
@@ -79,6 +103,7 @@ const plugin = Plugin.define(
           label: text(m.navGroup_organization),
           order: 40,
           icon: 'users',
+          home: 'org/front',
         },
         visibility: PUBLIC,
       },
