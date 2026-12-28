@@ -1,7 +1,9 @@
 import { Effect, Schema } from 'effect'
 import type { Asking } from '../charters/asking.ts'
 import type { Drafts, Quote } from '../charters/shapes.ts'
-import { strangeFigures } from './figures.ts'
+import { likeness } from '../charters/changes.ts'
+import { widthOf } from '../server/structure/lines.ts'
+import { figuresOf, strangeFigures } from './figures.ts'
 import { JOIN, TIDY } from './prompts.ts'
 import { quoteIn } from './quotes.ts'
 
@@ -49,8 +51,8 @@ const Joined = Schema.Struct({
   ),
 })
 
-/** as many letters as go into one question: more of them, and what stands in the middle is read less well */
-const AT_ONCE = 12_000
+/** as wide as what goes into one question: more of it, and what stands in the middle is read less well */
+const AT_ONCE = 24_000
 const TEXT_MOST = 1_000
 const ABOUT_MOST = 200
 
@@ -62,15 +64,25 @@ export const stretchesOf = <T extends { readonly text: string }>(
   const stretches: T[][] = []
   let long = 0
   for (const passage of passages) {
-    if (stretches.length === 0 || (long > 0 && long + passage.text.length > most)) {
+    const wide = widthOf(passage.text)
+    if (stretches.length === 0 || (long > 0 && long + wide > most)) {
       stretches.push([])
       long = 0
     }
     stretches.at(-1)!.push(passage)
-    long += passage.text.length
+    long += wide
   }
   return stretches
 }
+
+/** a sentence with so much of what a point says is what it was drafted from */
+const SAYS_THE_SAME = 0.25
+
+const sentencesOf = (text: string): readonly string[] =>
+  text
+    .split(/(?<=[。！？!?；;\n]|[.](?=\s))/u)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence !== '')
 
 const short = (text: string, most: number) => [...text.trim()].slice(0, most).join('')
 
@@ -95,17 +107,32 @@ export const founded = (
     return [...new Map(found.map((one) => [`${one.clauseId} ${one.words}`, one])).values()]
   }
   const wholes = (from: readonly Quote[]) =>
-    [...passages.values()].filter(({ id }) => from.some(({ clauseId }) => clauseId === id))
+    [...passages.values()]
+      .filter(({ id }) => from.some(({ clauseId }) => clauseId === id))
+      .map(({ text }) => text)
+  /** the sentence that gives these numbers and says most of the same, where the ones quoted do not */
+  const givenBy = (text: string, figures: readonly number[]): Quote | null => {
+    const [best] = [...passages.values()]
+      .flatMap(({ id, text: whole }) =>
+        sentencesOf(whole).map((words) => ({ clauseId: id, words, like: likeness(text, words) })),
+      )
+      .filter(({ words, like }) => {
+        const given = figuresOf(words)
+        return like >= SAYS_THE_SAME && figures.every((figure) => given.has(figure))
+      })
+      .toSorted((a, b) => b.like - a.like)
+    return best === undefined ? null : { clauseId: best.clauseId, words: best.words }
+  }
   return {
     points: answer.points.flatMap(({ text, from: names, words }) => {
       const from = quotes(names, words)
       const said = short(text, TEXT_MOST)
       if (from.length === 0 || said === '') return []
-      const odd = strangeFigures(
-        said,
-        wholes(from).map(({ text: whole }) => whole),
-      )
-      return [{ text: said, from, odd: odd.length > 0 }]
+      const strange = strangeFigures(said, wholes(from))
+      const given = strange.length === 0 ? null : givenBy(said, strange)
+      return [
+        { text: said, from: given ? [...from, given] : from, odd: strange.length > 0 && !given },
+      ]
     }),
     disputes: (answer.disputes ?? []).flatMap(({ about, sides }) => {
       const found = sides.flatMap(({ words, from }) => quote(from, words) ?? [])

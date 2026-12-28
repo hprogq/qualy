@@ -51,7 +51,7 @@ describe('words said to be quoted', () => {
 })
 
 it('cuts a long text into questions between its passages, and never within one', () => {
-  const passages = [400, 700, 300, 1500, 100].map((many, n) => ({ n, text: '字'.repeat(many) }))
+  const passages = [200, 350, 150, 750, 50].map((many, n) => ({ n, text: '字'.repeat(many) }))
   expect(stretchesOf(passages, 1000).map((some) => some.map(({ n }) => n))).toEqual([
     [0],
     [1, 2],

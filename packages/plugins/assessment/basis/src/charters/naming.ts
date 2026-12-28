@@ -93,6 +93,20 @@ export const nameOf = Effect.fn('Library.nameOf')(function* (
   } satisfies NameFound
 })
 
+const SCRIPTS = [
+  /\p{sc=Han}/u,
+  /\p{sc=Latin}/u,
+  /[\p{sc=Hiragana}\p{sc=Katakana}]/u,
+  /\p{sc=Hangul}/u,
+  /\p{sc=Cyrillic}/u,
+  /\p{sc=Arabic}/u,
+  /\p{sc=Thai}/u,
+]
+
+/** whether a topic is written as the clause is: one in letters the clause has none of is in another language */
+export const sameScript = (topic: string, said: string): boolean =>
+  SCRIPTS.every((script) => !script.test(topic) || script.test(said))
+
 const Topics = Schema.Struct({
   topics: Schema.Array(Schema.Struct({ id: Schema.String, topic: Schema.String })),
 })
@@ -135,7 +149,8 @@ export const topicsOf = Effect.fn('Library.topicsOf')(function* (
             topics.flatMap(({ id, topic }): readonly (readonly [number, string])[] => {
               const one = group[Number(/\d+/u.exec(id)?.[0]) - 1]
               const said = short(topic.replace(/[。.]$/u, ''), 60)
-              return one === undefined || said === null ? [] : [[one.at, said]]
+              if (one === undefined || said === null) return []
+              return sameScript(said, one.clause.body) ? [[one.at, said]] : []
             }),
           ),
         ),
