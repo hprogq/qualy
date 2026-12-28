@@ -9,15 +9,31 @@ import { even } from './office.ts'
 /** as many rows have to agree for a separator to be one */
 const ROWS_LEAST = 3
 
-const cellsOf = (line: string, by: string): string[] | null => {
-  const cells: string[] = []
+/**
+ * The rows of a text by one separator, as long as every one of them has as
+ * many cells. What stands in quotes is one cell, with whatever separators and
+ * lines there are in it.
+ */
+const rowsBy = (text: string, by: string): string[][] | null => {
+  const rows: string[][] = []
+  let row: string[] = []
   let cell = ''
   let quoted = false
-  for (let at = 0; at < line.length; at++) {
-    const letter = line[at]!
+  /** ends a row, and says whether it still is a table */
+  const ended = (): boolean => {
+    row.push(cell.trim())
+    cell = ''
+    const own = row
+    row = []
+    if (own.length === 1 && own[0] === '') return true
+    rows.push(own)
+    return own.length > 1 && own.length === rows[0]!.length
+  }
+  for (let at = 0; at < text.length; at++) {
+    const letter = text[at]!
     if (quoted) {
       if (letter !== '"') cell += letter
-      else if (line[at + 1] === '"') {
+      else if (text[at + 1] === '"') {
         cell += '"'
         at += 1
       } else quoted = false
@@ -25,22 +41,21 @@ const cellsOf = (line: string, by: string): string[] | null => {
       quoted = true
       cell = ''
     } else if (letter === by) {
-      cells.push(cell.trim())
+      row.push(cell.trim())
       cell = ''
+    } else if (letter === '\n') {
+      if (!ended()) return null
     } else cell += letter
   }
-  // one that runs over the end of its line is not how such rows are written here
-  if (quoted) return null
-  return [...cells, cell.trim()]
+  // one that is never closed is no such quote, and these are no such rows
+  return !quoted && ended() ? rows : null
 }
 
-/** a file that is one table all the way down, every row with as many cells */
-const separated = (lines: readonly string[]): string[][] | null => {
-  if (lines.length < ROWS_LEAST) return null
+/** a file that is one table all the way down */
+const separated = (text: string): string[][] | null => {
   for (const by of ['\t', ',', ';']) {
-    const rows = lines.map((line) => cellsOf(line, by))
-    const wide = rows[0]?.length ?? 0
-    if (wide > 1 && rows.every((row) => row?.length === wide)) return rows as string[][]
+    const rows = rowsBy(text, by)
+    if (rows !== null && rows.length >= ROWS_LEAST) return rows
   }
   return null
 }
@@ -75,13 +90,13 @@ const rowOf = (line: string) =>
     .map((cell) => plain(cell.replaceAll('\\|', '|').replace(/<br\s*\/?>/giu, '\n')))
 
 export const openText = (words: string): Opened => {
-  const lines = words.replace(/^\ufeff/u, '').split(/\r\n|[\n\r\f\u2028\u2029]/u)
+  const text = words.replace(/^\ufeff/u, '').replace(/\r\n|[\r\f\u2028\u2029]/gu, '\n')
+  const lines = text.split('\n')
   const pieces: Piece[] = []
   const add = (at: number, piece: Omit<Piece, 'part' | 'at'>) =>
     pieces.push({ part: 1, at: at + 1, ...piece })
 
-  const full = lines.filter((line) => line.trim() !== '')
-  const table = separated(full)
+  const table = separated(text)
   if (table !== null)
     return { _tag: 'flow', pieces: [{ part: 1, at: 1, text: '', rows: table }], remarks: [] }
   if (!signed(lines)) {

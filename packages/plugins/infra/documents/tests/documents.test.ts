@@ -663,6 +663,17 @@ describe('plain words', () => {
         ['The "open"', '4'],
       ],
     ])
+    // what stands in quotes may have lines of its own, whoever ends them how
+    const long = 'Name;Note\r\nLin;"first\r\nsecond; third"\r\n\r\n"Mo";""\r\n'
+    expect(await read(long)).toEqual([
+      [
+        ['Name', 'Note'],
+        ['Lin', 'first\nsecond; third'],
+        ['Mo', ''],
+      ],
+    ])
+    // a quote nobody closes is one of the words
+    expect(await read('a,"b\nc,d\ne,f')).toEqual(['a,"b', 'c,d', 'e,f'])
     // a comma in every sentence makes no table of two lines
     expect(await read('First, sit.\nThen, read.')).toEqual(['First, sit.', 'Then, read.'])
   })
