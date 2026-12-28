@@ -1,6 +1,6 @@
 import { Clock, Effect } from 'effect'
 import type { Page } from '@qualy/plugin-documents/document'
-import { lineOf, linesIn } from '@qualy/plugin-documents/transcript'
+import { lineOf, linesIn } from '@qualy/plugin-documents/copied'
 import type { Reading, Where } from '../reading.ts'
 import type { ReadAnswer } from './answers.ts'
 import { ReadAnswer as ReadShape } from './answers.ts'

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineOf, linesIn } from '../src/transcript.ts'
+import { lineOf, linesIn } from '../src/copied.ts'
 
 // Models asked for lines with their places answer in more ways than one.
 
