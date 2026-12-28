@@ -16,6 +16,7 @@ export {
 } from './service.ts'
 export { LlmConfig, Yuan, yuanToMicros } from './config.ts'
 export type { TokenUsage } from './cost.ts'
+export { outcomeOf, type Outcome } from './outcomes.ts'
 export {
   LlmOutputInvalid,
   LlmProviderFailed,

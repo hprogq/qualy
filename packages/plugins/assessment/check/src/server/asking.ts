@@ -1,5 +1,11 @@
 import { Clock, Duration, Effect, Schema } from 'effect'
-import { Llm, type LlmError, type LlmFeatures, type LlmService } from '@qualy/plugin-llm/server'
+import {
+  Llm,
+  type LlmError,
+  type LlmFeatures,
+  type LlmService,
+  outcomeOf,
+} from '@qualy/plugin-llm/server'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import { TaskFailed, TaskPostponed } from '@qualy/plugin-tasks/server'
 import { CHECK, type StepId } from '../ability.ts'
@@ -53,48 +59,18 @@ export interface Look {
 
 /** yuan at list price: what one look may come to at most, in millionths */
 const LOOK_MICROS = 500_000n
-/** an allowance comes back with time, and not within a minute */
-const UNTIL_BUDGET = 30 * 60
-const UNTIL_PLACE = 30
-
 /** what a refusal or a failure of the gateway means for the work */
 const meaningOf = (error: LlmError): LookOver | Unanswerable | TaskFailed | TaskPostponed => {
-  switch (error._tag) {
-    case 'LLM_REFUSED':
-      switch (error.reason) {
-        case 'tenant-disabled':
-        case 'needs-confirmation':
-        case 'no-basis':
-          return new LookOver({ reason: error.reason })
-        case 'busy':
-          return new TaskPostponed({ reason: 'busy', seconds: UNTIL_PLACE })
-        case 'tenant-budget':
-          return new TaskPostponed({ reason: 'tenant-budget', seconds: UNTIL_BUDGET })
-        case 'input-rejected':
-        case 'call-budget':
-        case 'unconfigured':
-        case 'not-permitted':
-          return new Unanswerable({ reason: error.reason })
-        case 'run-budget':
-          return new TaskFailed({ reason: 'run-budget', final: true })
-      }
-    // eslint-disable-next-line no-fallthrough -- every reason above returns
-    case 'LLM_RESULT_DISCARDED':
-      return new LookOver({ reason: 'discarded' })
-    case 'LLM_OUTPUT_INVALID':
-      return new TaskFailed({ reason: 'answer-unreadable' })
-    case 'LLM_PROVIDER_FAILED':
-      switch (error.kind) {
-        case 'rate-limited':
-          return new TaskPostponed({
-            reason: 'rate-limited',
-            seconds: error.retryAfterSeconds ?? UNTIL_PLACE,
-          })
-        case 'incomplete':
-          return new Unanswerable({ reason: 'answer-too-long' })
-        default:
-          return new TaskFailed({ reason: `provider-${error.kind}` })
-      }
+  const outcome = outcomeOf(error)
+  switch (outcome.means) {
+    case 'over':
+      return new LookOver({ reason: outcome.reason })
+    case 'unanswerable':
+      return new Unanswerable({ reason: outcome.reason })
+    case 'later':
+      return new TaskPostponed({ reason: outcome.reason, seconds: outcome.seconds })
+    case 'failed':
+      return new TaskFailed({ reason: outcome.reason, final: outcome.final })
   }
 }
 
