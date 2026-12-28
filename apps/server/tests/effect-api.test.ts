@@ -400,6 +400,7 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
               { code: 'assessment.check', state: 'off' },
               { code: 'assessment.formula', state: 'off' },
               { code: 'assessment.items', state: 'off' },
+              { code: 'assessment.regulations', state: 'off' },
             ],
             needsAttention: false,
           })
