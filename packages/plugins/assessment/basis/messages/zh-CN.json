@@ -1,1 +1,18 @@
-{}
+{
+  "ability_name": "章程识别与整理",
+  "ability_purpose": "识别扫描件中的文字，为条款拟定主题，查找相关条款，整理要点和起草审核要点",
+  "ability_files": "导入的章程文件和条款",
+  "ability_items": "测评项目的名称、字段和评分依据",
+  "ability_kept": "提问和回答的记录保存三年",
+  "permission_manage": "管理章程",
+  "permissionHint_manage": "导入、校对、发布和共享本单位的章程与业务字典",
+  "permissionGroup_assessment": "综合测评",
+  "audit_area": "章程库",
+  "audit_sharing": "调整章程的共享范围",
+  "audit_fieldAdded": "新增共享",
+  "audit_fieldRemoved": "取消共享",
+  "audit_original": "调整章程原文的公开范围",
+  "audit_withdraw": "废止章程",
+  "audit_reinstate": "恢复章程",
+  "audit_drop": "移除未发布的章程"
+}

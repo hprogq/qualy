@@ -8,7 +8,7 @@ import { ok, refusalOf, run, world } from './support/world.ts'
 // The two lists claims are judged by: one for a whole round, one for each of
 // its questions.
 
-const NEW = { token: '' }
+const NEW = { token: null }
 
 describe.runIf(postgresAvailable)('the points a round is judged by', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
@@ -24,7 +24,7 @@ describe.runIf(postgresAvailable)('the points a round is judged by', () => {
         Effect.gen(function* () {
           const w = yield* world('bp-lists')
           const points = yield* ReviewPoints
-          const at = (itemId: string | null) => (list: { readonly token: string }) =>
+          const at = (itemId: string | null) => (list: { readonly token: string | null }) =>
             points.replace(w.admin, w.batchId, itemId, {
               token: list.token,
               points: [
@@ -62,7 +62,7 @@ describe.runIf(postgresAvailable)('the points a round is judged by', () => {
           const points = yield* ReviewPoints
           const { round: nothing } = yield* points.list(w.admin, w.batchId)
           const write = (
-            token: string,
+            token: string | null,
             list: readonly { id?: string; kind: 'condition' | 'method'; text: string }[],
           ) => points.replace(w.admin, w.batchId, null, { token, points: list })
           const first = yield* write(nothing.token, [

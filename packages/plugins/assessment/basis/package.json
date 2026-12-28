@@ -31,10 +31,12 @@
     "@qualy/plugin-kit": "workspace:*",
     "@qualy/plugin-llm": "workspace:*",
     "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-secrets": "workspace:*",
     "@qualy/plugin-storage": "workspace:*",
     "@qualy/plugin-tasks": "workspace:*",
     "@qualy/rbac-contract": "workspace:*",
     "@qualy/text": "workspace:*",
+    "@qualy/value-schema": "workspace:*",
     "effect": "catalog:",
     "kysely": "catalog:"
   },
@@ -42,6 +44,7 @@
     "@qualy/plugin-assessment-evidence": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-ui-registry": "workspace:*",
-    "@qualy/tsconfig": "workspace:*"
+    "@qualy/tsconfig": "workspace:*",
+    "mupdf": "catalog:"
   }
 }

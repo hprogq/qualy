@@ -5,7 +5,19 @@ import { compositeForeignKeys, entities } from '../src/db/entities.ts'
 
 // Is the schema these entities build the one the migrations do?
 
-const TABLES = ['review_point_versions', 'review_points']
+const TABLES = [
+  'charter_clauses',
+  'charter_doubts',
+  'charter_editions',
+  'charter_exchanges',
+  'charter_pages',
+  'charter_passages',
+  'charter_shares',
+  'charters',
+  'item_clauses',
+  'review_point_versions',
+  'review_points',
+]
 
 /** org keeps its own, which these only point at */
 const DEPENDENCY_TABLES = ['org_nodes', 'org_type_rules', 'org_types', 'tenants']

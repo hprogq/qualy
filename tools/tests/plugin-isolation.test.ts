@@ -391,7 +391,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-tasks/server': 'work left for later, and offering to do a kind of it',
   '@qualy/plugin-documents/server': 'the one service a file somebody uploaded is opened through',
   '@qualy/plugin-documents/document': 'what an opened file comes to: pages, or a flow of words',
-  '@qualy/plugin-documents/copied': 'the lines of a page as a model that copied it out answers them',
+  '@qualy/plugin-documents/copied':
+    'the lines of a page as a model that copied it out answers them',
   '@qualy/plugin-ui-registry/server/authorizer':
     'the single authorizer slot rbac fills; the shell fails closed without it',
   '@qualy/plugin-ui-registry/service':

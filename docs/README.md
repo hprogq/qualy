@@ -27,6 +27,7 @@
 - [沙箱架构](architecture/sandbox.md)：公式在哪里编译和运行，怎样隔离。
 - [后台任务](architecture/background-tasks.md)：不必让人等着的事情怎样记录、领取、重试和放弃。
 - [打开文件](architecture/documents.md)：使用者上传的文件怎样变成页面和文字，在哪里打开。
+- [章程库](architecture/regulations.md)：一份文件怎样变成可以引用的条款，扫描件怎样校对，新版本发布后引用怎样更新。
 - [AI 审核建议](architecture/review-advice.md)：申报怎样与材料对照，谁判断、谁比较，同意和撤回怎样生效。
 - [批次历史与公示](architecture/publication.md)：批次的每一次变化怎样记录，怎样还原任意时刻，公示保存什么、什么时候给谁看。
 - [租户设置与术语](architecture/settings.md)：设置目录和文档上下文。

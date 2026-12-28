@@ -1,0 +1,82 @@
+import type { Look, Place } from '@qualy/plugin-documents/document'
+
+// What the tables of charters keep as they are, and what goes between the
+// parts that make it.
+
+export const STATES = [
+  'waiting',
+  'reading',
+  /** it asks for its password */
+  'locked',
+  'unreadable',
+  'proofreading',
+  'published',
+  /** a later edition took its place */
+  'replaced',
+  /** taken away before it was ever published */
+  'dropped',
+] as const
+export type EditionState = (typeof STATES)[number]
+
+/** one line of a page, as clauses are made of it */
+export interface PageLine {
+  /** which page and which line of it: `3-12` */
+  readonly id: string
+  readonly text: string
+  readonly place: Place | null
+  readonly cells?: readonly string[]
+  readonly look?: Look
+  readonly level?: number
+}
+
+/** a page read by models: what each of them answered, and where they read it apart */
+export interface Seen {
+  readonly by: readonly { readonly model: string; readonly prompt: string; readonly said: string }[]
+  readonly doubts: readonly {
+    readonly line: string
+    readonly before: string
+    readonly after: string
+    readonly readings: readonly string[]
+  }[]
+}
+
+/** lines that are in no clause: what they say, and why they are not */
+export interface Dropped {
+  readonly lines: readonly string[]
+  readonly text: string
+  readonly why:
+    | 'furniture'
+    | 'contents'
+    /** it is what the file is called */
+    | 'title'
+    /** somebody took it out */
+    | 'removed'
+}
+
+export type Remark =
+  | 'changes-taken-as-accepted'
+  | 'hidden-words-left-out'
+  | 'hidden-parts-left-out'
+  | 'some-pictures-left-out'
+  /** there are pages nobody could read: they are pictures, and there is no model to ask */
+  | 'pages-not-read'
+
+/** words that stand in a clause, exactly as they stand there */
+export interface Quote {
+  readonly clauseId: string
+  readonly words: string
+}
+
+/** passages put in order by a model, until somebody has said which of it is so */
+export interface Drafts {
+  readonly points: readonly {
+    readonly text: string
+    readonly from: readonly Quote[]
+    /** it gives a number that is not in what it was drafted from */
+    readonly odd: boolean
+  }[]
+  /** what was said in more than one way */
+  readonly disputes: readonly { readonly about: string; readonly sides: readonly Quote[] }[]
+  /** what was left for later, or only proposed */
+  readonly open: readonly { readonly about: string; readonly from: Quote }[]
+}

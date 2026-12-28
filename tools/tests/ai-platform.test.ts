@@ -94,6 +94,10 @@ const REGISTER: Record<string, unknown> = {
       'assessment.items.change': 'every time',
     },
   },
+  'assessment.library': {
+    kind: 'background',
+    data: { 'library.files': 'tenant_content', 'library.items': 'tenant_content' },
+  },
   'assessment.check': {
     kind: 'background',
     data: {

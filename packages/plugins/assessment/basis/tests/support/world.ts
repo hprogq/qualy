@@ -18,19 +18,48 @@ import { entities as auditEntities } from '@qualy/plugin-audit/db'
 import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
 import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { databaseFor, runSql } from '@qualy/plugin-database/testkit'
+import { documentsInProcess } from '@qualy/plugin-documents/testkit'
+import { llmActions } from '@qualy/plugin-llm/actions'
+import { entities as llmEntities } from '@qualy/plugin-llm/db'
+import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
+import { type AiFeature, FeatureCatalog } from '@qualy/plugin-llm/plugin'
+import { profileByCode } from '@qualy/plugin-llm/profiles'
+import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
+import {
+  featureLayer,
+  type ProviderReply,
+  type RecordedRequest,
+  scriptedProvider,
+  serviceLayer as gatewayLayer,
+  testAccess,
+  testSettings,
+} from '@qualy/plugin-llm/testkit'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { accessActions } from '@qualy/plugin-rbac/actions'
 import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
 import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
+import { entities as secretEntities, secretsLayer } from '@qualy/plugin-secrets/testkit'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
+import { memoryBackend } from '@qualy/plugin-storage/testkit'
+import { entities as taskEntities } from '@qualy/plugin-tasks/db'
+import { type TaskHandler, Tasks } from '@qualy/plugin-tasks/server'
+import { tasksLayer } from '@qualy/plugin-tasks/testkit'
 import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import type { Principal } from '@qualy/rbac-contract'
 import { compileCatalog } from '@qualy/rbac-contract/plugin'
 import { booted } from '@qualy/rbac-contract/testkit'
+import { literal } from '@qualy/text'
+import { keepingBooks, LIBRARY } from '../../src/ability.ts'
+import { basisActions } from '../../src/actions.ts'
+import { READ, readHandler } from '../../src/charters/reading.ts'
+import { Charters, chartersLayer } from '../../src/charters/service.ts'
 import { entities } from '../../src/db/entities.ts'
+import { tidyHandler } from '../../src/charters/tidying.ts'
 import { keeper } from '../../src/keeper.ts'
+import { MANAGE, permissions } from '../../src/permissions.ts'
 import { reviewPointsLayer } from '../../src/points/service.ts'
+import { PLACE, placeHandler } from '../../src/search/indexing.ts'
 
 const closure = [
   ...orgEntities,
@@ -39,8 +68,23 @@ const closure = [
   ...auditEntities,
   ...storageEntities,
   ...assessmentEntities,
+  ...llmEntities,
+  ...taskEntities,
+  ...secretEntities,
   ...entities,
 ] as const
+
+/** the service an ability belongs to: nothing here ever asks it anything */
+const service: AiFeature = {
+  kind: 'service',
+  code: 'test.chat',
+  permission: 'llm.tenant.manage',
+  name: literal('test'),
+  purpose: { id: 'test.assist', label: literal('Help') },
+  data: [{ id: 'test.sources', label: literal('Sources'), class: 'synthetic' }],
+  retention: [{ id: 'test.history', duration: 'P3Y', label: literal('three years') }],
+}
+const declared = (keepingBooks as unknown as { readonly value: AiFeature }).value
 
 /** what was said to have changed, by tenant */
 export const changes: BasisChange[] = []
@@ -56,6 +100,8 @@ const servicesFor = (url: string) =>
               compileActionCatalog([
                 { owner: 'rbac', actions: accessActions },
                 { owner: 'assessment', actions: assessmentActions },
+                { owner: 'assessment-basis', actions: basisActions },
+                { owner: 'llm', actions: llmActions },
               ]),
             ),
           ),
@@ -67,29 +113,145 @@ const servicesFor = (url: string) =>
       catalog: compileCatalog([
         { owner: 'rbac', permissions: rbacPermissions },
         { owner: 'assessment', permissions: assessmentPermissions },
+        { owner: 'assessment-basis', permissions },
+        { owner: 'llm', permissions: llmPermissions },
       ]),
     },
   )
 
-export const stackFor = (url: string) =>
-  reviewPointsLayer.pipe(
+/** what a made-up model answers: by which question it is, and which model is asked */
+export interface Script {
+  readonly read?: (request: RecordedRequest) => string | null
+  readonly locate?: (request: RecordedRequest) => string | null
+  readonly name?: (request: RecordedRequest) => unknown
+  readonly topics?: (request: RecordedRequest) => unknown
+  readonly tidy?: (request: RecordedRequest) => unknown
+  readonly join?: (request: RecordedRequest) => unknown
+  readonly related?: (request: RecordedRequest) => unknown
+  readonly draft?: (request: RecordedRequest) => unknown
+  /** where a text stands among others: three numbers are enough to tell them apart */
+  readonly place?: (text: string) => readonly number[]
+  readonly order?: (query: string, documents: readonly string[]) => readonly number[]
+}
+
+export const wordsOf = ({ body }: RecordedRequest): string => {
+  const [message] = (body['messages'] ?? [{ content: '' }]) as readonly { content: unknown }[]
+  const { content } = message!
+  return typeof content === 'string'
+    ? content
+    : (content as readonly { readonly text?: string }[])
+        .flatMap(({ text }) => text ?? [])
+        .join('\n')
+}
+
+export const kindOf = (request: RecordedRequest): keyof Script => {
+  if (request.url.endsWith('/embeddings')) return 'place'
+  if (request.url.endsWith('/reranks')) return 'order'
+  const words = wordsOf(request)
+  if (words.startsWith('抄录这张图片')) {
+    return String(request.body['model']).includes('ocr') ? 'locate' : 'read'
+  }
+  if (words.startsWith('下面是一份文件开头')) return 'name'
+  if (words.startsWith('下面是一份文件中的若干条')) return 'topics'
+  if (words.startsWith('下面是一份文件中没有分点的内容')) return 'tidy'
+  if (words.startsWith('下面是从一份较长的内容中分段整理出的要点')) return 'join'
+  if (words.includes('请选出判断这个')) return 'related'
+  if (words.includes('起草审核要点')) return 'draft'
+  throw new Error(`nobody asks: ${words.slice(0, 60)}`)
+}
+
+/** what one says who has nothing to say of the matter */
+const SILENT: { readonly [kind in keyof Script]?: unknown } = {
+  name: { title: '', titled: false },
+  topics: { topics: [] },
+}
+
+const usage = { prompt: 1000, completion: 100 }
+const refused: ProviderReply = { status: 400, error: { code: 'x', message: 'x' } }
+
+export const model = (script: Script = {}) => {
+  const provider = scriptedProvider((request) => {
+    const kind = kindOf(request)
+    if (kind === 'place') {
+      const texts = request.body['input'] as readonly string[]
+      if (script.place === undefined) return refused
+      const data = texts.map((text, index) => ({
+        index,
+        embedding: [...script.place!(text), ...Array<number>(1021).fill(0)],
+      }))
+      return {
+        body: { object: 'list', model: 'x', data, usage: { prompt_tokens: 7, total_tokens: 7 } },
+      }
+    }
+    if (kind === 'order') {
+      if (script.order === undefined) return refused
+      const { query, documents } = request.body as { query: string; documents: string[] }
+      const results = script
+        .order(query, documents)
+        .map((index, n) => ({ index, relevance_score: 1 - n / 100 }))
+      return { body: { results, usage: { total_tokens: 30 } } }
+    }
+    const answered = script[kind] === undefined ? SILENT[kind] : script[kind](request)
+    if (answered === undefined || answered === null) return refused
+    return { content: typeof answered === 'string' ? answered : JSON.stringify(answered), usage }
+  })
+  return { ...provider, asked: () => provider.requests.map(kindOf) }
+}
+
+const files = memoryBackend()
+
+export const stackFor = (url: string, provider = model()) => {
+  const gateway = Layer.merge(gatewayLayer, featureLayer).pipe(
+    Layer.provide(provider.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Layer.succeed(FeatureCatalog, [service, declared]),
+        Layer.succeed(
+          LlmConfig,
+          testSettings({
+            madeUp: true,
+            concurrency: 8,
+            backgroundConcurrency: 8,
+            providers: new Map([
+              ['bailian', testAccess],
+              ['tokenhub', testAccess],
+            ]),
+            featureProfiles: new Map([
+              [LIBRARY, profileByCode('tokenhub/hy4-flash')!],
+              [`${LIBRARY}:read`, profileByCode('bailian/qwen3.8-flash')!],
+              [`${LIBRARY}:locate`, profileByCode('bailian/qwen3.5-ocr')!],
+            ]),
+            spareProfiles: new Map([[`${LIBRARY}:read`, profileByCode('tokenhub/hy4-flash')!]]),
+          }),
+        ),
+      ),
+    ),
+  )
+  return Layer.merge(reviewPointsLayer, chartersLayer).pipe(
     Layer.provideMerge(Layer.merge(configurationAccessLayer, itemCandidatesLayer)),
     Layer.provideMerge(
       assessmentTestLayer({
         itemTypes: [evidenceDriver],
         basis: [keeper],
         basisFollowers: [(change) => Effect.sync(() => void changes.push(change))],
+        files,
       }),
     ),
+    Layer.provideMerge(Layer.mergeAll(gateway, tasksLayer, documentsInProcess, secretsLayer)),
     Layer.provideMerge(servicesFor(url)),
   )
+}
 
 export const run = <A, E>(
   url: string,
   effect: Effect.Effect<A, E, any>,
+  provider = model(),
 ): Promise<Exit.Exit<A, unknown>> =>
   Effect.runPromiseExit(
-    Effect.scoped(effect).pipe(Effect.provide(stackFor(url))) as Effect.Effect<A, unknown>,
+    Effect.scoped(effect).pipe(Effect.provide(stackFor(url, provider))) as Effect.Effect<
+      A,
+      unknown
+    >,
   )
 
 export const ok = <A>(exit: Exit.Exit<A, unknown>): A => {
@@ -260,11 +422,90 @@ export const world = (slug: string) =>
       return sent.currentReviewInstanceId!
     })
 
+    const charters = yield* Charters
+    const features = yield* LlmFeatures
+    const tasks = yield* Tasks
+    /** the ability opened for the institution, as its administrator does it */
+    const open = Effect.gen(function* () {
+      const input = {
+        kind: 'enable',
+        capabilities: [LIBRARY],
+        details: { legalName: '示例公司', department: '信息部', contact: 'a@example.test' },
+      }
+      const { digest } = yield* features.admin.preview(admin, input as never, 'zh-CN')
+      yield* features.admin.change(admin, { ...input, digest } as never, 'zh-CN')
+    })
+    /** one try at what waits, as the runner makes it */
+    const work = <R>(handler: TaskHandler<R>, subject: string, attempt = 1) =>
+      Effect.gen(function* () {
+        yield* tasks.withdraw(handler.kind, [subject])
+        yield* handler.run({
+          id: '00000000-0000-7000-8000-000000000000',
+          tenantId: t,
+          kind: handler.kind,
+          subject,
+          attempt,
+          last: attempt >= 4,
+          held: Effect.succeed(true),
+        })
+      })
+    const put = (as: Principal, orgNodeId: string, bytes: Uint8Array, fileName: string) =>
+      Effect.gen(function* () {
+        const ticket = yield* charters.prepareUpload(as, {
+          orgNodeId,
+          fileName,
+          declaredMime: 'application/octet-stream',
+          size: BigInt(bytes.byteLength),
+        })
+        files.put(`attachments/${t}/${ticket.attachmentId}`, bytes)
+        return ticket.reservationId
+      })
+    /** a file brought in for a unit and read */
+    const bring = (
+      orgNodeId: string,
+      bytes: Uint8Array,
+      fileName = '办法.pdf',
+      as: Principal = admin,
+    ) =>
+      Effect.gen(function* () {
+        const reservationId = yield* put(as, orgNodeId, bytes, fileName)
+        const arrived = yield* charters.arrive(as, { reservationId, orgNodeId })
+        yield* work(readHandler, arrived.editionId)
+        return arrived
+      })
+    const draftOf = (charterId: string, as: Principal = admin) =>
+      Effect.gen(function* () {
+        const { draft } = yield* charters.detail(as, charterId)
+        return yield* charters.content(as, charterId, draft!.id)
+      })
+    /** published as it is, with nothing left to look at */
+    const publish = (charterId: string) =>
+      Effect.gen(function* () {
+        const { edition } = yield* draftOf(charterId)
+        yield* charters.publish(admin, charterId, edition.revision, false)
+        return edition.id
+      })
+
     return {
       t,
       users,
       principal,
       admin,
+      charters,
+      open,
+      work,
+      put,
+      bring,
+      draftOf,
+      publish,
+      place: (editionId: string) => work(placeHandler, editionId),
+      tidy: (editionId: string, attempt?: number) => work(tidyHandler, editionId, attempt),
+      /** everything a question is judged by, as whoever judges reads it */
+      texts: (itemId: string) => keeper.of(t, batch.id, itemId),
+      waiting: (kind: typeof READ | typeof PLACE, subject: string) =>
+        Effect.map(tasks.standing(kind, [subject]), (standing) => standing.has(subject)),
+      manages: (userId: string, unit: string, coverage?: string) =>
+        holds(userId, MANAGE, unit, coverage),
       assessment,
       batchId: batch.id,
       items,

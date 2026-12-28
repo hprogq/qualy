@@ -1347,6 +1347,9 @@ importers:
       '@qualy/plugin-org':
         specifier: workspace:*
         version: link:../../base/org
+      '@qualy/plugin-secrets':
+        specifier: workspace:*
+        version: link:../../infra/secrets
       '@qualy/plugin-storage':
         specifier: workspace:*
         version: link:../../infra/storage
@@ -1359,6 +1362,9 @@ importers:
       '@qualy/text':
         specifier: workspace:*
         version: link:../../../core/text
+      '@qualy/value-schema':
+        specifier: workspace:*
+        version: link:../../../core/value-schema
       effect:
         specifier: 'catalog:'
         version: 4.2.2
@@ -1378,6 +1384,9 @@ importers:
       '@qualy/tsconfig':
         specifier: workspace:*
         version: link:../../../build/tsconfig
+      mupdf:
+        specifier: 'catalog:'
+        version: 1.28.6
 
   packages/plugins/assessment/check:
     dependencies:

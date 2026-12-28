@@ -1,0 +1,478 @@
+import { createHash } from 'node:crypto'
+import { Effect } from 'effect'
+import { sql } from 'kysely'
+import { BadRequest } from '@qualy/api-kit/schema'
+import type { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
+import {
+  type AssessmentConfigurationAccess,
+  basisChanged,
+  BasisChanges,
+  type BasisText,
+} from '@qualy/plugin-assessment/plugin'
+import { type Orm, transaction } from '@qualy/plugin-database/server'
+import type { Principal } from '@qualy/rbac-contract'
+import type { AccessDenied } from '@qualy/rbac-contract/effect'
+import { CharterNotFound, ReviewPointsChanged } from '../errors.ts'
+import { findClauses } from '../search/finding.ts'
+import { shelf } from './access.ts'
+import { askingOf } from './asking.ts'
+import type { LibraryContext } from './context.ts'
+import type { RoundReach } from './round-reach.ts'
+import { type ClauseRow, clausesIn, db } from './db.ts'
+
+// The clauses the questions of a round are judged by.
+//
+// A round refers to a clause in the words of the edition it was taken from,
+// and keeps to them: what is judged does not change under those who judge it
+// because somebody published something. Whoever runs the round is told that
+// there is a later edition, and says of each clause whether to follow.
+
+export interface Bound {
+  readonly id: string
+  readonly key: string
+  readonly label: string
+  readonly topic: string
+  readonly body: string
+  readonly charterId: string
+  readonly charter: string
+  readonly code: string | null
+  readonly number: number
+  /** the charter is not in force any more; what goes by it goes on by it */
+  readonly withdrawn: boolean
+  /**
+   * What the edition in force says where that is something else, and nobody
+   * has said yet that the round keeps to the older words.
+   */
+  readonly later: {
+    readonly number: number
+    /** null where it is not in that edition any more */
+    readonly now: Pick<ClauseRow, 'id' | 'label' | 'topic' | 'body'> | null
+  } | null
+}
+
+export interface BoundList {
+  readonly clauses: readonly Bound[]
+  /** which list this is; null for one with nothing on it */
+  readonly token: string | null
+}
+
+/** a charter a round may refer to */
+export interface Choice {
+  readonly id: string
+  readonly editionId: string
+  readonly title: string
+  readonly code: string | null
+  readonly unit: string
+}
+
+export interface FoundClause {
+  readonly id: string
+  readonly charterId: string
+  readonly charter: string
+  readonly label: string
+  readonly topic: string
+  readonly body: string
+}
+
+/** as many clauses as one question goes by */
+export const CLAUSES_MOST = 40
+
+type Refusal = BatchNotFound | AccessDenied
+
+export interface BindingMethods {
+  readonly bound: (
+    as: Principal,
+    batchId: string,
+  ) => Effect.Effect<readonly ({ readonly itemId: string } & BoundList)[], Refusal>
+  readonly bind: (
+    as: Principal,
+    batchId: string,
+    itemId: string,
+    input: { readonly token: string | null; readonly clauseIds: readonly string[] },
+  ) => Effect.Effect<BoundList, Refusal | ItemNotFound | ReviewPointsChanged | BadRequest>
+  /** of each clause a later edition says something else about: follow it, or keep to the words there are */
+  readonly follow: (
+    as: Principal,
+    batchId: string,
+    itemId: string,
+    input: { readonly follow: readonly string[]; readonly keep: readonly string[] },
+  ) => Effect.Effect<BoundList, Refusal | ItemNotFound>
+  readonly choices: (
+    as: Principal,
+    batchId: string,
+  ) => Effect.Effect<
+    {
+      readonly charters: readonly Choice[]
+      /** whether a model may be asked which of them have to do with a question */
+      readonly assisted: boolean
+    },
+    Refusal
+  >
+  /** the clauses of one of them, for whoever picks some */
+  readonly clausesFor: (
+    as: Principal,
+    batchId: string,
+    charterId: string,
+  ) => Effect.Effect<readonly ClauseRow[], Refusal | CharterNotFound>
+  readonly find: (
+    as: Principal,
+    batchId: string,
+    question: string,
+  ) => Effect.Effect<readonly FoundClause[], Refusal>
+}
+
+/** a clause as it is quoted: what it says about itself, and a table where it has one */
+export const inMarkdown = (body: string): string =>
+  body
+    .split('\n')
+    .reduce<string[]>((parts, line) => {
+      const row = line.startsWith('|')
+      const last = parts.at(-1)
+      // rows stand together; every other line is a paragraph
+      if (row && last?.startsWith('|')) parts[parts.length - 1] = `${last}\n${line}`
+      else parts.push(row ? line : line.replaceAll(/^([#>*+-])/gu, '\\$1'))
+      return parts
+    }, [])
+    .map((part) => part.replaceAll('<br>', ' '))
+    .join('\n\n')
+
+interface BoundRow {
+  readonly itemId: string
+  readonly id: string
+  readonly key: string
+  readonly label: string
+  readonly topic: string
+  readonly body: string
+  readonly editionId: string
+  readonly charterId: string
+  readonly charter: string
+  readonly code: string | null
+  readonly number: number
+  readonly withdrawn: boolean
+  readonly keptOver: string | null
+  readonly currentId: string | null
+  readonly currentNumber: number | null
+  readonly nowId: string | null
+  readonly nowLabel: string | null
+  readonly nowTopic: string | null
+  readonly nowBody: string | null
+}
+
+/** the clauses questions of a round go by, with what the edition in force says instead */
+const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
+  shelf.query((k) =>
+    sql<BoundRow>`
+      select b.item_id as "itemId", l.id, l.key, l.label, l.topic, l.body,
+        l.edition_id as "editionId", b.charter_id as "charterId", e.title as charter, e.code,
+        e.number, c.withdrawn_at is not null as withdrawn,
+        b.kept_over as "keptOver", c.current_edition_id as "currentId",
+        f.number as "currentNumber",
+        n.id as "nowId", n.label as "nowLabel", n.topic as "nowTopic", n.body as "nowBody"
+      from item_clauses b
+      join charter_clauses l on l.tenant_id = b.tenant_id and l.id = b.clause_id
+      join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
+      join charters c on c.tenant_id = b.tenant_id and c.id = b.charter_id
+      left join charter_editions f on f.tenant_id = c.tenant_id and f.id = c.current_edition_id
+      left join charter_clauses n on n.tenant_id = c.tenant_id
+        and n.edition_id = c.current_edition_id and n.key = l.key
+      where b.tenant_id = ${tenantId} and b.batch_id = ${batchId}
+        ${itemId === undefined ? sql`` : sql`and b.item_id = ${itemId}`}
+      order by b.item_id, b.position, b.id
+    `
+      .execute(k as never)
+      .then(({ rows }) => rows),
+  )
+
+const listOf = (rows: readonly BoundRow[]): BoundList => ({
+  clauses: rows.map((row): Bound => {
+    const other = row.currentId !== null && row.currentId !== row.editionId
+    const same = row.nowId !== null && row.nowBody === row.body && row.nowLabel === row.label
+    return {
+      id: row.id,
+      key: row.key,
+      label: row.label,
+      topic: row.topic,
+      body: row.body,
+      charterId: row.charterId,
+      charter: row.charter,
+      code: row.code,
+      number: row.number,
+      withdrawn: row.withdrawn,
+      later:
+        other && !same && row.keptOver !== row.currentId
+          ? {
+              number: row.currentNumber ?? 0,
+              now:
+                row.nowId === null
+                  ? null
+                  : {
+                      id: row.nowId,
+                      label: row.nowLabel ?? '',
+                      topic: row.nowTopic ?? '',
+                      body: row.nowBody ?? '',
+                    },
+            }
+          : null,
+    }
+  }),
+  token:
+    rows.length === 0
+      ? null
+      : createHash('sha256')
+          .update(JSON.stringify(rows.map(({ id }) => id)))
+          .digest('hex'),
+})
+
+/** the clauses of one question as whoever judges by them reads them, in their order */
+export const clauseTexts = (tenantId: string, batchId: string, itemId: string) =>
+  Effect.map(boundRows(tenantId, batchId, itemId), (rows) =>
+    rows.map(({ id, key, label, topic, body, charter }): BasisText => ({
+      id: `clause:${key}`,
+      kind: 'clause',
+      scope: 'question',
+      name: [label, topic].filter((one) => one !== '').join(' ') || null,
+      source: charter,
+      text: inMarkdown(body),
+      version: id,
+    })),
+  )
+
+/** the clauses one question goes by, each with the charter it is of */
+export const boundClauses = (tenantId: string, batchId: string, itemId: string) =>
+  Effect.map(boundRows(tenantId, batchId, itemId), (rows): readonly FoundClause[] =>
+    rows.map(({ id, charterId, charter, label, topic, body }) => ({
+      id,
+      charterId,
+      charter,
+      label,
+      topic,
+      body,
+    })),
+  )
+
+export const makeBinding = (
+  { withDb, by, assisted, llm }: LibraryContext,
+  rounds: AssessmentConfigurationAccess['Service'],
+  reach: RoundReach,
+  changes: BasisChanges['Service'],
+): BindingMethods => {
+  const { usableFor, requireItem } = reach
+
+  const changed = (tenantId: string, batchId: string, itemId: string) =>
+    basisChanged({ tenantId, batchId, itemId }).pipe(Effect.provideService(BasisChanges, changes))
+
+  const listFor = (tenantId: string, batchId: string, itemId: string) =>
+    Effect.map(boundRows(tenantId, batchId, itemId), listOf)
+
+  const writeAll = Effect.fnUntraced(function* (
+    as: Principal,
+    batchId: string,
+    itemId: string,
+    clauses: readonly {
+      readonly id: string
+      readonly charterId: string
+      readonly keptOver: string | null
+    }[],
+  ) {
+    const { at, userId } = yield* by(as)
+    yield* db.query((k) =>
+      k
+        .deleteFrom('ItemClause')
+        .where('tenantId', '=', as.tenantId)
+        .where('batchId', '=', batchId)
+        .where('itemId', '=', itemId)
+        .execute(),
+    )
+    if (clauses.length === 0) return
+    yield* db.query((k) =>
+      k
+        .insertInto('ItemClause')
+        .values(
+          clauses.map(({ id, charterId, keptOver }, position) => ({
+            tenantId: as.tenantId,
+            batchId,
+            itemId,
+            charterId,
+            clauseId: id,
+            keptOver,
+            position,
+            boundAt: at,
+            boundBy: userId,
+          })),
+        )
+        .execute(),
+    )
+  })
+
+  return {
+    bound: Effect.fn('Library.bound')((as, batchId) =>
+      withDb(
+        Effect.gen(function* () {
+          yield* rounds.requireManage(as.tenantId, batchId, as)
+          const rows = yield* boundRows(as.tenantId, batchId)
+          return [...new Set(rows.map(({ itemId }) => itemId))].map((itemId) => ({
+            itemId,
+            ...listOf(rows.filter((row) => row.itemId === itemId)),
+          }))
+        }),
+      ),
+    ),
+
+    bind: Effect.fn('Library.bind')((as, batchId, itemId, { token, clauseIds }) =>
+      withDb(
+        transaction(
+          Effect.gen(function* () {
+            const { tenantId } = as
+            yield* rounds.holdManaged(tenantId, batchId, as)
+            yield* requireItem(as, batchId, itemId)
+            const before = yield* boundRows(tenantId, batchId, itemId)
+            if (listOf(before).token !== token) return yield* new ReviewPointsChanged()
+            const wanted = [...new Set(clauseIds)]
+            const had = new Map(before.map((row) => [row.id, row]))
+            const fresh = wanted.filter((id) => !had.has(id))
+            const editions = yield* usableFor(as, batchId)
+            const found =
+              fresh.length === 0
+                ? []
+                : yield* shelf.query((k) =>
+                    sql<{ id: string; charterId: string }>`
+                      select l.id, e.charter_id as "charterId"
+                      from charter_clauses l
+                      join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
+                      where l.tenant_id = ${tenantId} and l.id = any(${fresh}::uuid[])
+                        and l.kind = 'clause' and l.edition_id in (${editions})
+                    `
+                      .execute(k as never)
+                      .then(({ rows }) => rows),
+                  )
+            // one that may not be referred to and one that is not there are the same
+            if (found.length !== fresh.length) {
+              return yield* new BadRequest({ message: 'a clause is not one this round may go by' })
+            }
+            const charterOf = new Map(found.map(({ id, charterId }) => [id, charterId]))
+            yield* writeAll(
+              as,
+              batchId,
+              itemId,
+              wanted.map((id) => {
+                const was = had.get(id)
+                return {
+                  id,
+                  charterId: was?.charterId ?? charterOf.get(id)!,
+                  keptOver: was?.keptOver ?? null,
+                }
+              }),
+            )
+            yield* changed(tenantId, batchId, itemId)
+            return yield* listFor(tenantId, batchId, itemId)
+          }),
+        ),
+      ),
+    ),
+
+    follow: Effect.fn('Library.follow')((as, batchId, itemId, { follow, keep }) =>
+      withDb(
+        transaction(
+          Effect.gen(function* () {
+            const { tenantId } = as
+            yield* rounds.holdManaged(tenantId, batchId, as)
+            yield* requireItem(as, batchId, itemId)
+            const rows = yield* boundRows(tenantId, batchId, itemId)
+            const next = rows.flatMap((row) => {
+              const own = { id: row.id, charterId: row.charterId, keptOver: row.keptOver }
+              if (keep.includes(row.id)) return [{ ...own, keptOver: row.currentId }]
+              if (!follow.includes(row.id)) return [own]
+              // one that is not in the later edition goes with it
+              return row.nowId === null
+                ? []
+                : [{ id: row.nowId, charterId: row.charterId, keptOver: null }]
+            })
+            const once = [...new Map(next.map((one) => [one.id, one])).values()]
+            yield* writeAll(as, batchId, itemId, once)
+            yield* changed(tenantId, batchId, itemId)
+            return yield* listFor(tenantId, batchId, itemId)
+          }),
+        ),
+      ),
+    ),
+
+    choices: Effect.fn('Library.choices')((as, batchId) =>
+      withDb(
+        Effect.gen(function* () {
+          yield* rounds.requireManage(as.tenantId, batchId, as)
+          const editions = yield* usableFor(as, batchId)
+          const charters = yield* shelf.query((k) =>
+            sql<Choice>`
+              select c.id, e.id as "editionId", e.title, e.code, n.name as unit
+              from charter_editions e
+              join charters c on c.tenant_id = e.tenant_id and c.id = e.charter_id
+              join org_nodes n on n.tenant_id = c.tenant_id and n.id = c.org_node_id
+              where e.tenant_id = ${as.tenantId} and e.id in (${editions})
+              order by n.path, e.title
+              limit 1000
+            `
+              .execute(k as never)
+              .then(({ rows }) => rows),
+          )
+          return { charters, assisted: yield* assisted(as.tenantId) }
+        }),
+      ),
+    ),
+
+    clausesFor: Effect.fn('Library.clausesFor')((as, batchId, charterId) =>
+      withDb(
+        Effect.gen(function* () {
+          yield* rounds.requireManage(as.tenantId, batchId, as)
+          const editions = yield* usableFor(as, batchId)
+          const [edition] = yield* shelf.query((k) =>
+            sql<{ id: string }>`
+              select e.id from charter_editions e
+              where e.tenant_id = ${as.tenantId} and e.charter_id = ${charterId}
+                and e.id in (${editions})
+            `
+              .execute(k as never)
+              .then(({ rows }) => rows),
+          )
+          if (edition === undefined) return yield* new CharterNotFound()
+          return yield* clausesIn(as.tenantId, edition.id)
+        }),
+      ),
+    ),
+
+    find: Effect.fn('Library.findFor')((as, batchId, question) =>
+      withDb(
+        Effect.gen(function* () {
+          yield* rounds.requireManage(as.tenantId, batchId, as)
+          const editions = yield* usableFor(as, batchId)
+          const found = yield* findClauses({
+            tenantId: as.tenantId,
+            editions,
+            question,
+            most: 20,
+            ask: askingOf(llm, { tenantId: as.tenantId, subject: batchId, waitedFor: true }),
+          })
+          return yield* quoted(
+            as.tenantId,
+            found.map(({ clauseId }) => clauseId),
+          )
+        }),
+      ),
+    ),
+  }
+}
+
+/** these clauses with the charter each is of, in the order in which they are asked for */
+export const quoted = (tenantId: string, ids: readonly string[]) =>
+  (ids.length === 0
+    ? Effect.succeed<readonly FoundClause[]>([])
+    : shelf.query((k) =>
+        sql<FoundClause>`
+          select l.id, e.charter_id as "charterId", e.title as charter, l.label, l.topic, l.body
+          from charter_clauses l
+          join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
+          where l.tenant_id = ${tenantId} and l.id = any(${[...ids]}::uuid[])
+          order by array_position(${[...ids]}::uuid[], l.id)
+        `
+          .execute(k as never)
+          .then(({ rows }) => rows),
+      )) satisfies Effect.Effect<readonly FoundClause[], unknown, Orm>

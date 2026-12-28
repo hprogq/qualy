@@ -9,13 +9,22 @@ import { ReviewPointsChanged } from '../errors.ts'
 const kind = Schema.Literals(['condition', 'method'])
 
 const pointList = Schema.Struct({
-  points: Schema.Array(Schema.Struct({ id: Schema.String, kind, text: Schema.String })),
-  /** which list this is; handed back with the next one */
-  token: Schema.String,
+  points: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      kind,
+      text: Schema.String,
+      changedAt: Schema.String,
+      /** who wrote it, as they are called now */
+      changedBy: Schema.NullOr(Schema.String),
+    }),
+  ),
+  /** which list this is, handed back with the next one; null for one with nothing on it */
+  token: Schema.NullOr(Schema.String),
 })
 
 const wish = Schema.Struct({
-  token: Schema.String,
+  token: Schema.NullOr(Schema.String),
   points: Schema.Array(
     Schema.Struct({
       /** one that is on the list already, whatever it says now */

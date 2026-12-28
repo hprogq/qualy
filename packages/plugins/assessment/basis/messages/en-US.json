@@ -1,1 +1,18 @@
-{}
+{
+  "ability_name": "Reading and arranging regulations",
+  "ability_purpose": "Reads the words of scanned pages, says what each clause is about, finds related clauses, and drafts points for review",
+  "ability_files": "Imported regulations and their clauses",
+  "ability_items": "The name, fields and scoring basis of assessment items",
+  "ability_kept": "Questions and answers are kept for three years",
+  "permission_manage": "Manage regulations",
+  "permissionHint_manage": "Import, proofread, publish and share the regulations and dictionaries of a unit",
+  "permissionGroup_assessment": "Assessment",
+  "audit_area": "Regulations",
+  "audit_sharing": "Changed who a regulation is shared with",
+  "audit_fieldAdded": "Shared with",
+  "audit_fieldRemoved": "No longer shared with",
+  "audit_original": "Changed whether an original is open",
+  "audit_withdraw": "Withdrew a regulation",
+  "audit_reinstate": "Reinstated a regulation",
+  "audit_drop": "Removed an unpublished regulation"
+}

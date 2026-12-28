@@ -1,8 +1,10 @@
 import { Effect } from 'effect'
+import { entities as authEntities } from '@qualy/plugin-auth/db'
 import { Db } from '@qualy/plugin-database/plugin'
+import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { entities } from '../db/entities.ts'
 
-export const db = Db.scope([...entities] as const)
+export const db = Db.scope([...orgEntities, ...authEntities, ...entities] as const)
 
 export type PointKind = 'condition' | 'method'
 
@@ -14,9 +16,10 @@ export interface PointRow {
   readonly text: string
   readonly position: number
   readonly revision: number
+  readonly updatedAt: Date
+  /** who wrote what it says, as they are called now */
+  readonly author: string | null
 }
-
-const COLUMNS = ['id', 'itemId', 'kind', 'text', 'position', 'revision'] as const
 
 /** the points of a round as they stand, those of the whole of it first */
 export const pointsOf = (
@@ -28,17 +31,29 @@ export const pointsOf = (
   db
     .query((k) =>
       k
-        .selectFrom('ReviewPoint')
-        .select(COLUMNS)
-        .where('tenantId', '=', tenantId)
-        .where('batchId', '=', batchId)
-        .where('removedAt', 'is', null)
-        .$if(itemId !== undefined, (q) =>
-          q.where((eb) => eb.or([eb('itemId', 'is', null), eb('itemId', '=', itemId!)])),
+        .selectFrom('ReviewPoint as p')
+        .leftJoin('User as u', (join) =>
+          join.onRef('u.tenantId', '=', 'p.tenantId').onRef('u.id', '=', 'p.updatedBy'),
         )
-        .orderBy('itemId', (order) => order.asc().nullsFirst())
-        .orderBy('position')
-        .orderBy('id')
+        .select([
+          'p.id',
+          'p.itemId',
+          'p.kind',
+          'p.text',
+          'p.position',
+          'p.revision',
+          'p.updatedAt',
+          'u.displayName as author',
+        ])
+        .where('p.tenantId', '=', tenantId)
+        .where('p.batchId', '=', batchId)
+        .where('p.removedAt', 'is', null)
+        .$if(itemId !== undefined, (q) =>
+          q.where((eb) => eb.or([eb('p.itemId', 'is', null), eb('p.itemId', '=', itemId!)])),
+        )
+        .orderBy('p.itemId', (order) => order.asc().nullsFirst())
+        .orderBy('p.position')
+        .orderBy('p.id')
         .execute(),
     )
     .pipe(Effect.map((rows) => rows as readonly PointRow[]))

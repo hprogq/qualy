@@ -35,9 +35,11 @@ export interface PointList {
     readonly id: string
     readonly kind: PointKind
     readonly text: string
+    readonly changedAt: string
+    readonly changedBy: string | null
   }[]
-  /** which list this is: another one as soon as anything in it changes */
-  readonly token: string
+  /** which list this is: another one as soon as anything in it changes; null for one with nothing on it */
+  readonly token: string | null
 }
 
 export interface PointWish {
@@ -65,7 +67,7 @@ export class ReviewPoints extends Context.Service<
       batchId: string,
       /** null for the list of the whole round */
       itemId: string | null,
-      wish: { readonly token: string; readonly points: readonly PointWish[] },
+      wish: { readonly token: string | null; readonly points: readonly PointWish[] },
     ) => Effect.Effect<
       PointList,
       BatchNotFound | ItemNotFound | AccessDenied | ReviewPointsChanged | BadRequest
@@ -74,10 +76,19 @@ export class ReviewPoints extends Context.Service<
 >()('@qualy/plugin-assessment-basis/ReviewPoints') {}
 
 const listOf = (rows: readonly PointRow[]): PointList => ({
-  points: rows.map(({ id, kind, text }) => ({ id, kind, text })),
-  token: createHash('sha256')
-    .update(JSON.stringify(rows.map(({ id, revision }) => [id, revision])))
-    .digest('hex'),
+  points: rows.map(({ id, kind, text, updatedAt, author }) => ({
+    id,
+    kind,
+    text,
+    changedAt: new Date(updatedAt).toISOString(),
+    changedBy: author,
+  })),
+  token:
+    rows.length === 0
+      ? null
+      : createHash('sha256')
+          .update(JSON.stringify(rows.map(({ id, revision }) => [id, revision])))
+          .digest('hex'),
 })
 
 const make = Effect.gen(function* () {
