@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ArrowRightToLineIcon, CheckCheckIcon, CopyIcon, Trash2Icon } from 'lucide-react'
-import { IconKey } from '../workbench/IconKey.tsx'
+import { IconKey } from '@qualy/ui/icon-key'
 import * as m from '#messages'
 
 // What can be done with one example, at the end of its line: a mark each, in

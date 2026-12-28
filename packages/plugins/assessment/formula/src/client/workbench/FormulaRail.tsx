@@ -18,7 +18,7 @@ import {
   XIcon,
 } from 'lucide-react'
 import type { DraftState } from './draft-state.ts'
-import { IconKey } from './IconKey.tsx'
+import { IconKey } from '@qualy/ui/icon-key'
 import type { Place } from './place.ts'
 import * as m from '#messages'
 

@@ -16,6 +16,7 @@
     "./filters-rise": "./src/FiltersRise.tsx",
     "./kind-words": "./src/kind-words.ts",
     "./layers": "./src/layers.ts",
+    "./library-table": "./src/LibraryTable.tsx",
     "./link-graph": "./src/LinkGraph.tsx",
     "./list-foot": "./src/ListFoot.tsx",
     "./marked": "./src/Marked.tsx",

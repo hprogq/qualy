@@ -5,7 +5,7 @@ import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { CheckIcon, XIcon } from 'lucide-react'
 import type { Verdict } from './draft-standing.ts'
-import { bench } from './frame.stylex.ts'
+import { bench } from '@qualy/ui/theme/bench.stylex'
 
 // The head of what is worked on: what it is, what can be done with it, how the
 // formula stands, and the ways it goes on from here. Beside a rail that is

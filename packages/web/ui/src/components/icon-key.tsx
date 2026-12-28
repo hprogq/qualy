@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ComponentProps, ReactNode } from 'react'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { tokens } from '../theme/tokens.stylex.ts'
 
 const styles = stylex.create({
   key: {

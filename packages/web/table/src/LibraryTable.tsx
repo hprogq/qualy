@@ -4,8 +4,8 @@ import { useStands, waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useArrival } from '@qualy/ui/use-arrival'
 
-// Formulas side by side, one's own or the ones others offer: what each is
-// called and works out comes first and takes the room there is, and the other
+// What a library keeps side by side, one's own or what others offer: what each
+// is called and is for comes first and takes the room there is, and the other
 // columns stay as wide as they are. What there is no room for goes first where
 // it matters least.
 

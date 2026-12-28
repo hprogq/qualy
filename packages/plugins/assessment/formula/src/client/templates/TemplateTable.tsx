@@ -1,6 +1,6 @@
 import { useWhen } from '@qualy/web-runtime/when'
 import type { FormulaTemplate } from '../../api.ts'
-import { Few, LibraryTable } from '../list/LibraryTable.tsx'
+import { Few, LibraryTable } from '@qualy/web-table/library-table'
 import { useParameterNames } from '../list/use-parameter-names.ts'
 import * as m from '#messages'
 

@@ -21,6 +21,8 @@
     "./column-handle": "./src/components/column-handle.tsx",
     "./column-edge": "./src/components/column-edge.tsx",
     "./hints": "./src/components/hints.tsx",
+    "./icon-key": "./src/components/icon-key.tsx",
+    "./work-frame": "./src/components/work-frame.tsx",
     "./note-at": "./src/components/note-at.tsx",
     "./rail": "./src/components/rail/index.ts",
     "./room": "./src/components/room.tsx",
@@ -127,6 +129,7 @@
     "./provider": "./src/theme/mantine.tsx",
     "./theme/breakpoints.stylex": "./src/theme/breakpoints.stylex.ts",
     "./theme/layout.stylex": "./src/theme/layout.stylex.ts",
+    "./theme/bench.stylex": "./src/theme/bench.stylex.ts",
     "./fonts.css": "./src/styles/fonts.css",
     "./fresh-page": "./src/components/outline/fresh-page.tsx"
   },

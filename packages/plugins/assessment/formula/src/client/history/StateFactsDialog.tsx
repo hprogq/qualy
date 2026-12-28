@@ -7,7 +7,7 @@ import { formatDateTime, useLocale } from '@qualy/web-i18n'
 import { CopyIcon } from 'lucide-react'
 import type { FormulaRevisionDetail, FormulaVersionDetail } from '../../api.ts'
 import { formulaLanguage } from '../language/index.ts'
-import { IconKey } from '../workbench/IconKey.tsx'
+import { IconKey } from '@qualy/ui/icon-key'
 import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
 import * as m from '#messages'
 

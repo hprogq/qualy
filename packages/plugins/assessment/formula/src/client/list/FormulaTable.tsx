@@ -1,7 +1,7 @@
 import { useWhen } from '@qualy/web-runtime/when'
 import { useList } from '@qualy/web-i18n'
+import { Few, LibraryTable } from '@qualy/web-table/library-table'
 import type { ListedFormula } from '../../api.ts'
-import { Few, LibraryTable } from './LibraryTable.tsx'
 import { StandingTag } from './standing.tsx'
 import { useParameterNames } from './use-parameter-names.ts'
 import * as m from '#messages'

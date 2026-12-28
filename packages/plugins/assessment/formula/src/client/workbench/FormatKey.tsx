@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlignLeftIcon, CheckIcon } from 'lucide-react'
 import { layOutDraft } from '../code/lazy-editors.ts'
-import { IconKey } from './IconKey.tsx'
+import { IconKey } from '@qualy/ui/icon-key'
 import * as m from '#messages'
 
 /** how long the key says that the code was laid out, which may have changed nothing to see */

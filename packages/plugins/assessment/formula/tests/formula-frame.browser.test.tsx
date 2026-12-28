@@ -51,7 +51,8 @@ describe('the parts of the frame', () => {
   it('leave the rail its names when it is folded, and the parameters in reach', async () => {
     await openFormula(formulaServer())
     await says('2 条示例全部通过')
-    const rail = () => page.getByTestId('formula-rail').element().getBoundingClientRect().width
+    const rail = () =>
+      page.getByTestId('formula-workbench-rail').element().getBoundingClientRect().width
     expect(rail()).toBeGreaterThan(200)
     await page.getByTestId('rail-fold').click()
     try {
