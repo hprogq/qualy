@@ -43,6 +43,8 @@ import {
   type Adviser,
   Advisers,
   type AssessmentClaims,
+  BasisCatalog,
+  type BasisText,
   type KeptRoundCatalog,
   ScoringAuthoringPolicyCatalog,
   ScoringRuntimeCatalog,
@@ -107,11 +109,24 @@ export const stack = (url: string) => {
   const runtimeCatalog = Layer.mergeAll(scoringRuntimeLayer, scoringAuthoringPolicyLayer).pipe(
     Layer.provideMerge(copiesLayer),
     Layer.provideMerge(Layer.succeed(Advisers, [adviser])),
+    Layer.provideMerge(
+      Layer.succeed(
+        BasisCatalog,
+        BasisCatalog.of({
+          of: (_tenantId, batchId, itemId) =>
+            Effect.succeed(judgedBy.get(itemId) ?? judgedBy.get(batchId) ?? []),
+        }),
+      ),
+    ),
     Layer.provide(services),
     Layer.provide(catalogLayers),
     Layer.provide(assembledLayer),
   ) as Layer.Layer<
-    ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog | KeptRoundCatalog | Advisers
+    | ScoringRuntimeCatalog
+    | ScoringAuthoringPolicyCatalog
+    | KeptRoundCatalog
+    | Advisers
+    | BasisCatalog
   >
   return Layer.mergeAll(serviceLayer, roundHistoryLayer, claimsLayer).pipe(
     Layer.provideMerge(storage),
@@ -161,7 +176,11 @@ type RunServices =
   | ScoringAuthoringPolicyCatalog
   | KeptRoundCatalog
   | Advisers
+  | BasisCatalog
   | AssessmentClaims
+
+/** what a suite wants a round or a question judged by besides its rule, by its id */
+export const judgedBy = new Map<string, readonly BasisText[]>()
 
 /** what a suite wants said to whoever judges; nothing, unless it says so */
 export const advised: { of: Adviser['of']; wanted: string[] } = {

@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { Advising, Material } from '@qualy/plugin-assessment/plugin'
+import { Advising, Basis, Material } from '@qualy/plugin-assessment/plugin'
 import { Db } from '@qualy/plugin-database/plugin'
 import { Plugin } from '@qualy/plugin-kit'
 import { Tasks } from '@qualy/plugin-tasks/server'
@@ -15,6 +15,7 @@ import { followed } from './server/following.ts'
 import { checkApiHandlers } from './server/http.ts'
 import { keepingLayer } from './server/keeping.ts'
 import { lookHandler } from './server/looking.ts'
+import { basisFollowed, refreshHandler } from './server/refreshing.ts'
 
 // Claims held against their own material before anybody judges them.
 //
@@ -42,12 +43,19 @@ const plugin = Plugin.define(
   Audit.actions('assessment-check', checkActions),
   checking,
   Material.follow(followed),
+  Basis.follow(basisFollowed),
   Advising.adviser(adviser),
   Plugin.layer(
     Layer.mergeAll(
       decisionsLayer,
       keepingLayer,
-      Layer.effectDiscard(Effect.flatMap(Tasks, (tasks) => tasks.handle(lookHandler))),
+      Layer.effectDiscard(
+        Effect.gen(function* () {
+          const tasks = yield* Tasks
+          yield* tasks.handle(lookHandler)
+          yield* tasks.handle(refreshHandler)
+        }),
+      ),
     ),
   ),
   Api.group(checkApiGroup, checkApiHandlers),

@@ -143,6 +143,8 @@ function Desk({ batch }: { batch: BatchDto }) {
     else if (kinds.has('review-inbox-changed')) stands(stale)
     if (kinds.has('sync') || kinds.has('advice-changed'))
       stale(query.assessment.getReviewAdvice.key({ params: { instanceId } }))
+    if (kinds.has('sync') || kinds.has('basis-changed'))
+      stale(query.assessment.getReviewBasis.key({ params: { instanceId } }))
   })
 
   // an address that cannot name a round is not asked about: the client would
@@ -215,6 +217,10 @@ function Desk({ batch }: { batch: BatchDto }) {
         void queryClient.prefetchQuery({
           ...query.assessment.getReviewAdvice.queryOptions({ params }),
           staleTime: 10_000,
+        })
+        void queryClient.prefetchQuery({
+          ...query.assessment.getReviewBasis.queryOptions({ params }),
+          staleTime: 60_000,
         })
       })
     }, 400)

@@ -24,6 +24,8 @@ const liveKind = Schema.Literals([
   'result-changed',
   /** something was said of a claim under review by whoever advises its reviewers */
   'advice-changed',
+  /** what questions are judged by, besides the rule written on them */
+  'basis-changed',
   /** who is on the roster changed, or where the round has somebody stand */
   'roster-changed',
   /**

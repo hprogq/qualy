@@ -14,6 +14,11 @@ export type ReviewDto = ApiResult<typeof assessmentApi, 'assessment', 'getReview
 export type QueueDto = ApiResult<typeof assessmentApi, 'assessment', 'listReviewQueue'>
 export type WaitingDto = QueueDto['items'][number]
 export type HistoryDto = ApiResult<typeof assessmentApi, 'assessment', 'getEntryHistory'>
+export type BasisDto = ApiResult<
+  typeof assessmentApi,
+  'assessment',
+  'getReviewBasis'
+>['texts'][number]
 export type HintsDto = ApiResult<
   typeof assessmentApi,
   'assessment',
@@ -512,6 +517,8 @@ export interface Scene {
   readonly shared?: readonly { readonly attachmentId: string; readonly entryId: string }[]
   /** what somebody who looked at the material before has to say; nothing where it is left out */
   readonly hints?: HintsDto
+  /** what the question is judged by besides its rule; nothing where it is left out */
+  readonly basis?: readonly BasisDto[]
   /** answers of its own for single reads and writes */
   readonly stubs?: Record<string, unknown>
   readonly locale?: 'zh-CN' | 'en-US'
@@ -547,6 +554,7 @@ export const openScene = ({
   onOthers,
   shared = [],
   hints,
+  basis = [],
   stubs = {},
   locale = 'zh-CN',
   reader = crypto.randomUUID(),
@@ -648,6 +656,7 @@ export const openScene = ({
         },
         getReviewAdvice: () => Effect.succeed({ advice: hints === undefined ? [] : [hints] }),
         wantReviewAdvice: () => Effect.succeed(undefined),
+        getReviewBasis: () => Effect.succeed({ texts: basis }),
         // nothing to work the amount out by on the page, unless a case brings it
         getReviewRule: () => Effect.fail(apiError('ASSESSMENT_REVIEW_NOT_FOUND')),
         previewDetermination: () => Effect.succeed({ issues: [], amount: '3.00', refusal: null }),

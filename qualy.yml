@@ -128,3 +128,4 @@ plugins:
   '@qualy/plugin-tasks': {}
   '@qualy/plugin-documents': {}
   '@qualy/plugin-assessment-check': {}
+  '@qualy/plugin-assessment-basis': {}

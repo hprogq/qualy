@@ -98,6 +98,56 @@ describe('the bench on a desk', () => {
     await expect.element(rules.getByText('「能力拓展」计分上限')).toBeVisible()
   })
 
+  it('lists what else its question is judged by, and keeps it from one claim to the next', async () => {
+    const point = (id: string, kind: 'condition' | 'method', text: string) =>
+      ({ id, kind, scope: 'round', name: null, source: null, text }) as const
+    let slow = false
+    await open(1440, 900, {
+      stubs: {
+        getReviewBasis: () =>
+          slow
+            ? Effect.never
+            : Effect.succeed({
+                texts: [
+                  point('a', 'condition', '证明盖有签发单位的印章'),
+                  point('b', 'method', '一天按八学时计'),
+                ],
+              }),
+      },
+    })
+    const rules = page.getByTestId('bench-basis')
+    await expect.element(rules.getByRole('heading', { name: '认定条件' })).toBeVisible()
+    await expect.element(rules.getByText('证明盖有签发单位的印章')).toBeVisible()
+    await expect.element(rules.getByRole('heading', { name: '认定方法' })).toBeVisible()
+    slow = true
+    await userEvent.keyboard('j')
+    await expect.poll(addressNow).toContain(roundId(2))
+    // the next claim is to the same question, so nothing has to come again
+    await expect.element(rules.getByText('一天按八学时计')).toBeVisible()
+  })
+
+  it('shows a clause as it is written, tables and all', async () => {
+    await open(1440, 900, {
+      basis: [
+        {
+          id: 'c',
+          kind: 'clause',
+          scope: 'question',
+          name: '第三条',
+          source: '示例公司培训管理办法',
+          text: '按下表计算：\n\n| 级别 | 分值 |\n| --- | --- |\n| 一级 | 3 |',
+        },
+      ],
+    })
+    const rules = page.getByTestId('bench-basis')
+    await expect.element(rules.getByRole('heading', { name: '相关条款' })).toBeVisible()
+    await expect.element(rules.getByText('示例公司培训管理办法')).toBeVisible()
+    await expect.element(rules.getByRole('cell', { name: '分值' })).toBeVisible()
+    await expect.element(rules.getByRole('cell', { name: '一级' })).toBeVisible()
+    // of what is not there nothing is said
+    await expect.element(rules.getByRole('heading', { name: '认定条件' })).not.toBeInTheDocument()
+  })
+
   it('walks the run with its keys, and says where in it the claim stands', async () => {
     await open(1440, 900)
     const place = page.getByTestId('bench-place')

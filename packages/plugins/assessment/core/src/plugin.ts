@@ -84,7 +84,16 @@ export {
   type EarlierWord,
   type UnitAbove,
 } from './advice/claim.ts'
-export { Basis, BasisCatalog, type BasisKeeper, type BasisText } from './advice/basis.ts'
+export {
+  Basis,
+  BasisCatalog,
+  type BasisChange,
+  basisChanged,
+  BasisChanges,
+  type BasisFollower,
+  type BasisKeeper,
+  type BasisText,
+} from './advice/basis.ts'
 export {
   adviceChanged,
   Advisers,

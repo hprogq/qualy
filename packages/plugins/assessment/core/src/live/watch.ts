@@ -84,6 +84,9 @@ export const hears = (
     case 'roster-changed':
       return standing.record || readsAccounts
     case 'item-changed':
+    // part of it is for everybody the round is about, and which part is not
+    // told by hearing that something changed
+    case 'basis-changed':
       return true
     // which phase the batch is in - and what the timetable says - is not a
     // secret from anybody who may watch the batch at all

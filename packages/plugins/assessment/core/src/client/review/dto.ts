@@ -9,6 +9,13 @@ export type OthersDto = ApiResult<typeof assessmentApi, 'assessment', 'listOther
 export type OtherClaimDto = OthersDto['items'][number]
 export type OtherFilingDto = ApiResult<typeof assessmentApi, 'assessment', 'getOtherClaim'>['claim']
 
+/** something the question of a claim is judged by, besides the rule on it */
+export type BasisDto = ApiResult<
+  typeof assessmentApi,
+  'assessment',
+  'getReviewBasis'
+>['texts'][number]
+
 /** what somebody who looked at the material before has to say of a claim */
 export type HintsDto = ApiResult<
   typeof assessmentApi,

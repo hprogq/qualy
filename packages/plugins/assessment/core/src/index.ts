@@ -113,6 +113,7 @@ const plugin = Plugin.define(
   Kept.provider,
   Material.provider,
   Basis.provider,
+  Basis.followerProvider,
   Advising.provider,
   ...builtinCalculators.flatMap((calculator) => [...Scoring.calculator(calculator)]),
   ...builtinAggregators.map((aggregator) => Scoring.aggregator(aggregator)),

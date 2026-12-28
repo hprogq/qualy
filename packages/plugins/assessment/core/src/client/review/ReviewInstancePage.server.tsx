@@ -64,6 +64,7 @@ export default function ReviewInstance({
           ? [keyed('getReviewRule', round, (client) => client.assessment.getReviewRule(round))]
           : []),
         read,
+        keyed('getReviewBasis', round, (client) => client.assessment.getReviewBasis(round)),
         keyed('getTimeline', batch, (client) => client.assessment.getTimeline(batch)),
         keyed('listItems', batch, (client) => client.assessment.listItems(batch)),
         keyed('listScoreGroups', batch, (client) => client.assessment.listScoreGroups(batch)),

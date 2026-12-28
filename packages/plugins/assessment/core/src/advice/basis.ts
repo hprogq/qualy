@@ -1,6 +1,7 @@
 import { Context, Effect, Layer } from 'effect'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
+import { announce } from '../live/events.ts'
 
 // What a question is judged by, beyond the rule written on it: whatever other
 // plugins keep of it.
@@ -64,12 +65,49 @@ export class BasisCatalog extends Context.Service<BasisCatalog, BasisKeeper>()(
     })
 }
 
+/** something a round is judged by reads differently now, or is new or gone */
+export interface BasisChange {
+  readonly tenantId: string
+  readonly batchId: string
+  /** the question it is of; null where it is of every question of the round */
+  readonly itemId: string | null
+}
+
+export type BasisFollower = (change: BasisChange) => Effect.Effect<void, QueryFailed, Orm>
+
+export const BasisFollowers = ExtensionPoint.make<BasisFollower>(
+  '@qualy/plugin-assessment/basis-followers',
+  { phase: 'prepare' },
+)
+
+/** tells whoever worked by it, one after another, in the caller's transaction */
+export class BasisChanges extends Context.Service<BasisChanges, { readonly tell: BasisFollower }>()(
+  '@qualy/plugin-assessment/BasisChanges',
+) {
+  static readonly of_ = (followers: readonly BasisFollower[]) =>
+    BasisChanges.of({
+      tell: (change) => Effect.forEach(followers, (follow) => follow(change), { discard: true }),
+    })
+}
+
+/** what a keeper says beside the write that changes what it keeps */
+export const basisChanged = Effect.fn('Assessment.basisChanged')(function* (change: BasisChange) {
+  yield* (yield* BasisChanges).tell(change)
+  yield* announce(change.tenantId, change.batchId, [{ kind: 'basis-changed' }])
+})
+
 export const Basis = {
   /** declares that this plugin keeps something questions are judged by */
   keep: (keeper: BasisKeeper): PluginFeature => Plugin.contribute(BasisKeepers, keeper),
+  /** declares that this plugin has something to do whenever that changes */
+  follow: (follower: BasisFollower): PluginFeature => Plugin.contribute(BasisFollowers, follower),
 
   provider: Plugin.provideExtension(BasisKeepers, {
     compile: (contributions) =>
       Layer.succeed(BasisCatalog, BasisCatalog.of_(contributions.map(({ value }) => value))),
+  }),
+  followerProvider: Plugin.provideExtension(BasisFollowers, {
+    compile: (contributions) =>
+      Layer.succeed(BasisChanges, BasisChanges.of_(contributions.map(({ value }) => value))),
   }),
 }

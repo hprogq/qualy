@@ -121,6 +121,23 @@ const CHECK = [
   'finding',
 ] as const
 
+/** the ones among these rounds that a finished look speaks for */
+export const looked = (tenantId: string, instanceIds: readonly string[]) =>
+  instanceIds.length === 0
+    ? Effect.succeed<readonly string[]>([])
+    : db
+        .query((k) =>
+          k
+            .selectFrom('ReviewCheck')
+            .select('instanceId')
+            .where('tenantId', '=', tenantId)
+            .where('instanceId', 'in', [...instanceIds])
+            .where('state', '=', 'ready')
+            .where('setAsideAt', 'is', null)
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => rows.map(({ instanceId }) => instanceId)))
+
 /** the look that speaks for a round now */
 export const standingCheck = (tenantId: string, instanceId: string) =>
   db

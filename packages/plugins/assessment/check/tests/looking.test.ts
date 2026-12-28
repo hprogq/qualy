@@ -3,7 +3,9 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Advice, BasisText } from '@qualy/plugin-assessment/plugin'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { Tasks } from '@qualy/plugin-tasks/server'
 import { worker } from '@qualy/plugin-tasks/testkit'
+import { basisFollowed, REFRESH, refreshHandler } from '../src/server/refreshing.ts'
 import {
   failing,
   judgedBy,
@@ -304,6 +306,47 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     ])
     // and the page was still not read twice
     expect(provider.asked().filter((kind) => kind === 'read')).toHaveLength(1)
+  })
+
+  it('is taken up again with the others once what they are judged by has settled', async () => {
+    const provider = model(script())
+    const result = await inWorld('ck-refresh', provider, (w) =>
+      Effect.gen(function* () {
+        const tasks = yield* Tasks
+        yield* w.agree(w.users.luo)
+        const looked = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        yield* w.look(looked.instanceId)
+        // nobody asked for this one to be looked at
+        const other = yield* w.file(w.users.wen, [yield* w.upload(w.users.wen, photo())])
+        const change = { tenantId: w.t, batchId: w.batchId, itemId: w.itemId }
+        yield* basisFollowed(change)
+        yield* basisFollowed({ ...change, itemId: null })
+        const subject = `${w.batchId}:${w.itemId}`
+        const standing = yield* tasks.standing(REFRESH, [subject, w.batchId])
+        const early = yield* w.waiting(looked.instanceId)
+        yield* refreshHandler.run({
+          id: '00000000-0000-7000-8000-000000000000',
+          tenantId: w.t,
+          kind: REFRESH,
+          subject,
+          attempt: 1,
+          last: false,
+          held: Effect.succeed(true),
+        })
+        const later = [yield* w.waiting(looked.instanceId), yield* w.waiting(other.instanceId)]
+        // and nothing at all where the round has none of it
+        yield* w.decisions.decide(w.admin, w.batchId, false)
+        yield* tasks.withdraw(REFRESH, [subject, w.batchId])
+        yield* basisFollowed(change)
+        const off = yield* tasks.standing(REFRESH, [subject])
+        return { standing: [...standing.values()], early, later, off: off.size }
+      }),
+    )
+    expect(result.standing).toHaveLength(2)
+    expect(result.early).toBeNull()
+    expect(result.later[0]).not.toBeNull()
+    expect(result.later[1]).toBeNull()
+    expect(result.off).toBe(0)
   })
 
   it('answers what was asked for, once it has come', async () => {

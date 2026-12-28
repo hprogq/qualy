@@ -40,7 +40,7 @@ import {
   responseWithin,
   stepName,
 } from './shared.ts'
-import { adviceView } from './advice.ts'
+import { adviceView, basisTextView } from './advice.ts'
 import { recognitionSnapshotView } from './recognitions.ts'
 import { reviewSupplementView } from './supplements.ts'
 
@@ -546,6 +546,13 @@ export const reviewEndpoints = [
     params: Schema.Struct({ instanceId: uuidInput }),
     success: Schema.Struct({ review: reviewDetailView }),
     error: [ReviewNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // what its question is judged by besides the rule written on it, for
+  // whoever judges the claim: the same for every claim to that question
+  HttpApiEndpoint.get('getReviewBasis', '/assessment/review/instances/:instanceId/basis', {
+    params: Schema.Struct({ instanceId: uuidInput }),
+    success: Schema.Struct({ texts: Schema.Array(basisTextView) }),
+    error: [ReviewNotFound],
   }).middleware(Authenticated),
   // what somebody who looked at the material before has to say of it, for
   // whoever judges the claim and nobody else
