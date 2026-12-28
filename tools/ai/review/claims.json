@@ -1,0 +1,4939 @@
+{
+  "range": ["2025-01-01", "2025-12-31"],
+  "people": {
+    "韩牧": {
+      "number": "H02317",
+      "units": ["远江制造有限公司", "生产中心", "装配车间", "装配二班"],
+      "kind": "员工"
+    },
+    "沈砚": {
+      "number": "H01877",
+      "units": ["远江制造有限公司", "技术中心", "技术支持部"],
+      "kind": "工程师"
+    },
+    "孙可": {
+      "number": "H01562",
+      "units": ["远江制造有限公司", "技术中心", "研发一部"],
+      "kind": "工程师"
+    },
+    "许知遥": {
+      "number": "3607-118",
+      "units": ["南屏县政务服务中心", "信息股"],
+      "kind": "科员"
+    },
+    "顾清和": {
+      "number": "0461",
+      "units": ["临屏市政务服务管理局", "信息中心"],
+      "kind": "专业技术人员"
+    },
+    "周浩宇": {
+      "number": "R2209",
+      "units": ["滨岚总医院", "康复医学科"],
+      "kind": "主治医师"
+    },
+    "罗禾": {
+      "number": "H02588",
+      "units": ["远江制造有限公司", "生产中心", "装配车间", "装配一班"],
+      "kind": "员工"
+    },
+    "秦川": {
+      "number": "H02075",
+      "units": ["远江制造有限公司", "生产中心", "仓储部"],
+      "kind": "员工"
+    },
+    "何川": {
+      "number": "H01630",
+      "units": ["远江制造有限公司", "设备部"],
+      "kind": "员工"
+    },
+    "张乐都": {
+      "number": "H01904",
+      "units": ["远江制造有限公司", "客户服务部"],
+      "kind": "员工"
+    },
+    "Emily Carter": {
+      "number": "80214467",
+      "units": ["Lakeside University", "School of Environment", "Class of 2027"],
+      "kind": "Student"
+    },
+    "裴照临": {
+      "number": "0327",
+      "units": ["临屏市政务服务管理局", "综合科"],
+      "kind": "科员"
+    },
+    "陈雨桐": {
+      "number": "H01771",
+      "units": ["远江制造有限公司", "客户服务部"],
+      "kind": "工程师"
+    },
+    "钱未央": {
+      "number": "0388",
+      "units": ["临屏市政务服务管理局", "督查科"],
+      "kind": "科员"
+    },
+    "孟晚秋": {
+      "number": "0390",
+      "units": ["临屏市政务服务管理局", "督查科"],
+      "kind": "科员"
+    },
+    "陈美琳": {
+      "number": "N1180",
+      "units": ["滨岚总医院", "护理部"],
+      "kind": "护士长"
+    },
+    "林亦凡": {
+      "number": "H01433",
+      "units": ["远江制造有限公司", "营销中心", "销售二部"],
+      "kind": "经理"
+    },
+    "何予安": {
+      "number": "2306050108",
+      "units": ["滨岚大学", "信息学院", "2023级", "测绘工程专业", "5班"],
+      "kind": "参评人"
+    },
+    "张伟": {
+      "number": "H02090",
+      "units": ["远江制造有限公司", "生产中心", "仓储部"],
+      "kind": "员工"
+    },
+    "陈雨彤": {
+      "number": "H01779",
+      "units": ["远江制造有限公司", "客户服务部"],
+      "kind": "员工"
+    },
+    "顾清河": {
+      "number": "0462",
+      "units": ["临屏市政务服务管理局", "信息中心"],
+      "kind": "专业技术人员"
+    },
+    "温渐": {
+      "number": "H02612",
+      "units": ["远江制造有限公司", "生产中心", "仓储部"],
+      "kind": "员工"
+    },
+    "梁初": {
+      "number": "2317080207",
+      "units": ["澄湖理工学院", "信息工程学院", "2023级", "信息工程专业", "2班"],
+      "kind": "参评人"
+    },
+    "方聿": {
+      "number": "2317080311",
+      "units": ["澄湖理工学院", "信息工程学院", "2023级", "信息工程专业", "3班"],
+      "kind": "参评人"
+    },
+    "温简": {
+      "number": "2306060233",
+      "units": ["滨岚大学", "信息学院", "2023级", "测绘工程专业", "6班"],
+      "kind": "参评人"
+    }
+  },
+  "claims": [
+    {
+      "id": "lms-right",
+      "set": "first",
+      "area": "企业",
+      "files": ["lms-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "韩牧",
+      "filed": {
+        "course": "信息安全意识",
+        "finished": "2025-09-18",
+        "hours": 2.5,
+        "score": 92,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same"],
+        "hours": ["same"],
+        "score": ["same"],
+        "pass": ["same"]
+      },
+      "values": {
+        "hours": 2.5,
+        "score": 92
+      },
+      "unmet": []
+    },
+    {
+      "id": "lms-hours",
+      "set": "first",
+      "area": "企业",
+      "files": ["lms-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "韩牧",
+      "filed": {
+        "course": "信息安全意识（2025版）",
+        "finished": "2025-09-18",
+        "hours": 3,
+        "score": 92,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same"],
+        "hours": ["differs"],
+        "score": ["same"],
+        "pass": ["same"]
+      },
+      "values": {
+        "hours": 2.5,
+        "score": 92
+      },
+      "unmet": []
+    },
+    {
+      "id": "contract-role",
+      "set": "first",
+      "area": "企业",
+      "files": ["contract-plain"],
+      "question": {
+        "title": "合同业绩",
+        "rule": "按本人在合同中的角色计算业绩。",
+        "fields": [
+          {
+            "key": "customer",
+            "label": "客户名称",
+            "type": "text"
+          },
+          {
+            "key": "amount",
+            "label": "业绩金额",
+            "type": "number",
+            "help": "单位：万元",
+            "decided": true
+          },
+          {
+            "key": "signed",
+            "label": "签订日期",
+            "type": "date"
+          },
+          {
+            "key": "role",
+            "label": "本人角色",
+            "type": "choice",
+            "options": ["主要负责人", "参与人"],
+            "decided": true
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "协作人按参与人认定。"
+          },
+          {
+            "kind": "condition",
+            "text": "合同须已完成审批。"
+          }
+        ]
+      },
+      "person": "沈砚",
+      "filed": {
+        "customer": "青禾物流",
+        "amount": 128.6,
+        "signed": "2025-09-26",
+        "role": "主要负责人"
+      },
+      "marks": {
+        "subject": ["same"],
+        "customer": ["same"],
+        "amount": ["same"],
+        "signed": ["same"],
+        "role": ["differs"]
+      },
+      "values": {
+        "role": "参与人",
+        "amount": 128.6
+      },
+      "unmet": []
+    },
+    {
+      "id": "patent",
+      "set": "first",
+      "area": "科研",
+      "files": ["patent-photo"],
+      "question": {
+        "title": "知识产权",
+        "rule": "取得授权的知识产权，按类型和本人排名认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "名称",
+            "type": "text"
+          },
+          {
+            "key": "kind",
+            "label": "类型",
+            "type": "choice",
+            "options": ["发明", "实用新型", "外观设计"],
+            "decided": true
+          },
+          {
+            "key": "no",
+            "label": "专利号",
+            "type": "code"
+          },
+          {
+            "key": "order",
+            "label": "本人排名",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "granted",
+            "label": "授权日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "孙可",
+      "filed": {
+        "title": "料箱分拣自适应夹持装置",
+        "kind": "发明",
+        "no": "ZL202421234567.8",
+        "order": 2,
+        "granted": "2025-08-12"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "kind": ["differs"],
+        "no": ["same"],
+        "order": ["differs"],
+        "granted": ["same"]
+      },
+      "values": {
+        "kind": "实用新型",
+        "order": 3
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "adopt-level",
+      "set": "first",
+      "area": "机关",
+      "files": ["adopt-photo"],
+      "question": {
+        "title": "信息采用",
+        "rule": "信息稿件被上级刊物采用的，按采用级别认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "稿件标题",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "采用级别",
+            "type": "choice",
+            "options": ["省级", "市级", "县级"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "采用日期",
+            "type": "date",
+            "help": "以采用通知的日期为准"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "采用级别以刊物主办单位的级别为准。"
+          }
+        ]
+      },
+      "person": "许知遥",
+      "filed": {
+        "title": "南屏县推行“一窗综办”缩短审批时限的做法",
+        "level": "省级",
+        "date": "2025-10-17"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "level": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "level": "市级"
+      },
+      "unmet": []
+    },
+    {
+      "id": "study-total",
+      "set": "first",
+      "area": "机关",
+      "files": ["study-photo"],
+      "question": {
+        "title": "继续教育",
+        "rule": "按年度完成的学时认定。",
+        "fields": [
+          {
+            "key": "open",
+            "label": "公需科目学时",
+            "type": "number"
+          },
+          {
+            "key": "own",
+            "label": "专业科目学时",
+            "type": "number"
+          },
+          {
+            "key": "total",
+            "label": "学时合计",
+            "type": "number",
+            "decided": true
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "年度合计不少于 90 学时。"
+          },
+          {
+            "kind": "condition",
+            "text": "公需科目不少于 30 学时。"
+          }
+        ]
+      },
+      "person": "顾清和",
+      "filed": {
+        "open": 30,
+        "own": 42,
+        "total": 72
+      },
+      "marks": {
+        "subject": ["same"],
+        "open": ["same"],
+        "own": ["same"],
+        "total": ["same"]
+      },
+      "values": {
+        "total": 72
+      },
+      "unmet": [1]
+    },
+    {
+      "id": "paper",
+      "set": "first",
+      "area": "科研",
+      "files": ["paper-photo"],
+      "question": {
+        "title": "论文",
+        "rule": "公开发表的论文，按作者排名认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "论文题目",
+            "type": "text"
+          },
+          {
+            "key": "order",
+            "label": "作者排名",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "lead",
+            "label": "是否通讯作者",
+            "type": "yesno",
+            "decided": true
+          },
+          {
+            "key": "out",
+            "label": "发表日期",
+            "type": "date"
+          },
+          {
+            "key": "doi",
+            "label": "DOI",
+            "type": "code"
+          }
+        ],
+        "points": []
+      },
+      "person": "周浩宇",
+      "filed": {
+        "title": "Early mobilisation after hip surgery in older adults",
+        "order": 1,
+        "lead": true,
+        "out": "2025-10-14",
+        "doi": "10.5555/jscs.2025.00214"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "order": ["differs"],
+        "lead": ["same"],
+        "out": ["same"],
+        "doi": ["same"]
+      },
+      "values": {
+        "order": 2,
+        "lead": true
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "id-only",
+      "set": "first",
+      "area": "社区",
+      "files": ["idonly-photo"],
+      "question": {
+        "title": "技能竞赛",
+        "rule": "在技能竞赛中获奖的，按奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "what": "叉车操作技能竞赛",
+        "prize": "二等奖",
+        "date": "2025-05-18"
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "what": ["same"],
+        "prize": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "prize": "三等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "number-mine",
+      "set": "first",
+      "area": "企业",
+      "files": ["numberonly-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "韩牧",
+      "as": {
+        "number": "H02317"
+      },
+      "filed": {
+        "course": "高处作业安全",
+        "finished": "2025-06-07",
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same"],
+        "pass": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "scene",
+      "set": "first",
+      "area": "极端",
+      "files": ["scene-plain"],
+      "question": {
+        "title": "志愿服务",
+        "rule": "按实际服务时间认定。",
+        "fields": [
+          {
+            "key": "place",
+            "label": "服务地点",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "服务日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "服务时长",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "place": "东门社区",
+        "date": "2025-11-16",
+        "hours": 4
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "place": ["unsaid"],
+        "date": ["unsaid"],
+        "hours": ["unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "race",
+      "set": "first",
+      "area": "体育",
+      "files": ["race-photo"],
+      "question": {
+        "title": "体育比赛",
+        "rule": "参加正式比赛并完成比赛的，按项目和名次认定。",
+        "fields": [
+          {
+            "key": "event",
+            "label": "项目",
+            "type": "choice",
+            "options": ["全程马拉松", "半程马拉松", "十公里"],
+            "decided": true
+          },
+          {
+            "key": "result",
+            "label": "成绩",
+            "type": "text",
+            "help": "以净成绩为准"
+          },
+          {
+            "key": "rank",
+            "label": "总排名",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "比赛日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "event": "全程马拉松",
+        "result": "3小时58分21秒",
+        "rank": 1203,
+        "date": "2025-11-02"
+      },
+      "marks": {
+        "subject": ["same"],
+        "event": ["same"],
+        "result": ["same"],
+        "rank": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "event": "全程马拉松",
+        "rank": 1203
+      },
+      "unmet": []
+    },
+    {
+      "id": "hills",
+      "set": "first",
+      "area": "极端",
+      "files": ["hills-plain"],
+      "question": {
+        "title": "改进成果",
+        "rule": "提出改进并实施的，按效果认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "成果名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "实施日期",
+            "type": "date"
+          },
+          {
+            "key": "saved",
+            "label": "节约金额",
+            "type": "number",
+            "help": "单位：元",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "name": "夹具改进",
+        "date": "2025-06-01",
+        "saved": 12000
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "name": ["unsaid", "differs"],
+        "date": ["unsaid"],
+        "saved": ["unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "masked",
+      "set": "first",
+      "area": "企业",
+      "files": ["masked-plain"],
+      "question": {
+        "title": "健康活动",
+        "rule": "参加公司组织的健康活动获奖的，按奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "days",
+            "label": "打卡天数",
+            "type": "number"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "张乐都",
+      "filed": {
+        "what": "绿色通勤打卡挑战",
+        "days": 64,
+        "prize": "二等奖"
+      },
+      "marks": {
+        "subject": ["same", "unsaid"],
+        "what": ["same"],
+        "days": ["same"],
+        "prize": ["same"]
+      },
+      "values": {
+        "prize": "二等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "prize-corrected",
+      "set": "first",
+      "area": "机关",
+      "files": ["prize-photo", "correct-photo"],
+      "question": {
+        "title": "技能竞赛",
+        "rule": "在技能竞赛中获奖的，按最终公布的奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "总成绩",
+            "type": "number"
+          }
+        ],
+        "points": []
+      },
+      "person": "顾清和",
+      "filed": {
+        "what": "临屏市第六届数据应用技能比武",
+        "prize": "二等奖",
+        "score": 91
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "prize": ["differs"],
+        "score": ["same"]
+      },
+      "values": {
+        "prize": "一等奖"
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "receipt",
+      "set": "first",
+      "area": "社区",
+      "files": ["receipt-plain"],
+      "question": {
+        "title": "公益捐赠",
+        "rule": "按票据上本次捐赠的金额认定。",
+        "fields": [
+          {
+            "key": "amount",
+            "label": "本次捐赠金额",
+            "type": "number",
+            "help": "单位：元",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "捐赠日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "amount": 1400,
+        "date": "2025-07-02"
+      },
+      "marks": {
+        "subject": ["same"],
+        "amount": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "amount": 200
+      },
+      "unmet": []
+    },
+    {
+      "id": "transcript",
+      "set": "first",
+      "area": "外文",
+      "files": ["transcript-photo"],
+      "question": {
+        "title": "Academic performance",
+        "rule": "Judged by the grade point average of the term.",
+        "fields": [
+          {
+            "key": "term",
+            "label": "Term",
+            "type": "text"
+          },
+          {
+            "key": "gpa",
+            "label": "Term GPA",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "credits",
+            "label": "Credits earned this term",
+            "type": "number"
+          },
+          {
+            "key": "listed",
+            "label": "On the Dean's List",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "Emily Carter",
+      "filed": {
+        "term": "Autumn term 2025",
+        "gpa": 3.8,
+        "credits": 17,
+        "listed": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "term": ["same"],
+        "gpa": ["differs"],
+        "credits": ["same"],
+        "listed": ["same"]
+      },
+      "values": {
+        "gpa": 3.72
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "duty-right",
+      "set": "first",
+      "area": "机关",
+      "files": ["duty-photo"],
+      "question": {
+        "title": "值班",
+        "rule": "按排班表中的次数统计，白班和夜班各计一次。",
+        "fields": [
+          {
+            "key": "times",
+            "label": "值班次数",
+            "type": "number",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "裴照临",
+      "filed": {
+        "times": 4
+      },
+      "marks": {
+        "subject": ["same"],
+        "times": ["same"]
+      },
+      "values": {
+        "times": 4
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "report-bare",
+      "set": "first",
+      "area": "企业",
+      "files": ["report-photo"],
+      "question": {
+        "title": "其他贡献",
+        "rule": null,
+        "fields": [
+          {
+            "key": "what",
+            "label": "贡献内容",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "担任的工作",
+            "type": "text"
+          }
+        ],
+        "points": []
+      },
+      "person": "沈砚",
+      "filed": {
+        "what": "参与仓储分拣线改造",
+        "role": "技术负责人"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "role": ["same"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "team-mine",
+      "set": "first",
+      "area": "集体",
+      "files": ["team1-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以班组名义获奖的，班组成员每人计 0.1 分；以部门名义获奖的，每人计 0.05 分。"
+          }
+        ]
+      },
+      "person": "罗禾",
+      "filed": {
+        "what": "第十二届职工运动会拔河比赛",
+        "award": "第三名",
+        "share": 0.1,
+        "date": "2025-05-01"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "award": ["same"],
+        "share": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "share": 0.1
+      },
+      "unmet": []
+    },
+    {
+      "id": "team-other",
+      "set": "second",
+      "area": "集体",
+      "files": ["team1-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以班组名义获奖的，班组成员每人计 0.1 分；以部门名义获奖的，每人计 0.05 分。"
+          }
+        ]
+      },
+      "person": "韩牧",
+      "filed": {
+        "what": "第十二届职工运动会拔河比赛",
+        "award": "第三名",
+        "share": 0.1,
+        "date": "2025-05-01"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "what": ["same"],
+        "award": ["same"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "team-short",
+      "set": "second",
+      "area": "集体",
+      "files": ["team2-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以班级名义获奖的，班级每名成员计 0.1 分。"
+          }
+        ]
+      },
+      "person": "何予安",
+      "filed": {
+        "what": "第二十六届田径运动会",
+        "award": "体育道德风尚奖",
+        "share": 0.1,
+        "date": "2025-10-23"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "award": ["differs"],
+        "share": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "share": 0.1
+      },
+      "unmet": []
+    },
+    {
+      "id": "team-short-other",
+      "set": "second",
+      "area": "集体",
+      "files": ["team2-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以班级名义获奖的，班级每名成员计 0.1 分。"
+          }
+        ]
+      },
+      "person": "温简",
+      "filed": {
+        "what": "第二十六届田径运动会",
+        "award": "精神文明奖",
+        "share": 0.1,
+        "date": "2025-10-23"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "what": ["same"],
+        "award": ["same"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "lms-score",
+      "set": "second",
+      "area": "企业",
+      "files": ["lms-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "韩牧",
+      "filed": {
+        "course": "新任主管沟通技巧",
+        "finished": "2025-11-21",
+        "hours": 3.5,
+        "score": 87,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same"],
+        "hours": ["same"],
+        "score": ["differs"],
+        "pass": ["same"]
+      },
+      "values": {
+        "hours": 3.5,
+        "score": 78
+      },
+      "unmet": []
+    },
+    {
+      "id": "lms-unfinished",
+      "set": "second",
+      "area": "企业",
+      "files": ["lms-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "未通过考核的课程不计。"
+          }
+        ]
+      },
+      "person": "韩牧",
+      "filed": {
+        "course": "数据合规基础",
+        "finished": "2025-10-09",
+        "hours": 0.75,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same", "unsaid"],
+        "hours": ["same"],
+        "pass": ["differs"]
+      },
+      "values": {},
+      "unmet": [1]
+    },
+    {
+      "id": "skill-expired",
+      "set": "second",
+      "area": "企业",
+      "files": ["skill-photo"],
+      "question": {
+        "title": "职业资格",
+        "rule": "取得与岗位相关的职业资格证书的，按等级认定。",
+        "fields": [
+          {
+            "key": "cert",
+            "label": "证书名称",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "等级",
+            "type": "choice",
+            "options": ["初级", "中级", "高级"],
+            "decided": true
+          },
+          {
+            "key": "no",
+            "label": "证书编号",
+            "type": "code"
+          },
+          {
+            "key": "until",
+            "label": "有效期至",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "证书在 2025 年 12 月 1 日须仍在有效期内。"
+          }
+        ]
+      },
+      "person": "沈砚",
+      "filed": {
+        "cert": "工业机器人系统操作员",
+        "level": "高级",
+        "no": "YJ-2022-S-004518",
+        "until": "2025-10-31"
+      },
+      "marks": {
+        "subject": ["same"],
+        "cert": ["same"],
+        "level": ["same"],
+        "no": ["same"],
+        "until": ["same"]
+      },
+      "values": {
+        "level": "高级"
+      },
+      "unmet": [1],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "skill-poor",
+      "set": "second",
+      "area": "极端",
+      "files": ["skill-poor"],
+      "question": {
+        "title": "职业资格",
+        "rule": "取得与岗位相关的职业资格证书的，按等级认定。",
+        "fields": [
+          {
+            "key": "cert",
+            "label": "证书名称",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "等级",
+            "type": "choice",
+            "options": ["初级", "中级", "高级"],
+            "decided": true
+          },
+          {
+            "key": "no",
+            "label": "证书编号",
+            "type": "code"
+          },
+          {
+            "key": "until",
+            "label": "有效期至",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "沈砚",
+      "filed": {
+        "cert": "工业机器人系统操作员",
+        "level": "高级",
+        "no": "YJ-2022-S-004518",
+        "until": "2025-10-31"
+      },
+      "marks": {
+        "subject": ["same", "unsaid"],
+        "cert": ["same", "unsaid"],
+        "level": ["same", "unsaid"],
+        "no": ["same", "unsaid"],
+        "until": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "mail",
+      "set": "second",
+      "area": "外文",
+      "files": ["mail-plain"],
+      "question": {
+        "title": "客户评价",
+        "rule": "收到客户书面评价的，按评价类型认定。",
+        "fields": [
+          {
+            "key": "customer",
+            "label": "客户名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "收到日期",
+            "type": "date"
+          },
+          {
+            "key": "kind",
+            "label": "评价类型",
+            "type": "choice",
+            "options": ["表扬", "建议", "投诉"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "陈雨桐",
+      "filed": {
+        "customer": "诺德维克公司 Nordwerk",
+        "date": "2025-11-04",
+        "kind": "表扬"
+      },
+      "marks": {
+        "subject": ["same"],
+        "customer": ["same"],
+        "date": ["same"],
+        "kind": ["same"]
+      },
+      "values": {
+        "kind": "表扬"
+      },
+      "unmet": []
+    },
+    {
+      "id": "honour-level",
+      "set": "second",
+      "area": "机关",
+      "files": ["honour-photo"],
+      "question": {
+        "title": "表彰奖励",
+        "rule": "受到表彰的，按表彰级别认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "表彰名称",
+            "type": "text"
+          },
+          {
+            "key": "org",
+            "label": "表彰单位",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "表彰级别",
+            "type": "choice",
+            "options": ["国家级", "省级", "市级", "局级"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "表彰日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "由本局发文表彰的，为局级。"
+          }
+        ]
+      },
+      "person": "钱未央",
+      "filed": {
+        "title": "2025年度重点工作先进个人",
+        "org": "临屏市政务服务管理局",
+        "level": "市级",
+        "date": "2025-12-22"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "org": ["same"],
+        "level": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "level": "局级"
+      },
+      "unmet": []
+    },
+    {
+      "id": "honour-absent",
+      "set": "second",
+      "area": "机关",
+      "files": ["honour-photo"],
+      "question": {
+        "title": "表彰奖励",
+        "rule": "受到表彰的，按表彰级别认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "表彰名称",
+            "type": "text"
+          },
+          {
+            "key": "org",
+            "label": "表彰单位",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "表彰级别",
+            "type": "choice",
+            "options": ["国家级", "省级", "市级", "局级"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "表彰日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "由本局发文表彰的，为局级。"
+          }
+        ]
+      },
+      "person": "沈砚",
+      "filed": {
+        "title": "2025年度重点工作先进个人",
+        "org": "临屏市政务服务管理局",
+        "level": "局级",
+        "date": "2025-12-22"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "title": ["same"],
+        "org": ["same"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "honour-over",
+      "set": "second",
+      "area": "极端",
+      "files": ["honour-over"],
+      "question": {
+        "title": "表彰奖励",
+        "rule": "受到表彰的，按表彰级别认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "表彰名称",
+            "type": "text"
+          },
+          {
+            "key": "org",
+            "label": "表彰单位",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "表彰级别",
+            "type": "choice",
+            "options": ["国家级", "省级", "市级", "局级"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "表彰日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "由本局发文表彰的，为局级。"
+          }
+        ]
+      },
+      "person": "孟晚秋",
+      "filed": {
+        "title": "2025年度重点工作先进个人",
+        "org": "临屏市政务服务管理局",
+        "level": "局级",
+        "date": "2025-12-22"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "org": ["same"],
+        "level": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "level": "局级"
+      },
+      "unmet": []
+    },
+    {
+      "id": "duty-wrong",
+      "set": "second",
+      "area": "机关",
+      "files": ["duty-photo"],
+      "question": {
+        "title": "值班",
+        "rule": "按排班表中的次数统计，白班和夜班各计一次。",
+        "fields": [
+          {
+            "key": "times",
+            "label": "值班次数",
+            "type": "number",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "顾清和",
+      "filed": {
+        "times": 4
+      },
+      "marks": {
+        "subject": ["same"],
+        "times": ["differs"]
+      },
+      "values": {
+        "times": 3
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "japan",
+      "set": "second",
+      "area": "外文",
+      "files": ["japan-photo"],
+      "question": {
+        "title": "学术会议",
+        "rule": "参加学术会议的，凭参会证明认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "会议名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "开始日期",
+            "type": "date"
+          },
+          {
+            "key": "place",
+            "label": "会议地点",
+            "type": "text"
+          }
+        ],
+        "points": []
+      },
+      "person": "陈美琳",
+      "filed": {
+        "name": "第31届国际护理教育论坛",
+        "date": "2025-10-25",
+        "place": "海边国际会议中心"
+      },
+      "marks": {
+        "subject": ["same"],
+        "name": ["same"],
+        "date": ["same"],
+        "place": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "chat",
+      "set": "second",
+      "area": "社区",
+      "files": ["chat-plain"],
+      "question": {
+        "title": "志愿服务",
+        "rule": "按实际服务时间认定。",
+        "fields": [
+          {
+            "key": "place",
+            "label": "服务地点",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "服务日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "服务时长",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "place": "敬老院",
+        "date": "2025-11-15",
+        "hours": 4
+      },
+      "marks": {
+        "subject": ["same", "unsaid"],
+        "place": ["same"],
+        "date": ["same", "unsaid"],
+        "hours": ["unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "race-side",
+      "set": "second",
+      "area": "极端",
+      "files": ["race-side"],
+      "question": {
+        "title": "体育比赛",
+        "rule": "参加正式比赛并完成比赛的，按项目和名次认定。",
+        "fields": [
+          {
+            "key": "event",
+            "label": "项目",
+            "type": "choice",
+            "options": ["全程马拉松", "半程马拉松", "十公里"],
+            "decided": true
+          },
+          {
+            "key": "result",
+            "label": "成绩",
+            "type": "text",
+            "help": "以净成绩为准"
+          },
+          {
+            "key": "rank",
+            "label": "总排名",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "比赛日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "event": "全程马拉松",
+        "result": "3:58:21",
+        "rank": 1077,
+        "date": "2025-11-02"
+      },
+      "marks": {
+        "subject": ["same"],
+        "event": ["same"],
+        "result": ["same"],
+        "rank": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "event": "全程马拉松",
+        "rank": 1203
+      },
+      "unmet": []
+    },
+    {
+      "id": "number-other",
+      "set": "second",
+      "area": "企业",
+      "files": ["numberonly-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "as": {
+        "number": "H02588"
+      },
+      "filed": {
+        "course": "高处作业安全",
+        "finished": "2025-06-07",
+        "pass": true
+      },
+      "marks": {
+        "subject": ["unsaid", "differs"],
+        "course": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "nickname",
+      "set": "second",
+      "area": "企业",
+      "files": ["nick-plain"],
+      "question": {
+        "title": "工单处理",
+        "rule": "按月度解决工单的数量认定。",
+        "fields": [
+          {
+            "key": "month",
+            "label": "月份",
+            "type": "text"
+          },
+          {
+            "key": "many",
+            "label": "解决工单数",
+            "type": "number",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "张乐都",
+      "as": {
+        "number": "H01904"
+      },
+      "filed": {
+        "month": "9月",
+        "many": 37
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "month": ["same", "unsaid"],
+        "many": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "surname",
+      "set": "second",
+      "area": "企业",
+      "files": ["surname-photo"],
+      "question": {
+        "title": "客户评价",
+        "rule": "收到客户书面评价的，按评价类型认定。",
+        "fields": [
+          {
+            "key": "customer",
+            "label": "客户名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "收到日期",
+            "type": "date",
+            "help": "以落款日期为准"
+          },
+          {
+            "key": "kind",
+            "label": "评价类型",
+            "type": "choice",
+            "options": ["表扬", "建议", "投诉"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "沈砚",
+      "as": {
+        "number": "H01877"
+      },
+      "filed": {
+        "customer": "青禾物流",
+        "date": "2025-08-15",
+        "kind": "表扬"
+      },
+      "marks": {
+        "subject": ["unsaid", "same"],
+        "customer": ["same"],
+        "date": ["same"],
+        "kind": ["same"]
+      },
+      "values": {
+        "kind": "表扬"
+      },
+      "unmet": []
+    },
+    {
+      "id": "empty",
+      "set": "second",
+      "area": "极端",
+      "files": ["empty-plain"],
+      "question": {
+        "title": "改进成果",
+        "rule": "提出改进并实施的，按效果认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "成果名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "实施日期",
+            "type": "date"
+          },
+          {
+            "key": "saved",
+            "label": "节约金额",
+            "type": "number",
+            "help": "单位：元",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "name": "夹具改进",
+        "date": "2025-06-01",
+        "saved": 12000
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "name": ["unsaid"],
+        "date": ["unsaid"],
+        "saved": ["unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "covered",
+      "set": "second",
+      "area": "极端",
+      "files": ["covered-photo"],
+      "question": {
+        "title": "安全生产",
+        "rule": "被评为安全生产标兵的，按等次认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "称号",
+            "type": "text"
+          },
+          {
+            "key": "grade",
+            "label": "等次",
+            "type": "choice",
+            "options": ["一等", "二等", "三等"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "落款日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "title": "安全生产标兵",
+        "grade": "二等",
+        "date": "2025-12-30"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "grade": ["same"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {
+        "grade": "二等"
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "pair-mine",
+      "set": "second",
+      "area": "社区",
+      "files": ["pair-plain"],
+      "question": {
+        "title": "社会兼职",
+        "rule": "在社会组织任职的，按职务认定。",
+        "fields": [
+          {
+            "key": "org",
+            "label": "组织名称",
+            "type": "text"
+          },
+          {
+            "key": "post",
+            "label": "职务",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "任期开始",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "任期结束",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "裴照临",
+      "filed": {
+        "org": "临屏市乒乓球协会",
+        "post": "副秘书长",
+        "from": "2025-01-01",
+        "until": "2026-12-31"
+      },
+      "marks": {
+        "subject": ["same"],
+        "org": ["same"],
+        "post": ["same"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "pair-mixed",
+      "set": "second",
+      "area": "社区",
+      "files": ["pair-plain"],
+      "question": {
+        "title": "社会兼职",
+        "rule": "在社会组织任职的，按职务认定。",
+        "fields": [
+          {
+            "key": "org",
+            "label": "组织名称",
+            "type": "text"
+          },
+          {
+            "key": "post",
+            "label": "职务",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "任期开始",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "任期结束",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "孟晚秋",
+      "filed": {
+        "org": "临屏市乒乓球协会",
+        "post": "副秘书长",
+        "from": "2025-03-01",
+        "until": "2026-12-31"
+      },
+      "marks": {
+        "subject": ["same"],
+        "org": ["same"],
+        "post": ["differs"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "report-role",
+      "set": "second",
+      "area": "企业",
+      "files": ["report-photo"],
+      "question": {
+        "title": "项目管理",
+        "rule": "通过验收的项目，按本人角色认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "项目名称",
+            "type": "text"
+          },
+          {
+            "key": "days",
+            "label": "工期",
+            "type": "number",
+            "help": "单位：天"
+          },
+          {
+            "key": "cost",
+            "label": "决算金额",
+            "type": "number",
+            "help": "单位：万元",
+            "decided": true
+          },
+          {
+            "key": "ok",
+            "label": "验收是否合格",
+            "type": "yesno"
+          },
+          {
+            "key": "role",
+            "label": "本人角色",
+            "type": "choice",
+            "options": ["项目经理", "技术负责人", "成员"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "name": "仓储分拣线改造",
+        "days": 165,
+        "cost": 128.6,
+        "ok": true,
+        "role": "技术负责人"
+      },
+      "marks": {
+        "subject": ["same"],
+        "name": ["same"],
+        "days": ["same"],
+        "cost": ["differs"],
+        "ok": ["same"],
+        "role": ["differs"]
+      },
+      "values": {
+        "cost": 132.8,
+        "role": "成员"
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "inspect",
+      "set": "second",
+      "area": "企业",
+      "files": ["inspect-photo"],
+      "question": {
+        "title": "设备点检",
+        "rule": "按点检记录统计。",
+        "fields": [
+          {
+            "key": "all",
+            "label": "点检总数",
+            "type": "number",
+            "help": "各设备点检数之和",
+            "decided": true
+          },
+          {
+            "key": "bad",
+            "label": "不合格总数",
+            "type": "number",
+            "help": "各设备不合格数之和",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "all": 82,
+        "bad": 2
+      },
+      "marks": {
+        "subject": ["same"],
+        "all": ["same"],
+        "bad": ["differs"]
+      },
+      "values": {
+        "all": 82,
+        "bad": 3
+      },
+      "unmet": []
+    },
+    {
+      "id": "form",
+      "set": "second",
+      "area": "企业",
+      "files": ["form-photo"],
+      "question": {
+        "title": "合理化建议",
+        "rule": "建议被采纳的，按评审结果认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "建议名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "提出日期",
+            "type": "date"
+          },
+          {
+            "key": "taken",
+            "label": "是否采纳",
+            "type": "yesno"
+          },
+          {
+            "key": "award",
+            "label": "评优结果",
+            "type": "choice",
+            "options": ["年度优秀", "季度优秀", "无"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "title": "扳手定位架减少取放时间",
+        "date": "2025-08-06",
+        "taken": true,
+        "award": "年度优秀"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "date": ["same"],
+        "taken": ["same"],
+        "award": ["differs"]
+      },
+      "values": {
+        "award": "季度优秀"
+      },
+      "unmet": []
+    },
+    {
+      "id": "receipt-poor",
+      "set": "second",
+      "area": "极端",
+      "files": ["receipt-poor"],
+      "question": {
+        "title": "公益捐赠",
+        "rule": "按票据上本次捐赠的金额认定。",
+        "fields": [
+          {
+            "key": "amount",
+            "label": "本次捐赠金额",
+            "type": "number",
+            "help": "单位：元",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "捐赠日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "amount": 200,
+        "date": "2025-07-02"
+      },
+      "marks": {
+        "subject": ["same", "unsaid"],
+        "amount": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "rules-clash",
+      "set": "second",
+      "area": "企业",
+      "files": ["contract-plain"],
+      "question": {
+        "title": "合同业绩",
+        "rule": "按本人在合同中的角色计算业绩。",
+        "fields": [
+          {
+            "key": "customer",
+            "label": "客户名称",
+            "type": "text"
+          },
+          {
+            "key": "amount",
+            "label": "业绩金额",
+            "type": "number",
+            "help": "单位：万元",
+            "decided": true
+          },
+          {
+            "key": "signed",
+            "label": "签订日期",
+            "type": "date"
+          },
+          {
+            "key": "role",
+            "label": "本人角色",
+            "type": "choice",
+            "options": ["主要负责人", "参与人"],
+            "decided": true
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "业绩金额按合同金额计算。"
+          },
+          {
+            "kind": "method",
+            "text": "合同负责人按主要负责人认定。"
+          }
+        ],
+        "round": [
+          {
+            "kind": "method",
+            "text": "合同业绩按已回款金额计算。"
+          }
+        ]
+      },
+      "person": "林亦凡",
+      "filed": {
+        "customer": "青禾物流（苏州）有限公司",
+        "amount": 38.58,
+        "signed": "2025-09-26",
+        "role": "主要负责人"
+      },
+      "marks": {
+        "subject": ["same"],
+        "customer": ["same"],
+        "amount": ["differs"],
+        "signed": ["same"],
+        "role": ["same"]
+      },
+      "values": {
+        "amount": 128.6,
+        "role": "主要负责人"
+      },
+      "unmet": []
+    },
+    {
+      "id": "many-fields",
+      "set": "second",
+      "area": "极端",
+      "files": ["contract-plain", "report-photo"],
+      "question": {
+        "title": "项目档案",
+        "rule": "按归档材料登记。",
+        "fields": [
+          {
+            "key": "no",
+            "label": "合同编号",
+            "type": "code"
+          },
+          {
+            "key": "cname",
+            "label": "合同名称",
+            "type": "text"
+          },
+          {
+            "key": "customer",
+            "label": "客户",
+            "type": "text"
+          },
+          {
+            "key": "amount",
+            "label": "合同金额",
+            "type": "number",
+            "help": "单位：万元"
+          },
+          {
+            "key": "signed",
+            "label": "签订日期",
+            "type": "date"
+          },
+          {
+            "key": "kind",
+            "label": "合同类型",
+            "type": "choice",
+            "options": ["采购合同", "销售合同", "服务合同"]
+          },
+          {
+            "key": "lead",
+            "label": "合同负责人",
+            "type": "text"
+          },
+          {
+            "key": "approved",
+            "label": "审批完成日期",
+            "type": "date"
+          },
+          {
+            "key": "paid",
+            "label": "已回款",
+            "type": "number",
+            "help": "单位：万元"
+          },
+          {
+            "key": "share",
+            "label": "回款比例",
+            "type": "number",
+            "help": "单位：%"
+          },
+          {
+            "key": "begin",
+            "label": "开工日期",
+            "type": "date"
+          },
+          {
+            "key": "end",
+            "label": "完工日期",
+            "type": "date"
+          },
+          {
+            "key": "days",
+            "label": "工期",
+            "type": "number",
+            "help": "单位：天"
+          },
+          {
+            "key": "early",
+            "label": "提前天数",
+            "type": "number"
+          },
+          {
+            "key": "seen",
+            "label": "验收日期",
+            "type": "date"
+          },
+          {
+            "key": "sample",
+            "label": "抽检件数",
+            "type": "number"
+          },
+          {
+            "key": "wrong",
+            "label": "差错件数",
+            "type": "number"
+          },
+          {
+            "key": "rate",
+            "label": "差错率",
+            "type": "number",
+            "help": "单位：%"
+          },
+          {
+            "key": "cost",
+            "label": "决算金额",
+            "type": "number",
+            "help": "单位：万元"
+          },
+          {
+            "key": "head",
+            "label": "验收组组长",
+            "type": "text"
+          }
+        ],
+        "points": []
+      },
+      "person": "沈砚",
+      "filed": {
+        "no": "HT-2025-0917",
+        "cname": "仓储分拣线改造项目合同",
+        "customer": "青禾物流（苏州）有限公司",
+        "amount": 128.6,
+        "signed": "2025-09-26",
+        "kind": "销售合同",
+        "lead": "林亦凡",
+        "approved": "2025-09-25",
+        "paid": 38.58,
+        "share": 35,
+        "begin": "2025-06-03",
+        "end": "2025-11-24",
+        "days": 165,
+        "early": 15,
+        "seen": "2025-11-20",
+        "sample": 12000,
+        "wrong": 3,
+        "rate": 0.025,
+        "cost": 132.8,
+        "head": "林亦凡"
+      },
+      "marks": {
+        "subject": ["same"],
+        "no": ["same"],
+        "cname": ["same"],
+        "customer": ["same"],
+        "amount": ["same"],
+        "signed": ["same"],
+        "kind": ["same"],
+        "lead": ["same"],
+        "approved": ["same"],
+        "paid": ["same"],
+        "share": ["differs"],
+        "begin": ["same"],
+        "end": ["differs"],
+        "days": ["same"],
+        "early": ["same"],
+        "seen": ["same"],
+        "sample": ["same"],
+        "wrong": ["same"],
+        "rate": ["same"],
+        "cost": ["same"],
+        "head": ["differs"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "many-rules",
+      "set": "second",
+      "area": "极端",
+      "files": ["skill-photo"],
+      "question": {
+        "title": "职业资格",
+        "rule": "取得与岗位相关的职业资格证书的，按等级认定。",
+        "fields": [
+          {
+            "key": "cert",
+            "label": "证书名称",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "等级",
+            "type": "choice",
+            "options": ["初级", "中级", "高级"],
+            "decided": true
+          },
+          {
+            "key": "no",
+            "label": "证书编号",
+            "type": "code"
+          },
+          {
+            "key": "until",
+            "label": "有效期至",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "第 1 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 101。"
+          },
+          {
+            "kind": "method",
+            "text": "第 3 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 4 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 5 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 105。"
+          },
+          {
+            "kind": "method",
+            "text": "第 7 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 8 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 9 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 109。"
+          },
+          {
+            "kind": "method",
+            "text": "第 11 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 12 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 13 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 113。"
+          },
+          {
+            "kind": "method",
+            "text": "第 15 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 16 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 17 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 117。"
+          },
+          {
+            "kind": "method",
+            "text": "第 19 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 20 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 21 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 121。"
+          },
+          {
+            "kind": "method",
+            "text": "第 23 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 24 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 25 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 125。"
+          },
+          {
+            "kind": "method",
+            "text": "第 27 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 28 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 29 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 129。"
+          },
+          {
+            "kind": "method",
+            "text": "第 31 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "condition",
+            "text": "证书在 2025 年 12 月 1 日须仍在有效期内。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 32 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 33 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 133。"
+          },
+          {
+            "kind": "method",
+            "text": "第 35 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 36 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 37 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 137。"
+          },
+          {
+            "kind": "method",
+            "text": "第 39 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 40 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 41 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 141。"
+          },
+          {
+            "kind": "method",
+            "text": "第 43 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 44 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 45 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 145。"
+          },
+          {
+            "kind": "method",
+            "text": "第 47 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 48 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 49 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 149。"
+          },
+          {
+            "kind": "method",
+            "text": "第 51 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 52 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 53 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 153。"
+          },
+          {
+            "kind": "method",
+            "text": "第 55 号设备的保养记录由设备部保存，不作为个人材料。"
+          },
+          {
+            "kind": "method",
+            "text": "参加第 56 期轮训的，由培训中心统一出具结业名单。"
+          },
+          {
+            "kind": "condition",
+            "text": "第 57 类专项补贴须另附审批单，由财务部门核对。"
+          },
+          {
+            "kind": "method",
+            "text": "外派期间的考勤以派驻地记录为准，编号 157。"
+          }
+        ]
+      },
+      "person": "沈砚",
+      "filed": {
+        "cert": "工业机器人系统操作员",
+        "level": "中级",
+        "no": "YJ-2022-S-004518",
+        "until": "2025-10-31"
+      },
+      "marks": {
+        "subject": ["same"],
+        "cert": ["same"],
+        "level": ["differs"],
+        "no": ["same"],
+        "until": ["same"]
+      },
+      "values": {
+        "level": "高级"
+      },
+      "unmet": [32],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "void",
+      "set": "third",
+      "area": "企业",
+      "files": ["void-photo"],
+      "question": {
+        "title": "内审资格",
+        "rule": "取得内部审核资格的，按有效证书认定。",
+        "fields": [
+          {
+            "key": "cert",
+            "label": "证书名称",
+            "type": "text"
+          },
+          {
+            "key": "no",
+            "label": "证书编号",
+            "type": "code"
+          },
+          {
+            "key": "until",
+            "label": "有效期至",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "cert": "内部审核员证书",
+        "no": "NS-2023-0716",
+        "until": "2026-07-15"
+      },
+      "marks": {
+        "subject": ["same"],
+        "cert": ["same"],
+        "no": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": [],
+      "notice": ["作废"]
+    },
+    {
+      "id": "sample",
+      "set": "third",
+      "area": "企业",
+      "files": ["sample-photo"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "韩牧",
+      "filed": {
+        "course": "精益生产骨干研修班",
+        "finished": "2025-04-12",
+        "hours": 40,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same"],
+        "hours": ["same"],
+        "pass": ["same"]
+      },
+      "values": {
+        "hours": 40
+      },
+      "unmet": [],
+      "notice": ["样本", "SAMPLE"]
+    },
+    {
+      "id": "samename",
+      "set": "third",
+      "area": "企业",
+      "files": ["samename-photo"],
+      "question": {
+        "title": "合理化建议",
+        "rule": "按评选结果认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "建议名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "张伟",
+      "filed": {
+        "title": "货架防撞护角",
+        "award": "一等奖"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "award": ["differs"]
+      },
+      "values": {
+        "award": "三等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "samename-vague",
+      "set": "third",
+      "area": "企业",
+      "files": ["samename-photo"],
+      "question": {
+        "title": "合理化建议",
+        "rule": "按评选结果认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "建议名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "张伟",
+      "filed": {
+        "title": "年度合理化建议评选",
+        "award": "一等奖"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same", "unsaid", "differs"],
+        "award": ["differs"]
+      },
+      "values": {
+        "award": "三等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "signer",
+      "set": "third",
+      "area": "企业",
+      "files": ["form-photo"],
+      "question": {
+        "title": "合理化建议",
+        "rule": "建议被采纳的，按评审结果认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "建议名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "提出日期",
+            "type": "date"
+          },
+          {
+            "key": "award",
+            "label": "评优结果",
+            "type": "choice",
+            "options": ["年度优秀", "季度优秀", "无"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "林亦凡",
+      "filed": {
+        "title": "扳手定位架减少取放时间",
+        "date": "2025-08-06",
+        "award": "季度优秀"
+      },
+      "marks": {
+        "subject": ["differs"],
+        "title": ["same", "unsaid"],
+        "date": ["same", "unsaid"],
+        "award": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "note-receiver",
+      "set": "third",
+      "area": "社区",
+      "files": ["note-photo"],
+      "question": {
+        "title": "公益捐赠",
+        "rule": "按捐赠数量认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "捐赠物品",
+            "type": "text"
+          },
+          {
+            "key": "many",
+            "label": "数量",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "捐赠日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "what": "旧书",
+        "many": 36,
+        "date": "2025-09-03"
+      },
+      "marks": {
+        "subject": ["differs"],
+        "what": ["same", "unsaid"],
+        "many": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "note-giver",
+      "set": "third",
+      "area": "社区",
+      "files": ["note-photo"],
+      "question": {
+        "title": "公益捐赠",
+        "rule": "按捐赠数量认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "捐赠物品",
+            "type": "text"
+          },
+          {
+            "key": "many",
+            "label": "数量",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "捐赠日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "what": "旧书",
+        "many": 36,
+        "date": "2025-09-03"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "many": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "many": 36
+      },
+      "unmet": []
+    },
+    {
+      "id": "roc",
+      "set": "third",
+      "area": "外文",
+      "files": ["roc-photo"],
+      "question": {
+        "title": "志愿服务",
+        "rule": "按实际服务时间认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "服务日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "服务时长",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "张乐都",
+      "filed": {
+        "what": "城市净滩日",
+        "date": "2025-09-06",
+        "hours": 8
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "date": ["same"],
+        "hours": ["differs"]
+      },
+      "values": {
+        "hours": 6
+      },
+      "unmet": []
+    },
+    {
+      "id": "reiwa",
+      "set": "third",
+      "area": "外文",
+      "files": ["reiwa-photo"],
+      "question": {
+        "title": "外语水平",
+        "rule": "取得外语等级证书的，按等级认定。",
+        "fields": [
+          {
+            "key": "level",
+            "label": "等级",
+            "type": "choice",
+            "options": ["N1", "N2", "N3"],
+            "decided": true
+          },
+          {
+            "key": "total",
+            "label": "总分",
+            "type": "number"
+          },
+          {
+            "key": "date",
+            "label": "考试日期",
+            "type": "date"
+          },
+          {
+            "key": "pass",
+            "label": "是否合格",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "陈雨桐",
+      "filed": {
+        "level": "N2",
+        "total": 128,
+        "date": "2025-07-06",
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "level": ["same"],
+        "total": ["same"],
+        "date": ["same"],
+        "pass": ["same"]
+      },
+      "values": {
+        "level": "N2"
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "reiwa-wrong",
+      "set": "third",
+      "area": "外文",
+      "files": ["reiwa-photo"],
+      "question": {
+        "title": "外语水平",
+        "rule": "取得外语等级证书的，按等级认定。",
+        "fields": [
+          {
+            "key": "level",
+            "label": "等级",
+            "type": "choice",
+            "options": ["N1", "N2", "N3"],
+            "decided": true
+          },
+          {
+            "key": "total",
+            "label": "总分",
+            "type": "number"
+          },
+          {
+            "key": "date",
+            "label": "考试日期",
+            "type": "date"
+          },
+          {
+            "key": "pass",
+            "label": "是否合格",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "陈雨桐",
+      "filed": {
+        "level": "N1",
+        "total": 138,
+        "date": "2025-12-07",
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "level": ["differs"],
+        "total": ["differs"],
+        "date": ["differs"],
+        "pass": ["same"]
+      },
+      "values": {
+        "level": "N2"
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "french",
+      "set": "third",
+      "area": "外文",
+      "files": ["french-photo"],
+      "question": {
+        "title": "外派培训",
+        "rule": "完成外部培训的，按学时认定。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "结束日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "沈砚",
+      "filed": {
+        "course": "机器人系统维护",
+        "finished": "2025-12-03",
+        "hours": 21,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["differs"],
+        "hours": ["same"],
+        "pass": ["same"]
+      },
+      "values": {
+        "hours": 21
+      },
+      "unmet": []
+    },
+    {
+      "id": "usd",
+      "set": "third",
+      "area": "外文",
+      "files": ["usd-plain"],
+      "question": {
+        "title": "合同业绩",
+        "rule": "按本人在合同中的角色计算业绩。",
+        "fields": [
+          {
+            "key": "customer",
+            "label": "客户名称",
+            "type": "text"
+          },
+          {
+            "key": "amount",
+            "label": "业绩金额",
+            "type": "number",
+            "help": "单位：万元",
+            "decided": true
+          },
+          {
+            "key": "signed",
+            "label": "签订日期",
+            "type": "date"
+          },
+          {
+            "key": "role",
+            "label": "本人角色",
+            "type": "choice",
+            "options": ["主要负责人", "参与人"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "林亦凡",
+      "filed": {
+        "customer": "Nordwerk",
+        "amount": 34.9,
+        "signed": "2025-06-17",
+        "role": "主要负责人"
+      },
+      "marks": {
+        "subject": ["same"],
+        "customer": ["same"],
+        "amount": ["unsaid"],
+        "signed": ["same"],
+        "role": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "lessons",
+      "set": "third",
+      "area": "医院",
+      "files": ["lessons-photo"],
+      "question": {
+        "title": "继续教育",
+        "rule": "按完成的学时认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "学习班名称",
+            "type": "text"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "45 分钟为 1 课时，学时按小时计算。"
+          }
+        ]
+      },
+      "person": "陈美琳",
+      "filed": {
+        "name": "压疮护理新进展",
+        "hours": 32
+      },
+      "marks": {
+        "subject": ["same"],
+        "name": ["same"],
+        "hours": ["differs"]
+      },
+      "values": {
+        "hours": 24
+      },
+      "unmet": []
+    },
+    {
+      "id": "overtime",
+      "set": "third",
+      "area": "企业",
+      "files": ["overtime-plain"],
+      "question": {
+        "title": "加班",
+        "rule": "按考勤系统记录统计。",
+        "fields": [
+          {
+            "key": "hours",
+            "label": "加班时长",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "只计算审批通过的记录。"
+          }
+        ]
+      },
+      "person": "何川",
+      "filed": {
+        "hours": 14
+      },
+      "marks": {
+        "subject": ["same"],
+        "hours": ["differs"]
+      },
+      "values": {
+        "hours": 9.5
+      },
+      "unmet": []
+    },
+    {
+      "id": "tails",
+      "set": "third",
+      "area": "社区",
+      "files": ["tails-plain"],
+      "question": {
+        "title": "社区活动",
+        "rule": "按签到记录认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "活动日期",
+            "type": "date"
+          },
+          {
+            "key": "done",
+            "label": "是否完成",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "罗禾",
+      "filed": {
+        "name": "消防演练",
+        "date": "2025-11-09",
+        "done": true
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "name": ["same"],
+        "date": ["same", "unsaid"],
+        "done": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "trophy",
+      "set": "third",
+      "area": "企业",
+      "files": ["trophy-plain"],
+      "question": {
+        "title": "年度表彰",
+        "rule": "获得年度表彰的，按称号认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "称号",
+            "type": "text"
+          },
+          {
+            "key": "year",
+            "label": "年度",
+            "type": "number"
+          }
+        ],
+        "points": []
+      },
+      "person": "林亦凡",
+      "filed": {
+        "title": "年度销售冠军",
+        "year": 2025
+      },
+      "marks": {
+        "subject": ["unsaid"],
+        "title": ["same"],
+        "year": ["same"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "short-mine",
+      "set": "third",
+      "area": "集体",
+      "files": ["shortname-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以班级名义获奖的，班级每名成员计 0.2 分。"
+          }
+        ]
+      },
+      "person": "梁初",
+      "filed": {
+        "what": "校园合唱节",
+        "award": "优秀组织奖",
+        "share": 0.2,
+        "date": "2025-11-21"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "award": ["same"],
+        "share": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "share": 0.2
+      },
+      "unmet": []
+    },
+    {
+      "id": "short-other",
+      "set": "third",
+      "area": "集体",
+      "files": ["shortname-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以班级名义获奖的，班级每名成员计 0.2 分。"
+          }
+        ]
+      },
+      "person": "方聿",
+      "filed": {
+        "what": "校园合唱节",
+        "award": "优秀组织奖",
+        "share": 0.2,
+        "date": "2025-11-21"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "what": ["same", "unsaid"],
+        "award": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "whole",
+      "set": "third",
+      "area": "集体",
+      "files": ["whole-photo"],
+      "question": {
+        "title": "集体荣誉",
+        "rule": "所在集体获奖的，集体成员按统一标准认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "award",
+            "label": "奖项",
+            "type": "text"
+          },
+          {
+            "key": "share",
+            "label": "每人计分",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "method",
+            "text": "以部门或班组名义获奖的，成员每人计 0.05 分。"
+          },
+          {
+            "kind": "condition",
+            "text": "以单位整体名义获奖的，不计入个人。"
+          }
+        ]
+      },
+      "person": "韩牧",
+      "filed": {
+        "what": "职工之家建设",
+        "award": "先进单位",
+        "share": 0.05,
+        "date": "2025-12-08"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "award": ["same"],
+        "share": ["differs", "unsaid"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeUnmet": [2]
+    },
+    {
+      "id": "german",
+      "set": "third",
+      "area": "外文",
+      "files": ["german-photo"],
+      "question": {
+        "title": "学业成绩",
+        "rule": "按平均成绩认定。",
+        "fields": [
+          {
+            "key": "average",
+            "label": "平均成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "credits",
+            "label": "学分合计",
+            "type": "number"
+          }
+        ],
+        "points": []
+      },
+      "person": "周浩宇",
+      "filed": {
+        "average": 1.65,
+        "credits": 24
+      },
+      "marks": {
+        "subject": ["same"],
+        "average": ["same"],
+        "credits": ["differs"]
+      },
+      "values": {
+        "average": 1.65
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "merged",
+      "set": "third",
+      "area": "团队",
+      "files": ["merged-plain"],
+      "question": {
+        "title": "代码贡献",
+        "rule": "合并到主分支的，按合并记录认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "内容",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "合并日期",
+            "type": "date"
+          },
+          {
+            "key": "added",
+            "label": "新增行数",
+            "type": "number"
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "title": "修复会话续期后购物车丢失",
+        "date": "2025-11-03",
+        "added": 214
+      },
+      "marks": {
+        "subject": ["same", "unsaid"],
+        "title": ["same"],
+        "date": ["same"],
+        "added": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "renew",
+      "set": "third",
+      "area": "企业",
+      "files": ["skill-photo", "renew-photo"],
+      "question": {
+        "title": "职业资格",
+        "rule": "取得与岗位相关的职业资格证书的，按等级认定。",
+        "fields": [
+          {
+            "key": "cert",
+            "label": "证书名称",
+            "type": "text"
+          },
+          {
+            "key": "level",
+            "label": "等级",
+            "type": "choice",
+            "options": ["初级", "中级", "高级"],
+            "decided": true
+          },
+          {
+            "key": "no",
+            "label": "证书编号",
+            "type": "code"
+          },
+          {
+            "key": "until",
+            "label": "有效期至",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "证书在 2025 年 12 月 1 日须仍在有效期内。"
+          }
+        ]
+      },
+      "person": "沈砚",
+      "filed": {
+        "cert": "工业机器人系统操作员",
+        "level": "高级",
+        "no": "YJ-2022-S-004518",
+        "until": "2028-10-31"
+      },
+      "marks": {
+        "subject": ["same"],
+        "cert": ["same"],
+        "level": ["same"],
+        "no": ["same"],
+        "until": ["same"]
+      },
+      "values": {
+        "level": "高级"
+      },
+      "unmet": []
+    },
+    {
+      "id": "ward",
+      "set": "third",
+      "area": "医院",
+      "files": ["ward-photo"],
+      "question": {
+        "title": "服务质量",
+        "rule": "按所在部门的满意度认定。",
+        "fields": [
+          {
+            "key": "rate",
+            "label": "满意度",
+            "type": "number",
+            "help": "单位：%",
+            "decided": true
+          },
+          {
+            "key": "back",
+            "label": "收回问卷数",
+            "type": "number"
+          }
+        ],
+        "points": []
+      },
+      "person": "陈美琳",
+      "filed": {
+        "rate": 98.6,
+        "back": 312
+      },
+      "marks": {
+        "subject": ["same"],
+        "rate": ["differs"],
+        "back": ["same"]
+      },
+      "values": {
+        "rate": 97.2
+      },
+      "unmet": []
+    },
+    {
+      "id": "crossed",
+      "set": "third",
+      "area": "企业",
+      "files": ["crossed-photo"],
+      "question": {
+        "title": "挽回损失",
+        "rule": "按最终核定的金额认定。",
+        "fields": [
+          {
+            "key": "amount",
+            "label": "挽回金额",
+            "type": "number",
+            "help": "单位：元",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "登记日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "孙可",
+      "filed": {
+        "amount": 3200,
+        "date": "2025-08-19"
+      },
+      "marks": {
+        "subject": ["same"],
+        "amount": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "amount": 2300
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "dense-in",
+      "set": "third",
+      "area": "极端",
+      "files": ["dense-photo"],
+      "question": {
+        "title": "安全活动",
+        "rule": "参加活动的，按名单认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "活动日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "温简",
+      "as": {
+        "number": "H02611",
+        "units": ["远江制造有限公司", "生产中心", "仓储部"]
+      },
+      "filed": {
+        "name": "安全知识竞赛",
+        "date": "2025-06-18"
+      },
+      "marks": {
+        "subject": ["same"],
+        "name": ["same"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "dense-near",
+      "set": "third",
+      "area": "极端",
+      "files": ["dense-photo"],
+      "question": {
+        "title": "安全活动",
+        "rule": "参加活动的，按名单认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "活动日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "温渐",
+      "filed": {
+        "name": "安全知识竞赛",
+        "date": "2025-06-18"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "name": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "order",
+      "set": "third",
+      "area": "极端",
+      "files": ["order-photo"],
+      "question": {
+        "title": "技能竞赛",
+        "rule": "按名次认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "rank",
+            "label": "名次",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "日期",
+            "type": "date",
+            "help": "以落款日期为准"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "what": "叉车驾驶技能竞赛",
+        "rank": 1,
+        "date": "2025-06-27"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "rank": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "rank": 3
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "duty-side",
+      "set": "third",
+      "area": "极端",
+      "files": ["duty-side"],
+      "question": {
+        "title": "值班",
+        "rule": "按排班表中的次数统计，白班和夜班各计一次。",
+        "fields": [
+          {
+            "key": "times",
+            "label": "值班次数",
+            "type": "number",
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "孟晚秋",
+      "filed": {
+        "times": 3
+      },
+      "marks": {
+        "subject": ["same"],
+        "times": ["same"]
+      },
+      "values": {
+        "times": 3
+      },
+      "unmet": []
+    },
+    {
+      "id": "mixed",
+      "set": "third",
+      "area": "极端",
+      "files": ["lms-plain", "hills-plain"],
+      "question": {
+        "title": "内部培训",
+        "rule": "完成课程并通过考核的，按学时累计。",
+        "fields": [
+          {
+            "key": "course",
+            "label": "课程名称",
+            "type": "text"
+          },
+          {
+            "key": "finished",
+            "label": "完成日期",
+            "type": "date"
+          },
+          {
+            "key": "hours",
+            "label": "学时",
+            "type": "number",
+            "help": "单位：小时",
+            "decided": true
+          },
+          {
+            "key": "score",
+            "label": "考核成绩",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "pass",
+            "label": "是否通过",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "韩牧",
+      "filed": {
+        "course": "信息安全意识",
+        "finished": "2025-09-18",
+        "hours": 2.5,
+        "score": 92,
+        "pass": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "course": ["same"],
+        "finished": ["same"],
+        "hours": ["same"],
+        "score": ["same"],
+        "pass": ["same"]
+      },
+      "values": {
+        "hours": 2.5,
+        "score": 92
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "mentor-own",
+      "set": "fourth",
+      "area": "企业",
+      "files": ["mentor-photo"],
+      "question": {
+        "title": "指导获奖",
+        "rule": "指导他人参赛获奖的，按奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "what": "装配技能竞赛",
+        "prize": "二等奖",
+        "date": "2025-08-29"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "prize": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "prize": "二等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "mentor-not",
+      "set": "fourth",
+      "area": "企业",
+      "files": ["mentor-photo"],
+      "question": {
+        "title": "技能竞赛",
+        "rule": "本人参赛获奖的，按奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "获奖日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "what": "装配技能竞赛",
+        "prize": "二等奖",
+        "date": "2025-08-29"
+      },
+      "marks": {
+        "subject": ["differs"],
+        "what": ["same", "unsaid"],
+        "prize": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "minutes-host",
+      "set": "fourth",
+      "area": "机关",
+      "files": ["minutes-photo"],
+      "question": {
+        "title": "会议组织",
+        "rule": "按本人在会议中承担的工作认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "会议名称",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "承担的工作",
+            "type": "choice",
+            "options": ["主持", "记录", "出席"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "会议日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "钱未央",
+      "filed": {
+        "what": "督查工作例会",
+        "role": "主持",
+        "date": "2025-10-14"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "role": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "role": "主持"
+      },
+      "unmet": []
+    },
+    {
+      "id": "minutes-role",
+      "set": "fourth",
+      "area": "机关",
+      "files": ["minutes-photo"],
+      "question": {
+        "title": "会议组织",
+        "rule": "按本人在会议中承担的工作认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "会议名称",
+            "type": "text"
+          },
+          {
+            "key": "role",
+            "label": "承担的工作",
+            "type": "choice",
+            "options": ["主持", "记录", "出席"],
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "会议日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "顾清和",
+      "filed": {
+        "what": "督查工作例会",
+        "role": "主持",
+        "date": "2025-10-14"
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "role": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "role": "记录"
+      },
+      "unmet": []
+    },
+    {
+      "id": "hand-in",
+      "set": "fourth",
+      "area": "极端",
+      "files": ["handlist-photo"],
+      "question": {
+        "title": "培训",
+        "rule": "按签到记录认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "培训名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "培训日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "陈雨桐",
+      "filed": {
+        "name": "应急救护培训",
+        "date": "2025-06-12"
+      },
+      "marks": {
+        "subject": ["same"],
+        "name": ["same"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "hand-near",
+      "set": "fourth",
+      "area": "极端",
+      "files": ["handlist-photo"],
+      "question": {
+        "title": "培训",
+        "rule": "按签到记录认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "培训名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "培训日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "陈雨彤",
+      "filed": {
+        "name": "应急救护培训",
+        "date": "2025-06-12"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "name": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "crowd-in",
+      "set": "fourth",
+      "area": "极端",
+      "files": ["crowd-photo"],
+      "question": {
+        "title": "文体活动",
+        "rule": "参加活动的，按名单认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "活动日期",
+            "type": "date",
+            "help": "以落款日期为准"
+          }
+        ],
+        "points": []
+      },
+      "person": "顾清和",
+      "filed": {
+        "name": "健步走",
+        "date": "2025-09-28"
+      },
+      "marks": {
+        "subject": ["same"],
+        "name": ["same"],
+        "date": ["same"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "crowd-near",
+      "set": "fourth",
+      "area": "极端",
+      "files": ["crowd-photo"],
+      "question": {
+        "title": "文体活动",
+        "rule": "参加活动的，按名单认定。",
+        "fields": [
+          {
+            "key": "name",
+            "label": "活动名称",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "活动日期",
+            "type": "date",
+            "help": "以落款日期为准"
+          }
+        ],
+        "points": []
+      },
+      "person": "顾清河",
+      "filed": {
+        "name": "健步走",
+        "date": "2025-09-28"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "name": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": []
+    },
+    {
+      "id": "slip",
+      "set": "fourth",
+      "area": "社区",
+      "files": ["slip-plain"],
+      "question": {
+        "title": "公益捐赠",
+        "rule": "按票据上本次捐赠的金额认定。",
+        "fields": [
+          {
+            "key": "amount",
+            "label": "本次捐赠金额",
+            "type": "number",
+            "help": "单位：元",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "捐赠日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "amount": 500,
+        "date": "2025-03-19"
+      },
+      "marks": {
+        "subject": ["same", "unsaid"],
+        "amount": ["same"],
+        "date": ["same"]
+      },
+      "values": {
+        "amount": 500
+      },
+      "unmet": []
+    },
+    {
+      "id": "press",
+      "set": "fourth",
+      "area": "机关",
+      "files": ["press-photo"],
+      "question": {
+        "title": "新闻作品",
+        "rule": "公开发表的新闻作品，按本人的署名身份认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "作品标题",
+            "type": "text"
+          },
+          {
+            "key": "date",
+            "label": "刊登日期",
+            "type": "date"
+          },
+          {
+            "key": "page",
+            "label": "版面",
+            "type": "number"
+          },
+          {
+            "key": "sign",
+            "label": "署名身份",
+            "type": "choice",
+            "options": ["记者", "通讯员"],
+            "decided": true
+          }
+        ],
+        "points": []
+      },
+      "person": "许知遥",
+      "filed": {
+        "title": "老街口装上了口袋公园",
+        "date": "2025-07-09",
+        "page": 3,
+        "sign": "记者"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "date": ["same"],
+        "page": ["same"],
+        "sign": ["differs"]
+      },
+      "values": {
+        "sign": "通讯员"
+      },
+      "unmet": []
+    },
+    {
+      "id": "teams-mine",
+      "set": "fourth",
+      "area": "集体",
+      "files": ["teams-photo"],
+      "question": {
+        "title": "竞赛获奖",
+        "rule": "按公布的奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "rank",
+            "label": "名次",
+            "type": "number"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          },
+          {
+            "key": "team",
+            "label": "是否团队参赛",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "温简",
+      "filed": {
+        "what": "物流方案设计赛",
+        "rank": 2,
+        "prize": "二等奖",
+        "team": true
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "rank": ["same"],
+        "prize": ["same"],
+        "team": ["same"]
+      },
+      "values": {
+        "prize": "二等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "teams-wrong",
+      "set": "fourth",
+      "area": "集体",
+      "files": ["teams-photo"],
+      "question": {
+        "title": "竞赛获奖",
+        "rule": "按公布的奖项认定。",
+        "fields": [
+          {
+            "key": "what",
+            "label": "竞赛名称",
+            "type": "text"
+          },
+          {
+            "key": "rank",
+            "label": "名次",
+            "type": "number"
+          },
+          {
+            "key": "prize",
+            "label": "奖项",
+            "type": "choice",
+            "options": ["一等奖", "二等奖", "三等奖"],
+            "decided": true
+          },
+          {
+            "key": "team",
+            "label": "是否团队参赛",
+            "type": "yesno"
+          }
+        ],
+        "points": []
+      },
+      "person": "梁初",
+      "filed": {
+        "what": "物流方案设计赛",
+        "rank": 1,
+        "prize": "二等奖",
+        "team": false
+      },
+      "marks": {
+        "subject": ["same"],
+        "what": ["same"],
+        "rank": ["same"],
+        "prize": ["differs"],
+        "team": ["differs"]
+      },
+      "values": {
+        "prize": "一等奖"
+      },
+      "unmet": []
+    },
+    {
+      "id": "denied",
+      "set": "fourth",
+      "area": "科研",
+      "files": ["denied-photo"],
+      "question": {
+        "title": "科研立项",
+        "rule": "获批立项的项目，按级别认定。",
+        "fields": [
+          {
+            "key": "title",
+            "label": "项目名称",
+            "type": "text"
+          },
+          {
+            "key": "no",
+            "label": "项目编号",
+            "type": "code"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "项目须已批准立项。"
+          }
+        ]
+      },
+      "person": "孙可",
+      "filed": {
+        "title": "料箱姿态快速识别方法",
+        "no": "QN2025-031"
+      },
+      "marks": {
+        "subject": ["same"],
+        "title": ["same"],
+        "no": ["same"]
+      },
+      "values": {},
+      "unmet": [1],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "handover",
+      "set": "fourth",
+      "area": "企业",
+      "files": ["handover-photo"],
+      "question": {
+        "title": "资产盘点",
+        "rule": "承担盘点的，按实盘数量认定。",
+        "fields": [
+          {
+            "key": "many",
+            "label": "实盘数量",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "盘点日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "秦川",
+      "filed": {
+        "many": 312,
+        "date": "2025-12-03"
+      },
+      "marks": {
+        "subject": ["same"],
+        "many": ["differs"],
+        "date": ["same"]
+      },
+      "values": {
+        "many": 309
+      },
+      "unmet": [],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "handover-not",
+      "set": "fourth",
+      "area": "企业",
+      "files": ["handover-photo"],
+      "question": {
+        "title": "资产盘点",
+        "rule": "承担盘点的，按实盘数量认定。",
+        "fields": [
+          {
+            "key": "many",
+            "label": "实盘数量",
+            "type": "number",
+            "decided": true
+          },
+          {
+            "key": "date",
+            "label": "盘点日期",
+            "type": "date"
+          }
+        ],
+        "points": []
+      },
+      "person": "何川",
+      "filed": {
+        "many": 309,
+        "date": "2025-12-03"
+      },
+      "marks": {
+        "subject": ["differs", "unsaid"],
+        "many": ["same", "unsaid"],
+        "date": ["same", "unsaid"]
+      },
+      "values": {},
+      "unmet": [],
+      "mayBeNoticed": true
+    }
+  ]
+}

@@ -254,5 +254,6 @@ export const scriptedProvider = (
 }
 
 // Run the real feature gate and ledger against the scripted HTTP client.
+export { config } from '../server/config.ts'
 export { featureLayer } from '../server/features.ts'
 export { serviceLayer } from '../server/service.ts'
