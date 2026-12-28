@@ -67,3 +67,44 @@ export class NoModel extends Schema.TaggedError<NoModel>()(
   { reason: Schema.Literals(['none', 'busy', 'failed']) },
   { httpApiStatus: 409, identifier: 'AssessmentBasisNoModel' },
 ) {}
+
+/** there is no such dictionary, or not for whoever asks */
+export class DictionaryNotFound extends Schema.TaggedError<DictionaryNotFound>()(
+  'ASSESSMENT_DICTIONARY_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'AssessmentDictionaryNotFound' },
+) {}
+
+/** a row, the columns or the units it is offered to were changed by somebody else since they were read */
+export class DictionaryChanged extends Schema.TaggedError<DictionaryChanged>()(
+  'ASSESSMENT_DICTIONARY_CHANGED',
+  {},
+  { httpApiStatus: 409, identifier: 'AssessmentDictionaryChanged' },
+) {}
+
+/** what it is asked for cannot be done to it as it stands, by a code a screen has words for */
+export class DictionaryRefused extends Schema.TaggedError<DictionaryRefused>()(
+  'ASSESSMENT_DICTIONARY_REFUSED',
+  {
+    reason: Schema.Literals([
+      /** nothing of it was changed since it was published */
+      'nothing-new',
+      /** it has no rows */
+      'empty',
+      /** nothing of it was ever published */
+      'not-published',
+      /** more rows or columns than a dictionary holds */
+      'too-many',
+      /** exactly one column has to have the names in it */
+      'one-name',
+    ]),
+  },
+  { httpApiStatus: 409, identifier: 'AssessmentDictionaryRefused' },
+) {}
+
+/** a file no rows can be taken from: what the store has against it, or what it is */
+export class DictionaryImportRefused extends Schema.TaggedError<DictionaryImportRefused>()(
+  'ASSESSMENT_DICTIONARY_IMPORT_REFUSED',
+  { reason: Schema.String },
+  { httpApiStatus: 409, identifier: 'AssessmentDictionaryImportRefused' },
+) {}

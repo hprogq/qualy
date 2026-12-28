@@ -13,6 +13,7 @@ import { keepingLayer } from './charters/exchanges.ts'
 import { readHandler } from './charters/reading.ts'
 import { chartersLayer } from './charters/service.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
+import { dictionariesLayer } from './dictionaries/service.ts'
 import { tidyHandler } from './charters/tidying.ts'
 import { keeper } from './keeper.ts'
 import { permissions } from './permissions.ts'
@@ -61,6 +62,7 @@ const plugin = Plugin.define(
     Layer.mergeAll(
       reviewPointsLayer,
       chartersLayer,
+      dictionariesLayer,
       keepingLayer,
       Layer.effectDiscard(
         Effect.gen(function* () {

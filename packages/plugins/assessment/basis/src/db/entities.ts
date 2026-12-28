@@ -10,6 +10,15 @@ import {
   CharterShare,
   ItemClause,
 } from './charters.ts'
+import {
+  Dictionary,
+  DictionaryEdition,
+  DictionaryImport,
+  dictionaryKeys,
+  DictionaryRow,
+  DictionaryShare,
+  ItemDictionary,
+} from './dictionaries.ts'
 import { reviewPointKeys, ReviewPoint, ReviewPointVersion } from './points.ts'
 
 export const entities = [
@@ -24,6 +33,12 @@ export const entities = [
   ItemClause,
   CharterPassage,
   CharterExchange,
+  Dictionary,
+  DictionaryEdition,
+  DictionaryRow,
+  DictionaryShare,
+  DictionaryImport,
+  ItemDictionary,
 ] as const
 
-export const compositeForeignKeys = [...reviewPointKeys, ...charterKeys]
+export const compositeForeignKeys = [...reviewPointKeys, ...charterKeys, ...dictionaryKeys]

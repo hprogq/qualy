@@ -14,7 +14,13 @@ const TABLES = [
   'charter_passages',
   'charter_shares',
   'charters',
+  'dictionaries',
+  'dictionary_editions',
+  'dictionary_imports',
+  'dictionary_rows',
+  'dictionary_shares',
   'item_clauses',
+  'item_dictionaries',
   'review_point_versions',
   'review_points',
 ]

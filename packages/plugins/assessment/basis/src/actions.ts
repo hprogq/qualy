@@ -65,10 +65,62 @@ export const CharterDropped = AuditAction.define({
   details: Schema.Struct({ edition: Schema.Number }),
 })
 
+const dictionaries = AuditArea.define({
+  id: 'dictionaries',
+  name: text(m.dictionary_area),
+  order: 76,
+})
+
+export const DictionarySharingChange = AuditAction.define({
+  code: 'assessment.dictionary.sharing.change',
+  target: 'assessment.dictionary',
+  version: 1,
+  area: dictionaries,
+  name: text(m.dictionary_sharing),
+  fields: { added: text(m.audit_fieldAdded), removed: text(m.audit_fieldRemoved) },
+  details: Schema.Struct({
+    addedOrgNodeIds: Schema.Array(Schema.String),
+    removedOrgNodeIds: Schema.Array(Schema.String),
+    changes: auditChanges,
+  }),
+})
+
+export const DictionaryWithdrawn = AuditAction.define({
+  code: 'assessment.dictionary.withdraw',
+  target: 'assessment.dictionary',
+  version: 1,
+  area: dictionaries,
+  name: text(m.dictionary_withdraw),
+  details: Schema.Struct({}),
+})
+
+export const DictionaryReinstated = AuditAction.define({
+  code: 'assessment.dictionary.reinstate',
+  target: 'assessment.dictionary',
+  version: 1,
+  area: dictionaries,
+  name: text(m.dictionary_reinstate),
+  details: Schema.Struct({}),
+})
+
+/** one nobody ever published was taken away, with everything in it */
+export const DictionaryDropped = AuditAction.define({
+  code: 'assessment.dictionary.drop',
+  target: 'assessment.dictionary',
+  version: 1,
+  area: dictionaries,
+  name: text(m.dictionary_drop),
+  details: Schema.Struct({ rows: Schema.Number }),
+})
+
 export const basisActions = [
   CharterSharingChange,
   CharterOpened,
   CharterWithdrawn,
   CharterReinstated,
   CharterDropped,
+  DictionarySharingChange,
+  DictionaryWithdrawn,
+  DictionaryReinstated,
+  DictionaryDropped,
 ] as const

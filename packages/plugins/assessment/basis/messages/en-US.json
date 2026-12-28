@@ -14,5 +14,10 @@
   "audit_original": "Changed whether an original is open",
   "audit_withdraw": "Withdrew a regulation",
   "audit_reinstate": "Reinstated a regulation",
-  "audit_drop": "Removed an unpublished regulation"
+  "audit_drop": "Removed an unpublished regulation",
+  "dictionary_area": "Dictionaries",
+  "dictionary_sharing": "Changed who a dictionary is shared with",
+  "dictionary_withdraw": "Withdrew a dictionary",
+  "dictionary_reinstate": "Reinstated a dictionary",
+  "dictionary_drop": "Removed an unpublished dictionary"
 }

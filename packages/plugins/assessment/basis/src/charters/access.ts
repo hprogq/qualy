@@ -37,7 +37,11 @@ const anchorsOf = (scope: AuthorizationScope) =>
   sql`${scope.anchors.map(({ orgNodeId }) => orgNodeId)}::uuid[]`
 
 /** whether any of these units stands at another or under it */
-const reaches = (scope: AuthorizationScope, path: Column, tenantId: Column): RawBuilder<boolean> =>
+export const reaches = (
+  scope: AuthorizationScope,
+  path: Column,
+  tenantId: Column,
+): RawBuilder<boolean> =>
   scope.tenantWide
     ? sql<boolean>`true`
     : sql<boolean>`exists (

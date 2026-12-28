@@ -2,7 +2,7 @@
 // write without room between words, and whole words in those that do not.
 
 /** scripts without room between their words */
-const CLOSE =
+export const CLOSE =
   /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmer}\p{sc=Myanmar}]+/gu
 const WORD = /[\p{L}\p{M}\p{N}]+/gu
 

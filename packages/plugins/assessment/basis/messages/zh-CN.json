@@ -14,5 +14,10 @@
   "audit_original": "调整章程原文的公开范围",
   "audit_withdraw": "废止章程",
   "audit_reinstate": "恢复章程",
-  "audit_drop": "移除未发布的章程"
+  "audit_drop": "移除未发布的章程",
+  "dictionary_area": "业务字典",
+  "dictionary_sharing": "调整业务字典的共享范围",
+  "dictionary_withdraw": "停用业务字典",
+  "dictionary_reinstate": "恢复业务字典",
+  "dictionary_drop": "移除未发布的业务字典"
 }

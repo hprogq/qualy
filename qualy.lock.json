@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:6f3179f829f7fe50cc09158ef11ce2ce79b0c0b4b8cc1555e3b84e6cbe8b4f41",
-  "resolutionHash": "sha256:2714a12604e6053ab999fa6b094ba49c7638e3a21a56fdd350f3dd79f497a2d1",
+  "resolutionHash": "sha256:85d820e902e44a743f4b1c707122ec4d765df8e5dbf56373b41507a2c8cc0268",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -92,7 +92,13 @@
             "CharterPage",
             "CharterPassage",
             "CharterShare",
+            "Dictionary",
+            "DictionaryEdition",
+            "DictionaryImport",
+            "DictionaryRow",
+            "DictionaryShare",
             "ItemClause",
+            "ItemDictionary",
             "ReviewPoint",
             "ReviewPointVersion"
           ],

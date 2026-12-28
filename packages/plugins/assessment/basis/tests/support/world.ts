@@ -54,6 +54,7 @@ import { keepingBooks, LIBRARY } from '../../src/ability.ts'
 import { basisActions } from '../../src/actions.ts'
 import { READ, readHandler } from '../../src/charters/reading.ts'
 import { Charters, chartersLayer } from '../../src/charters/service.ts'
+import { Dictionaries, dictionariesLayer } from '../../src/dictionaries/service.ts'
 import { entities } from '../../src/db/entities.ts'
 import { tidyHandler } from '../../src/charters/tidying.ts'
 import { keeper } from '../../src/keeper.ts'
@@ -227,7 +228,7 @@ export const stackFor = (url: string, provider = model()) => {
       ),
     ),
   )
-  return Layer.merge(reviewPointsLayer, chartersLayer).pipe(
+  return Layer.mergeAll(reviewPointsLayer, chartersLayer, dictionariesLayer).pipe(
     Layer.provideMerge(Layer.merge(configurationAccessLayer, itemCandidatesLayer)),
     Layer.provideMerge(
       assessmentTestLayer({
@@ -423,6 +424,7 @@ export const world = (slug: string) =>
     })
 
     const charters = yield* Charters
+    const dictionaries = yield* Dictionaries
     const features = yield* LlmFeatures
     const tasks = yield* Tasks
     /** the ability opened for the institution, as its administrator does it */
@@ -473,6 +475,17 @@ export const world = (slug: string) =>
         yield* work(readHandler, arrived.editionId)
         return arrived
       })
+    /** a file opened for a dictionary, and what it would do to it */
+    const listed = (dictionaryId: string, bytes: Uint8Array, fileName: string, as = admin) =>
+      Effect.gen(function* () {
+        const ticket = yield* dictionaries.prepareUpload(as, dictionaryId, {
+          fileName,
+          declaredMime: 'application/octet-stream',
+          size: BigInt(bytes.byteLength),
+        })
+        files.put(`attachments/${t}/${ticket.attachmentId}`, bytes)
+        return yield* dictionaries.open(as, dictionaryId, ticket.reservationId)
+      })
     const draftOf = (charterId: string, as: Principal = admin) =>
       Effect.gen(function* () {
         const { draft } = yield* charters.detail(as, charterId)
@@ -492,10 +505,12 @@ export const world = (slug: string) =>
       principal,
       admin,
       charters,
+      dictionaries,
       open,
       work,
       put,
       bring,
+      listed,
       draftOf,
       publish,
       place: (editionId: string) => work(placeHandler, editionId),
