@@ -17,11 +17,21 @@ const groupStyles = stylex.create({
   // child to lay out, and the options underneath it stack flush. The rule
   // that spaces them has to sit on whatever actually holds them, which is
   // why this component brings its own.
-  root: { width: '100%' },
+  root: { position: 'relative', width: '100%' },
   options: {
     display: 'grid',
     width: '100%',
     gap: 12,
+  },
+  // the widget gives its group the name of the label it draws, and of nothing
+  // else: a name nobody has to see is drawn where nobody sees it
+  name: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
   },
 })
 function RadioGroup({
@@ -33,6 +43,7 @@ function RadioGroup({
   name,
   disabled,
   children,
+  'aria-label': named,
   ...props
 }: Omit<React.ComponentProps<'div'>, 'defaultValue' | 'onChange'> & {
   value?: string
@@ -51,6 +62,12 @@ function RadioGroup({
       {...(onValueChange === undefined ? {} : { onChange: onValueChange })}
       {...(name === undefined ? {} : { name })}
       {...(disabled === undefined ? {} : { disabled })}
+      {...(named === undefined
+        ? {}
+        : {
+            label: named,
+            labelProps: { className: stylex.props(groupStyles.name).className ?? '' },
+          })}
       className={clsx(stylex.props(groupStyles.root).className, className)}
       {...props}
     >
