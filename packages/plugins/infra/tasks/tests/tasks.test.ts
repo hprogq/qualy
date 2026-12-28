@@ -75,7 +75,8 @@ describe.runIf(postgresAvailable)('background tasks', () => {
 
   const until = <E, R>(what: string, holds: Effect.Effect<boolean, E, R>) =>
     Effect.gen(function* () {
-      for (let n = 0; n < 400; n++) {
+      // as long as a machine with every other suite on it may take
+      for (let n = 0; n < 2_000; n++) {
         if (yield* holds) return
         yield* Effect.promise(() => new Promise((next) => setTimeout(next, 10)))
       }
