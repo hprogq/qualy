@@ -32,6 +32,7 @@ const PLATFORM = [
   'packages/plugins/infra/llm',
   'packages/plugins/infra/assistant',
   'packages/plugins/infra/tasks',
+  'packages/plugins/infra/documents',
 ]
 const LOCALES = ['zh-CN', 'en-US'] as const
 

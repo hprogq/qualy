@@ -1,0 +1,29 @@
+{
+  "name": "@qualy/plugin-documents",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./document": "./src/document.ts",
+    "./package.json": "./package.json",
+    "./sandbox": "./src/sandbox/index.ts",
+    "./server": "./src/server/index.ts",
+    "./testkit": "./src/testkit.ts"
+  },
+  "dependencies": {
+    "@jsquash/webp": "catalog:",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-sandbox": "workspace:*",
+    "@qualy/sandbox": "workspace:*",
+    "effect": "catalog:",
+    "fast-xml-parser": "catalog:",
+    "fflate": "catalog:",
+    "mupdf": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/tsconfig": "workspace:*"
+  }
+}

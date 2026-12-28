@@ -73,6 +73,8 @@ const REGISTERED: Record<string, string> = {
     'an assembly-tier CLI command that asks after the sandbox, loaded by the command runner rather than by a running server',
   'packages/plugins/infra/tasks/src/index.ts':
     'a runtime-tier CLI command that counts the background work, loaded by the command runner rather than by a running server',
+  'packages/plugins/infra/documents/src/sandbox/index.ts':
+    'what the plugin brings the sandbox, loaded there by the process that opens files and never by a server',
   'packages/plugins/assessment/formula-moonbit/src/sandbox/index.ts':
     'what the plugin brings the sandbox, loaded there by whichever of its processes needs it and never by a server',
   'packages/plugins/infra/database/src/assembly/index.ts':

@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:3b3abeb5bfe457ab90cd80f2c21587338e3560e896f60feffc1ae01075d4cfcc",
-  "resolutionHash": "sha256:59cd788e3bb37530c16cce1b56f1795f32e341376931cb623a79582df5f12977",
+  "manifestHash": "sha256:51e5f97a54a952fe47aabcb3d11d66be96e771b52eca110144d52388626ab33d",
+  "resolutionHash": "sha256:3b8270193a8529d7ceb79808d58bc4584cd7c859afd04a3a96d1c2c5849b7365",
   "plugins": {
     "@qualy/plugin-assessment": {
       "version": "0.0.0",
@@ -276,6 +276,10 @@
         }
       }
     },
+    "@qualy/plugin-documents": {
+      "version": "0.0.0",
+      "state": "active"
+    },
     "@qualy/plugin-layout-default": {
       "version": "0.0.0",
       "state": "active"
@@ -522,6 +526,7 @@
       "@qualy/plugin-captcha-altcha",
       "@qualy/plugin-database",
       "@qualy/plugin-directory-import",
+      "@qualy/plugin-documents",
       "@qualy/plugin-layout-default",
       "@qualy/plugin-llm",
       "@qualy/plugin-mail",

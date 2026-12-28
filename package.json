@@ -26,6 +26,7 @@
     "@qualy/plugin-captcha-turnstile": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
     "@qualy/plugin-directory-import": "workspace:*",
+    "@qualy/plugin-documents": "workspace:*",
     "@qualy/plugin-layout-default": "workspace:*",
     "@qualy/plugin-llm": "workspace:*",
     "@qualy/plugin-mail": "workspace:*",

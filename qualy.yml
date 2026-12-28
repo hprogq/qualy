@@ -119,3 +119,4 @@ plugins:
         budget: '3'
   '@qualy/plugin-assessment-publication': {}
   '@qualy/plugin-tasks': {}
+  '@qualy/plugin-documents': {}
