@@ -329,7 +329,13 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const second = yield* refusalOf(w.charters.arriveFor(w.admin, charterId, yield* file()))
         yield* w.charters.drop(w.admin, charterId)
         const left = yield* w.charters.detail(w.admin, charterId)
-        return { theirs, waiting, clauses, read, second, left }
+        // the next one has the number the one before gave back
+        yield* w.charters.arriveFor(w.admin, charterId, yield* file())
+        const next = yield* w.charters.detail(w.admin, charterId)
+        yield* w.charters.drop(w.admin, charterId)
+        yield* w.charters.revise(w.admin, charterId)
+        const revised = yield* w.charters.detail(w.admin, charterId)
+        return { theirs, waiting, clauses, read, second, left, next, revised }
       }),
     )
     expect(result.theirs).toBe('ACCESS_DENIED')
@@ -341,6 +347,8 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
     expect(result.read).toMatchObject({ draft: null, editions: [{ number: 1 }] })
     expect(result.second).toBe('ASSESSMENT_CHARTER_REFUSED')
     expect(result.left).toMatchObject({ current: { number: 1 }, draft: null })
+    expect(result.next.draft).toMatchObject({ number: 2 })
+    expect(result.revised.draft).toMatchObject({ number: 2 })
   })
 
   it('gives its file to those who read it for as long as its keepers say so', async () => {

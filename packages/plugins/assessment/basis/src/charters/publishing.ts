@@ -17,6 +17,7 @@ import {
   db,
   doubtsOf,
   editionOf,
+  nextNumber,
   pagesOf,
 } from './db.ts'
 import { placed } from './places.ts'
@@ -157,15 +158,14 @@ export const makePublishing = ({
                 : yield* editionOf(tenantId, charter.currentEditionId)
             if (current === null) return yield* new CharterRefused({ reason: 'not-published' })
             const { at, userId } = yield* by(as)
+            const number = yield* nextNumber(tenantId, charterId)
             const editionId = yield* db.query((k) =>
               sql<{ id: string }>`
                 insert into charter_editions (
                   tenant_id, charter_id, number, state, attachment_id, file_name, digest,
                   pages_total, pages_read, paged, title, code, issuer, effective_on, summary,
                   remarks, dropped, reader, created_at, created_by, updated_at, updated_by)
-                select tenant_id, charter_id,
-                  (select max(o.number) + 1 from charter_editions o
-                    where o.tenant_id = e.tenant_id and o.charter_id = e.charter_id),
+                select tenant_id, charter_id, ${number}::int,
                   'proofreading', attachment_id, file_name, digest,
                   pages_total, pages_read, paged, title, code, issuer, effective_on, summary,
                   remarks, dropped, reader, ${at}, ${userId}, ${at}, ${userId}

@@ -134,7 +134,8 @@ export const CharterEdition = defineEntity({
     {
       name: 'uq_charter_editions_number',
       expression:
-        'create unique index uq_charter_editions_number on charter_editions (tenant_id, charter_id, number)',
+        // one that was taken away again gives its number back
+        `create unique index uq_charter_editions_number on charter_editions (tenant_id, charter_id, number) where state <> 'dropped'`,
     },
     {
       name: 'idx_charter_editions_digest',

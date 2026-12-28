@@ -401,6 +401,20 @@ export const clausesIn = (tenantId: string, editionId: string) =>
     )
     .pipe(Effect.map((rows) => rows as readonly ClauseRow[]))
 
+/** the number of the next edition of a charter: one that was taken away again gave its own back */
+export const nextNumber = (tenantId: string, charterId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('CharterEdition')
+        .select((eb) => eb.fn.max('number').as('last'))
+        .where('tenantId', '=', tenantId)
+        .where('charterId', '=', charterId)
+        .where('state', '<>', 'dropped')
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => Number(row?.last ?? 0) + 1))
+
 /** all the clauses of the edition one of them is in, where that is an edition of this charter */
 export const clausesBeside = Effect.fnUntraced(function* (
   tenantId: string,

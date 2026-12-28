@@ -8,7 +8,7 @@ import { CharterDropped } from '../actions.ts'
 import { CharterNotFound, CharterRefused, CharterUploadRefused } from '../errors.ts'
 import { actorOf } from './access.ts'
 import { type LibraryContext, passwordOf } from './context.ts'
-import { changeEdition, db, editionOf, texts } from './db.ts'
+import { changeEdition, db, editionOf, nextNumber, texts } from './db.ts'
 import { READ } from './reading.ts'
 
 // Files brought into the library, and what is decided about each before
@@ -130,18 +130,6 @@ export const makeImporting = (context: LibraryContext): ImportingMethods => {
     yield* waits(as.tenantId, id)
     return { charterId: of.charterId, editionId: id }
   })
-
-  const nextNumber = (tenantId: string, charterId: string) =>
-    db
-      .query((k) =>
-        k
-          .selectFrom('CharterEdition')
-          .select((eb) => eb.fn.max('number').as('last'))
-          .where('tenantId', '=', tenantId)
-          .where('charterId', '=', charterId)
-          .executeTakeFirst(),
-      )
-      .pipe(Effect.map((row) => Number(row?.last ?? 0) + 1))
 
   /** the edition being worked on, whatever state it is in */
   const holdHand = Effect.fnUntraced(function* (as: Principal, charterId: string) {
