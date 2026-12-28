@@ -77,6 +77,26 @@ describe('a picture', () => {
     )
     const opened = await open(webp, { side: 1600 })
     expect(opened).toMatchObject({ _tag: 'pages', pages: [{ width: 4, height: 2 }] })
+    // its left half alone, blown up as far as that is of any use
+    const [half] = await pagesOf(webp, { side: 1600, within: [0, 0, 500, 1000] })
+    expect(sizeOf(half!.picture)).toEqual([8, 8])
+  })
+
+  it('is cut where it is asked to be, from the original', async () => {
+    const whole = turnedJpeg(1200, 800)
+    // the band is at the right, and ends well before the middle
+    const [band] = await pagesOf(whole, { side: 400, within: [950, 0, 1000, 500] })
+    const [rest] = await pagesOf(whole, { side: 400, within: [300, 400, 700, 600] })
+    expect(shade(band!.picture, 'bottom')).toBeLessThan(80)
+    expect(shade(rest!.picture, 'bottom')).toBeGreaterThan(200)
+    // 40 by 600 of its pixels, and 320 by 240
+    expect(sizeOf(band!.picture)).toEqual([27, 400])
+    expect(sizeOf(rest!.picture)).toEqual([400, 300])
+    // an edge outside of it is the edge of it, and nothing at all is still a picture
+    const [over] = await pagesOf(whole, { side: 400, within: [-50, 900, 1200, 1100] })
+    expect(sizeOf(over!.picture)).toEqual([400, 60])
+    const [nothing] = await pagesOf(whole, { side: 400, within: [500, 500, 500, 500] })
+    expect(sizeOf(nothing!.picture)).toHaveLength(2)
   })
 })
 
@@ -113,6 +133,18 @@ describe('a pdf', () => {
     // 740 from the foot of 800 is near the top
     expect(top).toBeGreaterThan(50)
     expect(bottom).toBeLessThan(90)
+  })
+
+  it('shows a part of a page as large as it is asked for', async () => {
+    const file = pdf([{ draw: written('Lin Yi', 100, 700) }])
+    const [page] = await pagesOf(file, { side: 1000 })
+    const [l, t, r, b] = page!.lines[0]!.place
+    const [part] = await pagesOf(file, { side: 1000, within: [l - 10, t - 10, r + 10, b + 10] })
+    const [wide, high] = sizeOf(part!.picture) as [number, number]
+    // letters on it, and much larger than on the page as a whole
+    expect(wide).toBeGreaterThan(100)
+    expect(wide / high).toBeGreaterThan(1)
+    expect(part!.lines).toEqual(page!.lines)
   })
 
   it('reads columns one after the other, and not across', async () => {

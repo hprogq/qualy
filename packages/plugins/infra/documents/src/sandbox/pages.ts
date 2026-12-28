@@ -27,12 +27,42 @@ const using = <T extends { destroy: () => void }, A>(made: T, work: (made: T) =>
   }
 }
 
-/** a page as a picture, `scale` pixels to a unit of it */
-const drawn = (page: mupdf.Page, scale: number): string =>
-  using(
-    page.toPixmap(mupdf.Matrix.scale(scale, scale), mupdf.ColorSpace.DeviceRGB, false, true),
-    (pixmap) => base64(pixmap.asJPEG(JPEG_QUALITY, false)),
-  )
+/** a part of something as wide and as high as this, in its own units; all of it where none is named */
+const partOf = (width: number, height: number, within: Place | undefined) => {
+  const [l, t, r, b] = (within ?? [0, 0, 1000, 1000]).map((edge) =>
+    Math.max(0, Math.min(1000, edge)),
+  ) as [number, number, number, number]
+  return {
+    left: (l / 1000) * width,
+    top: (t / 1000) * height,
+    // a part without any width is a slip, and still has to be a picture
+    wide: Math.max(1, ((r - l) / 1000) * width),
+    high: Math.max(1, ((b - t) / 1000) * height),
+  }
+}
+
+/** as much of a page as is asked for, its longer side `side` pixels, blown up `most` times at most */
+const drawn = (page: mupdf.Page, { side = 0, within }: Wanted, most: number): string | null => {
+  if (side <= 0) return null
+  const [x0, y0, x1, y1] = page.getBounds()
+  const { left, top, wide, high } = partOf(x1 - x0, y1 - y0, within)
+  const scale = Math.min(side / Math.max(wide, high), most)
+  const [x, y] = [Math.round((x0 + left) * scale), Math.round((y0 + top) * scale)]
+  const edges: [number, number, number, number] = [
+    x,
+    y,
+    x + Math.max(1, Math.round(wide * scale)),
+    y + Math.max(1, Math.round(high * scale)),
+  ]
+  return using(new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, edges, false), (pixmap) => {
+    pixmap.clear(255)
+    const device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap)
+    page.run(device, mupdf.Matrix.scale(scale, scale))
+    device.close()
+    device.destroy()
+    return base64(pixmap.asJPEG(JPEG_QUALITY, false))
+  })
+}
 
 // ---------------------------------------------------------------------------
 // pictures
@@ -66,9 +96,10 @@ export const openPicture = (file: Uint8Array, called: string, wanted: Wanted): O
     using(document.loadPage(0), (page) => {
       const [x0, y0, x1, y1] = page.getBounds()
       const [width, height] = [x1 - x0, y1 - y0]
-      const long = Math.max(width, height)
-      const side = Math.min(wanted.side ?? 0, Math.max(...pixels))
-      return onePicture(width, height, side > 0 ? drawn(page, side / long) : null)
+      // a page of it is measured in other units than its pixels
+      const whole = Math.max(...pixels) / Math.max(width, height)
+      const most = wanted.within ? whole * MOST_ENLARGED : whole
+      return onePicture(width, height, drawn(page, wanted, most))
     }),
   )
 }
@@ -79,8 +110,9 @@ export const openWebp = async (file: Uint8Array, wanted: Wanted): Promise<Opened
   if (image === null) return { _tag: 'broken' }
   const { width, height, data } = image
   if (!wanted.side) return onePicture(width, height, null)
-  const scale = Math.min(1, wanted.side / Math.max(width, height))
-  const [w, h] = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))]
+  const { left, top, wide, high } = partOf(width, height, wanted.within)
+  const scale = Math.min(wanted.within ? MOST_ENLARGED : 1, wanted.side / Math.max(wide, high))
+  const [w, h] = [Math.max(1, Math.round(wide * scale)), Math.max(1, Math.round(high * scale))]
   return using(
     new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, width, height], false),
     (whole) => {
@@ -99,7 +131,11 @@ export const openWebp = async (file: Uint8Array, wanted: Wanted): Promise<Opened
         using(new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, w, h], false), (small) => {
           small.clear(255)
           const device = new mupdf.DrawDevice(mupdf.Matrix.identity, small)
-          device.fillImage(picture, [w, 0, 0, h, 0, 0], 1)
+          device.fillImage(
+            picture,
+            [width * scale, 0, 0, height * scale, -left * scale, -top * scale],
+            1,
+          )
           device.close()
           device.destroy()
           return onePicture(width, height, base64(small.asJPEG(JPEG_QUALITY, false)))
@@ -122,7 +158,7 @@ export const openPdf = (file: Uint8Array, wanted: Wanted): Opened =>
     const from = wanted.from ?? 1
     const pages: Page[] = []
     for (let n = from; n < from + (wanted.count ?? total) && n <= total; n++) {
-      pages.push(using(document.loadPage(n - 1), (page) => pdfPage(page, n, wanted.side ?? 0)))
+      pages.push(using(document.loadPage(n - 1), (page) => pdfPage(page, n, wanted)))
     }
     return { _tag: 'pages', total, pages }
   })
@@ -130,7 +166,7 @@ export const openPdf = (file: Uint8Array, wanted: Wanted): Opened =>
 /** too few letters to call it a page of words: a number at its foot, a stamp's date */
 const FEW_LETTERS = 20
 
-const pdfPage = (page: mupdf.Page, number: number, side: number): Page => {
+const pdfPage = (page: mupdf.Page, number: number, wanted: Wanted): Page => {
   const [x0, y0, x1, y1] = page.getBounds()
   const [width, height] = [x1 - x0, y1 - y0]
   const place = (l: number, t: number, r: number, b: number): Place => [
@@ -164,7 +200,7 @@ const pdfPage = (page: mupdf.Page, number: number, side: number): Page => {
     wordless,
     // a rule or a dot is no picture
     figures: seen.figures.filter(([l, t, r, b]) => (r - l) * (b - t) > 3_000),
-    picture: side > 0 ? drawn(page, Math.min(side / Math.max(width, height), MOST_ENLARGED)) : null,
+    picture: drawn(page, wanted, MOST_ENLARGED),
   }
 }
 

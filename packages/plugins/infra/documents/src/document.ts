@@ -98,6 +98,8 @@ export interface Wanted {
   readonly count?: number
   /** how long the longer side of a page's picture is to be, in pixels; no pictures where it is not said */
   readonly side?: number
+  /** the pictures show this part of each page and nothing else, drawn from the original */
+  readonly within?: Place
 }
 
 /** as many pages as one answer holds */
