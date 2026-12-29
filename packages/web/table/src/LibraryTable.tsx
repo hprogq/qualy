@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
+import { ArrowDownIcon, ArrowUpIcon, type LucideIcon } from 'lucide-react'
 import { useStands, waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useArrival } from '@qualy/ui/use-arrival'
@@ -9,6 +10,7 @@ import { useArrival } from '@qualy/ui/use-arrival'
 // columns stay as wide as they are. What there is no room for goes first where
 // it matters least.
 
+const CLOSE = '@container folio (max-width: 1259.98px)'
 const FEWER = '@container folio (max-width: 1179.98px)'
 const LEAST = '@container folio (max-width: 919.98px)'
 
@@ -46,12 +48,33 @@ const styles = stylex.create({
   },
   last: { paddingInlineEnd: 28 },
   sized: (width: number) => ({ width }),
+  // figures and days, which are read against each other by where they end
+  ends: { textAlign: 'end', fontVariantNumeric: 'tabular-nums' },
+  turn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    margin: 0,
+    marginInlineEnd: -5,
+    paddingBlock: 3,
+    paddingInline: 5,
+    borderWidth: 0,
+    borderRadius: 6,
+    font: 'inherit',
+    color: 'inherit',
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
+  },
+  turnGlyph: { width: 13, height: 13, color: tokens.surfaceMutedForeground },
+  close: { display: { default: 'table-cell', [CLOSE]: 'none' } },
   fewer: { display: { default: 'table-cell', [FEWER]: 'none' } },
   least: { display: { default: 'table-cell', [LEAST]: 'none' } },
-  row: {
-    cursor: 'pointer',
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceInset },
-  },
+  row: { backgroundColor: { default: 'transparent', ':hover': tokens.surfaceInset } },
+  opens: { cursor: 'pointer' },
+  // it is there to be found, and nobody goes by it any more
+  quiet: { color: tokens.mutedForeground },
   cell: {
     boxSizing: 'border-box',
     height: 44,
@@ -65,6 +88,10 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
   },
   named: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 12 },
+  // What is said beside a name has the room that is left. Where that is too
+  // little to say anything in, it goes on to a second line, which is not seen.
+  whole: { height: 22, flexGrow: 1, flexWrap: 'wrap', overflow: 'hidden' },
+  wholeName: { flexShrink: 0, maxWidth: '100%' },
   name: {
     flexShrink: 0,
     maxWidth: '62%',
@@ -83,8 +110,18 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  // nothing is said beside it that it would have to leave room for
+  // nothing is said beside it that it would have to leave room for, or
+  // nothing that would not give way to it first
   alone: { minWidth: 0, maxWidth: 'none', flexShrink: 1 },
+  read: { cursor: 'default' },
+  lead: {
+    width: 16,
+    height: 16,
+    flexShrink: 0,
+    marginInlineEnd: -2,
+    color: tokens.mutedForeground,
+  },
+  rest: { flexGrow: 1, flexShrink: 1, flexBasis: 72, minWidth: 72, fontSize: 13 },
   about: {
     minWidth: 0,
     overflow: 'hidden',
@@ -107,17 +144,31 @@ export interface LibraryRow {
   readonly description: string | null
   /** a word on how it stands, beside its name */
   readonly tag?: ReactNode
+  /** what kind of thing it is, before its name */
+  readonly glyph?: LucideIcon
+  /** nobody goes by it any more */
+  readonly quiet?: boolean
+  /** there is nothing of it to open yet */
+  readonly still?: boolean
 }
 
 export interface LibraryColumn<Row> {
   readonly key: string
   readonly name: string
   readonly width: number
-  /** it makes way where not all of them have room; `sooner` before `later` */
-  readonly yields?: 'sooner' | 'later'
+  /** it makes way where not all of them have room: `first`, then `sooner`, and `later` */
+  readonly yields?: 'first' | 'sooner' | 'later'
   readonly cell: (row: Row) => ReactNode
   /** all of it, where the cell may cut it off */
   readonly said?: (row: Row) => string | undefined
+  /** it is a figure or a day, and stands at the end of its column */
+  readonly ends?: boolean
+  /** the rows are in the order of it, and a press on its name turns them round */
+  readonly order?: {
+    readonly way: 'ascending' | 'descending'
+    readonly label: string
+    readonly onTurn: () => void
+  }
 }
 
 /** how many there are of something, and what they are called as far as there is room */
@@ -135,11 +186,14 @@ export function LibraryTable<Row extends LibraryRow>({
   columns,
   rows,
   testId,
+  whole = false,
   rowMarks,
   onOpen,
 }: {
   /** the head of the first column */
   readonly name: string
+  /** what is said beside a name gives way to all of the name */
+  readonly whole?: boolean
   readonly columns: readonly LibraryColumn<Row>[]
   /** missing for as long as they are on their way */
   readonly rows: readonly Row[] | undefined
@@ -147,7 +201,9 @@ export function LibraryTable<Row extends LibraryRow>({
   readonly rowMarks?: (row: Row) => Readonly<Record<`data-${string}`, string | number | undefined>>
   readonly onOpen: (id: string) => void
 }) {
-  const seat: Seat<Row> = ({ yields }, at) => [
+  const seat: Seat<Row> = ({ yields, ends }, at) => [
+    ends === true && styles.ends,
+    yields === 'first' && styles.close,
     yields === 'sooner' && styles.fewer,
     yields === 'later' && styles.least,
     at === columns.length - 1 && styles.last,
@@ -163,9 +219,26 @@ export function LibraryTable<Row extends LibraryRow>({
             <th
               key={column.key}
               scope="col"
+              {...(column.order === undefined ? {} : { 'aria-sort': column.order.way })}
               {...stylex.props(styles.head, styles.sized(column.width), seat(column, at))}
             >
-              {column.name}
+              {column.order === undefined ? (
+                column.name
+              ) : (
+                <button
+                  type="button"
+                  title={column.order.label}
+                  onClick={column.order.onTurn}
+                  {...stylex.props(styles.turn)}
+                >
+                  {column.name}
+                  {column.order.way === 'descending' ? (
+                    <ArrowDownIcon aria-hidden {...stylex.props(styles.turnGlyph)} />
+                  ) : (
+                    <ArrowUpIcon aria-hidden {...stylex.props(styles.turnGlyph)} />
+                  )}
+                </button>
+              )}
             </th>
           ))}
         </tr>
@@ -177,6 +250,7 @@ export function LibraryTable<Row extends LibraryRow>({
           columns={columns}
           rows={rows}
           seat={seat}
+          whole={whole}
           testId={testId.row}
           {...(rowMarks === undefined ? {} : { rowMarks })}
           onOpen={onOpen}
@@ -218,6 +292,7 @@ function Rows<Row extends LibraryRow>({
   columns,
   rows,
   seat,
+  whole,
   testId,
   rowMarks,
   onOpen,
@@ -225,6 +300,7 @@ function Rows<Row extends LibraryRow>({
   readonly columns: readonly LibraryColumn<Row>[]
   readonly rows: readonly Row[]
   readonly seat: Seat<Row>
+  readonly whole: boolean
   readonly testId: string
   readonly rowMarks?: (row: Row) => Readonly<Record<`data-${string}`, string | number | undefined>>
   readonly onOpen: (id: string) => void
@@ -237,28 +313,54 @@ function Rows<Row extends LibraryRow>({
           key={row.id}
           data-testid={testId}
           {...rowMarks?.(row)}
-          onClick={(event) => {
-            // the name is a key of its own; a press on it is already on its way
-            if ((event.target as HTMLElement).closest('button') === null) onOpen(row.id)
-          }}
-          {...stylex.props(styles.row)}
+          {...(row.still === true
+            ? {}
+            : {
+                onClick: (event) => {
+                  // a key on it does what it says, and one of them is its name; what is
+                  // asked in a window over the page is no press on the row under that
+                  const at = event.target as HTMLElement
+                  if (at.closest('button, a, input, [role="dialog"]') === null) onOpen(row.id)
+                },
+              })}
+          {...stylex.props(
+            styles.row,
+            row.still !== true && styles.opens,
+            row.quiet === true && styles.quiet,
+          )}
         >
           <td {...stylex.props(styles.cell, styles.first)}>
             <span {...stylex.props(styles.named)}>
-              <button
-                type="button"
-                title={row.name}
-                onClick={() => onOpen(row.id)}
-                {...stylex.props(styles.name, !row.description && styles.alone)}
-              >
-                {row.name}
-              </button>
-              {row.tag}
-              {row.description && (
-                <span title={row.description} {...stylex.props(styles.about)}>
-                  {row.description}
-                </span>
-              )}
+              {row.glyph !== undefined && <row.glyph aria-hidden {...stylex.props(styles.lead)} />}
+              <span {...stylex.props(styles.named, whole && styles.whole)}>
+                {row.still === true ? (
+                  <span title={row.name} {...stylex.props(styles.name, styles.alone, styles.read)}>
+                    {row.name}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    title={row.name}
+                    onClick={() => onOpen(row.id)}
+                    {...stylex.props(
+                      styles.name,
+                      !row.description && styles.alone,
+                      whole && styles.wholeName,
+                    )}
+                  >
+                    {row.name}
+                  </button>
+                )}
+                {row.tag}
+                {row.description && (
+                  <span
+                    title={row.description}
+                    {...stylex.props(styles.about, whole && styles.rest)}
+                  >
+                    {row.description}
+                  </span>
+                )}
+              </span>
             </span>
           </td>
           {columns.map((column, at) => (

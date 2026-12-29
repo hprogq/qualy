@@ -24,6 +24,7 @@ export function Seek({
   take,
   alone = false,
   whole = false,
+  autoFocus = false,
 }: {
   /** what may be written in it, which is what it says while it is empty */
   label: string
@@ -34,12 +35,15 @@ export function Seek({
   alone?: boolean
   /** as wide as what it stands in */
   whole?: boolean
+  /** somebody has just asked for the field, and writes in it next */
+  autoFocus?: boolean
 }) {
   const find = useFind(sought, onSeek, take)
   return (
     <SearchField
       aria-label={label}
       placeholder={label}
+      autoFocus={autoFocus}
       lead={<SearchIcon aria-hidden {...stylex.props(styles.glyph)} />}
       input={find}
       xstyle={whole ? styles.whole : [styles.field, alone && styles.alone]}

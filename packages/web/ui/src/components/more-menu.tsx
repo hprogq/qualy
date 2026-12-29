@@ -2,7 +2,8 @@
 
 import { type ReactNode, use } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { MoreHorizontalIcon } from 'lucide-react'
+import { type LucideIcon, MoreHorizontalIcon } from 'lucide-react'
+import { tokens } from '../theme/tokens.stylex.ts'
 
 import { Button } from './button.tsx'
 import {
@@ -14,8 +15,22 @@ import {
 } from './dropdown-menu.tsx'
 import { InLevel, levelGlyph, levelKey } from './folio/key.tsx'
 
+const styles = stylex.create({
+  glyph: { width: 16, height: 16, flexShrink: 0 },
+  note: {
+    marginInlineStart: 'auto',
+    paddingInlineStart: 24,
+    fontSize: 13,
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+})
+
 export interface MoreAct {
   readonly name: ReactNode
+  readonly icon?: LucideIcon
+  /** what there is to know of it before it is done, at the far end of its line */
+  readonly note?: ReactNode
   readonly onAct: () => void
   readonly disabled?: boolean
   /** it takes something away */
@@ -32,9 +47,12 @@ export function MoreMenu({
   groups,
   outlined = false,
   disabled = false,
+  icon: Glyph = MoreHorizontalIcon,
   testId,
 }: {
   label: string
+  /** what is drawn on the key, where it leads to something else than what is left over */
+  icon?: LucideIcon
   groups: readonly (readonly (MoreAct | false)[])[]
   /** a key among other keys has an edge of its own */
   outlined?: boolean
@@ -58,7 +76,7 @@ export function MoreMenu({
           data-testid={testId}
           {...(level ? { className: stylex.props(levelKey).className } : {})}
         >
-          <MoreHorizontalIcon aria-hidden {...(level ? stylex.props(levelGlyph.sign) : {})} />
+          <Glyph aria-hidden {...(level ? stylex.props(levelGlyph.sign) : {})} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -71,7 +89,9 @@ export function MoreMenu({
               {...(act.danger === true ? { variant: 'destructive' as const } : {})}
               onSelect={act.onAct}
             >
+              {act.icon !== undefined && <act.icon aria-hidden {...stylex.props(styles.glyph)} />}
               {act.name}
+              {act.note !== undefined && <span {...stylex.props(styles.note)}>{act.note}</span>}
             </DropdownMenuItem>
           )),
         ])}

@@ -106,6 +106,7 @@
     "./toast": "./src/components/toast.tsx",
     "./portal": "./src/components/portal.tsx",
     "./dropzone": "./src/components/dropzone.tsx",
+    "./drop-over": "./src/components/drop-over.tsx",
     "./photo-view": "./src/components/photo-view.tsx",
     "./use-pressed-focus": "./src/hooks/use-pressed-focus.ts",
     "./use-settled": "./src/hooks/use-settled.ts",

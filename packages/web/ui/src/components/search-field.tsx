@@ -129,10 +129,13 @@ export function SearchField({
   lead,
   end,
   onDropLast,
+  autoFocus = false,
   xstyle,
 }: {
   'aria-label': string
   placeholder?: string
+  /** somebody has just asked for the field, and writes in it next */
+  autoFocus?: boolean
   input: SearchInput
   /** what is asked for otherwise than in words, standing before them */
   tags?: ReactNode
@@ -151,6 +154,7 @@ export function SearchField({
         ref={field}
         aria-label={label}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         {...input}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
