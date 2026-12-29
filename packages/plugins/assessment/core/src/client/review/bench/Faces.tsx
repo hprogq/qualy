@@ -120,6 +120,8 @@ const styles = stylex.create({
     overscrollBehaviorY: 'none',
     scrollbarWidth: 'thin',
     scrollbarColor: `${tokens.border} transparent`,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': ring },
   },
   holdsInHand: {
     '--bench-side-ground': tokens.surface,
@@ -246,6 +248,8 @@ export function Faces<F extends string>({
                   <div
                     role="tabpanel"
                     aria-label={one.name}
+                    // with nothing in it to be reached, it is still gone through by the keys
+                    tabIndex={0}
                     {...(here && { 'data-testid': 'bench-face' })}
                     {...stylex.props(
                       styles.holds,

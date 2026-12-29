@@ -80,6 +80,16 @@ describe('the faces beside a claim', () => {
     await expect.poll(along).toBeCloseTo(1, 1)
   })
 
+  it('are reached and gone through by the keys, whether there is anything to press in them or not', async () => {
+    await open(1440, 900)
+    ;(tab('审核过程').element() as HTMLElement).click()
+    ;(tab('审核过程').element() as HTMLElement).focus()
+    await userEvent.keyboard('{Tab}')
+    // the one in sight, and none of those beside it
+    expect(document.activeElement?.getAttribute('role')).toBe('tabpanel')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('审核过程')
+  })
+
   it('keep the place each was read to, and the one in sight at any width', async () => {
     await open(1440, 900)
     const read = () =>
