@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { editManifest, lockPathFor, readLock, resolveAssembly } from '@qualy/assembly'
 import { resolvePackageDir } from '@qualy/assembly/host'
-import { openFileSet, relativeToCwd, writeResolution } from './resolution.ts'
+import { assertComposes, openFileSet, relativeToCwd, writeResolution } from './resolution.ts'
 
 // Managing the selection: what this deployment runs, and what it keeps.
 //
@@ -108,6 +108,7 @@ export async function runPluginCommand(
   try {
     files.write(manifestPath, edit.toString())
     resolution = await resolveAssembly({ manifestPath, previousLock })
+    await assertComposes(resolution)
     said = writeResolution(resolution, { lockPath, manifestPath, files })
   } catch (error) {
     // the selection this command proposed cannot be written whole, so it was

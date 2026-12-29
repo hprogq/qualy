@@ -22,8 +22,9 @@ Cordis 提供的是动态插件运行时:service 出现或消失时,依赖它的
 - active plugin set、service 图、route 图、permission 目录、UI contribution 集合,启动后全部固定
 - add / enable / disable / remove / purge / upgrade,以及任何需要重新初始化资源的配置变更,
   一律产生新的 assembly artifact,并要求滚动重启
-- **启动全有或全无**:解析期发现依赖缺失就拒绝生成 lock;启动期发现某个能力构建失败,整个实例
-  启动失败。不再有「插件 A 缺服务所以 pending,其余插件继续提供不完整服务」这种状态
+- **启动全有或全无**:解析期发现依赖缺失就拒绝生成 lock(`qualy resolve` 和 `qualy plugin` 在写入
+  之前按启动时的规则装配一次,不构建服务);启动期发现某个能力构建失败,整个实例启动失败。不再有
+  「插件 A 缺服务所以 pending,其余插件继续提供不完整服务」这种状态
 - 需要在线调整的业务能力走 feature flag、租户设置、策略或 provider 启停,**不是**卸载代码模块。
   某个租户要停用本地登录,改的是认证策略,不是卸载 auth-local 插件
 - 开发期不再追求插件级 HMR,后端改为进程重启(前端 Vite HMR 不受影响)

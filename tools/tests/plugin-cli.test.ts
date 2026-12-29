@@ -33,10 +33,13 @@ const KIT = ['@qualy/plugin-kit', '@qualy/ui-contract']
 const DIST_PROBE = '@acme/qualy-dist-probe'
 const DIST_PROBE_DIR = path.resolve(import.meta.dirname, '../fixtures/acme-dist-probe')
 
+const run = (workspace: Workspace, args: readonly string[]) =>
+  runCli(['plugin', ...args, '--yml', workspace.manifestPath])
+
 /** what the command printed, and whether it refused */
-function run(workspace: Workspace, args: readonly string[]) {
+function runCli(args: readonly string[]) {
   try {
-    const stdout = execFileSync('node', [CLI, 'plugin', ...args, '--yml', workspace.manifestPath], {
+    const stdout = execFileSync('node', [CLI, ...args], {
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: 'pipe',
@@ -228,6 +231,63 @@ describe('qualy plugin add', () => {
   })
 })
 
+describe('a selection no start would accept', () => {
+  const NEEDY = '@acme/qualy-needy'
+  /** an installed plugin that depends on this one, and nothing else about it */
+  const needing = (dependsOn: string) => ({
+    id: NEEDY,
+    files: {
+      'index.js': `export default { _tag: 'Plugin', id: '${NEEDY}', dependsOn: ['${dependsOn}'], features: [] }\n`,
+    },
+  })
+  const resolve = (workspace: Workspace, ...args: readonly string[]) =>
+    runCli(['resolve', ...args, '--yml', workspace.manifestPath])
+
+  it('is not locked, and what it lacks is named', async () => {
+    const workspace = createWorkspace(INFRA, {
+      linked: KIT,
+      synthetic: [needing('@qualy/plugin-database')],
+    })
+    try {
+      await commitLock(workspace)
+      const before = contents(workspace.dir)
+      expect(run(workspace, ['add', NEEDY]).ok).toBe(true)
+      const without = run(workspace, ['disable', '@qualy/plugin-database'])
+      expect(without.ok).toBe(false)
+      expect(without.output).toContain(NEEDY)
+      expect(without.output).toContain('@qualy/plugin-database')
+      expect(without.output).toContain('unchanged')
+      expect(lockOf(workspace)!.plugins['@qualy/plugin-database']!.state).toBe('active')
+      expect(run(workspace, ['remove', NEEDY]).ok).toBe(true)
+      expect(changedBetween(before, contents(workspace.dir))).toEqual([])
+    } finally {
+      workspace.dispose()
+    }
+  })
+
+  it('is refused by resolve as well, before anything is written', () => {
+    const workspace = createWorkspace(INFRA, {
+      linked: KIT,
+      synthetic: [needing('@acme/qualy-nowhere')],
+    })
+    try {
+      fs.writeFileSync(
+        workspace.manifestPath,
+        manifestOf(workspace).replace('plugins:', `plugins:\n  '${NEEDY}': {}`),
+      )
+      for (const args of [[], ['--frozen-lockfile']]) {
+        const refused = resolve(workspace, ...args)
+        expect(refused.ok).toBe(false)
+        expect(refused.output).toContain(NEEDY)
+        expect(refused.output).toContain('@acme/qualy-nowhere')
+        expect(fs.existsSync(lockPathFor(workspace.manifestPath))).toBe(false)
+      }
+    } finally {
+      workspace.dispose()
+    }
+  })
+})
+
 describe('the files a selection owns are written together or not at all', () => {
   // The manifest, the lock and every module a capability derives. `writeAtomic`
   // makes ONE of them all-or-nothing, which is not the same claim: a command
@@ -380,19 +440,17 @@ describe('qualy plugin enable and disable', () => {
 
 describe('qualy plugin remove', () => {
   it('keeps a plugin whose tables a capability is still holding', async () => {
-    // org, auth and rbac are one selection: their tables and permission codes
-    // reference each other, so any of them alone is refused
-    const selection = [...INFRA, '@qualy/plugin-org', '@qualy/plugin-auth', '@qualy/plugin-rbac']
-    const workspace = createWorkspace(selection, { linked: KIT })
+    // it has tables of its own, and nothing else in here depends on it
+    const workspace = createWorkspace([...INFRA, '@qualy/plugin-secrets'], { linked: KIT })
     try {
       await commitLock(workspace)
-      const removed = run(workspace, ['remove', '@qualy/plugin-rbac'])
+      const removed = run(workspace, ['remove', '@qualy/plugin-secrets'])
       expect(removed.ok, removed.output).toBe(true)
       expect(removed.output).toContain('kept by database')
       expect(removed.output).toContain('data is untouched')
 
-      expect(manifestOf(workspace)).not.toContain('@qualy/plugin-rbac')
-      const locked = lockOf(workspace)!.plugins['@qualy/plugin-rbac']!
+      expect(manifestOf(workspace)).not.toContain('@qualy/plugin-secrets')
+      const locked = lockOf(workspace)!.plugins['@qualy/plugin-secrets']!
       expect(locked.state).toBe('detached')
       expect(locked.retainedBy).toEqual(['database'])
     } finally {

@@ -20,7 +20,7 @@ import {
   runtimeLayers,
 } from '@qualy/assembly'
 import { PLUGIN_USAGE, runPluginCommand } from './plugin.ts'
-import { openFileSet, writeResolution } from './resolution.ts'
+import { assertComposes, openFileSet, writeResolution } from './resolution.ts'
 
 // The assembly commands.
 //
@@ -149,6 +149,7 @@ const resolveCurrent = async (what: string): Promise<Resolution> => {
 async function main(): Promise<void> {
   if (command === 'resolve') {
     const { resolution, previous } = await resolve()
+    await assertComposes(resolution)
     if (flag('frozen-lockfile')) {
       // frozen writes nothing at all, including the derived plan: the point is
       // to find out whether this tree is the reviewed one, not to make it so

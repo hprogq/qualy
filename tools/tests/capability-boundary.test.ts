@@ -109,7 +109,7 @@ const cacheUser = (id: string, channel: string) => ({
   files: {
     'index.js':
       `export default { _tag: 'Plugin', id: '${id}', dependsOn: [], features: [` +
-      `{ _tag: 'Contribute', point: { id: 'cache-point', capability: 'cache' }, value: { channel: '${channel}' } }] }\n`,
+      `{ _tag: 'Contribute', point: { id: 'cache-point', phase: 'external', capability: 'cache' }, value: { channel: '${channel}' } }] }\n`,
   },
 })
 

@@ -77,6 +77,21 @@ export function openFileSet(): FileSet {
   }
 }
 
+/**
+ * Refuses a selection no host could be built of: a dependency that was not
+ * selected or a ring of them, an extension point two plugins declare or one
+ * that nobody declares. A start would refuse the same, long after the lock
+ * was reviewed. The host is the one without a port; nothing is built of it.
+ */
+export async function assertComposes(resolution: Resolution): Promise<void> {
+  // the only part of these commands that needs a runtime at all
+  const [{ loadAssembly }, { headlessHost }] = await Promise.all([
+    import('@qualy/assembly/runtime'),
+    import('@qualy/api-kit/headless'),
+  ])
+  loadAssembly(resolution, { host: [headlessHost] })
+}
+
 /** every file this resolution owns, with the content it should have */
 export function resolutionFiles(
   resolution: Resolution,
