@@ -234,6 +234,50 @@ describe('the hints of the bench', () => {
     await expect.poll(here).toEqual(['c2'])
   })
 
+  it('come to every point alike: with a mark, and pressed for where it stands', async () => {
+    const conditions = [
+      { says: 'unmet' as const, note: '名单中没有申报人', at: [spot()] },
+      { says: 'met' as const, note: '看到印章', at: [spot()] },
+      { says: 'unclear' as const, note: '看不清日期', at: [] },
+    ].map((one, n) => ({ ...one, basisId: `c${String(n + 1)}`, text: `要求 ${String(n + 1)}` }))
+    // and one that a value was worked out by, and one nobody said anything of
+    const [value] = hintsOf().values
+    const by = [{ id: 'c4', kind: 'method' as const }]
+    const Kept = ({ context }: { context: ReviewBasisContext }) =>
+      context.part({
+        name: '全部要点',
+        looked: context.looked,
+        children: [1, 2, 3, 4, 5].map((n) =>
+          context.point({ id: `c${String(n)}`, text: `要求 ${String(n)}`, number: n }),
+        ),
+      })
+    await open({
+      hints: hintsOf({ conditions, values: [{ ...value!, by }] }),
+      slots: { [reviewBasisSlot.key]: Kept },
+    })
+    const rules = page.getByRole('region', { name: '全部要点' })
+    const points = rules.getByRole('button')
+    await expect.poll(() => points.elements().length).toBe(5)
+    const looks = points.elements().map((one) => {
+      const { fontSize, lineHeight, paddingBlock, cursor } = getComputedStyle(one)
+      return [fontSize, lineHeight, paddingBlock, cursor].join(' ')
+    })
+    expect(new Set(looks).size).toBe(1)
+    expect(
+      points.elements().map((one) => one.querySelector('[role="img"]')!.getAttribute('aria-label')),
+    ).toEqual(['不符合', '符合', '无法判断', '已按此认定', 'AI 未作判断'])
+    // one that stands nowhere is chosen all the same, and says so
+    await points.nth(4).click()
+    await expect.element(points.nth(4)).toHaveAttribute('aria-current', 'true')
+    await expect.element(points.nth(4).getByText('AI 未作判断', { exact: true })).toBeVisible()
+    await points.nth(2).click()
+    await expect.element(points.nth(2).getByText('AI 未标出材料中的位置')).toBeVisible()
+    expect(points.nth(4).element().textContent).toBe('要求 5')
+    await points.nth(1).click()
+    await expect.element(points.nth(1)).toHaveAttribute('aria-current', 'true')
+    expect(points.nth(1).element().textContent).toBe('要求 2')
+  })
+
   it('say what is wrong with the material, and what of it was not looked at', async () => {
     await open({
       hints: hintsOf({

@@ -241,6 +241,8 @@ export function Hand({
   }
   /** the sheet of the papers comes up first, and the place is gone to in it */
   const show: ShowSpots = (key, spots, tone) => {
+    // there is nowhere to go: it is chosen, and says so itself
+    if (spots.length === 0) return claim.point(key, spots, tone)
     setPapersOpen(true)
     setTimeout(() => claim.point(key, spots, tone), 60)
   }

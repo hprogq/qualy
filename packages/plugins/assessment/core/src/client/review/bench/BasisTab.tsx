@@ -99,7 +99,7 @@ const styles = stylex.create({
     gridTemplateColumns: '18px minmax(0, 1fr)',
     columnGap: 8,
     marginInline: -10,
-    paddingBlock: 4.5,
+    paddingBlock: 6,
     paddingInline: 10,
     borderRadius: 9,
     fontSize: { default: 13.5, [breakpoints.phone]: 15.5 },
@@ -113,12 +113,24 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  pointDue: {
-    paddingBlock: 6,
-    fontSize: { default: 14, [breakpoints.phone]: 16 },
-    lineHeight: { default: '22px', [breakpoints.phone]: '25px' },
-  },
   at: { backgroundColor: { default: tokens.surfaceMuted, ':hover': tokens.surfaceMuted } },
+  // nobody could say: as wide as the others, and nothing that calls for anybody
+  none: {
+    display: 'grid',
+    width: 16,
+    height: { default: 22, [breakpoints.phone]: 24 },
+    placeItems: 'center',
+    '::before': {
+      content: '""',
+      width: 7,
+      height: 7,
+      boxSizing: 'border-box',
+      borderWidth: 1.5,
+      borderStyle: 'solid',
+      borderColor: `color-mix(in oklab, ${tokens.mutedForeground} 50%, transparent)`,
+      borderRadius: 4,
+    },
+  },
   number: {
     fontSize: { default: 12.5, [breakpoints.phone]: 14 },
     color: tokens.mutedForeground,
@@ -197,13 +209,20 @@ function Rule({ basis }: { basis: string }) {
   )
 }
 
-const TONES: Readonly<Record<BasisUse, HintTone | undefined>> = {
-  met: 'same',
-  unmet: 'odd',
-  unclear: 'unsaid',
-  used: undefined,
+/** how each came out: to be looked at, held to, or nothing anybody could say */
+const CAME: Readonly<Record<BasisUse | 'none', { tone: HintTone; says: () => string }>> = {
+  unmet: { tone: 'odd', says: m.bench_hintConditionUnmet },
+  met: { tone: 'same', says: m.bench_hintConditionMet },
+  used: { tone: 'same', says: m.bench_pointUsed },
+  unclear: { tone: 'unsaid', says: m.bench_pointUnclear },
+  none: { tone: 'unsaid', says: m.bench_pointUnsaid },
 }
 
+/**
+ * One thing that has to hold. Where somebody looked at the claim before, all
+ * of them are alike: each has a mark, and each is pressed to see where in the
+ * material it stands, or that it stands nowhere.
+ */
 function Point({
   point: { id, text, number },
   looked,
@@ -220,51 +239,47 @@ function Point({
   onPlace: (id: string, number: number) => void
 }) {
   useEffect(() => onPlace(id, number), [id, number, onPlace])
-  const hint = hints?.conditions.find((one) => one.basisId === id)
-  const used = hints?.used.includes(id) ?? false
-  const tone = hint === undefined ? undefined : TONES[hint.says]
-  const here = at === id
-  const inner = (
-    <>
-      {tone === 'odd' || tone === 'same' ? (
-        <HintMark
-          tone={tone}
-          says={(tone === 'same' ? m.bench_hintConditionMet : m.bench_hintConditionUnmet)()}
-        />
-      ) : used ? (
-        <span role="img" aria-label={m.bench_hintUsed()} title={m.bench_hintUsed()}>
-          <Sparkle />
-        </span>
-      ) : (
+  const words = <span {...stylex.props(styles.text)}>{text}</span>
+  if (!looked)
+    return (
+      <div data-doubt={id} {...stylex.props(styles.point)}>
         <span aria-hidden {...stylex.props(styles.number)}>
-          {!looked && number}
+          {number}
         </span>
-      )}
-      <span>
-        <span {...stylex.props(styles.text)}>{text}</span>
-        {/* what holds needs no words, and what does not says why */}
-        {hint !== undefined && tone !== 'same' && hint.note !== '' && (
-          <span {...stylex.props(styles.note)}>{hint.note}</span>
-        )}
-      </span>
-    </>
-  )
-  const look = [styles.point, tone === 'odd' && styles.pointDue, here && styles.at]
-  return hint === undefined || hint.at.length === 0 ? (
-    <div data-doubt={id} data-condition={hint?.says} {...stylex.props(look)}>
-      {inner}
-    </div>
-  ) : (
+        <span>{words}</span>
+      </div>
+    )
+  const hint = hints?.conditions.find((one) => one.basisId === id)
+  const came = hint?.says ?? (hints?.used.includes(id) === true ? 'used' : 'none')
+  const { tone, says } = CAME[came]
+  const here = at === id
+  const spots = hint?.at ?? []
+  // what holds needs no words, and what does not says why
+  const note = hint !== undefined && tone !== 'same' ? hint.note : ''
+  return (
     <button
       type="button"
       data-doubt={id}
-      data-condition={hint.says}
+      data-condition={came}
       aria-current={here || undefined}
-      title={m.bench_hintShow()}
-      onClick={() => onShow(id, hint.at, tone ?? 'unsaid')}
-      {...stylex.props(styles.pressed, look)}
+      title={spots.length > 0 ? m.bench_hintShow() : undefined}
+      onClick={() => onShow(id, spots, tone)}
+      {...stylex.props(styles.point, styles.pressed, here && styles.at)}
     >
-      {inner}
+      {tone === 'unsaid' ? (
+        <span role="img" aria-label={says()} title={says()} {...stylex.props(styles.none)} />
+      ) : (
+        <HintMark tone={tone} says={says()} />
+      )}
+      <span>
+        {words}
+        {note !== '' && <span {...stylex.props(styles.note)}>{note}</span>}
+        {here && spots.length === 0 && (
+          <span {...stylex.props(styles.note)}>
+            {(came === 'none' ? m.bench_pointUnsaid : m.bench_pointNowhere)()}
+          </span>
+        )}
+      </span>
     </button>
   )
 }
