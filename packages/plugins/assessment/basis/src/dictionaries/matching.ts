@@ -1,15 +1,5 @@
 import { distinctGrams } from '../search/grams.ts'
-import {
-  type Cells,
-  type Column,
-  type ColumnKind,
-  type ColumnRole,
-  fit,
-  kindOf,
-  namesIn,
-  plainName,
-} from './columns.ts'
-import { shortens } from './finding.ts'
+import { type Cells, type Column, type ColumnKind, fit, kindOf, plainName } from './columns.ts'
 
 // Which column of a file is which of a dictionary.
 //
@@ -26,12 +16,13 @@ export interface Mapping {
   /** the column of the dictionary it goes into; null for one that is new, or left out */
   readonly to: string | null
   /** what a new one is to be; missing for one that is left out */
-  readonly as?: {
-    readonly name: string
-    readonly kind: ColumnKind
-    readonly role: ColumnRole | null
-    readonly options?: readonly string[] | undefined
-  }
+  readonly as?: NewColumn
+}
+
+export interface NewColumn {
+  readonly name: string
+  readonly kind: ColumnKind
+  readonly options?: readonly string[] | undefined
 }
 
 /** how much two words have in common by their pairs of letters, from 0 to 1 */
@@ -47,15 +38,30 @@ export const alike = (one: string, other: string): number => {
   return inside ? Math.max(share, 0.75) : share
 }
 
+/** so many of the steps from one number to the next have to be one */
+const STEPS = 0.95
+
+/** whether a column only counts the rows: one, two, three */
+export const ordinal = (cells: readonly string[]): boolean => {
+  const said = cells.filter((cell) => cell !== '')
+  if (said.length < 2 || said.length < cells.length * 0.9) return false
+  const numbers = said.map((cell) =>
+    /^\d{1,6}$/u.test(cell.normalize('NFKC').trim()) ? Number(cell.normalize('NFKC')) : Number.NaN,
+  )
+  if (numbers.some(Number.isNaN)) return false
+  const steps = numbers.slice(1).filter((number, at) => number - numbers[at]! === 1).length
+  return steps >= (numbers.length - 1) * STEPS
+}
+
 /** as many values as say what is in a column */
 const SEEN_MOST = 2_000
 
-const valuesOf = (column: Pick<Column, 'kind' | 'role'>, cells: readonly string[]) => {
+const valuesOf = ({ kind }: Pick<Column, 'kind'>, cells: readonly string[]) => {
   const values = new Set<string>()
   for (const cell of cells.slice(0, SEEN_MOST)) {
     if (cell === '') continue
-    const parts = column.role === 'other-names' ? namesIn(cell) : [fit(column.kind, cell).value]
-    for (const part of parts) values.add(plainName(part) || part)
+    const { value } = fit(kind, cell)
+    values.add(plainName(value) || value)
   }
   return values
 }
@@ -84,59 +90,18 @@ const columnAt = (rows: readonly (readonly string[])[], at: number) =>
 /** the head of a column that has none */
 const nameless = (at: number) => String(at + 1)
 
-/** which of a file's columns has the names in it: words, and nearly each of them once */
-const namesAt = (
-  heads: readonly string[],
-  rows: readonly (readonly string[])[],
-  free: readonly number[],
-): number | undefined =>
-  free
-    .map((at) => {
-      const said = columnAt(rows, at).filter((cell) => cell !== '')
-      const words = kindOf(said).kind === 'text' && said.some((cell) => /\p{L}{2}/u.test(cell))
-      const own = said.length === 0 ? 0 : new Set(said).size / said.length
-      const full = rows.length === 0 ? 0 : said.length / rows.length
-      return { at, worth: words ? own * full : 0 }
-    })
-    // of two that are as good the first is, since that is where people put it
-    .toSorted((a, b) => Math.round(b.worth * 10) - Math.round(a.worth * 10) || a.at - b.at)
-    .find(({ worth }) => worth > 0)?.at ?? (heads.length > 0 ? free[0] : undefined)
-
-/** whether a column has what else the names beside it are called: most of them shorter, each its own */
-const callsThem = (names: readonly string[], cells: readonly string[]): boolean => {
-  const pairs = cells
-    .slice(0, SEEN_MOST)
-    .flatMap((cell, n) => (cell === '' || names[n] === '' ? [] : [[cell, names[n]!] as const]))
-  if (pairs.length < TELLING) return false
-  const own = new Set(pairs.map(([cell]) => cell)).size
-  const short = pairs.filter(([cell, name]) => namesIn(cell).some((one) => shortens(one, name)))
-  return own >= pairs.length * 0.8 && short.length >= pairs.length * 0.5
-}
+/** what a column of a file would be as one of its own */
+export const columnFrom = (head: string, at: number, cells: readonly string[]): NewColumn => ({
+  // a name set in two lines is one name
+  name: head.replace(/\s+/gu, ' ').trim() || nameless(at),
+  ...kindOf(cells),
+})
 
 /**
- * Mappings as they can be followed: into columns there are, one column into
- * each, and names taken over only by a dictionary that has none yet.
- */
-export const followable = (
-  mappings: readonly Mapping[],
-  columns: readonly Pick<Column, 'key'>[],
-  empty: boolean,
-): readonly Mapping[] => {
-  const open = new Set(columns.map(({ key }) => key))
-  let names = empty
-  return mappings.map(({ at, to, as }): Mapping => {
-    if (to !== null) return { at, to: open.delete(to) ? to : null }
-    if (as === undefined) return { at, to }
-    if (as.role !== 'name') return { at, to, as }
-    const takes = names
-    names = false
-    return { at, to, as: takes ? as : { ...as, role: null } }
-  })
-}
-
-/**
- * A proposal for every column of a file. `heads` is what the file calls
- * them, `rows` what stands under it, `known` the rows the dictionary has.
+ * A proposal for every column of a file: `heads` is what the file calls
+ * them, `rows` what stands under it, `known` the rows the dictionary has. A
+ * list that is kept already has the columns somebody wanted: what the file
+ * has besides is left out until they ask for it.
  */
 export const matchColumns = (
   columns: readonly Column[],
@@ -149,9 +114,9 @@ export const matchColumns = (
   // what stands in a column reads the same for every column of one kind
   const read = new Map<string, { readonly values: ReadonlySet<string>; readonly fits: number }>()
   const theirsAs = (column: Column, at: number) => {
-    const id = `${String(at)} ${column.kind} ${column.role ?? ''}`
-    const known_ = read.get(id)
-    if (known_ !== undefined) return known_
+    const id = `${String(at)} ${column.kind}`
+    const before = read.get(id)
+    if (before !== undefined) return before
     const found = { values: valuesOf(column, cells[at]!), fits: fitsInto(column, cells[at]!) }
     read.set(id, found)
     return found
@@ -173,30 +138,10 @@ export const matchColumns = (
   const taken = new Set<string>()
   for (const { key, at, worth } of pairs.toSorted((a, b) => b.worth - a.worth || a.at - b.at)) {
     if (worth < LEAST || to.has(at) || taken.has(key)) continue
+    // the numbers a list is counted with are nothing it says
+    if (worth < 1 && ordinal(cells[at]!)) continue
     to.set(at, key)
     taken.add(key)
   }
-  const free = ats.filter((at) => !to.has(at))
-  // a dictionary with nothing in it yet takes the names of the file for its own
-  const name = columns.find(({ role }) => role === 'name')
-  const empty = known.length === 0
-  const names = name === undefined || taken.has(name.key) ? undefined : namesAt(heads, rows, free)
-  /** where the names stand, whether the file calls them as the dictionary does or not */
-  const called = names ?? ats.find((at) => name !== undefined && to.get(at) === name.key)
-  return ats.map((at): Mapping => {
-    const known_ = to.get(at)
-    if (known_ !== undefined) return { at, to: known_ }
-    // a name set in two lines is one name
-    const head = heads[at]?.replace(/\s+/gu, ' ').trim() || nameless(at)
-    if (at === names) {
-      return empty
-        ? { at, to: null, as: { name: head, kind: 'text', role: 'name' } }
-        : { at, to: name!.key }
-    }
-    // a list that is kept already has the columns somebody wanted: more are for them to ask for
-    if (!empty) return { at, to: null }
-    return called !== undefined && callsThem(cells[called]!, cells[at]!)
-      ? { at, to: null, as: { name: head, kind: 'text', role: 'other-names' } }
-      : { at, to: null, as: { name: head, role: null, ...kindOf(cells[at]!) } }
-  })
+  return ats.map((at): Mapping => ({ at, to: to.get(at) ?? null }))
 }

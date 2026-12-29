@@ -64,75 +64,36 @@ export const dictionaryHandlers = handlersOf({
     yield* dictionaries.rename(yield* CurrentUser, params.dictionaryId, payload.name)
   }),
 
-  putDictionaryColumns: Effect.fn('assessmentBasis.putDictionaryColumns.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.setColumns(
-      yield* CurrentUser,
-      params.dictionaryId,
-      payload.revision,
-      payload.columns,
-    )
-  }),
-
-  listDictionaryRows: Effect.fn('assessmentBasis.listDictionaryRows.handler')(function* ({
+  getDictionarySheet: Effect.fn('assessmentBasis.getDictionarySheet.handler')(function* ({
     params,
     query,
   }) {
-    return yield* (yield* Dictionaries).rows(yield* CurrentUser, params.dictionaryId, query)
-  }),
-
-  addDictionaryRows: Effect.fn('assessmentBasis.addDictionaryRows.handler')(function* ({
-    params,
-    payload,
-  }) {
     const dictionaries = yield* Dictionaries
-    return yield* dictionaries.addRows(yield* CurrentUser, params.dictionaryId, payload.rows)
+    return yield* dictionaries.sheet(yield* CurrentUser, params.dictionaryId, {
+      edition: query.edition,
+      from: Number(query.from ?? 0),
+    })
   }),
 
-  changeDictionaryRow: Effect.fn('assessmentBasis.changeDictionaryRow.handler')(function* ({
+  putDictionarySheet: Effect.fn('assessmentBasis.putDictionarySheet.handler')(function* ({
     params,
     payload,
   }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.changeRow(
-      yield* CurrentUser,
-      params.dictionaryId,
-      params.key,
-      payload,
-    )
+    return yield* (yield* Dictionaries).save(yield* CurrentUser, params.dictionaryId, payload)
   }),
 
-  removeDictionaryRows: Effect.fn('assessmentBasis.removeDictionaryRows.handler')(function* ({
+  copyDictionary: Effect.fn('assessmentBasis.copyDictionary.handler')(function* ({
     params,
     payload,
   }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.removeRows(yield* CurrentUser, params.dictionaryId, payload.keys)
-  }),
-
-  mergeDictionaryRows: Effect.fn('assessmentBasis.mergeDictionaryRows.handler')(function* ({
-    params,
-    payload,
-  }) {
-    return yield* (yield* Dictionaries).mergeRows(yield* CurrentUser, params.dictionaryId, payload)
-  }),
-
-  listRepeatedNames: Effect.fn('assessmentBasis.listRepeatedNames.handler')(function* ({
-    params,
-    query,
-  }) {
-    return yield* (yield* Dictionaries).repeated(yield* CurrentUser, params.dictionaryId, query)
+    return yield* (yield* Dictionaries).copy(yield* CurrentUser, params.dictionaryId, payload)
   }),
 
   prepareDictionaryUpload: Effect.fn('assessmentBasis.prepareDictionaryUpload.handler')(function* ({
-    params,
     payload,
   }) {
     const dictionaries = yield* Dictionaries
-    const ticket = yield* dictionaries.prepareUpload(yield* CurrentUser, params.dictionaryId, {
+    const ticket = yield* dictionaries.prepareUpload(yield* CurrentUser, {
       ...payload,
       size: BigInt(payload.size),
     })
@@ -145,41 +106,32 @@ export const dictionaryHandlers = handlersOf({
   }),
 
   openDictionaryImport: Effect.fn('assessmentBasis.openDictionaryImport.handler')(function* ({
+    payload,
+  }) {
+    return yield* (yield* Dictionaries).open(yield* CurrentUser, payload.reservationId)
+  }),
+
+  listDictionaryImportRows: Effect.fn('assessmentBasis.listDictionaryImportRows.handler')(
+    function* ({ params, query }) {
+      return yield* (yield* Dictionaries).importRows(yield* CurrentUser, {
+        importId: params.importId,
+        tables: query.tables.split(',').map(Number),
+        from: Number(query.from ?? 0),
+      })
+    },
+  ),
+
+  createDictionariesFromFiles: Effect.fn('assessmentBasis.createDictionariesFromFiles.handler')(
+    function* ({ payload }) {
+      return yield* (yield* Dictionaries).make(yield* CurrentUser, payload)
+    },
+  ),
+
+  publishDictionary: Effect.fn('assessmentBasis.publishDictionary.handler')(function* ({
     params,
     payload,
   }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.open(yield* CurrentUser, params.dictionaryId, payload.reservationId)
-  }),
-
-  previewDictionaryImport: Effect.fn('assessmentBasis.previewDictionaryImport.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.preview(
-      yield* CurrentUser,
-      params.dictionaryId,
-      params.importId,
-      payload,
-    )
-  }),
-
-  applyDictionaryImport: Effect.fn('assessmentBasis.applyDictionaryImport.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.apply(
-      yield* CurrentUser,
-      params.dictionaryId,
-      params.importId,
-      payload,
-    )
-  }),
-
-  publishDictionary: Effect.fn('assessmentBasis.publishDictionary.handler')(function* ({ params }) {
-    return yield* (yield* Dictionaries).publish(yield* CurrentUser, params.dictionaryId)
+    return yield* (yield* Dictionaries).publish(yield* CurrentUser, params.dictionaryId, payload)
   }),
 
   discardDictionaryDraft: Effect.fn('assessmentBasis.discardDictionaryDraft.handler')(function* ({

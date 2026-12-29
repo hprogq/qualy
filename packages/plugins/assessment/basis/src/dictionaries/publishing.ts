@@ -17,6 +17,7 @@ import type { DictionaryAccess } from './access.ts'
 import {
   changeDictionary,
   changeEdition,
+  countOffered,
   dictionaryOf,
   dropFilesOf,
   dropRowsOf,
@@ -29,11 +30,17 @@ import {
 type Refusal = AccessDenied | DictionaryNotFound | DictionaryRefused
 
 export interface PublishingMethods {
-  /** everything that was changed is in force from now on */
+  /** everything that was saved is in force from now on, under a name of its own */
   readonly publish: (
     as: Principal,
     id: string,
-  ) => Effect.Effect<{ readonly number: number }, Refusal>
+    input: {
+      readonly label: string
+      /** what was looked at before it was published: one that was saved since is another */
+      readonly editionId: string
+      readonly revision: number
+    },
+  ) => Effect.Effect<{ readonly number: number }, Refusal | DictionaryChanged>
   /** nothing of what was changed is kept; one that was never published goes with it */
   readonly discard: (as: Principal, id: string) => Effect.Effect<void, Refusal>
   readonly withdraw: (as: Principal, id: string, withdrawn: boolean) => Effect.Effect<void, Refusal>
@@ -114,7 +121,7 @@ export const makePublishing = (
   })
 
   return {
-    publish: Effect.fn('Dictionaries.publish')((as, id) =>
+    publish: Effect.fn('Dictionaries.publish')((as, id, { label, editionId, revision }) =>
       withDb(
         transaction(
           Effect.gen(function* () {
@@ -127,7 +134,13 @@ export const makePublishing = (
             if (draft === null || (draft.number > 1 && draft.changes === 0)) {
               return yield* new DictionaryRefused({ reason: 'nothing-new' })
             }
+            if (draft.id !== editionId || draft.revision !== revision) {
+              return yield* new DictionaryChanged()
+            }
             if (draft.rows === 0) return yield* new DictionaryRefused({ reason: 'empty' })
+            if ((yield* countOffered(tenantId, draft)) > 0) {
+              return yield* new DictionaryRefused({ reason: 'undecided' })
+            }
             const who = yield* by(as)
             if (dictionary.currentEditionId !== null) {
               yield* changeEdition(
@@ -143,6 +156,7 @@ export const makePublishing = (
               {
                 state: 'published',
                 name: dictionary.name,
+                label: label.trim(),
                 publishedAt: who.at,
                 publishedBy: who.userId,
               },

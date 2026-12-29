@@ -1,22 +1,12 @@
 import { Effect } from 'effect'
-import type { Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { shelf } from '../charters/access.ts'
 import type { LibraryContext } from '../charters/context.ts'
 import { DictionaryNotFound } from '../errors.ts'
 import type { DictionaryAccess } from './access.ts'
+import { type Cells, type Column, readCells } from './columns.ts'
 import {
-  type Cells,
-  type Column,
-  grouped,
-  nameColumn,
-  nameIn,
-  plainName,
-  readCells,
-} from './columns.ts'
-import {
-  columnsOf,
   countDifferences,
   countRows,
   type DictionaryRecord,
@@ -27,7 +17,6 @@ import {
   filesOf,
   namesOf,
   pageOfRows,
-  type RowRecord,
   rowsByKey,
 } from './db.ts'
 import {
@@ -66,28 +55,35 @@ export interface DictionaryDetail {
   readonly shares: number
 }
 
-export interface RowView {
+/** a row as whoever writes in it has it: what was written into its cells, and nothing made of that */
+export interface SheetLine {
   readonly key: string
-  readonly number: number
-  readonly revision: number
-  /** as its columns read it */
+  readonly position: number
   readonly cells: Cells
-  /** the columns whose cell is not what the column is for */
-  readonly odd: readonly string[]
-  /** what is different of it from what is in force; null where nothing is */
-  readonly change: 'added' | 'changed' | null
+  /** what a file has otherwise, which somebody still has to decide about */
+  readonly offered?: Cells
+  /** what it says in the edition in force, where that is not the same; null where it is not in it */
+  readonly was?: Cells | null
 }
 
-export interface Repeated {
-  readonly name: string
-  /** whether its rows say the same */
-  readonly same: boolean
-  readonly rows: readonly RowView[]
-}
-
-interface InColumns {
+/** a stretch of an edition from one row on */
+export interface SheetPart {
+  readonly edition: Pick<EditionRecord, 'id' | 'number' | 'state' | 'revision'>
   readonly columns: readonly Column[]
+  readonly total: number
+  /** how many rows of the edition in force are not in it any more */
+  readonly removed: number
+  readonly from: number
+  readonly rows: readonly SheetLine[]
 }
+
+/** as many cells as go with one answer, and as many rows of few columns */
+const PART_CELLS = 40_000
+const PART_ROWS = 2_000
+
+/** how many rows of as many columns are read at once */
+export const partSize = (columns: number): number =>
+  Math.min(PART_ROWS, Math.max(1, Math.floor(PART_CELLS / Math.max(1, columns))))
 
 type Uses = Effect.Success<ReturnType<typeof usesOf>>
 
@@ -105,18 +101,15 @@ export interface ViewingMethods {
     as: Principal,
     id: string,
   ) => Effect.Effect<DictionaryDetail, DictionaryNotFound>
-  /** a page of its rows: of the edition that is named, or the one the reader works with */
-  readonly rows: (
+  /**
+   * Its rows from one on, as many as are read at once: of the edition that is
+   * named, or the one the reader works with.
+   */
+  readonly sheet: (
     as: Principal,
     id: string,
-    asked: Asked & { readonly edition?: string | undefined; readonly search?: string | undefined },
-  ) => Effect.Effect<Paged<RowView> & InColumns, DictionaryNotFound>
-  /** the names that stand on more than one row, and those rows */
-  readonly repeated: (
-    as: Principal,
-    id: string,
-    asked: Asked,
-  ) => Effect.Effect<Paged<Repeated> & InColumns, DictionaryNotFound>
+    asked: { readonly edition?: string | undefined; readonly from: number },
+  ) => Effect.Effect<SheetPart, DictionaryNotFound>
   /** what is different between two editions, row by row */
   readonly compare: (
     as: Principal,
@@ -134,33 +127,6 @@ export interface ViewingMethods {
   >
   readonly uses: (as: Principal, id: string) => Effect.Effect<Uses, DictionaryNotFound>
 }
-
-/** rows with what is new in them, which is only said while it can be taken back */
-const viewsOf = (
-  tenantId: string,
-  edition: EditionRecord,
-  rows: readonly RowRecord[],
-): Effect.Effect<readonly RowView[], Effect.Error<ReturnType<typeof rowsByKey>>, Orm> =>
-  Effect.gen(function* () {
-    const fresh =
-      edition.state === 'draft' && edition.number > 1
-        ? rows.filter(({ since }) => since === edition.number).map(({ key }) => key)
-        : []
-    const before = { dictionaryId: edition.dictionaryId, number: edition.number - 1 }
-    const were = new Set((yield* rowsByKey(tenantId, before, fresh)).map(({ key }) => key))
-    const added = new Set(fresh.filter((key) => !were.has(key)))
-    return rows.map(({ key, number, revision, cells }): RowView => ({
-      key,
-      number,
-      revision,
-      ...readCells(edition.columns, cells),
-      change: added.has(key) ? 'added' : were.has(key) ? 'changed' : null,
-    }))
-  })
-
-/** whether two rows of one name say the same; the name itself may be written in two ways */
-const sameSaid = (columns: readonly Column[], one: Cells, other: Cells): boolean =>
-  columns.every(({ key, role }) => role === 'name' || (one[key] ?? '') === (other[key] ?? ''))
 
 export const makeViewing = (
   { withDb, access }: LibraryContext,
@@ -236,57 +202,46 @@ export const makeViewing = (
       ),
     ),
 
-    rows: Effect.fn('Dictionaries.rows')((as, id, asked) =>
+    sheet: Effect.fn('Dictionaries.sheet')((as, id, asked) =>
       withDb(
         Effect.gen(function* () {
+          const { tenantId } = as
           const edition = yield* readable(as, id, asked.edition)
-          const search = asked.search?.trim() ?? ''
-          const total = yield* countRows(as.tenantId, edition, search)
-          const { page, offset, size } = windowOf(asked, total)
-          const rows = yield* pageOfRows(as.tenantId, edition, { search, limit: size, offset })
-          return {
-            columns: edition.columns,
-            items: yield* viewsOf(as.tenantId, edition, rows),
-            total,
-            page,
-            pageSize: size,
-          }
-        }),
-      ),
-    ),
-
-    repeated: Effect.fn('Dictionaries.repeated')((as, id, asked) =>
-      withDb(
-        Effect.gen(function* () {
-          const edition = yield* readable(as, id)
-          const { columns } = edition
-          const named = yield* columnsOf(as.tenantId, edition, [nameColumn(columns)?.key ?? ''])
-          const groups = [...grouped(named, ({ said }) => plainName(said[0]!))].flatMap(
-            ([name, rows]) => (name === '' || rows.length < 2 ? [] : [rows]),
+          const { number, state, revision, columns } = edition
+          const total = yield* countRows(tenantId, edition, '')
+          const limit = partSize(columns.length)
+          const rows = yield* pageOfRows(tenantId, edition, {
+            search: '',
+            limit,
+            offset: asked.from,
+          })
+          // what is new in it is only said while it can be taken back
+          const open = state === 'draft' && number > 1
+          const before = { dictionaryId: id, number: number - 1 }
+          const fresh = open ? rows.filter(({ since }) => since === number) : []
+          const were = new Map(
+            (yield* rowsByKey(
+              tenantId,
+              before,
+              fresh.map(({ key }) => key),
+            )).map((row) => [row.key, row.cells]),
           )
-          const { page, offset, size } = windowOf(asked, groups.length)
-          const shown = groups.slice(offset, offset + size)
-          const number = new Map(shown.flat().map((row) => [row.key, row.number]))
-          const rows = yield* rowsByKey(as.tenantId, edition, [...number.keys()])
-          const views = yield* viewsOf(
-            as.tenantId,
-            edition,
-            rows.map((row) => ({ ...row, number: number.get(row.key)! })),
-          )
-          const byKey = new Map(views.map((row) => [row.key, row]))
+          const removed = open
+            ? (yield* countDifferences(tenantId, id, number - 1, number)).removed
+            : 0
           return {
+            edition: { id: edition.id, number, state, revision },
             columns,
-            items: shown.map((group): Repeated => {
-              const [first, ...others] = group.map(({ key }) => byKey.get(key)!)
-              return {
-                name: nameIn(columns, first!.cells),
-                same: others.every((row) => sameSaid(columns, row.cells, first!.cells)),
-                rows: [first!, ...others],
-              }
-            }),
-            total: groups.length,
-            page,
-            pageSize: size,
+            total,
+            removed,
+            from: asked.from,
+            rows: rows.map(({ key, position, cells, offered, since }): SheetLine => ({
+              key,
+              position,
+              cells,
+              ...(state === 'draft' && offered !== null ? { offered } : {}),
+              ...(open && since === number ? { was: were.get(key) ?? null } : {}),
+            })),
           }
         }),
       ),

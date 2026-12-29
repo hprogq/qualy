@@ -1,5 +1,5 @@
 import { distinctGrams, gramsOf } from '../search/grams.ts'
-import { type Column, initialsOf, namesIn, plainName, wordsIn } from './columns.ts'
+import { type Column, initialsOf, mainColumn, namesIn, plainName, wordsIn } from './columns.ts'
 
 // Which rows of a dictionary come nearest to some words.
 //
@@ -156,25 +156,63 @@ export interface NameList {
 const OTHERS = 0.98
 const TELLING_LEAST = 0.05
 
-/** the columns the names of a row stand in, its own first */
-export const nameColumns = (columns: readonly Column[]): readonly Column[] => [
-  ...columns.filter(({ role }) => role === 'name'),
-  ...columns.filter(({ role }) => role === 'other-names'),
-]
+/** the columns a name may stand in: words, and whatever is a part of what tells the rows apart */
+export const wordColumns = (columns: readonly Column[]): readonly Column[] =>
+  columns.filter(({ kind, prime }) => kind === 'text' || prime)
 
+/** as many rows as show what a column is for, and as few as show nothing */
+const SHOWN = 2_000
+const TELLING = 3
+
+/**
+ * Whether a column has what the things are called besides, each in a cell of
+ * its own or several in one: short for most of them, and not the same for
+ * many of them.
+ */
+export const callsThem = (names: readonly string[], cells: readonly string[]): boolean => {
+  const pairs = cells
+    .slice(0, SHOWN)
+    .flatMap((cell, n) => (cell === '' || !names[n] ? [] : [[cell, names[n]] as const]))
+  if (pairs.length < TELLING) return false
+  const own = new Set(pairs.map(([cell]) => cell)).size
+  const short = pairs.filter(([cell, name]) => namesIn(cell).some((one) => shortens(one, name)))
+  return own >= pairs.length * 0.8 && short.length >= pairs.length * 0.5
+}
+
+/**
+ * The names of a list: what stands in the columns of its key that are words,
+ * and what else the things are called where a column says that. Nobody marks
+ * such a column; it is told by what stands in it, once for every edition.
+ */
 export const listNames = (
-  /** as `nameColumns` has them */
+  /** as `wordColumns` has them */
   columns: readonly Column[],
   rows: readonly { readonly key: string; readonly said: readonly string[] }[],
 ): NameList => {
   const having = new Map<string, number[]>()
+  const main = mainColumn(
+    columns,
+    rows
+      .slice(0, SHOWN)
+      .map(({ said }) => Object.fromEntries(columns.map(({ key }, at) => [key, said[at] ?? '']))),
+  )
+  const mainAt = columns.findIndex((column) => column === main)
+  const under = (at: number) => rows.slice(0, SHOWN).map(({ said }) => said[at] ?? '')
+  const names = columns.flatMap((column, at) => {
+    if (at === mainAt || (column.prime && column.kind === 'text')) return [{ at, own: true }]
+    if (column.kind !== 'text' || column.prime) return []
+    return callsThem(under(mainAt), under(at)) ? [{ at, own: false }] : []
+  })
+  // its own name comes first, wherever it stands
+  const ordered = names.toSorted(
+    (a, b) => Number(b.at === mainAt) - Number(a.at === mainAt) || Number(b.own) - Number(a.own),
+  )
   const all = rows.flatMap(({ key, said }) =>
-    columns.flatMap((column, at) =>
-      (column.role === 'name' ? [said[at] ?? ''] : namesIn(said[at] ?? '')).flatMap((name) => {
+    ordered.flatMap(({ at, own }) =>
+      (own ? [said[at] ?? ''] : namesIn(said[at] ?? '')).flatMap((name) => {
         const read = saidOf(name)
         if (read.plain === '') return []
-        const sure = column.role === 'name' ? 1 : OTHERS
-        return [{ key, column: column.key, name, sure, said: read }]
+        return [{ key, column: columns[at]!.key, name, sure: own ? 1 : OTHERS, said: read }]
       }),
     ),
   )

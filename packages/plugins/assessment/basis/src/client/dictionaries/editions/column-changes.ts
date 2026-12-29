@@ -1,5 +1,5 @@
 import type { DictionaryColumn } from '../../api.ts'
-import { KIND, roleWords } from '../../words/dictionary-words.ts'
+import { KIND } from '../../words/dictionary-words.ts'
 import * as m from '#messages'
 
 /** what is otherwise about the columns of one edition than of another, a line to each thing */
@@ -25,9 +25,9 @@ export const columnChanges = (
                 to: KIND[column.kind][0](),
               }),
             ]),
-        ...(before.role === column.role || column.role === null
+        ...(before.prime === column.prime
           ? []
-          : [m.columns_diffRole({ name, role: roleWords(column.role) })]),
+          : [column.prime ? m.columns_diffKey({ name }) : m.columns_diffNoKey({ name })]),
         ...((before.options ?? []).join('\n') === (column.options ?? []).join('\n') ||
         column.kind !== 'choice'
           ? []

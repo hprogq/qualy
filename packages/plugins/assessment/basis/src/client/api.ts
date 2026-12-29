@@ -40,10 +40,8 @@ export type ListedDictionary = ApiResult<
 >['items'][number]
 export type Dictionary = ApiResult<typeof basisApi, Basis, 'getDictionary'>
 export type DictionaryEdition = Dictionary['editions'][number]
-export type RowsPage = ApiResult<typeof basisApi, Basis, 'listDictionaryRows'>
-export type DictionaryRow = RowsPage['items'][number]
-export type DictionaryColumn = RowsPage['columns'][number]
+export type SheetPart = ApiResult<typeof basisApi, Basis, 'getDictionarySheet'>
+export type DictionaryColumn = SheetPart['columns'][number]
 export type ColumnKind = DictionaryColumn['kind']
-export type RepeatedName = ApiResult<typeof basisApi, Basis, 'listRepeatedNames'>['items'][number]
 export type DictionaryComparison = ApiResult<typeof basisApi, Basis, 'compareDictionaryEditions'>
-export type BringPreview = ApiResult<typeof basisApi, Basis, 'openDictionaryImport'>
+export type OpenedFile = ApiResult<typeof basisApi, Basis, 'openDictionaryImport'>

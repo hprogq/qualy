@@ -6,7 +6,7 @@ import { Bone, Waits, Wave } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { WorkFrame } from '@qualy/ui/work-frame'
 import { Columns, Work } from '../charter/Bar.tsx'
-import { RowGrid } from './rows/RowGrid.tsx'
+import { GridWaiting } from './grid/GridWaiting.tsx'
 import * as m from '#messages'
 
 // A dictionary before it is here, in the frame it comes in: the same rail and
@@ -68,13 +68,7 @@ export function DictionaryOutline() {
                 </div>
               }
             >
-              <RowGrid
-                dictionaryId=""
-                columns={undefined}
-                rows={undefined}
-                adding={false}
-                onAdding={() => {}}
-              />
+              <GridWaiting />
             </Work>
           </Columns>
         </WorkFrame>

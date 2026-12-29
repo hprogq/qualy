@@ -5,8 +5,7 @@ import { DatePicker } from '@qualy/ui/date-picker'
 import { Input } from '@qualy/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@qualy/ui/select'
 import { useLocale } from '@qualy/web-i18n'
-import type { Cells } from '../../../dictionaries/columns.ts'
-import type { DictionaryColumn } from '../../api.ts'
+import type { Cells, Column } from '../../../dictionaries/columns.ts'
 import * as m from '#messages'
 
 const styles = stylex.create({
@@ -20,13 +19,13 @@ const WHOLE_DAY = /^\d{4}-\d{2}-\d{2}$/u
 /** what stands in a cell, in the way its column is for */
 function CellField({
   id,
-  column: { name, kind, role, options = [] },
+  column: { name, kind, options = [] },
   cell,
   locale,
   onWrite,
 }: {
   readonly id: string
-  readonly column: DictionaryColumn
+  readonly column: Column
   readonly cell: string
   readonly locale: string
   readonly onWrite: (cell: string) => void
@@ -79,9 +78,7 @@ function CellField({
       value={cell}
       maxLength={2_000}
       {...(kind === 'number' ? { inputMode: 'decimal' as const } : {})}
-      placeholder={
-        role === 'other-names' ? m.rows_otherNamesPlaceholder() : m.rows_cellPlaceholder({ name })
-      }
+      placeholder={m.rows_cellPlaceholder({ name })}
       onChange={(event) => onWrite(event.target.value)}
     />
   )
@@ -90,10 +87,13 @@ function CellField({
 /** a row of a dictionary written field by field, where there is no room for its table */
 export function RowForm({
   columns,
+  main,
   cells,
   onWrite,
 }: {
-  readonly columns: readonly DictionaryColumn[]
+  readonly columns: readonly Column[]
+  /** the column the row is known by, which has to be written */
+  readonly main: string
   readonly cells: Cells
   readonly onWrite: (cells: Cells) => void
 }) {
@@ -101,7 +101,7 @@ export function RowForm({
   return (
     <div {...stylex.props(styles.form)}>
       {columns.map((column) => (
-        <Field key={column.key} label={column.name} required={column.role === 'name'}>
+        <Field key={column.key} label={column.name} required={column.key === main}>
           {(id) => (
             <CellField
               id={id}

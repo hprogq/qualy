@@ -51,6 +51,8 @@ export interface EditionRecord {
   readonly number: number
   readonly state: EditionState
   readonly name: string
+  /** what whoever published it calls it; null for as long as nobody has, and where nobody did */
+  readonly label: string | null
   readonly columns: readonly Column[]
   readonly rows: number
   readonly repeated: number
@@ -68,6 +70,7 @@ const EDITION = [
   'number',
   'state',
   'name',
+  'label',
   'columns',
   'rows',
   'repeated',
@@ -187,7 +190,9 @@ export const changeEdition = (
   change: Partial<{
     readonly state: EditionState
     readonly name: string
+    readonly label: string
     readonly columns: readonly Column[]
+    readonly revision: number
     readonly rows: number
     readonly repeated: number
     readonly changes: number
@@ -200,12 +205,12 @@ export const changeEdition = (
   return db.query((k) =>
     k
       .updateTable('DictionaryEdition')
-      .set((eb) => ({
+      .set({
         ...plain,
-        ...(columns ? { columns: jsonb([...columns]), revision: eb('revision', '+', 1) } : {}),
+        ...(columns ? { columns: jsonb([...columns]) } : {}),
         updatedAt: at,
         updatedBy: userId,
-      }))
+      })
       .where('tenantId', '=', tenantId)
       .where('id', '=', id)
       .execute(),
@@ -233,24 +238,13 @@ export interface RowRecord {
   /** the edition it stands in as it does since */
   readonly since: number
   readonly cells: Cells
+  /** what a file has otherwise, which is said of the draft alone */
+  readonly offered: Cells | null
 }
 
 type Of = Pick<EditionRecord, 'dictionaryId' | 'number'>
 
-const FIELDS = sql`r.key, r.position, r.revision, r.since, r.cells`
-
-/** every row of an edition, in its order */
-export const rowsOf = (tenantId: string, edition: Of) =>
-  db.query((k) =>
-    sql<RowRecord>`
-      select ${FIELDS}, (row_number() over (order by r.position, r.key))::int as number
-      from dictionary_rows r
-      where ${standsIn(tenantId, edition)}
-      order by r.position, r.key
-    `
-      .execute(k as never)
-      .then(({ rows }) => rows as readonly RowRecord[]),
-  )
+const FIELDS = sql`r.key, r.position, r.revision, r.since, r.cells, r.offered`
 
 /** what stands in some columns of every row of an edition, in the order of both */
 export const columnsOf = (tenantId: string, edition: Of, keys: readonly string[]) =>
@@ -341,33 +335,12 @@ export const rowsByKey = (tenantId: string, edition: Of, keys: readonly string[]
           .then(({ rows }) => rows as readonly Omit<RowRecord, 'number'>[]),
       )
 
-/** the rows that stand after a place, in their order: the ones somebody has just added */
-export const keysAfter = (tenantId: string, edition: Of, position: number) =>
-  db.query((k) =>
-    sql<{ key: string }>`
-      select r.key from dictionary_rows r
-      where ${standsIn(tenantId, edition)} and r.position > ${position}
-      order by r.position, r.key
-    `
-      .execute(k as never)
-      .then(({ rows }) => rows.map(({ key }) => key)),
-  )
-
-export const lastPosition = (tenantId: string, edition: Of) =>
-  db.query((k) =>
-    sql<{ last: number | null }>`
-      select max(r.position) as last from dictionary_rows r where ${standsIn(tenantId, edition)}
-    `
-      .execute(k as never)
-      .then(({ rows }) => rows[0]?.last ?? 0),
-  )
-
 export interface RowWrite {
-  /** null for a row that is new */
+  /** null for a row nobody has given one yet */
   readonly key: string | null
   readonly position: number
-  readonly revision: number
   readonly cells: Cells
+  readonly offered?: Cells | null
 }
 
 /** as many rows as go in with one statement */
@@ -408,6 +381,69 @@ export const removeRows = (tenantId: string, edition: Of, keys: readonly string[
   Effect.forEach(keysInParts(keys), (some) => closeRows(tenantId, edition, some), { discard: true })
 
 /**
+ * Says of rows as they stand in the draft what a file has otherwise, or that
+ * nothing is left to decide. What they say themselves is not touched by it.
+ */
+export const offerTo = (
+  tenantId: string,
+  { dictionaryId }: Of,
+  rows: readonly { readonly key: string; readonly offered: Cells | null }[],
+) =>
+  Effect.forEach(
+    keysInParts(rows),
+    (some) =>
+      db.query((k) =>
+        sql`
+          update dictionary_rows r set offered = nullif(o.offered, 'null'::jsonb)
+          from jsonb_to_recordset(${JSON.stringify(some)}::jsonb) as o(key uuid, offered jsonb)
+          where r.tenant_id = ${tenantId} and r.dictionary_id = ${dictionaryId}
+            and r.until is null and r.key = o.key
+        `.execute(k as never),
+      ),
+    { discard: true },
+  )
+
+/** nothing of a dictionary is left to decide about */
+export const settleOffers = (tenantId: string, dictionaryId: string) =>
+  db.query((k) =>
+    k
+      .updateTable('DictionaryRow')
+      .set({ offered: null })
+      .where('tenantId', '=', tenantId)
+      .where('dictionaryId', '=', dictionaryId)
+      .where('offered', 'is not', null)
+      .execute(),
+  )
+
+/** how many rows of the draft have a cell somebody has to decide about */
+export const countOffered = (tenantId: string, edition: Of) =>
+  db.query((k) =>
+    sql<{ many: number }>`
+      select count(*)::int as many from dictionary_rows r
+      where ${standsIn(tenantId, edition)} and r.offered is not null
+    `
+      .execute(k as never)
+      .then(({ rows }) => rows[0]?.many ?? 0),
+  )
+
+/** every row of an edition as the first of another dictionary, each under the key it has */
+export const copyRows = (
+  tenantId: string,
+  from: Of,
+  { dictionaryId, number }: Of,
+  { at, userId }: By,
+) =>
+  db.query((k) =>
+    sql`
+      insert into dictionary_rows (tenant_id, dictionary_id, key, since, position, cells, offered,
+        changed_at, changed_by)
+      select r.tenant_id, ${dictionaryId}, r.key, ${number}, r.position, r.cells, r.offered,
+        ${at}, ${userId}
+      from dictionary_rows r where ${standsIn(tenantId, from)}
+    `.execute(k as never),
+  )
+
+/**
  * Writes rows into the edition being worked on. The edition before keeps the
  * ones it has, and a row that says again what it said there is the one it was.
  */
@@ -426,7 +462,7 @@ export const writeRows = Effect.fnUntraced(function* (
         : yield* db.query((k) =>
             k
               .selectFrom('DictionaryRow')
-              .select(['id', 'key', 'cells', 'position'])
+              .select(['id', 'key', 'cells', 'position', 'revision'])
               .where('tenantId', '=', tenantId)
               .where('dictionaryId', '=', edition.dictionaryId)
               .where('until', '=', edition.number)
@@ -436,11 +472,7 @@ export const writeRows = Effect.fnUntraced(function* (
     const was = new Map(before.map((row) => [row.key, row]))
     const again = some.flatMap((row) => {
       const there = row.key === null ? undefined : was.get(row.key)
-      const same =
-        there !== undefined &&
-        there.position === row.position &&
-        sameWritten(there.cells, row.cells)
-      return same ? [there] : []
+      return there !== undefined && sameRow(there, row) ? [there] : []
     })
     if (again.length > 0) {
       yield* db.query((k) =>
@@ -457,20 +489,28 @@ export const writeRows = Effect.fnUntraced(function* (
       )
     }
     const back = new Set(again.map(({ key }) => key))
+    yield* offerTo(
+      tenantId,
+      edition,
+      some.flatMap(({ key, offered }) =>
+        key !== null && back.has(key) && offered ? [{ key, offered }] : [],
+      ),
+    )
     const fresh = some.filter(({ key }) => key === null || !back.has(key))
     if (fresh.length === 0) continue
     yield* db.query((k) =>
       k
         .insertInto('DictionaryRow')
         .values(
-          fresh.map(({ key, position, revision, cells }) => ({
+          fresh.map(({ key, position, cells, offered }) => ({
             tenantId,
             dictionaryId: edition.dictionaryId,
             key: key ?? sql<string>`uuidv7()`,
             since: edition.number,
             position,
             cells: jsonb(cells),
-            revision,
+            offered: offered ? jsonb(offered) : null,
+            revision: (key === null ? 0 : (was.get(key)?.revision ?? 0)) + 1,
             changedAt: at,
             changedBy: userId,
           })),
@@ -480,9 +520,16 @@ export const writeRows = Effect.fnUntraced(function* (
   }
 })
 
-const sameWritten = (one: Cells, other: Cells): boolean => {
-  const keys = new Set([...Object.keys(one), ...Object.keys(other)])
-  return [...keys].every((key) => (one[key] ?? '') === (other[key] ?? ''))
+/** whether a row stands where it stood and says what it said */
+export const sameRow = (
+  one: Pick<RowWrite, 'position' | 'cells'>,
+  other: Pick<RowWrite, 'position' | 'cells'>,
+): boolean => {
+  const keys = new Set([...Object.keys(one.cells), ...Object.keys(other.cells)])
+  return (
+    one.position === other.position &&
+    [...keys].every((key) => (one.cells[key] ?? '') === (other.cells[key] ?? ''))
+  )
 }
 
 /** how many rows are new, otherwise or gone in an edition against the one before it */
@@ -500,6 +547,7 @@ export const changedRows = (tenantId: string, { dictionaryId, number }: Of) =>
 /** puts everything back as the edition before had it */
 export const dropRowsOf = (tenantId: string, { dictionaryId, number }: Of) =>
   Effect.gen(function* () {
+    yield* settleOffers(tenantId, dictionaryId)
     yield* db.query((k) =>
       k
         .deleteFrom('DictionaryRow')
@@ -587,19 +635,52 @@ export const filesOf = (tenantId: string, dictionaryId: string) =>
       .execute(),
   )
 
-/** forgets what was brought into an edition that will never be, and says which files it was */
-export const dropFilesOf = (tenantId: string, { dictionaryId, number }: Of) =>
-  db
-    .query((k) =>
-      k
-        .deleteFrom('DictionaryImport')
-        .where('tenantId', '=', tenantId)
-        .where('dictionaryId', '=', dictionaryId)
-        .where('appliedTo', '=', number)
-        .returning('attachmentId')
-        .execute(),
-    )
-    .pipe(Effect.map((rows) => rows.map(({ attachmentId }) => attachmentId)))
+/**
+ * Forgets what was brought into an edition that will never be, and says which
+ * of the files nothing was made of any more: another dictionary may have come
+ * out of the same one, or be a copy of this.
+ */
+export const dropFilesOf = Effect.fnUntraced(function* (
+  tenantId: string,
+  { dictionaryId, number }: Of,
+) {
+  const dropped = yield* db.query((k) =>
+    k
+      .deleteFrom('DictionaryImport')
+      .where('tenantId', '=', tenantId)
+      .where('dictionaryId', '=', dictionaryId)
+      .where('appliedTo', '=', number)
+      .returning('attachmentId')
+      .execute(),
+  )
+  const files = [...new Set(dropped.map(({ attachmentId }) => attachmentId))]
+  if (files.length === 0) return files
+  const left = yield* db.query((k) =>
+    k
+      .selectFrom('DictionaryImport')
+      .select('attachmentId')
+      .where('tenantId', '=', tenantId)
+      .where('attachmentId', 'in', files)
+      .execute(),
+  )
+  const held = new Set(left.map(({ attachmentId }) => attachmentId))
+  return files.filter((id) => !held.has(id))
+})
+
+/** the files a dictionary was made of, for one that is made of it */
+export const copyFiles = (tenantId: string, from: Of, { dictionaryId, number }: Of, { at }: By) =>
+  db.query((k) =>
+    sql`
+      insert into dictionary_imports (tenant_id, dictionary_id, attachment_id, file_name, tables,
+        created_at, created_by, applied_to, applied_at)
+      select distinct on (i.attachment_id) i.tenant_id, ${dictionaryId}, i.attachment_id,
+        i.file_name, null::jsonb, i.created_at, i.created_by, ${number}, ${at}
+      from dictionary_imports i
+      where i.tenant_id = ${tenantId} and i.dictionary_id = ${from.dictionaryId}
+        and i.applied_to <= ${from.number}
+      order by i.attachment_id, i.created_at
+    `.execute(k as never),
+  )
 
 /** how somebody is called now, for whoever sees who did something */
 export const namesOf = (tenantId: string, userIds: readonly string[]) =>

@@ -65,14 +65,16 @@ export const DictionaryEdition = defineEntity({
     /** which edition of it this is, from 1 */
     number: p.integer(),
     state: p.string().length(15),
-    /** what it was called when it was published */
+    /** what the dictionary was called when it was published */
     name: p.string().length(255),
+    /** what whoever published it calls this edition of it */
+    label: p.string().length(100).nullable(),
     columns: p.json<Column[]>(),
-    /** how many rows it has, how many names stand on more than one, and how much is new in it */
+    /** how many rows it has, how many of its keys stand on more than one, and how much is new in it */
     rows: p.integer().default(0),
     repeated: p.integer().default(0),
     changes: p.integer().default(0),
-    /** one more with every change of its columns */
+    /** one more every time anything of it is saved */
     revision: p.integer().default(1),
     createdAt: p.datetime(),
     createdBy: p.uuid(),
@@ -119,9 +121,15 @@ export const DictionaryRow = defineEntity({
     /** the first edition it stands in as it does, and the first it does not */
     since: p.integer(),
     until: p.integer().nullable(),
-    position: p.integer(),
+    /** a row that is put between two others stands between them, and moves none of them */
+    position: p.float().columnType('double precision'),
     /** what is in its cells as it was written, by the keys of the columns */
     cells: p.json<Cells>(),
+    /**
+     * What a file has otherwise for some of them, until somebody decides. It is
+     * said of the draft alone, and no edition is published while any is left.
+     */
+    offered: p.json<Cells>().nullable(),
     /** one more with every change of the row */
     revision: p.integer().default(1),
     changedAt: p.datetime(),
@@ -174,8 +182,9 @@ export const DictionaryShare = defineEntity({
 })
 
 /**
- * A file somebody brought for a dictionary, and the tables that were found in
- * it, for as long as they decide what is to become of them.
+ * A file somebody brought, and the tables that were found in it for as long
+ * as they decide what is to become of them. It is of no dictionary until then;
+ * a file two were made of is there once for each.
  */
 export const DictionaryImport = defineEntity({
   name: 'DictionaryImport',
@@ -183,7 +192,7 @@ export const DictionaryImport = defineEntity({
   properties: {
     id: p.uuid().primary().defaultRaw('uuidv7()'),
     tenantId: tenantOf('dictionary_imports_tenant_id_tenants_id_fkey'),
-    dictionaryId: p.uuid(),
+    dictionaryId: p.uuid().nullable(),
     attachmentId: p.uuid(),
     fileName: p.string().length(255),
     /** nothing any more once it is in the dictionary */
@@ -198,7 +207,7 @@ export const DictionaryImport = defineEntity({
     {
       name: 'chk_dictionary_imports_applied_shape',
       expression:
-        '(applied_at IS NULL) = (applied_to IS NULL) AND (applied_at IS NULL) = (tables IS NOT NULL)',
+        '(applied_at IS NULL) = (applied_to IS NULL) AND (applied_at IS NULL) = (tables IS NOT NULL) AND (applied_at IS NULL OR dictionary_id IS NOT NULL)',
     },
   ],
   indexes: [

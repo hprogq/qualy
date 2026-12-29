@@ -3,16 +3,18 @@ import type {
   Dictionary,
   DictionaryColumn,
   DictionaryEdition,
-  DictionaryRow,
   ListedDictionary,
+  OpenedFile,
+  SheetPart,
 } from '../../src/client/api.ts'
-import { type Cells, readCells } from '../../src/dictionaries/columns.ts'
-import { repeatedNames, sameCells } from '../../src/dictionaries/planning.ts'
+import type { Cells } from '../../src/dictionaries/columns.ts'
+import { keyOf, primesOf, repeatedIn } from '../../src/dictionaries/keys.ts'
 
 // Dictionaries on a server that is only there in name: one of them keeps what
 // it is sent, and a test may put anything in between.
 
 export const DICTIONARY = '01920000-0000-7000-8000-0000000000d1'
+export const COPY = '01920000-0000-7000-8000-0000000000d2'
 const NOW = '2026-09-01T02:00:00.000Z'
 const idOf = (kind: string, at: number) =>
   `01920000-0000-7000-${kind}-${String(at).padStart(12, '0')}`
@@ -20,34 +22,37 @@ export const UNIT = { id: idOf('c000', 1), name: '资料处' }
 export const OTHER_UNIT = { id: idOf('c000', 2), name: '北区' }
 
 export const COLUMNS: readonly DictionaryColumn[] = [
-  { key: 'name', name: '机构名称', kind: 'text', role: 'name' },
-  { key: 'aka', name: '简称', kind: 'text', role: 'other-names' },
-  { key: 'grade', name: '级别', kind: 'choice', role: null, options: ['甲级', '乙级'] },
-  { key: 'since', name: '收录年份', kind: 'number', role: null },
-  { key: 'until', name: '有效期至', kind: 'date', role: null },
-  { key: 'closed', name: '停办', kind: 'flag', role: null },
+  { key: 'name', name: '机构名称', kind: 'text', prime: true },
+  { key: 'aka', name: '简称', kind: 'text', prime: false },
+  { key: 'grade', name: '级别', kind: 'choice', prime: false, options: ['甲级', '乙级'] },
+  { key: 'since', name: '收录年份', kind: 'number', prime: false },
+  { key: 'until', name: '有效期至', kind: 'date', prime: false },
+  { key: 'closed', name: '停办', kind: 'flag', prime: false },
 ]
 
-interface Kept {
+export interface Kept {
   readonly key: string
-  readonly revision: number
+  readonly position: number
   readonly cells: Cells
+  readonly offered?: Cells
 }
 interface Book {
   readonly columns: readonly DictionaryColumn[]
   readonly rows: readonly Kept[]
+  readonly label?: string
 }
 
 let made = 0
 /** a row as it is kept, by the cells it says something in */
-export const row = (name: string, cells: Cells = {}): Kept => ({
-  key: idOf('9000', ++made),
-  revision: 1,
-  cells: { name, ...cells },
-})
+export const row = (name: string, cells: Cells = {}): Kept => {
+  made += 1
+  return { key: idOf('9000', made), position: made, cells: { name, ...cells } }
+}
 
-const said = (cells: Cells): Cells =>
-  Object.fromEntries(Object.entries(cells).filter(([, cell]) => cell !== ''))
+const same = (one: Cells, other: Cells) => {
+  const keys = new Set([...Object.keys(one), ...Object.keys(other)])
+  return [...keys].every((key) => (one[key] ?? '') === (other[key] ?? ''))
+}
 
 export const dictionaryServer = (given: {
   /** what was published, the oldest first */
@@ -55,36 +60,31 @@ export const dictionaryServer = (given: {
   /** what is being changed; left out, it is what was published last */
   readonly draft?: Partial<Book>
   readonly dictionary?: Partial<Dictionary>
+  /** as many rows as are read at once */
+  readonly atOnce?: number
 }) => {
   const published: Book[] = [...(given.published ?? [])]
   let name = given.dictionary?.name ?? '合作机构名录'
   let withdrawn = false
+  let revision = 1
   const last = () => published.at(-1)
-  const begin = (): Book => ({ columns: COLUMNS, rows: [], ...last(), ...given.draft })
-  let draft: Book | null = given.draft === undefined && published.length > 0 ? null : begin()
-  let columnsAt = 1
+  let draft: Book | null =
+    given.draft === undefined && published.length > 0
+      ? null
+      : { columns: COLUMNS, rows: [], ...last(), ...given.draft }
   const now = (): Book => draft ?? last()!
-  const write = (to: (book: Book) => Book) => {
-    draft = to(now())
-  }
+  /** the edition the reader works with, by its number */
+  const at = () => (draft === null ? published.length : published.length + 1)
 
-  const nameOf = ({ cells }: Kept) => cells['name'] ?? ''
-  const changeOf = ({ key, cells }: Kept, before: Book | undefined): DictionaryRow['change'] => {
-    const was = before?.rows.find((one) => one.key === key)
-    if (before === undefined) return null
-    return was === undefined
-      ? 'added'
-      : sameCells(now().columns, was.cells, cells)
-        ? null
-        : 'changed'
-  }
   const changesOf = (book: Book): number => {
     const before = last()
     if (before === undefined) return book.rows.length
-    const keys = new Set(book.rows.map(({ key }) => key))
+    const was = new Map(before.rows.map((one) => [one.key, one]))
+    const is = new Set(book.rows.map(({ key }) => key))
     return (
-      book.rows.filter((one) => changeOf(one, before) !== null).length +
-      before.rows.filter(({ key }) => !keys.has(key)).length +
+      book.rows.filter(({ key, cells }) => !was.has(key) || !same(was.get(key)!.cells, cells))
+        .length +
+      before.rows.filter(({ key }) => !is.has(key)).length +
       (JSON.stringify(before.columns) === JSON.stringify(book.columns) ? 0 : 1)
     )
   }
@@ -93,12 +93,13 @@ export const dictionaryServer = (given: {
     number,
     state,
     name,
+    label: state === 'draft' ? null : (book.label ?? null),
     columns: [...book.columns],
     rows: book.rows.length,
-    repeated: repeatedNames(book.rows.map(nameOf)),
+    repeated: repeatedIn(book.columns, book.rows).length,
     changes: state === 'draft' ? changesOf(book) : 0,
     files: [],
-    revision: columnsAt,
+    revision,
     createdAt: NOW,
     updatedAt: NOW,
     publishedAt: state === 'draft' ? null : NOW,
@@ -106,8 +107,8 @@ export const dictionaryServer = (given: {
   })
   const detail = (): Dictionary => {
     const editions = published
-      .map((book, at) =>
-        editionOf(book, at + 1, at === published.length - 1 ? 'published' : 'replaced'),
+      .map((book, n) =>
+        editionOf(book, n + 1, n === published.length - 1 ? 'published' : 'replaced'),
       )
       .toReversed()
     return {
@@ -126,33 +127,6 @@ export const dictionaryServer = (given: {
       editions,
     }
   }
-  const lineOf = (one: Kept, number: number, book: Book): DictionaryRow => {
-    const { cells, odd } = readCells(book.columns, one.cells)
-    return {
-      key: one.key,
-      number,
-      revision: one.revision,
-      cells: { ...cells },
-      odd: [...odd],
-      change: book === draft ? changeOf(one, last()) : null,
-    }
-  }
-  const pageOf = <T,>(all: readonly T[], page = '1', limit = '50') => {
-    const [size, asked] = [Number(limit), Number(page)]
-    const at = Math.max(1, Math.min(asked, Math.ceil(all.length / size)))
-    return {
-      items: all.slice((at - 1) * size, at * size),
-      total: all.length,
-      page: at,
-      pageSize: size,
-    }
-  }
-  const after = () => ({
-    editionId: idOf('e000', published.length + 1),
-    rows: now().rows.length,
-    repeated: repeatedNames(now().rows.map(nameOf)),
-    changes: changesOf(now()),
-  })
 
   /** every request that changes something, in the order it came */
   const sent: { readonly to: string; readonly payload: unknown }[] = []
@@ -163,9 +137,7 @@ export const dictionaryServer = (given: {
     <Request,>(to: string, answer: (request: Request) => unknown) =>
     (request: Request) =>
       Effect.suspend(() => {
-        if (!READS.test(to)) {
-          sent.push({ to, payload: (request as { payload?: unknown }).payload })
-        }
+        if (!READS.test(to)) sent.push({ to, payload: (request as { payload?: unknown }).payload })
         const other = instead.get(to)
         if (other !== undefined) {
           instead.delete(to)
@@ -174,169 +146,172 @@ export const dictionaryServer = (given: {
         return Effect.succeed(answer(request))
       })
 
-  type Asked = { query: Partial<Record<'page' | 'limit' | 'search' | 'edition', string>> }
+  const sheet = (query: { readonly edition?: string; readonly from?: string }): SheetPart => {
+    const older = published.findIndex((_, n) => idOf('e000', n + 1) === query.edition)
+    const book = older === -1 ? now() : published[older]!
+    const open = older === -1 && draft !== null
+    const before = open ? last() : undefined
+    const was = new Map(before?.rows.map((one) => [one.key, one.cells]))
+    const rows = book.rows.toSorted((one, other) => one.position - other.position)
+    const from = Number(query.from ?? 0)
+    const is = new Set(rows.map(({ key }) => key))
+    return {
+      edition: {
+        id: idOf('e000', older === -1 ? at() : older + 1),
+        number: older === -1 ? at() : older + 1,
+        state: open ? 'draft' : 'published',
+        revision,
+      },
+      columns: [...book.columns],
+      total: rows.length,
+      removed: before?.rows.filter(({ key }) => !is.has(key)).length ?? 0,
+      from,
+      rows: rows.slice(from, from + (given.atOnce ?? 2_000)).map((one) => ({
+        ...one,
+        ...(before !== undefined && !same(was.get(one.key) ?? {}, one.cells)
+          ? { was: was.get(one.key) ?? null }
+          : {}),
+      })),
+    }
+  }
+  interface Wish {
+    readonly columns?: readonly DictionaryColumn[]
+    readonly rows: readonly Kept[]
+    readonly removed: readonly string[]
+  }
+  const save = ({ columns, rows, removed }: Wish) => {
+    const book = now()
+    const gone = new Set([...removed, ...rows.map(({ key }) => key)])
+    draft = {
+      columns: columns ?? book.columns,
+      rows: [...book.rows.filter(({ key }) => !gone.has(key)), ...rows],
+    }
+    revision += 1
+    return {
+      editionId: idOf('e000', at()),
+      revision,
+      rows: draft.rows.length,
+      repeated: repeatedIn(draft.columns, draft.rows).length,
+      changes: changesOf(draft),
+    }
+  }
+
   return {
     sent,
     instead,
-    /** what the rows say by now, by the names of the columns they stand in */
-    rows: () => now().rows.map(({ cells }) => cells),
+    /** what the rows say by now, in their order */
+    rows: () =>
+      now()
+        .rows.toSorted((one, other) => one.position - other.position)
+        .map(({ cells }) => cells),
     columns: () => now().columns,
-    /** somebody else changes a row, unseen by whoever has the page open */
-    elsewhere: (at: number, cells: Cells) =>
-      write((book) => ({
-        ...book,
-        rows: book.rows.map((one, n) =>
-          n === at
-            ? { ...one, revision: one.revision + 1, cells: said({ ...one.cells, ...cells }) }
-            : one,
-        ),
-      })),
+    editions: () => published.map(({ label }) => label),
+    /** what tells the rows apart, said shortly */
+    keys: () => now().rows.map(({ cells }) => keyOf(primesOf(now().columns), cells)),
     answers: {
       getDictionary: answers('getDictionary', detail),
-      listDictionaryRows: answers('listDictionaryRows', ({ query }: Asked) => {
-        const older = published.find((_, at) => idOf('e000', at + 1) === query.edition)
-        const book = older ?? now()
-        const all = book.rows
-          .map((one, at) => lineOf(one, at + 1, book))
-          .filter(({ cells }) =>
-            Object.values(cells).some((cell) => cell.includes(query.search ?? '')),
-          )
-        return { ...pageOf(all, query.page, query.limit), columns: [...book.columns] }
-      }),
-      addDictionaryRows: answers(
-        'addDictionaryRows',
-        ({ payload }: { payload: { rows: readonly Cells[] } }) => {
-          const fresh = payload.rows.map((cells) => ({ ...row(''), cells: said(cells) }))
-          write((book) => ({ ...book, rows: [...book.rows, ...fresh] }))
-          return { ...after(), keys: fresh.map(({ key }) => key) }
+      getDictionarySheet: answers(
+        'getDictionarySheet',
+        ({ query }: { query: { edition?: string; from?: string } }) => sheet(query),
+      ),
+      putDictionarySheet: answers('putDictionarySheet', ({ payload }: { payload: Wish }) =>
+        save(payload),
+      ),
+      copyDictionary: answers('copyDictionary', () => ({
+        dictionaryId: COPY,
+        editionId: idOf('e000', 90),
+        revision: 1,
+        rows: now().rows.length,
+        repeated: 0,
+        changes: 0,
+      })),
+      publishDictionary: answers(
+        'publishDictionary',
+        ({ payload }: { payload: { label: string } }) => {
+          published.push({ ...now(), label: payload.label })
+          draft = null
+          return { number: published.length }
         },
       ),
-      changeDictionaryRow: answers(
-        'changeDictionaryRow',
-        ({ params, payload }: { params: { key: string }; payload: { cells: Cells } }) => {
-          let revision = 0
-          write((book) => ({
-            ...book,
-            rows: book.rows.map((one) => {
-              if (one.key !== params.key) return one
-              revision = one.revision + 1
-              return { ...one, revision, cells: said({ ...one.cells, ...payload.cells }) }
-            }),
-          }))
-          return { ...after(), revision }
-        },
-      ),
-      removeDictionaryRows: answers(
-        'removeDictionaryRows',
-        ({ payload }: { payload: { keys: readonly string[] } }) => {
-          write((book) => ({
-            ...book,
-            rows: book.rows.filter(({ key }) => !payload.keys.includes(key)),
-          }))
-          return after()
-        },
-      ),
-      mergeDictionaryRows: answers(
-        'mergeDictionaryRows',
-        ({ payload }: { payload: { keys: readonly string[]; cells: Cells } }) => {
-          const [first, ...others] = payload.keys
-          write((book) => ({
-            ...book,
-            rows: book.rows
-              .filter(({ key }) => !others.includes(key))
-              .map((one) => (one.key === first ? { ...one, cells: payload.cells } : one)),
-          }))
-          return { ...after(), key: first }
-        },
-      ),
-      putDictionaryColumns: answers(
-        'putDictionaryColumns',
-        ({ payload }: { payload: { columns: readonly DictionaryColumn[] } }) => {
-          columnsAt += 1
-          write((book) => ({
-            ...book,
-            columns: payload.columns.map((one, at) => ({
-              ...one,
-              key: one.key ?? `new-${String(at)}`,
-            })),
-          }))
-          return { ...after(), columns: [...now().columns], revision: columnsAt }
-        },
-      ),
-      listRepeatedNames: answers('listRepeatedNames', ({ query }: Asked) => {
-        const lines = now().rows.map((one, at) => lineOf(one, at + 1, now()))
-        const names = [...new Set(lines.map(({ cells }) => cells['name'] ?? ''))]
-        const groups = names.flatMap((one) => {
-          const rows = lines.filter(({ cells }) => (cells['name'] ?? '') === one)
-          if (rows.length < 2) return []
-          return [
-            {
-              name: one,
-              same: new Set(rows.map(({ cells }) => JSON.stringify(cells))).size === 1,
-              rows,
-            },
-          ]
-        })
-        return { ...pageOf(groups, query.page, query.limit), columns: [...now().columns] }
-      }),
-      compareDictionaryEditions: answers('compareDictionaryEditions', ({ query }: Asked) => {
-        const { from, to } = query as { from: string; to: string }
-        const bookOf = (id: string) =>
-          published.find((_, at) => idOf('e000', at + 1) === id) ?? now()
-        const [was, is] = [bookOf(from), bookOf(to)]
-        const before = new Map(was.rows.map(({ key, cells }) => [key, cells]))
-        const behind = new Set(is.rows.map(({ key }) => key))
-        const changes = [
-          ...is.rows.flatMap(({ key, cells }) => {
-            const old = before.get(key)
-            if (old !== undefined && sameCells(is.columns, old, cells)) return []
-            return [{ key, was: old ?? null, now: cells }]
-          }),
-          ...was.rows.flatMap(({ key, cells }) =>
-            behind.has(key) ? [] : [{ key, was: cells, now: null }],
-          ),
-        ]
-        return {
-          ...pageOf(changes, query.page, query.limit),
-          from: [...was.columns],
-          to: [...is.columns],
-          added: changes.filter((one) => one.was === null).length,
-          removed: changes.filter((one) => one.now === null).length,
-          changed: changes.filter((one) => one.was !== null && one.now !== null).length,
-        }
-      }),
-      publishDictionary: answers('publishDictionary', () => {
-        published.push(now())
-        draft = null
-        return { number: published.length }
-      }),
       discardDictionaryDraft: answers('discardDictionaryDraft', () => {
         draft = null
+        revision = 1
       }),
       withdrawDictionary: answers(
         'withdrawDictionary',
         ({ payload }: { payload: { withdrawn: boolean } }) => {
-          ;({ withdrawn } = payload)
+          withdrawn = payload.withdrawn
         },
       ),
       renameDictionary: answers(
         'renameDictionary',
         ({ payload }: { payload: { name: string } }) => {
-          ;({ name } = payload)
+          name = payload.name
         },
       ),
+      compareDictionaryEditions: answers('compareDictionaryEditions', () => {
+        const [before, after] = [published.at(draft === null ? -2 : -1)!, now()]
+        const was = new Map(before.rows.map((one) => [one.key, one.cells]))
+        const is = new Map(after.rows.map((one) => [one.key, one.cells]))
+        const items = [...new Set([...was.keys(), ...is.keys()])]
+          .map((key) => ({ key, was: was.get(key) ?? null, now: is.get(key) ?? null }))
+          .filter((one) => !same(one.was ?? {}, one.now ?? {}))
+        return {
+          items,
+          total: items.length,
+          page: 1,
+          pageSize: 50,
+          from: [...before.columns],
+          to: [...after.columns],
+          added: items.filter((one) => one.was === null).length,
+          removed: items.filter((one) => one.now === null).length,
+          changed: items.filter((one) => one.was !== null && one.now !== null).length,
+        }
+      }),
       listDictionaryUses: answers('listDictionaryUses', () => ({ uses: [] })),
+      getDictionarySharing: answers('getDictionarySharing', () => ({ units: [], token: 't' })),
       listCharterUnits: answers('listCharterUnits', () => ({
         units: [{ ...UNIT, parentId: null, depth: 0 }],
       })),
-      getDictionarySharing: answers('getDictionarySharing', () => ({ units: [], token: 'none' })),
     },
   }
 }
 
 export type DictionaryServer = ReturnType<typeof dictionaryServer>
 
-/** one line of the list */
+/** a file somebody hands over, and what the server finds in it */
+export const fileServer = (
+  opened: Partial<OpenedFile>,
+  list: {
+    readonly columns: readonly { readonly name: string; readonly kind: 'text' }[]
+    readonly rows: readonly (readonly string[])[]
+  } = { columns: [], rows: [] },
+) => ({
+  prepareDictionaryUpload: () =>
+    Effect.succeed({
+      reservationId: idOf('f000', 2),
+      attachmentId: idOf('f000', 3),
+      grant: { driver: 'browser-suite', payload: {} },
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    }),
+  openDictionaryImport: () =>
+    Effect.succeed({
+      importId: idOf('f000', 1),
+      fileName: '机构清单.xlsx',
+      tables: [{ name: '清单', pages: null, rows: 3, columns: ['名称', '等级'], chosen: true }],
+      together: false,
+      ...opened,
+    } satisfies OpenedFile),
+  listDictionaryImportRows: ({ query }: { query: { from?: string } }) =>
+    Effect.succeed({
+      columns: list.columns,
+      total: list.rows.length,
+      from: Number(query.from ?? 0),
+      rows: list.rows.slice(Number(query.from ?? 0)),
+    }),
+})
+
+/** one as the list of them has it */
 export const listed = (at: number, more: Partial<ListedDictionary> = {}): ListedDictionary => ({
   id: idOf('d000', at),
   name: `名录 ${String(at)}`,

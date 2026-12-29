@@ -23,7 +23,8 @@ const REFUSED: Readonly<Record<E.DictionaryRefused['reason'], () => string>> = {
   empty: m.dictionary_refusedEmpty,
   'not-published': m.dictionary_refusedNotPublished,
   'too-many': m.dictionary_refusedTooMany,
-  'one-name': m.dictionary_refusedOneName,
+  'no-key': m.dictionary_refusedNoKey,
+  undecided: m.dictionary_refusedUndecided,
 }
 
 /** what is the matter with a file nothing can be taken from */
@@ -70,21 +71,6 @@ export const KIND: Readonly<Record<ColumnKind, readonly [() => string, LucideIco
   flag: [m.columns_flag, ToggleLeftIcon],
 }
 
-export const roleWords = (role: DictionaryColumn['role']): string =>
-  role === 'name' ? m.columns_name() : role === 'other-names' ? m.columns_otherNames() : ''
-
 /** what stands in a cell, as it is read; a word nobody expects there is shown as it is */
 export const cellWords = ({ kind }: Pick<DictionaryColumn, 'kind'>, cell: string): string =>
   kind === 'flag' ? (cell === 'true' ? m.rows_yes() : cell === 'false' ? m.rows_no() : cell) : cell
-
-/** how many rows a file brought and how many it wrote anew, each where there are any */
-export const broughtWords = ({
-  fresh,
-  changed,
-}: {
-  readonly fresh: number
-  readonly changed: number
-}): readonly string[] => [
-  ...(fresh > 0 ? [m.bring_fresh({ count: fresh })] : []),
-  ...(changed > 0 ? [m.bring_changed({ count: changed })] : []),
-]

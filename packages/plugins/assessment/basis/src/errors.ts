@@ -75,7 +75,7 @@ export class DictionaryNotFound extends Schema.TaggedError<DictionaryNotFound>()
   { httpApiStatus: 404, identifier: 'AssessmentDictionaryNotFound' },
 ) {}
 
-/** a row, the columns or the units it is offered to were changed by somebody else since they were read */
+/** the list or the units it is offered to were changed by somebody else since they were read */
 export class DictionaryChanged extends Schema.TaggedError<DictionaryChanged>()(
   'ASSESSMENT_DICTIONARY_CHANGED',
   {},
@@ -95,8 +95,10 @@ export class DictionaryRefused extends Schema.TaggedError<DictionaryRefused>()(
       'not-published',
       /** more rows or columns than a dictionary holds */
       'too-many',
-      /** exactly one column has to have the names in it */
-      'one-name',
+      /** no column tells its rows apart */
+      'no-key',
+      /** a file has something otherwise, and nobody has said which it is */
+      'undecided',
     ]),
   },
   { httpApiStatus: 409, identifier: 'AssessmentDictionaryRefused' },

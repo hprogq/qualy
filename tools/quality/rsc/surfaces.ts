@@ -553,7 +553,7 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
   const dictionary = await made<{ dictionaryId: string }>('dictionaries', {
     orgNodeId,
     name,
-    nameColumn: 'Name',
+    columns: ['Name'],
   })
   const plugins = await collectWebPlugins()
   await acceptEntries({

@@ -1,10 +1,9 @@
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { FormDialog } from '@qualy/ui/admin'
+import { Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { ToldNote } from '@qualy/ui/folio'
+import { Input } from '@qualy/ui/input'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import type { Dictionary, DictionaryEdition } from '../api.ts'
-import { before, editionsIn, useComparison } from './editions/use-comparison.ts'
 import * as m from '#messages'
 
 const styles = stylex.create({
@@ -12,29 +11,34 @@ const styles = stylex.create({
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'center',
-    columnGap: 28,
     rowGap: 4,
-    paddingBlock: 11,
-    paddingInline: 16,
-    borderRadius: tokens.radiusLg,
-    backgroundColor: tokens.surfaceInset,
-    fontSize: 14,
-  },
-  sum: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 7,
+    fontSize: 13.5,
+    lineHeight: '20px',
     color: tokens.surfaceMutedForeground,
-  },
-  many: {
-    fontSize: 17,
-    fontWeight: 600,
-    color: tokens.foreground,
     fontVariantNumeric: 'tabular-nums',
   },
-  see: { marginInlineStart: 'auto' },
-  // beside the first line of what is said, without making it any taller
-  act: { display: 'flex', height: 21, flexShrink: 0, alignItems: 'center' },
+  sum: {
+    marginInlineStart: { default: 12, ':first-child': 0 },
+    paddingInlineStart: { default: 12, ':first-child': 0 },
+    borderInlineStartWidth: { default: 1, ':first-child': 0 },
+    borderInlineStartStyle: 'solid',
+    borderInlineStartColor: tokens.border,
+    lineHeight: '14px',
+  },
+  see: {
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 4,
+    font: 'inherit',
+    fontWeight: 500,
+    color: tokens.foreground,
+    backgroundColor: 'transparent',
+    textDecorationLine: { default: 'none', ':hover': 'underline' },
+    textUnderlineOffset: 3,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
+  },
   says: {
     margin: 0,
     fontSize: 14,
@@ -46,90 +50,109 @@ const styles = stylex.create({
 
 /** the last look at what was changed before it is what others look things up in */
 export function PublishDialog({
-  dictionary,
-  draft,
+  first,
+  used,
+  sums,
+  repeated,
   busy,
   onPublish,
   onCompare,
   onRepeated,
   onClose,
 }: {
-  readonly dictionary: Dictionary
-  readonly draft: DictionaryEdition
+  /** nothing of it was ever published */
+  readonly first: boolean
+  /** a round refers to it, and goes on with the edition it has */
+  readonly used: boolean
+  readonly sums: {
+    readonly rows: number
+    readonly changed: number
+    readonly added: number
+    readonly removed: number
+  }
+  /** how much of it is there more than once */
+  readonly repeated: number
   readonly busy: boolean
-  readonly onPublish: () => void
+  readonly onPublish: (label: string) => void
   readonly onCompare: () => void
   readonly onRepeated: () => void
   readonly onClose: () => void
 }) {
-  const from = before(editionsIn(dictionary), draft)
-  const { data } = useComparison(dictionary.id, from, draft, 1)
-  // everything that is otherwise and no row is about the columns
-  const columns = data === undefined ? 0 : draft.changes - data.changed - data.added - data.removed
-  const sums: readonly (readonly [string, number | undefined])[] =
-    from === undefined
-      ? [[m.dictionaries_rows(), draft.rows]]
-      : [
-          [m.change_changed(), data?.changed],
-          [m.change_added(), data?.added],
-          [m.change_removed(), data?.removed],
-          ...(columns > 0 ? [[m.columns_title(), columns] as const] : []),
-        ]
+  const [label, setLabel] = useState('')
+  const ready = label.trim() !== '' && !busy
+  const { rows, changed, added, removed } = sums
+  const said = first
+    ? [m.rows_total({ count: rows })]
+    : [
+        ...(changed === 0 ? [] : [m.publish_changed({ count: changed })]),
+        ...(added === 0 ? [] : [m.publish_added({ count: added })]),
+        ...(removed === 0 ? [] : [m.publish_removed({ count: removed })]),
+        ...(changed + added + removed === 0 ? [m.publish_fields()] : []),
+      ]
   return (
     <FormDialog
       open
       restfulFocus
-      title={m.publish_title({ number: draft.number })}
+      title={first ? m.dictionary_publishFirst() : m.dictionary_publishNew()}
       onClose={onClose}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             {m.common_cancel()}
           </Button>
-          <Button data-testid="dictionary-publish" disabled={busy} onClick={onPublish}>
+          <Button
+            data-testid="dictionary-publish"
+            disabled={!ready}
+            onClick={() => onPublish(label.trim())}
+          >
             {m.act_publish()}
           </Button>
         </>
       }
     >
+      <form
+        style={{ display: 'contents' }}
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (ready) onPublish(label.trim())
+        }}
+      >
+        <Field label={m.dictionary_label()} required>
+          {(id) => (
+            <Input
+              id={id}
+              value={label}
+              maxLength={100}
+              placeholder={m.dictionary_labelPlaceholder()}
+              onChange={(event) => setLabel(event.target.value)}
+            />
+          )}
+        </Field>
+        <button type="submit" hidden />
+      </form>
       <div {...stylex.props(styles.sums)}>
-        {sums.map(([word, many]) => (
-          <span key={word} {...stylex.props(styles.sum)}>
-            {word}
-            <span {...stylex.props(styles.many)}>
-              {many === undefined ? '' : m.rail_many({ count: many })}
-            </span>
+        {said.map((words) => (
+          <span key={words} {...stylex.props(styles.sum)}>
+            {words}
           </span>
         ))}
-        {from !== undefined && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onCompare}
-            className={stylex.props(styles.see).className}
-          >
-            {m.publish_compare()}
-          </Button>
+        {!first && (
+          <span {...stylex.props(styles.sum)}>
+            <button type="button" onClick={onCompare} {...stylex.props(styles.see)}>
+              {m.publish_compare()}
+            </button>
+          </span>
+        )}
+        {repeated > 0 && (
+          <span {...stylex.props(styles.sum)}>
+            <button type="button" onClick={onRepeated} {...stylex.props(styles.see)}>
+              {m.publish_repeated({ count: repeated })}
+            </button>
+          </span>
         )}
       </div>
-      {draft.repeated > 0 && (
-        <ToldNote
-          due
-          act={
-            <span {...stylex.props(styles.act)}>
-              <Button variant="ghost" size="sm" onClick={onRepeated}>
-                {m.dictionary_seeRepeated()}
-              </Button>
-            </span>
-          }
-        >
-          {m.dictionary_publishRepeated({ count: draft.repeated })}
-        </ToldNote>
-      )}
       <p {...stylex.props(styles.says)}>
-        {from !== undefined && dictionary.uses > 0
-          ? m.version_usesNote({ number: from.number })
-          : m.dictionary_publishHint()}
+        {used ? m.dictionary_usesKeep() : m.dictionary_publishHint()}
       </p>
     </FormDialog>
   )

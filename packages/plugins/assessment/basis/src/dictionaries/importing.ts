@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { type Orm, transaction } from '@qualy/plugin-database/server'
+import { transaction } from '@qualy/plugin-database/server'
 import type { UploadTicket } from '@qualy/plugin-storage/upload'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
@@ -7,234 +7,161 @@ import type { LibraryContext } from '../charters/context.ts'
 import { db, jsonb } from '../charters/db.ts'
 import { FILE_MOST } from '../charters/importing.ts'
 import { fileOf } from '../charters/pictures.ts'
-import { DictionaryImportRefused, type DictionaryNotFound, DictionaryRefused } from '../errors.ts'
-import type { DictionaryAccess } from './access.ts'
-import { type Column, type ColumnKind, COLUMNS_MOST, HEAD_WITHIN, ROWS_MOST } from './columns.ts'
-import {
-  changeEdition,
-  type DictionaryRecord,
-  type EditionRecord,
-  editionOf,
-  lastPosition,
-  rowsOf,
-  writeRows,
-} from './db.ts'
-import { draftFor, recount } from './draft.ts'
-import { columnKey } from './editing.ts'
-import { followable, type Mapping, matchColumns } from './matching.ts'
-import { columnsAfter, type KnownRow, type Plan, planOf } from './planning.ts'
-import { type FoundTable, headOf, tablesIn } from './tables.ts'
+import { DictionaryImportRefused, DictionaryRefused } from '../errors.ts'
+import { type Cells, type Column, COLUMNS_MOST, ROWS_MOST } from './columns.ts'
+import { type EditionRecord, writeRows } from './db.ts'
+import { recount } from './draft.ts'
+import { begin, columnKey } from './editing.ts'
+import { type OpenedFile, openedFiles, takeFile } from './files.ts'
+import { listOf, type MadeList, nameOfFile, oneList, type ReadTable, readTable } from './lists.ts'
+import { type FoundTable, tablesIn } from './tables.ts'
+import { partSize } from './viewing.ts'
+import { openedWhole } from './whole.ts'
 
-// A list somebody has as a file, brought into a dictionary.
+// A list somebody has as a file.
 //
 // The file is opened once and its tables are kept until it is decided what
-// is to become of them: which of its columns is which, and what the rows
-// would do, is shown before anything is written, and worked out anew for
-// every answer that is changed.
+// is to become of them: dictionaries of their own, or rows of one that is
+// there. Nothing is asked about its columns on the way in; whatever was read
+// wrongly is put right in the dictionary, which nobody goes by before it is
+// published.
 
-type Refusal = AccessDenied | DictionaryNotFound
-
-/** how a file is to be read; whatever is left out is proposed */
-export interface Reading {
-  /** which of its tables, from 0 */
-  readonly table?: number | undefined
-  /** which row says what the columns are; null where none does */
-  readonly head?: number | null | undefined
-  readonly mappings?: readonly Mapping[] | undefined
-  /** what becomes of a row that is there already */
-  readonly existing?: 'update' | 'keep' | undefined
+/** a table of a file, as somebody chooses among several */
+export interface TableLine {
+  /** what stands over it; empty where nothing does */
+  readonly name: string
+  /** the first and the last page it stands on, where the file has pages */
+  readonly pages: readonly [from: number, to: number] | null
+  readonly rows: number
+  readonly columns: readonly string[]
+  /** whether it is a part of what the file is about, as far as that can be told */
+  readonly chosen: boolean
 }
 
-export interface Preview {
+export interface OpenedImport {
   readonly importId: string
   readonly fileName: string
-  readonly tables: readonly { readonly name: string; readonly rows: number }[]
-  readonly table: number
-  readonly head: number | null
-  /** what the first rows of it say, for whoever knows better which of them names the columns */
-  readonly heads: readonly (readonly string[])[]
-  readonly existing: 'update' | 'keep'
-  readonly columns: readonly (Mapping & {
-    /** what the file calls it; empty where it does not */
-    readonly name: string
-    readonly seen: readonly string[]
-    readonly kind: ColumnKind
-  })[]
-  readonly counts: {
-    readonly rows: number
-    readonly fresh: number
-    readonly changed: number
-    readonly same: number
-    readonly repeated: number
-    /** rows without a name, which are left out */
-    readonly nameless: number
-  }
+  readonly tables: readonly TableLine[]
+  /** whether they are one list, parted by what stands over each */
+  readonly together: boolean
+}
+
+/** which tables of which file, by their numbers from 0 */
+export interface ChosenTables {
+  readonly importId: string
+  readonly tables: readonly number[]
+}
+
+/** a part of what some tables of a file come to as one list */
+export interface ImportRows {
+  readonly columns: readonly Omit<Column, 'key' | 'prime'>[]
+  readonly total: number
+  readonly from: number
+  readonly rows: readonly (readonly string[])[]
 }
 
 export interface ImportingMethods {
   readonly prepareUpload: (
     as: Principal,
-    id: string,
     file: { readonly fileName: string; readonly declaredMime: string; readonly size: bigint },
-  ) => Effect.Effect<UploadTicket, Refusal | DictionaryImportRefused>
-  /** the bytes are there: what is in them, and what would become of it */
+  ) => Effect.Effect<UploadTicket, AccessDenied | DictionaryImportRefused>
+  /** the bytes are there: which tables are in them */
   readonly open: (
     as: Principal,
-    id: string,
     reservationId: string,
-  ) => Effect.Effect<Preview, Refusal | DictionaryImportRefused>
-  readonly preview: (
+  ) => Effect.Effect<OpenedImport, AccessDenied | DictionaryImportRefused>
+  readonly importRows: (
     as: Principal,
-    id: string,
-    importId: string,
-    reading: Reading,
-  ) => Effect.Effect<Preview, Refusal | DictionaryImportRefused>
-  readonly apply: (
+    asked: ChosenTables & { readonly from: number },
+  ) => Effect.Effect<ImportRows, DictionaryImportRefused>
+  /** a dictionary of all that was chosen, or one of each table */
+  readonly make: (
     as: Principal,
-    id: string,
-    importId: string,
-    reading: Reading,
+    input: {
+      readonly orgNodeId: string
+      readonly files: readonly ChosenTables[]
+      readonly together: boolean
+    },
   ) => Effect.Effect<
-    { readonly fresh: number; readonly changed: number; readonly repeated: number },
-    Refusal | DictionaryImportRefused | DictionaryRefused
+    { readonly dictionaryIds: readonly string[] },
+    AccessDenied | DictionaryImportRefused | DictionaryRefused
   >
 }
 
-/** as many different words as show what is in a column */
-const SEEN_MOST = 3
-/** as many as tell one row from another, and as much of each */
-const HEAD_CELLS = 6
-const HEAD_LETTERS = 24
+const gone = () => new DictionaryImportRefused({ reason: 'gone' })
 
-interface Kept {
-  readonly id: string
-  readonly fileName: string
-  readonly attachmentId: string
-  readonly tables: readonly FoundTable[]
-}
+const cellsOf = ({ heads, rows }: ReadTable) => rows.length * heads.length
 
-/** a file somebody opened, for as long as they have not decided about it */
-const importOf = (as: Principal, dictionaryId: string, id: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('DictionaryImport')
-        .select(['id', 'fileName', 'attachmentId', 'tables'])
-        .where('tenantId', '=', as.tenantId)
-        .where('dictionaryId', '=', dictionaryId)
-        .where('id', '=', id)
-        .where('createdBy', '=', as.userId)
-        .executeTakeFirst(),
-    )
-    .pipe(
-      Effect.flatMap((row) =>
-        row === undefined || row.tables === null
-          ? Effect.fail(new DictionaryImportRefused({ reason: 'gone' }))
-          : Effect.succeed(row as Kept),
-      ),
-    )
-
-/** a file read as it is asked for, and the rest of it proposed */
-const readAs = (
-  { id, fileName, tables }: Kept,
-  columns: readonly Column[],
-  known: readonly KnownRow[],
-  reading: Reading,
-): { readonly preview: Preview; readonly plan: Plan } => {
-  const chosen = reading.table !== undefined && tables[reading.table] !== undefined
-  // the largest of several is the list, and the others say something about it
-  const cellsOf = ({ rows }: FoundTable) => rows.length * rows[0]!.length
-  const largest = tables.reduce(
-    (best, one, at) => (cellsOf(one) > cellsOf(tables[best]!) ? at : best),
+/** the tables of a file with their heads taken off, and what somebody would choose of them */
+const linesOf = (tables: readonly FoundTable[]) => {
+  const read = tables.map((table) => readTable(table))
+  const together = oneList(read)
+  // the largest of several that are not one is the list, and the others say something about it
+  const largest = read.reduce(
+    (best, one, at) => (cellsOf(one) > cellsOf(read[best]!) ? at : best),
     0,
   )
-  const table = chosen ? reading.table : largest
-  const { rows: all } = tables[table]!
-  const asked = reading.head
-  const head =
-    asked === undefined || (asked !== null && asked >= all.length) ? headOf(all, columns) : asked
-  const rows = all.slice(head === null ? 0 : head + 1)
-  const wide = all[0]?.length ?? 0
-  const heads = Array.from({ length: wide }, (_, at) => (head === null ? '' : all[head]![at]!))
-  const cells = heads.map((_, at) => rows.map((row) => row[at]!).filter((cell) => cell !== ''))
-  const proposed =
-    reading.mappings ??
-    matchColumns(
-      columns,
-      known.map((row) => row.cells),
-      heads,
-      rows,
-    )
-  const mappings = followable(
-    heads.map((_, at): Mapping => proposed.find((one) => one.at === at) ?? { at, to: null }),
-    columns,
-    known.length === 0,
-  )
-  const after = columnsAfter(columns, mappings, columnKey)
-  const existing = reading.existing ?? 'update'
-  const plan = planOf({ ...after, known, rows, existing })
   return {
-    plan,
-    preview: {
-      importId: id,
-      fileName,
-      tables: tables.map((one) => ({ name: one.name, rows: one.rows.length })),
-      table,
-      head,
-      heads: all
-        .slice(0, HEAD_WITHIN)
-        .map((row) =>
-          [...new Set(row.filter((cell) => cell !== ''))]
-            .slice(0, HEAD_CELLS)
-            .map((cell) => [...cell].slice(0, HEAD_LETTERS).join('')),
-        ),
-      existing,
-      columns: mappings.map((mapping, at) => {
-        const key = after.keys.get(at)
-        const column = after.columns.find((one) => one.key === key)
-        return {
-          ...mapping,
-          name: heads[at]!,
-          seen: [...new Set(cells[at])].slice(0, SEEN_MOST),
-          kind: column?.kind ?? mapping.as?.kind ?? 'text',
-        }
-      }),
-      counts: {
-        rows: plan.rows,
-        fresh: plan.fresh.length,
-        changed: plan.changed.length,
-        same: plan.same,
-        repeated: plan.repeated,
-        nameless: plan.nameless,
-      },
-    },
+    together,
+    lines: read.map(({ name, pages, rows, heads }, at): TableLine => ({
+      name,
+      pages: pages ?? null,
+      rows: rows.length,
+      columns: heads,
+      chosen: together || at === largest,
+    })),
   }
 }
 
-export const makeImporting = (
-  { withDb, by, access, storage, documents }: LibraryContext,
-  { hold, seen }: DictionaryAccess,
-): ImportingMethods => {
-  /** the dictionary as its keepers have it: what is being changed, or else what is in force */
-  const asKept = Effect.fnUntraced(function* (tenantId: string, dictionary: DictionaryRecord) {
-    const id = dictionary.draftEditionId ?? dictionary.currentEditionId
-    const edition = id === null ? null : yield* editionOf(tenantId, id)
-    return {
-      columns: edition?.columns ?? [],
-      known: edition === null ? [] : yield* rowsOf(tenantId, edition),
-    }
-  })
+/** the tables of a file that are named, in the order of the file */
+const chosenOf = ({ tables }: OpenedFile, wanted: readonly number[]) =>
+  tables.filter((_, at) => wanted.includes(at)).map((table) => readTable(table))
 
-  /** one somebody keeps, for as long as it takes to look at it */
-  const kept = Effect.fnUntraced(function* (as: Principal, id: string) {
-    const { dictionary } = yield* seen(as, id)
-    yield* access.requireAt(as, dictionary.orgNodeId)
-    return dictionary
+const listFor = (tables: readonly ReadTable[], fileName: string) =>
+  listOf(tables, fileName, columnKey)
+
+/** what each of several lists is called that come out of one file by themselves */
+const apartName = (
+  fileName: string,
+  { name }: ReadTable,
+  list: MadeList,
+  at: number,
+  many: number,
+) => (many === 1 ? list.name : name === '' ? `${nameOfFile(fileName)} ${String(at + 1)}` : name)
+
+export const makeImporting = ({
+  withDb,
+  by,
+  access,
+  storage,
+  documents,
+}: LibraryContext): ImportingMethods => {
+  const keepsSomething = (as: Principal) => withDb(access.requireReach(as))
+
+  /** a list with everything that stands in it, as a dictionary nobody has published */
+  const write = Effect.fnUntraced(function* (
+    tenantId: string,
+    orgNodeId: string,
+    { name, columns, rows }: Omit<MadeList, 'rows'> & { readonly rows: readonly Cells[] },
+    who: Effect.Success<ReturnType<typeof by>>,
+  ) {
+    if (columns.length > COLUMNS_MOST || rows.length > ROWS_MOST) {
+      return yield* new DictionaryRefused({ reason: 'too-many' })
+    }
+    const draft: EditionRecord = yield* begin(tenantId, { orgNodeId, name, columns }, who)
+    yield* writeRows(
+      tenantId,
+      draft,
+      rows.map((cells, at) => ({ key: null, position: at + 1, cells })),
+      who,
+    )
+    yield* recount(tenantId, { id: draft.dictionaryId, currentEditionId: null }, draft, who)
+    return draft
   })
 
   return {
-    prepareUpload: Effect.fn('Dictionaries.prepareUpload')(function* (as, id, file) {
-      yield* withDb(kept(as, id))
+    prepareUpload: Effect.fn('Dictionaries.prepareUpload')(function* (as, file) {
+      yield* keepsSomething(as)
       return yield* storage
         .prepareUpload({
           tenantId: as.tenantId,
@@ -252,141 +179,107 @@ export const makeImporting = (
         )
     }),
 
-    open: Effect.fn('Dictionaries.openFile')(function* (as, id, reservationId) {
-      yield* withDb(kept(as, id))
+    open: Effect.fn('Dictionaries.openFile')(function* (as, reservationId) {
+      yield* keepsSomething(as)
       const file = yield* storage
         .completeUpload({ tenantId: as.tenantId, ownerUserId: as.userId, reservationId })
         .pipe(
           Effect.catchTags({
-            STORAGE_RESERVATION_NOT_FOUND: () => new DictionaryImportRefused({ reason: 'gone' }),
+            STORAGE_RESERVATION_NOT_FOUND: gone,
             STORAGE_RESERVATION_INVALID: ({ reason }) => new DictionaryImportRefused({ reason }),
             STORAGE_BACKEND_UNAVAILABLE: (error) => Effect.die(error),
           }),
         )
       const bytes = yield* fileOf(storage, as.tenantId, file.id)
-      if (bytes === null) return yield* new DictionaryImportRefused({ reason: 'gone' })
-      const opened = yield* documents
-        .open(bytes)
-        .pipe(Effect.mapError(() => new DictionaryImportRefused({ reason: 'busy' })))
-      const tables = tablesIn(opened)
+      if (bytes === null) return yield* gone()
+      const tables = tablesIn(yield* openedWhole(documents, bytes))
       if (typeof tables === 'string') return yield* new DictionaryImportRefused({ reason: tables })
-      const { dictionary, row } = yield* withDb(
-        transaction(
-          Effect.gen(function* () {
-            const held = yield* hold(as, id)
-            const { at, userId } = yield* by(as)
-            const added = yield* db.query((k) =>
-              k
-                .insertInto('DictionaryImport')
-                .values({
-                  tenantId: as.tenantId,
-                  dictionaryId: id,
-                  attachmentId: file.id,
-                  fileName: file.filename.slice(0, 255),
-                  tables: jsonb([...tables]),
-                  createdAt: at,
-                  createdBy: userId,
-                })
-                .returning(['id', 'fileName', 'attachmentId'])
-                .executeTakeFirstOrThrow(),
-            )
-            return { dictionary: held, row: added }
-          }),
+      const { at, userId } = yield* by(as)
+      const { id, fileName } = yield* withDb(
+        db.query((k) =>
+          k
+            .insertInto('DictionaryImport')
+            .values({
+              tenantId: as.tenantId,
+              dictionaryId: null,
+              attachmentId: file.id,
+              fileName: file.filename.slice(0, 255),
+              tables: jsonb([...tables]),
+              createdAt: at,
+              createdBy: userId,
+            })
+            .returning(['id', 'fileName'])
+            .executeTakeFirstOrThrow(),
         ),
       )
-      const { columns, known } = yield* withDb(asKept(as.tenantId, dictionary))
-      return readAs({ ...row, tables }, columns, known, {}).preview
+      const { together, lines } = linesOf(tables)
+      return { importId: id, fileName, tables: lines, together }
     }),
 
-    preview: Effect.fn('Dictionaries.preview')((as, id, importId, reading) =>
+    importRows: Effect.fn('Dictionaries.importRows')((as, { importId, tables, from }) =>
       withDb(
         Effect.gen(function* () {
-          const dictionary = yield* kept(as, id)
-          const file = yield* importOf(as, id, importId)
-          const { columns, known } = yield* asKept(as.tenantId, dictionary)
-          return readAs(file, columns, known, reading).preview
+          const [file] = yield* openedFiles(as, [importId])
+          const chosen = file === undefined ? [] : chosenOf(file, tables)
+          if (file === undefined || chosen.length === 0) return yield* gone()
+          const { columns, rows } = listFor(chosen, file.fileName)
+          return {
+            columns: columns.map(({ key: _, prime: __, ...column }) => column),
+            total: rows.length,
+            from,
+            rows: rows
+              .slice(from, from + partSize(columns.length))
+              .map((cells) => columns.map(({ key }) => cells[key] ?? '')),
+          }
         }),
       ),
     ),
 
-    apply: Effect.fn('Dictionaries.apply')((as, id, importId, reading) =>
-      withDb(
+    make: Effect.fn('Dictionaries.make')(function* (as, { orgNodeId, files, together }) {
+      yield* access.requireAt(as, orgNodeId)
+      return yield* withDb(
         transaction(
           Effect.gen(function* () {
             const { tenantId } = as
-            const dictionary = yield* hold(as, id)
-            const file = yield* importOf(as, id, importId)
+            yield* access.holdTenant(tenantId)
+            yield* access.requireAt(as, orgNodeId)
+            const opened = yield* openedFiles(
+              as,
+              files.map(({ importId }) => importId),
+            )
+            const chosen = opened.map((file) => ({
+              file,
+              tables: chosenOf(file, files.find(({ importId }) => importId === file.id)!.tables),
+            }))
+            const all = chosen.flatMap(({ tables }) => tables)
+            if (opened.length < files.length || all.length === 0) return yield* gone()
             const who = yield* by(as)
-            const draft = yield* draftFor(tenantId, dictionary, who)
-            const known = yield* rowsOf(tenantId, draft)
-            const { plan } = readAs(file, draft.columns, known, reading)
-            if (
-              known.length + plan.fresh.length > ROWS_MOST ||
-              plan.columns.length > COLUMNS_MOST
-            ) {
-              return yield* new DictionaryRefused({ reason: 'too-many' })
+            if (together) {
+              const draft = yield* write(
+                tenantId,
+                orgNodeId,
+                listFor(all, opened[0]!.fileName),
+                who,
+              )
+              for (const { file, tables } of chosen) {
+                if (tables.length > 0) yield* takeFile(storage, as, file, [draft], who.at)
+              }
+              return { dictionaryIds: [draft.dictionaryId] }
             }
-            // whatever was taken for the names of it, no row has any
-            if (plan.nameless > 0 && plan.fresh.length + plan.changed.length + plan.same === 0) {
-              return yield* new DictionaryRefused({ reason: 'empty' })
+            const made: string[] = []
+            for (const { file, tables } of chosen) {
+              const drafts = yield* Effect.forEach(tables, (table, at) => {
+                const list = listFor([table], file.fileName)
+                const name = apartName(file.fileName, table, list, at, tables.length)
+                return write(tenantId, orgNodeId, { ...list, name: name.slice(0, 255) }, who)
+              })
+              yield* takeFile(storage, as, file, drafts, who.at)
+              made.push(...drafts.map(({ dictionaryId }) => dictionaryId))
             }
-            const last = yield* lastPosition(tenantId, draft)
-            yield* writeRows(
-              tenantId,
-              draft,
-              [
-                ...plan.changed.map(({ key, position, revision, to }) => ({
-                  key,
-                  position,
-                  revision: revision + 1,
-                  cells: to,
-                })),
-                ...plan.fresh.map((cells, n) => ({
-                  key: null,
-                  position: last + n + 1,
-                  revision: 1,
-                  cells,
-                })),
-              ],
-              who,
-            )
-            const altered = yield* withColumns(tenantId, draft, plan.columns, who)
-            // from now on something was made of the file, and the store keeps it
-            yield* storage
-              .bind({ tenantId, attachmentId: file.attachmentId, ownerUserId: as.userId })
-              .pipe(Effect.mapError(() => new DictionaryImportRefused({ reason: 'gone' })))
-            yield* db.query((k) =>
-              k
-                .updateTable('DictionaryImport')
-                .set({ tables: null, appliedAt: who.at, appliedTo: draft.number })
-                .where('tenantId', '=', tenantId)
-                .where('id', '=', importId)
-                .execute(),
-            )
-            const { repeated } = yield* recount(tenantId, dictionary, altered, who)
-            return { fresh: plan.fresh.length, changed: plan.changed.length, repeated }
+            return { dictionaryIds: made }
           }),
         ),
-      ),
-    ),
+      )
+    }),
   }
-}
-
-/** the edition with the columns a file brought, where it brought any */
-const withColumns = (
-  tenantId: string,
-  draft: EditionRecord,
-  columns: readonly Column[],
-  who: Parameters<typeof changeEdition>[3],
-): Effect.Effect<EditionRecord, Effect.Error<ReturnType<typeof changeEdition>>, Orm> => {
-  const alike =
-    columns.length === draft.columns.length &&
-    columns.every(({ key }, at) => draft.columns[at]!.key === key)
-  return alike
-    ? Effect.succeed(draft)
-    : Effect.as(changeEdition(tenantId, draft.id, { columns }, who), {
-        ...draft,
-        columns,
-        revision: draft.revision + 1,
-      })
 }

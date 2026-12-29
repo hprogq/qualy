@@ -1,15 +1,18 @@
 'use client'
-import { useCallback, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import * as stylex from '@stylexjs/stylex'
 import { AtWidth } from '@qualy/ui/at-width'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { MoreMenu } from '@qualy/ui/more-menu'
+import { toast } from '@qualy/ui/toast'
+import { useIsBelow } from '@qualy/ui/use-mobile'
 import { WorkFrame } from '@qualy/ui/work-frame'
-import { pageNumber } from '@qualy/api-kit/schema'
 import {
   LoadFailure,
   ScreenFill,
   useApiQuery,
+  useLeaveGuard,
   useLoadFailure,
   usePageNavigate,
   usePageQueryState,
@@ -18,29 +21,33 @@ import {
   usePageTitle,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
-import { useWhen } from '@qualy/web-runtime/when'
 import { basisApi, type Dictionary, type DictionaryEdition } from './api.ts'
 import { Columns } from './charter/Bar.tsx'
-import { BringWindow } from './dictionaries/bring/BringWindow.tsx'
-import { ColumnsPane } from './dictionaries/columns/ColumnsPane.tsx'
+import { CopyDialog } from './dictionaries/CopyDialog.tsx'
 import { DictionaryOutline } from './dictionaries/DictionaryOutline.tsx'
 import { DictionaryRail, type RailLine } from './dictionaries/DictionaryRail.tsx'
 import { DictionaryUses } from './dictionaries/DictionaryUses.tsx'
+import { editionName } from './dictionaries/editions/edition-name.ts'
 import { EditionsPane } from './dictionaries/editions/EditionsPane.tsx'
-import { editionsIn } from './dictionaries/editions/use-comparison.ts'
+import { FieldsPane } from './dictionaries/fields/FieldsPane.tsx'
+import { type View as Sight, WHOLE } from './dictionaries/grid/view.ts'
 import { DictionaryHand } from './dictionaries/hand/DictionaryHand.tsx'
-import { type View, viewOf } from './dictionaries/place.ts'
+import { AppendWindow } from './dictionaries/import/AppendWindow.tsx'
+import { ofList, type View, viewOf } from './dictionaries/place.ts'
 import { PublishDialog } from './dictionaries/PublishDialog.tsx'
-import { dictionaryRead, type RowsPlace } from './dictionaries/reads.ts'
+import { dictionaryRead } from './dictionaries/reads.ts'
 import { RenameDialog } from './dictionaries/RenameDialog.tsx'
-import { RepeatedPane } from './dictionaries/repeated/RepeatedPane.tsx'
+import { barStyles } from './dictionaries/rows/bar-styles.ts'
 import { RowsPane } from './dictionaries/rows/RowsPane.tsx'
 import { SharingDialog } from './dictionaries/SharingDialog.tsx'
+import { findingsOf } from './dictionaries/sheet/findings.ts'
+import { useSaving } from './dictionaries/sheet/use-saving.ts'
+import { useMoment, useSheet } from './dictionaries/sheet/use-sheet.ts'
 import { useDictionaryActs } from './dictionaries/use-dictionary-acts.ts'
 import * as m from '#messages'
 
-// One dictionary: its rows and columns, written in by whoever keeps it, and
-// sent out as an edition that stays as it is.
+// One dictionary: a list written in by whoever keeps it, kept on the page
+// until it is saved, and sent out as an edition that stays as it is.
 
 export default function DictionaryPage() {
   const { dictionaryId } = usePageRouteParams('dictionaryId')
@@ -69,192 +76,240 @@ export default function DictionaryPage() {
 }
 
 /** how one stands, in a few words and by its colour */
-const standing = ({
-  withdrawn,
-  current,
-  draft,
-}: Dictionary): { readonly words: string; readonly tone?: 'ok' | 'due' } => {
+const standing = (
+  { withdrawn, current, draft }: Dictionary,
+  unsaved: boolean,
+): { readonly words: string; readonly tone?: 'ok' | 'due' } => {
   if (current === null) return { words: m.dictionary_unpublished(), tone: 'due' }
-  const changes = draft?.changes ?? 0
   if (withdrawn) return { words: m.dictionaries_withdrawn() }
-  return changes > 0
-    ? { words: m.dictionary_changed({ count: changes }), tone: 'due' }
+  return unsaved || (draft?.changes ?? 0) > 0
+    ? { words: m.dictionary_changedSince(), tone: 'due' }
     : { words: m.charter_current(), tone: 'ok' }
 }
 
-type Ask = 'publish' | 'rename' | 'sharing' | 'withdraw' | 'discard' | 'bring'
+type Ask = 'publish' | 'rename' | 'sharing' | 'withdraw' | 'discard' | 'import' | 'copy'
 
 function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
   const { id: dictionaryId, keeps, withdrawn, current, draft, editions } = dictionary
   const [viewParam] = usePageQueryState('view', '', { history: 'push' })
-  const [searchParam] = usePageQueryState('search')
-  const [pageParam] = usePageQueryState('page')
   const [editionParam] = usePageQueryState('edition')
   const write = usePageQueryUpdate()
   const navigate = usePageNavigate()
-  const when = useWhen()
+  const query = useApiQuery(basisApi).assessmentBasis
+  const failure = useLoadFailure()
   const acts = useDictionaryActs(dictionaryId)
   const [ask, setAsk] = useState<Ask | null>(null)
+  const [sight, setSight] = useState<Sight>(WHOLE)
   const shut = () => setAsk(null)
+  // the same width the key gives way at, see `bar-styles.ts`
+  const narrow = useIsBelow(1181)
 
   // an older edition is opened by its number, and is only read
   const older = editions.find(
     ({ number, id }) => String(number) === editionParam && !(draft === null && id === current?.id),
   )
-  const shown = older ?? draft ?? current
-  const writable = keeps && older === undefined
-  const asked = viewOf(viewParam)
-  const view: View = asked === 'repeated' && !keeps ? 'rows' : asked
-  const page = pageNumber(pageParam)
-  const place: RowsPlace = {
-    edition: older?.id ?? null,
-    search: searchParam.trim(),
-    page: view === 'rows' ? page : 1,
-  }
-  const onPlace = useCallback(
-    (next: { readonly search?: string; readonly page?: number }) =>
-      write({
-        ...(next.search === undefined ? {} : { search: next.search }),
-        ...(next.page === undefined ? {} : { page: next.page === 1 ? '' : String(next.page) }),
-      }),
-    [write],
-  )
+  const view = viewOf(viewParam)
+  const list = ofList(view)
+  // once it was read it stays, with whatever is written in it, whichever part of the page is open
+  const read = useRef(false)
+  const waits = keeps && draft !== null && draft.changes > 0
+  if ((list && older === undefined) || (view === 'versions' && waits)) read.current = true
+  const own = useSheet(dictionaryId, null, { writable: keeps, asked: read.current })
+  const past = useSheet(dictionaryId, older?.id ?? null, {
+    writable: false,
+    asked: list && older !== undefined,
+  })
+  const { sheet: now, unsaved } = useMoment(own.store)
+  const listed = older === undefined ? own : past
+  const sheet = listed.store === null ? listed.sheet : older === undefined ? now : listed.sheet
+  const settled = useDeferredValue(sheet)
+  const findings = useMemo(() => (settled === null ? null : findingsOf(settled)), [settled])
+  const saving = useSaving(dictionaryId, own.store)
+  const store = keeps && older === undefined ? own.store : null
+
+  const { bypass } = useLeaveGuard({ when: keeps && unsaved, onSave: saving.save })
+  const save = useRef(saving.save)
+  save.current = saving.save
+  useEffect(() => {
+    if (!keeps) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.shiftKey) {
+        return
+      }
+      event.preventDefault()
+      void save.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [keeps])
+  const { data: kept } = useQuery({
+    ...query.listCharterUnits.queryOptions(),
+    enabled: ask === 'copy',
+  })
+
   const go = (next: View | 'sharing') => {
     if (next === 'sharing') return setAsk('sharing')
-    write({
-      view: next === 'rows' ? '' : next,
-      search: '',
-      page: '',
-      ...(next === 'rows' || next === 'columns' ? {} : { edition: '' }),
-    })
+    write({ view: next === 'rows' ? '' : next, ...(ofList(next) ? {} : { edition: '' }) })
   }
   const openRows = (edition: DictionaryEdition) =>
     write({
       view: '',
-      search: '',
-      page: '',
       edition:
         edition.id === draft?.id || (draft === null && edition.id === current?.id)
           ? ''
           : String(edition.number),
     })
 
-  const { words, tone } = standing(dictionary)
+  const { words, tone } = standing(dictionary, unsaved)
   const changes = draft?.changes ?? 0
-  // a dictionary nobody published yet is sent out whole, however little was changed last
-  const publishable = writable && draft !== null && (current === null || changes > 0)
-  const publishKey = publishable ? (
+  const rows = findings?.rows ?? (older ?? draft ?? current)?.rows ?? 0
+  const undecided = findings?.offered ?? 0
+  const publishable =
+    store !== null &&
+    rows > 0 &&
+    undecided === 0 &&
+    (current === null || unsaved || changes > 0) &&
+    saving.busy === null
+  const why =
+    undecided > 0
+      ? m.dictionary_refusedUndecided()
+      : rows === 0
+        ? m.dictionary_refusedEmpty()
+        : undefined
+  const publishKey = keeps && older === undefined && (
     <Button
       data-testid="dictionary-publish-open"
-      disabled={draft.rows === 0}
-      title={draft.rows === 0 ? m.dictionary_refusedEmpty() : undefined}
+      disabled={!publishable}
+      title={why}
       onClick={() => setAsk('publish')}
     >
-      {current === null ? m.act_publish() : m.dictionary_publishChanges({ count: changes })}
+      {m.act_publish()}
     </Button>
-  ) : null
-  const more = keeps && (
-    <MoreMenu
-      label={m.act_more()}
-      groups={[
-        [
-          current !== null &&
-            older === undefined && {
-              name: withdrawn ? m.act_reinstate() : m.dictionary_withdrawKey(),
-              danger: !withdrawn,
-              onAct: () => (withdrawn ? acts.withdraw.mutate(false) : setAsk('withdraw')),
-            },
-          draft !== null &&
-            (current === null || changes > 0) && {
-              name: current === null ? m.dictionary_dropKey() : m.dictionary_discardKey(),
-              danger: true,
-              onAct: () => setAsk('discard'),
-            },
-        ],
-      ]}
-    />
   )
+  const copyable = listed.store !== null && saving.busy === null
+  const inLifeOf = keeps && older === undefined
   const end = (
     <>
-      {more}
+      {(inLifeOf || narrow) && (
+        <MoreMenu
+          label={m.act_more()}
+          testId="dictionary-more"
+          groups={[
+            [
+              narrow && {
+                name: m.copy_title(),
+                disabled: !copyable,
+                onAct: () => setAsk('copy'),
+              },
+            ],
+            [
+              inLifeOf &&
+                current !== null && {
+                  name: withdrawn ? m.act_reinstate() : m.dictionary_withdrawKey(),
+                  danger: !withdrawn,
+                  onAct: () => (withdrawn ? acts.withdraw.mutate(false) : setAsk('withdraw')),
+                },
+              inLifeOf &&
+                draft !== null &&
+                (current === null || changes > 0) && {
+                  name: current === null ? m.dictionary_dropKey() : m.dictionary_discardKey(),
+                  danger: true,
+                  onAct: () => setAsk('discard'),
+                },
+            ],
+          ]}
+        />
+      )}
+      <span {...stylex.props(barStyles.wide)}>
+        <Button
+          variant="outline"
+          data-testid="dictionary-copy-open"
+          disabled={!copyable}
+          onClick={() => setAsk('copy')}
+        >
+          {m.copy_title()}
+        </Button>
+      </span>
+      {keeps && older === undefined && (
+        <Button
+          variant="outline"
+          data-testid="dictionary-save"
+          disabled={!unsaved || saving.busy !== null}
+          onClick={() => void saving.save()}
+        >
+          {m.common_save()}
+        </Button>
+      )}
       {older === undefined ? (
         publishKey
       ) : (
-        <Button onClick={() => write({ edition: '', page: '' })}>{m.dictionary_seeNow()}</Button>
+        <Button onClick={() => write({ edition: '' })}>{m.dictionary_seeNow()}</Button>
       )}
     </>
   )
 
   const entries: readonly RailLine[] = [
-    { at: 'rows', count: shown?.rows ?? 0 },
-    { at: 'columns', count: shown?.columns.length ?? 0 },
+    { at: 'rows', count: rows },
+    { at: 'fields', count: sheet?.columns.length ?? (draft ?? current)?.columns.length ?? 0 },
+    { at: 'versions', ...(editions.length === 0 ? {} : { count: editions.length }) },
+    { at: 'uses', ...(dictionary.uses === 0 ? {} : { count: dictionary.uses }) },
     ...(keeps
       ? [
           {
-            at: 'repeated',
-            count: (draft ?? current)?.repeated ?? 0,
-            due: ((draft ?? current)?.repeated ?? 0) > 0,
+            at: 'sharing',
+            ...(dictionary.shares === 0 ? {} : { count: dictionary.shares }),
           } as const,
         ]
       : []),
-    ...(current === null
-      ? []
-      : [{ at: 'versions', count: editionsIn(dictionary).length } as const]),
-    ...(current === null ? [] : [{ at: 'uses', count: dictionary.uses } as const]),
-    ...(current !== null && keeps ? [{ at: 'sharing', count: dictionary.shares } as const] : []),
   ]
-  const facts = [
-    [m.charter_unit(), dictionary.unit.name] as const,
-    [m.dictionaries_updated(), when.moment(Date.parse(dictionary.updatedAt))] as const,
-    ...(dictionary.updatedBy === null
-      ? []
-      : [[m.dictionary_updatedBy(), dictionary.updatedBy] as const]),
-  ]
-  const olderName = older === undefined ? undefined : m.version_name({ number: older.number })
+  const olderName = older === undefined ? undefined : editionName(older)
 
-  const sheet = (() => {
-    switch (view) {
-      case 'rows':
-        return (
-          <RowsPane
-            // a table of its own for every edition
-            key={older?.id ?? 'now'}
-            dictionaryId={dictionaryId}
-            place={place}
-            older={olderName}
-            writable={writable}
-            end={end}
-            onPlace={onPlace}
-            onBring={writable ? () => setAsk('bring') : undefined}
-          />
-        )
-      case 'columns':
-        return (
-          shown !== null && (
-            <ColumnsPane
-              key={`${shown.id} ${String(shown.revision)}`}
-              dictionaryId={dictionaryId}
-              edition={shown}
-              older={olderName}
-              writable={writable}
-              end={publishKey}
-            />
-          )
-        )
-      case 'repeated':
-        return (
-          <RepeatedPane
-            dictionaryId={dictionaryId}
-            page={page}
-            writable={writable}
-            onPage={(next) => onPlace({ page: next })}
-          />
-        )
-      case 'versions':
-        return <EditionsPane dictionary={dictionary} onOpen={openRows} end={publishKey} />
-      case 'uses':
-        return <DictionaryUses dictionaryId={dictionaryId} />
+  const pane = (() => {
+    if (view === 'versions') {
+      return <EditionsPane dictionary={dictionary} onOpen={openRows} end={publishKey} />
     }
+    if (view === 'uses') return <DictionaryUses dictionaryId={dictionaryId} />
+    if (listed.failure !== null && sheet === null) {
+      return (
+        <LoadFailure
+          size="section"
+          failure={failure.of(listed.failure)}
+          onRetry={listed.again}
+          retrying={false}
+        />
+      )
+    }
+    // what has not been read yet comes in the frame it will stand in
+    if (sheet === null || findings === null) return null
+    return view === 'fields' ? (
+      <FieldsPane
+        key={older?.id ?? 'now'}
+        sheet={sheet}
+        store={store}
+        findings={findings}
+        older={olderName}
+        end={end}
+        onBlank={(column) => {
+          setSight({ ...WHOLE, filter: 'blank', column })
+          go('rows')
+        }}
+      />
+    ) : (
+      <RowsPane
+        // a table of its own for every edition
+        key={older?.id ?? 'now'}
+        table={`dictionary-${dictionaryId}`}
+        sheet={sheet}
+        store={store}
+        findings={findings}
+        older={olderName}
+        view={sight}
+        onView={setSight}
+        coming={listed.coming}
+        end={end}
+        onImport={store === null ? undefined : () => setAsk('import')}
+      />
+    )
   })()
 
   return (
@@ -271,45 +326,76 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
               tone={tone}
               entries={entries}
               view={view}
-              facts={facts}
               onRename={keeps ? () => setAsk('rename') : undefined}
               onView={go}
             />
           }
         >
-          <Columns>{sheet}</Columns>
+          <Columns>{pane}</Columns>
         </WorkFrame>
       </AtWidth>
       <AtWidth below={768}>
         <DictionaryHand
           dictionary={dictionary}
           state={words}
-          rows={shown?.rows ?? 0}
+          sheet={sheet}
+          store={store}
+          findings={findings}
+          failure={listed.failure}
+          onAgain={listed.again}
           view={view}
-          place={place}
-          page={page}
-          writable={writable}
+          sight={sight}
+          onSight={setSight}
           publishKey={publishKey}
+          onSave={saving.save}
           onView={go}
           onSharing={() => setAsk('sharing')}
-          onPlace={onPlace}
-          onPage={(next) => onPlace({ page: next })}
         />
       </AtWidth>
-      {ask === 'publish' && draft !== null && (
+      {ask === 'publish' && own.store !== null && findings !== null && (
         <PublishDialog
-          dictionary={dictionary}
-          draft={draft}
-          busy={acts.publish.isPending}
-          onPublish={() => acts.publish.mutate(undefined, { onSuccess: shut })}
+          first={current === null}
+          used={dictionary.uses > 0}
+          sums={{
+            rows,
+            changed: findings.changed,
+            added: findings.added,
+            removed: own.store.removed(),
+          }}
+          repeated={findings.repeated.length}
+          busy={saving.busy !== null}
+          onPublish={(label) => void saving.publish(label).then((done) => done && shut())}
           onCompare={() => {
             shut()
-            go('versions')
+            setSight({ ...WHOLE, filter: 'changed' })
+            go('rows')
           }}
           onRepeated={() => {
             shut()
-            go('repeated')
+            setSight({ ...WHOLE, filter: 'repeated' })
+            go('rows')
           }}
+          onClose={shut}
+        />
+      )}
+      {ask === 'copy' && (
+        <CopyDialog
+          name={dictionary.name}
+          units={kept?.units ?? [{ ...dictionary.unit, parentId: null, depth: 0 }]}
+          unit={dictionary.unit.id}
+          busy={saving.busy !== null}
+          onCopy={(input) =>
+            void saving
+              .copy(older === undefined ? input : { ...input, editionId: older.id })
+              .then((made) => {
+                if (made === null) return
+                shut()
+                toast.success(m.copy_made())
+                bypass(() =>
+                  navigate('assessment-basis/dictionary', { params: { dictionaryId: made } }),
+                )
+              })
+          }
           onClose={shut}
         />
       )}
@@ -322,16 +408,39 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
         />
       )}
       <SharingDialog dictionaryId={dictionaryId} open={ask === 'sharing'} onClose={shut} />
-      <BringWindow
-        open={ask === 'bring'}
-        dictionaryId={dictionaryId}
-        columns={shown?.columns ?? []}
-        empty={(shown?.rows ?? 0) === 0 && current === null}
-        onDone={() => {
+      <AppendWindow
+        open={ask === 'import' && store !== null}
+        sheet={now}
+        onDone={({ sheet: next, merged }) => {
+          own.store?.act(() => next)
+          setSight(WHOLE)
           shut()
-          onPlace({ search: '', page: 1 })
+          const { fresh, filled, differing } = merged
+          const did = [
+            ...(fresh === 0 ? [] : [m.publish_added({ count: fresh })]),
+            ...(filled === 0 ? [] : [m.bring_filled({ count: filled })]),
+            ...(differing === 0 ? [] : [m.bring_differing({ count: differing })]),
+          ]
+          toast.success(did.length === 0 ? m.bring_allSame() : did.join(m.dictionary_comma()))
         }}
         onClose={shut}
+      />
+      <ConfirmDialog
+        open={saving.late}
+        title={m.sheet_lateTitle()}
+        description={m.sheet_lateHint()}
+        confirmLabel={m.copy_title()}
+        otherLabel={m.sheet_reload()}
+        cancelLabel={m.common_cancel()}
+        onConfirm={() => {
+          saving.onLate(false)
+          setAsk('copy')
+        }}
+        onOther={() => {
+          saving.onLate(false)
+          own.reload()
+        }}
+        onCancel={() => saving.onLate(false)}
       />
       <ConfirmDialog
         open={ask === 'withdraw'}
@@ -350,7 +459,7 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
         title={
           current === null
             ? m.dictionary_dropTitle({ name: dictionary.name })
-            : m.dictionary_discardTitle({ count: changes })
+            : m.dictionary_discardTitle()
         }
         description={current === null ? m.dictionary_dropHint() : m.dictionary_discardHint()}
         confirmLabel={current === null ? m.dictionary_dropKey() : m.dictionary_discardKey()}
@@ -358,8 +467,13 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
         pending={acts.discard.isPending}
         onConfirm={() =>
           acts.discard.mutate(undefined, {
-            onSuccess: () =>
-              current === null ? navigate('assessment-basis/dictionaries') : shut(),
+            onSuccess: () => {
+              if (current === null) bypass(() => navigate('assessment-basis/dictionaries'))
+              else {
+                shut()
+                own.reload()
+              }
+            },
           })
         }
         onCancel={shut}

@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PlusIcon, Table2Icon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -6,19 +6,22 @@ import { FolioBody, HandLine, HandWaits } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
 import { Pager } from '@qualy/ui/pager'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
-import { useQuery } from '@qualy/web-runtime/query'
+import { useLocale } from '@qualy/web-i18n'
+import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
 import { Seek } from '@qualy/web-table/seek'
-import { basisApi, type DictionaryColumn, type DictionaryRow } from '../../api.ts'
+import { type Cells, type Column, mainColumn, nameIn } from '../../../dictionaries/columns.ts'
 import { Tag } from '../../kit/Tag.tsx'
 import { cellWords } from '../../words/dictionary-words.ts'
-import { PAGE, type RowsPlace, rowsRead } from '../reads.ts'
-import { useRowWriting } from '../rows/use-row-writing.ts'
+import { isWhole, keysIn, linesOf, type View as Sight } from '../grid/view.ts'
+import type { Findings } from '../sheet/findings.ts'
+import { insertRows, removeRows, type Row, says, type Sheet, write } from '../sheet/state.ts'
+import type { SheetStore } from '../sheet/store.ts'
 import { type OpenRow, RowRise } from './RowRise.tsx'
 import * as m from '#messages'
 
 // The rows of a dictionary in the hand: a line to each, with as much of it as
-// tells it from the others, and the row itself from below.
+// tells it from the others, and the row itself from below. What is written of
+// one is saved with it.
 
 const styles = stylex.create({
   seek: { padding: '14px 16px 12px' },
@@ -26,18 +29,20 @@ const styles = stylex.create({
   end: { display: 'inline-flex', alignItems: 'center', gap: 8 },
 })
 
-/** what else it is called, and the first words that are said of it */
-const underOf = (columns: readonly DictionaryColumn[], { cells }: DictionaryRow): string =>
-  [
-    ...columns.filter(({ role }) => role === 'other-names'),
-    ...columns.filter(({ role, kind }) => role === null && kind === 'text').slice(0, 1),
-  ]
-    .map(({ key }) => cells[key] ?? '')
-    .filter((cell) => cell !== '')
+const NONE: readonly Column[] = []
+/** as many as are turned over at once */
+const PAGE = 50
+
+/** the first words that are said of it besides what it is called */
+const underOf = (columns: readonly Column[], main: string, { cells }: Row): string =>
+  columns
+    .filter(({ kind, key }) => kind === 'text' && key !== main && (cells[key] ?? '') !== '')
+    .slice(0, 2)
+    .map(({ key }) => cells[key]!)
     .join(m.dictionary_comma())
 
 /** what it is among few, and what is so of it */
-const endOf = (columns: readonly DictionaryColumn[], { cells }: DictionaryRow): ReactNode => {
+const endOf = (columns: readonly Column[], { cells }: Row): ReactNode => {
   const so = columns.find(({ kind, key }) => kind === 'flag' && cells[key] === 'true')
   const among = columns.find(({ kind }) => kind === 'choice')
   const words = among === undefined ? '' : cellWords(among, cells[among.key] ?? '')
@@ -51,36 +56,60 @@ const endOf = (columns: readonly DictionaryColumn[], { cells }: DictionaryRow): 
 }
 
 export function RowsHand({
-  dictionaryId,
-  place,
-  writable,
+  sheet,
+  store,
+  findings,
+  failure: broke,
+  onAgain,
+  sight,
+  onSight,
   adding,
   onAdding,
-  onPlace,
+  onSave,
 }: {
-  readonly dictionaryId: string
-  readonly place: RowsPlace
-  readonly writable: boolean
+  readonly sheet: Sheet | null
+  readonly store: SheetStore | null
+  readonly findings: Findings | null
+  readonly failure: unknown
+  readonly onAgain: () => void
+  readonly sight: Sight
+  readonly onSight: (sight: Sight) => void
   /** a new row is being written */
   readonly adding: boolean
   readonly onAdding: (on: boolean) => void
-  readonly onPlace: (place: { readonly search?: string; readonly page?: number }) => void
+  readonly onSave: () => Promise<boolean>
 }) {
-  const query = useApiQuery(basisApi).assessmentBasis
   const failure = useLoadFailure()
-  const { search } = place
-  const { data, isError, error, refetch, isFetching } = useQuery({
-    ...query.listDictionaryRows.queryOptions(rowsRead(dictionaryId, place)),
-    meta: { search },
-    placeholderData: (before, was) => (was?.meta?.['search'] === search ? before : undefined),
-  })
-  const writing = useRowWriting(dictionaryId, place)
+  const locale = useLocale()
+  const [asked, setAsked] = useState(1)
   const [openKey, setOpenKey] = useState<string | null>(null)
+  const columns = sheet?.columns ?? NONE
+  const lines = useMemo(() => {
+    if (sheet === null || findings === null) return null
+    return linesOf(
+      sheet,
+      keysIn(sheet, sight, findings, locale),
+      sight.filter === 'repeated' ? findings.repeated : null,
+      () => '',
+    ).flatMap((line) => ('row' in line && says(sheet.columns, line.row) ? [line] : []))
+  }, [sheet, findings, sight, locale])
+  const main = useMemo(
+    () =>
+      mainColumn(
+        columns,
+        sheet?.rows.slice(0, 50).map(({ cells }) => cells),
+      )?.key ?? '',
+    [columns, sheet],
+  )
   const open: OpenRow | null = adding
     ? 'fresh'
-    : (data?.items.find(({ key }) => key === openKey) ?? null)
-  const columns = data?.columns ?? []
-  const nameKey = columns.find(({ role }) => role === 'name')?.key ?? ''
+    : (lines?.find(({ row }) => row.key === openKey) ?? null)
+  const total = lines?.length ?? 0
+  const page = Math.min(asked, Math.max(1, Math.ceil(total / PAGE)))
+  const act = (to: (sheet: Sheet) => Sheet) => {
+    store?.act(to)
+    void onSave()
+  }
   return (
     <>
       <FolioBody>
@@ -88,28 +117,33 @@ export function RowsHand({
           <Seek
             whole
             label={m.rows_search()}
-            sought={search}
-            onSeek={(next) => onPlace({ search: next, page: 1 })}
+            sought={sight.search}
+            onSeek={(search) => {
+              setAsked(1)
+              onSight({ ...sight, search })
+            }}
           />
         </div>
-        {isError && data === undefined ? (
-          <LoadFailure
-            size="section"
-            failure={failure.of(error)}
-            onRetry={() => void refetch()}
-            retrying={isFetching}
-          />
-        ) : data === undefined ? (
-          <HandWaits />
-        ) : data.total === 0 ? (
-          search === '' ? (
+        {lines === null ? (
+          broke === null ? (
+            <HandWaits />
+          ) : (
+            <LoadFailure
+              size="section"
+              failure={failure.of(broke)}
+              onRetry={onAgain}
+              retrying={false}
+            />
+          )
+        ) : total === 0 ? (
+          isWhole(sight) ? (
             <Nothing
               fills
               icon={Table2Icon}
               title={m.rows_none()}
-              {...(writable ? { says: m.rows_noneHand() } : {})}
+              {...(store === null ? {} : { says: m.rows_noneHand() })}
             >
-              {writable && (
+              {store !== null && (
                 <Button onClick={() => onAdding(true)}>
                   <PlusIcon aria-hidden />
                   {m.rows_add()}
@@ -117,38 +151,35 @@ export function RowsHand({
               )}
             </Nothing>
           ) : (
-            <Nothing
-              fills
-              state="narrowed"
-              title={m.rows_noMatch()}
-              says={m.library_noMatchHint()}
-            />
+            <Nothing fills state="narrowed" title={m.rows_noMatch()} />
           )
         ) : (
-          data.items.map((row) => (
-            <HandLine
-              key={row.key}
-              name={row.cells[nameKey] || m.rows_unnamed()}
-              under={underOf(columns, row) || undefined}
-              end={endOf(columns, row)}
-              onOpen={() => setOpenKey(row.key)}
-            />
-          ))
+          lines
+            .slice((page - 1) * PAGE, page * PAGE)
+            .map(({ row }) => (
+              <HandLine
+                key={row.key}
+                name={nameIn(columns, row.cells) || m.rows_unnamed()}
+                under={underOf(columns, main, row) || undefined}
+                end={endOf(columns, row)}
+                onOpen={() => setOpenKey(row.key)}
+              />
+            ))
         )}
-        {data !== undefined && data.total > PAGE && (
+        {total > PAGE && (
           <div {...stylex.props(styles.pages)}>
             <Pager
               touch
               label={m.rows_title()}
-              page={data.page}
+              page={page}
               pageSize={PAGE}
-              total={data.total}
+              total={total}
               summary={m.rows_shown({
-                from: (data.page - 1) * PAGE + 1,
-                to: Math.min(data.total, data.page * PAGE),
-                total: data.total,
+                from: (page - 1) * PAGE + 1,
+                to: Math.min(total, page * PAGE),
+                total,
               })}
-              onPage={(page) => onPlace({ page })}
+              onPage={setAsked}
             />
           </div>
         )}
@@ -156,14 +187,14 @@ export function RowsHand({
       <RowRise
         open={open}
         columns={columns}
-        writable={writable}
-        onWrite={writing.write}
-        onAdd={(cells) =>
-          void writing.add([cells]).then((many) => {
-            if (many !== null) onPlace({ search: '', page: Math.max(1, Math.ceil(many / PAGE)) })
-          })
-        }
-        onRemove={(row) => void writing.remove([row.key])}
+        main={main}
+        writable={store !== null}
+        onWrite={(row, cells: Cells) => act((before) => write(before, new Map([[row.key, cells]])))}
+        onAdd={(cells) => {
+          act((before) => insertRows(before, before.rows.length, [cells]).sheet)
+          setAsked(Number.MAX_SAFE_INTEGER)
+        }}
+        onRemove={(row) => act((before) => removeRows(before, new Set([row.key])))}
         onClose={() => {
           setOpenKey(null)
           onAdding(false)

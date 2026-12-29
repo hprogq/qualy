@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { mainColumn } from '../../../dictionaries/columns.ts'
 import type { DictionaryColumn, DictionaryComparison } from '../../api.ts'
 import { ChangeLine, Differs } from '../../kit/ChangeLine.tsx'
 import { cellWords } from '../../words/dictionary-words.ts'
@@ -24,7 +25,7 @@ const styles = stylex.create({
 type Row = DictionaryComparison['items'][number]
 
 const nameOf = (columns: readonly DictionaryColumn[], cells: Row['now']): string =>
-  cells?.[columns.find(({ role }) => role === 'name')?.key ?? ''] ?? ''
+  cells?.[mainColumn(columns, cells === null ? [] : [cells])?.key ?? ''] ?? ''
 
 function RowChange({
   row: { was, now },
@@ -46,7 +47,7 @@ function RowChange({
     if (how === 'changed') return old === is ? [] : [{ column, old, is }]
     // the name of a row that came or went stands before it already
     const only = how === 'added' ? is : old
-    return only === '' || column.role === 'name' ? [] : [{ column, old: only, is: only }]
+    return only === '' || only === name ? [] : [{ column, old: only, is: only }]
   })
   return (
     <ChangeLine testId="row-change" how={how} name={name || m.rows_unnamed()}>
@@ -68,7 +69,7 @@ export function Changes({ comparison }: { readonly comparison: DictionaryCompari
   return (
     <>
       {columns.length > 0 && (
-        <ChangeLine testId="column-changes" how="changed" name={m.columns_title()}>
+        <ChangeLine testId="column-changes" how="changed" name={m.fields_title()}>
           <ul {...stylex.props(styles.list)}>
             {columns.map((line) => (
               <li key={line}>{line}</li>

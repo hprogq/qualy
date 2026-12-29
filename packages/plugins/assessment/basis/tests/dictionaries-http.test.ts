@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
@@ -27,59 +28,64 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
           const w = yield* world('bk-http')
           const clientOf = yield* served
           const client = yield* clientOf(w.admin)
-          const { dictionaryId } = yield* client.createDictionary({
-            payload: { orgNodeId: w.units.north, name: '活动目录', nameColumn: '名称' },
+          const north = { orgNodeId: w.units.north }
+          const begun = yield* client.createDictionary({
+            payload: { ...north, name: '活动目录', columns: ['列 1', '列 2'] },
           })
-          const params = { dictionaryId }
           const ticket = yield* client.prepareDictionaryUpload({
-            params,
             payload: { fileName: 'a.csv', declaredMime: 'text/csv', size: '10' },
           })
-          const { importId } = yield* w.listed(dictionaryId, words(LIST), '活动.csv')
-          const of = { ...params, importId }
-          const preview = yield* client.previewDictionaryImport({
-            params: of,
-            payload: { table: 0, head: 0, existing: 'keep' },
+          const { importId } = yield* w.listed(words(LIST), '活动.csv')
+          const listed = yield* client.listDictionaryImportRows({
+            params: { importId },
+            query: { tables: '0', from: '1' },
           })
-          const applied = yield* client.applyDictionaryImport({ params: of, payload: {} })
+          const { dictionaryIds } = yield* client.createDictionariesFromFiles({
+            payload: { ...north, files: [{ importId, tables: [0] }], together: true },
+          })
+          const dictionaryId = dictionaryIds[0]!
+          const params = { dictionaryId }
           const gone = yield* refusalOf(
             client.openDictionaryImport({
-              params,
               payload: { reservationId: '00000000-0000-7000-8000-000000000001' },
             }),
           )
-          const repeated = yield* client.listRepeatedNames({ params, query: {} })
-          const [again] = repeated.items
-          const merged = yield* client.mergeDictionaryRows({
-            params,
-            payload: { keys: again!.rows.map(({ key }) => key) },
-          })
-          const { draft } = yield* client.getDictionary({ params })
-          const set = yield* client.putDictionaryColumns({
+          const sheet = yield* client.getDictionarySheet({ params, query: {} })
+          const [name, short, level] = sheet.columns.map(({ key }) => key) as [
+            string,
+            string,
+            string,
+          ]
+          const of = { rows: [], removed: [], imports: [] }
+          const saved = yield* client.putDictionarySheet({
             params,
             payload: {
-              revision: draft!.revision,
+              ...of,
+              editionId: sheet.edition.id,
+              revision: sheet.edition.revision,
               columns: [
-                ...draft!.columns.map((column) =>
-                  column.name === '级别'
+                ...sheet.columns.map((column) =>
+                  column.key === level
                     ? { ...column, kind: 'choice' as const, options: ['一级', '二级'] }
                     : column,
                 ),
-                { name: '停办', kind: 'flag', role: null },
+                { key: 'closed00', name: '停办', kind: 'flag', prime: false },
               ],
+              rows: [
+                { key: randomUUID(), position: 9, cells: { [name]: '秋季义诊', [short]: '秋诊' } },
+              ],
+              removed: [sheet.rows[1]!.key],
             },
           })
-          const [name, short] = set.columns.map(({ key }) => key) as [string, string]
-          const added = yield* client.addDictionaryRows({
+          const at = { editionId: saved.editionId, revision: saved.revision }
+          const { number } = yield* client.publishDictionary({
             params,
-            payload: { rows: [{ [name]: '秋季义诊' }, { [name]: '图书漂流' }] },
+            payload: { label: '首次发布', ...at },
           })
-          const changed = yield* client.changeDictionaryRow({
-            params: { ...params, key: added.keys[0]! },
-            payload: { revision: 1, cells: { [short]: '秋诊' } },
+          const copy = yield* client.copyDictionary({
+            params,
+            payload: { ...north, name: '活动目录（副本）', editionId: at.editionId },
           })
-          yield* client.removeDictionaryRows({ params, payload: { keys: [added.keys[1]!] } })
-          const { number } = yield* client.publishDictionary({ params })
           yield* client.renameDictionary({ params, payload: { name: '公益活动目录' } })
 
           const sharing = yield* client.getDictionarySharing({ params })
@@ -98,9 +104,18 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
             params: question,
             query: { q: '参加社区讲座三次' },
           })
-          const { items } = yield* client.listDictionaryRows({ params, query: { search: '义诊' } })
-          yield* client.removeDictionaryRows({ params, payload: { keys: [items[0]!.key] } })
-          yield* client.publishDictionary({ params })
+          const page = yield* client.getDictionarySheet({
+            params,
+            query: { edition: at.editionId, from: '0' },
+          })
+          const less = yield* client.putDictionarySheet({
+            params,
+            payload: { ...of, ...at, removed: [page.rows[0]!.key] },
+          })
+          yield* client.publishDictionary({
+            params,
+            payload: { label: '更正', editionId: less.editionId, revision: less.revision },
+          })
           const { questions } = yield* client.listQuestionDictionaries({ params: round })
           const { editions } = yield* client.getDictionary({ params })
           const compared = yield* client.compareDictionaryEditions({
@@ -113,7 +128,7 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
           })
           const { uses } = yield* client.listDictionaryUses({ params })
           yield* client.withdrawDictionary({ params, payload: { withdrawn: true } })
-          const list = yield* client.listDictionaries({ query: { search: '讲座' } })
+          const list = yield* client.listDictionaries({ query: { search: '公益' } })
           const kept = yield* refusalOf(client.discardDictionaryDraft({ params }))
           const stranger = yield* clientOf(w.principal(w.users.luo))
           const refused = [
@@ -124,14 +139,14 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
             ),
           ]
           return {
+            begun,
             ticket,
-            preview,
-            applied,
+            listed,
             gone,
-            again: again!,
-            merged,
-            set,
-            changed,
+            sheet,
+            saved,
+            copy,
+            page,
             number,
             offered,
             choices,
@@ -149,17 +164,20 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
       ),
     )
     expect(result.ticket.grant.driver).not.toBe('')
-    expect(result.preview).toMatchObject({
-      head: 0,
-      existing: 'keep',
-      counts: { rows: 3, fresh: 3, repeated: 1 },
-    })
-    expect(result.applied).toEqual({ fresh: 3, changed: 0, repeated: 1 })
+    expect(result.listed).toMatchObject({ total: 3, from: 1 })
+    expect(result.listed.columns.map(({ name, kind }) => [name, kind])).toEqual([
+      ['活动', 'text'],
+      ['简称', 'text'],
+      ['级别', 'text'],
+      ['截止', 'date'],
+    ])
+    expect(result.listed.rows[0]).toEqual(['社区讲座', '', '二级', '2027.5.31'])
     expect(result.gone).toBe('ASSESSMENT_DICTIONARY_IMPORT_REFUSED')
-    expect(result.again).toMatchObject({ name: '社区讲座', same: false })
-    expect(result.merged).toMatchObject({ rows: 2, repeated: 0 })
-    expect(result.set.columns).toHaveLength(5)
-    expect(result.changed).toMatchObject({ rows: 4, revision: 2 })
+    expect(result.sheet).toMatchObject({ total: 3, removed: 0, edition: { number: 1 } })
+    expect(result.saved).toMatchObject({ rows: 3, repeated: 0, revision: 2 })
+    expect(result.copy.dictionaryId).not.toBe(result.begun.dictionaryId)
+    expect(result.copy).toMatchObject({ rows: 3, revision: 1 })
+    expect(result.page.columns).toHaveLength(5)
     expect(result.number).toBe(1)
     expect(result.offered.units).toMatchObject([{ name: '南区' }])
     expect(result.choices).toMatchObject([{ name: '公益活动目录', rows: 3 }])
@@ -171,7 +189,7 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
     expect(result.compared).toMatchObject({ removed: 1, total: 1, items: [{ now: null }] })
     // somebody said to keep to the edition there is, and is not asked about this one again
     expect(result.followed.dictionaries).toMatchObject([{ number: 1, later: null }])
-    expect(result.uses).toMatchObject([{ number: 1 }])
+    expect(result.uses).toMatchObject([{ number: 1, label: '首次发布' }])
     expect(result.list.items).toMatchObject([
       { name: '公益活动目录', withdrawn: true, published: true, uses: 1, changes: 0 },
     ])

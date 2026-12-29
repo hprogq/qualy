@@ -46,6 +46,8 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.border,
   },
+  // what it says takes a second line where one is not enough
+  wraps: { flexWrap: 'wrap', paddingBlock: 8 },
   barWork: { paddingInlineStart: { default: 24, [breakpoints.phone]: 16 } },
   title: { margin: 0, flexShrink: 0, fontSize: 15, lineHeight: '24px', fontWeight: 600 },
   note: {
@@ -75,19 +77,26 @@ export const Columns = ({ children }: { readonly children: ReactNode }) => (
 export function Bar({
   title,
   note,
+  beside,
   work = true,
+  wraps = false,
   children,
 }: {
   readonly title: ReactNode
   readonly note?: ReactNode
+  /** keys that are about what the title says, and stand next to it */
+  readonly beside?: ReactNode
   /** it stands over the work, and not over the file */
   readonly work?: boolean
+  /** there may be more in it than one line holds */
+  readonly wraps?: boolean
   readonly children?: ReactNode
 }) {
   return (
-    <header {...stylex.props(styles.bar, work && styles.barWork)}>
+    <header {...stylex.props(styles.bar, work && styles.barWork, wraps && styles.wraps)}>
       <h2 {...stylex.props(styles.title)}>{title}</h2>
       {note !== undefined && <span {...stylex.props(styles.note)}>{note}</span>}
+      {beside}
       <span {...stylex.props(styles.spring)} />
       {children}
     </header>

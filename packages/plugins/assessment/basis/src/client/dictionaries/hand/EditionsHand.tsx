@@ -3,6 +3,7 @@ import { FolioBody, FolioRise, HandLine } from '@qualy/ui/folio'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { useWhen } from '@qualy/web-runtime/when'
 import type { Dictionary } from '../../api.ts'
+import { editionName } from '../editions/edition-name.ts'
 import { Comparison, EditionTag } from '../editions/EditionsPane.tsx'
 import { before, editionsIn } from '../editions/use-comparison.ts'
 import * as m from '#messages'
@@ -20,7 +21,7 @@ export function EditionsHand({ dictionary }: { readonly dictionary: Dictionary }
         {editions.map((edition) => (
           <HandLine
             key={edition.id}
-            name={m.version_name({ number: edition.number })}
+            name={editionName(edition)}
             beside={<EditionTag dictionary={dictionary} edition={edition} />}
             under={
               [
@@ -44,8 +45,8 @@ export function EditionsHand({ dictionary }: { readonly dictionary: Dictionary }
           open === null
             ? ''
             : from === undefined
-              ? m.version_name({ number: open.number })
-              : m.version_against({ number: from.number })
+              ? editionName(open)
+              : m.version_againstNamed({ name: editionName(from) })
         }
         onClose={() => setChosen(null)}
       >

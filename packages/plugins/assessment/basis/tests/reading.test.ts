@@ -114,14 +114,8 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
   it('has its lists looked up by whoever files and by whoever judges, each by a way of their own', async () => {
     const result = await inWorld('rd-lists', (w) =>
       Effect.gen(function* () {
-        const { dictionaryId } = yield* w.dictionaries.create(w.admin, {
-          orgNodeId: w.units.north,
-          name: '培训目录',
-          nameColumn: '名称',
-        })
-        const preview = yield* w.listed(dictionaryId, words(LIST), '目录.csv')
-        yield* w.dictionaries.apply(w.admin, dictionaryId, preview.importId, {})
-        yield* w.dictionaries.publish(w.admin, dictionaryId)
+        const dictionaryId = yield* w.listedAs(w.units.north, words(LIST), '培训目录.csv')
+        yield* w.issue(dictionaryId)
         yield* w.dictionaries.bind(w.admin, w.batchId, w.items.training, {
           token: null,
           dictionaryIds: [dictionaryId],

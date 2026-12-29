@@ -3,6 +3,7 @@ import { Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
+import { mainColumn } from '../../dictionaries/columns.ts'
 import { cellWords } from '../words/dictionary-words.ts'
 import type { FoundRow, Looked, Lookup } from './use-looking-up.ts'
 import * as m from '#messages'
@@ -56,8 +57,8 @@ function Row({
   row: FoundRow
   columns: Lookup['dictionaries'][number]['columns']
 }) {
-  const name = columns.find(({ role }) => role === 'name')
-  const said = columns.filter(({ key, role }) => role !== 'name' && (row.cells[key] ?? '') !== '')
+  const name = mainColumn(columns, [row.cells])
+  const said = columns.filter(({ key }) => key !== name?.key && (row.cells[key] ?? '') !== '')
   return (
     <li data-testid="found-row" {...stylex.props(styles.found)}>
       <div {...stylex.props(styles.head)}>

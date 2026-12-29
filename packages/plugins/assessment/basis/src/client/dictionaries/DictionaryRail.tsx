@@ -1,7 +1,5 @@
-import type { ReactNode } from 'react'
 import {
-  Columns3Icon,
-  CopyIcon,
+  Columns3CogIcon,
   HistoryIcon,
   ListChecksIcon,
   type LucideIcon,
@@ -16,8 +14,7 @@ type Entry = View | 'sharing'
 
 const ENTRY: Readonly<Record<Entry, readonly [() => string, LucideIcon]>> = {
   rows: [m.rows_title, Table2Icon],
-  columns: [m.columns_title, Columns3Icon],
-  repeated: [m.dictionary_repeated, CopyIcon],
+  fields: [m.fields_title, Columns3CogIcon],
   versions: [m.view_versions, HistoryIcon],
   uses: [m.view_uses, ListChecksIcon],
   sharing: [m.view_sharing, Share2Icon],
@@ -26,18 +23,15 @@ const ENTRY: Readonly<Record<Entry, readonly [() => string, LucideIcon]>> = {
 export interface RailLine {
   readonly at: Entry
   readonly count?: number
-  /** the count is of things somebody still has to do */
-  readonly due?: boolean
 }
 
-/** a dictionary's own rail: its rows and columns, what is the matter with them, and who has to do with it */
+/** a dictionary's own rail: its rows and fields, its editions, and who has to do with it */
 export function DictionaryRail({
   name,
   state,
   tone,
   entries,
   view,
-  facts,
   onRename,
   onView,
 }: {
@@ -46,7 +40,6 @@ export function DictionaryRail({
   readonly tone?: 'ok' | 'due' | undefined
   readonly entries: readonly RailLine[]
   readonly view: View
-  readonly facts: readonly (readonly [string, ReactNode])[]
   /** missing where it may not be called something else */
   readonly onRename?: (() => void) | undefined
   readonly onView: (view: Entry) => void
@@ -65,7 +58,7 @@ export function DictionaryRail({
         icon: ENTRY[id][1],
       }))}
       chosen={view}
-      facts={facts}
+      facts={[]}
       details={
         onRename === undefined ? undefined : { label: m.dictionary_rename(), onOpen: onRename }
       }

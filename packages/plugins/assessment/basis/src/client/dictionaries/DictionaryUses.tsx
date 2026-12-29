@@ -42,7 +42,10 @@ export function DictionaryUses({
           says={m.dictionary_usesNoneHint()}
         />
       ) : (
-        <UsesList uses={data.uses} />
+        <UsesList
+          uses={data.uses}
+          edition={({ label, number }) => label ?? m.version_name({ number })}
+        />
       )}
     </Work>
   )

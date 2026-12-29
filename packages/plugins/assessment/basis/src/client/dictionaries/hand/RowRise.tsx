@@ -4,9 +4,10 @@ import { Button } from '@qualy/ui/button'
 import { FactList, FolioRise } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
-import type { Cells } from '../../../dictionaries/columns.ts'
-import type { DictionaryColumn, DictionaryRow } from '../../api.ts'
+import { type Cells, type Column, fit } from '../../../dictionaries/columns.ts'
 import { cellWords } from '../../words/dictionary-words.ts'
+import { oddIn } from '../sheet/findings.ts'
+import type { Row } from '../sheet/state.ts'
 import { RowForm } from './RowForm.tsx'
 import * as m from '#messages'
 
@@ -16,13 +17,14 @@ const styles = stylex.create({
   odd: { color: tokens.warningForeground },
 })
 
-/** the row that is open: one there is, or one that is only being written */
-export type OpenRow = DictionaryRow | 'fresh'
+/** the row that is open: one there is, with its number, or one that is only being written */
+export type OpenRow = { readonly row: Row; readonly number: number } | 'fresh'
 
 /** one row of a dictionary, brought up from below: what it says, and what it is to say instead */
 export function RowRise({
   open,
   columns,
+  main,
   writable,
   onWrite,
   onAdd,
@@ -30,20 +32,22 @@ export function RowRise({
   onClose,
 }: {
   readonly open: OpenRow | null
-  readonly columns: readonly DictionaryColumn[]
+  readonly columns: readonly Column[]
+  /** the column it is known by */
+  readonly main: string
   readonly writable: boolean
-  readonly onWrite: (row: DictionaryRow, cells: Cells) => void
+  readonly onWrite: (row: Row, cells: Cells) => void
   readonly onAdd: (cells: Cells) => void
-  readonly onRemove: (row: DictionaryRow) => void
+  readonly onRemove: (row: Row) => void
   readonly onClose: () => void
 }) {
   // what it was stays in it while it goes away
-  const row = useLingering(open)
+  const shown = useLingering(open)
+  const row = shown === null || shown === 'fresh' ? shown : shown.row
   const [writing, setWriting] = useState<Cells | null>(null)
-  const id = open === null ? null : open === 'fresh' ? open : open.key
+  const id = open === null ? null : open === 'fresh' ? open : open.row.key
   useEffect(() => setWriting(id === 'fresh' ? {} : null), [id])
 
-  const nameKey = columns.find(({ role }) => role === 'name')?.key ?? ''
   const save = () => {
     if (row === null || writing === null) return
     if (row === 'fresh') {
@@ -60,7 +64,7 @@ export function RowRise({
     if (changed.length > 0) onWrite(row, Object.fromEntries(changed))
     setWriting(null)
   }
-  const named = writing !== null && (writing[nameKey] ?? '').trim() !== ''
+  const named = writing !== null && (writing[main] ?? '').trim() !== ''
   const key = stylex.props(styles.key).className
   return (
     <FolioRise
@@ -70,9 +74,9 @@ export function RowRise({
           ? ''
           : row === 'fresh'
             ? m.rows_add()
-            : (row.cells[nameKey] ?? '') || m.rows_unnamed()
+            : (row.cells[main] ?? '') || m.rows_unnamed()
       }
-      note={row === null || row === 'fresh' ? undefined : m.rows_at({ number: row.number })}
+      note={shown === null || shown === 'fresh' ? undefined : m.rows_at({ number: shown.number })}
       onClose={onClose}
       footActing={writing !== null}
       foot={
@@ -118,15 +122,16 @@ export function RowRise({
       }
     >
       {writing !== null ? (
-        <RowForm columns={columns} cells={writing} onWrite={setWriting} />
+        <RowForm columns={columns} main={main} cells={writing} onWrite={setWriting} />
       ) : (
         row !== null &&
         row !== 'fresh' && (
           <FactList
             of={columns.flatMap((column) => {
-              if (column.role === 'name') return []
-              const words = cellWords(column, row.cells[column.key] ?? '')
-              const said = row.odd.includes(column.key) ? (
+              if (column.key === main) return []
+              const cell = row.cells[column.key] ?? ''
+              const words = cellWords(column, fit(column.kind, cell, column.options).value)
+              const said = oddIn(columns, row).has(column.key) ? (
                 <span {...stylex.props(styles.odd)}>{words}</span>
               ) : (
                 words || m.rows_empty()

@@ -25,11 +25,14 @@ function NewDictionaryForm({
     () => (units.find(({ id }) => id === first) ?? units[0])?.id ?? null,
   )
   const [name, setName] = useState('')
-  const [nameColumn, setNameColumn] = useState(() => m.columns_name())
   const create = useApiMutation({
     mutationFn: (orgNodeId: string) =>
       assessmentBasis.createDictionary({
-        payload: { orgNodeId, name: name.trim(), nameColumn: nameColumn.trim() },
+        payload: {
+          orgNodeId,
+          name: name.trim(),
+          columns: [1, 2, 3].map((number) => m.fields_new({ number })),
+        },
       }),
     onSuccess: ({ dictionaryId }) => {
       onClose()
@@ -37,7 +40,7 @@ function NewDictionaryForm({
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: query.key() }),
   })
-  const ready = chosen !== null && name.trim() !== '' && nameColumn.trim() !== ''
+  const ready = chosen !== null && name.trim() !== ''
   const send = () => {
     if (ready && !create.isPending) create.mutate(chosen)
   }
@@ -94,24 +97,13 @@ function NewDictionaryForm({
             )}
           </Field>
         )}
-        <Field label={m.dictionaries_nameColumn()} hint={m.dictionaries_nameColumnHint()} required>
-          {(id) => (
-            <Input
-              id={id}
-              value={nameColumn}
-              maxLength={63}
-              placeholder={m.columns_namePlaceholder()}
-              onChange={(event) => setNameColumn(event.target.value)}
-            />
-          )}
-        </Field>
         <button type="submit" hidden />
       </form>
     </FormDialog>
   )
 }
 
-/** begins a dictionary: what it is called, which unit keeps it, and what its names are called */
+/** begins a dictionary with nothing in it: what it is called, and which unit keeps it */
 export function NewDictionaryDialog({
   open,
   ...form

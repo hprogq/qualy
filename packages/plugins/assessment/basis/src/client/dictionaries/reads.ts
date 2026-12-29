@@ -30,29 +30,13 @@ export const dictionariesRead = ({ at, search, page }: ListPlace) => ({
 
 export const dictionaryRead = (dictionaryId: string) => ({ params: { dictionaryId } })
 
-/** a page of rows: of the edition that is named, or of the one the reader works with */
-export interface RowsPlace {
-  readonly edition: string | null
-  readonly search: string
-  readonly page: number
-}
-
-export const rowsRead = (dictionaryId: string, { edition, search, page }: RowsPlace) => ({
+/** a list from one of its rows on: the edition that is named, or the one the reader works with */
+export const sheetRead = (dictionaryId: string, edition: string | null, from = 0) => ({
   params: { dictionaryId },
   query: {
-    page: String(page),
-    limit: String(PAGE),
     ...(edition === null ? {} : { edition }),
-    ...(search === '' ? {} : { search }),
+    ...(from === 0 ? {} : { from: String(from) }),
   },
-})
-
-/** as many names that stand on several rows at once; each is a table of its own */
-export const REPEATED = 20
-
-export const repeatedRead = (dictionaryId: string, page: number) => ({
-  params: { dictionaryId },
-  query: { page: String(page), limit: String(REPEATED) },
 })
 
 export const comparisonRead = (

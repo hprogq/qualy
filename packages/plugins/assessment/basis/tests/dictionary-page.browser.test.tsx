@@ -2,468 +2,422 @@ import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
-import type { BringPreview } from '../src/client/api.ts'
-import DictionaryPage from '../src/client/DictionaryPage.tsx'
 import {
   COLUMNS,
-  DICTIONARY,
-  dictionaryServer,
+  COPY,
   type DictionaryServer,
+  dictionaryServer,
+  fileServer,
   OTHER_UNIT,
   row,
 } from './support/dictionary.tsx'
-import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import {
+  cell,
+  choose,
+  chosen,
+  grid,
+  kept,
+  keys,
+  lines,
+  openDictionary as open,
+  publish,
+  rail,
+  said,
+  save,
+} from './support/dictionary-page.tsx'
+import { addressNow, apiError } from './support/screen.tsx'
 import * as m from '#messages'
 
-// One dictionary as whoever keeps it writes in it, and as it is read by those
-// it only comes to.
+// One dictionary as whoever keeps it works on it: what is changed stays on
+// the page until it is saved, and goes out under a name of its own.
 
 afterEach(() => page.viewport(1280, 800))
 
-const open = (server: DictionaryServer, { search = '', more = {} } = {}) =>
-  renderScreen({
-    client: fakeClient({
-      app: {
-        getManifest: () =>
-          Effect.succeed({
-            ...emptyManifest(),
-            pages: [
-              { id: 'assessment-basis/dictionaries', path: '/library/dictionaries', layout: 'a' },
-              {
-                id: 'assessment-basis/dictionary',
-                path: '/library/dictionaries/:dictionaryId',
-                layout: 'a',
-              },
-            ],
-          }),
-      },
-      assessmentBasis: { ...server.answers, ...more },
-    }),
-    route: `/library/dictionaries/${DICTIONARY}${search}`,
-    routes: [
-      {
-        path: '/library/dictionaries/:dictionaryId',
-        element: (
-          <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
-            <DictionaryPage />
-          </div>
-        ),
-      },
-      { path: '/library/dictionaries', element: <div data-testid="dictionaries-page" /> },
-    ],
-  })
-
-const ROWS = [
-  row('示例培训中心', { aka: '示培', grade: '甲级', since: '2019', closed: 'false' }),
-  row('远江技术学校', { grade: '乙级', since: '约两千', until: '2027-12-31' }),
-  row('Harbour Skills', { aka: 'HS', closed: 'true' }),
-]
-const kept = (more: Partial<Parameters<typeof dictionaryServer>[0]> = {}) =>
-  dictionaryServer({ published: [{ columns: COLUMNS, rows: ROWS }], ...more })
-
-const lines = () => page.getByTestId('dictionary-row')
-/** a cell by its line, from 0, and by the key of its column */
-const cell = (at: number, column: string) =>
-  lines().nth(at).element().querySelector<HTMLElement>(`td[data-cell="${column}"]`)!
-const inHand = () => {
-  const here = document.activeElement?.closest<HTMLElement>('td[data-cell]')
-  const line = here?.closest('tr')
-  return here === null || here === undefined
-    ? null
-    : [
-        lines()
-          .elements()
-          .findIndex((one) => one === line),
-        here.dataset['cell'],
-      ]
-}
-const begin = async (at: number, column: string) => {
-  await expect.element(lines().nth(at)).toBeVisible()
-  await userEvent.click(cell(at, column))
-  await expect.poll(inHand).toEqual([at, column])
-}
-const write = async (words: string) => {
-  await userEvent.keyboard('{ControlOrMeta>}a{/ControlOrMeta}')
-  await userEvent.keyboard(words)
-}
-const publish = () => page.getByTestId('dictionary-publish-open')
-const rail = (name: string) =>
-  page.getByTestId('dictionary-rail').getByRole('button', { name: new RegExp(`^${name}`) })
 const waysOf = (server: DictionaryServer) => server.sent.map(({ to }) => to)
+/** something says these words among others */
+const says = (locator: ReturnType<typeof page.getByRole>, words: string) =>
+  expect.poll(() => locator.element().textContent).toContain(words)
+const texts = (testId: string) =>
+  page
+    .getByTestId(testId)
+    .elements()
+    .map((one) => one.textContent)
 
-describe('the rows of a dictionary', () => {
-  it('stand as the kind of their columns reads them, and what does not fit is pointed out', async () => {
-    await open(kept())
-    await expect.poll(() => lines().elements().length).toBe(3)
-    expect(cell(0, 'closed').textContent).toBe(m.rows_no())
-    expect(cell(2, 'closed').textContent).toBe(m.rows_yes())
-    expect(cell(1, 'until').textContent).toBe('2027-12-31')
-    // it is kept as somebody wrote it, whatever the column is for
-    expect(cell(1, 'since').textContent).toBe('约两千')
-    expect([...document.querySelectorAll('td[data-odd]')]).toEqual([cell(1, 'since')])
-    // there is nothing to publish
-    expect(publish().elements()).toHaveLength(0)
-  })
-
-  it('are written in cell by cell, each on its way as the hand goes on', async () => {
+describe('a list that is changed', () => {
+  it('is saved when somebody says so, with what is otherwise and nothing else', async () => {
     const server = kept()
     await open(server)
-    await begin(0, 'aka')
-    await write('示培、培训中心')
-    await userEvent.keyboard('{Enter}')
-    await expect.poll(inHand).toEqual([1, 'aka'])
-    expect(cell(0, 'aka').textContent).toBe('示培、培训中心')
-    // the same row again, before anybody has looked at the answer to the first
-    await begin(0, 'since')
-    await write('2020')
-    await userEvent.keyboard('{Tab}')
-    await expect.poll(inHand).toEqual([0, 'until'])
-    // a cell somebody only passed through is not sent
-    await userEvent.keyboard('{Tab}')
-    await expect.element(publish()).toHaveTextContent(m.dictionary_publishChanges({ count: 1 }))
-    expect(server.sent).toEqual([
-      {
-        to: 'changeDictionaryRow',
-        payload: { revision: 1, cells: { aka: '示培、培训中心' } },
-      },
-      { to: 'changeDictionaryRow', payload: { revision: 2, cells: { since: '2020' } } },
-    ])
-  })
-
-  it('says so where somebody else was faster, and shows what stands there now', async () => {
-    const server = kept()
-    await open(server)
-    await begin(1, 'aka')
-    server.elsewhere(1, { aka: '远技' })
-    server.instead.set(
-      'changeDictionaryRow',
-      Effect.fail(apiError('ASSESSMENT_DICTIONARY_CHANGED')),
-    )
-    await write('技校')
-    await userEvent.keyboard('{Enter}')
-    await expect.element(page.getByText(m.dictionary_refusedChanged())).toBeVisible()
-    await expect.poll(() => cell(1, 'aka').textContent).toBe('远技')
-  })
-
-  it('are chosen from a list where there is one, which empties a cell as well', async () => {
-    const server = kept()
-    await open(server)
-    await begin(0, 'aka')
-    await userEvent.keyboard('{Tab}{Enter}')
-    await page.getByRole('option', { name: '乙级' }).click()
-    await expect.poll(() => server.rows()[0]!['grade']).toBe('乙级')
-    await userEvent.keyboard('{Escape}')
-    await begin(2, 'until')
-    await userEvent.keyboard('{Tab}{Enter}')
-    await page.getByRole('option', { name: m.rows_empty() }).click()
-    await expect.poll(() => server.rows()[2]!['closed']).toBeUndefined()
-  })
-})
-
-describe('new rows', () => {
-  it('are written from end to end and go as one, and the next one is begun', async () => {
-    const server = kept()
-    await open(server)
-    await expect.element(lines().first()).toBeVisible()
-    await page.getByTestId('dictionary-row-add').click()
-    await expect.poll(inHand).toEqual([3, 'name'])
-    await userEvent.keyboard('海湾学院')
-    await userEvent.keyboard('{Tab}')
-    await userEvent.keyboard('海院')
+    await choose(1, 'aka')
+    await keys('远技{Enter}')
+    await expect.element(save()).toBeEnabled()
+    await says(page.getByTestId('dictionary-state'), m.dictionary_changedSince())
     expect(server.sent).toEqual([])
-    await userEvent.keyboard('{Enter}')
-    await expect.poll(inHand).toEqual([4, 'name'])
-    expect(server.sent).toEqual([
-      { to: 'addDictionaryRows', payload: { rows: [{ name: '海湾学院', aka: '海院' }] } },
-    ])
-    // one with nothing in it is none
-    await userEvent.keyboard('{Enter}')
-    await expect.poll(() => lines().elements().length).toBe(4)
-    expect(server.sent).toHaveLength(1)
-  })
-
-  it('come from the clipboard, over the rows that are there and on under them', async () => {
-    const server = kept()
-    await open(server)
-    await begin(2, 'name')
-    const clipboard = new DataTransfer()
-    clipboard.setData('text/plain', '海湾技能中心\t湾技\n临川职校\t临职\n\t\n北岭学院\t')
-    document.activeElement!.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: clipboard, bubbles: true, cancelable: true }),
-    )
-    await expect
-      .poll(() => server.rows().map(({ name }) => name))
-      .toEqual(['示例培训中心', '远江技术学校', '海湾技能中心', '临川职校', '北岭学院'])
-    // what is not in the clipboard is left as it was
-    expect(server.rows()[2]).toEqual({ name: '海湾技能中心', aka: '湾技', closed: 'true' })
-  })
-
-  it('stand at the end, however many pages there are before it', async () => {
-    const many = Array.from({ length: 120 }, (_, at) => row(`机构 ${String(at + 1)}`))
-    const server = dictionaryServer({ published: [{ columns: COLUMNS, rows: many }] })
-    await open(server)
-    await expect.poll(() => lines().elements().length).toBe(50)
-    await page.getByTestId('dictionary-row-add').click()
-    await expect.poll(inHand).toEqual([20, 'name'])
-    expect(addressNow()).toContain('page=3')
-    await userEvent.keyboard('最后一家{Enter}')
-    await expect.poll(() => server.rows().at(-1)).toEqual({ name: '最后一家' })
-  })
-})
-
-describe('rows that are chosen', () => {
-  it('have room for their numbers however many there are, and nothing moves from page to page', async () => {
-    const [short, long] = [40, 10_020].map((many) =>
-      Array.from({ length: many }, (_, at) => row(`示例机构 ${String(at + 1)}`)),
-    )
-    const measured = () => {
-      const [number, name] = lines().first().element().querySelectorAll('td')
-      const [cell, words] = [number!, number!.querySelector('span:not([role=img])')!].map((one) =>
-        one.getBoundingClientRect(),
-      )
-      return {
-        wide: cell!.width,
-        around: Math.min(words!.left - cell!.left, cell!.right - words!.right),
-        // the names stay right behind them as the other columns go by
-        behind: Number.parseFloat(getComputedStyle(name!).insetInlineStart) - cell!.width,
-      }
-    }
-    const few = await open(kept({ published: [{ columns: COLUMNS, rows: short! }] }))
-    await expect.poll(() => lines().elements().length).toBe(40)
-    expect(measured()).toMatchObject({ wide: 48, behind: 0 })
-    await few.unmount()
-
-    await open(kept({ published: [{ columns: COLUMNS, rows: long! }] }))
-    await expect.element(lines().first()).toBeVisible()
-    const first = measured()
-    await page.getByRole('button', { name: '201', exact: true }).click()
-    await expect.poll(() => lines().first().element().textContent).toContain('10,001')
-    const last = measured()
-    expect(last).toMatchObject({ wide: first.wide, behind: 0 })
-    expect(last.around).toBeGreaterThanOrEqual(4)
-  })
-
-  it('are taken away together', async () => {
-    const server = kept()
-    await open(server)
-    await expect.element(lines().first()).toBeVisible()
-    for (const at of [0, 2]) {
-      await userEvent.hover(lines().nth(at))
-      await lines().nth(at).getByRole('checkbox').click()
-    }
-    await page.getByRole('button', { name: m.rows_remove(), exact: true }).click()
-    await expect.poll(() => lines().elements().length).toBe(1)
-    expect(server.sent).toEqual([
-      { to: 'removeDictionaryRows', payload: { keys: [ROWS[0]!.key, ROWS[2]!.key] } },
-    ])
-    await expect.element(publish()).toHaveTextContent(m.dictionary_publishChanges({ count: 2 }))
-  })
-})
-
-describe('the columns of a dictionary', () => {
-  const columnLines = () => page.getByTestId('column-line')
-  const save = () => page.getByTestId('columns-save')
-
-  it('are changed as a whole, and only once every one of them can be', async () => {
-    const server = kept()
-    await open(server, { search: '?view=columns' })
-    await expect.poll(() => columnLines().elements().length).toBe(COLUMNS.length)
-    expect(save().elements()).toHaveLength(0)
-    await page.getByTestId('column-add').click()
-    await expect.poll(() => columnLines().elements().length).toBe(COLUMNS.length + 1)
-    // its name is in hand, to be written over
-    await userEvent.keyboard('等次')
-    await page.getByLabelText(m.columns_kindOf({ name: '等次' })).click()
-    await page.getByRole('option', { name: m.columns_choice() }).click()
+    await save().click()
     await expect.element(save()).toBeDisabled()
-    await page.getByLabelText(m.columns_optionsOf({ name: '等次' })).fill('一等、二等')
-    await page.getByRole('button', { name: m.columns_remove({ name: '停办' }) }).click()
-    await expect.element(page.getByText(m.columns_gone({ count: 1 }))).toBeVisible()
-    await save().click()
-    await expect.element(save()).not.toBeInTheDocument()
-    const [asked] = server.sent
-    expect(asked).toMatchObject({ to: 'putDictionaryColumns', payload: { revision: 1 } })
-    const { columns } = asked!.payload as { columns: readonly Record<string, unknown>[] }
-    expect(columns.map(({ key, name }) => [key, name])).toEqual([
-      ...COLUMNS.slice(0, -1).map(({ key, name }) => [key, name]),
-      [undefined, '等次'],
+    expect(server.sent).toMatchObject([
+      {
+        to: 'putDictionarySheet',
+        payload: {
+          revision: 1,
+          rows: [
+            { cells: { name: '远江技术学校', aka: '远技', since: '约两千', until: '2027.12.31' } },
+          ],
+          removed: [],
+          imports: [],
+        },
+      },
     ])
-    expect(columns.at(-1)).toEqual({
-      name: '等次',
-      kind: 'choice',
-      role: null,
-      options: ['一等', '二等'],
-    })
+    // the next saving goes by what the first came back with, and ⌘S is as good as the key
+    await choose(2, 'aka')
+    await keys('哈职{Enter}')
+    await expect.element(save()).toBeEnabled()
+    await keys('{ControlOrMeta>}s{/ControlOrMeta}')
+    await expect.poll(() => server.sent.length).toBe(2)
+    expect(server.sent[1]).toMatchObject({ payload: { revision: 2 } })
+    // what was put back is no change any more
+    await expect.element(save()).toBeDisabled()
+    await keys('{ControlOrMeta>}z{/ControlOrMeta}')
+    await expect.element(save()).toBeEnabled()
+    await keys('{ControlOrMeta>}y{/ControlOrMeta}')
+    await expect.element(save()).toBeDisabled()
   })
 
-  it('have the names in one of them: another one that takes them over leaves the first without', async () => {
+  it('may be gone on with as a copy, or read anew, where somebody else was faster', async () => {
     const server = kept()
-    await open(server, { search: '?view=columns' })
-    const role = (name: string) => page.getByLabelText(m.columns_roleOf({ name }))
-    await expect.element(role('机构名称')).toBeDisabled()
-    await role('级别').click()
-    await page.getByRole('option', { name: m.columns_name() }).click()
-    await expect.element(role('级别')).toBeDisabled()
-    await expect.element(role('机构名称')).toBeEnabled()
+    server.instead.set('putDictionarySheet', Effect.fail(apiError('ASSESSMENT_DICTIONARY_CHANGED')))
+    await open(server)
+    await choose(0, 'aka')
+    await keys('改名{Enter}')
     await save().click()
+    const dialog = page.getByRole('alertdialog')
+    await says(dialog, m.sheet_lateTitle())
+    await dialog.getByRole('button', { name: m.copy_title() }).click()
+    const copy = page.getByRole('dialog', { name: m.copy_title() })
     await expect
-      .poll(() => server.columns().filter(({ role: one }) => one === 'name'))
-      .toEqual([
-        // what something is called is words
-        { key: 'grade', name: '级别', kind: 'text', role: 'name' },
-      ])
+      .element(copy.getByRole('textbox'))
+      .toHaveValue(m.copy_nameOf({ name: '合作机构名录' }))
+    await page.getByTestId('dictionary-copy').click()
+    await expect.poll(addressNow).toContain(COPY)
+    // what was not saved went into the copy
+    expect(server.sent.slice(-2)).toMatchObject([
+      { to: 'copyDictionary', payload: { name: m.copy_nameOf({ name: '合作机构名录' }) } },
+      { to: 'putDictionarySheet', payload: { rows: [{ cells: { aka: '改名' } }] } },
+    ])
   })
 
-  it('go up and down by the keys', async () => {
+  it('is read anew where that is asked for, without what was changed', async () => {
     const server = kept()
-    await open(server, { search: '?view=columns' })
-    const handle = page.getByRole('button', { name: m.columns_move({ name: '停办' }) })
-    await expect.element(handle).toBeVisible()
-    ;(handle.element() as HTMLElement).focus()
-    await userEvent.keyboard('{ArrowUp}')
+    server.instead.set('putDictionarySheet', Effect.fail(apiError('ASSESSMENT_DICTIONARY_CHANGED')))
+    await open(server)
+    await choose(0, 'aka')
+    await keys('改名{Enter}')
     await save().click()
-    await expect
-      .poll(() => server.columns().map(({ key }) => key))
-      .toEqual(['name', 'aka', 'grade', 'since', 'closed', 'until'])
+    await page.getByRole('button', { name: m.sheet_reload() }).click()
+    await expect.poll(() => cell(0, 'aka')?.textContent).toBe('示培')
+    await expect.element(save()).toBeDisabled()
   })
-})
 
-describe('names that stand on more than one row', () => {
-  const twice = () =>
-    dictionaryServer({
+  it('asks before it is left with something unsaved', async () => {
+    const server = kept()
+    await open(server)
+    await choose(0, 'aka')
+    await keys('改名{Enter}')
+    await page.getByRole('link', { name: m.dictionaries_title() }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect.element(dialog).toBeVisible()
+    await dialog.getByRole('button').last().click()
+    await expect.poll(() => server.sent.length).toBe(1)
+    await expect.element(page.getByTestId('dictionaries-page')).toBeInTheDocument()
+  })
+
+  it('is read anew by whoever comes back to it, and not as it was before it was saved', async () => {
+    const server = kept()
+    await open(server)
+    await choose(0, 'aka')
+    await keys('示中{Enter}')
+    await save().click()
+    await expect.element(save()).toBeDisabled()
+    await page.getByRole('link', { name: m.dictionaries_title() }).click()
+    await page.getByRole('link', { name: 'back to it' }).click()
+    await expect.poll(() => cell(0, 'aka')?.textContent).toBe('示中')
+    await choose(1, 'aka')
+    await keys('远技{Enter}')
+    await save().click()
+    await expect.poll(() => server.sent.length).toBe(2)
+    expect(server.sent[1]).toMatchObject({ payload: { revision: 2 } })
+  })
+
+  it('goes in several parts where there is much of it', async () => {
+    const server = dictionaryServer({
       published: [
         {
           columns: COLUMNS,
-          rows: [
-            row('示例培训中心', { aka: '示培', grade: '甲级' }),
-            row('示例培训中心', { aka: '培训中心', grade: '乙级', since: '2020' }),
-            row('远江技术学校', { grade: '乙级' }),
-            row('远江技术学校', { aka: '远技' }),
-            row('Harbour Skills', { aka: 'HS' }),
-            row('Harbour Skills', { aka: 'HS' }),
-          ],
+          rows: Array.from({ length: 1_200 }, (_, at) => row(`机构 ${String(at + 1)}`)),
+          label: '首次发布',
         },
       ],
     })
-  const names = () => page.getByTestId('repeated-name')
-
-  it('are made one row, with what they contradict each other in asked about', async () => {
-    const server = twice()
-    await open(server, { search: '?view=repeated' })
-    await expect.poll(() => names().elements().length).toBe(3)
-    // these two only add to each other
-    await names().nth(1).getByRole('button', { name: m.dictionary_mergeRows() }).click()
-    await expect.poll(() => names().elements().length).toBe(2)
-    expect(server.sent.at(-1)).toMatchObject({
-      to: 'mergeDictionaryRows',
-      payload: { cells: { name: '远江技术学校', aka: '远技', grade: '乙级' } },
-    })
-    await names().nth(0).getByRole('button', { name: m.dictionary_mergeRows() }).click()
-    const asked = page.getByRole('radiogroup')
-    await expect.poll(() => asked.elements().length).toBe(1)
-    await asked.getByRole('radio', { name: '乙级' }).click()
-    await page.getByTestId('rows-merge').click()
-    await expect.poll(() => names().elements().length).toBe(1)
-    expect(server.sent.at(-1)).toMatchObject({
-      to: 'mergeDictionaryRows',
-      // every other name of either stays
-      payload: {
-        cells: { name: '示例培训中心', aka: '示培、培训中心', grade: '乙级', since: '2020' },
-      },
-    })
-  })
-
-  it('lose their twins, or are called something else', async () => {
-    const server = twice()
-    await open(server, { search: '?view=repeated' })
-    await expect.poll(() => names().elements().length).toBe(3)
-    await names()
-      .nth(2)
-      .getByRole('button', { name: m.dictionary_dropTwins({ count: 1 }) })
-      .click()
-    await expect.poll(() => names().elements().length).toBe(2)
-    expect(server.rows().filter(({ name }) => name === 'Harbour Skills')).toHaveLength(1)
-    await names().nth(0).getByRole('button', { name: m.dictionary_renameRows() }).click()
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('textbox').nth(1).fill('示例培训中心（二分部）')
-    await dialog.getByRole('button', { name: m.common_save() }).click()
-    await expect.poll(() => names().elements().length).toBe(1)
-    expect(server.sent.at(-1)).toEqual({
-      to: 'changeDictionaryRow',
-      payload: { revision: 1, cells: { name: '示例培训中心（二分部）' } },
-    })
+    await open(server)
+    await expect.element(lines().first()).toBeVisible()
+    await userEvent.click(page.getByText('简称').element())
+    await expect.poll(() => chosen()[0]).toBeGreaterThan(10)
+    await page.getByTestId('chosen-fill').click()
+    await page.getByRole('textbox', { name: m.rows_fillCells({ count: 1_200 }) }).fill('同')
+    await page.getByTestId('fill').click()
+    await page.getByRole('button', { name: m.rows_unchoose() }).click()
+    await save().click()
+    await expect.element(save()).toBeDisabled()
+    expect(
+      server.sent.map(({ payload }) => (payload as { rows: readonly unknown[] }).rows.length),
+    ).toEqual([1_000, 200])
+    expect(server.rows().every(({ aka }) => aka === '同')).toBe(true)
   })
 })
 
-describe('a dictionary that is sent out', () => {
-  it('says what is otherwise in it first, and stands as it is from then on', async () => {
-    const server = kept({
-      draft: { rows: [{ ...ROWS[0]!, cells: { name: '示例培训中心', grade: '乙级' } }, ROWS[1]!] },
-    })
-    await open(server)
-    await expect.element(publish()).toHaveTextContent(m.dictionary_publishChanges({ count: 2 }))
-    await publish().click()
-    const dialog = page.getByRole('dialog')
-    await expect.poll(() => dialog.element().textContent).toContain(`${m.change_changed()}1`)
-    expect(dialog.element().textContent).toContain(`${m.change_removed()}1`)
-    await page.getByTestId('dictionary-publish').click()
-    await expect.element(publish()).not.toBeInTheDocument()
-    expect(waysOf(server)).toEqual(['publishDictionary'])
+describe('what is looked at by itself', () => {
+  const TWICE = [
+    row('示例培训中心', { aka: '示培', grade: '甲级' }),
+    row('远江技术学校', { grade: '乙级' }),
+    row('示例 培训中心', { aka: '示培', grade: '乙级' }),
+  ]
+  const filter = async (name: string) => {
+    await page.getByTestId('dictionary-filter').click()
+    await page.getByRole('menuitem', { name: new RegExp(`^${name}`) }).click()
+  }
+  const numbers = () =>
+    lines()
+      .elements()
+      .map((one) => one.querySelector('[data-number]')?.textContent)
+
+  it('is what is empty, and stays in sight as it is filled', async () => {
+    await open(dictionaryServer({ published: [{ columns: COLUMNS, rows: TWICE }] }))
+    await filter(m.rows_blank())
+    await expect.poll(numbers).toEqual(['2'])
+    await choose(0, 'aka')
+    await keys('远技{Enter}')
+    await expect.poll(() => cell(0, 'aka').textContent).toBe('远技')
+    expect(numbers()).toEqual(['2'])
+    await page.getByTestId('dictionary-filtered').click()
+    await expect.poll(numbers).toEqual(['1', '2', '3'])
   })
 
-  it('keeps the editions before it, to be read and not written in', async () => {
-    const server = dictionaryServer({
-      published: [
-        { columns: COLUMNS.slice(0, 2), rows: ROWS.slice(0, 1) },
-        { columns: COLUMNS, rows: ROWS },
-      ],
-    })
-    await open(server, { search: '?view=versions' })
-    await expect.poll(() => page.getByTestId('row-change').elements().length).toBe(2)
-    await expect.element(page.getByTestId('column-changes')).toBeVisible()
-    await page.getByRole('button', { name: new RegExp(m.version_name({ number: 1 })) }).click()
+  it('is what stands there twice, each with the others of it, and is taken away from there', async () => {
+    await open(dictionaryServer({ published: [{ columns: COLUMNS, rows: TWICE }] }))
+    await filter(m.rows_repeated())
+    await expect.poll(numbers).toEqual(['1', '3'])
+    expect(texts('dictionary-group')).toEqual([`示例培训中心${m.rows_many({ count: 2 })}`])
+    await lines().nth(1).getByRole('button', { name: m.rows_remove() }).click()
+    // there is nothing left of them, which is said in place of the list
+    await page.getByRole('button', { name: m.rows_seeAll() }).click()
+    await expect.poll(numbers).toEqual(['1', '2'])
+  })
+
+  it('is what was changed since it was published, beside what it said then', async () => {
+    await open(kept())
+    await choose(1, 'grade')
+    await keys('甲级{Enter}')
+    await page.getByTestId('dictionary-row-add').click()
+    await keys('海湾学院{Enter}')
+    await filter(m.rows_unpublished())
+    await expect.poll(numbers).toEqual(['2', '4'])
+    expect(cell(0, 'grade').querySelector('del')?.textContent).toBe('乙级')
+    expect(lines().nth(1).element().dataset['change']).toBe('added')
+  })
+
+  it('is looked for by its words, with the numbers it has', async () => {
+    await open(kept())
+    await page.getByRole('searchbox').fill('skills')
+    await expect.poll(numbers).toEqual(['3'])
+    await page.getByRole('searchbox').fill('2027-12')
+    await expect.poll(numbers).toEqual(['2'])
+    await page.getByRole('searchbox').fill('没有这一家')
+    await page.getByRole('button', { name: m.rows_seeAll() }).click()
+    await expect.poll(numbers).toEqual(['1', '2', '3'])
+  })
+
+  it('stands in the order of a column, and goes back to its own', async () => {
+    await open(kept())
+    const sort = async (way: string) => {
+      await page.getByRole('button', { name: m.fields_menuOf({ name: '级别' }) }).click()
+      await page.getByRole('switch', { name: way }).click()
+    }
+    await sort(m.rows_sortDown())
+    await expect.poll(numbers).toEqual(['2', '1', '3'])
+    await sort(m.rows_sortDown())
+    await expect.poll(numbers).toEqual(['1', '2', '3'])
+    // the order it is looked at in is no change of it
+    await expect.element(save()).toBeDisabled()
+  })
+})
+
+describe('the fields of a list', () => {
+  const fields = () => page.getByTestId('field')
+  const names = () =>
+    fields()
+      .elements()
+      .map((one) => one.querySelector<HTMLInputElement>('input[maxlength="63"]')?.value)
+
+  it('are named, of a kind, and part of what tells the rows apart', async () => {
+    const server = kept()
+    await open(server)
+    await rail(m.fields_title()).click()
+    await expect.poll(() => fields().elements().length).toBe(COLUMNS.length)
+    await fields().nth(1).getByRole('textbox').fill('别名')
+    await keys('{Enter}')
+    // the only one that tells them apart cannot be let go of
+    await expect
+      .element(fields().first().getByRole('button', { name: m.fields_unsetKey() }))
+      .toBeDisabled()
+    await fields().nth(2).getByRole('button', { name: m.fields_setKey() }).click()
+    await expect
+      .element(fields().first().getByRole('button', { name: m.fields_unsetKey() }))
+      .toBeEnabled()
+    await fields().nth(2).getByRole('textbox', { name: m.fields_addOption() }).fill('丙级')
+    await keys('{Enter}')
+    await save().click()
+    await expect
+      .poll(() => server.columns().map(({ name, prime }) => `${name} ${String(prime)}`))
+      .toEqual([
+        '机构名称 true',
+        '别名 false',
+        '级别 true',
+        '收录年份 false',
+        '有效期至 false',
+        '停办 false',
+      ])
+    expect(server.columns()[2]!.options).toEqual(['甲级', '乙级', '丙级'])
+  })
+
+  it('are changed several at once, moved, added and taken away', async () => {
+    await open(kept())
+    await rail(m.fields_title()).click()
+    await expect.poll(() => fields().elements().length).toBe(COLUMNS.length)
+    for (const name of ['简称', '收录年份']) {
+      await page.getByRole('checkbox', { name: m.fields_pick({ name }) }).click()
+    }
+    await expect.element(page.getByText(m.fields_picked({ count: 2 }))).toBeVisible()
+    await page.getByTestId('fields-kind').click()
+    await page.getByRole('menuitem', { name: m.columns_choice() }).click()
+    await expect
+      .poll(() =>
+        fields()
+          .nth(1)
+          .getByTestId('option')
+          .elements()
+          .map((one) => one.textContent),
+      )
+      .toEqual(['示培', 'HS'])
+    await page.getByTestId('fields-remove').click()
+    await expect.poll(names).toEqual(['机构名称', '级别', '有效期至', '停办'])
+    await page.getByRole('button', { name: m.sheet_undo() }).click()
+    await expect.poll(names).toContain('简称')
+    page
+      .getByRole('button', { name: m.columns_move({ name: '停办' }) })
+      .element()
+      .focus()
+    await keys('{ArrowUp}')
+    await expect.poll(() => names().slice(-2)).toEqual(['停办', '有效期至'])
+    await page.getByTestId('field-add').click()
+    await expect
+      .poll(() => (document.activeElement as HTMLInputElement).value)
+      .toBe(m.fields_new({ number: 7 }))
+    await keys('备注{Enter}')
+    await expect.poll(() => names().at(-1)).toBe('备注')
+  })
+
+  it('lead to the rows that have nothing in one of them', async () => {
+    await open(kept())
+    await rail(m.fields_title()).click()
+    await fields()
+      .nth(4)
+      .getByRole('button', { name: m.rows_many({ count: 2 }) })
+      .click()
+    await expect.poll(() => lines().elements().length).toBe(2)
+    await says(
+      page.getByTestId('dictionary-filtered'),
+      m.rows_blankOf({ name: '有效期至', count: 2 }),
+    )
+  })
+})
+
+describe('a dictionary that is published', () => {
+  it('is called something, is saved with that, and stands as it is from then on', async () => {
+    const server = kept()
+    await open(server)
+    await expect.element(publish()).toBeDisabled()
+    await choose(1, 'grade')
+    await keys('甲级{Enter}')
+    await publish().click()
+    const dialog = page.getByRole('dialog', { name: m.dictionary_publishNew() })
+    await says(dialog, m.publish_changed({ count: 1 }))
+    await expect.element(page.getByTestId('dictionary-publish')).toBeDisabled()
+    await dialog.getByRole('textbox').fill('2026年1月补充认定')
+    await page.getByTestId('dictionary-publish').click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(waysOf(server)).toEqual(['putDictionarySheet', 'publishDictionary'])
+    expect(server.sent[1]!.payload).toMatchObject({ label: '2026年1月补充认定', revision: 2 })
+    expect(server.editions()).toEqual(['首次发布', '2026年1月补充认定'])
+    await expect.element(publish()).toBeDisabled()
+    // nothing of it is a change any more, and it is written on from there
+    await choose(0, 'grade')
+    await keys('乙级{Enter}')
+    await save().click()
+    await expect.poll(() => server.sent.length).toBe(3)
+    expect(server.sent[2]!.payload).toMatchObject({ rows: [{ cells: { grade: '乙级' } }] })
+  })
+
+  it('keeps the editions before it by their names, to be read and not written in', async () => {
+    await open(
+      dictionaryServer({
+        published: [
+          { columns: COLUMNS, rows: [row('甲中心')], label: '2025年目录' },
+          { columns: COLUMNS, rows: [row('甲中心'), row('乙中心')], label: '2026年目录' },
+        ],
+      }),
+    )
+    await rail(m.view_versions()).click()
+    await expect
+      .element(page.getByRole('heading', { name: m.version_againstNamed({ name: '2025年目录' }) }))
+      .toBeVisible()
+    await page.getByRole('button', { name: /^2025年目录/u }).click()
     await page.getByRole('button', { name: m.dictionary_openRows() }).click()
     await expect.poll(() => lines().elements().length).toBe(1)
     expect(addressNow()).toContain('edition=1')
-    await userEvent.click(cell(0, 'aka'))
-    expect(inHand()).toBeNull()
     expect(page.getByTestId('dictionary-row-add').elements()).toHaveLength(0)
+    await userEvent.dblClick(cell(0, 'name'))
+    await keys('改')
+    expect(cell(0, 'name').textContent).toBe('甲中心')
     await page.getByRole('button', { name: m.dictionary_seeNow() }).click()
-    await expect.poll(() => lines().elements().length).toBe(3)
+    await expect.poll(() => lines().elements().length).toBe(2)
   })
 
   it('is let go of with everything changed in it, or taken out of use', async () => {
-    const server = kept({ draft: { rows: ROWS.slice(0, 1) } })
+    const server = kept({ draft: { rows: [row('只在草稿里')] } })
     await open(server)
-    await expect.poll(() => lines().elements().length).toBe(1)
-    const more = page.getByRole('button', { name: m.act_more() })
-    await more.click()
+    await expect.poll(() => said(0)).toBe('只在草稿里')
+    await page.getByTestId('dictionary-more').click()
     await page.getByRole('menuitem', { name: m.dictionary_discardKey() }).click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: m.dictionary_discardKey() })
       .click()
     await expect.poll(() => lines().elements().length).toBe(3)
-    await more.click()
+    await page.getByTestId('dictionary-more').click()
     await page.getByRole('menuitem', { name: m.dictionary_withdrawKey() }).click()
     await page
       .getByRole('alertdialog')
       .getByRole('button', { name: m.dictionary_withdrawKey() })
       .click()
-    await expect
-      .element(page.getByTestId('dictionary-state'))
-      .toHaveTextContent(m.dictionaries_withdrawn())
+    await says(page.getByTestId('dictionary-state'), m.dictionaries_withdrawn())
     expect(waysOf(server)).toEqual(['discardDictionaryDraft', 'withdrawDictionary'])
   })
 })
 
-describe('whom a dictionary is offered to', () => {
-  it('is changed as a whole, on top of what stood there', async () => {
+describe('the units a dictionary is offered to', () => {
+  it('are changed as a whole, on top of what stood there', async () => {
     const saved: unknown[] = []
     await open(kept(), {
       more: {
-        listCharterUnits: () =>
-          Effect.succeed({ units: [{ ...OTHER_UNIT, parentId: null, depth: 0 }] }),
         getDictionarySharing: () => Effect.succeed({ units: [OTHER_UNIT], token: 'first' }),
         putDictionarySharing: ({ payload }: { payload: unknown }) => {
           saved.push(payload)
@@ -472,256 +426,164 @@ describe('whom a dictionary is offered to', () => {
       },
     })
     await rail(m.view_sharing()).click()
-    const dialog = page.getByRole('dialog', { name: m.view_sharing() })
-    const save = dialog.getByRole('button', { name: m.common_save(), exact: true })
-    await expect.element(save).toBeDisabled()
-    // it was typed in here or brought in: there is no file to be opened with it
-    expect(dialog.getByRole('switch').elements()).toHaveLength(0)
+    const dialog = page.getByRole('dialog')
+    const button = dialog.getByRole('button', { name: m.common_save() })
+    await expect.element(button).toBeDisabled()
     await dialog.getByRole('group').getByRole('button').first().click()
-    await save.click()
+    await button.click()
     await expect.element(dialog).not.toBeInTheDocument()
     expect(saved).toEqual([{ token: 'first', unitIds: [] }])
   })
 })
 
 describe('whoever a dictionary only comes to', () => {
-  it('reads it, and is offered nothing of what its keepers do', async () => {
+  it('reads it, and may take a copy, but changes nothing', async () => {
     await open(kept({ dictionary: { keeps: false } }))
     await expect.poll(() => lines().elements().length).toBe(3)
-    await userEvent.click(cell(0, 'aka'))
-    expect(inHand()).toBeNull()
-    for (const id of ['dictionary-row-add', 'dictionary-bring', 'dictionary-publish-open']) {
-      expect(page.getByTestId(id).elements()).toHaveLength(0)
+    await userEvent.dblClick(cell(0, 'aka'))
+    await keys('改{Enter}')
+    expect(cell(0, 'aka').textContent).toBe('示培')
+    for (const id of [
+      'dictionary-row-add',
+      'dictionary-import',
+      'dictionary-publish-open',
+      'dictionary-save',
+    ]) {
+      expect(page.getByTestId(id).elements(), id).toHaveLength(0)
     }
-    expect(rail(m.dictionary_repeated()).elements()).toHaveLength(0)
     expect(rail(m.view_sharing()).elements()).toHaveLength(0)
-    await rail(m.columns_title()).click()
-    await expect.poll(() => page.getByTestId('column-line').elements().length).toBe(COLUMNS.length)
-    expect(page.getByTestId('column-line').first().getByRole('textbox').elements()).toHaveLength(0)
+    await expect.element(page.getByTestId('dictionary-copy-open')).toBeEnabled()
+    await rail(m.fields_title()).click()
+    await expect.poll(() => page.getByTestId('field').elements().length).toBe(COLUMNS.length)
+    expect(page.getByTestId('field').first().getByRole('textbox').elements()).toHaveLength(0)
   })
 })
 
-describe('a file that is brought in', () => {
+describe('a file that is brought into it', () => {
   let unregister = () => {}
   beforeEach(() => {
-    unregister = registerUploadDriver({
-      driver: 'browser-suite',
-      upload: () => Promise.resolve(),
-    })
+    unregister = registerUploadDriver({ driver: 'browser-suite', upload: () => Promise.resolve() })
   })
   afterEach(() => unregister())
 
-  const previewed = (more: Partial<BringPreview> = {}): BringPreview => ({
-    importId: '01920000-0000-7000-8000-0000000000f1',
-    fileName: '机构清单.xlsx',
-    tables: [
-      { name: '清单', rows: 41 },
-      { name: '说明', rows: 3 },
-    ],
-    table: 0,
-    head: 1,
-    heads: [['填报单位：资料处'], ['名称', '等级'], ['示例培训中心', '甲级', '2021']],
-    existing: 'update',
-    columns: [
-      { at: 0, to: 'name', name: '名称', seen: ['示例培训中心', '海湾学院'], kind: 'text' },
-      { at: 1, to: null, name: '等级', seen: ['甲级', '乙级'], kind: 'text' },
-      { at: 2, to: null, name: '', seen: ['2021'], kind: 'text' },
-    ],
-    counts: { rows: 40, fresh: 12, changed: 0, same: 27, repeated: 2, nameless: 1 },
-    ...more,
-  })
-  const ticket = () =>
-    Effect.succeed({
-      reservationId: '01920000-0000-7000-8000-0000000000f2',
-      attachmentId: '01920000-0000-7000-8000-0000000000f3',
-      grant: { driver: 'browser-suite', payload: {} },
-      expiresAt: new Date(Date.now() + 600_000).toISOString(),
-    })
-  const window_ = () => page.getByTestId('dictionary-bring-window')
-  const takeIn = () => window_().getByRole('button', { name: m.bring_key(), exact: true })
-  const hand = async () => {
-    await page.getByTestId('dictionary-bring').click()
-    await expect.element(window_()).toBeVisible()
-    const input = window_().element().querySelector<HTMLInputElement>('input[type="file"]')!
-    await userEvent.upload(input, new File(['x'], '机构清单.xlsx'))
+  const hand = async (name = '机构清单.xlsx') => {
+    await page.getByTestId('dictionary-import').click()
+    const dialog = page.getByRole('dialog', { name: m.bring_title() })
+    await expect.element(dialog).toBeVisible()
+    const input = dialog.element().querySelector<HTMLInputElement>('input[type="file"]')!
+    await userEvent.upload(input, new File(['x'], name))
+    return dialog
   }
+  const list = {
+    columns: [
+      { name: '名称', kind: 'text' },
+      { name: '级别', kind: 'text' },
+      { name: '电话', kind: 'text' },
+    ],
+    rows: [
+      ['示例培训中心', '乙级', '000'],
+      ['《远江技术学校》', '乙级', ''],
+      ['海湾学院', '丙级', '111'],
+    ],
+  } as const
+  const intoOf = (dialog: ReturnType<typeof page.getByRole>) =>
+    dialog
+      .getByTestId('bring-column')
+      .elements()
+      .map((one) => one.querySelector('[role="combobox"]')?.textContent)
 
-  it('is looked at column by column, and only what was asked last counts', async () => {
-    const asked: unknown[] = []
-    const applied: unknown[] = []
-    let answerFirst: (preview: BringPreview) => void = () => {}
-    const first = new Promise<BringPreview>((resolve) => {
-      answerFirst = resolve
+  it('finds its columns, and leaves to be decided what it says otherwise', async () => {
+    const server = kept()
+    await open(server, { more: fileServer({}, list) })
+    const dialog = await hand()
+    await expect.poll(() => intoOf(dialog)).toEqual(['机构名称', '级别', m.bring_leave()])
+    await dialog.getByTestId('bring-column').nth(2).getByRole('combobox').click()
+    await page.getByRole('option', { name: m.bring_newField() }).click()
+    await page.getByTestId('dictionary-append').click()
+    await expect.poll(() => lines().elements().length).toBe(4)
+    await says(page.getByTestId('dictionary-offered'), m.rows_differing({ count: 1 }))
+    expect(said(3)).toBe('海湾学院丙级111')
+    const clash = cell(0, 'grade')
+    expect(clash.dataset['clash']).toBe('true')
+    // it can be saved as it is, and not published
+    await expect.element(publish()).toBeDisabled()
+    await save().click()
+    await expect.poll(() => server.sent.length).toBe(1)
+    expect(server.sent[0]!.payload).toMatchObject({
+      columns: [{}, {}, { options: ['甲级', '乙级', '丙级'] }, {}, {}, {}, { name: '电话' }],
+      imports: ['01920000-0000-7000-f000-000000000001'],
     })
-    await open(kept(), {
-      more: {
-        prepareDictionaryUpload: ticket,
-        openDictionaryImport: () => Effect.succeed(previewed()),
-        previewDictionaryImport: ({ payload }: { payload: unknown }) => {
-          asked.push(payload)
-          // the first answer is the last to come
-          return asked.length === 1
-            ? Effect.promise(() => first)
-            : Effect.succeed(
-                previewed({
-                  columns: [
-                    previewed().columns[0]!,
-                    { ...previewed().columns[1]!, to: 'grade', kind: 'choice' },
-                    previewed().columns[2]!,
-                  ],
-                  counts: { rows: 40, fresh: 12, changed: 20, same: 7, repeated: 0, nameless: 1 },
-                }),
-              )
-        },
-        applyDictionaryImport: ({ payload }: { payload: unknown }) => {
-          applied.push(payload)
-          return Effect.succeed({ fresh: 12, changed: 20, repeated: 0 })
-        },
-      },
-    })
-    await expect.element(lines().first()).toBeVisible()
-    await hand()
-    await expect.poll(() => page.getByTestId('bring-column').elements().length).toBe(3)
-    const into = window_().getByLabelText(m.bring_intoOf({ name: '等级' }))
-    await into.click()
-    await page.getByRole('option', { name: m.bring_new() }).click()
-    // nothing goes in while nobody knows what it would come to
-    await expect.element(takeIn()).toBeDisabled()
-    await into.click()
-    await page.getByRole('option', { name: '级别' }).click()
-    await expect.element(takeIn()).toBeEnabled()
-    answerFirst(previewed({ counts: { ...previewed().counts, fresh: 999 } }))
-    await expect
-      .poll(() => window_().element().textContent)
-      .toContain(m.bring_changed({ count: 20 }))
-    expect(window_().element().textContent).not.toContain(m.bring_fresh({ count: 999 }))
-    // what was chosen before goes with what is chosen after it
-    expect(asked).toEqual([
-      expect.objectContaining({
-        table: 0,
-        head: 1,
-        mappings: [
-          { at: 0, to: 'name' },
-          { at: 1, to: null, as: { name: '等级', kind: 'text', role: null } },
-          { at: 2, to: null },
-        ],
-      }),
-      expect.objectContaining({
-        mappings: [
-          { at: 0, to: 'name' },
-          { at: 1, to: 'grade' },
-          { at: 2, to: null },
-        ],
-      }),
-    ])
-    await takeIn().click()
-    await expect.element(window_()).not.toBeInTheDocument()
-    expect(applied).toEqual([
-      {
-        table: 0,
-        head: 1,
-        existing: 'update',
-        mappings: [
-          { at: 0, to: 'name' },
-          { at: 1, to: 'grade' },
-          { at: 2, to: null },
-        ],
-      },
-    ])
+    await userEvent.click(cell(0, 'grade'))
+    await page.getByTestId('offer-file').click()
+    await expect.poll(() => cell(0, 'grade').textContent).toBe('乙级')
+    await expect.element(publish()).toBeEnabled()
+    expect(page.getByTestId('dictionary-offered').elements()).toHaveLength(0)
   })
 
-  it('has nothing taken from it where it says nothing new, or nobody said which column has the names', async () => {
-    let next = previewed({
-      counts: { rows: 27, fresh: 0, changed: 0, same: 27, repeated: 0, nameless: 0 },
-    })
-    await open(kept(), {
-      more: {
-        prepareDictionaryUpload: ticket,
-        openDictionaryImport: () => Effect.succeed(next),
-        previewDictionaryImport: () => Effect.succeed(next),
-      },
-    })
-    await expect.element(lines().first()).toBeVisible()
+  it('is taken or let go of all at once', async () => {
+    await open(kept(), { more: fileServer({}, list) })
     await hand()
-    await expect.poll(() => window_().element().textContent).toContain(m.bring_allSame())
-    await expect.element(takeIn()).toBeDisabled()
-    next = previewed({
-      columns: previewed().columns.map((one) => ({ ...one, to: null })),
-      counts: { rows: 40, fresh: 0, changed: 0, same: 0, repeated: 0, nameless: 40 },
-    })
-    await window_()
-      .getByLabelText(m.bring_intoOf({ name: '名称' }))
-      .click()
-    await page.getByRole('option', { name: m.bring_leave() }).click()
-    await expect.poll(() => window_().element().textContent).toContain(m.bring_wantsNames())
-    await expect.element(takeIn()).toBeDisabled()
+    await page.getByTestId('dictionary-append').click()
+    await page.getByRole('button', { name: m.rows_offerAfter() }).click()
+    await expect.poll(chosen).toEqual([1, '0 grade'])
+    await page.getByRole('button', { name: m.rows_keepAll() }).click()
+    await expect.poll(() => cell(0, 'grade').textContent).toBe('甲级')
+    await page.getByRole('button', { name: m.sheet_undo() }).click()
+    await page.getByRole('button', { name: m.rows_takeAll() }).click()
+    await expect.poll(() => cell(0, 'grade').textContent).toBe('乙级')
   })
 
   it('says what is the matter with one nothing can be taken from, and takes another', async () => {
-    let first = true
+    let turn = 0
+    const file = fileServer({}, list)
     await open(kept(), {
       more: {
-        prepareDictionaryUpload: ticket,
-        openDictionaryImport: () => {
-          if (!first) return Effect.succeed(previewed())
-          first = false
-          return Effect.fail({
-            ...apiError('ASSESSMENT_DICTIONARY_IMPORT_REFUSED'),
-            reason: 'no-table',
-          })
-        },
+        ...file,
+        openDictionaryImport: () =>
+          (turn += 1) === 1
+            ? Effect.fail({
+                ...apiError('ASSESSMENT_DICTIONARY_IMPORT_REFUSED'),
+                reason: 'no-table',
+              })
+            : file.openDictionaryImport(),
       },
     })
-    await expect.element(lines().first()).toBeVisible()
-    await hand()
-    await expect.element(window_().getByRole('alert')).toHaveTextContent(m.bring_noTable())
-    const input = window_().element().querySelector<HTMLInputElement>('input[type="file"]')!
+    const dialog = await hand('通知.docx')
+    await says(dialog.getByRole('alert'), m.bring_noTable())
+    await expect.element(page.getByTestId('dictionary-append')).toBeDisabled()
+    await dialog.getByRole('button', { name: m.import_dropFile({ name: '通知.docx' }) }).click()
+    const input = dialog.element().querySelector<HTMLInputElement>('input[type="file"]')!
     await userEvent.upload(input, new File(['x'], '机构清单.xlsx'))
-    await expect.poll(() => page.getByTestId('bring-column').elements().length).toBe(3)
+    await expect.element(page.getByTestId('dictionary-append')).toBeEnabled()
   })
 })
 
 describe('a dictionary in the hand', () => {
-  beforeEach(() => page.viewport(393, 852))
-
-  it('opens a row from below, to be read and written field by field', async () => {
+  it('opens a row from below, to be read, and written and saved field by field', async () => {
+    await page.viewport(393, 852)
     const server = kept()
     await open(server)
-    await page.getByRole('button', { name: /示例培训中心/ }).click()
-    const rise = page.getByRole('dialog')
-    await expect.element(rise).toBeVisible()
+    await page.getByRole('button', { name: /示例培训中心/u }).click()
+    const sheet = page.getByRole('dialog')
+    await says(sheet, '示培')
     await page.getByTestId('row-write').click()
-    await rise.getByLabelText('简称').fill('示培、培训中心')
+    await sheet.getByRole('textbox', { name: '简称' }).fill('示中')
     await page.getByTestId('row-save').click()
-    // only what is otherwise goes
-    await expect
-      .poll(() => server.sent)
-      .toEqual([
-        {
-          to: 'changeDictionaryRow',
-          payload: { revision: 1, cells: { aka: '示培、培训中心' } },
-        },
-      ])
-    await expect.poll(() => rise.element().textContent).toContain('示培、培训中心')
-    await rise.getByRole('button', { name: m.rows_remove(), exact: true }).click()
-    await expect
-      .poll(() => server.rows().map(({ name }) => name))
-      .toEqual(['远江技术学校', 'Harbour Skills'])
+    await expect.poll(() => server.rows()[0]!['aka']).toBe('示中')
+    expect(waysOf(server)).toEqual(['putDictionarySheet'])
   })
 
   it('takes a new row, once it has a name', async () => {
+    await page.viewport(393, 852)
     const server = kept()
     await open(server)
+    await expect.element(page.getByRole('button', { name: /示例培训中心/u })).toBeVisible()
     await page.getByRole('button', { name: m.act_more() }).click()
     await page.getByRole('menuitem', { name: m.rows_add() }).click()
-    const save = page.getByTestId('row-save')
-    await page.getByRole('dialog').getByLabelText('简称').fill('海院')
-    await expect.element(save).toBeDisabled()
-    await page
-      .getByRole('dialog')
-      .getByRole('textbox', { name: /机构名称/ })
-      .fill('海湾学院')
-    await save.click()
-    await expect.poll(() => server.rows().at(-1)).toEqual({ name: '海湾学院', aka: '海院' })
+    await expect.element(page.getByTestId('row-save')).toBeDisabled()
+    await page.getByRole('dialog').getByRole('textbox', { name: '机构名称' }).fill('海湾学院')
+    await page.getByTestId('row-save').click()
+    await expect.poll(() => server.rows().at(-1)).toEqual({ name: '海湾学院' })
+    expect(grid().elements()).toHaveLength(0)
   })
 })

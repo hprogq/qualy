@@ -3,7 +3,9 @@ import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { Tag } from './Tag.tsx'
 import { textDiff } from './text-diff.ts'
+import * as m from '#messages'
 
 // One thing that is otherwise than it was before: what it is called, and the
 // words that went and the ones that came in their places.
@@ -24,18 +26,9 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.divider,
     fontSize: 14,
     lineHeight: '24px',
-    '::before': {
-      content: '""',
-      position: 'absolute',
-      insetInlineStart: 0,
-      insetBlock: 0,
-      width: 3,
-      backgroundColor: tokens.foreground,
-    },
   },
-  added: { '::before': { backgroundColor: marks.settled } },
-  removed: { '::before': { backgroundColor: marks.past } },
-  number: { maxWidth: 132, fontWeight: 600, overflowWrap: 'anywhere' },
+  number: { maxWidth: 220, fontWeight: 600, overflowWrap: 'anywhere' },
+  how: { marginInlineStart: 8, fontWeight: 400, verticalAlign: 1 },
   words: { minWidth: 0, overflowWrap: 'anywhere' },
   text: { whiteSpace: 'pre-wrap' },
   was: {
@@ -91,16 +84,17 @@ export function ChangeLine({
   readonly children: ReactNode
 }) {
   return (
-    <div
-      data-testid={testId}
-      data-how={how}
-      {...stylex.props(
-        styles.change,
-        how === 'added' && styles.added,
-        how === 'removed' && styles.removed,
-      )}
-    >
-      <span {...stylex.props(styles.number)}>{name}</span>
+    <div data-testid={testId} data-how={how} {...stylex.props(styles.change)}>
+      <span {...stylex.props(styles.number)}>
+        {name}
+        {how !== 'changed' && (
+          <span {...stylex.props(styles.how)}>
+            <Tag {...(how === 'added' ? { tone: 'ok' as const } : {})}>
+              {how === 'added' ? m.change_added() : m.change_removed()}
+            </Tag>
+          </span>
+        )}
+      </span>
       <span {...stylex.props(styles.words)}>{children}</span>
       {end}
     </div>

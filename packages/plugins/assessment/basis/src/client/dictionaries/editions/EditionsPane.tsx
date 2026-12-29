@@ -20,6 +20,7 @@ import { Bar, Columns, Work } from '../../charter/Bar.tsx'
 import { Tag } from '../../kit/Tag.tsx'
 import { PAGE } from '../reads.ts'
 import { Changes } from './Changes.tsx'
+import { editionName } from './edition-name.ts'
 import { before, editionsIn, useComparison } from './use-comparison.ts'
 import * as m from '#messages'
 
@@ -63,7 +64,8 @@ export function EditionTag({
   readonly dictionary: Dictionary
   readonly edition: DictionaryEdition
 }) {
-  if (edition.id === draft?.id) return <Tag tone="due">{m.version_draft()}</Tag>
+  // one nobody published yet is called that, and needs no mark of it besides
+  if (edition.id === draft?.id) return null
   return edition.id === current?.id ? <Tag tone="ok">{m.charter_current()}</Tag> : null
 }
 
@@ -135,7 +137,11 @@ function Sums({
   const { data } = useComparison(dictionary.id, before(editionsIn(dictionary), edition), edition, 1)
   if (data === undefined) return null
   const { changed, added, removed } = data
-  return m.dictionary_sums({ changed, added, removed })
+  return [
+    ...(changed === 0 ? [] : [m.publish_changed({ count: changed })]),
+    ...(added === 0 ? [] : [m.publish_added({ count: added })]),
+    ...(removed === 0 ? [] : [m.publish_removed({ count: removed })]),
+  ].join(m.dictionary_comma())
 }
 
 export function EditionsPane({
@@ -172,7 +178,7 @@ export function EditionsPane({
             <ContentsLine
               key={edition.id}
               id={edition.id}
-              name={m.version_name({ number: edition.number })}
+              name={editionName(edition)}
               under={under(edition)}
               mark={<EditionTag dictionary={dictionary} edition={edition} />}
               chosen={edition.id === open?.id}
@@ -193,8 +199,8 @@ export function EditionsPane({
                 <Bar
                   title={
                     from === undefined
-                      ? m.version_name({ number: open.number })
-                      : m.version_against({ number: from.number })
+                      ? editionName(open)
+                      : m.version_againstNamed({ name: editionName(from) })
                   }
                   note={<Sums dictionary={dictionary} edition={open} />}
                 >
@@ -211,7 +217,7 @@ export function EditionsPane({
                 dictionary.keeps &&
                 dictionary.uses > 0 && (
                   <div {...stylex.props(styles.note)}>
-                    <ToldNote>{m.version_usesNote({ number: from.number })}</ToldNote>
+                    <ToldNote>{m.dictionary_usesKeep()}</ToldNote>
                   </div>
                 )}
               {changes}

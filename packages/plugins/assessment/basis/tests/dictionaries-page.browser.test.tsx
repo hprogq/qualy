@@ -1,9 +1,10 @@
 import { Effect } from 'effect'
-import { afterEach, describe, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { registerUploadDriver } from '@qualy/plugin-storage/client'
 import type { ListedDictionary } from '../src/client/api.ts'
 import DictionariesPage from '../src/client/DictionariesPage.tsx'
-import { DICTIONARY, listed, OTHER_UNIT, UNIT } from './support/dictionary.tsx'
+import { DICTIONARY, fileServer, listed, OTHER_UNIT, UNIT } from './support/dictionary.tsx'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 import * as m from '#messages'
 
@@ -18,7 +19,8 @@ const open = async (
   {
     search = '',
     units = [{ ...UNIT, parentId: null, depth: 0 }],
-  }: { search?: string; units?: readonly object[] } = {},
+    more = {},
+  }: { search?: string; units?: readonly object[]; more?: object } = {},
 ) => {
   const asked: Query[] = []
   const made: unknown[] = []
@@ -65,6 +67,16 @@ const open = async (
           made.push(payload)
           return Effect.succeed({ dictionaryId: DICTIONARY })
         },
+        createDictionariesFromFiles: ({
+          payload,
+        }: {
+          payload: { together: boolean; files: readonly { tables: readonly number[] }[] }
+        }) => {
+          made.push(payload)
+          const many = payload.together ? 1 : payload.files.flatMap(({ tables }) => tables).length
+          return Effect.succeed({ dictionaryIds: Array.from({ length: many }, () => DICTIONARY) })
+        },
+        ...more,
       },
     }),
     route: `/library/dictionaries${search}`,
@@ -149,13 +161,21 @@ describe('a dictionary that is begun', () => {
     await make.click()
     await expect.element(page.getByTestId('one-of-them')).toBeInTheDocument()
     expect(made).toEqual([
-      { orgNodeId: UNIT.id, name: '合作机构名录', nameColumn: m.columns_name() },
+      {
+        orgNodeId: UNIT.id,
+        name: '合作机构名录',
+        columns: [1, 2, 3].map((number) => m.fields_new({ number })),
+      },
     ])
   })
 
-  it('is offered where there is none yet', async () => {
+  it('is offered where there is none yet, and a file before that', async () => {
     await open([])
-    await page.getByTestId('dictionaries-empty').getByRole('button').click()
+    const keys = page.getByTestId('dictionaries-empty').getByRole('button')
+    await expect
+      .poll(() => keys.elements().map((one) => one.textContent))
+      .toEqual([m.dictionaries_import(), m.dictionaries_new()])
+    await keys.nth(1).click()
     await expect.element(page.getByTestId('dictionary-make')).toBeVisible()
   })
 
@@ -163,6 +183,81 @@ describe('a dictionary that is begun', () => {
     await open([listed(1, { offered: true })], { units: [] })
     await expect.poll(() => lines().elements().length).toBe(1)
     expect(page.getByTestId('dictionary-new').elements()).toHaveLength(0)
+    expect(page.getByTestId('dictionaries-import').elements()).toHaveLength(0)
+  })
+})
+
+describe('files that are to be dictionaries', () => {
+  let unregister = () => {}
+  beforeEach(() => {
+    unregister = registerUploadDriver({ driver: 'browser-suite', upload: () => Promise.resolve() })
+  })
+  afterEach(() => unregister())
+
+  const table = (name: string, columns: readonly string[], pages: readonly [number, number]) => ({
+    name,
+    pages,
+    rows: 16,
+    columns: [...columns],
+    chosen: true,
+  })
+  const bring = async (...names: readonly string[]) => {
+    await page.getByTestId('dictionaries-import').click()
+    const dialog = page.getByRole('dialog', { name: m.import_dictionary() })
+    await expect.element(dialog).toBeVisible()
+    const input = dialog.element().querySelector<HTMLInputElement>('input[type="file"]')!
+    await userEvent.upload(
+      input,
+      names.map((name) => new File(['x'], name)),
+    )
+    return dialog
+  }
+  const make = () => page.getByTestId('dictionary-import-make')
+
+  it('are one where their tables have the same columns, and open at once', async () => {
+    const { made } = await open([listed(1)], {
+      more: fileServer({
+        together: true,
+        tables: [
+          table('A 类目录', ['名称', '等级'], [3, 3]),
+          table('B 类目录', ['名称', '等级'], [4, 9]),
+        ],
+      }),
+    })
+    const dialog = await bring('认定结果.pdf')
+    await expect.element(dialog.getByText('B 类目录')).toBeVisible()
+    await expect.element(dialog.getByText(m.import_pages({ from: 4, to: 9 }))).toBeVisible()
+    await expect.element(dialog.getByRole('checkbox', { name: m.import_together() })).toBeChecked()
+    await make().click()
+    await expect.element(page.getByTestId('one-of-them')).toBeInTheDocument()
+    expect(made).toEqual([
+      {
+        orgNodeId: UNIT.id,
+        together: true,
+        files: [{ importId: '01920000-0000-7000-f000-000000000001', tables: [0, 1] }],
+      },
+    ])
+  })
+
+  it('are as many as there are tables where somebody says so, or leaves one out', async () => {
+    const { made } = await open([listed(1)], {
+      more: fileServer({
+        together: true,
+        tables: [
+          table('A 类目录', ['名称', '等级'], [3, 3]),
+          table('B 类目录', ['名称', '等级'], [4, 9]),
+          table('联系人', ['姓名', '电话'], [10, 10]),
+        ],
+      }),
+    })
+    const dialog = await bring('认定结果.pdf')
+    await dialog.getByRole('checkbox').nth(2).click()
+    await dialog.getByRole('checkbox', { name: m.import_together() }).click()
+    await make().click()
+    await expect.element(page.getByText(m.import_made({ count: 2 }))).toBeVisible()
+    expect(made).toMatchObject([{ together: false, files: [{ tables: [0, 1] }] }])
+    // the list is still there, with the two on it
+    expect(page.getByTestId('one-of-them').elements()).toHaveLength(0)
   })
 })
 

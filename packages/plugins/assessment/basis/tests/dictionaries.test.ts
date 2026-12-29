@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -16,11 +17,6 @@ const FIRST = `刊名,别名,级别,收录年份,有效期
 海湾急诊医学,急诊医学导刊,核心,2018,2028.12.31
 Harbour Ward Journal,Ward Journal,核心,2022,2027.12.31
 远江药学服务,药学服务,一般,2020,2026.12.31`
-const SECOND = `名称,分类,有效期至,备注
-澄州护理实践,一般,2027-12-31,复核
-远江临床检验,核心,2027-12-31,
-海湾麻醉与镇痛,一般,2028-12-31,
-海湾麻醉与镇痛,核心,2028-12-31,`
 
 type World = Effect.Success<ReturnType<typeof world>>
 
@@ -34,283 +30,384 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
   const inWorld = async <A, E>(slug: string, effect: (w: World) => Effect.Effect<A, E, any>) =>
     ok(await run(db.url, Effect.flatMap(world(slug), effect)))
 
-  /** one with the first file in it, published or not */
+  /** one of the first file, published or not */
   const kept = (w: World, orgNodeId = w.units.north, published = true) =>
     Effect.gen(function* () {
-      const { dictionaryId } = yield* w.dictionaries.create(w.admin, {
-        orgNodeId,
-        name: '期刊目录',
-        nameColumn: '名称',
-      })
-      const preview = yield* w.listed(dictionaryId, words(FIRST), '期刊 2026.csv')
-      const done = yield* w.dictionaries.apply(w.admin, dictionaryId, preview.importId, {})
-      if (published) yield* w.dictionaries.publish(w.admin, dictionaryId)
-      return { dictionaryId, preview, done }
+      const id = yield* w.listedAs(orgNodeId, words(FIRST), '期刊目录.csv')
+      if (published) yield* w.issue(id)
+      return { dictionaryId: id }
     })
+  type Sheet = Effect.Success<ReturnType<World['sheetOf']>>
+  /** what goes with every saving of a page that was read like this */
+  const from = ({ edition: { id, revision } }: Sheet) => ({
+    editionId: id,
+    revision,
+    rows: [],
+    removed: [],
+    imports: [],
+  })
+  const keysOf = ({ columns }: Pick<Sheet, 'columns'>) => columns.map(({ key }) => key)
 
-  it('takes a file for what it is, and shows what it would do before it does it', async () => {
-    const result = await inWorld('bk-import', (w) =>
+  it('is made of a file at once, and of several tables that are one list', async () => {
+    const book = workbook({
+      'A 类目录': [
+        ['序号', '赛事名称', '等级'],
+        ['1', '晨星杯设计大赛', '国家级'],
+        ['2', '海湾建模竞赛', '国家级'],
+      ],
+      'B 类目录': [
+        ['序号', '赛事名称', '等级'],
+        ['1', '远江英语竞赛', ''],
+        ['2', '澄州翻译大赛', '省级'],
+        ['3', '北区辩论赛', '省级'],
+      ],
+    })
+    const result = await inWorld('bk-made', (w) =>
       Effect.gen(function* () {
-        const { dictionaryId, preview, done } = yield* kept(w)
-        const first = yield* w.dictionaries.rows(w.admin, dictionaryId, {})
-        const next = yield* w.listed(dictionaryId, words(SECOND), '期刊 2027.csv')
-        const untouched = yield* w.dictionaries.detail(w.admin, dictionaryId)
-        // whoever brought it says otherwise about two things
-        const reading = {
-          existing: 'keep' as const,
-          mappings: next.columns.map(({ at, to }) =>
-            at === 3
-              ? { at, to: null, as: { name: '备注', kind: 'text' as const, role: null } }
-              : { at, to },
-          ),
-        }
-        const other = yield* w.dictionaries.preview(w.admin, dictionaryId, next.importId, reading)
-        yield* w.dictionaries.apply(w.admin, dictionaryId, next.importId, {
-          ...reading,
-          existing: 'update',
-        })
-        const again = yield* refusalOf(
-          w.dictionaries.apply(w.admin, dictionaryId, next.importId, {}),
+        const d = w.dictionaries
+        const opened = yield* w.listed(book, '赛事认定.xlsx')
+        const none = yield* d.list(w.admin, {})
+        const files = [{ importId: opened.importId, tables: [0, 1] }]
+        const unit = { orgNodeId: w.units.north }
+        const strange = yield* refusalOf(
+          d.make(w.principal(w.users.luo), { ...unit, files, together: true }),
         )
-        const after = yield* w.dictionaries.detail(w.admin, dictionaryId)
-        const rows = yield* w.dictionaries.rows(w.admin, dictionaryId, {})
-        const found = yield* w.dictionaries.rows(w.admin, dictionaryId, { search: '麻醉' })
-        const twice = yield* w.dictionaries.repeated(w.admin, dictionaryId, {})
+        const rows = yield* d.importRows(w.admin, { ...files[0]!, from: 0 })
+        const [id] = (yield* d.make(w.admin, { ...unit, files, together: true })).dictionaryIds
+        const again = yield* refusalOf(d.make(w.admin, { ...unit, files, together: true }))
+        const detail = yield* d.detail(w.admin, id!)
+        const sheet = yield* w.sheetOf(id!)
+        // a dictionary to each of them, out of the same file once more
+        const other = yield* w.listed(book, '赛事认定.xlsx')
+        const { dictionaryIds: apart } = yield* d.make(w.admin, {
+          ...unit,
+          files: [{ importId: other.importId, tables: [0, 1] }],
+          together: false,
+        })
+        const each = yield* Effect.forEach(apart, (one) => d.detail(w.admin, one))
         const stored = () =>
           Effect.map(
             runSql<{ status: string }>(
               sql`select status from storage_attachments where tenant_id = ${w.t} order by created_at`,
             ),
-            ({ rows: files }) => files.map(({ status }) => status),
+            ({ rows: all }) => all.map(({ status }) => status),
           )
-        // one that nobody took in is the store's to forget, and what was read of it goes with it
-        const { importId: left } = yield* w.listed(dictionaryId, words(FIRST), '另一份.csv')
-        const before = yield* stored()
+        // one of the two goes, and the file is still the other's
+        yield* d.discard(w.admin, apart[0]!)
+        const half = yield* stored()
+        yield* d.discard(w.admin, apart[1]!)
+        const both = yield* stored()
+        // a file nobody made anything of is the store's to forget
+        const { importId: left } = yield* w.listed(book, '另一份.xlsx')
+        const waiting = yield* stored()
         yield* runSql(
           sql`delete from storage_attachments where tenant_id = ${w.t} and status = 'staged'`,
         )
-        const forgotten = yield* refusalOf(w.dictionaries.preview(w.admin, dictionaryId, left, {}))
-        yield* w.dictionaries.discard(w.admin, dictionaryId)
-        const kept_ = { before, forgotten, after: yield* stored() }
+        const forgotten = yield* refusalOf(
+          d.importRows(w.admin, { importId: left, tables: [0], from: 0 }),
+        )
         return {
-          kept: kept_,
-          preview,
-          done,
-          first,
-          next,
-          untouched,
-          other,
-          again,
-          after,
+          opened,
+          none: none.total,
+          strange,
           rows,
-          found,
-          twice,
+          again,
+          detail,
+          sheet,
+          each,
+          half,
+          both,
+          waiting,
+          forgotten,
         }
       }),
     )
-    const { preview, first, next } = result
-    expect(preview).toMatchObject({
-      tables: [{ name: '', rows: 7 }],
-      head: 0,
-      counts: { rows: 6, fresh: 6, changed: 0, same: 0, repeated: 0, nameless: 0 },
+    expect(result.opened).toMatchObject({
+      fileName: '赛事认定.xlsx',
+      together: true,
+      tables: [
+        { name: 'A 类目录', pages: null, rows: 2, columns: ['赛事名称', '等级'], chosen: true },
+        { name: 'B 类目录', rows: 3, chosen: true },
+      ],
     })
-    expect(preview.columns.map(({ name, kind, as }) => [name, kind, as?.role])).toEqual([
-      ['刊名', 'text', 'name'],
-      ['别名', 'text', 'other-names'],
-      ['级别', 'text', null],
-      ['收录年份', 'number', null],
-      ['有效期', 'date', null],
-    ])
-    expect(result.done).toEqual({ fresh: 6, changed: 0, repeated: 0 })
-    expect(first.columns.map(({ name }) => name)).toEqual([
-      '刊名',
-      '别名',
-      '级别',
-      '收录年份',
-      '有效期',
-    ])
-    const valid = first.columns.at(-1)!.key
-    expect(first.items[0]).toMatchObject({ number: 1, change: null, odd: [] })
-    expect(first.items[0]!.cells[valid]).toBe('2027-12-31')
-
-    // the second file calls its columns otherwise, and says the same things in them
-    expect(next.columns.map(({ name, to }) => [name, to !== null])).toEqual([
-      ['名称', true],
-      ['分类', true],
-      ['有效期至', true],
-      ['备注', false],
-    ])
-    expect(next.counts).toEqual({
-      rows: 4,
-      fresh: 2,
-      changed: 1,
-      same: 1,
-      repeated: 1,
-      nameless: 0,
-    })
-    expect(next.columns[0]!.seen).toHaveLength(3)
-    // each of the first rows, by a few words of it
-    expect(preview.heads[0]).toEqual(preview.columns.map(({ name }) => name).slice(0, 6))
-    expect(preview.heads.length).toBeLessThanOrEqual(10)
-    // looking at a file changes nothing
-    expect(result.untouched.draft).toBeNull()
-    expect(result.other.counts).toMatchObject({ fresh: 2, changed: 0, same: 2 })
+    expect(result.none).toBe(0)
+    expect(result.strange).toBe('ACCESS_DENIED')
+    expect(result.rows).toMatchObject({ total: 5, from: 0 })
+    expect(result.rows.rows[2]).toEqual(['远江英语竞赛', 'B类', ''])
+    // what a file came to is in one place
     expect(result.again).toBe('ASSESSMENT_DICTIONARY_IMPORT_REFUSED')
-
-    expect(result.after).toMatchObject({
-      current: { number: 1, rows: 6, files: ['期刊 2026.csv'] },
-      draft: { number: 2, state: 'draft', rows: 8, repeated: 1, files: ['期刊 2027.csv'] },
+    expect(result.detail).toMatchObject({
+      dictionary: { name: '赛事认定' },
+      unit: { name: '北区' },
+      current: null,
+      draft: { number: 1, rows: 5, repeated: 0, files: ['赛事认定.xlsx'] },
     })
-    // three rows and a column
-    expect(result.after.draft!.changes).toBe(4)
-    expect(result.rows.items.map(({ change }) => change)).toEqual([
-      'changed',
-      null,
-      null,
-      null,
-      null,
-      null,
-      'added',
-      'added',
+    const { columns, rows } = result.sheet
+    expect(columns.map(({ name, kind, prime }) => [name, kind, prime])).toEqual([
+      ['赛事名称', 'text', true],
+      ['分类', 'text', false],
+      ['等级', 'text', false],
     ])
-    // what is looked for keeps the number it has among all of them
-    expect(result.found.items.map(({ number }) => number)).toEqual([7, 8])
-    expect(result.twice.items).toMatchObject([
-      { name: '海湾麻醉与镇痛', same: false, rows: [{ number: 7 }, { number: 8 }] },
+    expect(rows.map(({ cells }) => keysOf(result.sheet).map((key) => cells[key] ?? ''))).toEqual([
+      ['晨星杯设计大赛', 'A类', '国家级'],
+      ['海湾建模竞赛', 'A类', '国家级'],
+      ['远江英语竞赛', 'B类', ''],
+      ['澄州翻译大赛', 'B类', '省级'],
+      ['北区辩论赛', 'B类', '省级'],
     ])
-    expect(result.kept).toEqual({
-      before: ['bound', 'bound', 'staged'],
-      forgotten: 'ASSESSMENT_DICTIONARY_IMPORT_REFUSED',
-      // what went into an edition that will never be is out of circulation
-      after: ['bound', 'retired'],
-    })
+    // nothing of one that was never published is a change of anything
+    expect(rows.every(({ was }) => was === undefined)).toBe(true)
+    expect(result.each.map(({ dictionary, draft }) => [dictionary.name, draft?.rows])).toEqual([
+      ['A 类目录', 2],
+      ['B 类目录', 3],
+    ])
+    expect(result.half).toEqual(['bound', 'bound'])
+    expect(result.both).toEqual(['bound', 'retired'])
+    expect(result.waiting).toEqual(['bound', 'retired', 'staged'])
+    expect(result.forgotten).toBe('ASSESSMENT_DICTIONARY_IMPORT_REFUSED')
   })
 
-  it('is written by hand, and says when somebody else was there before', async () => {
+  it('is saved as somebody has it on their page, and says when another was there before', async () => {
     const result = await inWorld('bk-edit', (w) =>
       Effect.gen(function* () {
         const { dictionaryId: id } = yield* kept(w)
         const d = w.dictionaries
-        const { columns, items } = yield* d.rows(w.admin, id, {})
-        const [name, others, level] = columns.map(({ key }) => key) as [string, string, string]
-        const [first, second] = items
-        const changed = yield* d.changeRow(w.admin, id, first!.key, {
-          revision: first!.revision,
-          cells: { [level]: '一般' },
+        const page = yield* w.sheetOf(id)
+        const [name, others, level, year] = keysOf(page) as [string, string, string, string]
+        const [first, second, third] = page.rows
+        const fresh = randomUUID()
+        const blank = randomUUID()
+        const { importId } = yield* w.listed(words(FIRST), '补充.csv')
+        const saved = yield* d.save(w.admin, id, {
+          ...from(page),
+          rows: [
+            { ...first!, cells: { ...first!.cells, [level]: ' 一般 ', [year]: '' } },
+            // between two others, and one that says nothing
+            { key: fresh, position: 1.5, cells: { [name]: '远江临床 检验', [level]: '一般' } },
+            { key: blank, position: 1.6, cells: { [name]: '  ' } },
+          ],
+          removed: [third!.key],
+          imports: [importId, randomUUID()],
         })
-        const late = yield* refusalOf(
-          d.changeRow(w.admin, id, first!.key, { revision: first!.revision, cells: {} }),
+        const after = yield* w.sheetOf(id)
+        const detail = yield* d.detail(w.admin, id)
+        const late = yield* refusalOf(d.save(w.admin, id, from(page)))
+        const stray = yield* refusalOf(
+          d.save(w.admin, id, {
+            ...from(after),
+            rows: [{ key: fresh, position: 1, cells: { nowhere: 'x' } }],
+          }),
         )
-        const stray = yield* refusalOf(d.addRows(w.admin, id, [{ nowhere: 'x' }]))
-        const added = yield* d.addRows(w.admin, id, [
-          { [name]: '远江临床 检验', [others]: '检验', [level]: '一般' },
-          { [name]: '  ' },
-        ])
-        const merged = yield* d.mergeRows(w.admin, id, { keys: [second!.key, added.keys[0]!] })
-        const row = (yield* d.rows(w.admin, id, { search: '临床检验' })).items[0]!
-        yield* d.removeRows(w.admin, id, [items[2]!.key])
-        const gone = yield* d.detail(w.admin, id)
-        // put back as it was in force, nothing of the row is a change any more
-        const back = yield* d.changeRow(w.admin, id, first!.key, {
-          revision: changed.revision,
-          cells: { [level]: '核心' },
+        const reader = yield* refusalOf(d.save(w.principal(w.users.luo), id, from(after)))
+        // put back as it was in force, nothing of a row is a change any more
+        const back = yield* d.save(w.admin, id, {
+          ...from(after),
+          rows: [first!, third!],
+          removed: [fresh],
         })
-
-        const draft = (yield* d.detail(w.admin, id)).draft!
-        const wish = draft.columns.map((column) =>
-          column.key === level
-            ? {
-                ...column,
-                name: '类别',
-                kind: 'choice' as const,
-                options: ['核心', '核心 ', '扩展'],
-              }
-            : column,
-        )
-        const set = yield* d.setColumns(w.admin, id, draft.revision, [
-          ...wish,
-          { name: '停刊', kind: 'flag', role: null },
-        ])
-        const stale = yield* refusalOf(d.setColumns(w.admin, id, draft.revision, wish))
-        const nameless = yield* refusalOf(
-          d.setColumns(
-            w.admin,
-            id,
-            set.revision,
-            wish.map((column) => ({ ...column, role: null })),
-          ),
-        )
-        const read = yield* d.rows(w.admin, id, {})
-        const inForce = yield* d.rows(w.admin, id, { edition: draft.id })
-        yield* d.discard(w.admin, id)
-        const left = yield* d.detail(w.admin, id)
-        const as = yield* d.rows(w.admin, id, {})
-        // whoever reads what is in force may go on from it
-        const { columns: inUse, revision } = left.current!
-        const begun = yield* d.setColumns(w.admin, id, revision, [...inUse].toReversed())
+        const same = yield* w.sheetOf(id)
+        // what a file has otherwise is no change of the list, and keeps it from being published
+        yield* d.save(w.admin, id, {
+          ...from(same),
+          rows: [
+            { ...second!, offered: { [level]: '一般' } },
+            { ...first!, cells: { ...first!.cells, [others]: '护理' } },
+          ],
+        })
+        const offered = yield* w.sheetOf(id)
+        const counts = (yield* d.detail(w.admin, id)).draft!
+        const undecided = yield* refusalOf(w.issue(id))
+        yield* d.save(w.admin, id, { ...from(offered), rows: [second!] })
+        const settled = yield* w.sheetOf(id)
+        yield* w.issue(id, '补充')
+        // whoever has read it may go on from what is in force by now
+        const next = yield* d.save(w.admin, id, {
+          ...from(settled),
+          removed: [second!.key],
+        })
         return {
-          begun,
           keys: { name, others, level },
-          changed,
+          fresh,
+          saved,
+          after,
+          detail,
           late,
           stray,
-          added,
-          merged,
-          row,
-          gone,
+          reader,
           back,
-          set,
-          stale,
-          nameless,
-          read,
-          inForce,
-          left,
-          as,
+          same,
+          offered,
+          counts,
+          undecided,
+          settled,
+          next,
+          editions: (yield* d.detail(w.admin, id)).editions,
         }
       }),
     )
     const { keys } = result
-    expect(result.changed).toMatchObject({ revision: 2, changes: 1, rows: 6 })
-    expect(result.late).toBe('ASSESSMENT_DICTIONARY_CHANGED')
-    expect(result.stray).toBe('BAD_REQUEST')
-    // written with a space in it, it is a name that is there already
-    expect(result.added).toMatchObject({ rows: 7, repeated: 1, changes: 2 })
-    expect(result.added.keys).toHaveLength(1)
-    expect(result.merged).toMatchObject({ rows: 6, repeated: 0 })
-    expect(result.row.cells).toMatchObject({
-      [keys.name]: '远江临床检验',
-      [keys.others]: '临床检验、检验',
-      [keys.level]: '核心',
+    expect(result.saved).toMatchObject({ rows: 6, repeated: 1, changes: 3, revision: 2 })
+    const [one, two] = result.after.rows
+    // an emptied cell is gone, and what was typed around one with it
+    expect(one).toMatchObject({ cells: { [keys.level]: '一般' }, was: { [keys.level]: '核心' } })
+    expect(one!.cells).not.toHaveProperty(keysOf(result.after)[3]!)
+    expect(two).toMatchObject({ key: result.fresh, position: 1.5, was: null })
+    expect(result.after).toMatchObject({ total: 6, removed: 1, edition: { state: 'draft' } })
+    expect(result.detail).toMatchObject({
+      current: { number: 1, rows: 6, files: ['期刊目录.csv'], label: '首次发布' },
+      draft: { number: 2, rows: 6, repeated: 1, files: ['补充.csv'], label: null },
     })
-    expect(result.gone.draft).toMatchObject({ rows: 5, changes: 3 })
-    // one row says again what it said before; one has another name more, and one is gone
-    expect(result.back).toMatchObject({ changes: 2 })
-    expect(result.set.columns.map(({ name, kind, role }) => [name, kind, role])).toEqual([
-      ['刊名', 'text', 'name'],
-      ['别名', 'text', 'other-names'],
-      ['类别', 'choice', null],
-      ['收录年份', 'number', null],
-      ['有效期', 'date', null],
-      ['停刊', 'flag', null],
-    ])
-    expect(result.set.columns[2]!.options).toEqual(['核心', '扩展'])
-    expect([result.stale, result.nameless]).toEqual([
+    expect([result.late, result.stray, result.reader]).toEqual([
       'ASSESSMENT_DICTIONARY_CHANGED',
-      'ASSESSMENT_DICTIONARY_REFUSED',
+      'BAD_REQUEST',
+      // it does not come to them at all
+      'ASSESSMENT_DICTIONARY_NOT_FOUND',
     ])
-    // what is no choice of its column is there all the same, and pointed out
-    expect(result.read.items.map(({ odd }) => odd)).toEqual([[], [], [], [], [keys.level]])
-    expect(result.inForce.total).toBe(5)
-    expect(result.left).toMatchObject({ draft: null, current: { rows: 6 } })
-    expect(result.begun).toMatchObject({ rows: 6, changes: 1 })
-    expect(result.as.items.map(({ cells }) => cells[keys.level])).toEqual([
-      '核心',
-      '核心',
-      '一般',
-      '核心',
-      '核心',
-      '一般',
+    expect(result.back).toMatchObject({ rows: 6, repeated: 0, changes: 0, revision: 3 })
+    expect(result.same.rows.every(({ was }) => was === undefined)).toBe(true)
+    expect(result.offered.rows.map(({ offered, was }) => [offered, was !== undefined])).toEqual([
+      [undefined, true],
+      [{ [keys.level]: '一般' }, false],
+      [undefined, false],
+      [undefined, false],
+      [undefined, false],
+      [undefined, false],
     ])
+    expect(result.counts.changes).toBe(1)
+    expect(result.undecided).toBe('ASSESSMENT_DICTIONARY_REFUSED')
+    expect(result.settled.rows.every(({ offered }) => offered === undefined)).toBe(true)
+    expect(result.next).toMatchObject({ rows: 5, changes: 1 })
+    expect(result.editions.map(({ label, state }) => [label, state])).toEqual([
+      ['补充', 'published'],
+      ['首次发布', 'replaced'],
+    ])
+  })
+
+  it('has its columns saved with it, one of which at least tells its rows apart', async () => {
+    const result = await inWorld('bk-columns', (w) =>
+      Effect.gen(function* () {
+        const d = w.dictionaries
+        const { dictionaryId: id } = yield* d.create(w.admin, {
+          orgNodeId: w.units.north,
+          name: ' 机构 ',
+          columns: ['列 1', '列 2', '列 3'],
+        })
+        const page = yield* w.sheetOf(id)
+        const nothing = yield* refusalOf(w.issue(id))
+        const [first, second] = page.columns
+        const columns = [
+          { ...first!, name: '机构全称' },
+          {
+            ...second!,
+            name: '级别',
+            kind: 'choice' as const,
+            prime: true,
+            options: ['一级', '一级 ', '二级'],
+          },
+          { key: 'abcd1234', name: '停办', kind: 'flag' as const, prime: false },
+        ]
+        const keyless = yield* refusalOf(
+          d.save(w.admin, id, {
+            ...from(page),
+            columns: columns.map((one) => ({ ...one, prime: false })),
+          }),
+        )
+        const twice = yield* refusalOf(
+          d.save(w.admin, id, { ...from(page), columns: [columns[0]!, columns[0]!] }),
+        )
+        const rows = ['一级', '二级', '一级'].map((level, at) => ({
+          key: randomUUID(),
+          position: at + 1,
+          cells: { [first!.key]: '甲中心', [second!.key]: level },
+        }))
+        const saved = yield* d.save(w.admin, id, { ...from(page), columns, rows })
+        const after = yield* w.sheetOf(id)
+        // one that goes takes nothing of the rows with it that anybody still sees
+        const less = yield* d.save(w.admin, id, { ...from(after), columns: [columns[0]!] })
+        return { nothing, keyless, twice, saved, after, less, detail: yield* d.detail(w.admin, id) }
+      }),
+    )
+    expect(result.nothing).toBe('ASSESSMENT_DICTIONARY_REFUSED')
+    expect([result.keyless, result.twice]).toEqual(['ASSESSMENT_DICTIONARY_REFUSED', 'BAD_REQUEST'])
+    // a name that is there once to each level is there twice where one level has it twice
+    expect(result.saved).toMatchObject({ rows: 3, repeated: 1 })
+    expect(result.after.columns).toMatchObject([
+      { name: '机构全称', prime: true },
+      { name: '级别', prime: true, options: ['一级', '二级'] },
+      { name: '停办', kind: 'flag' },
+    ])
+    expect(result.less).toMatchObject({ rows: 3, repeated: 1 })
+    expect(result.detail).toMatchObject({ dictionary: { name: '机构' }, draft: { revision: 3 } })
+    expect(result.detail.draft!.columns).toHaveLength(1)
+  })
+
+  it('may be gone on with under another name, and what it was stays as it is', async () => {
+    const result = await inWorld('bk-copy', (w) =>
+      Effect.gen(function* () {
+        const d = w.dictionaries
+        yield* w.manages(w.users.reviewer, w.units.south)
+        const south = w.principal(w.users.reviewer)
+        const { dictionaryId: id } = yield* kept(w, w.units.root)
+        const page = yield* w.sheetOf(id)
+        const copied = yield* d.copy(w.admin, id, {
+          orgNodeId: w.units.north,
+          name: '期刊目录（北区）',
+          editionId: page.edition.id,
+        })
+        // what was changed on the page and not saved goes into the copy under the same keys
+        const saved = yield* d.save(w.admin, copied.dictionaryId, {
+          editionId: copied.editionId,
+          revision: copied.revision,
+          rows: [],
+          removed: [page.rows[0]!.key],
+          imports: [],
+        })
+        yield* d.save(w.admin, id, { ...from(page), removed: [page.rows[1]!.key] })
+        const { draft } = yield* d.detail(w.admin, id)
+        const theirs = { orgNodeId: w.units.south, name: '期刊目录（南区）' }
+        // somebody it only comes to may copy what is in force, and nothing else of it
+        const own = yield* d.copy(south, id, { ...theirs, editionId: page.edition.id })
+        const refused = [
+          yield* refusalOf(d.copy(south, id, { ...theirs, editionId: draft!.id })),
+          yield* refusalOf(
+            d.copy(south, id, {
+              ...theirs,
+              orgNodeId: w.units.north,
+              editionId: page.edition.id,
+            }),
+          ),
+        ]
+        const stored = () =>
+          Effect.map(
+            runSql<{ status: string }>(
+              sql`select status from storage_attachments where tenant_id = ${w.t}`,
+            ),
+            ({ rows }) => rows.map(({ status }) => status),
+          )
+        const copy = yield* d.detail(w.admin, copied.dictionaryId)
+        yield* d.discard(w.admin, copied.dictionaryId)
+        return {
+          saved,
+          copy,
+          own: (yield* w.sheetOf(own.dictionaryId, south)).rows.length,
+          refused,
+          left: (yield* d.detail(w.admin, id)).current,
+          stored: yield* stored(),
+        }
+      }),
+    )
+    expect(result.saved).toMatchObject({ rows: 5, revision: 2 })
+    expect(result.copy).toMatchObject({
+      dictionary: { name: '期刊目录（北区）' },
+      unit: { name: '北区' },
+      current: null,
+      draft: { number: 1, rows: 5, files: ['期刊目录.csv'] },
+    })
+    expect(result.own).toBe(6)
+    expect(result.refused).toEqual(['ASSESSMENT_DICTIONARY_NOT_FOUND', 'ACCESS_DENIED'])
+    expect(result.left).toMatchObject({ rows: 6 })
+    // the file is the first one's as well
+    expect(result.stored).toEqual(['bound'])
   })
 
   it('keeps every edition, and a round to the one it was taken in', async () => {
@@ -333,13 +430,17 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
           }),
         )
         const told = w.changed().length
-        const { columns, items } = yield* d.rows(w.admin, id, {})
-        const level = columns[2]!.key
-        yield* d.changeRow(w.admin, id, items[3]!.key, { revision: 1, cells: { [level]: '一般' } })
-        yield* d.removeRows(w.admin, id, [items[5]!.key])
+        const page = yield* w.sheetOf(id)
+        const level = page.columns[2]!.key
+        const row = page.rows[3]!
+        yield* d.save(w.admin, id, {
+          ...from(page),
+          rows: [{ ...row, cells: { ...row.cells, [level]: '一般' } }],
+          removed: [page.rows[5]!.key],
+        })
         const quiet = yield* d.bound(w.admin, w.batchId)
-        yield* d.publish(w.admin, id)
-        const nothing = yield* refusalOf(d.publish(w.admin, id))
+        yield* w.issue(id, '2027 年补充')
+        const nothing = yield* refusalOf(w.issue(id, '再次发布'))
         const [question] = yield* d.bound(w.admin, w.batchId)
         const before = yield* d.lookUp(w.t, w.batchId, w.items.training, ['急诊医学导刊'])
         const { editions } = yield* d.detail(w.admin, id)
@@ -395,7 +496,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(result.after.rows[0]!.cells[level]).toBe('一般')
     expect(result.none).toEqual([])
     expect(result.still.dictionaries[0]).toMatchObject({ number: 2, withdrawn: true })
-    expect(result.uses).toMatchObject([{ itemTitle: '参加培训', number: 2 }])
+    expect(result.uses).toMatchObject([{ itemTitle: '参加培训', number: 2, label: '2027 年补充' }])
     expect(result.noted).toBe(2)
   })
 
@@ -461,10 +562,10 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const { token } = yield* d.sharing(w.admin, north)
         yield* d.share(w.admin, north, { token, unitIds: [w.units.south] })
         const late = yield* refusalOf(d.share(w.admin, north, { token, unitIds: [] }))
-        const { items } = yield* d.rows(w.admin, north, {})
-        yield* d.removeRows(w.admin, north, [items[0]!.key])
+        const page = yield* w.sheetOf(north)
+        yield* d.save(w.admin, north, { ...from(page), removed: [page.rows[0]!.key] })
         const seen = yield* d.detail(south, north)
-        const rows = yield* d.rows(south, north, {})
+        const rows = yield* w.sheetOf(north, south)
         const own = yield* d.list(w.admin, { search: '急诊医学导刊' })
         return {
           first,
@@ -535,15 +636,20 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const { dictionaryId: id } = yield* kept(w, w.units.root)
         const waits = (as = w.admin) => Effect.map(d.overview(as), ({ waiting }) => waiting)
         const clean = yield* waits()
-        const { columns } = yield* d.rows(w.admin, id, {})
-        yield* d.addRows(w.admin, id, [{ [columns[0]!.key]: '远江临床检验' }])
+        const page = yield* w.sheetOf(id)
+        yield* d.save(w.admin, id, {
+          ...from(page),
+          rows: [
+            { key: randomUUID(), position: 9, cells: { [page.columns[0]!.key]: '远江临床检验' } },
+          ],
+        })
         const twice = yield* waits()
         const theirs = yield* waits(w.principal(w.users.reviewer))
         yield* d.withdraw(w.admin, id, true)
         const unused = yield* waits()
         yield* d.withdraw(w.admin, id, false)
         yield* d.discard(w.admin, id)
-        yield* d.create(w.admin, { orgNodeId: w.units.north, name: '新目录', nameColumn: '名称' })
+        yield* d.create(w.admin, { orgNodeId: w.units.north, name: '新目录', columns: ['名称'] })
         return { clean, twice, theirs, unused, begun: yield* waits() }
       }),
     )
@@ -594,7 +700,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const none = yield* d.list(w.admin, {})
         const { dictionaryId } = yield* make(w.admin, table!.id)
         const detail = yield* d.detail(w.admin, dictionaryId)
-        return { refused, none: none.total, detail, rows: yield* d.rows(w.admin, dictionaryId, {}) }
+        return { refused, none: none.total, detail, sheet: yield* w.sheetOf(dictionaryId) }
       }),
     )
     // somebody it only comes to may read it, and make nothing for its unit
@@ -606,19 +712,18 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
       current: null,
       draft: { number: 1, rows: 4 },
     })
-    const { columns, items } = result.rows
-    expect(columns.map(({ name, kind, role }) => [name, kind, role])).toEqual([
-      ['机构全称', 'text', 'name'],
-      ['序号', 'number', null],
-      ['简称', 'text', 'other-names'],
-      ['合作起始', 'date', null],
+    const { columns, rows } = result.sheet
+    expect(columns.map(({ name, kind, prime }) => [name, kind, prime])).toEqual([
+      ['机构全称', 'text', true],
+      ['简称', 'text', false],
+      ['合作起始', 'date', false],
     ])
     // a row without a name is there as well: what it is called is for somebody to say
-    expect(items.map(({ cells }) => columns.map(({ key }) => cells[key] ?? ''))).toEqual([
-      ['澄州技术中心', '1', '澄技', '2021-03-01'],
-      ['远江信息中心', '2', '远信', '2022-03-01'],
-      ['海湾职业中心', '3', '海职', '2023-03-01'],
-      ['', '4', '', '2024-03-01'],
+    expect(rows.map(({ cells }) => columns.map(({ key }) => cells[key] ?? ''))).toEqual([
+      ['澄州技术中心', '澄技', '2021.3.1'],
+      ['远江信息中心', '远信', '2022.3.1'],
+      ['海湾职业中心', '海职', '2023.3.1'],
+      ['', '', '2024.3.1'],
     ])
   })
 
@@ -640,32 +745,31 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const { dictionaryId: id } = yield* w.dictionaries.create(w.admin, {
           orgNodeId: w.units.north,
           name: '机构',
-          nameColumn: '名称',
+          columns: ['名称'],
         })
-        const empty = yield* refusalOf(w.dictionaries.publish(w.admin, id))
-        const preview = yield* w.listed(id, book, '机构.xlsx')
-        const first = yield* w.dictionaries.preview(w.admin, id, preview.importId, { table: 0 })
-        const text = yield* refusalOf(w.listed(id, words('只有一句话，没有表格。'), 'a.txt'))
-        const odd = yield* refusalOf(w.listed(id, words('\u0000\u0001 nothing'), 'x.bin'))
+        const empty = yield* refusalOf(w.issue(id))
+        const opened = yield* w.listed(book, '机构.xlsx')
+        const text = yield* refusalOf(w.listed(words('只有一句话，没有表格。'), 'a.txt'))
+        const odd = yield* refusalOf(w.listed(words('\u0000\u0001 nothing'), 'x.bin'))
+        const stranger = yield* refusalOf(w.listed(book, 'x.xlsx', w.principal(w.users.luo)))
         yield* w.dictionaries.discard(w.admin, id)
         const gone = yield* refusalOf(w.dictionaries.detail(w.admin, id))
-        return { empty, preview, first, text, odd, gone }
+        return { empty, opened, text, odd, stranger, gone }
       }),
     )
     expect(result.empty).toBe('ASSESSMENT_DICTIONARY_REFUSED')
-    // the longer of the two is the list
-    expect(result.preview).toMatchObject({
+    // the longer of the two is the list, and the other says something about it
+    expect(result.opened).toMatchObject({
+      together: false,
       tables: [
-        { name: '说明', rows: 2 },
-        { name: '机构', rows: 4 },
+        { name: '说明', rows: 1, chosen: false },
+        { name: '机构', rows: 3, columns: ['机构名称', '旧称', '所在地区'], chosen: true },
       ],
-      table: 1,
-      counts: { rows: 3, fresh: 3 },
     })
-    expect(result.first).toMatchObject({ table: 0, counts: { rows: 1 } })
-    expect([result.text, result.odd]).toEqual([
+    expect([result.text, result.odd, result.stranger]).toEqual([
       'ASSESSMENT_DICTIONARY_IMPORT_REFUSED',
       'ASSESSMENT_DICTIONARY_IMPORT_REFUSED',
+      'ACCESS_DENIED',
     ])
     expect(result.gone).toBe('ASSESSMENT_DICTIONARY_NOT_FOUND')
   })

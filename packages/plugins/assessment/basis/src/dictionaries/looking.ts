@@ -8,7 +8,7 @@ import type { RoundReach } from '../charters/round-reach.ts'
 import { boundRows } from './binding.ts'
 import { type Cells, type Column, readCells } from './columns.ts'
 import { columnsOf, countRows, editionOf, pageOfRows, rowsByKey } from './db.ts'
-import { listNames, type Near, nameColumns, NEAREST, nearest } from './finding.ts'
+import { listNames, type Near, NEAREST, nearest, wordColumns } from './finding.ts'
 import { type Asked, windowOf } from './library.ts'
 
 // What the dictionaries of a question have for the words of a claim.
@@ -95,7 +95,7 @@ export const makeLookup = Effect.fnUntraced(function* (
         Effect.gen(function* () {
           const edition = yield* editionOf(tenantId, editionId)
           if (edition === null) return listNames([], [])
-          const columns = nameColumns(edition.columns)
+          const columns = wordColumns(edition.columns)
           const keys = columns.map((column) => column.key)
           return listNames(columns, yield* columnsOf(tenantId, edition, keys))
         }),

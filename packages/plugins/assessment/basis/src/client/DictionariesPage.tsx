@@ -1,7 +1,7 @@
 'use client'
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { PlusIcon, Table2Icon } from 'lucide-react'
+import { PlusIcon, Table2Icon, UploadIcon } from 'lucide-react'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import {
@@ -29,6 +29,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { ListFoot } from '@qualy/web-table/list-foot'
 import { Seek } from '@qualy/web-table/seek'
 import { basisApi } from './api.ts'
+import { ImportWindow } from './dictionaries/import/ImportWindow.tsx'
 import { DictionariesContents } from './dictionaries/list/DictionariesContents.tsx'
 import { DictionaryTable, DictionaryTags } from './dictionaries/list/DictionaryTable.tsx'
 import { NewDictionaryDialog } from './dictionaries/list/NewDictionaryDialog.tsx'
@@ -55,7 +56,7 @@ export default function DictionariesPage() {
     (key) => ({ at: atParam, search: searchParam, page: pageParam })[key] ?? '',
   )
   const { at, search } = place
-  const [making, setMaking] = useState(false)
+  const [asked, setAsked] = useState<'new' | 'import' | null>(null)
 
   const overview = useQuery(query.dictionaryOverview.queryOptions())
   const units = useQuery(query.listCharterUnits.queryOptions())
@@ -71,12 +72,21 @@ export default function DictionariesPage() {
   // only somebody who keeps something somewhere can begin one
   const keeps = (units.data?.units.length ?? 0) > 0
   const makeKey = keeps && (
-    <FolioKey
-      data-testid="dictionary-new"
-      icon={PlusIcon}
-      label={m.dictionaries_new()}
-      onClick={() => setMaking(true)}
-    />
+    <>
+      <FolioKey
+        variant="outline"
+        data-testid="dictionary-new"
+        icon={PlusIcon}
+        label={m.dictionaries_make()}
+        onClick={() => setAsked('new')}
+      />
+      <FolioKey
+        data-testid="dictionaries-import"
+        icon={UploadIcon}
+        label={m.dictionaries_import()}
+        onClick={() => setAsked('import')}
+      />
+    </>
   )
   const dictionaries = listed.data?.items
   const chosen = overview.data?.units.find(({ id }) => id === at)
@@ -102,10 +112,16 @@ export default function DictionariesPage() {
         data-testid="dictionaries-empty"
       >
         {keeps && (
-          <Button onClick={() => setMaking(true)}>
-            <PlusIcon aria-hidden />
-            {m.dictionaries_new()}
-          </Button>
+          <>
+            <Button onClick={() => setAsked('import')}>
+              <UploadIcon aria-hidden />
+              {m.dictionaries_import()}
+            </Button>
+            <Button variant="outline" onClick={() => setAsked('new')}>
+              <PlusIcon aria-hidden />
+              {m.dictionaries_new()}
+            </Button>
+          </>
         )}
       </Nothing>
     ) : (
@@ -218,10 +234,16 @@ export default function DictionariesPage() {
         </Folio>
       </AtWidth>
       <NewDictionaryDialog
-        open={making}
+        open={asked === 'new'}
         units={units.data?.units ?? []}
         first={chosen?.id ?? null}
-        onClose={() => setMaking(false)}
+        onClose={() => setAsked(null)}
+      />
+      <ImportWindow
+        open={asked === 'import'}
+        units={units.data?.units ?? []}
+        first={chosen?.id ?? null}
+        onClose={() => setAsked(null)}
       />
     </>
   )

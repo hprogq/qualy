@@ -16,7 +16,7 @@ export interface DictionaryLine {
   readonly unit: { readonly id: string; readonly name: string }
   readonly columns: readonly string[]
   readonly rows: number
-  /** how many names stand on more than one row; for its keepers alone */
+  /** how much of it stands on more than one row, by its key; for its keepers alone */
   readonly repeated: number
   /** how much of it is changed and not published */
   readonly changes: number
@@ -57,7 +57,7 @@ export interface DictionariesOverview {
   readonly offered: number
   /** how many of those the reader keeps wait for them, by what they wait for */
   readonly waiting: {
-    /** some name in it stands on more than one row */
+    /** something in it stands on more than one row */
     readonly repeated: number
     /** something in it has not been published */
     readonly unpublished: number
@@ -232,9 +232,10 @@ export const usesOf = (tenantId: string, dictionaryId: string) =>
       itemId: string
       itemTitle: string
       number: number
+      label: string | null
     }>`
       select b.batch_id as "batchId", r.name as "batchName", b.item_id as "itemId",
-        i.title as "itemTitle", e.number
+        i.title as "itemTitle", e.number, e.label
       from item_dictionaries b
       join dictionary_editions e on e.tenant_id = b.tenant_id and e.id = b.edition_id
       join assessment_items i on i.tenant_id = b.tenant_id and i.id = b.item_id

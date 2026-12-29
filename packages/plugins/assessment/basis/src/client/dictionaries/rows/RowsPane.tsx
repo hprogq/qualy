@@ -1,274 +1,410 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { PlusIcon, Table2Icon, UploadIcon } from 'lucide-react'
+import { ArrowDownIcon, ArrowUpIcon, FileInputIcon, RotateCcwIcon, UploadIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
-import { FolioFoot, FootSpace } from '@qualy/ui/folio'
+import { IconKey } from '@qualy/ui/icon-key'
+import { Kbd } from '@qualy/ui/kbd'
 import { Nothing } from '@qualy/ui/nothing'
-import { Pager } from '@qualy/ui/pager'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
-import { useQuery } from '@qualy/web-runtime/query'
-import { ListFoot, PickedKey } from '@qualy/web-table/list-foot'
+import { toast } from '@qualy/ui/toast'
+import { useLocale } from '@qualy/web-i18n'
 import { Seek } from '@qualy/web-table/seek'
+import { type Cells, nameIn } from '../../../dictionaries/columns.ts'
 import { Bar, Work } from '../../charter/Bar.tsx'
-import { basisApi } from '../../api.ts'
-import { PAGE, type RowsPlace, rowsRead } from '../reads.ts'
-import { LONG } from './row-styles.ts'
-import { type RowEditing, RowGrid } from './RowGrid.tsx'
-import { useRowWriting } from './use-row-writing.ts'
+import { cellWords } from '../../words/dictionary-words.ts'
+import type { GridActs } from '../grid/acts.ts'
+import { blockOf, type Choice, one, partsOfBlock, placesOf, type Spot } from '../grid/choice.ts'
+import { filled, filledDown } from '../grid/commands.ts'
+import { SheetGrid } from '../grid/SheetGrid.tsx'
+import { isWhole, keysIn, linesOf, type View, WHOLE } from '../grid/view.ts'
+import type { Findings } from '../sheet/findings.ts'
+import {
+  decide,
+  insertColumns,
+  insertRows,
+  removeRows,
+  type Row,
+  type Sheet,
+} from '../sheet/state.ts'
+import type { SheetStore } from '../sheet/store.ts'
+import { barStyles as b } from './bar-styles.ts'
+import { ChosenBar } from './ChosenBar.tsx'
+import { ColumnMenu } from './ColumnMenu.tsx'
+import { FilterKey } from './FilterKey.tsx'
+import { freshColumns } from './fresh-columns.ts'
+import { LongFoot } from './LongFoot.tsx'
+import { MenuLine } from './MenuLine.tsx'
+import { onMac } from './on-mac.ts'
+import { RowMenu } from './RowMenu.tsx'
+import { StepKeys } from './StepKeys.tsx'
 import * as m from '#messages'
 
 const styles = stylex.create({
-  add: {
-    display: 'inline-flex',
-    height: 40,
-    flexShrink: 0,
+  ground: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  // over the first cell of a list with nothing in it, and gone with the first letter
+  hint: {
+    position: 'absolute',
+    zIndex: 5,
+    // under the names of the columns, in the middle of the first row
+    insetBlockStart: 47,
+    insetInlineStart: 66,
+    display: 'flex',
+    height: 24,
     alignItems: 'center',
     gap: 8,
-    marginInlineStart: -12,
-    paddingInline: 12,
-    borderWidth: 0,
-    borderRadius: 8,
-    fontSize: 14,
-    whiteSpace: 'nowrap',
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    backgroundColor: 'transparent',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    cursor: 'pointer',
+    fontSize: 13.5,
+    color: tokens.mutedForeground,
+    pointerEvents: 'none',
   },
-  glyph: { width: 15, height: 15 },
-  // as it is said where some of the rows are chosen
-  says: { fontSize: 13, fontVariantNumeric: 'tabular-nums' },
-  ground: { minHeight: 0, flexGrow: 1, overflowY: 'auto' },
 })
 
-/** the rows of a dictionary, a page of them at a time, written in where that may be */
+/** from as many rows or columns on, where one is among them is said at the foot */
+const LONG = 1_000
+const WIDE = 12
+
+export interface Reveal {
+  readonly spot: Spot
+  /** said again, it is gone to again */
+  readonly turn: number
+}
+
+/** a list as it is worked with: looked through, written in, and put right */
 export function RowsPane({
-  dictionaryId,
-  place,
+  table,
+  sheet,
+  store,
+  findings,
   older,
-  writable,
+  view,
+  onView,
+  coming,
   end,
-  onPlace,
-  onBring,
+  onImport,
 }: {
-  readonly dictionaryId: string
-  readonly place: RowsPlace
+  /** under which the widths of its columns are kept */
+  readonly table: string
+  readonly sheet: Sheet
+  /** missing where nothing may be changed */
+  readonly store: SheetStore | null
+  readonly findings: Findings
   /** what an edition that is not the one at hand is called */
   readonly older?: string | undefined
-  readonly writable: boolean
-  /** what stands at the end of the bar */
+  readonly view: View
+  readonly onView: (view: View) => void
+  /** how much of a long list is there, while the rest is on its way */
+  readonly coming: { readonly done: number; readonly total: number } | null
+  /** what may be done with the whole of it, at the end of the bar */
   readonly end: ReactNode
-  readonly onPlace: (place: { readonly search?: string; readonly page?: number }) => void
-  /** brings a file in; missing where that may not be */
-  readonly onBring?: (() => void) | undefined
+  readonly onImport?: (() => void) | undefined
 }) {
-  const query = useApiQuery(basisApi).assessmentBasis
-  const failure = useLoadFailure()
-  const { search, edition } = place
-  const { data, isPlaceholderData, isError, error, refetch, isFetching } = useQuery({
-    ...query.listDictionaryRows.queryOptions(rowsRead(dictionaryId, place)),
-    meta: { search, edition },
-    placeholderData: (before, was) =>
-      was?.meta?.['search'] === search && was.meta['edition'] === edition ? before : undefined,
+  const locale = useLocale()
+  const { columns } = sheet
+  const empty = findings.rows === 0
+  const [choice, setChoice] = useState<Choice | null>(() => {
+    const [row, column] = [sheet.rows[0], columns[0]]
+    // a list that is only begun is written in from its first cell on
+    return store !== null && empty && row !== undefined && column !== undefined
+      ? one({ row: row.key, column: column.key })
+      : null
   })
-  const writing = useRowWriting(dictionaryId, place)
-  const [adding, setAdding] = useState(false)
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
-  // what was chosen among other rows is not what is looked at any more
-  useEffect(() => setPicked(new Set()), [search, edition])
+  const [reveal, setReveal] = useState<Reveal | null>(null)
+  const [ghosts, setGhosts] = useState<ReadonlyMap<string, Cells> | null>(null)
+  const goTo = useCallback((spot: Spot) => {
+    setChoice(one(spot))
+    setReveal((before) => ({ spot, turn: (before?.turn ?? 0) + 1 }))
+  }, [])
 
-  const last = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / PAGE))
-  const begin = () => {
-    if (search !== '' || place.page !== last) onPlace({ search: '', page: last })
-    setAdding(true)
+  // which rows are in sight is settled as they are asked for, and not as they are put right
+  const latest = useRef({ sheet, findings })
+  latest.current = { sheet, findings }
+  const search = useDeferredValue(view.search)
+  const { filter, column: narrowed, sort } = view
+  const keys = useMemo(
+    () =>
+      keysIn(
+        latest.current.sheet,
+        { search, filter, column: narrowed, sort },
+        latest.current.findings,
+        locale,
+      ),
+    [search, filter, narrowed, sort, locale],
+  )
+  const lines = useMemo(
+    () =>
+      linesOf(sheet, keys, filter === 'repeated' ? findings.repeated : null, ({ cells }: Row) =>
+        nameIn(sheet.columns, cells),
+      ),
+    [sheet, keys, filter, findings.repeated],
+  )
+
+  const block = blockOf(choice, placesOf(lines), lines, columns)
+  const some = block === null ? null : partsOfBlock(block, lines, columns)
+  const cells = (some?.rows.length ?? 0) * (some?.columns.length ?? 0)
+  const act = store?.act
+  const offered = findings.offered
+  const published = sheet.rows.some(({ was }) => was !== undefined)
+
+  const firstColumn = columns[0]?.key ?? ''
+  const addRow = () => {
+    if (store === null) return
+    let key = ''
+    store.act((before) => {
+      const next = insertRows(before, before.rows.length, [{}])
+      key = next.keys[0]!
+      return next.sheet
+    })
+    goTo({ row: key, column: firstColumn })
   }
-  const latest = useRef({ writing, onPlace })
-  latest.current = { writing, onPlace }
-  const onPick = useCallback(
-    (keys: readonly string[], on: boolean) =>
-      setPicked((before) => {
-        const next = new Set(before)
-        for (const key of keys) {
-          if (on) next.add(key)
-          else next.delete(key)
-        }
-        return next
-      }),
-    [],
-  )
-  // the same for as long as nothing of it changes, so that a cell that is
-  // written in does not draw every other one anew
-  const editing = useMemo(
-    (): RowEditing | undefined =>
-      writable
-        ? {
-            onWrite: (row, cells) => latest.current.writing.write(row, cells),
-            onAdd: (rows) =>
-              void latest.current.writing.add(rows).then((many) => {
-                // new rows stand at the end, and the end may be a page further on by now
-                if (many === null) return
-                latest.current.onPlace({ search: '', page: Math.max(1, Math.ceil(many / PAGE)) })
-              }),
-            picked,
-            onPick,
-          }
-        : undefined,
-    [writable, picked, onPick],
-  )
-
-  const none = data !== undefined && data.total === 0 && !adding
-  const addKey = writable && (
-    <button
-      type="button"
-      data-testid="dictionary-row-add"
-      onClick={begin}
-      {...stylex.props(styles.add)}
-    >
-      <PlusIcon aria-hidden {...stylex.props(styles.glyph)} />
-      {m.rows_add()}
-    </button>
-  )
-  const go = (page: number) => onPlace({ page })
-  const foot = ((): ReactNode => {
-    if (data === undefined || none) return null
-    if (picked.size > 0) {
-      return (
-        <ListFoot
-          page={data.page}
-          size={PAGE}
-          total={data.total}
-          moves={{ go: ({ page = 1 }) => go(page) }}
-          label={m.rows_title()}
-          shown={m.rows_shown}
-          picked={m.rows_picked({ count: picked.size })}
-          onDrop={() => setPicked(new Set())}
-        >
-          <PickedKey
-            name={m.rows_remove()}
-            onPress={() =>
-              void writing.remove([...picked]).then((done) => {
-                if (done) setPicked(new Set())
-              })
+  const acts: GridActs | undefined =
+    store === null
+      ? undefined
+      : {
+          act: store.act,
+          undo: store.undo,
+          redo: store.redo,
+          onAdd: addRow,
+          onAddColumn: () => {
+            const [fresh] = freshColumns(sheet, 1)
+            if (fresh === undefined) return void toast.error(m.dictionary_refusedTooMany())
+            store.act((before) => insertColumns(before, before.columns.length, [fresh]))
+          },
+          onLeft: (many) => void toast.error(m.rows_leftOut({ count: many })),
+          ...(filter === 'repeated'
+            ? { onRemove: (key) => store.act((before) => removeRows(before, new Set([key]))) }
+            : {}),
+          columnMenu: (key, close) => {
+            const column = columns.find((one_) => one_.key === key)
+            return (
+              column !== undefined && (
+                <ColumnMenu
+                  sheet={sheet}
+                  column={column}
+                  blanks={findings.blanks.get(key) ?? 0}
+                  view={view}
+                  act={store.act}
+                  onView={onView}
+                  onTry={setGhosts}
+                  onClose={close}
+                />
+              )
+            )
+          },
+          rowMenu: (rows, close) => (
+            <RowMenu
+              sheet={sheet}
+              rows={rows}
+              act={store.act}
+              onAdded={([first]) => {
+                if (first === undefined) return
+                // a row with nothing in it is none of those that are looked for
+                if (!isWhole(view)) onView(WHOLE)
+                goTo({ row: first, column: firstColumn })
+              }}
+              onClose={close}
+            />
+          ),
+          offerMenu: (row, key, close) => {
+            const column = columns.find((one_) => one_.key === key)
+            const settle = (which: 'file' | 'own') => () => {
+              store.act((before) => decide(before, which, { row: row.key, column: key }))
+              close()
             }
-          />
-        </ListFoot>
+            return (
+              column !== undefined && (
+                <>
+                  <MenuLine
+                    icon={FileInputIcon}
+                    end={cellWords(column, row.offered?.[key] ?? '')}
+                    onAct={settle('file')}
+                    testId="offer-file"
+                  >
+                    {m.rows_takeOffer()}
+                  </MenuLine>
+                  <MenuLine
+                    icon={RotateCcwIcon}
+                    end={cellWords(column, row.cells[key] ?? '')}
+                    onAct={settle('own')}
+                    testId="offer-own"
+                  >
+                    {m.rows_keepOwn()}
+                  </MenuLine>
+                </>
+              )
+            )
+          },
+        }
+
+  /** the next cell somebody has to decide about, from the one that is chosen on */
+  const nextOffer = (step: 1 | -1) => {
+    const spots = lines.flatMap((line, at) =>
+      'row' in line && line.row.offered !== undefined
+        ? columns.flatMap(({ key }, place) =>
+            line.row.offered?.[key] === undefined
+              ? []
+              : [{ row: line.row.key, column: key, at: at * columns.length + place }],
+          )
+        : [],
+    )
+    const here = block === null ? -1 : block.at.line * columns.length + block.at.column
+    const next =
+      step === 1
+        ? (spots.find(({ at }) => at > here) ?? spots[0])
+        : (spots.findLast(({ at }) => at < here) ?? spots.at(-1))
+    if (next !== undefined) goTo({ row: next.row, column: next.column })
+  }
+
+  const bar = (() => {
+    if (acts !== undefined && some !== null && (cells > 1 || choice?.whole === 'rows')) {
+      return (
+        <ChosenBar
+          rows={some.rows}
+          columns={some.columns}
+          whole={choice?.whole === 'rows'}
+          onFillDown={() => act?.((before) => filledDown(before, some.rows, some.columns))}
+          onFill={(word) => act?.((before) => filled(before, some.rows, some.columns, word))}
+          onClear={() => act?.((before) => filled(before, some.rows, some.columns, ''))}
+          onRemove={() => {
+            act?.((before) => removeRows(before, new Set(some.rows.map(({ key }) => key))))
+            setChoice(null)
+          }}
+          onTry={setGhosts}
+          onDrop={() => setChoice(null)}
+        />
       )
     }
-    return (
-      <FolioFoot label={m.rows_title()}>
-        {addKey}
-        <FootSpace>
-          <span {...stylex.props(styles.says)}>
-            {data.total > 0 &&
-              m.rows_shown({
-                from: (data.page - 1) * PAGE + 1,
-                to: Math.min(data.total, data.page * PAGE),
-                total: data.total,
-              })}
-          </span>
-        </FootSpace>
-        <Pager
-          label={m.rows_title()}
-          page={data.page}
-          pageSize={PAGE}
-          total={data.total}
-          onPage={go}
-        />
-      </FolioFoot>
-    )
-  })()
-
-  return (
-    <Work
-      still
-      label={m.rows_title()}
-      bar={
+    const steps = store !== null && <StepKeys store={store} />
+    if (store !== null && offered > 0) {
+      return (
         <Bar
+          wraps
           title={m.rows_title()}
-          {...(data === undefined
-            ? {}
-            : {
-                note: [
-                  ...(older === undefined ? [] : [older]),
-                  search === ''
-                    ? m.rows_many({ count: data.total })
-                    : m.rows_found({ count: data.total, words: search }),
-                ].join(m.dictionary_comma()),
-              })}
+          beside={
+            <>
+              <span data-testid="dictionary-offered" {...stylex.props(b.told)}>
+                <i aria-hidden {...stylex.props(b.dot)} />
+                {m.rows_differing({ count: offered })}
+              </span>
+              <span {...stylex.props(b.steps)}>
+                <IconKey label={m.rows_offerBefore()} onClick={() => nextOffer(-1)}>
+                  <ArrowUpIcon aria-hidden {...stylex.props(b.glyph)} />
+                </IconKey>
+                <IconKey label={m.rows_offerAfter()} onClick={() => nextOffer(1)}>
+                  <ArrowDownIcon aria-hidden {...stylex.props(b.glyph)} />
+                </IconKey>
+              </span>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => store.act((before) => decide(before, 'file'))}
+              >
+                {m.rows_takeAll()}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => store.act((before) => decide(before, 'own'))}
+              >
+                {m.rows_keepAll()}
+              </Button>
+            </>
+          }
         >
+          {steps}
+          <span {...stylex.props(b.keys)}>{end}</span>
+        </Bar>
+      )
+    }
+    const found = lines.reduce((many, line) => many + ('row' in line ? 1 : 0), 0)
+    return (
+      <Bar
+        title={m.rows_title()}
+        {...(older !== undefined
+          ? { note: older }
+          : search.trim() === ''
+            ? {}
+            : { note: m.rows_found({ count: found, words: search.trim() }) })}
+      >
+        {steps}
+        <span {...stylex.props(b.find)}>
           <Seek
+            whole
             label={m.rows_search()}
-            sought={search}
-            onSeek={(next) => onPlace({ search: next, page: 1 })}
+            sought={view.search}
+            onSeek={(next) => onView({ ...view, search: next })}
           />
-          {onBring !== undefined && (
-            <Button variant="outline" onClick={onBring} data-testid="dictionary-bring">
+        </span>
+        <span {...stylex.props(b.keys)}>
+          <FilterKey
+            view={view}
+            findings={findings}
+            columns={columns}
+            published={published}
+            onView={onView}
+          />
+          {onImport !== undefined && (
+            <Button variant="outline" onClick={onImport} data-testid="dictionary-import">
               <UploadIcon aria-hidden />
-              {m.bring_key()}
+              <span {...stylex.props(b.word)}>{m.bring_key()}</span>
             </Button>
           )}
           {end}
-        </Bar>
-      }
-      foot={foot}
-    >
-      {isError && data === undefined ? (
-        <LoadFailure
-          size="section"
-          failure={failure.of(error)}
-          onRetry={() => void refetch()}
-          retrying={isFetching}
-        />
-      ) : none ? (
+        </span>
+      </Bar>
+    )
+  })()
+
+  const long = lines.length >= LONG || columns.length > WIDE
+  return (
+    <Work still label={m.rows_title()} bar={bar}>
+      {lines.length === 0 && !isWhole(view) ? (
         <div {...stylex.props(styles.ground)}>
-          {search === '' ? (
-            <Nothing
-              fills
-              icon={Table2Icon}
-              title={m.rows_none()}
-              {...(writable ? { says: m.rows_noneHint() } : {})}
-              data-testid="dictionary-empty"
-            >
-              {writable && (
-                <>
-                  {onBring !== undefined && (
-                    <Button onClick={onBring}>
-                      <UploadIcon aria-hidden />
-                      {m.bring_key()}
-                    </Button>
-                  )}
-                  <Button variant="outline" onClick={begin} data-testid="dictionary-row-first">
-                    <PlusIcon aria-hidden />
-                    {m.rows_add()}
-                  </Button>
-                </>
-              )}
-            </Nothing>
-          ) : (
-            <Nothing
-              fills
-              state="narrowed"
-              title={m.rows_noMatch()}
-              says={m.library_noMatchHint()}
-            />
-          )}
+          <Nothing fills state="narrowed" title={m.rows_noMatch()}>
+            <Button variant="outline" onClick={() => onView(WHOLE)}>
+              {m.rows_seeAll()}
+            </Button>
+          </Nothing>
         </div>
       ) : (
-        <RowGrid
-          dictionaryId={dictionaryId}
-          columns={data?.columns}
-          rows={data?.items}
-          stale={isPlaceholderData}
-          // told by the whole list, so that nothing moves as its pages are turned
-          long={
-            data !== undefined &&
-            (data.total >= LONG || data.items.some(({ number }) => number >= LONG))
+        <SheetGrid
+          name={m.rows_title()}
+          table={table}
+          sheet={sheet}
+          lines={lines}
+          wanting={findings.wanting}
+          view={view}
+          choice={choice}
+          onChoice={setChoice}
+          reveal={reveal}
+          acts={acts}
+          ghosts={ghosts ?? undefined}
+          hint={
+            store !== null &&
+            empty && (
+              <span aria-hidden {...stylex.props(styles.hint)}>
+                {m.rows_pasteHint()}
+                <Kbd>{onMac() ? '⌘V' : 'Ctrl V'}</Kbd>
+              </span>
+            )
           }
-          adding={adding && writable}
-          onAdding={setAdding}
-          editing={editing}
+          foot={
+            long || coming !== null
+              ? (first, last) => (
+                  <LongFoot
+                    first={first}
+                    last={last}
+                    total={lines.length}
+                    grouped={filter === 'repeated'}
+                    coming={coming}
+                    columns={columns}
+                    onColumn={(key) => {
+                      const line = lines[first]
+                      if (line !== undefined && 'row' in line)
+                        goTo({ row: line.row.key, column: key })
+                    }}
+                  />
+                )
+              : undefined
+          }
         />
       )}
     </Work>

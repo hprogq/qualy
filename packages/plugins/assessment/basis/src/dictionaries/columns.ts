@@ -10,16 +10,13 @@ import { CLOSE } from '../search/grams.ts'
 export const KINDS = ['text', 'number', 'date', 'choice', 'flag'] as const
 export type ColumnKind = (typeof KINDS)[number]
 
-/** the column a row is called by, or one that has what else it is called */
-export const ROLES = ['name', 'other-names'] as const
-export type ColumnRole = (typeof ROLES)[number]
-
 export interface Column {
   /** what its cells are kept under; it stays whatever the column is called */
   readonly key: string
   readonly name: string
   readonly kind: ColumnKind
-  readonly role: ColumnRole | null
+  /** it is one of those that tell a row from every other */
+  readonly prime: boolean
   /** what may be chosen, in a column of that kind */
   readonly options?: readonly string[]
 }
@@ -173,25 +170,45 @@ export const initialsOf = (name: string): string =>
     .join('')
     .toLowerCase()
 
-export const nameColumn = (columns: readonly Column[]): Column | undefined =>
-  columns.find(({ role }) => role === 'name')
+/** two letters next to each other: a word, and not somebody's number for a thing */
+const WORD = /\p{L}{2}/u
 
-export const nameIn = (columns: readonly Column[], cells: Cells): string =>
-  cells[nameColumn(columns)?.key ?? '']?.trim() ?? ''
-
-/** everything else a row is called, by the column it stands in */
-export const otherNamesIn = (
+/**
+ * The column that says what a row is, where it is to be said in one: the
+ * first of the key that has words in it. A key of a name and a number has the
+ * name for this, whichever of them stands first.
+ */
+export const mainColumn = (
   columns: readonly Column[],
-  cells: Cells,
-): readonly { readonly key: string; readonly name: string }[] =>
-  columns
-    .filter(({ role }) => role === 'other-names')
-    .flatMap(({ key }) => namesIn(cells[key] ?? '').map((name) => ({ key, name })))
+  rows: Iterable<Cells> = [],
+): Column | undefined => {
+  const primes = columns.filter(({ prime }) => prime)
+  const some = [...rows].slice(0, 50)
+  return (
+    primes.find(({ key }) => some.some((cells) => WORD.test(cells[key] ?? ''))) ??
+    primes.find(({ kind }) => kind === 'text') ??
+    primes[0] ??
+    columns[0]
+  )
+}
 
-/** a list of words this short that comes up again and again is one to choose from */
-const CHOICES_MOST = 12
-const CHOICE_LONGEST = 16
-const ROWS_LEAST = 8
+/** what a row is called, by what it says itself */
+export const nameIn = (columns: readonly Column[], cells: Cells): string =>
+  cells[mainColumn(columns, [cells])?.key ?? ''] ?? ''
+
+/** columns as they may stand: somewhere in them it is said which row is which */
+export const withKey = <A extends { readonly prime: boolean }>(
+  columns: readonly A[],
+): readonly A[] =>
+  columns.length === 0 || columns.some(({ prime }) => prime)
+    ? columns
+    : columns.map((column, at) => (at === 0 ? { ...column, prime: true } : column))
+
+/** so few values, each of them so often, are ones to choose from (§32.132 ⑤) */
+const CHOICES_MOST = 20
+const CHOICE_TIMES = 3
+/** and nobody chooses among sentences */
+const CHOICE_LONGEST = 20
 /** so many of the cells have to agree for it to be what the column is for */
 const MOSTLY = 0.9
 
@@ -211,8 +228,20 @@ export const kindOf = (
   const coded = said.some((value) => /^0\d/u.test(value.normalize('NFKC')))
   if (!coded && share('number') >= MOSTLY) return { kind: 'number' }
   const few =
-    said.length >= ROWS_LEAST &&
-    distinct.length <= Math.min(CHOICES_MOST, said.length / 3) &&
+    // where there is only one, there is nothing to choose
+    distinct.length > 1 &&
+    distinct.length <= CHOICES_MOST &&
+    said.length >= distinct.length * CHOICE_TIMES &&
     distinct.every((value) => [...value].length <= CHOICE_LONGEST)
   return few ? { kind: 'choice', options: distinct } : { kind: 'text' }
+}
+
+/** what stands in a column, each once and in the order it comes: what may be chosen from then on */
+export const valuesOf = (rows: Iterable<Cells>, key: string): readonly string[] => {
+  const values = new Set<string>()
+  for (const cells of rows) {
+    const value = cells[key]?.trim() ?? ''
+    if (value !== '') values.add(value)
+  }
+  return [...values]
 }

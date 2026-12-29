@@ -47,7 +47,7 @@ const make = Effect.gen(function* () {
     ...makeViewing(context, access),
     ...makeEditing(context, access),
     ...makeFromClause(context),
-    ...makeImporting(context, access),
+    ...makeImporting(context),
     ...makePublishing(context, rbac, access),
     ...makeBinding(context, rounds, reach, yield* BasisChanges),
     ...(yield* makeLookup(context, rounds, reach)),

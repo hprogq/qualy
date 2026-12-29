@@ -10,6 +10,7 @@ import { useIsBelow } from '@qualy/ui/use-mobile'
 import { LoadFailure, useApi, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runtime'
 import { useInfiniteQuery } from '@qualy/web-runtime/query'
 import { Seek } from '@qualy/web-table/seek'
+import { mainColumn } from '../../dictionaries/columns.ts'
 import { basisApi } from '../api.ts'
 import { useClaimLookup } from '../reading/use-looking-up.ts'
 import { cellWords } from '../words/dictionary-words.ts'
@@ -154,8 +155,11 @@ export function DictionarySheet({
   })
   const pages = list.data?.pages
   const columns = pages?.[0]?.columns ?? []
-  const [main] = columns.filter(({ role }) => role === 'name')
   const rows = pages?.flatMap(({ items }) => items) ?? []
+  const main = mainColumn(
+    columns,
+    rows.map(({ cells }) => cells),
+  )
   const close = search.trim() === '' ? (near?.rows ?? []) : []
   const line = (key: string, cells: Readonly<Record<string, string>>, sought: string) => (
     <tr key={key} data-testid="dictionary-row">

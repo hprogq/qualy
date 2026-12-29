@@ -17,11 +17,6 @@ export const useDictionaryActs = (dictionaryId: string) => {
     onSettled: () => queryClient.invalidateQueries({ queryKey: query.key() }),
   }
   return {
-    publish: useApiMutation({
-      mutationFn: () => assessmentBasis.publishDictionary({ params }),
-      ...common,
-      onSuccess: ({ number }) => toast.success(m.dictionary_published({ number })),
-    }),
     discard: useApiMutation({
       mutationFn: () => assessmentBasis.discardDictionaryDraft({ params }),
       ...common,

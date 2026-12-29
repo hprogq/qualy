@@ -11,7 +11,7 @@ import {
 import { Authenticated } from '@qualy/auth-contract/session'
 import { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
-import { CELL_MOST, COLUMNS_MOST, KINDS, OPTIONS_MOST, ROLES } from '../dictionaries/columns.ts'
+import { CELL_MOST, COLUMNS_MOST, KINDS, OPTIONS_MOST } from '../dictionaries/columns.ts'
 import {
   CharterNotFound,
   DictionaryChanged,
@@ -26,14 +26,13 @@ import {
 const unit = Schema.Struct({ id: Schema.String, name: Schema.String })
 const nullable = Schema.NullOr(Schema.String)
 const kind = Schema.Literals([...KINDS])
-const role = Schema.NullOr(Schema.Literals([...ROLES]))
 
 const column = Schema.Struct({
   key: Schema.String,
   name: Schema.String,
   kind,
-  /** whether it says what a row is called, or what else it is called */
-  role,
+  /** it is one of those that tell a row from every other */
+  prime: Schema.Boolean,
   options: Schema.optional(Schema.Array(Schema.String)),
 })
 export const columns = Schema.Array(column)
@@ -46,7 +45,7 @@ const line = Schema.Struct({
   unit,
   columns: Schema.Array(Schema.String),
   rows: Schema.Number,
-  /** names that stand on more than one row */
+  /** what stands on more than one row, by the columns that should tell them apart */
   repeated: Schema.Number,
   /** how much of it is changed and not published */
   changes: Schema.Number,
@@ -62,13 +61,15 @@ const edition = Schema.Struct({
   number: Schema.Number,
   state: Schema.Literals(['draft', 'published', 'replaced']),
   name: Schema.String,
+  /** what whoever published it calls it; null where nobody said */
+  label: nullable,
   columns,
   rows: Schema.Number,
   repeated: Schema.Number,
   changes: Schema.Number,
   /** what the files were called that were brought into it, in their order */
   files: Schema.Array(Schema.String),
-  /** handed back with a change of the columns */
+  /** one more every time anything of it is saved */
   revision: Schema.Number,
   createdAt: Schema.String,
   updatedAt: Schema.String,
@@ -94,22 +95,21 @@ const detail = Schema.Struct({
   shares: Schema.Number,
 })
 
-const row = Schema.Struct({
+/** a row as it was written: nothing is made of a cell on its way */
+const sheetRow = Schema.Struct({
   key: Schema.String,
-  /** which row of all of them it is, from 1 */
-  number: Schema.Number,
-  /** handed back with a change of the row */
-  revision: Schema.Number,
+  position: Schema.Number,
   cells,
-  /** the columns whose cell is not what the column is for */
-  odd: Schema.Array(Schema.String),
-  /** what is different of it from what is in force */
-  change: Schema.NullOr(Schema.Literals(['added', 'changed'])),
+  /** what a file has otherwise, which somebody still has to decide about */
+  offered: Schema.optionalKey(cells),
+  /** what it says in the edition in force, where that is not the same; null where it is not in it */
+  was: Schema.optionalKey(Schema.NullOr(cells)),
 })
 
-/** what the dictionary comes to after a change */
-const after = {
+/** what the list comes to once it is saved, and what the next saving of it goes by */
+const saved = {
   editionId: Schema.String,
+  revision: Schema.Number,
   rows: Schema.Number,
   repeated: Schema.Number,
   changes: Schema.Number,
@@ -121,64 +121,32 @@ const columnName = trimmedName(63)
 const options = Schema.optional(
   Schema.Array(boundedText(100)).check(Schema.isMaxLength(OPTIONS_MOST)),
 )
+/** as many rows as are saved with one request; a longer list goes in several */
+export const SAVED_AT_ONCE = 2_000
 
-const mapping = Schema.Struct({
-  /** which column of the file, from 0 */
-  at: Schema.Int,
-  /** the column it goes into; null for one that is new or left out */
-  to: Schema.NullOr(key),
-  /** what a new one is to be; missing for one that is left out */
-  as: Schema.optional(Schema.Struct({ name: columnName, kind, role, options })),
-})
+/** which tables of an opened file, by their numbers from 0 */
+const tableNumbers = Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(500),
+)
 
-/** how a file is to be read; whatever is left out is proposed */
-const reading = Schema.Struct({
-  /** which of its tables, from 0 */
-  table: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-  /** which row says what the columns are, from 0; null where none does */
-  head: Schema.optional(Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
-  mappings: Schema.optional(Schema.Array(mapping).check(Schema.isMaxLength(COLUMNS_MOST))),
-  /** what becomes of a row whose name is there already */
-  existing: Schema.optional(Schema.Literals(['update', 'keep'])),
-})
-
-const preview = Schema.Struct({
+/** what a file has in it, for whoever chooses among its tables */
+const openedImport = Schema.Struct({
   importId: Schema.String,
   fileName: Schema.String,
-  tables: Schema.Array(Schema.Struct({ name: Schema.String, rows: Schema.Number })),
-  table: Schema.Number,
-  head: Schema.NullOr(Schema.Number),
-  /** what the first rows say, one of which may name the columns */
-  heads: Schema.Array(Schema.Array(Schema.String)),
-  existing: Schema.Literals(['update', 'keep']),
-  columns: Schema.Array(
+  tables: Schema.Array(
     Schema.Struct({
-      at: Schema.Number,
-      to: nullable,
-      as: Schema.optional(
-        Schema.Struct({
-          name: Schema.String,
-          kind,
-          role,
-          options: Schema.optional(Schema.Array(Schema.String)),
-        }),
-      ),
-      /** what the file calls it; empty where it does not */
+      /** what stands over it; empty where nothing does */
       name: Schema.String,
-      /** a few of the things that stand in it */
-      seen: Schema.Array(Schema.String),
-      kind,
+      /** the first and the last page it stands on, where the file has pages */
+      pages: Schema.NullOr(Schema.Tuple([Schema.Number, Schema.Number])),
+      rows: Schema.Number,
+      columns: Schema.Array(Schema.String),
+      chosen: Schema.Boolean,
     }),
   ),
-  counts: Schema.Struct({
-    rows: Schema.Number,
-    fresh: Schema.Number,
-    changed: Schema.Number,
-    same: Schema.Number,
-    repeated: Schema.Number,
-    /** rows without a name, which are left out */
-    nameless: Schema.Number,
-  }),
+  /** whether they are one list, parted by what stands over each */
+  together: Schema.Boolean,
 })
 
 const offer = Schema.Struct({ units: Schema.Array(unit), token: Schema.String })
@@ -239,6 +207,9 @@ const round = { params: Schema.Struct({ batchId: uuidInput }) }
 const question = { params: Schema.Struct({ batchId: uuidInput, itemId: uuidInput }) }
 const refusals = [DictionaryNotFound, AccessDenied] as const
 const root = '/assessment/dictionaries'
+const imports = '/assessment/dictionary-imports'
+/** a count in an address */
+const wholeNumber = Schema.String.check(Schema.isPattern(/^\d{1,6}$/))
 
 export const dictionaryEndpoints = [
   /** how many there are, by the unit that keeps them */
@@ -267,8 +238,8 @@ export const dictionaryEndpoints = [
     payload: Schema.Struct({
       orgNodeId: uuidInput,
       name: trimmedName(255),
-      /** what the column with the names is to be called */
-      nameColumn: columnName,
+      /** what its first columns are called, the first of which tells its rows apart */
+      columns: Schema.Array(columnName).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
     }),
     success: Schema.Struct({ dictionaryId: Schema.String }),
     error: [AccessDenied],
@@ -294,82 +265,68 @@ export const dictionaryEndpoints = [
     payload: Schema.Struct({ name: trimmedName(255) }),
     error: refusals,
   }).middleware(Authenticated),
-  // the columns as they are to be, in their order
-  HttpApiEndpoint.put('putDictionaryColumns', `${root}/:dictionaryId/columns`, {
-    ...of,
-    payload: Schema.Struct({
-      revision: Schema.Int,
-      columns: Schema.Array(
-        Schema.Struct({ key: Schema.optional(key), name: columnName, kind, role, options }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(COLUMNS_MOST)),
-    }),
-    success: Schema.Struct({ ...after, columns, revision: Schema.Number }),
-    error: [...refusals, DictionaryChanged, DictionaryRefused, BadRequest],
-  }).middleware(Authenticated),
-  HttpApiEndpoint.get('listDictionaryRows', `${root}/:dictionaryId/rows`, {
+  // the whole list in parts, each of as many rows as are read at once
+  HttpApiEndpoint.get('getDictionarySheet', `${root}/:dictionaryId/sheet`, {
     ...of,
     query: Schema.Struct({
-      ...numberedPageQuery,
       /** missing for the one the reader works with: what is being changed, or what is in force */
       edition: Schema.optional(uuidInput),
-      search: Schema.optional(boundedText(200)),
+      /** the row it begins with, from 0 */
+      from: Schema.optional(wholeNumber),
     }),
-    success: Schema.Struct({ ...numberedPageOf(row).fields, columns }),
+    success: Schema.Struct({
+      edition: Schema.Struct({
+        id: Schema.String,
+        number: Schema.Number,
+        state: Schema.Literals(['draft', 'published', 'replaced']),
+        revision: Schema.Number,
+      }),
+      columns,
+      total: Schema.Number,
+      /** how many rows of the edition in force are not in it any more */
+      removed: Schema.Number,
+      from: Schema.Number,
+      rows: Schema.Array(sheetRow),
+    }),
     error: [DictionaryNotFound],
   }).middleware(Authenticated),
-  // one row, or as many as somebody pasted
-  HttpApiEndpoint.post('addDictionaryRows', `${root}/:dictionaryId/rows`, {
+  // what somebody changed on their page: rows as they are to be, and those that are to go
+  HttpApiEndpoint.put('putDictionarySheet', `${root}/:dictionaryId/sheet`, {
     ...of,
     payload: Schema.Struct({
-      rows: Schema.Array(cellsInput).check(Schema.isMinLength(1), Schema.isMaxLength(2_000)),
+      /** the edition the page was read from, and how often it had been saved by then */
+      editionId: uuidInput,
+      revision: Schema.Int,
+      /** missing where none was touched */
+      columns: Schema.optional(
+        Schema.Array(
+          Schema.Struct({ key, name: columnName, kind, prime: Schema.Boolean, options }),
+        ).check(Schema.isMinLength(1), Schema.isMaxLength(COLUMNS_MOST)),
+      ),
+      rows: Schema.Array(
+        Schema.Struct({
+          key: uuidInput,
+          position: Schema.Finite,
+          cells: cellsInput,
+          offered: Schema.optional(cellsInput),
+        }),
+      ).check(Schema.isMaxLength(SAVED_AT_ONCE)),
+      removed: Schema.Array(uuidInput).check(Schema.isMaxLength(20_000)),
+      /** the files something on the page was taken from */
+      imports: Schema.Array(uuidInput).check(Schema.isMaxLength(50)),
     }),
-    success: Schema.Struct({ ...after, keys: Schema.Array(Schema.String) }),
-    error: [...refusals, DictionaryRefused, BadRequest],
+    success: Schema.Struct(saved),
+    error: [...refusals, DictionaryChanged, DictionaryRefused, BadRequest],
   }).middleware(Authenticated),
-  // the cells that are named and no others; one with nothing in it is emptied
-  HttpApiEndpoint.put('changeDictionaryRow', `${root}/:dictionaryId/rows/:key`, {
-    params: Schema.Struct({ dictionaryId: uuidInput, key: uuidInput }),
-    payload: Schema.Struct({ revision: Schema.Int, cells: cellsInput }),
-    success: Schema.Struct({ ...after, revision: Schema.Number }),
-    error: [...refusals, DictionaryChanged, BadRequest],
-  }).middleware(Authenticated),
-  HttpApiEndpoint.post('removeDictionaryRows', `${root}/:dictionaryId/rows/removals`, {
+  // the same list again under another name, published by nobody
+  HttpApiEndpoint.post('copyDictionary', `${root}/:dictionaryId/copies`, {
     ...of,
-    payload: Schema.Struct({
-      keys: Schema.Array(uuidInput).check(Schema.isMinLength(1), Schema.isMaxLength(2_000)),
-    }),
-    success: Schema.Struct(after),
+    payload: Schema.Struct({ orgNodeId: uuidInput, name: trimmedName(255), editionId: uuidInput }),
+    success: Schema.Struct({ ...saved, dictionaryId: Schema.String }),
     error: refusals,
   }).middleware(Authenticated),
-  // several rows as one, in the place of the first of them; what it is to say where they differ
-  HttpApiEndpoint.post('mergeDictionaryRows', `${root}/:dictionaryId/rows/mergers`, {
-    ...of,
-    payload: Schema.Struct({
-      keys: Schema.Array(uuidInput).check(Schema.isMinLength(2), Schema.isMaxLength(100)),
-      cells: Schema.optional(cellsInput),
-    }),
-    success: Schema.Struct({ ...after, key: Schema.String }),
-    error: [...refusals, DictionaryChanged, BadRequest],
-  }).middleware(Authenticated),
-  HttpApiEndpoint.get('listRepeatedNames', `${root}/:dictionaryId/repeated`, {
-    ...of,
-    query: Schema.Struct(numberedPageQuery),
-    success: Schema.Struct({
-      ...numberedPageOf(
-        Schema.Struct({
-          name: Schema.String,
-          /** whether its rows say the same */
-          same: Schema.Boolean,
-          rows: Schema.Array(row),
-        }),
-      ).fields,
-      columns,
-    }),
-    error: [DictionaryNotFound],
-  }).middleware(Authenticated),
   // permission to put one file in; the grant is the store's own
-  HttpApiEndpoint.post('prepareDictionaryUpload', `${root}/:dictionaryId/uploads`, {
-    ...of,
+  HttpApiEndpoint.post('prepareDictionaryUpload', '/assessment/dictionary-uploads', {
     payload: Schema.Struct({
       fileName: trimmedName(255),
       declaredMime: boundedText(127),
@@ -381,43 +338,58 @@ export const dictionaryEndpoints = [
       grant: Schema.Struct({ driver: Schema.String, payload: Schema.Json }),
       expiresAt: Schema.String,
     }),
-    error: [...refusals, DictionaryImportRefused],
+    error: [AccessDenied, DictionaryImportRefused],
   }).middleware(Authenticated),
-  HttpApiEndpoint.post('openDictionaryImport', `${root}/:dictionaryId/imports`, {
-    ...of,
+  HttpApiEndpoint.post('openDictionaryImport', imports, {
     payload: Schema.Struct({ reservationId: uuidInput }),
-    success: preview,
-    error: [...refusals, DictionaryImportRefused],
+    success: openedImport,
+    error: [AccessDenied, DictionaryImportRefused],
   }).middleware(Authenticated),
-  // the same file read as it is asked for; it writes nothing
-  HttpApiEndpoint.post(
-    'previewDictionaryImport',
-    `${root}/:dictionaryId/imports/:importId/previews`,
-    {
-      params: Schema.Struct({ dictionaryId: uuidInput, importId: uuidInput }),
-      payload: reading,
-      success: preview,
-      error: [...refusals, DictionaryImportRefused],
-    },
-  ).middleware(Authenticated),
-  HttpApiEndpoint.post(
-    'applyDictionaryImport',
-    `${root}/:dictionaryId/imports/:importId/applications`,
-    {
-      params: Schema.Struct({ dictionaryId: uuidInput, importId: uuidInput }),
-      payload: reading,
-      success: Schema.Struct({
-        fresh: Schema.Number,
-        changed: Schema.Number,
-        repeated: Schema.Number,
-      }),
-      error: [...refusals, DictionaryImportRefused, DictionaryRefused],
-    },
-  ).middleware(Authenticated),
+  // what some tables of an opened file come to as one list, in parts as a dictionary is read
+  HttpApiEndpoint.get('listDictionaryImportRows', `${imports}/:importId/rows`, {
+    params: Schema.Struct({ importId: uuidInput }),
+    query: Schema.Struct({
+      /** which of its tables, by their numbers from 0 with a comma between them */
+      tables: Schema.String.check(Schema.isPattern(/^\d{1,3}(,\d{1,3}){0,199}$/)),
+      from: Schema.optional(wholeNumber),
+    }),
+    success: Schema.Struct({
+      columns: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          kind,
+          options: Schema.optional(Schema.Array(Schema.String)),
+        }),
+      ),
+      total: Schema.Number,
+      from: Schema.Number,
+      rows: Schema.Array(Schema.Array(Schema.String)),
+    }),
+    error: [DictionaryImportRefused],
+  }).middleware(Authenticated),
+  // one dictionary of everything that was chosen, or one of each table
+  HttpApiEndpoint.post('createDictionariesFromFiles', `${imports}/dictionaries`, {
+    payload: Schema.Struct({
+      orgNodeId: uuidInput,
+      files: Schema.Array(Schema.Struct({ importId: uuidInput, tables: tableNumbers })).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(20),
+      ),
+      together: Schema.Boolean,
+    }),
+    success: Schema.Struct({ dictionaryIds: Schema.Array(Schema.String) }),
+    error: [AccessDenied, DictionaryImportRefused, DictionaryRefused],
+  }).middleware(Authenticated),
   HttpApiEndpoint.post('publishDictionary', `${root}/:dictionaryId/publications`, {
     ...of,
+    payload: Schema.Struct({
+      /** what this edition is called */
+      label: trimmedName(100),
+      editionId: uuidInput,
+      revision: Schema.Int,
+    }),
     success: Schema.Struct({ number: Schema.Number }),
-    error: [...refusals, DictionaryRefused],
+    error: [...refusals, DictionaryRefused, DictionaryChanged],
   }).middleware(Authenticated),
   // nothing of what was changed is kept; one that was never published goes with it
   HttpApiEndpoint.delete('discardDictionaryDraft', `${root}/:dictionaryId/draft`, {
@@ -457,8 +429,9 @@ export const dictionaryEndpoints = [
           batchName: Schema.String,
           itemId: Schema.String,
           itemTitle: Schema.String,
-          /** the edition it refers to */
+          /** the edition it refers to, and what that is called */
           number: Schema.Number,
+          label: nullable,
         }),
       ),
     }),

@@ -1,6 +1,5 @@
 import type { Opened } from '@qualy/plugin-documents/document'
-import { type Column, COLUMNS_MOST, grouped, HEAD_WITHIN, ROWS_MOST } from './columns.ts'
-import { alike } from './matching.ts'
+import { COLUMNS_MOST, grouped, HEAD_WITHIN, ROWS_MOST } from './columns.ts'
 
 // The tables in a file somebody brings, whatever kind of file it is: the
 // sheets of a workbook, rows with the same separator all the way down, or
@@ -11,6 +10,8 @@ export interface FoundTable {
   readonly name: string
   /** every row as wide as the widest */
   readonly rows: readonly (readonly string[])[]
+  /** the first and the last page it stands on, from 1, where the file has pages */
+  readonly pages?: readonly [from: number, to: number]
 }
 
 export type TablesRefused = 'locked' | 'kind' | 'broken' | 'too-long' | 'no-table'
@@ -39,6 +40,66 @@ export const filled = (rows: readonly (readonly string[])[]): readonly (readonly
   return said.map((row) => columns.map((n) => row[n]!))
 }
 
+type Pages = Extract<Opened, { readonly _tag: 'pages' }>['pages']
+
+/** how a page is counted, without its figures and whatever is put around them */
+const COUNTED = new Set([
+  '#',
+  '##',
+  '第#页',
+  '第#页共#页',
+  '共#页第#页',
+  '#页',
+  'page#',
+  'page#of#',
+  '#of#',
+  'p#',
+  'seite#',
+  'seite#von#',
+])
+/** so many lines at the top and at the foot of a page may be about the page and not on it */
+const EDGE = 2
+
+/** a line as it is the same on every page, whatever number is in it */
+const evenly = (text: string) =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]/gu, '')
+    .replace(/\d+/gu, '#')
+
+/**
+ * The lines that are about a page and not on it: its number, and what is
+ * printed at the top or the foot of every page. The first time such a line
+ * comes it may be the title of the whole, and stands.
+ */
+const asideOf = (pages: Pages) => {
+  const met = new Map<string, number>()
+  const edges = pages.map(({ lines }) =>
+    lines.flatMap(({ text, cells }, at) =>
+      cells === undefined && (at < EDGE || at >= lines.length - EDGE)
+        ? [{ at, line: evenly(text) }]
+        : [],
+    ),
+  )
+  for (const lines of edges)
+    for (const line of new Set(lines.map((one) => one.line)))
+      met.set(line, (met.get(line) ?? 0) + 1)
+  const seen = new Set<string>()
+  return edges.map(
+    (lines) =>
+      new Set(
+        lines.flatMap(({ at, line }) => {
+          if (COUNTED.has(line) || line === '') return [at]
+          if ((met.get(line) ?? 0) < 2) return []
+          const again = seen.has(line)
+          seen.add(line)
+          return again ? [at] : []
+        }),
+      ),
+  )
+}
+
 /**
  * Every table of a file with more than one row, in its order. A file that has
  * none and is lines from beginning to end is a list all the same, of one
@@ -46,9 +107,15 @@ export const filled = (rows: readonly (readonly string[])[]): readonly (readonly
  */
 export const tablesIn = (opened: Opened): readonly FoundTable[] | TablesRefused => {
   const tables: FoundTable[] = []
-  const add = (name: string, rows: readonly (readonly string[])[]) => {
+  const add = (
+    name: string,
+    rows: readonly (readonly string[])[],
+    pages?: readonly [number, number],
+  ) => {
     const own = filled(rows)
-    if (own.length > 1) tables.push({ name: letters(name), rows: own })
+    if (own.length > 1) {
+      tables.push({ name: letters(name), rows: own, ...(pages === undefined ? {} : { pages }) })
+    }
   }
   switch (opened._tag) {
     case 'locked':
@@ -82,24 +149,33 @@ export const tablesIn = (opened: Opened): readonly FoundTable[] | TablesRefused 
       break
     }
     case 'pages': {
+      const aside = asideOf(opened.pages)
       let over = ''
       let open: string[][] = []
+      let from = 0
+      let to = 0
       const close = () => {
-        add(over, open)
+        if (open.length > 0) add(over, open, [from, to])
         open = []
         over = ''
       }
-      for (const { lines } of opened.pages) {
-        for (const { text, cells } of lines) {
+      opened.pages.forEach(({ number, lines }, n) => {
+        lines.forEach(({ text, cells }, at) => {
+          // a list goes on over the number of its page and what is printed on every one of them
+          if (aside[n]!.has(at)) return
           if (cells === undefined) {
             if (open.length > 0) close()
             over = text
-            continue
+            return
           }
+          // what is as wide on the next page is the same table, and what is not is another
+          if (open.length > 0 && number !== to && cells.length !== open.at(-1)!.length) close()
+          if (open.length === 0) from = number
+          to = number
           // the head of a table is printed again on every page it runs over
           if (open[0]?.join('|') !== cells.join('|')) open.push([...cells])
-        }
-      }
+        })
+      })
       close()
       break
     }
@@ -112,9 +188,6 @@ export const tablesIn = (opened: Opened): readonly FoundTable[] | TablesRefused 
     ? 'too-long'
     : tables
 }
-
-/** as alike as a column's name and what a file calls it have to be */
-const SURELY = 0.75
 
 /** as many of the columns as a row has a word for, where it is about the columns at all */
 const NAMED = 0.6
@@ -141,21 +214,10 @@ const overTheHead = (row: readonly string[], said: readonly string[]): boolean =
  * Which row says what the columns are; null where none does.
  *
  * It names every column, no two alike, and says of none what the rows under
- * it say. A row that calls its columns as the dictionary does needs no other
- * sign, and a list of one column has none.
+ * it say. A list of one column has nothing to tell it by.
  */
-export const headOf = (
-  rows: readonly (readonly string[])[],
-  known: readonly Pick<Column, 'name'>[] = [],
-): number | null => {
+export const headOf = (rows: readonly (readonly string[])[]): number | null => {
   const first = rows.slice(0, HEAD_WITHIN)
-  const called = first.findIndex((row) => {
-    const said = [...new Set(row.filter((cell) => cell !== ''))]
-    if (said.length < Math.min(2, row.length)) return false
-    const ours = said.filter((cell) => known.some(({ name }) => alike(cell, name) >= SURELY))
-    return ours.length * 2 > said.length
-  })
-  if (called !== -1) return called
   for (const [at, row] of first.entries()) {
     const said = row.filter((cell) => cell !== '')
     if (overTheHead(row, said)) continue

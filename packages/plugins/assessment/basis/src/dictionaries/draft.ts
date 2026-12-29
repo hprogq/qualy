@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { type Column, nameColumn } from './columns.ts'
+import type { Column } from './columns.ts'
 import {
   addEdition,
   type By,
@@ -11,7 +11,7 @@ import {
   type EditionRecord,
   editionOf,
 } from './db.ts'
-import { repeatedNames } from './planning.ts'
+import { keyOf, primesOf } from './keys.ts'
 
 // What is being changed of a dictionary: an edition nobody has published
 // yet, begun with the first change and not before.
@@ -20,7 +20,7 @@ const same = (one: Column, other: Column | undefined): boolean =>
   other !== undefined &&
   one.name === other.name &&
   one.kind === other.kind &&
-  one.role === other.role &&
+  one.prime === other.prime &&
   (one.options ?? []).join('\n') === (other.options ?? []).join('\n')
 
 /** how many columns are new, otherwise or gone */
@@ -53,7 +53,7 @@ export const draftFor = Effect.fnUntraced(function* (
       columns: current?.columns ?? [],
       rows: current?.rows ?? 0,
       repeated: current?.repeated ?? 0,
-      // whoever has read the columns in force has read these
+      // whoever has read what is in force has read this
       revision: current?.revision ?? 1,
     },
     by,
@@ -70,13 +70,23 @@ export const recount = Effect.fnUntraced(function* (
   by: By,
 ) {
   const { columns } = draft
-  const rows = yield* columnsOf(tenantId, draft, [nameColumn(columns)?.key ?? ''])
+  const primes = primesOf(columns)
+  const rows = yield* columnsOf(
+    tenantId,
+    draft,
+    primes.map(({ key }) => key),
+  )
   const current = currentEditionId === null ? null : yield* editionOf(tenantId, currentEditionId)
   const changes =
     (yield* changedRows(tenantId, draft)) + changedColumns(current?.columns ?? [], columns)
+  const keys = new Map<string, number>()
+  for (const { said } of rows) {
+    const key = keyOf(primes, Object.fromEntries(primes.map((one, at) => [one.key, said[at]!])))
+    if (key !== '') keys.set(key, (keys.get(key) ?? 0) + 1)
+  }
   const counts = {
     rows: rows.length,
-    repeated: repeatedNames(rows.map(({ said }) => said[0]!)),
+    repeated: [...keys.values()].filter((many) => many > 1).length,
     changes,
   }
   yield* changeEdition(tenantId, draft.id, counts, by)

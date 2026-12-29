@@ -4,20 +4,22 @@ import { MoreMenu } from '@qualy/ui/more-menu'
 import { PageLink } from '@qualy/web-runtime'
 import type { Dictionary } from '../../api.ts'
 import { DictionaryUses } from '../DictionaryUses.tsx'
+import { type View as Sight, WHOLE } from '../grid/view.ts'
 import type { View } from '../place.ts'
-import type { RowsPlace } from '../reads.ts'
-import { RepeatedPane } from '../repeated/RepeatedPane.tsx'
+import type { Findings } from '../sheet/findings.ts'
+import type { Sheet } from '../sheet/state.ts'
+import type { SheetStore } from '../sheet/store.ts'
 import { EditionsHand } from './EditionsHand.tsx'
 import { RowsHand } from './RowsHand.tsx'
 import * as m from '#messages'
 
-// A dictionary in the hand: its rows, and everything else of it behind one
-// key. Its columns, and a file that is brought in, are left to a desk.
+// A dictionary in the hand: its rows, one of which is written at a time and
+// saved with that, and everything else of it behind one key. Its fields, and
+// a file that is brought in, are left to a desk.
 
 const NAME: Readonly<Record<View, () => string>> = {
   rows: m.rows_title,
-  columns: m.columns_title,
-  repeated: m.dictionary_repeated,
+  fields: m.fields_title,
   versions: m.view_versions,
   uses: m.view_uses,
 }
@@ -25,38 +27,44 @@ const NAME: Readonly<Record<View, () => string>> = {
 export function DictionaryHand({
   dictionary,
   state,
-  rows,
+  sheet,
+  store,
+  findings,
+  failure,
+  onAgain,
   view,
-  place,
-  page,
-  writable,
+  sight,
+  onSight,
   publishKey,
+  onSave,
   onView,
   onSharing,
-  onPlace,
-  onPage,
 }: {
   readonly dictionary: Dictionary
   readonly state: string
-  /** how many it has */
-  readonly rows: number
+  /** missing for as long as it is on its way */
+  readonly sheet: Sheet | null
+  /** missing where nothing may be changed */
+  readonly store: SheetStore | null
+  readonly findings: Findings | null
+  readonly failure: unknown
+  readonly onAgain: () => void
   readonly view: View
-  readonly place: RowsPlace
-  /** of the names that stand twice */
-  readonly page: number
-  readonly writable: boolean
+  /** which of its rows are looked at */
+  readonly sight: Sight
+  readonly onSight: (sight: Sight) => void
   readonly publishKey: ReactNode
+  readonly onSave: () => Promise<boolean>
   readonly onView: (view: View) => void
   readonly onSharing: () => void
-  readonly onPlace: (place: { readonly search?: string; readonly page?: number }) => void
-  readonly onPage: (page: number) => void
 }) {
   const [adding, setAdding] = useState(false)
   // what is laid out over the width of a desk is not opened here
-  const shown = view === 'columns' ? 'rows' : view
+  const shown = view === 'fields' ? 'rows' : view
   const home = shown === 'rows'
-  const { keeps, current, draft, unit } = dictionary
-  const repeated = (draft ?? current)?.repeated ?? 0
+  const { keeps, current, unit } = dictionary
+  const repeated = findings?.repeated.length ?? 0
+  const narrowed = sight.filter === 'repeated'
   return (
     <Folio label={dictionary.name} opened="">
       <FolioSheet
@@ -65,12 +73,11 @@ export function DictionaryHand({
             name={home ? dictionary.name : NAME[shown]()}
             crumb={
               home
-                ? [unit.name, m.rows_many({ count: rows })].join(m.dictionary_comma())
-                : shown === 'repeated' && repeated > 0
-                  ? [dictionary.name, m.dictionary_repeatedMany({ count: repeated })].join(
-                      m.dictionary_comma(),
-                    )
-                  : dictionary.name
+                ? [
+                    unit.name,
+                    ...(findings === null ? [] : [m.rows_many({ count: findings.rows })]),
+                  ].join(m.dictionary_comma())
+                : dictionary.name
             }
             back={({ className, children }) =>
               home ? (
@@ -98,13 +105,10 @@ export function DictionaryHand({
                   label={m.act_more()}
                   groups={[
                     [
-                      writable && { name: m.rows_add(), onAct: () => setAdding(true) },
-                      keeps && {
-                        name:
-                          repeated > 0
-                            ? m.dictionary_repeatedOf({ count: repeated })
-                            : m.dictionary_repeated(),
-                        onAct: () => onView('repeated'),
+                      store !== null && { name: m.rows_add(), onAct: () => setAdding(true) },
+                      (repeated > 0 || narrowed) && {
+                        name: narrowed ? m.rows_seeAll() : m.rows_repeatedOf({ count: repeated }),
+                        onAct: () => onSight(narrowed ? WHOLE : { ...WHOLE, filter: 'repeated' }),
                       },
                     ],
                     [
@@ -121,23 +125,17 @@ export function DictionaryHand({
       >
         {shown === 'rows' ? (
           <RowsHand
-            dictionaryId={dictionary.id}
-            place={place}
-            writable={writable}
+            sheet={sheet}
+            store={store}
+            findings={findings}
+            failure={failure}
+            onAgain={onAgain}
+            sight={sight}
+            onSight={onSight}
             adding={adding}
             onAdding={setAdding}
-            onPlace={onPlace}
+            onSave={onSave}
           />
-        ) : shown === 'repeated' ? (
-          <FolioBody>
-            <RepeatedPane
-              bare
-              dictionaryId={dictionary.id}
-              page={page}
-              writable={writable}
-              onPage={onPage}
-            />
-          </FolioBody>
         ) : shown === 'versions' ? (
           <EditionsHand dictionary={dictionary} />
         ) : (
@@ -145,7 +143,7 @@ export function DictionaryHand({
             <DictionaryUses bare dictionaryId={dictionary.id} />
           </FolioBody>
         )}
-        {home && publishKey !== null && (
+        {home && store !== null && (
           <FolioFoot acting label={state}>
             <FootSpace>{state}</FootSpace>
             {publishKey}

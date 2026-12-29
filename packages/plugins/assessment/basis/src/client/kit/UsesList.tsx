@@ -16,7 +16,7 @@ const styles = stylex.create({
   },
   one: {
     display: 'grid',
-    gridTemplateColumns: 'minmax(0, 1fr) auto 84px',
+    gridTemplateColumns: 'minmax(0, 1fr) auto minmax(84px, auto)',
     alignItems: 'center',
     columnGap: 16,
     minHeight: 46,
@@ -44,8 +44,11 @@ export interface Use {
 export function UsesList<One extends Use>({
   uses,
   says,
+  edition = ({ number }) => m.version_name({ number }),
 }: {
   readonly uses: readonly One[]
+  /** what the edition it refers to is called */
+  readonly edition?: (use: One) => string
   /** what of it the question refers to */
   readonly says?: (use: One) => string
 }) {
@@ -62,7 +65,9 @@ export function UsesList<One extends Use>({
                 {use.itemTitle}
               </span>
               <span {...stylex.props(styles.quiet)}>{says?.(use)}</span>
-              <span {...stylex.props(styles.quiet)}>{m.version_name({ number: use.number })}</span>
+              <span title={edition(use)} {...stylex.props(styles.quiet, styles.name)}>
+                {edition(use)}
+              </span>
             </li>
           ))}
       </ul>

@@ -1,101 +1,97 @@
 import { randomUUID } from 'node:crypto'
 import { Effect } from 'effect'
 import { BadRequest } from '@qualy/api-kit/schema'
-import { type Orm, type QueryFailed, transaction } from '@qualy/plugin-database/server'
+import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import type { LibraryContext } from '../charters/context.ts'
-import { DictionaryChanged, type DictionaryNotFound, DictionaryRefused } from '../errors.ts'
+import { DictionaryChanged, DictionaryNotFound, DictionaryRefused } from '../errors.ts'
 import type { DictionaryAccess } from './access.ts'
-import {
-  type Cells,
-  type Column,
-  type ColumnKind,
-  type ColumnRole,
-  COLUMNS_MOST,
-  namesIn,
-  ROWS_MOST,
-} from './columns.ts'
+import { type Cells, type Column, type ColumnKind, COLUMNS_MOST, ROWS_MOST } from './columns.ts'
 import {
   addDictionary,
   addEdition,
   type By,
   changeDictionary,
   changeEdition,
-  type DictionaryRecord,
+  copyFiles,
+  copyRows,
   type EditionRecord,
-  keysAfter,
-  lastPosition,
+  editionOf,
+  offerTo,
   removeRows,
   rowsByKey,
+  sameRow,
   writeRows,
 } from './db.ts'
 import { type Counts, draftFor, recount } from './draft.ts'
+import { openedFiles, takeFile } from './files.ts'
 
-// A dictionary written by hand: its columns, and its rows cell by cell. All
-// of it goes into the edition nobody has published yet.
+// A dictionary written by hand. What somebody does to it stays on their page
+// until they save it, and is then written into the edition nobody has
+// published yet, all of it or in parts that follow each other.
 
 type Refusal = AccessDenied | DictionaryNotFound
 
 export interface ColumnWish {
-  /** one that is there already, whatever it is called now */
-  readonly key?: string | undefined
+  /** what its cells are kept under, given by whoever made it */
+  readonly key: string
   readonly name: string
   readonly kind: ColumnKind
-  readonly role: ColumnRole | null
+  readonly prime: boolean
   readonly options?: readonly string[] | undefined
 }
 
-/** what the dictionary comes to after a change, for whoever goes on with it */
-export interface After extends Counts {
+/** a row as it is to be: one that is there already, or one that is new under its key */
+export interface RowWish {
+  readonly key: string
+  readonly position: number
+  /** every cell with something in it */
+  readonly cells: Cells
+  /** what is left to decide about it; missing for nothing */
+  readonly offered?: Cells | undefined
+}
+
+export interface Saving {
+  /** the edition the page was read from, and how often it had been saved by then */
   readonly editionId: string
+  readonly revision: number
+  /** the columns as they are to be, in their order; missing where none was touched */
+  readonly columns?: readonly ColumnWish[] | undefined
+  readonly rows: readonly RowWish[]
+  readonly removed: readonly string[]
+  /** the files something on the page was taken from */
+  readonly imports: readonly string[]
+}
+
+/** what the dictionary comes to, and what the next saving of it goes by */
+export interface Saved extends Counts {
+  readonly editionId: string
+  readonly revision: number
 }
 
 export interface EditingMethods {
   readonly create: (
     as: Principal,
-    input: { readonly orgNodeId: string; readonly name: string; readonly nameColumn: string },
+    input: {
+      readonly orgNodeId: string
+      readonly name: string
+      /** what its first columns are called, the first of which tells its rows apart */
+      readonly columns: readonly string[]
+    },
   ) => Effect.Effect<{ readonly dictionaryId: string }, AccessDenied>
   readonly rename: (as: Principal, id: string, name: string) => Effect.Effect<void, Refusal>
-  /** the columns as they are to be, in their order */
-  readonly setColumns: (
+  readonly save: (
     as: Principal,
     id: string,
-    revision: number,
-    columns: readonly ColumnWish[],
-  ) => Effect.Effect<
-    After & { readonly columns: readonly Column[]; readonly revision: number },
-    Refusal | DictionaryChanged | DictionaryRefused | BadRequest
-  >
-  readonly addRows: (
+    input: Saving,
+  ) => Effect.Effect<Saved, Refusal | DictionaryChanged | DictionaryRefused | BadRequest>
+  /** the same list again under another name, as it was saved last and published by nobody */
+  readonly copy: (
     as: Principal,
     id: string,
-    rows: readonly Cells[],
-  ) => Effect.Effect<
-    After & { readonly keys: readonly string[] },
-    Refusal | DictionaryRefused | BadRequest
-  >
-  /** the cells that are named and no others; one with nothing in it is emptied */
-  readonly changeRow: (
-    as: Principal,
-    id: string,
-    key: string,
-    input: { readonly revision: number; readonly cells: Cells },
-  ) => Effect.Effect<
-    After & { readonly revision: number },
-    Refusal | DictionaryChanged | BadRequest
-  >
-  readonly removeRows: (
-    as: Principal,
-    id: string,
-    keys: readonly string[],
-  ) => Effect.Effect<After, Refusal>
-  /** several rows as one, in the place of the first of them */
-  readonly mergeRows: (
-    as: Principal,
-    id: string,
-    input: { readonly keys: readonly string[]; readonly cells?: Cells | undefined },
-  ) => Effect.Effect<After & { readonly key: string }, Refusal | DictionaryChanged | BadRequest>
+    input: { readonly orgNodeId: string; readonly name: string; readonly editionId: string },
+  ) => Effect.Effect<Saved & { readonly dictionaryId: string }, Refusal>
 }
 
 export const columnKey = () => randomUUID().slice(0, 8)
@@ -115,17 +111,7 @@ const written = (columns: readonly Column[], cells: Cells) => {
   )
 }
 
-/** what several rows say together: the first that says anything, and every other name */
-export const mergedCells = (columns: readonly Column[], rows: readonly Cells[]): Cells =>
-  Object.fromEntries(
-    columns.flatMap(({ key, role }) => {
-      const said = rows.map((cells) => cells[key] ?? '').filter((cell) => cell !== '')
-      if (said.length === 0) return []
-      const cell =
-        role === 'other-names' ? [...new Set(said.flatMap(namesIn))].join('、') : said[0]!
-      return [[key, cell] as const]
-    }),
-  )
+const empty = (cells: Cells) => Object.keys(cells).length === 0
 
 /** a new dictionary with nothing in it yet but its columns, as an edition nobody has published */
 export const begin = Effect.fnUntraced(function* (
@@ -147,192 +133,185 @@ export const begin = Effect.fnUntraced(function* (
   return draft
 })
 
+const columnsOfWishes = (wishes: readonly ColumnWish[]): readonly Column[] =>
+  wishes.map(({ key, name, kind, prime, options }) => ({
+    key,
+    name: name.trim(),
+    kind,
+    prime,
+    ...(kind === 'choice'
+      ? { options: [...new Set((options ?? []).map((one) => one.trim()).filter(Boolean))] }
+      : {}),
+  }))
+
 export const makeEditing = (
-  { withDb, by, access }: LibraryContext,
-  { hold }: DictionaryAccess,
-): EditingMethods => {
-  /** a change of a dictionary, with what it comes to written down after it */
-  const onDraft = <A extends object, E>(
-    as: Principal,
-    id: string,
-    work: (
-      draft: EditionRecord,
-      by: By,
-      dictionary: DictionaryRecord,
-    ) => Effect.Effect<A & { readonly draft?: EditionRecord }, E, Orm>,
-  ) =>
+  { withDb, by, access, storage }: LibraryContext,
+  { hold, seen }: DictionaryAccess,
+): EditingMethods => ({
+  create: Effect.fn('Dictionaries.create')(function* (as, { orgNodeId, name, columns }) {
+    yield* access.requireAt(as, orgNodeId)
+    return yield* withDb(
+      transaction(
+        Effect.gen(function* () {
+          yield* access.holdTenant(as.tenantId)
+          yield* access.requireAt(as, orgNodeId)
+          const { dictionaryId } = yield* begin(
+            as.tenantId,
+            {
+              orgNodeId,
+              name: name.trim(),
+              columns: columns.map((column, at) => ({
+                key: columnKey(),
+                name: column.trim(),
+                kind: 'text',
+                prime: at === 0,
+              })),
+            },
+            yield* by(as),
+          )
+          return { dictionaryId }
+        }),
+      ),
+    )
+  }),
+
+  rename: Effect.fn('Dictionaries.rename')((as, id, name) =>
     withDb(
       transaction(
         Effect.gen(function* () {
           const dictionary = yield* hold(as, id)
+          if (dictionary.name === name.trim()) return
+          yield* changeDictionary(as.tenantId, id, { name: name.trim() }, yield* by(as))
+        }),
+      ),
+    ),
+  ),
+
+  save: Effect.fn('Dictionaries.save')((as, id, input) =>
+    withDb(
+      transaction(
+        Effect.gen(function* () {
+          const { tenantId } = as
+          const dictionary = yield* hold(as, id)
           const who = yield* by(as)
-          const draft = yield* draftFor(as.tenantId, dictionary, who)
-          const { draft: altered = draft, ...done } = yield* work(draft, who, dictionary)
-          const counts = yield* recount(as.tenantId, dictionary, altered, who)
-          return { ...done, ...counts, editionId: draft.id }
-        }),
-      ),
-    ) as Effect.Effect<Omit<A, 'draft'> & After, Exclude<E, QueryFailed> | Refusal>
-
-  return {
-    create: Effect.fn('Dictionaries.create')(function* (as, { orgNodeId, name, nameColumn }) {
-      yield* access.requireAt(as, orgNodeId)
-      return yield* withDb(
-        transaction(
-          Effect.gen(function* () {
-            yield* access.holdTenant(as.tenantId)
-            yield* access.requireAt(as, orgNodeId)
-            const names: Column = {
-              key: columnKey(),
-              name: nameColumn.trim(),
-              kind: 'text',
-              role: 'name',
-            }
-            const { dictionaryId } = yield* begin(
-              as.tenantId,
-              { orgNodeId, name: name.trim(), columns: [names] },
-              yield* by(as),
-            )
-            return { dictionaryId }
-          }),
-        ),
-      )
-    }),
-
-    rename: Effect.fn('Dictionaries.rename')((as, id, name) =>
-      withDb(
-        transaction(
-          Effect.gen(function* () {
-            const dictionary = yield* hold(as, id)
-            if (dictionary.name === name.trim()) return
-            yield* changeDictionary(as.tenantId, id, { name: name.trim() }, yield* by(as))
-          }),
-        ),
-      ),
-    ),
-
-    setColumns: Effect.fn('Dictionaries.setColumns')((as, id, revision, wishes) =>
-      onDraft(as, id, (draft, who) =>
-        Effect.gen(function* () {
-          if (draft.revision !== revision) return yield* new DictionaryChanged()
-          if (wishes.length > COLUMNS_MOST) {
+          const draft = yield* draftFor(tenantId, dictionary, who)
+          // the first change of what is in force is made to that, and begins the draft
+          const from = dictionary.draftEditionId ?? dictionary.currentEditionId
+          if (input.editionId !== from || input.revision !== draft.revision) {
+            return yield* new DictionaryChanged()
+          }
+          const columns =
+            input.columns === undefined ? draft.columns : columnsOfWishes(input.columns)
+          if (columns.length > COLUMNS_MOST) {
             return yield* new DictionaryRefused({ reason: 'too-many' })
           }
-          if (wishes.filter(({ role }) => role === 'name').length !== 1) {
-            return yield* new DictionaryRefused({ reason: 'one-name' })
+          if (!columns.some(({ prime }) => prime)) {
+            return yield* new DictionaryRefused({ reason: 'no-key' })
           }
-          const known = new Set(draft.columns.map(({ key }) => key))
-          const named = wishes.flatMap(({ key }) => (key === undefined ? [] : [key]))
-          if (new Set(named).size !== named.length || named.some((key) => !known.has(key))) {
-            return yield* new BadRequest({ message: 'a column is not one of this dictionary' })
+          if (new Set(columns.map(({ key }) => key)).size !== columns.length) {
+            return yield* new BadRequest({ message: 'two columns are kept under one key' })
           }
-          const columns = wishes.map(({ key, name, kind, role, options }): Column => ({
-            key: key ?? columnKey(),
-            name: name.trim(),
-            // what somebody is called is words, and nothing else
-            kind: role === null ? kind : 'text',
-            role,
-            ...(kind === 'choice' && role === null
-              ? { options: [...new Set((options ?? []).map((one) => one.trim()).filter(Boolean))] }
-              : {}),
-          }))
-          yield* changeEdition(as.tenantId, draft.id, { columns }, who)
-          return {
-            columns,
-            revision: draft.revision + 1,
-            draft: { ...draft, columns, revision: draft.revision + 1 },
-          }
-        }),
-      ),
-    ),
-
-    addRows: Effect.fn('Dictionaries.addRows')((as, id, rows) =>
-      onDraft(as, id, (draft, who) =>
-        Effect.gen(function* () {
-          if (draft.rows + rows.length > ROWS_MOST) {
-            return yield* new DictionaryRefused({ reason: 'too-many' })
-          }
-          const cells = yield* Effect.forEach(rows, (row) => written(draft.columns, row))
-          const last = yield* lastPosition(as.tenantId, draft)
-          yield* writeRows(
-            as.tenantId,
-            draft,
-            cells
-              // a row that says nothing is none
-              .filter((row) => Object.keys(row).length > 0)
-              .map((row, n) => ({ key: null, position: last + n + 1, revision: 1, cells: row })),
-            who,
+          const wishes = yield* Effect.forEach(input.rows, (row) =>
+            Effect.gen(function* () {
+              const offered = yield* written(columns, row.offered ?? {})
+              return {
+                key: row.key,
+                position: row.position,
+                cells: yield* written(columns, row.cells),
+                offered: empty(offered) ? null : offered,
+              }
+            }),
           )
-          return { keys: yield* keysAfter(as.tenantId, draft, last) }
-        }),
-      ),
-    ),
-
-    changeRow: Effect.fn('Dictionaries.changeRow')((as, id, key, { revision, cells }) =>
-      onDraft(as, id, (draft, who) =>
-        Effect.gen(function* () {
-          const [row] = yield* rowsByKey(as.tenantId, draft, [key])
-          if (row === undefined || row.revision !== revision) return yield* new DictionaryChanged()
-          yield* written(draft.columns, cells)
-          const next = Object.fromEntries(
-            Object.entries({ ...row.cells, ...cells }).flatMap(([column, cell]) =>
-              cell.trim() === '' ? [] : [[column, cell.trim()] as const],
+          if (new Set(wishes.map(({ key }) => key)).size !== wishes.length) {
+            return yield* new BadRequest({ message: 'two rows are kept under one key' })
+          }
+          // a row that says nothing is none
+          const removed = new Set([
+            ...input.removed,
+            ...wishes.flatMap(({ key, cells }) => (empty(cells) ? [key] : [])),
+          ])
+          yield* removeRows(tenantId, draft, [...removed])
+          const kept = wishes.filter(({ key }) => !removed.has(key))
+          const there = new Map(
+            (yield* rowsByKey(
+              tenantId,
+              draft,
+              kept.map(({ key }) => key),
+            )).map((row) => [row.key, row]),
+          )
+          const same = (row: (typeof kept)[number]) => {
+            const now = there.get(row.key)
+            return now !== undefined && sameRow(now, row)
+          }
+          // what is only decided about a row, or left to decide, makes no other row of it
+          yield* offerTo(
+            tenantId,
+            draft,
+            kept.filter(
+              (row) => same(row) && (row.offered !== null || there.get(row.key)!.offered !== null),
             ),
           )
-          const after = row.revision + 1
           yield* writeRows(
-            as.tenantId,
+            tenantId,
             draft,
-            [{ key, position: row.position, revision: after, cells: next }],
+            kept.filter((row) => !same(row)),
             who,
           )
-          const [now] = yield* rowsByKey(as.tenantId, draft, [key])
-          return { revision: now?.revision ?? after }
+          const revision = draft.revision + 1
+          const altered: EditionRecord = { ...draft, columns, revision }
+          yield* changeEdition(
+            tenantId,
+            draft.id,
+            { revision, ...(input.columns === undefined ? {} : { columns }) },
+            who,
+          )
+          for (const file of yield* openedFiles(as, input.imports)) {
+            yield* takeFile(storage, as, file, [draft], who.at)
+          }
+          const counts = yield* recount(tenantId, dictionary, altered, who)
+          if (counts.rows > ROWS_MOST) return yield* new DictionaryRefused({ reason: 'too-many' })
+          return { ...counts, editionId: draft.id, revision }
         }),
       ),
     ),
+  ),
 
-    removeRows: Effect.fn('Dictionaries.removeRows')((as, id, keys) =>
-      onDraft(as, id, (draft) => Effect.as(removeRows(as.tenantId, draft, [...new Set(keys)]), {})),
-    ),
-
-    mergeRows: Effect.fn('Dictionaries.mergeRows')((as, id, { keys, cells }) =>
-      onDraft(as, id, (draft, who) =>
+  copy: Effect.fn('Dictionaries.copy')((as, id, { orgNodeId, name, editionId }) =>
+    withDb(
+      transaction(
         Effect.gen(function* () {
-          const wanted = [...new Set(keys)]
-          const rows = yield* rowsByKey(as.tenantId, draft, wanted)
-          if (rows.length !== wanted.length || rows.length < 2)
-            return yield* new DictionaryChanged()
-          const [first, ...others] = rows
-          const together = yield* written(
-            draft.columns,
-            cells ??
-              mergedCells(
-                draft.columns,
-                rows.map((row) => row.cells),
-              ),
-          )
-          yield* removeRows(
-            as.tenantId,
-            draft,
-            others.map(({ key }) => key),
-          )
-          yield* writeRows(
-            as.tenantId,
-            draft,
-            [
-              {
-                key: first!.key,
-                position: first!.position,
-                revision: first!.revision + 1,
-                cells: together,
-              },
-            ],
+          const { tenantId } = as
+          yield* access.holdTenant(tenantId)
+          const { keeps, dictionary } = yield* seen(as, id)
+          yield* access.requireAt(as, orgNodeId)
+          const from = yield* editionOf(tenantId, editionId)
+          const readable =
+            from !== null &&
+            from.dictionaryId === dictionary.id &&
+            (keeps || from.state !== 'draft')
+          if (!readable) return yield* new DictionaryNotFound()
+          const who = yield* by(as)
+          const draft = yield* begin(
+            tenantId,
+            { orgNodeId, name: name.trim(), columns: from.columns },
             who,
           )
-          return { key: first!.key }
+          yield* copyRows(tenantId, from, draft, who)
+          yield* copyFiles(tenantId, from, draft, who)
+          const counts = yield* recount(
+            tenantId,
+            { id: draft.dictionaryId, currentEditionId: null },
+            draft,
+            who,
+          )
+          return {
+            ...counts,
+            dictionaryId: draft.dictionaryId,
+            editionId: draft.id,
+            revision: draft.revision,
+          }
         }),
       ),
     ),
-  }
-}
+  ),
+})

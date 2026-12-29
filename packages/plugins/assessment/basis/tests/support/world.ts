@@ -480,16 +480,47 @@ export const world = (slug: string) =>
         yield* work(readHandler, arrived.editionId)
         return arrived
       })
-    /** a file opened for a dictionary, and what it would do to it */
-    const listed = (dictionaryId: string, bytes: Uint8Array, fileName: string, as = admin) =>
+    /** a file with a list in it, opened: which tables it has */
+    const listed = (bytes: Uint8Array, fileName: string, as = admin) =>
       Effect.gen(function* () {
-        const ticket = yield* dictionaries.prepareUpload(as, dictionaryId, {
+        const ticket = yield* dictionaries.prepareUpload(as, {
           fileName,
           declaredMime: 'application/octet-stream',
           size: BigInt(bytes.byteLength),
         })
         files.put(`attachments/${t}/${ticket.attachmentId}`, bytes)
-        return yield* dictionaries.open(as, dictionaryId, ticket.reservationId)
+        return yield* dictionaries.open(as, ticket.reservationId)
+      })
+    /** the same as a dictionary of a unit, with every table somebody would choose of it */
+    const listedAs = (orgNodeId: string, bytes: Uint8Array, fileName: string, as = admin) =>
+      Effect.gen(function* () {
+        const { importId, tables, together } = yield* listed(bytes, fileName, as)
+        const chosen = tables.flatMap((table, at) => (table.chosen ? [at] : []))
+        const { dictionaryIds } = yield* dictionaries.make(as, {
+          orgNodeId,
+          together: together || chosen.length === 1,
+          files: [{ importId, tables: chosen }],
+        })
+        return dictionaryIds[0]!
+      })
+    /** a dictionary as whoever writes in it has it on their page: all of it */
+    const sheetOf = (dictionaryId: string, as = admin, edition?: string) =>
+      Effect.gen(function* () {
+        const first = yield* dictionaries.sheet(as, dictionaryId, { edition, from: 0 })
+        const rows = [...first.rows]
+        while (rows.length < first.total) {
+          rows.push(
+            ...(yield* dictionaries.sheet(as, dictionaryId, { edition, from: rows.length })).rows,
+          )
+        }
+        return { ...first, rows }
+      })
+    /** published as it was saved last */
+    const issue = (dictionaryId: string, label = '首次发布', as = admin) =>
+      Effect.gen(function* () {
+        const { draft, current } = yield* dictionaries.detail(as, dictionaryId)
+        const { id, revision } = (draft ?? current)!
+        return yield* dictionaries.publish(as, dictionaryId, { label, editionId: id, revision })
       })
     const draftOf = (charterId: string, as: Principal = admin) =>
       Effect.gen(function* () {
@@ -520,6 +551,9 @@ export const world = (slug: string) =>
       put,
       bring,
       listed,
+      listedAs,
+      sheetOf,
+      issue,
       draftOf,
       publish,
       place: (editionId: string) => work(placeHandler, editionId),

@@ -1,32 +1,36 @@
 import { describe, expect, it } from 'vitest'
+import { wholeTable } from '../src/charters/clause-parts.ts'
 import {
+  type Cells,
   type Column,
   fit,
   HEAD_WITHIN,
   kindOf,
+  mainColumn,
   namesIn,
   plainName,
   readCells,
   ROWS_MOST,
 } from '../src/dictionaries/columns.ts'
 import { figuresOf } from '../src/dictionaries/db.ts'
-import { listNames, nameColumns, nearest } from '../src/dictionaries/finding.ts'
-import { wholeTable } from '../src/charters/clause-parts.ts'
-import { alike, followable, matchColumns } from '../src/dictionaries/matching.ts'
-import { columnsAfter, planOf } from '../src/dictionaries/planning.ts'
+import { listNames, nearest, wordColumns } from '../src/dictionaries/finding.ts'
+import { keyAmong, repeatedIn } from '../src/dictionaries/keys.ts'
+import { listOf, nameOfFile, oneList, partsOf, readTable } from '../src/dictionaries/lists.ts'
+import { alike, matchColumns } from '../src/dictionaries/matching.ts'
+import { mergeIn } from '../src/dictionaries/merging.ts'
 import { headOf, tablesIn } from '../src/dictionaries/tables.ts'
 
 // Lists of every kind, as people hand them in: which column is which, what a
 // file would do, and which row somebody means.
 
 const COLUMNS: readonly Column[] = [
-  { key: 'n', name: '期刊名称', kind: 'text', role: 'name' },
-  { key: 'o', name: '别名', kind: 'text', role: 'other-names' },
-  { key: 'h', name: '主办单位', kind: 'text', role: null },
-  { key: 'l', name: '级别', kind: 'choice', role: null, options: ['核心', '一般'] },
-  { key: 'y', name: '收录年份', kind: 'number', role: null },
-  { key: 'u', name: '有效期至', kind: 'date', role: null },
-  { key: 's', name: '停刊', kind: 'flag', role: null },
+  { key: 'n', name: '期刊名称', kind: 'text', prime: true },
+  { key: 'o', name: '别名', kind: 'text', prime: false },
+  { key: 'h', name: '主办单位', kind: 'text', prime: false },
+  { key: 'l', name: '级别', kind: 'choice', prime: false, options: ['核心', '一般'] },
+  { key: 'y', name: '收录年份', kind: 'number', prime: false },
+  { key: 'u', name: '有效期至', kind: 'date', prime: false },
+  { key: 's', name: '停刊', kind: 'flag', prime: false },
 ]
 const known = [
   ['澄州护理实践', '护理实践、澄护', '澄州医学会', '核心', '2019', '2027-12-31', '否'],
@@ -94,6 +98,18 @@ describe('a cell', () => {
       options: ['甲', '乙', '丙'],
     })
     expect(kindOf([])).toEqual({ kind: 'text' })
+    // nobody chooses among sentences, among many, or among what is there once
+    const again = (values: readonly string[], times: number) =>
+      Array.from({ length: values.length * times }, (_, n) => values[n % values.length]!)
+    const many = Array.from({ length: 21 }, (_, n) => `第${String(n)}组`)
+    expect(kindOf(again(['由学院审核后报学校教务部门备案的赛事项目', '其他'], 5)).kind).toBe(
+      'choice',
+    )
+    expect(kindOf(again([`${'长'.repeat(21)}`, '其他'], 5)).kind).toBe('text')
+    expect(kindOf(again(many, 5)).kind).toBe('text')
+    expect(kindOf(again(many.slice(1), 5)).kind).toBe('choice')
+    expect(kindOf(again(['甲', '乙', '丙'], 2)).kind).toBe('text')
+    expect(kindOf(again(['复核通过'], 9)).kind).toBe('text')
   })
 })
 
@@ -111,19 +127,6 @@ describe('the columns of a file', () => {
     expect(found.map(({ to }) => to)).toEqual(['n', 'o', 'h', 'l', 'y', 'u', null])
     // one a list never had is for somebody to ask for
     expect(found.at(-1)).toEqual({ at: 6, to: null })
-    // two of a file's columns for one of ours are one too many, and no other column takes the names over
-    const asked = [
-      { at: 0, to: 'n' },
-      { at: 1, to: 'n' },
-      { at: 2, to: 'gone' },
-      { at: 3, to: null, as: { name: '名称', kind: 'text', role: 'name' } },
-    ] as const
-    expect(followable(asked, COLUMNS, false).map(({ to, as }) => to ?? as?.role)).toEqual([
-      'n',
-      undefined,
-      undefined,
-      null,
-    ])
   })
 
   it('are found by their names where nothing in them is known, in whatever order', () => {
@@ -137,52 +140,21 @@ describe('the columns of a file', () => {
       ],
     )
     expect(found.map(({ to }) => to)).toEqual(['l', 'h', 'n'])
+    // the numbers a list is counted with are none of its columns
+    expect(
+      matchColumns(
+        COLUMNS,
+        known,
+        ['序号', '级别'],
+        [
+          ['1', '一般'],
+          ['2', '核心'],
+          ['3', '核心'],
+        ],
+      ).map(({ to }) => to),
+    ).toEqual([null, 'l'])
     expect(alike('有效期', '有效期至')).toBeGreaterThan(0.7)
     expect(alike('主办单位', '备注')).toBe(0)
-  })
-
-  it('are all new to a list with nothing in it, and one of them has the names', () => {
-    const [empty]: readonly Column[] = [{ key: 'a', name: '名称', kind: 'text', role: 'name' }]
-    const found = matchColumns(
-      [empty!],
-      [],
-      ['序号', '机构', '开始日期'],
-      [
-        ['1', '甲中心', '2024-1-1'],
-        ['2', '乙中心', '2025-1-1'],
-      ],
-    )
-    expect(found.map(({ as }) => [as?.name, as?.kind, as?.role])).toEqual([
-      ['序号', 'number', null],
-      ['机构', 'text', 'name'],
-      ['开始日期', 'date', null],
-    ])
-    // what else each is called is told by the names beside it, whatever the column is called
-    const listed = matchColumns([empty!], [], heads.slice(0, 4), rows)
-    expect(listed.map(({ as }) => as?.role)).toEqual(['name', 'other-names', null, null])
-    // and so it is where the file calls the names as the dictionary does
-    const same = matchColumns([empty!], [], ['名称', ...heads.slice(1, 4)], rows)
-    expect(same.map(({ to, as }) => to ?? as?.role)).toEqual(['a', 'other-names', null, null])
-    // two letters of each name are as good, and two letters of something else are not
-    const cut = matchColumns(
-      [empty!],
-      [],
-      ['机构', '甲', '乙'],
-      [
-        ['澄州技术中心', '澄技', '王宁'],
-        ['远江信息中心', '远信', '李文'],
-        ['海湾职业中心', '海职', '陈远'],
-        ['临川管理中心', '临管', '林知'],
-      ],
-    )
-    expect(cut.map(({ as }) => as?.role)).toEqual(['name', 'other-names', null])
-    let n = 0
-    const after = columnsAfter([empty!], found, () => `k${String((n += 1))}`)
-    expect(after.columns.map(({ name, role }) => [name, role])).toEqual([
-      ['机构', 'name'],
-      ['序号', null],
-      ['开始日期', null],
-    ])
   })
 
   it('stand under a head, or have none', () => {
@@ -223,17 +195,6 @@ describe('the columns of a file', () => {
       },
     ])
     expect(tablesIn({ _tag: 'flow', remarks: [], pieces: [] })).toBe('no-table')
-    // it says what the columns are where the dictionary calls them the same
-    expect(
-      headOf(
-        [
-          ['乙', '核心'],
-          ['期刊名称', '级别'],
-          ['甲', '核心'],
-        ],
-        COLUMNS,
-      ),
-    ).toBe(1)
   })
 
   it('stand under whatever is said of the list as a whole', () => {
@@ -299,64 +260,289 @@ describe('the columns of a file', () => {
     }) as readonly { name: string; rows: string[][] }[]
     expect(found).toEqual({ name: '名单', rows: [['活动名称'], ['春季义诊'], ['社区讲座']] })
     expect(headOf(found!.rows)).toBeNull()
-    expect(headOf(found!.rows, [{ name: '名称' }])).toBe(0)
   })
 })
 
-describe('what a file would do', () => {
-  const rows = known.map((cells, n) => ({
-    key: `r${String(n)}`,
-    position: n + 1,
-    revision: 1,
-    cells,
-  }))
-  const keys = new Map([
-    [0, 'n'],
-    [1, 'l'],
-    [2, 'u'],
-  ])
-  const file = [
-    // the same, written otherwise
-    ['《澄州护理实践》', '核心', '2027.12.31'],
-    ['远江临床检验', '一般', ''],
-    ['全新一本', '一般', '2028-1-1'],
-    ['全新一本', '核心', '2028-1-1'],
-    ['', '核心', ''],
-  ]
+type Opened = Parameters<typeof tablesIn>[0]
+const LINE = { place: [0, 0, 10, 10] as const }
+const page = (number: number, lines: readonly (string | readonly string[])[]) => ({
+  number,
+  width: 600,
+  height: 800,
+  wordless: null,
+  figures: [],
+  picture: null,
+  lines: lines.map((line) =>
+    typeof line === 'string'
+      ? { ...LINE, text: line }
+      : { ...LINE, text: line.join(' '), cells: [...line] },
+  ),
+})
+const pages = (...all: readonly ReturnType<typeof page>[]) =>
+  ({ _tag: 'pages', total: all.length, pages: all }) as unknown as Opened
 
-  it('is counted row by row, and an empty cell takes nothing away', () => {
-    const plan = planOf({ columns: COLUMNS, keys, known: rows, rows: file, existing: 'update' })
-    expect(plan).toMatchObject({ rows: 5, nameless: 1, repeated: 1 })
-    expect(plan.fresh).toHaveLength(2)
-    // a name with marks around it is written down as it came
-    expect(plan.changed.map(({ key, to }) => [key, to['l'], to['u']])).toEqual([
-      ['r0', '核心', '2027.12.31'],
-      ['r1', '一般', '2027-12-31'],
+describe('a table that runs over several pages', () => {
+  const HEAD = ['序号', '赛事名称', '等级']
+  const opened = pages(
+    page(1, ['关于公布认定结果的通知', '各部门：', '现将结果予以公布。', '- 1 -']),
+    page(2, [
+      '附件 1 A 类赛事目录',
+      HEAD,
+      ['1', '晨星杯设计大赛', '国家级'],
+      ['2', '海湾建模竞赛', '国家级'],
+      '- 2 -',
+    ]),
+    page(3, ['附件 2 B 类赛事目录', HEAD, ['1', '远江英语竞赛', '省级'], '- 3 -']),
+    // its head is printed again, and the number of the page stands between two of its rows
+    page(4, [HEAD, ['2', '澄州翻译大赛', '省级'], ['3', '北区辩论赛', '市级'], '- 4 -']),
+    page(5, [['4', '南区摄影展', '市级'], '本目录自公布之日起施行。', '- 5 -']),
+  )
+
+  it('is one from its first page to its last, under what stands over it', () => {
+    const tables = tablesIn(opened)
+    expect(tables).toMatchObject([
+      { name: '附件 1 A 类赛事目录', pages: [2, 2] },
+      { name: '附件 2 B 类赛事目录', pages: [3, 5] },
+    ])
+    const read = (tables as readonly Parameters<typeof readTable>[0][]).map((one) => readTable(one))
+    // the numbers it is counted with are left where they are
+    expect(read.map(({ heads, rows }) => [heads, rows.length])).toEqual([
+      [['赛事名称', '等级'], 2],
+      [['赛事名称', '等级'], 4],
     ])
   })
 
-  it('knows several rows of one name again in whatever order they come', () => {
-    const twice = [
-      { key: 'a', position: 1, revision: 1, cells: { n: '甲', l: '核心' } },
-      { key: 'b', position: 2, revision: 1, cells: { n: '甲', l: '一般' } },
-    ]
-    const swapped = [
-      ['甲', '一般'],
-      ['甲', '核心'],
-      ['甲', '核心'],
-    ]
-    const plan = planOf({ columns: COLUMNS, keys, known: twice, rows: swapped, existing: 'update' })
-    expect([plan.same, plan.changed.length, plan.fresh.length, plan.repeated]).toEqual([2, 0, 1, 1])
+  it('is cut where another one begins, however alike the pages are', () => {
+    const wider = pages(
+      page(1, [['名称', '等级'], ['甲赛', '一级'], '- 1 -']),
+      page(2, [['名称', '等级', '主办'], ['乙赛', '一级', '某学会'], '- 2 -']),
+    )
+    expect(tablesIn(wider)).toMatchObject([{ pages: [1, 1] }, { pages: [2, 2] }])
   })
 
-  it('leaves alone what is there where that has the last word', () => {
-    const plan = planOf({ columns: COLUMNS, keys, known: rows, rows: file, existing: 'keep' })
-    expect([plan.changed.length, plan.same, plan.fresh.length]).toEqual([0, 2, 2])
+  it('makes one list with the others, and what only their titles say is a column of it', () => {
+    const read = (tablesIn(opened) as readonly Parameters<typeof readTable>[0][]).map((one) =>
+      readTable(one),
+    )
+    expect(oneList(read)).toBe(true)
+    let n = 0
+    const made = listOf(
+      read,
+      '附件2：《关于公布认定结果的通知》(1).pdf',
+      () => `k${String((n += 1))}`,
+    )
+    expect(made.columns.map(({ name, kind, prime }) => [name, kind, prime])).toEqual([
+      ['赛事名称', 'text', true],
+      // so few of them, so often each
+      ['分类', 'choice', false],
+      ['等级', 'text', false],
+    ])
+    expect(made.name).toBe('赛事目录')
+    expect(made.rows).toHaveLength(6)
+    expect(made.rows.map((cells) => cells['k2'])).toEqual([
+      'A类',
+      'A类',
+      'B类',
+      'B类',
+      'B类',
+      'B类',
+    ])
+  })
+})
+
+describe('several tables', () => {
+  const table = (name: string, heads: readonly string[], ...rows: readonly string[][]) => ({
+    name,
+    heads,
+    rows,
+  })
+
+  it('are told apart by what their titles do not share', () => {
+    expect(partsOf(['A 类竞赛目录', 'B 类竞赛目录'])).toEqual({
+      said: ['A类', 'B类'],
+      name: '分类',
+      common: '竞赛目录',
+    })
+    expect(partsOf(['2025年认定名单', '2026年认定名单'])?.said).toEqual(['2025年', '2026年'])
+    // written as it was, whatever its marks are
+    expect(partsOf(['A 类目录（2026）', 'B 类目录（2026）'])?.common).toBe('目录（2026）')
+    expect(partsOf(['国家级竞赛', '省级竞赛'])).toMatchObject({
+      said: ['国家级', '省级'],
+      name: '级别',
+    })
+    expect(partsOf(['Group A contests', 'Group B contests'])).toMatchObject({ name: 'Group' })
+    // titles that say the same, or nothing, part nothing
+    expect(partsOf(['竞赛目录', '竞赛目录'])).toBeNull()
+    expect(partsOf(['', '竞赛目录'])).toBeNull()
+    // and neither do two that have nothing to do with each other
+    expect(partsOf(['关于印发本年度认定结果及其说明的若干补充规定', '联系人名单'])).toBeNull()
+  })
+
+  it('are one list where they have their columns in common, whatever order those are in', () => {
+    const one = table('甲', ['名称', '级别'], ['甲赛', '一级'])
+    expect(oneList([one, table('乙', ['级别', '名称'], ['二级', '乙赛'])])).toBe(true)
+    expect(oneList([one, table('丙', ['姓名', '电话'], ['某人', '000'])])).toBe(false)
+    expect(oneList([one])).toBe(false)
+  })
+
+  it('come to all of their columns, each cell under its own', () => {
+    let n = 0
+    const made = listOf(
+      [
+        table('春季', ['名称', '级别'], ['甲赛', '一级']),
+        table('秋季', ['级别', '名称', '主办'], ['二级', '乙赛', '某学会']),
+      ],
+      '赛事.xlsx',
+      () => `k${String((n += 1))}`,
+    )
+    expect(made.columns.map(({ name }) => name)).toEqual(['名称', '分类', '级别', '主办'])
+    expect(made.rows).toEqual([
+      { k1: '甲赛', k2: '春', k3: '一级' },
+      { k1: '乙赛', k2: '秋', k3: '二级', k4: '某学会' },
+    ])
+    expect(made.name).toBe('赛事')
+  })
+
+  it('are called what the file is, without what files are called besides', () => {
+    expect(nameOfFile('附件2：《关于公布认定结果的通知（2026）》(1).pdf')).toBe(
+      '关于公布认定结果的通知（2026）',
+    )
+    expect(nameOfFile('期刊目录 - 副本.xlsx')).toBe('期刊目录')
+    expect(nameOfFile('赛事认定（三列）.xlsx')).toBe('赛事认定（三列）')
+    expect(nameOfFile('.xlsx')).toBe('.xlsx')
+  })
+})
+
+describe('what tells the rows of a list apart', () => {
+  it('is what the things are called, and beside it the fewest others there have to be', () => {
+    expect(
+      keyAmong([
+        ['A类', '晨星杯设计大赛', '国家级'],
+        ['A类', '海湾建模竞赛', '国家级'],
+        ['B类', '远江英语竞赛', '省级'],
+      ]),
+    ).toEqual([1])
+    // once to each level of it
+    expect(
+      keyAmong([
+        ['晨星杯设计大赛', '国家级', '甲'],
+        ['晨星杯设计大赛', '省级', '甲'],
+        ['海湾建模竞赛', '国家级', '甲'],
+        ['海湾建模竞赛', '省级', '甲'],
+      ]),
+    ).toEqual([0, 1])
+    // a row that is there twice is told apart by nothing, and the name still says most of it
+    expect(
+      keyAmong([
+        ['晨星杯设计大赛', '国家级'],
+        ['海湾建模竞赛', '国家级'],
+        ['海湾建模竞赛', '国家级'],
+      ]),
+    ).toEqual([0])
+    // a few that are there twice are for somebody to look at
+    const many = Array.from({ length: 60 }, (_, n) => [
+      `第${String(n % 58)}项赛事`,
+      n < 30 ? '甲' : '乙',
+    ])
+    expect(keyAmong(many)).toEqual([0])
+    // what is not written for some of them tells none of those
+    expect(
+      keyAmong([
+        ['春季义诊', '义诊'],
+        ['社区讲座', ''],
+        ['社区讲座', '讲座'],
+        ['图书漂流', '漂流'],
+      ]),
+    ).toEqual([0])
+    // and a list of numbers is told by them
+    expect(keyAmong([['1001'], ['1002'], ['1003']])).toEqual([0])
+    expect(keyAmong([])).toEqual([])
+  })
+
+  it('is one however it is written, and says which rows are there twice', () => {
+    const key: readonly Column[] = [
+      { key: 'n', name: '名称', kind: 'text', prime: true },
+      { key: 'l', name: '级别', kind: 'choice', prime: true },
+      { key: 'x', name: '备注', kind: 'text', prime: false },
+    ]
+    const rows: readonly { readonly cells: Cells }[] = [
+      { cells: { n: '“晨星杯”设计大赛', l: '国家级', x: '甲' } },
+      { cells: { n: '晨星杯 设计大赛', l: '国家级', x: '乙' } },
+      { cells: { n: '晨星杯设计大赛', l: '省级' } },
+      // what has nothing to be told by is not one with the others like it
+      { cells: { x: '丙' } },
+      { cells: { x: '丁' } },
+    ]
+    expect(repeatedIn(key, rows)).toEqual([[rows[0], rows[1]]])
+    // and what a row is called is the first of them that has words in it
+    const numbered = [{ ...key[1]!, kind: 'text' as const }, key[0]!]
+    expect(mainColumn(numbered, [{ l: '1001', n: '晨星杯设计大赛' }])?.key).toBe('n')
+  })
+})
+
+describe('a list brought into one that is there', () => {
+  const rows = known.map((cells, n) => ({ key: `r${String(n)}`, position: n + 1, cells }))
+  const merge = (brought: readonly Cells[], own: Parameters<typeof mergeIn>[0]['rows'] = rows) => {
+    let n = 0
+    return mergeIn({ columns: COLUMNS, rows: own, brought, newKey: () => `f${String((n += 1))}` })
+  }
+
+  it('fills in what is empty, adds what is new, and offers what is otherwise', () => {
+    const { rows: after, ...counts } = merge([
+      // the same, written otherwise
+      { n: '《澄州护理实践》', l: '核心', u: '2027.12.31' },
+      { n: '远江临床检验', l: '一般', s: '是' },
+      { n: '全新一本', l: '一般' },
+      { n: '全新一本', l: '核心' },
+      {},
+    ])
+    expect(counts).toMatchObject({ fresh: 2, filled: 0, differing: 1, same: 1 })
+    expect(after).toHaveLength(6)
+    // a row nothing was said of is the very one it was
+    expect(after[0]).toBe(rows[0])
+    // what is there stays until somebody says which of the two it is
+    expect(after[1]).toMatchObject({
+      key: 'r1',
+      cells: { l: '核心', s: '否' },
+      offered: { l: '一般', s: '是' },
+    })
+    expect(after.slice(4)).toEqual([
+      { key: 'f1', position: 5, cells: { n: '全新一本', l: '一般' } },
+      { key: 'f2', position: 6, cells: { n: '全新一本', l: '核心' } },
+    ])
+  })
+
+  it('takes nothing away with an empty cell, and asks nothing about one that was empty', () => {
+    const own = [{ key: 'a', position: 1, cells: { n: '甲刊', l: '核心' } }]
+    const { rows: after, filled } = merge([{ n: '甲刊', h: '某学会' }], own)
+    expect(filled).toBe(1)
+    expect(after).toEqual([{ key: 'a', position: 1, cells: { n: '甲刊', l: '核心', h: '某学会' } }])
+  })
+
+  it('knows several rows of one key again in whatever order they come', () => {
+    const twice = [
+      { key: 'a', position: 1, cells: { n: '甲', l: '核心' } },
+      { key: 'b', position: 2, cells: { n: '甲', l: '一般' } },
+    ]
+    const swapped = [
+      { n: '甲', l: '一般' },
+      { n: '甲', l: '核心' },
+      { n: '甲', l: '核心' },
+    ]
+    const after = merge(swapped, twice)
+    expect(after).toMatchObject({ same: 2, fresh: 1, differing: 0 })
+    expect(repeatedIn(COLUMNS, after.rows)).toHaveLength(1)
+  })
+
+  it('brings along what may be chosen in it', () => {
+    const { columns } = merge([{ n: '新刊', l: '扩展' }])
+    expect(columns.find(({ key }) => key === 'l')?.options).toEqual(['核心', '一般', '扩展'])
+    expect(merge([{ n: '新刊', l: '一般' }]).columns).toBe(COLUMNS)
   })
 })
 
 describe('the row somebody means', () => {
-  const columns = nameColumns(COLUMNS)
+  const columns = wordColumns(COLUMNS)
   const listed = (rows: readonly Readonly<Record<string, string>>[]) =>
     listNames(
       columns,
@@ -387,6 +573,23 @@ describe('the row somebody means', () => {
     const own = listed([{ n: 'Annals of Shift Work' }, { n: '远江药学服务' }])
     expect(nearest(own, ['AOSW'])[0]?.why.how).toBe('short')
     expect(nearest(own, ['在 AOSW 发表'])[0]?.why.how).toBe('short')
+  })
+
+  it('may be called something else, which is told by what stands in a column', () => {
+    const own = new Set(list.names.map(({ column }) => column))
+    // the column of other names, and none of who keeps it or what it is
+    expect([...own]).toEqual(['n', 'o'])
+    // a key of two columns has its number looked for as well
+    const numbered: readonly Column[] = [
+      { key: 'i', name: 'ISSN', kind: 'text', prime: true },
+      { key: 'n', name: '名称', kind: 'text', prime: true },
+    ]
+    const twofold = listNames(numbered, [
+      { key: 'a', said: ['1000-0429', '远江语言研究'] },
+      { key: 'b', said: ['1000-873X', '海湾翻译'] },
+    ])
+    expect(nearest(twofold, ['1000-873x'])[0]).toMatchObject({ key: 'b', why: { how: 'same' } })
+    expect(nearest(twofold, ['海湾翻译'])[0]).toMatchObject({ key: 'b', why: { column: 'n' } })
   })
 
   it('is nearer the more there is to it, and comes from any of the words', () => {

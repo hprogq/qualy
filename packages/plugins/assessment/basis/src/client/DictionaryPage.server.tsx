@@ -1,12 +1,12 @@
 import { Exit, Schema } from 'effect'
-import { pageNumber, uuidInput } from '@qualy/api-kit/schema'
+import { uuidInput } from '@qualy/api-kit/schema'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { type FirstRead, firstScreen } from '@qualy/web-rsc/first-screen'
 import { readApiExit, renderRequest } from '@qualy/web-rsc/request'
 import { basisApi } from './api.ts'
 import { DictionaryOutline } from './dictionaries/DictionaryOutline.tsx'
-import { viewOf } from './dictionaries/place.ts'
-import { dictionaryRead, repeatedRead, rowsRead } from './dictionaries/reads.ts'
+import { ofList, viewOf } from './dictionaries/place.ts'
+import { dictionaryRead, sheetRead } from './dictionaries/reads.ts'
 import DictionaryPage from './DictionaryPage.tsx'
 
 // One dictionary as a server draws it (docs/adr/0012-rsc-data-mode.md): the
@@ -24,23 +24,13 @@ const detailOf = (dictionaryId: string) => {
   }
 }
 
-const rowsOf = (dictionaryId: string, place: Parameters<typeof rowsRead>[1]): FirstRead => {
-  const read = rowsRead(dictionaryId, place)
-  const key = queryKeyOf('assessmentBasis', 'listDictionaryRows', read)
+/** the list from its first row on, as far as it is read at once */
+const sheetOf = (dictionaryId: string, edition: string | null): FirstRead => {
+  const read = sheetRead(dictionaryId, edition)
+  const key = queryKeyOf('assessmentBasis', 'getDictionarySheet', read)
   return {
     key,
-    exit: readApiExit(basisApi, (client) => client.assessmentBasis.listDictionaryRows(read), {
-      key,
-    }),
-  }
-}
-
-const repeatedOf = (dictionaryId: string, page: number): FirstRead => {
-  const read = repeatedRead(dictionaryId, page)
-  const key = queryKeyOf('assessmentBasis', 'listRepeatedNames', read)
-  return {
-    key,
-    exit: readApiExit(basisApi, (client) => client.assessmentBasis.listRepeatedNames(read), {
+    exit: readApiExit(basisApi, (client) => client.assessmentBasis.getDictionarySheet(read), {
       key,
     }),
   }
@@ -57,31 +47,17 @@ export default function DictionaryOnServer({
     // an address that cannot name a dictionary is not asked about
     if (dictionaryId === undefined || !namesDictionary(dictionaryId)) return { page }
     const { searchParams } = renderRequest().url
-    const view = viewOf(searchParams.get('view') ?? '')
-    const at = pageNumber(searchParams.get('page') ?? '')
     const edition = searchParams.get('edition') ?? ''
     const detail = detailOf(dictionaryId)
-    if (view === 'repeated') {
-      return { page, reads: [detail, repeatedOf(dictionaryId, at)] }
-    }
-    if (view !== 'rows') return { page, reads: [detail] }
-    const search = (searchParams.get('search') ?? '').trim()
-    // the rows somebody works with need nothing of the dictionary to be asked for
-    if (edition === '') {
-      return {
-        page,
-        reads: [detail, rowsOf(dictionaryId, { edition: null, search, page: at })],
-      }
-    }
+    if (!ofList(viewOf(searchParams.get('view') ?? ''))) return { page, reads: [detail] }
+    // the list somebody works with needs nothing of the dictionary to be asked for
+    if (edition === '') return { page, reads: [detail, sheetOf(dictionaryId, null)] }
     const found = await detail.exit
     if (!Exit.isSuccess(found)) return { page, reads: [detail] }
     const { editions, draft, current } = found.value
     const older = editions.find(
       ({ number, id }) => String(number) === edition && !(draft === null && id === current?.id),
     )
-    return {
-      page,
-      reads: [detail, rowsOf(dictionaryId, { edition: older?.id ?? null, search, page: at })],
-    }
+    return { page, reads: [detail, sheetOf(dictionaryId, older?.id ?? null)] }
   })
 }

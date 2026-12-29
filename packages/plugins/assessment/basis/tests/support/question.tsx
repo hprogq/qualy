@@ -109,8 +109,8 @@ type LookedUp = ApiResult<typeof basisApi, 'assessmentBasis', 'lookUpForClaim'>[
 
 /** the columns every list here has */
 export const COLUMNS = [
-  { key: 'n', name: '名称', kind: 'text', role: 'name' },
-  { key: 'l', name: '级别', kind: 'choice', role: null, options: ['甲类', '乙类'] },
+  { key: 'n', name: '名称', kind: 'text', prime: true },
+  { key: 'l', name: '级别', kind: 'choice', prime: false, options: ['甲类', '乙类'] },
 ] as const
 export const row = (
   at: number,
