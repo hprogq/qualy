@@ -227,7 +227,10 @@ function Point({
   const inner = (
     <>
       {tone === 'odd' || tone === 'same' ? (
-        <HintMark tone={tone} />
+        <HintMark
+          tone={tone}
+          says={(tone === 'same' ? m.bench_hintConditionMet : m.bench_hintConditionUnmet)()}
+        />
       ) : used ? (
         <span role="img" aria-label={m.bench_hintUsed()} title={m.bench_hintUsed()}>
           <Sparkle />

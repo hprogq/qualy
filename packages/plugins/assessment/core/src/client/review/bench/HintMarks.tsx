@@ -134,21 +134,25 @@ const TONE_WORD: Readonly<Record<HintTone, () => string>> = {
  * Where the material says nothing there is nothing to see, and a point stands
  * there only while somebody is still at it.
  */
-export function HintMark({ tone, waits = false }: { tone: HintTone | undefined; waits?: boolean }) {
+export function HintMark({
+  tone,
+  waits = false,
+  says,
+}: {
+  tone: HintTone | undefined
+  waits?: boolean
+  /** what it means to whoever cannot see it, where it is not said of an answer */
+  says?: string
+}) {
   if (tone === undefined || tone === 'unsaid')
     return waits ? (
       <span role="img" aria-label={m.bench_hintWorking()} {...stylex.props(styles.mark)}>
         <span {...stylex.props(styles.waits)} />
       </span>
     ) : null
+  const word = says ?? TONE_WORD[tone]()
   return (
-    <span
-      role="img"
-      aria-label={TONE_WORD[tone]()}
-      title={TONE_WORD[tone]()}
-      data-hint={tone}
-      {...stylex.props(styles.mark)}
-    >
+    <span role="img" aria-label={word} title={word} data-hint={tone} {...stylex.props(styles.mark)}>
       {tone === 'same' ? (
         <CheckIcon aria-hidden {...stylex.props(styles.glyph)} />
       ) : (
