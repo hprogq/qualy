@@ -17,6 +17,39 @@ import { Reader } from './sections.ts'
  */
 export type InstructionIssue = 'differs-by-machine' | 'instruction-unknown'
 
+/** `float`: one that computes with floating point, or takes or gives a number of it */
+type Kind = 'plain' | 'float' | 'relaxed' | 'unknown'
+
+/** which of 256 these are, both ends of a range among them */
+const among = (...ranges: readonly (readonly [from: number, to: number])[]): Uint8Array => {
+  const marks = new Uint8Array(256)
+  for (const [from, to] of ranges) marks.fill(1, from, to + 1)
+  return marks
+}
+
+/** loading, storing, the two constants, comparing, computing, converting from and to */
+const FLOATS = among(
+  [0x2a, 0x2b],
+  [0x38, 0x39],
+  [0x43, 0x44],
+  [0x5b, 0x66],
+  [0x8b, 0xa6],
+  [0xa8, 0xab],
+  [0xae, 0xbf],
+)
+/** the same behind 0xfd: filling, picking, comparing, converting, rounding, computing */
+const FLOAT_VECTORS = among(
+  [19, 20],
+  [31, 34],
+  [65, 76],
+  [94, 95],
+  [103, 106],
+  [116, 117],
+  [122, 122],
+  [148, 148],
+  [224, 255],
+)
+
 /** value types of one byte: the numbers, v128 and the two plain references */
 const isPlainType = (type: number): boolean =>
   (type >= 0x7b && type <= 0x7f) || type === 0x70 || type === 0x6f
@@ -35,21 +68,21 @@ const place = (code: Reader): void => {
 }
 
 /** the ones behind 0xfc: conversions that saturate, and whole blocks at once */
-const bulk = (code: Reader): boolean => {
+const bulk = (code: Reader): Kind => {
   const which = code.number()
-  if (which > 17) return false
-  if (which === 8 || which === 10 || which === 12 || which === 14) numbers(code, 2)
-  else if (which > 8) numbers(code, 1)
-  return true
+  if (which < 8) return 'float'
+  if (which > 17) return 'unknown'
+  numbers(code, which === 8 || which === 10 || which === 12 || which === 14 ? 2 : 1)
+  return 'plain'
 }
 
 const RELAXED_FROM = 0x100
 const RELAXED_TO = 0x113
 
 /** the ones behind 0xfd, which work on sixteen bytes at a time */
-const vector = (code: Reader): boolean | 'relaxed' => {
+const vector = (code: Reader): Kind => {
   const which = code.number()
-  if (which > RELAXED_TO) return false
+  if (which > RELAXED_TO) return 'unknown'
   if (which >= RELAXED_FROM) return 'relaxed'
   if (which <= 11 || which === 92 || which === 93) place(code)
   else if (which === 12 || which === 13) code.take(16)
@@ -58,21 +91,21 @@ const vector = (code: Reader): boolean | 'relaxed' => {
     place(code)
     code.byte()
   }
-  return true
+  return FLOAT_VECTORS[which] === 1 ? 'float' : 'plain'
 }
 
-/** past what belongs to an instruction; false where this does not know it */
-const past = (code: Reader, instruction: number): boolean | 'relaxed' => {
+/** past what belongs to an instruction, and what kind of one it is */
+const past = (code: Reader, instruction: number): Kind => {
   switch (instruction) {
     // block, loop, if: what they give, or the number of a type
     case 0x02:
     case 0x03:
     case 0x04: {
       const gives = code.byte()
-      if (gives === EMPTY_BLOCK || isPlainType(gives)) return true
+      if (gives === EMPTY_BLOCK || isPlainType(gives)) return 'plain'
       // the number of a type is a signed one and never negative
       if ((gives & 0x80) !== 0) code.number()
-      return (gives & 0xc0) !== 0x40
+      return (gives & 0xc0) === 0x40 ? 'unknown' : 'plain'
     }
     // br, br_if, call, return_call, the locals, the globals and the tables,
     // memory.size, memory.grow, the two whole constants, ref.null, ref.func
@@ -94,25 +127,25 @@ const past = (code: Reader, instruction: number): boolean | 'relaxed' => {
     case 0xd0:
     case 0xd2:
       code.number()
-      return true
+      return 'plain'
     // br_table
     case 0x0e:
       numbers(code, code.number() + 1)
-      return true
+      return 'plain'
     // call_indirect, return_call_indirect
     case 0x11:
     case 0x13:
       numbers(code, 2)
-      return true
+      return 'plain'
     // select, with what it chooses between
     case 0x1c:
-      return code.take(code.number()).every(isPlainType)
+      return code.take(code.number()).every(isPlainType) ? 'plain' : 'unknown'
     case 0x43:
       code.take(4)
-      return true
+      return 'float'
     case 0x44:
       code.take(8)
-      return true
+      return 'float'
     case 0xfc:
       return bulk(code)
     case 0xfd:
@@ -126,30 +159,37 @@ const past = (code: Reader, instruction: number): boolean | 'relaxed' => {
     case 0x1a:
     case 0x1b:
     case 0xd1:
-      return true
+      return 'plain'
   }
-  if (instruction >= 0x28 && instruction <= 0x3e) {
-    place(code)
-    return true
-  }
+  if (instruction >= 0x28 && instruction <= 0x3e) place(code)
   // comparing, computing and converting numbers
-  return instruction >= 0x45 && instruction <= 0xc4
+  else if (instruction < 0x45 || instruction > 0xc4) return 'unknown'
+  return FLOATS[instruction] === 1 ? 'float' : 'plain'
 }
 
-/** the first thing about the code that no program may have; null when there is nothing */
-export const instructionIssue = (section: Uint8Array): InstructionIssue | null => {
+/** the first instruction in the code that is of one of these kinds; an unknown one always is */
+const firstOf = (section: Uint8Array, sought: Kind): Kind | null => {
   const functions = new Reader(section)
   for (let left = functions.number(); left > 0; left -= 1) {
     const code = new Reader(functions.take(functions.number()))
     for (let groups = code.number(); groups > 0; groups -= 1) {
       code.number()
-      if (!isPlainType(code.byte())) return 'instruction-unknown'
+      if (!isPlainType(code.byte())) return 'unknown'
     }
     while (!code.done) {
-      const known = past(code, code.byte())
-      if (known === 'relaxed') return 'differs-by-machine'
-      if (!known) return 'instruction-unknown'
+      const kind = past(code, code.byte())
+      if (kind === sought || kind === 'unknown') return kind
     }
   }
   return null
 }
+
+/** the first thing about the code that no program may have; null when there is nothing */
+export const instructionIssue = (section: Uint8Array): InstructionIssue | null => {
+  const found = firstOf(section, 'relaxed')
+  if (found === null) return null
+  return found === 'relaxed' ? 'differs-by-machine' : 'instruction-unknown'
+}
+
+/** whether the code computes with floating point, or cannot be read to its end to tell */
+export const hasFloats = (section: Uint8Array): boolean => firstOf(section, 'float') !== null

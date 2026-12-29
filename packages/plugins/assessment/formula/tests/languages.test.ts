@@ -10,6 +10,7 @@ import {
   type SandboxError,
 } from '@qualy/plugin-sandbox/service'
 import { sandboxInProcess, sandboxTestLayer } from '@qualy/plugin-sandbox/testkit'
+import { op, programOf } from '@qualy/program/testkit'
 import type { Json } from '@qualy/sandbox/module'
 import { normalizeInputSchema } from '@qualy/value-schema'
 import { hashCanonicalJson } from '@qualy/value-schema/hash'
@@ -147,6 +148,16 @@ describe('a compiler that does not answer', () => {
     ['the plugin has no compiler', Effect.fail(new SandboxLacks())],
     ['the answer is none', Effect.succeed({ program: 'AAAA' })],
     ['the program is none', Effect.succeed({ program: 'AAAA', problems: [], toolchain: {} })],
+    [
+      'the program computes with floating point',
+      Effect.succeed({
+        program: Buffer.from(
+          programOf({ run: [0x43, 0, 0, 0, 0x3f, ...op.drop, ...op.constant(0)] }),
+        ).toString('base64'),
+        problems: [],
+        toolchain: {},
+      }),
+    ],
   ])('is an outage when %s', async (_why, use) => {
     expect(await run(Effect.flip(compile('give 1')), answering(use))).toMatchObject({
       _tag: 'ASSESSMENT_FORMULA_COMPILE_UNAVAILABLE',

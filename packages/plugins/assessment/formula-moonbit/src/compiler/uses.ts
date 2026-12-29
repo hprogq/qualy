@@ -20,7 +20,7 @@ const blank = (text: string): string => text.replace(/[^\n]/g, ' ')
 const SAID = /\/\/.*|[#$]\|.*|"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)+'/g
 
 /** the text with everything blank that is no code; what a text has put into it is code */
-const codeOf = (source: string): string =>
+export const codeOf = (source: string): string =>
   source.replace(SAID, (said) => {
     if (!said.startsWith('"') && !said.startsWith('$|')) return blank(said)
     let code = ''

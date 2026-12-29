@@ -11,11 +11,11 @@ import {
   type FormulaText,
   type FormulaToolchain,
 } from '@qualy/plugin-assessment-formula/language'
-import { inspectProgram, withFixedMemory } from '@qualy/program'
+import { inspectProgram, usesFloats, withFixedMemory } from '@qualy/program'
 import { kindOf, type InputSchema, type TextSchema } from '@qualy/value-schema'
 import { EXPORTED, givenSource, wireSource } from './given.ts'
 import type { Library } from './library.ts'
-import { ASKS_OUTSIDE, INSTRUCTION_REFUSED, problemsOf } from './problems.ts'
+import { ASKS_OUTSIDE, INSTRUCTION_REFUSED, floatsIn, problemsOf } from './problems.ts'
 import type { Compiler } from './start.ts'
 import { usesIn } from './uses.ts'
 
@@ -121,5 +121,8 @@ export const compileFormula = (
     return { program: null, problems: [INSTRUCTION_REFUSED, ...problems], toolchain, uses }
   }
   if (issues.length > 0) throw new Error(`the linked formula is no program: ${issues.join(', ')}`)
+  if (usesFloats(program)) {
+    return { program: null, problems: [floatsIn(source), ...problems], toolchain, uses }
+  }
   return { program, problems, toolchain, uses }
 }

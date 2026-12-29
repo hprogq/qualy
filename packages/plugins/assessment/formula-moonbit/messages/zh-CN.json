@@ -2,6 +2,7 @@
   "problem_entry": "缺少入口函数 `fn score(given : Input) -> Decimal raise Refusal`",
   "problem_outside": "公式不能调用外部函数",
   "problem_instruction": "公式内嵌的 WebAssembly 代码使用了不支持的指令",
+  "problem_float": "公式不能使用浮点数，请改用 `Decimal`",
   "problem_number": "`{written}` 不是有效的数字，应写作 `dec(\"1.5\")`",
   "problem_date": "`{written}` 不是有效的日期，应写作 `date(\"2026-09-01\")`",
   "problem_parameterUnused": "参数「{parameter}」未使用",

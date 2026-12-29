@@ -11,7 +11,7 @@
  * bring a test runner to whoever installs it.
  */
 
-import { inspectProgram, loadProgram } from '@qualy/program'
+import { inspectProgram, loadProgram, usesFloats } from '@qualy/program'
 import { normalizeInputSchema, type InputSchema } from '@qualy/value-schema'
 import {
   parameterIssues,
@@ -288,6 +288,7 @@ export const languageContract = (subject: () => LanguageUnderTest): readonly Lan
           'the two programs differ',
         )
         assert(inspectProgram(one.program!).length === 0, 'it is no program')
+        assert(!usesFloats(one.program!), 'it computes with floating point')
         const names = Object.entries(one.toolchain)
         assert(
           names.length > 0 && names.every(([name, version]) => name !== '' && version !== ''),

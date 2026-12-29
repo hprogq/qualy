@@ -9,16 +9,16 @@
  * run may take is known before it runs. And it is spoken to in numbers alone,
  * so nobody outside ever reads or writes that memory.
  *
- * One thing is left to whoever writes a language: the bits of a number that is
- * none (NaN) are the processor's to choose, and a program that looks at them
- * can tell processors apart.
+ * One thing is asked apart, of what is compiled from now on (`usesFloats`):
+ * the bits of a number that is none (NaN) are the processor's to choose, and a
+ * program that looks at them can tell processors apart.
  *
  * Every place that accepts a program asks this first: a language proves what
  * it built, publication proves what it keeps, and the sandbox proves what it
  * is sent, because none of them has to believe the one before.
  */
 
-import { instructionIssue, type InstructionIssue } from './instructions.ts'
+import { hasFloats, instructionIssue, type InstructionIssue } from './instructions.ts'
 import { PROGRAM_EXPORTS, PROGRAM_LIMITS } from './interface.ts'
 import { Reader, SECTION, sectionsOf } from './sections.ts'
 import { wasm } from './wasm.ts'
@@ -133,3 +133,13 @@ export const inspectProgram = (bytes: Uint8Array): readonly ProgramIssue[] => {
   if (!spoken) issues.push('interface-missing')
   return [...new Set(issues)]
 }
+
+/**
+ * Whether a program computes with floating point, which is not exact, and in
+ * which the bits of a number that is none are the processor's to choose.
+ *
+ * No issue of the ones above: what was published before anybody asked is a
+ * program still, and goes on coming to what it came to.
+ */
+export const usesFloats = (program: Uint8Array): boolean =>
+  sectionsOf(program).some(({ id, body }) => id === SECTION.code && hasFloats(body))

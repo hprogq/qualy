@@ -22,6 +22,7 @@ const WORDS: Readonly<Record<string, (problem: FormulaProblem, formula: FormulaT
   entry: () => m.problem_entry(),
   outside: () => m.problem_outside(),
   instruction: () => m.problem_instruction(),
+  float: () => m.problem_float(),
   number: (problem, { source }) => m.problem_number({ written: writtenAt(problem, source) }),
   date: (problem, { source }) => m.problem_date({ written: writtenAt(problem, source) }),
   'parameter-unused': ({ unused = '' }, { parameters }) =>

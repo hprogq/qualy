@@ -282,4 +282,28 @@ ${score('whole(pick(16))')}`,
     expect(codes(picking('i8x16.relaxed_swizzle'))).toEqual(['instruction'])
     expect(codes(picking('i8x16.swizzle'))).toEqual([])
   })
+
+  it('has no floating point in it, wherever that came from', () => {
+    const count = parameters({ count: { type: 'integer', minimum: 0, maximum: 9 } })
+    const found = (condition: string, more = '') => {
+      const source = `${score(
+        `// not 0.5, nor "Double"\nif ${condition} { dec("1.5") } else { dec("0.5") }`,
+      )}${more}`
+      return compile({ source, parameters: count }).problems.map(({ code, at }) => [
+        code,
+        at && source.split('\n')[at.line - 1]!.slice(at.column - 1, at.endColumn - 1),
+      ])
+    }
+    expect(found('given.count.to_double() * 0.35 > 1.0')).toEqual([['float', 'to_double']])
+    expect(found('[1.5, 2.][given.count.to_int()] > 1.75')).toEqual([['float', '1.5']])
+    const inside = `extern "wasm" fn halved(n : Int) -> Int =
+  #|(func (param i32) (result i32)
+  #|  (i32.trunc_f64_s (f64.div (f64.convert_i32_s (local.get 0)) (f64.const 2))))
+`
+    expect(found('halved(given.count.to_int()) > 1', inside)).toEqual([['float', null]])
+    expect(found('given.count > 1')).toEqual([])
+    // what is never reached is no part of the program
+    const never = 'fn never(n : Int) -> Int {\n  (n.to_double() * 0.5).to_int()\n}\n'
+    expect(found('given.count > 1', never)).toEqual([['1', 'never']])
+  })
 })

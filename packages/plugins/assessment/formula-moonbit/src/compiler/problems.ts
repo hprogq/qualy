@@ -13,7 +13,7 @@ import type { FormulaPlace, FormulaProblem } from '@qualy/plugin-assessment-form
 import { isDateString } from '@qualy/value-schema'
 import { ENTRY } from './given.ts'
 import { parameterOf } from './names.ts'
-import { argumentOf } from './uses.ts'
+import { argumentOf, codeOf } from './uses.ts'
 
 interface Diagnostic {
   readonly level: string
@@ -65,6 +65,13 @@ const problemOf =
 /** comments, texts, and what is written as a number or a day out of a text */
 const WRITTEN = /\/\/.*|\b(dec|date)\(\s*("(?:[^"\\\n]|\\.)*")\s*\)|"(?:[^"\\\n]|\\.)*"/g
 
+/** where `length` characters from here on stand, all on one line */
+const placeAt = (source: string, from: number, length: number): FormulaPlace => {
+  const before = source.slice(0, from).split(/\r\n|\r|\n/)
+  const [line, column] = [before.length, before.at(-1)!.length + 1]
+  return { line, column, endLine: line, endColumn: column + length }
+}
+
 /**
  * A number or a day that is none only shows where it is reached, which may be
  * long after the formula was published.
@@ -75,12 +82,10 @@ const unreadable = (source: string): readonly FormulaProblem[] =>
     const words = text.slice(1, -1)
     const number = kind === 'dec'
     if (number ? /^-?\d+(?:\.\d+)?$/.test(words) : isDateString(words)) return []
-    const before = source.slice(0, index + whole.indexOf('"')).split(/\r\n|\r|\n/)
-    const at = { line: before.length, column: before.at(-1)!.length + 1 }
     return [
       {
         severity: 'error',
-        at: { ...at, endLine: at.line, endColumn: at.column + text.length },
+        at: placeAt(source, index + whole.indexOf('"'), text.length),
         code: number ? 'number' : 'date',
         message: number
           ? `${text} is no number. A number is written like dec("1.5").`
@@ -114,6 +119,24 @@ export const INSTRUCTION_REFUSED: FormulaProblem = {
   at: null,
   code: 'instruction',
   message: 'The WebAssembly in the formula uses an instruction that is not supported.',
+}
+
+/** what brings floating point into a formula, which cannot name its types: a conversion, or a number with a point */
+const FLOATS = /\bto_(?:double|float)\b|(?<![\w.])\d[\d_]*\.(?:\d[\d_]*|(?![\w.]))/
+
+/**
+ * A formula that computes with floating point, in which 0.35 is not quite 0.35
+ * and which can tell one processor from the next. That it does is for the
+ * program to say; where it begins is a guess by the text.
+ */
+export const floatsIn = (source: string): FormulaProblem => {
+  const found = FLOATS.exec(codeOf(source))
+  return {
+    severity: 'error',
+    at: found === null ? null : placeAt(source, found.index, found[0].length),
+    code: 'float',
+    message: 'A formula cannot compute with floating point. Use `Decimal` instead.',
+  }
 }
 
 const neverRead = ({ error_code, message }: Diagnostic): readonly FormulaProblem[] => {

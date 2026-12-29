@@ -5,6 +5,7 @@ import {
   callProgram,
   inspectProgram,
   loadProgram,
+  usesFloats,
   withFixedMemory,
 } from '../src/index.ts'
 import { leb } from '../src/sections.ts'
@@ -195,6 +196,38 @@ describe('what is no program', () => {
       expect(running([0x44, ...padded.slice(0, 8)], op.drop, op.constant(0))).toEqual([])
       expect(running(vector(12, ...padded), op.drop, op.constant(0))).toEqual([])
     })
+  })
+})
+
+describe('floating point', () => {
+  const vector = (which: number, ...rest: readonly number[]) => [0xfd, ...leb(which), ...rest]
+  const half = [0x43, 0, 0, 0, 0x3f]
+  const zeros = vector(12, ...Array.from({ length: 16 }, () => 0))
+  const running = (...code: readonly (readonly number[])[]) => {
+    const program = programOf({ run: [...code.flat(), ...op.constant(0)] })
+    // it is a program all the same: some were published before anybody asked
+    expect(inspectProgram(program)).toEqual([])
+    return usesFloats(program)
+  }
+
+  it.each([
+    ['a constant', [half, op.drop]],
+    ['a load', [op.constant(0), [0x2b, 3, 0], op.drop]],
+    ['a conversion', [op.constant(1), [0xb7], op.drop]],
+    ['a conversion that saturates', [half, [0xfc, 0], op.drop]],
+    ['a vector of them', [zeros, zeros, vector(240), op.drop]],
+    ['one behind a constant that is none', [[0x42, 0x80, 0], op.drop, half, op.drop]],
+  ])('is found in a program: %s', (_what, code) => {
+    expect(running(...code)).toBe(true)
+  })
+
+  it('is not found where there is none, whatever a constant looks like', () => {
+    expect(usesFloats(echo)).toBe(false)
+    // the bytes of the constant are those of half, with something behind it
+    expect(running([0x42, 0xc3, 0x80, 0x80, 0], op.drop)).toBe(false)
+    expect(running(vector(12, ...half, ...half, ...half, 0), op.drop)).toBe(false)
+    // sixteen whole numbers at a time are none either
+    expect(running(zeros, zeros, vector(110), op.drop)).toBe(false)
   })
 })
 

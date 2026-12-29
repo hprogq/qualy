@@ -31,7 +31,7 @@ Names: a parameter keeps its name as a field, \`given.award_level\`. The enum of
 
 Values: a decimal is a \`Decimal\`, an integer an \`Int64\`, yes or no a \`Bool\`, a text a \`String\`, a date a \`Date\`.
 
-Decimals are exact. They take \`+ - * /\` and comparisons, only with other decimals: write a number as \`dec("0.6")\`, in quotes, and convert a whole number with \`whole(n)\`. \`x.round(2)\` rounds halves away from zero, \`x.floor(0)\` down, \`x.ceil(0)\` up; \`x.abs()\` drops the sign. Round after dividing. Dividing by zero stops the formula with an error, so check first.
+Decimals are exact. They take \`+ - * /\` and comparisons, only with other decimals: write a number as \`dec("0.6")\`, in quotes, and convert a whole number with \`whole(n)\`. \`Double\` and \`Float\` are not accepted. \`x.round(2)\` rounds halves away from zero, \`x.floor(0)\` down, \`x.ceil(0)\` up; \`x.abs()\` drops the sign. Round after dividing. Dividing by zero stops the formula with an error, so check first.
 
 \`max(a, b)\` and \`min(a, b)\` take two values of one type. Plain numbers such as \`3\` can be compared and combined with integers as they are. Where an \`Int\` is asked for, as an index or a range, use \`given.times.to_int()\`.
 

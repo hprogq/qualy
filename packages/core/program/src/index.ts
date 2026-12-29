@@ -16,5 +16,5 @@ export {
   type ProgramAnswer,
   type ProgramFailureKind,
 } from './call.ts'
-export { inspectProgram, type ProgramIssue } from './inspect.ts'
+export { inspectProgram, usesFloats, type ProgramIssue } from './inspect.ts'
 export { withFixedMemory } from './memory.ts'

@@ -7,7 +7,7 @@
  * It is read as the word of a stranger before anything is kept of it.
  */
 
-import { inspectProgram } from '@qualy/program'
+import { inspectProgram, usesFloats } from '@qualy/program'
 import { Sandbox, type SandboxError } from '@qualy/plugin-sandbox/service'
 import type { Principal } from '@qualy/rbac-contract'
 import type { LanguageAnswer, LanguageQuestion } from '@qualy/sandbox/language'
@@ -111,6 +111,9 @@ export const languageToolsLayer: Layer.Layer<LanguageTools, never, Sandbox | For
         const issues = inspectProgram(bytes)
         if (issues.length > 0) {
           return yield* outage('a compiled formula is no program', issues.join(', '))
+        }
+        if (usesFloats(bytes)) {
+          return yield* outage('a compiled formula computes with floating point', plugin)
         }
         return { program: bytes, problems, toolchain }
       })
