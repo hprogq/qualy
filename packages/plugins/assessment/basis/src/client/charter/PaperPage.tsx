@@ -109,7 +109,8 @@ export function PaperPage({
         <span
           key={n}
           data-mark={tone}
-          {...stylex.props(styles.mark(l, t, r - l, b - t), TONES[tone])}
+          // there is nothing to be marked before there is a page
+          {...stylex.props(styles.mark(l, t, r - l, b - t), TONES[tone], !there && styles.coming)}
         />
       ))}
       {children}
