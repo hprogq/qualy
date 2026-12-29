@@ -4,6 +4,7 @@ import { linkStyles } from '@qualy/ui/link-styles'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { ProviderView } from '../../api.ts'
 import { modelFacts } from '../facts.ts'
+import { room } from './sizes.stylex.ts'
 import * as m from '#messages'
 
 // Whoever works for the abilities: who they are, where it happens, with what,
@@ -21,9 +22,12 @@ const styles = stylex.create({
     transitionProperty: 'box-shadow',
     transitionDuration: { default: '180ms', [REDUCE]: '0s' },
   },
-  /** the reader is at it, or at something that goes to it */
+  /** the reader is at it, or at something that goes to it, where the two stand side by side */
   lit: {
-    boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 62%, ${tokens.surface}), 0 1px 2px oklch(0 0 0 / 0.035)`,
+    boxShadow: {
+      default: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 62%, ${tokens.surface}), 0 1px 2px oklch(0 0 0 / 0.035)`,
+      [room.narrow]: `inset 0 0 0 1px ${tokens.border}, 0 1px 2px oklch(0 0 0 / 0.035)`,
+    },
   },
   named: (name: string) => ({ anchorName: name }),
   none: {

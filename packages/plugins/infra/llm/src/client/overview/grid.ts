@@ -2,12 +2,12 @@ import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { room } from './sizes.stylex.ts'
 
 // The overview is two columns from its top to its foot: what the institution
 // decides on the left, and beside it whoever and whatever that rests on. By
 // the room the sheet has, not the window's: an open assistant takes some.
 
-const NARROW = '@container overview (max-width: 759.98px)'
 /** a browser that cannot lay a wire from one card to another draws the cards alone */
 const UNWIRED = '@supports not (anchor-name: --plug)'
 
@@ -36,7 +36,7 @@ export const grid = stylex.create({
     display: 'grid',
     gridTemplateColumns: {
       default: `minmax(0, 1fr) ${String(BESIDE)}px`,
-      [NARROW]: 'minmax(0, 1fr)',
+      [room.narrow]: 'minmax(0, 1fr)',
     },
     gridAutoRows: 'max-content',
     alignContent: 'start',
@@ -47,7 +47,7 @@ export const grid = stylex.create({
       position: 'absolute',
       insetBlock: 0,
       insetInlineEnd: 0,
-      display: { default: 'block', [NARROW]: 'none' },
+      display: { default: 'block', [room.narrow]: 'none' },
       width: BESIDE,
       boxSizing: 'border-box',
       borderInlineStartWidth: 1,
@@ -61,14 +61,14 @@ export const grid = stylex.create({
     minWidth: 0,
     paddingBlock: '20px 26px',
     paddingInlineStart: 'var(--edge)',
-    paddingInlineEnd: { default: LEFT, [NARROW]: 'var(--edge)' },
+    paddingInlineEnd: { default: LEFT, [room.narrow]: 'var(--edge)' },
   },
   right: {
     position: 'relative',
     minWidth: 0,
     paddingBlock: '20px 26px',
-    paddingInlineStart: { default: BETWEEN - LEFT, [NARROW]: 'var(--edge)' },
-    paddingInlineEnd: { default: 24, [NARROW]: 'var(--edge)' },
+    paddingInlineStart: { default: BETWEEN - LEFT, [room.narrow]: 'var(--edge)' },
+    paddingInlineEnd: { default: 24, [room.narrow]: 'var(--edge)' },
   },
   across: {
     position: 'relative',
@@ -84,9 +84,9 @@ export const grid = stylex.create({
     backgroundColor: tokens.divider,
   },
   // between two that stand under each other only where there is one column
-  fold: { display: { default: 'none', [NARROW]: 'block' } },
+  fold: { display: { default: 'none', [room.narrow]: 'block' } },
   /** what is only drawn while there is room between the two */
-  wired: { display: { default: 'block', [NARROW]: 'none', [UNWIRED]: 'none' } },
+  wired: { display: { default: 'block', [room.narrow]: 'none', [UNWIRED]: 'none' } },
   head: {
     display: 'flex',
     minHeight: 32,

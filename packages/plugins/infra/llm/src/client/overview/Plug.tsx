@@ -10,7 +10,7 @@ import type { CapabilityState, ProviderView } from '../../api.ts'
 import { type Stage, waitsFor } from '../stage.ts'
 import { Cell } from './Cell.tsx'
 import { ProviderCard } from './ProviderCard.tsx'
-import { sizes } from './sizes.stylex.ts'
+import { room, sizes } from './sizes.stylex.ts'
 import { cardOf } from './wire-names.ts'
 import { FromPort, ToPort, Wire, type Wired } from './Wires.tsx'
 import * as m from '#messages'
@@ -43,9 +43,13 @@ const styles = stylex.create({
     transitionProperty: 'background-color, box-shadow',
     transitionDuration: { default: '180ms', [REDUCE]: '0s' },
   },
-  /** the reader is at it, or at something it goes to */
+  // The reader is at it, or at something it goes to. In one column nothing
+  // runs from the one to the other, and there is nothing to bring out.
   lit: {
-    boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 62%, ${tokens.surface}), 0 1px 2px oklch(0 0 0 / 0.035)`,
+    boxShadow: {
+      default: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 62%, ${tokens.surface}), 0 1px 2px oklch(0 0 0 / 0.035)`,
+      [room.narrow]: `inset 0 0 0 1px ${tokens.border}, 0 1px 2px oklch(0 0 0 / 0.035)`,
+    },
   },
   // one that is not opened lies flat
   flat: { backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1px ${tokens.border}` },

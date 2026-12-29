@@ -6,3 +6,8 @@ export const sizes = stylex.defineConsts({
   tall: '84px',
   gap: '10px',
 })
+
+/** where there is room for one column only: by the sheet's own width, an open assistant takes some of it */
+export const room = stylex.defineConsts({
+  narrow: '@container overview (max-width: 759.98px)',
+})

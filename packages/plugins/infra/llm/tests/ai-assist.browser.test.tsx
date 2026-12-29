@@ -348,6 +348,23 @@ describe('the overview of an institution that uses AI', () => {
     await expect.poll(lit).toEqual(['one', 'test.rooms', 'wire'])
   })
 
+  it('brings nothing out in one column, where nothing runs from one to the other', async () => {
+    await page.viewport(390, 844)
+    await show(view())
+    const rooms = page.getByTestId('ai-abilities').getByRole('button', { name: '会议室预订' })
+    await expect.element(rooms).toBeVisible()
+    const looks = () =>
+      ['[data-ability="test.rooms"]', '[data-provider="one"]'].map(
+        (card) => getComputedStyle(document.querySelector(card)!).boxShadow,
+      )
+    const before = looks()
+    await rooms.hover()
+    await expect.poll(lit).toContain('test.rooms')
+    // as long as it would take to be seen
+    await new Promise((done) => setTimeout(done, 300))
+    expect(looks()).toEqual(before)
+  })
+
   it('goes on without its figures where they cannot be counted', async () => {
     await show(view(), { use: () => Effect.fail(apiError('BAD_REQUEST')) })
     await expect.element(page.getByTestId('ai-processing').getByText('服务商甲')).toBeVisible()
