@@ -27,6 +27,8 @@ interface EntryChecks {
     readonly context: (width: number) => Promise<BrowserContext>
   }[]
   readonly records: Readonly<Record<string, { readonly id: string; readonly missing?: boolean }>>
+  /** pages that lead on where they have nothing to ask of whoever opens them */
+  readonly leadOn: readonly string[]
   readonly hydrated: (page: Page) => Promise<unknown>
   readonly check: (name: string, ok: boolean, detail?: unknown) => void
 }
@@ -82,6 +84,7 @@ export const acceptEntries = async ({
   expectedPages,
   viewers,
   records,
+  leadOn,
   hydrated,
   check,
 }: EntryChecks) => {
@@ -148,6 +151,8 @@ export const acceptEntries = async ({
               fronts.has(entry.path) &&
               matches.some((id) => id.startsWith('page:')) &&
               new URL(page.url()).pathname !== address
+            const nothingAsked =
+              leadOn.includes(entry.id) && new URL(page.url()).pathname !== address
             const serverFailed = html === undefined || /<template\b[^>]*\bdata-dgst=/.test(html)
             const failed = page
               .getByTestId('session-recovery')
@@ -157,7 +162,7 @@ export const acceptEntries = async ({
               response.headers()['cache-control'] === 'private, no-store' &&
               !serverFailed &&
               errors.length === 0 &&
-              (matched || signedInRedirect || ledOn) &&
+              (matched || signedInRedirect || ledOn || nothingAsked) &&
               !(await failed.isVisible())
             check(`renders and hydrates the plugin entry (${label})`, ok, {
               status: response?.status(),

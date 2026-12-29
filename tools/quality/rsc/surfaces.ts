@@ -5,6 +5,7 @@ import { SLOT_REFERENCE_PATH, slotReferenceHref } from '@qualy/ui-contract'
 import { collectWebPlugins } from '@qualy/web-build/collect'
 import { acceptAccessPaint } from './access-paint.ts'
 import { acceptEntries } from './entries.ts'
+import { pageFirstScreen } from './first-screens.ts'
 import {
   hydrated,
   inPage,
@@ -17,6 +18,7 @@ import {
 import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
 import { LANGUAGE } from '../support/formula-chain.ts'
 import { accounts, check, type Scratch, site } from './run.ts'
+import { startedBatchFor } from './world.ts'
 
 // What a page may do under the policy and the reader's grants.
 
@@ -583,7 +585,73 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
       charterId: { id: '00000000-0000-4000-8000-000000000003', missing: true },
       instanceId: { id: '00000000-0000-4000-8000-000000000002', missing: true },
     },
+    // nobody here has anything to answer: `askedFirst` is about somebody who has
+    leadOn: ['agreements/ask'],
     hydrated,
     check,
   })
+}
+
+/**
+ * A page that stands before every other for whoever has something to answer.
+ *
+ * The server itself leads them to it from wherever they were going, and draws
+ * it: nobody sees the page they asked for first, or an empty one. Once it is
+ * answered they go on to where they were going, and it is not in the way again.
+ */
+export const askedFirst = async (browser: Browser, scratch: Scratch) => {
+  const batch = await startedBatchFor(scratch, 'RSC asked first')
+  const cookie = await sessionOf('admin')
+  const write = async <Answer>(method: string, address: string, input: object) => {
+    const response = await fetch(`${site}/api${address}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    if (!response.ok) {
+      throw new Error(`${method} ${address}: ${response.status} ${await response.text()}`)
+    }
+    return (await response.json()) as Answer
+  }
+  // the institution opens something people have to agree to, and a round has it on
+  const opening = {
+    kind: 'enable',
+    capabilities: ['assessment.check'],
+    details: { legalName: 'Acceptance', department: 'Records', contact: 'records@example.edu' },
+  }
+  const { digest } = await write<{ digest: string }>('POST', '/llm/settings/preview', opening)
+  await write('POST', '/llm/settings/change', { ...opening, digest, accepted: true })
+  await write('PUT', `/assessment/batches/${batch}/checks/policy`, { enabled: true, repeats: null })
+
+  const going = '/account/profile?from=acceptance'
+  await pageFirstScreen(browser, {
+    name: 'a page that asks before any other',
+    who: 'student',
+    address: going,
+    content: 'agreements-ask',
+    reads: [/^\/iam\/self\/agreements(?:\?|$)/],
+  })
+  const context = await signedInContext(browser, 'student')
+  const page = await context.newPage()
+  const at = () => new URL(page.url())
+  const there = ({ pathname, search }: URL) => pathname + search === going
+  try {
+    await page.goto(site + going)
+    await hydrated(page)
+    check(
+      'leads whoever has something to answer to where it is asked',
+      at().pathname === '/agreements' && at().searchParams.get('next') === going,
+      { at: page.url() },
+    )
+    await page.locator('[data-say="declined"]').click()
+    const on = await page.waitForURL(there, { timeout: 5_000 }).then(
+      () => true,
+      () => false,
+    )
+    check('lets them go on to where they were going', on, { at: page.url() })
+    await page.goto(site + going)
+    check('is not in the way again once it is answered', there(at()), { at: page.url() })
+  } finally {
+    await context.close()
+  }
 }

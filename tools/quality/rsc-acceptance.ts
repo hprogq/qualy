@@ -31,6 +31,7 @@ import { cancellation, cookies, publicAssetNames, refusals } from './rsc/request
 import { accounts, apiPort, check, dist, results, site, step } from './rsc/run.ts'
 import { changedHands, loginMethodsUnread, ownSessionChanges, sessionWent } from './rsc/sessions.ts'
 import {
+  askedFirst,
   frozenLiveChannels,
   grantSurfaces,
   guardedNavigation,
@@ -401,6 +402,8 @@ const checks = async () => {
   await step('a page with edits', () => guardedNavigation(browser, batch))
   await step('live channels', () => frozenLiveChannels(browser, batch))
   await step('every page of the plugins', () => pluginEntries(browser, scratch, batch))
+  // the last: from here on somebody is led to another page than the one they ask for
+  await step('what is asked before any page', () => askedFirst(browser, scratch))
 }
 
 let server: QualyServer | undefined
@@ -422,6 +425,12 @@ try {
       DATABASE_URL: scratch.url,
       QUALY_MAIL_DEFAULT_BACKEND: 'smtp',
       NODE_ENV: undefined,
+      // models by name alone, for abilities to be there to open: nothing here
+      // is ever sent to one, and the address is nobody's
+      QUALY_LLM_BAILIAN_BASE_URL: 'https://models.invalid/compatible-mode/v1',
+      QUALY_LLM_BAILIAN_API_KEY: 'acceptance',
+      QUALY_LLM_TOKENHUB_API_KEY: 'acceptance',
+      QUALY_LLM_MADE_UP_DATA: 'true',
       // the filing records the sign-in page sets in its foot, when a run
       // wants the page as a deployment that has them draws it
       ...Object.fromEntries(
