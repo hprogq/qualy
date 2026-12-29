@@ -38,7 +38,7 @@ function Bar({
   share,
 }: {
   readonly word: string
-  readonly figure: string | null
+  readonly figure: string
   readonly share: number
 }) {
   return (
@@ -64,13 +64,4 @@ function Bar({
 /** how much of a file is there */
 export const Uploads = ({ done }: { readonly done: number }) => (
   <Bar word={m.reads_uploading()} figure={m.reads_share({ share: done })} share={done} />
-)
-
-/** how far a file has been read, page by page; nobody knows how many until it is open */
-export const Reads = ({ done, of }: { readonly done: number; readonly of: number | null }) => (
-  <Bar
-    word={m.reads_reading()}
-    figure={of === null ? null : m.reads_pages({ done: Math.min(done + 1, of), of })}
-    share={of === null || of === 0 ? 0 : done / of}
-  />
 )

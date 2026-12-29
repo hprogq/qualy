@@ -86,6 +86,16 @@ describe('a page read twice', () => {
     ])
   })
 
+  it('says which rows have the same words in other cells', () => {
+    const { doubts, moved } = twiceRead(
+      1,
+      lines('序号|名称|类别|等级', '1|澄州中心|焊接|甲级', '2|远江中心||乙级'),
+      lines('序号|名称|类别|等级', '1|澄州中心|焊接|甲级', '2|远江中心|乙级|'),
+    )
+    expect(doubts).toEqual([])
+    expect(moved).toEqual([{ line: '1-3', cells: ['2', '远江中心', '乙级', ''] }])
+  })
+
   it('takes marks for marks, and those in a number for a part of it', () => {
     const asked = (one: string, other: string) =>
       twiceRead(1, lines(one), lines(other)).doubts.map(({ readings }) => readings)

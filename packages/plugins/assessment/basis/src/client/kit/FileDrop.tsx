@@ -4,20 +4,18 @@ import { Dropzone, DropWords } from '@qualy/ui/dropzone'
 import { Spinner } from '@qualy/ui/spinner'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
-import { Uploads } from '../library/Reads.tsx'
+import { FILE_MOST } from './files.ts'
+import { Uploads } from './Uploads.tsx'
 import * as m from '#messages'
 
 const styles = stylex.create({
-  drop: { minHeight: 176, borderRadius: 14 },
+  drop: { minHeight: 148, gap: 2, borderRadius: 12, borderWidth: 1.5 },
   tall: { minHeight: 220 },
   glyph: { width: 20, height: 20, marginBlockEnd: 5, color: tokens.mutedForeground },
-  word: { fontSize: 14, lineHeight: '22px', fontWeight: 500, color: tokens.foreground },
+  word: { fontSize: 14, lineHeight: '22px', fontWeight: 600, color: tokens.foreground },
   more: { fontSize: 13, lineHeight: '20px', color: tokens.mutedForeground },
   way: { width: 280, maxWidth: '100%' },
 })
-
-/** a file larger than this is not opened by the server */
-const FILE_MOST = 20 * 1024 * 1024
 
 /** a file on its way: how much of it is there, and null once something is made of it */
 export interface Sending {

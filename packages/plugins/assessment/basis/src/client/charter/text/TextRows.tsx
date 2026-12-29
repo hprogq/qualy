@@ -9,6 +9,7 @@ import { Facts } from '../../kit/Facts.tsx'
 import { clauseName } from '../clause-names.ts'
 import { mayMerge, mayMove } from './acts.ts'
 import { ClauseRow } from './ClauseRow.tsx'
+import { stretchesOf, wordsOf } from '../../../search/words.ts'
 import { cutsIn } from './cuts.ts'
 import { doubtsAt } from './doubts.ts'
 import { seatsOf } from './layout.ts'
@@ -57,6 +58,7 @@ const styles = stylex.create({
   nothing: { margin: 0, paddingBlock: 40, color: tokens.mutedForeground },
 })
 
+const NO_WORDS: readonly string[] = []
 const NO_DOUBTS: readonly never[] = []
 const NO_PARAGRAPHS: readonly Paragraph[] = []
 
@@ -142,6 +144,15 @@ export function TextRows({
   // what is chosen has all that stands under it with it
   const chosen = useMemo(() => withUnder(rows, hand.chosen), [rows, hand.chosen])
   const several = hand.chosen.size > 1
+  // what was typed is looked for as it stands, and by its words where nothing says it like that
+  const words = useMemo(() => {
+    const phrase = find.trim()
+    if (phrase === '') return NO_WORDS
+    const whole = [phrase]
+    return rows.some(({ topic, body }) => stretchesOf(`${topic}\n${body}`, whole).length > 0)
+      ? whole
+      : wordsOf(phrase)
+  }, [rows, find])
   const numbered = rows.findIndex(({ label }) => label !== '')
   return (
     <div
@@ -181,7 +192,7 @@ export function TextRows({
             first={at === 0}
             names={headsOthers(rows, at)}
             preamble={numbered > 0 && at < numbered && row.kind === 'clause' && row.depth === 0}
-            find={find}
+            find={words}
             hot={hot && !here}
             chosen={
               here

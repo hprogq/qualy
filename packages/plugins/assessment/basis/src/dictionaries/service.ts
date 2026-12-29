@@ -20,6 +20,7 @@ import { type FromClauseMethods, makeFromClause } from './from-clause.ts'
 import { type ImportingMethods, makeImporting } from './importing.ts'
 import { type LookupMethods, makeLookup } from './looking.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
+import { makeSources, type SourceMethods } from './sources.ts'
 import { makeViewing, type ViewingMethods } from './viewing.ts'
 
 /**
@@ -29,6 +30,7 @@ import { makeViewing, type ViewingMethods } from './viewing.ts'
 export class Dictionaries extends Context.Service<
   Dictionaries,
   ViewingMethods &
+    SourceMethods &
     EditingMethods &
     FromClauseMethods &
     ImportingMethods &
@@ -45,6 +47,7 @@ const make = Effect.gen(function* () {
   const access = makeDictionaryAccess(context, rbac)
   return Dictionaries.of({
     ...makeViewing(context, access, rounds),
+    ...makeSources(context, access),
     ...makeEditing(context, access),
     ...makeFromClause(context),
     ...makeImporting(context),

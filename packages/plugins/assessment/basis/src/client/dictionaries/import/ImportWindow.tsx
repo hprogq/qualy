@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { Field, FormDialog } from '@qualy/ui/admin'
@@ -22,10 +22,14 @@ const styles = stylex.create({
 function ImportForm({
   units,
   first,
+  brought,
+  onReading,
   onClose,
 }: {
   readonly units: readonly LibraryUnit[]
   readonly first: string | null
+  readonly brought: readonly File[]
+  readonly onReading: () => void
   readonly onClose: () => void
 }) {
   const { assessmentBasis } = useApi(basisApi)
@@ -34,6 +38,14 @@ function ImportForm({
   const queryClient = useQueryClient()
   const navigate = usePageNavigate()
   const files = useFiles()
+  const { add } = files
+  /** what was let go over the page is on its way as soon as the window is open, and once */
+  const taken = useRef<readonly File[] | null>(null)
+  useEffect(() => {
+    if (taken.current === brought) return
+    taken.current = brought
+    if (brought.length > 0) add(brought)
+  }, [brought, add])
   const [unit, setUnit] = useState(
     () => (units.find(({ id }) => id === first) ?? units[0])?.id ?? null,
   )
@@ -41,7 +53,7 @@ function ImportForm({
   const [making, setMaking] = useState(false)
 
   const wanted = files.files.flatMap(({ opened, chosen }) =>
-    opened === null || chosen.size === 0
+    opened === null || (chosen.size === 0 && !opened.scanned)
       ? []
       : [{ importId: opened.importId, tables: [...chosen].toSorted((a, b) => a - b), opened }],
   )
@@ -55,18 +67,20 @@ function ImportForm({
     if (!ready || unit === null) return
     setMaking(true)
     try {
-      const { dictionaryIds } = await run(
+      const { dictionaryIds, reading } = await run(
         assessmentBasis.createDictionariesFromFiles({
           payload: {
             orgNodeId: unit,
             files: wanted.map(({ importId, tables: some }) => ({ importId, tables: some })),
-            together: together || tables.length === 1,
+            together: tables.length > 0 && (together || tables.length === 1),
           },
         }),
       )
       const [only, ...others] = dictionaryIds
       onClose()
-      if (others.length > 0) toast.success(m.import_made({ count: dictionaryIds.length }))
+      // what is read first is followed where everything stands that is not published
+      if (reading > 0) onReading()
+      else if (others.length > 0) toast.success(m.import_made({ count: dictionaryIds.length }))
       else if (only !== undefined) {
         navigate('assessment-basis/dictionary', { params: { dictionaryId: only } })
       }
@@ -137,6 +151,10 @@ export function ImportWindow({
   readonly units: readonly LibraryUnit[]
   /** the unit that is open on the page, where it is one of them */
   readonly first: string | null
+  /** files that were let go over the page */
+  readonly brought: readonly File[]
+  /** some of them are read now, and become dictionaries after that */
+  readonly onReading: () => void
   readonly onClose: () => void
 }) {
   return open ? <ImportForm {...form} /> : null

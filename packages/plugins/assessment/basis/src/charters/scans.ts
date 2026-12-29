@@ -38,14 +38,21 @@ export const seated = <D extends { readonly line: string }>(
   })
 }
 
+/** a row both of them read alike, and the second put into other cells */
+export interface MovedDraft {
+  readonly line: string
+  readonly cells: readonly string[]
+}
+
 export interface TwiceRead {
   readonly lines: readonly PageLine[]
   readonly doubts: readonly DoubtDraft[]
+  readonly moved: readonly MovedDraft[]
   /** whether so much of it was read differently that nobody can be sure of any of it */
   readonly unclear: boolean
 }
 
-interface HeldAgainst extends Omit<TwiceRead, 'unclear'> {
+interface HeldAgainst extends Omit<TwiceRead, 'unclear' | 'moved'> {
   /** how much of what both of them read they read differently, from 0 to 1 */
   readonly apart: number
   /** how many letters somebody has to look at */
@@ -381,6 +388,26 @@ const UNCLEAR_LEAST = 4
 /** and as much of it as this means that one of them did not read this page at all */
 const STRANGERS = 0.5
 
+/** the rows of the first that the second has letter for letter, with a cell somewhere else */
+const movedIn = (
+  lines: readonly PageLine[],
+  own: readonly Row[],
+  theirs: readonly Row[],
+): readonly MovedDraft[] => {
+  const evenly = (row: Row) => row.text.normalize('NFKC').toLowerCase().replaceAll(/\s/gu, '')
+  const rows = new Map(theirs.map((row) => [evenly(row), row.cells]))
+  return own.flatMap((row, at) => {
+    const [ones, others] = [row.cells, rows.get(evenly(row))]
+    return ones !== undefined &&
+      others?.length === ones.length &&
+      others.some(
+        (cell, n) => evenly({ ...row, text: cell }) !== evenly({ ...row, text: ones[n]! }),
+      )
+      ? [{ line: lines[at]!.id, cells: others }]
+      : []
+  })
+}
+
 export const twiceRead = (
   page: number,
   first: readonly ReadLine[],
@@ -391,8 +418,13 @@ export const twiceRead = (
   const ordered = asRead.asked === 0 ? asRead : heldAgainst(page, own, inTheOrderOf(own, theirs))
   const { lines, doubts, apart } = ordered.asked < asRead.asked ? ordered : asRead
   // two that have next to nothing in common say nothing of any place on it
-  if (apart > STRANGERS) return { lines, doubts: [], unclear: true }
-  return { lines, doubts, unclear: apart > UNCLEAR && doubts.length >= UNCLEAR_LEAST }
+  if (apart > STRANGERS) return { lines, doubts: [], moved: [], unclear: true }
+  return {
+    lines,
+    doubts,
+    moved: movedIn(lines, own, theirs),
+    unclear: apart > UNCLEAR && doubts.length >= UNCLEAR_LEAST,
+  }
 }
 
 /** as much of a line as both have to have seen for it to be one */

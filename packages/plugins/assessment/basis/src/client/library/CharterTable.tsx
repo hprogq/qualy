@@ -1,72 +1,81 @@
-import * as stylex from '@stylexjs/stylex'
 import { LibraryTable } from '@qualy/web-table/library-table'
 import type { ListedCharter } from '../api.ts'
-import { Tag } from '../kit/Tag.tsx'
-import { useDay } from '../words/use-day.ts'
+import { StateWord } from '../kit/StateWord.tsx'
+import { usePublished } from '../words/use-published.ts'
+import { standingOf } from './standing-of.ts'
 import * as m from '#messages'
 
-const styles = stylex.create({
-  tags: { display: 'inline-flex', flexShrink: 0, gap: 6 },
-})
-
-/** how one stands, where there is anything to say of it */
-export function CharterTags({ charter }: { readonly charter: ListedCharter }) {
-  const { withdrawn, upcoming, revising, offered } = charter
-  if (!withdrawn && !upcoming && !revising && !offered) return null
-  return (
-    <span {...stylex.props(styles.tags)}>
-      {withdrawn ? (
-        <Tag>{m.charter_withdrawn()}</Tag>
-      ) : (
-        upcoming && <Tag>{m.charter_upcoming()}</Tag>
-      )}
-      {revising && <Tag tone="due">{m.charter_revising()}</Tag>}
-      {offered && <Tag tone="line">{m.charter_offered()}</Tag>}
-    </span>
-  )
-}
-
+/** the charters in force, and after them those that no longer are */
 export function CharterTable({
   charters,
+  oldest,
+  onTurn,
   onOpen,
 }: {
+  /** missing for as long as they are on their way */
   readonly charters: readonly ListedCharter[] | undefined
+  readonly oldest: boolean
+  readonly onTurn: () => void
   readonly onOpen: (id: string) => void
 }) {
-  const day = useDay()
+  const published = usePublished()
   return (
     <LibraryTable
-      name={m.charter_column()}
+      whole
+      name={m.charter_name()}
       testId={{ table: 'charters', row: 'charter' }}
       rows={charters?.map((one) => ({
         ...one,
         name: one.title,
-        description: null,
-        tag: <CharterTags charter={one} />,
+        description: one.code,
+        quiet: one.withdrawn,
       }))}
       onOpen={onOpen}
       columns={[
-        { key: 'unit', name: m.charter_unit(), width: 148, cell: ({ unit }) => unit.name },
         {
-          key: 'code',
-          name: m.charter_code(),
-          width: 178,
-          yields: 'sooner',
-          cell: ({ code }) => code,
-          said: ({ code }) => code ?? undefined,
+          key: 'unit',
+          name: m.charter_unit(),
+          width: 138,
+          yields: 'later',
+          cell: ({ unit }) => unit.name,
+          said: ({ unit }) => unit.name,
         },
         {
-          key: 'from',
-          name: m.charter_effective(),
-          width: 138,
-          cell: ({ effectiveOn }) => (effectiveOn === null ? null : day(effectiveOn)),
+          key: 'state',
+          name: m.charter_state(),
+          width: 150,
+          cell: (one) => {
+            const { words, tone } = standingOf(one)
+            return <StateWord tone={tone}>{words}</StateWord>
+          },
+        },
+        {
+          key: 'clauses',
+          name: m.view_clauses(),
+          width: 64,
+          yields: 'first',
+          ends: true,
+          cell: ({ clauses }) => clauses,
         },
         {
           key: 'uses',
           name: m.charter_uses(),
-          width: 92,
-          yields: 'later',
-          cell: ({ uses }) => (uses === 0 ? null : uses),
+          width: 88,
+          yields: 'sooner',
+          ends: true,
+          cell: ({ uses }) => (uses === 0 ? '–' : uses),
+        },
+        {
+          key: 'published',
+          name: m.charter_published(),
+          width: 156,
+          ends: true,
+          order: {
+            way: oldest ? 'ascending' : 'descending',
+            label: oldest ? m.order_newest() : m.order_oldest(),
+            onTurn,
+          },
+          cell: ({ publishedAt }) => published(publishedAt),
         },
       ]}
     />

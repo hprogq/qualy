@@ -1,7 +1,8 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { figuresIn, partsOf, seenOf } from '../../charters/clause-parts.ts'
+import { FoundWords } from './FoundWords.tsx'
 
 // What a clause says: a paragraph to a line, and its tables as tables. Words
 // somebody looked for are lit where they stand.
@@ -30,30 +31,19 @@ const styles = stylex.create({
   },
   head: { fontWeight: 500, backgroundColor: tokens.surfaceInset },
   figure: { textAlign: 'end' },
-  found: { borderRadius: 2, color: 'inherit', backgroundColor: 'rgb(250 204 21 / 0.36)' },
 })
 
-/** some text with the words looked for lit in it */
-export function Lit({ text, find }: { readonly text: string; readonly find: string }) {
-  if (find === '') return text
-  const pieces = text.split(find)
-  if (pieces.length === 1) return text
-  return pieces.map((piece, at) => (
-    <Fragment key={at}>
-      {at > 0 && <mark {...stylex.props(styles.found)}>{find}</mark>}
-      {piece}
-    </Fragment>
-  ))
-}
+/** nobody looks for anything */
+const NOTHING: readonly string[] = []
 
 /** a table as it looked in the file: cells that are one drawn as one, and figures under one another */
 export function TableText({
   rows,
-  find = '',
+  find = NOTHING,
   cell,
 }: {
   readonly rows: readonly (readonly string[])[]
-  readonly find?: string
+  readonly find?: readonly string[]
   /** what stands in the place of what a cell says: whoever writes in it */
   readonly cell?: (row: number, column: number, text: string) => ReactNode
 }): ReactNode {
@@ -71,7 +61,7 @@ export function TableText({
                   ...(across > 1 ? { colSpan: across } : {}),
                   ...(down > 1 ? { rowSpan: down } : {}),
                 }
-                const says = cell?.(at, n, text) ?? <Lit text={text} find={find} />
+                const says = cell?.(at, n, text) ?? <FoundWords text={text} words={find} />
                 const own = figures.has(n) && across === 1 && styles.figure
                 return at === 0 ? (
                   <th
@@ -96,11 +86,18 @@ export function TableText({
   )
 }
 
-export function ClauseText({ body, find = '' }: { readonly body: string; readonly find?: string }) {
+export function ClauseText({
+  body,
+  find = NOTHING,
+}: {
+  readonly body: string
+  /** words somebody looks for */
+  readonly find?: readonly string[]
+}) {
   return partsOf(body).map((part, at) =>
     part.kind === 'text' ? (
       <span key={at} {...stylex.props(styles.text)}>
-        <Lit text={part.text} find={find} />
+        <FoundWords text={part.text} words={find} />
       </span>
     ) : (
       <TableText key={at} rows={part.rows} find={find} />

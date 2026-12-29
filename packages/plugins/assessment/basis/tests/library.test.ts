@@ -49,7 +49,7 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
       Effect.gen(function* () {
         const { charterId } = yield* w.bring(w.units.north, words(RULES), '仓库 2025.txt')
         const content = yield* w.draftOf(charterId)
-        const list = yield* w.charters.imports(w.admin, { need: 'ready' })
+        const list = yield* w.charters.pending(w.admin, {})
         const early = yield* w.charters.list(w.admin, {})
         yield* w.publish(charterId)
         const after = yield* w.charters.list(w.admin, {})
@@ -87,17 +87,28 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
     expect(content.edition.dropped).toEqual([
       { lines: ['1-1'], text: '仓库安全管理办法', why: 'title' },
     ])
-    expect(list.items[0]).toMatchObject({ need: 'ready', doubts: 0, likely: null })
+    expect(list.items).toMatchObject([
+      { title: '仓库安全管理办法', state: 'proofreading', doubts: 0, likely: null },
+    ])
     // nothing of it is there for anybody until it is published
     expect(early.total).toBe(0)
     expect(after.items).toMatchObject([
-      { title: '仓库安全管理办法', unit: { name: '北区' }, offered: false, uses: 0 },
+      {
+        title: '仓库安全管理办法',
+        unit: { name: '北区' },
+        withdrawn: false,
+        revising: false,
+        // its articles, and not what stands under them
+        clauses: 5,
+        uses: 0,
+        publishedAt: expect.anything(),
+      },
     ])
     expect(overview).toMatchObject({
       all: 1,
-      units: [{ name: '北区', many: 1 }],
+      units: [{ name: '北区', depth: 0, many: 1 }],
       offered: 0,
-      inHand: { all: 0 },
+      pending: { all: 0, due: 0 },
     })
   })
 
@@ -314,10 +325,10 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
           w.units.north,
           lockedPaper('open sesame', ['Article 1 Helmets are worn.', 'Article 2 Gates are shut.']),
         )
-        const states = [yield* w.charters.imports(w.admin, { need: 'attention' })]
+        const states = [yield* w.charters.pending(w.admin, {})]
         yield* w.charters.unlock(w.admin, charterId, 'wrong')
         yield* w.work(readHandler, editionId)
-        states.push(yield* w.charters.imports(w.admin, {}))
+        states.push(yield* w.charters.pending(w.admin, {}))
         yield* w.charters.unlock(w.admin, charterId, 'open sesame')
         const waits = yield* w.waiting('assessment.charter.read', editionId)
         yield* w.work(readHandler, editionId)
@@ -365,13 +376,26 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
             'two.txt',
           ),
         ]
-        const { items } = yield* w.charters.imports(w.admin, {})
-        return { came: came.map(({ editionId }) => editionId), items }
+        const listed = (more = {}) =>
+          Effect.map(w.charters.pending(w.admin, more), ({ items }) =>
+            items.map(({ charterId, state }) => ({ charterId, state })),
+          )
+        return {
+          came: came.map(({ charterId }) => charterId),
+          newest: yield* listed(),
+          oldest: yield* listed({ order: 'oldest' }),
+          sought: yield* listed({ search: 'TWO txt' }),
+        }
       }),
     )
-    expect(result.items.map(({ editionId }) => editionId)).toEqual(result.came.toReversed())
+    const ids = (some: readonly { readonly charterId: string }[]) =>
+      some.map(({ charterId }) => charterId)
+    expect(ids(result.newest)).toEqual(result.came.toReversed())
+    expect(ids(result.oldest)).toEqual(result.came)
     // they are not all waited for by the same thing, and are in no groups for it
-    expect(new Set(result.items.map(({ need }) => need)).size).toBeGreaterThan(1)
+    expect(new Set(result.newest.map(({ state }) => state)).size).toBeGreaterThan(1)
+    // every word of what is looked for, in what it is called or in what its file is
+    expect(ids(result.sought)).toEqual([result.came[2]])
   })
 
   it('never says fewer pages are read than there were, in whatever order they come', async () => {
@@ -386,7 +410,7 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
         const said: number[] = []
         for (const read of [2, 1, 3, 2]) {
           yield* pagesReadBy(w.t, editionId, read, 3)
-          said.push((yield* w.charters.imports(w.admin, {})).items[0]!.pagesRead)
+          said.push((yield* w.charters.pending(w.admin, {})).items[0]!.pagesRead)
         }
         return said
       }),
@@ -409,7 +433,7 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
             orgNodeId: w.units.north,
           })
           const first = yield* Effect.flip(w.work(readHandler, editionId))
-          const halfway = yield* w.charters.imports(w.admin, {})
+          const halfway = yield* w.charters.pending(w.admin, {})
           yield* w.work(readHandler, editionId, 2)
           return { first, halfway, content: yield* w.draftOf(charterId) }
         }),
@@ -425,7 +449,6 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
     expect(result.first).toMatchObject({ _tag: 'TaskFailed' })
     expect(result.halfway.items[0]).toMatchObject({
       state: 'reading',
-      need: 'reading',
       pagesRead: 2,
       pagesTotal: 3,
     })

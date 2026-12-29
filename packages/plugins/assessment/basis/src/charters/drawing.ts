@@ -75,15 +75,24 @@ export const picturesAmong = (
 
 type Needs = Orm | Storage | Documents | Secrets
 
-const drawing = Effect.fn('Library.draw')(function* ({ tenantId, subject: editionId }: Task) {
-  const edition = yield* editionOf(tenantId, editionId)
-  if (edition === null || edition.state === 'dropped') return
+/** every page of a file that was not drawn before, kept as a picture of its own */
+export const drawPages = Effect.fnUntraced(function* ({
+  tenantId,
+  attachmentId,
+  ownerUserId,
+  password,
+}: {
+  readonly tenantId: string
+  readonly attachmentId: string
+  /** who brought the file, whose its pictures are as well */
+  readonly ownerUserId: string
+  readonly password?: string | undefined
+}) {
   const storage = yield* Storage
   const documents = yield* Documents
-  const bytes = yield* fileOf(storage, tenantId, edition.attachmentId)
+  const bytes = yield* fileOf(storage, tenantId, attachmentId)
   if (bytes === null) return
-  const password = yield* secretOf(yield* Secrets, tenantId, editionId)
-  const drawn = yield* picturesOf(tenantId, edition.attachmentId)
+  const drawn = yield* picturesOf(tenantId, attachmentId)
   let total = 1
   for (let from = 1; from <= Math.min(total, PAGES_MOST); from += AT_ONCE) {
     const wanted = Array.from({ length: AT_ONCE }, (_, n) => from + n)
@@ -105,7 +114,7 @@ const drawing = Effect.fn('Library.draw')(function* ({ tenantId, subject: editio
       const kept = yield* storage
         .keep({
           tenantId,
-          ownerUserId: edition.createdBy,
+          ownerUserId,
           filename: `page-${String(number)}.jpg`,
           mime: 'image/jpeg',
           bytes: Buffer.from(picture, 'base64'),
@@ -119,7 +128,7 @@ const drawing = Effect.fn('Library.draw')(function* ({ tenantId, subject: editio
               .insertInto('CharterPicture')
               .values({
                 tenantId,
-                attachmentId: edition.attachmentId,
+                attachmentId,
                 number,
                 pictureId: kept.id,
                 drawnAt: at,
@@ -130,13 +139,22 @@ const drawing = Effect.fn('Library.draw')(function* ({ tenantId, subject: editio
           )
           // somebody else drew it meanwhile: this one is nobody's, and is swept
           if (row === undefined) return
-          yield* storage
-            .bind({ tenantId, attachmentId: kept.id, ownerUserId: edition.createdBy })
-            .pipe(Effect.orDie)
+          yield* storage.bind({ tenantId, attachmentId: kept.id, ownerUserId }).pipe(Effect.orDie)
         }),
       )
     }
   }
+})
+
+const drawing = Effect.fn('Library.draw')(function* ({ tenantId, subject: editionId }: Task) {
+  const edition = yield* editionOf(tenantId, editionId)
+  if (edition === null || edition.state === 'dropped') return
+  yield* drawPages({
+    tenantId,
+    attachmentId: edition.attachmentId,
+    ownerUserId: edition.createdBy,
+    password: yield* secretOf(yield* Secrets, tenantId, editionId),
+  })
 })
 
 export const drawHandler: TaskHandler<Needs> = {

@@ -29,8 +29,8 @@ const editionDto = (
     publishedAt,
     publishedBy,
   }: EditionRow,
-  /** whether the reader may open the file it came as */
-  opens: boolean,
+  /** how large the files are that the reader may open */
+  sizes: ReadonlyMap<string, number>,
   /** the names of those who publish */
   names: ReadonlyMap<string, string>,
 ) => ({
@@ -40,7 +40,7 @@ const editionDto = (
   state,
   reason,
   fileName,
-  originalId: opens ? attachmentId : null,
+  original: sizes.has(attachmentId) ? { id: attachmentId, size: sizes.get(attachmentId)! } : null,
   paged,
   pagesRead,
   pagesTotal,
@@ -119,26 +119,40 @@ export const charterHandlers = handlersOf({
 
   listCharters: Effect.fn('assessmentBasis.listCharters.handler')(function* ({ query }) {
     const { offered, ...asked } = query
-    return yield* (yield* Charters).list(yield* CurrentUser, {
+    const { items, ...page } = yield* (yield* Charters).list(yield* CurrentUser, {
       ...asked,
+      offered: offered === 'true',
+    })
+    return {
+      ...page,
+      items: items.map((one) => ({
+        ...one,
+        publishedAt: new Date(one.publishedAt).toISOString(),
+      })),
+    }
+  }),
+
+  searchCharters: Effect.fn('assessmentBasis.searchCharters.handler')(function* ({ query }) {
+    const { offered, q, ...asked } = query
+    return yield* (yield* Charters).seek(yield* CurrentUser, {
+      ...asked,
+      sought: q,
       offered: offered === 'true',
     })
   }),
 
-  listCharterImports: Effect.fn('assessmentBasis.listCharterImports.handler')(function* ({
+  listPendingCharters: Effect.fn('assessmentBasis.listPendingCharters.handler')(function* ({
     query,
   }) {
-    return yield* (yield* Charters).imports(yield* CurrentUser, query)
+    const { items, ...page } = yield* (yield* Charters).pending(yield* CurrentUser, query)
+    return {
+      ...page,
+      items: items.map((one) => ({ ...one, broughtAt: new Date(one.broughtAt).toISOString() })),
+    }
   }),
 
   listCharterUnits: Effect.fn('assessmentBasis.listCharterUnits.handler')(function* () {
     return { units: yield* (yield* Charters).sharable(yield* CurrentUser) }
-  }),
-
-  searchCharterClauses: Effect.fn('assessmentBasis.searchCharterClauses.handler')(function* ({
-    query,
-  }) {
-    return { clauses: yield* (yield* Charters).search(yield* CurrentUser, query.q) }
   }),
 
   prepareCharterUpload: Effect.fn('assessmentBasis.prepareCharterUpload.handler')(function* ({
@@ -161,19 +175,19 @@ export const charterHandlers = handlersOf({
   }),
 
   getCharter: Effect.fn('assessmentBasis.getCharter.handler')(function* ({ params }) {
-    const { charter, current, draft, editions, names, ...detail } = yield* (yield* Charters).detail(
+    const charters = yield* Charters
+    const { charter, current, draft, editions, names, sizes, ...detail } = yield* charters.detail(
       yield* CurrentUser,
       params.charterId,
     )
-    const opens = detail.keeps || charter.openOriginal
     return {
       ...detail,
       id: charter.id,
       withdrawn: charter.withdrawnAt !== null,
       openOriginal: charter.openOriginal,
-      current: current === null ? null : editionDto(current, opens, names),
-      draft: draft === null ? null : editionDto(draft, opens, names),
-      editions: editions.map((edition) => editionDto(edition, opens, names)),
+      current: current === null ? null : editionDto(current, sizes, names),
+      draft: draft === null ? null : editionDto(draft, sizes, names),
+      editions: editions.map((edition) => editionDto(edition, sizes, names)),
     }
   }),
 
@@ -215,7 +229,7 @@ export const charterHandlers = handlersOf({
     )
     return {
       // its file and who published it are told with the charter
-      edition: editionDto(edition, false, new Map()),
+      edition: editionDto(edition, new Map(), new Map()),
       drafts: edition.drafts,
       clauses: clauses.map(({ uses, ...clause }) => ({ ...clauseDto(clause), uses })),
       doubts: doubts.map(({ position: _, ...doubt }) => doubt),

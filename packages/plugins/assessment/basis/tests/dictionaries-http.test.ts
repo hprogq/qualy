@@ -193,7 +193,7 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
       { number: 1, label: '首次发布', current: false, boundAt: expect.stringMatching(/Z$/) },
     ])
     expect(result.list.items).toMatchObject([
-      { name: '公益活动目录', withdrawn: true, published: true, uses: 1, changes: 0 },
+      { name: '公益活动目录', withdrawn: true, revising: false, uses: 1 },
     ])
     expect(result.kept).toBe('ASSESSMENT_DICTIONARY_REFUSED')
     expect(result.refused).toEqual([

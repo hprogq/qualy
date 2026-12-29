@@ -31,7 +31,12 @@ export interface Files {
   readonly choose: (id: number, table: number, on: boolean) => void
 }
 
-export const useFiles = (): Files => {
+export const useFiles = ({
+  scans = true,
+}: {
+  /** files whose pages are pictures may come as well: they are read after the window is shut */
+  readonly scans?: boolean
+} = {}): Files => {
   const { assessmentBasis } = useApi(basisApi)
   const run = useRunApi()
   const [files, setFiles] = useState<readonly BroughtFile[]>([])
@@ -71,6 +76,7 @@ export const useFiles = (): Files => {
       const opened = await run(
         assessmentBasis.openDictionaryImport({ payload: { reservationId: ticket.reservationId } }),
       )
+      if (opened.scanned && !scans) return change(id, { failure: m.bring_scanAppend() })
       change(id, {
         opened,
         chosen: new Set(opened.tables.flatMap((table, at) => (table.chosen ? [at] : []))),

@@ -19,6 +19,15 @@ export const dictionariesAnswer = () => {
   }
 }
 
+/** the units the reader may bring something in for, which is whether there is a key for it */
+export const unitsAnswer = () => {
+  const key = queryKeyOf('assessmentBasis', 'listCharterUnits')
+  return {
+    key,
+    exit: readApiExit(basisApi, (client) => client.assessmentBasis.listCharterUnits(), { key }),
+  }
+}
+
 /** how many charters there are, by unit, and how many wait to be one */
 export const overviewAnswer = () => {
   const key = queryKeyOf('assessmentBasis', 'charterOverview')

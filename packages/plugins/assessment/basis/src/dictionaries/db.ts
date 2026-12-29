@@ -626,7 +626,15 @@ export const filesOf = (tenantId: string, dictionaryId: string) =>
   db.query((k) =>
     k
       .selectFrom('DictionaryImport')
-      .select(['appliedTo', 'fileName'])
+      .select([
+        'appliedTo',
+        'fileName',
+        'attachmentId',
+        sql<boolean>`pages is not null`.as('paged'),
+        sql<boolean>`coalesce(jsonb_path_exists(pages, '$[*] ? (@.read == true)'), false)`.as(
+          'read',
+        ),
+      ])
       .where('tenantId', '=', tenantId)
       .where('dictionaryId', '=', dictionaryId)
       .where('appliedTo', 'is not', null)
@@ -672,9 +680,9 @@ export const copyFiles = (tenantId: string, from: Of, { dictionaryId, number }: 
   db.query((k) =>
     sql`
       insert into dictionary_imports (tenant_id, dictionary_id, attachment_id, file_name, tables,
-        created_at, created_by, applied_to, applied_at)
+        pages, created_at, created_by, applied_to, applied_at)
       select distinct on (i.attachment_id) i.tenant_id, ${dictionaryId}, i.attachment_id,
-        i.file_name, null::jsonb, i.created_at, i.created_by, ${number}, ${at}
+        i.file_name, null::jsonb, i.pages, i.created_at, i.created_by, ${number}, ${at}
       from dictionary_imports i
       where i.tenant_id = ${tenantId} and i.dictionary_id = ${from.dictionaryId}
         and i.applied_to <= ${from.number}

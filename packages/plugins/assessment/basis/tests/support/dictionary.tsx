@@ -60,6 +60,8 @@ export const dictionaryServer = (given: {
   /** what is being changed; left out, it is what was published last */
   readonly draft?: Partial<Book>
   readonly dictionary?: Partial<Dictionary>
+  /** the files it was made of */
+  readonly files?: DictionaryEdition['files']
   /** as many rows as are read at once */
   readonly atOnce?: number
 }) => {
@@ -98,7 +100,7 @@ export const dictionaryServer = (given: {
     rows: book.rows.length,
     repeated: repeatedIn(book.columns, book.rows).length,
     changes: state === 'draft' ? changesOf(book) : 0,
-    files: [],
+    files: [...(given.files ?? [])],
     revision,
     createdAt: NOW,
     updatedAt: NOW,
@@ -132,7 +134,7 @@ export const dictionaryServer = (given: {
   const sent: { readonly to: string; readonly payload: unknown }[] = []
   /** what answers in place of the server, once each */
   const instead = new Map<string, Effect.Effect<unknown, unknown>>()
-  const READS = /^(get|list|compare|dictionaryOverview)/
+  const READS = /^(get|list|compare|export|dictionaryOverview)/
   const answers =
     <Request,>(to: string, answer: (request: Request) => unknown) =>
     (request: Request) =>
@@ -300,6 +302,8 @@ export const fileServer = (
       fileName: '机构清单.xlsx',
       tables: [{ name: '清单', pages: null, rows: 3, columns: ['名称', '等级'], chosen: true }],
       together: false,
+      scanned: false,
+      unread: 0,
       ...opened,
     } satisfies OpenedFile),
   listDictionaryImportRows: ({ query }: { query: { from?: string } }) =>
@@ -317,13 +321,11 @@ export const listed = (at: number, more: Partial<ListedDictionary> = {}): Listed
   name: `名录 ${String(at)}`,
   unit: UNIT,
   columns: ['名称', '简称'],
+  few: ['远江技术中心', '海湾信息中心'],
   rows: 12,
-  repeated: 0,
-  changes: 0,
-  published: true,
   withdrawn: false,
-  offered: false,
+  revising: false,
   uses: 0,
-  updatedAt: NOW,
+  publishedAt: NOW,
   ...more,
 })

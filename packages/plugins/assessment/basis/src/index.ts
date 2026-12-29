@@ -37,6 +37,9 @@ import { drawHandler } from './charters/drawing.ts'
 import { ClausePictures, OriginalFiles, PagePictures } from './charters/files.ts'
 import { Charters, chartersLayer } from './charters/service.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
+import { drawSourceHandler } from './dictionaries/drawing.ts'
+import { readSourceHandler } from './dictionaries/scanning.ts'
+import { DictionaryFiles } from './dictionaries/content.ts'
 import { Dictionaries, dictionariesLayer } from './dictionaries/service.ts'
 import { tidyHandler } from './charters/tidying.ts'
 import { finderOver, keeper } from './keeper.ts'
@@ -106,6 +109,13 @@ const plugin = Plugin.define(
     Effect.map(Charters, (charters) => ({
       authorize: ({ principal, context, attachmentIds }) =>
         charters.pictures(principal, context.charterId, attachmentIds),
+    })),
+  ),
+  Storage.readContext(
+    DictionaryFiles,
+    Effect.map(Dictionaries, (dictionaries) => ({
+      authorize: ({ principal, context, attachmentIds }) =>
+        dictionaries.sourcesAmong(principal, context.dictionaryId, attachmentIds),
     })),
   ),
   Storage.readContext(
@@ -245,6 +255,8 @@ const plugin = Plugin.define(
           const tasks = yield* Tasks
           yield* tasks.handle(readHandler)
           yield* tasks.handle(drawHandler)
+          yield* tasks.handle(readSourceHandler)
+          yield* tasks.handle(drawSourceHandler)
           yield* tasks.handle(tidyHandler)
           yield* tasks.handle(placeHandler)
         }),

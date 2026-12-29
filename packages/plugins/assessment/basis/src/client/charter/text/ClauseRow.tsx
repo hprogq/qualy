@@ -4,7 +4,8 @@ import { ListChecksIcon, ScissorsIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { type Block, blocksOf, tableOf } from '../../../charters/clause-parts.ts'
-import { Lit, TableText } from '../../kit/ClauseText.tsx'
+import { TableText } from '../../kit/ClauseText.tsx'
+import { FoundWords } from '../../kit/FoundWords.tsx'
 import { cutsIn } from './cuts.ts'
 import type { DoubtAt } from './doubts.ts'
 import type { Seat } from './layout.ts'
@@ -70,6 +71,8 @@ const styles = stylex.create({
   plain: { cursor: 'default' },
   // what a line in full-width brackets begins with is air
   bracket: { marginInlineStart: -7 },
+  // one of a few letters is never broken, and may stand into the room before the words
+  short: { maxWidth: 'none', whiteSpace: 'nowrap' },
   words: { minWidth: 0, overflowWrap: 'anywhere' },
   line: { display: 'block', minHeight: '1lh', textWrap: 'pretty' },
   // which paragraphs of the file it was made of stands at its end
@@ -177,7 +180,8 @@ const Words = ({
   readonly text: string
   /** where these letters begin in the whole of the clause */
   readonly from: number
-  readonly find: string
+  /** words somebody looks for */
+  readonly find: readonly string[]
   readonly doubts: readonly DoubtAt[]
   readonly now: string | null
   /** what hangs from the place that is asked about */
@@ -186,7 +190,7 @@ const Words = ({
   const here = doubts
     .filter(({ from: begins, to }) => begins >= from && to <= from + text.length)
     .toSorted((a, b) => a.from - b.from)
-  if (here.length === 0) return <Lit text={text} find={find} />
+  if (here.length === 0) return <FoundWords text={text} words={find} />
   let at = 0
   const pieces: ReactNode[] = []
   for (const { doubt, from: begins, to } of here) {
@@ -204,7 +208,7 @@ const Words = ({
     )
     pieces.push(
       <Fragment key={doubt.id}>
-        <Lit text={text.slice(at, start)} find={find} />
+        <FoundWords text={text.slice(at, start)} words={find} />
         {own && window !== undefined ? window(mark) : mark}
       </Fragment>,
     )
@@ -213,7 +217,7 @@ const Words = ({
   return (
     <>
       {pieces}
-      <Lit text={text.slice(at)} find={find} />
+      <FoundWords text={text.slice(at)} words={find} />
     </>
   )
 }
@@ -269,7 +273,8 @@ export const ClauseRow = memo(function ClauseRow({
   readonly names: boolean
   /** a paragraph before the first number, set as one */
   readonly preamble: boolean
-  readonly find: string
+  /** words somebody looks for */
+  readonly find: readonly string[]
   readonly hot: boolean
   /** and whether those over it and under it are chosen as well */
   readonly chosen: false | { readonly over: boolean; readonly under: boolean }
@@ -407,7 +412,7 @@ export const ClauseRow = memo(function ClauseRow({
                   data-cell={`${String(block.from)}:${String(y)}:${String(x)}`}
                   {...stylex.props(styles.line, styles.writes)}
                 >
-                  <Lit text={words} find={find} />
+                  <FoundWords text={words} words={find} />
                 </span>
               ),
           }
@@ -481,6 +486,7 @@ export const ClauseRow = memo(function ClauseRow({
             top && label !== '' && styles.numberTop,
             !writes && styles.plain,
             /^[（〔【]/u.test(label) && styles.bracket,
+            label.length <= 6 && styles.short,
             label === '' && styles.count,
           )}
         >
@@ -501,7 +507,13 @@ export const ClauseRow = memo(function ClauseRow({
         styles.row,
         section
           ? styles.seat(0, 0, 0, 0)
-          : styles.seat(seat.from, seat.room, Math.min(3, seat.deep) * 14, Math.min(seat.room, 74)),
+          : styles.seat(
+              seat.from,
+              seat.room,
+              Math.min(3, seat.deep) * 12,
+              // letters are larger there
+              Math.min(Math.round(seat.room * 1.12), 80),
+            ),
         top && !first && styles.top,
         section && styles.headingRow,
         section && first && styles.headingFirst,

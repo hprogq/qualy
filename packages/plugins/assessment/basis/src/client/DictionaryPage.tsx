@@ -1,10 +1,20 @@
 'use client'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import {
+  BanIcon,
+  Columns2Icon,
+  CopyIcon,
+  DownloadIcon,
+  FileSpreadsheetIcon,
+  RotateCcwIcon,
+  Trash2Icon,
+  Undo2Icon,
+} from 'lucide-react'
 import { AtWidth } from '@qualy/ui/at-width'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
-import { MoreMenu } from '@qualy/ui/more-menu'
+import { type MoreAct, MoreMenu } from '@qualy/ui/more-menu'
 import { toast } from '@qualy/ui/toast'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { WorkFrame } from '@qualy/ui/work-frame'
@@ -25,6 +35,7 @@ import { basisApi, type Dictionary, type DictionaryEdition } from './api.ts'
 import { Columns } from './charter/Bar.tsx'
 import { CopyDialog } from './kit/CopyDialog.tsx'
 import { editionName } from './kit/edition-name.ts'
+import { fileWords, sizeWords } from './kit/files.ts'
 import { DictionaryOutline } from './dictionaries/DictionaryOutline.tsx'
 import { DictionaryRail, type RailLine } from './dictionaries/DictionaryRail.tsx'
 import { DictionaryUses } from './dictionaries/DictionaryUses.tsx'
@@ -35,6 +46,8 @@ import { DictionaryHand } from './dictionaries/hand/DictionaryHand.tsx'
 import { AppendWindow } from './dictionaries/import/AppendWindow.tsx'
 import { ofList, type View, viewOf } from './dictionaries/place.ts'
 import { PublishDialog } from './dictionaries/PublishDialog.tsx'
+import { SourcePane } from './dictionaries/rows/SourcePane.tsx'
+import { sourcesOf, useSources } from './dictionaries/use-sources.ts'
 import { dictionaryRead } from './dictionaries/reads.ts'
 import { RenameDialog } from './dictionaries/RenameDialog.tsx'
 import { barStyles } from './dictionaries/rows/bar-styles.ts'
@@ -188,16 +201,51 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
   )
   const copyable = listed.store !== null && saving.busy === null
   const inLifeOf = keeps && older === undefined
+
+  // ---- the files it was made of, and the list as a file ----
+  const edition = older ?? draft ?? current
+  const sources = sourcesOf(dictionary, edition)
+  const paged = sources.filter((file) => file.paged)
+  const { exporting, download } = useSources(dictionaryId)
+  /** models read it, and what they read differently has to be held against the pages */
+  const doubted =
+    current === null && undecided > 0 && sources.length > 0 && sources.every((file) => file.read)
+  const [besideAsked, setBeside] = useState<boolean | null>(null)
+  const beside = paged.length > 0 && (besideAsked ?? doubted)
+  const fileActs: readonly (MoreAct | false)[] = [
+    ...sources.map((file) => ({
+      name: sources.length === 1 ? m.act_download() : file.name,
+      icon: DownloadIcon,
+      note: sources.length === 1 ? fileWords(file.name, file.size) : sizeWords(file.size),
+      onAct: () => download(file.id),
+    })),
+    {
+      name: m.act_export(),
+      icon: FileSpreadsheetIcon,
+      // the file is made of what is kept, and not of what is still on the page
+      ...(unsaved ? { note: m.act_exportSaved() } : {}),
+      disabled: unsaved || rows === 0 || exporting.isPending,
+      onAct: () => exporting.mutate({ edition: older?.id, name: dictionary.name }),
+    },
+  ]
   const end = (
     <>
-      {(inLifeOf || narrow) && (
+      {edition !== null && (
         <MoreMenu
           label={m.act_more()}
           testId="dictionary-more"
           groups={[
             [
+              view === 'rows' &&
+                paged.length > 0 && {
+                  name: beside ? m.act_besideShut() : m.text_beside(),
+                  icon: Columns2Icon,
+                  onAct: () => setBeside(!beside),
+                },
+              ...fileActs,
               narrow && {
                 name: m.copy_title(),
+                icon: CopyIcon,
                 disabled: !copyable,
                 onAct: () => setAsk('copy'),
               },
@@ -206,6 +254,7 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
               inLifeOf &&
                 current !== null && {
                   name: withdrawn ? m.act_reinstate() : m.dictionary_withdrawKey(),
+                  icon: withdrawn ? RotateCcwIcon : BanIcon,
                   danger: !withdrawn,
                   onAct: () => (withdrawn ? acts.withdraw.mutate(false) : setAsk('withdraw')),
                 },
@@ -213,6 +262,7 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
                 draft !== null &&
                 (current === null || changes > 0) && {
                   name: current === null ? m.dictionary_dropKey() : m.dictionary_discardKey(),
+                  icon: current === null ? Trash2Icon : Undo2Icon,
                   danger: true,
                   onAct: () => setAsk('discard'),
                 },
@@ -307,6 +357,20 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
         onView={setSight}
         coming={listed.coming}
         end={end}
+        read={doubted}
+        beside={
+          beside
+            ? (sought) => (
+                <SourcePane
+                  dictionaryId={dictionaryId}
+                  files={paged}
+                  sought={sought}
+                  onDownload={download}
+                  onClose={() => setBeside(false)}
+                />
+              )
+            : undefined
+        }
         onImport={store === null ? undefined : () => setAsk('import')}
       />
     )
@@ -346,7 +410,8 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
           view={view}
           sight={sight}
           onSight={setSight}
-          publishKey={publishKey}
+          publish={keeps ? { ask: publishable ? () => setAsk('publish') : undefined } : undefined}
+          fileActs={fileActs}
           onSave={saving.save}
           onView={go}
           onSharing={() => setAsk('sharing')}

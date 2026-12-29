@@ -30,7 +30,8 @@ const nullable = Schema.NullOr(Schema.String)
 const place = Schema.NullOr(
   Schema.Tuple([Schema.Number, Schema.Number, Schema.Number, Schema.Number]),
 )
-const need = Schema.Literals(['attention', 'reading', 'proofreading', 'ready'])
+/** the newest first, unless they are asked for the other way round */
+const order = Schema.optional(Schema.Literals(['newest', 'oldest']))
 const state = Schema.Literals([
   'waiting',
   'reading',
@@ -47,43 +48,35 @@ const charterLine = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   code: nullable,
-  effectiveOn: nullable,
   unit,
   withdrawn: Schema.Boolean,
+  /** its day is still to come */
   upcoming: Schema.Boolean,
+  /** something of it is changed and not published */
   revising: Schema.Boolean,
-  offered: Schema.Boolean,
+  /** how many clauses an institution counts in it */
+  clauses: Schema.Number,
   uses: Schema.Number,
+  publishedAt: Schema.String,
 })
 
-const importLine = Schema.Struct({
+/** a file on its way to be a charter: how far it has got, and what it waits for */
+const pendingLine = Schema.Struct({
   charterId: Schema.String,
-  editionId: Schema.String,
-  number: Schema.Number,
-  /** which state of it this is, for publishing it from the list */
-  revision: Schema.Number,
   title: Schema.String,
   code: nullable,
   fileName: Schema.String,
   unit,
-  summary: nullable,
-  /** which of these a program or a model proposed */
-  drafted: Schema.Array(Schema.String),
   state,
   reason: nullable,
-  need,
   pagesRead: Schema.Number,
   pagesTotal: Schema.NullOr(Schema.Number),
-  ahead: Schema.Number,
   doubts: Schema.Number,
-  unclear: Schema.Array(Schema.Number),
-  tidying: nullable,
+  broughtAt: Schema.String,
   likely: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
       title: Schema.String,
-      code: nullable,
-      unit: Schema.String,
       how: Schema.Literals(['same', 'later']),
       kept: Schema.Boolean,
     }),
@@ -99,7 +92,7 @@ const edition = Schema.Struct({
   reason: nullable,
   fileName: Schema.String,
   /** the file itself, for whoever may open the whole of it */
-  originalId: nullable,
+  original: Schema.NullOr(Schema.Struct({ id: Schema.String, size: Schema.Number })),
   /** whether its pages can be looked at, or it is a flow of words */
   paged: Schema.NullOr(Schema.Boolean),
   pagesRead: Schema.Number,
@@ -128,6 +121,8 @@ const charterDetail = Schema.Struct({
   /** whether the reader keeps it, or it only comes to them */
   keeps: Schema.Boolean,
   withdrawn: Schema.Boolean,
+  /** what is in force is not before a day that is still to come */
+  upcoming: Schema.Boolean,
   openOriginal: Schema.Boolean,
   current: Schema.NullOr(edition),
   draft: Schema.NullOr(edition),
@@ -152,6 +147,25 @@ export const calledView = {
   origin: Schema.Literals(['file', 'drafted', 'written']),
   topic: Schema.String,
 }
+
+/** a charter that has what somebody looks for, with the first of the clauses it stands in */
+const foundLine = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  code: nullable,
+  unit,
+  withdrawn: Schema.Boolean,
+  clauses: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      ...calledView,
+      /** what it says, from a little before the first of the words */
+      words: Schema.String,
+    }),
+  ),
+  /** how many clauses it stands in altogether */
+  many: Schema.Number,
+})
 
 export const clauseView = Schema.Struct({
   id: Schema.String,
@@ -312,36 +326,49 @@ const text = Schema.Struct({
 const arrived = Schema.Struct({ charterId: Schema.String, editionId: Schema.String })
 const sharing = Schema.Struct({ units: Schema.Array(unit), token: Schema.String })
 
+/** which of what comes to the reader: one unit's, or only what other units offer */
+const within = {
+  unit: Schema.optional(uuidInput),
+  offered: Schema.optional(Schema.Literal('true')),
+}
+
 export const charterEndpoints = [
   HttpApiEndpoint.get('charterOverview', '/assessment/charters/overview', {
     success: Schema.Struct({
       all: Schema.Number,
-      units: Schema.Array(Schema.Struct({ ...unit.fields, many: Schema.Number })),
+      /** as they stand under each other */
+      units: Schema.Array(
+        Schema.Struct({ ...unit.fields, depth: Schema.Number, many: Schema.Number }),
+      ),
       /** what only comes to the reader because another unit offers it */
       offered: Schema.Number,
-      inHand: Schema.Struct({
-        all: Schema.Number,
-        attention: Schema.Number,
-        reading: Schema.Number,
-        proofreading: Schema.Number,
-        ready: Schema.Number,
-      }),
+      /** what was brought in and not published, and how much of it waits for somebody */
+      pending: Schema.Struct({ all: Schema.Number, due: Schema.Number }),
     }),
     error: [AccessDenied],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('listCharters', '/assessment/charters', {
-    query: Schema.Struct({
-      ...numberedPageQuery,
-      unit: Schema.optional(uuidInput),
-      offered: Schema.optional(Schema.Literal('true')),
-      search: Schema.optional(boundedText(200)),
-    }),
+    query: Schema.Struct({ ...numberedPageQuery, ...within, order }),
     success: numberedPageOf(charterLine),
     error: [AccessDenied],
   }).middleware(Authenticated),
-  HttpApiEndpoint.get('listCharterImports', '/assessment/charters/imports', {
-    query: Schema.Struct({ ...numberedPageQuery, need: Schema.optional(need) }),
-    success: numberedPageOf(importLine),
+  // words that are looked for in all that is in force
+  HttpApiEndpoint.get('searchCharters', '/assessment/charters/clauses', {
+    query: Schema.Struct({ ...numberedPageQuery, ...within, q: boundedText(200) }),
+    success: Schema.Struct({
+      ...numberedPageOf(foundLine).fields,
+      /** how many clauses they stand in, across every page */
+      clauses: Schema.Number,
+    }),
+    error: [AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('listPendingCharters', '/assessment/charters/pending', {
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      search: Schema.optional(boundedText(200)),
+      order,
+    }),
+    success: numberedPageOf(pendingLine),
     error: [AccessDenied],
   }).middleware(Authenticated),
   // the units somebody may bring charters in for, and offer them to
@@ -355,22 +382,6 @@ export const charterEndpoints = [
         }),
       ),
     }),
-  }).middleware(Authenticated),
-  HttpApiEndpoint.get('searchCharterClauses', '/assessment/charters/clauses', {
-    query: Schema.Struct({ q: boundedText(200) }),
-    success: Schema.Struct({
-      clauses: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          charterId: Schema.String,
-          charter: Schema.String,
-          label: Schema.String,
-          topic: Schema.String,
-          body: Schema.String,
-        }),
-      ),
-    }),
-    error: [AccessDenied],
   }).middleware(Authenticated),
   // permission to put one file in; the grant is the store's own
   HttpApiEndpoint.post('prepareCharterUpload', '/assessment/charters/uploads', {

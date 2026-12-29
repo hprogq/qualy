@@ -6,9 +6,8 @@ import { Input } from '@qualy/ui/input'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { ownWords } from '../../charters/tree.ts'
 import { generated } from '@qualy/ui/generated'
-import { entriesOf } from './entries.ts'
+import { aboutOf, entriesOf } from './entries.ts'
 import type { Row } from './text/state.ts'
 import * as m from '#messages'
 
@@ -104,10 +103,6 @@ const WIDE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303
 /** as much room as a number takes in the weight of the one that is in sight */
 const wide = (words: string) =>
   [...words].reduce((sum, letter) => sum + (WIDE.test(letter) ? 13 : 8.5), 2)
-
-/** what an article is about: as the file says it, as somebody or a model does, or by how it begins */
-const aboutOf = (row: Row): string =>
-  (row.topic || ownWords(row).split('\n')[0] || '').replace(/[：:]\s*$/u, '')
 
 export function Contents({
   rows,

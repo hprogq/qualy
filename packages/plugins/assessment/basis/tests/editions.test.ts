@@ -533,7 +533,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         yield* w.publish(charterId)
         const again = yield* w.bring(w.units.north, words(SECOND), 'b.txt')
         const same = yield* w.bring(w.units.north, words(FIRST), 'c.txt')
-        const list = yield* w.charters.imports(w.admin, {})
+        const list = yield* w.charters.pending(w.admin, {})
         const taken = yield* w.charters.decide(w.admin, again.charterId, 'edition')
         const busy = yield* refusalOf(w.charters.decide(w.admin, same.charterId, 'edition'))
         yield* w.charters.decide(w.admin, same.charterId, 'own')

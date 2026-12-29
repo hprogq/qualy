@@ -1,4 +1,4 @@
-import { Effect } from 'effect'
+import { Effect, Stream } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
@@ -558,6 +558,97 @@ describe('a file that is brought into it', () => {
   })
 })
 
+describe('the files a dictionary was made of', () => {
+  const FILE = '01920000-0000-7000-f000-0000000000a1'
+  const files = (more: object = {}) => [
+    { name: '机构名录.pdf', file: { id: FILE, size: 356_550, paged: true, read: true, ...more } },
+  ]
+  /** what stands on its pages */
+  const source = {
+    getDictionarySource: () =>
+      Effect.succeed({
+        fileName: '机构名录.pdf',
+        pages: [1, 2].map((number) => ({
+          number,
+          width: 210,
+          height: 297,
+          pictureId: null,
+          lines:
+            number === 1
+              ? [{ text: '名录', place: [400, 60, 600, 90] }]
+              : [
+                  {
+                    text: '1 远江技术学校 乙级',
+                    place: [100, 100, 900, 120],
+                    cells: ['1', '远江技术学校', '乙级'],
+                  },
+                ],
+        })),
+      }),
+  }
+  const more = () => page.getByTestId('dictionary-more')
+  const item = (name: string) => page.getByRole('menuitem', { name: new RegExp(`^${name}`) })
+  const papers = () => page.getByRole('button', { name: m.paper_shut() })
+
+  it('stand beside the rows, with the row that is looked at marked on its page', async () => {
+    await open(kept({ files: files() }), { more: source })
+    await expect.element(lines().first()).toBeVisible()
+    // a list that is in force is not held against its file unless somebody asks for it
+    expect(papers().elements()).toHaveLength(0)
+    await more().click()
+    await item(m.text_beside()).click()
+    await expect.element(papers()).toBeVisible()
+    await choose(1, 'name')
+    const marked = () =>
+      [...document.querySelectorAll('[data-page-no]')]
+        .filter((one) => one.querySelector('[data-mark]') !== null)
+        .map((one) => one.getAttribute('data-page-no'))
+    await expect.poll(marked).toEqual(['2'])
+    await papers().click()
+    await expect.poll(() => papers().elements().length).toBe(0)
+  })
+
+  it('are open from the first where models read them and did not agree', async () => {
+    const readTwice = { ...row('海湾信息中心', { grade: '甲级' }), offered: { grade: '乙级' } }
+    const server = dictionaryServer({ draft: { rows: [readTwice] }, files: files() })
+    await open(server, { more: source })
+    await expect.element(papers()).toBeVisible()
+    await says(page.getByTestId('dictionary-offered'), m.rows_unsure({ count: 1 }))
+    // nothing goes out before somebody has said which of the two it is
+    await expect.element(publish()).toBeDisabled()
+  })
+
+  it('are not offered where there are none, or they have no pages', async () => {
+    await open(kept({ files: files({ paged: false }) }))
+    await expect.element(lines().first()).toBeVisible()
+    await more().click()
+    await expect.element(item(m.act_download())).toBeVisible()
+    expect(item(m.text_beside()).elements()).toHaveLength(0)
+  })
+
+  it('may be had as a workbook, once what is written is kept', async () => {
+    const asked: unknown[] = []
+    await open(kept(), {
+      more: {
+        exportDictionary: ({ query }: { query: unknown }) => {
+          asked.push(query)
+          return Effect.succeed(Stream.make(new Uint8Array([1, 2, 3])))
+        },
+      },
+    })
+    await choose(0, 'aka')
+    await keys('甲{Enter}')
+    await more().click()
+    await expect.element(item(m.act_export())).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.keyboard('{Escape}')
+    await save().click()
+    await expect.element(save()).toBeDisabled()
+    await more().click()
+    await item(m.act_export()).click()
+    await expect.poll(() => asked).toEqual([{}])
+  })
+})
+
 describe('a dictionary in the hand', () => {
   it('opens a row from below, to be read, and written and saved field by field', async () => {
     await page.viewport(393, 852)
@@ -578,8 +669,7 @@ describe('a dictionary in the hand', () => {
     const server = kept()
     await open(server)
     await expect.element(page.getByRole('button', { name: /示例培训中心/u })).toBeVisible()
-    await page.getByRole('button', { name: m.act_more() }).click()
-    await page.getByRole('menuitem', { name: m.rows_add() }).click()
+    await page.getByRole('button', { name: m.rows_add() }).click()
     await expect.element(page.getByTestId('row-save')).toBeDisabled()
     await page.getByRole('dialog').getByRole('textbox', { name: '机构名称' }).fill('海湾学院')
     await page.getByTestId('row-save').click()

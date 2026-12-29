@@ -40,6 +40,8 @@ const fileWords = (reason: string): string => {
       return m.bring_tooLong()
     case 'no-table':
       return m.bring_noTable()
+    case 'scan':
+      return m.bring_scan()
     case 'busy':
       return m.bring_busy()
     case 'gone':

@@ -1,32 +1,7 @@
-import { pageNumber } from '@qualy/api-kit/schema'
-import { OFFERED } from '../library/reads.ts'
-
-// What the pages of the dictionaries ask, as their addresses say it. Read by a
-// page as it is open and by the server drawing it, which must ask the same.
+// What the page of a dictionary asks, as its address says it. Read by the page
+// as it is open and by the server drawing it, which must ask the same.
 
 export const PAGE = 50
-
-export interface ListPlace {
-  /** every dictionary, what others offer, or one unit's */
-  readonly at: string
-  readonly search: string
-  readonly page: number
-}
-
-export const listPlaceOf = (get: (key: string) => string): ListPlace => ({
-  at: get('at'),
-  search: get('search').trim(),
-  page: pageNumber(get('page')),
-})
-
-export const dictionariesRead = ({ at, search, page }: ListPlace) => ({
-  query: {
-    page: String(page),
-    limit: String(PAGE),
-    ...(at === OFFERED ? { offered: 'true' as const } : at === '' ? {} : { unit: at }),
-    ...(search === '' ? {} : { search }),
-  },
-})
 
 export const dictionaryRead = (dictionaryId: string) => ({ params: { dictionaryId } })
 

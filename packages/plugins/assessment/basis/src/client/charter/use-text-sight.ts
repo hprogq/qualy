@@ -1,4 +1,4 @@
-import { type UIEvent, useCallback, useMemo, useRef, useState } from 'react'
+import { type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Content } from '../api.ts'
 import { pageOfLine, pagesOfClause } from './paper-places.ts'
 import type { Wanted } from './Papers.tsx'
@@ -17,6 +17,7 @@ export const useTextSight = ({
   text,
   store,
   entries,
+  first = null,
 }: {
   readonly charterId: string
   readonly content: Content
@@ -24,6 +25,8 @@ export const useTextSight = ({
   readonly store: TextStore | null
   /** the headings and articles the list of contents has */
   readonly entries: ReadonlySet<string>
+  /** the clause somebody came here for, by its id */
+  readonly first?: string | null
 }) => {
   const { edition, doubts } = content
   const paged = edition.paged === true
@@ -70,12 +73,12 @@ export const useTextSight = ({
   const [here, setHere] = useState<string | null>(null)
   /** one that was asked for is the one, however far down the last of them can be brought */
   const until = useRef(0)
-  const see = useCallback(
-    ({ currentTarget }: UIEvent<HTMLDivElement>) => {
+  const look = useCallback(
+    (scroller: HTMLElement) => {
       if (performance.now() < until.current) return
-      const edge = currentTarget.getBoundingClientRect().top + 90
+      const edge = scroller.getBoundingClientRect().top + 90
       let found: string | null = null
-      for (const one of currentTarget.querySelectorAll<HTMLElement>('[data-clause]')) {
+      for (const one of scroller.querySelectorAll<HTMLElement>('[data-clause]')) {
         const uid = one.dataset['clause']!
         if (!entries.has(uid)) continue
         if (found !== null && one.getBoundingClientRect().top > edge) break
@@ -85,12 +88,31 @@ export const useTextSight = ({
     },
     [entries],
   )
-  const bring = useCallback((uid: string, block: ScrollLogicalPosition = 'start') => {
-    until.current = performance.now() + 900
-    box.current
-      ?.querySelector(`[data-clause="${CSS.escape(uid)}"]`)
-      ?.scrollIntoView({ block, behavior: 'smooth' })
-  }, [])
+  const see = useCallback(
+    ({ currentTarget }: UIEvent<HTMLDivElement>) => look(currentTarget),
+    [look],
+  )
+  const bring = useCallback(
+    (uid: string, block: ScrollLogicalPosition = 'start', behavior: ScrollBehavior = 'smooth') => {
+      until.current = performance.now() + (behavior === 'smooth' ? 900 : 100)
+      box.current
+        ?.querySelector(`[data-clause="${CSS.escape(uid)}"]`)
+        ?.scrollIntoView({ block, behavior })
+    },
+    [],
+  )
+  // once, and as soon as it is there: whoever came for a clause sees it first
+  const { choose } = hand
+  const came = useRef<string | null>(null)
+  useEffect(() => {
+    if (first === null || came.current === first) return
+    const row = text.rows.find(({ id }) => id === first)
+    if (row === undefined) return
+    came.current = first
+    setHere(row.uid)
+    choose([row.uid])
+    bring(row.uid, 'center', 'instant')
+  }, [first, text.rows, choose, bring])
   const go = useCallback(
     (uid: string) => {
       setHere(uid)
@@ -108,6 +130,9 @@ export const useTextSight = ({
     bring,
     box,
     see,
+    look,
+    /** somebody came here for one of its clauses, and is taken there */
+    came: first !== null,
     seen,
     known,
     said,

@@ -7,7 +7,7 @@ import type { LibraryContext } from '../charters/context.ts'
 import { DictionaryNotFound } from '../errors.ts'
 import { reachOver } from '../offering/reach.ts'
 import { MANAGE } from '../permissions.ts'
-import { type DictionaryRecord, dictionaryOf } from './db.ts'
+import { type DictionaryRecord, dictionaryOf, editionOf } from './db.ts'
 
 // Who may do what with a dictionary, which is the same as with a charter: the
 // permission is one, and so is what a unit offers another.
@@ -76,7 +76,22 @@ export const makeDictionaryAccess = ({ access }: LibraryContext, rbac: Rbac['Ser
     return dictionary
   })
 
-  return { seen, hold }
+  /**
+   * An edition as somebody may read it: the one that is named, or the one they
+   * work with. What nobody published is its keepers' alone.
+   */
+  const readable = Effect.fnUntraced(function* (as: Principal, id: string, editionId?: string) {
+    const { dictionary, keeps } = yield* seen(as, id)
+    const usual = (keeps ? dictionary.draftEditionId : null) ?? dictionary.currentEditionId
+    const wanted = editionId ?? usual
+    const edition = wanted === null ? null : yield* editionOf(as.tenantId, wanted)
+    if (edition === null || edition.dictionaryId !== id || (edition.state === 'draft' && !keeps)) {
+      return yield* new DictionaryNotFound()
+    }
+    return edition
+  })
+
+  return { seen, hold, readable }
 }
 
 export type DictionaryAccess = ReturnType<typeof makeDictionaryAccess>

@@ -1,84 +1,98 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useWhen } from '@qualy/web-runtime/when'
 import { LibraryTable } from '@qualy/web-table/library-table'
 import type { ListedDictionary } from '../../api.ts'
-import { Tag } from '../../kit/Tag.tsx'
+import { StateWord } from '../../kit/StateWord.tsx'
+import { usePublished } from '../../words/use-published.ts'
 import * as m from '#messages'
 
 const styles = stylex.create({
-  tags: { display: 'inline-flex', flexShrink: 0, gap: 6 },
-  quiet: { color: tokens.mutedForeground },
+  state: { flexShrink: 0, fontSize: 13, color: tokens.surfaceMutedForeground },
+  quiet: { color: tokens.surfaceMutedForeground },
 })
 
-/** what has to be said of one first; there is room for no more beside its name */
-const standing = ({ withdrawn, published, repeated, changes }: ListedDictionary) => {
-  if (withdrawn) return <Tag>{m.dictionaries_withdrawn()}</Tag>
-  if (!published) return <Tag tone="due">{m.dictionaries_unpublished()}</Tag>
-  if (repeated > 0) return <Tag tone="due">{m.dictionaries_repeated({ count: repeated })}</Tag>
-  return changes > 0 ? <Tag tone="due">{m.dictionaries_changed({ count: changes })}</Tag> : null
-}
-
-/** how one stands, where there is anything to say of it */
-export function DictionaryTags({ dictionary }: { readonly dictionary: ListedDictionary }) {
-  const said = standing(dictionary)
-  if (said === null && !dictionary.offered) return null
+/** what has to be said of one that is not simply in force; there is no column for it */
+function Standing({ of: { withdrawn, revising } }: { readonly of: ListedDictionary }) {
+  if (!withdrawn && !revising) return null
   return (
-    <span {...stylex.props(styles.tags)}>
-      {said}
-      {dictionary.offered && <Tag tone="line">{m.charter_offered()}</Tag>}
+    <span {...stylex.props(styles.state)}>
+      <StateWord tone={withdrawn ? 'past' : 'due'}>
+        {withdrawn ? m.dictionaries_withdrawn() : m.dictionary_changedSince()}
+      </StateWord>
     </span>
   )
 }
 
+/** the dictionaries in force, each with the first of what is in it */
 export function DictionaryTable({
   dictionaries,
+  oldest,
+  onTurn,
   onOpen,
 }: {
+  /** missing for as long as they are on their way */
   readonly dictionaries: readonly ListedDictionary[] | undefined
+  readonly oldest: boolean
+  readonly onTurn: () => void
   readonly onOpen: (id: string) => void
 }) {
-  const when = useWhen()
+  const published = usePublished()
+  const columnsOf = ({ columns }: ListedDictionary) => columns.join(m.words_and())
   return (
     <LibraryTable
-      name={m.dictionaries_column()}
+      whole
+      name={m.charter_name()}
       testId={{ table: 'dictionaries', row: 'dictionary' }}
       rows={dictionaries?.map((one) => ({
         ...one,
-        description: null,
-        tag: <DictionaryTags dictionary={one} />,
+        description: one.few.join(m.words_and()),
+        tag: <Standing of={one} />,
+        quiet: one.withdrawn,
       }))}
       onOpen={onOpen}
       columns={[
-        { key: 'unit', name: m.charter_unit(), width: 132, cell: ({ unit }) => unit.name },
-        {
-          key: 'rows',
-          name: m.dictionaries_rows(),
-          width: 82,
-          cell: ({ rows }) => m.rail_many({ count: rows }),
-        },
         {
           key: 'columns',
           name: m.dictionaries_columns(),
           width: 236,
-          yields: 'sooner',
-          cell: ({ columns }) => (
-            <span {...stylex.props(styles.quiet)}>{columns.join(m.words_and())}</span>
-          ),
-          said: ({ columns }) => columns.join(m.words_and()),
+          yields: 'first',
+          cell: (one) => <span {...stylex.props(styles.quiet)}>{columnsOf(one)}</span>,
+          said: columnsOf,
+        },
+        {
+          key: 'unit',
+          name: m.charter_unit(),
+          width: 138,
+          yields: 'later',
+          cell: ({ unit }) => unit.name,
+          said: ({ unit }) => unit.name,
+        },
+        {
+          key: 'rows',
+          name: m.dictionaries_rows(),
+          width: 76,
+          ends: true,
+          cell: ({ rows }) => m.rail_many({ count: rows }),
         },
         {
           key: 'uses',
           name: m.charter_uses(),
           width: 88,
-          yields: 'later',
-          cell: ({ uses }) => (uses === 0 ? null : uses),
+          yields: 'sooner',
+          ends: true,
+          cell: ({ uses }) => (uses === 0 ? '–' : uses),
         },
         {
-          key: 'at',
-          name: m.dictionaries_updated(),
-          width: 116,
-          cell: ({ updatedAt }) => when.day(Date.parse(updatedAt)),
+          key: 'published',
+          name: m.charter_published(),
+          width: 156,
+          ends: true,
+          order: {
+            way: oldest ? 'ascending' : 'descending',
+            label: oldest ? m.order_newest() : m.order_oldest(),
+            onTurn,
+          },
+          cell: ({ publishedAt }) => published(publishedAt),
         },
       ]}
     />

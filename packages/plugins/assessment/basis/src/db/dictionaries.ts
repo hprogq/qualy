@@ -1,5 +1,6 @@
 import { defineEntity } from '@mikro-orm/core'
 import type { Cells, Column } from '../dictionaries/columns.ts'
+import type { SourcePage } from '../dictionaries/sources.ts'
 import type { FoundTable } from '../dictionaries/tables.ts'
 import { tenantOf } from './points.ts'
 
@@ -185,6 +186,9 @@ export const DictionaryShare = defineEntity({
  * A file somebody brought, and the tables that were found in it for as long
  * as they decide what is to become of them. It is of no dictionary until then;
  * a file two were made of is there once for each.
+ *
+ * One whose pages are pictures has no tables before models have read it, which
+ * goes on by itself once somebody has said whose the dictionary is to be.
  */
 export const DictionaryImport = defineEntity({
   name: 'DictionaryImport',
@@ -195,8 +199,18 @@ export const DictionaryImport = defineEntity({
     dictionaryId: p.uuid().nullable(),
     attachmentId: p.uuid(),
     fileName: p.string().length(255),
-    /** nothing any more once it is in the dictionary */
+    /** nothing any more once it is in the dictionary, and nothing yet while it is being read */
     tables: p.json<FoundTable[]>().nullable(),
+    /** what stands on its pages and where, for a file that has any: it is looked up beside the rows */
+    pages: p.json<SourcePage[]>().nullable(),
+    /** how far the reading of one has got whose pages are pictures; null for every other, and once it is done */
+    reading: p.string().length(15).nullable(),
+    /** why it could not be read, as a code */
+    reason: p.string().length(63).nullable(),
+    pagesTotal: p.integer().nullable(),
+    pagesRead: p.integer().default(0),
+    /** the unit that keeps what will be made of it */
+    orgNodeId: p.uuid().nullable(),
     createdAt: p.datetime(),
     createdBy: p.uuid(),
     /** the edition it went into, and when */
@@ -207,7 +221,11 @@ export const DictionaryImport = defineEntity({
     {
       name: 'chk_dictionary_imports_applied_shape',
       expression:
-        '(applied_at IS NULL) = (applied_to IS NULL) AND (applied_at IS NULL) = (tables IS NOT NULL) AND (applied_at IS NULL OR dictionary_id IS NOT NULL)',
+        '(applied_at IS NULL) = (applied_to IS NULL) AND (applied_at IS NULL) = (tables IS NOT NULL OR reading IS NOT NULL) AND (applied_at IS NULL OR dictionary_id IS NOT NULL)',
+    },
+    {
+      name: 'chk_dictionary_imports_reading',
+      expression: `reading IS NULL OR (tables IS NULL AND (reading = 'held' OR (reading IN ('waiting', 'reading', 'unreadable') AND org_node_id IS NOT NULL)))`,
     },
   ],
   indexes: [
@@ -220,6 +238,11 @@ export const DictionaryImport = defineEntity({
       name: 'idx_dictionary_imports_attachment',
       expression:
         'create index idx_dictionary_imports_attachment on dictionary_imports (tenant_id, attachment_id)',
+    },
+    {
+      name: 'idx_dictionary_imports_reading',
+      expression:
+        'create index idx_dictionary_imports_reading on dictionary_imports (tenant_id, created_at) where org_node_id is not null and reading is not null',
     },
   ],
 })
@@ -300,6 +323,13 @@ export const dictionaryKeys = [
     'fk_dictionary_imports_attachment',
     'tenant_id, attachment_id',
     'storage_attachments (tenant_id, id)',
+  ),
+  // one that is still read for a unit goes with it
+  under(
+    'dictionary_imports',
+    'fk_dictionary_imports_unit',
+    'tenant_id, org_node_id',
+    'org_nodes (tenant_id, id)',
   ),
   under(
     'item_dictionaries',

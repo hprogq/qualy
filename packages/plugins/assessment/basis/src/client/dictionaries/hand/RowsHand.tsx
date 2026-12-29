@@ -1,8 +1,8 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PlusIcon, Table2Icon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
-import { FolioBody, HandLine, HandWaits } from '@qualy/ui/folio'
+import { FolioBody, HandWaits } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
 import { Pager } from '@qualy/ui/pager'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -10,7 +10,7 @@ import { useLocale } from '@qualy/web-i18n'
 import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
 import { Seek } from '@qualy/web-table/seek'
 import { type Cells, type Column, mainColumn, nameIn } from '../../../dictionaries/columns.ts'
-import { Tag } from '../../kit/Tag.tsx'
+import { ShelfLine } from '../../kit/ShelfLine.tsx'
 import { cellWords } from '../../words/dictionary-words.ts'
 import { isWhole, keysIn, linesOf, type View as Sight } from '../grid/view.ts'
 import type { Findings } from '../sheet/findings.ts'
@@ -26,34 +26,23 @@ import * as m from '#messages'
 const styles = stylex.create({
   seek: { padding: '14px 16px 12px' },
   pages: { paddingBlock: 12, paddingInline: layout.pageGutter },
-  end: { display: 'inline-flex', alignItems: 'center', gap: 8 },
 })
 
 const NONE: readonly Column[] = []
 /** as many as are turned over at once */
 const PAGE = 50
 
-/** the first words that are said of it besides what it is called */
-const underOf = (columns: readonly Column[], main: string, { cells }: Row): string =>
-  columns
-    .filter(({ kind, key }) => kind === 'text' && key !== main && (cells[key] ?? '') !== '')
-    .slice(0, 2)
-    .map(({ key }) => cells[key]!)
-    .join(m.dictionary_comma())
+/** so many of its other columns are said in the line under what it is called */
+const SAID = 3
 
-/** what it is among few, and what is so of it */
-const endOf = (columns: readonly Column[], { cells }: Row): ReactNode => {
-  const so = columns.find(({ kind, key }) => kind === 'flag' && cells[key] === 'true')
-  const among = columns.find(({ kind }) => kind === 'choice')
-  const words = among === undefined ? '' : cellWords(among, cells[among.key] ?? '')
-  if (so === undefined && words === '') return undefined
-  return (
-    <span {...stylex.props(styles.end)}>
-      {so !== undefined && <Tag>{so.name}</Tag>}
-      {words}
-    </span>
-  )
-}
+/** what is said of it in the other columns, each with what that column is called */
+const factsOf = (columns: readonly Column[], main: string, { cells }: Row): readonly string[] =>
+  columns
+    .filter(({ key }) => key !== main && (cells[key] ?? '') !== '')
+    .slice(0, SAID)
+    .map((column) =>
+      m.rows_fact({ name: column.name, value: cellWords(column, cells[column.key]!) }),
+    )
 
 export function RowsHand({
   sheet,
@@ -116,7 +105,7 @@ export function RowsHand({
         <div {...stylex.props(styles.seek)}>
           <Seek
             whole
-            label={m.rows_search()}
+            label={findings === null ? m.rows_search() : m.rows_searchIn({ count: findings.rows })}
             sought={sight.search}
             onSeek={(search) => {
               setAsked(1)
@@ -157,11 +146,10 @@ export function RowsHand({
           lines
             .slice((page - 1) * PAGE, page * PAGE)
             .map(({ row }) => (
-              <HandLine
+              <ShelfLine
                 key={row.key}
                 name={nameIn(columns, row.cells) || m.rows_unnamed()}
-                under={underOf(columns, main, row) || undefined}
-                end={endOf(columns, row)}
+                facts={factsOf(columns, main, row)}
                 onOpen={() => setOpenKey(row.key)}
               />
             ))

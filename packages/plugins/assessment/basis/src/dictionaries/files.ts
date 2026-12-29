@@ -1,7 +1,10 @@
 import { Effect } from 'effect'
 import type { Storage } from '@qualy/plugin-storage/server'
+import { enqueue } from '@qualy/plugin-tasks/server'
 import type { Principal } from '@qualy/rbac-contract'
+import { sql } from 'kysely'
 import { db } from '../charters/db.ts'
+import { DRAW_SOURCE } from './drawing.ts'
 import type { EditionRecord } from './db.ts'
 import type { FoundTable } from './tables.ts'
 
@@ -14,6 +17,8 @@ export interface OpenedFile {
   readonly fileName: string
   readonly attachmentId: string
   readonly tables: readonly FoundTable[]
+  /** it has pages that can be looked at */
+  readonly paged: boolean
 }
 
 /** those of the files that somebody opened and nothing was made of yet, in the order they are asked for */
@@ -24,7 +29,13 @@ export const openedFiles = (as: Principal, ids: readonly string[]) =>
         .query((k) =>
           k
             .selectFrom('DictionaryImport')
-            .select(['id', 'fileName', 'attachmentId', 'tables'])
+            .select([
+              'id',
+              'fileName',
+              'attachmentId',
+              'tables',
+              sql<boolean>`pages is not null`.as('paged'),
+            ])
             .where('tenantId', '=', as.tenantId)
             .where('createdBy', '=', as.userId)
             .where('tables', 'is not', null)
@@ -48,8 +59,8 @@ export const openedFiles = (as: Principal, ids: readonly string[]) =>
  */
 export const takeFile = Effect.fnUntraced(function* (
   storage: Storage['Service'],
-  as: Principal,
-  { id, attachmentId, fileName }: OpenedFile,
+  as: Pick<Principal, 'tenantId' | 'userId'>,
+  { id, attachmentId, paged }: Omit<OpenedFile, 'tables' | 'fileName'>,
   into: readonly Pick<EditionRecord, 'dictionaryId' | 'number'>[],
   at: Date,
 ) {
@@ -66,6 +77,9 @@ export const takeFile = Effect.fnUntraced(function* (
       .updateTable('DictionaryImport')
       .set({
         tables: null,
+        reading: null,
+        reason: null,
+        orgNodeId: null,
         dictionaryId: first.dictionaryId,
         appliedTo: first.number,
         appliedAt: at,
@@ -74,23 +88,17 @@ export const takeFile = Effect.fnUntraced(function* (
       .where('id', '=', id)
       .execute(),
   )
-  if (others.length === 0) return
-  yield* db.query((k) =>
-    k
-      .insertInto('DictionaryImport')
-      .values(
-        others.map(({ dictionaryId, number }) => ({
-          tenantId,
-          dictionaryId,
-          attachmentId,
-          fileName,
-          tables: null,
-          createdAt: at,
-          createdBy: userId,
-          appliedTo: number,
-          appliedAt: at,
-        })),
-      )
-      .execute(),
-  )
+  // whoever looks a row up in the file sees its pages as they are
+  if (paged) yield* enqueue([{ tenantId, kind: DRAW_SOURCE, subject: id }])
+  for (const { dictionaryId, number } of others) {
+    yield* db.query((k) =>
+      sql`
+        insert into dictionary_imports (tenant_id, dictionary_id, attachment_id, file_name, pages,
+          created_at, created_by, applied_to, applied_at)
+        select i.tenant_id, ${dictionaryId}, i.attachment_id, i.file_name, i.pages, ${at}, ${userId},
+          ${number}, ${at}
+        from dictionary_imports i where i.tenant_id = ${tenantId} and i.id = ${id}
+      `.execute(k as never),
+    )
+  }
 })

@@ -14,8 +14,8 @@ import type { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { type AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { CharterNotFound } from '../errors.ts'
-import { findClauses } from '../search/finding.ts'
-import { type BindingMethods, type FoundClause, makeBinding, quoted } from './binding.ts'
+import { wordsOf } from '../search/words.ts'
+import { type BindingMethods, makeBinding } from './binding.ts'
 import { namesOf } from '../dictionaries/db.ts'
 import { type UsesSeen, usesSeen } from '../uses.ts'
 import { type Change, changesBetween } from './changes.ts'
@@ -38,14 +38,17 @@ import { type ImportingMethods, makeImporting } from './importing.ts'
 import {
   type Asked,
   type CharterLine,
-  type ImportLine,
+  findInCharters,
+  type FoundCharter,
   listCharters,
-  listImports,
-  type Need,
+  listPending,
+  type Order,
   overviewOf,
   type Paged,
+  type PendingCharter,
   usesByKey,
   usesOf,
+  type Within,
 } from './library.ts'
 import { placed } from './places.ts'
 import { makeProposing, type ProposingMethods } from './proposing.ts'
@@ -53,7 +56,7 @@ import { type Paragraph, paragraphsOf } from './paragraphs.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
 import { makeRoundReach } from './round-reach.ts'
 import { makeSharing, type SharingMethods } from './sharing.ts'
-import { editionsFor, shelf } from './access.ts'
+import { shelf } from './access.ts'
 import { makeTidying, type TidyingMethods } from './tidying.ts'
 import { makeWriting, type WritingMethods } from './writing.ts'
 
@@ -68,6 +71,10 @@ export interface CharterDetail {
   /** what is being worked on; nobody but its keepers is told of it */
   readonly draft: EditionRow | null
   readonly editions: readonly EditionRow[]
+  /** what is in force is not before a day that is still to come */
+  readonly upcoming: boolean
+  /** how large the files are that the reader may open, by what each is known by in the store */
+  readonly sizes: ReadonlyMap<string, number>
   /** who published them, by how they are called now */
   readonly names: ReadonlyMap<string, string>
   readonly uses: number
@@ -98,16 +105,18 @@ export interface ReadingMethods {
   ) => Effect.Effect<Effect.Success<ReturnType<typeof overviewOf>>, AccessDenied>
   readonly list: (
     as: Principal,
-    asked: Asked & {
-      readonly unit?: string | undefined
-      readonly offered?: boolean | undefined
-      readonly search?: string | undefined
-    },
+    asked: Asked & Within & { readonly order?: Order | undefined },
   ) => Effect.Effect<Paged<CharterLine>, AccessDenied>
-  readonly imports: (
+  /** what is in force and has these words in its name or in its clauses, with the clauses */
+  readonly seek: (
     as: Principal,
-    asked: Asked & { readonly need?: Need | undefined },
-  ) => Effect.Effect<Paged<ImportLine>, AccessDenied>
+    asked: Asked & Within & { readonly sought: string },
+  ) => Effect.Effect<Paged<FoundCharter> & { readonly clauses: number }, AccessDenied>
+  /** what was brought in and nobody has published yet */
+  readonly pending: (
+    as: Principal,
+    asked: Asked & { readonly search?: string | undefined; readonly order?: Order | undefined },
+  ) => Effect.Effect<Paged<PendingCharter>, AccessDenied>
   readonly detail: (
     as: Principal,
     charterId: string,
@@ -142,12 +151,10 @@ export interface ReadingMethods {
     asked: { readonly from: string; readonly to: string; readonly all: boolean },
   ) => Effect.Effect<readonly { readonly change: Change; readonly uses: number }[], CharterNotFound>
   readonly uses: (as: Principal, charterId: string) => Effect.Effect<Uses, CharterNotFound>
-  /** the clauses that answer a question, among all that come to whoever asks */
-  readonly search: (
-    as: Principal,
-    question: string,
-  ) => Effect.Effect<readonly FoundClause[], AccessDenied>
 }
+
+/** the day it is, as a charter says when it begins to hold */
+const today = Effect.map(Clock.currentTimeMillis, (now) => new Date(now).toISOString().slice(0, 10))
 
 export class Charters extends Context.Service<
   Charters,
@@ -166,7 +173,7 @@ const make = Effect.gen(function* () {
   const context = yield* libraryContext
   const rbac = yield* Rbac
   const rounds = yield* AssessmentConfigurationAccess
-  const { withDb, access, assisted } = context
+  const { withDb, access, assisted, storage } = context
 
   /** an edition as somebody may read it: one nobody published is its keepers' alone */
   const readable = Effect.fnUntraced(function* (
@@ -193,15 +200,22 @@ const make = Effect.gen(function* () {
       withDb(
         Effect.gen(function* () {
           const scope = yield* access.requireReach(as)
-          const today = new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 10)
-          return yield* listCharters(as.tenantId, scope, { ...asked, today })
+          return yield* listCharters(as.tenantId, scope, { ...asked, today: yield* today })
         }),
       ),
     ),
 
-    imports: Effect.fn('Library.importsFor')((as, asked) =>
+    seek: Effect.fn('Library.seekFor')((as, { sought, ...asked }) =>
       withDb(
-        Effect.flatMap(access.requireReach(as), (scope) => listImports(as.tenantId, scope, asked)),
+        Effect.flatMap(access.requireReach(as), (scope) =>
+          findInCharters(as.tenantId, scope, { ...asked, words: wordsOf(sought) }),
+        ),
+      ),
+    ),
+
+    pending: Effect.fn('Library.pendingFor')((as, asked) =>
+      withDb(
+        Effect.flatMap(access.requireReach(as), (scope) => listPending(as.tenantId, scope, asked)),
       ),
     ),
 
@@ -220,13 +234,23 @@ const make = Effect.gen(function* () {
               .executeTakeFirst(),
           )
           const published = all.filter(({ state }) => state === 'published' || state === 'replaced')
+          const current = all.find(({ id }) => id === charter.currentEditionId) ?? null
+          const files =
+            keeps || charter.openOriginal
+              ? yield* storage.metadataMany({
+                  tenantId: as.tenantId,
+                  attachmentIds: [...new Set(all.map(({ attachmentId }) => attachmentId))],
+                })
+              : []
           return {
             charter: keeps ? charter : { ...charter, draftEditionId: null },
             unit,
             keeps,
-            current: all.find(({ id }) => id === charter.currentEditionId) ?? null,
+            current,
+            upcoming: (current?.effectiveOn ?? '') > (yield* today),
             draft: keeps ? (all.find(({ id }) => id === charter.draftEditionId) ?? null) : null,
             editions: keeps ? all : published,
+            sizes: new Map(files.map(({ id, size }) => [id, Number(size)])),
             names: yield* namesOf(
               as.tenantId,
               all.flatMap(({ publishedBy }) => (publishedBy === null ? [] : [publishedBy])),
@@ -324,25 +348,6 @@ const make = Effect.gen(function* () {
         Effect.gen(function* () {
           yield* access.seen(as, charterId)
           return yield* usesSeen(rounds, as, yield* usesOf(as.tenantId, charterId))
-        }),
-      ),
-    ),
-
-    search: Effect.fn('Library.search')((as, question) =>
-      withDb(
-        Effect.gen(function* () {
-          const scope = yield* access.requireReach(as)
-          const found = yield* findClauses({
-            tenantId: as.tenantId,
-            editions: editionsFor(as.tenantId, scope),
-            question,
-            most: 20,
-            ask: null,
-          })
-          return yield* quoted(
-            as.tenantId,
-            found.map(({ clauseId }) => clauseId),
-          )
         }),
       ),
     ),

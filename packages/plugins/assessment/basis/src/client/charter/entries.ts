@@ -1,4 +1,4 @@
-import { isTop } from '../../charters/tree.ts'
+import { isTop, ownWords } from '../../charters/tree.ts'
 import type { Row } from './text/state.ts'
 
 // What a charter is looked through by: its headings and its articles.
@@ -24,9 +24,6 @@ export const entriesOf = (rows: readonly Row[]): readonly Entry[] => {
   })
 }
 
-/** how many clauses an institution would count: its articles, or its paragraphs where nobody numbered any */
-export const countOf = (rows: readonly Row[]): number => {
-  const tops = rows.filter((_, n) => isTop(rows, n))
-  const numbered = tops.filter(({ label }) => label !== '')
-  return numbered.length > 0 ? numbered.length : tops.length
-}
+/** what an article is about: as the file says it, as somebody or a model does, or by how it begins */
+export const aboutOf = (row: Row): string =>
+  (row.topic || ownWords(row).split('\n')[0] || '').replace(/[：:]\s*$/u, '')

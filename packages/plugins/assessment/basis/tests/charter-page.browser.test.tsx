@@ -914,6 +914,8 @@ describe('a table that stands in a clause', () => {
     await page.viewport(390, 780)
     await open(listed())
     await clauses().nth(1).click()
+    // beside where it stands in the file, which is what somebody makes it out of
+    await page.getByRole('button', { name: m.paper_title() }).click()
     await expect.element(key()).toBeVisible()
   })
 })
@@ -1009,7 +1011,78 @@ describe('whom a charter is offered to', () => {
     await screen.unmount()
     await open(offered({ keeps: false }))
     await expect.element(clauses().first()).toBeVisible()
-    expect(more.elements()).toHaveLength(0)
+    await more.click()
+    await expect.element(page.getByRole('menuitem', { name: m.view_uses() })).toBeVisible()
+    expect(page.getByRole('menuitem', { name: m.view_sharing() }).elements()).toHaveLength(0)
+  })
+})
+
+describe('a charter in the hand', () => {
+  const long = () => {
+    const current = edition({ state: 'published', code: '记委〔2026〕7 号' })
+    return charterServer({
+      charter: { current, draft: null, editions: [current] },
+      content: {
+        edition: current,
+        clauses: Array.from({ length: 24 }, (_, at) =>
+          clause(at + 1, { topic: `主题 ${String(at + 1)}`, topicDrafted: true }),
+        ),
+      },
+    })
+  }
+  const heading = () => page.getByRole('heading', { level: 1 }).first()
+
+  it('says which clause one is at, and goes to another out of its contents', async () => {
+    await page.viewport(390, 780)
+    await open(long())
+    await expect.element(clauses().first()).toBeVisible()
+    await expect.poll(() => heading().element().textContent).toBe('记录办法')
+    await page.getByRole('button', { name: m.contents_title() }).click()
+    const lines = page.getByTestId('hand-contents').getByRole('button')
+    await expect.poll(() => lines.elements().length).toBe(24)
+    await lines.nth(17).click()
+    await expect.poll(() => heading().element().textContent).toMatch(/第18条.*主题 18/u)
+    await expect.element(clauses().nth(17)).toBeInViewport()
+  })
+
+  it('shows where a clause that was pressed stands in the file', async () => {
+    await page.viewport(390, 780)
+    await open(long())
+    await clauses().nth(1).click()
+    await expect.element(clauses().nth(1)).toHaveAttribute('data-chosen')
+    await page.getByRole('button', { name: m.paper_title() }).click()
+    await expect.element(page.getByTestId('hand-paper')).toBeVisible()
+    await expect
+      .poll(() => document.querySelectorAll('[data-testid="hand-paper"] [data-mark]').length)
+      .toBe(1)
+  })
+
+  it('has its versions and who goes by it behind the other acts, with a way back to the text', async () => {
+    await page.viewport(390, 780)
+    await open(long())
+    await page.getByRole('button', { name: m.act_more() }).click()
+    await page.getByRole('menuitem', { name: m.act_versions() }).click()
+    await expect.poll(() => heading().element().textContent).toBe(m.view_versions())
+    await page.getByRole('button', { name: m.charter_backToText() }).click()
+    await expect.element(clauses().first()).toBeVisible()
+  })
+})
+
+describe('a clause somebody came for from a search', () => {
+  it('is chosen and in sight as the charter opens, with the words lit', async () => {
+    const current = edition({ state: 'published' })
+    const clauses_ = Array.from({ length: 40 }, (_, at) => clause(at + 1))
+    await open(
+      charterServer({
+        charter: { current, draft: null, editions: [current] },
+        content: { edition: current, clauses: clauses_ },
+      }),
+      { search: `?clause=${clauses_[33]!.id}&find=${encodeURIComponent('34 条')}` },
+    )
+    await expect.element(clauses().nth(33)).toHaveAttribute('data-chosen')
+    await expect.element(clauses().nth(33)).toBeInViewport()
+    await expect.poll(() => clauses().nth(33).element().querySelectorAll('mark').length).toBe(1)
+    await expect.element(page.getByRole('searchbox', { name: m.text_find() })).toHaveValue('34 条')
   })
 })
 

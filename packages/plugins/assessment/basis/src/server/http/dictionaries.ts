@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { HttpServerResponse } from 'effect/http'
 import { CurrentUser } from '@qualy/auth-contract/session'
 import { Dictionaries } from '../../dictionaries/service.ts'
 import type { EditionView } from '../../dictionaries/viewing.ts'
@@ -24,7 +25,20 @@ export const dictionaryHandlers = handlersOf({
     })
     return {
       ...page,
-      items: items.map((one) => ({ ...one, updatedAt: new Date(one.updatedAt).toISOString() })),
+      items: items.map((one) => ({
+        ...one,
+        publishedAt: new Date(one.publishedAt).toISOString(),
+      })),
+    }
+  }),
+
+  listPendingDictionaries: Effect.fn('assessmentBasis.listPendingDictionaries.handler')(function* ({
+    query,
+  }) {
+    const { items, ...page } = yield* (yield* Dictionaries).pending(yield* CurrentUser, query)
+    return {
+      ...page,
+      items: items.map((one) => ({ ...one, broughtAt: new Date(one.broughtAt).toISOString() })),
     }
   }),
 
@@ -72,6 +86,29 @@ export const dictionaryHandlers = handlersOf({
     return yield* dictionaries.sheet(yield* CurrentUser, params.dictionaryId, {
       edition: query.edition,
       from: Number(query.from ?? 0),
+    })
+  }),
+
+  getDictionarySource: Effect.fn('assessmentBasis.getDictionarySource.handler')(function* ({
+    params,
+  }) {
+    const dictionaries = yield* Dictionaries
+    return yield* dictionaries.source(yield* CurrentUser, params.dictionaryId, params.attachmentId)
+  }),
+
+  exportDictionary: Effect.fn('assessmentBasis.exportDictionary.handler')(function* ({
+    params,
+    query,
+  }) {
+    const dictionaries = yield* Dictionaries
+    const { bytes } = yield* dictionaries.workbook(
+      yield* CurrentUser,
+      params.dictionaryId,
+      query.edition,
+    )
+    return HttpServerResponse.uint8Array(bytes, {
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      headers: { 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' },
     })
   }),
 
@@ -132,6 +169,18 @@ export const dictionaryHandlers = handlersOf({
     payload,
   }) {
     return yield* (yield* Dictionaries).publish(yield* CurrentUser, params.dictionaryId, payload)
+  }),
+
+  readDictionaryImportAgain: Effect.fn('assessmentBasis.readDictionaryImportAgain.handler')(
+    function* ({ params }) {
+      yield* (yield* Dictionaries).readAgain(yield* CurrentUser, params.importId)
+    },
+  ),
+
+  dropDictionaryImport: Effect.fn('assessmentBasis.dropDictionaryImport.handler')(function* ({
+    params,
+  }) {
+    yield* (yield* Dictionaries).dropImport(yield* CurrentUser, params.importId)
   }),
 
   discardDictionaryDraft: Effect.fn('assessmentBasis.discardDictionaryDraft.handler')(function* ({

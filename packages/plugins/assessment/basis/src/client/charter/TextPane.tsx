@@ -24,6 +24,7 @@ import type { Row } from './text/state.ts'
 import type { TextMoment, TextStore } from './text/store.ts'
 import { ChosenBar, LeftOutKey, TextBar } from './text/TextBar.tsx'
 import { TextRows } from './text/TextRows.tsx'
+import { useFirstHit } from './use-first-hit.ts'
 import { usePictures } from './use-paper.ts'
 import type { Sight } from './use-text-sight.ts'
 import * as m from '#messages'
@@ -101,6 +102,7 @@ export function TextPane({
   acts,
   pageKeys,
   float,
+  sought,
   onBeside,
   onSettle,
 }: {
@@ -125,15 +127,18 @@ export function TextPane({
   readonly pageKeys?: ((page: number) => ReactNode) | undefined
   /** what floats at the foot of the text */
   readonly float?: ReactNode
+  /** the words somebody came here with, looking for them */
+  readonly sought: string
   readonly onBeside: (beside: boolean) => void
   readonly onSettle: (doubt: Doubt, says: string) => Promise<boolean>
 }) {
   const { edition, doubts, pages } = content
   const { text } = moment
-  const { hand, seen, known, asked, setAsked, wanted, toPage, bring, box, see } = sight
+  const { hand, seen, known, asked, setAsked, wanted, toPage, bring, box, see, came } = sight
   const writes = store !== null
   const paged = edition.paged === true
-  const [find, setFind] = useState('')
+  const [find, setFind] = useState(sought)
+  useFirstHit(box, find, came)
   const picture = usePictures(charterId)
 
   // ---- what could not be read for sure ----
@@ -232,8 +237,8 @@ export function TextPane({
     (paged || pages.length > 0) &&
     (paged ? (
       <Papers
-        charterId={charterId}
-        content={content}
+        pages={pages}
+        pictureOf={picture}
         marks={marks}
         wanted={wanted}
         {...(pageKeys === undefined ? {} : { keys: pageKeys })}

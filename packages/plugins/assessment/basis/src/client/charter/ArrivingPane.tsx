@@ -25,7 +25,7 @@ export function ArrivingPane({
   readonly dropping: boolean
   readonly onDrop: () => void
 }) {
-  const { unlock, again, busy } = useImportActs({ charterId, editionId: edition.id })
+  const { unlock, again, busy } = useImportActs({ charterId })
   const { state, reason, pagesRead, pagesTotal } = edition
   const drop = (
     <Button variant="ghost" disabled={busy || dropping} onClick={onDrop}>
@@ -42,7 +42,12 @@ export function ArrivingPane({
           {drop}
         </Nothing>
       ) : state === 'unreadable' ? (
-        <Nothing fills icon={FileXIcon} title={m.way_unreadable()} says={unreadableWords(reason)}>
+        <Nothing
+          fills
+          icon={FileXIcon}
+          title={m.way_unreadable()}
+          says={unreadableWords(reason, edition.fileName)}
+        >
           {reason?.startsWith('gave-up') && (
             <Button variant="outline" disabled={busy} onClick={() => again.mutate()}>
               {m.act_readAgain()}

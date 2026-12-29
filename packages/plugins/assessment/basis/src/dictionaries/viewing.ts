@@ -3,6 +3,7 @@ import type { AssessmentConfigurationAccess } from '@qualy/plugin-assessment/plu
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { shelf } from '../charters/access.ts'
+import type { Order, Within } from '../charters/library.ts'
 import type { LibraryContext } from '../charters/context.ts'
 import { DictionaryNotFound } from '../errors.ts'
 import { type Use, type UsesSeen, usesSeen } from '../uses.ts'
@@ -14,7 +15,6 @@ import {
   type DictionaryRecord,
   differencesOf,
   type EditionRecord,
-  editionOf,
   editionsOf,
   filesOf,
   namesOf,
@@ -26,8 +26,10 @@ import {
   type DictionariesOverview,
   type DictionaryLine,
   listDictionaries,
+  listPending,
   overviewOf,
   type Paged,
+  type PendingDictionary,
   usesOf,
   windowOf,
 } from './library.ts'
@@ -35,9 +37,23 @@ import {
 // A dictionary as whoever may read it sees it: its keepers what is being
 // changed, with what is new in it, and everybody else what is in force.
 
+/** a file that was brought into a dictionary */
+export interface SourceFile {
+  readonly name: string
+  /** the file itself, for whoever keeps the dictionary and may have it */
+  readonly file: {
+    readonly id: string
+    readonly size: number
+    /** it has pages that can be looked at beside the rows */
+    readonly paged: boolean
+    /** its pages were pictures, and models read them */
+    readonly read: boolean
+  } | null
+}
+
 export interface EditionView extends Omit<EditionRecord, 'dictionaryId' | 'publishedBy'> {
-  /** what the files were called that were brought into it, in their order */
-  readonly files: readonly string[]
+  /** the files that were brought into it, in their order */
+  readonly files: readonly SourceFile[]
   /** who published it, as they are called now */
   readonly publishedBy: string | null
 }
@@ -93,12 +109,14 @@ export interface ViewingMethods {
   readonly overview: (as: Principal) => Effect.Effect<DictionariesOverview, AccessDenied>
   readonly list: (
     as: Principal,
-    asked: Asked & {
-      readonly unit?: string | undefined
-      readonly offered?: boolean | undefined
-      readonly search?: string | undefined
-    },
+    asked: Asked &
+      Within & { readonly search?: string | undefined; readonly order?: Order | undefined },
   ) => Effect.Effect<Paged<DictionaryLine>, AccessDenied>
+  /** what nobody has published yet */
+  readonly pending: (
+    as: Principal,
+    asked: Asked & { readonly search?: string | undefined; readonly order?: Order | undefined },
+  ) => Effect.Effect<Paged<PendingDictionary>, AccessDenied>
   readonly detail: (
     as: Principal,
     id: string,
@@ -131,22 +149,10 @@ export interface ViewingMethods {
 }
 
 export const makeViewing = (
-  { withDb, access }: LibraryContext,
-  { seen }: DictionaryAccess,
+  { withDb, access, storage }: LibraryContext,
+  { seen, readable }: DictionaryAccess,
   rounds: AssessmentConfigurationAccess['Service'],
 ): ViewingMethods => {
-  /** an edition as somebody may read it: one nobody published is its keepers' alone */
-  const readable = Effect.fnUntraced(function* (as: Principal, id: string, editionId?: string) {
-    const { dictionary, keeps } = yield* seen(as, id)
-    const usual = (keeps ? dictionary.draftEditionId : null) ?? dictionary.currentEditionId
-    const wanted = editionId ?? usual
-    const edition = wanted === null ? null : yield* editionOf(as.tenantId, wanted)
-    if (edition === null || edition.dictionaryId !== id || (edition.state === 'draft' && !keeps)) {
-      return yield* new DictionaryNotFound()
-    }
-    return edition
-  })
-
   return {
     overview: Effect.fn('Dictionaries.overviewFor')((as) =>
       withDb(Effect.flatMap(access.requireReach(as), (scope) => overviewOf(as.tenantId, scope))),
@@ -160,6 +166,12 @@ export const makeViewing = (
       ),
     ),
 
+    pending: Effect.fn('Dictionaries.pendingFor')((as, asked) =>
+      withDb(
+        Effect.flatMap(access.requireReach(as), (scope) => listPending(as.tenantId, scope, asked)),
+      ),
+    ),
+
     detail: Effect.fn('Dictionaries.detail')((as, id) =>
       withDb(
         Effect.gen(function* () {
@@ -170,10 +182,28 @@ export const makeViewing = (
             ...all.flatMap(({ publishedBy }) => (publishedBy === null ? [] : [publishedBy])),
           ])
           const files = yield* filesOf(as.tenantId, id)
+          const sizes = new Map(
+            (keeps
+              ? yield* storage.metadataMany({
+                  tenantId: as.tenantId,
+                  attachmentIds: [...new Set(files.map(({ attachmentId }) => attachmentId))],
+                })
+              : []
+            ).map((one) => [one.id, Number(one.size)]),
+          )
           const view = ({ dictionaryId: _, publishedBy, ...edition }: EditionRecord) => ({
             ...edition,
-            files: files.flatMap((file) =>
-              file.appliedTo === edition.number ? [file.fileName] : [],
+            files: files.flatMap(
+              ({ appliedTo, fileName, attachmentId, paged, read }): SourceFile[] => {
+                if (appliedTo !== edition.number) return []
+                const size = sizes.get(attachmentId)
+                return [
+                  {
+                    name: fileName,
+                    file: size === undefined ? null : { id: attachmentId, size, paged, read },
+                  },
+                ]
+              },
             ),
             publishedBy: publishedBy === null ? null : (names.get(publishedBy) ?? null),
           })

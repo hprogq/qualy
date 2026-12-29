@@ -23,7 +23,7 @@ export const isRenewable = ({ keeps, current, draft, withdrawn }: Charter): bool
 
 /** in a few words, and by its colour */
 export const standing = (
-  { withdrawn, current, draft }: Charter,
+  { withdrawn, upcoming, current, draft }: Charter,
   edition: Edition,
   {
     unsaved,
@@ -46,7 +46,6 @@ export const standing = (
   }
   if (withdrawn) return { words: m.charter_withdrawn() }
   if (edition.state === 'replaced') return { words: m.state_older() }
-  return unsaved || draft !== null
-    ? { words: m.dictionary_changedSince(), tone: 'due' }
-    : { words: m.charter_current(), tone: 'ok' }
+  if (unsaved || draft !== null) return { words: m.dictionary_changedSince(), tone: 'due' }
+  return upcoming ? { words: m.charter_upcoming() } : { words: m.charter_current(), tone: 'ok' }
 }

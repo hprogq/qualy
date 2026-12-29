@@ -7,12 +7,14 @@ import type { LibraryContext } from '../charters/context.ts'
 import { db, jsonb } from '../charters/db.ts'
 import { FILE_MOST } from '../charters/importing.ts'
 import { fileOf } from '../charters/pictures.ts'
-import { DictionaryImportRefused, DictionaryRefused } from '../errors.ts'
+import { DictionaryImportRefused, DictionaryNotFound, DictionaryRefused } from '../errors.ts'
 import { type Cells, type Column, COLUMNS_MOST, ROWS_MOST } from './columns.ts'
-import { type EditionRecord, writeRows } from './db.ts'
+import { type By, type EditionRecord, writeRows } from './db.ts'
 import { recount } from './draft.ts'
 import { begin, columnKey } from './editing.ts'
 import { type OpenedFile, openedFiles, takeFile } from './files.ts'
+import { dropReading, readFor, readingFile, waitsAgain } from './reading-files.ts'
+import { pagesIn } from './sources.ts'
 import { listOf, type MadeList, nameOfFile, oneList, type ReadTable, readTable } from './lists.ts'
 import { type FoundTable, tablesIn } from './tables.ts'
 import { partSize } from './viewing.ts'
@@ -44,6 +46,10 @@ export interface OpenedImport {
   readonly tables: readonly TableLine[]
   /** whether they are one list, parted by what stands over each */
   readonly together: boolean
+  /** its pages are pictures: what is in it is known once models have read it, which goes on by itself */
+  readonly scanned: boolean
+  /** how many of its pages are pictures nobody here can read */
+  readonly unread: number
 }
 
 /** which tables of which file, by their numbers from 0 */
@@ -83,9 +89,23 @@ export interface ImportingMethods {
       readonly together: boolean
     },
   ) => Effect.Effect<
-    { readonly dictionaryIds: readonly string[] },
+    {
+      readonly dictionaryIds: readonly string[]
+      /** how many of the files are read first, and become dictionaries after that */
+      readonly reading: number
+    },
     AccessDenied | DictionaryImportRefused | DictionaryRefused
   >
+  /** reads one once more that could not be read */
+  readonly readAgain: (
+    as: Principal,
+    importId: string,
+  ) => Effect.Effect<void, AccessDenied | DictionaryNotFound>
+  /** takes one away that is being read or could not be */
+  readonly dropImport: (
+    as: Principal,
+    importId: string,
+  ) => Effect.Effect<void, AccessDenied | DictionaryNotFound>
 }
 
 const gone = () => new DictionaryImportRefused({ reason: 'gone' })
@@ -117,46 +137,63 @@ const linesOf = (tables: readonly FoundTable[]) => {
 const chosenOf = ({ tables }: OpenedFile, wanted: readonly number[]) =>
   tables.filter((_, at) => wanted.includes(at)).map((table) => readTable(table))
 
-const listFor = (tables: readonly ReadTable[], fileName: string) =>
+export const listFor = (tables: readonly ReadTable[], fileName: string) =>
   listOf(tables, fileName, columnKey)
 
 /** what each of several lists is called that come out of one file by themselves */
-const apartName = (
+export const apartName = (
   fileName: string,
-  { name }: ReadTable,
-  list: MadeList,
+  { name }: Pick<ReadTable, 'name'>,
+  list: Pick<MadeList, 'name'>,
   at: number,
   many: number,
 ) => (many === 1 ? list.name : name === '' ? `${nameOfFile(fileName)} ${String(at + 1)}` : name)
+
+/** a list with everything that stands in it, as a dictionary nobody has published */
+export const writeList = Effect.fnUntraced(function* (
+  tenantId: string,
+  orgNodeId: string,
+  { name, columns, rows }: MadeList,
+  who: By,
+  /** what somebody still has to decide about, by the row it is in */
+  offered: ReadonlyMap<number, Cells> = new Map(),
+) {
+  if (columns.length > COLUMNS_MOST || rows.length > ROWS_MOST) {
+    return yield* new DictionaryRefused({ reason: 'too-many' })
+  }
+  const draft: EditionRecord = yield* begin(tenantId, { orgNodeId, name, columns }, who)
+  yield* writeRows(
+    tenantId,
+    draft,
+    rows.map((cells, at) => ({
+      key: null,
+      position: at + 1,
+      cells,
+      offered: offered.get(at) ?? null,
+    })),
+    who,
+  )
+  yield* recount(tenantId, { id: draft.dictionaryId, currentEditionId: null }, draft, who)
+  return draft
+})
 
 export const makeImporting = ({
   withDb,
   by,
   access,
+  assisted,
   storage,
   documents,
 }: LibraryContext): ImportingMethods => {
   const keepsSomething = (as: Principal) => withDb(access.requireReach(as))
 
-  /** a list with everything that stands in it, as a dictionary nobody has published */
-  const write = Effect.fnUntraced(function* (
-    tenantId: string,
-    orgNodeId: string,
-    { name, columns, rows }: Omit<MadeList, 'rows'> & { readonly rows: readonly Cells[] },
-    who: Effect.Success<ReturnType<typeof by>>,
-  ) {
-    if (columns.length > COLUMNS_MOST || rows.length > ROWS_MOST) {
-      return yield* new DictionaryRefused({ reason: 'too-many' })
-    }
-    const draft: EditionRecord = yield* begin(tenantId, { orgNodeId, name, columns }, who)
-    yield* writeRows(
-      tenantId,
-      draft,
-      rows.map((cells, at) => ({ key: null, position: at + 1, cells })),
-      who,
-    )
-    yield* recount(tenantId, { id: draft.dictionaryId, currentEditionId: null }, draft, who)
-    return draft
+  /** a file that is being read for a unit, or could not be, held for whoever keeps things there */
+  const holdReading = Effect.fnUntraced(function* (as: Principal, importId: string) {
+    yield* access.holdTenant(as.tenantId)
+    const file = yield* readingFile(as.tenantId, importId)
+    if (file === null) return yield* new DictionaryNotFound()
+    yield* access.requireAt(as, file.orgNodeId)
+    return file
   })
 
   return {
@@ -192,8 +229,17 @@ export const makeImporting = ({
         )
       const bytes = yield* fileOf(storage, as.tenantId, file.id)
       if (bytes === null) return yield* gone()
-      const tables = tablesIn(yield* openedWhole(documents, bytes))
-      if (typeof tables === 'string') return yield* new DictionaryImportRefused({ reason: tables })
+      const opened = yield* openedWhole(documents, bytes)
+      const pages = pagesIn(opened)
+      const pictures = pages?.filter(({ unread }) => unread === true).length ?? 0
+      // pages that are pictures are read by models, where the institution has any
+      const scanned = pictures > 0 && (yield* withDb(assisted(as.tenantId)))
+      const tables = scanned ? [] : tablesIn(opened)
+      if (typeof tables === 'string') {
+        return yield* new DictionaryImportRefused({
+          reason: tables === 'no-table' && pictures > 0 ? 'scan' : tables,
+        })
+      }
       const { at, userId } = yield* by(as)
       const { id, fileName } = yield* withDb(
         db.query((k) =>
@@ -204,7 +250,14 @@ export const makeImporting = ({
               dictionaryId: null,
               attachmentId: file.id,
               fileName: file.filename.slice(0, 255),
-              tables: jsonb([...tables]),
+              ...(scanned ? { reading: 'held' } : { tables: jsonb([...tables]) }),
+              ...(pages === null
+                ? {}
+                : {
+                    pages: jsonb([...pages]),
+                    pagesTotal: pages.length,
+                    pagesRead: pages.length - pictures,
+                  }),
               createdAt: at,
               createdBy: userId,
             })
@@ -212,8 +265,11 @@ export const makeImporting = ({
             .executeTakeFirstOrThrow(),
         ),
       )
+      if (scanned) {
+        return { importId: id, fileName, tables: [], together: false, scanned, unread: 0 }
+      }
       const { together, lines } = linesOf(tables)
-      return { importId: id, fileName, tables: lines, together }
+      return { importId: id, fileName, tables: lines, together, scanned, unread: pictures }
     }),
 
     importRows: Effect.fn('Dictionaries.importRows')((as, { importId, tables, from }) =>
@@ -252,10 +308,17 @@ export const makeImporting = ({
               tables: chosenOf(file, files.find(({ importId }) => importId === file.id)!.tables),
             }))
             const all = chosen.flatMap(({ tables }) => tables)
-            if (opened.length < files.length || all.length === 0) return yield* gone()
             const who = yield* by(as)
+            const held = yield* readFor(
+              storage,
+              as,
+              files.map(({ importId }) => importId),
+              orgNodeId,
+            )
+            if (opened.length + held < files.length || all.length + held === 0) return yield* gone()
+            if (all.length === 0) return { dictionaryIds: [], reading: held }
             if (together) {
-              const draft = yield* write(
+              const draft = yield* writeList(
                 tenantId,
                 orgNodeId,
                 listFor(all, opened[0]!.fileName),
@@ -264,22 +327,44 @@ export const makeImporting = ({
               for (const { file, tables } of chosen) {
                 if (tables.length > 0) yield* takeFile(storage, as, file, [draft], who.at)
               }
-              return { dictionaryIds: [draft.dictionaryId] }
+              return { dictionaryIds: [draft.dictionaryId], reading: held }
             }
             const made: string[] = []
             for (const { file, tables } of chosen) {
               const drafts = yield* Effect.forEach(tables, (table, at) => {
                 const list = listFor([table], file.fileName)
                 const name = apartName(file.fileName, table, list, at, tables.length)
-                return write(tenantId, orgNodeId, { ...list, name: name.slice(0, 255) }, who)
+                return writeList(tenantId, orgNodeId, { ...list, name: name.slice(0, 255) }, who)
               })
               yield* takeFile(storage, as, file, drafts, who.at)
               made.push(...drafts.map(({ dictionaryId }) => dictionaryId))
             }
-            return { dictionaryIds: made }
+            return { dictionaryIds: made, reading: held }
           }),
         ),
       )
     }),
+
+    readAgain: Effect.fn('Dictionaries.readAgain')((as, importId) =>
+      withDb(
+        transaction(
+          Effect.gen(function* () {
+            const file = yield* holdReading(as, importId)
+            if (file.reading === 'unreadable') yield* waitsAgain(as.tenantId, importId)
+          }),
+        ),
+      ),
+    ),
+
+    dropImport: Effect.fn('Dictionaries.dropImport')((as, importId) =>
+      withDb(
+        transaction(
+          Effect.gen(function* () {
+            const { attachmentId } = yield* holdReading(as, importId)
+            yield* dropReading(storage, as.tenantId, importId, attachmentId)
+          }),
+        ),
+      ),
+    ),
   }
 }

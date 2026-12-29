@@ -1,6 +1,13 @@
 import { type ReactNode, useCallback, useDeferredValue, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowDownIcon, ArrowUpIcon, FileInputIcon, RotateCcwIcon, UploadIcon } from 'lucide-react'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CheckIcon,
+  FileInputIcon,
+  RotateCcwIcon,
+  UploadIcon,
+} from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { IconKey } from '@qualy/ui/icon-key'
 import { Kbd } from '@qualy/ui/kbd'
@@ -10,7 +17,7 @@ import { toast } from '@qualy/ui/toast'
 import { useLocale } from '@qualy/web-i18n'
 import { Seek } from '@qualy/web-table/seek'
 import { type Cells, nameIn } from '../../../dictionaries/columns.ts'
-import { Bar, Work } from '../../charter/Bar.tsx'
+import { Bar, Columns, Work } from '../../charter/Bar.tsx'
 import { cellWords } from '../../words/dictionary-words.ts'
 import type { GridActs } from '../grid/acts.ts'
 import { blockOf, type Choice, one, partsOfBlock, placesOf, type Spot } from '../grid/choice.ts'
@@ -41,6 +48,16 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   ground: { display: 'flex', minHeight: 0, flexGrow: 1, flexDirection: 'column' },
+  side: {
+    display: 'flex',
+    minWidth: 0,
+    minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    flexDirection: 'column',
+    backgroundColor: tokens.surface,
+  },
   // over the first cell of a list with nothing in it, and gone with the first letter
   hint: {
     position: 'absolute',
@@ -57,6 +74,10 @@ const styles = stylex.create({
     pointerEvents: 'none',
   },
 })
+
+/** a reading of a cell, for whoever says which of two it is */
+const readAs = (value: string): string =>
+  value === '' ? m.rows_readNothing() : m.rows_readAs({ value })
 
 /** from as many rows or columns on, where one is among them is said at the foot */
 const LONG = 1_000
@@ -79,6 +100,8 @@ export function RowsPane({
   onView,
   coming,
   end,
+  read = false,
+  beside,
   onImport,
 }: {
   /** under which the widths of its columns are kept */
@@ -95,6 +118,10 @@ export function RowsPane({
   readonly coming: { readonly done: number; readonly total: number } | null
   /** what may be done with the whole of it, at the end of the bar */
   readonly end: ReactNode
+  /** what there is to decide about are two readings of one place, and not a file against the list */
+  readonly read?: boolean
+  /** what stands beside the rows, told what the row that is looked at is called */
+  readonly beside?: ((sought: string | null) => ReactNode) | undefined
   readonly onImport?: (() => void) | undefined
 }) {
   const locale = useLocale()
@@ -210,7 +237,17 @@ export function RowsPane({
               close()
             }
             return (
-              column !== undefined && (
+              column !== undefined &&
+              (read ? (
+                <>
+                  <MenuLine icon={CheckIcon} onAct={settle('own')} testId="offer-own">
+                    {readAs(cellWords(column, row.cells[key] ?? ''))}
+                  </MenuLine>
+                  <MenuLine icon={CheckIcon} onAct={settle('file')} testId="offer-file">
+                    {readAs(cellWords(column, row.offered?.[key] ?? ''))}
+                  </MenuLine>
+                </>
+              ) : (
                 <>
                   <MenuLine
                     icon={FileInputIcon}
@@ -229,7 +266,7 @@ export function RowsPane({
                     {m.rows_keepOwn()}
                   </MenuLine>
                 </>
-              )
+              ))
             )
           },
         }
@@ -282,7 +319,7 @@ export function RowsPane({
             <>
               <span data-testid="dictionary-offered" {...stylex.props(b.told)}>
                 <i aria-hidden {...stylex.props(b.dot)} />
-                {m.rows_differing({ count: offered })}
+                {read ? m.rows_unsure({ count: offered }) : m.rows_differing({ count: offered })}
               </span>
               <span {...stylex.props(b.steps)}>
                 <IconKey label={m.rows_offerBefore()} onClick={() => nextOffer(-1)}>
@@ -292,20 +329,24 @@ export function RowsPane({
                   <ArrowDownIcon aria-hidden {...stylex.props(b.glyph)} />
                 </IconKey>
               </span>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => store.act((before) => decide(before, 'file'))}
-              >
-                {m.rows_takeAll()}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => store.act((before) => decide(before, 'own'))}
-              >
-                {m.rows_keepAll()}
-              </Button>
+              {!read && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => store.act((before) => decide(before, 'file'))}
+                  >
+                    {m.rows_takeAll()}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => store.act((before) => decide(before, 'own'))}
+                  >
+                    {m.rows_keepAll()}
+                  </Button>
+                </>
+              )}
             </>
           }
         >
@@ -354,58 +395,69 @@ export function RowsPane({
   })()
 
   const long = lines.length >= LONG || columns.length > WIDE
+  const at = block === null ? undefined : lines[block.at.line]
+  const looked = at !== undefined && 'row' in at ? nameIn(columns, at.row.cells) : ''
+  const grid =
+    lines.length === 0 && !isWhole(view) ? (
+      <div {...stylex.props(styles.ground)}>
+        <Nothing fills state="narrowed" title={m.rows_noMatch()}>
+          <Button variant="outline" onClick={() => onView(WHOLE)}>
+            {m.rows_seeAll()}
+          </Button>
+        </Nothing>
+      </div>
+    ) : (
+      <SheetGrid
+        name={m.rows_title()}
+        table={table}
+        sheet={sheet}
+        lines={lines}
+        wanting={findings.wanting}
+        view={view}
+        choice={choice}
+        onChoice={setChoice}
+        reveal={reveal}
+        acts={acts}
+        ghosts={ghosts ?? undefined}
+        hint={
+          store !== null &&
+          empty && (
+            <span aria-hidden {...stylex.props(styles.hint)}>
+              {m.rows_pasteHint()}
+              <Kbd>{onMac() ? '⌘V' : 'Ctrl V'}</Kbd>
+            </span>
+          )
+        }
+        foot={
+          long || coming !== null
+            ? (first, last) => (
+                <LongFoot
+                  first={first}
+                  last={last}
+                  total={lines.length}
+                  grouped={filter === 'repeated'}
+                  coming={coming}
+                  columns={columns}
+                  onColumn={(key) => {
+                    const line = lines[first]
+                    if (line !== undefined && 'row' in line)
+                      goTo({ row: line.row.key, column: key })
+                  }}
+                />
+              )
+            : undefined
+        }
+      />
+    )
   return (
     <Work still label={m.rows_title()} bar={bar}>
-      {lines.length === 0 && !isWhole(view) ? (
-        <div {...stylex.props(styles.ground)}>
-          <Nothing fills state="narrowed" title={m.rows_noMatch()}>
-            <Button variant="outline" onClick={() => onView(WHOLE)}>
-              {m.rows_seeAll()}
-            </Button>
-          </Nothing>
-        </div>
+      {beside === undefined ? (
+        grid
       ) : (
-        <SheetGrid
-          name={m.rows_title()}
-          table={table}
-          sheet={sheet}
-          lines={lines}
-          wanting={findings.wanting}
-          view={view}
-          choice={choice}
-          onChoice={setChoice}
-          reveal={reveal}
-          acts={acts}
-          ghosts={ghosts ?? undefined}
-          hint={
-            store !== null &&
-            empty && (
-              <span aria-hidden {...stylex.props(styles.hint)}>
-                {m.rows_pasteHint()}
-                <Kbd>{onMac() ? '⌘V' : 'Ctrl V'}</Kbd>
-              </span>
-            )
-          }
-          foot={
-            long || coming !== null
-              ? (first, last) => (
-                  <LongFoot
-                    first={first}
-                    last={last}
-                    total={lines.length}
-                    grouped={filter === 'repeated'}
-                    coming={coming}
-                    columns={columns}
-                    onColumn={(key) => {
-                      const line = lines[first]
-                      if (line !== undefined && 'row' in line)
-                        goTo({ row: line.row.key, column: key })
-                    }}
-                  />
-                )
-              : undefined
-          }
-        />
+        <Columns>
+          {beside(looked === '' ? null : looked)}
+          <div {...stylex.props(styles.side)}>{grid}</div>
+        </Columns>
       )}
     </Work>
   )

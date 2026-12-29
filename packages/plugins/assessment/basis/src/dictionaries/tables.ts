@@ -68,6 +68,10 @@ const evenly = (text: string) =>
     .replace(/[\s\p{P}\p{S}]/gu, '')
     .replace(/\d+/gu, '#')
 
+/** whether some words are what a page is counted with, and not a figure of its own */
+export const countsPage = (text: string): boolean =>
+  /[^\d\s]/u.test(text) && COUNTED.has(evenly(text))
+
 /**
  * The lines that are about a page and not on it: its number, and what is
  * printed at the top or the foot of every page. The first time such a line

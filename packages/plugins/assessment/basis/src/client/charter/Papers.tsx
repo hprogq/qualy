@@ -3,11 +3,9 @@ import * as stylex from '@stylexjs/stylex'
 import { MinusIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import type { Content } from '../api.ts'
 import { PaperSide } from './Bar.tsx'
 import { type Mark, PaperPage } from './PaperPage.tsx'
 import { SubBar, SubName } from './text/TextBar.tsx'
-import { usePictures } from './use-paper.ts'
 import * as m from '#messages'
 
 // The file as it came in, page under page, with the places on it that are
@@ -42,25 +40,35 @@ export interface Wanted {
 }
 
 export function Papers({
-  charterId,
-  content,
+  title,
+  pages,
+  pictureOf,
   marks,
   wanted,
   keys,
+  ends,
   onPage,
 }: {
-  readonly charterId: string
-  readonly content: Content
+  /** which file it is, where there are several to look at */
+  readonly title?: ReactNode
+  readonly pages: readonly {
+    readonly number: number
+    readonly width: number | null
+    readonly height: number | null
+    readonly pictureId: string | null
+  }[]
+  /** where a page is to be had as it looks; null for one that was not drawn yet */
+  readonly pictureOf: (page: { readonly pictureId: string | null }) => string | null
   /** what is marked on a page */
   readonly marks: (page: number) => readonly Mark[]
   readonly wanted: Wanted | null
   /** what may be done with the page in sight, before the zoom */
   readonly keys?: (page: number) => ReactNode
+  /** what may be done with the whole of the file, after the zoom */
+  readonly ends?: ReactNode
   /** which page is in sight */
   readonly onPage?: (page: number) => void
 }) {
-  const { pages } = content
-  const pictureOf = usePictures(charterId)
   const [at, setAt] = useState(1)
   const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>(100)
   const scroll = useRef<HTMLDivElement | null>(null)
@@ -104,7 +112,7 @@ export function Papers({
       }}
       bar={
         <SubBar>
-          <SubName>{m.paper_title()}</SubName>
+          {title ?? <SubName>{m.paper_title()}</SubName>}
           <span>{m.paper_at({ page: at, of: Math.max(pages.length, 1) })}</span>
           <span {...stylex.props(styles.spring)} />
           {keys?.(at)}
@@ -127,6 +135,7 @@ export function Papers({
           >
             <PlusIcon aria-hidden />
           </Button>
+          {ends}
         </SubBar>
       }
     >

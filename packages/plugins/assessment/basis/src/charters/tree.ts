@@ -58,6 +58,13 @@ interface Sorted extends Standing {
   readonly kind: 'section' | 'clause'
 }
 
+/** how many clauses an institution would count: its articles, or its paragraphs where nobody numbered any */
+export const countOf = (clauses: readonly (Sorted & { readonly label: string })[]): number => {
+  const tops = clauses.filter((_, at) => isTop(clauses, at))
+  const numbered = tops.filter(({ label }) => label !== '')
+  return numbered.length > 0 ? numbered.length : tops.length
+}
+
 /**
  * The same ones with each no further in than right under what it stands in,
  * however they were moved: what stood under one that is gone stands where that

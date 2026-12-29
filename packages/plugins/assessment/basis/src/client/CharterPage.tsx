@@ -1,5 +1,17 @@
 'use client'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  BanIcon,
+  DownloadIcon,
+  FileUpIcon,
+  HistoryIcon,
+  ListChecksIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  Share2Icon,
+  Trash2Icon,
+  Undo2Icon,
+} from 'lucide-react'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { ConfirmDialog } from '@qualy/ui/admin'
@@ -24,19 +36,20 @@ import {
 import { useLocale } from '@qualy/web-i18n'
 import { useQuery } from '@qualy/web-runtime/query'
 import { OriginalFiles } from '../charters/files.ts'
-import { basisApi, type Charter, type Clause, type Content } from './api.ts'
+import { countOf } from '../charters/tree.ts'
+import { basisApi, type Charter, type Clause, type Content, type Edition } from './api.ts'
 import { ArrivingPane } from './charter/ArrivingPane.tsx'
 import { Bar, Work } from './charter/Bar.tsx'
 import { ArrangeKey } from './charter/ArrangeKey.tsx'
 import { ArrangingPane } from './charter/ArrangingPane.tsx'
-import { CharterHand } from './charter/CharterHand.tsx'
+import { CharterHand } from './charter/hand/CharterHand.tsx'
 import { CharterOutline } from './charter/CharterOutline.tsx'
 import { CharterRail, type RailLine } from './charter/CharterRail.tsx'
 import { CharterUses } from './charter/CharterUses.tsx'
 import { Contents } from './charter/Contents.tsx'
 import { DetailsDialog } from './charter/DetailsDialog.tsx'
 import { DictionaryKey } from './charter/DictionaryKey.tsx'
-import { countOf, entriesOf } from './charter/entries.ts'
+import { entriesOf } from './charter/entries.ts'
 import { NewEditionDialog } from './charter/NewEditionDialog.tsx'
 import { type View, viewOf } from './charter/place.ts'
 import { labelOf, useSums } from './charter/going-out.ts'
@@ -52,6 +65,7 @@ import { useTextSight } from './charter/use-text-sight.ts'
 import { useCharterActs } from './charter/use-charter-acts.ts'
 import { VersionsPane } from './charter/VersionsPane.tsx'
 import { CopyDialog } from './kit/CopyDialog.tsx'
+import { fileWords } from './kit/files.ts'
 import { arrange as arranged, write as writeRow } from './charter/text/acts.ts'
 import { useDay } from './words/use-day.ts'
 import * as m from '#messages'
@@ -166,6 +180,9 @@ function Opened({
   const latest = edition.id === draft?.id || (draft === null && edition.id === current?.id)
   const [viewParam] = usePageQueryState('view', '', { history: 'push' })
   const [editParam] = usePageQueryState('edit', '', { history: 'push' })
+  /** what somebody came for from a search over all of the library */
+  const [clauseParam] = usePageQueryState('clause')
+  const [findParam] = usePageQueryState('find')
   const write = usePageQueryUpdate()
   const navigate = usePageNavigate()
   const day = useDay()
@@ -199,7 +216,14 @@ function Opened({
   const named = useMemo(() => new Set(entries.map(({ row }) => row.uid)), [entries])
   const count = useMemo(() => countOf(text.rows), [text.rows])
   const own = writes ? store : null
-  const sight = useTextSight({ charterId, content, text, store: own, entries: named })
+  const sight = useTextSight({
+    charterId,
+    content,
+    text,
+    store: own,
+    entries: named,
+    first: clauseParam === '' ? null : clauseParam,
+  })
   const open = doubts.filter(({ settled }) => settled === null)
   const due = useMemo(() => {
     const at = doubtsAt(
@@ -264,13 +288,15 @@ function Opened({
       {m.act_publish()}
     </Button>
   )
-  const file = charter.editions.find(({ id }) => id === edition.id)?.originalId ?? null
+  const file = charter.editions.find(({ id }) => id === edition.id)?.original ?? null
   const download = file !== null &&
     identity !== undefined && {
       name: m.act_download(),
+      icon: DownloadIcon,
+      note: fileWords(edition.fileName, file.size),
       onAct: () =>
         window.location.assign(
-          OriginalFiles.at({ charterId, editionId: edition.id }).contentUrl(file, identity),
+          OriginalFiles.at({ charterId, editionId: edition.id }).contentUrl(file.id, identity),
         ),
     }
   const drop = () =>
@@ -293,11 +319,32 @@ function Opened({
       groups={[
         [
           download,
-          writes && !hand && { name: m.clause_add(), onAct: () => sight.hand.add() },
-          renewable && { name: m.edition_upload(), onAct: () => setAsk('renew') },
+          current !== null &&
+            view !== 'versions' && {
+              name: m.act_versions(),
+              icon: HistoryIcon,
+              onAct: () => write({ view: 'versions' }),
+            },
+          writes &&
+            !hand && { name: m.clause_add(), icon: PlusIcon, onAct: () => sight.hand.add() },
+          renewable && {
+            name: m.edition_upload(),
+            icon: FileUpIcon,
+            onAct: () => setAsk('renew'),
+          },
+          hand &&
+            current !== null && {
+              name: m.view_uses(),
+              icon: ListChecksIcon,
+              onAct: () => write({ view: 'uses' }),
+            },
           hand &&
             keeps &&
-            current !== null && { name: m.view_sharing(), onAct: () => setAsk('sharing') },
+            current !== null && {
+              name: m.view_sharing(),
+              icon: Share2Icon,
+              onAct: () => setAsk('sharing'),
+            },
         ],
         [
           keeps &&
@@ -306,6 +353,7 @@ function Opened({
             !unsaved &&
             draft === null && {
               name: withdrawn ? m.act_reinstate() : m.act_withdraw(),
+              icon: withdrawn ? RotateCcwIcon : BanIcon,
               danger: !withdrawn,
               onAct: () => (withdrawn ? acts.withdraw.mutate(false) : setAsk('withdraw')),
             },
@@ -313,6 +361,7 @@ function Opened({
             draft !== null &&
             edition.id === draft.id && {
               name: current === null ? m.dictionary_dropKey() : m.dictionary_discardKey(),
+              icon: current === null ? Trash2Icon : Undo2Icon,
               danger: true,
               onAct: () => setAsk('discard'),
             },
@@ -372,6 +421,12 @@ function Opened({
     if (next === 'sharing') return setAsk('sharing')
     write({ view: next === 'text' ? '' : next })
   }
+  const openEdition = ({ number, id }: Edition) =>
+    write({
+      view: '',
+      edition: id === (draft ?? current)?.id ? '' : String(number),
+      edit: '',
+    })
   const facts = [
     ...(edition.code === null ? [] : [edition.code]),
     ...(edition.effectiveOn === null
@@ -460,13 +515,7 @@ function Opened({
       return (
         <VersionsPane
           charter={charter}
-          onOpen={({ number, id }) =>
-            write({
-              view: '',
-              edition: id === (draft ?? current)?.id ? '' : String(number),
-              edit: '',
-            })
-          }
+          onOpen={openEdition}
           {...(publishable && !unsaved && draft !== null
             ? { onPublish: () => setAsk('publish') }
             : {})}
@@ -518,6 +567,7 @@ function Opened({
         busy={saving.busy !== null}
         keys={keys}
         float={float}
+        sought={findParam}
         acts={clauseActs}
         pageKeys={pageKeys}
         onBeside={setBeside}
@@ -574,11 +624,16 @@ function Opened({
           state={words}
           text={text}
           entries={entries}
+          due={due}
           facts={facts}
+          view={view}
           more={moreOf(true)}
-          publishKey={publishKey}
-          writes={writes}
+          publish={writes ? { ask: publishable ? () => setAsk('publish') : undefined } : undefined}
           arriving={arriving === false ? undefined : arriving}
+          first={clauseParam === '' ? null : clauseParam}
+          sought={findParam}
+          onView={go}
+          onOpen={openEdition}
           onSettle={saving.settle}
           busy={saving.busy !== null}
           acts={clauseActs}

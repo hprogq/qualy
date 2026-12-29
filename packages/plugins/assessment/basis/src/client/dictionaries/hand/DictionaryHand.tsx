@@ -1,6 +1,9 @@
-import { type ReactNode, useState } from 'react'
-import { Folio, FolioBody, FolioFoot, FolioLevel, FolioSheet, FootSpace } from '@qualy/ui/folio'
-import { MoreMenu } from '@qualy/ui/more-menu'
+import { useState } from 'react'
+import * as stylex from '@stylexjs/stylex'
+import { HistoryIcon, ListChecksIcon, PlusIcon, Share2Icon } from 'lucide-react'
+import { Button } from '@qualy/ui/button'
+import { Folio, FolioBody, FolioFoot, FolioLevel, FolioSheet } from '@qualy/ui/folio'
+import { type MoreAct, MoreMenu } from '@qualy/ui/more-menu'
 import { PageLink } from '@qualy/web-runtime'
 import type { Dictionary } from '../../api.ts'
 import { DictionaryUses } from '../DictionaryUses.tsx'
@@ -16,6 +19,11 @@ import * as m from '#messages'
 // A dictionary in the hand: its rows, one of which is written at a time and
 // saved with that, and everything else of it behind one key. Its fields, and
 // a file that is brought in, are left to a desk.
+
+const styles = stylex.create({
+  foot: { flexWrap: 'nowrap', paddingBlock: 10 },
+  key: { height: 46, flexGrow: 1, flexBasis: 0, fontSize: 16, borderRadius: 11 },
+})
 
 const NAME: Readonly<Record<View, () => string>> = {
   rows: m.rows_title,
@@ -35,7 +43,8 @@ export function DictionaryHand({
   view,
   sight,
   onSight,
-  publishKey,
+  publish,
+  fileActs,
   onSave,
   onView,
   onSharing,
@@ -53,7 +62,10 @@ export function DictionaryHand({
   /** which of its rows are looked at */
   readonly sight: Sight
   readonly onSight: (sight: Sight) => void
-  readonly publishKey: ReactNode
+  /** missing for whoever may not publish it; `ask` is, while there is nothing to publish */
+  readonly publish: { readonly ask: (() => void) | undefined } | undefined
+  /** having the files it was made of, and the list itself as one */
+  readonly fileActs: readonly (MoreAct | false)[]
   readonly onSave: () => Promise<boolean>
   readonly onView: (view: View) => void
   readonly onSharing: () => void
@@ -74,8 +86,9 @@ export function DictionaryHand({
             crumb={
               home
                 ? [
-                    unit.name,
+                    state,
                     ...(findings === null ? [] : [m.rows_many({ count: findings.rows })]),
+                    unit.name,
                   ].join(m.dictionary_comma())
                 : dictionary.name
             }
@@ -105,16 +118,25 @@ export function DictionaryHand({
                   label={m.act_more()}
                   groups={[
                     [
-                      store !== null && { name: m.rows_add(), onAct: () => setAdding(true) },
                       (repeated > 0 || narrowed) && {
                         name: narrowed ? m.rows_seeAll() : m.rows_repeatedOf({ count: repeated }),
                         onAct: () => onSight(narrowed ? WHOLE : { ...WHOLE, filter: 'repeated' }),
                       },
                     ],
                     [
-                      { name: m.view_versions(), onAct: () => onView('versions') },
-                      { name: m.view_uses(), onAct: () => onView('uses') },
-                      keeps && current !== null && { name: m.view_sharing(), onAct: onSharing },
+                      ...fileActs,
+                      {
+                        name: m.act_versions(),
+                        icon: HistoryIcon,
+                        onAct: () => onView('versions'),
+                      },
+                      { name: m.view_uses(), icon: ListChecksIcon, onAct: () => onView('uses') },
+                      keeps &&
+                        current !== null && {
+                          name: m.view_sharing(),
+                          icon: Share2Icon,
+                          onAct: onSharing,
+                        },
                     ],
                   ]}
                 />
@@ -144,9 +166,24 @@ export function DictionaryHand({
           </FolioBody>
         )}
         {home && store !== null && (
-          <FolioFoot acting label={state}>
-            <FootSpace>{state}</FootSpace>
-            {publishKey}
+          <FolioFoot label={m.rows_title()} xstyle={styles.foot}>
+            <Button
+              variant="outline"
+              className={stylex.props(styles.key).className}
+              onClick={() => setAdding(true)}
+            >
+              <PlusIcon aria-hidden />
+              {m.rows_add()}
+            </Button>
+            {publish?.ask !== undefined && (
+              <Button
+                data-testid="dictionary-publish-open"
+                className={stylex.props(styles.key).className}
+                onClick={publish.ask}
+              >
+                {m.act_publish()}
+              </Button>
+            )}
           </FolioFoot>
         )}
       </FolioSheet>

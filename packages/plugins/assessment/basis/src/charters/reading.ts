@@ -36,7 +36,14 @@ import { type NameFound, nameOf, topicsOf } from './naming.ts'
 import { cutOf, wantsTidying } from './paragraphs.ts'
 import { secretOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
-import { agreedLines, type DoubtDraft, seated, twiceRead } from './scans.ts'
+import {
+  agreedLines,
+  type DoubtDraft,
+  type MovedDraft,
+  type ReadLine,
+  seated,
+  twiceRead,
+} from './scans.ts'
 import type { Dropped, LeftClause, PageLine, Remark, Seen } from './shapes.ts'
 import { type Inlaid, linesOfPage, partsOf, refusalOf } from './source.ts'
 
@@ -57,7 +64,7 @@ export const READER = 'structure@1'
 /** a file longer than this is a library of its own */
 export const PAGES_MOST = 200
 /** how large a picture goes to a model: as large as it can make anything of */
-const SIDE = 1_600
+export const SIDE = 1_600
 /** pages read by models side by side */
 const PAGES_BESIDE = 3
 const PAGE_TOKENS = 8_000
@@ -87,6 +94,7 @@ interface ReadByModels {
   readonly seen: Pick<Seen, 'by'>
   readonly unclear: boolean
   readonly doubts: readonly DoubtDraft[]
+  readonly moved: readonly MovedDraft[]
 }
 
 interface PictureOf {
@@ -124,19 +132,26 @@ const readFigure = Effect.fnUntraced(function* (ask: Asking, page: number, pictu
 })
 
 /** a page that is a picture, read by the two who read; null where nobody may be asked */
-const readPicture = Effect.fnUntraced(function* (ask: Asking, page: number, picture: PictureOf) {
+export const readPicture = Effect.fnUntraced(function* (
+  ask: Asking,
+  page: number,
+  picture: PictureOf,
+  /** what the lines of either of them are made of before they are held against each other */
+  shaped: (lines: readonly ReadLine[]) => readonly ReadLine[] = (lines) => lines,
+) {
   const [{ said: first }, { said: second }] = yield* bothAsked(ask, picture, PAGE_TOKENS)
   // either of them can be read alone; it is only less sure
   const words = first ?? second
   if (words === null) return null
-  const { lines, doubts, unclear } = twiceRead(
+  const { lines, doubts, moved, unclear } = twiceRead(
     page,
-    linesIn(words),
-    first === null || second === null ? [] : linesIn(second),
+    shaped(linesIn(words)),
+    first === null || second === null ? [] : shaped(linesIn(second)),
   )
   return {
     lines,
     doubts,
+    moved,
     unclear,
     seen: {
       by: [

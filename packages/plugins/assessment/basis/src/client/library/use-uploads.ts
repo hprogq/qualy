@@ -7,12 +7,23 @@ import { sendingWords, useSending } from './use-sending.ts'
 // Files on their way to the library, several side by side, each from the
 // browser to where files are kept and then to the list of what is to be read.
 
+type Unit = { readonly id: string; readonly name: string }
+
 export interface Upload {
   readonly id: number
   readonly name: string
+  readonly unit: Unit
   /** how much of it is there, from 0 to 1 */
   readonly done: number
   readonly failure: string | null
+}
+
+interface Sent {
+  readonly id: number
+  readonly file: File
+  readonly unit: Unit
+  /** what was brought in before and could not be read: it goes once this one is there */
+  readonly instead: string | undefined
 }
 
 /** as many as go at once: more only make each of them slower */
@@ -20,7 +31,9 @@ const AT_ONCE = 3
 
 export interface Uploads {
   readonly files: readonly Upload[]
-  readonly add: (files: readonly File[], unitId: string) => void
+  readonly add: (files: readonly File[], unit: Unit, instead?: string) => void
+  /** tries one once more that did not arrive */
+  readonly again: (id: number) => void
   readonly drop: (id: number) => void
 }
 
@@ -31,23 +44,31 @@ export const useUploads = (): Uploads => {
   const query = useApiQuery(basisApi)
   const queryClient = useQueryClient()
   const [files, setFiles] = useState<readonly Upload[]>([])
-  const waiting = useRef<{ id: number; file: File; unitId: string }[]>([])
+  const sent = useRef(new Map<number, Sent>())
+  const waiting = useRef<number[]>([])
   const running = useRef(0)
   const next = useRef(1)
 
   const change = useCallback((id: number, with_: Partial<Upload>) => {
     setFiles((all) => all.map((one) => (one.id === id ? { ...one, ...with_ } : one)))
   }, [])
+  const forget = (id: number) => {
+    sent.current.delete(id)
+    setFiles((all) => all.filter((one) => one.id !== id))
+  }
 
-  const send = async (id: number, file: File, unitId: string) => {
+  const send = async ({ id, file, unit, instead }: Sent) => {
     try {
-      const reservationId = await toStore(file, unitId, {
+      const reservationId = await toStore(file, unit.id, {
         onProgress: (done) => change(id, { done }),
       })
-      await run(assessmentBasis.importCharter({ payload: { reservationId, orgNodeId: unitId } }))
+      await run(assessmentBasis.importCharter({ payload: { reservationId, orgNodeId: unit.id } }))
+      if (instead !== undefined) {
+        await run(assessmentBasis.dropCharterDraft({ params: { charterId: instead } }))
+      }
       // from here on it is on the list with the others
       await queryClient.invalidateQueries({ queryKey: query.assessmentBasis.key() })
-      setFiles((all) => all.filter((one) => one.id !== id))
+      forget(id)
     } catch (error) {
       change(id, { failure: sendingWords(error) })
     }
@@ -55,9 +76,11 @@ export const useUploads = (): Uploads => {
 
   const go = () => {
     while (running.current < AT_ONCE && waiting.current.length > 0) {
-      const { id, file, unitId } = waiting.current.shift()!
+      const one = sent.current.get(waiting.current.shift()!)
+      // somebody took it away before it was its turn
+      if (one === undefined) continue
       running.current += 1
-      void send(id, file, unitId).finally(() => {
+      void send(one).finally(() => {
         running.current -= 1
         go()
       })
@@ -66,15 +89,21 @@ export const useUploads = (): Uploads => {
 
   return {
     files,
-    add: (added, unitId) => {
-      const own = added.map((file) => ({ id: next.current++, file, unitId }))
+    add: (added, unit, instead) => {
+      const own = added.map((file) => ({ id: next.current++, file, unit, instead }))
+      for (const one of own) sent.current.set(one.id, one)
       setFiles((all) => [
+        ...own.map(({ id, file }) => ({ id, name: file.name, unit, done: 0, failure: null })),
         ...all,
-        ...own.map(({ id, file }) => ({ id, name: file.name, done: 0, failure: null })),
       ])
-      waiting.current.push(...own)
+      waiting.current.push(...own.map(({ id }) => id))
       go()
     },
-    drop: (id) => setFiles((all) => all.filter((one) => one.id !== id)),
+    again: (id) => {
+      change(id, { done: 0, failure: null })
+      waiting.current.push(id)
+      go()
+    },
+    drop: forget,
   }
 }

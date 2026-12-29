@@ -10,12 +10,12 @@ export const basisApi = Api.local(basisApiGroup)
 export const basisUrls = HttpApiClient.urlBuilder(basisApi).assessmentBasis
 
 type Basis = 'assessmentBasis'
-export type Overview = ApiResult<typeof basisApi, Basis, 'charterOverview'>
 export type ListedCharter = ApiResult<typeof basisApi, Basis, 'listCharters'>['items'][number]
-export type ImportedCharter = ApiResult<
+export type FoundCharter = ApiResult<typeof basisApi, Basis, 'searchCharters'>['items'][number]
+export type PendingCharter = ApiResult<
   typeof basisApi,
   Basis,
-  'listCharterImports'
+  'listPendingCharters'
 >['items'][number]
 export type Charter = ApiResult<typeof basisApi, Basis, 'getCharter'>
 export type Edition = Charter['editions'][number]
@@ -32,11 +32,15 @@ export type ComparedClause = ApiResult<
 >['changes'][number]
 export type CharterUse = ApiResult<typeof basisApi, Basis, 'listCharterUses'>['uses'][number]
 export type LibraryUnit = ApiResult<typeof basisApi, Basis, 'listCharterUnits'>['units'][number]
-export type DictionariesOverview = ApiResult<typeof basisApi, Basis, 'dictionaryOverview'>
 export type ListedDictionary = ApiResult<
   typeof basisApi,
   Basis,
   'listDictionaries'
+>['items'][number]
+export type PendingDictionary = ApiResult<
+  typeof basisApi,
+  Basis,
+  'listPendingDictionaries'
 >['items'][number]
 export type Dictionary = ApiResult<typeof basisApi, Basis, 'getDictionary'>
 export type DictionaryEdition = Dictionary['editions'][number]

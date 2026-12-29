@@ -1368,6 +1368,9 @@ importers:
       '@qualy/rbac-contract':
         specifier: workspace:*
         version: link:../../../contracts/rbac
+      '@qualy/spreadsheet':
+        specifier: workspace:*
+        version: link:../../../core/spreadsheet
       '@qualy/text':
         specifier: workspace:*
         version: link:../../../core/text

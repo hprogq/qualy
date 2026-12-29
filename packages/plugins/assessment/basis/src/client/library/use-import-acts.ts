@@ -1,16 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import { toast } from '@qualy/ui/toast'
-import { basisApi, type ImportedCharter } from '../api.ts'
+import { basisApi } from '../api.ts'
 import { refusalWords } from '../words/refusal-words.ts'
 import * as m from '#messages'
 
 /** what may be done to a file that is on its way into the library */
-export const useImportActs = (one: Pick<ImportedCharter, 'charterId' | 'editionId'>) => {
+export const useImportActs = ({ charterId }: { readonly charterId: string }) => {
   const { assessmentBasis } = useApi(basisApi)
   const query = useApiQuery(basisApi)
   const queryClient = useQueryClient()
-  const { charterId, editionId } = one
   const params = { charterId }
   const common = {
     onError: (error: Parameters<typeof refusalWords>[0]) => toast.error(refusalWords(error)),
@@ -41,10 +40,6 @@ export const useImportActs = (one: Pick<ImportedCharter, 'charterId' | 'editionI
     again,
     decide,
     drop,
-    /** which edition these are about, for whoever goes on to it */
-    editionId,
     busy: unlock.isPending || again.isPending || decide.isPending || drop.isPending,
   }
 }
-
-export type ImportActs = ReturnType<typeof useImportActs>

@@ -140,7 +140,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
       dictionary: { name: '赛事认定' },
       unit: { name: '北区' },
       current: null,
-      draft: { number: 1, rows: 5, repeated: 0, files: ['赛事认定.xlsx'] },
+      draft: { number: 1, rows: 5, repeated: 0, files: [{ name: '赛事认定.xlsx' }] },
     })
     const { columns, rows } = result.sheet
     expect(columns.map(({ name, kind, prime }) => [name, kind, prime])).toEqual([
@@ -254,8 +254,8 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(two).toMatchObject({ key: result.fresh, position: 1.5, was: null })
     expect(result.after).toMatchObject({ total: 6, removed: 1, edition: { state: 'draft' } })
     expect(result.detail).toMatchObject({
-      current: { number: 1, rows: 6, files: ['期刊目录.csv'], label: '首次发布' },
-      draft: { number: 2, rows: 6, repeated: 1, files: ['补充.csv'], label: null },
+      current: { number: 1, rows: 6, files: [{ name: '期刊目录.csv' }], label: '首次发布' },
+      draft: { number: 2, rows: 6, repeated: 1, files: [{ name: '补充.csv' }], label: null },
     })
     expect([result.late, result.stray, result.reader]).toEqual([
       'ASSESSMENT_DICTIONARY_CHANGED',
@@ -401,7 +401,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
       dictionary: { name: '期刊目录（北区）' },
       unit: { name: '北区' },
       current: null,
-      draft: { number: 1, rows: 5, files: ['期刊目录.csv'] },
+      draft: { number: 1, rows: 5, files: [{ name: '期刊目录.csv' }] },
     })
     expect(result.own).toBe(6)
     expect(result.refused).toEqual(['ASSESSMENT_DICTIONARY_NOT_FOUND', 'ACCESS_DENIED'])
@@ -552,9 +552,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const { dictionaryId: top } = yield* kept(w, w.units.root)
         const { dictionaryId: hidden } = yield* kept(w, w.units.root, false)
         const names = (more = {}) =>
-          Effect.map(d.list(south, more), ({ items }) =>
-            items.map(({ unit, offered }) => [unit.name, offered]),
-          )
+          Effect.map(d.list(south, more), ({ items }) => items.map(({ unit }) => unit.name))
         const first = yield* names()
         const unseen = [
           yield* refusalOf(d.detail(south, north)),
@@ -583,14 +581,17 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
           })),
           seen,
           rows: rows.total,
-          own: own.items.map(({ unit, changes, published }) => [unit.name, changes, published]),
+          own: own.items.map(({ unit, revising }) => [unit.name, revising]),
+          theirs: (yield* d.list(south, {})).items.map(({ revising }) => revising),
+          pending: (yield* d.pending(w.admin, {})).items,
+          others: (yield* d.pending(south, {})).total,
           audit: (yield* runSql<{ code: string }>(
             sql`select action_code as code from audit_events where tenant_id = ${w.t} and action_code like 'assessment.dictionary%'`,
           )).rows,
         }
       }),
     )
-    expect(result.first).toEqual([['示例公司', false]])
+    expect(result.first).toEqual(['示例公司'])
     expect(result.unseen).toEqual([
       'ASSESSMENT_DICTIONARY_NOT_FOUND',
       'ASSESSMENT_DICTIONARY_NOT_FOUND',
@@ -598,71 +599,74 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     ])
     expect(result.change).toBe('ACCESS_DENIED')
     expect(result.late).toBe('ASSESSMENT_DICTIONARY_CHANGED')
-    expect(result.offered).toEqual([['北区', true]])
+    expect(result.offered).toEqual(['北区'])
     expect(result.all).toHaveLength(2)
-    // counted as they are listed: what nobody published is its keepers' alone
+    // counted as they are listed: what nobody published is its keepers' alone, in a list of its own
     expect(result.counts).toEqual([
       {
         all: 2,
         units: [['示例公司', 1]],
         offered: 1,
-        waiting: { repeated: 0, unpublished: 0 },
+        pending: { all: 0, due: 0 },
       },
       {
-        all: 3,
+        all: 2,
         units: [
-          ['示例公司', 2],
+          ['示例公司', 1],
           ['北区', 1],
         ],
         offered: 0,
-        // one that nobody published, and one that was changed since
-        waiting: { repeated: 0, unpublished: 2 },
+        pending: { all: 1, due: 1 },
       },
     ])
     // what is being changed is nobody's but its keepers'
     expect(result.seen).toMatchObject({ keeps: false, draft: null, current: { number: 1 } })
     expect(result.rows).toBe(6)
+    expect(result.theirs).toEqual([false, false])
+    // the one that was published last first
     expect(result.own).toEqual([
-      ['示例公司', 0, true],
-      // six rows and five columns nobody has seen yet
-      ['示例公司', 11, false],
-      ['北区', 1, true],
+      ['示例公司', false],
+      ['北区', true],
     ])
+    expect(result.pending).toMatchObject([
+      { unit: { name: '示例公司' }, rows: 6, repeated: 0, broughtAt: expect.anything() },
+    ])
+    expect(result.others).toBe(0)
     expect(result.audit.map(({ code }) => code)).toEqual(['assessment.dictionary.sharing.change'])
   })
 
-  it('says what waits in them to whoever keeps them, and to nobody else', async () => {
-    const result = await inWorld('bk-waits', (w) =>
+  it('names the first of what is in one, or the first with what is looked for', async () => {
+    const result = await inWorld('bk-few', (w) =>
       Effect.gen(function* () {
-        yield* w.manages(w.users.reviewer, w.units.south)
         const d = w.dictionaries
         const { dictionaryId: id } = yield* kept(w, w.units.root)
-        const waits = (as = w.admin) => Effect.map(d.overview(as), ({ waiting }) => waiting)
-        const clean = yield* waits()
-        const page = yield* w.sheetOf(id)
-        yield* d.save(w.admin, id, {
-          ...from(page),
-          rows: [
-            { key: randomUUID(), position: 9, cells: { [page.columns[0]!.key]: '远江临床检验' } },
-          ],
-        })
-        const twice = yield* waits()
-        const theirs = yield* waits(w.principal(w.users.reviewer))
-        yield* d.withdraw(w.admin, id, true)
-        const unused = yield* waits()
-        yield* d.withdraw(w.admin, id, false)
-        yield* d.discard(w.admin, id)
         yield* d.create(w.admin, { orgNodeId: w.units.north, name: '新目录', columns: ['名称'] })
-        return { clean, twice, theirs, unused, begun: yield* waits() }
+        const few = (more = {}) =>
+          Effect.map(d.list(w.admin, more), ({ items }) => items.map((one) => one.few))
+        const page = yield* w.sheetOf(id)
+        const [name] = page.columns.filter(({ prime }) => prime)
+        const said = page.rows.map(({ cells }) => cells[name!.key]!)
+        const pending = (more = {}) =>
+          Effect.map(d.pending(w.admin, more), ({ items }) => items.map((one) => one.name))
+        return {
+          said,
+          first: yield* few(),
+          sought: yield* few({ search: said[4]! }),
+          named: yield* few({ search: page.edition.number === 1 ? said[0]!.slice(0, 2) : '' }),
+          none: yield* few({ search: '没有这一行' }),
+          pending: [
+            yield* pending(),
+            yield* pending({ search: '新' }),
+            yield* pending({ search: '旧' }),
+          ],
+        }
       }),
     )
-    const nothing = { repeated: 0, unpublished: 0 }
-    expect(result.clean).toEqual(nothing)
-    expect(result.twice).toEqual({ repeated: 1, unpublished: 1 })
-    // one that comes from above is somebody else's to put right
-    expect(result.theirs).toEqual(nothing)
-    expect(result.unused).toEqual(nothing)
-    expect(result.begun).toEqual({ repeated: 0, unpublished: 1 })
+    expect(result.first).toEqual([result.said.slice(0, 3)])
+    expect(result.sought[0]).toContain(result.said[4])
+    expect(result.named[0]![0]).toBe(result.said[0])
+    expect(result.none).toEqual([])
+    expect(result.pending).toEqual([['新目录'], ['新目录'], []])
   })
 
   it('may be made of a table that stands in a charter, by whoever keeps that', async () => {

@@ -88,7 +88,7 @@ function AppendForm({
   readonly onDone: (done: Brought) => void
   readonly onClose: () => void
 }) {
-  const files = useFiles()
+  const files = useFiles({ scans: false })
   const [file] = files.files
   const tables = file === undefined ? '' : [...file.chosen].toSorted((a, b) => a - b).join(',')
   const importId = file?.opened?.importId ?? null

@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { HttpApiEndpoint } from 'effect/http-api'
+import { HttpApiEndpoint, HttpApiSchema } from 'effect/http-api'
 import {
   BadRequest,
   boundedText,
@@ -45,17 +45,39 @@ const line = Schema.Struct({
   name: Schema.String,
   unit,
   columns: Schema.Array(Schema.String),
+  /** what the first of its rows are called, or the first with what is looked for */
+  few: Schema.Array(Schema.String),
+  rows: Schema.Number,
+  withdrawn: Schema.Boolean,
+  /** something of it is changed and not published */
+  revising: Schema.Boolean,
+  uses: Schema.Number,
+  publishedAt: Schema.String,
+})
+
+/** one nobody has published yet, or a file that is read to become one */
+const pendingLine = Schema.Struct({
+  /** of the dictionary, or of the file for as long as that is read */
+  id: Schema.String,
+  /** how far its file has got, where there is no dictionary yet */
+  reading: Schema.NullOr(
+    Schema.Struct({
+      state: Schema.Literals(['waiting', 'reading', 'unreadable']),
+      reason: nullable,
+      pagesRead: Schema.Number,
+      pagesTotal: Schema.NullOr(Schema.Number),
+    }),
+  ),
+  name: Schema.String,
+  unit,
   rows: Schema.Number,
   /** what stands on more than one row, by the columns that should tell them apart */
   repeated: Schema.Number,
-  /** how much of it is changed and not published */
-  changes: Schema.Number,
-  published: Schema.Boolean,
-  withdrawn: Schema.Boolean,
-  offered: Schema.Boolean,
-  uses: Schema.Number,
-  updatedAt: Schema.String,
+  broughtAt: Schema.String,
 })
+
+/** the newest first, unless they are asked for the other way round */
+const order = Schema.optional(Schema.Literals(['newest', 'oldest']))
 
 const edition = Schema.Struct({
   id: Schema.String,
@@ -68,8 +90,23 @@ const edition = Schema.Struct({
   rows: Schema.Number,
   repeated: Schema.Number,
   changes: Schema.Number,
-  /** what the files were called that were brought into it, in their order */
-  files: Schema.Array(Schema.String),
+  /** the files that were brought into it, in their order */
+  files: Schema.Array(
+    Schema.Struct({
+      name: Schema.String,
+      /** the file itself, for whoever may have it */
+      file: Schema.NullOr(
+        Schema.Struct({
+          id: Schema.String,
+          size: Schema.Number,
+          /** it has pages that can be looked at beside the rows */
+          paged: Schema.Boolean,
+          /** its pages were pictures, and models read them */
+          read: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
   /** one more every time anything of it is saved */
   revision: Schema.Number,
   createdAt: Schema.String,
@@ -148,6 +185,10 @@ const openedImport = Schema.Struct({
   ),
   /** whether they are one list, parted by what stands over each */
   together: Schema.Boolean,
+  /** its pages are pictures: what is in it is known once they were read, which goes on by itself */
+  scanned: Schema.Boolean,
+  /** how many of its pages are pictures nobody here can read */
+  unread: Schema.Number,
 })
 
 const offer = Schema.Struct({ units: Schema.Array(unit), token: Schema.String })
@@ -219,11 +260,14 @@ export const dictionaryEndpoints = [
   HttpApiEndpoint.get('dictionaryOverview', `${root}/overview`, {
     success: Schema.Struct({
       all: Schema.Number,
-      units: Schema.Array(Schema.Struct({ ...unit.fields, many: Schema.Number })),
+      /** as they stand under each other */
+      units: Schema.Array(
+        Schema.Struct({ ...unit.fields, depth: Schema.Number, many: Schema.Number }),
+      ),
       /** what only comes to the reader because another unit offers it */
       offered: Schema.Number,
-      /** how many of those they keep have repeated names, or something nobody published */
-      waiting: Schema.Struct({ repeated: Schema.Number, unpublished: Schema.Number }),
+      /** what nobody has published yet, and how much of it waits for somebody */
+      pending: Schema.Struct({ all: Schema.Number, due: Schema.Number }),
     }),
     error: [AccessDenied],
   }).middleware(Authenticated),
@@ -233,8 +277,18 @@ export const dictionaryEndpoints = [
       unit: Schema.optional(uuidInput),
       offered: Schema.optional(Schema.Literal('true')),
       search: Schema.optional(boundedText(200)),
+      order,
     }),
     success: numberedPageOf(line),
+    error: [AccessDenied],
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('listPendingDictionaries', `${root}/pending`, {
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      search: Schema.optional(boundedText(200)),
+      order,
+    }),
+    success: numberedPageOf(pendingLine),
     error: [AccessDenied],
   }).middleware(Authenticated),
   HttpApiEndpoint.post('createDictionary', root, {
@@ -291,6 +345,40 @@ export const dictionaryEndpoints = [
       from: Schema.Number,
       rows: Schema.Array(sheetRow),
     }),
+    error: [DictionaryNotFound],
+  }).middleware(Authenticated),
+  // what stands on the pages of a file somebody brought into it, to hold its rows against
+  HttpApiEndpoint.get('getDictionarySource', `${root}/:dictionaryId/sources/:attachmentId`, {
+    params: Schema.Struct({ dictionaryId: uuidInput, attachmentId: uuidInput }),
+    success: Schema.Struct({
+      fileName: Schema.String,
+      pages: Schema.Array(
+        Schema.Struct({
+          number: Schema.Number,
+          width: Schema.NullOr(Schema.Number),
+          height: Schema.NullOr(Schema.Number),
+          lines: Schema.Array(
+            Schema.Struct({
+              text: Schema.String,
+              /** in thousandths of the page: left, top, right and bottom */
+              place: Schema.NullOr(
+                Schema.Tuple([Schema.Number, Schema.Number, Schema.Number, Schema.Number]),
+              ),
+              cells: Schema.optionalKey(Schema.Array(Schema.String)),
+            }),
+          ),
+          /** what it looks like, as a file; null until it was drawn */
+          pictureId: nullable,
+        }),
+      ),
+    }),
+    error: [DictionaryNotFound],
+  }).middleware(Authenticated),
+  // an edition as a workbook of one sheet: the one the reader works with, or the one that is named
+  HttpApiEndpoint.get('exportDictionary', `${root}/:dictionaryId/workbook`, {
+    ...of,
+    query: Schema.Struct({ edition: Schema.optional(uuidInput) }),
+    success: HttpApiSchema.StreamUint8Array(),
     error: [DictionaryNotFound],
   }).middleware(Authenticated),
   // what somebody changed on their page: rows as they are to be, and those that are to go
@@ -374,14 +462,30 @@ export const dictionaryEndpoints = [
   HttpApiEndpoint.post('createDictionariesFromFiles', `${imports}/dictionaries`, {
     payload: Schema.Struct({
       orgNodeId: uuidInput,
-      files: Schema.Array(Schema.Struct({ importId: uuidInput, tables: tableNumbers })).check(
-        Schema.isMinLength(1),
-        Schema.isMaxLength(20),
-      ),
+      files: Schema.Array(
+        Schema.Struct({
+          importId: uuidInput,
+          /** none for one whose pages are read first */
+          tables: Schema.Union([tableNumbers, Schema.Tuple([])]),
+        }),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
       together: Schema.Boolean,
     }),
-    success: Schema.Struct({ dictionaryIds: Schema.Array(Schema.String) }),
+    success: Schema.Struct({
+      dictionaryIds: Schema.Array(Schema.String),
+      /** how many of the files are read first, and become dictionaries after that */
+      reading: Schema.Number,
+    }),
     error: [AccessDenied, DictionaryImportRefused, DictionaryRefused],
+  }).middleware(Authenticated),
+  // one that could not be read, once more or not at all
+  HttpApiEndpoint.post('readDictionaryImportAgain', `${imports}/:importId/readings`, {
+    params: Schema.Struct({ importId: uuidInput }),
+    error: refusals,
+  }).middleware(Authenticated),
+  HttpApiEndpoint.delete('dropDictionaryImport', `${imports}/:importId`, {
+    params: Schema.Struct({ importId: uuidInput }),
+    error: refusals,
   }).middleware(Authenticated),
   HttpApiEndpoint.post('publishDictionary', `${root}/:dictionaryId/publications`, {
     ...of,

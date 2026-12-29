@@ -1,6 +1,9 @@
 import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
+import { addClauses, clearEdition } from '../src/charters/db.ts'
+import { clauseCounts } from '../src/charters/library.ts'
+import { countOf, settled } from '../src/charters/tree.ts'
 import { words } from './support/files.ts'
 import { model, ok, refusalOf, run, type Script, world } from './support/world.ts'
 
@@ -81,7 +84,8 @@ describe.runIf(postgresAvailable)('who a regulation is there for', () => {
         }
       }),
     )
-    expect(result.seen).toEqual([['全公司办法'], ['全公司办法', '北区办法'], ['北区办法']])
+    // the one that was published last first
+    expect(result.seen).toEqual([['全公司办法'], ['北区办法', '全公司办法'], ['北区办法']])
     expect(result.others).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
     expect(result.above).toMatchObject({ keeps: false, draft: null, unit: { name: '示例公司' } })
     expect([result.change, result.there, result.nobody]).toEqual([
@@ -95,7 +99,7 @@ describe.runIf(postgresAvailable)('who a regulation is there for', () => {
     expect(result.late).toBe('ASSESSMENT_CHARTER_SHARING_CHANGED')
     expect(result.offered).toMatchObject({ keeps: false, shares: 1 })
     expect(result.draft).toMatchObject({ keeps: true, draft: { state: 'proofreading' } })
-    expect(result.overview).toMatchObject({ offered: 1, inHand: { all: 1, ready: 1 } })
+    expect(result.overview).toMatchObject({ offered: 1, pending: { all: 1, due: 1 } })
     expect(result.units.map(({ name }) => name)).toEqual(['南区'])
   })
 
@@ -120,14 +124,14 @@ describe.runIf(postgresAvailable)('who a regulation is there for', () => {
             about('未发布', '叉车作业另行规定。'),
             'b.txt',
           )
-          const letters = yield* w.charters.search(w.admin, '叉车')
-          const nothing = yield* w.charters.search(w.admin, '产假')
+          const letters = yield* w.charters.find(w.admin, w.batchId, '叉车')
+          const nothing = yield* w.charters.find(w.admin, w.batchId, '产假')
           yield* w.open
           const waits = yield* w.waiting('assessment.charter.place', editionId)
           yield* w.place(editionId)
           const meant = yield* w.charters.find(w.admin, w.batchId, '产假')
           yield* w.charters.withdraw(w.admin, one.charterId, true)
-          const gone = yield* w.charters.search(w.admin, '叉车')
+          const gone = yield* w.charters.find(w.admin, w.batchId, '叉车')
           return { letters, nothing, waits, meant, gone, hidden }
         }),
       {
@@ -149,5 +153,117 @@ describe.runIf(postgresAvailable)('who a regulation is there for', () => {
     expect(result.waits).toBe(true)
     expect(result.meant[0]).toMatchObject({ label: '第一条' })
     expect(result.gone).toEqual([])
+  })
+
+  it('finds what has every word that is looked for, in what a charter is called or in what it says', async () => {
+    const result = await inWorld('br-seek', (w) =>
+      Effect.gen(function* () {
+        const rooms = yield* w.bring(
+          w.units.root,
+          about(
+            '宿舍管理办法',
+            '寝室每周检查，按学期计算平均分。',
+            '寝室长负责登记。',
+            '平均分公开。',
+          ),
+          'a.txt',
+        )
+        const score = yield* w.bring(
+          w.units.north,
+          about('北区评分细则', '寝室学期平均分在 90 分以上的加 1 分。', '其他事项另行规定。'),
+          'b.txt',
+        )
+        const hidden = yield* w.bring(w.units.north, about('草稿', '寝室平均分。'), 'c.txt')
+        yield* w.publish(rooms.charterId)
+        yield* w.publish(score.charterId)
+        const seek = (sought: string, more = {}) =>
+          Effect.map(
+            w.charters.seek(w.admin, { sought, ...more }),
+            ({ items, total, clauses }) => ({
+              total,
+              clauses,
+              items: items.map((one) => [
+                one.title,
+                one.many,
+                one.clauses.map(({ label, words }) => [label, words]),
+              ]),
+            }),
+          )
+        return {
+          both: yield* seek('平均分 寝室'),
+          named: yield* seek('宿舍 平均分'),
+          title: yield* seek('评分细则'),
+          one: yield* seek('寝室', { unit: w.units.north }),
+          paged: yield* seek('寝室', { limit: '1', page: '2' }),
+          none: yield* seek('停车'),
+          empty: yield* seek('  '),
+          hidden,
+        }
+      }),
+    )
+    // the newest first, each with the clauses that have both words
+    expect(result.both).toEqual({
+      total: 2,
+      clauses: 2,
+      items: [
+        ['北区评分细则', 1, [['第一条', '寝室学期平均分在 90 分以上的加 1 分。']]],
+        ['宿舍管理办法', 1, [['第一条', '寝室每周检查，按学期计算平均分。']]],
+      ],
+    })
+    // one word is in its name, and the other in what it says
+    expect(result.named.items).toEqual([
+      [
+        '宿舍管理办法',
+        2,
+        [
+          ['第一条', '寝室每周检查，按学期计算平均分。'],
+          ['第三条', '平均分公开。'],
+        ],
+      ],
+    ])
+    // found by what it is called alone
+    expect(result.title).toEqual({ total: 1, clauses: 0, items: [['北区评分细则', 0, []]] })
+    expect(result.one.items.map(([title]) => title)).toEqual(['北区评分细则'])
+    expect([result.paged.total, result.paged.items.map(([title]) => title)]).toEqual([
+      2,
+      ['宿舍管理办法'],
+    ])
+    expect([result.none.total, result.empty.total]).toEqual([0, 0])
+  })
+
+  it('counts in a list what is counted on the page of a charter, however its clauses stand', async () => {
+    const result = await inWorld('br-count', (w) =>
+      Effect.gen(function* () {
+        const { editionId } = yield* w.bring(w.units.north, about('办法', '一。'), 'a.txt')
+        // the same numbers every time it runs
+        let seed = 7
+        const next = (most: number) => {
+          seed = (seed * 48_271) % 2_147_483_647
+          return seed % most
+        }
+        const said: (readonly [number, number])[] = []
+        for (let turn = 0; turn < 12; turn += 1) {
+          const clauses = settled(
+            Array.from({ length: 40 }, (_, position) => ({
+              kind: next(4) === 0 ? ('section' as const) : ('clause' as const),
+              depth: next(5),
+              label: turn % 3 === 0 || next(3) === 0 ? '' : String(position + 1),
+              topic: '',
+              body: '说明。',
+              lines: [],
+              gap: false,
+              position,
+            })),
+          )
+          yield* clearEdition(w.t, editionId)
+          yield* addClauses(w.t, editionId, clauses)
+          const counts = yield* clauseCounts(w.t, [editionId])
+          said.push([counts.get(editionId) ?? 0, countOf(clauses)])
+        }
+        return said
+      }),
+    )
+    expect(result.map(([listed]) => listed)).toEqual(result.map(([, counted]) => counted))
+    expect(new Set(result.map(([listed]) => listed)).size).toBeGreaterThan(3)
   })
 })

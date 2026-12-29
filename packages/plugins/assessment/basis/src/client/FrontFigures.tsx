@@ -19,49 +19,30 @@ export default function FrontFigures({ context }: { context: NavigationBadgeCont
   }
 }
 
-/** the first thing there is to do, in the words of the page it is done on; how many there are without one */
+/** what waits, as the page counts it; how many there are where nothing does */
 function Figure({
-  waits,
-  all,
+  of: { all, pending },
+  words,
 }: {
-  readonly waits: readonly (readonly [number, (of: { readonly count: number }) => string])[]
-  readonly all: number
+  readonly of: {
+    readonly all: number
+    readonly pending: { readonly all: number; readonly due: number }
+  }
+  readonly words: (of: { readonly count: number }) => string
 }) {
-  const [count, words] = waits.find(([many]) => many > 0) ?? []
-  return count === undefined || words === undefined ? (
+  return pending.due === 0 ? (
     commonMessages.figure_many({ count: all })
   ) : (
-    <HandDue>{words({ count })}</HandDue>
+    <HandDue>{words({ count: pending.all })}</HandDue>
   )
 }
 
 function Charters() {
   const { data } = useQuery(useApiQuery(basisApi).assessmentBasis.charterOverview.queryOptions())
-  if (data === undefined) return null
-  const { attention, proofreading, ready } = data.inHand
-  return (
-    <Figure
-      all={data.all}
-      waits={[
-        [attention, m.imports_dueMany],
-        [proofreading, m.imports_proofMany],
-        [ready, m.imports_readyMany],
-      ]}
-    />
-  )
+  return data === undefined ? null : <Figure of={data} words={m.pending_many} />
 }
 
 function Dictionaries() {
   const { data } = useQuery(useApiQuery(basisApi).assessmentBasis.dictionaryOverview.queryOptions())
-  if (data === undefined) return null
-  const { repeated, unpublished } = data.waiting
-  return (
-    <Figure
-      all={data.all}
-      waits={[
-        [repeated, m.dictionaries_repeatedMany],
-        [unpublished, m.dictionaries_unpublishedMany],
-      ]}
-    />
-  )
+  return data === undefined ? null : <Figure of={data} words={m.dictionaries_pendingMany} />
 }
