@@ -334,12 +334,9 @@ export const listImports = Effect.fn('Library.imports')(function* (
           where g.tenant_id = e.tenant_id and g.edition_id = e.id and g.unclear
           order by g.number)`.as('unclear'),
       ])
-      .orderBy(
-        sql`case when ${attention} then 0 when ${needIs('reading')} then 1
-          when ${settled} then 3 else 2 end`,
-      )
-      .orderBy('e.createdAt')
-      .orderBy('e.id')
+      // whoever has just brought a file looks for it at the top, whatever is to be done about it
+      .orderBy('e.createdAt', 'desc')
+      .orderBy('e.id', 'desc')
       .limit(size)
       .offset(offset)
       .execute(),

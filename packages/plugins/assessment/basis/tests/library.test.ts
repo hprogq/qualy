@@ -276,6 +276,34 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
     expect(result.odd.draft).toMatchObject({ state: 'unreadable', reason: 'kind:unknown' })
   })
 
+  it('lists the one that was brought last first, whatever has to be done about any of them', async () => {
+    const { result } = await inWorld('bl-order', (w) =>
+      Effect.gen(function* () {
+        const came = [
+          yield* w.bring(
+            w.units.north,
+            lockedPaper('open sesame', ['Article 1 Helmets are worn.']),
+          ),
+          yield* w.bring(
+            w.units.north,
+            words('第一条 须戴安全帽。\n第二条 须关闭大门。'),
+            'one.txt',
+          ),
+          yield* w.bring(
+            w.units.north,
+            words('第一条 须穿工作鞋。\n第二条 须锁好柜门。'),
+            'two.txt',
+          ),
+        ]
+        const { items } = yield* w.charters.imports(w.admin, {})
+        return { came: came.map(({ editionId }) => editionId), items }
+      }),
+    )
+    expect(result.items.map(({ editionId }) => editionId)).toEqual(result.came.toReversed())
+    // they are not all waited for by the same thing, and are in no groups for it
+    expect(new Set(result.items.map(({ need }) => need)).size).toBeGreaterThan(1)
+  })
+
   it('never says fewer pages are read than there were, in whatever order they come', async () => {
     const seen = await inWorld('bl-counted', (w) =>
       Effect.gen(function* () {
