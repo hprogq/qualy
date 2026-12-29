@@ -525,6 +525,8 @@ AI 审核建议产生的数据全部保存三年（§32.130 ③），用来说�
 
 项目配置中与引用有关的窗口等该页面整体重新设计时一并处理。
 
+第四步同时把章程页面图片的读取并入统一的内容接口。现在的 `getCharterPicture` 和 `getClausePicture` 不核对文档身份，允许浏览器缓存 7 天，并且每次重新读取整份文件再画图。改为在识别文件时生成每页图片，作为原文件的派生内容保存，与缩略图一样由 `/api/contents/:attachmentId` 核对身份和权限后交付（见[浏览器公开面](../architecture/browser-surface.md#受保护附件的内容地址)），原文件删除时一并删除。
+
 ## 施工情况
 
 2026-12-29。结构见 [AI 审核建议](../architecture/review-advice.md)、[章程库与业务字典](../architecture/regulations.md)和 [AI 网关与助手](../architecture/assistant.md)，全部实测见[笔记](../notes/effect-ai.md#评审依据在产品中的实测2026-12-29)。
