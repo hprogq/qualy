@@ -1,7 +1,9 @@
 import { Clock, Effect } from 'effect'
 import { adviceChanged, type MaterialFollower } from '@qualy/plugin-assessment/plugin'
+import { answerOf } from '@qualy/plugin-agreements/server'
 import { enqueue } from '@qualy/plugin-tasks/server'
-import { choiceOf, policyOf, setAside } from './db.ts'
+import { CHECK } from '../ability.ts'
+import { policyOf, setAside } from './db.ts'
 import { LOOK } from './looking.ts'
 
 /**
@@ -20,7 +22,7 @@ export const followed: MaterialFollower = Effect.fnUntraced(function* (arrival) 
   }
   const policy = yield* policyOf(tenantId, batchId)
   if (!policy?.enabled) return
-  const last = yield* choiceOf(tenantId, batchId, subjectUserId)
-  if (last?.choice !== 'agreed') return
+  const last = yield* answerOf(tenantId, CHECK, subjectUserId)
+  if (last?.answer !== 'agreed') return
   yield* enqueue({ tenantId, kind: LOOK, subject: instanceId })
 })

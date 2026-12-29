@@ -50,66 +50,23 @@ export const writePolicy = (row: {
   readonly changedBy: string
 }) => db.query((k) => k.insertInto('CheckPolicy').values(row).execute())
 
-export type Choice = 'agreed' | 'declined' | 'withdrawn'
-export interface ChoiceRow {
-  readonly choice: Choice
-  readonly terms: readonly string[]
-  readonly madeAt: Date
-}
-
-export const choiceOf = (tenantId: string, batchId: string, userId: string) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('CheckChoice')
-        .select(['choice', 'terms', 'madeAt'])
-        .where('tenantId', '=', tenantId)
-        .where('batchId', '=', batchId)
-        .where('userId', '=', userId)
-        .orderBy('id', 'desc')
-        .limit(1)
-        .executeTakeFirst(),
-    )
-    .pipe(
-      Effect.map((row): ChoiceRow | null =>
-        row
-          ? { choice: row.choice as Choice, terms: row.terms, madeAt: new Date(row.madeAt) }
-          : null,
-      ),
-    )
-
-export const writeChoice = ({
-  terms,
-  ...row
-}: ChoiceRow & {
-  readonly tenantId: string
-  readonly batchId: string
-  readonly userId: string
-}) =>
-  db.query((k) =>
-    k
-      .insertInto('CheckChoice')
-      .values({ ...row, terms: texts(terms) })
-      .execute(),
-  )
-
-/** how many people of a round said what, each of them by what they said last */
-export const choicesIn = (tenantId: string, batchId: string) =>
-  db
-    .query((k) =>
-      sql<{ choice: Choice; many: number }>`
-        select choice, count(*)::int as many
-        from (
-          select distinct on (user_id) choice from check_choices
-          where tenant_id = ${tenantId} and batch_id = ${batchId}
-          order by user_id, id desc
-        ) last
-        group by choice
-      `
-        .execute(k as never)
-        .then(({ rows }) => rows),
-    )
-    .pipe(Effect.map((rows) => new Map(rows.map(({ choice, many }) => [choice, many]))))
+/** whether any of these rounds has it now */
+export const anyEnabled = (tenantId: string, batchIds: readonly string[]) =>
+  batchIds.length === 0
+    ? Effect.succeed(false)
+    : db
+        .query((k) =>
+          k
+            .selectFrom('CheckPolicy')
+            .distinctOn('batchId')
+            .select('enabled')
+            .where('tenantId', '=', tenantId)
+            .where('batchId', 'in', [...batchIds])
+            .orderBy('batchId')
+            .orderBy('id', 'desc')
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => rows.some(({ enabled }) => enabled)))
 
 // ---------------------------------------------------------------------------
 // looks at claims

@@ -6,6 +6,10 @@ import { Effect, Exit, Layer } from 'effect'
 import { sql } from 'kysely'
 import * as mupdf from 'mupdf'
 import { AuditActionCatalog } from '@qualy/audit-contract/effect'
+import { entities as agreementEntities } from '@qualy/plugin-agreements/db'
+import type { Agreement } from '@qualy/plugin-agreements/plugin'
+import { OwnAgreements } from '@qualy/plugin-agreements/server'
+import { ownAgreements } from '@qualy/plugin-agreements/testkit'
 import { compileActionCatalog } from '@qualy/audit-contract/plugin'
 import { assessmentActions } from '@qualy/plugin-assessment/actions'
 import { entities as assessmentEntities } from '@qualy/plugin-assessment/db'
@@ -50,6 +54,7 @@ import { memoryBackend } from '@qualy/plugin-storage/testkit'
 import { entities as taskEntities } from '@qualy/plugin-tasks/db'
 import { type Task, Tasks } from '@qualy/plugin-tasks/server'
 import { tasksLayer } from '@qualy/plugin-tasks/testkit'
+import { entrancesLayer } from '@qualy/plugin-ui-registry/entrance'
 import { uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import type { Principal } from '@qualy/rbac-contract'
 import { TenantSettings } from '@qualy/settings-contract/effect'
@@ -58,6 +63,7 @@ import { booted } from '@qualy/rbac-contract/testkit'
 import { literal } from '@qualy/text'
 import { CHECK, checking } from '../../src/ability.ts'
 import { checkActions } from '../../src/actions.ts'
+import { agreement } from '../../src/agreement.ts'
 import { entities } from '../../src/db/entities.ts'
 import { adviser } from '../../src/server/adviser.ts'
 import { CheckDecisions, decisionsLayer } from '../../src/server/deciding.ts'
@@ -73,6 +79,7 @@ const closure = [
   ...assessmentEntities,
   ...llmEntities,
   ...taskEntities,
+  ...agreementEntities,
   ...entities,
 ] as const
 
@@ -87,6 +94,7 @@ export const service: AiFeature = {
   retention: [{ id: 'test.history', duration: 'P3Y', label: literal('three years') }],
 }
 const declared = (checking as unknown as { readonly value: AiFeature }).value
+const asked = (agreement as unknown as { readonly value: Agreement<any> }).value
 
 /** what a question is judged by besides its own rule, as a suite wants it: by tenant */
 export const judgedBy = new Map<string, readonly BasisText[]>()
@@ -211,8 +219,11 @@ export const stackFor = (url: string, provider: ReturnType<typeof model>) => {
       ),
     ),
   )
-  return decisionsLayer.pipe(
-    Layer.provideMerge(Layer.merge(configurationAccessLayer, roundHistoryLayer)),
+  return Layer.merge(
+    decisionsLayer,
+    ownAgreements([{ pluginId: '@qualy/plugin-assessment-check', value: asked }]),
+  ).pipe(
+    Layer.provideMerge(Layer.mergeAll(configurationAccessLayer, roundHistoryLayer, entrancesLayer)),
     Layer.provideMerge(
       assessmentTestLayer({
         itemTypes: [evidenceDriver],
@@ -312,6 +323,7 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
   Effect.gen(function* () {
     const assessment = yield* Assessment
     const decisions = yield* CheckDecisions
+    const agreements = yield* OwnAgreements
     const features = yield* LlmFeatures
     const storage = yield* Storage
     const added = (statement: ReturnType<typeof sql>) =>
@@ -467,12 +479,22 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
     )
     const participant = (userId: string) => rows.find((row) => row.user_id === userId)!.id
 
+    /** what somebody is asked of it, as they have it before them; null for nothing */
+    const asks = (userId: string, locale: 'zh-CN' | 'en-US' = LOCALE) =>
+      Effect.map(agreements.of(principal(userId), locale), ([one]) => one ?? null)
     const agree = (userId: string) =>
       Effect.gen(function* () {
-        const as = principal(userId)
-        const { digest } = (yield* decisions.choice(as, batch.id, LOCALE))!
-        return yield* decisions.choose(as, batch.id, { choice: 'agreed', digest }, LOCALE)
+        const digest = (yield* asks(userId))?.told?.digest
+        return yield* agreements.answer(
+          principal(userId),
+          CHECK,
+          { answer: 'agreed', digest },
+          LOCALE,
+        )
       })
+    /** saying no to it, or taking a yes back */
+    const decline = (userId: string) =>
+      agreements.answer(principal(userId), CHECK, { answer: 'declined' }, LOCALE)
     const upload = (userId: string, bytes: Uint8Array, mime = 'image/png') =>
       Effect.gen(function* () {
         const ticket = yield* storage.prepareUpload({
@@ -560,7 +582,10 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
       itemId: item.id,
       begin,
       enable,
+      agreements,
+      asks,
       agree,
+      decline,
       upload,
       file,
       waiting,

@@ -1,13 +1,12 @@
 import { type MouseEvent, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, ChevronRightIcon } from 'lucide-react'
-import { UiSlot, usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
+import { usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
 import { FolioFoot, FolioLevel, FolioSheet } from '@qualy/ui/folio'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
-import { ownClaimsNoteSlot } from '../../surfaces.ts'
 import { FreshDot } from '../claims/ClaimName.tsx'
 import { handPathOf, type ListedState } from '../claims/model.ts'
 import { useClaimHand } from '../claims/own/hand.ts'
@@ -290,7 +289,6 @@ function Whole({
         {at === 'all' && (
           <>
             <Until batchId={own.batch.id} code="assessment.entry.submit" />
-            <UiSlot token={ownClaimsNoteSlot} context={{ batchId: own.batch.id, shown: 'line' }} />
             <FindClaims query={query} />
             <div>
               <FreshKey query={query} many={own.claims.filter((claim) => claim.fresh).length} />
@@ -306,9 +304,6 @@ function Whole({
         )}
         {at === LOG && <LogTools own={own} asked={asked} />}
       </div>
-      {at === 'all' && (
-        <UiSlot token={ownClaimsNoteSlot} context={{ batchId: own.batch.id, shown: 'block' }} />
-      )}
       {at !== LOG && <ScoreNotice own={own} />}
       {at === 'items' ? (
         <Questions sections={sections} folds={folds} onItem={onItem} />

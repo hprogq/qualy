@@ -186,12 +186,7 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     const left = await inWorld('ck-nobody', provider, (w) =>
       Effect.gen(function* () {
         const quiet = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
-        yield* w.decisions.choose(
-          w.principal(w.users.wen),
-          w.batchId,
-          { choice: 'declined' },
-          'zh-CN',
-        )
+        yield* w.decline(w.users.wen)
         const refused = yield* w.file(w.users.wen, [yield* w.upload(w.users.wen, photo())])
         // agreeing later is for what comes later
         yield* w.agree(w.users.luo)

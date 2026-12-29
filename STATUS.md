@@ -22,7 +22,7 @@
 - 公式用 MoonBit 编写，编译成 WebAssembly 在沙箱里计分。语言由插件提供（`packages/plugins/assessment/formula-moonbit`），公式、沙箱和协议不认识任何一种语言，见 [ADR 0015](docs/adr/0015-formula-languages-as-plugins.md) 和[公式运行时](docs/architecture/formula-runtime.md)。更换的理由和前后对比见[实测笔记](docs/notes/formula-engines.md)。旧的 TypeScript 公式链路已经删除，最后的样子保留在标签 `archive/typescript-formulas-2026-12-23`。
 - 批次历史与公示（§32.117、§32.119）：批次的每一次变化都有记录，可以还原任意时刻的批次。公示是批次在某一时刻的完整副本，生成后不再改变，可以随时用记录重新核对；开放时间跟随阶段或者单独设置；他人结果、多级名次是否公开由管理员决定，并有逐人预览、首次查看记录和导出。结构见[批次历史与公示](docs/architecture/publication.md)。
 - AI 助手（§32.108–§32.116）：停靠侧栏、多个会话、每项变更在卡片上批准（可以只在本次会话内始终允许）、机构按能力开通与条款确认、使用者首次使用时授权。现有三项能力：「公式编写」「项目编写」和「章程查阅」。回复边写边显示，查阅章程的回答注明可以点开的出处。附件只支持文本格式。网关和助手里没有业务内容，由测试检查。底层是模型网关（调用台账、三级预算、台账保存三年），实测见 [Effect AI 笔记](docs/notes/effect-ai.md)，结构见 [AI 网关与助手](docs/architecture/assistant.md)。生产环境还没有部署。
-- AI 审核建议（§32.105、§32.113、§32.130）：提交申报后自动核对填写内容与材料，审核台给出提示、原文位置和建议值，不作决定；批次启用并且本人同意才处理，可以撤回。结构见[架构文档](docs/architecture/review-advice.md)，评测用 `pnpm ai:review`。
+- AI 审核建议（§32.105、§32.113、§32.130、§32.131）：提交申报后自动核对填写内容与材料，审核台给出提示、原文位置和建议值，不作决定；批次启用并且本人同意才处理，本人进入系统时选择一次，可以随时关闭（[协议与授权](docs/architecture/agreements.md)）。结构见[架构文档](docs/architecture/review-advice.md)，评测用 `pnpm ai:review`。
 - 评审依据（§32.130）：批次和项目的审核要点、章程库、业务字典。章程从文件自动切分成条款，校对发布后由项目引用；字典供审核时查对名称。没有开通 AI 时同样可用，结构见[章程库与业务字典](docs/architecture/regulations.md)。
 - 未开始：归档时的文件与打印；平台级租户管理界面（数据层已按租户隔离，只缺创建与管理租户的入口）。
 

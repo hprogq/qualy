@@ -110,6 +110,7 @@ const REGISTER: Record<string, unknown> = {
     data: {
       'check.material': 'personal',
       'check.people': 'personal',
+      'check.history': 'personal',
       'check.opinions': 'personal',
       'check.rules': 'tenant_content',
     },
@@ -119,9 +120,10 @@ const REGISTER: Record<string, unknown> = {
 
 /** the ruling that lets an ability read about people, by the kind of data */
 const RULINGS: Record<string, string> = {
-  // each person agrees to it for each round, and can take it back (§32.105)
+  // each person agrees to it once, for all of their rounds, and can take it back (§32.131)
   'check.material': '§32.113',
   'check.people': '§32.130 ④',
+  'check.history': '§32.131 ④',
   'check.opinions': '§32.130 ⑧',
 }
 

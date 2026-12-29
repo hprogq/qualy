@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { appDock } from '@qualy/ui-contract'
+import { appDock, overPage } from '@qualy/ui-contract'
 import { UiSlot } from '@qualy/web-runtime'
 const styles = stylex.create({
   root: { display: 'flex', height: '100dvh', overflow: 'hidden' },
@@ -11,6 +11,7 @@ export function Dock({ children }: { children: ReactNode }) {
     <div {...stylex.props(styles.root)}>
       <div {...stylex.props(styles.content)}>{children}</div>
       <UiSlot token={appDock} />
+      <UiSlot token={overPage} />
     </div>
   )
 }

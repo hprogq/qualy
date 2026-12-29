@@ -1,7 +1,8 @@
 import { Clock, Effect } from 'effect'
+import { answerOf, covers } from '@qualy/plugin-agreements/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { CHECK } from '../ability.ts'
-import { choiceOf, policyOf } from './db.ts'
+import { policyOf } from './db.ts'
 
 // What anything done here rests on, asked every time it is about to be done.
 //
@@ -9,10 +10,6 @@ import { choiceOf, policyOf } from './db.ts'
 // opened the ability under the terms that hold now, whoever runs the round
 // wants it there, and the person whose claim it is agreed to those terms.
 // Saying nothing is not agreeing (§32.105 ①).
-
-/** what an older agreement has to take in to go on holding */
-export const covers = (agreed: readonly string[], now: readonly string[]): boolean =>
-  now.length > 0 && now.every((term) => agreed.includes(term))
 
 /** whether this person's claims of a round may be read by a model at this moment */
 export const agreedNow = Effect.fn('Check.agreedNow')(function* (
@@ -22,9 +19,24 @@ export const agreedNow = Effect.fn('Check.agreedNow')(function* (
   userId: string,
 ) {
   const policy = yield* policyOf(tenantId, batchId)
+  if (!policy?.enabled || terms.length === 0) return false
+  const last = yield* answerOf(tenantId, CHECK, userId)
+  return last?.answer === 'agreed' && covers(last.conditions, terms)
+})
+
+/**
+ * Whether what was found of them already may be shown. They had agreed when
+ * it was found, and that it has come to mean more since takes nothing back:
+ * only they do, by saying so.
+ */
+export const mayBeShown = Effect.fn('Check.mayBeShown')(function* (
+  tenantId: string,
+  batchId: string,
+  userId: string,
+) {
+  const policy = yield* policyOf(tenantId, batchId)
   if (!policy?.enabled) return false
-  const last = yield* choiceOf(tenantId, batchId, userId)
-  return last?.choice === 'agreed' && covers(last.terms, terms)
+  return (yield* answerOf(tenantId, CHECK, userId))?.answer === 'agreed'
 })
 
 interface Stage {

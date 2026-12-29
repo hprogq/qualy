@@ -388,6 +388,7 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-sandbox/service': 'the sandbox capability',
   '@qualy/plugin-llm/server':
     'the model gateway: the one service a business plugin calls a model through',
+  '@qualy/plugin-agreements/server': 'what somebody answered, for whoever asked for it',
   '@qualy/plugin-tasks/server': 'work left for later, and offering to do a kind of it',
   '@qualy/plugin-documents/server': 'the one service a file somebody uploaded is opened through',
   '@qualy/plugin-documents/document': 'what an opened file comes to: pages, or a flow of words',

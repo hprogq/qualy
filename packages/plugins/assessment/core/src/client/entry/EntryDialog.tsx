@@ -14,13 +14,12 @@ import { Button } from '@qualy/ui/button'
 import { Textarea } from '@qualy/ui/textarea'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@qualy/ui/tooltip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { filingNoteSlot, questionReadingSlot } from '../../surfaces.ts'
+import { questionReadingSlot } from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 import { sayBlocked, sayOwnRefusal } from './refusals.ts'
 import { useRound } from './own-acts.ts'
 import { issueSentence } from './issues.ts'
 import { toast } from '@qualy/ui/toast'
-import { useIsBelow } from '@qualy/ui/use-mobile'
 
 import { AlsoKnown, Basis } from './Basis.tsx'
 import { EntryStanding } from './EntryStanding.tsx'
@@ -392,7 +391,6 @@ function EntryDialogBody({
   const locale = useLocale()
   // the stage the round is in, for saying which one holds handing it on
   const round = useRound(batchId)
-  const hand = useIsBelow(768)
   const [payload, setPayload] = useState<EvidencePayload>(
     () => (entry?.currentRevision?.payload as EvidencePayload | null) ?? {},
   )
@@ -669,7 +667,6 @@ function EntryDialogBody({
         onClose={() => (dirty || uploading ? setDiscarding(true) : onClose())}
         footer={
           <div {...stylex.props(styles.foot)}>
-            {!hand && <UiSlot token={filingNoteSlot} context={{ batchId }} />}
             <div {...stylex.props(styles.footer)}>
               {submitShut && !uploading ? (
                 <p
@@ -934,8 +931,6 @@ function EntryDialogBody({
             )}
           </aside>
         </div>
-        {/* in the hand the keys keep their place, and this comes at the end of the form */}
-        {hand && <UiSlot token={filingNoteSlot} context={{ batchId }} />}
 
         <ConfirmDialog
           open={discarding}

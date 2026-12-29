@@ -1,0 +1,23 @@
+{
+  "title": "Agreements",
+  "ask_agree": "Agree",
+  "ask_decline": "Decline",
+  "ask_later": "You can change this at any time under Account",
+  "ask_skip": "Choose later",
+  "ask_updated": "{name} has changed",
+  "ask_wasAgreed": "You agreed to this before. What is new is marked. Please choose again.",
+  "ask_wasDeclined": "You declined this before. What is new is marked. Please choose again.",
+  "ask_fresh": "New",
+  "ask_step": "{at} of {of}",
+  "own_optional": "Optional features",
+  "own_agreed": "Agreed {at}",
+  "own_declined": "Declined {at}",
+  "own_open": "Not answered",
+  "own_again": "Changed since you answered",
+  "own_look": "Details",
+  "own_turnOff": "Turn off {name}?",
+  "own_off": "Turn off",
+  "own_none": "Nothing to choose",
+  "refused_changed": "This has changed. Please read it again.",
+  "refused_unavailable": "This no longer applies. Please reload the page."
+}

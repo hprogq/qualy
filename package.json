@@ -8,6 +8,7 @@
     "node": ">=26.15"
   },
   "dependencies": {
+    "@qualy/plugin-agreements": "workspace:*",
     "@qualy/plugin-assessment": "workspace:*",
     "@qualy/plugin-assessment-assist": "workspace:*",
     "@qualy/plugin-assessment-basis": "workspace:*",

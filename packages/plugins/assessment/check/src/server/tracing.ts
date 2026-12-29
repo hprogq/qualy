@@ -1,5 +1,7 @@
 import { Effect } from 'effect'
+import { saidOf } from '@qualy/plugin-agreements/server'
 import { callsOf } from '@qualy/plugin-llm/server'
+import { CHECK } from '../ability.ts'
 import { db } from './db.ts'
 
 // All there is on record of the checks of one claim: whether its round had
@@ -69,23 +71,14 @@ export const traceOf = Effect.fn('Check.traceOf')(function* (claim: string) {
       .orderBy('id')
       .execute(),
   )
-  const choices = yield* db.query((k) =>
-    k
-      .selectFrom('CheckChoice')
-      .selectAll()
-      .where('tenantId', '=', tenantId)
-      .where('batchId', '=', batchId)
-      .where('userId', '=', subjectUserId)
-      .orderBy('id')
-      .execute(),
-  )
+  const answers = yield* saidOf(tenantId, CHECK, subjectUserId)
   return {
     tenantId,
     batchId,
     entryId,
     subjectUserId,
     settings,
-    choices,
+    answers,
     readings,
     looks: looks.map((look) => ({
       ...look,

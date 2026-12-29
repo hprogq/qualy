@@ -285,7 +285,8 @@ export const termsFor = (
       const kept = retentionOf(feature).map((x) => say(x.label))
       const rows = [
         [m.terms_purpose, c.purpose],
-        [m.terms_read, list.format(c.data)],
+        // each names several things of its own
+        [m.terms_read, c.data.join(sep)],
         [
           m.terms_does,
           list.format(

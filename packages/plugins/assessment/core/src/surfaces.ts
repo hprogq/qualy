@@ -80,8 +80,6 @@ declare module '@qualy/ui-contract' {
     'assessment/stage-follower': StageFollowerContext
     'assessment/round-setting': RoundSettingContext
     'assessment/round-setting-figure': RoundSettingFigureContext
-    'assessment/filing-note': FilingNoteContext
-    'assessment/own-claims-note': OwnClaimsNoteContext
     'assessment/review-basis': ReviewBasisContext
     'assessment/review-piece': ReviewPieceContext
     'assessment/question-reading': QuestionReadingContext
@@ -489,38 +487,4 @@ export const roundSettingFigureSlot = defineUiSlot({
 
 export interface RoundSettingFigureContext {
   readonly batch: { readonly id: string }
-}
-
-/**
- * What somebody has to be told or asked as they write a claim, before they
- * hand it in, and is another plugin's to know. It stands over the keys at the
- * foot of the form, and says nothing of whether the claim may be handed in.
- *
- * A contributor draws one block, or nothing where there is nothing to say.
- */
-export const filingNoteSlot = defineUiSlot({
-  key: 'assessment/filing-note',
-  cardinality: 'many',
-})
-
-export interface FilingNoteContext {
-  readonly batchId: string
-}
-
-/**
- * How something stands that is about all of somebody's own claims in a round,
- * and is another plugin's to know: what they agreed to, say.
- */
-export const ownClaimsNoteSlot = defineUiSlot({
-  key: 'assessment/own-claims-note',
-  cardinality: 'many',
-})
-
-export interface OwnClaimsNoteContext {
-  readonly batchId: string
-  readonly shown:
-    /** a few words beside until when claims are handed in */
-    | 'line'
-    /** over the claims, for what waits for an answer */
-    | 'block'
 }

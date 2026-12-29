@@ -81,7 +81,7 @@ describe.runIf(postgresAvailable)('everything on record of one claim', () => {
       ),
     )
     expect(trace.settings.map(({ enabled }) => enabled)).toEqual([true])
-    expect(trace.choices.map(({ choice }) => choice)).toEqual(['agreed'])
+    expect(trace.answers.map(({ answer }) => answer)).toEqual(['agreed'])
     expect(trace.looks.map(({ state }) => state)).toEqual(['ready'])
     expect(trace.readings.map(({ page }) => page)).toEqual([1])
     const { exchanges } = trace.looks[0]!

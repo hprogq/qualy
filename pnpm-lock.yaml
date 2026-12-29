@@ -421,6 +421,9 @@ importers:
 
   .:
     dependencies:
+      '@qualy/plugin-agreements':
+        specifier: workspace:*
+        version: link:packages/plugins/base/agreements
       '@qualy/plugin-assessment':
         specifier: workspace:*
         version: link:packages/plugins/assessment/core
@@ -1450,6 +1453,9 @@ importers:
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../../contracts/i18n
+      '@qualy/plugin-agreements':
+        specifier: workspace:*
+        version: link:../../base/agreements
       '@qualy/plugin-assessment':
         specifier: workspace:*
         version: link:../core
@@ -1980,6 +1986,91 @@ importers:
       '@qualy/plugin-storage':
         specifier: workspace:*
         version: link:../../infra/storage
+      '@qualy/testkit':
+        specifier: workspace:*
+        version: link:../../../testkit/browser
+      '@qualy/tsconfig':
+        specifier: workspace:*
+        version: link:../../../build/tsconfig
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
+
+  packages/plugins/base/agreements:
+    dependencies:
+      '@mikro-orm/core':
+        specifier: 'catalog:'
+        version: 7.2.15
+      '@qualy/api-kit':
+        specifier: workspace:*
+        version: link:../../../core/api-kit
+      '@qualy/auth-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/auth
+      '@qualy/brand':
+        specifier: workspace:*
+        version: link:../../../web/brand
+      '@qualy/i18n-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/i18n
+      '@qualy/plugin-database':
+        specifier: workspace:*
+        version: link:../../infra/database
+      '@qualy/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../core/plugin-kit
+      '@qualy/plugin-ui-registry':
+        specifier: workspace:*
+        version: link:../../infra/ui-registry
+      '@qualy/rbac-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/rbac
+      '@qualy/text':
+        specifier: workspace:*
+        version: link:../../../core/text
+      '@qualy/ui':
+        specifier: workspace:*
+        version: link:../../../web/ui
+      '@qualy/ui-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/ui
+      '@qualy/web-i18n':
+        specifier: workspace:*
+        version: link:../../../web/i18n
+      '@qualy/web-rsc':
+        specifier: workspace:*
+        version: link:../../../web/rsc
+      '@qualy/web-runtime':
+        specifier: workspace:*
+        version: link:../../../web/runtime
+      '@stylexjs/stylex':
+        specifier: 'catalog:'
+        version: 0.19.2
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
+      kysely:
+        specifier: 'catalog:'
+        version: 0.29.9
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-router:
+        specifier: 'catalog:'
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@qualy/plugin-auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@qualy/plugin-org':
+        specifier: workspace:*
+        version: link:../org
       '@qualy/testkit':
         specifier: workspace:*
         version: link:../../../testkit/browser

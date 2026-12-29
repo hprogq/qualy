@@ -3,8 +3,8 @@ import type { Finding } from '../finding.ts'
 import type { Reading } from '../reading.ts'
 
 // What holding claims against their material leaves behind: whether a round
-// has it at all, what each person said to it, what was read, what was found
-// of each claim, and every question that was asked with its answer.
+// has it at all, what was read, what was found of each claim, and every
+// question that was asked with its answer.
 //
 // All of it is kept for three years, whatever anybody decides afterwards
 // (assessment-design §32.130 ③): somebody who takes their consent back is not
@@ -41,8 +41,9 @@ export const CheckPolicy = defineEntity({
 })
 
 /**
- * What somebody said to having their claims of a round read by a model. The
- * last one counts. Nobody who said nothing is in here, which is neither.
+ * What people said while they were asked for each round by itself. Nobody is
+ * any more: it is theirs to say once, for every round (../agreement.ts), and
+ * nothing is written here. What was said is kept for its three years.
  */
 export const CheckChoice = defineEntity({
   name: 'CheckChoice',

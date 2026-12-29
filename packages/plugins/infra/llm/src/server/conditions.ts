@@ -132,12 +132,13 @@ export const derive = (
     const term: Term = { _tag: 'destination', id: model.recipientId, region: model.regionId }
     if (destinations.has(keyOf(term))) continue
     destinations.add(keyOf(term))
+    const name = PROVIDER_NAMES[model.provider]
+    const region = model.inference ?? record?.accessRegion ?? regionName(model.region)
     pairs.push([
       term,
-      text(m.feature_destination, {
-        recipient: record?.recipient ?? PROVIDER_NAMES[model.provider],
-        region: model.inference ?? record?.accessRegion ?? regionName(model.region),
-      }),
+      record
+        ? text(m.feature_destinationOf, { name, company: record.recipient, region })
+        : text(m.feature_destination, { name, region }),
     ])
   }
   if (feature.kind === 'service')

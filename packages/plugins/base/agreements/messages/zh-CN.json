@@ -1,0 +1,23 @@
+{
+  "title": "协议与授权",
+  "ask_agree": "同意",
+  "ask_decline": "不同意",
+  "ask_later": "可以随时在“我的”中更改",
+  "ask_skip": "稍后选择",
+  "ask_updated": "{name}的说明已更新",
+  "ask_wasAgreed": "您此前已同意。本次新增的内容已标出，请重新选择。",
+  "ask_wasDeclined": "您此前选择了不同意。本次新增的内容已标出，请重新选择。",
+  "ask_fresh": "新增",
+  "ask_step": "第 {at} 项，共 {of} 项",
+  "own_optional": "可选功能",
+  "own_agreed": "{at} 同意",
+  "own_declined": "{at} 选择不同意",
+  "own_open": "未选择",
+  "own_again": "说明已更新，待重新选择",
+  "own_look": "查看说明",
+  "own_turnOff": "关闭「{name}」？",
+  "own_off": "关闭",
+  "own_none": "暂无需要选择的内容",
+  "refused_changed": "说明已更新，请重新阅读后选择",
+  "refused_unavailable": "该项已不适用，请刷新页面"
+}

@@ -83,9 +83,9 @@ export const traceWords = (trace: Trace): string =>
     ),
     '## What the person said to it',
     listed(
-      trace.choices.map(
-        ({ choice, madeAt, terms }) =>
-          `${at(madeAt)}: ${choice}${terms.length === 0 ? '' : `, shown ${terms.join(', ')}`}`,
+      trace.answers.map(
+        ({ answer, answeredAt, conditions }) =>
+          `${at(answeredAt)}: ${answer}, shown ${conditions.join(', ')}`,
       ),
     ),
     ...trace.looks.map((look, i) => lookWords(look, i + 1)),

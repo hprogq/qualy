@@ -6,7 +6,6 @@ import { checkApiGroup } from '../api.ts'
 export const checkApi = Api.local(checkApiGroup)
 
 export type Policy = ApiResult<typeof checkApi, 'assessmentCheck', 'getCheckPolicy'>
-export type Choice = ApiResult<typeof checkApi, 'assessmentCheck', 'putCheckChoice'>
-export type Term = Choice['terms'][number]
+export type Term = Policy['terms'][number]
 
 export const roundRead = (batchId: string) => ({ params: { batchId } })

@@ -273,7 +273,7 @@ describe.runIf(postgresAvailable)('a round as it stood', () => {
   })
 
   it('names the versions that stood, and what each determination was worth', async () => {
-    const { round, entry, item, says, people } = ok(
+    const { round, entry, item, says, people, roster, taking } = ok(
       await run(
         db.url,
         Effect.gen(function* () {
@@ -304,11 +304,18 @@ describe.runIf(postgresAvailable)('a round as it stood', () => {
                 found === g.p1 ? 'the first' : found,
               ),
             ),
+            // who is on the roster now, and which rounds going on somebody is in
+            roster: yield* Effect.map(history.people(f.t, g.batch.id), (all) => all.includes(f.s1)),
+            taking: yield* Effect.forEach([f.s1, f.root], (user) =>
+              Effect.map(history.taking(f.t, user), (rounds) => rounds.includes(g.batch.id)),
+            ),
           }
         }),
       ),
     )
     expect(people).toEqual(['the first', null])
+    expect(roster).toBe(true)
+    expect(taking).toEqual([true, false])
     expect(says.claims.get(entry.currentRevision!.id)).toMatchObject({ payload: {} })
     expect(says.items.get(item.currentRevision!.id)).toMatchObject({
       formConfig: item.currentRevision!.formConfig,

@@ -1,0 +1,65 @@
+{
+  "name": "@qualy/plugin-agreements",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./client/AskOver": "./src/client/AskOver.tsx",
+    "./client/AskPage": {
+      "react-server": "./src/client/AskPage.server.tsx",
+      "default": "./src/client/AskPage.tsx"
+    },
+    "./client/OwnPage": {
+      "react-server": "./src/client/OwnPage.server.tsx",
+      "default": "./src/client/OwnPage.tsx"
+    },
+    "./db": "./src/db/entities.ts",
+    "./package.json": "./package.json",
+    "./plugin": "./src/plugin.ts",
+    "./server": "./src/server/index.ts",
+    "./testkit": "./src/testkit.ts"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "dependencies": {
+    "@mikro-orm/core": "catalog:",
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/brand": "workspace:*",
+    "@qualy/i18n-contract": "workspace:*",
+    "@qualy/plugin-database": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/rbac-contract": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/ui-contract": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "kysely": "catalog:",
+    "lucide-react": "catalog:",
+    "react-router": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/plugin-auth": "workspace:*",
+    "@qualy/plugin-org": "workspace:*",
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*",
+    "@types/react": "catalog:"
+  }
+}

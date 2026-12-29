@@ -69,6 +69,7 @@ export interface UiCollectionToken<TContribution, TResolved = Rendered<TContribu
 export interface UiSlotContextTypes {
   'app-shell/header-actions': undefined
   'app-shell/dock': undefined
+  'app-shell/over-page': undefined
   'assistant/card': AssistantCardContext
   'app-shell/user-menu': undefined
   'app-shell/drawer-identity': undefined
@@ -931,3 +932,10 @@ export interface AssistantCardContext {
 }
 
 export const appDock = defineUiSlot({ key: 'app-shell/dock', cardinality: 'many' })
+
+/**
+ * What stands over whichever page is open until somebody has answered it, and
+ * takes no room while there is nothing to ask. Every frame people work in
+ * draws it, and the page under it stays as it is, with all that was typed.
+ */
+export const overPage = defineUiSlot({ key: 'app-shell/over-page', cardinality: 'many' })

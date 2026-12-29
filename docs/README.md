@@ -29,6 +29,7 @@
 - [打开文件](architecture/documents.md)：使用者上传的文件怎样变成页面和文字，在哪里打开。
 - [章程库](architecture/regulations.md)：一份文件怎样变成可以引用的条款，扫描件怎样校对，新版本发布后引用怎样更新。
 - [AI 审核建议](architecture/review-advice.md)：申报怎样与材料对照，谁判断、谁比较，同意和撤回怎样生效。
+- [协议与授权](architecture/agreements.md)：需要本人同意的事项怎样声明、何时询问、怎样保存。
 - [批次历史与公示](architecture/publication.md)：批次的每一次变化怎样记录，怎样还原任意时刻，公示保存什么、什么时候给谁看。
 - [租户设置与术语](architecture/settings.md)：设置目录和文档上下文。
 - [AI 网关与助手](architecture/assistant.md)：一项能力怎么声明，发给模型什么，操作怎么批准。分工的理由见 [ADR 0014](adr/0014-assistant-platform-boundary.md)。

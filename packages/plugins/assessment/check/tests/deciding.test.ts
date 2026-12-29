@@ -2,6 +2,7 @@ import { Clock, Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { CHECK } from '../src/ability.ts'
 import { dropExpired, keptSince } from '../src/server/keeping.ts'
 import { LOCALE, model, ok, photo, run, world, type World } from './support/world.ts'
 
@@ -60,7 +61,8 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
             _tag: 'ACCESS_DENIED',
           })
           // nobody is asked about something that is not there
-          expect(yield* w.decisions.choice(luo, w.batchId, LOCALE)).toBeNull()
+          expect(yield* w.asks(w.users.luo)).toBeNull()
+          expect(yield* w.agreements.due(luo)).toBe(false)
           yield* w.begin
           expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).mayEnable).toBe(false)
           expect(
@@ -101,50 +103,73 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       }),
     ))
 
-  it('asks each person once, for what would be done now', () =>
+  it('asks each person once, for every round of theirs', () =>
     inWorld('cd-person', (w) =>
       Effect.gen(function* () {
         const luo = w.principal(w.users.luo)
-        const asked = (yield* w.decisions.choice(luo, w.batchId, LOCALE))!
-        expect(asked).toMatchObject({ choice: null, madeAt: null, holds: false })
-        const labels = asked.terms.map(({ label }) => label).join('\n')
-        for (const said of ['参评人的姓名、编号', '以往的审核意见', '保存三年', '可以随时撤回']) {
-          expect(labels).toContain(said)
-        }
-        // and by which company, in the language of whoever is asked
-        expect(asked.terms.some(({ key }) => key.startsWith('destination:'))).toBe(true)
-        const translated = yield* w.decisions.choice(luo, w.batchId, 'en-US')
-        expect(translated?.digest).not.toBe(asked.digest)
-
-        const stale = { choice: 'agreed' as const, digest: 'of other terms' }
-        expect(yield* Effect.flip(w.decisions.choose(luo, w.batchId, stale, LOCALE))).toMatchObject(
-          {
-            _tag: 'ASSESSMENT_CHECK_TERMS_CHANGED',
-          },
+        expect(yield* w.agreements.due(luo)).toBe(true)
+        const asked = (yield* w.asks(w.users.luo))!
+        expect(asked).toMatchObject({ name: 'AI 辅助审核', answer: null, due: true })
+        const said = asked.told!.facts.map(
+          ({ name, lines }) => `${name}：${lines.map(({ text }) => text).join('；')}`,
         )
-        expect(yield* w.agree(w.users.luo)).toMatchObject({ choice: 'agreed', holds: true })
+        expect(said).toEqual([
+          expect.stringMatching(/^发送的内容：.*姓名、编号.*以往的申报.*以往的审核意见/),
+          // and by which company, in the language of whoever is asked
+          expect.stringMatching(/^接收方：.+，服务地域为/),
+          '保存期限：核对过程和结果保存三年',
+          expect.stringMatching(/^不同意时：不影响/),
+        ])
+        const translated = yield* w.asks(w.users.luo, 'en-US')
+        expect(translated?.told?.digest).not.toBe(asked.told!.digest)
+
+        const stale = { answer: 'agreed' as const, digest: 'of other terms' }
+        expect(yield* Effect.flip(w.agreements.answer(luo, CHECK, stale, LOCALE))).toMatchObject({
+          _tag: 'AGREEMENT_CHANGED',
+        })
+        expect(yield* w.agree(w.users.luo)).toMatchObject({ answer: 'agreed', due: false })
+        expect(yield* w.agreements.due(luo)).toBe(false)
+
+        // whoever runs the round is told how many, and of nobody who they are
+        yield* w.decline(w.users.wen)
+        expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({
+          agreed: 1,
+          declined: 1,
+        })
         // somebody who is not in the round has nothing to say to it
-        const stranger = w.principal('00000000-0000-7000-8000-000000000001')
-        expect(yield* w.decisions.choice(stranger, w.batchId, LOCALE)).toBeNull()
-        // nor is anything they say taken down
-        expect(
-          yield* Effect.flip(
-            w.decisions.choose(stranger, w.batchId, { choice: 'declined' }, LOCALE),
-          ),
-        ).toMatchObject({ _tag: 'ASSESSMENT_CHECK_UNAVAILABLE' })
+        const stranger = '00000000-0000-7000-8000-000000000001'
+        expect(yield* w.asks(stranger)).toBeNull()
+        expect(yield* Effect.flip(w.decline(stranger))).toMatchObject({
+          _tag: 'AGREEMENT_UNAVAILABLE',
+        })
+      }),
+    ))
+
+  it('goes on showing what was found while somebody has yet to answer to more', () =>
+    inWorld('cd-more', (w) =>
+      Effect.gen(function* () {
+        const { instanceId } = yield* looked(w)
+        // what they had agreed to was less than it is by now
+        yield* runSql(sql`
+          update agreement_answers set conditions = conditions[1:1] where tenant_id = ${w.t}`)
+        expect(yield* w.asks(w.users.luo)).toMatchObject({ answer: 'agreed', due: true })
+        expect((yield* w.advice(instanceId))?.state).toBe('ready')
+        // and reads nothing more of theirs until they have
+        const next = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        yield* w.look(next.instanceId)
+        expect(yield* w.advice(next.instanceId)).toBeNull()
+        expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({ agreed: 0 })
       }),
     ))
 
   it('ends the moment it is taken back, and keeps the record', () =>
     inWorld('cd-withdrawn', (w) =>
       Effect.gen(function* () {
-        const luo = w.principal(w.users.luo)
         const { instanceId } = yield* looked(w)
         // one is on its way already
         const next = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
         expect(yield* w.waiting(next.instanceId)).toBe('waiting')
-        const said = yield* w.decisions.choose(luo, w.batchId, { choice: 'withdrawn' }, LOCALE)
-        expect(said).toMatchObject({ choice: 'withdrawn', holds: false })
+        expect(yield* w.decline(w.users.luo)).toMatchObject({ answer: 'declined', due: false })
         expect(yield* w.advice(instanceId)).toBeNull()
         expect(yield* w.advice(next.instanceId)).toBeNull()
         yield* w.look(next.instanceId)
@@ -152,16 +177,11 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         const { rows } = yield* runSql<Record<string, number>>(sql`
           select (select count(*)::int from review_checks where tenant_id = ${w.t}) as checks,
                  (select count(*)::int from check_exchanges where tenant_id = ${w.t}) as exchanges,
-                 (select count(*)::int from check_choices where tenant_id = ${w.t}) as choices`)
-        expect(rows[0]).toEqual({ checks: 1, exchanges: 3, choices: 2 })
+                 (select count(*)::int from agreement_answers where tenant_id = ${w.t}) as answers`)
+        expect(rows[0]).toEqual({ checks: 1, exchanges: 3, answers: 2 })
         // agreeing once more is for what is filed from then on
         yield* w.agree(w.users.luo)
         expect(yield* w.advice(instanceId)).toBeNull()
-        // nothing to take back a second time
-        yield* w.decisions.choose(luo, w.batchId, { choice: 'withdrawn' }, LOCALE)
-        expect(
-          yield* Effect.flip(w.decisions.choose(luo, w.batchId, { choice: 'withdrawn' }, LOCALE)),
-        ).toMatchObject({ _tag: 'ASSESSMENT_CHECK_UNAVAILABLE' })
       }),
     ))
 
@@ -178,7 +198,6 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       'cd-late',
       (w) =>
         Effect.gen(function* () {
-          const luo = w.principal(w.users.luo)
           yield* w.agree(w.users.luo)
           const { instanceId } = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
           let asked = 0
@@ -189,9 +208,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           const left = yield* w.advice(instanceId)
           expect(left?.state).toBe('working')
           expect(left?.fields).toEqual([])
-          holder.withdraw = w.decisions
-            .choose(luo, w.batchId, { choice: 'withdrawn' }, LOCALE)
-            .pipe(Effect.orDie)
+          holder.withdraw = w.decline(w.users.luo).pipe(Effect.orDie)
           yield* holder.withdraw
           yield* w.look(instanceId)
           expect(yield* w.advice(instanceId)).toBeNull()
@@ -209,12 +226,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         expect(yield* w.advice(instanceId)).toBeNull()
         expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).open).toBe(false)
         // taking it back is possible even so
-        yield* w.decisions.choose(
-          w.principal(w.users.luo),
-          w.batchId,
-          { choice: 'withdrawn' },
-          LOCALE,
-        )
+        yield* w.decline(w.users.luo)
         yield* w.enable('open')
         expect(yield* w.advice(instanceId)).toBeNull()
         const next = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
@@ -229,10 +241,9 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         const rows = runSql<Record<string, number>>(sql`
           select (select count(*)::int from review_checks where tenant_id = ${w.t}) as checks,
                  (select count(*)::int from check_exchanges where tenant_id = ${w.t}) as exchanges,
-                 (select count(*)::int from material_readings where tenant_id = ${w.t}) as readings,
-                 (select count(*)::int from check_choices where tenant_id = ${w.t}) as choices`)
+                 (select count(*)::int from material_readings where tenant_id = ${w.t}) as readings`)
         yield* dropExpired()
-        expect((yield* rows).rows[0]).toEqual({ checks: 1, exchanges: 3, readings: 1, choices: 1 })
+        expect((yield* rows).rows[0]).toEqual({ checks: 1, exchanges: 3, readings: 1 })
         const now = yield* Clock.currentTimeMillis
         const later = now + 3 * 366 * 24 * 3_600_000
         expect(keptSince(later).getTime()).toBeGreaterThan(now)
@@ -247,7 +258,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
             sleep: (duration) => clock.sleep(duration),
           }),
         )
-        expect((yield* rows).rows[0]).toEqual({ checks: 0, exchanges: 0, readings: 0, choices: 0 })
+        expect((yield* rows).rows[0]).toEqual({ checks: 0, exchanges: 0, readings: 0 })
       }),
     ))
 })

@@ -17,6 +17,7 @@ const MATERIAL = 'check.material'
 const PEOPLE = 'check.people'
 const OPINIONS = 'check.opinions'
 const RULES = 'check.rules'
+const HISTORY = 'check.history'
 
 /** its questions, each to the model a deployment names for it */
 export const STEPS = [
@@ -41,6 +42,7 @@ export const checking = Ai.capability({
   data: [
     { id: MATERIAL, label: text(m.ability_material), class: 'personal' },
     { id: PEOPLE, label: text(m.ability_people), class: 'personal' },
+    { id: HISTORY, label: text(m.ability_history), class: 'personal' },
     { id: OPINIONS, label: text(m.ability_opinions), class: 'personal' },
     { id: RULES, label: text(m.ability_rules), class: 'tenant_content' },
   ],

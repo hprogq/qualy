@@ -949,6 +949,10 @@ export class AssessmentRoundHistory extends Context.Service<
       batchId: string,
       userId: string,
     ) => Effect.Effect<string | null, BatchNotFound>
+    /** the rounds going on that somebody is on the roster of */
+    readonly taking: (tenantId: string, userId: string) => Effect.Effect<readonly string[]>
+    /** everybody on the roster of a round, by who they are */
+    readonly people: (tenantId: string, batchId: string) => Effect.Effect<readonly string[]>
     readonly moment: (
       tenantId: string,
       batchId: string,

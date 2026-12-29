@@ -1,12 +1,11 @@
 import { useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { UiSlot, usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
+import { usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { Folio, FolioAside, FolioBody, FolioHead, FolioSheet, FolioSplit } from '@qualy/ui/folio'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { ownClaimsNoteSlot } from '../../surfaces.ts'
 import { pathOf } from '../claims/model.ts'
 import { useClaimHand } from '../claims/own/hand.ts'
 import { OwnClaimHost } from '../claims/own/OwnClaimHost.tsx'
@@ -145,12 +144,6 @@ function Desk({ own, sections, scope, item, here, parts, query, asked, onLogged 
                       code="assessment.entry.submit"
                       {...(item === null ? {} : { item: item.title })}
                     />
-                    {scope === ALL && (
-                      <UiSlot
-                        token={ownClaimsNoteSlot}
-                        context={{ batchId: own.batch.id, shown: 'line' }}
-                      />
-                    )}
                     {scope === ALL && <FreshKey query={query} many={fresh} />}
                   </span>
                 ),
@@ -193,12 +186,6 @@ function Desk({ own, sections, scope, item, here, parts, query, asked, onLogged 
         </FolioHead>
         <FolioSplit>
           <FolioBody xstyle={styles.body} data-testid="mine-body">
-            {scope === ALL && (
-              <UiSlot
-                token={ownClaimsNoteSlot}
-                context={{ batchId: own.batch.id, shown: 'block' }}
-              />
-            )}
             {scope !== LOG && <ScoreNotice own={own} />}
             {scope === LOG ? (
               <LogPanel own={own} asked={asked} onRows={onLogged} />

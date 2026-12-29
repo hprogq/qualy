@@ -1,0 +1,230 @@
+import { Effect, Layer } from 'effect'
+import { TestClock } from 'effect/testing'
+import { sql } from 'kysely'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { Principal } from '@qualy/rbac-contract'
+import {
+  createTestContext,
+  databaseFor,
+  postgresAvailable,
+  runSql,
+} from '@qualy/plugin-database/testkit'
+import { Entrances, entrancesLayer } from '@qualy/plugin-ui-registry/entrance'
+import { literal } from '@qualy/text'
+import { entities } from '../src/db/entities.ts'
+import type { Agreement } from '../src/plugin.ts'
+import { answersOf } from '../src/server/index.ts'
+import { dropExpired } from '../src/server/keeping.ts'
+import { OwnAgreements, ownAgreements } from '../src/server/own.ts'
+
+// What people are asked, what they said, and when they are asked again: with
+// two things to say something to that are made up.
+
+const TENANT = '01920000-0000-7000-8000-000000000001'
+const person = (n: number): Principal => ({
+  tenantId: TENANT,
+  userId: `01920000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
+  sessionId: 's',
+})
+
+/** a thing somebody may say yes to, whose terms and reach a case changes as it goes */
+const made = (code: string, order: number) => {
+  const terms = { conditions: ['sends:name'], concerned: new Set<string>() }
+  const heard: string[] = []
+  const agreement: Agreement = {
+    code,
+    name: literal(code),
+    icon: 'box',
+    order,
+    bind: Effect.succeed({
+      conditions: () => Effect.sync(() => terms.conditions),
+      concerns: ({ userId }) => Effect.sync(() => terms.concerned.has(userId)),
+      told: () =>
+        Effect.sync(() => ({
+          title: `use ${code}?`,
+          says: 'what it does',
+          facts: [
+            { name: 'Sent', lines: terms.conditions.map((key) => ({ key, text: key })) },
+            { name: 'Kept', lines: [{ key: null, text: 'a year' }] },
+          ],
+          ends: 'nothing more is sent',
+        })),
+      answered: ({ userId }, answer) =>
+        Effect.sync(() => void heard.push(`${userId.slice(-2)} ${answer}`)),
+    }),
+  }
+  return { terms, heard, agreement }
+}
+
+describe.runIf(postgresAvailable)('what somebody is asked', () => {
+  let db: Awaited<ReturnType<typeof createTestContext>>
+  beforeAll(async () => {
+    db = await createTestContext('agreements-own')
+  })
+  afterAll(() => db?.dispose())
+
+  const run = <A, E>(
+    agreements: readonly Agreement[],
+    effect: (own: OwnAgreements['Service']) => Effect.Effect<A, E, any>,
+  ): Promise<A> =>
+    Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          return yield* effect(yield* OwnAgreements)
+        }).pipe(
+          Effect.provide(
+            Layer.merge(
+              ownAgreements(agreements.map((value) => ({ pluginId: 'test', value }))),
+              TestClock.layer(),
+            ).pipe(
+              Layer.provideMerge(Layer.merge(databaseFor(db.url, { entities }), entrancesLayer)),
+            ) as Layer.Layer<any>,
+          ),
+        ),
+      ) as Effect.Effect<A, E>,
+    )
+
+  it('takes a code of its own for each', async () => {
+    const one = made('things.read', 1).agreement
+    const nothing = () => Effect.void
+    await expect(run([one, made('things.read', 2).agreement], nothing)).rejects.toThrow(
+      /declared by both/,
+    )
+    await expect(run([made('Things', 1).agreement], nothing)).rejects.toThrow(/is no code/)
+  })
+
+  it('is asked once, one thing after another, and only of whom it concerns', async () => {
+    const [first, second] = [made('first.of-two', 1), made('second.of-two', 2)]
+    const me = person(1)
+    first.terms.concerned.add(me.userId)
+    second.terms.concerned.add(me.userId)
+    await run([second.agreement, first.agreement], (own) =>
+      Effect.gen(function* () {
+        expect(yield* own.due(me)).toBe(true)
+        expect(yield* own.due(person(2))).toBe(false)
+        // and before any other page
+        const entrances = yield* Entrances
+        expect(yield* entrances.of(me)).toBe('agreements/ask')
+        expect(yield* entrances.of(person(2))).toBeNull()
+        expect(yield* own.of(person(2), 'en-US')).toEqual([])
+
+        const [one, two] = yield* own.of(me, 'en-US')
+        expect([one!.code, two!.code]).toEqual(['first.of-two', 'second.of-two'])
+        expect(one).toMatchObject({ answer: null, answeredAt: null, due: true })
+        // what is there from the beginning is not news to anybody
+        expect(one!.told!.facts[0]!.lines).toEqual([{ text: 'sends:name', fresh: false }])
+
+        const said = yield* own.answer(
+          me,
+          one!.code,
+          { answer: 'agreed', digest: one!.told!.digest },
+          'en-US',
+        )
+        expect(said).toMatchObject({ answer: 'agreed', due: false })
+        expect(yield* own.due(me)).toBe(true)
+        // saying no is an answer as well, and is not asked about again
+        yield* own.answer(me, two!.code, { answer: 'declined' }, 'en-US')
+        expect(yield* own.due(me)).toBe(false)
+      }),
+    )
+    expect(first.heard).toEqual(['01 agreed'])
+    expect(second.heard).toEqual(['01 declined'])
+  })
+
+  it('is asked again when it comes to mean more, and never for less', async () => {
+    const one = made('grows.with-time', 1)
+    const [yes, no] = [person(3), person(4)]
+    for (const { userId } of [yes, no]) one.terms.concerned.add(userId)
+    await run([one.agreement], (own) =>
+      Effect.gen(function* () {
+        const [asked] = yield* own.of(yes, 'zh-CN')
+        const digest = asked!.told!.digest
+        yield* own.answer(yes, one.agreement.code, { answer: 'agreed', digest }, 'zh-CN')
+        yield* own.answer(no, one.agreement.code, { answer: 'declined' }, 'zh-CN')
+
+        one.terms.conditions = ['sends:name', 'sends:history']
+        for (const who of [yes, no]) {
+          expect(yield* own.due(who)).toBe(true)
+          const [again] = yield* own.of(who, 'zh-CN')
+          expect(again!.told!.facts[0]!.lines).toEqual([
+            { text: 'sends:name', fresh: false },
+            { text: 'sends:history', fresh: true },
+          ])
+          // and what is only said is never marked
+          expect(again!.told!.facts[1]!.lines[0]!.fresh).toBe(false)
+        }
+        // nobody agrees to what they were not shown
+        const stale = own.answer(yes, one.agreement.code, { answer: 'agreed', digest }, 'zh-CN')
+        expect(yield* Effect.flip(stale)).toMatchObject({ _tag: 'AGREEMENT_CHANGED' })
+
+        one.terms.conditions = []
+        expect(yield* own.due(yes)).toBe(false)
+      }),
+    )
+  })
+
+  it('can be taken back after it stopped concerning them, and not given', async () => {
+    const one = made('gone.by-now', 1)
+    const [had, never] = [person(5), person(6)]
+    one.terms.concerned.add(had.userId)
+    await run([one.agreement], (own) =>
+      Effect.gen(function* () {
+        const [asked] = yield* own.of(had, 'en-US')
+        const digest = asked!.told!.digest
+        yield* own.answer(had, one.agreement.code, { answer: 'agreed', digest }, 'en-US')
+        one.terms.concerned.clear()
+        expect(yield* own.of(had, 'en-US')).toMatchObject([
+          { code: 'gone.by-now', told: null, answer: 'agreed', due: false },
+        ])
+        const say = (who: Principal, answer: 'agreed' | 'declined') =>
+          own.answer(who, one.agreement.code, { answer, digest }, 'en-US')
+        expect(yield* say(had, 'declined')).toMatchObject({ answer: 'declined' })
+        for (const [who, answer] of [
+          [had, 'agreed'],
+          [had, 'declined'],
+          [never, 'declined'],
+        ] as const) {
+          expect(yield* Effect.flip(say(who, answer))).toMatchObject({
+            _tag: 'AGREEMENT_UNAVAILABLE',
+          })
+        }
+        const nothing = own.answer(had, 'no.such-thing', { answer: 'declined' }, 'en-US')
+        expect(yield* Effect.flip(nothing)).toMatchObject({ _tag: 'AGREEMENT_UNAVAILABLE' })
+      }),
+    )
+  })
+
+  it('keeps what was said before for three years after it was changed', async () => {
+    const one = made('kept.a-while', 1)
+    const me = person(7)
+    one.terms.concerned.add(me.userId)
+    await run([one.agreement], (own) =>
+      Effect.gen(function* () {
+        const say = (answer: 'agreed' | 'declined', digest?: string) =>
+          own.answer(me, one.agreement.code, { answer, digest }, 'en-US')
+        const [asked] = yield* own.of(me, 'en-US')
+        yield* TestClock.setTime(Date.UTC(2020, 0, 1))
+        yield* say('agreed', asked!.told!.digest)
+        yield* TestClock.setTime(Date.UTC(2024, 0, 1))
+        yield* say('declined')
+        const answers = runSql<{ answer: string }>(sql`
+          select answer from agreement_answers
+          where user_id = ${me.userId} order by id`).pipe(
+          Effect.map(({ rows }) => rows.map(({ answer }) => answer)),
+        )
+        // six years after it was given, and two after it was taken back
+        yield* TestClock.setTime(Date.UTC(2026, 0, 1))
+        yield* dropExpired()
+        expect(yield* answers).toEqual(['agreed', 'declined'])
+        yield* TestClock.setTime(Date.UTC(2027, 1, 1))
+        yield* dropExpired()
+        expect(yield* answers).toEqual(['declined'])
+        // and whoever has a use for it finds the last one
+        const all = yield* answersOf(TENANT, one.agreement.code, [me.userId, person(8).userId])
+        expect([...all].map(([who, { answer }]) => [who, answer])).toEqual([
+          [me.userId, 'declined'],
+        ])
+      }),
+    )
+  })
+})

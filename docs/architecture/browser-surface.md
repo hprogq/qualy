@@ -62,6 +62,10 @@ resolutionHash、数据库/模块/源码实现细节
 | public HTML                      | 只有产品描述,不宣告架构                                                                                          | check-public-web                                                                                       |
 | SourceMap、surface→模块映射      | 生成 → 留在构建产物 → **不进 release store**                                                                     | check-staged-web、release-store.test                                                                   |
 
+## 进入系统时先经过的页面
+
+清单中的 `first` 是一个页面标识，表示这位读者有事项需要先答复。新打开的页面由服务器转到该页，并带上原来的地址；已经打开的页面不受影响。登记的方法和使用中的处理见[协议与授权](agreements.md)。
+
 ## 浏览器按 surface 寻址
 
 这是本轮最关键的一处结构改动。浏览器拿到的是**产品身份**,解析出的是渲染器:

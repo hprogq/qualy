@@ -19,7 +19,7 @@ import { standingCheck } from './db.ts'
 import { digestsOf } from './digests.ts'
 import { LOOK } from './looking.ts'
 import { sayingIn } from './notes.ts'
-import { agreedNow, openFor } from './standing.ts'
+import { agreedNow, mayBeShown, openFor } from './standing.ts'
 
 // What was found, for whoever judges the claim.
 
@@ -36,13 +36,13 @@ const make = Effect.gen(function* () {
   const withDb = <A, E>(effect: Effect.Effect<A, E, Orm | LlmFeatures>) =>
     provided(Effect.provideService(effect, LlmFeatures, features)).pipe(Effect.orDie)
 
-  /** whether whatever there is may be shown, and whether there will be anything */
-  const holds = (tenantId: string, batchId: string, userId: string) =>
+  /** whether what was found may be shown, or whether anything will be where nothing was yet */
+  const holds = (found: boolean, tenantId: string, batchId: string, userId: string) =>
     Effect.gen(function* () {
-      return (
-        (yield* openFor(tenantId)) &&
-        (yield* agreedNow(features.conditionKeys(CHECK), tenantId, batchId, userId))
-      )
+      if (!(yield* openFor(tenantId))) return false
+      return found
+        ? yield* mayBeShown(tenantId, batchId, userId)
+        : yield* agreedNow(features.conditionKeys(CHECK), tenantId, batchId, userId)
     })
 
   const of: Adviser['of'] = (tenantId, instanceId, locale) =>
@@ -64,7 +64,8 @@ const make = Effect.gen(function* () {
               ),
             ))
         if (whose === null) return null
-        if (!(yield* holds(tenantId, whose.batchId, whose.subjectUserId))) return null
+        const { batchId, subjectUserId } = whose
+        if (!(yield* holds(check !== null, tenantId, batchId, subjectUserId))) return null
 
         const say = yield* sayingIn(tenantId, locale)
         const { note, fields, conditions, answers, notices, values, unread } =

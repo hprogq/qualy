@@ -1,0 +1,206 @@
+import { createHash } from 'node:crypto'
+import { Clock, Context, Effect, Layer } from 'effect'
+import type { SupportedLocale } from '@qualy/i18n-contract'
+import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
+import { Entrances } from '@qualy/plugin-ui-registry/entrance'
+import type { Principal } from '@qualy/rbac-contract'
+import { render } from '@qualy/text'
+import type { OwnAgreement } from '../api.ts'
+import { AgreementChanged, AgreementUnavailable } from '../errors.ts'
+import { ASK_PAGE } from '../pages.ts'
+import type { Agreement, AgreementSide, AgreementTold, Answer } from '../plugin.ts'
+import { answerOf, type AnswerRow, covers, writeAnswer } from './db.ts'
+
+// What one person is asked and what they said, and nobody else's: whoever
+// has a use for an answer reads it for itself (./index.ts).
+
+export class OwnAgreements extends Context.Service<
+  OwnAgreements,
+  {
+    /** everything that concerns somebody, or did when they answered */
+    readonly of: (as: Principal, locale: SupportedLocale) => Effect.Effect<readonly OwnAgreement[]>
+    /** whether there is anything to ask them */
+    readonly due: (as: Principal) => Effect.Effect<boolean>
+    readonly answer: (
+      as: Principal,
+      code: string,
+      said: { readonly answer: Answer; readonly digest?: string | undefined },
+      locale: SupportedLocale,
+    ) => Effect.Effect<OwnAgreement, AgreementUnavailable | AgreementChanged>
+  }
+>()('@qualy/plugin-agreements/Own') {}
+
+const CODE = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/
+
+interface Declared<R> {
+  readonly pluginId: string
+  readonly value: Agreement<R>
+}
+
+/** one of them with everything it needs to answer */
+interface Bound extends AgreementSide, Pick<Agreement, 'code' | 'name' | 'icon'> {}
+
+/** every agreement there is, in the order they are asked in */
+const bound = Effect.fnUntraced(function* <R>(declared: readonly Declared<R>[]) {
+  const owners = new Map<string, string>()
+  for (const { pluginId, value } of declared) {
+    const { code } = value
+    if (!CODE.test(code)) return yield* Effect.die(new Error(`agreement ${code} is no code`))
+    const previous = owners.get(code)
+    if (previous !== undefined) {
+      return yield* Effect.die(
+        new Error(`agreement ${code} is declared by both ${previous} and ${pluginId}`),
+      )
+    }
+    owners.set(code, pluginId)
+  }
+  const ordered = declared
+    .map(({ value }) => value)
+    .toSorted((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.code.localeCompare(b.code))
+  return yield* Effect.forEach(ordered, ({ code, name, icon, bind }) =>
+    Effect.map(bind, (side): Bound => ({ code, name, icon, ...side })),
+  )
+})
+
+/** what somebody is shown, or null where it has nothing to do with them */
+interface Shown {
+  readonly told: AgreementTold
+  readonly conditions: readonly string[]
+}
+
+const digestOf = ({ title, says, facts, ends }: AgreementTold) =>
+  createHash('sha256')
+    .update(JSON.stringify([title, says, facts, ends]))
+    .digest('hex')
+
+const viewOf = (
+  { code, name, icon }: Bound,
+  shown: Shown | null,
+  last: AnswerRow | null,
+  locale: SupportedLocale,
+): OwnAgreement => ({
+  code,
+  name: render(name, { locale }),
+  icon,
+  told:
+    shown === null
+      ? null
+      : {
+          title: shown.told.title,
+          says: shown.told.says,
+          facts: shown.told.facts.map(({ name: of, lines }) => ({
+            name: of,
+            lines: lines.map(({ key, text }) => ({
+              text,
+              fresh: last !== null && key !== null && !last.conditions.includes(key),
+            })),
+          })),
+          ends: shown.told.ends,
+          digest: digestOf(shown.told),
+        },
+  answer: last?.answer ?? null,
+  answeredAt: last?.answeredAt.toISOString() ?? null,
+  due: shown !== null && (last === null || !covers(last.conditions, shown.conditions)),
+})
+
+const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
+  const provided = yield* withDatabase
+  const withDb = <A, E>(effect: Effect.Effect<A, E, Orm>) =>
+    provided(effect).pipe(
+      Effect.catchIf(
+        (error): error is E & { _tag: 'QueryFailed' } =>
+          (error as { _tag?: string } | null)?._tag === 'QueryFailed',
+        (error) => Effect.die(error),
+      ),
+    ) as Effect.Effect<A, Exclude<E, { _tag: 'QueryFailed' }>>
+
+  const shownTo = Effect.fnUntraced(function* (one: Bound, as: Principal, locale: SupportedLocale) {
+    if (!(yield* one.concerns(as))) return null
+    return {
+      told: yield* one.told(as.tenantId, locale),
+      conditions: yield* one.conditions(as.tenantId),
+    } satisfies Shown
+  })
+
+  return OwnAgreements.of({
+    of: Effect.fn('Agreements.of')((as, locale) =>
+      withDb(
+        Effect.gen(function* () {
+          const found: OwnAgreement[] = []
+          for (const one of catalog) {
+            const shown = yield* shownTo(one, as, locale)
+            const last = yield* answerOf(as.tenantId, one.code, as.userId)
+            if (shown !== null || last !== null) found.push(viewOf(one, shown, last, locale))
+          }
+          return found
+        }),
+      ),
+    ),
+
+    // Everybody is asked this with every page, and nearly everybody has
+    // answered: that is one short read, and nothing further is looked at.
+    due: Effect.fn('Agreements.due')((as) =>
+      withDb(
+        Effect.gen(function* () {
+          for (const one of catalog) {
+            const last = yield* answerOf(as.tenantId, one.code, as.userId)
+            if (last !== null && covers(last.conditions, yield* one.conditions(as.tenantId))) {
+              continue
+            }
+            if (yield* one.concerns(as)) return true
+          }
+          return false
+        }),
+      ),
+    ),
+
+    // The answers are the history of it, and who may see them is their owner:
+    // nothing of this goes into the audit.
+    answer: Effect.fn('Agreements.answer')((as, code, { answer, digest }, locale) =>
+      withDb(
+        transaction(
+          Effect.gen(function* () {
+            const one = catalog.find((declared) => declared.code === code)
+            if (one === undefined) return yield* new AgreementUnavailable()
+            const { tenantId, userId } = as
+            const shown = yield* shownTo(one, as, locale)
+            const last = yield* answerOf(tenantId, code, userId)
+            // taking it back is possible wherever it was given, whatever
+            // became of it since
+            if (shown === null && !(answer === 'declined' && last?.answer === 'agreed')) {
+              return yield* new AgreementUnavailable()
+            }
+            // nobody agrees to what they were not shown
+            if (shown !== null && answer === 'agreed' && digest !== digestOf(shown.told)) {
+              return yield* new AgreementChanged()
+            }
+            const row: AnswerRow = {
+              answer,
+              conditions: shown?.conditions ?? last?.conditions ?? [],
+              answeredAt: new Date(yield* Clock.currentTimeMillis),
+            }
+            yield* writeAnswer({ tenantId, userId, code, ...row })
+            if (one.answered) yield* one.answered({ tenantId, userId }, answer, row.answeredAt)
+            return viewOf(one, shown, row, locale)
+          }),
+        ),
+      ),
+    ),
+  })
+})
+
+/**
+ * What this assembly asks of people, from everybody who declared something.
+ * Above every service there is, since that is what they answer with, and at
+ * the door from then on.
+ */
+export const ownAgreements = <R>(declared: readonly Declared<R>[]) =>
+  Layer.effect(
+    OwnAgreements,
+    Effect.gen(function* () {
+      const own = yield* make(yield* bound(declared))
+      const entrances = yield* Entrances
+      yield* entrances.add({ page: ASK_PAGE, asks: own.due })
+      return own
+    }),
+  )

@@ -3,8 +3,6 @@ import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { Advising, Basis, Material } from '@qualy/plugin-assessment/plugin'
 import {
-  filingNoteSlot,
-  ownClaimsNoteSlot,
   roundSettingFigureSlot,
   roundSettings,
   roundSettingSlot,
@@ -19,6 +17,7 @@ import { messageRefs } from '@qualy/text/node'
 import { AUTHENTICATED } from '@qualy/ui-contract'
 import type * as M from '#messages'
 import { checking } from './ability.ts'
+import { agreement } from './agreement.ts'
 import { checkActions } from './actions.ts'
 import { checkApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
@@ -43,13 +42,12 @@ const m = messageRefs<typeof M>(import.meta.url)
 
 /** whether a round has it, among the settings of the round */
 const ROUND = 'assessment-check/round'
-/** what somebody says to it, where they file and where their claims stand */
-const CHOICE = 'assessment-check/choice'
 
 const plugin = Plugin.define(
   '@qualy/plugin-assessment-check',
   {
     dependsOn: [
+      '@qualy/plugin-agreements',
       '@qualy/plugin-assessment',
       '@qualy/plugin-audit',
       '@qualy/plugin-auth',
@@ -64,6 +62,7 @@ const plugin = Plugin.define(
   Db.entities([...entities]),
   Audit.actions('assessment-check', checkActions),
   checking,
+  agreement,
   Cli.command({
     namespace: 'claim-checks',
     name: 'trace',
@@ -95,18 +94,6 @@ const plugin = Plugin.define(
         key: roundSettingFigureSlot.key,
         id: ROUND,
         component: Ui.react('./client/round/RoundChecksFigure'),
-        visibility: AUTHENTICATED,
-      },
-      {
-        key: filingNoteSlot.key,
-        id: CHOICE,
-        component: Ui.react('./client/choice/FilingChoice'),
-        visibility: AUTHENTICATED,
-      },
-      {
-        key: ownClaimsNoteSlot.key,
-        id: CHOICE,
-        component: Ui.react('./client/choice/OwnChoice'),
         visibility: AUTHENTICATED,
       },
     ],

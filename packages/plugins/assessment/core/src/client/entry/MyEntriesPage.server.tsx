@@ -1,6 +1,6 @@
 import { firstScreen } from '@qualy/web-rsc/first-screen'
 import type { SurfacePrefetch } from '@qualy/web-rsc/request'
-import { filingNoteSlot, ownClaimsNoteSlot, questionReadingSlot } from '../../surfaces.ts'
+import { questionReadingSlot } from '../../surfaces.ts'
 import { batchIdOf, keyed, namesRecord } from '../batch/batch-reads.server.ts'
 import { readMyEntries } from './my-entries.server.ts'
 import MyEntriesPage from './MyEntriesPage.tsx'
@@ -18,21 +18,14 @@ export const prefetch: SurfacePrefetch = async ({ manifest, params, url }) => {
   const batchId = batchIdOf(params)
   const itemId = url.searchParams.get('open') ?? ''
   // what is said of a question comes with the one that is open
-  const reading = batchId !== undefined && namesRecord(itemId) ? [{ batchId, itemId }] : null
-  const drawn = [
-    { slot: ownClaimsNoteSlot, contexts: [] },
-    { slot: filingNoteSlot, contexts: [] },
-    ...(reading === null ? [] : [{ slot: questionReadingSlot, contexts: reading }]),
-  ]
+  if (batchId === undefined || !namesRecord(itemId)) return undefined
   return {
-    slotReferences: drawn.flatMap(({ slot, contexts }) =>
-      (manifest.slots[slot.key] ?? []).map(({ id }) => ({
-        kind: 'slot' as const,
-        slot: slot.key,
-        id,
-        contexts,
-      })),
-    ),
+    slotReferences: (manifest.slots[questionReadingSlot.key] ?? []).map(({ id }) => ({
+      kind: 'slot',
+      slot: questionReadingSlot.key,
+      id,
+      contexts: [{ batchId, itemId }],
+    })),
   }
 }
 
