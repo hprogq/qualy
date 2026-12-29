@@ -61,6 +61,12 @@ export interface HandMade {
     readonly code: readonly number[]
   }[]
   readonly memory?: { readonly least: number; readonly most?: number }
+  /** each of plain functions, unless another kind of reference is named */
+  readonly tables?: readonly {
+    readonly least: number
+    readonly most?: number
+    readonly of?: number
+  }[]
   /** mutable i32 globals, by what they start as */
   readonly globals?: readonly number[]
   readonly exports: Readonly<Record<string, number>>
@@ -76,6 +82,9 @@ const list = (entries: readonly (readonly number[])[]): readonly number[] => [
   ...leb(entries.length),
   ...entries.flat(),
 ]
+
+const size = ({ least, most }: { least: number; most?: number }): readonly number[] =>
+  most === undefined ? [0, ...leb(least)] : [1, ...leb(least), ...leb(most)]
 
 const section = (id: number, body: readonly number[]): readonly number[] => [
   id,
@@ -105,16 +114,13 @@ export const moduleOf = (parts: HandMade): Uint8Array => {
           ),
         )),
     ...section(SECTION.function, list(parts.functions.map(({ type }) => leb(type)))),
-    ...(parts.memory === undefined
+    ...(parts.tables === undefined
       ? []
       : section(
-          SECTION.memory,
-          list([
-            parts.memory.most === undefined
-              ? [0, ...leb(parts.memory.least)]
-              : [1, ...leb(parts.memory.least), ...leb(parts.memory.most)],
-          ]),
+          SECTION.table,
+          list(parts.tables.map((table) => [table.of ?? 0x70, ...size(table)])),
         )),
+    ...(parts.memory === undefined ? [] : section(SECTION.memory, list([size(parts.memory)]))),
     ...(parts.globals === undefined
       ? []
       : section(6, list(parts.globals.map((value) => [I32, 1, ...op.constant(value), ...op.end])))),

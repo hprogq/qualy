@@ -7,7 +7,8 @@ import {
   loadProgram,
   withFixedMemory,
 } from '../src/index.ts'
-import { GIVEN_AT, moduleOf, op, programOf, wordsOf } from '../src/testkit.ts'
+import { leb } from '../src/sections.ts'
+import { GIVEN_AT, moduleOf, op, programOf, wordsOf, type HandMade } from '../src/testkit.ts'
 
 /** answers with the first value it was given, and status 0 */
 const echo = programOf({ run: op.constant(0) })
@@ -143,6 +144,57 @@ describe('what is no program', () => {
       exports: { put: 1, run: 2, take: 3 },
     })
     expect(inspectProgram(asking)).toContain('asks-for-imports')
+  })
+
+  it('is refused for a table whose size is not settled, or is beyond any use', () => {
+    const holding = (...tables: NonNullable<HandMade['tables']>) =>
+      inspectProgram(moduleOf({ types, functions, tables, memory, exports }))
+    const most = PROGRAM_LIMITS.tableEntries
+    expect(holding({ least: 9, most: 9 })).toEqual([])
+    expect(holding({ least: most, most })).toEqual([])
+    expect(holding({ least: 9 })).toEqual(['table-not-fixed'])
+    expect(holding({ least: 9, most: 10 })).toEqual(['table-not-fixed'])
+    expect(holding({ least: 1, most: 1 }, { least: 1, most: 1 })).toEqual(['table-not-fixed'])
+    // of what the host might hand over, which it never does
+    expect(holding({ of: 0x6f, least: 1, most: 1 })).toEqual(['table-not-fixed'])
+    expect(holding({ least: most + 1, most: most + 1 })).toEqual(['table-too-large'])
+  })
+
+  describe('by its instructions', () => {
+    const running = (...code: readonly (readonly number[])[]) =>
+      inspectProgram(
+        moduleOf({
+          types,
+          functions: [functions[0]!, { type: 1, code: code.flat() }, functions[2]!],
+          memory,
+          exports,
+        }),
+      )
+    const vector = (which: number, ...rest: readonly number[]) => [0xfd, ...leb(which), ...rest]
+    const [swizzle, relaxedSwizzle, splat, firstLane] = [14, 0x100, 15, 22]
+    const twoVectors = [...op.constant(1), ...vector(splat), ...op.constant(16), ...vector(splat)]
+
+    it('is refused where processors may differ, and not for the like that is settled', () => {
+      expect(running(twoVectors, vector(relaxedSwizzle), vector(firstLane, 0))).toEqual([
+        'differs-by-machine',
+      ])
+      expect(running(twoVectors, vector(swizzle), vector(firstLane, 0))).toEqual([])
+    })
+
+    it('is refused for one it does not know', () => {
+      // an atomic load, which the engine takes
+      expect(running(op.constant(0), [0xfe, 0x10, 2, 0])).toEqual(['instruction-unknown'])
+    })
+
+    it('is not refused for a constant that reads like one', () => {
+      const like = vector(relaxedSwizzle)
+      const padded = [...like, ...Array.from({ length: 16 - like.length }, () => 0)]
+      expect(op.constant(32_893)).toEqual([0x41, ...like])
+      expect(running(op.constant(32_893))).toEqual([])
+      expect(running([0x42, ...like], op.drop, op.constant(0))).toEqual([])
+      expect(running([0x44, ...padded.slice(0, 8)], op.drop, op.constant(0))).toEqual([])
+      expect(running(vector(12, ...padded), op.drop, op.constant(0))).toEqual([])
+    })
   })
 })
 

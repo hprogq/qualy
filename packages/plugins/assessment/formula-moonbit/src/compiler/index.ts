@@ -15,7 +15,7 @@ import { inspectProgram, withFixedMemory } from '@qualy/program'
 import { kindOf, type InputSchema, type TextSchema } from '@qualy/value-schema'
 import { EXPORTED, givenSource, wireSource } from './given.ts'
 import type { Library } from './library.ts'
-import { ASKS_OUTSIDE, problemsOf } from './problems.ts'
+import { ASKS_OUTSIDE, INSTRUCTION_REFUSED, problemsOf } from './problems.ts'
 import type { Compiler } from './start.ts'
 import { usesIn } from './uses.ts'
 
@@ -116,6 +116,9 @@ export const compileFormula = (
   const issues = inspectProgram(program)
   if (issues.includes('asks-for-imports')) {
     return { program: null, problems: [ASKS_OUTSIDE, ...problems], toolchain, uses }
+  }
+  if (issues.includes('differs-by-machine') || issues.includes('instruction-unknown')) {
+    return { program: null, problems: [INSTRUCTION_REFUSED, ...problems], toolchain, uses }
   }
   if (issues.length > 0) throw new Error(`the linked formula is no program: ${issues.join(', ')}`)
   return { program, problems, toolchain, uses }

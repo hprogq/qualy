@@ -21,6 +21,7 @@ const writtenAt = ({ at }: FormulaProblem, source: string): string => {
 const WORDS: Readonly<Record<string, (problem: FormulaProblem, formula: FormulaText) => string>> = {
   entry: () => m.problem_entry(),
   outside: () => m.problem_outside(),
+  instruction: () => m.problem_instruction(),
   number: (problem, { source }) => m.problem_number({ written: writtenAt(problem, source) }),
   date: (problem, { source }) => m.problem_date({ written: writtenAt(problem, source) }),
   'parameter-unused': ({ unused = '' }, { parameters }) =>

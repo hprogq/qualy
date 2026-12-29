@@ -2,16 +2,23 @@
  * What makes a WebAssembly module a program, proved from its bytes.
  *
  * It asks nobody for anything: no imports, so no clock, no chance, no file
- * and no network - whatever it says follows from what it was given. Its
+ * and no network - whatever it says follows from what it was given, and it
+ * has no instruction that would say something else on another machine. Its
  * memory is one block whose size is written in the module and cannot grow,
- * so what a run may take is known before it runs. And it is spoken to in
- * numbers alone, so nobody outside ever reads or writes that memory.
+ * and so is its table, which the engine keeps outside of that memory: what a
+ * run may take is known before it runs. And it is spoken to in numbers alone,
+ * so nobody outside ever reads or writes that memory.
+ *
+ * One thing is left to whoever writes a language: the bits of a number that is
+ * none (NaN) are the processor's to choose, and a program that looks at them
+ * can tell processors apart.
  *
  * Every place that accepts a program asks this first: a language proves what
  * it built, publication proves what it keeps, and the sandbox proves what it
  * is sent, because none of them has to believe the one before.
  */
 
+import { instructionIssue, type InstructionIssue } from './instructions.ts'
 import { PROGRAM_EXPORTS, PROGRAM_LIMITS } from './interface.ts'
 import { Reader, SECTION, sectionsOf } from './sections.ts'
 import { wasm } from './wasm.ts'
@@ -22,10 +29,14 @@ export type ProgramIssue =
   | 'asks-for-imports'
   | 'memory-not-fixed'
   | 'memory-too-large'
+  | 'table-not-fixed'
+  | 'table-too-large'
   | 'interface-missing'
+  | InstructionIssue
 
 const I32 = 0x7f
 const FUNCTION = 0x60
+const FUNCTION_REFERENCE = 0x70
 
 interface Signature {
   readonly takes: readonly number[]
@@ -34,6 +45,13 @@ interface Signature {
 
 const same = (a: readonly number[], b: readonly number[]): boolean =>
   a.length === b.length && a.every((one, index) => one === b[index])
+
+/** the size of a memory or a table, where it has one and the same for good; else null */
+const fixedSize = (body: Reader): number | null => {
+  const bounded = body.byte() === 1
+  const least = body.number()
+  return bounded && body.number() === least ? least : null
+}
 
 /** why these bytes are no program; empty when they are one */
 export const inspectProgram = (bytes: Uint8Array): readonly ProgramIssue[] => {
@@ -67,12 +85,22 @@ export const inspectProgram = (bytes: Uint8Array): readonly ProgramIssue[] => {
     if (section.id === SECTION.memory) {
       memories = body.number()
       for (let index = 0; index < memories; index += 1) {
-        const bounded = body.byte() === 1
-        const least = body.number()
-        const most = bounded ? body.number() : undefined
-        if (most === undefined || most !== least) issues.push('memory-not-fixed')
-        else if (most > PROGRAM_LIMITS.memoryPages) issues.push('memory-too-large')
+        const pages = fixedSize(body)
+        if (pages === null) issues.push('memory-not-fixed')
+        else if (pages > PROGRAM_LIMITS.memoryPages) issues.push('memory-too-large')
       }
+    }
+    if (section.id === SECTION.table) {
+      // one of plain functions is all a program needs; whatever else a table
+      // may hold belongs to a later WebAssembly and is written differently
+      const plain = body.number() === 1 && body.byte() === FUNCTION_REFERENCE
+      const entries = plain ? fixedSize(body) : null
+      if (entries === null) issues.push('table-not-fixed')
+      else if (entries > PROGRAM_LIMITS.tableEntries) issues.push('table-too-large')
+    }
+    if (section.id === SECTION.code) {
+      const issue = instructionIssue(section.body)
+      if (issue !== null) issues.push(issue)
     }
     if (section.id === SECTION.export) {
       const count = body.number()

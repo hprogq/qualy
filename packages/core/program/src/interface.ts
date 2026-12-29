@@ -30,6 +30,8 @@ export const PROGRAM_LIMITS = Object.freeze({
   programBytes: 512 * 1024,
   /** of 64 KiB each: 4 MiB */
   memoryPages: 64,
+  /** functions it may refer to by number, of which a formula has one for each of its closures */
+  tableEntries: 10_000,
   /** code units handed in by one run, over all its values */
   givenUnits: 1024 * 1024,
   /** code units an answer is listened to for; whatever comes after them is not taken */

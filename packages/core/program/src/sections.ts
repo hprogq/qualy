@@ -10,9 +10,11 @@ export const SECTION = Object.freeze({
   type: 1,
   import: 2,
   function: 3,
+  table: 4,
   memory: 5,
   export: 7,
   start: 8,
+  code: 10,
 })
 
 /** the magic number and the version every module opens with */

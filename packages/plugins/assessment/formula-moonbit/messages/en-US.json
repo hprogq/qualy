@@ -1,6 +1,7 @@
 {
   "problem_entry": "The formula has to define `fn score(given : Input) -> Decimal raise Refusal`",
   "problem_outside": "A formula cannot call functions from outside",
+  "problem_instruction": "The WebAssembly in the formula uses an instruction that is not supported",
   "problem_number": "`{written}` is not a number; write it like `dec(\"1.5\")`",
   "problem_date": "`{written}` is not a date; write it like `date(\"2026-09-01\")`",
   "problem_parameterUnused": "The parameter “{parameter}” is not used",

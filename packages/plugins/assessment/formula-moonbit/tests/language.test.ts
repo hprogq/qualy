@@ -267,4 +267,19 @@ describe('what a formula sees', () => {
     })
     expect(problems.map(({ code }) => code)).toEqual(['outside'])
   })
+
+  it('has no instruction in it that the next processor would answer otherwise', () => {
+    const picking = (swizzle: string) =>
+      compile({
+        source: `extern "wasm" fn pick(at : Int) -> Int =
+  #|(func (param i32) (result i32)
+  #|  (i8x16.extract_lane_u 0
+  #|    (${swizzle} (i8x16.splat (i32.const 1)) (i8x16.splat (local.get 0)))))
+${score('whole(pick(16))')}`,
+        parameters: NOTHING,
+      })
+    const codes = ({ problems }: ReturnType<typeof picking>) => problems.map(({ code }) => code)
+    expect(codes(picking('i8x16.relaxed_swizzle'))).toEqual(['instruction'])
+    expect(codes(picking('i8x16.swizzle'))).toEqual([])
+  })
 })

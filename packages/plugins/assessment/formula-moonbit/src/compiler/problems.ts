@@ -105,6 +105,17 @@ export const ASKS_OUTSIDE: FormulaProblem = {
   message: 'The formula uses something from outside a formula, such as a function of the host.',
 }
 
+/**
+ * a formula with WebAssembly of its own that no program may have: it might come
+ * to one score here and to another on the next machine
+ */
+export const INSTRUCTION_REFUSED: FormulaProblem = {
+  severity: 'error',
+  at: null,
+  code: 'instruction',
+  message: 'The WebAssembly in the formula uses an instruction that is not supported.',
+}
+
 const neverRead = ({ error_code, message }: Diagnostic): readonly FormulaProblem[] => {
   const field = /'(\w+)'/.exec(message)?.[1]
   if (error_code !== FIELD_NEVER_READ || field === undefined) return []
