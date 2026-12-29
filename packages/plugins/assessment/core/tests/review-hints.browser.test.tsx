@@ -36,6 +36,7 @@ const hintsOf = (over: Partial<HintsDto> = {}): HintsDto => ({
   name: '核对提示',
   caution: '提示可能有误，请以材料原件为准。',
   state: 'ready',
+  progress: null,
   mark: '1',
   note: null,
   fields: [
@@ -229,6 +230,37 @@ describe('the hints of the bench', () => {
     expect(wanted.mock.calls.map(([asked]) => asked.params.instanceId)).toEqual([roundId(1)])
     done = true
     await expect.element(foot().getByText('1 项一致'), { timeout: 8_000 }).toBeVisible()
+  })
+
+  it('say what is being done and how far it is, and go on to the next piece', async () => {
+    const at = (says: string, done: number) =>
+      hintsOf({ state: 'working', progress: { says, done, of: 6 }, fields: [], values: [] })
+    const said = [at('正在读取材料，已读 1 页，共 2 页', 1), at('正在比对填写内容', 3), hintsOf()]
+    const read = vi.fn(() => Effect.succeed({ advice: [said.at(0)!] }))
+    await open({ stubs: { getReviewAdvice: read } })
+    const pieces = () =>
+      [...foot().element().querySelectorAll('[data-slot="strip"] [data-tone]')].map(
+        (one) => (one as HTMLElement).dataset['tone'],
+      )
+    await expect.element(foot().getByText('正在读取材料，已读 1 页，共 2 页')).toBeVisible()
+    expect(pieces()).toEqual(['past', 'ink', 'ahead', 'ahead', 'ahead', 'ahead'])
+    said.shift()
+    await expect.element(foot().getByText('正在比对填写内容'), { timeout: 5_000 }).toBeVisible()
+    expect(pieces()).toEqual(['past', 'past', 'past', 'ink', 'ahead', 'ahead'])
+    // and what was found is there by itself
+    said.shift()
+    await expect.element(foot().getByText('1 项一致'), { timeout: 5_000 }).toBeVisible()
+    expect(pieces()).toEqual([])
+  })
+
+  it('come to a claim nobody had looked at, once it is opened', async () => {
+    let begun = false
+    const read = vi.fn(() =>
+      Effect.succeed({ advice: begun ? [hintsOf({ state: 'working', fields: [] })] : [] }),
+    )
+    const wanted = vi.fn(() => Effect.sync(() => void (begun = true)))
+    await open({ stubs: { getReviewAdvice: read, wantReviewAdvice: wanted } })
+    await expect.element(foot().getByText('核对期间可以正常审核。')).toBeVisible()
   })
 
   it('are asked for by nobody who only looks on', async () => {

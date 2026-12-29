@@ -10,12 +10,12 @@ import {
 import { withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { Tasks } from '@qualy/plugin-tasks/server'
-import { render, text } from '@qualy/text'
+import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { CHECK } from '../ability.ts'
-import { NOTHING_YET } from '../finding.ts'
-import { policyOf, standingCheck } from './db.ts'
+import { NOTHING_YET, type Part, PARTS } from '../finding.ts'
+import { type CheckRow, policyOf, standingCheck } from './db.ts'
 import { digestsOf, sameDigests } from './digests.ts'
 import { LOOK } from './looking.ts'
 import { sayingIn } from './notes.ts'
@@ -26,6 +26,33 @@ import { agreedNow, comparedWith, mayBeShown, openFor } from './standing.ts'
 const m = messageRefs<typeof M>(import.meta.url)
 
 export const SOURCE = 'assessment.check'
+
+const PART: Readonly<Record<Part, Text>> = {
+  values: text(m.progress_values),
+  conditions: text(m.progress_conditions),
+  answers: text(m.progress_answers),
+  repeats: text(m.progress_repeats),
+}
+
+/** what is being done with a claim just now, and how much is behind: page by page, then part by part */
+const progressOf = (check: CheckRow | null) => {
+  // it waits for its turn, or another look at it does
+  if (check?.state !== 'working') return { says: text(m.progress_waits), done: 0, of: 0 }
+  const { reading, done } = check.finding
+  if (reading === null) return { says: text(m.progress_opens), done: 0, of: 0 }
+  const { read, of } = reading
+  const next = PARTS.find((part) => !done.includes(part)) ?? 'values'
+  return {
+    says:
+      read === of
+        ? PART[next]
+        : of === 1
+          ? text(m.progress_page)
+          : text(m.progress_pages, { read, of }),
+    done: read + done.length,
+    of: of + PARTS.length,
+  }
+}
 
 const make = Effect.gen(function* () {
   const provided = yield* withDatabase
@@ -78,12 +105,15 @@ const make = Effect.gen(function* () {
         // a claim with nothing to read, and none like it: there is nothing to say of it
         const nothing = note === null && fields.length + again.length + unread.length === 0
         if (!coming && check?.state === 'ready' && nothing) return null
+        // one that is done and to be done again is being worked on
+        const state = coming ? 'working' : (check?.state ?? 'working')
+        const { says, ...far } = progressOf(check)
         const said: Omit<Advice, 'mark'> = {
           source: SOURCE,
           name: render(text(m.desk_name), { locale }),
           caution: render(text(m.desk_caution), { locale }),
-          // one that is done and to be done again is being worked on
-          state: coming ? 'working' : (check?.state ?? 'working'),
+          state,
+          progress: state === 'working' ? { says: render(says, { locale }), ...far } : null,
           note: say(note),
           fields: fields.map((one) => ({ ...one, note: say(one.note) })),
           conditions: conditions.map(({ version: _, ...one }) => one),

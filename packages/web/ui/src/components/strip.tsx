@@ -11,6 +11,9 @@ import { tokens } from '../theme/tokens.stylex.ts'
 // place, and a piece that is told apart - taller, in another colour - marks a
 // place without a label of its own.
 
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+const breathing = stylex.keyframes({ '50%': { opacity: 0.35 } })
+
 const styles = stylex.create({
   strip: { display: 'flex', height: 16, alignItems: 'flex-end', gap: 3, overflow: 'hidden' },
   piece: {
@@ -23,6 +26,12 @@ const styles = stylex.create({
     transitionDuration: '150ms',
   },
   tall: { height: 16 },
+  busy: {
+    animationName: { default: breathing, [REDUCE]: 'none' },
+    animationDuration: '1.6s',
+    animationTimingFunction: 'ease-in-out',
+    animationIterationCount: 'infinite',
+  },
   ink: { backgroundColor: tokens.foreground },
   settled: { backgroundColor: marks.settled },
   due: { backgroundColor: marks.due },
@@ -36,6 +45,8 @@ export interface StripPiece {
   readonly tone: StripTone
   /** stands out from the rest: the place the strip is about */
   readonly tall?: boolean
+  /** it is being worked on just now */
+  readonly busy?: boolean
 }
 
 export function Strip({
@@ -58,7 +69,12 @@ export function Strip({
         <span
           key={index}
           data-tone={piece.tone}
-          {...stylex.props(styles.piece, piece.tall === true && styles.tall, styles[piece.tone])}
+          {...stylex.props(
+            styles.piece,
+            piece.tall === true && styles.tall,
+            piece.busy === true && styles.busy,
+            styles[piece.tone],
+          )}
         />
       ))}
     </div>

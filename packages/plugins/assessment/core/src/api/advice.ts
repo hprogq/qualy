@@ -18,6 +18,9 @@ export const adviceView = Schema.Struct({
   name: Schema.String,
   caution: Schema.NullOr(Schema.String),
   state: Schema.Literals(['working', 'ready', 'failed']),
+  progress: Schema.NullOr(
+    Schema.Struct({ says: Schema.String, done: Schema.Number, of: Schema.Number }),
+  ),
   mark: Schema.String,
   note: Schema.NullOr(Schema.String),
   fields: Schema.Array(

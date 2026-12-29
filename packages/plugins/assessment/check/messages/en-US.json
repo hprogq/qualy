@@ -87,5 +87,13 @@
   "action_cancel": "Cancel",
   "refused_noRound": "The batch cannot be found. It may have been deleted.",
   "refused_tooLate": "Filing has opened, so it can no longer be turned on in this batch.",
-  "round_untilOpen": "Before filing opens"
+  "round_untilOpen": "Before filing opens",
+  "progress_waits": "Waiting to be checked",
+  "progress_opens": "Opening the material",
+  "progress_page": "Reading the material",
+  "progress_pages": "{read, plural, =0 {Reading the material, {of, number} pages} other {Reading the material, {read, number} of {of, number} pages}}",
+  "progress_values": "Comparing what was filled in",
+  "progress_conditions": "Checking the conditions",
+  "progress_answers": "Checking earlier remarks",
+  "progress_repeats": "Comparing other claims"
 }

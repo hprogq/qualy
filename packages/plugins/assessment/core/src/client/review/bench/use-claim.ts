@@ -56,6 +56,7 @@ export const useClaim = ({
   batchName,
   held,
   offersDuplicate,
+  live,
 }: {
   review: ReviewDto
   batchName: string
@@ -63,6 +64,8 @@ export const useClaim = ({
   held: WordedDecision | undefined
   /** a refusal for being filed twice is among the reasons on offer */
   offersDuplicate: boolean
+  /** the page is woken when something changes */
+  live: boolean
 }) => {
   const locale = useLocale()
   const listed = useList()
@@ -73,7 +76,7 @@ export const useClaim = ({
   const others = useOthers(review.id, review.context !== null)
   const passing = usePassing(review, held)
   const papers = useMemo(() => papersOf(review), [review])
-  const hints = useHints(review)
+  const hints = useHints(review, live)
   const versions = useMemo(() => earlierVersions(review, history), [review, history])
 
   const [act, setAct] = useState<BenchAct | null>(null)

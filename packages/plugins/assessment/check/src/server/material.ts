@@ -1,10 +1,10 @@
-import { Effect, Stream } from 'effect'
+import { Effect, Semaphore, Stream } from 'effect'
+import type { Orm } from '@qualy/plugin-database/server'
 import type { Documents } from '@qualy/plugin-documents/server'
 import type { Storage } from '@qualy/plugin-storage/server'
 import { TaskFailed } from '@qualy/plugin-tasks/server'
 import type { UnreadFound } from '../finding.ts'
-import type { Reading } from '../reading.ts'
-import type { Asking } from './asking.ts'
+import type { AskError, Asking } from './asking.ts'
 import { readingsOf } from './db.ts'
 import { readPage } from './pages.ts'
 import { READ } from './prompts.ts'
@@ -61,6 +61,19 @@ const bytesOf = Effect.fnUntraced(
 
 const rowOf = (cells: readonly string[]) => cells.join(' | ')
 
+/** how much of an opened file only a model can read */
+const picturesIn = (file: Effect.Success<ReturnType<Documents['Service']['open']>>): number => {
+  switch (file._tag) {
+    case 'flow':
+      return file.pieces.filter(({ picture }) => picture).length
+    case 'pages':
+      return file.pages.filter(({ wordless, picture }) => wordless !== null && picture !== null)
+        .length
+    default:
+      return 0
+  }
+}
+
 export const materialOf = Effect.fn('Check.material')(function* (input: {
   readonly tenantId: string
   readonly files: readonly { readonly attachmentId: string }[]
@@ -69,6 +82,8 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
   readonly storage: Storage['Service']
   readonly documents: Documents['Service']
   readonly ask: Asking
+  /** told how many pages a model has read of all it has to, whenever that changes */
+  readonly onRead?: (read: number, of: number) => Effect.Effect<void, AskError, Orm>
 }) {
   const { tenantId, files, storage, documents, ask } = input
   const known = yield* readingsOf(
@@ -76,9 +91,40 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
     files.map(({ attachmentId }) => attachmentId),
     READ.id,
   )
+  // opened first, all of them: how much there is to read is known before any
+  // of it is read
+  const opened = yield* Effect.forEach(files, ({ attachmentId }) =>
+    Effect.gen(function* () {
+      const bytes = yield* bytesOf(storage, tenantId, attachmentId)
+      const contents =
+        bytes === null
+          ? null
+          : yield* documents
+              .open(bytes, { side: SIDE, count: PAGES_OF_FILE })
+              .pipe(Effect.mapError(() => new TaskFailed({ reason: 'documents' })))
+      return { attachmentId, bytes, contents }
+    }),
+  )
   const held: Held[] = []
   const unread: UnreadFound[] = []
   let left = input.most ?? PAGES_OF_CLAIM
+
+  const all = Math.min(
+    left,
+    opened.reduce((sum, { contents }) => sum + (contents === null ? 0 : picturesIn(contents)), 0),
+  )
+  let done = 0
+  let told = ''
+  const inTurn = yield* Semaphore.make(1)
+  // one after another, and each says what is so when it is its turn
+  const tell = inTurn.withPermit(
+    Effect.suspend(() => {
+      const now = `${done}/${all}`
+      if (now === told || input.onRead === undefined) return Effect.void
+      told = now
+      return input.onRead(done, all)
+    }),
+  )
 
   /** the pictures of one file read, those that were not before, and laid down in order */
   const take = Effect.fnUntraced(function* (
@@ -91,14 +137,18 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
     const read = yield* Effect.forEach(
       now,
       (page) =>
-        Effect.map(
-          known.has(`${attachmentId} ${page.page}`)
-            ? Effect.succeed<Reading | null>(known.get(`${attachmentId} ${page.page}`)!)
-            : readPage(ask, { tenantId, attachmentId }, { ...page, number: page.page }).pipe(
-                Effect.catchTag('Unanswerable', () => Effect.succeed(null)),
-              ),
-          (reading) => ({ page, reading }),
-        ),
+        Effect.gen(function* () {
+          const before = known.get(`${attachmentId} ${page.page}`)
+          if (before === undefined) yield* tell
+          const reading =
+            before ??
+            (yield* readPage(ask, { tenantId, attachmentId }, { ...page, number: page.page }).pipe(
+              Effect.catchTag('Unanswerable', () => Effect.succeed(null)),
+            ))
+          done += 1
+          if (before === undefined) yield* tell
+          return { page, reading }
+        }),
       { concurrency: AT_ONCE },
     )
     for (const { page, reading } of read) {
@@ -123,18 +173,14 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
     }
   })
 
-  for (const [n, { attachmentId }] of files.entries()) {
+  for (const [n, { attachmentId, bytes, contents }] of opened.entries()) {
     const file = n + 1
     const missed = (why: UnreadFound['why'], pages = 0) => unread.push({ attachmentId, why, pages })
-    const bytes = yield* bytesOf(storage, tenantId, attachmentId)
-    if (bytes === null) {
+    if (bytes === null || contents === null) {
       missed('broken')
       continue
     }
-    const opened = yield* documents
-      .open(bytes, { side: SIDE, count: PAGES_OF_FILE })
-      .pipe(Effect.mapError(() => new TaskFailed({ reason: 'documents' })))
-    switch (opened._tag) {
+    switch (contents._tag) {
       case 'locked':
         missed('locked')
         break
@@ -148,11 +194,11 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
         missed('broken')
         break
       case 'flow': {
-        const lines = opened.pieces.flatMap(({ text, rows, notes }) => [
+        const lines = contents.pieces.flatMap(({ text, rows, notes }) => [
           ...(rows ? rows.map(rowOf) : text.split('\n')),
           ...(notes ?? []),
         ])
-        const pictures = opened.pieces.flatMap(({ picture }) => (picture ? [picture] : []))
+        const pictures = contents.pieces.flatMap(({ picture }) => (picture ? [picture] : []))
         const words = lines.map((text) => text.trim()).filter(Boolean)
         const pages = pictures.length + (words.length > 0 ? 1 : 0)
         if (words.length > 0) {
@@ -189,7 +235,7 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
         break
       }
       case 'pages': {
-        const { total, pages } = opened
+        const { total, pages } = contents
         const wordless: ToRead[] = []
         for (const page of pages) {
           const from = { file: bytes, page: page.number }
@@ -230,6 +276,7 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
       }
     }
   }
+  yield* tell
   // words first and pictures after would put a file out of its order
   held.sort((a, b) => a.sheet.file - b.sheet.file || a.sheet.page - b.sheet.page)
   return { held, unread }

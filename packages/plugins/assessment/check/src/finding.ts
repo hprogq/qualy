@@ -126,6 +126,8 @@ export const PARTS = ['values', 'conditions', 'answers', 'repeats'] as const
 export type Part = (typeof PARTS)[number]
 
 export const Finding = Schema.Struct({
+  /** the pages a model has to read, and how many it has read; null until every file was opened */
+  reading: Schema.NullOr(Schema.Struct({ read: Schema.Number, of: Schema.Number })),
   /** the parts that are answered for what the claim is now */
   done: Schema.Array(Schema.Literals(PARTS)),
   note: Schema.NullOr(Note),
@@ -140,6 +142,7 @@ export const Finding = Schema.Struct({
 export type Finding = typeof Finding.Type
 
 export const NOTHING_YET: Finding = {
+  reading: null,
   done: [],
   note: null,
   fields: [],

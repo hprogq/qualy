@@ -4,6 +4,7 @@ import { CheckIcon, MinusIcon, SparkleIcon } from 'lucide-react'
 import { generated } from '@qualy/ui/generated'
 import { Ring, type RingTone } from '@qualy/ui/ring'
 import { Spinner } from '@qualy/ui/spinner'
+import { Strip, type StripPiece } from '@qualy/ui/strip'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { AnswerHint, ConditionHint, HintSpot, Hints, HintTone } from './hints.ts'
@@ -168,12 +169,14 @@ const styles = stylex.create({
     fontVariantNumeric: 'tabular-nums',
   },
   footOdd: { fontWeight: 600, color: tokens.warningForeground },
+  far: (pieces: number) => ({ width: pieces * 8 }),
   footLine: {
     margin: 0,
     marginBlockStart: 2,
     color: tokens.surfaceMutedForeground,
     overflowWrap: 'anywhere',
   },
+  doing: { display: 'flex', flexWrap: 'wrap', columnGap: 12 },
   notice: { fontWeight: 600, color: tokens.warningForeground },
 })
 
@@ -402,6 +405,16 @@ const RING: Readonly<Record<HintTone, RingTone>> = { same: 'settled', odd: 'due'
 /** of more than this many a ring is no longer read piece by piece */
 const PIECES = 12
 
+/** how far it has come, as pieces; null while nobody can say of how many */
+const piecesOf = (progress: Hints['progress']): readonly StripPiece[] | null => {
+  if (progress === null || progress.of === 0) return null
+  const count = Math.min(progress.of, PIECES)
+  const at = Math.min(count - 1, Math.floor((progress.done / progress.of) * count))
+  return Array.from({ length: count }, (_, n) =>
+    n === at ? { tone: 'ink', tall: true, busy: true } : { tone: n < at ? 'past' : 'ahead' },
+  )
+}
+
 const unreadWord = ({ why, pages }: Hints['unread'][number], n: number): string => {
   switch (why) {
     case 'locked':
@@ -436,6 +449,7 @@ export function HintFoot({
   const [same, odd] = [many('same'), many('odd')]
   const working = hints.state === 'working'
   const said = same + odd > 0
+  const far = piecesOf(hints.progress)
   // the pieces of a whole when there are too many to stand one by one
   const pieces =
     hints.tones.length <= PIECES
@@ -467,8 +481,8 @@ export function HintFoot({
           )}
           {working ? (
             <>
-              <span>{m.bench_hintWorking()}</span>
-              <Spinner />
+              {!said && <span>{m.bench_hintWorking()}</span>}
+              {far === null ? <Spinner /> : <Strip pieces={far} xstyle={styles.far(far.length)} />}
             </>
           ) : (
             <>
@@ -496,11 +510,15 @@ export function HintFoot({
         </p>
       ))}
       {hints.unread.map((one) => line(one.attachmentId, unreadWord(one, number(one.attachmentId))))}
-      {working && !said
-        ? line('goes-on', m.bench_hintGoesOn())
-        : hints.state === 'failed'
-          ? line('later', m.bench_hintLater())
-          : hints.caution !== null && line('caution', hints.caution)}
+      {working && (hints.progress !== null || !said) && (
+        <p {...stylex.props(styles.footLine, styles.doing)}>
+          {hints.progress !== null && <span>{hints.progress.says}</span>}
+          {!said && <span>{m.bench_hintGoesOn()}</span>}
+        </p>
+      )}
+      {hints.state === 'failed'
+        ? line('later', m.bench_hintLater())
+        : (!working || said) && hints.caution !== null && line('caution', hints.caution)}
     </section>
   )
 }

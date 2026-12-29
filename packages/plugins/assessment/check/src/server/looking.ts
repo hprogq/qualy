@@ -199,15 +199,17 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
   if (standing?.state === 'ready' && sameDigests(standing, digests)) return
   const { id: checkId, finding } = yield* begun({ claim, basis, digests }, standing)
 
-  /** one more part, if the look still speaks for the claim and the task is still ours */
+  /** written down, if the look still speaks for the claim and the task is still ours */
+  const write = Effect.fnUntraced(function* (
+    found: Partial<Omit<Finding, 'done'>>,
+    part: Part | null,
+  ) {
+    const kept = (yield* task.held) && (yield* addToFinding(tenantId, checkId, found, part))
+    if (!kept) return yield* new LookOver({ reason: 'set-aside' })
+  })
+  /** one more part, told to whoever has the claim open */
   const add = (found: Partial<Omit<Finding, 'done'>>, part: Part | null) =>
-    transaction(
-      Effect.gen(function* () {
-        const kept = (yield* task.held) && (yield* addToFinding(tenantId, checkId, found, part))
-        if (!kept) return yield* new LookOver({ reason: 'set-aside' })
-        yield* adviceChanged(tenantId, batchId)
-      }),
-    )
+    transaction(Effect.andThen(write(found, part), adviceChanged(tenantId, batchId)))
 
   const ask = askingOf(llm, {
     tenantId,
@@ -217,7 +219,14 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
     basis: (step) => agreedTo(step).pipe(Effect.orDie),
   })
   const words = yield* promptWords(tenantId)
-  const { held, unread } = yield* materialOf({ ...claim, storage, documents, ask })
+  const { held, unread } = yield* materialOf({
+    ...claim,
+    storage,
+    documents,
+    ask,
+    // page by page, and nobody is woken for one: who waits for it looks again
+    onRead: (read, of) => transaction(write({ reading: { read, of } }, null)),
+  })
   const seen = held.filter(({ sheet }) => sheet.clear !== 'none')
   yield* add({ unread }, null)
 

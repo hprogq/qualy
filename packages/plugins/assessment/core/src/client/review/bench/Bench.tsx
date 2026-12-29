@@ -150,6 +150,8 @@ export interface BenchProps {
   readonly now: number
   /** another number each time what the round is judged by was changed */
   readonly basisChanges: number
+  /** the page is woken when something changes, and need not ask */
+  readonly live: boolean
   /** what was decided in this sitting, in the order it was */
   readonly handled: readonly Decided[]
   readonly sitting: Sitting
@@ -487,6 +489,7 @@ export function Bench(props: BenchProps) {
     batchName: batch.name,
     held: sitting.heldDecision(review.id, 'approve'),
     offersDuplicate: batch.reviewReasons.reject.some((reason) => reason.id === 'duplicate'),
+    live: props.live,
   })
   // once it is no longer the reader's to decide, no window may say otherwise
   const { openAct } = claim

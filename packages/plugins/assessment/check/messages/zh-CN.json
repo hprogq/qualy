@@ -87,5 +87,13 @@
   "action_cancel": "取消",
   "refused_noRound": "未找到该批次，可能已被删除",
   "refused_tooLate": "填报已经开始，本批次无法再启用",
-  "round_untilOpen": "填报开始前"
+  "round_untilOpen": "填报开始前",
+  "progress_waits": "等待核对",
+  "progress_opens": "正在打开材料",
+  "progress_page": "正在读取材料",
+  "progress_pages": "{read, plural, =0 {正在读取材料，共 {of, number} 页} other {正在读取材料，已读 {read, number} 页，共 {of, number} 页}}",
+  "progress_values": "正在比对填写内容",
+  "progress_conditions": "正在核对认定条件",
+  "progress_answers": "正在核对以往的意见",
+  "progress_repeats": "正在比对其他申报"
 }

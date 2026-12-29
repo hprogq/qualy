@@ -110,6 +110,15 @@ export interface Unread {
   readonly pages: number
 }
 
+/** how far somebody has come who is still at it, for whoever waits for what they find */
+export interface Progress {
+  /** what they are doing just now, in a few words */
+  readonly says: string
+  /** how many pieces of the work are done, of all there are; `of` is 0 while that is not known */
+  readonly done: number
+  readonly of: number
+}
+
 export interface Advice {
   /** who it is from: a code, for telling two of them apart */
   readonly source: string
@@ -123,6 +132,8 @@ export interface Advice {
     | 'ready'
     /** it came to nothing, and will not come */
     | 'failed'
+  /** null once nobody is at it any more */
+  readonly progress: Progress | null
   /** changes with everything it says */
   readonly mark: string
   /** one sentence about all of it, where it has little to say and this is why */

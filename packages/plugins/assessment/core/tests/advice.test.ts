@@ -267,6 +267,7 @@ describe.runIf(postgresAvailable)('what others are told of a claim', () => {
       name: 'Test',
       caution: null,
       state: 'ready',
+      progress: null,
       mark: '1',
       note: null,
       fields: [{ field: 'subject', says: 'same', found: null, note: null, at: [] }],

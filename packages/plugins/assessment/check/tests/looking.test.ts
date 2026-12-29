@@ -202,6 +202,49 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     expect(provider.requests).toEqual([])
   })
 
+  it('says how far it has come to whoever has it open, page by page and then part by part', async () => {
+    const provider = model(script({ repeats: () => ({ others: [] }) }))
+    const steps = await inWorld(
+      'ck-progress',
+      provider,
+      (w) =>
+        Effect.gen(function* () {
+          judgedBy.set(w.t, [condition('point-1', '须盖有培训单位印章')])
+          yield* w.agree(w.users.luo)
+          const proofs = [photo(), photo(640, 480), photo(320, 240)]
+          const files = yield* Effect.forEach(proofs, (one) => w.upload(w.users.luo, one))
+          const other = yield* w.upload(w.users.luo, photo(300, 200))
+          yield* w.file(w.users.luo, [other], { name: '例会记录' })
+          const { instanceId } = yield* w.file(w.users.luo, files)
+          const seen: { readonly says: string; readonly done: number; readonly of: number }[] = []
+          // whoever looks just before anything is written down
+          yield* w.look(instanceId, {
+            held: Effect.gen(function* () {
+              const progress = (yield* w.advice(instanceId))?.progress
+              if (progress) seen.push(progress)
+              return true
+            }) as Effect.Effect<boolean, never, never>,
+          })
+          expect(yield* w.advice(instanceId)).toMatchObject({ state: 'ready', progress: null })
+          return seen
+        }),
+      { repeats: true },
+    )
+    const said = [...new Set(steps.map(({ says }) => says))]
+    expect(said.slice(0, 3)).toEqual([
+      '正在打开材料',
+      '正在读取材料，共 3 页',
+      '正在读取材料，已读 1 页，共 3 页',
+    ])
+    // the parts are answered side by side, and the first that is not yet is named
+    expect(said).toContain('正在比对填写内容')
+    const pieces = steps.filter(({ of }) => of > 0)
+    expect(new Set(pieces.map(({ of }) => of))).toEqual(new Set([7]))
+    const done = pieces.map((one) => one.done)
+    expect(done).toEqual(done.toSorted((a, b) => a - b))
+    expect(done.at(-1)).toBeGreaterThanOrEqual(6)
+  })
+
   it('is looked at from where it stopped, by another model', async () => {
     let tries = 0
     const provider = model(

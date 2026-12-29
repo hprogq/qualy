@@ -453,6 +453,7 @@ function Desk({ batch }: { batch: BatchDto }) {
           resubmits={timetable.takes(review.itemId)}
           now={now}
           basisChanges={basisChanges}
+          live={live}
           handled={decisions}
           sitting={sitting}
           way={way.current}

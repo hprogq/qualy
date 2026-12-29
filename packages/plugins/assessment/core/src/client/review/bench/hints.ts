@@ -33,6 +33,8 @@ export interface Hints {
   readonly name: string
   readonly caution: string | null
   readonly state: HintsDto['state']
+  /** how far whoever is still at it has come */
+  readonly progress: HintsDto['progress']
   readonly note: string | null
   readonly field: (key: string) => FieldHint | undefined
   readonly proposed: (determinationId: string) => ProposedValue | undefined
@@ -66,6 +68,7 @@ const hintsOf = (said: readonly HintsDto[]): Hints | null => {
       : said.some(({ state }) => state === 'ready')
         ? 'ready'
         : 'failed',
+    progress: said.find(({ progress }) => progress !== null)?.progress ?? null,
     note: said.find(({ note }) => note !== null)?.note ?? null,
     field: (key) => fields.get(key),
     proposed: (id) => values.get(id),
@@ -81,10 +84,12 @@ const hintsOf = (said: readonly HintsDto[]): Hints | null => {
   }
 }
 
-/** how often it is asked again while somebody is still at it, should no wake-up come */
-const WHILE_WORKING_MS = 5_000
+/** how often it is asked how far somebody is who is still at it */
+const WHILE_WORKING_MS = 2_000
+/** and whether anybody is at it by now: a wake-up says so, and may be lost, or never come */
+const MEANWHILE_MS = { woken: 60_000, alone: 10_000 }
 
-export const useHints = (review: ReviewDto): Hints | null => {
+export const useHints = (review: ReviewDto, live: boolean): Hints | null => {
   const api = useApi(assessmentApi)
   const runApi = useRunApi()
   const query = useApiQuery(assessmentApi)
@@ -96,16 +101,26 @@ export const useHints = (review: ReviewDto): Hints | null => {
     ...query.assessment.getReviewAdvice.queryOptions({ params }),
     enabled: mayRead,
     refetchInterval: ({ state }) =>
-      state.data?.advice.some((one) => one.state === 'working') === true ? WHILE_WORKING_MS : false,
+      state.data?.advice.some((one) => one.state === 'working') === true
+        ? WHILE_WORKING_MS
+        : live
+          ? MEANWHILE_MS.woken
+          : MEANWHILE_MS.alone,
   })
   // It is open before somebody who decides: what is still to be looked at is
-  // looked at first, and what is out of date again. Nothing hangs on it, so
-  // nothing is said where it fails.
+  // looked at first, and what is out of date again; and so is what comes to be
+  // looked at while it is open. Nothing hangs on it, so nothing is said where
+  // it fails.
   const deciding = review.capabilities.canDecide
+  const working = data?.advice.some((one) => one.state === 'working')
   const asked = useRef('')
   useEffect(() => {
-    if (!mayRead || !deciding || asked.current === review.id) return
-    asked.current = review.id
+    const now = `${review.id} ${String(working)}`
+    if (working === undefined || !deciding || asked.current === now) return
+    const before = asked.current
+    asked.current = now
+    // done by now, and asked for already
+    if (!working && before.startsWith(review.id)) return
     const own = { params: { instanceId: review.id } }
     void runApi(api.assessment.wantReviewAdvice(own)).then(
       () => {
@@ -114,6 +129,6 @@ export const useHints = (review: ReviewDto): Hints | null => {
       () => undefined,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [review.id, mayRead, deciding])
+  }, [review.id, deciding, working])
   return useMemo(() => hintsOf(data?.advice ?? []), [data])
 }
