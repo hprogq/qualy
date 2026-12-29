@@ -236,6 +236,7 @@ export const makeReviewDetail = (deps: ReviewDeps) => {
         state: row.state,
         outcome: row.outcome,
         roundNo: row.roundNo,
+        origin: row.origin,
         entryId: row.entryId,
         batchId: row.batchId,
         itemId: row.itemId,

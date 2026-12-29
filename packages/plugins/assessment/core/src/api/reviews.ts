@@ -200,6 +200,8 @@ export const reviewDetailView = Schema.Struct({
   state: Schema.Literals(['active', 'blocked', 'awaiting_supplement', 'completed']),
   outcome: Schema.NullOr(Schema.String),
   roundNo: Schema.Number,
+  /** what it was opened for; an objection stays one when its route is changed under way */
+  origin: Schema.Literals(['initial', 'appeal', 'reopen', 'reroute']),
   entryId: Schema.String,
   batchId: Schema.String,
   itemId: Schema.String,

@@ -192,6 +192,7 @@ describe('passing a claim', () => {
 
   it('concludes an appeal where the round is one', async () => {
     const appeal = reviewOf({
+      origin: 'appeal',
       events: [
         {
           kind: 'appealed',
@@ -467,6 +468,7 @@ describe('asking for more', () => {
       batch: terms(),
       reviews: [
         reviewOf({
+          origin: 'reopen',
           events: [{ ...reviewOf().events[0]!, kind: 'reopened', comment: '抽查' }],
         }),
       ],

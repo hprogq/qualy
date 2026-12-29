@@ -111,6 +111,7 @@ export const reviewOf = (over: Partial<ReviewDto> = {}): ReviewDto => ({
   state: 'active',
   outcome: null,
   roundNo: 1,
+  origin: 'initial',
   entryId: entryId(1),
   batchId: BATCH_ID,
   itemId: ITEM_ID,

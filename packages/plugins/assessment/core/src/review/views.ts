@@ -91,6 +91,7 @@ export interface ReviewDetailView {
   readonly state: 'active' | 'blocked' | 'awaiting_supplement' | 'completed'
   readonly outcome: string | null
   readonly roundNo: number
+  readonly origin: 'initial' | 'appeal' | 'reopen' | 'reroute'
   readonly entryId: string
   readonly batchId: string
   readonly itemId: string

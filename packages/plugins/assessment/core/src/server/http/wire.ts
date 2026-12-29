@@ -119,6 +119,7 @@ export const reviewDto = (review: ReviewDetailView) => ({
   state: review.state,
   outcome: review.outcome,
   roundNo: review.roundNo,
+  origin: review.origin,
   entryId: review.entryId,
   batchId: review.batchId,
   itemId: review.itemId,

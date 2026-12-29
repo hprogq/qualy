@@ -30,12 +30,8 @@ export const recheckSteps = (review: ReviewDto): readonly Stage[] =>
   review.chain.escalation.filter((stage) => stage.skipped === null)
 
 /** a round that looks again at what was decided: at the participant's wish, or the office's */
-export const revisitOf = (review: ReviewDto): 'appeal' | 'reopen' | null =>
-  review.events.some((event) => event.kind === 'appealed')
-    ? 'appeal'
-    : review.events.some((event) => event.kind === 'reopened')
-      ? 'reopen'
-      : null
+export const revisitOf = ({ origin }: ReviewDto): 'appeal' | 'reopen' | null =>
+  origin === 'appeal' || origin === 'reopen' ? origin : null
 
 /** the steps behind it and all there are, an escalated round's two routes one after the other */
 export const courseOf = (review: ReviewDto): { readonly done: number; readonly total: number } => {

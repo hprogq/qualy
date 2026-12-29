@@ -1,6 +1,7 @@
 import type { HistoryDto } from '../../claims/sheet/trail.ts'
 import { changedFieldsOf } from '../../../entry/changes.ts'
 import type { ReviewDto } from '../dto.ts'
+import { revisitOf } from './route.ts'
 import * as m from '#messages'
 
 // What a reader has to know before the first field: why the claim is here
@@ -17,6 +18,8 @@ export interface WhyHere {
 }
 
 const DECIDED = ['approved', 'rejected']
+/** what a round that looks again at what was decided begins with */
+const OPENED_BY = { appeal: 'appealed', reopen: 'reopened' } as const
 
 const words = (said: string | null): readonly string[] =>
   said === null || said === '' ? [] : [said]
@@ -28,11 +31,20 @@ type Moment = (at: string) => string
 const endOf = (round: HistoryDto['rounds'][number] | undefined) =>
   round?.events.findLast((event) => DECIDED.includes(event.kind))
 
-/** the round before this one, in the claim's own story */
-const before = (review: ReviewDto, history: HistoryDto | undefined) =>
-  history?.rounds
+/**
+ * The rounds before this one: those it goes on from, whose route was changed
+ * while they were under way, and the last that came to something. What brought
+ * the claim there has brought it here.
+ */
+const before = (review: ReviewDto, history: HistoryDto | undefined) => {
+  const rounds = (history?.rounds ?? [])
     .filter((round) => round.roundNo < review.roundNo)
-    .toSorted((a, b) => b.roundNo - a.roundNo)[0]
+    .toSorted((a, b) => b.roundNo - a.roundNo)
+  const ended = rounds.findIndex((round) => round.outcome !== 'superseded')
+  return ended < 0
+    ? { goesOnFrom: rounds, past: undefined }
+    : { goesOnFrom: rounds.slice(0, ended), past: rounds[ended] }
+}
 
 /** why it is here again, or here at all; null for one that stands here for the first time */
 export const whyHere = (
@@ -41,18 +53,20 @@ export const whyHere = (
   listed: Listed,
   moment: Moment,
 ): WhyHere | null => {
-  const last = (kind: string) => review.events.findLast((event) => event.kind === kind)
-  const past = before(review, history)
-  const appealed = last('appealed')
-  const reopened = last('reopened')
-  if (appealed !== undefined || reopened !== undefined) {
-    const event = (appealed ?? reopened)!
+  const { goesOnFrom, past } = before(review, history)
+  const last = (kind: string) =>
+    [review, ...goesOnFrom]
+      .map(({ events }) => events.findLast((event) => event.kind === kind))
+      .find((event) => event !== undefined)
+  const revisit = revisitOf(review)
+  const contested = revisit === null ? undefined : last(OPENED_BY[revisit])
+  if (contested !== undefined) {
     const end = endOf(past)
     return {
-      kind: appealed === undefined ? 'reopened' : 'appeal',
-      title: (appealed === undefined ? m.bench_reopened : m.bench_appealed)(),
-      at: event.at,
-      says: words(event.comment ?? event.reason),
+      kind: revisit === 'appeal' ? 'appeal' : 'reopened',
+      title: (revisit === 'appeal' ? m.bench_appealed : m.bench_reopened)(),
+      at: contested.at,
+      says: words(contested.comment ?? contested.reason),
       foot:
         end === undefined
           ? null
@@ -75,7 +89,8 @@ export const whyHere = (
     }
   if (past === undefined) return null
   const end = past.events.at(-1)
-  const refused = endOf(past)?.kind === 'rejected'
+  // one that ended for a reason of the office's is no reason to read it again
+  if (endOf(past)?.kind !== 'rejected') return null
   const versions = history?.revisions ?? []
   const [was, now] = [
     versions.find((one) => one.id === past.revisionId),
@@ -86,7 +101,7 @@ export const whyHere = (
     ? null
     : {
         kind: 'again',
-        title: (refused ? m.bench_refusedBefore : m.bench_endedBefore)(),
+        title: m.bench_refusedBefore(),
         at: end.at,
         says: words(
           [end.reason, end.comment]

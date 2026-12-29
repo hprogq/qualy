@@ -3,6 +3,8 @@ import { adviceOf, adviceSent, adviceWrong, advisable } from '../src/client/revi
 import { papersOf } from '../src/client/review/bench/papers.ts'
 import { courseOf, recheckSteps, revisitOf, stepAfter } from '../src/client/review/bench/route.ts'
 import { rowsOf } from '../src/client/review/bench/rows.ts'
+import { whyHere } from '../src/client/review/bench/why-here.ts'
+import type { HistoryDto } from '../src/client/claims/sheet/trail.ts'
 import type { ReviewDto } from '../src/client/review/dto.ts'
 import { speaks } from './support/speaks.ts'
 
@@ -202,7 +204,63 @@ describe('where a claim stands on its way', () => {
     expect(courseOf(raised)).toEqual({ done: 2, total: 3 })
     expect(stepAfter(raised)).toBeUndefined()
     expect(revisitOf(raised)).toBeNull()
-    expect(revisitOf(review({ events: [at('appealed', '1')] }))).toBe('appeal')
-    expect(revisitOf(review({ events: [at('reopened', '1')] }))).toBe('reopen')
+    expect(revisitOf(review({ origin: 'appeal' }))).toBe('appeal')
+    expect(revisitOf(review({ origin: 'reopen' }))).toBe('reopen')
+  })
+})
+
+describe('why a claim stands here again', () => {
+  const said = (kind: string, comment: string | null, at = '1') => ({
+    kind,
+    comment,
+    reason: null,
+    actorName: 'Chen',
+    at,
+  })
+  const round = (roundNo: number, outcome: string | null, events: readonly object[]) => ({
+    roundNo,
+    outcome,
+    revisionId: 'one',
+    events,
+  })
+  const why = (over: Record<string, unknown>, rounds: readonly object[]) =>
+    whyHere(
+      review(over),
+      { rounds, revisions: [] } as unknown as HistoryDto,
+      (items) => items.join(', '),
+      (at) => at,
+    )
+
+  it('is what its owner disputes, also once its route was changed under way', () => {
+    const refused = round(1, 'rejected', [said('rejected', 'not theirs')])
+    const appealed = [said('appealed', 'it is mine')]
+    const now = { roundNo: 2, origin: 'appeal', events: appealed }
+    expect(why(now, [refused])).toMatchObject({ kind: 'appeal', says: ['it is mine'] })
+    const moved = { roundNo: 4, origin: 'appeal', events: [] }
+    const rounds = [
+      refused,
+      round(2, 'superseded', [...appealed, said('rerouted', null)]),
+      round(3, 'superseded', [said('rerouted', null)]),
+    ]
+    expect(why(moved, rounds)).toEqual(why(now, [refused]))
+  })
+
+  it('is why it was handed on, whichever of the rounds it went on from said so', () => {
+    const chain = { ...review().chain, route: 'escalation', stageId: 'panel' }
+    const before = round(1, 'superseded', [said('escalated', 'is it genuine?')])
+    expect(why({ roundNo: 2, origin: 'reroute', chain, events: [] }, [before])).toMatchObject({
+      kind: 'raised',
+      says: ['is it genuine?'],
+    })
+  })
+
+  it('is what the last round refused it for, and nothing where only its route was changed', () => {
+    const refused = round(1, 'rejected', [said('rejected', 'no seal')])
+    const moved = round(2, 'superseded', [said('rerouted', null)])
+    expect(why({ roundNo: 3, origin: 'reroute', events: [] }, [refused, moved])).toMatchObject({
+      kind: 'again',
+      says: ['no seal'],
+    })
+    expect(why({ roundNo: 2, origin: 'reroute', events: [] }, [moved])).toBeNull()
   })
 })
