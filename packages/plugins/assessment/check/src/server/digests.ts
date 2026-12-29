@@ -8,6 +8,13 @@ import { PROMPTS, REPEATS } from './prompts.ts'
 const digestOf = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
+/**
+ * How what comes back is made into a finding: another number whenever that
+ * makes another one of the same answer. 2: a sentence no longer has the short
+ * names in it that a question knows its rules by.
+ */
+const MADE = 2
+
 export interface Digests {
   readonly material: string
   readonly basis: string
@@ -35,6 +42,7 @@ export const digestsOf = (
   basis: digestOf([
     // the wording about other claims makes no difference to anything else
     PROMPTS.filter((prompt) => prompt !== REPEATS).map(({ id }) => id),
+    MADE,
     claim.questionRevisionId,
     claim.range,
     claim.question,
@@ -44,5 +52,5 @@ export const digestsOf = (
   beside:
     beside === null
       ? ''
-      : digestOf([REPEATS.id, beside.map(({ revisionId, files }) => [revisionId, files])]),
+      : digestOf([REPEATS.id, MADE, beside.map(({ revisionId, files }) => [revisionId, files])]),
 })
