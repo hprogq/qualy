@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Maximize2Icon, Minimize2Icon, XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -52,6 +52,8 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
   },
+  // it is known by its name and by what it owns, and takes no room
+  list: { position: 'absolute' },
   tabs: { display: 'flex', minWidth: 0, height: 46, flexShrink: 1, gap: 20 },
   tab: {
     display: 'flex',
@@ -166,12 +168,14 @@ const useReading = (pane: HTMLElement | null, many: number) => {
 
 /** a tab beside the papers', and the key that takes it away */
 function Tab({
+  id,
   name,
   on,
   shutName,
   onPick,
   onShut,
 }: {
+  id: string
   name: string
   on: boolean
   shutName: string
@@ -181,6 +185,7 @@ function Tab({
   return (
     <span {...stylex.props(styles.tab, on && styles.tabOn)}>
       <button
+        id={id}
         type="button"
         role="tab"
         aria-selected={on}
@@ -246,6 +251,7 @@ export function Middle({
   /** told which paper is being read, as they go by; null while another claim is */
   onRead: (n: number | null) => void
 }) {
+  const own = useId()
   const [pane, setPane] = useState<HTMLDivElement | null>(null)
   const [piecePane, setPiecePane] = useState<HTMLDivElement | null>(null)
   const reading = useReading(pane, papers.length)
@@ -261,9 +267,23 @@ export function Middle({
   return (
     <div data-testid="bench-middle" {...stylex.props(styles.pane, look.wide && styles.wide)}>
       <div {...stylex.props(styles.bar)}>
-        <div role="tablist" aria-label={m.bench_middle()} {...stylex.props(styles.tabs)}>
+        <div {...stylex.props(styles.tabs)}>
+          {/* a list of tabs has nothing else in it, and these have a key each that shuts them */}
+          <span
+            role="tablist"
+            aria-label={m.bench_middle()}
+            aria-owns={[
+              'papers',
+              ...(other === null ? [] : ['other']),
+              ...pieces.map(({ key }) => `piece-${key}`),
+            ]
+              .map((tab) => `${own}-${tab}`)
+              .join(' ')}
+            {...stylex.props(styles.list)}
+          />
           <span {...stylex.props(styles.tab, styles.tabFirst, onPapers && styles.tabOn)}>
             <button
+              id={`${own}-papers`}
               type="button"
               role="tab"
               aria-selected={onPapers}
@@ -275,6 +295,7 @@ export function Middle({
           </span>
           {other !== null && (
             <Tab
+              id={`${own}-other`}
               name={other.name}
               on={onOther}
               shutName={m.bench_shutOther({ name: other.name })}
@@ -285,6 +306,7 @@ export function Middle({
           {pieces.map(({ key, name }) => (
             <Tab
               key={key}
+              id={`${own}-piece-${key}`}
               name={name}
               on={front?.key === key}
               shutName={m.bench_shutOther({ name })}

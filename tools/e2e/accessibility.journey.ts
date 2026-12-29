@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { graveViolations } from './axe.ts'
-import { browsing, signIn, stack } from './support.ts'
+import { browsing, press, signIn, stack } from './support.ts'
 
 // The key screens, as axe-core reads them against WCAG 2.1 A and AA, signed
 // in as the people who use them (axe.ts).
@@ -53,4 +53,17 @@ describe('the key screens, to assistive technology', () => {
       expect(await graveViolations(page, screen.name)).toEqual([])
     })
   }
+
+  it('has no serious or critical WCAG violation: review desk', async () => {
+    const page = session.page()
+    await signIn(page, 'counsellor')
+    // whichever claim waits: its address is another one in every baseline
+    await page.goto(`/assessment/batches/${BATCH}/reviews`)
+    await press(
+      page.getByTestId('claims-table').locator('[data-row]').first(),
+      page.getByTestId('bench'),
+    )
+    await page.waitForTimeout(1500)
+    expect(await graveViolations(page, 'review desk')).toEqual([])
+  })
 })

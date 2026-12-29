@@ -217,18 +217,15 @@ function Line({
       </div>
       {control}
       {(more || under !== undefined) && (
-        <div {...stylex.props(lines.under)}>
+        <div role="cell" {...stylex.props(lines.under)}>
           {more && <FieldNote hint={hint!} onShow={onShow} />}
           {under}
         </div>
       )}
       {crops && tone === 'odd' && hint !== undefined && hint.at.length > 0 && (
-        <Crop
-          spots={hint.at}
-          tone={tone}
-          onOpen={() => onShow(hint.field, hint.at, tone)}
-          xstyle={lines.crop}
-        />
+        <div role="cell" {...stylex.props(lines.crop)}>
+          <Crop spots={hint.at} tone={tone} onOpen={() => onShow(hint.field, hint.at, tone)} />
+        </div>
       )}
     </div>
   )

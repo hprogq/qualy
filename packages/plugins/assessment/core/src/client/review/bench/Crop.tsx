@@ -103,7 +103,6 @@ export function Crop({
   tall = 104,
   line = 40,
   onOpen,
-  xstyle,
 }: {
   spots: readonly HintSpot[]
   tone: HintTone
@@ -112,7 +111,6 @@ export function Crop({
   line?: number
   /** shows all of the paper, at this place */
   onOpen?: () => void
-  xstyle?: stylex.StyleXStyles
 }) {
   const at = spots.find(({ place }) => place !== null)
   const { metadata } = useAttachmentDescriptor(at?.attachmentId ?? spots[0]?.attachmentId ?? '')
@@ -136,16 +134,14 @@ export function Crop({
     />
   )
   return onOpen === undefined ? (
-    <div data-testid="crop" {...stylex.props(xstyle)}>
-      {cut}
-    </div>
+    <div data-testid="crop">{cut}</div>
   ) : (
     <button
       type="button"
       data-testid="crop"
       title={m.bench_hintShow()}
       onClick={onOpen}
-      {...stylex.props(styles.key, xstyle)}
+      {...stylex.props(styles.key)}
     >
       {cut}
     </button>
