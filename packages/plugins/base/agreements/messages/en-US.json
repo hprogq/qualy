@@ -15,12 +15,12 @@
   "own_optional": "Optional features",
   "own_agreed": "Agreed {at}",
   "own_declined": "Declined {at}",
-  "own_open": "Not answered",
+  "own_open": "Not accepted yet",
   "own_news": "This agreement has been updated. Read it",
   "own_look": "View agreement",
   "own_turnOff": "Turn off {name}?",
   "own_off": "Turn off",
-  "own_none": "Nothing to choose",
+  "own_none": "There are no agreements for you to accept",
   "refused_changed": "The agreement has just changed. Please read it again before you choose.",
   "refused_unavailable": "This agreement no longer applies. Please reload the page."
 }

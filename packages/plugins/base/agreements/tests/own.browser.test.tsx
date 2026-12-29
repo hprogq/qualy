@@ -90,7 +90,7 @@ describe('one’s own agreements', () => {
 
   it('is nothing to choose for whoever is asked nothing', async () => {
     await open([])
-    await expect.element(page.getByText('暂无需要选择的内容')).toBeVisible()
+    await expect.element(page.getByText('暂无需要您同意的协议')).toBeVisible()
   })
 
   it('opens from below in the hand', async () => {

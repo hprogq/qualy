@@ -15,12 +15,12 @@
   "own_optional": "可选功能",
   "own_agreed": "{at} 同意",
   "own_declined": "{at} 选择不同意",
-  "own_open": "尚未选择",
+  "own_open": "尚未同意",
   "own_news": "该协议有更新，点击阅读",
   "own_look": "查看协议",
   "own_turnOff": "关闭「{name}」？",
   "own_off": "关闭",
-  "own_none": "暂无需要选择的内容",
+  "own_none": "暂无需要您同意的协议",
   "refused_changed": "协议内容刚刚更新，请您重新阅读后选择",
   "refused_unavailable": "该协议已不适用，请您刷新页面"
 }
