@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -6,7 +6,6 @@ import { Button } from '@qualy/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { UiSlot } from '@qualy/web-runtime'
 import { reviewPieceSlot } from '../../../surfaces.ts'
@@ -15,6 +14,7 @@ import { calledOf } from './called.ts'
 import type { BenchProps } from './Bench.tsx'
 import { ClaimFacts, HandTitle } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
+import { type Face, Faces } from './Faces.tsx'
 import { FiledTable, OldFiles, Worth } from './FiledColumn.tsx'
 import { VersionChoice } from './FiledHead.tsx'
 import type { ShowSpots } from './HintMarks.tsx'
@@ -36,20 +36,6 @@ import * as m from '#messages'
 // and the four ways it may leave always at the foot.
 
 const styles = stylex.create({
-  tabs: {
-    position: 'relative',
-    isolation: 'isolate',
-    display: 'flex',
-    flexShrink: 0,
-    gap: 22,
-    paddingInline: layout.pageGutter,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.border,
-    overflowX: 'auto',
-    scrollbarWidth: 'none',
-  },
-  guttered: { paddingInline: layout.pageGutter },
   versions: { paddingBlock: 6, paddingInline: layout.pageGutter },
   // over what was filed, and still there when that is scrolled
   hints: {
@@ -60,57 +46,6 @@ const styles = stylex.create({
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
     justifyContent: 'flex-start',
-  },
-  tab: {
-    position: 'relative',
-    height: 46,
-    flexShrink: 0,
-    padding: 0,
-    fontSize: 15,
-    whiteSpace: 'nowrap',
-    color: tokens.surfaceMutedForeground,
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
-  },
-  on: {
-    fontWeight: 600,
-    color: tokens.foreground,
-    boxShadow: {
-      default: `inset 0 -2px 0 ${tokens.foreground}`,
-      ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}`,
-    },
-  },
-  dot: {
-    position: 'absolute',
-    insetInlineEnd: -9,
-    insetBlockStart: 12,
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: tokens.warning,
-  },
-  face: {
-    '--bench-side-ground': tokens.surface,
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    overflowY: 'auto',
-    // the head of the fields and what they come to stay where they are
-    overscrollBehaviorY: 'none',
-    fontSize: 15,
-    lineHeight: '23px',
-  },
-  // over the end of the fields while there are more of them, and under the last one after
-  worth: {
-    position: 'sticky',
-    insetBlockEnd: 0,
-    zIndex: 2,
-    marginInline: `calc(-1 * ${layout.pageGutter})`,
-    paddingInline: layout.pageGutter,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.border,
   },
   // ---- what comes up from below ----
   sheet: {
@@ -217,7 +152,7 @@ const styles = stylex.create({
   },
 })
 
-type Face = 'filed' | SideFace
+type HandFace = 'filed' | SideFace
 
 /** a sheet from below with a head to pull it down by */
 function Below({
@@ -293,9 +228,7 @@ export function Hand({
 }: { claim: OpenClaim; foot: ReactNode; act: ReactNode } & BenchProps) {
   const { batch, review, shut, window, now, notice, head, basisChanges } = props
   const { papers, others, passing } = claim
-  const [face, setFace] = useState<Face>('filed')
-  const tabs = useRef<HTMLDivElement | null>(null)
-  useSlidingMark(tabs)
+  const [face, setFace] = useState<HandFace>('filed')
   const [papersOpen, setPapersOpen] = useState(false)
   // a sheet keeps what it shows while it goes down
   const other = useLingering(claim.other)
@@ -303,20 +236,6 @@ export function Hand({
   const front = claim.pieces.find(({ key }) => key === claim.front) ?? null
   const piece = useLingering(front)
   const pieceOpen = front !== null
-  const faces: readonly { readonly face: Face; readonly name: string; readonly dot?: string }[] = [
-    { face: 'filed', name: m.review_payloadTitle() },
-    ...(review.context === null ? [] : [{ face: 'basis' as const, name: m.bench_basis() }]),
-    { face: 'course', name: m.bench_course() },
-    ...(review.context === null
-      ? []
-      : [
-          {
-            face: 'others' as const,
-            name: m.bench_others(),
-            ...(claim.again ? { dot: m.bench_again() } : {}),
-          },
-        ]),
-  ]
   const showPapers = (paper?: Paper) => {
     setPapersOpen(true)
     // once the sheet is there to scroll
@@ -335,91 +254,86 @@ export function Hand({
   }
   const first = papers[0]
   const decides = !shut && review.capabilities.canDecide
-  return (
-    <>
-      {head(null)}
-      <HandTitle review={review} round={batch.name}>
-        {first !== undefined && (
-          <PaperCover id={first.id} many={papers.length} onPick={() => showPapers()} />
+  const walk = claim.hints !== null && (
+    <HintWalk
+      hints={claim.hints}
+      doubts={claim.doubts}
+      at={claim.at}
+      onWalk={(by) => {
+        const next = claim.walk(by)
+        if (next !== undefined) setFace(next.at === 'basis' ? 'basis' : 'filed')
+      }}
+      xstyle={styles.hints}
+    />
+  )
+  /** whoever walks from one thing to look at to the next is led on from here as well */
+  const walking = claim.doubts.some(({ key, at }) => at === 'basis' && key === claim.at)
+  const filed: Face<HandFace> = {
+    face: 'filed',
+    name: m.review_payloadTitle(),
+    bare: true,
+    over: walk,
+    holds: (
+      <>
+        {claim.comparison !== null && (
+          <div {...stylex.props(styles.versions)}>
+            <VersionChoice comparison={claim.comparison} />
+          </div>
         )}
-      </HandTitle>
-      <div ref={tabs} role="tablist" aria-label={m.bench_faces()} {...stylex.props(styles.tabs)}>
-        {faces.map((one) => (
-          <button
-            key={one.face}
-            type="button"
-            role="tab"
-            aria-selected={one.face === face}
-            data-face={one.face}
-            onClick={() => setFace(one.face)}
-            {...stylex.props(styles.tab, one.face === face && styles.on)}
-          >
-            {one.name}
-            {one.dot !== undefined && one.face !== face && (
-              <span role="img" aria-label={one.dot} {...stylex.props(styles.dot)} />
-            )}
-          </button>
-        ))}
-      </div>
-      {notice}
-      {(face === 'filed' || face === 'basis') && claim.hints !== null && (
-        <HintWalk
+        <FiledTable
+          review={review}
+          rows={claim.rows}
+          why={claim.why}
+          asked={claim.asked}
+          versus={claim.comparison?.versus ?? null}
+          passing={passing}
+          decides={decides}
           hints={claim.hints}
-          doubts={claim.doubts}
           at={claim.at}
-          onWalk={(by) => {
-            const next = claim.walk(by)
-            if (next !== undefined) setFace(next.at === 'basis' ? 'basis' : 'filed')
-          }}
-          xstyle={styles.hints}
+          onShow={show}
+          paperOf={(paper) => (
+            <PaperCard key={paper.id} id={paper.id} onPick={() => showPapers(paper)} />
+          )}
+          oldFiles={(ids) => <OldFiles ids={ids} />}
+          sharedNote={sharedNote}
         />
-      )}
-      <div
-        key={face}
-        role="tabpanel"
-        data-testid="bench-face"
-        data-arrives=""
-        {...stylex.props(styles.face)}
-      >
-        {face === 'filed' ? (
-          <>
-            {claim.comparison !== null && (
-              <div {...stylex.props(styles.versions)}>
-                <VersionChoice comparison={claim.comparison} />
-              </div>
-            )}
-            <FiledTable
-              review={review}
-              rows={claim.rows}
-              why={claim.why}
-              asked={claim.asked}
-              versus={claim.comparison?.versus ?? null}
-              passing={passing}
-              decides={decides}
-              hints={claim.hints}
-              at={claim.at}
-              onShow={show}
-              paperOf={(paper) => (
-                <PaperCard key={paper.id} id={paper.id} onPick={() => showPapers(paper)} />
-              )}
-              oldFiles={(ids) => <OldFiles ids={ids} />}
-              sharedNote={sharedNote}
-            />
-            {claim.hints !== null && (
-              <WholeHints
-                hints={claim.hints}
-                whole={claim.whole}
-                at={claim.at}
-                onGo={(hint) => {
-                  if (hint.entryId === undefined) show(hint.key, hint.spots, 'odd')
-                  else claim.openOther(hint.entryId)
-                }}
-              />
-            )}
-          </>
-        ) : (
-          <div {...stylex.props(styles.guttered)}>
-            {face === 'basis' ? (
+        {claim.hints !== null && (
+          <WholeHints
+            hints={claim.hints}
+            whole={claim.whole}
+            at={claim.at}
+            onGo={(hint) => {
+              if (hint.entryId === undefined) show(hint.key, hint.spots, 'odd')
+              else claim.openOther(hint.entryId)
+            }}
+          />
+        )}
+      </>
+    ),
+  }
+  const course: Face<HandFace> = {
+    face: 'course',
+    name: m.bench_course(),
+    holds: (
+      <>
+        <ClaimFacts review={review} history={claim.history} window={window} now={now} />
+        {claim.history !== undefined && (
+          <CourseTab review={review} history={claim.history} hints={claim.hints} onShow={show} />
+        )}
+      </>
+    ),
+  }
+  // the surroundings are not everybody's to be told
+  const faces: readonly Face<HandFace>[] =
+    review.context === null
+      ? [filed, course]
+      : [
+          filed,
+          {
+            face: 'basis',
+            name: m.bench_basis(),
+            over: walking && walk,
+            holds: (
               <BasisTab
                 review={review}
                 hints={claim.hints}
@@ -430,7 +344,14 @@ export function Hand({
                 opened={claim.front}
                 onOpen={claim.openPiece}
               />
-            ) : face === 'others' ? (
+            ),
+          },
+          course,
+          {
+            face: 'others',
+            name: m.bench_others(),
+            ...(claim.again && { dot: m.bench_again() }),
+            holds: (
               <OthersTab
                 others={others}
                 hints={claim.hints}
@@ -438,23 +359,26 @@ export function Hand({
                 openId={null}
                 onOpen={claim.openOther}
               />
-            ) : (
-              <>
-                <ClaimFacts review={review} history={claim.history} window={window} now={now} />
-                {claim.history !== undefined && (
-                  <CourseTab
-                    review={review}
-                    history={claim.history}
-                    hints={claim.hints}
-                    onShow={show}
-                  />
-                )}
-              </>
-            )}
-          </div>
+            ),
+          },
+        ]
+  return (
+    <>
+      {head(null)}
+      <HandTitle review={review} round={batch.name}>
+        {first !== undefined && (
+          <PaperCover id={first.id} many={papers.length} onPick={() => showPapers()} />
         )}
-      </div>
-      {face === 'filed' && decides && <Worth review={review} passing={passing} />}
+      </HandTitle>
+      <Faces
+        hand
+        faces={faces}
+        face={face}
+        onFace={setFace}
+        label={m.bench_faces()}
+        notice={notice}
+      />
+      {decides && <Worth review={review} passing={passing} />}
       {foot}
       <Below
         open={papersOpen}

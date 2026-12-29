@@ -23,6 +23,7 @@ import { ActFoot, SaidFoot } from './BenchFoot.tsx'
 import type { Decided } from './decided.ts'
 import { ClaimTitle, ClaimWaits } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
+import type { Face } from './Faces.tsx'
 import { FiledTable, OldFiles, Worth } from './FiledColumn.tsx'
 import { FiledHead } from './FiledHead.tsx'
 import { Hand } from './Hand.tsx'
@@ -37,7 +38,7 @@ import { RaiseWindow } from './RaiseWindow.tsx'
 import { RefuseWindow } from './RefuseWindow.tsx'
 import { scrollPapers, showPaper } from './show-paper.ts'
 import { SharedNote } from './SharedNote.tsx'
-import { SIDE_FACES } from './side.ts'
+import { SIDE_FACES, type SideFace } from './side.ts'
 import { SideColumn } from './SideColumn.tsx'
 import { useArrival } from './use-arrival.ts'
 import { type OpenClaim, useClaim } from './use-claim.ts'
@@ -252,23 +253,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
   const [out, setOut] = useState(false)
   /** the paper that lies before the reader, marked where its field stands */
   const [read, setRead] = useState<number | null>(1)
-  const tabs = SIDE_FACES.filter((face) => review.context !== null || face === 'course').map(
-    (face) => ({
-      face,
-      ...(face === 'basis'
-        ? { name: m.bench_basis() }
-        : face === 'course'
-          ? {
-              name: m.bench_course(),
-              ...(review.roundNo > 1 ? { many: m.bench_rounds({ count: review.roundNo }) } : {}),
-            }
-          : {
-              name: m.bench_others(),
-              ...(others.all === 0 ? {} : { many: String(others.all) }),
-              ...(claim.again ? { dot: m.bench_again() } : {}),
-            }),
-    }),
-  )
+  const faces = SIDE_FACES.filter((face) => review.context !== null || face === 'course')
   const middle = papers.length > 0 || claim.other !== null || claim.pieces.length > 0
   const decides = !shut && review.capabilities.canDecide
   const openOther = (entryId: string) => {
@@ -296,8 +281,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
     size: (step) => middle && zoom.step(step),
     scroll: scrollPapers,
     turn: () => {
-      const at = tabs.findIndex((tab) => tab.face === claim.face)
-      claim.setFace(tabs[(at + 1) % tabs.length]!.face)
+      claim.setFace(faces[(faces.indexOf(claim.face) + 1) % faces.length]!)
       setOut(true)
     },
     compare: claim.compare,
@@ -337,11 +321,56 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       />
     )
   }
-  const side = tabs.find((tab) => tab.face === claim.face)
+  const beside: Readonly<Record<SideFace, Omit<Face<SideFace>, 'face'>>> = {
+    basis: {
+      name: m.bench_basis(),
+      holds: (
+        <BasisTab
+          review={review}
+          hints={claim.hints}
+          at={claim.at}
+          onShow={claim.point}
+          onPlace={claim.placed}
+          changes={props.basisChanges}
+          opened={claim.front}
+          onOpen={(piece) => {
+            claim.openPiece(piece)
+            setOut(false)
+          }}
+        />
+      ),
+    },
+    course: {
+      name: m.bench_course(),
+      ...(review.roundNo > 1 && { many: m.bench_rounds({ count: review.roundNo }) }),
+      holds: claim.history !== undefined && (
+        <CourseTab
+          review={review}
+          history={claim.history}
+          hints={claim.hints}
+          onShow={claim.point}
+        />
+      ),
+    },
+    others: {
+      name: m.bench_others(),
+      ...(others.all > 0 && { many: String(others.all) }),
+      ...(claim.again && { dot: m.bench_again() }),
+      holds: (
+        <OthersTab
+          others={others}
+          hints={claim.hints}
+          itemId={review.itemId}
+          openId={claim.reading === 'other' ? (claim.other?.claim.entryId ?? null) : null}
+          onOpen={openOther}
+        />
+      ),
+    },
+  }
   return (
     <>
       {head(
-        { name: side?.name ?? '', open: out, turn: () => setOut(!out) },
+        { name: beside[claim.face].name, open: out, turn: () => setOut(!out) },
         {
           title: <ClaimTitle review={review} round={batch.name} path={props.path} />,
           waits: <ClaimWaits review={review} history={claim.history} window={window} now={now} />,
@@ -434,40 +463,12 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           title={m.bench_moveColumn()}
           xstyle={styles.beside}
         />
-        <SideColumn tabs={tabs} face={claim.face} out={out} onFace={claim.setFace}>
-          {claim.face === 'basis' ? (
-            <BasisTab
-              review={review}
-              hints={claim.hints}
-              at={claim.at}
-              onShow={claim.point}
-              onPlace={claim.placed}
-              changes={props.basisChanges}
-              opened={claim.front}
-              onOpen={(piece) => {
-                claim.openPiece(piece)
-                setOut(false)
-              }}
-            />
-          ) : claim.face === 'others' ? (
-            <OthersTab
-              others={others}
-              hints={claim.hints}
-              itemId={review.itemId}
-              openId={claim.reading === 'other' ? (claim.other?.claim.entryId ?? null) : null}
-              onOpen={openOther}
-            />
-          ) : (
-            claim.history !== undefined && (
-              <CourseTab
-                review={review}
-                history={claim.history}
-                hints={claim.hints}
-                onShow={claim.point}
-              />
-            )
-          )}
-        </SideColumn>
+        <SideColumn
+          faces={faces.map((face) => ({ face, ...beside[face] }))}
+          face={claim.face}
+          out={out}
+          onFace={claim.setFace}
+        />
       </div>
       <Foot claim={claim} {...props} />
       <ActWindow claim={claim} {...props} />

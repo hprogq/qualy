@@ -98,6 +98,7 @@ export function useSlidingMark(
     chosen = '[aria-selected="true"]',
     mark,
     whole = false,
+    led = false,
   }: {
     /** which of them is chosen */
     readonly chosen?: string
@@ -105,6 +106,8 @@ export function useSlidingMark(
     readonly mark?: string
     /** the mark is an element of its own and goes over as it is, not only by its looks */
     readonly whole?: boolean
+    /** it is led by hand at the moment, by whoever draws it on its way */
+    readonly led?: boolean
   } = {},
 ): void {
   const last = useRef<HTMLElement | null>(null)
@@ -115,7 +118,7 @@ export function useSlidingMark(
     const now = host.querySelector<HTMLElement>(chosen)
     const before = last.current
     last.current = now
-    if (now === null || before === null || now === before || !before.isConnected) return
+    if (led || now === null || before === null || now === before || !before.isConnected) return
     const worn = mark === undefined ? now : now.querySelector<HTMLElement>(mark)
     if (worn !== null && !stillness()) slide(host, before.getBoundingClientRect(), now, worn, whole)
   })
