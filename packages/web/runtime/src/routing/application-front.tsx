@@ -1,7 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
 import {
   applicationFigure,
@@ -17,6 +16,7 @@ import { useHydrating } from '../document/hydrating.ts'
 import { usePageTitle } from '../document/page-title.tsx'
 import { ScreenFill } from '../document/screen-fill.tsx'
 import { UiSlot, useUiCollection } from '../surfaces/surfaces.tsx'
+import { useLeadOn } from './page-hooks.ts'
 
 // The front page of an application: what is filed under it, a card to each of its
 // parts.
@@ -40,10 +40,9 @@ const useFiled = (application: NamespacedId) => {
   }
 }
 
-/** takes the reader on to the first of the pages, and leaves no step behind */
+/** takes the reader on to the first of the pages */
 function Onward({ to }: { to: string }) {
-  const navigate = useNavigate()
-  useEffect(() => void navigate(to, { replace: true }), [navigate, to])
+  useLeadOn(to)
   return null
 }
 

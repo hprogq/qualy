@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { matchRoutes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { NamespacedId } from '@qualy/ui-contract'
 import { buildPageHref, objectHref, type OpenPlace, type PageHrefOptions } from './pages.ts'
@@ -115,6 +115,21 @@ export function usePageNavigate() {
     },
     [navigate, manifest],
   )
+}
+
+/**
+ * Takes the reader on to another address as soon as there is one, and leaves no
+ * step behind. Once: while a page is on its way the router may hand out another
+ * `navigate`, and going there again breaks off the one that is arriving.
+ */
+export function useLeadOn(to: string | undefined): void {
+  const navigate = useNavigate()
+  const led = useRef<string>(undefined)
+  useEffect(() => {
+    if (to === undefined || led.current === to) return
+    led.current = to
+    void navigate(to, { replace: true })
+  }, [navigate, to])
 }
 
 // One piece of screen state that belongs in the address bar: which record is

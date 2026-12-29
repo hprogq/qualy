@@ -103,6 +103,7 @@ export {
   type PlatformFailureOptions,
 } from './data/api-hooks.ts'
 export {
+  useLeadOn,
   useObjectVisit,
   useOpenObject,
   useOpenPage,
