@@ -79,6 +79,16 @@ describe('a sandbox that is there', () => {
     expect(await sandbox.ask(({ use }) => use(PLUGIN, 'hello'))).toEqual({ heard: 'hello' })
   })
 
+  it('ends a tool once it has had the time it was given, and is there for the next', async () => {
+    const began = performance.now()
+    expect(await sandbox.ask(({ use }) => use(PLUGIN, 'hang', 300))).toMatchObject({
+      _tag: 'SandboxOverrun',
+    })
+    // as long as any tool may take is a great deal longer
+    expect(performance.now() - began).toBeLessThan(10_000)
+    expect(await sandbox.ask(({ use }) => use(PLUGIN, 'hello', 5_000))).toEqual({ heard: 'hello' })
+  })
+
   it('hands on why it did not answer', async () => {
     expect(await sandbox.ask(({ use }) => use('@test/nowhere', 1))).toMatchObject({
       _tag: 'SandboxLacks',

@@ -53,6 +53,13 @@ const compiledFormula = Schema.Struct({
 const readCompiled = Schema.decodeUnknownEffect(compiledFormula)
 
 /**
+ * The longest formula takes a compiler that has just started a few seconds,
+ * even on a slow machine. There are formulas none ever finishes with, and
+ * whoever else wants to publish waits behind them.
+ */
+const COMPILE_WITHIN_MS = 10_000
+
+/**
  * One conversation to a person, however many windows they write in: there are
  * only a few language servers, and nobody holds more than one. The sandbox is
  * given a hash, as who they are is none of its business.
@@ -82,22 +89,24 @@ export const languageToolsLayer: Layer.Layer<LanguageTools, never, Sandbox | For
         { source, parameters }: FormulaText,
       ) {
         const plugin = yield* pluginOf(language)
-        const answer = yield* sandbox.use(plugin, { source, parameters } as unknown as Json).pipe(
-          Effect.matchEffect({
-            onSuccess: (compiled) => Effect.succeed({ compiled }),
-            onFailure: (error: SandboxError) => {
-              // The same source would do it again: it is said of the
-              // formula, not of the moment. The sandbox keeps what it knows.
-              if (error._tag === 'SandboxOverrun') {
-                return Effect.succeed({ failed: failedCompilation('overrun') })
-              }
-              if (error._tag === 'SandboxBroke') {
-                return Effect.succeed({ failed: failedCompilation('broke') })
-              }
-              return outage('a formula could not be compiled', error._tag)
-            },
-          }),
-        )
+        const answer = yield* sandbox
+          .use(plugin, { source, parameters } as unknown as Json, COMPILE_WITHIN_MS)
+          .pipe(
+            Effect.matchEffect({
+              onSuccess: (compiled) => Effect.succeed({ compiled }),
+              onFailure: (error: SandboxError) => {
+                // The same source would do it again: it is said of the
+                // formula, not of the moment. The sandbox keeps what it knows.
+                if (error._tag === 'SandboxOverrun') {
+                  return Effect.succeed({ failed: failedCompilation('overrun') })
+                }
+                if (error._tag === 'SandboxBroke') {
+                  return Effect.succeed({ failed: failedCompilation('broke') })
+                }
+                return outage('a formula could not be compiled', error._tag)
+              },
+            }),
+          )
         if ('failed' in answer) return answer.failed
         const { program, problems, toolchain } = yield* readCompiled(answer.compiled).pipe(
           Effect.catchTag('SchemaError', () =>

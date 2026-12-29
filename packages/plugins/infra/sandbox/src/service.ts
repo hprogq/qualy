@@ -55,8 +55,12 @@ export class Sandbox extends Context.Service<
       program: Uint8Array,
       calls: readonly (readonly string[])[],
     ) => Effect.Effect<readonly ProgramOutcome[], SandboxError>
-    /** the answer of the tool a plugin brought */
-    readonly use: (plugin: string, request: Json) => Effect.Effect<Json, SandboxError>
+    /** the answer of the tool a plugin brought, which has `withinMs` for it, or as long as any tool may take */
+    readonly use: (
+      plugin: string,
+      request: Json,
+      withinMs?: number,
+    ) => Effect.Effect<Json, SandboxError>
     readonly ask: <const Q extends LanguageQuestion>(
       asked: Asked<Q>,
     ) => Effect.Effect<AnswerTo<Q['ask']>['found'], SandboxError>
@@ -189,13 +193,10 @@ export const sandboxLayer = (socketPath: string): Layer.Layer<Sandbox> =>
           }
           return outcomes
         }),
-        use: (plugin, request) =>
-          asked(
-            'use',
-            { plugin, request, deadlineMs: USE_WITHIN_MS },
-            client.Use,
-            USE_WITHIN_MS,
-          ).pipe(Effect.map(({ answer }) => answer)),
+        use: (plugin, request, withinMs = USE_WITHIN_MS) =>
+          asked('use', { plugin, request, deadlineMs: withinMs }, client.Use, withinMs).pipe(
+            Effect.map(({ answer }) => answer),
+          ),
         ask: <const Q extends LanguageQuestion>(about: Asked<Q>) =>
           asked('ask', { ...about, deadlineMs: ASK_WITHIN_MS }, client.Ask, ASK_WITHIN_MS).pipe(
             Effect.flatMap(({ answer }) =>
