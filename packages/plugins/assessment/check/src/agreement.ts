@@ -1,28 +1,26 @@
 import { Effect } from 'effect'
 import { Agreements } from '@qualy/plugin-agreements/plugin'
 import { covers } from '@qualy/plugin-agreements/server'
-import {
-  adviceChanged,
-  AssessmentClaims,
-  AssessmentRoundHistory,
-} from '@qualy/plugin-assessment/plugin'
+import { adviceChanged, AssessmentClaims } from '@qualy/plugin-assessment/plugin'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { CHECK } from './ability.ts'
-import { enabledIn, setAside } from './server/db.ts'
+import { setAside } from './server/db.ts'
 import { openFor } from './server/standing.ts'
 import { takeUp } from './server/taking-up.ts'
 
 // Whether a model may read what somebody hands in: theirs to say, once, for
-// every round they take part in, and to take back at any time.
+// every round they will ever take part in, and to take back at any time.
 //
-// It is asked of whoever is in a round that has it, by the terms the
+// Everybody of an institution that has it open is asked, whatever they do
+// there: anybody may come to file, and nobody is stopped for it in the middle
+// of something (assessment-design §32.135). It is asked by the terms the
 // institution opened it under, and again when it comes to send more or to
-// send it to somebody else (assessment-design §32.131). Whoever agreed before
-// and does not want what is new keeps what they had (§32.133).
+// send it to somebody else. Whoever agreed before and does not want what is
+// new keeps what they had (§32.133).
 
 const m = messageRefs<typeof M>(import.meta.url)
 
@@ -34,7 +32,6 @@ export const agreement = Agreements.ask({
   bind: Effect.gen(function* () {
     const provided = yield* withDatabase
     const features = yield* LlmFeatures
-    const history = yield* AssessmentRoundHistory
     const claims = yield* AssessmentClaims
     return {
       // what their institution has not confirmed is nothing to ask them about
@@ -42,14 +39,10 @@ export const agreement = Agreements.ask({
 
       suffices: (_tenantId, agreed) => Effect.sync(() => covers(agreed, features.needed(CHECK))),
 
-      concerns: ({ tenantId, userId }) =>
-        provided(
-          Effect.gen(function* () {
-            // the least that has to be asked of somebody it has nothing to do with
-            const rounds = yield* history.taking(tenantId, userId)
-            return (yield* enabledIn(tenantId, rounds)).length > 0 && (yield* openFor(tenantId))
-          }).pipe(Effect.provideService(LlmFeatures, features)),
-        ).pipe(Effect.orDie),
+      concerns: ({ tenantId }) =>
+        provided(Effect.provideService(openFor(tenantId), LlmFeatures, features)).pipe(
+          Effect.orDie,
+        ),
 
       told: (tenantId, locale) =>
         Effect.map(features.confirmedIn(tenantId, CHECK), (confirmed) => {

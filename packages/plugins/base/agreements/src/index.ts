@@ -20,9 +20,9 @@ import { agreementsApiHandlers } from './server/http.ts'
 import { keepingLayer } from './server/keeping.ts'
 import { ownAgreements } from './server/own.ts'
 
-// What people say yes or no to for themselves: asked once, on the way in,
-// and kept where they find it again. What there is to say something to is
-// declared by whoever needs the answer (./plugin.ts).
+// What people say yes or no to for themselves: asked once, on the way in, and
+// kept where they find it again. What there is to say something to is declared
+// by whoever needs the answer (./plugin.ts).
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
@@ -45,7 +45,8 @@ const plugin = Plugin.define(
     title: text(m.title),
     visibility: AUTHENTICATED,
   }),
-  // a page that is open is left as it is and asked over: nothing on it is lost
+  // over a page that is open only once what somebody had agreed to has ended;
+  // the page is left as it is, and nothing on it is lost
   Ui.slot({
     key: overPage.key,
     id: ASK_PAGE,

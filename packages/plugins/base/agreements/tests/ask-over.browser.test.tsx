@@ -6,8 +6,9 @@ import type { OwnAgreement } from '../src/client/api.ts'
 import { askedOf, server } from './support/asked.tsx'
 import { renderScreen } from './support/screen.tsx'
 
-// Something to answer that comes up over a page somebody is working on. The
-// page stays, with all that was typed on it, and gets the keyboard back.
+// What somebody had agreed to ends while they work on a page, and they are asked
+// over it. The page stays, with all that was typed on it, and gets the keyboard
+// back.
 
 let mounted = 0
 function Work() {
@@ -24,7 +25,11 @@ const work = () => page.getByTestId('work')
 const typed = () => (work().element() as HTMLTextAreaElement).value
 const over = () => page.getByRole('dialog')
 
-/** a page that was opened with nothing to answer, and has something by now */
+/** what somebody had agreed to, and is not enough any more */
+const ended = (more: Partial<OwnAgreement> = {}) =>
+  askedOf({ answer: 'agreed', holds: false, due: true, lapsed: true, ...more })
+
+/** a page that was opened when nothing had ended */
 const open = async (asked: readonly OwnAgreement[]) => {
   const said = server(asked, { first: 'agreements/ask' } as never)
   await renderScreen({
@@ -49,7 +54,7 @@ beforeEach(() => page.viewport(1280, 800))
 
 describe('something to answer over an open page', () => {
   it('leaves what was being written as it is, and hands the keyboard back', async () => {
-    const said = await open([askedOf()])
+    const said = await open([ended()])
     await work().click()
     await userEvent.keyboard('写到一半的说明')
     const area = work().element() as HTMLTextAreaElement
@@ -78,7 +83,7 @@ describe('something to answer over an open page', () => {
   })
 
   it('waits for as long as somebody goes on typing', async () => {
-    await open([askedOf()])
+    await open([ended()])
     await work().click()
     for (let at = 0; at < 6; at += 1) {
       await userEvent.keyboard('写')
@@ -89,8 +94,8 @@ describe('something to answer over an open page', () => {
   })
 
   it('asks each of several, and then lets go', async () => {
-    const other = askedOf({ code: 'things.kept', name: '保存资料' })
-    const said = await open([askedOf(), other])
+    const other = ended({ code: 'things.kept', name: '保存资料' })
+    const said = await open([ended(), other])
     await expect.element(over(), { timeout: 4_000 }).toBeVisible()
     await over().getByRole('button', { name: '不同意' }).click()
     await expect.poll(() => said.sent.length).toBe(1)
@@ -103,9 +108,14 @@ describe('something to answer over an open page', () => {
     ])
   })
 
-  it('is not there where there is nothing to answer', async () => {
-    const said = await open([askedOf({ answer: 'agreed', due: false })])
-    await expect.poll(() => said.reads.due).toBeGreaterThan(0)
+  it('is not there for what waits until they come in again', async () => {
+    // never asked before; had said no; had agreed, and that goes on as it was
+    const said = await open([
+      askedOf(),
+      askedOf({ code: 'things.kept', answer: 'declined' }),
+      askedOf({ code: 'things.told', answer: 'agreed', holds: true }),
+    ])
+    await expect.poll(() => said.reads.lapsed).toBeGreaterThan(0)
     await new Promise((done) => setTimeout(done, 2_000))
     expect(over().elements()).toHaveLength(0)
     expect(said.reads.list).toBe(0)

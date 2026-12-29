@@ -403,7 +403,7 @@ const checks = async () => {
   await step('live channels', () => frozenLiveChannels(browser, batch))
   await step('every page of the plugins', () => pluginEntries(browser, scratch, batch))
   // the last: from here on somebody is led to another page than the one they ask for
-  await step('what is asked before any page', () => askedFirst(browser, scratch))
+  await step('what is asked before any page', () => askedFirst(browser))
 }
 
 let server: QualyServer | undefined

@@ -43,7 +43,7 @@ export default function AskDialog({
   readonly now: boolean
 }) {
   const { read, say } = useAnswers()
-  const one = read.isFetching ? undefined : read.data?.agreements.find(({ due }) => due)
+  const one = read.isFetching ? undefined : read.data?.agreements.find(({ lapsed }) => lapsed)
   const [open, setOpen] = useState(false)
   const before = useRef<Element | null>(null)
   useEffect(() => {

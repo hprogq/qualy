@@ -28,8 +28,8 @@ export const useAnswers = () => {
           agreements: (before?.agreements ?? []).map((one) => (one.code === now.code ? now : one)),
         }),
       )
-      queryClient.setQueryData(query.getSelfAgreementsDue.key(), {
-        due: all?.agreements.some(({ due }) => due) ?? false,
+      queryClient.setQueryData(query.getSelfAgreementsLapsed.key(), {
+        lapsed: all?.agreements.some(({ lapsed }) => lapsed) ?? false,
       })
     },
     // what was read is not what is asked any more: it is read again, and

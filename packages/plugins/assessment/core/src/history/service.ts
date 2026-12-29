@@ -26,7 +26,7 @@ import { formatAmount } from '../scoring/builtins.ts'
 import { calcParticipant } from '../scoring/calc.ts'
 import { participantRowByUser } from '../scoring/db.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
-import { peopleOf, roundsTaking } from '../roster/taking-db.ts'
+import { peopleOf } from '../roster/people-db.ts'
 import { dieQuery } from '../server/context.ts'
 import { orgTypesNamed, unitNames } from '../units/db.ts'
 import {
@@ -119,10 +119,6 @@ export const make = Effect.fn('AssessmentRoundHistory.make')(function* () {
       const row = yield* withDb(participantRowByUser(tenantId, batchId, userId))
       return row?.id ?? null
     }),
-
-    taking: Effect.fn('Assessment.roundsTaking')((tenantId, userId) =>
-      withDb(roundsTaking(tenantId, userId)),
-    ),
 
     people: Effect.fn('Assessment.roundPeople')((tenantId, batchId) =>
       withDb(peopleOf(tenantId, batchId)),

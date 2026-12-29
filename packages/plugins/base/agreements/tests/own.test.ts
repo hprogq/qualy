@@ -151,8 +151,10 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
         for (const who of [yes, no]) {
           expect(yield* own.due(who)).toBe(true)
           const [again] = yield* own.of(who, 'zh-CN')
-          // it is all or nothing where nobody says that less is enough
-          expect(again).toMatchObject({ holds: false, due: true })
+          // it is all or nothing where nobody says that less is enough, and
+          // what has ended is asked about at once, of whoever had agreed
+          expect(again).toMatchObject({ holds: false, due: true, lapsed: who === yes })
+          expect(yield* own.lapsed(who)).toBe(who === yes)
           expect(again!.told!.facts[0]!.lines).toEqual([
             { text: 'sends:name', fresh: false },
             { text: 'sends:history', fresh: true },
@@ -191,6 +193,8 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
 
         one.terms.conditions = ['sends:name', 'sends:history']
         expect(yield* asked).toMatchObject({ answer: 'agreed', holds: true, due: true })
+        // it goes on, so there is no hurry about the rest
+        expect(yield* own.lapsed(me)).toBe(false)
         // nor does anybody say no to what they were not shown
         expect(yield* refused('kept', before)).toMatchObject({ _tag: 'AGREEMENT_CHANGED' })
         expect(yield* say('kept', yield* digest)).toMatchObject({
@@ -216,8 +220,10 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
         one.terms.conditions = ['sends:name', 'sends:history', 'to:others']
         one.terms.needs = ['to:others']
         expect(yield* asked).toMatchObject({ answer: 'agreed', holds: false, due: true })
+        expect(yield* own.lapsed(me)).toBe(true)
         expect(yield* refused('kept', yield* digest)).toMatchObject({ _tag: 'AGREEMENT_CHANGED' })
         expect(yield* say('declined')).toMatchObject({ answer: 'declined', holds: false })
+        expect(yield* own.lapsed(me)).toBe(false)
       }),
     )
     // to keep to it is to change nothing
@@ -235,7 +241,7 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
         yield* own.answer(had, one.agreement.code, { answer: 'agreed', digest }, 'en-US')
         one.terms.concerned.clear()
         expect(yield* own.of(had, 'en-US')).toMatchObject([
-          { code: 'gone.by-now', told: null, answer: 'agreed', holds: true, due: false },
+          { code: 'gone.by-now', told: null, answer: 'agreed', due: false, lapsed: false },
         ])
         const say = (who: Principal, answer: 'agreed' | 'declined') =>
           own.answer(who, one.agreement.code, { answer, digest }, 'en-US')

@@ -60,15 +60,11 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           ).toMatchObject({
             _tag: 'ACCESS_DENIED',
           })
-          // nobody is asked about something that is not there
-          expect(yield* w.asks(w.users.luo)).toBeNull()
-          expect(yield* w.agreements.due(luo)).toBe(false)
           yield* w.begin
           const before = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
           const hers = yield* w.file(w.users.wen, [yield* w.upload(w.users.wen, photo())])
           yield* w.decisions.decide(w.admin, w.batchId, { enabled: true, repeats: null }, LOCALE)
-          // whoever files here is asked from now on, and nothing is read of anybody before
-          expect(yield* w.agreements.due(luo)).toBe(true)
+          // nothing is read of anybody who has not said that it may be
           yield* w.takenUp
           expect(yield* w.waiting(before.instanceId)).toBeNull()
 
@@ -88,16 +84,14 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       'cd-late',
       (w) =>
         Effect.gen(function* () {
-          // they agreed for another round of theirs, and it is for all of them
-          const other = yield* w.roundOf('上一年度')
-          const wanted = { enabled: true, repeats: null }
-          yield* w.decisions.decide(w.admin, other.batchId, wanted, LOCALE)
+          // they were asked when they first came in, before any round had it
+          expect(yield* w.agreements.due(w.principal(w.users.luo))).toBe(true)
           yield* w.agree(w.users.luo)
           yield* w.begin
           const waits = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
           const bare = yield* w.file(w.users.luo, [])
           expect(yield* w.waiting(waits.instanceId)).toBeNull()
-          yield* w.decisions.decide(w.admin, w.batchId, wanted, LOCALE)
+          yield* w.decisions.decide(w.admin, w.batchId, { enabled: true, repeats: null }, LOCALE)
           yield* w.takenUp
           expect(yield* w.waiting(waits.instanceId)).toBe('waiting')
           // there is nothing to read of the other, and nothing is said of it
@@ -162,7 +156,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       }),
     ))
 
-  it('asks each person once, for every round of theirs', () =>
+  it('asks everybody once, whatever they do here, for every round there will be', () =>
     inWorld('cd-person', (w) =>
       Effect.gen(function* () {
         const luo = w.principal(w.users.luo)
@@ -195,10 +189,15 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           agreed: 1,
           declined: 1,
         })
-        // somebody who is not in the round has nothing to say to it
-        const stranger = '00000000-0000-7000-8000-000000000001'
-        expect(yield* w.asks(stranger)).toBeNull()
-        expect(yield* Effect.flip(w.decline(stranger))).toMatchObject({
+        // whoever runs rounds or judges claims may come to file as well
+        for (const one of [w.users.admin, w.users.reviewer]) {
+          expect(yield* w.agreements.due(w.principal(one))).toBe(true)
+        }
+        // and nobody is asked about what their institution has not opened
+        yield* w.enable('close')
+        expect(yield* w.agreements.due(w.principal(w.users.reviewer))).toBe(false)
+        expect(yield* w.asks(w.users.reviewer)).toBeNull()
+        expect(yield* Effect.flip(w.decline(w.users.reviewer))).toMatchObject({
           _tag: 'AGREEMENT_UNAVAILABLE',
         })
       }),

@@ -23,13 +23,14 @@ export const askedOf = (more: Partial<OwnAgreement> = {}): OwnAgreement => ({
   answeredAt: null,
   holds: false,
   due: true,
+  lapsed: false,
   ...more,
 })
 
 export const server = (first: readonly OwnAgreement[], manifest: Partial<FakeManifest> = {}) => {
   let all = first
   const sent: unknown[] = []
-  const reads = { list: 0, due: 0 }
+  const reads = { list: 0, lapsed: 0 }
   return {
     sent,
     reads,
@@ -46,10 +47,10 @@ export const server = (first: readonly OwnAgreement[], manifest: Partial<FakeMan
             reads.list += 1
             return { agreements: all }
           }),
-        getSelfAgreementsDue: () =>
+        getSelfAgreementsLapsed: () =>
           Effect.sync(() => {
-            reads.due += 1
-            return { due: all.some(({ due }) => due) }
+            reads.lapsed += 1
+            return { lapsed: all.some(({ lapsed }) => lapsed) }
           }),
         putSelfAgreement: ({
           params,
@@ -68,6 +69,7 @@ export const server = (first: readonly OwnAgreement[], manifest: Partial<FakeMan
                     answeredAt: '2026-12-22T02:24:00.000Z',
                     holds: payload.answer !== 'declined',
                     due: false,
+                    lapsed: false,
                   }
                 : one,
             )

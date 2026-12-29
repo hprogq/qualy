@@ -19,8 +19,10 @@ export class OwnAgreements extends Context.Service<
   {
     /** everything that concerns somebody, or did when they answered */
     readonly of: (as: Principal, locale: SupportedLocale) => Effect.Effect<readonly OwnAgreement[]>
-    /** whether there is anything to ask them */
+    /** whether there is anything to ask them, once they come in */
     readonly due: (as: Principal) => Effect.Effect<boolean>
+    /** whether something they had agreed to has ended, which does not wait until they do */
+    readonly lapsed: (as: Principal) => Effect.Effect<boolean>
     readonly answer: (
       as: Principal,
       code: string,
@@ -76,6 +78,8 @@ interface Seen {
   readonly holds: boolean
   /** there is something to it now they were not shown */
   readonly due: boolean
+  /** they had agreed, and it no longer goes on by that */
+  readonly lapsed: boolean
 }
 
 const digestOf = ({ title, says, facts, declined, ends }: AgreementTold) =>
@@ -85,7 +89,7 @@ const digestOf = ({ title, says, facts, declined, ends }: AgreementTold) =>
 
 const viewOf = (
   { code, name, icon }: Bound,
-  { shown, last, holds, due }: Seen,
+  { shown, last, holds, due, lapsed }: Seen,
   locale: SupportedLocale,
 ): OwnAgreement => {
   // to somebody who said no, what they were shown is not news
@@ -115,6 +119,7 @@ const viewOf = (
     answeredAt: last?.answeredAt.toISOString() ?? null,
     holds,
     due,
+    lapsed,
   }
 }
 
@@ -145,16 +150,13 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
     last: Standing | null,
   ) {
     const agreed = last?.agreed ?? []
-    return {
-      shown,
-      last,
-      holds:
-        agreed.length > 0 &&
-        (shown === null ||
-          covers(agreed, shown.conditions) ||
-          (yield* one.suffices?.(tenantId, agreed) ?? Effect.succeed(false))),
-      due: shown !== null && (last === null || !covers(last.shown, shown.conditions)),
-    } satisfies Seen
+    const holds =
+      agreed.length > 0 &&
+      (shown === null ||
+        covers(agreed, shown.conditions) ||
+        (yield* one.suffices?.(tenantId, agreed) ?? Effect.succeed(false)))
+    const due = shown !== null && (last === null || !covers(last.shown, shown.conditions))
+    return { shown, last, holds, due, lapsed: due && agreed.length > 0 && !holds } satisfies Seen
   })
 
   return OwnAgreements.of({
@@ -181,6 +183,24 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
           for (const one of catalog) {
             const last = yield* answerOf(as.tenantId, one.code, as.userId)
             if (last !== null && covers(last.shown, yield* one.conditions(as.tenantId))) continue
+            if (yield* one.concerns(as)) return true
+          }
+          return false
+        }),
+      ),
+    ),
+
+    // Asked by every open page now and then: whoever agreed to nothing is done
+    // after one read, and so is whoever was shown all there is.
+    lapsed: Effect.fn('Agreements.lapsed')((as) =>
+      withDb(
+        Effect.gen(function* () {
+          const { tenantId, userId } = as
+          for (const one of catalog) {
+            const last = yield* answerOf(tenantId, one.code, userId)
+            if (last === null || last.agreed.length === 0) continue
+            if (covers(last.shown, yield* one.conditions(tenantId))) continue
+            if (yield* one.suffices?.(tenantId, last.agreed) ?? Effect.succeed(false)) continue
             if (yield* one.concerns(as)) return true
           }
           return false

@@ -19,10 +19,10 @@ export const agreementsApiHandlers = HttpApiBuilder.group(
         }),
       )
       .handle(
-        'getSelfAgreementsDue',
-        Effect.fn('agreements.due.handler')(function* () {
+        'getSelfAgreementsLapsed',
+        Effect.fn('agreements.lapsed.handler')(function* () {
           const own = yield* OwnAgreements
-          return { due: yield* own.due(yield* CurrentUser) }
+          return { lapsed: yield* own.lapsed(yield* CurrentUser) }
         }),
       )
       .handle(

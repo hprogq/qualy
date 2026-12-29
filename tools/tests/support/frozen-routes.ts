@@ -109,7 +109,7 @@ export const FROZEN_ROUTES = [
   'GET /iam/self/sign-in-days',
   'GET /iam/self/account-changes',
   'GET /iam/self/agreements',
-  'GET /iam/self/agreements/due',
+  'GET /iam/self/agreements/lapsed',
   'PUT /iam/self/agreements/answers/{code}',
   'GET /iam/self/sessions',
   'DELETE /iam/self/sessions/{sessionId}',

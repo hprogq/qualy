@@ -18,7 +18,6 @@ import {
 import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
 import { LANGUAGE } from '../support/formula-chain.ts'
 import { accounts, check, type Scratch, site } from './run.ts'
-import { startedBatchFor } from './world.ts'
 
 // What a page may do under the policy and the reader's grants.
 
@@ -599,29 +598,27 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
  * it: nobody sees the page they asked for first, or an empty one. Once it is
  * answered they go on to where they were going, and it is not in the way again.
  */
-export const askedFirst = async (browser: Browser, scratch: Scratch) => {
-  const batch = await startedBatchFor(scratch, 'RSC asked first')
+export const askedFirst = async (browser: Browser) => {
   const cookie = await sessionOf('admin')
-  const write = async <Answer>(method: string, address: string, input: object) => {
+  const write = async <Answer>(address: string, input: object) => {
     const response = await fetch(`${site}/api${address}`, {
-      method,
+      method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
       body: JSON.stringify(input),
     })
     if (!response.ok) {
-      throw new Error(`${method} ${address}: ${response.status} ${await response.text()}`)
+      throw new Error(`${address}: ${response.status} ${await response.text()}`)
     }
     return (await response.json()) as Answer
   }
-  // the institution opens something people have to agree to, and a round has it on
+  // the institution opens something everybody in it is asked about
   const opening = {
     kind: 'enable',
     capabilities: ['assessment.check'],
     details: { legalName: 'Acceptance', department: 'Records', contact: 'records@example.edu' },
   }
-  const { digest } = await write<{ digest: string }>('POST', '/llm/settings/preview', opening)
-  await write('POST', '/llm/settings/change', { ...opening, digest, accepted: true })
-  await write('PUT', `/assessment/batches/${batch}/checks/policy`, { enabled: true, repeats: null })
+  const { digest } = await write<{ digest: string }>('/llm/settings/preview', opening)
+  await write('/llm/settings/change', { ...opening, digest, accepted: true })
 
   const going = '/account/profile?from=acceptance'
   await pageFirstScreen(browser, {
@@ -653,5 +650,20 @@ export const askedFirst = async (browser: Browser, scratch: Scratch) => {
     check('is not in the way again once it is answered', there(at()), { at: page.url() })
   } finally {
     await context.close()
+  }
+  // whoever runs the place is a person like any other
+  const running = await signedInContext(browser, 'admin')
+  try {
+    const opened = await running.newPage()
+    await opened.goto(`${site}/organization/users`)
+    check(
+      'asks an administrator as it asks everybody',
+      new URL(opened.url()).pathname === '/agreements',
+      {
+        at: opened.url(),
+      },
+    )
+  } finally {
+    await running.close()
   }
 }

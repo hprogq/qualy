@@ -37,6 +37,8 @@ const agreement = Schema.Struct({
   holds: Schema.Boolean,
   /** they are to be asked: they said nothing yet, or not to what it is now */
   due: Schema.Boolean,
+  /** they had agreed, and what they agreed to is no longer enough: they are asked at once */
+  lapsed: Schema.Boolean,
 })
 
 export const agreementsApiGroup = HttpApiGroup.make('agreements').add(
@@ -45,8 +47,8 @@ export const agreementsApiGroup = HttpApiGroup.make('agreements').add(
     success: Schema.Struct({ agreements: Schema.Array(agreement) }),
   }).middleware(Authenticated),
   // asked by every open page now and then, so it answers this one thing
-  HttpApiEndpoint.get('getSelfAgreementsDue', '/iam/self/agreements/due', {
-    success: Schema.Struct({ due: Schema.Boolean }),
+  HttpApiEndpoint.get('getSelfAgreementsLapsed', '/iam/self/agreements/lapsed', {
+    success: Schema.Struct({ lapsed: Schema.Boolean }),
   }).middleware(Authenticated),
   HttpApiEndpoint.put('putSelfAgreement', '/iam/self/agreements/answers/:code', {
     params: Schema.Struct({ code: Schema.String.check(Schema.isMaxLength(63)) }),
