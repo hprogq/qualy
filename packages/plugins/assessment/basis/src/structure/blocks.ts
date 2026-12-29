@@ -1,5 +1,5 @@
 import {
-  closingOf,
+  closingsOf,
   HEADING_MOST,
   leftOut,
   type LeftWhy,
@@ -56,6 +56,8 @@ export interface Block {
 export interface Cut {
   readonly blocks: readonly Block[]
   readonly left: ReadonlyMap<string, LeftWhy>
+  /** what stands under each of its ends, of what is left out */
+  readonly closings: readonly (readonly string[])[]
   /** the lines at its very beginning that only name it; they are among the blocks as well */
   readonly titles: readonly string[]
 }
@@ -196,8 +198,8 @@ const captionsOf = (
 export const cut = (all: readonly SourceLine[]): Cut => {
   const { left: around, named } = leftOut(all)
   const within = all.filter(({ id }) => !around.has(id))
-  const closing = closingOf(within, (text) => readingsOf(text).some(({ apart }) => apart))
-  const left = new Map([...around, ...[...closing].map((id) => [id, 'closing'] as const)])
+  const closings = closingsOf(within, readingsOf)
+  const left = new Map([...around, ...closings.flat().map((id) => [id, 'closing'] as const)])
   const sheet = sheetOf(
     all.filter(({ id }) => !left.has(id)),
     named,
@@ -209,6 +211,7 @@ export const cut = (all: readonly SourceLine[]): Cut => {
   const aside = new Set(sheet.lines.flatMap((line) => (setRight(line) ? [line.id] : [])))
   return {
     left,
+    closings,
     titles: sheet.lines.slice(0, titlesOf(sheet)).map(({ id }) => id),
     blocks: finished(gather(walk(sheet, homes), told, aside)),
   }

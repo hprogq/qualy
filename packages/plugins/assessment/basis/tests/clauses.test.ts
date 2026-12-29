@@ -266,6 +266,16 @@ describe('a file that was sent out', () => {
     ])
   })
 
+  it('is called without the room its name is printed with', () => {
+    const { name } = said(`
+      关于印发《职工培训学时管理办法（试行）》的通知
+      现予印发，请遵照执行。
+      职工培训学时管理办 法（试行）
+      ${RULES}
+    `)
+    expect(name).toBe('职工培训学时管理办法（试行）')
+  })
+
   it('has what stands over its name left with the name, and is no letter for it', () => {
     const { name, left } = said(`
       附件1
@@ -287,6 +297,41 @@ describe('a file that was sent out', () => {
     expect(left).toEqual([['title', '1-1']])
     expect(clauses[0]).toBe('各单位：')
     expect(clauses.at(-1)).toContain('2026年3月2日起施行')
+  })
+
+  it('is signed before what is appended to it, and what is appended is kept', () => {
+    const { clauses, left } = said(`
+      职工培训学时管理办法
+      一、参加培训的，按实际时长计算学时。
+      二、获奖的可以另计学时。【集体获奖的减半。】
+      培训管理处
+      学时认定工作小组
+      2026年3月2日
+      附件1：
+      培训记录表由本人填写。
+      人事处 王某
+      2026年3月3日填写，次日交回。
+    `)
+    expect(left).toEqual([
+      ['title', '1-1'],
+      ['closing', '1-4', '1-5', '1-6'],
+    ])
+    expect(clauses.join('')).toContain('【集体获奖的减半。】')
+    expect(clauses.join('')).toContain('次日交回')
+  })
+
+  it('keeps a day that somebody writes something under, and one of a list of them', () => {
+    const { left } = said(`
+      一、参加培训的，按实际时长计算学时。
+      二、获奖的可以另计学时。
+      王某
+      2026年3月2日
+      今天下午参加了培训，记两个学时。
+      王某
+      2026年3月3日
+      今天没有培训。
+    `)
+    expect(left.filter(([why]) => why === 'closing')).toEqual([])
   })
 
   it('has who else it went to and when it was sent left out under its end', () => {

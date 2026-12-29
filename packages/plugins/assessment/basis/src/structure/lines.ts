@@ -21,6 +21,9 @@ export interface SourceLine {
 /** why a line is in none of the parts: the last of them is who sent it out and when, under its end */
 export type LeftWhy = 'furniture' | 'contents' | 'closing'
 
+/** the numbers a line may begin with, by their shapes; one that is apart has room after it */
+type ShapesOf = (text: string) => readonly { readonly shape: string; readonly apart: boolean }[]
+
 /** a figure with room after it and none before, where letters are set without any */
 const ROOM =
   /(?<=(?:^|[^\s\d.,:：~～/\-–—])\d[\d.,:：%％~～/\-–—]*)[ \u00a0\u2009]+(?=\p{sc=Han})/gu
@@ -169,20 +172,32 @@ const CLOSING_WIDE = 60
 /** a year as it is written in figures, in words or by the reign */
 const YEAR = /(?:1[89]|20)\d{2}|[〇○零一二三四五六七八九]{4}年|(?:明治|大正|昭和|平成|令和)/u
 /** a sentence that is over */
-const OVER = /[。.!?！？；;][”"』」)）]?\s*$/u
+const OVER = /[。.!?！？；;][”"』」)）】\]〕]?\s*$/u
 /** 抄送：…, cc: … */
 const LABELLED = /^\s*\p{L}[\p{L}\s]{0,14}[：:]/u
+/** as many lines as whoever signs has a name of */
+const SIGNERS_MOST = 4
+/** the marks and letters a day is written with beside its figures, and one word at most: 3 August 2026 */
+const DAY_MARKS = /[\d\s年月日号.,/\-–〇○零一二三四五六七八九十]|明治|大正|昭和|平成|令和|元/gu
+
+/** a day, and nothing else on its line */
+const dayAlone = ({ text, cells }: SourceLine): boolean => {
+  const year = YEAR.exec(text)
+  if (year === null || cells !== undefined || widthOf(text) > CLOSING_WIDE) return false
+  const others = `${text.slice(0, year.index)} ${text.slice(year.index + year[0].length)}`
+  return (
+    /[\d一二三四五六七八九十]/u.test(others) &&
+    /^(?:\p{Script=Latin}{3,10})?$/u.test(others.replace(DAY_MARKS, ''))
+  )
+}
 
 /**
  * What stands under the end of a file and is none of it: who sent it out and
  * on which day, and whom else it went to. Told by a day that stands in no
  * sentence, with nothing beside it that is a sentence or has a number.
  */
-export const closingOf = (
-  lines: readonly SourceLine[],
-  /** whether a line begins with a number of the kind the file counts by */
-  numbered: (text: string) => boolean,
-): ReadonlySet<string> => {
+const underTheEnd = (lines: readonly SourceLine[], shapesOf: ShapesOf): readonly string[] => {
+  const numbered = (text: string) => shapesOf(text).some(({ apart }) => apart)
   const short = ({ text }: SourceLine) => widthOf(text.replace(/\s/gu, '')) <= CLOSING_WIDE
   const isDay = (line: SourceLine) => YEAR.test(line.text) && short(line) && !OVER.test(line.text)
   const fits = (from: number): boolean => {
@@ -199,10 +214,71 @@ export const closingOf = (
   }
   for (let from = Math.max(1, lines.length - CLOSING_MOST); from < lines.length; from += 1) {
     if (OVER.test(lines[from - 1]!.text) && fits(from)) {
-      return new Set(lines.slice(from).map(({ id }) => id))
+      return lines.slice(from).map(({ id }) => id)
     }
   }
-  return new Set()
+  return []
+}
+
+/**
+ * The same where something is appended to what was signed: the names under a
+ * last sentence and a day by itself, with an annex or another page after
+ * them. A letter in front of a regulation is signed as well, and keeps that:
+ * it is told from what it sends by having no numbers.
+ */
+const beforeAnnexes = (
+  lines: readonly SourceLine[],
+  shapesOf: ShapesOf,
+): readonly (readonly string[])[] => {
+  const prominent = standingOut(lines)
+  const signs = (at: number): boolean => {
+    const { text, cells } = lines[at]!
+    return (
+      cells === undefined &&
+      widthOf(text.replace(/\s/gu, '')) <= CLOSING_WIDE &&
+      !OVER.test(text) &&
+      !LABELLED.test(text) &&
+      !prominent.has(at) &&
+      shapesOf(text).length === 0
+    )
+  }
+  const met = new Map<string, number>()
+  let counted = false
+  return lines.flatMap((line, at) => {
+    for (const { shape } of shapesOf(line.text)) {
+      met.set(shape, (met.get(shape) ?? 0) + 1)
+      counted ||= met.get(shape)! > 1
+    }
+    if (!counted || !dayAlone(line)) return []
+    const next = lines[at + 1]
+    if (
+      next === undefined ||
+      (next.page === line.page &&
+        !prominent.has(at + 1) &&
+        !LABELLED.test(next.text) &&
+        shapesOf(next.text).length === 0)
+    ) {
+      return []
+    }
+    for (let from = at - 1; from > 0 && at - from <= SIGNERS_MOST && signs(from); from -= 1) {
+      if (OVER.test(lines[from - 1]!.text)) return [lines.slice(from, at + 1).map(({ id }) => id)]
+    }
+    return []
+  })
+}
+
+/** what stands under the ends of a file, one after another */
+export const closingsOf = (
+  lines: readonly SourceLine[],
+  /** the numbers a line may begin with */
+  shapesOf: ShapesOf,
+): readonly (readonly string[])[] => {
+  const last = underTheEnd(lines, shapesOf)
+  const held = new Set(last)
+  return [
+    ...beforeAnnexes(lines, shapesOf).filter((ids) => !ids.some((id) => held.has(id))),
+    ...(last.length === 0 ? [] : [last]),
+  ]
 }
 
 /** where a sentence ends, or a part of one that a line may end with */

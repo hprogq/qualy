@@ -1,5 +1,6 @@
 import { type Block, type Cut } from '../structure/blocks.ts'
 import {
+  joined,
   type LeftWhy,
   mayName,
   plainWords,
@@ -131,6 +132,14 @@ const articlesOf = (blocks: readonly Block[]): string | null => {
 
 /** a name of fewer letters than this is found in any words */
 const NAME_LEAST = 4
+/** what a regulation is called, which is often set wide or over two lines where it is printed large */
+const calledBy = (printed: string): string =>
+  printed
+    .split('\n')
+    .map((line) => line.trim())
+    .reduce((all, line) => joined(all, line, new Set()))
+    .replace(/(?<=\p{sc=Han})\s+(?=\p{sc=Han})/gu, '')
+
 /** as much of a name as has to stand in the letter: it may be called there without who issued it */
 const NAMED_LEAST = 0.6
 /** as much of a file stands under a heading that is set over all of it */
@@ -175,6 +184,7 @@ export const clausesOf = ({
   blocks,
   titles,
   left,
+  closings,
 }: Cut): {
   readonly clauses: readonly ClauseDraft[]
   readonly left: readonly LeftOut[]
@@ -442,14 +452,13 @@ export const clausesOf = ({
   if (letter.length > 0) {
     around.push({ lines: letter.flatMap(({ lines }) => lines), why: 'letter', clauses: letter })
   }
-  const closing = [...left].flatMap(([id, why]) => (why === 'closing' ? [id] : []))
-  if (closing.length > 0) around.push({ lines: closing, why: 'closing' })
+  for (const lines of closings) around.push({ lines, why: 'closing' })
   return {
     clauses,
     left: [
       ...around,
       ...[...left].flatMap(([id, why]) => (why === 'closing' ? [] : [{ lines: [id], why }])),
     ],
-    name: own === null ? null : own.text.replace(/\s*\n\s*/gu, ''),
+    name: own === null ? null : calledBy(own.text),
   }
 }
