@@ -101,8 +101,9 @@ const styles = stylex.create({
 })
 
 const WIDE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u3000-\u303f\uff00-\uffef]/u
+/** as much room as a number takes in the weight of the one that is in sight */
 const wide = (words: string) =>
-  [...words].reduce((sum, letter) => sum + (WIDE.test(letter) ? 13 : 7), 0)
+  [...words].reduce((sum, letter) => sum + (WIDE.test(letter) ? 13 : 8.5), 2)
 
 /** what an article is about: as the file says it, as somebody or a model does, or by how it begins */
 const aboutOf = (row: Row): string =>
