@@ -4,6 +4,7 @@ import { Effect } from 'effect'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { Assessment } from '../src/server/index.ts'
+import { accept } from './support/review-rounds.ts'
 import { GATED, ok, one, run, runningBatch, seed, type Seeded } from './support/round.ts'
 
 // A `nearestRole` step nobody holds anywhere above the participant is a
@@ -421,5 +422,77 @@ describe.runIf(postgresAvailable)('a vacant step', () => {
       current_node_id: result.classA,
     })
     expect(result.decided).toBe('approved')
+  })
+
+  // What stops a round can change while it stays stopped, and the alert
+  // tells an administrator what to mend by the reason it gives.
+  it('says why a stopped round waits now, not why it was stopped', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('rv-reason-moves')
+          const assessment = yield* Assessment
+          const monitor = yield* vacantRole(f)
+          yield* runSql(sql`
+            insert into role_permissions (tenant_id, role_id, permission_id)
+            select ${f.t}, ${monitor}, p.id from permissions p
+            where p.code = 'assessment.review.process'`)
+          const g = yield* runningBatch(f, {
+            profile: REVIEW_OPEN,
+            stages: [
+              {
+                ...classStep(f, 'class'),
+                selector: { kind: 'roleAt', nodeTypeId: f.classType, roleIds: [monitor] },
+              },
+            ],
+          })
+          // the class's only monitor is the one filing
+          const appoint = Effect.gen(function* () {
+            const grant = one<{ id: string }>(
+              yield* runSql(sql`
+                insert into role_grants (tenant_id, user_id, role_id, org_node_id, coverage)
+                values (${f.t}, ${f.s1}, ${monitor}, ${f.classA}, 'self') returning id`),
+            ).id
+            yield* accept(f.t, g.batch.id, f.s1, grant)
+            return grant
+          })
+          const grant = yield* appoint
+          const s1 = f.principal(f.s1)
+          const entry = yield* assessment.createEntry(
+            f.t,
+            { itemId: g.item.id, participantId: g.p1, payload: {} },
+            s1,
+          )
+          const round = (yield* assessment.setEntryStatus(f.t, entry.id, 'in_review', s1))
+            .currentReviewInstanceId!
+          const reasons = Effect.gen(function* () {
+            yield* assessment.patrolReviewRounds
+            const alerts = yield* assessment.reviewAlerts(f.t, g.batch.id, f.principal(f.admin))
+            return {
+              round: (yield* standing(round)).blocked_reason,
+              alert: alerts.groups.map((group) => group.reason),
+            }
+          })
+          const conflicted = yield* reasons
+          yield* runSql(sql`update role_grants set revoked_at = now() where id = ${grant}`)
+          const vacant = yield* reasons
+          yield* appoint
+          const again = yield* reasons
+          const said = one<{ many: number }>(
+            yield* runSql(sql`
+              select count(*)::int as many from review_events
+              where review_instance_id = ${round} and kind <> 'submitted'`),
+          ).many
+          return { conflicted, vacant, again, said }
+        }),
+      ),
+    )
+    const both = (reason: string) => ({ round: reason, alert: [reason] })
+    expect(result.conflicted).toEqual(both('no-independent-reviewer'))
+    expect(result.vacant).toEqual(both('no-assignee'))
+    expect(result.again).toEqual(both('no-independent-reviewer'))
+    // stopped once, however many times the reason moved
+    expect(result.said).toBe(1)
   })
 })

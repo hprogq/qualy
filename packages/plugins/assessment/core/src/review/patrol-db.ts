@@ -10,6 +10,8 @@ export interface PatrolRow {
   id: string
   batchId: string
   state: 'active' | 'blocked'
+  /** why nobody could act when it was last looked at; null while somebody can */
+  blockedReason: string | null
   currentRoute: 'normal' | 'escalation'
   currentStageId: string
   /** the frozen routes, for reading the current stage's quorum */
@@ -40,6 +42,7 @@ export const openInstances = (tenantId: string) =>
         .select([
           'ri.id',
           'ri.state',
+          'ri.blockedReason',
           'ri.currentRoute',
           'ri.currentStageId',
           'ri.effectivePolicy',
@@ -60,6 +63,7 @@ export const openInstances = (tenantId: string) =>
           id: row.id,
           batchId: row.batchId,
           state: row.state as PatrolRow['state'],
+          blockedReason: row.blockedReason ?? null,
           currentRoute: row.currentRoute as PatrolRow['currentRoute'],
           currentStageId: row.currentStageId,
           effectivePolicy: row.effectivePolicy,

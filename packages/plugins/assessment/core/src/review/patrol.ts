@@ -236,6 +236,24 @@ export const makePatrolMethods = ({ withDb }: ServiceContext): PatrolMethods => 
             if (yield* moveRound('active', 'blocked', 'assignee-not-found', reason)) blocked += 1
           } else if (round.state === 'blocked' && actionable) {
             if (yield* moveRound('blocked', 'active', 'assignee-found', null)) released += 1
+          } else if (round.state === 'blocked' && round.blockedReason !== reason) {
+            // Still stuck, and no longer for the reason it gives: the last
+            // holder of a step only its own filer could have judged has left
+            // it, say. The alert tells an administrator what to mend by this
+            // word, so it follows what the sweep found. Nothing happened to
+            // the round, and its history says nothing.
+            yield* dieQuery(
+              withDb(
+                setInstanceState({
+                  tenantId,
+                  instanceId: round.id,
+                  from: 'blocked',
+                  to: 'blocked',
+                  blockedReason: reason,
+                  at: { route: round.currentRoute, stageId: round.currentStageId },
+                }),
+              ),
+            )
           }
         }
       }
