@@ -374,6 +374,13 @@ describe('the way a claim went', () => {
     // four behind and three ahead are read as they are
     const short = [...long.slice(0, 5), ...long.slice(6, 10)]
     expect(foldedOf(short).every((one) => one.kind === 'row')).toBe(true)
+    // one that was sent on to another step begins where it stands, and stands there once
+    const sentOn = foldedOf(long.slice(6))
+    expect(sentOn.map((one) => (one.kind === 'row' ? one.row.key : one.side))).toEqual([
+      'now6',
+      'ahead7',
+      'after',
+    ])
   })
 })
 

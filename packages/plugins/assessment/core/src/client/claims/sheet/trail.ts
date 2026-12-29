@@ -429,7 +429,8 @@ export const foldedOf = (rows: readonly TrailRow[]): readonly FoldedRow[] => {
   const after = rows.slice(at + 1)
   const passed = before.filter((row) => row.mark === 'passed').length
   return [
-    drawn(first),
+    // one sent on to another step begins where it stands
+    ...(at === 0 ? [] : [drawn(first)]),
     ...(passed > KEPT.before
       ? [
           { kind: 'fold', key: 'before', side: 'before', count: passed - 1 } as const,
