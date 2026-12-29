@@ -7,7 +7,7 @@ import { Bone, Outline, OutlineStrip } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { BenchSkeleton } from './BenchSkeleton.tsx'
+import { BenchSkeleton, BenchTitleOutline } from './BenchSkeleton.tsx'
 
 // The whole bench before even its run is known. It takes the window from the
 // start, as the bench does: the bars around it standing down only as the
@@ -18,16 +18,32 @@ const styles = stylex.create({
   bar: {
     display: 'flex',
     boxSizing: 'border-box',
-    height: 52,
+    height: { default: 64, [breakpoints.phone]: 52 },
     flexShrink: 0,
     alignItems: 'center',
     gap: 18,
     paddingInline: { default: 24, [breakpoints.phone]: layout.pageGutter },
-    borderBlockEndWidth: 1,
+    borderBlockEndWidth: { default: 1, [breakpoints.phone]: 0 },
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.border,
   },
-  run: { width: 74, marginInlineStart: 'auto' },
+  // in the bar on a desk; in the hand it has a line of its own under it
+  claim: {
+    display: { default: 'flex', [breakpoints.phone]: 'none' },
+    marginInlineStart: 24,
+  },
+  waits: {
+    display: { default: 'flex', [breakpoints.phone]: 'none' },
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: 9,
+    marginInlineStart: 'auto',
+  },
+  run: {
+    width: { default: 150, [breakpoints.phone]: 190 },
+    marginInlineStart: { default: 14, [breakpoints.phone]: 'auto' },
+  },
+  keys: { display: 'flex', gap: 20, marginInlineStart: 6 },
 })
 
 export function BenchOutline() {
@@ -36,11 +52,21 @@ export function BenchOutline() {
       <ScreenFill cover />
       <div {...stylex.props(styles.bar)}>
         <Bone w={78} h={13} />
-        <Bone w={208} h={11} />
-        <span {...stylex.props(styles.run)}>
-          <OutlineStrip legend={0} pieces={6} />
+        <span {...stylex.props(styles.claim)}>
+          <BenchTitleOutline />
         </span>
-        <Bone w={96} h={13} />
+        <span {...stylex.props(styles.waits)}>
+          <Bone w={116} h={12} />
+          <Bone w={132} h={11} />
+        </span>
+        <span {...stylex.props(styles.run)}>
+          <OutlineStrip legend={0} pieces={12} />
+        </span>
+        <Bone w={48} h={13} />
+        <span {...stylex.props(styles.keys)}>
+          <Bone w={16} h={12} />
+          <Bone w={16} h={12} />
+        </span>
       </div>
       <BenchSkeleton />
     </Outline>

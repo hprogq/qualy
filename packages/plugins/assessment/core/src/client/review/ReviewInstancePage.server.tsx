@@ -79,6 +79,13 @@ export default function ReviewInstance({
         keyed('listScoreGroups', batch, (client) => client.assessment.listScoreGroups(batch)),
         keyed('listReviewQueue', run, (client) => client.assessment.listReviewQueue(run)),
         keyed('listOtherClaims', others, (client) => client.assessment.listOtherClaims(others)),
+        // what somebody who looked at the material before has to say stands
+        // beside the fields it is about: later, it would push them about
+        ...(review == null || review.context === null
+          ? []
+          : [
+              keyed('getReviewAdvice', round, (client) => client.assessment.getReviewAdvice(round)),
+            ]),
         ...(claim === undefined
           ? []
           : [
