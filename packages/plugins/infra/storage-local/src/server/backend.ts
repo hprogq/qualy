@@ -229,6 +229,21 @@ export const localBackend = (root: string): StorageBackend => ({
       } satisfies LocalUploadPayload,
     }),
 
+  // received as an upload is, in one piece
+  write: ({ reservationId, key, bytes }) =>
+    Effect.tryPromise({
+      try: () =>
+        receiveInto(root, {
+          reservationId,
+          key,
+          maxBytes: BigInt(bytes.byteLength),
+          body: (async function* () {
+            yield bytes
+          })(),
+        }),
+      catch: fault('write'),
+    }).pipe(Effect.asVoid),
+
   stat: (key) => Effect.tryPromise({ try: () => statLocal(root, key), catch: fault('stat') }),
 
   read: ({ key }) =>

@@ -322,6 +322,47 @@ describe.skipIf(!postgresAvailable)('server-side attachment reads', () => {
     await context?.dispose()
   })
 
+  it('keeps what the server made of a file as a file like any other', async () => {
+    const { tenantId, ownerUserId } = owner()
+    const backend = memoryBackend()
+    const bytes = Buffer.from('a picture of the third page')
+    const { kept, bound } = ok(
+      await run(
+        context.url,
+        backend,
+        Effect.gen(function* () {
+          const storage = yield* Storage
+          const made = yield* storage.keep({
+            tenantId,
+            ownerUserId,
+            filename: 'page-3.jpg',
+            mime: 'image/jpeg',
+            bytes,
+          })
+          return {
+            kept: made,
+            bound: yield* storage.bind({ tenantId, attachmentId: made.id, ownerUserId }),
+          }
+        }),
+      ),
+    )
+    expect(kept).toMatchObject({
+      status: 'staged',
+      filename: 'page-3.jpg',
+      declaredMime: 'image/jpeg',
+      size: BigInt(bytes.byteLength),
+    })
+    // staged until something refers to it, and swept where nothing ever does
+    expect(bound.status).toBe('bound')
+    expect(backend.keys()).toEqual([`attachments/${tenantId}/${kept.id}`])
+    const row = await context.row<{ made: boolean; ticket: string }>(
+      `select a.made, r.status as ticket from storage_attachments a
+       join storage_upload_reservations r on r.attachment_id = a.id where a.id = $1`,
+      [kept.id],
+    )
+    expect(row).toEqual({ made: true, ticket: 'completed' })
+  })
+
   it('authorizes before reading and keeps the completed revision', async () => {
     const { tenantId, ownerUserId } = owner()
     const backend = memoryBackend('memory', { versioned: true })

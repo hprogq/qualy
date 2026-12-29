@@ -127,6 +127,10 @@ export const memoryBackend = (
           expiresAt: request.grantExpiresAt.toISOString(),
         },
       }),
+    write: ({ key, bytes }) =>
+      Effect.sync(() => {
+        append(key, bytes, Date.now())
+      }),
     stat: (key) =>
       Effect.suspend(() => {
         if (fail('stat')) return Effect.die(new Error('memory backend was told to fail stat'))

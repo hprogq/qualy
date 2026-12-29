@@ -39,6 +39,7 @@ const expected = (error: unknown) =>
 const OPERATIONS = [
   'prepare_upload',
   'complete_upload',
+  'keep',
   'metadata',
   'bind',
   'open',

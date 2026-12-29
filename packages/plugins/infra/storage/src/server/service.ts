@@ -101,6 +101,15 @@ export interface PrepareUploadInput {
   readonly maxFileBytes?: bigint | undefined
 }
 
+export interface KeepInput {
+  readonly tenantId: string
+  readonly ownerUserId: string
+  readonly filename: string
+  readonly mime: string
+  /** at least one of them */
+  readonly bytes: Uint8Array
+}
+
 export type PrepareUploadError = UploadRefused | BackendUnavailable
 export type CompleteUploadError = ReservationNotFound | ReservationInvalid | BackendUnavailable
 export type BindError = AttachmentNotFound | AttachmentInvalid
@@ -133,6 +142,13 @@ export class Storage extends Context.Service<
       readonly ownerUserId: string
       readonly reservationId: string
     }) => Effect.Effect<AttachmentMeta, CompleteUploadError>
+    /**
+     * Keeps bytes the server made of something else, a picture of a page of a
+     * file say, as an attachment like any other: read the one way all of them
+     * are, and staged until something refers to it and binds it. Whoever it
+     * was made for is named as its owner and pays nothing for it.
+     */
+    readonly keep: (input: KeepInput) => Effect.Effect<AttachmentMeta, BackendUnavailable>
     readonly metadata: (input: {
       readonly tenantId: string
       readonly attachmentId: string
@@ -389,6 +405,7 @@ const make = () =>
               // the revision the checks above were about, and so the only
               // one this attachment will ever read back
               storageVersion: stat.revision ?? null,
+              made: reservation.made,
               now,
             })
             return yield* attachmentOf({
@@ -411,6 +428,52 @@ const make = () =>
         Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
         Effect.withSpan('Storage.completeUpload'),
         measured('complete_upload'),
+      )
+
+    const keep = (input: KeepInput) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const backend = yield* backends.forWrite
+        const grantExpiresAt = now + limits.uploadGrantTtlMinutes * 60 * 1000
+        // a ticket like an upload's: an object that was written while the
+        // process went away is found by it and swept
+        const ticket = yield* transaction(
+          Effect.gen(function* () {
+            const attachmentId = yield* nextAttachmentId
+            const key = objectKeyOf(input.tenantId, attachmentId)
+            const reservationId = yield* insertReservation({
+              tenantId: input.tenantId,
+              ownerUserId: input.ownerUserId,
+              attachmentId,
+              backend: backend.code,
+              storageKey: key,
+              filename: input.filename,
+              declaredMime: input.mime,
+              reservedBytes: BigInt(input.bytes.byteLength),
+              made: true,
+              grantExpiresAt,
+              cleanupAfter: grantExpiresAt + limits.uploadCleanupGraceMinutes * 60 * 1000,
+              now,
+            })
+            return { reservationId, key }
+          }),
+        )
+        yield* backend.write({ ...ticket, mime: input.mime, bytes: input.bytes })
+        return yield* completeUpload({
+          tenantId: input.tenantId,
+          ownerUserId: input.ownerUserId,
+          reservationId: ticket.reservationId,
+        }).pipe(
+          // nobody else knows of the ticket, and its object is there
+          Effect.catchTags({
+            STORAGE_RESERVATION_NOT_FOUND: (error) => Effect.die(error),
+            STORAGE_RESERVATION_INVALID: (error) => Effect.die(error),
+          }),
+        )
+      }).pipe(
+        Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        Effect.withSpan('Storage.keep'),
+        measured('keep'),
       )
 
     const metadata = (input: { tenantId: string; attachmentId: string }) =>
@@ -571,6 +634,7 @@ const make = () =>
     return Storage.of({
       prepareUpload: (input) => withDb(prepareUpload(input)),
       completeUpload: (input) => withDb(completeUpload(input)),
+      keep: (input) => withDb(keep(input)),
       metadata: (input) => withDb(metadata(input)),
       metadataMany: (input) => withDb(metadataMany(input)),
       alike: (input) => withDb(alike(input)),

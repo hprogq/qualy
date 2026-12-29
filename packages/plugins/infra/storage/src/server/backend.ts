@@ -6,7 +6,8 @@ import type { UploadGrant } from '../upload.ts'
 //
 // Upload bytes go from the browser to the store directly. The provider grants
 // that write, checks what arrived, opens browser delivery links, streams
-// originals for server-side processing, and deletes objects.
+// originals for server-side processing, takes what the server itself made of
+// them, and deletes objects.
 //
 // There is no promote or copy step. The key an upload is authorized for is the
 // key the object keeps. What makes the attachment immutable is that a
@@ -141,6 +142,17 @@ export interface StorageBackend {
   readonly prepareUpload: (
     request: PrepareUploadRequest,
   ) => Effect.Effect<UploadGrant, BackendUnavailable>
+
+  /**
+   * Puts bytes the server made itself at a key nothing was written to yet.
+   * What they came to is asked of `stat`, as it is for an upload.
+   */
+  readonly write: (input: {
+    readonly reservationId: string
+    readonly key: string
+    readonly mime: string
+    readonly bytes: Uint8Array
+  }) => Effect.Effect<void, BackendUnavailable>
 
   /** what the store says about the object at the key now, or null when there is none */
   readonly stat: (key: string) => Effect.Effect<BlobStat | null, BackendUnavailable>

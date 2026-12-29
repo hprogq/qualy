@@ -61,6 +61,7 @@ export interface ReservationRow {
   filename: string
   declaredMime: string
   reservedBytes: bigint
+  made: boolean
   status: ReservationStatus
   grantExpiresAt: number
   cleanupAfter: number
@@ -96,6 +97,7 @@ const reservationColumns = [
   'filename',
   'declaredMime',
   'reservedBytes',
+  'made',
   'status',
 ] as const
 
@@ -116,6 +118,7 @@ const toReservation = (row: Record<string, unknown>): ReservationRow => ({
   filename: String(row['filename']),
   declaredMime: String(row['declaredMime']),
   reservedBytes: bytesOf(row['reservedBytes']),
+  made: row['made'] === true,
   status: String(row['status']) as ReservationStatus,
   grantExpiresAt: msOf(row['grantExpiresMs']) ?? 0,
   cleanupAfter: msOf(row['cleanupAfterMs']) ?? 0,
@@ -213,8 +216,11 @@ export const usageOf = (input: { tenantId: string; ownerUserId: string; rateWind
           const attachments = () =>
             eb.selectFrom('Attachment as a').where('a.tenantId', '=', input.tenantId)
           const ownReservations = () =>
-            reservations().where('r.ownerUserId', '=', input.ownerUserId)
-          const ownAttachments = () => attachments().where('a.ownerUserId', '=', input.ownerUserId)
+            reservations()
+              .where('r.ownerUserId', '=', input.ownerUserId)
+              .where('r.made', '=', false)
+          const ownAttachments = () =>
+            attachments().where('a.ownerUserId', '=', input.ownerUserId).where('a.made', '=', false)
           const count = () => eb.fn.countAll<string>().as('n')
           return [
             ownReservations()
@@ -276,6 +282,7 @@ export const insertReservation = (input: {
   filename: string
   declaredMime: string
   reservedBytes: bigint
+  made?: boolean
   grantExpiresAt: number
   cleanupAfter: number
   now: number
@@ -293,6 +300,7 @@ export const insertReservation = (input: {
           filename: input.filename,
           declaredMime: input.declaredMime,
           reservedBytes: input.reservedBytes,
+          made: input.made ?? false,
           status: 'issued',
           grantExpiresAt: at(input.grantExpiresAt),
           cleanupAfter: at(input.cleanupAfter),
@@ -389,6 +397,7 @@ export const insertAttachment = (input: {
   etag: string | null
   storageKey: string
   storageVersion: string | null
+  made: boolean
   now: number
 }) =>
   db.query((k) =>
@@ -407,6 +416,7 @@ export const insertAttachment = (input: {
         etag: input.etag,
         storageKey: input.storageKey,
         storageVersion: input.storageVersion,
+        made: input.made,
         status: 'staged',
         createdAt: at(input.now),
       })

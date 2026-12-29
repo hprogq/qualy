@@ -67,6 +67,47 @@ describe('what the store is asked, and what comes back', () => {
     expect(stat!.integrityValue).toBe('18446744073709551615')
   })
 
+  // What the server writes itself is as private as what a browser uploads, and
+  // as final: the same header that a browser's credential insists on.
+  it('writes what the server made under its key, and never over anything', async () => {
+    let asked: Record<string, unknown> = {}
+    answers('putObject', async (options: never) => {
+      asked = options
+      return {}
+    })
+    await Effect.runPromise(
+      cosBackend(settings).write({
+        reservationId: 'r',
+        key: 'attachments/t/a',
+        mime: 'image/jpeg',
+        bytes: new Uint8Array([1, 2, 3]),
+      }),
+    )
+    expect(asked).toMatchObject({
+      Bucket: settings.bucket,
+      Region: settings.region,
+      Key: 'attachments/t/a',
+      ContentLength: 3,
+      ContentType: 'image/jpeg',
+      Headers: { 'x-cos-forbid-overwrite': 'true' },
+    })
+    expect(asked).not.toHaveProperty('ACL')
+    expect(Buffer.from(asked['Body'] as Uint8Array)).toEqual(Buffer.from([1, 2, 3]))
+
+    answers('putObject', async () => {
+      throw refusal(409)
+    })
+    const refused = await Effect.runPromiseExit(
+      cosBackend(settings).write({
+        reservationId: 'r',
+        key: 'attachments/t/a',
+        mime: 'image/jpeg',
+        bytes: new Uint8Array([1]),
+      }),
+    )
+    expect(Exit.isFailure(refused)).toBe(true)
+  })
+
   // An object that is not there is an answer, not a fault: a sweeper that
   // may run twice and a claim whose upload never landed both ask this.
   it('reads a missing object as nothing, and every other refusal as a fault', async () => {

@@ -33,6 +33,8 @@ export const UploadReservation = defineEntity({
     storageKey: p.string().length(255),
     filename: p.string().length(255),
     declaredMime: p.string().length(127),
+    /** the server writes this one itself; it costs nobody's allowance */
+    made: p.boolean().default(false),
     /** what it may weigh, and what it costs the owner's allowance meanwhile */
     reservedBytes: p.bigint(),
     status: p.string().length(31).default('issued'),
@@ -119,6 +121,12 @@ export const Attachment = defineEntity({
      * same key is never what comes back. Null where the store keeps one.
      */
     storageVersion: p.string().length(255).nullable(),
+    /**
+     * The server made it of something else - a picture of a page of a file -
+     * and nobody uploaded it. It is kept, read and authorized as any other,
+     * and weighs on the tenant and not on whoever it was made for.
+     */
+    made: p.boolean().default(false),
     status: p.string().length(31).default('staged'),
     boundAt: p.datetime().nullable(),
     createdAt: p.datetime().defaultRaw('now()'),

@@ -163,6 +163,35 @@ export const backendContract = (subject: () => BackendUnderTest): readonly Contr
       },
     },
     {
+      name: 'takes what the server made itself as it takes an upload',
+      run: async () => {
+        const { backend, write, fetch } = subject()
+        const target = key()
+        const bytes = Buffer.from('a picture of the third page')
+        await run(
+          backend.write({ reservationId: randomUUID(), key: target, mime: 'image/jpeg', bytes }),
+        )
+        const stat = await run(backend.stat(target))
+        assert(stat !== null, 'what the server wrote should be there')
+        assert(stat!.size === BigInt(bytes.byteLength), 'and as large as it was')
+        // it stands as an upload does: nothing written to its key later is ever read for it
+        if (backend.revisions === undefined) {
+          await rejects(
+            write(target, Buffer.from('second')),
+            'writing over what the server wrote should be refused',
+          )
+        } else await write(target, Buffer.from('second, never checked'))
+        const opened = await run(
+          backend.open(
+            { key: target, revision: stat!.revision },
+            { filename: 'page-3.jpg', mime: 'image/jpeg' },
+          ),
+        )
+        const read = await served(opened, fetch)
+        if (read !== undefined) assert(read.equals(bytes), 'the store should hand back its bytes')
+      },
+    },
+    {
       name: 'deletes, and deleting again is still success',
       run: async () => {
         const { backend, write } = subject()

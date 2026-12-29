@@ -102,6 +102,35 @@ describe.skipIf(!postgresAvailable)('storage quota', () => {
     expect(reasonIn(exit)).toBe('owner-quota-exceeded')
   })
 
+  it('charges nobody but the tenant for what the server makes', async () => {
+    const { tenantId, ownerUserId } = owner()
+    const made = (bytes: number) =>
+      Effect.flatMap(Storage, (storage) =>
+        storage.keep({
+          tenantId,
+          ownerUserId,
+          filename: 'page.jpg',
+          mime: 'image/jpeg',
+          bytes: new Uint8Array(bytes),
+        }),
+      )
+    const own = await run(
+      context.url,
+      memoryBackend(),
+      Effect.gen(function* () {
+        yield* made(5_000)
+        // the owner has all of an allowance that is smaller than what was made for them
+        return yield* prepare({ tenantId, ownerUserId, size: 900n })
+      }),
+      { maxStoredBytesPerOwner: 1000n, maxStagedBytesPerOwner: 1000n, prepareRatePerHour: 1 },
+    )
+    expect(ok(own).attachmentId).toBeTruthy()
+    const all = await run(context.url, memoryBackend(), prepare({ tenantId, ownerUserId }), {
+      tenantHardBytes: 5_500n,
+    })
+    expect(reasonIn(all)).toBe('tenant-quota-exceeded')
+  })
+
   it('stops one tenant filling the deployment', async () => {
     const tenantId = randomUUID()
     const exit = await run(

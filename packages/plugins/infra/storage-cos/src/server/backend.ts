@@ -283,6 +283,20 @@ export const cosBackend = (
         })),
       ),
 
+    // private as the bucket is, and nothing else written to the key before it
+    write: ({ key, mime, bytes }) =>
+      Effect.tryPromise({
+        try: () =>
+          cos.putObject({
+            ...object(key),
+            Body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+            ContentLength: bytes.byteLength,
+            ContentType: mime,
+            Headers: { 'x-cos-forbid-overwrite': 'true' },
+          }),
+        catch: (cause) => backendFailure('write', cause),
+      }).pipe(Effect.asVoid),
+
     /**
      * What the bucket says about the object.
      *
