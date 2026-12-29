@@ -272,7 +272,7 @@ export const makeBackground = (deps: {
           const callId = yield* calls
             .reserve({
               tenantId,
-              refusal: features.refusal(tenantId, capability, true),
+              refusal: features.refusal(tenantId, capability, { step: step?.id, lock: true }),
               code: capability,
               step: step?.id,
               dataClass: strictestOf(classes),
@@ -354,7 +354,7 @@ export const makeBackground = (deps: {
                 errorCode: null,
               })
               .pipe(Effect.orDie)
-            const closed = yield* features.refusal(tenantId, capability)
+            const closed = yield* features.refusal(tenantId, capability, { step: step?.id })
             if (closed !== null || !(yield* basis)) {
               return yield* Effect.fail(new LlmResultDiscarded({ callId }))
             }

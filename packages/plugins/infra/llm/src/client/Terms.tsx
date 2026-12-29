@@ -37,6 +37,7 @@ const styles = stylex.create({
     minHeight: 45,
     marginInline: -24,
     marginBlockEnd: -12,
+    paddingBlock: 10,
     paddingInline: 24,
     borderTopWidth: 1,
     borderTopStyle: 'solid',
@@ -55,6 +56,7 @@ const styles = stylex.create({
   waits: { cursor: 'default', fontWeight: 400, color: tokens.mutedForeground },
   title: { lineHeight: '34px', marginBlockEnd: 14 },
   line: { fontSize: 14, lineHeight: '26px' },
+  whole: { margin: 0, marginBlockEnd: 12, fontSize: 15, lineHeight: '22px', fontWeight: 600 },
 })
 
 /** an agreement is read across a page; one ability's terms are a few lines */
@@ -115,6 +117,7 @@ export function Declaration({
 export function TermsDialog({
   open,
   title,
+  first,
   body,
   declaration,
   action,
@@ -124,6 +127,8 @@ export function TermsDialog({
 }: {
   open: boolean
   title: string
+  /** what is to be seen before all of it */
+  first?: ReactNode
   body: string
   declaration: string
   action: string
@@ -140,7 +145,11 @@ export function TermsDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody data-testid="ai-terms">
-          <TermsText>{underTitle(body)}</TermsText>
+          {first}
+          <section>
+            {first && <h3 {...stylex.props(styles.whole)}>{m.review_whole()}</h3>}
+            <TermsText>{underTitle(body)}</TermsText>
+          </section>
         </DialogBody>
         <Declaration own checked={agreed === body} onChange={(on) => agree(on ? body : null)}>
           {declaration}

@@ -6,7 +6,6 @@ import { linkStyles } from '@qualy/ui/link-styles'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '@qualy/web-runtime/when'
 import type { CapabilityState, SettingsView, UseView } from '../../api.ts'
-import { conditionChanges } from '../condition-changes.ts'
 import { operatorFacts } from '../facts.ts'
 import type { Stage } from '../stage.ts'
 import { Budget } from './Budget.tsx'
@@ -64,9 +63,6 @@ function Told({
   onReview: () => void
 }) {
   const { service } = settings
-  const what = conditionChanges(service)
-    .map(({ name }) => name)
-    .join(m.list_and())
   const note: ReactNode =
     stage === 'before' ? (
       !service.available && (
@@ -88,7 +84,7 @@ function Told({
         data-testid="ai-paused"
         {...(service.available ? { act: link(m.told_review(), onReview) } : {})}
       >
-        {service.available ? m.told_paused({ what }) : m.told_unavailable()}
+        {service.available ? m.told_paused() : m.told_unavailable()}
       </ToldNote>
     ) : spent !== null ? (
       <ToldNote due data-testid="ai-spent">

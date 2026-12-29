@@ -20,6 +20,7 @@ import {
   decode,
   keyOf,
   operationTerm,
+  serves,
   snapshot,
   type Ready,
 } from './conditions.ts'
@@ -216,19 +217,31 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
           caps.flatMap((c) => current.get(c.code) ?? []),
           locale,
         )
+        // one that has its own model may go on where the service itself waits
+        const above = rows.find((r) => r.feature === root.code)
+        const ready = current.get(root.code)
+        const served = ({ code }: { readonly code: string }) =>
+          !!above?.enabled &&
+          !!ready &&
+          serves(above, ready, caps.find((one) => one.code === code)!.kind)
         return {
           service,
-          details: institution(rows.find((r) => r.feature === root.code)),
+          details: institution(above),
           operator: deployment.operator
             ? { name: deployment.operator.name, contact: deployment.operator.contact }
             : null,
           version: agreementVersion,
           providers,
           capabilities: children.map((s) =>
-            s.state === 'on' && service.state !== 'on' ? { ...s, state: service.state } : s,
+            s.state === 'on' && !served(s)
+              ? { ...s, state: service.enabled ? ('paused' as const) : ('off' as const) }
+              : s,
           ),
           needsAttention:
-            service.enabled && [service, ...children].some((s) => s.state === 'paused'),
+            service.enabled &&
+            [service, ...children].some(
+              (s) => s.state === 'paused' || (s.enabled && s.added.length > 0),
+            ),
         }
       }),
     )

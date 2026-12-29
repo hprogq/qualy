@@ -16,15 +16,7 @@ import {
   LlmTenantNoticeChanged,
 } from '../tenant-errors.ts'
 import { db, lockTenant } from './db.ts'
-import {
-  agreementVersion,
-  covers,
-  decode,
-  load,
-  minus,
-  snapshot,
-  type Ready,
-} from './conditions.ts'
+import { agreementVersion, decode, holds, load, minus, snapshot, type Ready } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { bodyDigest, checkDetails, type TenantDetails } from './disclosure.ts'
 
@@ -259,11 +251,7 @@ export const management = Effect.fn('Llm.management')(function* (
                     action: g.kind,
                     feature,
                     before: snapshot(c, config, row, locale).state,
-                    after: on
-                      ? config && covers(conditions, config.terms)
-                        ? 'on'
-                        : 'paused'
-                      : 'off',
+                    after: !on ? 'off' : config && holds({ conditions }, config) ? 'on' : 'paused',
                     added: minus(conditions, old),
                     removed: minus(old, conditions),
                   },

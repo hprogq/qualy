@@ -12,11 +12,12 @@ import {
 } from '@qualy/plugin-database/testkit'
 import { compileFeatures, type AiBackground } from '../src/plugin.ts'
 import { permits, profileByCode, type ModelProfile } from '../src/profiles.ts'
-import { derive } from '../src/server/conditions.ts'
+import { derive, keyOf } from '../src/server/conditions.ts'
 import { LlmConfig, type LlmSettings } from '../src/server/config.ts'
 import { db } from '../src/server/db.ts'
 import { makeOutflow, makePace } from '../src/server/pace.ts'
 import { rerankUrl } from '../src/server/rerank.ts'
+import { LlmFeatures } from '../src/server/features.ts'
 import { Llm, type GenerateObjectRequest } from '../src/server/service.ts'
 import {
   scriptedProvider,
@@ -71,6 +72,13 @@ const deployment = (over: Partial<LlmSettings> = {}) =>
     ]),
     ...over,
   })
+
+/** who answers for the steps it can do without, and for none of the others */
+const ELSEWHERE = {
+  _tag: 'destination',
+  id: letters.recipientId,
+  region: letters.regionId,
+} as const
 
 const Letter = Schema.Struct({ from: Schema.String, pages: Schema.NullOr(Schema.Number) })
 const said = (content: string, over: Partial<{ incomplete: 'length' }> = {}): ProviderReply => ({
@@ -339,6 +347,40 @@ describe.runIf(postgresAvailable)('the steps of an ability', () => {
         }),
     ))
 
+  it('goes on without what has come to a step it can do without', () =>
+    on([said('{"from":"Lin","pages":2}')], ({ llm, asked, provider, tenantId }) =>
+      Effect.gen(function* () {
+        // it was opened when one provider answered for all of it
+        yield* runSql(sql`
+          update llm_features
+          set conditions = (
+            select jsonb_agg(one) from jsonb_array_elements(conditions) one
+            where one->>'_tag' <> 'destination' or one->>'id' = ${flash.recipientId})
+          where tenant_id = ${tenantId} and feature = ${sorting.code}`)
+        yield* llm.generateObject({ ...asked, ...letter, step: 'read' })
+        const others: readonly Effect.Effect<unknown, unknown, any>[] = [
+          llm.generateText({ ...asked, step: 'locate', prompt: 'Copy it.', maxOutputTokens: 500 }),
+          llm.embed({ ...asked, step: 'place', texts: ['a'] }),
+          llm.rank({ ...asked, step: 'order', query: 'stamps', documents: ['a'], top: 1 }),
+        ]
+        for (const refused of others) {
+          expect(yield* Effect.flip(refused)).toMatchObject({
+            _tag: 'LLM_REFUSED',
+            reason: 'step-unconfirmed',
+          })
+        }
+        // nothing went out for them, and nothing was written down
+        expect(provider.requests).toHaveLength(1)
+        expect(yield* ledger(tenantId)).toHaveLength(1)
+        // whoever is asked about it is asked about as much as was confirmed
+        const features = yield* LlmFeatures
+        const confirmed = yield* features.confirmedIn(tenantId, sorting.code)
+        expect(confirmed).toEqual(expect.arrayContaining([...features.needed(sorting.code)]))
+        expect(confirmed).not.toContain(keyOf(ELSEWHERE))
+        expect(features.needed(sorting.code, 'place')).toContain(keyOf(ELSEWHERE))
+      }),
+    ))
+
   it('refuses a question that is none of its own', () =>
     on([], ({ llm, asked }) =>
       Effect.gen(function* () {
@@ -376,6 +418,20 @@ describe('what an institution is told of the steps', () => {
     expect(destinations({ spareProfiles: new Map([['mail.sorting', spare]]) })).toContain(
       spare.code,
     )
+  })
+
+  it('is told apart: what all of it rests on, and what only a step it can do without does', () => {
+    const rests = (over: Partial<LlmSettings> = {}, step?: string) =>
+      terms(over)!.needs(step).map(keyOf)
+    for (const step of [undefined, 'read']) {
+      expect(rests({}, step)).not.toContain(keyOf(ELSEWHERE))
+    }
+    for (const step of ['locate', 'place', 'order']) {
+      expect(rests({}, step)).toEqual([...rests(), keyOf(ELSEWHERE), ...rests({}, step).slice(-1)])
+    }
+    // where the reading itself may go there, nothing of it goes on without that
+    const spare = allowing(profileByCode('bailian/qwen3.8-flash')!)
+    expect(rests({ spareProfiles: new Map([['mail.sorting', spare]]) })).toContain(keyOf(ELSEWHERE))
   })
 
   it('leaves out a step no model serves here, unless the ability is nothing without it', () => {

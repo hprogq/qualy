@@ -215,6 +215,62 @@ describe.runIf(postgresAvailable)('a background ability', () => {
     }
   })
 
+  it('goes on where only the conversations of the service wait to be confirmed', async () => {
+    const db = await createTestContext('llm-background-apart')
+    try {
+      const as = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('apart')
+            yield* change(admin, { kind: 'enable', capabilities: [talk.code, minutes.code] })
+            return admin
+          }),
+          { features: [feature, talk, minutes] },
+        ),
+      )
+      const wider = {
+        ...feature,
+        data: [...feature.data, { id: 'test.more', label: literal('More'), class: 'synthetic' }],
+      } satisfies typeof feature
+      const provider = scriptedProvider([reply('Tuesdays')])
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = yield* LlmFeatures
+            const refusals = Effect.all(
+              [talk, minutes].map(({ code }) => f.refusal(as.tenantId, code)),
+            )
+            expect((yield* ask(as.tenantId)).value).toEqual({ decisions: ['Tuesdays'] })
+            expect(yield* refusals).toEqual(['needs-confirmation', null])
+            const settings = yield* f.admin.settings(as, 'zh-CN')
+            expect(settings.service.state).toBe('paused')
+            expect(settings.capabilities.map(({ code, state }) => [code, state])).toEqual([
+              [talk.code, 'paused'],
+              [minutes.code, 'on'],
+            ])
+            // an agreement that is another one holds up all of it
+            yield* runSql(sql`
+              update llm_features
+              set conditions = (
+                select jsonb_agg(one) from jsonb_array_elements(conditions) one
+                where one->>'_tag' <> 'agreement')
+              where feature = ${feature.code}`)
+            expect(yield* refusals).toEqual(['needs-confirmation', 'needs-confirmation'])
+            expect((yield* f.admin.settings(as, 'zh-CN')).capabilities).toMatchObject([
+              { state: 'paused' },
+              { state: 'paused' },
+            ])
+          }),
+          { features: [wider, talk, minutes], provider },
+        ),
+      )
+    } finally {
+      await db.dispose()
+    }
+  })
+
   it('is told when an institution closes it, or the service it belongs to', () => {
     const closed: string[] = []
     const told = {

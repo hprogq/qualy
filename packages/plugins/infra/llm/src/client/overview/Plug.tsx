@@ -7,8 +7,7 @@ import { Switch } from '@qualy/ui/switch'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import type { CapabilityState, ProviderView } from '../../api.ts'
-import { conditionChanges } from '../condition-changes.ts'
-import type { Stage } from '../stage.ts'
+import { type Stage, waitsFor } from '../stage.ts'
 import { Cell } from './Cell.tsx'
 import { ProviderCard } from './ProviderCard.tsx'
 import { sizes } from './sizes.stylex.ts'
@@ -64,6 +63,7 @@ const styles = stylex.create({
     textWrap: 'pretty',
   },
   due: { color: tokens.warningForeground },
+  review: { marginInlineStart: 6, color: 'inherit' },
   held: { display: 'inline-flex', borderRadius: 999 },
   providers: { display: 'grid', gap: 12 },
 })
@@ -122,7 +122,7 @@ export function Plug({
       ? 'none'
       : stage === 'off'
         ? 'held'
-        : stage === 'paused' || spent || ability.state === 'paused'
+        : spent || ability.state === 'paused'
           ? 'due'
           : 'on'
   const goes = abilities.flatMap((ability, from) =>
@@ -154,10 +154,7 @@ export function Plug({
           {abilities.map((ability, from) => {
             const stands = standing(ability)
             const { code, name, available, enabled } = ability
-            const paused = stage === 'on' && ability.state === 'paused' && available
-            const what = conditionChanges(ability)
-              .map((change) => change.name)
-              .join(m.list_and())
+            const waits = stage === 'on' ? waitsFor(ability) : null
             const begins = lit.some((one) => one.from === from)
             return (
               <div
@@ -169,7 +166,7 @@ export function Plug({
                 {...stylex.props(
                   styles.ability,
                   begun && !enabled && styles.flat,
-                  (!begun || paused) && styles.keyed,
+                  (!begun || waits === 'all') && styles.keyed,
                   begins && styles.lit,
                 )}
               >
@@ -188,16 +185,27 @@ export function Plug({
                   >
                     {name}
                   </button>
-                  <p {...stylex.props(styles.says, paused && styles.due)}>
-                    {paused
-                      ? m.ability_paused({ what })
-                      : available
-                        ? ability.purpose
-                        : m.ability_unconfigured()}
+                  <p {...stylex.props(styles.says, waits !== null && styles.due)}>
+                    {waits === 'all'
+                      ? m.ability_paused()
+                      : waits === 'some'
+                        ? m.ability_partly()
+                        : available
+                          ? ability.purpose
+                          : m.ability_unconfigured()}
+                    {waits === 'some' && (
+                      <button
+                        type="button"
+                        onClick={() => onReview(ability)}
+                        {...stylex.props(linkStyles.link, styles.review)}
+                      >
+                        {m.told_review()}
+                      </button>
+                    )}
                   </p>
                 </span>
                 {begun &&
-                  (paused ? (
+                  (waits === 'all' ? (
                     <Button variant="outline" size="sm" onClick={() => onReview(ability)}>
                       {m.told_review()}
                     </Button>

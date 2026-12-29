@@ -33,6 +33,7 @@ export const outcomeOf = (error: LlmError): Outcome => {
         case 'call-budget':
         case 'unconfigured':
         case 'not-permitted':
+        case 'step-unconfirmed':
           return { means: 'unanswerable', reason: error.reason }
         case 'run-budget':
           return { means: 'failed', reason: 'run-budget', final: true }

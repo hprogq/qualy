@@ -1,4 +1,4 @@
-import type { SettingsView } from '../api.ts'
+import type { CapabilityState, SettingsView } from '../api.ts'
 
 /**
  * Where an institution stands with AI: never turned on, turned off again, in
@@ -14,6 +14,18 @@ export const stageOf = ({ service, details }: Pick<SettingsView, 'service' | 'de
     : details === null
       ? 'before'
       : 'off'
+
+/**
+ * How much of an open ability waits for somebody to confirm what has come to
+ * it: all of it, only what is new, or nothing.
+ */
+export const waitsFor = ({
+  enabled,
+  available,
+  state,
+  added,
+}: CapabilityState): 'all' | 'some' | null =>
+  !enabled || !available || added.length === 0 ? null : state === 'paused' ? 'all' : 'some'
 
 /** what a page of this one is about: one of the three, or an ability by its code */
 export const AGREEMENT = 'agreement'

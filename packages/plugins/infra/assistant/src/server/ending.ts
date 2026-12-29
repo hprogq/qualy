@@ -43,6 +43,7 @@ const TOLD: { readonly [code: string]: Broken } & Record<
   LLM_RESULT_DISCARDED: 'changed',
   'tenant-disabled': 'changed',
   'needs-confirmation': 'changed',
+  'step-unconfirmed': 'changed',
   'no-basis': 'changed',
   unconfigured: 'unavailable',
   'not-permitted': 'unavailable',

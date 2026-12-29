@@ -11,6 +11,7 @@ import {
   type AiData,
   type AiFeature,
   type AiOperation,
+  type AiStep,
 } from '../plugin.ts'
 import { PROVIDER_RECORDS, type ModelProfile } from '../profiles.ts'
 import { db } from './db.ts'
@@ -68,6 +69,12 @@ export const dataTerm = ({ id, class: kind }: AiData): Term => ({
   id,
   ...(kind === 'personal' ? { class: kind } : {}),
 })
+/** and whoever answers for it, where they do */
+const destinationTerm = ({ recipientId, regionId }: ModelProfile): Term => ({
+  _tag: 'destination',
+  id: recipientId,
+  region: regionId,
+})
 /** and something it may do */
 export const operationTerm = ({ id, reach, undo }: AiOperation): Term => ({
   _tag: 'operation',
@@ -90,6 +97,16 @@ export const derive = (
   const host = feature.kind === 'conversation' ? serviceIn(catalog) : feature
   if (!host) return
   const asked: ModelProfile[] = []
+  const sent = (models: readonly ModelProfile[], step?: AiStep): readonly Term[] => [
+    ...models.map(destinationTerm),
+    ...feature.data
+      .filter(({ id }) => step?.data === undefined || step.data.includes(id))
+      .map(dataTerm),
+  ]
+  /** what each step is sent, and to whom */
+  const own = new Map<string, readonly Term[]>()
+  /** and as much of that as the ability cannot do without */
+  const base: Term[] = []
   // one with steps asks nothing besides them
   if (feature.kind !== 'background' || steps.length === 0) {
     const classes =
@@ -99,6 +116,7 @@ export const derive = (
     asked.push(answers)
     const spare = host === feature ? spareOf(settings, feature.code, classes) : undefined
     if (spare) asked.push(spare)
+    base.push(...sent(asked))
   }
   for (const step of steps) {
     const classes = classesOf(feature, step)
@@ -108,7 +126,11 @@ export const derive = (
       return
     }
     const spare = spareOf(settings, feature.code, classes, step)
-    asked.push(answers, ...(spare ? [spare] : []))
+    const models = [answers, ...(spare ? [spare] : [])]
+    asked.push(...models)
+    const terms = sent(models, step)
+    own.set(step.id, terms)
+    if (!step.optional) base.push(...terms)
   }
   const profile = asked[0]
   const operator =
@@ -129,7 +151,7 @@ export const derive = (
   const destinations = new Set<string>()
   for (const model of profiles) {
     const record = PROVIDER_RECORDS[model.provider]
-    const term: Term = { _tag: 'destination', id: model.recipientId, region: model.regionId }
+    const term = destinationTerm(model)
     if (destinations.has(keyOf(term))) continue
     destinations.add(keyOf(term))
     const name = PROVIDER_NAMES[model.provider]
@@ -173,9 +195,46 @@ export const derive = (
   const terms = decode(pairs.map(([term]) => term))
   const explain = (locale: SupportedLocale) =>
     pairs.map(([term, label]) => ({ key: keyOf(term), label: render(label, { locale }) }))
-  return { feature, profile, profiles, terms, explain }
+
+  // What only a step it can do without rests on may wait for somebody's word
+  // while the rest goes on under the word there is.
+  const apart = new Set(minus([...own.values()].flat(), base))
+  /** what has to be confirmed for one step of it to run, or for it to run at all */
+  const needs = (step?: string): readonly Term[] => [
+    ...terms.filter((term) => !apart.has(keyOf(term))),
+    ...((step !== undefined && own.get(step)) || []),
+  ]
+  return { feature, profile, profiles, terms, needs, explain }
 }
 export type Ready = NonNullable<ReturnType<typeof derive>>
+
+/** what an institution last confirmed, as its row has it */
+type Accepted = { readonly conditions: unknown } | undefined
+const acceptedIn = (row: Accepted): readonly Term[] => decode(row?.conditions ?? [])
+/**
+ * Whether what an institution confirmed is enough for an ability to run, or
+ * for one step of it to. What came to it since, and only a step it can do
+ * without rests on, holds up that step and nothing else.
+ */
+export const holds = (row: Accepted, { needs }: Pick<Ready, 'needs'>, step?: string): boolean =>
+  covers(acceptedIn(row), needs(step))
+/** what an institution confirmed of it, as far as it is still a part of it */
+export const confirmed = (row: Accepted, { terms }: Pick<Ready, 'terms'>): readonly Term[] => {
+  const accepted = new Set(acceptedIn(row).map(keyOf))
+  return terms.filter((term) => accepted.has(keyOf(term)))
+}
+/**
+ * Whether the service lets one of its abilities run. One in a conversation
+ * goes by all of its terms. One that works by itself has its own model and
+ * its own data, and rests on the agreement and on who runs the deployment.
+ */
+export const serves = (row: Accepted, service: Ready, kind: AiFeature['kind']): boolean =>
+  covers(
+    acceptedIn(row),
+    kind === 'background'
+      ? service.terms.filter(({ _tag }) => _tag === 'agreement' || _tag === 'operator')
+      : service.terms,
+  )
 export const load = (tenantId: string, feature: string, lock = false) =>
   db.query((k) => {
     const query = k
@@ -196,7 +255,7 @@ export const snapshot = (
   const accepted = decode(row?.conditions ?? [])
   const state: 'off' | 'on' | 'paused' = !row?.enabled
     ? 'off'
-    : current && covers(accepted, now)
+    : current && holds(row, current)
       ? 'on'
       : 'paused'
   return {

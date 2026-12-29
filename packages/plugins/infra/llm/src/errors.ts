@@ -12,6 +12,8 @@ export type LlmRefusedReason =
   | 'tenant-disabled'
   /** it was opened under terms that no longer describe what this deployment would send */
   | 'needs-confirmation'
+  /** what this one step is sent, or to whom, came to the ability since; the rest of it goes on */
+  | 'step-unconfirmed'
   /** what the ability says must hold for this data did not, just before it would have been sent */
   | 'no-basis'
   /** no model this deployment may use is configured for the ability */

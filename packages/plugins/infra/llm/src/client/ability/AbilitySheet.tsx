@@ -18,10 +18,9 @@ import { PageLink } from '@qualy/web-runtime'
 import { useWhen } from '@qualy/web-runtime/when'
 import { Shares } from '@qualy/web-table/shares'
 import type { CapabilityState, ProviderView, ReachView, UseView } from '../../api.ts'
-import { conditionChanges } from '../condition-changes.ts'
 import { Days, Figures } from '../overview/Figures.tsx'
 import { modelFacts } from '../facts.ts'
-import type { Stage } from '../stage.ts'
+import { type Stage, waitsFor } from '../stage.ts'
 import * as m from '#messages'
 
 // One ability by itself: what it reads, what it may do and how that is taken
@@ -133,7 +132,7 @@ function Operations({ ability }: { ability: CapabilityState }) {
   const asks = (always: boolean) => (always ? m.op_always() : m.op_session())
   const reaches = (reach: 'own' | 'shared') => (reach === 'shared' ? m.op_shared() : m.op_own())
   // one it has only just come to have is told apart, and only while it is to be confirmed
-  const fresh = (key: string) => ability.state === 'paused' && added.includes(key)
+  const fresh = (key: string) => ability.enabled && added.includes(key)
   return (
     <>
       <table data-testid="ai-operations" {...stylex.props(styles.table, styles.wide)}>
@@ -210,25 +209,23 @@ export function AbilitySheet({
 }) {
   const when = useWhen()
   const { code, enabled, available, confirmed, operations, data, unattended, retention } = ability
+  const waits = stage === 'on' ? waitsFor(ability) : null
   const paused = stage === 'on' && ability.state === 'paused'
   const own = use?.capabilities.find((one) => one.code === code)
   const open = reach?.find((one) => one.code === code)
   const times = own?.days.reduce((all, one) => all + one, 0)
   const personal = data.some((one) => one.personal)
-  const what = conditionChanges(ability)
-    .map(({ name }) => name)
-    .join(m.list_and())
   // it is told of one that is open, and of one that was used before it was closed
   const used = use !== null && (enabled || (times ?? 0) > 0)
   const done = own?.operations.filter(({ count }) => count > 0) ?? []
   return (
     <FolioSplit>
       <FolioBody data-testid="ai-ability">
-        {paused && (
+        {(paused || waits !== null) && (
           <FolioNote
             due
             data-testid="ai-ability-paused"
-            {...(available
+            {...(waits !== null
               ? {
                   act: (
                     <button type="button" onClick={onReview} {...stylex.props(linkStyles.link)}>
@@ -238,7 +235,11 @@ export function AbilitySheet({
                 }
               : {})}
           >
-            {available ? m.told_abilityMoved({ what }) : m.told_abilityUnavailable()}
+            {waits === 'some'
+              ? m.told_abilityPartly()
+              : available
+                ? m.told_abilityMoved()
+                : m.told_abilityUnavailable()}
           </FolioNote>
         )}
         {!enabled && !available && <FolioNote due>{m.told_abilityUnconfigured()}</FolioNote>}
@@ -257,7 +258,7 @@ export function AbilitySheet({
                 <span {...stylex.props(styles.readName)}>{label}</span>
                 <span {...stylex.props(styles.tags)}>
                   {about && <Tag>{m.tag_personal()}</Tag>}
-                  {ability.state === 'paused' && ability.added.includes(key) && <Fresh />}
+                  {ability.enabled && ability.added.includes(key) && <Fresh />}
                 </span>
               </li>
             ))}

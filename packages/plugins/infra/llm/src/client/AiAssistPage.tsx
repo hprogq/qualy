@@ -39,6 +39,7 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { useReaderZone, useWhen } from '@qualy/web-runtime/when'
 import type { CapabilityState, ChangeRow, SettingsChange, SettingsView } from '../api.ts'
 import { AbilitySheet } from './ability/AbilitySheet.tsx'
+import { Changes } from './acts/Changes.tsx'
 import { EnableWindow } from './acts/EnableWindow.tsx'
 import { InstitutionDialog } from './acts/InstitutionDialog.tsx'
 import { ReviewWindow } from './acts/ReviewWindow.tsx'
@@ -49,7 +50,7 @@ import { OverviewSheet } from './overview/OverviewSheet.tsx'
 import { OverviewWaiting } from './overview/OverviewWaiting.tsx'
 import { zoned } from './reads.ts'
 import { useSettingsChange } from './settings-change.ts'
-import { AGREEMENT, CHANGES, type Stage, stageOf } from './stage.ts'
+import { AGREEMENT, CHANGES, type Stage, stageOf, waitsFor } from './stage.ts'
 import { ReadDialog, TermsDialog } from './Terms.tsx'
 import * as m from '#messages'
 
@@ -66,7 +67,9 @@ const STANDS: Record<Stage, { readonly tone: 'ok' | 'warn' | 'off'; readonly say
     on: { tone: 'ok', say: m.ai_state_on },
   }
 
-const styles = stylex.create({ says: { margin: 0, textWrap: 'pretty' } })
+const styles = stylex.create({
+  says: { margin: 0, textWrap: 'pretty' },
+})
 
 /** a change waiting for the reader's word, with what the server had to say about it */
 interface Asked {
@@ -139,7 +142,9 @@ function Settings({ settings }: { settings: SettingsView }) {
           : {})}
         {...(stage === 'on' && one.enabled && one.state === 'paused'
           ? { mark: <Dot tone="warn" label={m.ai_state_paused()} /> }
-          : {})}
+          : stage === 'on' && waitsFor(one) !== null
+            ? { mark: <Dot tone="warn" label={m.ai_attention()} /> }
+            : {})}
         onPick={() => show(one.code)}
       />
     )
@@ -166,7 +171,7 @@ function Settings({ settings }: { settings: SettingsView }) {
       <Status tone="off">{m.group_shut()}</Status>
     ) : stage === 'off' ? (
       <Status tone="off">{m.ai_state_off()}</Status>
-    ) : stage === 'paused' || one.state === 'paused' ? (
+    ) : one.state === 'paused' ? (
       <Status tone="warn">{m.ai_state_paused()}</Status>
     ) : (
       <Status tone="ok">{m.group_open()}</Status>
@@ -345,6 +350,7 @@ function Settings({ settings }: { settings: SettingsView }) {
             ? m.reconfirm_ability({ name: about?.name ?? '' })
             : m.open_ability({ name: about?.name ?? '' })
         }
+        first={shown?.change.kind === 'reconfirm' && about !== undefined && <Changes of={about} />}
         body={agreement ? '' : (shown?.body ?? '')}
         declaration={shown?.change.kind === 'reconfirm' ? m.declare_terms() : m.declare_ability()}
         action={shown?.change.kind === 'reconfirm' ? m.reconfirm_apply() : m.ability_open()}
