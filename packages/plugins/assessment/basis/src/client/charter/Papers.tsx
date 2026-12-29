@@ -4,9 +4,10 @@ import { MinusIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { Content } from '../api.ts'
-import { Bar, PaperSide } from './Bar.tsx'
+import { PaperSide } from './Bar.tsx'
 import { type Mark, PaperPage } from './PaperPage.tsx'
-import { pictureUrl } from './use-paper.ts'
+import { SubBar, SubName } from './text/TextBar.tsx'
+import { usePictures } from './use-paper.ts'
 import * as m from '#messages'
 
 // The file as it came in, page under page, with the places on it that are
@@ -22,8 +23,9 @@ const styles = stylex.create({
     padding: '18px 22px 40px',
   },
   zoomed: (share: number) => ({ width: `${String(share)}%` }),
+  spring: { flexGrow: 1 },
   zoom: {
-    width: 46,
+    width: 40,
     fontSize: 13,
     textAlign: 'center',
     color: tokens.surfaceMutedForeground,
@@ -52,12 +54,13 @@ export function Papers({
   /** what is marked on a page */
   readonly marks: (page: number) => readonly Mark[]
   readonly wanted: Wanted | null
-  /** what may be done with the page in sight, beside the zoom */
+  /** what may be done with the page in sight, before the zoom */
   readonly keys?: (page: number) => ReactNode
   /** which page is in sight */
   readonly onPage?: (page: number) => void
 }) {
-  const { edition, pages } = content
+  const { pages } = content
+  const pictureOf = usePictures(charterId)
   const [at, setAt] = useState(1)
   const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>(100)
   const scroll = useRef<HTMLDivElement | null>(null)
@@ -100,49 +103,41 @@ export function Papers({
         if (page !== at) see(page)
       }}
       bar={
-        <Bar
-          work={false}
-          title={m.paper_title()}
-          note={m.paper_at({ page: at, of: Math.max(pages.length, 1) })}
-        >
-          {keys?.(at) ?? (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.zoom_out()}
-                disabled={smaller === undefined}
-                onClick={() => smaller !== undefined && setZoom(smaller)}
-              >
-                <MinusIcon aria-hidden />
-              </Button>
-              <span {...stylex.props(styles.zoom)}>{m.zoom_share({ share: zoom / 100 })}</span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={m.zoom_in()}
-                disabled={larger === undefined}
-                onClick={() => larger !== undefined && setZoom(larger)}
-              >
-                <PlusIcon aria-hidden />
-              </Button>
-            </>
-          )}
-        </Bar>
+        <SubBar>
+          <SubName>{m.paper_title()}</SubName>
+          <span>{m.paper_at({ page: at, of: Math.max(pages.length, 1) })}</span>
+          <span {...stylex.props(styles.spring)} />
+          {keys?.(at)}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={m.zoom_out()}
+            disabled={smaller === undefined}
+            onClick={() => smaller !== undefined && setZoom(smaller)}
+          >
+            <MinusIcon aria-hidden />
+          </Button>
+          <span {...stylex.props(styles.zoom)}>{m.zoom_share({ share: zoom / 100 })}</span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={m.zoom_in()}
+            disabled={larger === undefined}
+            onClick={() => larger !== undefined && setZoom(larger)}
+          >
+            <PlusIcon aria-hidden />
+          </Button>
+        </SubBar>
       }
     >
       <div {...stylex.props(styles.stack, zoom !== 100 && styles.zoomed(zoom))}>
-        {pages.map(({ number, width, height }) => (
+        {pages.map(({ number, width, height, pictureId }) => (
           <PaperPage
             key={number}
             number={number}
             width={width}
             height={height}
-            src={pictureUrl(
-              { charterId, editionId: edition.id },
-              number,
-              zoom > 100 ? '2400' : '1200',
-            )}
+            src={pictureOf({ pictureId })}
             marks={marks(number)}
           />
         ))}

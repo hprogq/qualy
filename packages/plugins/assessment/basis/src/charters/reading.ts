@@ -13,8 +13,8 @@ import {
   type TaskHandler,
   type TaskPostponed,
 } from '@qualy/plugin-tasks/server'
-import { cut } from '../server/structure/blocks.ts'
-import type { SourceLine } from '../server/structure/lines.ts'
+import { cut } from '../structure/blocks.ts'
+import { type SourceLine, tidied } from '../structure/lines.ts'
 import { type Asking, askingOf, type AskError } from './asking.ts'
 import { type ClauseDraft, clausesOf, type LeftOut } from './clauses.ts'
 import {
@@ -37,7 +37,7 @@ import { type NameFound, nameOf, topicsOf } from './naming.ts'
 import { secretOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
 import { agreedLines, type DoubtDraft, seated, twiceRead } from './scans.ts'
-import type { Dropped, PageLine, Remark, Seen } from './shapes.ts'
+import type { Dropped, LeftClause, PageLine, Remark, Seen } from './shapes.ts'
 import { type Inlaid, linesOfPage, partsOf, refusalOf, sourceOf } from './source.ts'
 
 // A file from the moment it was handed in to where somebody can proofread it.
@@ -195,12 +195,12 @@ const readPages = Effect.fnUntraced(function* (
 
   const known = new Map((yield* pagesOf(tenantId, edition.id)).map((page) => [page.number, page]))
   const remarks = new Set<Remark>()
-  const keep = Effect.fnUntraced(function* (page: Omit<PageRow, 'confirmedAt'>, total: number) {
+  const keep = Effect.fnUntraced(function* (page: PageRow, total: number) {
     yield* transaction(
       Effect.gen(function* () {
         if (!(yield* task.held)) return
         yield* keepPage(tenantId, edition.id, page)
-        known.set(page.number, { ...page, confirmedAt: null })
+        known.set(page.number, page)
         yield* pagesReadBy(tenantId, edition.id, known.size, total)
       }),
     )
@@ -314,10 +314,13 @@ const withPictures = Effect.fnUntraced(function* (
 })
 
 const droppedOf = (left: readonly LeftOut[], lines: ReadonlyMap<string, SourceLine>): Dropped[] =>
-  left.map(({ lines: ids, why }) => ({
+  left.map(({ lines: ids, why, clauses }) => ({
     lines: ids,
     why,
     text: ids.map((id) => lines.get(id)?.text ?? '').join('\n'),
+    ...(clauses === undefined
+      ? {}
+      : { clauses: clauses.map(({ gap: _, ...clause }): LeftClause => clause) }),
   }))
 
 /** what it is called where nobody could be asked: by its first lines, or else by its file */
@@ -344,19 +347,39 @@ export const aroundPages = (
  * look at in the order in which they stand.
  */
 export const made = (pages: readonly PageRow[]) => {
-  const source = sourceOf(pages)
-  const { clauses, left } = clausesOf(cut(source))
+  // what a model copied it wrote as one writes it
+  const copied = new Set(pages.flatMap(({ number, seen }) => (seen === null ? [] : [number])))
+  const source = sourceOf(pages).map((line) =>
+    copied.has(line.page) ? line : { ...line, text: tidied(line.text) },
+  )
+  const { clauses, left, name } = clausesOf(cut(source))
   const order = new Map(source.map(({ id }, at) => [id, at]))
   const aside = aroundPages(left)
+  const last = new Set(pages.map(({ lines }) => lines.at(-1)?.id))
+  /** the number at the foot of a page, which one of the two who read it left out as nothing it says */
+  const isFoot = ({
+    line,
+    after,
+    readings,
+  }: {
+    readonly line: string
+    readonly after: string
+    readonly readings: readonly string[]
+  }) =>
+    last.has(line) &&
+    after === '' &&
+    readings.includes('') &&
+    readings.every((one) => /^[\s\p{P}]*\d{0,4}[\s\p{P}]*$/u.test(one))
   const doubts = seated(
     pages
       .flatMap(({ number, seen }) =>
         (seen?.doubts ?? []).map((doubt) => ({ page: number, ...doubt })),
       )
       .filter(({ line }) => !aside.has(line))
+      .filter((doubt) => !isFoot(doubt))
       .toSorted((a, b) => (order.get(a.line) ?? 0) - (order.get(b.line) ?? 0)),
   )
-  return { source, clauses, left, doubts }
+  return { source, clauses, left, name, doubts }
 }
 
 const reading = Effect.fn('Library.read')(function* (task: Task) {
@@ -381,7 +404,9 @@ const reading = Effect.fn('Library.read')(function* (task: Task) {
     return
   }
   const { digest, remarks, pages } = read
-  const { source, clauses, left, doubts } = made(pages.toSorted((a, b) => a.number - b.number))
+  const { source, clauses, left, name, doubts } = made(
+    pages.toSorted((a, b) => a.number - b.number),
+  )
   const lines = new Map(source.map((line) => [line.id, line]))
 
   // the clauses stand without either of these, and are only harder to find:
@@ -428,7 +453,8 @@ const reading = Effect.fn('Library.read')(function* (task: Task) {
         ),
       )
       yield* addDoubts(tenantId, editionId, doubts)
-      const title = named?.title ?? plainTitle(edition, left, lines)
+      // the letter in front of it is named after it, and is not what it is called
+      const title = name?.slice(0, 255) ?? named?.title ?? plainTitle(edition, left, lines)
       const likeness = yield* likenessOf(tenantId, now, { title, digest })
       yield* changeEdition(tenantId, editionId, {
         state: 'proofreading',

@@ -1,29 +1,36 @@
-import { type Block, type Cut } from '../server/structure/blocks.ts'
-import { type LeftWhy, mayName, soundsLikeHeading, widthOf } from '../server/structure/lines.ts'
+import { type Block, type Cut } from '../structure/blocks.ts'
+import {
+  type LeftWhy,
+  mayName,
+  plainWords,
+  soundsLikeHeading,
+  widthOf,
+} from '../structure/lines.ts'
+import { readOut } from './tree.ts'
 
-// The pieces of a file as the clauses an institution refers to.
+// The pieces of a file as the clauses an institution refers to, each of them
+// down to the last number: 第五条, （四）in it, and （2）in that.
 //
-// What somebody points to is an article and not one line of it: with its
-// items under it, and the table it speaks of. What stands above articles -
-// chapters, sections, anything that only names what follows - is where they
-// are found. Which numbers are the articles' is told by what they do: they
-// have a name of their own and go on through the whole of it. Where no
-// numbers do, a thing that names is a section and one that says is a clause.
+// What stands above articles - chapters, sections, anything that only names
+// what follows - is where they are found. Which numbers are the articles' is
+// told by what they do: they have a name of their own and go on through the
+// whole of it. Where no numbers do, a thing that names is a section and one
+// that says is a clause.
 
 export interface ClauseDraft {
   readonly kind: 'section' | 'clause'
-  /** how many sections it stands in */
+  /** how many sections and clauses it stands in */
   readonly depth: number
   /** its number as it is written; empty where it has none */
   readonly label: string
   /** what a section is called, or a clause says it is about */
   readonly topic: string
   /**
-   * What it says: a paragraph to a line, and tables with strokes between
-   * their cells. Nothing for a section.
+   * What it says itself, without what stands under it: a paragraph to a line,
+   * and tables with strokes between their cells. Nothing for a section.
    */
   readonly body: string
-  /** every line of the file it came from */
+  /** every line of the file these words came from */
   readonly lines: readonly string[]
   /** the number before it is missing */
   readonly gap: boolean
@@ -31,7 +38,10 @@ export interface ClauseDraft {
 
 export interface LeftOut {
   readonly lines: readonly string[]
-  readonly why: LeftWhy | 'title'
+  /** the last of them is the letter a file was sent out with, in front of it */
+  readonly why: LeftWhy | 'title' | 'letter'
+  /** what it would be among the clauses, where that is known */
+  readonly clauses?: readonly ClauseDraft[]
 }
 
 /** two letters set as wide as four have room between them that is no part of the word: 总 则 */
@@ -93,18 +103,14 @@ const partsOfTable = ({ rows, rowLines }: Block): readonly Omit<ClauseDraft, 'de
   })
 }
 
-/** a number that closes itself needs no room after it: （一）, ① */
-const tight = (marker: string) =>
-  /[）】〕、．]$|^[^\p{L}\p{N}]?\p{No}$/u.test(marker) || /^（.*）$/u.test(marker)
-
 /** as many of them make a series somebody would refer to by number */
 const SERIES_LEAST = 4
 /** few enough words under a heading to be one clause and not a section of several, by how wide they are set */
 const WHOLE_MOST = 2_400
-/** as wide as something that says a thing by itself, and does not only name one */
-const STATEMENT = 60
 /** a list longer than this is several clauses, one to each thing in it */
 const LIST_MOST = 4_000
+/** as far in as a clause may stand */
+export const DEEPEST = 12
 
 /** the kind of number the articles have, where there is one: named, and never beginning again */
 const articlesOf = (blocks: readonly Block[]): string | null => {
@@ -123,15 +129,63 @@ const articlesOf = (blocks: readonly Block[]): string | null => {
   return named.toSorted(([, a], [, b]) => b.many - a.many)[0]?.[0] ?? null
 }
 
+/** a name of fewer letters than this is found in any words */
+const NAME_LEAST = 4
+/** as much of a name as has to stand in the letter: it may be called there without who issued it */
+const NAMED_LEAST = 0.6
+/** as much of a file stands under a heading that is set over all of it */
+const OVER_ALL = 0.8
+/** as wide as what stands under a name where somebody signs, a day and an address */
+const SIGNED_MOST = 80
+/** as wide as what is written over a name and is no part of it: 附件1, Annex A */
+const OVER_NAME = 12
+
+/** whether words speak of a thing by its name, in the marks names are put in: 《…》, “…”, „…“ */
+const quoted = (name: string, words: string): boolean => {
+  const [one, all] = [name.replace(/\s/gu, ''), words.replace(/\s/gu, '')]
+  if ([...one].length < NAME_LEAST) return false
+  for (let at = all.indexOf(one); at !== -1; at = all.indexOf(one, at + 1)) {
+    if (
+      /[《〈「『“"„«‹'‘]/u.test(all[at - 1] ?? '') &&
+      /[》〉」』”"“»›'’]/u.test(all[at + one.length] ?? '')
+    )
+      return true
+  }
+  return false
+}
+
+/** the longest run of letters two of them have in common */
+const inCommon = (one: string, other: string): number => {
+  let most = 0
+  let before = new Uint16Array(other.length + 1)
+  for (let at = 1; at <= one.length; at += 1) {
+    const now = new Uint16Array(other.length + 1)
+    for (let to = 1; to <= other.length; to += 1) {
+      if (one[at - 1] === other[to - 1]) {
+        now[to] = before[to - 1]! + 1
+        if (now[to]! > most) most = now[to]!
+      }
+    }
+    before = now
+  }
+  return most
+}
+
 export const clausesOf = ({
   blocks,
   titles,
   left,
-}: Cut): { readonly clauses: readonly ClauseDraft[]; readonly left: readonly LeftOut[] } => {
+}: Cut): {
+  readonly clauses: readonly ClauseDraft[]
+  readonly left: readonly LeftOut[]
+  /** what the regulation calls itself where a letter stands in front of it */
+  readonly name: string | null
+} => {
   const children = new Map<number | null, number[]>()
   for (const [at, { parent }] of blocks.entries()) {
     children.set(parent, [...(children.get(parent) ?? []), at])
   }
+  const below = (at: number | null) => children.get(at) ?? []
   const articles = articlesOf(blocks)
 
   /** whether most of the numbers like this one, side by side with it, only name what follows */
@@ -154,143 +208,248 @@ export const clausesOf = ({
   const namesBelow = (at: number): boolean => {
     const block = blocks[at]!
     return (
-      (children.get(at) ?? []).length > 0 &&
+      below(at).length > 0 &&
       (soundsLikeHeading(block.text) ||
         (nameful.get(seatOf(block)) === true && mayName(block.text)))
     )
   }
-  /** whether something further down is one of the articles, or a section of them */
+  /** whether something further down is one of the articles */
   const above = (at: number): boolean =>
-    (children.get(at) ?? []).some((child) => blocks[child]!.shape === articles || above(child))
-  /**
-   * Whether an article only names what its paragraphs say, each a statement of
-   * its own: § 4 (1) and § 4 (2) are two things to refer to. Where it says
-   * itself what they are, they are parts of what it says.
-   */
-  const divides = (at: number): boolean => {
-    const paragraphs = (children.get(at) ?? []).filter(
-      (child) => blocks[child]!.shape !== null && !blocks[child]!.shape.endsWith('|sign'),
-    )
-    if (paragraphs.length < 2 || !namesBelow(at)) return false
-    const long = under(at).said.reduce((sum, one) => sum + widthOf(one), 0)
-    return long >= paragraphs.length * STATEMENT || long > WHOLE_MOST
-  }
+    below(at).some((child) => blocks[child]!.shape === articles || above(child))
   const isSection = (at: number): boolean => {
     const block = blocks[at]!
-    if (articles !== null && block.shape === articles) return divides(at)
+    if (articles !== null && block.shape === articles) return false
     if (articles !== null && above(at)) return true
     if (block.kind === 'heading' && block.shape === null) return true
     return namesBelow(at) && nameful.get(seatOf(block)) === true
   }
+  /** a sign says that something is one of several, and not which */
+  const signed = ({ shape }: Block) => shape?.endsWith('|sign') === true
 
   const saidIn = ({ marker, text, rows }: Block): string =>
-    rows !== null
-      ? tableText(rows)
-      : marker === ''
-        ? text
-        : `${marker}${tight(marker) ? '' : ' '}${text}`
-
-  /** everything under one of them, as it stands there */
+    rows !== null ? tableText(rows) : readOut({ label: marker, topic: '', body: text, depth: 0 })
+  /** one of them and everything under it, as it stands there */
   const under = (at: number): { readonly said: string[]; readonly lines: string[] } => {
-    const said: string[] = []
-    const lines: string[] = []
-    for (const child of children.get(at) ?? []) {
-      const below = under(child)
-      said.push(saidIn(blocks[child]!), ...below.said)
-      lines.push(...blocks[child]!.lines, ...below.lines)
+    const all = below(at).map(under)
+    return {
+      said: [saidIn(blocks[at]!), ...all.flatMap(({ said }) => said)],
+      lines: [...blocks[at]!.lines, ...all.flatMap(({ lines }) => lines)],
     }
-    return { said, lines }
   }
+  const wide = (said: readonly string[]) => said.reduce((sum, one) => sum + widthOf(one), 0)
 
   /** a heading with nothing under it that has a number, and not much either */
-  const isWhole = (at: number): boolean => {
-    const below = children.get(at) ?? []
-    return (
-      below.length > 0 &&
-      below.every((child) => {
-        const { kind, shape } = blocks[child]!
-        const plain = kind === 'passage' || kind === 'table' || shape?.endsWith('|sign') === true
-        return plain && (children.get(child) ?? []).length === 0
-      }) &&
-      under(at).said.reduce((sum, one) => sum + widthOf(one), 0) <= WHOLE_MOST
-    )
-  }
+  const isWhole = (at: number): boolean =>
+    below(at).length > 0 &&
+    below(at).every((child) => {
+      const block = blocks[child]!
+      const plain = block.kind === 'passage' || block.kind === 'table' || signed(block)
+      return plain && below(child).length === 0
+    }) &&
+    wide(below(at).flatMap((child) => under(child).said)) <= WHOLE_MOST
 
-  const named = new Set(titles)
+  const naming = new Set(titles)
+  const onlyNames = (at: number) =>
+    below(at).length === 0 &&
+    blocks[at]!.lines.length > 0 &&
+    blocks[at]!.lines.every((id) => naming.has(id))
+
   const clauses: ClauseDraft[] = []
-  const add = (at: number, depth: number, topic: string, own: string) => {
+  /** more words of the clause that was put there last */
+  const goesOn = (said: readonly string[], lines: readonly string[]) => {
+    const last = clauses.at(-1)!
+    clauses[clauses.length - 1] = {
+      ...last,
+      body: [last.body, ...said].filter((one) => one !== '').join('\n'),
+      lines: [...last.lines, ...lines],
+    }
+  }
+  const put = (
+    at: number,
+    depth: number,
+    own: { readonly topic?: string; readonly body: string },
+  ) => {
     const block = blocks[at]!
-    const below = under(at)
-    // a sign says that it is one of several, and not which
-    const signed = block.shape?.endsWith('|sign') === true
     clauses.push({
       kind: 'clause',
-      depth,
-      label: signed ? '' : block.marker,
-      topic: tidyName(topic || block.about),
-      body: [signed && own !== '' ? saidIn(block) : own, ...below.said]
-        .filter((one) => one !== '')
-        .join('\n'),
-      lines: [...block.lines, ...below.lines],
+      depth: Math.min(depth, DEEPEST),
+      label: signed(block) ? '' : block.marker,
+      topic: tidyName(own.topic ?? block.about),
+      body: own.body,
+      lines: block.lines,
       gap: block.gap,
     })
   }
 
-  const visit = (at: number, depth: number): void => {
+  const visit = (at: number, depth: number, inside: number | null): void => {
     const block = blocks[at]!
-    const below = children.get(at) ?? []
-    if (block.lines.length > 0 && block.lines.every((id) => named.has(id)) && below.length === 0) {
-      return
-    }
-    const names = namesBelow(at)
-    if (isSection(at)) {
-      if (names && isWhole(at)) return add(at, depth, block.text, '')
+    if (onlyNames(at)) return
+    if (inside === null && isSection(at)) {
+      if (namesBelow(at) && isWhole(at)) {
+        put(at, depth, { topic: block.text, body: '' })
+        for (const child of below(at)) goesOn(under(child).said, under(child).lines)
+        return
+      }
       clauses.push({
         kind: 'section',
-        depth,
+        depth: Math.min(depth, DEEPEST),
         label: block.marker,
         topic: tidyName(block.text),
         body: '',
         lines: block.lines,
         gap: block.gap,
       })
-      for (const child of below) visit(child, depth + 1)
+      for (const child of below(at)) visit(child, depth + 1, null)
       return
     }
-    const before = clauses.at(-1)
+    const last = clauses.at(-1)
     // a table nobody numbered belongs to the words right before it, and so does
     // what a list of signs has in it
-    const loose = block.kind === 'table' || block.shape?.endsWith('|sign') === true
-    if (loose && before?.kind === 'clause' && before.depth === depth) {
-      const inside = under(at)
-      const said = [saidIn(block), ...inside.said].join('\n')
-      if (block.kind === 'table' || widthOf(before.body) + widthOf(said) <= LIST_MOST) {
-        clauses[clauses.length - 1] = {
-          ...before,
-          body: `${before.body}\n${said}`,
-          lines: [...before.lines, ...block.lines, ...inside.lines],
-        }
-        return
+    if ((block.kind === 'table' || signed(block)) && last?.kind === 'clause') {
+      const { said, lines } = under(at)
+      if (block.kind === 'table' || widthOf(last.body) + wide(said) <= LIST_MOST) {
+        return goesOn(said, lines)
       }
     }
     if (block.kind === 'table') {
       const parts = widthOf(tableText(block.rows!)) > LIST_MOST ? partsOfTable(block) : []
       if (parts.length > 1) clauses.push(...parts.map((part) => ({ ...part, depth })))
-      else add(at, depth, '', tableText(block.rows!))
+      else put(at, depth, { body: tableText(block.rows!) })
+      return
     }
-    // an article that begins by saying what it is about
-    else if (names && block.shape === articles) add(at, depth, block.text, '')
-    else add(at, depth, '', block.text)
+    if (signed(block)) {
+      put(at, depth, { body: '' })
+      const { said, lines } = under(at)
+      clauses[clauses.length - 1] = { ...clauses.at(-1)!, body: said.join('\n'), lines }
+      return
+    }
+    // what nobody numbered goes on with the words of the clause it stands in
+    if (inside === clauses.length - 1 && block.shape === null && below(at).length === 0) {
+      return goesOn([block.text], block.lines)
+    }
+    // one that begins by saying what it is about
+    if (namesBelow(at) && (block.shape === articles || soundsLikeHeading(block.text))) {
+      put(at, depth, { topic: block.text, body: '' })
+    } else put(at, depth, { body: block.text })
+    const own = clauses.length - 1
+    for (const child of below(at)) visit(child, depth + 1, own)
   }
-  for (const at of children.get(null) ?? []) visit(at, 0)
 
-  const held = new Set(clauses.flatMap(({ lines }) => lines))
-  const naming = titles.filter((id) => !held.has(id))
-  const runs: { lines: string[]; why: LeftOut['why'] }[] = [...left].map(([id, why]) => ({
-    lines: [id],
-    why,
-  }))
+  // ---- a regulation that was sent out with a letter in front of it ----
+  const roots = below(null)
+  const linesUnder = (at: number): number => under(at).lines.length
+  /** whether it has a number, or anything under it has */
+  const counts = (at: number): boolean => blocks[at]!.shape !== null || below(at).some(counts)
+  /** whether it is a heading with more under it than a signature and a day */
+  const isChapter = (at: number): boolean =>
+    blocks[at]!.kind === 'heading' &&
+    wide(below(at).flatMap((child) => under(child).said)) > SIGNED_MOST
+
+  /** what stands before one of them, and whether the regulation may begin there by its name */
+  const mayBegin = (level: readonly number[], n: number, over: readonly number[]): boolean => {
+    const [at, block] = [level[n]!, blocks[level[n]!]!]
+    const before = level.slice(0, n)
+    if (before.length + over.length === 0) return false
+    if (block.shape !== null || onlyNames(at)) return false
+    // a letter has no numbers of its own
+    if (before.some(counts)) return false
+    // the rest of the file, or most of it, is what the name stands over
+    const after = level.slice(n + 1).reduce((sum, one) => sum + linesUnder(one), 0)
+    if (below(at).length > 0 && linesUnder(at) < after) return false
+    const words = [
+      ...over.map((one) => blocks[one]!.text),
+      ...before.flatMap((one) => under(one).said),
+    ].join(' ')
+    // a few letters over a name are no letter, and name nothing either
+    const alone = before.length + over.length === 1 && widthOf(words) <= OVER_NAME
+    if (block.kind === 'heading' && alone && below(at).length > 0) return true
+    if (quoted(block.text, words)) return true
+    // what is not named as a thing by itself may be a chapter among others
+    if (before.some(isChapter)) return false
+    const [name, letter] = [plainWords(block.text), plainWords(words)]
+    if (block.kind === 'heading') {
+      return (
+        name.length >= NAME_LEAST &&
+        (letter.includes(name) || inCommon(name, letter) >= name.length * NAMED_LEAST)
+      )
+    }
+    // words that are set as all others are have to stand there in full, right over the first number
+    const next = level[n + 1]
+    return (
+      soundsLikeHeading(block.text) &&
+      name.length >= NAME_LEAST &&
+      letter.includes(name) &&
+      next !== undefined &&
+      blocks[next]!.shape !== null
+    )
+  }
+
+  /** the one the regulation begins with, what stands beside it, and what stands before all of these */
+  const begun = (
+    level: readonly number[],
+    over: readonly number[],
+  ): {
+    readonly at: number
+    readonly level: readonly number[]
+    readonly over: readonly number[]
+  } | null => {
+    const begins = level.filter((_, n) => mayBegin(level, n, over))
+    const headed = begins.filter((at) => blocks[at]!.kind === 'heading')
+    const [first, ...others] = headed.length > 0 ? headed : begins
+    // two of them are two regulations that were sent out with one letter, and neither is what it is called
+    if (others.length > 0) return null
+    if (first !== undefined) return { at: first, level, over }
+    // the name of whoever sent it may be set over all of it
+    const all = level.reduce((sum, at) => sum + linesUnder(at), 0)
+    const head = level.findIndex(
+      (at) =>
+        blocks[at]!.kind === 'heading' &&
+        blocks[at]!.shape === null &&
+        linesUnder(at) >= all * OVER_ALL,
+    )
+    if (head === -1 || level.slice(0, head).some((at) => below(at).length > 0)) return null
+    return begun(below(level[head]!), [...over, ...level.slice(0, head + 1)])
+  }
+
+  const sent = begun(roots, [])
+  const own = sent === null ? null : blocks[sent.at]!
+  const letter: ClauseDraft[] = []
+  const over: string[] = []
+  if (sent === null) for (const at of roots) visit(at, 0, null)
+  else {
+    const before = sent.level.slice(0, sent.level.indexOf(sent.at))
+    const each = (at: number, whole: boolean) => {
+      put(at, 0, { body: saidIn(blocks[at]!) })
+      if (whole) for (const child of below(at)) each(child, true)
+    }
+    const all = [...sent.over, ...before]
+    if (all.length === 1 && widthOf(blocks[all[0]!]!.text) <= OVER_NAME) {
+      over.push(...blocks[all[0]!]!.lines)
+    } else {
+      for (const at of sent.over) each(at, false)
+      for (const at of before) each(at, true)
+      letter.push(...clauses.splice(0))
+    }
+    for (const child of below(sent.at)) visit(child, 0, null)
+    for (const at of sent.level.slice(sent.level.indexOf(sent.at) + 1)) visit(at, 0, null)
+  }
+
+  const held = new Set([...clauses, ...letter].flatMap(({ lines }) => lines))
+  const names = own === null ? titles.filter((id) => !held.has(id)) : [...over, ...own.lines]
+  const around: LeftOut[] = []
   // what it is called is one thing, however many lines it takes
-  if (naming.length > 0) runs.unshift({ lines: [...naming], why: 'title' })
-  return { clauses, left: runs }
+  if (names.length > 0) around.push({ lines: names, why: 'title' })
+  if (letter.length > 0) {
+    around.push({ lines: letter.flatMap(({ lines }) => lines), why: 'letter', clauses: letter })
+  }
+  const closing = [...left].flatMap(([id, why]) => (why === 'closing' ? [id] : []))
+  if (closing.length > 0) around.push({ lines: closing, why: 'closing' })
+  return {
+    clauses,
+    left: [
+      ...around,
+      ...[...left].flatMap(([id, why]) => (why === 'closing' ? [] : [{ lines: [id], why }])),
+    ],
+    name: own === null ? null : own.text.replace(/\s*\n\s*/gu, ''),
+  }
 }

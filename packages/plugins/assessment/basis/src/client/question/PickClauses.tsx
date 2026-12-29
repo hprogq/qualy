@@ -1,4 +1,4 @@
-import { type ReactNode, useDeferredValue, useMemo, useState } from 'react'
+import { type ReactNode, useDeferredValue, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronLeftIcon, ScrollTextIcon, SearchXIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -13,8 +13,9 @@ import { WorkBody, WorkWindow } from '@qualy/ui/work-window'
 import { LoadFailure, PageLink, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { Seek } from '@qualy/web-table/seek'
-import { basisApi, type Clause } from '../api.ts'
-import { chaptersOf, clauseName, sectionName } from '../charter/clause-names.ts'
+import { basisApi } from '../api.ts'
+import { endOf, headsOthers, isTop, ownWords } from '../../charters/tree.ts'
+import { clauseName, sectionName } from '../charter/clause-names.ts'
 import { ClauseText } from '../kit/ClauseText.tsx'
 import { Sparkle } from '../kit/Sparkle.tsx'
 import { aboutWords } from './about-words.ts'
@@ -157,6 +158,17 @@ const styles = stylex.create({
     contentVisibility: 'auto',
     containIntrinsicSize: 'auto 80px',
   },
+  // what stands under a clause begins where its words do
+  level: (deep: number) => ({
+    paddingInlineStart: 24 + deep * 34,
+    paddingBlock: deep === 0 ? 12 : 7,
+    borderBlockEndWidth: 0,
+    borderBlockStartWidth: deep === 0 ? 1 : 0,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
+  }),
+  names: { fontWeight: 600 },
+  numberIn: { fontWeight: 400 },
   tick: { display: 'grid', height: 22, placeItems: 'center' },
   number: { maxWidth: 130, fontWeight: 600, overflowWrap: 'anywhere' },
   said: { gridColumn: { default: 'auto', [breakpoints.phone]: 2 }, minWidth: 0 },
@@ -191,32 +203,64 @@ interface Line extends Pick<
   readonly about?: RelatedClause['about']
 }
 
+/** how one of a charter's own clauses stands among the others */
+interface Level {
+  /** how many clauses it stands in */
+  readonly deep: number
+  /** its words only name what stands under it */
+  readonly names: boolean
+  /** what it stands under is chosen, and it with that; or some of what stands under it is */
+  readonly held: 'with' | 'part' | null
+  /** everything under it, which goes by it once it is chosen itself */
+  readonly under: readonly string[]
+}
+
 function ClauseLine({
   clause,
   name,
+  level,
   chosen,
   disabled,
   onTurn,
 }: {
   readonly clause: Line
   readonly name: string
+  readonly level?: Level | undefined
   readonly chosen: boolean
   readonly disabled: boolean
   readonly onTurn: () => void
 }) {
   const about = clause.about === undefined ? undefined : aboutWords(clause.about)
   return (
-    <label data-testid="pick-clause" {...stylex.props(styles.clause)}>
+    <label
+      data-testid="pick-clause"
+      data-deep={level?.deep}
+      {...stylex.props(styles.clause, level !== undefined && styles.level(level.deep))}
+    >
       <span {...stylex.props(styles.tick)}>
-        <Checkbox checked={chosen} disabled={disabled && !chosen} onCheckedChange={onTurn} />
+        <Checkbox
+          aria-label={name}
+          checked={
+            level?.held === 'part' && !chosen ? 'indeterminate' : chosen || level?.held === 'with'
+          }
+          // what goes by the clause it stands in is not chosen by itself as well
+          disabled={level?.held === 'with' || (disabled && !chosen)}
+          onCheckedChange={onTurn}
+        />
       </span>
-      <span {...stylex.props(styles.number)}>{name}</span>
+      <span
+        {...stylex.props(styles.number, level !== undefined && level.deep > 0 && styles.numberIn)}
+      >
+        {name}
+      </span>
       <span {...stylex.props(styles.said)}>
         <span {...stylex.props(styles.subject)}>
-          {clause.topic}
+          {(level === undefined || level.deep === 0) && clause.topic}
           {clause.charter !== undefined && <span>{m.titled({ title: clause.charter })}</span>}
         </span>
-        <ClauseText body={clause.body} />
+        <span {...stylex.props(level?.names === true && styles.names)}>
+          <ClauseText body={clause.body} />
+        </span>
         {about !== undefined && (
           <span {...stylex.props(styles.why)}>
             <Sparkle size={13} says={false} />
@@ -228,15 +272,18 @@ function ClauseLine({
   )
 }
 
-/** the clauses of one charter, under its chapters */
+/** the clauses of one charter under its chapters, each of them down to the last number */
 function CharterClauses({
   batchId,
   charter,
+  held,
   line,
 }: {
   readonly batchId: string
   readonly charter: RoundCharter
-  readonly line: (clause: Line, name: string) => ReactNode
+  /** those that are chosen, by their keys */
+  readonly held: ReadonlyMap<string, unknown>
+  readonly line: (clause: Line, name: string, level: Level) => ReactNode
 }) {
   const query = useApiQuery(basisApi).assessmentBasis
   const failure = useLoadFailure()
@@ -246,11 +293,7 @@ function CharterClauses({
     }),
     staleTime: 60_000,
   })
-  const chapters = useMemo(
-    // what a round reads of a charter is not counted by the questions that go by it
-    () => chaptersOf((data?.clauses ?? []).map((clause): Clause => ({ ...clause, uses: 0 }))),
-    [data],
-  )
+  const clauses = data?.clauses ?? []
   if (data === undefined) {
     return isError ? (
       <LoadFailure
@@ -263,16 +306,27 @@ function CharterClauses({
       <HandWaits end={false} />
     )
   }
-  return chapters.map(({ section, clauses }, at) => (
-    <section key={section?.id ?? `loose-${String(at)}`}>
-      {section?.kind === 'section' && (
-        <h3 {...stylex.props(styles.chapter)}>{sectionName(section)}</h3>
-      )}
-      {clauses
-        .filter(({ kind }) => kind === 'clause')
-        .map((clause) => line(clause, clause.label || clauseName(clause)))}
-    </section>
-  ))
+  let over = 0
+  return clauses.map((clause, at) => {
+    if (clause.kind === 'section') {
+      return (
+        <h3 key={clause.id} {...stylex.props(styles.chapter)}>
+          {sectionName(clause)}
+        </h3>
+      )
+    }
+    if (isTop(clauses, at)) over = clause.depth
+    const under = clauses.slice(at + 1, endOf(clauses, at)).map(({ key }) => key)
+    const within = clauses
+      .slice(0, at)
+      .some((one, n) => one.kind === 'clause' && endOf(clauses, n) > at && held.has(one.key))
+    return line({ ...clause, body: ownWords(clause) }, clause.label || clauseName(clause), {
+      deep: clause.depth - over,
+      names: headsOthers(clauses, at),
+      held: within ? 'with' : under.some((key) => held.has(key)) ? 'part' : null,
+      under,
+    })
+  })
 }
 
 /** the clauses some words are found in, whatever charter they stand in */
@@ -339,20 +393,25 @@ export function PickClauses({
   const showing = open ?? (phone ? null : (all[0]?.id ?? null))
   const charter = all.find(({ id }) => id === showing)
   const related = useRelated(batchId, item.id, showing === RELATED)
-  const turn = (key: string, id: string, charterId: string) =>
+  const turn = (key: string, id: string, charterId: string, under: readonly string[] = []) =>
     setChosen((held) => {
       const next = new Map(held)
-      if (!next.delete(key)) next.set(key, { id, charterId })
+      if (!next.delete(key)) {
+        // it says all of that itself
+        for (const one of under) next.delete(one)
+        next.set(key, { id, charterId })
+      }
       return next
     })
-  const line = (charterId: string) => (clause: Line, name: string) => (
+  const line = (charterId: string) => (clause: Line, name: string, level?: Level) => (
     <ClauseLine
       key={clause.id}
       clause={clause}
       name={name}
+      level={level}
       chosen={chosen.has(clause.key)}
       disabled={chosen.size >= CLAUSES_MOST}
-      onTurn={() => turn(clause.key, clause.id, charterId)}
+      onTurn={() => turn(clause.key, clause.id, charterId, level?.under)}
     />
   )
   const manyOf = (charterId: string) =>
@@ -504,6 +563,7 @@ export function PickClauses({
             key={charter.id}
             batchId={batchId}
             charter={charter}
+            held={chosen}
             line={line(charter.id)}
           />
         </div>

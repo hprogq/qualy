@@ -15,6 +15,7 @@ import { Bar, Columns, Work } from './Bar.tsx'
 import { ChangeRow } from './ChangeRow.tsx'
 import { sumsOf } from './change-sums.ts'
 import { comparisonRead } from './reads.ts'
+import { editionName } from './edition-name.ts'
 import { isUnread } from './standing.ts'
 import * as m from '#messages'
 
@@ -85,8 +86,8 @@ function Comparison({
         <Bar
           title={
             before === undefined
-              ? m.version_name({ number: of.number })
-              : m.version_against({ number: before.number })
+              ? editionName(of)
+              : m.version_againstNamed({ name: editionName(before) })
           }
           {...(data === undefined ? {} : { note: m.version_sums({ changed, added, removed }) })}
         >
@@ -116,7 +117,7 @@ function Comparison({
         <>
           {onPublish !== undefined && affected > 0 && (
             <div {...stylex.props(styles.note)}>
-              <ToldNote>{m.version_usesNote({ number: before.number })}</ToldNote>
+              <ToldNote>{m.version_usesNote()}</ToldNote>
             </div>
           )}
           {changes.map(({ key, was, now, uses }) => (
@@ -182,7 +183,7 @@ export function VersionsPane({
             <ContentsLine
               key={edition.id}
               id={edition.id}
-              name={m.version_name({ number: edition.number })}
+              name={editionName(edition)}
               under={under(edition)}
               {...(edition.id === draft?.id
                 ? { mark: <Tag tone="due">{m.version_draft()}</Tag> }

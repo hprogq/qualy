@@ -23,7 +23,7 @@ import {
 import { useQuery } from '@qualy/web-runtime/query'
 import { basisApi, type Dictionary, type DictionaryEdition } from './api.ts'
 import { Columns } from './charter/Bar.tsx'
-import { CopyDialog } from './dictionaries/CopyDialog.tsx'
+import { CopyDialog } from './kit/CopyDialog.tsx'
 import { DictionaryOutline } from './dictionaries/DictionaryOutline.tsx'
 import { DictionaryRail, type RailLine } from './dictionaries/DictionaryRail.tsx'
 import { DictionaryUses } from './dictionaries/DictionaryUses.tsx'
@@ -380,6 +380,8 @@ function Opened({ dictionary }: { readonly dictionary: Dictionary }) {
       )}
       {ask === 'copy' && (
         <CopyDialog
+          testId="dictionary-copy"
+          placeholder={m.dictionaries_namePlaceholder()}
           name={dictionary.name}
           units={kept?.units ?? [{ ...dictionary.unit, parentId: null, depth: 0 }]}
           unit={dictionary.unit.id}

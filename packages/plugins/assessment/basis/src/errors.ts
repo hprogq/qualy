@@ -30,16 +30,12 @@ export class CharterRefused extends Schema.TaggedError<CharterRefused>()(
       'not-proofreading',
       /** there are places nobody has settled */
       'doubts-left',
-      /** there are scanned pages nobody has confirmed */
-      'pages-left',
       /** it has no clauses */
       'empty',
       /** another edition of it is being worked on already */
       'draft-there',
       /** nothing of it was ever published */
       'not-published',
-      /** the last clause that could take it is not there */
-      'nothing-before',
       /** no model may be asked, or none could answer */
       'no-model',
     ]),

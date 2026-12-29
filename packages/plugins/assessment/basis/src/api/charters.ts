@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { HttpApiEndpoint, HttpApiSchema } from 'effect/http-api'
+import { HttpApiEndpoint } from 'effect/http-api'
 import {
   BadRequest,
   boundedText,
@@ -10,6 +10,7 @@ import {
 } from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
+import { WHYS } from '../charters/shapes.ts'
 import { isDay } from '../day.ts'
 import {
   CharterChanged,
@@ -74,7 +75,6 @@ const importLine = Schema.Struct({
   pagesTotal: Schema.NullOr(Schema.Number),
   ahead: Schema.Number,
   doubts: Schema.Number,
-  pagesLeft: Schema.Number,
   unclear: Schema.Array(Schema.Number),
   tidying: nullable,
   likely: Schema.NullOr(
@@ -92,6 +92,8 @@ const importLine = Schema.Struct({
 const edition = Schema.Struct({
   id: Schema.String,
   number: Schema.Number,
+  /** what it was called when it was published; null where nobody gave it a name */
+  label: nullable,
   state,
   reason: nullable,
   fileName: Schema.String,
@@ -137,9 +139,12 @@ const charterDetail = Schema.Struct({
 /** what a clause is called, and what it is about */
 export const calledView = {
   label: Schema.String,
-  /** its number with those it stands under, as far as it takes to say which it is; empty without one */
+  /**
+   * Its number with those it stands under, as far as it takes to say which it
+   * is; for a paragraph without one, what it is a paragraph of
+   */
   path: Schema.String,
-  /** which passage of the file, or which point taken in, one without a number is */
+  /** which paragraph one without a number is, or which point taken in */
   seat: Schema.NullOr(Schema.Number),
   origin: Schema.Literals(['file', 'drafted', 'written']),
   topic: Schema.String,
@@ -152,7 +157,10 @@ export const clauseView = Schema.Struct({
   depth: Schema.Number,
   ...calledView,
   topicDrafted: Schema.Boolean,
-  /** a paragraph to a line, and tables with strokes between their cells */
+  /**
+   * Its own words, without those of the clauses that stand under it: a
+   * paragraph to a line, and tables with strokes between their cells
+   */
   body: Schema.String,
   /** what was read there, where somebody has changed it since */
   readBody: nullable,
@@ -169,6 +177,25 @@ const doubtView = Schema.Struct({
   after: Schema.String,
   readings: Schema.Array(Schema.String),
   settled: nullable,
+})
+
+/** what is in none of the clauses, and what it would be among them where that is known */
+const droppedView = Schema.Struct({
+  lines: Schema.Array(Schema.String).check(Schema.isMaxLength(5_000)),
+  text: boundedText(60_000),
+  why: Schema.Literals(WHYS),
+  clauses: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        kind,
+        depth: Schema.Number,
+        label: Schema.String,
+        topic: Schema.String,
+        body: Schema.String,
+        lines: Schema.Array(Schema.String),
+      }),
+    ).check(Schema.isMaxLength(1_000)),
+  ),
 })
 
 /** words that stand in a clause, exactly as they stand there */
@@ -191,22 +218,18 @@ const contentView = Schema.Struct({
   drafts: Schema.NullOr(draftsView),
   clauses: Schema.Array(Schema.Struct({ ...clauseView.fields, uses: Schema.Number })),
   doubts: Schema.Array(doubtView),
-  dropped: Schema.Array(
-    Schema.Struct({
-      lines: Schema.Array(Schema.String),
-      text: Schema.String,
-      why: Schema.Literals(['furniture', 'contents', 'title', 'removed']),
-    }),
-  ),
+  dropped: Schema.Array(droppedView),
   pages: Schema.Array(
     Schema.Struct({
       number: Schema.Number,
       width: Schema.NullOr(Schema.Number),
       height: Schema.NullOr(Schema.Number),
-      /** read by models, so that somebody has to hold it against its picture */
+      /** it brought no words of its own, and models read it */
       read: Schema.Boolean,
+      /** too much of it was read in two ways for anybody but a better scan to put right */
       unclear: Schema.Boolean,
-      confirmed: Schema.Boolean,
+      /** what it looks like, as a file; null until it was drawn */
+      pictureId: nullable,
     }),
   ),
 })
@@ -245,34 +268,28 @@ const taken = Schema.Array(
   Schema.Struct({ at: Schema.Int, text: boundedText(1_000).check(Schema.isPattern(/\S/)) }),
 ).check(Schema.isMaxLength(200))
 
-const act = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal('write'),
-    clauseId: uuidInput,
-    as: kind,
-    label,
-    topic,
-    body,
-  }),
-  Schema.Struct({ kind: Schema.Literal('restore'), clauseId: uuidInput }),
-  Schema.Struct({ kind: Schema.Literal('split'), clauseId: uuidInput, at: Schema.Int }),
-  Schema.Struct({ kind: Schema.Literal('merge'), clauseId: uuidInput }),
-  Schema.Struct({
-    kind: Schema.Literal('move'),
-    clauseId: uuidInput,
-    by: Schema.Literals([1, -1]),
-  }),
-  Schema.Struct({ kind: Schema.Literal('remove'), clauseId: uuidInput }),
-  Schema.Struct({ kind: Schema.Literal('take'), dropped: Schema.Int }),
-  Schema.Struct({
-    kind: Schema.Literal('add'),
-    after: Schema.NullOr(uuidInput),
-    as: kind,
-    label,
-    topic,
-    body,
-  }),
-])
+/** a text as somebody has it on the page, from its first clause to its last */
+const text = Schema.Struct({
+  clauses: Schema.Array(
+    Schema.Union([
+      Schema.Struct({
+        /** the clause it is; null for one that was made on the page */
+        id: Schema.NullOr(uuidInput),
+        kind,
+        depth: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 20 })),
+        label,
+        topic,
+        topicDrafted: Schema.Boolean,
+        body,
+        lines: Schema.Array(Schema.String).check(Schema.isMaxLength(5_000)),
+        gap: Schema.Boolean,
+      }),
+      /** one that nobody touched */
+      Schema.Struct({ id: uuidInput }),
+    ]),
+  ).check(Schema.isMaxLength(5_000)),
+  dropped: Schema.Array(droppedView).check(Schema.isMaxLength(5_000)),
+})
 
 const arrived = Schema.Struct({ charterId: Schema.String, editionId: Schema.String })
 const sharing = Schema.Struct({ units: Schema.Array(unit), token: Schema.String })
@@ -369,12 +386,6 @@ export const charterEndpoints = [
     success: arrived,
     error: [...refusals, CharterUploadRefused],
   }).middleware(Authenticated),
-  // the edition in force once more, to be put right without another file
-  HttpApiEndpoint.post('reviseCharter', '/assessment/charters/:charterId/revisions', {
-    ...charterParams,
-    success: Schema.Struct({ editionId: Schema.String }),
-    error: refusals,
-  }).middleware(Authenticated),
   HttpApiEndpoint.put('unlockCharter', '/assessment/charters/:charterId/password', {
     ...charterParams,
     payload: Schema.Struct({ password: boundedText(255).check(Schema.isMinLength(1)) }),
@@ -410,24 +421,6 @@ export const charterEndpoints = [
       error: [CharterNotFound],
     },
   ).middleware(Authenticated),
-  // one page as it looks. An edition's file never changes, so neither does
-  // this: the browser keeps it.
-  HttpApiEndpoint.get(
-    'getCharterPicture',
-    '/assessment/charters/:charterId/editions/:editionId/pages/:number/picture',
-    {
-      params: Schema.Struct({
-        charterId: uuidInput,
-        editionId: uuidInput,
-        number: pageNumberInput,
-      }),
-      query: Schema.Struct({
-        side: Schema.optional(Schema.Literals(['600', '1200', '1800', '2400'])),
-      }),
-      success: HttpApiSchema.StreamUint8Array(),
-      error: [CharterNotFound],
-    },
-  ).middleware(Authenticated),
   HttpApiEndpoint.put('settleCharterDoubts', '/assessment/charters/:charterId/doubts', {
     ...charterParams,
     payload: Schema.Struct({
@@ -439,16 +432,6 @@ export const charterEndpoints = [
     success: Schema.Struct({ ...after.fields, placed: Schema.Boolean }),
     error: [...refusals, CharterChanged],
   }).middleware(Authenticated),
-  HttpApiEndpoint.put(
-    'confirmCharterPage',
-    '/assessment/charters/:charterId/pages/:number/confirmed',
-    {
-      params: Schema.Struct({ charterId: uuidInput, number: pageNumberInput }),
-      payload: Schema.Struct({ confirmed: Schema.Boolean }),
-      success: after,
-      error: [...refusals, CharterChanged],
-    },
-  ).middleware(Authenticated),
   // another model reads the page, and what it reads differently is asked about
   HttpApiEndpoint.post(
     'readCharterPage',
@@ -472,10 +455,28 @@ export const charterEndpoints = [
     success: after,
     error: [...refusals, CharterChanged],
   }).middleware(Authenticated),
-  HttpApiEndpoint.post('changeCharterClause', '/assessment/charters/:charterId/changes', {
+  HttpApiEndpoint.put('saveCharterText', '/assessment/charters/:charterId/text', {
     ...charterParams,
-    payload: Schema.Struct({ revision, act }),
-    success: Schema.Struct({ ...after.fields, clauseId: nullable }),
+    /** the edition the page was read from: on the one in force this begins the next */
+    payload: Schema.Struct({ editionId: uuidInput, revision, ...text.fields }),
+    /** where it stands from now on, and the ids its clauses have, in their order */
+    success: Schema.Struct({
+      editionId: Schema.String,
+      ...after.fields,
+      ids: Schema.Array(Schema.String),
+    }),
+    error: [...refusals, CharterChanged],
+  }).middleware(Authenticated),
+  // a charter of its own out of an edition, with what is on the page where that is something else
+  HttpApiEndpoint.post('copyCharter', '/assessment/charters/:charterId/copies', {
+    ...charterParams,
+    payload: Schema.Struct({
+      editionId: uuidInput,
+      title: trimmedName(255),
+      orgNodeId: uuidInput,
+      text: Schema.NullOr(text),
+    }),
+    success: arrived,
     error: [...refusals, CharterChanged],
   }).middleware(Authenticated),
   // the long passages nobody numbered, put in order by a model
@@ -496,7 +497,8 @@ export const charterEndpoints = [
   }).middleware(Authenticated),
   HttpApiEndpoint.post('publishCharter', '/assessment/charters/:charterId/publications', {
     ...charterParams,
-    payload: Schema.Struct({ revision, openOriginal: Schema.Boolean }),
+    /** what this edition is called among all of them */
+    payload: Schema.Struct({ editionId: uuidInput, revision, label: trimmedName(100) }),
     success: Schema.Struct({ number: Schema.Number }),
     error: [...refusals, CharterChanged],
   }).middleware(Authenticated),

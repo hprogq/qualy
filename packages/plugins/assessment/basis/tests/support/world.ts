@@ -53,6 +53,7 @@ import { booted } from '@qualy/rbac-contract/testkit'
 import { literal } from '@qualy/text'
 import { keepingBooks, LIBRARY } from '../../src/ability.ts'
 import { basisActions } from '../../src/actions.ts'
+import { DRAW } from '../../src/charters/drawing.ts'
 import { READ, readHandler } from '../../src/charters/reading.ts'
 import { Charters, chartersLayer } from '../../src/charters/service.ts'
 import { Dictionaries, dictionariesLayer } from '../../src/dictionaries/service.ts'
@@ -266,6 +267,12 @@ export const ok = <A>(exit: Exit.Exit<A, unknown>): A => {
 }
 
 /** what an effect failed with, by its tag; null where it did not */
+/** which state of an edition somebody has seen, handed back with what they do to it */
+export const standOf = ({ id, revision }: { readonly id: string; readonly revision: number }) => ({
+  editionId: id,
+  revision,
+})
+
 export const refusalOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.map(Effect.exit(effect), (exit): string | null => {
     if (Exit.isSuccess(exit)) return null
@@ -522,16 +529,30 @@ export const world = (slug: string) =>
         const { id, revision } = (draft ?? current)!
         return yield* dictionaries.publish(as, dictionaryId, { label, editionId: id, revision })
       })
+    /** the bytes kept for a file, whoever wrote them */
+    const bytesOf = (attachmentId: string) =>
+      files.revisionsOf(`attachments/${t}/${attachmentId}`).at(-1)?.bytes ?? null
     const draftOf = (charterId: string, as: Principal = admin) =>
       Effect.gen(function* () {
         const { draft } = yield* charters.detail(as, charterId)
         return yield* charters.content(as, charterId, draft!.id)
       })
+    /** the edition in force saved as it is, which begins the next one */
+    const begin = (charterId: string, as: Principal = admin) =>
+      Effect.gen(function* () {
+        const { current } = yield* charters.detail(admin, charterId)
+        const { edition, clauses } = yield* charters.content(admin, charterId, current!.id)
+        return yield* charters.save(as, charterId, standOf(edition), {
+          clauses: clauses.map(({ id }) => ({ id })),
+          dropped: edition.dropped,
+        })
+      })
     /** published as it is, with nothing left to look at */
-    const publish = (charterId: string, openOriginal = false) =>
+    const publish = (charterId: string, openOriginal = false, label = '首次发布') =>
       Effect.gen(function* () {
         const { edition } = yield* draftOf(charterId)
-        yield* charters.publish(admin, charterId, edition.revision, openOriginal)
+        yield* charters.publish(admin, charterId, standOf(edition), label)
+        if (openOriginal) yield* charters.openOriginal(admin, charterId, true)
         return edition.id
       })
 
@@ -540,6 +561,8 @@ export const world = (slug: string) =>
       users,
       principal,
       admin,
+      bytesOf,
+      begin,
       charters,
       dictionaries,
       /** as those read it who do not run the round */
@@ -560,7 +583,7 @@ export const world = (slug: string) =>
       tidy: (editionId: string, attempt?: number) => work(tidyHandler, editionId, attempt),
       /** everything a question is judged by, as whoever judges reads it */
       texts: (itemId: string) => keeper.of(t, batch.id, itemId),
-      waiting: (kind: typeof READ | typeof PLACE, subject: string) =>
+      waiting: (kind: typeof READ | typeof PLACE | typeof DRAW, subject: string) =>
         Effect.map(tasks.standing(kind, [subject]), (standing) => standing.has(subject)),
       manages: (userId: string, unit: string, coverage?: string) =>
         holds(userId, MANAGE, unit, coverage),

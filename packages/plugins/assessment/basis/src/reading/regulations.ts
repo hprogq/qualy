@@ -19,6 +19,7 @@ import { inMarkdown, quoted, type Said } from '../charters/binding.ts'
 import { libraryContext } from '../charters/context.ts'
 import { type ClauseRow, clausesIn } from '../charters/db.ts'
 import { placed } from '../charters/places.ts'
+import { allOver, isTop, readOut } from '../charters/tree.ts'
 import { CharterNotFound } from '../errors.ts'
 import { type CitedClause, Regulations } from '../plugin.ts'
 import { findClauses } from '../search/finding.ts'
@@ -41,15 +42,18 @@ const cut = (body: string, letters: number) =>
 
 type Called = Pick<Said, 'label' | 'path' | 'seat' | 'origin'>
 
-/** what a clause is called by itself, wherever it is spoken of */
+/** what a clause is called by itself, wherever it is spoken of: a paragraph after what it is one of */
 const nameOf = ({ label, path, seat, origin }: Called, locale: SupportedLocale): string =>
-  path ||
-  label ||
-  (seat === null
-    ? ''
-    : render(text(origin === 'file' ? m.clause_passage : m.clause_point, { number: seat }), {
-        locale,
-      }))
+  [
+    path || label,
+    seat === null
+      ? ''
+      : render(text(origin === 'file' ? m.clause_passage : m.clause_point, { number: seat }), {
+          locale,
+        }),
+  ]
+    .filter((one) => one !== '')
+    .join(' ')
 
 /** with the charter it stands in: the one name a clause has among all of them */
 export const citeOf = (
@@ -65,16 +69,28 @@ interface BoundTo {
   readonly open: boolean
 }
 
-/** the clauses of an edition, each with the names of the parts it stands in */
-const underTheirs = (clauses: readonly ClauseRow[]) => {
-  const above: string[] = []
-  return clauses.flatMap((clause) => {
-    above.length = Math.min(above.length, clause.depth)
-    if (clause.kind === 'clause') return [{ clause, under: above.filter(Boolean) }]
-    above[clause.depth] = [clause.label, clause.topic].filter((one) => one !== '').join(' ')
-    return []
-  })
-}
+/** as much of what a clause stands under as says what it is a part of */
+const OVER_LETTERS = 80
+const overIn = (words: string) =>
+  words.length > OVER_LETTERS ? `${words.slice(0, OVER_LETTERS)}…` : words
+
+/** some of the clauses of an edition, each with the parts and the clauses it stands in */
+const underTheirs = (
+  clauses: readonly ClauseRow[],
+  some: (clause: ClauseRow, at: number) => boolean,
+) =>
+  clauses.flatMap((clause, at) =>
+    clause.kind === 'clause' && some(clause, at)
+      ? [
+          {
+            clause,
+            under: allOver(clauses, at)
+              .map((over) => overIn(readOut(over).replaceAll('\n', ' ')))
+              .filter((one) => one !== ''),
+          },
+        ]
+      : [],
+  )
 
 const make = Effect.gen(function* () {
   const { withDb, access, llm } = yield* libraryContext
@@ -98,6 +114,29 @@ const make = Effect.gen(function* () {
             .then(({ rows }) => rows),
         )
 
+  /** everything these clauses say, clause by clause: what stands under each of them, and which that is */
+  const coveredBy = Effect.fnUntraced(function* (tenantId: string, ids: readonly string[]) {
+    const covered = new Map<string, Set<string>>()
+    if (ids.length === 0) return covered
+    const rows = yield* shelf.query((k) =>
+      sql<{ id: string; over: string }>`
+        select d.id, b.id as over
+        from charter_clauses b
+        join charter_clauses d on d.tenant_id = b.tenant_id and d.edition_id = b.edition_id
+          and d.position >= b.position
+        where b.tenant_id = ${tenantId} and b.id = any(${[...new Set(ids)]}::uuid[])
+          and not exists (
+            select from charter_clauses x
+            where x.tenant_id = b.tenant_id and x.edition_id = b.edition_id
+              and x.position > b.position and x.position <= d.position and x.depth <= b.depth)
+      `
+        .execute(k as never)
+        .then(({ rows: found }) => found),
+    )
+    for (const { id, over } of rows) covered.set(id, (covered.get(id) ?? new Set()).add(over))
+    return covered
+  })
+
   /** the editions that come to somebody as a keeper of charters; none for everybody else */
   const kept = Effect.fnUntraced(function* (as: Principal) {
     const scope = yield* access.reachOf(as)
@@ -117,6 +156,10 @@ const make = Effect.gen(function* () {
     charter: clause.charter,
     topic: clause.topic,
     text: cut(clause.body, FOUND_LETTERS),
+    under: clause.above
+      .split('\n')
+      .filter((one) => one !== '')
+      .map(overIn),
     questions,
   })
 
@@ -126,10 +169,14 @@ const make = Effect.gen(function* () {
       return yield* withDb(
         Effect.gen(function* () {
           const bound = yield* boundTo(as.tenantId, questions)
+          const covered = yield* coveredBy(
+            as.tenantId,
+            bound.map(({ clauseId }) => clauseId),
+          )
           const found = yield* findClauses({
             tenantId: as.tenantId,
             editions: yield* kept(as),
-            clauses: sql`select unnest(${[...new Set(bound.map(({ clauseId }) => clauseId))]}::uuid[])`,
+            clauses: sql`select unnest(${[...covered.keys()]}::uuid[])`,
             question,
             // the same words may stand in two editions of one charter
             most: most * 2,
@@ -147,8 +194,9 @@ const make = Effect.gen(function* () {
             })
             .slice(0, most)
             .map((clause) => {
+              const over = covered.get(clause.id)
               const own = new Set(
-                bound.flatMap(({ clauseId, itemId }) => (clauseId === clause.id ? [itemId] : [])),
+                bound.flatMap(({ clauseId, itemId }) => (over?.has(clauseId) ? [itemId] : [])),
               )
               return cited(
                 clause,
@@ -183,13 +231,13 @@ const make = Effect.gen(function* () {
           const here = bound.filter(({ editionId }) => editionId === edition.id)
           const whole = edition.kept || here.some(({ open }) => open)
           const own = new Set(here.map(({ clauseId }) => clauseId))
-          const all = underTheirs(placed(yield* clausesIn(as.tenantId, edition.id))).filter(
-            ({ clause }) => whole || own.has(clause.id),
-          )
+          const rows = placed(yield* clausesIn(as.tenantId, edition.id))
+          // an article is read whole; one that a question goes by is, however far down it stands
+          const all = underTheirs(rows, ({ id }, at) => (whole ? isTop(rows, at) : own.has(id)))
           let letters = 0
           const upTo = all.findIndex(({ clause }, at) => {
             if (at < from) return false
-            letters += clause.body.length
+            letters += clause.whole.length
             // one that is too long by itself is a page all the same
             return at > from && letters > PAGE_LETTERS
           })
@@ -203,7 +251,7 @@ const make = Effect.gen(function* () {
               cite: citeOf(edition.title, clause, locale),
               clauseId: clause.id,
               topic: clause.topic,
-              text: cut(clause.body, PAGE_LETTERS),
+              text: cut(clause.whole, PAGE_LETTERS),
               under,
             })),
           }

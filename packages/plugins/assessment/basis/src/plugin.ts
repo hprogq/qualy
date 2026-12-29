@@ -18,6 +18,8 @@ export interface CitedClause {
   readonly topic: string
   /** what it says, in Markdown; the beginning of it, where it is very long */
   readonly text: string
+  /** what it is a part of, the outermost first: a line of a list says little by itself */
+  readonly under: readonly string[]
   /** the questions the reader is shown that go by it */
   readonly questions: readonly ShownQuestion[]
 }
@@ -25,10 +27,7 @@ export interface CitedClause {
 export interface RegulationPage {
   readonly charterId: string
   readonly charter: string
-  readonly clauses: readonly (Pick<CitedClause, 'cite' | 'clauseId' | 'topic' | 'text'> & {
-    /** the parts of the charter it stands in, the outermost first */
-    readonly under: readonly string[]
-  })[]
+  readonly clauses: readonly Pick<CitedClause, 'cite' | 'clauseId' | 'topic' | 'text' | 'under'>[]
   /** which clause the next page begins with, counted from 0; null at the end */
   readonly next: number | null
   /** all of the charter is there for the reader, and not only what their questions go by */

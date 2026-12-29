@@ -2,6 +2,8 @@ import { Effect } from 'effect'
 import type { Place } from '@qualy/plugin-documents/document'
 import { CharterNotFound } from '../errors.ts'
 import { clausesIn, editionOf, type PageRow, pagesOf } from '../charters/db.ts'
+import { picturesOf } from '../charters/drawing.ts'
+import { endOf } from '../charters/tree.ts'
 
 // Where a clause stands in the file it was read from, for whoever may look at
 // more of it than the clause.
@@ -15,6 +17,8 @@ export interface Original {
     readonly number: number
     readonly width: number | null
     readonly height: number | null
+    /** what it looks like, as a file; null until it was drawn */
+    readonly pictureId: string | null
     /** where the clause stands on it, in thousandths of the page */
     readonly at: Place | null
   }[]
@@ -53,13 +57,16 @@ export const originalOf = Effect.fnUntraced(function* (
   const edition = yield* editionOf(tenantId, editionId)
   if (edition === null) return yield* new CharterNotFound()
   const clauses = yield* clausesIn(tenantId, editionId)
-  const clause = clauses.find(({ id }) => id === clauseId)
+  const at = clauses.findIndex(({ id }) => id === clauseId)
+  // with everything that stands under it, as it is read
+  const whole = at === -1 ? [] : clauses.slice(at, endOf(clauses, at))
   // a point somebody took in stands where the passages stand it was drafted from
-  const from = new Set(clause?.sources?.map(({ key }) => key))
+  const from = new Set(clauses[at]?.sources?.map(({ key }) => key))
   const own = new Set(
-    [clause, ...clauses.filter(({ key }) => from.has(key))].flatMap((one) => one?.lines ?? []),
+    [...whole, ...clauses.filter(({ key }) => from.has(key))].flatMap(({ lines }) => lines),
   )
   const pages = yield* pagesOf(tenantId, editionId)
+  const pictures = yield* picturesOf(tenantId, edition.attachmentId)
   const looked = edition.paged !== false
   return {
     charter: edition.title,
@@ -69,6 +76,7 @@ export const originalOf = Effect.fnUntraced(function* (
           number: page.number,
           width: page.width,
           height: page.height,
+          pictureId: pictures.get(page.number) ?? null,
           at: around(page, own),
         }))
       : [],

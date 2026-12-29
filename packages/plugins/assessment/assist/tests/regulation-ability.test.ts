@@ -26,6 +26,7 @@ const clause = (at: number, more: Partial<CitedClause> = {}): CitedClause => ({
   charter: '培训管理办法',
   topic: '',
   text: `第 ${String(at)} 条的内容。`,
+  under: [],
   questions: [],
   ...more,
 })
@@ -41,7 +42,7 @@ const kept = Layer.succeed(
             topic: '计分',
             questions: [{ batchId: 'b', batchName: '年度评定', itemId: 'i', title: '参加培训' }],
           }),
-          clause(3),
+          clause(3, { under: ['第二条 下列培训计入学时：'] }),
         ]
       }),
     read: (_, charterId, { from }) =>
@@ -88,6 +89,8 @@ describe('the regulations in a conversation', () => {
         {
           cite: '《培训管理办法》第三条',
           text: '第 3 条的内容。',
+          // a line of a list says what it is a line of
+          under: ['第二条 下列培训计入学时：'],
           regulationId: CHARTER,
           regulation: '培训管理办法',
           questions: [],

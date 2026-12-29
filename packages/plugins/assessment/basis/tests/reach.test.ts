@@ -40,7 +40,7 @@ describe.runIf(postgresAvailable)('who a regulation is there for', () => {
         const seen = [yield* titles(south)]
         const others = yield* refusalOf(w.charters.detail(south, north.charterId))
         const above = yield* w.charters.detail(south, top.charterId)
-        const change = yield* refusalOf(w.charters.revise(south, top.charterId))
+        const change = yield* refusalOf(w.begin(top.charterId, south))
         const there = yield* refusalOf(
           w.charters.prepareUpload(south, {
             orgNodeId: w.units.north,

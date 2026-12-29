@@ -30,6 +30,7 @@ const styles = stylex.create({
     borderRadius: 4,
   },
   on: { backgroundColor: 'rgb(28 27 24 / 0.055)' },
+  off: { color: '#76736d' },
   number: {
     paddingInlineEnd: 6,
     fontFamily: `'Inter Variable',Inter,sans-serif`,
@@ -50,6 +51,8 @@ export interface Paragraph {
   readonly cells?: readonly string[] | undefined
   /** it is of what is spoken about */
   readonly on: boolean
+  /** it is in none of the clauses */
+  readonly off?: boolean | undefined
   /** what it is referred to by, where it is */
   readonly number?: number | undefined
 }
@@ -64,12 +67,13 @@ export function PaperLines({
 }) {
   return (
     <div data-sheet="" {...stylex.props(styles.sheet)}>
-      {lines.map(({ key, text, level, cells, on, number }) => (
+      {lines.map(({ key, text, level, cells, on, off, number }) => (
         <p
           key={key}
           data-line={key}
           data-on={on || undefined}
-          {...stylex.props(styles.line, on && styles.on)}
+          data-off={off || undefined}
+          {...stylex.props(styles.line, on && styles.on, off === true && styles.off)}
         >
           <span {...stylex.props(styles.number)}>{number}</span>
           {cells === undefined ? (

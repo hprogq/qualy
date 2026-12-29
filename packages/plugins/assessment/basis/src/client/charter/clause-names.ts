@@ -17,9 +17,13 @@ const unnumbered = ({ seat, origin }: Called): string =>
  */
 export const shortName = (clause: Called): string => clause.label || unnumbered(clause)
 
-/** what it is called by itself, with as much of what it stands under as it takes to say which it is */
+/**
+ * What it is called by itself, with as much of what it stands under as it
+ * takes to say which it is; a paragraph nobody numbered after what it is
+ * one of.
+ */
 export const clauseName = (clause: Called): string =>
-  clause.path || clause.label || unnumbered(clause)
+  [clause.path || clause.label, unnumbered(clause)].filter((one) => one !== '').join(' ')
 
 export const namesOf = (clauses: readonly Clause[]): ReadonlyMap<string, string> =>
   new Map(clauses.map((clause) => [clause.id, shortName(clause)]))

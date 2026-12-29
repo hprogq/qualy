@@ -30,6 +30,7 @@ import {
   type PageRow,
   pagesOf,
 } from './db.ts'
+import { picturesAmong, picturesOf } from './drawing.ts'
 import { type EditingMethods, makeEditing } from './editing.ts'
 import { type ImportingMethods, makeImporting } from './importing.ts'
 import {
@@ -44,7 +45,6 @@ import {
   usesByKey,
   usesOf,
 } from './library.ts'
-import { pictureOf } from './pictures.ts'
 import { placed } from './places.ts'
 import { makeProposing, type ProposingMethods } from './proposing.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
@@ -52,6 +52,7 @@ import { makeRoundReach } from './round-reach.ts'
 import { makeSharing, type SharingMethods } from './sharing.ts'
 import { editionsFor, shelf } from './access.ts'
 import { makeTidying, type TidyingMethods } from './tidying.ts'
+import { makeWriting, type WritingMethods } from './writing.ts'
 
 // The library of regulations, as whoever keeps it and whoever refers to it
 // uses it.
@@ -74,9 +75,11 @@ export interface EditionContent {
   readonly edition: EditionRow
   readonly clauses: readonly (ClauseRow & { readonly uses: number })[]
   readonly doubts: readonly DoubtRow[]
-  readonly pages: readonly (Omit<PageRow, 'lines' | 'seen'> & {
-    /** whether models read it, and somebody has to hold it against its picture */
+  readonly pages: readonly (Pick<PageRow, 'number' | 'width' | 'height' | 'unclear'> & {
+    /** whether models read it: it brought no words of its own */
     readonly read: boolean
+    /** what it looks like, as a file; null until it was drawn */
+    readonly pictureId: string | null
   })[]
 }
 
@@ -119,13 +122,12 @@ export interface ReadingMethods {
     charterId: string,
     editionId: string,
   ) => Effect.Effect<string | null>
-  readonly picture: (
+  /** which of some files are pictures of a page of a charter, in an edition of it this person may read */
+  readonly pictures: (
     as: Principal,
     charterId: string,
-    editionId: string,
-    page: number,
-    side: number,
-  ) => Effect.Effect<string, CharterNotFound>
+    asked: readonly string[],
+  ) => Effect.Effect<readonly string[]>
   readonly compare: (
     as: Principal,
     charterId: string,
@@ -145,6 +147,7 @@ export class Charters extends Context.Service<
   ReadingMethods &
     ImportingMethods &
     EditingMethods &
+    WritingMethods &
     PublishingMethods &
     SharingMethods &
     TidyingMethods &
@@ -155,7 +158,7 @@ export class Charters extends Context.Service<
 const make = Effect.gen(function* () {
   const context = yield* libraryContext
   const rbac = yield* Rbac
-  const { withDb, access, assisted, storage, documents, secrets } = context
+  const { withDb, access, assisted } = context
 
   /** an edition as somebody may read it: one nobody published is its keepers' alone */
   const readable = Effect.fnUntraced(function* (
@@ -227,10 +230,11 @@ const make = Effect.gen(function* () {
       withDb(
         Effect.gen(function* () {
           const edition = yield* readable(as, charterId, editionId)
-          const [clauses, doubts, pages, uses] = yield* Effect.all([
+          const [clauses, doubts, pages, pictures, uses] = yield* Effect.all([
             clausesIn(as.tenantId, editionId),
             doubtsOf(as.tenantId, editionId),
             pagesOf(as.tenantId, editionId),
+            picturesOf(as.tenantId, edition.attachmentId),
             usesByKey(as.tenantId, charterId),
           ])
           return {
@@ -240,7 +244,14 @@ const make = Effect.gen(function* () {
               uses: uses.get(clause.key) ?? 0,
             })),
             doubts,
-            pages: pages.map(({ lines: _, seen, ...page }) => ({ ...page, read: seen !== null })),
+            pages: pages.map(({ number, width, height, seen, unclear }) => ({
+              number,
+              width,
+              height,
+              unclear,
+              read: seen !== null,
+              pictureId: pictures.get(number) ?? null,
+            })),
           } satisfies EditionContent
         }),
       ),
@@ -265,15 +276,14 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    picture: Effect.fn('Library.pictureFor')(function* (as, charterId, editionId, page, side) {
-      const edition = yield* withDb(readable(as, charterId, editionId))
-      const jpeg = yield* pictureOf(
-        { storage, documents, secrets },
-        { tenantId: as.tenantId, edition, page, side },
-      )
-      if (jpeg === null) return yield* new CharterNotFound()
-      return jpeg
-    }),
+    pictures: Effect.fn('Library.pictures')((as, charterId, asked) =>
+      withDb(
+        Effect.gen(function* () {
+          const { keeps } = yield* access.seen(as, charterId)
+          return yield* picturesAmong(as.tenantId, charterId, asked, keeps)
+        }).pipe(Effect.catchTag('ASSESSMENT_CHARTER_NOT_FOUND', () => Effect.succeed([]))),
+      ),
+    ),
 
     compare: Effect.fn('Library.compare')((as, charterId, from, to) =>
       withDb(
@@ -323,6 +333,7 @@ const make = Effect.gen(function* () {
     ...reading,
     ...makeImporting(context),
     ...makeEditing(context),
+    ...makeWriting(context),
     ...makePublishing(context),
     ...makeSharing(context, rbac),
     ...makeTidying(context),

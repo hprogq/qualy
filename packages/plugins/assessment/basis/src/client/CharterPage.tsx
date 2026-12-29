@@ -1,29 +1,22 @@
 'use client'
-import {
-  type ReactNode,
-  type UIEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { ToldNote } from '@qualy/ui/folio'
+import { ConfirmDialog } from '@qualy/ui/admin'
 import { MoreMenu } from '@qualy/ui/more-menu'
 import { toast } from '@qualy/ui/toast'
 import { WorkFrame } from '@qualy/ui/work-frame'
-import { OriginalFiles } from '../charters/files.ts'
 import {
+  type LeaveGuardOptions,
   LoadFailure,
   PageLink,
   ScreenFill,
   useApi,
   useApiMutation,
   useApiQuery,
+  useLeaveGuard,
   useLoadFailure,
   useManifest,
   usePageNavigate,
@@ -32,55 +25,56 @@ import {
   usePageRouteParams,
   usePageTitle,
 } from '@qualy/web-runtime'
+import { useLocale } from '@qualy/web-i18n'
 import { useQuery } from '@qualy/web-runtime/query'
-import { Seek } from '@qualy/web-table/seek'
-import { basisApi, type Charter, type Clause, type Content, type Doubt } from './api.ts'
+import { OriginalFiles } from '../charters/files.ts'
+import { basisApi, type Charter, type Clause, type Content } from './api.ts'
 import { ArrivingPane } from './charter/ArrivingPane.tsx'
 import { Bar, Columns, Work } from './charter/Bar.tsx'
 import { CharterHand } from './charter/CharterHand.tsx'
 import { CharterOutline } from './charter/CharterOutline.tsx'
 import { CharterRail, type RailLine } from './charter/CharterRail.tsx'
-import { chaptersOf, clauseName, namesOf, passagesAt, saysSo } from './charter/clause-names.ts'
-import { ClauseEditor } from './charter/ClauseEditor.tsx'
-import { ClauseList } from './charter/ClauseList.tsx'
+import { clauseName } from './charter/clause-names.ts'
+import { Contents } from './charter/Contents.tsx'
 import { DetailsDialog } from './charter/DetailsDialog.tsx'
 import { DictionaryKey } from './charter/DictionaryKey.tsx'
+import { countOf, entriesOf } from './charter/entries.ts'
 import { DraftsPane, type TakenDrafts } from './charter/DraftsPane.tsx'
 import { FlowPaper, type LitWords } from './charter/FlowPaper.tsx'
-import { LeftPane } from './charter/LeftPane.tsx'
 import { NewEditionDialog } from './charter/NewEditionDialog.tsx'
-import { PageList } from './charter/PageList.tsx'
-import { type Box, boxOf, boxOfWords, pagesOfClause } from './charter/paper-places.ts'
-import type { Mark } from './charter/PaperPage.tsx'
-import { Papers, type Wanted } from './charter/Papers.tsx'
 import { type View, viewOf } from './charter/place.ts'
-import { ProofPane } from './charter/ProofPane.tsx'
-import { PublishDialog } from './charter/PublishDialog.tsx'
+import { labelOf, useSums } from './charter/going-out.ts'
+import { PublishCharter } from './charter/PublishDialog.tsx'
 import { charterRead, contentRead } from './charter/reads.ts'
 import { SharingDialog } from './charter/SharingDialog.tsx'
 import { isAtWork, isRenewable, isUnread, standing } from './charter/standing.ts'
-import { type ClauseAct, useCharterActs } from './charter/use-charter-acts.ts'
-import { usePagesOf } from './charter/use-paper.ts'
+import { doubtsAt } from './charter/text/doubts.ts'
+import { type OnBegun, useText } from './charter/text/use-text.ts'
+import { TextPane } from './charter/TextPane.tsx'
+import { useTextSight } from './charter/use-text-sight.ts'
+import { useCharterActs } from './charter/use-charter-acts.ts'
 import { UsesPane } from './charter/UsesPane.tsx'
 import { VersionsPane } from './charter/VersionsPane.tsx'
+import { CopyDialog } from './kit/CopyDialog.tsx'
 import { AiKey } from './kit/Sparkle.tsx'
+import { write as writeRow } from './charter/text/acts.ts'
 import { useDay } from './words/use-day.ts'
 import { refusalWords } from './words/refusal-words.ts'
 import * as m from '#messages'
 
-// One charter: read beside the file it came as, put right where the file could
-// not be read for sure, and sent out as a version that stays as it is.
+// One charter: read as a document, put right beside the file it came as, and
+// sent out as an edition that stays as it is.
 
 const styles = stylex.create({
-  note: { padding: '14px 24px 4px' },
-  keys: { display: 'flex', alignItems: 'center', gap: 4 },
   // beside a line of words, and no taller than it
   noteKeys: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4, marginBlock: -5 },
+  told: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 },
 })
 
 /** while a model is at work on it, how it stands is asked for again so often */
 const AGAIN = 2_000
-const NO_MARKS: readonly Mark[] = []
+/** as long after a file was brought in, pictures of its pages may still be on their way */
+const DRAWN_WITHIN = 10 * 60_000
 
 export default function CharterPage() {
   const { charterId } = usePageRouteParams('charterId')
@@ -92,9 +86,14 @@ export default function CharterPage() {
       state.data?.draft != null && isAtWork(state.data.draft) ? AGAIN : false,
   })
   const [editionParam] = usePageQueryState('edition')
+  /** one with something on the page that is not kept stays open, whatever becomes of the charter meanwhile */
+  const [held, setHeld] = useState<string | null>(null)
+  /** which edition the page was opened with that another one was begun on: that one is read on the same page */
+  const opened = useRef(new Map<string, string>())
   const charter = found.data
   const edition =
     charter?.editions.find(({ number }) => String(number) === editionParam) ??
+    charter?.editions.find(({ id }) => id === held) ??
     charter?.draft ??
     charter?.current ??
     charter?.editions[0]
@@ -103,7 +102,9 @@ export default function CharterPage() {
     enabled: edition !== undefined,
     placeholderData: (before) => (before?.edition.id === edition?.id ? before : undefined),
     refetchInterval: ({ state }) =>
-      state.data !== undefined && isAtWork(state.data.edition) ? AGAIN : false,
+      state.data !== undefined && (isAtWork(state.data.edition) || isDrawing(state.data))
+        ? AGAIN
+        : false,
   })
   usePageTitle(edition?.title ?? m.library_title())
 
@@ -129,580 +130,438 @@ export default function CharterPage() {
       <ScreenFill />
       <Opened
         // what is open in it is chosen anew once there is something to read
-        key={`${edition.id} ${String(isUnread(content.data.edition))}`}
+        key={`${opened.current.get(edition.id) ?? edition.id} ${String(isUnread(content.data.edition))}`}
         charter={charter}
         content={content.data}
+        held={held === edition.id}
+        onHold={setHeld}
+        onBegun={(from, to) => opened.current.set(to, opened.current.get(from) ?? from)}
       />
     </>
   )
 }
 
-function Opened({ charter, content }: { readonly charter: Charter; readonly content: Content }) {
-  const { id: charterId, keeps, draft, current } = charter
-  const { edition, clauses, doubts, pages, dropped, drafts } = content
-  /** it is the edition in the hands of its keepers, whether there is anything to read of it or not */
-  const drafting = keeps && edition.id === draft?.id
-  const working = drafting && edition.state === 'proofreading'
-  const renewable = isRenewable(charter)
-  const scanned = pages.some(({ read }) => read)
-  const paged = edition.paged === true
-  const left = doubts.filter(({ settled }) => settled === null).length
-  const unseen = pages.filter(({ read, confirmed }) => read && !confirmed).length
+/** whether some of its pages cannot be looked at yet, and will be in a moment */
+const isDrawing = ({ edition, pages }: Content): boolean =>
+  edition.paged === true &&
+  pages.some(({ pictureId }) => pictureId === null) &&
+  Date.now() - Date.parse(edition.createdAt) < DRAWN_WITHIN
 
+type Ask = 'publish' | 'copy' | 'sharing' | 'renew' | 'details' | 'withdraw' | 'discard'
+
+/** a move to another edition, or out of writing on this one, leaves what is on the page as a move to another page does */
+const leavesText: NonNullable<LeaveGuardOptions['blocks']> = (from, to) => {
+  const [was, next] = [new URLSearchParams(from.search), new URLSearchParams(to.search)]
+  return (
+    from.pathname !== to.pathname || ['edition', 'edit'].some((at) => was.get(at) !== next.get(at))
+  )
+}
+
+function Opened({
+  charter,
+  content,
+  held,
+  onHold,
+  onBegun,
+}: {
+  readonly charter: Charter
+  readonly content: Content
+  /** it stays open for what is written on it, even where another one is the latest by now */
+  readonly held: boolean
+  readonly onHold: (editionId: string | null) => void
+  readonly onBegun: OnBegun
+}) {
+  const { id: charterId, keeps, draft, current, withdrawn } = charter
+  const { edition, clauses, drafts, doubts, pages } = content
+  const unread = isUnread(edition)
+  /** what its keepers have in hand: what was never published, or changed since */
+  const latest = edition.id === draft?.id || (draft === null && edition.id === current?.id)
   const [viewParam] = usePageQueryState('view', '', { history: 'push' })
-  const [clauseParam] = usePageQueryState('clause')
+  const [editParam] = usePageQueryState('edit', '', { history: 'push' })
   const write = usePageQueryUpdate()
   const navigate = usePageNavigate()
   const day = useDay()
+  const locale = useLocale()
   const identity = useManifest().identity
   const acts = useCharterActs(charterId)
   const queryClient = useQueryClient()
   const { assessmentBasis } = useApi(basisApi)
-  const query = useApiQuery(basisApi)
+  const query = useApiQuery(basisApi).assessmentBasis
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const shut = () => setAsk(null)
+  const [beside, setBeside] = useState(false)
 
-  const first: View = working && scanned && left + unseen > 0 ? 'proof' : 'text'
-  const asked = viewOf(viewParam)
-  const view: View =
-    asked === null ||
-    (asked === 'proof' && !(working && scanned)) ||
-    (asked === 'left' && !working && dropped.length === 0)
-      ? first
-      : asked
-
-  const names = useMemo(() => namesOf(clauses), [clauses])
-  const fullNames = useMemo(
-    () => new Map(clauses.map((clause) => [clause.id, clauseName(clause)])),
-    [clauses],
-  )
-  const passages = useMemo(() => passagesAt(clauses), [clauses])
-  const chapters = useMemo(() => chaptersOf(clauses), [clauses])
-  const [find, setFind] = useState('')
-  const [chosenId, setChosenId] = useState<string | null>(null)
-  const [editing, setEditing] = useState<string | null>(null)
-  const [wanted, setWanted] = useState<Wanted | null>(null)
-  const [publishing, setPublishing] = useState(false)
-  const [sharing, setSharing] = useState(false)
-  const [renewing, setRenewing] = useState(false)
-  const [describing, setDescribing] = useState(false)
-  /** the page that is open in the hand */
-  const [handPage, setHandPage] = useState<number | null>(null)
-  const [doubtAt, setDoubtAt] = useState(() =>
-    Math.max(
-      0,
-      doubts.findIndex(({ settled }) => settled === null),
-    ),
-  )
-  const chosen =
-    clauses.find(({ id }) => id === chosenId) ??
-    (chosenId === null ? clauses.find(({ key }) => key === clauseParam) : undefined)
-  const doubt = view === 'proof' ? doubts[doubtAt] : undefined
-
-  const toPage = useCallback((page: number | undefined) => {
-    if (page !== undefined) setWanted((before) => ({ page, turn: (before?.turn ?? 0) + 1 }))
-  }, [])
-  const pick = useCallback(
-    (clause: Clause) => {
-      setChosenId(clause.id)
-      toPage(pagesOfClause(clause)[0])
-    },
-    [toPage],
-  )
-  const goDoubt = (at: number) => {
-    setDoubtAt(at)
-    toPage(doubts[at]?.page)
+  const writes =
+    keeps &&
+    !unread &&
+    (held || (latest && (edition.id === draft?.id || (editParam === '1' && !withdrawn))))
+  const view = viewOf(viewParam)
+  const { store, moment, saving, reload } = useText(charterId, content, writes, onBegun)
+  const { text, unsaved } = moment
+  const [editing, setEditing] = useState(editParam)
+  if (editing !== editParam) {
+    setEditing(editParam)
+    // whoever went back out of writing and would not keep it has thrown it away
+    if (unsaved) reload()
   }
-  // the place at hand is in sight from the first
-  const doubtPage = doubt?.page
-  useEffect(() => toPage(doubtPage), [doubtPage, toPage])
-
-  // ---- where things stand on the paper ----
-  const needed = [
-    ...(view === 'proof'
-      ? doubts.filter(({ page }) => Math.abs(page - (doubt?.page ?? 0)) < 2).map(({ page }) => page)
-      : chosen === undefined
-        ? []
-        : pagesOfClause(chosen)),
-  ]
-  const known = usePagesOf(charterId, edition.id, paged ? needed : [])
-  const marks = (page: number): readonly Mark[] => {
-    const at = (box: Box | null, tone: Mark['tone']): readonly Mark[] =>
-      box === null ? [] : [{ at: box, ...(tone === undefined ? {} : { tone }) }]
-    if (view === 'proof') {
-      return doubts.flatMap((one, n) =>
-        one.page !== page
-          ? []
-          : at(
-              boxOfWords(known.get(page), {
-                line: one.line,
-                before: one.before,
-                reading: one.settled ?? one.readings[0] ?? '',
-              }),
-              n === doubtAt ? 'due' : 'later',
-            ),
-      )
+  useEffect(() => {
+    if (!unsaved) return
+    onHold(edition.id)
+    return () => onHold(null)
+  }, [unsaved, edition.id, onHold])
+  const entries = useMemo(() => entriesOf(text.rows), [text.rows])
+  const named = useMemo(() => new Set(entries.map(({ row }) => row.uid)), [entries])
+  const count = useMemo(() => countOf(text.rows), [text.rows])
+  const own = writes ? store : null
+  const sight = useTextSight({ charterId, content, text, store: own, entries: named })
+  const open = doubts.filter(({ settled }) => settled === null)
+  const due = useMemo(() => {
+    const at = doubtsAt(
+      text.rows,
+      doubts.filter(({ settled }) => settled === null),
+    )
+    const found = new Set<string>()
+    let over: string | null = null
+    for (const { uid } of text.rows) {
+      if (named.has(uid)) over = uid
+      if (at.has(uid) && over !== null) found.add(over)
     }
-    return chosen === undefined ? NO_MARKS : at(boxOf(known.get(page), chosen.lines), 'here')
-  }
+    return found
+  }, [text.rows, doubts, named])
 
-  // ---- which chapter is in sight ----
-  const [inSight, setInSight] = useState<string | null>(
-    () => chapters.find(({ section }) => section !== null)?.section?.id ?? null,
-  )
-  // one that was asked for is the one, however far down the last of them can be brought
-  const askedUntil = useRef(0)
-  const seeChapter = ({ currentTarget: box }: UIEvent<HTMLDivElement>) => {
-    if (performance.now() < askedUntil.current) return
-    const edge = box.getBoundingClientRect().top + 60
-    const seen = [...box.querySelectorAll<HTMLElement>('section[data-chapter]')].findLast(
-      (one) => one.getBoundingClientRect().top <= edge,
-    )
-    const id = seen?.dataset['chapter']
-    if (id !== undefined && id !== inSight) setInSight(id)
+  // ---- leaving with something that is not kept, and the key that keeps it ----
+  const { bypass } = useLeaveGuard({ when: unsaved, onSave: saving.save, blocks: leavesText })
+  const save = useRef(saving.save)
+  save.current = async () => {
+    // what is being written is a part of it
+    const at = document.activeElement
+    if (at instanceof HTMLTextAreaElement) at.blur()
+    return saving.save()
   }
-  const toChapter = (id: string) => {
-    askedUntil.current = performance.now() + 900
-    setInSight(id)
-    const section = clauses.find((one) => one.id === id)
-    if (section !== undefined) toPage(pagesOfClause(section)[0])
-    document
-      .querySelector(`section[data-chapter="${CSS.escape(id)}"]`)
-      ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }
+  useEffect(() => {
+    if (!writes) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 's' || !(event.metaKey || event.ctrlKey) || event.shiftKey) {
+        return
+      }
+      event.preventDefault()
+      void save.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [writes])
+  const { data: kept } = useQuery({
+    ...query.listCharterUnits.queryOptions(),
+    enabled: ask === 'copy',
+  })
+  const sums = useSums(charter, ask === 'publish')
 
-  // ---- what may be done ----
-  const act = (one: ClauseAct) =>
-    acts.change.mutateAsync({ revision: edition.revision, act: one }).then(
-      () => true,
-      () => false,
-    )
-  const settle = (one: Doubt, settled: string) =>
-    acts.settle.mutate(
-      { doubtIds: [one.id], settled },
-      {
-        onSuccess: () => {
-          const next = doubts.findIndex(
-            (other, n) => n > doubtAt && other.settled === null && other.id !== one.id,
-          )
-          if (next !== -1) goDoubt(next)
-        },
-      },
-    )
   const take = useApiMutation({
     mutationFn: (taken: TakenDrafts) =>
       assessmentBasis.takeCharterDrafts({
         params: { charterId },
         payload: { revision: edition.revision, ...taken },
       }),
-    onSuccess: (_, { points, disputes, open }) =>
-      toast.success(m.drafts_taken({ count: points.length + disputes.length + open.length })),
+    onSuccess: (_, { points, disputes, open: later }) =>
+      toast.success(m.drafts_taken({ count: points.length + disputes.length + later.length })),
     onError: (error) => toast.error(refusalWords(error)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: query.assessmentBasis.key() }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: query.key() }),
   })
 
-  const blocked =
-    left > 0
-      ? m.left_doubts({ count: left })
-      : unseen > 0
-        ? m.left_pages({ count: unseen })
+  // ---- what may be done with the whole of it ----
+  const why =
+    open.length > 0
+      ? m.left_doubts({ count: open.length })
+      : count === 0
+        ? m.charter_refusedEmpty()
         : undefined
-  const publishKey = working && (
+  const publishable =
+    writes &&
+    why === undefined &&
+    saving.busy === null &&
+    (current === null || draft !== null || unsaved)
+  const publishKey = writes && (
     <Button
-      disabled={blocked !== undefined}
-      title={blocked}
-      onClick={() => setPublishing(true)}
       data-testid="charter-publish-open"
+      disabled={!publishable}
+      title={why}
+      onClick={() => setAsk('publish')}
     >
       {m.act_publish()}
     </Button>
   )
-  const download =
-    edition.id === undefined || identity === undefined
-      ? false
-      : (() => {
-          const file = charter.editions.find(({ id }) => id === edition.id)?.originalId
-          return file == null
-            ? false
-            : {
-                name: m.act_download(),
-                onAct: () =>
-                  window.location.assign(
-                    OriginalFiles.at({ charterId, editionId: edition.id }).contentUrl(
-                      file,
-                      identity,
-                    ),
-                  ),
-              }
-        })()
-  const dropDraft = () =>
+  const file = charter.editions.find(({ id }) => id === edition.id)?.originalId ?? null
+  const download = file !== null &&
+    identity !== undefined && {
+      name: m.act_download(),
+      onAct: () =>
+        window.location.assign(
+          OriginalFiles.at({ charterId, editionId: edition.id }).contentUrl(file, identity),
+        ),
+    }
+  const drop = () =>
     acts.drop.mutate(undefined, {
-      onSuccess: () =>
-        current === null ? navigate('assessment-basis/charters') : write({ view: '', edition: '' }),
+      onSuccess: () => {
+        shut()
+        if (current === null) bypass(() => navigate('assessment-basis/charters'))
+        else {
+          reload()
+          bypass(() => write({ view: '', edition: '', edit: '' }))
+        }
+      },
     })
-  /** what else may be done; in the hand there is no rail to lead to the units it is offered to */
+  /** another file takes the place of what is on the page, which has to be kept or thrown away before */
+  const renewable = isRenewable(charter) && !unsaved
   const moreOf = (hand: boolean) => (
     <MoreMenu
       label={m.act_more()}
+      testId="charter-more"
       groups={[
         [
           download,
-          renewable && { name: m.edition_upload(), onAct: () => setRenewing(true) },
+          writes && !hand && { name: m.clause_add(), onAct: () => sight.hand.add() },
+          renewable && { name: m.edition_upload(), onAct: () => setAsk('renew') },
           hand &&
             keeps &&
-            current !== null && { name: m.view_sharing(), onAct: () => setSharing(true) },
-          working && {
-            name: m.clause_add(),
-            onAct: () =>
-              void acts.change
-                .mutateAsync({
-                  revision: edition.revision,
-                  act: {
-                    kind: 'add',
-                    after: chosen?.id ?? clauses.at(-1)?.id ?? null,
-                    as: 'clause',
-                    label: '',
-                    topic: '',
-                    body: m.clause_addBody(),
-                  },
-                })
-                .then(
-                  ({ clauseId }) => {
-                    setChosenId(clauseId)
-                    setEditing(clauseId)
-                  },
-                  () => {},
-                ),
-          },
+            current !== null && { name: m.view_sharing(), onAct: () => setAsk('sharing') },
         ],
         [
           keeps &&
             current !== null &&
-            !drafting && {
-              name: charter.withdrawn ? m.act_reinstate() : m.act_withdraw(),
-              danger: !charter.withdrawn,
-              onAct: () => acts.withdraw.mutate(!charter.withdrawn),
+            latest &&
+            !unsaved &&
+            draft === null && {
+              name: withdrawn ? m.act_reinstate() : m.act_withdraw(),
+              danger: !withdrawn,
+              onAct: () => (withdrawn ? acts.withdraw.mutate(false) : setAsk('withdraw')),
             },
-          drafting && { name: m.act_dropDraft(), danger: true, onAct: dropDraft },
+          keeps &&
+            draft !== null &&
+            edition.id === draft.id && {
+              name: current === null ? m.dictionary_dropKey() : m.dictionary_discardKey(),
+              danger: true,
+              onAct: () => setAsk('discard'),
+            },
         ],
       ]}
     />
   )
-  const more = moreOf(false)
-  const endKeys = working ? (
-    publishKey
-  ) : keeps && edition.id === current?.id && !charter.withdrawn ? (
-    draft === null ? (
-      <Button
-        disabled={acts.revise.isPending}
-        onClick={() => acts.revise.mutate(undefined, { onSuccess: () => write({ edition: '' }) })}
-      >
-        {m.act_revise()}
-      </Button>
-    ) : (
-      <Button onClick={() => write({ edition: '' })}>{m.act_seeDraft()}</Button>
-    )
-  ) : null
+  const copyKey = keeps && !unread && (
+    <Button
+      variant="outline"
+      data-testid="charter-copy-open"
+      disabled={saving.busy !== null}
+      onClick={() => setAsk('copy')}
+    >
+      {m.copy_title()}
+    </Button>
+  )
+  const keys: ReactNode = (
+    <>
+      {moreOf(false)}
+      {copyKey}
+      {writes ? (
+        <>
+          {draft === null && !unsaved && (
+            <Button variant="ghost" onClick={() => write({ edit: '' })}>
+              {m.charter_leaveEdit()}
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            data-testid="charter-save"
+            disabled={!unsaved || saving.busy !== null}
+            onClick={() => void save.current()}
+          >
+            {m.common_save()}
+          </Button>
+          {publishKey}
+        </>
+      ) : keeps && !latest ? (
+        <Button onClick={() => write({ edition: '' })}>{m.dictionary_seeNow()}</Button>
+      ) : (
+        keeps &&
+        !withdrawn && (
+          <Button
+            variant="outline"
+            data-testid="charter-edit"
+            onClick={() => write({ edit: '1', edition: '' })}
+          >
+            {m.clause_edit()}
+          </Button>
+        )
+      )}
+    </>
+  )
 
-  const clauseCount = clauses.filter(({ kind }) => kind === 'clause').length
   const go = (next: View | 'sharing') => {
-    if (next === 'sharing') return setSharing(true)
-    setEditing(null)
-    write({ view: next === first ? '' : next })
+    if (next === 'sharing') return setAsk('sharing')
+    write({ view: next === 'text' ? '' : next })
   }
+  const facts = [
+    ...(edition.code === null ? [] : [edition.code]),
+    ...(edition.effectiveOn === null
+      ? []
+      : [m.version_effectiveOn({ when: day(edition.effectiveOn) })]),
+  ]
+  const { words, tone } = standing(charter, edition, {
+    unsaved: writes && unsaved,
+    open: open.length,
+  })
+  const lines: readonly RailLine[] = [
+    { at: 'text' },
+    ...(current === null
+      ? [{ at: 'versions' } as const, { at: 'uses' } as const]
+      : [
+          { at: 'versions', count: charter.editions.length } as const,
+          { at: 'uses', ...(charter.uses === 0 ? {} : { count: charter.uses }) } as const,
+        ]),
+    ...(keeps
+      ? [{ at: 'sharing', ...(charter.shares === 0 ? {} : { count: charter.shares }) } as const]
+      : []),
+  ]
 
   // ---- the parts of the sheet ----
-  const arriving = drafting && isUnread(edition) && (
+  const arriving = unread && (
     <ArrivingPane
       charterId={charterId}
       edition={edition}
       dropping={acts.drop.isPending}
-      onDrop={dropDraft}
+      onDrop={drop}
     />
   )
-  const lit: readonly LitWords[] =
-    drafts === null
-      ? []
-      : [
-          ...drafts.points.flatMap(({ from }) => from.map(({ words }) => ({ words, odd: false }))),
-          ...drafts.disputes.flatMap(({ sides }) =>
-            sides.map(({ words }) => ({ words, odd: true })),
-          ),
-          ...drafts.open.map(({ from }) => ({ words: from.words, odd: true })),
-        ]
-  const pageKeys = (number: number): ReactNode => {
-    const at = pages.find((one) => one.number === number)
-    if (!working || at === undefined || !at.read) return undefined
-    return (
-      <span {...stylex.props(styles.keys)}>
-        {charter.assisted && (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={acts.busy}
-            onClick={() => acts.readPage.mutate(number)}
-          >
-            {m.page_readAgain()}
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={acts.busy}
-          onClick={() => acts.confirm.mutate({ page: number, confirmed: !at.confirmed })}
-          data-testid="page-confirm"
-        >
-          {at.confirmed ? m.page_unconfirm() : m.page_confirm()}
-        </Button>
-      </span>
-    )
-  }
-  const pageList = (onOpen: (page: number) => void) => (
-    <PageList
-      pages={pages}
-      busy={acts.busy}
-      onOpen={onOpen}
-      onConfirm={(number, confirmed) => acts.confirm.mutate({ page: number, confirmed })}
-    />
-  )
-  const paper = paged ? (
-    <Papers charterId={charterId} content={content} marks={marks} wanted={wanted} keys={pageKeys} />
-  ) : (
-    <FlowPaper
-      charterId={charterId}
-      content={content}
-      chosen={chosen}
-      numbers={passages}
-      lit={lit}
-    />
-  )
-
-  const tidying = working && edition.tidying
-  const proposal =
-    tidying === 'proposed' || tidying === 'working' || tidying === 'failed' ? (
-      <div {...stylex.props(styles.note)}>
-        <ToldNote
-          act={
-            tidying === 'working' ? undefined : (
-              <span {...stylex.props(styles.noteKeys)}>
-                {charter.assisted && (
-                  <AiKey disabled={acts.tidy.isPending} onClick={() => acts.tidy.mutate()}>
-                    {tidying === 'failed' ? m.drafts_again() : m.drafts_title()}
-                  </AiKey>
-                )}
-                <Button size="sm" variant="ghost" onClick={() => acts.leave.mutate()}>
-                  {m.drafts_ignore()}
-                </Button>
-              </span>
-            )
-          }
-        >
+  const { tidying } = edition
+  const note =
+    writes && (tidying === 'proposed' || tidying === 'working' || tidying === 'failed') ? (
+      <span {...stylex.props(styles.told)}>
+        <span>
           {tidying === 'working'
             ? m.drafts_working()
             : tidying === 'failed'
               ? m.drafts_failed()
               : m.drafts_loose()}
-        </ToldNote>
-      </div>
-    ) : null
-
-  const dictionaryKey = (clause: Clause) =>
-    keeps && <DictionaryKey charterId={charterId} content={content} clause={clause} />
-  const firstClause = clauses.find(({ kind }) => kind === 'clause')
-  const editor = (clause: Clause) =>
-    editing === clause.id ? (
-      <ClauseEditor
-        key={`${clause.id}-${String(clause.depth)}`}
-        clause={clause}
-        first={clause.id === firstClause?.id}
-        busy={acts.change.isPending}
-        onAct={act}
-        onClose={() => setEditing(null)}
-      />
+        </span>
+        {tidying !== 'working' && (
+          <span {...stylex.props(styles.noteKeys)}>
+            {charter.assisted && (
+              <AiKey disabled={acts.tidy.isPending || unsaved} onClick={() => acts.tidy.mutate()}>
+                {tidying === 'failed' ? m.drafts_again() : m.drafts_title()}
+              </AiKey>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => acts.leave.mutate()}>
+              {m.drafts_ignore()}
+            </Button>
+          </span>
+        )}
+      </span>
     ) : undefined
-  const textWork =
-    drafts !== null && working ? (
-      <DraftsPane
-        drafts={drafts}
-        names={fullNames}
-        busy={take.isPending || acts.leave.isPending}
-        onSee={(id) => {
-          const clause = clauses.find((one) => one.id === id)
-          if (clause !== undefined) pick(clause)
-        }}
-        onTake={(taken) => take.mutate(taken)}
-        onLeave={() => acts.leave.mutate()}
-      />
-    ) : (
-      <Work
-        label={m.view_text()}
-        onScroll={seeChapter}
-        bar={
-          <Bar
-            title={m.view_text()}
-            {...(find === ''
-              ? {}
-              : {
-                  note: m.clause_found({
-                    count: clauses.filter((one) => one.kind === 'clause' && saysSo(one, find))
-                      .length,
-                    words: find,
-                  }),
-                })}
-          >
-            <Seek label={m.clause_search()} sought={find} onSeek={setFind} />
-            {more}
-            {endKeys}
-          </Bar>
-        }
+  const lit: readonly LitWords[] =
+    drafts === null
+      ? []
+      : [
+          ...drafts.points.flatMap(({ from }) =>
+            from.map(({ words: said }) => ({ words: said, odd: false })),
+          ),
+          ...drafts.disputes.flatMap(({ sides }) =>
+            sides.map(({ words: said }) => ({ words: said, odd: true })),
+          ),
+          ...drafts.open.map(({ from }) => ({ words: from.words, odd: true })),
+        ]
+
+  /** has a page read once more, where nobody could make anything of it or too much was read in two ways */
+  const pageKeys = (number: number): ReactNode => {
+    const at = pages.find((one) => one.number === number)
+    const empty = sight.known.get(number)?.lines.length === 0
+    if (!writes || !charter.assisted || at?.read !== true || !(at.unclear || empty)) return null
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        // what comes of it is read anew, over whatever is on the page
+        disabled={acts.readPage.isPending || unsaved}
+        title={at.unclear ? m.page_unclear() : undefined}
+        data-testid="page-again"
+        onClick={() => acts.readPage.mutate(number)}
       >
-        {proposal}
-        <ClauseList
-          chapters={chapters}
-          names={names}
-          chosen={chosen?.id ?? null}
-          find={find}
-          paged={paged}
-          onPick={pick}
-          acts={(clause) => (
-            <>
-              {dictionaryKey(clause)}
-              {working && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setEditing(clause.id)}
-                  data-testid="clause-edit"
-                >
-                  {m.clause_edit()}
-                </Button>
-              )}
-            </>
-          )}
-          {...(working ? { instead: editor, onEdit: ({ id }: Clause) => setEditing(id) } : {})}
-        />
-      </Work>
+        {m.page_readAgain()}
+      </Button>
+    )
+  }
+  /** what else may be done with a clause than read it */
+  const clauseActs = (clause: Clause): ReactNode =>
+    keeps && (
+      <DictionaryKey key={clause.id} charterId={charterId} content={content} clause={clause} />
     )
 
-  const sheet = ((): ReactNode => {
-    switch (view) {
-      case 'proof':
-        return (
-          <Columns>
-            {paper}
-            <ProofPane
-              charterId={charterId}
-              content={content}
-              names={fullNames}
-              pages={known}
-              at={doubtAt}
-              busy={acts.settle.isPending}
-              end={publishKey}
-              onGo={goDoubt}
-              onSettle={settle}
-            >
-              {pageList(toPage)}
-            </ProofPane>
-          </Columns>
-        )
-      case 'left':
-        return (
-          <Columns>
-            {paper}
-            <LeftPane
-              content={content}
-              paged={paged}
-              busy={acts.change.isPending}
-              end={publishKey}
-              onPage={toPage}
-              {...(working
-                ? { onTake: (at: number) => void act({ kind: 'take', dropped: at }) }
-                : {})}
-            />
-          </Columns>
-        )
-      case 'versions':
-        return (
-          <VersionsPane
-            charter={charter}
-            onOpen={({ number, id }) =>
-              write({ view: 'text', edition: id === draft?.id ? '' : String(number) })
-            }
-            {...(draft !== null && !isUnread(draft) && blocked === undefined && keeps
-              ? { onPublish: () => setPublishing(true) }
-              : {})}
-            {...(renewable ? { onUpload: () => setRenewing(true) } : {})}
-          />
-        )
-      case 'uses':
-        return <UsesPane charterId={charterId} />
-      case 'text':
-        return arriving === false ? (
-          <Columns>
-            {paper}
-            {textWork}
-          </Columns>
-        ) : (
-          <Work label={m.view_text()} bar={<Bar title={m.view_text()}>{more}</Bar>}>
-            {arriving}
-          </Work>
-        )
+  const pane = ((): ReactNode => {
+    if (view === 'versions') {
+      return (
+        <VersionsPane
+          charter={charter}
+          onOpen={({ number, id }) =>
+            write({
+              view: '',
+              edition: id === (draft ?? current)?.id ? '' : String(number),
+              edit: '',
+            })
+          }
+          {...(publishable && !unsaved && draft !== null
+            ? { onPublish: () => setAsk('publish') }
+            : {})}
+          {...(renewable ? { onUpload: () => setAsk('renew') } : {})}
+        />
+      )
     }
+    if (view === 'uses') return <UsesPane charterId={charterId} />
+    if (arriving !== false) {
+      return (
+        <Work label={m.view_text()} bar={<Bar title={m.view_text()}>{moreOf(false)}</Bar>}>
+          {arriving}
+        </Work>
+      )
+    }
+    if (drafts !== null && writes) {
+      return (
+        <Columns>
+          <FlowPaper
+            charterId={charterId}
+            content={content}
+            chosen={sight.seen?.lines ?? null}
+            lit={lit}
+          />
+          <DraftsPane
+            drafts={drafts}
+            names={new Map(clauses.map((clause) => [clause.id, clauseName(clause)]))}
+            busy={take.isPending || acts.leave.isPending}
+            onSee={(id) => sight.hand.choose([id])}
+            onTake={(taken) => take.mutate(taken)}
+            onLeave={() => acts.leave.mutate()}
+          />
+        </Columns>
+      )
+    }
+    return (
+      <TextPane
+        charterId={charterId}
+        content={content}
+        moment={moment}
+        store={own}
+        sight={sight}
+        title={edition.title}
+        facts={facts}
+        count={count}
+        beside={beside}
+        busy={saving.busy !== null}
+        note={note}
+        keys={keys}
+        acts={clauseActs}
+        pageKeys={pageKeys}
+        onBeside={setBeside}
+        onSettle={saving.settle}
+      />
+    )
   })()
 
-  const entries: readonly RailLine[] = [
-    ...(working && scanned
-      ? [{ at: 'proof', count: left + unseen, due: left + unseen > 0 } as const]
-      : []),
-    { at: 'text', count: clauseCount },
-    ...(working && dropped.length > 0 ? [{ at: 'left', count: dropped.length } as const] : []),
-    ...(charter.editions.length > 1 || current !== null
-      ? [{ at: 'versions', count: charter.editions.length } as const]
-      : []),
-    ...(current !== null ? [{ at: 'uses', count: charter.uses } as const] : []),
-    ...(current !== null && keeps ? [{ at: 'sharing', count: charter.shares } as const] : []),
-  ]
-  const { words, tone } = standing(charter, edition)
-  const facts = [
-    ...(edition.code === null ? [] : [[m.charter_code(), edition.code] as const]),
-    [m.charter_unit(), charter.unit.name] as const,
-    [
-      m.charter_effective(),
-      edition.effectiveOn === null ? m.charter_effectiveNone() : day(edition.effectiveOn),
-    ] as const,
-    ...(edition.issuer === null ? [] : [[m.charter_issuer(), edition.issuer] as const]),
-  ]
-  const dialogs = (
-    <>
-      <PublishDialog
-        charterId={publishing ? charterId : null}
-        onClose={() => setPublishing(false)}
-        onCompare={() => {
-          setPublishing(false)
-          write({ view: 'versions' })
-        }}
-        onDone={() => write({ view: '', edition: '' })}
-      />
-      <SharingDialog
-        charterId={charterId}
-        original={charter.openOriginal}
-        open={sharing}
-        onClose={() => setSharing(false)}
-      />
-      {renewing && (
-        <NewEditionDialog
-          charter={charter}
-          onArrived={() => write({ view: '', edition: '' })}
-          onClose={() => setRenewing(false)}
-        />
-      )}
-      {describing && (
-        <DetailsDialog
-          charterId={charterId}
-          edition={edition}
-          onClose={() => setDescribing(false)}
-        />
-      )}
-    </>
-  )
   return (
     <>
       <AtWidth from={768}>
@@ -715,18 +574,33 @@ function Opened({ charter, content }: { readonly charter: Charter; readonly cont
               name={edition.title}
               state={words}
               tone={tone}
-              entries={entries}
+              entries={lines}
               view={view}
-              chapters={chapters}
-              chapter={inSight}
-              facts={facts}
-              onDetails={working ? () => setDescribing(true) : undefined}
+              onDetails={
+                keeps && edition.id === draft?.id && !unread ? () => setAsk('details') : undefined
+              }
               onView={go}
-              onChapter={toChapter}
-            />
+            >
+              {view === 'text' && arriving === false && drafts === null && (
+                <Contents
+                  rows={text.rows}
+                  here={sight.here}
+                  due={due}
+                  onGo={sight.go}
+                  onName={
+                    own === null
+                      ? undefined
+                      : (uid, topic) =>
+                          own.act((one) =>
+                            writeRow(one, uid, { topic: topic.trim(), topicDrafted: false }),
+                          )
+                  }
+                />
+              )}
+            </CharterRail>
           }
         >
-          {sheet}
+          {pane}
         </WorkFrame>
       </AtWidth>
       <AtWidth below={768}>
@@ -734,40 +608,17 @@ function Opened({ charter, content }: { readonly charter: Charter; readonly cont
           charter={charter}
           content={content}
           state={words}
-          view={view}
+          text={text}
           entries={entries}
-          names={names}
-          chapters={chapters}
-          chosen={chosen}
-          pages={known}
-          marks={marks}
           facts={facts}
           more={moreOf(true)}
           publishKey={publishKey}
-          working={working}
+          writes={writes}
           arriving={arriving === false ? undefined : arriving}
-          acts={chosen === undefined ? undefined : dictionaryKey(chosen)}
-          proof={
-            <ProofPane
-              charterId={charterId}
-              content={content}
-              names={fullNames}
-              pages={known}
-              at={doubtAt}
-              busy={acts.settle.isPending}
-              end={null}
-              onGo={goDoubt}
-              onSettle={settle}
-            >
-              {pageList(setHandPage)}
-            </ProofPane>
-          }
-          blocked={blocked}
-          page={handPage}
-          pageKeys={pageKeys}
-          onPage={setHandPage}
-          onView={go}
-          onPick={(clause) => (clause === null ? setChosenId('') : pick(clause))}
+          note={note}
+          onSettle={saving.settle}
+          busy={saving.busy !== null}
+          acts={clauseActs}
           back={({ className, children }) => (
             <PageLink
               page="assessment-basis/charters"
@@ -779,7 +630,110 @@ function Opened({ charter, content }: { readonly charter: Charter; readonly cont
           )}
         />
       </AtWidth>
-      {dialogs}
+      {ask === 'publish' && (
+        <PublishCharter
+          charter={charter}
+          first={labelOf({ edition, dropped: text.dropped }, locale)}
+          // what is not saved yet is not counted there, and is not said wrongly either
+          sums={unsaved ? [] : sums}
+          busy={saving.busy !== null}
+          onPublish={(label) =>
+            void saving.publish(label).then((done) => {
+              if (!done) return
+              shut()
+              toast.success(m.publish_done({ title: edition.title }))
+              write({ view: '', edition: '', edit: '' })
+            })
+          }
+          onCompare={
+            unsaved || draft === null
+              ? undefined
+              : () => {
+                  shut()
+                  write({ view: 'versions' })
+                }
+          }
+          onClose={shut}
+        />
+      )}
+      {ask === 'copy' && (
+        <CopyDialog
+          testId="charter-copy"
+          placeholder={m.charter_namePlaceholder()}
+          name={edition.title}
+          units={kept?.units ?? [{ ...charter.unit, parentId: null, depth: 0 }]}
+          unit={charter.unit.id}
+          busy={saving.busy !== null}
+          onCopy={(input) =>
+            void saving.copy(input).then((made) => {
+              if (made === null) return
+              shut()
+              toast.success(m.copy_made())
+              bypass(() => navigate('assessment-basis/charter', { params: { charterId: made } }))
+            })
+          }
+          onClose={shut}
+        />
+      )}
+      <SharingDialog
+        charterId={charterId}
+        original={charter.openOriginal}
+        open={ask === 'sharing'}
+        onClose={shut}
+      />
+      {ask === 'renew' && (
+        <NewEditionDialog
+          charter={charter}
+          onArrived={() => write({ view: '', edition: '', edit: '' })}
+          onClose={shut}
+        />
+      )}
+      {ask === 'details' && (
+        <DetailsDialog charterId={charterId} edition={edition} onClose={shut} />
+      )}
+      <ConfirmDialog
+        open={saving.late}
+        title={m.charter_lateTitle()}
+        description={m.sheet_lateHint()}
+        confirmLabel={m.copy_title()}
+        otherLabel={m.sheet_reload()}
+        cancelLabel={m.common_cancel()}
+        onConfirm={() => {
+          saving.onLate(false)
+          setAsk('copy')
+        }}
+        onOther={() => {
+          saving.onLate(false)
+          reload()
+        }}
+        onCancel={() => saving.onLate(false)}
+      />
+      <ConfirmDialog
+        open={ask === 'withdraw'}
+        tone="destructive"
+        title={m.charter_withdrawTitle({ title: edition.title })}
+        description={m.charter_withdrawHint()}
+        confirmLabel={m.act_withdraw()}
+        cancelLabel={m.common_cancel()}
+        pending={acts.withdraw.isPending}
+        onConfirm={() => acts.withdraw.mutate(true, { onSuccess: shut })}
+        onCancel={shut}
+      />
+      <ConfirmDialog
+        open={ask === 'discard'}
+        tone="destructive"
+        title={
+          current === null
+            ? m.charter_dropTitle({ title: edition.title })
+            : m.dictionary_discardTitle()
+        }
+        description={current === null ? m.charter_dropHint() : m.charter_discardHint()}
+        confirmLabel={current === null ? m.dictionary_dropKey() : m.dictionary_discardKey()}
+        cancelLabel={m.common_cancel()}
+        pending={acts.drop.isPending}
+        onConfirm={drop}
+        onCancel={shut}
+      />
     </>
   )
 }

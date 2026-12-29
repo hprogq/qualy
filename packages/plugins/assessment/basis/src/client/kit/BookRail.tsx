@@ -134,6 +134,7 @@ export function BookRail<Id extends string>({
   details,
   testId,
   onPick,
+  children,
 }: {
   /** the list it is of */
   readonly back: { readonly page: NamespacedId; readonly label: string }
@@ -150,6 +151,8 @@ export function BookRail<Id extends string>({
   /** of how it stands */
   readonly testId: string
   readonly onPick: (id: Id) => void
+  /** what stands under all of its parts */
+  readonly children?: ReactNode
 }) {
   const icon = stylex.props(styles.icon)
   return (
@@ -205,6 +208,7 @@ export function BookRail<Id extends string>({
           </Fragment>
         ))}
       </RailList>
+      {children}
       <dl {...stylex.props(styles.facts)}>
         {facts.map(([what, value]) => (
           <div key={what} {...stylex.props(styles.fact)}>

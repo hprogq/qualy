@@ -3,12 +3,12 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import type { ClauseRow, EditionRow } from '../../charters/db.ts'
 import { Charters } from '../../charters/service.ts'
 import { handlersOf } from './handler.ts'
-import { pictureResponse, SIDE } from './picture.ts'
 
 const editionDto = (
   {
     id,
     number,
+    label,
     state,
     reason,
     attachmentId,
@@ -33,6 +33,7 @@ const editionDto = (
 ) => ({
   id,
   number,
+  label,
   state,
   reason,
   fileName,
@@ -170,10 +171,6 @@ export const charterHandlers = handlersOf({
     return yield* charters.arriveFor(yield* CurrentUser, params.charterId, payload.reservationId)
   }),
 
-  reviseCharter: Effect.fn('assessmentBasis.reviseCharter.handler')(function* ({ params }) {
-    return yield* (yield* Charters).revise(yield* CurrentUser, params.charterId)
-  }),
-
   unlockCharter: Effect.fn('assessmentBasis.unlockCharter.handler')(function* ({
     params,
     payload,
@@ -208,10 +205,7 @@ export const charterHandlers = handlersOf({
       clauses: clauses.map(({ uses, ...clause }) => ({ ...clauseDto(clause), uses })),
       doubts: doubts.map(({ position: _, ...doubt }) => doubt),
       dropped: edition.dropped,
-      pages: pages.map(({ confirmedAt, ...page }) => ({
-        ...page,
-        confirmed: confirmedAt !== null,
-      })),
+      pages,
     }
   }),
 
@@ -234,38 +228,11 @@ export const charterHandlers = handlersOf({
     }
   }),
 
-  getCharterPicture: Effect.fn('assessmentBasis.getCharterPicture.handler')(function* ({
-    params,
-    query,
-  }) {
-    const jpeg = yield* (yield* Charters).picture(
-      yield* CurrentUser,
-      params.charterId,
-      params.editionId,
-      Number(params.number),
-      query.side === undefined ? SIDE : Number(query.side),
-    )
-    return pictureResponse(jpeg)
-  }),
-
   settleCharterDoubts: Effect.fn('assessmentBasis.settleCharterDoubts.handler')(function* ({
     params,
     payload,
   }) {
     return yield* (yield* Charters).settle(yield* CurrentUser, params.charterId, payload)
-  }),
-
-  confirmCharterPage: Effect.fn('assessmentBasis.confirmCharterPage.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const charters = yield* Charters
-    return yield* charters.confirm(
-      yield* CurrentUser,
-      params.charterId,
-      Number(params.number),
-      payload.confirmed,
-    )
   }),
 
   readCharterPage: Effect.fn('assessmentBasis.readCharterPage.handler')(function* ({ params }) {
@@ -282,17 +249,18 @@ export const charterHandlers = handlersOf({
     return yield* charters.describe(yield* CurrentUser, params.charterId, revision, input)
   }),
 
-  changeCharterClause: Effect.fn('assessmentBasis.changeCharterClause.handler')(function* ({
+  saveCharterText: Effect.fn('assessmentBasis.saveCharterText.handler')(function* ({
     params,
     payload,
   }) {
+    const { editionId, revision, ...text } = payload
     const charters = yield* Charters
-    return yield* charters.change(
-      yield* CurrentUser,
-      params.charterId,
-      payload.revision,
-      payload.act,
-    )
+    const stand = { editionId, revision }
+    return yield* charters.save(yield* CurrentUser, params.charterId, stand, text)
+  }),
+
+  copyCharter: Effect.fn('assessmentBasis.copyCharter.handler')(function* ({ params, payload }) {
+    return yield* (yield* Charters).copy(yield* CurrentUser, params.charterId, payload)
   }),
 
   tidyCharter: Effect.fn('assessmentBasis.tidyCharter.handler')(function* ({ params }) {
@@ -318,13 +286,9 @@ export const charterHandlers = handlersOf({
     params,
     payload,
   }) {
+    const { label, ...stand } = payload
     const charters = yield* Charters
-    return yield* charters.publish(
-      yield* CurrentUser,
-      params.charterId,
-      payload.revision,
-      payload.openOriginal,
-    )
+    return yield* charters.publish(yield* CurrentUser, params.charterId, stand, label)
   }),
 
   withdrawCharter: Effect.fn('assessmentBasis.withdrawCharter.handler')(function* ({

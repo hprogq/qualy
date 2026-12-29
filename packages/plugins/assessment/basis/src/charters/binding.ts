@@ -31,8 +31,11 @@ import { placed } from './places.ts'
 /** a clause by itself: what it is called, what it is about and what it says */
 export type Said = Pick<
   ClauseRow,
-  'id' | 'key' | 'label' | 'path' | 'seat' | 'origin' | 'topic' | 'body'
->
+  'id' | 'key' | 'label' | 'path' | 'seat' | 'origin' | 'topic' | 'above'
+> & {
+  /** all it says, with everything that stands under it */
+  readonly body: string
+}
 
 export interface Bound extends Said {
   readonly charterId: string
@@ -156,14 +159,15 @@ export const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
   shelf.query((k) =>
     sql<BoundRow>`
       select b.item_id as "itemId", l.id, l.key, l.label, l.path, l.seat, l.origin, l.topic,
-        l.body,
+        l.above, l.whole as body,
         l.edition_id as "editionId", b.charter_id as "charterId", e.title as charter, e.code,
         e.number, c.withdrawn_at is not null as withdrawn, c.open_original as open,
         b.kept_over as "keptOver", c.current_edition_id as "currentId",
         f.number as "currentNumber",
         case when n.id is null then null else jsonb_build_object(
           'id', n.id, 'key', n.key, 'label', n.label,
-          'path', n.path, 'seat', n.seat, 'origin', n.origin, 'topic', n.topic, 'body', n.body)
+          'path', n.path, 'seat', n.seat, 'origin', n.origin, 'topic', n.topic,
+          'above', n.above, 'body', n.whole)
         end as now
       from item_clauses b
       join charter_clauses l on l.tenant_id = b.tenant_id and l.id = b.clause_id
@@ -180,7 +184,7 @@ export const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
       .then(({ rows }) => rows),
   )
 
-export const saidIn = ({ id, key, label, path, seat, origin, topic, body }: Said): Said => ({
+export const saidIn = ({ id, key, label, path, seat, origin, topic, above, body }: Said): Said => ({
   id,
   key,
   label,
@@ -188,6 +192,7 @@ export const saidIn = ({ id, key, label, path, seat, origin, topic, body }: Said
   seat,
   origin,
   topic,
+  above,
   body,
 })
 
@@ -220,13 +225,14 @@ const listOf = (rows: readonly BoundRow[]): BoundList => ({
 /** the clauses of one question as whoever judges by them reads them, in their order */
 export const clauseTexts = (tenantId: string, batchId: string, itemId: string) =>
   Effect.map(boundRows(tenantId, batchId, itemId), (rows) =>
-    rows.map(({ id, key, label, path, topic, body, charter }): BasisText => ({
+    rows.map(({ id, key, label, path, topic, above, body, charter }): BasisText => ({
       id: `clause:${key}`,
       kind: 'clause',
       scope: 'question',
       name: [path || label, topic].filter((one) => one !== '').join(' ') || null,
       source: charter,
-      text: inMarkdown(body),
+      // a line of a list says what it is a line of as well
+      text: inMarkdown([above.replaceAll('\n', ' '), body].filter((one) => one !== '').join('\n')),
       version: id,
     })),
   )
@@ -459,7 +465,7 @@ export const quoted = (tenantId: string, ids: readonly string[]) =>
     : shelf.query((k) =>
         sql<FoundClause>`
           select l.id, l.key, e.charter_id as "charterId", e.title as charter, l.label, l.path, l.seat,
-            l.origin, l.topic, l.body
+            l.origin, l.topic, l.above, l.whole as body
           from charter_clauses l
           join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
           where l.tenant_id = ${tenantId} and l.id = any(${[...ids]}::uuid[])

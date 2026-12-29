@@ -2,9 +2,11 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import type { ClauseRow } from '../src/charters/db.ts'
 import { readHandler } from '../src/charters/reading.ts'
+import type { Written } from '../src/charters/writing.ts'
 import { scan, words } from './support/files.ts'
-import { model, ok, refusalOf, run, type Script, world } from './support/world.ts'
+import { model, ok, refusalOf, run, type Script, standOf, world } from './support/world.ts'
 
 // What becomes of a charter after its first edition was read: put right,
 // published, replaced by a later one, offered to others, and gone by in the
@@ -49,93 +51,224 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       return editionId
     })
 
-  it('puts right how a file was read and cut, one small act at a time', async () => {
+  /** a clause as the page has it, to be sent back with something else in it */
+  const written = (
+    { id, kind, depth, label, topic, topicDrafted, body, lines, gap }: ClauseRow,
+    change: Partial<Written> = {},
+  ): Written => ({
+    id,
+    kind,
+    depth,
+    label,
+    topic,
+    topicDrafted,
+    body,
+    lines,
+    gap,
+    ...change,
+  })
+
+  it('keeps a text as somebody has it on their page, and what was read beside it', async () => {
     const result = await inWorld('be-edit', (w) =>
       Effect.gen(function* () {
         const { charterId } = yield* w.bring(w.units.north, words(FIRST), 'a.txt')
-        const said: (readonly string[])[] = []
-        const act = (
-          make: (
-            clauses: Effect.Success<ReturnType<World['draftOf']>>['clauses'],
-          ) => Parameters<World['charters']['change']>[3],
-        ) =>
-          Effect.gen(function* () {
-            const { edition, clauses } = yield* w.draftOf(charterId)
-            yield* w.charters.change(w.admin, charterId, edition.revision, make(clauses))
-            const after = yield* w.draftOf(charterId)
-            said.push(after.clauses.map(({ label, topic, body }) => `${label}|${topic}|${body}`))
-          })
-        yield* act(([, two]) => ({
-          kind: 'split',
-          clauseId: two!.id,
-          at: two!.body.indexOf('全天'),
-        }))
-        yield* act(([, , rest]) => ({ kind: 'merge', clauseId: rest!.id }))
-        yield* act(([, two]) => ({
-          kind: 'write',
-          clauseId: two!.id,
-          as: 'clause',
-          label: '第二条',
-          topic: '时长折算',
-          body: '半天计四小时。',
-        }))
-        const written = (yield* w.draftOf(charterId)).clauses[1]!
-        yield* act(([, two]) => ({ kind: 'restore', clauseId: two!.id }))
-        yield* act(([, , , four]) => ({ kind: 'remove', clauseId: four!.id }))
-        const removed = (yield* w.draftOf(charterId)).edition.dropped
-        yield* act(() => ({ kind: 'take', dropped: removed.length - 1 }))
-        yield* act(() => ({
-          kind: 'add',
-          after: null,
-          as: 'section',
+        const before = yield* w.draftOf(charterId)
+        const [one, two, three, four] = before.clauses
+        if (!one || !two || !three || !four) throw new Error('the file has four clauses')
+        const chapter = written(one, {
+          id: null,
+          kind: 'section',
           label: '第一章',
           topic: '总则',
-          body: '',
-        }))
-        yield* act(([, one]) => ({ kind: 'move', clauseId: one!.id, by: 1 }))
-        const { edition, clauses } = yield* w.draftOf(charterId)
-        const stale = yield* refusalOf(
-          w.charters.change(w.admin, charterId, edition.revision - 1, {
-            kind: 'remove',
-            clauseId: clauses[0]!.id,
+          body: 'nothing a heading says',
+          lines: [],
+        })
+        const text = {
+          clauses: [
+            chapter,
+            written(one, { depth: 1 }),
+            written(two, { topic: '时长折算', body: '半天计四小时，' }),
+            // cut off the one before it: the line it came from is the line it stands on
+            written(two, { id: null, depth: 1, label: '（一）', body: '全天计八小时。' }),
+            { id: three.id },
+          ],
+          dropped: [
+            ...before.edition.dropped,
+            {
+              why: 'removed' as const,
+              lines: four.lines,
+              text: '第四条 本办法由办公室解释。',
+              clauses: [
+                {
+                  kind: 'clause' as const,
+                  depth: 0,
+                  label: four.label,
+                  topic: '',
+                  body: four.body,
+                  lines: four.lines,
+                },
+              ],
+            },
+          ],
+        }
+        const stand = standOf(before.edition)
+        const saved = yield* w.charters.save(w.admin, charterId, stand, text)
+        const after = yield* w.draftOf(charterId)
+        const stale = yield* refusalOf(w.charters.save(w.admin, charterId, stand, text))
+        // one that is of no clause here, and one that is said twice
+        const foreign = yield* refusalOf(
+          w.charters.save(w.admin, charterId, saved, {
+            ...text,
+            clauses: [{ id: four.id }],
           }),
         )
-        yield* w.charters.describe(w.admin, charterId, edition.revision, {
+        const twice = yield* refusalOf(
+          w.charters.save(w.admin, charterId, saved, {
+            ...text,
+            clauses: [{ id: one.id }, { id: one.id }],
+          }),
+        )
+        // sent once more as it is by now, it changes nothing but the number of its state
+        yield* w.charters.save(w.admin, charterId, saved, {
+          dropped: after.edition.dropped,
+          clauses: after.clauses.map(({ id }) => ({ id })),
+        })
+        const again = yield* w.draftOf(charterId)
+        yield* w.charters.describe(w.admin, charterId, again.edition.revision, {
           title: '志愿服务管理办法（试行）',
           code: '办〔2025〕3号',
           issuer: null,
           effectiveOn: '2025-09-01',
           summary: null,
         })
-        const after = yield* w.draftOf(charterId)
-        return { said, written, removed, clauses, stale, edition: after.edition }
+        const { edition } = yield* w.draftOf(charterId)
+        return { before, saved, after, again, stale, foreign, twice, edition }
       }),
     )
-    expect(result.said.map((one) => one.length)).toEqual([5, 4, 4, 4, 3, 4, 5, 5])
-    expect(result.said[0]!.slice(1, 3)).toEqual(['第二条||半天计四小时，', '||全天计八小时。'])
-    expect(result.said[1]![1]).toBe('第二条||半天计四小时，\n全天计八小时。')
-    expect(result.written).toMatchObject({
-      topic: '时长折算',
-      topicDrafted: false,
-      body: '半天计四小时。',
-      // what was read, before anybody touched it
+    const { before, after, saved } = result
+    expect(
+      after.clauses.map(({ depth, label, topic, body }) => [depth, label, topic, body]),
+    ).toEqual([
+      // what stands in a heading is what it is called
+      [0, '第一章', '总则', ''],
+      [1, '第一条', '', '志愿服务时长以签到记录为准。'],
+      [0, '第二条', '时长折算', '半天计四小时，'],
+      [1, '（一）', '', '全天计八小时。'],
+      [0, '第三条', '', '每年累计时长不得超过一百小时。'],
+    ])
+    expect(saved.ids).toEqual(after.clauses.map(({ id }) => id))
+    // the same clauses as before, by the key that finds them in every edition
+    expect([after.clauses[1]!.key, after.clauses[4]!.key]).toEqual([
+      before.clauses[0]!.key,
+      before.clauses[2]!.key,
+    ])
+    expect(after.clauses[2]).toMatchObject({
       readBody: '半天计四小时，全天计八小时。',
+      readLabel: '第二条',
     })
-    expect(result.said[3]![1]).toBe('第二条|时长折算|半天计四小时，全天计八小时。')
-    expect(result.removed.at(-1)).toMatchObject({
+    expect(after.clauses[1]).toMatchObject({ readBody: null, readLabel: null })
+    expect(after.clauses.map(({ origin }) => origin)).toEqual([
+      'written',
+      'file',
+      'file',
+      'file',
+      'file',
+    ])
+    expect(after.edition.dropped.at(-1)).toMatchObject({
       why: 'removed',
-      text: '第四条 本办法由办公室解释。',
+      clauses: [{ label: '第四条' }],
     })
-    // what is taken in again stands where it stood
-    expect(result.said[5]!.at(-1)).toBe('第四条||本办法由办公室解释。')
-    expect(result.clauses.map(({ depth }) => depth)).toEqual([0, 1, 0, 0, 0])
-    expect(result.stale).toBe('ASSESSMENT_CHARTER_CHANGED')
+    expect([result.stale, result.foreign, result.twice]).toEqual(
+      Array(3).fill('ASSESSMENT_CHARTER_CHANGED'),
+    )
+    expect(result.again.clauses).toEqual(after.clauses)
     expect(result.edition).toMatchObject({
       title: '志愿服务管理办法（试行）',
       code: '办〔2025〕3号',
       effectiveOn: '2025-09-01',
       drafted: [],
     })
+  })
+
+  it('is made a charter of its own with what is on the page, and stays as it was', async () => {
+    const result = await inWorld('be-copy', (w) =>
+      Effect.gen(function* () {
+        const { charterId } = yield* w.bring(w.units.north, words(FIRST), 'a.txt')
+        const { edition, clauses } = yield* w.draftOf(charterId)
+        const copy = yield* w.charters.copy(w.admin, charterId, {
+          editionId: edition.id,
+          title: '志愿服务管理办法（学院版）',
+          orgNodeId: w.units.north,
+          text: {
+            clauses: [
+              written(clauses[0]!, { body: '志愿服务时长以平台记录为准。' }),
+              { id: clauses[2]!.id },
+            ],
+            dropped: [],
+          },
+        })
+        const plain = yield* w.charters.copy(w.admin, charterId, {
+          editionId: edition.id,
+          title: '另一份',
+          orgNodeId: w.units.north,
+          text: null,
+        })
+        return {
+          clauses,
+          own: yield* w.draftOf(copy.charterId),
+          plain: yield* w.draftOf(plain.charterId),
+          after: yield* w.draftOf(charterId),
+        }
+      }),
+    )
+    expect(result.own.edition).toMatchObject({
+      title: '志愿服务管理办法（学院版）',
+      number: 1,
+      state: 'proofreading',
+      dropped: [],
+    })
+    expect(result.own.clauses.map(({ key, body }) => [key, body])).toEqual([
+      // the same clauses, for one to be found by the other
+      [result.clauses[0]!.key, '志愿服务时长以平台记录为准。'],
+      [result.clauses[2]!.key, '每年累计时长不得超过一百小时。'],
+    ])
+    expect(result.plain.clauses.map(({ body }) => body)).toEqual(
+      result.clauses.map(({ body }) => body),
+    )
+    expect(result.after.clauses).toEqual(result.clauses)
+  })
+
+  it('says of each clause, once it is published, all that stands under it and over it', async () => {
+    const result = await inWorld('be-whole', (w) =>
+      Effect.gen(function* () {
+        const { charterId } = yield* w.bring(
+          w.units.north,
+          words(`
+            加分办法
+            第一条 加分标准如下：
+            （一）国家级加3分；
+            （二）省级加2分。
+            第二条 加分不累计。
+            第三条 由办公室解释。
+            第四条 自发布之日起施行。
+          `),
+          'a.txt',
+        )
+        const before = yield* w.draftOf(charterId)
+        const editionId = yield* w.publish(charterId, false, '2026年3月印发')
+        const { edition, clauses } = yield* w.charters.content(w.admin, charterId, editionId)
+        return { before, edition, clauses }
+      }),
+    )
+    expect(result.edition).toMatchObject({ state: 'published', label: '2026年3月印发' })
+    expect(result.before.clauses.map(({ whole }) => whole)).toEqual(Array(6).fill(''))
+    expect(
+      result.clauses.slice(0, 3).map(({ path, above, whole }) => [path, above, whole]),
+    ).toEqual([
+      ['第一条', '', '加分标准如下：\n（一）国家级加3分；\n（二）省级加2分。'],
+      ['第一条（一）', '加分标准如下：', '国家级加3分；'],
+      ['第一条（二）', '加分标准如下：', '省级加2分。'],
+    ])
   })
 
   it('has a page nobody could read read once somebody may be asked', async () => {
@@ -166,7 +299,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       ['第一条', '时长以签到为准。'],
       ['第二条', '每次四小时。'],
     ])
-    expect(result.first.pages[0]).toMatchObject({ read: true, confirmedAt: null })
+    expect(result.first.pages[0]).toMatchObject({ read: true, pictureId: null })
     // the same said twice is nothing to ask about
     expect([result.again.doubts, result.doubts.length]).toEqual([0, 0])
   })
@@ -188,7 +321,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const two = yield* nextOf(w, charterId, SECOND)
         const draft = yield* w.draftOf(charterId)
         const early = yield* w.charters.bound(w.admin, w.batchId)
-        yield* w.charters.publish(w.admin, charterId, draft.edition.revision, false)
+        yield* w.charters.publish(w.admin, charterId, standOf(draft.edition), '第二次发布')
         const compared = yield* w.charters.compare(w.admin, charterId, one, two)
         const [question] = yield* w.charters.bound(w.admin, w.batchId)
         const texts = yield* w.texts(w.items.training)
@@ -333,7 +466,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         yield* w.charters.arriveFor(w.admin, charterId, yield* file())
         const next = yield* w.charters.detail(w.admin, charterId)
         yield* w.charters.drop(w.admin, charterId)
-        yield* w.charters.revise(w.admin, charterId)
+        yield* w.begin(charterId)
         const revised = yield* w.charters.detail(w.admin, charterId)
         return { theirs, waiting, clauses, read, second, left, next, revised }
       }),

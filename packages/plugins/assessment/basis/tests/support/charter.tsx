@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { placed } from '../../src/charters/places.ts'
 import type { Charter, Clause, Content, Doubt, Edition, PageOfPaper } from '../../src/client/api.ts'
+import { apiError } from './screen.tsx'
 
 // One charter on a server that is only there in name: it answers with what it
 // was given, keeps what it is sent, and a test may put anything in between.
@@ -8,6 +9,8 @@ import type { Charter, Clause, Content, Doubt, Edition, PageOfPaper } from '../.
 export const CHARTER = '01920000-0000-7000-8000-0000000000c1'
 export const EDITION = '01920000-0000-7000-8000-0000000000e1'
 export const BEFORE = '01920000-0000-7000-8000-0000000000e0'
+export const NEXT = '01920000-0000-7000-8000-0000000000e2'
+export const COPY = '01920000-0000-7000-8000-0000000000c2'
 export const idOf = (kind: string, at: number) =>
   `01920000-0000-7000-${kind}-${String(at).padStart(12, '0')}`
 
@@ -52,6 +55,7 @@ export const doubt = (
 export const edition = (more: Partial<Edition> = {}): Edition => ({
   id: EDITION,
   number: 1,
+  label: null,
   state: 'proofreading',
   reason: null,
   fileName: '记录办法.pdf',
@@ -88,7 +92,7 @@ export const contentOf = (more: Partial<Content> = {}): Content => ({
   clauses: [clause(1), clause(2)],
   doubts: [],
   dropped: [],
-  pages: [{ number: 1, width: 595, height: 842, read: false, unclear: false, confirmed: false }],
+  pages: [{ number: 1, width: 595, height: 842, read: false, unclear: false, pictureId: null }],
   ...more,
 })
 
@@ -106,6 +110,8 @@ export const charterServer = (
   } = {},
 ) => {
   let content = contentOf(given.content)
+  /** what the editions said that have gone out of hand since */
+  const before = new Map<string, Content>()
   let charter: Charter = {
     id: CHARTER,
     unit: { id: idOf('c000', 1), name: '记录委员会' },
@@ -148,22 +154,47 @@ export const charterServer = (
           instead.delete(to)
           return other
         }
-        return Effect.succeed(answer(request))
+        const answered = answer(request)
+        return Effect.isEffect(answered) ? answered : Effect.succeed(answered)
       })
   const revision = () => ({ revision: content.edition.revision })
+  /** what is in force goes on to be, and the next of it is in hand from then on, with clauses of its own */
+  const begin = (says: Partial<Content>) => {
+    before.set(content.edition.id, content)
+    const next: Edition = {
+      ...content.edition,
+      id: NEXT,
+      number: content.edition.number + 1,
+      state: 'proofreading',
+      label: null,
+      publishedAt: null,
+    }
+    const { clauses = content.clauses } = says
+    content = {
+      ...content,
+      ...says,
+      edition: next,
+      clauses: clauses.map((one, at) => ({ ...one, id: idOf('9000', 900 + at) })),
+    }
+    charter = { ...charter, draft: next, editions: [next, ...charter.editions] }
+  }
   return {
     sent,
     instead,
     change,
+    begin,
     get content() {
       return content
     },
     answers: {
       getCharter: answers('getCharter', () => charter),
-      getCharterContent: answers('getCharterContent', () => ({
-        ...content,
-        clauses: placed(content.clauses),
-      })),
+      getCharterContent: answers(
+        'getCharterContent',
+        (request: { params?: { editionId: string } } | undefined) => {
+          const read = before.get(request?.params?.editionId ?? '') ?? content
+          return { ...read, clauses: placed(read.clauses) }
+        },
+      ),
       getCharterPages: answers('getCharterPages', () => ({
         pages: [
           pageOf(
@@ -206,45 +237,51 @@ export const charterServer = (
           return { ...revision(), placed: true }
         },
       ),
-      confirmCharterPage: answers(
-        'confirmCharterPage',
-        ({ params, payload }: { params: { number: string }; payload: { confirmed: boolean } }) => {
-          change((before) => ({
-            ...before,
-            pages: before.pages.map((one) =>
-              String(one.number) === params.number ? { ...one, confirmed: payload.confirmed } : one,
-            ),
-          }))
-          return {}
+      saveCharterText: answers(
+        'saveCharterText',
+        ({
+          payload,
+        }: {
+          payload: {
+            editionId: string
+            revision: number
+            clauses: readonly Partial<Clause>[]
+            dropped: Content['dropped']
+          }
+        }) => {
+          const stands = charter.draft ?? charter.current!
+          if (payload.editionId !== stands.id || payload.revision !== stands.revision) {
+            return Effect.fail(apiError('ASSESSMENT_CHARTER_CHANGED'))
+          }
+          const known = new Map(content.clauses.map((one) => [one.id, one]))
+          const clauses = payload.clauses.map((one, at): Clause => {
+            const was = one.id == null ? undefined : known.get(one.id)
+            return {
+              ...clause(500 + at),
+              uses: 0,
+              ...was,
+              ...one,
+              id: was?.id ?? idOf('9000', 500 + at),
+            }
+          })
+          if (charter.draft === null) begin({ clauses, dropped: payload.dropped })
+          else change((was) => ({ ...revised(was), clauses, dropped: payload.dropped }))
+          return {
+            editionId: content.edition.id,
+            ...revision(),
+            ids: content.clauses.map(({ id }) => id),
+          }
         },
       ),
-      changeCharterClause: answers(
-        'changeCharterClause',
-        ({ payload }: { payload: { act: { kind: string } & Record<string, unknown> } }) => {
-          const { act } = payload
-          change((before) => ({
-            ...revised(before),
-            clauses:
-              act.kind === 'write'
-                ? before.clauses.map((one) =>
-                    one.id === act['clauseId']
-                      ? {
-                          ...one,
-                          label: String(act['label']),
-                          topic: String(act['topic']),
-                          body: String(act['body']),
-                        }
-                      : one,
-                  )
-                : before.clauses,
-            dropped:
-              act.kind === 'take'
-                ? before.dropped.filter((_, at) => at !== act['dropped'])
-                : before.dropped,
-          }))
-          return { ...revision(), clauseId: act['clauseId'] ?? idOf('9000', 99) }
-        },
-      ),
+      copyCharter: answers('copyCharter', () => ({ charterId: COPY, editionId: EDITION })),
+      publishCharter: answers('publishCharter', ({ payload }: { payload: { label: string } }) => {
+        change((before) => ({
+          ...before,
+          edition: { ...before.edition, state: 'published', label: payload.label },
+        }))
+        charter = { ...charter, current: content.edition, draft: null }
+        return { number: content.edition.number }
+      }),
       takeCharterDrafts: answers('takeCharterDrafts', () => {
         change((before) => ({
           ...revised(before),

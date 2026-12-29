@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { LoadFailure, useApiQuery, useLoadFailure } from '@qualy/web-runtime'
+import { LoadFailure, useApiQuery, useLoadFailure, useManifest } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
-import { basisApi, basisUrls } from '../api.ts'
+import { ClausePictures } from '../../charters/files.ts'
+import { basisApi } from '../api.ts'
 import { PaperPage } from '../charter/PaperPage.tsx'
 import { PaperLines } from './PaperLines.tsx'
 import type { ReadClause } from './use-question-basis.ts'
@@ -23,9 +24,6 @@ const styles = stylex.create({
   wait: { minHeight: 320 },
 })
 
-/** past this width a page has to be a larger picture to be sharp */
-const LARGE = 720
-
 export function ClausePaper({
   itemId,
   clause,
@@ -36,6 +34,7 @@ export function ClausePaper({
   const query = useApiQuery(basisApi).assessmentBasis
   const failure = useLoadFailure()
   const params = { itemId, clauseId: clause.id }
+  const identity = useManifest().identity
   const { data, isError, error, refetch, isFetching } = useQuery({
     ...query.getClauseOriginal.queryOptions({ params }),
     staleTime: Number.POSITIVE_INFINITY,
@@ -45,14 +44,6 @@ export function ClausePaper({
     stack
       ?.querySelector('[data-mark], [data-on]')
       ?.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }, [stack])
-  /** drawn so large that the smaller picture would show it */
-  const [large, setLarge] = useState(false)
-  useEffect(() => {
-    if (stack === null) return
-    const watched = new ResizeObserver(() => setLarge(stack.clientWidth > LARGE))
-    watched.observe(stack)
-    return () => watched.disconnect()
   }, [stack])
   if (data === undefined) {
     return isError ? (
@@ -68,16 +59,17 @@ export function ClausePaper({
   }
   return (
     <div ref={setStack} data-testid="clause-original" {...stylex.props(styles.stack)}>
-      {data.pages.map(({ number, width, height, at }) => (
+      {data.pages.map(({ number, width, height, pictureId, at }) => (
         <PaperPage
           key={number}
           number={number}
           width={width}
           height={height}
-          src={basisUrls.getClausePicture({
-            params: { ...params, number: String(number) },
-            query: { side: large ? '2400' : '1200' },
-          })}
+          src={
+            pictureId === null || identity === undefined
+              ? null
+              : ClausePictures.at(params).contentUrl(pictureId, identity)
+          }
           marks={at === null ? [] : [{ at }]}
         />
       ))}

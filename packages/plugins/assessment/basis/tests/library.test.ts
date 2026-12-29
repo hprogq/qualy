@@ -3,9 +3,10 @@ import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import { pagesReadBy } from '../src/charters/db.ts'
+import { drawHandler } from '../src/charters/drawing.ts'
 import { readHandler } from '../src/charters/reading.ts'
 import { lockedPaper, scan, words } from './support/files.ts'
-import { model, ok, refusalOf, run, type Script, world } from './support/world.ts'
+import { model, ok, refusalOf, run, type Script, world, standOf } from './support/world.ts'
 
 // A file from its upload to the clauses a round goes by, with everything
 // between the two as the product has it. The model is made up; most of this
@@ -78,18 +79,15 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
       ['clause', 1, '第二条', '本办法适用于全体员工。'],
       ['section', 0, '第二章', '作业'],
       ['clause', 1, '第三条', '叉车作业须持有效证件，并佩戴安全帽。'],
-      [
-        'clause',
-        1,
-        '第四条',
-        '作业时长按下列标准计算：\n（一）半天计四小时；\n（二）全天计八小时。',
-      ],
+      ['clause', 1, '第四条', '作业时长按下列标准计算：'],
+      ['clause', 2, '（一）', '半天计四小时；'],
+      ['clause', 2, '（二）', '全天计八小时。'],
       ['clause', 1, '第五条', '违反本办法的，暂停作业。'],
     ])
     expect(content.edition.dropped).toEqual([
       { lines: ['1-1'], text: '仓库安全管理办法', why: 'title' },
     ])
-    expect(list.items[0]).toMatchObject({ need: 'ready', doubts: 0, pagesLeft: 0, likely: null })
+    expect(list.items[0]).toMatchObject({ need: 'ready', doubts: 0, likely: null })
     // nothing of it is there for anybody until it is published
     expect(early.total).toBe(0)
     expect(after.items).toMatchObject([
@@ -141,7 +139,10 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
       summary: '规定仓库作业的安全要求',
       drafted: ['title', 'code', 'effectiveOn', 'summary'],
     })
-    const topics = result.clauses.filter(({ kind }) => kind === 'clause').map(({ topic }) => topic)
+    // what stands under an article is about what that is about
+    const topics = result.clauses
+      .filter(({ kind, depth }) => kind === 'clause' && depth < 2)
+      .map(({ topic }) => topic)
     expect(topics).toEqual(['目的', '', '叉车作业要求', '', '', ''])
     expect(result.clauses.find(({ topic }) => topic === '目的')?.topicDrafted).toBe(true)
   })
@@ -166,43 +167,93 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
           const before = yield* w.draftOf(charterId)
           const lines = yield* w.charters.lines(w.admin, charterId, before.edition.id, undefined)
           const early = yield* refusalOf(
-            w.charters.publish(w.admin, charterId, before.edition.revision, false),
+            w.charters.publish(w.admin, charterId, standOf(before.edition), '首次发布'),
           )
-          const [doubt, foot] = before.doubts
-          yield* w.charters.settle(w.admin, charterId, { doubtIds: [foot!.id], settled: '' })
+          const [doubt] = before.doubts
           const settled = yield* w.charters.settle(w.admin, charterId, {
             doubtIds: [doubt!.id],
             settled: '15',
           })
-          const unseen = yield* refusalOf(
-            w.charters.publish(w.admin, charterId, settled.revision, false),
-          )
-          const { revision } = yield* w.charters.confirm(w.admin, charterId, 1, true)
           const after = yield* w.draftOf(charterId)
-          yield* w.charters.publish(w.admin, charterId, revision, true)
-          const picture = yield* w.charters.picture(w.admin, charterId, before.edition.id, 1, 600)
-          return { before, lines, early, settled, unseen, after, picture }
+          // nothing else of a scan is asked than what could not be read for sure
+          yield* w.charters.publish(
+            w.admin,
+            charterId,
+            { editionId: before.edition.id, revision: settled.revision },
+            '首次发布',
+          )
+          return { before, lines, early, settled, after }
         }),
       { read: () => seen('13'), locate: () => seen('15', ['480,940,520,960 — 1 —']) },
     )
     expect(asked).toEqual(expect.arrayContaining(['read', 'locate']))
     const { before, lines, after } = result
     expect(before.doubts).toMatchObject([
+      // the number at the foot of the page only one of them saw is nothing it says
       { page: 1, line: '1-3', readings: ['13', '15'], settled: null },
-      // only one of them saw it, at the foot of the page
-      { page: 1, readings: ['', '— 1 —'], settled: null },
     ])
-    expect(before.pages).toMatchObject([{ number: 1, read: true, confirmedAt: null }])
+    expect(before.pages).toMatchObject([{ number: 1, read: true, pictureId: null }])
     expect(lines[0]!.lines[2]!.place).toEqual([100, 200, 900, 230])
     expect(result.early).toBe('ASSESSMENT_CHARTER_REFUSED')
     expect(result.settled.placed).toBe(true)
-    expect(result.unseen).toBe('ASSESSMENT_CHARTER_REFUSED')
     expect(after.clauses[1]).toMatchObject({
       label: '第二条',
       body: '事故发生之日起15个工作日内上报。',
       readBody: '事故发生之日起13个工作日内上报。',
     })
-    expect(Buffer.from(result.picture, 'base64').subarray(0, 2).toString('hex')).toBe('ffd8')
+  })
+
+  it('draws the pages of a file once, as files for whoever may read what stands on them', async () => {
+    const { result } = await inWorld('bl-drawn', (w) =>
+      Effect.gen(function* () {
+        const { charterId, editionId } = yield* w.bring(w.units.north, scan(2), '扫描件.pdf')
+        const waits = yield* w.waiting('assessment.charter.draw', editionId)
+        yield* w.work(drawHandler, editionId)
+        const { edition, pages } = yield* w.draftOf(charterId)
+        yield* w.work(drawHandler, editionId)
+        const again = yield* w.draftOf(charterId)
+        const { rows } = yield* runSql<{ made: boolean; status: string; mime: string }>(
+          sql`select a.made, a.status, a.declared_mime as mime from charter_pictures p
+              join storage_attachments a on a.id = p.picture_id
+              where p.attachment_id = ${edition.attachmentId}::uuid order by p.number`,
+        )
+        const drawn = pages.map(({ pictureId }) => pictureId!)
+        const apart = yield* w.bring(w.units.north, words('第一条 另一份文件。'), '另一份.txt')
+        const copy = yield* w.charters.copy(w.admin, charterId, {
+          editionId,
+          title: '另一份',
+          orgNodeId: w.units.north,
+          text: null,
+        })
+        return {
+          waits,
+          pages,
+          again: again.pages,
+          rows,
+          copy: (yield* w.draftOf(copy.charterId)).pages,
+          own: yield* w.charters.pictures(w.admin, charterId, drawn),
+          // by the charter it is a page of, and no other
+          copied: yield* w.charters.pictures(w.admin, copy.charterId, drawn),
+          apart: yield* w.charters.pictures(w.admin, apart.charterId, drawn),
+          other: yield* w.charters.pictures(w.principal(w.users.luo), charterId, drawn),
+          picture: w.bytesOf(pages[0]!.pictureId!),
+        }
+      }),
+    )
+    expect(result.waits).toBe(true)
+    const ids = result.pages.map(({ pictureId }) => pictureId)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids).not.toContain(null)
+    // drawn once, however often the file is gone through
+    expect(result.again).toEqual(result.pages)
+    expect(result.rows).toEqual(Array(2).fill({ made: true, status: 'bound', mime: 'image/jpeg' }))
+    // it is the file that has them, and every charter that came out of it
+    expect(result.copy.map(({ pictureId }) => pictureId)).toEqual(ids)
+    expect(new Set(result.own)).toEqual(new Set(ids))
+    expect(new Set(result.copied)).toEqual(new Set(ids))
+    expect(result.apart).toEqual([])
+    expect(result.other).toEqual([])
+    expect(Buffer.from(result.picture!).subarray(0, 2).toString('hex')).toBe('ffd8')
   })
 
   it('takes a scan in all the same where there is nobody to read it', async () => {
@@ -211,19 +262,35 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
         const { charterId } = yield* w.bring(w.units.north, scan(2), '扫描件.pdf')
         const before = yield* w.draftOf(charterId)
         // somebody writes down what is on it
-        const { revision } = yield* w.charters.change(w.admin, charterId, before.edition.revision, {
-          kind: 'add',
-          after: null,
-          as: 'clause',
-          label: '第一条',
-          topic: '',
-          body: '本办法由办公室解释。',
+        const empty = yield* refusalOf(
+          w.charters.publish(w.admin, charterId, standOf(before.edition), '首次发布'),
+        )
+        const { revision } = yield* w.charters.save(w.admin, charterId, standOf(before.edition), {
+          dropped: before.edition.dropped,
+          clauses: [
+            {
+              id: null,
+              kind: 'clause',
+              depth: 0,
+              label: '第一条',
+              topic: '',
+              topicDrafted: false,
+              body: '本办法由办公室解释。',
+              lines: [],
+              gap: false,
+            },
+          ],
         })
-        yield* w.charters.confirm(w.admin, charterId, 1, true)
-        const { revision: last } = yield* w.charters.confirm(w.admin, charterId, 2, true)
-        const late = yield* refusalOf(w.charters.publish(w.admin, charterId, revision, false))
-        yield* w.charters.publish(w.admin, charterId, last, false)
-        return { before, late, after: yield* w.charters.list(w.admin, {}) }
+        const late = yield* refusalOf(
+          w.charters.publish(w.admin, charterId, standOf(before.edition), '首次发布'),
+        )
+        yield* w.charters.publish(
+          w.admin,
+          charterId,
+          { editionId: before.edition.id, revision },
+          '首次发布',
+        )
+        return { before, empty, late, after: yield* w.charters.list(w.admin, {}) }
       }),
     )
     expect(asked).toEqual([])
@@ -233,6 +300,8 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
       remarks: ['pages-not-read'],
     })
     expect(result.before.clauses).toEqual([])
+    // there is nothing in it anybody could refer to
+    expect(result.empty).toBe('ASSESSMENT_CHARTER_REFUSED')
     // the edition was changed since that number was read
     expect(result.late).toBe('ASSESSMENT_CHARTER_CHANGED')
     expect(result.after.total).toBe(1)
@@ -254,13 +323,14 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
         yield* w.work(readHandler, editionId)
         const content = yield* w.draftOf(charterId)
         // the password is still what the file opens with, and is nowhere in the open
-        const picture = yield* w.charters.picture(w.admin, charterId, editionId, 1, 600)
+        yield* w.work(drawHandler, editionId)
+        const pictures = (yield* w.draftOf(charterId)).pages.map(({ pictureId }) => pictureId)
         const { rows } = yield* runSql<{ n: number }>(
           sql`select count(*)::int as n from secrets where tenant_id = ${w.t}`,
         )
         const other = yield* w.bring(w.units.north, words('\u0000\u0001 nothing'), 'x.bin')
         const odd = yield* w.charters.detail(w.admin, other.charterId)
-        return { states, waits, content, picture, secrets: rows[0]!.n, odd }
+        return { states, waits, content, pictures, secrets: rows[0]!.n, odd }
       }),
     )
     const [first, second] = result.states.map(({ items }) => items[0]!)
@@ -271,7 +341,7 @@ describe.runIf(postgresAvailable)('the library of regulations', () => {
       ['Article 1', 'Helmets are worn.'],
       ['Article 2', 'Gates are shut.'],
     ])
-    expect(result.picture.length).toBeGreaterThan(100)
+    expect(result.pictures).toEqual([expect.any(String)])
     expect(result.secrets).toBe(1)
     expect(result.odd.draft).toMatchObject({ state: 'unreadable', reason: 'kind:unknown' })
   })

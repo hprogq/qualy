@@ -42,17 +42,39 @@ export interface Seen {
   }[]
 }
 
-/** lines that are in no clause: what they say, and why they are not */
+/** a clause as it was before it was left out, for it to be put back as it stood */
+export interface LeftClause {
+  readonly kind: 'section' | 'clause'
+  readonly depth: number
+  readonly label: string
+  readonly topic: string
+  readonly body: string
+  readonly lines: readonly string[]
+}
+
+/** why something of a file is in no clause */
+export const WHYS = [
+  /** what is printed on every page, and its number */
+  'furniture',
+  /** the table of what stands in it */
+  'contents',
+  /** it is what the file is called */
+  'title',
+  /** the letter it was sent out with stands in front of it */
+  'letter',
+  /** who sent it out and when stands under it */
+  'closing',
+  /** somebody took it out */
+  'removed',
+] as const
+
+/** what is in no clause: what it says, and why it is not */
 export interface Dropped {
   readonly lines: readonly string[]
   readonly text: string
-  readonly why:
-    | 'furniture'
-    | 'contents'
-    /** it is what the file is called */
-    | 'title'
-    /** somebody took it out */
-    | 'removed'
+  readonly why: (typeof WHYS)[number]
+  /** what it is among the clauses, where that is known */
+  readonly clauses?: readonly LeftClause[]
 }
 
 export type Remark =

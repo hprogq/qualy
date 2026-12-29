@@ -6,12 +6,14 @@ import { UnitField } from '@qualy/web-table/unit-field'
 import type { LibraryUnit } from '../api.ts'
 import * as m from '#messages'
 
-/** what is on the page as a dictionary of its own: what that is called, and which unit keeps it */
+/** what is on the page as something of its own: what that is called, and which unit keeps it */
 export function CopyDialog({
   name: of,
   units,
   unit,
   busy,
+  placeholder,
+  testId,
   onCopy,
   onClose,
 }: {
@@ -21,6 +23,8 @@ export function CopyDialog({
   /** the one that keeps what is copied */
   readonly unit: string
   readonly busy: boolean
+  readonly placeholder: string
+  readonly testId: string
   readonly onCopy: (input: { readonly orgNodeId: string; readonly name: string }) => void
   readonly onClose: () => void
 }) {
@@ -43,7 +47,7 @@ export function CopyDialog({
           <Button variant="outline" onClick={onClose}>
             {m.common_cancel()}
           </Button>
-          <Button disabled={!ready} onClick={send} data-testid="dictionary-copy">
+          <Button disabled={!ready} onClick={send} data-testid={testId}>
             {m.copy_make()}
           </Button>
         </>
@@ -62,7 +66,7 @@ export function CopyDialog({
               id={id}
               value={name}
               maxLength={255}
-              placeholder={m.dictionaries_namePlaceholder()}
+              placeholder={placeholder}
               onChange={(event) => setName(event.target.value)}
             />
           )}

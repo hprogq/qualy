@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type Block, cut } from '../src/server/structure/blocks.ts'
-import type { SourceLine } from '../src/server/structure/lines.ts'
-import { hanNumber, numeralsAt, romanNumber } from '../src/server/structure/numerals.ts'
+import { type Block, cut } from '../src/structure/blocks.ts'
+import type { SourceLine } from '../src/structure/lines.ts'
+import { hanNumber, numeralsAt, romanNumber } from '../src/structure/numerals.ts'
 
 // What a file is made of, found from the file alone: rule books, handbooks,
 // notices and talk of every kind of institution, in several languages, each

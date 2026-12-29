@@ -1,4 +1,5 @@
 import {
+  closingOf,
   HEADING_MOST,
   leftOut,
   type LeftWhy,
@@ -193,7 +194,10 @@ const captionsOf = (
 }
 
 export const cut = (all: readonly SourceLine[]): Cut => {
-  const { left, named } = leftOut(all)
+  const { left: around, named } = leftOut(all)
+  const within = all.filter(({ id }) => !around.has(id))
+  const closing = closingOf(within, (text) => readingsOf(text).some(({ apart }) => apart))
+  const left = new Map([...around, ...[...closing].map((id) => [id, 'closing'] as const)])
   const sheet = sheetOf(
     all.filter(({ id }) => !left.has(id)),
     named,

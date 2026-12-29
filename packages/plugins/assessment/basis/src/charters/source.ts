@@ -1,5 +1,5 @@
 import type { Opened, Page, Piece } from '@qualy/plugin-documents/document'
-import type { SourceLine } from '../server/structure/lines.ts'
+import type { SourceLine } from '../structure/lines.ts'
 import type { PageLine } from './shapes.ts'
 
 // What a file came to, as pages of lines whichever kind of file it was.

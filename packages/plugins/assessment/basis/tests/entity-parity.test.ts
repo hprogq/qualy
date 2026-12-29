@@ -11,6 +11,7 @@ const TABLES = [
   'charter_editions',
   'charter_exchanges',
   'charter_pages',
+  'charter_pictures',
   'charter_passages',
   'charter_shares',
   'charters',

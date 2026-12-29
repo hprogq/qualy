@@ -58,11 +58,11 @@ function PublishAll({ many }: { readonly many: number }) {
       const { items } = await run(
         assessmentBasis.listCharterImports({ query: { need: 'ready', limit: '200', page: '1' } }),
       )
-      for (const { charterId, revision } of items) {
+      for (const { charterId, editionId, revision, number } of items) {
         await run(
           assessmentBasis.publishCharter({
             params: { charterId },
-            payload: { revision, openOriginal: false },
+            payload: { editionId, revision, label: m.version_name({ number }) },
           }),
         )
       }

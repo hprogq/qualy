@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { HttpApiEndpoint, HttpApiSchema } from 'effect/http-api'
+import { HttpApiEndpoint } from 'effect/http-api'
 import {
   BadRequest,
   boundedText,
@@ -69,6 +69,8 @@ export const readingEndpoints = [
           number: Schema.Number,
           width: Schema.NullOr(Schema.Number),
           height: Schema.NullOr(Schema.Number),
+          /** what it looks like, as a file; null until it was drawn */
+          pictureId: Schema.NullOr(Schema.String),
           /** where the clause stands on it */
           at: Schema.NullOr(Schema.Tuple([thousandths, thousandths, thousandths, thousandths])),
         }),
@@ -83,16 +85,6 @@ export const readingEndpoints = [
         }),
       ),
     }),
-    error: [ItemNotFound, CharterNotFound],
-  }).middleware(Authenticated),
-  HttpApiEndpoint.get('getClausePicture', `${ofClause}/pages/:number`, {
-    params: Schema.Struct({
-      itemId: uuidInput,
-      clauseId: uuidInput,
-      number: Schema.String.check(Schema.isPattern(/^[1-9]\d{0,3}$/)),
-    }),
-    query: Schema.Struct({ side: Schema.optional(Schema.Literals(['1200', '2400'])) }),
-    success: HttpApiSchema.StreamUint8Array(),
     error: [ItemNotFound, CharterNotFound],
   }).middleware(Authenticated),
 

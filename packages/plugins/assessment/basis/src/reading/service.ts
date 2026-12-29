@@ -12,7 +12,7 @@ import type { Rbac } from '@qualy/rbac-contract/effect'
 import { boundRows as boundClauses, type BoundRow, saidIn, type Said } from '../charters/binding.ts'
 import { libraryContext } from '../charters/context.ts'
 import { editionOf } from '../charters/db.ts'
-import { pictureOf } from '../charters/pictures.ts'
+import { picturesOf } from '../charters/drawing.ts'
 import { boundRows as boundDictionaries } from '../dictionaries/binding.ts'
 import type { Lookup, ReadPage } from '../dictionaries/looking.ts'
 import { Dictionaries } from '../dictionaries/service.ts'
@@ -84,14 +84,12 @@ export class BasisReading extends Context.Service<
       itemId: string,
       clauseId: string,
     ) => Effect.Effect<Original, ItemNotFound | CharterNotFound>
-    /** and a page of that file as it looks: a jpeg in base64 */
-    readonly picture: (
+    /** and what the pages of that file look like, as files; none for whom it is not open to */
+    readonly pictures: (
       as: Principal,
       itemId: string,
       clauseId: string,
-      page: number,
-      side: number,
-    ) => Effect.Effect<string, ItemNotFound | CharterNotFound>
+    ) => Effect.Effect<readonly string[]>
     /** everything kept here that a claim is judged by, for whoever may judge it */
     readonly ofClaim: (
       as: Principal,
@@ -118,7 +116,7 @@ export class BasisReading extends Context.Service<
 >()('@qualy/plugin-assessment-basis/BasisReading') {}
 
 const make = Effect.gen(function* () {
-  const { withDb, access, assisted, storage, documents, secrets } = yield* libraryContext
+  const { withDb, access, assisted } = yield* libraryContext
   const readers = yield* AssessmentReaders
   const dictionaries = yield* Dictionaries
 
@@ -189,20 +187,20 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    picture: Effect.fn('BasisReading.picture')(function* (as, itemId, clauseId, page, side) {
-      const edition = yield* withDb(
-        Effect.flatMap(opened(as, itemId, clauseId), (id) => editionOf(as.tenantId, id)),
-      )
-      const jpeg =
-        edition === null
-          ? null
-          : yield* pictureOf(
-              { storage, documents, secrets },
-              { tenantId: as.tenantId, edition, page, side },
-            )
-      if (jpeg === null) return yield* new CharterNotFound()
-      return jpeg
-    }),
+    pictures: Effect.fn('BasisReading.pictures')((as, itemId, clauseId) =>
+      withDb(
+        Effect.gen(function* () {
+          const edition = yield* editionOf(as.tenantId, yield* opened(as, itemId, clauseId))
+          if (edition === null) return []
+          return [...(yield* picturesOf(as.tenantId, edition.attachmentId)).values()]
+        }).pipe(
+          Effect.catchTags({
+            ASSESSMENT_CHARTER_NOT_FOUND: () => Effect.succeed([]),
+            ASSESSMENT_ITEM_NOT_FOUND: () => Effect.succeed([]),
+          }),
+        ),
+      ),
+    ),
 
     ofClaim: Effect.fn('BasisReading.ofClaim')(function* (as, instanceId) {
       const { batchId, itemId, manages } = yield* readers.ofClaim(as.tenantId, instanceId, as)

@@ -77,3 +77,63 @@ describe.runIf(postgresAvailable)('the columns of dictionaries there already are
     expect(positions).toEqual([{ position: 7, offered: null }])
   })
 })
+
+describe.runIf(postgresAvailable)('the clauses that were published there already are', () => {
+  const LEVELS = '20261229081401_charter-levels.sql'
+  let db: Awaited<ReturnType<typeof createTestContext>>
+  afterAll(() => db?.dispose())
+
+  it('say all they say in their own words, and those nobody published say it later', async () => {
+    db = await createTestContext('charter-levels', {
+      migrationsFolder: lineageBefore(LEVELS, 'charter-levels'),
+    })
+    const id = async (text: string, params: readonly unknown[]) =>
+      (await db.row<{ id: string }>(`${text} returning id`, params)).id
+    const tenant = await id(`insert into tenants (slug, name) values ('levels', $1)`, ['Levels'])
+    const type = await id(`insert into org_types (tenant_id, name) values ($1, 'Unit')`, [tenant])
+    const unit = await id(
+      `insert into org_nodes (tenant_id, org_type_id, name, path) values ($1, $2, 'Unit', 'b')`,
+      [tenant, type],
+    )
+    const file = await id(
+      `insert into storage_attachments (id, tenant_id, owner_user_id, backend, filename, declared_mime,
+         size, integrity_algorithm, integrity_value, storage_key, status, bound_at)
+       values (uuidv7(), $1, $2, 'local', 'a.pdf', 'application/pdf', 1, 'sha256', 'x', 'k', 'bound', now())`,
+      [tenant, SOMEBODY],
+    )
+    const charter = await id(
+      `insert into charters (tenant_id, org_node_id, created_at, created_by, updated_at)
+       values ($1, $2, now(), $3, now())`,
+      [tenant, unit, SOMEBODY],
+    )
+    for (const [number, state] of [
+      [1, 'published'],
+      [2, 'proofreading'],
+    ] as const) {
+      const edition = await id(
+        `insert into charter_editions (tenant_id, charter_id, number, state, attachment_id, file_name,
+           title, created_at, created_by, updated_at, updated_by, published_at, published_by)
+         values ($1, $2, $3, $4::varchar, $5, 'a.pdf', 'Rules', now(), $6, now(), $6,
+           case when $4::varchar = 'published' then now() end,
+           case when $4::varchar = 'published' then $6::uuid end)`,
+        [tenant, charter, number, state, file, SOMEBODY],
+      )
+      await db.query(
+        `insert into charter_clauses (tenant_id, edition_id, kind, position, depth, label, topic, body)
+         values ($1, $2, 'section', 0, 0, 'I', 'Hours', ''), ($1, $2, 'clause', 1, 1, '1', '', 'Hours count.')`,
+        [tenant, edition],
+      )
+    }
+    await runMigrations(db.url, { folder: MIGRATIONS_FOLDER, entities: [] })
+    const { rows } = await db.query<{ state: string; whole: string; label: string | null }>(
+      `select e.state, c.whole, e.label from charter_clauses c
+       join charter_editions e on e.id = c.edition_id order by e.number, c.position`,
+    )
+    expect(rows).toEqual([
+      { state: 'published', whole: '', label: null },
+      { state: 'published', whole: 'Hours count.', label: null },
+      { state: 'proofreading', whole: '', label: null },
+      { state: 'proofreading', whole: '', label: null },
+    ])
+  })
+})

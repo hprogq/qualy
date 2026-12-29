@@ -7,6 +7,7 @@ import {
   charterKeys,
   CharterPage,
   CharterPassage,
+  CharterPicture,
   CharterShare,
   ItemClause,
 } from './charters.ts'
@@ -27,6 +28,7 @@ export const entities = [
   Charter,
   CharterEdition,
   CharterPage,
+  CharterPicture,
   CharterDoubt,
   CharterClause,
   CharterShare,

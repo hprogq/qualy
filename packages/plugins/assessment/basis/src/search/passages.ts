@@ -1,11 +1,12 @@
 import type { ClauseRow } from '../charters/db.ts'
+import { endOf, isTop, wholeOf } from '../charters/tree.ts'
 
 // What a clause is found by.
 //
-// An article is found whole where it is short. A long one, and one that is a
-// list of things that have nothing to do with each other, is found by each
-// of its parts, and every part says again what it is a part of: "aged over
-// sixty" alone is about nobody.
+// An article is found whole where it is short. A long one is found by each
+// line that stands under it, however deep, and by each paragraph and row of
+// what one of them says at length; and every one of these says again what it
+// is a part of: "aged over sixty" alone is about nobody.
 
 export interface Passage {
   readonly clauseId: string
@@ -53,37 +54,66 @@ export const partsOf = (body: string): readonly string[] => {
   return parts
 }
 
+type Found = Pick<ClauseRow, 'id' | 'kind' | 'depth' | 'label' | 'topic' | 'topicDrafted' | 'body'>
+
+const flat = (words: string) => words.replace(/\s*\n\s*/gu, ' ').trim()
+const short = (words: string) => [...words].slice(0, HEAD_MOST).join('')
+
 /** the clauses of an edition as what they are found by, in their order */
-export const passagesOf = (title: string, clauses: readonly ClauseRow[]): readonly Passage[] => {
+export const passagesOf = (title: string, clauses: readonly Found[]): readonly Passage[] => {
   const passages: Passage[] = []
   const above: string[] = []
-  for (const { id, kind, depth, label, topic, body } of clauses) {
-    above.length = Math.min(above.length, depth)
-    const named = [label, topic].filter((one) => one !== '').join(' ')
-    if (kind === 'section') {
-      above[depth] = named
-      continue
-    }
-    const where = [`《${title}》`, ...above.filter(Boolean), named].join(' ').trim()
-    const parts = partsOf(body)
+
+  /** what one clause says by itself, as much of it at a time as is found by */
+  const place = (clause: Found, where: string) => {
+    const parts = partsOf(clause.body)
     const whole = parts.join(' ')
     if ([...whole].length <= WHOLE_MOST || parts.length === 1) {
-      passages.push({ clauseId: id, words: `${where} ${whole}`.trim() })
-      continue
+      passages.push({ clauseId: clause.id, words: `${where} ${whole}`.trim() })
+      return
     }
     const [first = ''] = parts
-    const head = [...first].slice(0, HEAD_MOST).join('')
+    const head = short(first)
     // short things of a list stand together until they are enough to be found by
     let open = ''
     for (const [n, part] of parts.entries()) {
       open = open === '' ? part : `${open} ${part}`
       if ([...open].length < HEAD_MOST && n < parts.length - 1) continue
       passages.push({
-        clauseId: id,
+        clauseId: clause.id,
         words: `${where} ${open.startsWith(first) ? '' : `${head} `}${open}`.trim(),
       })
       open = ''
     }
+  }
+
+  /** one of them with everything under it: by itself where that is little, or else line by line */
+  const visit = (at: number, where: string) => {
+    const clause = clauses[at]!
+    const end = endOf(clauses, at)
+    const named = [clause.label, clause.topic].filter((one) => one !== '').join(' ')
+    const here = `${where} ${named}`.trim()
+    if (end === at + 1) return place(clause, here)
+    const whole = partsOf(wholeOf(clauses, at)).join(' ')
+    if ([...whole].length <= WHOLE_MOST) {
+      passages.push({ clauseId: clause.id, words: `${here} ${whole}`.trim() })
+      return
+    }
+    // words that only open what follows are said with each of the lines, and by nobody else
+    const own = flat(clause.body)
+    if ([...own].length > HEAD_MOST) place(clause, here)
+    for (let next = at + 1; next < end; next = endOf(clauses, next)) {
+      visit(next, `${here} ${short(own)}`.trim())
+    }
+  }
+
+  for (const [at, clause] of clauses.entries()) {
+    above.length = Math.min(above.length, clause.depth)
+    if (clause.kind === 'section') {
+      above[clause.depth] = [clause.label, clause.topic].filter((one) => one !== '').join(' ')
+      continue
+    }
+    if (isTop(clauses, at)) visit(at, [`《${title}》`, ...above.filter(Boolean)].join(' '))
   }
   return passages
 }

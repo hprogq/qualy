@@ -61,6 +61,8 @@ export const CharterEdition = defineEntity({
     charterId: p.uuid(),
     /** which edition of it this is, from 1 */
     number: p.integer(),
+    /** what somebody called it when it was published; one without a name goes by its number */
+    label: p.string().length(100).nullable(),
     state: p.string().length(15),
     /** why it could not be read, as a code; with what it was where that is the reason */
     reason: p.string().length(63).nullable(),
@@ -161,7 +163,7 @@ export const CharterPage = defineEntity({
     seen: p.json<Seen>().nullable(),
     /** too much of it was read in two ways to be put right by anybody but a better scan */
     unclear: p.boolean().default(false),
-    /** when somebody held a page that was read by a model against its picture */
+    /** of the time when every scanned page was held against its picture; nothing asks for them now */
     confirmedAt: p.datetime().nullable(),
     confirmedBy: p.uuid().nullable(),
   },
@@ -170,6 +172,38 @@ export const CharterPage = defineEntity({
       name: 'uq_charter_pages_number',
       expression:
         'create unique index uq_charter_pages_number on charter_pages (tenant_id, edition_id, number)',
+    },
+  ],
+})
+
+/**
+ * What a page of a file looks like: a file of its own that the server drew,
+ * kept and handed out as any other is. It is of the file and not of an
+ * edition, so everything that came out of one file has the same pictures.
+ */
+export const CharterPicture = defineEntity({
+  name: 'CharterPicture',
+  tableName: 'charter_pictures',
+  properties: {
+    id: p.uuid().primary().defaultRaw('uuidv7()'),
+    tenantId: tenantOf('charter_pictures_tenant_id_tenants_id_fkey'),
+    /** the file it is a page of */
+    attachmentId: p.uuid(),
+    number: p.integer(),
+    pictureId: p.uuid(),
+    drawnAt: p.datetime(),
+  },
+  checks: [{ name: 'chk_charter_pictures_number', expression: 'number >= 1' }],
+  indexes: [
+    {
+      name: 'uq_charter_pictures_page',
+      expression:
+        'create unique index uq_charter_pictures_page on charter_pictures (tenant_id, attachment_id, number)',
+    },
+    {
+      name: 'uq_charter_pictures_picture',
+      expression:
+        'create unique index uq_charter_pictures_picture on charter_pictures (tenant_id, picture_id)',
     },
   ],
 })
@@ -223,7 +257,7 @@ export const CharterClause = defineEntity({
     key: p.uuid().defaultRaw('uuidv7()'),
     kind: p.string().length(15),
     position: p.integer(),
-    /** how many sections it stands in */
+    /** how many sections and clauses it stands in */
     depth: p.integer(),
     label: p.string().length(63).default(''),
     /** what it is called among all of them, once they are published (`charters/places.ts`) */
@@ -233,7 +267,12 @@ export const CharterClause = defineEntity({
     topic: p.string().length(255).default(''),
     /** whether a model proposed that and nobody has put it right */
     topicDrafted: p.boolean().default(false),
+    /** its own words, without those of what stands under it (`charters/tree.ts`) */
     body: p.text().default(''),
+    /** all it says with everything under it, once they are published */
+    whole: p.text().default(''),
+    /** and the words of the clauses it stands under, a line to each */
+    above: p.text().default(''),
     /** what was read there, once somebody has changed it */
     readBody: p.text().nullable(),
     readLabel: p.string().length(63).nullable(),
@@ -417,6 +456,20 @@ export const charterKeys = [
     'charter_editions',
     'fk_charter_editions_attachment',
     'tenant_id, attachment_id',
+    'storage_attachments (tenant_id, id)',
+    'restrict',
+  ),
+  // the pictures go with the file they are of, and no picture goes while it is one
+  under(
+    'charter_pictures',
+    'fk_charter_pictures_attachment',
+    'tenant_id, attachment_id',
+    'storage_attachments (tenant_id, id)',
+  ),
+  under(
+    'charter_pictures',
+    'fk_charter_pictures_picture',
+    'tenant_id, picture_id',
     'storage_attachments (tenant_id, id)',
     'restrict',
   ),

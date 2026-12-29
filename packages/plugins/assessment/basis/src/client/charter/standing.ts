@@ -23,17 +23,30 @@ export const isRenewable = ({ keeps, current, draft, withdrawn }: Charter): bool
 
 /** in a few words, and by its colour */
 export const standing = (
-  { withdrawn, current, draft, keeps }: Charter,
+  { withdrawn, current, draft }: Charter,
   edition: Edition,
+  {
+    unsaved,
+    open,
+  }: {
+    /** something on the page is with nobody else yet */
+    readonly unsaved: boolean
+    /** how much of it could not be read for sure, and nobody has settled */
+    readonly open: number
+  },
 ): { readonly words: string; readonly tone?: 'ok' | 'due' } => {
-  if (edition.state === 'proofreading') {
-    return { words: current === null ? m.state_proofreading() : m.state_revising(), tone: 'due' }
-  }
   const unread = UNREAD[edition.state]
   if (unread !== undefined) return { words: unread(), tone: 'due' }
+  if (edition.state === 'proofreading') {
+    if (open > 0) return { words: m.left_doubts({ count: open }), tone: 'due' }
+    return {
+      words: current === null ? m.state_unpublished() : m.dictionary_changedSince(),
+      tone: 'due',
+    }
+  }
   if (withdrawn) return { words: m.charter_withdrawn() }
-  if (edition.state === 'replaced') return { words: m.state_replaced({ number: edition.number }) }
-  return keeps && draft !== null
-    ? { words: m.state_currentRevising(), tone: 'due' }
+  if (edition.state === 'replaced') return { words: m.state_older() }
+  return unsaved || draft !== null
+    ? { words: m.dictionary_changedSince(), tone: 'due' }
     : { words: m.charter_current(), tone: 'ok' }
 }

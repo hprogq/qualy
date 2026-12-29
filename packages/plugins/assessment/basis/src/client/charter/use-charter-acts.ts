@@ -5,9 +5,6 @@ import { basisApi } from '../api.ts'
 import { refusalWords } from '../words/refusal-words.ts'
 import * as m from '#messages'
 
-type Api = ReturnType<typeof useApi<typeof basisApi>>['assessmentBasis']
-/** one act on the clauses of an edition, as the server takes it */
-export type ClauseAct = Parameters<Api['changeCharterClause']>[0]['payload']['act']
 export type Refused = Parameters<typeof refusalWords>[0]
 
 /** everything that may be done to a charter from its page */
@@ -22,37 +19,12 @@ export const useCharterActs = (charterId: string) => {
   const again = () => queryClient.invalidateQueries({ queryKey: query.assessmentBasis.key() })
   const common = { onError: refused, onSettled: again }
 
-  const change = useApiMutation({
-    mutationFn: ({ revision, act }: { readonly revision: number; readonly act: ClauseAct }) =>
-      assessmentBasis.changeCharterClause({ params, payload: { revision, act } }),
-    ...common,
-  })
-  const settle = useApiMutation({
-    mutationFn: (payload: { readonly doubtIds: readonly string[]; readonly settled: string }) =>
-      assessmentBasis.settleCharterDoubts({ params, payload }),
-    ...common,
-    onSuccess: ({ placed }) => {
-      if (!placed) toast.info(m.proof_notPlaced())
-    },
-  })
-  const confirm = useApiMutation({
-    mutationFn: ({ page, confirmed }: { readonly page: number; readonly confirmed: boolean }) =>
-      assessmentBasis.confirmCharterPage({
-        params: { ...params, number: String(page) },
-        payload: { confirmed },
-      }),
-    ...common,
-  })
   const readPage = useApiMutation({
     mutationFn: (page: number) =>
       assessmentBasis.readCharterPage({ params: { ...params, number: String(page) } }),
     ...common,
     onSuccess: ({ doubts }) =>
       toast.success(doubts === 0 ? m.page_readSame() : m.page_readApart({ count: doubts })),
-  })
-  const revise = useApiMutation({
-    mutationFn: () => assessmentBasis.reviseCharter({ params }),
-    ...common,
   })
   const drop = useApiMutation({
     mutationFn: () => assessmentBasis.dropCharterDraft({ params }),
@@ -74,18 +46,7 @@ export const useCharterActs = (charterId: string) => {
     mutationFn: () => assessmentBasis.leaveCharterDrafts({ params }),
     ...common,
   })
-  return {
-    change,
-    settle,
-    confirm,
-    readPage,
-    revise,
-    drop,
-    withdraw,
-    tidy,
-    leave,
-    busy: change.isPending || settle.isPending || confirm.isPending || readPage.isPending,
-  }
+  return { readPage, drop, withdraw, tidy, leave }
 }
 
 export type CharterActs = ReturnType<typeof useCharterActs>

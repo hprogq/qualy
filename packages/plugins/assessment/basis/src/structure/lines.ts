@@ -18,8 +18,18 @@ export interface SourceLine {
   readonly look?: Look
 }
 
-/** why a line is in none of the parts */
-export type LeftWhy = 'furniture' | 'contents'
+/** why a line is in none of the parts: the last of them is who sent it out and when, under its end */
+export type LeftWhy = 'furniture' | 'contents' | 'closing'
+
+/** a figure with room after it and none before, where letters are set without any */
+const ROOM =
+  /(?<=(?:^|[^\s\d.,:：~～/\-–—])\d[\d.,:：%％~～/\-–—]*)[ \u00a0\u2009]+(?=\p{sc=Han})/gu
+
+/**
+ * A line without the room a printer left behind its figures: 2026 年1 月 is
+ * 2026年1月. Whoever writes 加 1 分 puts it on both sides, and keeps it.
+ */
+export const tidied = (text: string): string => text.replace(ROOM, '')
 
 const same = (text: string) => text.replace(/\d+/gu, '#').replace(/\s+/gu, '')
 
@@ -150,6 +160,49 @@ export const leftOut = (
       ...[...ids].map((id) => [id, 'contents'] as const),
     ]),
   }
+}
+
+/** as many lines as it takes to say who sent something out, to whom else, and when */
+const CLOSING_MOST = 12
+/** who it was, or a day, by how wide it is set without the room between its letters */
+const CLOSING_WIDE = 60
+/** a year as it is written in figures, in words or by the reign */
+const YEAR = /(?:1[89]|20)\d{2}|[〇○零一二三四五六七八九]{4}年|(?:明治|大正|昭和|平成|令和)/u
+/** a sentence that is over */
+const OVER = /[。.!?！？；;][”"』」)）]?\s*$/u
+/** 抄送：…, cc: … */
+const LABELLED = /^\s*\p{L}[\p{L}\s]{0,14}[：:]/u
+
+/**
+ * What stands under the end of a file and is none of it: who sent it out and
+ * on which day, and whom else it went to. Told by a day that stands in no
+ * sentence, with nothing beside it that is a sentence or has a number.
+ */
+export const closingOf = (
+  lines: readonly SourceLine[],
+  /** whether a line begins with a number of the kind the file counts by */
+  numbered: (text: string) => boolean,
+): ReadonlySet<string> => {
+  const short = ({ text }: SourceLine) => widthOf(text.replace(/\s/gu, '')) <= CLOSING_WIDE
+  const isDay = (line: SourceLine) => YEAR.test(line.text) && short(line) && !OVER.test(line.text)
+  const fits = (from: number): boolean => {
+    /** the line before belongs to somebody it went to, and is not over */
+    let open = false
+    for (const line of lines.slice(from)) {
+      const labelled = LABELLED.test(line.text)
+      if (!open && !labelled && !isDay(line)) {
+        if (!short(line) || OVER.test(line.text) || numbered(line.text)) return false
+      }
+      open = (open || labelled) && !OVER.test(line.text) && !isDay(line)
+    }
+    return lines.slice(from).some(isDay)
+  }
+  for (let from = Math.max(1, lines.length - CLOSING_MOST); from < lines.length; from += 1) {
+    if (OVER.test(lines[from - 1]!.text) && fits(from)) {
+      return new Set(lines.slice(from).map(({ id }) => id))
+    }
+  }
+  return new Set()
 }
 
 /** where a sentence ends, or a part of one that a line may end with */

@@ -86,6 +86,41 @@ describe('what a clause is called', () => {
     expect(pathsOf([[0, '']], 'drafted')).toEqual([1])
   })
 
+  it('goes on from the article for whatever stands in one', () => {
+    const clauses = (
+      [
+        [0, '第一章', 'section'],
+        [1, '第四条', 'clause'],
+        [2, '（三）', 'clause'],
+        [3, '1.', 'clause'],
+        [4, '（2）', 'clause'],
+        [1, '第五条', 'clause'],
+        [2, '（三）', 'clause'],
+        [2, '', 'clause'],
+        [2, '', 'clause'],
+      ] as const
+    ).map(([depth, label, kind], at) => ({
+      id: String(at),
+      kind,
+      depth,
+      label,
+      topic: '',
+      origin: 'file',
+    }))
+    const places = placesOf(clauses)
+    expect(clauses.slice(1).map(({ id }) => Object.values(places.get(id)!))).toEqual([
+      ['第四条', null],
+      ['第四条（三）', null],
+      ['第四条（三）1.', null],
+      ['第四条（三）1.（2）', null],
+      ['第五条', null],
+      ['第五条（三）', null],
+      // a paragraph nobody numbered is called by what it is a paragraph of
+      ['第五条', 1],
+      ['第五条', 2],
+    ])
+  })
+
   it('leaves two that cannot be told apart as they are', () => {
     expect(
       pathsOf([

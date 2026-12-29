@@ -20,16 +20,12 @@ const refusedWords = (reason: E.CharterRefused['reason']): string => {
       return m.refused_notProofreading()
     case 'doubts-left':
       return m.refused_doubtsLeft()
-    case 'pages-left':
-      return m.refused_pagesLeft()
     case 'empty':
       return m.refused_empty()
     case 'draft-there':
       return m.refused_draftThere()
     case 'not-published':
       return m.refused_notPublished()
-    case 'nothing-before':
-      return m.refused_nothingBefore()
     case 'no-model':
       return m.refused_noModel()
   }

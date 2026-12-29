@@ -7,7 +7,7 @@ import * as m from '#messages'
 // One page of a file as it was handed in, with places on it marked, and a
 // part of one alone, enlarged.
 
-export type Tone = 'here' | 'due' | 'later' | 'quiet' | 'mark'
+export type Tone = 'here' | 'due' | 'later' | 'quiet' | 'mark' | 'left'
 export interface Mark {
   readonly at: Box
   readonly tone?: Tone
@@ -37,7 +37,7 @@ const styles = stylex.create({
     borderRadius: 3,
     pointerEvents: 'none',
   }),
-  here: { backgroundColor: 'rgb(28 27 24 / 0.055)', boxShadow: 'inset 0 0 0 1.5px #1c1b18' },
+  here: { backgroundColor: 'rgb(241 208 120 / 0.34)', mixBlendMode: 'multiply' },
   due: { backgroundColor: 'rgb(245 166 35 / 0.16)', boxShadow: 'inset 0 0 0 1.5px #d9860b' },
   later: { boxShadow: 'inset 0 0 0 1px rgb(217 134 11 / 0.55)' },
   quiet: {
@@ -45,6 +45,8 @@ const styles = stylex.create({
     boxShadow: 'inset 0 0 0 1px rgb(111 109 105 / 0.75)',
   },
   litUp: { backgroundColor: 'rgb(250 204 21 / 0.42)' },
+  // what was left out is under a veil of its own paper
+  left: { borderRadius: 0, backgroundColor: 'rgb(255 255 255 / 0.66)' },
   strip: {
     position: 'relative',
     display: 'block',
@@ -71,6 +73,7 @@ const TONES = {
   later: styles.later,
   quiet: styles.quiet,
   mark: styles.litUp,
+  left: styles.left,
 } as const
 
 export function PaperPage({
@@ -84,7 +87,8 @@ export function PaperPage({
   readonly number: number
   readonly width: number | null
   readonly height: number | null
-  readonly src: string
+  /** null for one that was not drawn yet */
+  readonly src: string | null
   readonly marks?: readonly Mark[]
   readonly children?: ReactNode
 }) {
@@ -94,17 +98,19 @@ export function PaperPage({
       data-page-no={number}
       {...stylex.props(styles.sheet, styles.shaped(ratioOf({ width, height })))}
     >
-      <img
-        alt={m.page_name({ page: number })}
-        src={src}
-        loading="lazy"
-        decoding="async"
-        ref={(image) => {
-          if (image?.complete === true) setThere(true)
-        }}
-        onLoad={() => setThere(true)}
-        {...stylex.props(styles.picture, !there && styles.coming)}
-      />
+      {src !== null && (
+        <img
+          alt={m.page_name({ page: number })}
+          src={src}
+          loading="lazy"
+          decoding="async"
+          ref={(image) => {
+            if (image?.complete === true) setThere(true)
+          }}
+          onLoad={() => setThere(true)}
+          {...stylex.props(styles.picture, !there && styles.coming)}
+        />
+      )}
       {marks.map(({ at: [l, t, r, b], tone = 'here' }, n) => (
         <span
           key={n}

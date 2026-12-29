@@ -9,6 +9,7 @@ import { CharterNotFound, CharterRefused, CharterUploadRefused } from '../errors
 import { actorOf } from './access.ts'
 import { type LibraryContext, passwordOf } from './context.ts'
 import { changeEdition, db, editionOf, nextNumber, texts } from './db.ts'
+import { DRAW } from './drawing.ts'
 import { READ } from './reading.ts'
 
 // Files brought into the library, and what is decided about each before
@@ -92,7 +93,11 @@ export const makeImporting = (context: LibraryContext): ImportingMethods => {
       .pipe(Effect.mapError(() => new CharterUploadRefused({ reason: 'gone' })))
 
   const waits = (tenantId: string, editionId: string) =>
-    enqueue({ tenantId, kind: READ, subject: editionId })
+    enqueue([
+      { tenantId, kind: READ, subject: editionId },
+      // what its pages look like, beside what they say
+      { tenantId, kind: DRAW, subject: editionId },
+    ])
 
   const newEdition = Effect.fnUntraced(function* (
     as: Principal,

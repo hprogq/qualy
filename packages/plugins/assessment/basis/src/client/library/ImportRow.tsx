@@ -161,7 +161,7 @@ function Ends({
   readonly acts: ImportActs
   readonly onPublish: () => void
 }) {
-  const { state, reason, likely, doubts, pagesLeft, tidying, charterId } = one
+  const { state, reason, likely, doubts, tidying, charterId } = one
   const drop = (
     <Button {...smaller} disabled={acts.busy} onClick={() => acts.drop.mutate()}>
       {m.act_drop()}
@@ -222,16 +222,14 @@ function Ends({
       const left =
         doubts > 0
           ? m.left_doubts({ count: doubts })
-          : pagesLeft > 0
-            ? m.left_pages({ count: pagesLeft })
-            : tidying === 'proposed'
-              ? m.left_loose()
-              : m.left_nothing()
+          : tidying === 'proposed'
+            ? m.left_loose()
+            : m.left_nothing()
       return (
         <>
           <span {...stylex.props(styles.word)}>{left}</span>
           {open(m.act_proof())}
-          {doubts === 0 && pagesLeft === 0 && (
+          {doubts === 0 && (
             <Button {...small} disabled={acts.busy} onClick={onPublish}>
               {m.act_publish()}
             </Button>

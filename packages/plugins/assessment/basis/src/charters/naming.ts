@@ -1,9 +1,10 @@
 import { Effect, Schema } from 'effect'
 import { isDay } from '../day.ts'
-import type { SourceLine } from '../server/structure/lines.ts'
+import type { SourceLine } from '../structure/lines.ts'
 import type { Asking } from './asking.ts'
 import type { ClauseDraft } from './clauses.ts'
 import { NAME, TOPICS } from './prompts.ts'
+import { isTop, wholeOf } from './tree.ts'
 
 // What a file is called and what each of its clauses is about, where a model
 // may be asked. Whatever it says of the file has to stand in the file: a
@@ -142,9 +143,12 @@ export const topicsOf = Effect.fn('Library.topicsOf')(function* (
   ask: Asking,
   clauses: readonly ClauseDraft[],
 ) {
-  const open = clauses.flatMap((clause, at) =>
-    clause.kind === 'clause' && clause.topic === '' && clause.body !== '' ? [{ clause, at }] : [],
-  )
+  // an article with all that stands under it is about one thing, and is what is looked for by name
+  const open = clauses.flatMap((clause, at) => {
+    if (!isTop(clauses, at) || clause.topic !== '') return []
+    const body = wholeOf(clauses, at)
+    return body === '' ? [] : [{ clause: { ...clause, body }, at }]
+  })
   const groups: (typeof open)[] = []
   for (let at = 0; at < open.length; at += CLAUSES_AT_ONCE) {
     groups.push(open.slice(at, at + CLAUSES_AT_ONCE))

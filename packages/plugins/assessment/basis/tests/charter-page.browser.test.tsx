@@ -2,7 +2,9 @@ import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { registerUploadDriver } from '@qualy/plugin-storage/client'
-import type { Charter, Edition } from '../src/client/api.ts'
+import { leave_discard, leave_stay } from '@qualy/web-i18n/messages'
+import { usePageQueryUpdate } from '@qualy/web-runtime'
+import type { Charter, Content, Edition } from '../src/client/api.ts'
 import CharterPage from '../src/client/CharterPage.tsx'
 import {
   BEFORE,
@@ -10,9 +12,11 @@ import {
   charterServer,
   clause,
   contentOf,
+  COPY,
   doubt,
   edition,
   EDITION,
+  NEXT,
   section,
 } from './support/charter.tsx'
 import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
@@ -23,6 +27,12 @@ import * as m from '#messages'
 type Server = ReturnType<typeof charterServer>
 
 afterEach(() => page.viewport(1280, 800))
+
+/** the way out of writing that the history of a browser has */
+function OutOfWriting() {
+  const write = usePageQueryUpdate()
+  return <button type="button" data-testid="out-of-writing" onClick={() => write({ edit: '' })} />
+}
 
 const open = (server: Server, { search = '', more = {} } = {}) =>
   renderScreen({
@@ -55,6 +65,9 @@ const open = (server: Server, { search = '', more = {} } = {}) =>
         element: (
           <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh' }}>
             <CharterPage />
+            <div hidden>
+              <OutOfWriting />
+            </div>
           </div>
         ),
       },
@@ -71,128 +84,477 @@ const words = (one: Element) => one.textContent
 const rail = () => page.getByTestId('charter-rail')
 const publish = () => page.getByTestId('charter-publish-open')
 
-describe('the clauses of a charter', () => {
-  it('are called by their numbers, and a passage nobody numbered by which it is', async () => {
+/** the same as one keeps the hand down on a key: what the page listens to, whatever is under it */
+const press = (keys: string) => userEvent.keyboard(keys)
+const bodyOf = (at: number) =>
+  clauses().nth(at).element().querySelector<HTMLElement>('[data-from]')!
+/** puts the caret into a clause as a press on its words does */
+const writeIn = async (at: number) => {
+  await userEvent.click(bodyOf(at))
+  await expect.element(page.getByRole('textbox', { name: /的内容$/ })).toHaveFocus()
+}
+/** the caret before a letter of what is written on; after the last of them where nobody says which */
+const caretAt = (letter?: number) => {
+  const area = document.activeElement as HTMLTextAreaElement
+  area.setSelectionRange(letter ?? area.value.length, letter ?? area.value.length)
+}
+const save = () => page.getByTestId('charter-save')
+const sentText = (server: Server) =>
+  server.sent.findLast(({ to }) => to === 'saveCharterText')?.payload as {
+    readonly editionId: string
+    readonly revision: number
+    readonly clauses: readonly { readonly id: string | null; readonly body?: string }[]
+    readonly dropped: readonly { readonly why: string }[]
+  }
+
+/** an article with a list in it, and one after it */
+const LEVELS = [
+  section(1, '第一章', '计分'),
+  clause(2, { label: '第一条', body: '加分标准如下：', topic: '加分标准', topicDrafted: true }),
+  clause(3, { label: '（一）', depth: 2, body: '国家级加 3 分；' }),
+  clause(4, { label: '（二）', depth: 2, body: '省级加 2 分。校级加 1 分。' }),
+  clause(5, { label: '第二条', body: '加分不累计。' }),
+]
+const shown = () =>
+  clauses()
+    .elements()
+    .map(
+      (one) =>
+        `${'.'.repeat(Number((one as HTMLElement).dataset['depth']))}${one.querySelector('[data-number]')?.textContent ?? ''} ${[
+          ...one.querySelectorAll('[data-from], [data-topic]'),
+        ]
+          .map((line) => line.textContent)
+          .join('/')}`,
+    )
+
+describe('the text of a charter', () => {
+  it('stands under its headings by the level of each number, and is counted by its articles', async () => {
+    await open(charterServer({ content: { clauses: LEVELS } }))
+    await expect.element(clauses().first()).toBeVisible()
+    expect(shown()).toEqual([
+      '第一章 计分',
+      '.第一条 加分标准如下：',
+      '..（一） 国家级加 3 分；',
+      '..（二） 省级加 2 分。校级加 1 分。',
+      '.第二条 加分不累计。',
+    ])
+    await expect.element(page.getByText(m.view_clauses(), { exact: true }).first()).toBeVisible()
+    // what stands under a clause begins where its words do
+    const from = (at: number) => bodyOf(at).getBoundingClientRect().left
+    const number = clauses().nth(2).element().querySelector('[data-number]')!
+    expect(Math.abs(number.getBoundingClientRect().left - from(1))).toBeLessThan(9)
+    expect(from(2)).toBe(from(3))
+    // the list of what stands in it has headings and articles, by what a model says they are about
+    const contents = page.getByRole('navigation', { name: m.contents_title() })
+    expect(contents.getByTestId('contents-entry').elements().map(words)).toEqual([
+      '第一章计分',
+      '第一条加分标准',
+      '第二条加分不累计。',
+    ])
+    await expect.element(contents.getByText(m.contents_made())).toBeVisible()
+    // one of a list is called from its article on
+    await clauses().nth(3).hover()
+    await expect.element(page.getByText('第一条（二）')).toBeVisible()
+  })
+
+  it('is lit on the paper where it is chosen, and what is left out is veiled there', async () => {
     await open(
       charterServer({
         content: {
-          clauses: [
-            clause(1, { label: '', depth: 0, body: '开头的说明。' }),
-            section(2, '第一章', '总则'),
-            clause(3, { label: '第一条', topic: '目的' }),
-            clause(4, { label: '', body: '中间的说明。' }),
-            clause(5, { label: '', origin: 'drafted', body: '收入的要点。' }),
-          ],
+          clauses: LEVELS,
+          dropped: [{ why: 'furniture', lines: ['1-1'], text: '- 1 -' }],
         },
       }),
     )
-    await expect.element(clauses().first()).toBeVisible()
-    expect(
-      clauses()
-        .elements()
-        .map((one) => one.querySelector('button')?.textContent),
-    ).toEqual(['第 1 段', '第一条', '第 2 段', '要点 1'])
-    // the chapters stand in the rail with how much each holds
-    await expect.element(rail().getByRole('button', { name: /第一章/ })).toBeVisible()
-    await expect.element(page.getByRole('heading', { name: /第一章\s+总则/ })).toBeVisible()
-  })
-
-  it('show where they stand on the paper, and are found by what they say', async () => {
-    await open(charterServer())
-    await clauses().nth(1).click()
+    await clauses()
+      .nth(4)
+      .getByRole('button', { name: /第二条/ })
+      .first()
+      .click()
+    await expect.element(clauses().nth(4)).toHaveAttribute('data-chosen')
     await expect.poll(() => document.querySelectorAll('[data-mark="here"]').length).toBe(1)
-    await expect.element(clauses().nth(1)).toHaveAttribute('data-chosen')
-    await page.getByRole('searchbox').fill('第 1 条')
-    await expect.poll(() => clauses().elements().map(words)).toHaveLength(1)
-    expect(document.querySelector('mark')?.textContent).toBe('第 1 条')
+    expect(document.querySelectorAll('[data-mark="left"]')).toHaveLength(1)
   })
 
-  it('are written on in their places, with whatever was refused said', async () => {
-    const server = charterServer()
+  it('is written on where it is read, and saved as a whole', async () => {
+    const server = charterServer({ content: { clauses: LEVELS } })
     await open(server)
-    await clauses().first().click()
-    await page.getByTestId('clause-edit').click()
-    const editor = page.getByTestId('clause-editor')
-    await editor.getByRole('textbox').nth(2).fill('改过的内容。')
-    server.instead.set('changeCharterClause', Effect.fail(apiError('ASSESSMENT_CHARTER_CHANGED')))
-    await editor.getByRole('button').last().click()
-    // somebody else was faster: what was typed is still there
-    await expect.element(editor.getByRole('textbox').nth(2)).toHaveValue('改过的内容。')
-    await editor.getByRole('button').last().click()
-    await expect.element(editor).not.toBeInTheDocument()
-    await expect.poll(() => words(clauses().first().element())).toContain('改过的内容。')
-    expect(server.sent.filter(({ to }) => to === 'changeCharterClause')).toEqual(
-      [0, 1].map(() => ({
-        to: 'changeCharterClause',
-        payload: {
-          revision: 3,
-          act: {
-            kind: 'write',
-            clauseId: clause(1).id,
-            as: 'clause',
-            label: '第1条',
-            topic: '',
-            body: '改过的内容。',
-          },
-        },
-      })),
-    )
-  })
-})
-
-describe('a charter read from pictures', () => {
-  const scanned = () =>
-    charterServer({
-      content: {
-        clauses: [clause(1, { body: '不少于 13 小时' }), clause(2, { body: '不少于 20 小时' })],
-        doubts: [doubt(1, ['13', '18']), doubt(2, ['20', '26'])],
-        pages: [
-          { number: 1, width: 595, height: 842, read: true, unclear: false, confirmed: false },
-        ],
-      },
+    await expect.element(clauses().nth(4)).toBeVisible()
+    await expect.element(save()).toBeDisabled()
+    await writeIn(4)
+    caretAt()
+    await press('同一事项取最高分。')
+    // the caret leaves it, and it is written
+    await press('{Escape}')
+    expect(shown()[4]).toBe('.第二条 加分不累计。同一事项取最高分。')
+    await expect.element(save()).toBeEnabled()
+    await press('{Meta>}s{/Meta}')
+    await expect.element(save()).toBeDisabled()
+    // those nobody touched go by their ids alone
+    expect(sentText(server)).toMatchObject({
+      editionId: EDITION,
+      revision: 3,
+      clauses: [
+        { id: LEVELS[0]!.id },
+        { id: LEVELS[1]!.id },
+        { id: LEVELS[2]!.id },
+        { id: LEVELS[3]!.id },
+        { id: LEVELS[4]!.id, body: '加分不累计。同一事项取最高分。' },
+      ],
     })
-
-  it('is put right a place at a time, and goes out only once every page was seen', async () => {
-    const server = scanned()
-    await open(server)
-    const at = page.getByTestId('doubt')
-    await expect.element(at).toBeVisible()
-    await expect.element(publish()).toBeDisabled()
-    // a key for each reading, and the next place comes by itself
-    await userEvent.keyboard('2')
-    await expect.poll(() => words(at.element())).toContain('20')
-    expect(server.content.doubts.map(({ settled }) => settled)).toEqual(['18', null])
-    await at.getByRole('textbox').fill('28')
-    // a key pressed while words are written is part of the words
-    expect(server.content.doubts[1]!.settled).toBeNull()
-    await userEvent.keyboard('{Enter}')
-    await expect.poll(() => server.content.doubts[1]!.settled).toBe('28')
-    await expect.element(publish()).toBeDisabled()
-    await page.getByTestId('page-confirm').click()
-    await expect.element(publish()).toBeEnabled()
+    expect(Object.keys(sentText(server).clauses[0]!)).toEqual(['id'])
   })
-})
 
-describe('what is in none of the clauses', () => {
-  it('is said once for every page it is printed on, and is taken in one by one', async () => {
+  it('is cut at the caret and joined before its first letter, and every act is taken back', async () => {
+    await open(charterServer({ content: { clauses: LEVELS } }))
+    await expect.element(clauses().nth(3)).toBeVisible()
+    await writeIn(3)
+    caretAt('省级加 2 分。'.length)
+    await press('{Enter}')
+    await expect.poll(() => clauses().elements().length).toBe(6)
+    // the caret is in the new one, which is of the same level and has no number
+    await press('第一句。{Escape}')
+    expect(shown().slice(3, 5)).toEqual(['..（二） 省级加 2 分。', '.. 第一句。校级加 1 分。'])
+    await writeIn(4)
+    caretAt(0)
+    await press('{Backspace}')
+    await expect.poll(() => clauses().elements().length).toBe(5)
+    await press('{Escape}')
+    expect(shown()[3]).toBe('..（二） 省级加 2 分。/第一句。校级加 1 分。')
+    await page.getByTestId('text-undo').click()
+    await page.getByTestId('text-undo').click()
+    await page.getByTestId('text-undo').click()
+    expect(shown()[3]).toBe('..（二） 省级加 2 分。校级加 1 分。')
+    await expect.element(page.getByTestId('text-undo')).toBeDisabled()
+    await page.getByTestId('text-redo').click()
+    await expect.poll(() => clauses().elements().length).toBe(6)
+  })
+
+  it('has several clauses changed at once, by the keys and by the line over it', async () => {
+    await open(charterServer({ content: { clauses: LEVELS } }))
+    const number = (at: number) => clauses().nth(at).getByRole('button').first()
+    await number(2).click()
+    await number(3).click({ modifiers: ['Shift'] })
+    await expect.element(page.getByText(m.clauses_chosen({ count: 2 }))).toBeVisible()
+    await page.getByTestId('chosen-out').click()
+    expect(shown().slice(2, 4)).toEqual([
+      '.（一） 国家级加 3 分；',
+      '.（二） 省级加 2 分。校级加 1 分。',
+    ])
+    // the first of them can go in again under the article before it, and the other with it
+    await press('{Tab}')
+    expect(shown().slice(2, 4)).toEqual([
+      '..（一） 国家级加 3 分；',
+      '..（二） 省级加 2 分。校级加 1 分。',
+    ])
+    await page.getByTestId('chosen-merge').click()
+    await expect.poll(() => clauses().elements().length).toBe(4)
+    await press('{Escape}')
+    expect(page.getByTestId('chosen-out').elements()).toHaveLength(0)
+  })
+
+  it('gives back what was left out of it, by what that is', async () => {
     const server = charterServer({
       content: {
+        clauses: LEVELS,
         dropped: [
-          { lines: ['1-9'], text: '第 1 页', why: 'furniture' },
-          { lines: ['2-9'], text: '第 2 页', why: 'furniture' },
-          { lines: ['1-1'], text: '记录办法', why: 'title' },
+          { why: 'title', lines: [], text: '记录办法' },
+          {
+            why: 'letter',
+            lines: ['0-1'],
+            text: '关于印发《记录办法》的通知\n请遵照执行。',
+            clauses: [
+              {
+                kind: 'clause',
+                depth: 0,
+                label: '',
+                topic: '',
+                body: '关于印发《记录办法》的通知',
+                lines: ['0-1'],
+              },
+              {
+                kind: 'clause',
+                depth: 0,
+                label: '',
+                topic: '',
+                body: '请遵照执行。',
+                lines: ['0-2'],
+              },
+            ],
+          },
+          { why: 'furniture', lines: ['1-90'], text: '- 1 -' },
+          { why: 'furniture', lines: ['2-90'], text: '- 2 -' },
         ],
       },
     })
-    await open(server, { search: '?view=left' })
-    const lines = page.getByRole('region', { name: '未收入的内容' }).getByRole('listitem')
-    await expect.poll(() => lines.elements().length).toBe(2)
-    await lines.nth(1).getByRole('button').click()
-    await expect.poll(() => lines.elements().length).toBe(1)
-    expect(server.sent.at(-1)).toEqual({
-      to: 'changeCharterClause',
-      payload: { revision: 3, act: { kind: 'take', dropped: 2 } },
+    await open(server)
+    // what it is called is in none of its clauses, and is nothing that was left out
+    await expect.element(page.getByTestId('left-out')).toHaveTextContent(m.left_count({ count: 3 }))
+    await clauses().nth(4).hover()
+    await page.getByTestId('row-leave').click()
+    await expect.element(page.getByTestId('left-out')).toHaveTextContent(m.left_count({ count: 4 }))
+    await page.getByTestId('left-out').click()
+    const lines = page.getByRole('dialog').getByRole('listitem')
+    expect(lines.elements().map((one) => one.firstElementChild!.textContent)).toEqual([
+      m.left_letter(),
+      m.left_numbers(),
+      '第二条 加分不累计。',
+    ])
+    await lines.nth(0).getByRole('button', { name: m.left_back() }).click()
+    expect(shown().slice(0, 2)).toEqual([' 关于印发《记录办法》的通知', ' 请遵照执行。'])
+    await lines.nth(1).getByRole('button', { name: m.left_back() }).click()
+    await expect.poll(() => shown().at(-1)).toBe('.第二条 加分不累计。')
+  })
+
+  it('has its tables written on cell by cell', async () => {
+    const server = charterServer({
+      content: {
+        clauses: [
+          clause(1, {
+            label: '第一条',
+            body: '标准如下：\n| 级别 | 分值 |\n| --- | --- |\n| 省级 | 2 |\n未列明的不计分。',
+          }),
+        ],
+      },
     })
+    await open(server)
+    await userEvent.click(page.getByRole('cell', { name: '2', exact: true }).getByText('2'))
+    await press('.5{Enter}')
+    await expect.element(page.getByRole('cell', { name: '2.5' })).toBeVisible()
+    await save().click()
+    await expect
+      .poll(() => sentText(server)?.clauses[0]?.body)
+      .toBe('标准如下：\n| 级别 | 分值 |\n| --- | --- |\n| 省级 | 2.5 |\n未列明的不计分。')
+  })
+
+  it('says that somebody else has changed it, and can be kept as one of its own', async () => {
+    const server = charterServer({ content: { clauses: LEVELS } })
+    server.instead.set('saveCharterText', Effect.fail(apiError('ASSESSMENT_CHARTER_CHANGED')))
+    await open(server)
+    await clauses().nth(4).hover()
+    await page.getByTestId('row-leave').click()
+    await save().click()
+    const late = page.getByRole('alertdialog')
+    await expect.element(late.getByText(m.charter_lateTitle())).toBeVisible()
+    await late.getByRole('button', { name: m.copy_title() }).click()
+    const copy = page.getByRole('dialog', { name: m.copy_title() })
+    await expect
+      .element(copy.getByRole('textbox').first())
+      .toHaveValue(m.copy_nameOf({ name: '记录办法' }))
+    await page.getByTestId('charter-copy').click()
+    await expect.poll(() => addressNow()).toContain(COPY)
+    // with what is on the page, which the one it was read from never had
+    expect(server.sent.at(-1)).toMatchObject({
+      to: 'copyCharter',
+      payload: { editionId: EDITION, text: { clauses: { length: 4 } } },
+    })
+  })
+})
+
+describe('what could not be read for sure', () => {
+  const scanned = (more: Partial<Content> = {}) =>
+    charterServer({
+      content: {
+        clauses: [
+          clause(1, { label: '第一条', body: '不少于 40 小时。' }),
+          clause(2, { label: '第二条', body: '每次不少于 2 小时。' }),
+        ],
+        doubts: [
+          doubt(1, ['40', '10'], { before: '不少于 ', after: ' 小时' }),
+          doubt(2, ['2', ''], { before: '不少于 ', after: ' 小时' }),
+        ],
+        pages: [
+          { number: 1, width: 595, height: 842, read: true, unclear: false, pictureId: null },
+        ],
+        ...more,
+      },
+    })
+  const asked = () => page.getByTestId('doubt')
+
+  it('is asked about where it stands, one place after another, before it can go out', async () => {
+    const server = scanned()
+    await open(server)
+    await expect
+      .element(page.getByTestId('charter-state'))
+      .toHaveTextContent(m.left_doubts({ count: 2 }))
+    await expect.element(publish()).toBeDisabled()
+    expect(document.querySelectorAll('[data-doubt]')).toHaveLength(2)
+    await page.getByRole('button', { name: m.proof_next() }).click()
+    await expect.element(asked().getByRole('radio', { name: '40' })).toBeChecked()
+    expect(document.querySelector('[data-now]')!.textContent).toBe('40')
+    // the other one is a key away
+    await asked().getByRole('radio', { name: '10' }).click()
+    await page.getByTestId('doubt-confirm').click()
+    await expect.element(asked().getByRole('radio', { name: '2', exact: true })).toBeChecked()
+    expect(shown()[0]).toBe('.第一条 不少于 10 小时。')
+    await asked().getByRole('radio', { name: m.proof_nothing() }).click()
+    await page.getByTestId('doubt-confirm').click()
+    await expect.element(asked()).not.toBeInTheDocument()
+    await expect.element(page.getByText(m.proof_clean())).toBeVisible()
+    await expect.element(publish()).toBeEnabled()
+    expect(server.sent.map(({ payload }) => (payload as { settled?: string }).settled)).toEqual([
+      '10',
+      '',
+    ])
+    // both are with the server by now, and there is nothing left to be saved
+    await expect.element(save()).toBeDisabled()
+  })
+
+  it('is written by somebody where neither of the two is right', async () => {
+    await open(scanned())
+    await expect.element(clauses().first()).toBeVisible()
+    await userEvent.click(document.querySelector<HTMLElement>('[data-doubt]')!)
+    await page.getByTestId('doubt-write').click()
+    await expect.element(page.getByRole('textbox', { name: /第一条/ })).toHaveFocus()
+    const area = document.activeElement as HTMLTextAreaElement
+    expect(area.value.slice(area.selectionStart)).toBe('40 小时。')
+  })
+})
+
+describe('a charter that goes out', () => {
+  it('has a name for each of its editions, the first of them out of the file', async () => {
+    const server = charterServer({
+      content: {
+        clauses: LEVELS,
+        dropped: [{ why: 'closing', lines: [], text: '办公室 2026年1月10日印发' }],
+      },
+    })
+    await open(server)
+    await publish().click()
+    const window = page.getByRole('dialog', { name: m.charter_publishFirst() })
+    await expect
+      .element(window.getByRole('textbox'))
+      .toHaveValue(m.version_ofMonth({ when: '2026年1月' }))
+    await page.getByTestId('charter-publish').click()
+    await expect
+      .poll(() => server.sent.at(-1))
+      .toEqual({
+        to: 'publishCharter',
+        payload: {
+          editionId: EDITION,
+          revision: 3,
+          label: m.version_ofMonth({ when: '2026年1月' }),
+        },
+      })
+    // it is read from then on, and nothing is written on it before somebody asks for that
+    await expect.element(page.getByTestId('charter-edit')).toBeVisible()
+    expect(save().elements()).toHaveLength(0)
+  })
+
+  it('stays in force while it is written on, and what is saved is its next edition', async () => {
+    const current = edition({ state: 'published', label: '首次发布' })
+    const server = charterServer({
+      charter: { current, draft: null, editions: [current], uses: 2 },
+      content: { edition: current, clauses: LEVELS },
+    })
+    await open(server)
+    await expect.element(clauses().nth(4)).toBeVisible()
+    // a press chooses a clause that is only read
+    await userEvent.click(bodyOf(4))
+    expect(page.getByRole('textbox', { name: /的内容$/ }).elements()).toHaveLength(0)
+    await page.getByTestId('charter-edit').click()
+    await expect.element(publish()).toBeDisabled()
+    await writeIn(4)
+    caretAt()
+    await press('另行通知。{Escape}')
+    await publish().click()
+    const window = page.getByRole('dialog', { name: m.dictionary_publishNew() })
+    await expect.element(window.getByText(m.charter_usesKeep())).toBeVisible()
+    await window.getByRole('textbox').fill('勘误')
+    await page.getByTestId('charter-publish').click()
+    await expect
+      .poll(() => server.sent.map(({ to }) => to))
+      .toEqual(['saveCharterText', 'publishCharter'])
+    expect(server.sent.at(-1)!.payload).toMatchObject({ editionId: NEXT, label: '勘误' })
+  })
+
+  /** one in force that is being written on, with its last clause changed and not saved */
+  const written = async (more: Partial<Charter> = {}) => {
+    const current = edition({ number: 2, state: 'published' })
+    const server = charterServer({
+      charter: { current, draft: null, editions: [current], ...more },
+      content: { edition: current, clauses: LEVELS },
+    })
+    await open(server, { search: '?edit=1' })
+    await expect.element(clauses().nth(4)).toBeVisible()
+    await writeIn(4)
+    caretAt()
+    await press('另行通知。{Escape}')
+    await expect.element(save()).toBeEnabled()
+    return server
+  }
+  const MINE = '.第二条 加分不累计。另行通知。'
+
+  it('goes on where it was written once what was saved has begun its next edition', async () => {
+    const server = await written()
+    const line = clauses().nth(4).element()
+    await save().click()
+    await expect.element(save()).toBeDisabled()
+    // it is the same page, and every act on it can still be taken back
+    await expect
+      .element(page.getByTestId('charter-state'))
+      .toHaveTextContent(m.dictionary_changedSince())
+    expect(clauses().nth(4).element()).toBe(line)
+    await page.getByTestId('text-undo').click()
+    expect(shown()[4]).toBe('.第二条 加分不累计。')
+    await save().click()
+    // the clauses go by the ids they have in the edition that was begun
+    await expect
+      .poll(() => sentText(server))
+      .toMatchObject({
+        editionId: NEXT,
+        clauses: server.content.clauses.map(({ id }) => ({ id })),
+      })
+    expect(clauses().nth(4).element()).toBe(line)
+  })
+
+  it('is not written over by what somebody else has begun, and is left as they say', async () => {
+    const server = await written()
+    server.begin({ clauses: [clause(9, { label: '第一条', body: '别人的修改。' })] })
+    await save().click()
+    const late = page.getByRole('alertdialog')
+    await late.getByRole('button', { name: m.common_cancel() }).click()
+    // what was written is still there, whatever the charter has come to meanwhile
+    await expect.element(late).not.toBeInTheDocument()
+    expect(shown()[4]).toBe(MINE)
+    await save().click()
+    await late.getByRole('button', { name: m.sheet_reload() }).click()
+    await expect.poll(shown).toEqual(['.第一条 别人的修改。'])
+    await expect.element(save()).toBeDisabled()
+  })
+
+  it('is asked about before it is left for another edition, or for reading', async () => {
+    const before = edition({ id: BEFORE, state: 'replaced' })
+    const current = edition({ number: 2, state: 'published' })
+    await written({ current, editions: [current, before] })
+    await rail().getByRole('button', { name: m.view_versions() }).click()
+    await page.getByRole('button', { name: m.version_name({ number: 1 }) }).click()
+    await page.getByRole('button', { name: m.version_open() }).click()
+    const asked = page.getByRole('alertdialog')
+    await asked.getByRole('button', { name: leave_stay() }).click()
+    await rail().getByRole('button', { name: m.view_text() }).click()
+    await expect.poll(() => shown()[4]).toBe(MINE)
+    ;(page.getByTestId('out-of-writing').element() as HTMLElement).click()
+    await asked.getByRole('button', { name: leave_discard() }).click()
+    await expect.element(page.getByTestId('charter-edit')).toBeVisible()
+    await expect.poll(() => shown()[4]).toBe('.第二条 加分不累计。')
+  })
+
+  it('is read beside its file where somebody wants to see it, and is searched', async () => {
+    const current = edition({ state: 'published' })
+    await open(
+      charterServer({
+        charter: { current, draft: null, editions: [current] },
+        content: { edition: current, clauses: [clause(1, { uses: 2 }), clause(2)] },
+      }),
+    )
+    await expect.element(clauses().first()).toBeVisible()
+    expect(document.querySelectorAll('[data-page-no]')).toHaveLength(0)
+    await clauses().nth(1).hover()
+    await page.getByTestId('clause-original').click()
+    await expect.poll(() => document.querySelectorAll('[data-page-no]').length).toBe(1)
+    await page.getByRole('searchbox', { name: m.text_find() }).fill('第 2 条')
+    await expect.poll(() => document.querySelectorAll('mark').length).toBe(1)
   })
 })
 
@@ -418,6 +780,7 @@ describe('a table that stands in a clause', () => {
         ['乙', 1],
       ],
     ])
+    await page.getByTestId('text-beside').click()
     await expect
       .poll(() =>
         [...document.querySelectorAll('[data-line]')].map(

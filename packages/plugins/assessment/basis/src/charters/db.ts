@@ -51,6 +51,8 @@ export interface EditionRow {
   readonly id: string
   readonly charterId: string
   readonly number: number
+  /** what it was called when it was published */
+  readonly label: string | null
   readonly state: EditionState
   readonly reason: string | null
   readonly attachmentId: string
@@ -82,6 +84,7 @@ const EDITION = [
   'id',
   'charterId',
   'number',
+  'label',
   'state',
   'reason',
   'attachmentId',
@@ -147,6 +150,7 @@ export const editionsOf = (tenantId: string, charterId: string) =>
     .pipe(Effect.map((rows) => rows.map(editionRow)))
 
 type EditionChange = Partial<{
+  readonly label: string
   readonly state: EditionState
   readonly reason: string | null
   readonly attachmentId: string
@@ -214,10 +218,9 @@ export interface PageRow {
   readonly lines: readonly PageLine[]
   readonly seen: Seen | null
   readonly unclear: boolean
-  readonly confirmedAt: Date | null
 }
 
-const PAGE = ['number', 'width', 'height', 'lines', 'seen', 'unclear', 'confirmedAt'] as const
+const PAGE = ['number', 'width', 'height', 'lines', 'seen', 'unclear'] as const
 
 export const pagesOf = (tenantId: string, editionId: string, only?: readonly number[]) =>
   db
@@ -235,7 +238,7 @@ export const pagesOf = (tenantId: string, editionId: string, only?: readonly num
     )
     .pipe(Effect.map((rows) => rows as readonly PageRow[]))
 
-export const keepPage = (tenantId: string, editionId: string, page: Omit<PageRow, 'confirmedAt'>) =>
+export const keepPage = (tenantId: string, editionId: string, page: PageRow) =>
   db.query((k) =>
     k
       .insertInto('CharterPage')
@@ -256,26 +259,8 @@ export const keepPage = (tenantId: string, editionId: string, page: Omit<PageRow
           lines: eb.ref('excluded.lines'),
           seen: eb.ref('excluded.seen'),
           unclear: eb.ref('excluded.unclear'),
-          confirmedAt: null,
-          confirmedBy: null,
         })),
       )
-      .execute(),
-  )
-
-export const confirmPage = (
-  tenantId: string,
-  editionId: string,
-  number: number,
-  by: { readonly at: Date; readonly userId: string } | null,
-) =>
-  db.query((k) =>
-    k
-      .updateTable('CharterPage')
-      .set({ confirmedAt: by?.at ?? null, confirmedBy: by?.userId ?? null })
-      .where('tenantId', '=', tenantId)
-      .where('editionId', '=', editionId)
-      .where('number', '=', number)
       .execute(),
   )
 
@@ -359,7 +344,12 @@ export interface ClauseRow {
   readonly seat: number | null
   readonly topic: string
   readonly topicDrafted: boolean
+  /** its own words, without those of what stands under it */
   readonly body: string
+  /** all it says, with everything under it, as it was published; empty until then */
+  readonly whole: string
+  /** the words of the clauses it stands under, a line to each; empty until then as well */
+  readonly above: string
   readonly readBody: string | null
   readonly readLabel: string | null
   readonly lines: readonly string[]
@@ -380,6 +370,8 @@ export const CLAUSE = [
   'topic',
   'topicDrafted',
   'body',
+  'whole',
+  'above',
   'readBody',
   'readLabel',
   'lines',
@@ -453,7 +445,9 @@ export const clausesBeside = Effect.fnUntraced(function* (
 
 /** what is written for a clause; what is not said is as the table has it */
 export type NewClause = Pick<ClauseRow, 'kind' | 'position' | 'depth'> &
-  Partial<Omit<ClauseRow, 'id' | 'kind' | 'position' | 'depth' | 'path' | 'seat'>>
+  Partial<
+    Omit<ClauseRow, 'id' | 'kind' | 'position' | 'depth' | 'path' | 'seat' | 'whole' | 'above'>
+  >
 
 const AT_ONCE = 200
 
@@ -492,23 +486,125 @@ export const addClauses = (tenantId: string, editionId: string, clauses: readonl
     return ids
   })
 
-/** writes down what each clause is called, for whoever refers to one by itself */
+/** writes down what each clause is called and all it says, for whoever refers to one by itself */
 export const callClauses = (
   tenantId: string,
   editionId: string,
-  clauses: readonly Pick<ClauseRow, 'id' | 'path' | 'seat'>[],
+  clauses: readonly Pick<ClauseRow, 'id' | 'path' | 'seat' | 'whole' | 'above'>[],
 ) =>
   db.query((k) =>
     sql`
-      update charter_clauses c set path = v.path, seat = v.seat
+      update charter_clauses c set path = v.path, seat = v.seat, whole = v.whole, above = v.above
       from unnest(
         ${clauses.map(({ id }) => id)}::uuid[],
         ${clauses.map(({ path }) => path)}::text[],
-        ${clauses.map(({ seat }) => seat)}::int[]
-      ) as v (id, path, seat)
+        ${clauses.map(({ seat }) => seat)}::int[],
+        ${clauses.map(({ whole }) => whole)}::text[],
+        ${clauses.map(({ above }) => above)}::text[]
+      ) as v (id, path, seat, whole, above)
       where c.tenant_id = ${tenantId} and c.edition_id = ${editionId} and c.id = v.id
     `.execute(k as never),
   )
+
+/**
+ * An edition once more, to be written on: its file, its pages and everything
+ * in it, as another edition of its charter or as the first one of another.
+ */
+export const copyEdition = Effect.fnUntraced(function* (
+  tenantId: string,
+  from: string,
+  into: { readonly charterId: string; readonly number: number; readonly title?: string },
+  who: { readonly at: Date; readonly userId: string },
+) {
+  const { at, userId } = who
+  const editionId = yield* db.query((k) =>
+    sql<{ id: string }>`
+      insert into charter_editions (
+        tenant_id, charter_id, number, state, attachment_id, file_name, digest,
+        pages_total, pages_read, paged, title, code, issuer, effective_on, summary,
+        remarks, dropped, reader, created_at, created_by, updated_at, updated_by)
+      select tenant_id, ${into.charterId}, ${into.number}::int,
+        'proofreading', attachment_id, file_name, digest,
+        pages_total, pages_read, paged, coalesce(${into.title ?? null}::text, title), code, issuer,
+        effective_on, summary, remarks, dropped, reader, ${at}, ${userId}, ${at}, ${userId}
+      from charter_editions e
+      where e.tenant_id = ${tenantId} and e.id = ${from}
+      returning id
+    `
+      .execute(k as never)
+      .then(({ rows }) => rows[0]!.id),
+  )
+  yield* db.query((k) =>
+    sql`
+      insert into charter_pages (
+        tenant_id, edition_id, number, width, height, lines, seen, unclear)
+      select tenant_id, ${editionId}, number, width, height, lines, seen, unclear
+      from charter_pages where tenant_id = ${tenantId} and edition_id = ${from}
+    `.execute(k as never),
+  )
+  return editionId
+})
+
+/** writes on one clause; whoever does it is named beside it */
+export const changeClause = (
+  tenantId: string,
+  id: string,
+  change: Partial<
+    Pick<
+      ClauseRow,
+      'label' | 'topic' | 'topicDrafted' | 'body' | 'readBody' | 'readLabel' | 'gap' | 'lines'
+    >
+  >,
+  who: { readonly at: Date; readonly userId: string },
+) => {
+  const { lines, ...plain } = change
+  return db.query((k) =>
+    k
+      .updateTable('CharterClause')
+      .set({
+        ...plain,
+        ...(lines ? { lines: texts(lines) } : {}),
+        editedAt: who.at,
+        editedBy: who.userId,
+      })
+      .where('tenantId', '=', tenantId)
+      .where('id', '=', id)
+      .execute(),
+  )
+}
+
+/** gives clauses of an edition other places, without a word of them being changed */
+export const placeClauses = (
+  tenantId: string,
+  editionId: string,
+  clauses: readonly Pick<ClauseRow, 'id' | 'position' | 'depth' | 'kind'>[],
+) =>
+  clauses.length === 0
+    ? Effect.void
+    : db.query((k) =>
+        sql`
+          update charter_clauses c set position = v.position, depth = v.depth, kind = v.kind
+          from unnest(
+            ${clauses.map(({ id }) => id)}::uuid[],
+            ${clauses.map(({ position }) => position)}::int[],
+            ${clauses.map(({ depth }) => depth)}::int[],
+            ${clauses.map(({ kind }) => kind)}::text[]
+          ) as v (id, position, depth, kind)
+          where c.tenant_id = ${tenantId} and c.edition_id = ${editionId} and c.id = v.id
+        `.execute(k as never),
+      )
+
+export const dropClauses = (tenantId: string, editionId: string, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.void
+    : db.query((k) =>
+        k
+          .deleteFrom('CharterClause')
+          .where('tenantId', '=', tenantId)
+          .where('editionId', '=', editionId)
+          .where('id', 'in', [...ids])
+          .execute(),
+      )
 
 /** takes away what an edition was made into, for it to be made anew */
 export const clearEdition = (tenantId: string, editionId: string) =>

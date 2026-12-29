@@ -77,14 +77,9 @@ export type Need = (typeof NEEDS)[number]
 const openDoubts = sql<number>`(
   select count(*)::int from charter_doubts d
   where d.tenant_id = e.tenant_id and d.edition_id = e.id and d.settled_at is null)`
-/** scanned pages nobody has held against their picture */
-const openPages = sql<number>`(
-  select count(*)::int from charter_pages g
-  where g.tenant_id = e.tenant_id and g.edition_id = e.id
-    and g.seen is not null and g.confirmed_at is null)`
 const attention = sql<boolean>`(e.state in ('locked', 'unreadable')
   or (e.state = 'proofreading' and coalesce(e.likeness in ('same', 'later'), false)))`
-const settled = sql<boolean>`(${openDoubts} = 0 and ${openPages} = 0)`
+const settled = sql<boolean>`(${openDoubts} = 0)`
 
 const needIs = (need: Need) => {
   switch (need) {
@@ -194,7 +189,12 @@ export const listCharters = Effect.fn('Library.list')(function* (
                 .select('l.id')
                 .whereRef('l.tenantId', '=', 'e.tenantId')
                 .whereRef('l.editionId', '=', 'e.id')
-                .where('l.body', 'ilike', likeContains(search)),
+                .where((of) =>
+                  of.or([
+                    of('l.body', 'ilike', likeContains(search)),
+                    of('l.topic', 'ilike', likeContains(search)),
+                  ]),
+                ),
             ),
           ]),
         ),
@@ -273,7 +273,6 @@ export interface ImportLine {
   /** how many files are read before it is this one's turn */
   readonly ahead: number
   readonly doubts: number
-  readonly pagesLeft: number
   readonly unclear: readonly number[]
   readonly tidying: string | null
   readonly likely: {
@@ -323,7 +322,6 @@ export const listImports = Effect.fn('Library.imports')(function* (
         'e.likelyOf',
         'e.likeness',
         openDoubts.as('doubts'),
-        openPages.as('pagesLeft'),
         sql<Need>`case when ${attention} then 'attention'
           when ${needIs('reading')} then 'reading'
           when ${settled} then 'ready' else 'proofreading' end`.as('need'),

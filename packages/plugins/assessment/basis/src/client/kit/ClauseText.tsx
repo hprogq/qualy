@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { cellsSeen, partsOf } from '../../charters/clause-parts.ts'
+import { figuresIn, partsOf, seenOf } from '../../charters/clause-parts.ts'
 
 // What a clause says: a paragraph to a line, and its tables as tables. Words
 // somebody looked for are lit where they stand.
@@ -18,6 +18,7 @@ const styles = stylex.create({
     backgroundColor: tokens.surface,
   },
   cell: {
+    minWidth: 54,
     paddingBlock: 5,
     paddingInline: 10,
     borderWidth: 1,
@@ -28,6 +29,7 @@ const styles = stylex.create({
     verticalAlign: 'top',
   },
   head: { fontWeight: 500, backgroundColor: tokens.surfaceInset },
+  figure: { textAlign: 'end' },
   found: { borderRadius: 2, color: 'inherit', backgroundColor: 'rgb(250 204 21 / 0.36)' },
 })
 
@@ -44,39 +46,55 @@ export function Lit({ text, find }: { readonly text: string; readonly find: stri
   ))
 }
 
-const TableOf = ({
+/** a table as it looked in the file: cells that are one drawn as one, and figures under one another */
+export function TableText({
   rows,
-  find,
+  find = '',
+  cell,
 }: {
   readonly rows: readonly (readonly string[])[]
-  readonly find: string
-}): ReactNode => (
-  <span {...stylex.props(styles.scroll)}>
-    <table {...stylex.props(styles.table)}>
-      <tbody>
-        {rows.map((row, at) => {
-          const seen = cellsSeen(row)
-          const across = seen.length < row.length ? { colSpan: row.length } : {}
-          return (
+  readonly find?: string
+  /** what stands in the place of what a cell says: whoever writes in it */
+  readonly cell?: (row: number, column: number, text: string) => ReactNode
+}): ReactNode {
+  const figures = figuresIn(rows)
+  return (
+    <span {...stylex.props(styles.scroll)}>
+      <table {...stylex.props(styles.table)}>
+        <tbody>
+          {seenOf(rows).map((row, at) => (
             <tr key={at}>
-              {seen.map((cell, n) =>
-                at === 0 ? (
-                  <th key={n} scope="col" {...across} {...stylex.props(styles.cell, styles.head)}>
-                    <Lit text={cell} find={find} />
+              {row.map((one, n) => {
+                if (one === null) return null
+                const { text, across, down } = one
+                const spans = {
+                  ...(across > 1 ? { colSpan: across } : {}),
+                  ...(down > 1 ? { rowSpan: down } : {}),
+                }
+                const says = cell?.(at, n, text) ?? <Lit text={text} find={find} />
+                const own = figures.has(n) && across === 1 && styles.figure
+                return at === 0 ? (
+                  <th
+                    key={n}
+                    scope="col"
+                    {...spans}
+                    {...stylex.props(styles.cell, styles.head, own)}
+                  >
+                    {says}
                   </th>
                 ) : (
-                  <td key={n} {...across} {...stylex.props(styles.cell)}>
-                    <Lit text={cell} find={find} />
+                  <td key={n} {...spans} {...stylex.props(styles.cell, own)}>
+                    {says}
                   </td>
-                ),
-              )}
+                )
+              })}
             </tr>
-          )
-        })}
-      </tbody>
-    </table>
-  </span>
-)
+          ))}
+        </tbody>
+      </table>
+    </span>
+  )
+}
 
 export function ClauseText({ body, find = '' }: { readonly body: string; readonly find?: string }) {
   return partsOf(body).map((part, at) =>
@@ -85,7 +103,7 @@ export function ClauseText({ body, find = '' }: { readonly body: string; readonl
         <Lit text={part.text} find={find} />
       </span>
     ) : (
-      <TableOf key={at} rows={part.rows} find={find} />
+      <TableText key={at} rows={part.rows} find={find} />
     ),
   )
 }

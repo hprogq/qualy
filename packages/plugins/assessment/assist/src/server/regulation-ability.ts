@@ -1,6 +1,6 @@
 import { Effect, Schema as S } from 'effect'
 import { boundedText, uuidInput } from '@qualy/api-kit/schema'
-import { Regulations } from '@qualy/plugin-assessment-basis/plugin'
+import { type CitedClause, Regulations } from '@qualy/plugin-assessment-basis/plugin'
 import { assessmentTerms } from '@qualy/plugin-assessment/terms'
 import { Assistant, refused } from '@qualy/plugin-assistant/plugin'
 import { text } from '@qualy/text'
@@ -49,6 +49,8 @@ const Clause = S.Struct({
   cite: S.String,
   about: S.optional(S.String),
   text: S.String,
+  /** what it is a part of, the outermost first: the parts of the regulation, and the clauses it stands in */
+  under: S.optional(S.Array(S.String)),
 })
 
 /** as many as are worth reading for one question */
@@ -104,13 +106,7 @@ const read = regulations.read({
   result: S.Struct({
     regulationId: S.String,
     regulation: S.String,
-    clauses: S.Array(
-      S.Struct({
-        ...Clause.fields,
-        /** the parts of the regulation it stands in */
-        under: S.optional(S.Array(S.String)),
-      }),
-    ),
+    clauses: S.Array(Clause),
     next: S.NullOr(S.Int),
   }),
   object: 'assessment-charter',
@@ -130,10 +126,16 @@ const read = regulations.read({
   }),
 })
 
-const said = ({ cite, topic, text }: { cite: string; topic: string; text: string }) => ({
+const said = ({
+  cite,
+  topic,
+  text,
+  under,
+}: Pick<CitedClause, 'cite' | 'topic' | 'text' | 'under'>) => ({
   cite,
   ...(topic === '' ? {} : { about: topic }),
   text,
+  ...(under.length === 0 ? {} : { under }),
 })
 
 export const regulationTools = Assistant.tools(
@@ -164,10 +166,7 @@ export const regulationTools = Assistant.tools(
             regulationId: charterId,
             regulation: charter,
             next,
-            clauses: clauses.map(({ under, ...clause }) => ({
-              ...said(clause),
-              ...(under.length === 0 ? {} : { under }),
-            })),
+            clauses: clauses.map(said),
           })),
         ),
     }

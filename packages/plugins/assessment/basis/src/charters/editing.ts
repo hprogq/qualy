@@ -3,7 +3,6 @@ import { type Orm, transaction } from '@qualy/plugin-database/server'
 import { linesIn } from '@qualy/plugin-documents/copied'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
-import { readingsOf } from '../server/structure/markers.ts'
 import { CharterChanged, CharterNotFound, CharterRefused } from '../errors.ts'
 import { askingOf } from './asking.ts'
 import { putRight } from './changes.ts'
@@ -11,10 +10,10 @@ import type { LibraryContext } from './context.ts'
 import {
   addClauses,
   addDoubts,
+  changeClause,
   changeEdition,
   type ClauseRow,
   clausesIn,
-  confirmPage,
   db,
   doubtsOf,
   dropOpenDoubts,
@@ -24,20 +23,18 @@ import {
   type PageRow,
   pagesOf,
   settleDoubt,
-  texts,
 } from './db.ts'
 import { pictureOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
 import { aroundPages, made } from './reading.ts'
 import { type ReadLine, seated, twiceRead } from './scans.ts'
-import type { Dropped } from './shapes.ts'
 
-// An edition put right before it is published.
+// What an edition was read as, put right before it is published.
 //
-// The file says what it says; what may be wrong is how it was read and how it
-// was cut. So every change here is one of the two, each a small act by itself
-// that says which edition it was made on, and what was read is kept beside
-// what somebody made of it.
+// The file says what it says; what may be wrong is how it was read. Each
+// place that was read in two ways is settled by itself and at once, and what
+// was read is kept beside what somebody says it is. How a text is cut is
+// changed on the page and kept as a whole (`writing.ts`).
 
 type Refusal = AccessDenied | CharterNotFound | CharterRefused | CharterChanged
 
@@ -53,12 +50,6 @@ export interface EditingMethods {
     charterId: string,
     input: { readonly doubtIds: readonly string[]; readonly settled: string },
   ) => Effect.Effect<After & { readonly placed: boolean }, Refusal>
-  readonly confirm: (
-    as: Principal,
-    charterId: string,
-    page: number,
-    confirmed: boolean,
-  ) => Effect.Effect<After, Refusal>
   /** has a page read by another model, and names what it reads differently */
   readonly readPage: (
     as: Principal,
@@ -77,53 +68,6 @@ export interface EditingMethods {
       readonly summary: string | null
     },
   ) => Effect.Effect<After, Refusal>
-  readonly change: (
-    as: Principal,
-    charterId: string,
-    revision: number,
-    act: ClauseAct,
-  ) => Effect.Effect<After & { readonly clauseId: string | null }, Refusal>
-}
-
-export type ClauseAct =
-  | {
-      readonly kind: 'write'
-      readonly clauseId: string
-      readonly as: 'section' | 'clause'
-      readonly label: string
-      readonly topic: string
-      readonly body: string
-    }
-  /** what was read there is what it says again */
-  | { readonly kind: 'restore'; readonly clauseId: string }
-  /** what stands from there on is a clause of its own */
-  | { readonly kind: 'split'; readonly clauseId: string; readonly at: number }
-  | { readonly kind: 'merge'; readonly clauseId: string }
-  | { readonly kind: 'move'; readonly clauseId: string; readonly by: 1 | -1 }
-  | { readonly kind: 'remove'; readonly clauseId: string }
-  /** takes in what was left out, by where it stands among it */
-  | { readonly kind: 'take'; readonly dropped: number }
-  /** one nobody's file has, after another or at the beginning */
-  | {
-      readonly kind: 'add'
-      readonly after: string | null
-      readonly as: 'section' | 'clause'
-      readonly label: string
-      readonly topic: string
-      readonly body: string
-    }
-
-const DEEPEST = 12
-
-/** the number a text begins with, and the rest of it */
-export const labelled = (text: string): { readonly label: string; readonly body: string } => {
-  const first = text.trimStart()
-  const marker = readingsOf(first)
-    .filter(({ apart }) => apart)
-    .toSorted((a, b) => b.length - a.length)[0]
-  return marker === undefined
-    ? { label: '', body: first.trimEnd() }
-    : { label: first.slice(0, marker.length).trim(), body: first.slice(marker.length).trim() }
 }
 
 export const makeEditing = (context: LibraryContext): EditingMethods => {
@@ -152,38 +96,6 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
       ),
     )
 
-  const write = (
-    tenantId: string,
-    clauseId: string,
-    change: Partial<{
-      readonly kind: string
-      readonly label: string
-      readonly topic: string
-      readonly topicDrafted: boolean
-      readonly body: string
-      readonly readBody: string | null
-      readonly readLabel: string | null
-      readonly depth: number
-      readonly position: number
-      readonly lines: readonly string[]
-    }>,
-    who?: { readonly at: Date; readonly userId: string },
-  ) => {
-    const { lines, ...plain } = change
-    return db.query((k) =>
-      k
-        .updateTable('CharterClause')
-        .set({
-          ...plain,
-          ...(lines ? { lines: texts(lines) } : {}),
-          ...(who ? { editedAt: who.at, editedBy: who.userId } : {}),
-        })
-        .where('tenantId', '=', tenantId)
-        .where('id', '=', clauseId)
-        .execute(),
-    )
-  }
-
   /** makes room for so many after a place */
   const shift = (tenantId: string, editionId: string, after: number, many: number) =>
     db.query((k) =>
@@ -196,214 +108,10 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
         .execute(),
     )
 
-  const removeRow = (tenantId: string, id: string) =>
-    db.query((k) =>
-      k.deleteFrom('CharterClause').where('tenantId', '=', tenantId).where('id', '=', id).execute(),
-    )
-
   /** what a clause said first, unless somebody has changed it before */
   const asRead = ({ body, label, readBody, readLabel }: ClauseRow) => ({
     readBody: readBody ?? body,
     readLabel: readLabel ?? label,
-  })
-
-  const act = Effect.fnUntraced(function* (
-    tenantId: string,
-    edition: EditionRow,
-    who: { readonly at: Date; readonly userId: string },
-    asked: ClauseAct,
-  ) {
-    const clauses = yield* clausesIn(tenantId, edition.id)
-    const find = (id: string) => {
-      const at = clauses.findIndex((clause) => clause.id === id)
-      return at === -1
-        ? Effect.fail(new CharterChanged())
-        : Effect.succeed({ clause: clauses[at]!, at })
-    }
-    /** a section with everything that stands in it */
-    const within = (at: number) => {
-      let end = at + 1
-      while (end < clauses.length && clauses[end]!.depth > clauses[at]!.depth) end += 1
-      return clauses.slice(at, end)
-    }
-
-    switch (asked.kind) {
-      case 'write': {
-        const { clause } = yield* find(asked.clauseId)
-        const section = asked.as === 'section'
-        yield* write(
-          tenantId,
-          clause.id,
-          {
-            ...asRead(clause),
-            kind: asked.as,
-            label: asked.label.trim(),
-            topic: asked.topic.trim(),
-            topicDrafted: clause.topicDrafted && asked.topic.trim() === clause.topic,
-            body: section ? '' : asked.body.trim(),
-          },
-          who,
-        )
-        return clause.id
-      }
-      case 'restore': {
-        const { clause } = yield* find(asked.clauseId)
-        yield* write(
-          tenantId,
-          clause.id,
-          {
-            label: clause.readLabel ?? clause.label,
-            body: clause.readBody ?? clause.body,
-            readBody: null,
-            readLabel: null,
-          },
-          who,
-        )
-        return clause.id
-      }
-      case 'split': {
-        const { clause } = yield* find(asked.clauseId)
-        const [first, second] = [clause.body.slice(0, asked.at), clause.body.slice(asked.at)]
-        if (first.trim() === '' || second.trim() === '') {
-          return yield* new CharterRefused({ reason: 'nothing-before' })
-        }
-        const next = labelled(second)
-        // a line belongs to whichever part it can still be found in
-        const known = new Map(
-          (yield* pagesOf(tenantId, edition.id)).flatMap(({ lines }) =>
-            lines.map((line) => [line.id, line.text] as const),
-          ),
-        )
-        const inSecond = (id: string) => {
-          const start = [...(known.get(id) ?? '').replace(/\s/gu, '')].slice(0, 8).join('')
-          return (
-            start !== '' &&
-            second.replace(/\s/gu, '').includes(start) &&
-            !first.replace(/\s/gu, '').includes(start)
-          )
-        }
-        const cut = clause.lines.findIndex(inSecond)
-        yield* write(
-          tenantId,
-          clause.id,
-          {
-            ...asRead(clause),
-            body: first.trim(),
-            lines: cut === -1 ? clause.lines : clause.lines.slice(0, Math.max(1, cut)),
-          },
-          who,
-        )
-        yield* shift(tenantId, edition.id, clause.position, 1)
-        const [id] = yield* addClauses(tenantId, edition.id, [
-          {
-            kind: 'clause',
-            position: clause.position + 1,
-            depth: clause.depth,
-            ...next,
-            lines: cut === -1 ? clause.lines.slice(-1) : clause.lines.slice(cut),
-            origin: clause.origin,
-          },
-        ])
-        return id ?? null
-      }
-      case 'merge': {
-        const { clause, at } = yield* find(asked.clauseId)
-        const before = clauses[at - 1]
-        if (before === undefined || before.kind !== 'clause' || clause.kind !== 'clause') {
-          return yield* new CharterRefused({ reason: 'nothing-before' })
-        }
-        const own = [clause.label, clause.body].filter((one) => one !== '').join(' ')
-        yield* write(
-          tenantId,
-          before.id,
-          {
-            ...asRead(before),
-            body: `${before.body}\n${own}`.trim(),
-            lines: [...before.lines, ...clause.lines],
-          },
-          who,
-        )
-        yield* removeRow(tenantId, clause.id)
-        return before.id
-      }
-      case 'move': {
-        const { clause, at } = yield* find(asked.clauseId)
-        const deeper = clause.depth + asked.by
-        if (deeper < 0 || deeper > DEEPEST) return clause.id
-        for (const one of within(at)) {
-          yield* write(tenantId, one.id, { depth: one.depth + asked.by }, who)
-        }
-        return clause.id
-      }
-      case 'remove': {
-        const { clause, at } = yield* find(asked.clauseId)
-        const text = [clause.label, clause.topic, clause.body].filter((one) => one !== '')
-        // what stood in a section stays, one step further out
-        for (const one of within(at).slice(1)) {
-          yield* write(tenantId, one.id, { depth: one.depth - 1 })
-        }
-        yield* removeRow(tenantId, clause.id)
-        yield* changeEdition(tenantId, edition.id, {
-          dropped: [
-            ...edition.dropped,
-            {
-              lines: clause.lines,
-              text: (clause.kind === 'section' ? text : [clause.label, clause.body])
-                .join(' ')
-                .trim(),
-              why: 'removed',
-            } satisfies Dropped,
-          ],
-        })
-        return null
-      }
-      case 'take': {
-        const taken = edition.dropped[asked.dropped]
-        if (taken === undefined) return yield* new CharterChanged()
-        // after the last clause that stands before it in the file
-        const order = new Map(
-          (yield* pagesOf(tenantId, edition.id))
-            .flatMap(({ lines }) => lines)
-            .map(({ id }, n) => [id, n] as const),
-        )
-        const seat = order.get(taken.lines[0] ?? '') ?? -1
-        const before = clauses.findLast(({ lines }) =>
-          lines.some((id) => (order.get(id) ?? Number.POSITIVE_INFINITY) < seat),
-        )
-        const position = before?.position ?? -1
-        yield* shift(tenantId, edition.id, position, 1)
-        const [id] = yield* addClauses(tenantId, edition.id, [
-          {
-            kind: 'clause',
-            position: position + 1,
-            depth: before === undefined ? 0 : before.depth + (before.kind === 'section' ? 1 : 0),
-            ...labelled(taken.text),
-            lines: taken.lines,
-          },
-        ])
-        yield* changeEdition(tenantId, edition.id, {
-          dropped: edition.dropped.filter((_, n) => n !== asked.dropped),
-        })
-        return id ?? null
-      }
-      case 'add': {
-        const before = asked.after === null ? null : (yield* find(asked.after)).clause
-        const position = before?.position ?? -1
-        yield* shift(tenantId, edition.id, position, 1)
-        const [id] = yield* addClauses(tenantId, edition.id, [
-          {
-            kind: asked.as,
-            position: position + 1,
-            depth: before === null ? 0 : before.depth + (before.kind === 'section' ? 1 : 0),
-            label: asked.label.trim(),
-            topic: asked.topic.trim(),
-            body: asked.as === 'section' ? '' : asked.body.trim(),
-            origin: 'written',
-          },
-        ])
-        return id ?? null
-      }
-    }
   })
 
   /** a page nobody could read before: it has its lines now, and the clauses in them */
@@ -458,7 +166,7 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
             const body = putRight(now.body, { ...doubt, readings: [was] }, settled)
             if (body === null) placed = false
             else if (body !== now.body) {
-              yield* write(as.tenantId, clause.id, { ...asRead(now), body }, who)
+              yield* changeClause(as.tenantId, clause.id, { ...asRead(now), body }, who)
             }
           }
           yield* settleDoubt(
@@ -469,12 +177,6 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
           )
           return { placed }
         }),
-      ),
-    ),
-
-    confirm: Effect.fn('Library.confirm')((as, charterId, page, confirmed) =>
-      onDraft(as, charterId, null, (edition, who) =>
-        Effect.as(confirmPage(as.tenantId, edition.id, page, confirmed ? who : null), {}),
       ),
     ),
 
@@ -568,12 +270,6 @@ export const makeEditing = (context: LibraryContext): EditingMethods => {
           }),
           {},
         ),
-      ),
-    ),
-
-    change: Effect.fn('Library.change')((as, charterId, revision, asked) =>
-      onDraft(as, charterId, revision, (edition, who) =>
-        Effect.map(act(as.tenantId, edition, who, asked), (clauseId) => ({ clauseId })),
       ),
     ),
   }

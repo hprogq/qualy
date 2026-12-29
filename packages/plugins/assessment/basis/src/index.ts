@@ -33,7 +33,8 @@ import { basisActions } from './actions.ts'
 import { basisApiGroup } from './api.ts'
 import { keepingLayer } from './charters/exchanges.ts'
 import { readHandler } from './charters/reading.ts'
-import { OriginalFiles } from './charters/files.ts'
+import { drawHandler } from './charters/drawing.ts'
+import { ClausePictures, OriginalFiles, PagePictures } from './charters/files.ts'
 import { Charters, chartersLayer } from './charters/service.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { Dictionaries, dictionariesLayer } from './dictionaries/service.ts'
@@ -42,7 +43,7 @@ import { finderOver, keeper } from './keeper.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
 import { regulationsLayer } from './reading/regulations.ts'
-import { basisReadingLayer } from './reading/service.ts'
+import { BasisReading, basisReadingLayer } from './reading/service.ts'
 import { placeHandler } from './search/indexing.ts'
 import { basisApiHandlers } from './server/http/index.ts'
 
@@ -97,6 +98,22 @@ const plugin = Plugin.define(
       authorize: ({ principal, context, attachmentIds }) =>
         Effect.map(charters.original(principal, context.charterId, context.editionId), (own) =>
           attachmentIds.filter((id) => id === own),
+        ),
+    })),
+  ),
+  Storage.readContext(
+    PagePictures,
+    Effect.map(Charters, (charters) => ({
+      authorize: ({ principal, context, attachmentIds }) =>
+        charters.pictures(principal, context.charterId, attachmentIds),
+    })),
+  ),
+  Storage.readContext(
+    ClausePictures,
+    Effect.map(BasisReading, (reading) => ({
+      authorize: ({ principal, context, attachmentIds }) =>
+        Effect.map(reading.pictures(principal, context.itemId, context.clauseId), (own) =>
+          attachmentIds.filter((id) => own.includes(id)),
         ),
     })),
   ),
@@ -227,6 +244,7 @@ const plugin = Plugin.define(
         Effect.gen(function* () {
           const tasks = yield* Tasks
           yield* tasks.handle(readHandler)
+          yield* tasks.handle(drawHandler)
           yield* tasks.handle(tidyHandler)
           yield* tasks.handle(placeHandler)
         }),
