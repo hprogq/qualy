@@ -24,8 +24,8 @@ export interface PolicyRow {
   readonly changedAt: Date
 }
 
-/** what was last decided for a round, up to a moment where one is named */
-export const policyOf = (tenantId: string, batchId: string, until?: Date) =>
+/** what was last decided for a round */
+export const policyOf = (tenantId: string, batchId: string) =>
   db
     .query((k) =>
       k
@@ -33,7 +33,6 @@ export const policyOf = (tenantId: string, batchId: string, until?: Date) =>
         .select(['enabled', 'repeats', 'repeatRounds', 'changedAt'])
         .where('tenantId', '=', tenantId)
         .where('batchId', '=', batchId)
-        .$if(until !== undefined, (q) => q.where('changedAt', '<=', until!))
         .orderBy('id', 'desc')
         .limit(1)
         .executeTakeFirst(),
@@ -69,23 +68,25 @@ export const writePolicy = ({
       .execute(),
   )
 
-/** whether any of these rounds has it now */
-export const anyEnabled = (tenantId: string, batchIds: readonly string[]) =>
+/** the ones among these rounds that have it now */
+export const enabledIn = (tenantId: string, batchIds: readonly string[]) =>
   batchIds.length === 0
-    ? Effect.succeed(false)
+    ? Effect.succeed<readonly string[]>([])
     : db
         .query((k) =>
           k
             .selectFrom('CheckPolicy')
             .distinctOn('batchId')
-            .select('enabled')
+            .select(['batchId', 'enabled'])
             .where('tenantId', '=', tenantId)
             .where('batchId', 'in', [...batchIds])
             .orderBy('batchId')
             .orderBy('id', 'desc')
             .execute(),
         )
-        .pipe(Effect.map((rows) => rows.some(({ enabled }) => enabled)))
+        .pipe(
+          Effect.map((rows) => rows.flatMap(({ batchId, enabled }) => (enabled ? [batchId] : []))),
+        )
 
 // ---------------------------------------------------------------------------
 // looks at claims
@@ -116,23 +117,6 @@ const CHECK = [
   'beside',
   'finding',
 ] as const
-
-/** the ones among these rounds that a finished look speaks for */
-export const looked = (tenantId: string, instanceIds: readonly string[]) =>
-  instanceIds.length === 0
-    ? Effect.succeed<readonly string[]>([])
-    : db
-        .query((k) =>
-          k
-            .selectFrom('ReviewCheck')
-            .select('instanceId')
-            .where('tenantId', '=', tenantId)
-            .where('instanceId', 'in', [...instanceIds])
-            .where('state', '=', 'ready')
-            .where('setAsideAt', 'is', null)
-            .execute(),
-        )
-        .pipe(Effect.map((rows) => rows.map(({ instanceId }) => instanceId)))
 
 /** how many claims of a batch were looked at, by what came of it */
 export const looksIn = (tenantId: string, batchId: string) =>

@@ -138,23 +138,26 @@ const make = Effect.gen(function* () {
   const wanted: Adviser['wanted'] = (tenantId, instanceId) =>
     withDb(
       Effect.gen(function* () {
-        yield* tasks.hurry(LOOK, [instanceId], 'now')
+        const work = (yield* tasks.standing(LOOK, [instanceId])).get(instanceId)
+        if (work === 'waiting') return yield* tasks.hurry(LOOK, [instanceId], 'now')
+        if (work === 'running') return
         const check = yield* standingCheck(tenantId, instanceId)
-        // a claim nobody was to look at stays one: only what was looked at
-        // before is looked at again
-        if (check === null || check.state !== 'ready') return
+        // one that came to nothing is not tried again for being looked at
+        if (check !== null && check.state !== 'ready') return
         const claim = yield* claims.atHand(tenantId, instanceId)
         if (claim === null || !claim.open) return
         const { batchId, itemId, subject } = claim
+        if (!(yield* holds(false, tenantId, batchId, subject.userId))) return
         const rounds = yield* comparedWith(tenantId, batchId, subject.userId)
-        const now = digestsOf(
-          claim,
-          yield* catalog.of(tenantId, batchId, itemId),
-          rounds === null ? null : yield* claims.beside(claim, rounds),
-        )
-        if (!sameDigests(check, now)) {
-          yield* tasks.enqueue({ tenantId, kind: LOOK, subject: instanceId, priority: 'now' })
+        const beside = rounds === null ? null : yield* claims.beside(claim, rounds)
+        if (check === null) {
+          // nobody was there to look at it when everything it takes was not
+          if (claim.files.length === 0 && !beside?.length) return
+        } else {
+          const basis = yield* catalog.of(tenantId, batchId, itemId)
+          if (sameDigests(check, digestsOf(claim, basis, beside))) return
         }
+        yield* tasks.enqueue({ tenantId, kind: LOOK, subject: instanceId, priority: 'now' })
       }),
     )
 

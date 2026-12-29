@@ -10,7 +10,6 @@ import {
 import { Authenticated } from '@qualy/auth-contract/session'
 import { BatchNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
-import { CheckTooLate } from './errors.ts'
 
 // One decision and nothing else: whether a round has it. What somebody says to
 // it is theirs and kept with everything they agree to, and what is found is
@@ -35,11 +34,6 @@ const policy = Schema.Struct({
   ),
   /** whether the institution has it open */
   open: Schema.Boolean,
-  /** whether it may still be turned on in this round */
-  mayEnable: Schema.Boolean,
-  /** when claims begin to be handed in; null while nobody has set it */
-  filingFrom: Schema.NullOr(Schema.String),
-  filing: Schema.Boolean,
   /** how many people said what to it by now */
   agreed: Schema.Number,
   declined: Schema.Number,
@@ -64,7 +58,7 @@ export const checkApiGroup = HttpApiGroup.make('assessmentCheck').add(
       ),
     }),
     success: policy,
-    error: [BatchNotFound, AccessDenied, CheckTooLate],
+    error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
   // the rounds people of this one are in as well, among those the reader may see
   HttpApiEndpoint.get('listCheckRounds', '/assessment/batches/:batchId/checks/rounds', {

@@ -188,8 +188,6 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
         const quiet = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
         yield* w.decline(w.users.wen)
         const refused = yield* w.file(w.users.wen, [yield* w.upload(w.users.wen, photo())])
-        // agreeing later is for what comes later
-        yield* w.agree(w.users.luo)
         return [
           yield* w.waiting(quiet.instanceId),
           yield* w.advice(quiet.instanceId),

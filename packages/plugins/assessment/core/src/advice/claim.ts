@@ -152,6 +152,8 @@ export class AssessmentClaims extends Context.Service<
       filter: {
         readonly batchId?: string
         readonly itemId?: string
+        /** whose claims they are */
+        readonly subjectUserId?: string
         readonly after?: string
         readonly limit: number
       },

@@ -93,6 +93,7 @@ export const openRounds = (
   filter: {
     readonly batchId?: string
     readonly itemId?: string
+    readonly subjectUserId?: string
     readonly after?: string
     readonly limit: number
   },
@@ -117,6 +118,9 @@ export const openRounds = (
       .where('ri.state', '<>', 'completed')
       .$if(filter.batchId !== undefined, (q) => q.where('e.batchId', '=', filter.batchId!))
       .$if(filter.itemId !== undefined, (q) => q.where('e.itemId', '=', filter.itemId!))
+      .$if(filter.subjectUserId !== undefined, (q) =>
+        q.where('bp.userId', '=', filter.subjectUserId!),
+      )
       .$if(filter.after !== undefined, (q) => q.where('ri.id', '>', filter.after!))
       .orderBy('ri.id')
       .limit(filter.limit)

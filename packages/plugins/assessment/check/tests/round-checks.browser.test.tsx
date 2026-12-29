@@ -14,9 +14,6 @@ const policyOf = (more: Partial<Policy> = {}): Policy => ({
   enabled: false,
   repeats: null,
   open: true,
-  mayEnable: true,
-  filingFrom: '2027-01-04T01:00:00.000Z',
-  filing: false,
   agreed: 0,
   declined: 0,
   checked: 0,
@@ -161,18 +158,18 @@ describe('whether claims of a round are checked', () => {
     expect(repeats().elements()).toHaveLength(0)
   })
 
-  it('says why it cannot be turned on any more', async () => {
-    await open(policyOf({ mayEnable: false, filing: true }))
+  it('cannot be turned on where the institution has none of it, and says so', async () => {
+    await open(policyOf({ open: false }))
     await expect.element(key()).toBeDisabled()
-    await expect.element(page.getByText(/本批次无法再启用/)).toBeVisible()
+    await expect.element(page.getByRole('status')).toMatchTextContent('尚未开通')
   })
 
   it('stays as it is where the server refuses, and says so', async () => {
     await open(policyOf(), {
-      put: () => Effect.fail(apiError('ASSESSMENT_CHECK_TOO_LATE')),
+      put: () => Effect.fail(apiError('ASSESSMENT_BATCH_NOT_FOUND')),
     })
     await key().click()
-    await expect.element(page.getByText('填报已经开始，本批次无法再启用')).toBeVisible()
+    await expect.element(page.getByText('未找到该批次，可能已被删除')).toBeVisible()
     await expect.element(key()).not.toBeChecked()
   })
 

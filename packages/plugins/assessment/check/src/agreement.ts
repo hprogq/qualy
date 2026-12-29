@@ -1,15 +1,20 @@
 import { Effect } from 'effect'
 import { Agreements } from '@qualy/plugin-agreements/plugin'
 import { covers } from '@qualy/plugin-agreements/server'
-import { adviceChanged, AssessmentRoundHistory } from '@qualy/plugin-assessment/plugin'
+import {
+  adviceChanged,
+  AssessmentClaims,
+  AssessmentRoundHistory,
+} from '@qualy/plugin-assessment/plugin'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { CHECK } from './ability.ts'
-import { anyEnabled, setAside } from './server/db.ts'
+import { enabledIn, setAside } from './server/db.ts'
 import { openFor } from './server/standing.ts'
+import { takeUp } from './server/taking-up.ts'
 
 // Whether a model may read what somebody hands in: theirs to say, once, for
 // every round they take part in, and to take back at any time.
@@ -30,6 +35,7 @@ export const agreement = Agreements.ask({
     const provided = yield* withDatabase
     const features = yield* LlmFeatures
     const history = yield* AssessmentRoundHistory
+    const claims = yield* AssessmentClaims
     return {
       // what their institution has not confirmed is nothing to ask them about
       conditions: (tenantId) => features.confirmedIn(tenantId, CHECK),
@@ -41,7 +47,7 @@ export const agreement = Agreements.ask({
           Effect.gen(function* () {
             // the least that has to be asked of somebody it has nothing to do with
             const rounds = yield* history.taking(tenantId, userId)
-            return (yield* anyEnabled(tenantId, rounds)) && (yield* openFor(tenantId))
+            return (yield* enabledIn(tenantId, rounds)).length > 0 && (yield* openFor(tenantId))
           }).pipe(Effect.provideService(LlmFeatures, features)),
         ).pipe(Effect.orDie),
 
@@ -71,11 +77,16 @@ export const agreement = Agreements.ask({
           }
         }),
 
-      // what was found of them is shown no more, in any round, and comes back
-      // no more either: agreeing again is for what is handed in from then on
+      // Agreeing is for whatever still waits for a reviewer, whenever it was
+      // handed in. Taking it back ends it for all of them, in every round, and
+      // what was found before does not come back with another yes.
       answered: ({ tenantId, userId }, answer, at) =>
         Effect.gen(function* () {
-          if (answer === 'agreed') return
+          if (answer === 'agreed') {
+            return yield* takeUp({ tenantId, subjectUserId: userId }, 'usual').pipe(
+              Effect.provideService(AssessmentClaims, claims),
+            )
+          }
           const gone = yield* setAside({ tenantId, userId }, at)
           yield* Effect.forEach(
             new Set(gone.map(({ batchId }) => batchId)),

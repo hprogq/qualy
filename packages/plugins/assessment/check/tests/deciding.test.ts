@@ -41,7 +41,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       return claim
     })
 
-  it('is for whoever runs a round, until claims are handed in', () =>
+  it('is for whoever runs a round, whether or not claims were handed in', () =>
     inWorld(
       'cd-round',
       (w) =>
@@ -50,8 +50,6 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({
             enabled: false,
             open: true,
-            mayEnable: true,
-            filing: false,
             agreed: 0,
             checked: 0,
           })
@@ -66,25 +64,76 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           expect(yield* w.asks(w.users.luo)).toBeNull()
           expect(yield* w.agreements.due(luo)).toBe(false)
           yield* w.begin
-          expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).mayEnable).toBe(false)
-          expect(
-            yield* Effect.flip(
-              w.decisions.decide(w.admin, w.batchId, { enabled: true, repeats: null }, LOCALE),
-            ),
-          ).toMatchObject({
-            _tag: 'ASSESSMENT_CHECK_TOO_LATE',
-          })
+          const before = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+          const hers = yield* w.file(w.users.wen, [yield* w.upload(w.users.wen, photo())])
+          yield* w.decisions.decide(w.admin, w.batchId, { enabled: true, repeats: null }, LOCALE)
+          // whoever files here is asked from now on, and nothing is read of anybody before
+          expect(yield* w.agreements.due(luo)).toBe(true)
+          yield* w.takenUp
+          expect(yield* w.waiting(before.instanceId)).toBeNull()
+
+          // what was handed in and still waits is looked at once its person agrees
+          yield* w.agree(w.users.luo)
+          expect(yield* w.waiting(before.instanceId)).toBe('waiting')
+          expect(yield* w.advice(before.instanceId)).toMatchObject({ state: 'working' })
+          expect(yield* w.waiting(hers.instanceId)).toBeNull()
+          yield* w.look(before.instanceId)
+          expect(yield* w.advice(before.instanceId)).toMatchObject({ state: 'ready' })
         }),
       { opened: false },
     ))
 
-  it('may be turned off and on again where it was on when claims began', () =>
+  it('looks at the claims of whoever had agreed already the moment it is turned on', () =>
+    inWorld(
+      'cd-late',
+      (w) =>
+        Effect.gen(function* () {
+          // they agreed for another round of theirs, and it is for all of them
+          const other = yield* w.roundOf('上一年度')
+          const wanted = { enabled: true, repeats: null }
+          yield* w.decisions.decide(w.admin, other.batchId, wanted, LOCALE)
+          yield* w.agree(w.users.luo)
+          yield* w.begin
+          const waits = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+          const bare = yield* w.file(w.users.luo, [])
+          expect(yield* w.waiting(waits.instanceId)).toBeNull()
+          yield* w.decisions.decide(w.admin, w.batchId, wanted, LOCALE)
+          yield* w.takenUp
+          expect(yield* w.waiting(waits.instanceId)).toBe('waiting')
+          // there is nothing to read of the other, and nothing is said of it
+          yield* w.look(bare.instanceId)
+          expect(yield* w.advice(bare.instanceId)).toBeNull()
+        }),
+      { opened: false },
+    ))
+
+  it('looks at a claim nobody could look at before once a reviewer opens it', () =>
+    inWorld('cd-opened', (w) =>
+      Effect.gen(function* () {
+        yield* w.agree(w.users.luo)
+        // handed in while the institution had it closed
+        yield* w.enable('close')
+        const { instanceId } = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        yield* w.look(instanceId)
+        const opened = w.assessment.wantAdvice(w.t, instanceId, w.principal(w.users.reviewer))
+        yield* opened
+        expect(yield* w.waiting(instanceId)).toBeNull()
+        yield* w.enable('open')
+        expect(yield* w.advice(instanceId)).toBeNull()
+        yield* opened
+        expect(yield* w.advice(instanceId)).toMatchObject({
+          state: 'working',
+          progress: { says: '等待核对', done: 0, of: 0 },
+        })
+      }),
+    ))
+
+  it('may be turned off and on again, and begins anew', () =>
     inWorld('cd-again', (w) =>
       Effect.gen(function* () {
         const { instanceId } = yield* looked(w)
         // whoever runs the round sees how many, and nobody by name
         expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({
-          filing: true,
           agreed: 1,
           declined: 0,
           checked: 1,
@@ -99,8 +148,12 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         ).toMatchObject({
           enabled: true,
         })
-        // what was found before does not come back
+        // what was found before does not come back: both are looked at now
         expect(yield* w.advice(instanceId)).toBeNull()
+        yield* w.takenUp
+        for (const one of [instanceId, quiet.instanceId]) {
+          expect(yield* w.advice(one)).toMatchObject({ state: 'working', fields: [] })
+        }
         const { rows } = yield* runSql<{ enabled: boolean }>(sql`
           select (details->>'enabled')::boolean as enabled from audit_events
           where tenant_id = ${w.t} and action_code = 'assessment.check.policy'
@@ -231,9 +284,9 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
                  (select count(*)::int from check_exchanges where tenant_id = ${w.t}) as exchanges,
                  (select count(*)::int from agreement_answers where tenant_id = ${w.t}) as answers`)
         expect(rows[0]).toEqual({ checks: 1, exchanges: 3, answers: 2 })
-        // agreeing once more is for what is filed from then on
+        // agreeing once more is for whatever still waits, and brings nothing back
         yield* w.agree(w.users.luo)
-        expect(yield* w.advice(instanceId)).toBeNull()
+        expect(yield* w.advice(instanceId)).toMatchObject({ state: 'working', fields: [] })
       }),
     ))
 
@@ -247,7 +300,7 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
       },
     })
     await inWorld(
-      'cd-late',
+      'cd-gone',
       (w) =>
         Effect.gen(function* () {
           yield* w.agree(w.users.luo)

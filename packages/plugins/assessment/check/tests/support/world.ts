@@ -69,6 +69,7 @@ import { adviser } from '../../src/server/adviser.ts'
 import { CheckDecisions, decisionsLayer } from '../../src/server/deciding.ts'
 import { followed } from '../../src/server/following.ts'
 import { LOOK, lookHandler } from '../../src/server/looking.ts'
+import { REFRESH, refreshHandler } from '../../src/server/refreshing.ts'
 
 const closure = [
   ...orgEntities,
@@ -592,6 +593,20 @@ export const world = (
           ...task,
         })
       })
+    /** what a round being turned on, or judged by something else, leaves to be done for it */
+    const takenUp = Effect.gen(function* () {
+      const tasks = yield* Tasks
+      yield* tasks.withdraw(REFRESH, [batchId])
+      yield* refreshHandler.run({
+        id: '00000000-0000-7000-8000-000000000001',
+        tenantId: t,
+        kind: REFRESH,
+        subject: batchId,
+        attempt: 1,
+        last: false,
+        held: Effect.succeed(true),
+      })
+    })
     const advice = (instanceId: string, userId = users.reviewer) =>
       Effect.map(
         assessment.reviewAdvice(t, instanceId, LOCALE, principal(userId)),
@@ -629,6 +644,7 @@ export const world = (
       file,
       waiting,
       look,
+      takenUp,
       advice,
     }
   })

@@ -17,10 +17,9 @@ import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { CHECK } from '../ability.ts'
 import { CheckPolicyChanged } from '../actions.ts'
-import { CheckTooLate } from '../errors.ts'
 import { looksIn, policyOf, setAside, writePolicy } from './db.ts'
 import { REFRESH } from './refreshing.ts'
-import { filingFrom, mayBegin, openFor } from './standing.ts'
+import { openFor } from './standing.ts'
 
 // Whether a round has it, and which other rounds have to do with it, which
 // is for whoever runs the round to say: one may take the same material as
@@ -40,10 +39,6 @@ export interface PolicyView {
   readonly enabled: boolean
   readonly repeats: { readonly rounds: readonly RoundNamed[]; readonly open: boolean } | null
   readonly open: boolean
-  readonly mayEnable: boolean
-  readonly filingFrom: Date | null
-  /** claims are being handed in, or have been */
-  readonly filing: boolean
   /** how many people of the round agreed to it as it is now, and how many did not */
   readonly agreed: number
   readonly declined: number
@@ -67,7 +62,7 @@ export class CheckDecisions extends Context.Service<
       batchId: string,
       wanted: PolicyWanted,
       locale: SupportedLocale,
-    ) => Effect.Effect<PolicyView, BatchNotFound | AccessDenied | CheckTooLate>
+    ) => Effect.Effect<PolicyView, BatchNotFound | AccessDenied>
     /** the other rounds people of this one are in, for saying which have to do with it */
     readonly rounds: (
       as: Principal,
@@ -101,9 +96,7 @@ const make = Effect.gen(function* () {
     locale: SupportedLocale,
   ) {
     const policy = yield* policyOf(tenantId, batchId)
-    const { stages } = yield* history.round(tenantId, batchId)
     const open = yield* openFor(tenantId)
-    const from = filingFrom(stages)
     const terms = yield* features.confirmedIn(tenantId, CHECK)
     const needed = features.needed(CHECK)
     const people = [
@@ -124,9 +117,6 @@ const make = Effect.gen(function* () {
           }
         : null,
       open,
-      mayEnable: open && (yield* mayBegin(tenantId, batchId, stages)),
-      filingFrom: from === null ? null : new Date(from),
-      filing: from !== null && from <= (yield* Clock.currentTimeMillis),
       agreed,
       declined,
       checked: looks.get('ready') ?? 0,
@@ -164,8 +154,8 @@ const make = Effect.gen(function* () {
             const { tenantId } = as
             yield* access.holdManaged(tenantId, batchId, as)
             const before = yield* policyView(tenantId, batchId, locale)
-            const { enabled } = wanted
-            if (enabled && !before.enabled && !before.mayEnable) return yield* new CheckTooLate()
+            // nothing begins where the institution has none of it
+            const enabled = wanted.enabled && (before.enabled || before.open)
             // a round they may not see is none they can name, unless it stood there before
             const stood = before.repeats?.rounds.map(({ id }) => id) ?? []
             const named = new Set(wanted.repeats?.batchIds)
@@ -193,8 +183,8 @@ const make = Effect.gen(function* () {
               if ((yield* setAside({ tenantId, batchId }, changedAt)).length > 0) {
                 yield* adviceChanged(tenantId, batchId)
               }
-            } else if (!asBefore) {
-              // the claims still waiting are held against what they are to be held against now
+            } else {
+              // the claims still waiting are looked at now, and held against what they are to be
               yield* enqueue({ tenantId, kind: REFRESH, subject: batchId, priority: 'spare' })
             }
             const after = yield* policyView(tenantId, batchId, locale)

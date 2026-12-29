@@ -22,7 +22,6 @@ import {
   useLoadFailure,
   usePageHref,
 } from '@qualy/web-runtime'
-import { useWhen } from '@qualy/web-runtime/when'
 import { checkApi, type Policy, roundRead } from '../api.ts'
 import { ChooseRounds } from './ChooseRounds.tsx'
 import { refusalWords } from '../refusal-words.ts'
@@ -31,9 +30,9 @@ import { usePolicy } from './use-policy.ts'
 import * as m from '#messages'
 
 // Whether claims of a round are held against their material by a model, for
-// whoever runs it: the switch, until when it may be turned on, and once it is
-// on, whether they are held against one another as well and against which
-// other rounds, how many people agreed and how many claims were looked at.
+// whoever runs it: the switch, and once it is on, whether they are held
+// against one another as well and against which other rounds, how many people
+// agreed and how many claims were looked at.
 
 /** what is decided at once: whether there is any of it, and which rounds claims are held against */
 interface Wanted {
@@ -161,7 +160,6 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
   const { batch, editable, draw } = context
   const read = usePolicy(batch.id)
   const failure = useLoadFailure()
-  const when = useWhen()
   const { assessmentCheck } = useApi(checkApi)
   const query = useApiQuery(checkApi).assessmentCheck
   const queryClient = useQueryClient()
@@ -198,7 +196,7 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
       ),
     })
   }
-  const { enabled, open, mayEnable, filing, checked, failed } = policy
+  const { enabled, open, checked, failed } = policy
   const rounds = policy.repeats?.rounds ?? []
   const stands: Wanted = {
     enabled,
@@ -207,7 +205,6 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
   // a switch stands where it was put while the answer is on its way
   const wanted = turn.isPending ? turn.variables : stands
   const on = wanted.enabled
-  const from = policy.filingFrom === null ? null : when.moment(Date.parse(policy.filingFrom))
   const facts: readonly (readonly [string, ReactNode])[] = enabled
     ? [
         [
@@ -216,15 +213,11 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
             ? m.round_checkedSays({ count: checked })
             : m.round_checkedAndNot({ count: checked, failed }),
         ],
-        [m.round_stop(), filing ? m.round_stopAnytime() : m.round_stopBefore()],
+        [m.round_stop(), m.round_stopAnytime()],
         [m.terms_forPeople(), <TermsKey key="terms" terms={policy.terms} side="bottom" />],
       ]
     : [
-        ...(filing
-          ? []
-          : ([
-              [m.round_until(), from === null ? m.round_untilOpen() : m.round_untilSays({ from })],
-            ] as const)),
+        [m.round_start(), m.round_startAnytime()],
         [m.terms_forPeople(), <TermsKey key="terms" terms={policy.terms} side="bottom" />],
       ]
   return draw({
@@ -235,7 +228,7 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
           <span {...stylex.props(styles.switch)}>
             <Switch
               checked={on}
-              disabled={!editable || turn.isPending || (!enabled && !mayEnable)}
+              disabled={!editable || turn.isPending || (!enabled && !open)}
               aria-label={m.round_switch()}
               onCheckedChange={(next) =>
                 next ? turn.mutate({ ...stands, enabled: true }) : setLeaving(true)
@@ -244,7 +237,7 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
           </span>
         </div>
         <p {...stylex.props(styles.says)}>{m.round_says()}</p>
-        {!open ? (
+        {!open && (
           <div {...stylex.props(styles.note)}>
             <ToldNote
               {...(settings === undefined
@@ -260,13 +253,6 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
               {m.round_shut()}
             </ToldNote>
           </div>
-        ) : (
-          !enabled &&
-          !mayEnable && (
-            <div {...stylex.props(styles.note)}>
-              <ToldNote>{m.round_late({ from: from ?? '' })}</ToldNote>
-            </div>
-          )
         )}
         {enabled && open && (
           <section data-testid="check-repeats" {...stylex.props(styles.part)}>

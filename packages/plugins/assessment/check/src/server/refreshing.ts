@@ -1,20 +1,19 @@
 import { Effect } from 'effect'
-import { AssessmentClaims, type BasisFollower } from '@qualy/plugin-assessment/plugin'
+import type { AssessmentClaims, BasisFollower } from '@qualy/plugin-assessment/plugin'
 import type { Orm } from '@qualy/plugin-database/server'
 import { enqueue, type TaskHandler } from '@qualy/plugin-tasks/server'
-import { looked, policyOf } from './db.ts'
-import { LOOK } from './looking.ts'
+import { policyOf } from './db.ts'
+import { takeUp } from './taking-up.ts'
 
-// What claims are judged by was changed after some of them had been looked at.
+// The claims of a round taken up behind everything else: it was turned on, or
+// what they are judged by was changed.
 //
 // Whoever writes a list saves it more than once, and every save would have a
-// whole round read again. So nothing is done until it has rested a while, and
-// then the claims still waiting are taken up again behind everything else. A
-// reviewer who opens one of them first finds it brought forward.
+// whole round read again. So nothing is done about it until it has rested a
+// while. A reviewer who opens one of them first finds it brought forward.
 
 export const REFRESH = 'assessment.check.refresh'
 const RESTS = '10 minutes'
-const AT_ONCE = 200
 
 /** a round, or one question of it */
 const subjectOf = (batchId: string, itemId: string | null) =>
@@ -42,30 +41,6 @@ export const refreshHandler: TaskHandler<AssessmentClaims | Orm> = {
   timeout: '2 minutes',
   run: Effect.fn('Check.refresh')(function* ({ tenantId, subject }) {
     const [batchId = subject, itemId] = subject.split(':')
-    const claims = yield* AssessmentClaims
-    let after: string | undefined
-    while (true) {
-      const waiting = yield* claims.open(tenantId, {
-        batchId,
-        ...(itemId === undefined ? {} : { itemId }),
-        ...(after === undefined ? {} : { after }),
-        limit: AT_ONCE,
-      })
-      // one that was never looked at has its own reason to be, or not to be
-      const again = yield* looked(
-        tenantId,
-        waiting.map(({ instanceId }) => instanceId),
-      )
-      yield* enqueue(
-        again.map((instanceId) => ({
-          tenantId,
-          kind: LOOK,
-          subject: instanceId,
-          priority: 'spare' as const,
-        })),
-      )
-      if (waiting.length < AT_ONCE) return
-      after = waiting.at(-1)!.instanceId
-    }
+    yield* takeUp({ tenantId, batchId, ...(itemId === undefined ? {} : { itemId }) }, 'spare')
   }),
 }
