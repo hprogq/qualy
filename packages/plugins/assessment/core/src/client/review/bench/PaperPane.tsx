@@ -9,7 +9,8 @@ import { RecoveringImage } from '../../entry/AttachmentPhotos.tsx'
 import { LOOKS_LIKE_A_DOCUMENT, LOOKS_LIKE_A_PHOTOGRAPH, sizeLabel } from '../../entry/model.ts'
 import { useAttachmentDescriptor } from '../../entry/use-attachment-descriptor.ts'
 import { useDocument } from '../../entry/use-document.ts'
-import { type LitPlace, turnedPlace } from './lit.ts'
+import type { LitPlace } from './lit.ts'
+import { LitPlaces } from './LitPlaces.tsx'
 import * as m from '#messages'
 
 // The papers of a claim one under the other, as they would lie on a desk:
@@ -104,27 +105,6 @@ const styles = stylex.create({
     transform: `translate(-50%, -50%) rotate(${String(degrees)}deg)`,
   }),
   document: { aspectRatio: '1 / 1.3', maxHeight: '88vh' },
-  // a place that stands out, a little wider than what is written there
-  lit: (l: number, t: number, r: number, b: number) => ({
-    position: 'absolute',
-    insetInlineStart: `calc(${String(l / 10)}% - 4px)`,
-    insetBlockStart: `calc(${String(t / 10)}% - 3px)`,
-    width: `calc(${String((r - l) / 10)}% + 8px)`,
-    height: `calc(${String((b - t) / 10)}% + 6px)`,
-    borderRadius: 4,
-    pointerEvents: 'none',
-    borderWidth: 1.5,
-    borderStyle: 'solid',
-    transitionProperty: 'background-color, box-shadow',
-    transitionDuration: '180ms',
-  }),
-  litOdd: {
-    borderColor: '#d9860b',
-    backgroundColor: 'rgb(245 166 35 / 0.16)',
-  },
-  litSame: { borderColor: '#17946a', backgroundColor: 'rgb(23 148 106 / 0.13)' },
-  litUnsaid: { borderColor: '#6f6d69', backgroundColor: 'rgb(111 109 105 / 0.13)' },
-  // the one that was pressed, on whatever colour the paper is
   viewer: { display: 'block', width: '100%', height: '100%', borderWidth: 0 },
   waiting: {
     position: 'absolute',
@@ -161,8 +141,6 @@ const useSeen = () => {
   }, [node, seen])
   return [setNode, seen] as const
 }
-
-const LIT = { odd: styles.litOdd, same: styles.litSame, unsaid: styles.litUnsaid } as const
 
 function Picture({
   src,
@@ -213,17 +191,7 @@ function Picture({
         )}
       />
       {/* not before the picture has said how tall it is: they would stand elsewhere */}
-      {ratio !== null &&
-        lit.map(({ place, tone }) =>
-          place === null ? null : (
-            <span
-              key={place.join(' ')}
-              aria-hidden
-              data-spot={tone}
-              {...stylex.props(styles.lit(...turnedPlace(place, turns)), LIT[tone])}
-            />
-          ),
-        )}
+      {ratio !== null && <LitPlaces places={lit} turns={turns} />}
     </div>
   )
 }

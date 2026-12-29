@@ -27,7 +27,11 @@ const styles = stylex.create({
   name: { fontWeight: 500 },
   says: { color: tokens.surfaceMutedForeground, fontVariantNumeric: 'tabular-nums' },
   many: { marginInlineStart: 2, fontWeight: 600, color: tokens.warningForeground },
-  keys: { display: 'flex', marginInlineStart: 2, marginInlineEnd: -6 },
+  keys: {
+    display: 'flex',
+    marginInlineStart: { default: 2, [breakpoints.phone]: 'auto' },
+    marginInlineEnd: { default: -6, [breakpoints.phone]: -12 },
+  },
   key: {
     width: { default: 26, [breakpoints.phone]: 40 },
     height: { default: 26, [breakpoints.phone]: 40 },

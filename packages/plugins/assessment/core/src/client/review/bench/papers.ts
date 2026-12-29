@@ -1,3 +1,4 @@
+import { createContext } from 'react'
 import { answerOf, fieldsOf } from '../../entry/model.ts'
 import type { ReviewDto } from '../dto.ts'
 
@@ -47,3 +48,6 @@ export const numbered = (files: readonly Omit<Paper, 'n'>[]): readonly Paper[] =
   for (const file of files) if (!met.has(file.id)) met.set(file.id, file)
   return [...met.values()].map((paper, index) => ({ ...paper, n: index + 1 }))
 }
+
+/** the papers of the claim that is judged, for whatever names one of them by its number */
+export const PapersHere = createContext<readonly Paper[]>([])

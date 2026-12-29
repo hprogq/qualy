@@ -3547,6 +3547,7 @@
   "bench_hintGoesOn": "核对期间可以正常审核。",
   "bench_hintLater": "请直接查看原件。",
   "bench_hintShow": "在材料中查看",
+  "bench_paperAt": "{page, plural, =0 {第 {n} 份材料} other {第 {n} 份材料，第 {page} 页}}",
   "bench_hintPropose": "采用 {value}",
   "bench_hintProposeFor": "{name}：填入建议值 {value}",
   "bench_hintBy": "根据{what}",

@@ -1,11 +1,18 @@
-import { useLayoutEffect, useState } from 'react'
+import { useContext, useLayoutEffect, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon, SparkleIcon } from 'lucide-react'
+import { Button } from '@qualy/ui/button'
 import { generated } from '@qualy/ui/generated'
+import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useIsMobile } from '@qualy/ui/use-mobile'
+import { LOOKS_LIKE_A_DOCUMENT } from '../../entry/model.ts'
+import { useAttachmentDescriptor } from '../../entry/use-attachment-descriptor.ts'
+import { Crop } from './Crop.tsx'
 import type { AnswerHint, FieldHint, HintSpot, HintTone } from './hints.ts'
 import { toneOf } from './hints.ts'
+import { PapersHere } from './papers.ts'
 import * as m from '#messages'
 
 // The hints of whoever looked at the material before, drawn: a small mark
@@ -90,6 +97,30 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   answer: { display: 'flex', alignItems: 'flex-start', gap: 5, marginBlockStart: 2 },
+  // ---- the whole of it, beside its column ----
+  window: { gap: 12, padding: '14px 16px', borderRadius: 13, fontSize: 14, lineHeight: '22px' },
+  windowLead: { margin: 0, fontSize: 14, lineHeight: '22px', fontWeight: 600 },
+  windowSays: {
+    margin: 0,
+    marginBlockStart: 6,
+    maxHeight: 220,
+    overflowY: 'auto',
+    fontSize: 13.5,
+    lineHeight: '22px',
+    color: tokens.surfaceMutedForeground,
+    overflowWrap: 'anywhere',
+    whiteSpace: 'pre-line',
+  },
+  windowAlone: { marginBlockStart: 0, color: tokens.foreground },
+  windowFoot: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    fontSize: 13,
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
 })
 
 const TONE_WORD: Readonly<Record<HintTone, () => string>> = {
@@ -131,35 +162,76 @@ export function Sparkle() {
   return <SparkleIcon aria-hidden {...stylex.props(generated.mark, styles.sparkle)} />
 }
 
-/**
- * A sentence of a hint, its first words the ones that matter; pressed, it
- * shows where it stands. Two lines of it are seen, and the rest is a press
- * away where there is more.
- */
-function Note({
+/** the whole of a sentence, and the place in the material it speaks of */
+function NoteWindow({
   lead,
   rest,
+  spots,
+  tone,
   onGo,
-}: {
+}: Omit<Said, 'onGo'> & { onGo: (() => void) | undefined }) {
+  const papers = useContext(PapersHere)
+  const [first] = spots
+  const paper = papers.find(({ id }) => id === first?.attachmentId)
+  const { metadata } = useAttachmentDescriptor(first?.attachmentId ?? '')
+  const paged = metadata !== undefined && LOOKS_LIKE_A_DOCUMENT.has(metadata.declaredMime)
+  return (
+    <>
+      <div>
+        {lead !== null && <h4 {...stylex.props(styles.windowLead)}>{lead}</h4>}
+        {rest !== null && (
+          <p {...stylex.props(styles.windowSays, lead === null && styles.windowAlone)}>{rest}</p>
+        )}
+      </div>
+      {first !== undefined && <Crop spots={spots} tone={tone} tall={92} line={26} />}
+      {onGo !== undefined && (
+        <div {...stylex.props(styles.windowFoot)}>
+          <span>
+            {paper !== undefined && m.bench_paperAt({ n: paper.n, page: paged ? first!.page : 0 })}
+          </span>
+          <Button variant="outline" size="sm" onClick={onGo}>
+            {m.bench_hintShow()}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+interface Said {
   /** what came of it */
-  lead: string | null
+  readonly lead: string | null
   /** and what the material has to say, word for word */
-  rest: string | null
-  onGo: (() => void) | undefined
-}) {
+  readonly rest: string | null
+  /** where it stands in the material */
+  readonly spots: readonly HintSpot[]
+  readonly tone: HintTone
+  readonly onGo: () => void
+}
+
+/**
+ * A sentence of a hint, its first words the ones that matter; pressed, it
+ * shows where it stands. Two lines of it are seen. Where there is more, the
+ * rest of it is a press away: in the hand it unfolds where it is, and on a
+ * desk it comes out beside its column, with the place it speaks of.
+ */
+function Note({ lead, rest, spots, tone, onGo }: Said) {
+  const hand = useIsMobile()
   const [whole, setWhole] = useState(false)
   const [text, setText] = useState<HTMLSpanElement | null>(null)
   const [more, setMore] = useState(false)
+  const unfolded = hand && whole
   useLayoutEffect(() => {
-    if (text === null || whole) return
+    if (text === null || unfolded) return
     const look = () => setMore(text.scrollHeight > text.clientHeight + 1)
     look()
     const watched = new ResizeObserver(look)
     watched.observe(text)
     return () => watched.disconnect()
-  }, [text, whole, lead, rest])
+  }, [text, unfolded, lead, rest])
+  const goes = spots.length > 0
   const says = (
-    <span ref={setText} {...stylex.props(styles.note, !whole && styles.folded)}>
+    <span ref={setText} {...stylex.props(styles.note, !unfolded && styles.folded)}>
       {lead !== null && <b {...stylex.props(styles.lead)}>{lead}</b>}
       {lead !== null && rest !== null && ' '}
       {rest}
@@ -167,9 +239,7 @@ function Note({
   )
   return (
     <div {...stylex.props(styles.held)}>
-      {onGo === undefined ? (
-        says
-      ) : (
+      {goes ? (
         <button
           type="button"
           title={m.bench_hintShow()}
@@ -178,8 +248,10 @@ function Note({
         >
           {says}
         </button>
+      ) : (
+        says
       )}
-      {(more || whole) && (
+      {!more && !unfolded ? null : hand ? (
         <button
           type="button"
           aria-expanded={whole}
@@ -188,6 +260,39 @@ function Note({
         >
           {(whole ? m.bench_foldRule : m.bench_wholeRule)()}
         </button>
+      ) : (
+        <Popover open={whole} onOpenChange={setWhole}>
+          <PopoverTrigger asChild>
+            <button type="button" {...stylex.props(styles.more, styles.moreOver)}>
+              {m.bench_wholeRule()}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            side="right"
+            align="start"
+            // clear of the column it stands in, over the material
+            sideOffset={37}
+            width={408}
+            fitViewport
+            aria-label={lead ?? m.bench_hintWhole()}
+            xstyle={styles.window}
+          >
+            <NoteWindow
+              lead={lead}
+              rest={rest}
+              spots={spots}
+              tone={tone}
+              onGo={
+                goes
+                  ? () => {
+                      setWhole(false)
+                      onGo()
+                    }
+                  : undefined
+              }
+            />
+          </PopoverContent>
+        </Popover>
       )}
     </div>
   )
@@ -200,14 +305,14 @@ function Note({
 export function FieldNote({ hint, onShow }: { hint: FieldHint; onShow: ShowSpots }) {
   const tone = toneOf(hint.says)
   if (tone === 'same') return null
-  const go = hint.at.length === 0 ? undefined : () => onShow(hint.field, hint.at, tone)
+  const own = { spots: hint.at, tone, onGo: () => onShow(hint.field, hint.at, tone) }
   if (tone === 'unsaid')
-    return hint.note === null ? null : <Note lead={null} rest={hint.note} onGo={go} />
+    return hint.note === null ? null : <Note lead={null} rest={hint.note} {...own} />
   const [lead, rest] =
     hint.note === null
       ? [hint.found === null ? null : m.bench_hintFound({ words: hint.found }), null]
       : [hint.note, hint.found]
-  return lead === null ? null : <Note lead={lead} rest={rest} onGo={go} />
+  return lead === null ? null : <Note lead={lead} rest={rest} {...own} />
 }
 
 /** whether something that is said beside it is worth a line of its own */
@@ -238,7 +343,9 @@ export function AnswerLine({ hint, onShow }: { hint: AnswerHint; onShow: ShowSpo
       <Note
         lead={tone === 'odd' ? says : null}
         rest={tone === 'odd' ? null : says}
-        onGo={hint.at.length === 0 ? undefined : () => onShow(hint.wordId, hint.at, tone)}
+        spots={hint.at}
+        tone={tone}
+        onGo={() => onShow(hint.wordId, hint.at, tone)}
       />
     </div>
   )

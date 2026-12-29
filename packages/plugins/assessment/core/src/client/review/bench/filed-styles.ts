@@ -71,6 +71,9 @@ export const lines = stylex.create({
     columnGap: 14,
     rowGap: 2,
     paddingBlockEnd: 6,
+    order: { default: 0, [breakpoints.phone]: 1 },
   },
+  /** the place in the material it is about, from edge to edge, under what is said of it */
+  crop: { gridColumnStart: '1', gridColumnEnd: '-1', order: 1, marginBlock: '6px 9px' },
   quiet: { color: tokens.mutedForeground },
 })

@@ -296,6 +296,7 @@ export function Hand({
           )}
           oldFiles={(ids) => <OldFiles ids={ids} />}
           sharedNote={sharedNote}
+          crops
         />
         {claim.hints !== null && (
           <WholeHints

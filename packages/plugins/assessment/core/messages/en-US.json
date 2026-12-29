@@ -3547,6 +3547,7 @@
   "bench_hintGoesOn": "You can review as usual in the meantime.",
   "bench_hintLater": "Please look at the original.",
   "bench_hintShow": "Show in the material",
+  "bench_paperAt": "{page, plural, =0 {File {n}} other {File {n}, page {page}}}",
   "bench_hintPropose": "Take {value}",
   "bench_hintProposeFor": "{name}: fill in the suggested value {value}",
   "bench_hintBy": "Based on {what}",

@@ -7,6 +7,7 @@ import { Long } from '../../claims/Long.tsx'
 import { points } from '../../claims/words.ts'
 import { AttachmentLink } from '../../entry/AttachmentLink.tsx'
 import type { ReviewDto } from '../dto.ts'
+import { Crop } from './Crop.tsx'
 import { Determine, Take, useProposed } from './Determine.tsx'
 import { lines } from './filed-styles.ts'
 import { AnswerLine, FieldNote, HintMark, saysMore, type ShowSpots } from './HintMarks.tsx'
@@ -43,7 +44,9 @@ const styles = stylex.create({
     color: tokens.mutedForeground,
   },
   whose: { display: 'flex', flexWrap: 'wrap', columnGap: 10, whiteSpace: 'normal' },
-  who: { fontWeight: 600 },
+  // in the hand it has a line of its own, and the rest of it the next
+  who: { flexBasis: { default: 'auto', [breakpoints.phone]: '100%' }, fontWeight: 600 },
+  whoElse: { fontSize: { default: 'inherit', [breakpoints.phone]: 14.5 } },
   // read against the version before it, what changed says so by its name
   moved: {
     display: 'inline-block',
@@ -149,6 +152,8 @@ const styles = stylex.create({
 })
 
 interface Reading {
+  /** the material does not lie beside it: the place that is spoken of is shown under it */
+  readonly crops: boolean
   /** what somebody who looked at the material before has to say of it */
   readonly hints: Hints | null
   /** which of it the reader is at */
@@ -162,7 +167,7 @@ function Line({
   name,
   moved = false,
   judged,
-  reading: { hints, at, onShow },
+  reading: { crops, hints, at, onShow },
   waits,
   control,
   under,
@@ -215,6 +220,14 @@ function Line({
           {more && <FieldNote hint={hint!} onShow={onShow} />}
           {under}
         </div>
+      )}
+      {crops && tone === 'odd' && hint !== undefined && hint.at.length > 0 && (
+        <Crop
+          spots={hint.at}
+          tone={tone}
+          onOpen={() => onShow(hint.field, hint.at, tone)}
+          xstyle={lines.crop}
+        />
       )}
     </div>
   )
@@ -365,6 +378,7 @@ export function FiledTable({
   paperOf,
   oldFiles,
   sharedNote,
+  crops = false,
 }: {
   review: ReviewDto
   rows: readonly BenchRow[]
@@ -383,9 +397,11 @@ export function FiledTable({
   paperOf: (paper: Paper) => ReactNode
   oldFiles: (ids: readonly string[]) => ReactNode
   sharedNote: (row: BenchRow) => ReactNode
+  /** no paper lies beside the lines: what a hint speaks of is cut out of it and shown under it */
+  crops?: boolean
 }) {
   const judged = isJudged(passing, decides)
-  const reading = { hints, at, onShow }
+  const reading = { crops, hints, at, onShow }
   return (
     <div role="table" aria-label={m.review_payloadTitle()} data-testid="bench-fields">
       <div role="row" {...stylex.props(lines.grid, !judged && lines.read, styles.head)}>
@@ -409,7 +425,7 @@ export function FiledTable({
                           .join(' / '),
                       }
                     : {})}
-                  {...stylex.props(lines.quiet)}
+                  {...stylex.props(lines.quiet, styles.whoElse)}
                 >
                   {one}
                 </span>

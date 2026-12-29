@@ -30,6 +30,7 @@ import { Hand } from './Hand.tsx'
 import { HintWalk } from './HintWalk.tsx'
 import { type PaperLook, Middle } from './Middle.tsx'
 import type { PaperZoom } from './paper-zoom.ts'
+import { PapersHere } from './papers.ts'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperKey } from './PaperPane.tsx'
 import { PassWindow } from './PassWindow.tsx'
@@ -500,17 +501,19 @@ export function Bench(props: BenchProps) {
       context={EntryFiles.at({ entryId: review.entryId })}
     >
       <AttachmentScope files={review.files} context={ReviewFiles.at({ instanceId: review.id })}>
-        <AtWidth from={768}>
-          <Desk claim={claim} {...props} />
-        </AtWidth>
-        <AtWidth below={768}>
-          <Hand
-            claim={claim}
-            {...props}
-            foot={<Foot claim={claim} {...props} />}
-            act={<ActWindow claim={claim} {...props} />}
-          />
-        </AtWidth>
+        <PapersHere value={claim.papers}>
+          <AtWidth from={768}>
+            <Desk claim={claim} {...props} />
+          </AtWidth>
+          <AtWidth below={768}>
+            <Hand
+              claim={claim}
+              {...props}
+              foot={<Foot claim={claim} {...props} />}
+              act={<ActWindow claim={claim} {...props} />}
+            />
+          </AtWidth>
+        </PapersHere>
       </AttachmentScope>
     </AttachmentScope>
   )
