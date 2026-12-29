@@ -47,6 +47,8 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
     backgroundColor: tokens.surfaceInset,
   },
+  // however much is said beside it, what may be done about it is read whole
+  toldAct: { display: 'flex', flexShrink: 0 },
   toldDue: {
     color: tokens.warningForeground,
     backgroundColor: `color-mix(in oklab, ${tokens.warning} 10%, ${tokens.surface})`,
@@ -215,7 +217,7 @@ export function ToldNote({ due = false, act, children, ...marks }: Told) {
     <div {...marks} role="status" {...stylex.props(styles.told, due && styles.toldDue)}>
       <Glyph aria-hidden {...stylex.props(styles.toldGlyph)} />
       <span {...stylex.props(styles.toldSays)}>{children}</span>
-      {act}
+      {act !== undefined && <span {...stylex.props(styles.toldAct)}>{act}</span>}
     </div>
   )
 }
