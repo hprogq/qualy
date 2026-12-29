@@ -141,12 +141,16 @@ export const openWaiting = async (page: Page, content: string) => {
   const narrowed = page.getByTestId('narrowed')
   const find = page.getByRole('searchbox', { name: '搜索待审核的申报' })
   await rows.first().waitFor()
-  for (let time = 0; time < 15 && !(await narrowed.isVisible()); time += 1) {
+  // Typed before the page answers, it is lost, and is typed again; a list that
+  // is only slow is left to come.
+  for (let time = 0; time < 5 && !(await narrowed.isVisible()); time += 1) {
     await find.fill('')
     await find.fill(stack.student.businessNo)
-    await page.waitForTimeout(500)
+    await narrowed.waitFor({ timeout: 5_000 }).catch(() => {})
   }
-  const claim = rows.filter({ hasText: content })
+  await narrowed.waitFor()
+  // somebody else's claim of the same thing would open as well
+  const claim = rows.filter({ hasText: content }).filter({ hasText: stack.student.displayName })
   await expect.poll(() => claim.count(), { timeout: 20_000 }).toBeGreaterThan(0)
   await press(claim.first(), page.getByTestId('bench'))
 }
