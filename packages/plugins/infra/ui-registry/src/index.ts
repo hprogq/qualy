@@ -4,6 +4,7 @@ import { Ui } from './plugin.ts'
 import { appApiGroup } from '@qualy/app-contract'
 import { appApiHandlers, layer as serviceLayer } from './server/index.ts'
 import { documentContextProvider } from './document-context.ts'
+import { entrancesLayer } from './entrance.ts'
 
 // The registry-and-manifest plugin, as a description: it owns the surface
 // extension point, provides the registry service, and serves the manifest
@@ -15,6 +16,7 @@ const plugin = Plugin.define(
   Ui.provider,
   documentContextProvider,
   Plugin.layer(serviceLayer),
+  Plugin.layer(entrancesLayer),
   Api.group(appApiGroup, appApiHandlers),
 )
 

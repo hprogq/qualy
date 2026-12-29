@@ -6,6 +6,7 @@ import { appApiGroup } from '@qualy/app-contract'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { layer as manifestLayer } from './manifest.ts'
 import { DocumentContext } from '../document-context.ts'
+import { Entrances } from '../entrance.ts'
 import { UiManifest } from '../service.ts'
 import { Ui } from './registry.ts'
 
@@ -34,8 +35,11 @@ export const appApiHandlers = HttpApiBuilder.group(local, 'app', (handlers) =>
       const locale = yield* requestLocale
       const built = yield* manifest.build(viewer.principal, locale)
       const documentContext = yield* DocumentContext
+      const first = yield* (yield* Entrances).of(viewer.principal)
       return {
         ...built,
+        // a page they are not shown is no page to be sent to
+        ...(first !== null && built.pages.some(({ id }) => id === first) ? { first } : {}),
         context: yield* documentContext.of({ principal: viewer.principal, locale }),
       }
     }),

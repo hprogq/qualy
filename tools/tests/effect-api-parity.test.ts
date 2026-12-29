@@ -80,6 +80,8 @@ describe('the Effect api against the frozen surface', () => {
       // what the whole page reads, by the key of the plugin providing it
       'context',
       'contract',
+      // the page somebody goes through before any other, by its id
+      'first',
       'id',
       'id',
       // who is signed in, as an opaque key: whether a page that lost its

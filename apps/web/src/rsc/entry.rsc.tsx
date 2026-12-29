@@ -25,6 +25,7 @@ import {
 } from '@qualy/ui-contract'
 import { SIGN_IN_PAGE } from '@qualy/auth-contract/sign-in-failure'
 import { withDocumentLocale } from '@qualy/web-rsc/document-locale'
+import { firstPageHref } from '@qualy/web-rsc/first-page'
 import {
   drawnAhead,
   loadSurface,
@@ -404,6 +405,16 @@ async function handle(
     if (fromPage) {
       const refusal = identityRefusal(declared.identity, manifest)
       if (refusal !== undefined) return withCookies(refused(refusal), clearings)
+    }
+    // Somebody with something to answer goes there first, whichever way they
+    // signed in. A page that is open stays as it is: what may not be done
+    // without the answer is refused where it would be done.
+    const first = fromPage ? undefined : firstPageHref(manifest, asked.url)
+    if (first !== undefined) {
+      return withCookies(
+        new Response(null, { status: 302, headers: { ...PRIVATE, location: first } }),
+        clearings,
+      )
     }
     // every other read says whose the document is
     const scope: RenderRequest = {

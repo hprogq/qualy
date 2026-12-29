@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./package.json": "./package.json",
     "./document-context": "./src/document-context.ts",
+    "./entrance": "./src/entrance.ts",
     "./plugin": "./src/plugin.ts",
     "./server": "./src/server/index.ts",
     "./server/authorizer": "./src/server/authorizer.ts",

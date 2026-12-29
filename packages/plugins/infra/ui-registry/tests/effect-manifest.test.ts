@@ -26,6 +26,7 @@ import { CurrentViewer, Viewer } from '@qualy/auth-contract/session'
 import { appApiHandlers } from '../src/server/index.ts'
 import { UiAuthorizer } from '../src/server/authorizer.ts'
 import { DocumentContext } from '../src/document-context.ts'
+import { Entrances } from '../src/entrance.ts'
 import { layer as manifestLayer } from '../src/server/manifest.ts'
 import { UiManifest } from '../src/service.ts'
 import { registerSurfaces, uiLayer } from '../src/server/registry.ts'
@@ -182,6 +183,8 @@ const api = Api.local(appApiGroup)
 const handlers = appApiHandlers
 
 let scope: Scope.Closeable
+/** the page somebody would be sent to first, as a plugin asks for it */
+let asked: `${string}/${string}` | null = null
 
 beforeAll(async () => {
   // the authorizer goes in at the application level, not into the manifest
@@ -206,6 +209,10 @@ beforeAll(async () => {
           DocumentContext.of({
             of: (reader) => Effect.succeed({ 'probe/words': { locale: reader.locale } }),
           }),
+        ),
+        Layer.succeed(
+          Entrances,
+          Entrances.of({ add: () => Effect.void, of: () => Effect.sync(() => asked) }),
         ),
         // the endpoint says who is asking through this middleware; a stub that
         // always reports the same viewer is enough to prove the wiring
@@ -238,6 +245,20 @@ describe('the manifest over the wire', () => {
     const response = await fetch(`http://127.0.0.1:${port}/api/app/manifest`)
     const body = (await response.json()) as { pages: { id: string }[] }
     expect(body.pages.map((page) => page.id)).toContain('test/gated')
+  })
+
+  it('names the page somebody goes through first, while there is one they have', async () => {
+    const first = async () => {
+      const response = await fetch(`http://127.0.0.1:${port}/api/app/manifest`)
+      return ((await response.json()) as { first?: string }).first
+    }
+    expect(await first()).toBeUndefined()
+    asked = 'test/member'
+    expect(await first()).toBe('test/member')
+    // a page nobody frames is none to be sent to
+    asked = 'test/orphan'
+    expect(await first()).toBeUndefined()
+    asked = null
   })
 
   it('says what a page is about to whoever may see the page', async () => {

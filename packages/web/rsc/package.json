@@ -8,6 +8,7 @@
   "exports": {
     "./document-locale": "./src/document-locale.ts",
     "./queries": "./src/queries.ts",
+    "./first-page": "./src/first-page.ts",
     "./first-screen": "./src/first-screen.tsx",
     "./front": "./src/front.ts",
     "./reads": "./src/reads.ts",

@@ -72,6 +72,9 @@ export const appApiGroup = HttpApiGroup.make('app').add(
       // session ran out asks for it again and carries on only if the person
       // who signed back in is the one it was working for. Absent for nobody.
       identity: Schema.optional(Schema.String),
+      // the page they go through before any other, while it has something to
+      // ask of them: a new document is sent there first
+      first: Schema.optional(namespaced),
       layouts: Schema.Array(layout),
       pages: Schema.Array(page),
       collections: Schema.Record(Schema.String, Schema.Array(Schema.Unknown)),
