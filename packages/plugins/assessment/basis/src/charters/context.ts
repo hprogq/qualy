@@ -47,6 +47,17 @@ export const libraryContext = Effect.gen(function* () {
     return { charter, edition }
   })
 
+  /** the text of a charter as its keepers have it: what is in hand, or what is in force where nothing is */
+  const holdText = Effect.fnUntraced(function* (as: Principal, charterId: string) {
+    const charter = yield* access.hold(as, charterId)
+    const id = charter.draftEditionId ?? charter.currentEditionId
+    const edition = id === null ? null : yield* editionOf(as.tenantId, id, true)
+    if (edition === null || !['proofreading', 'published'].includes(edition.state)) {
+      return yield* new CharterRefused({ reason: 'not-proofreading' })
+    }
+    return { charter, edition }
+  })
+
   /** whether a model may be asked anything for the library of this institution */
   const assisted = (tenantId: string) =>
     Effect.map(features.refusal(tenantId, LIBRARY), (refusal) => refusal === null)
@@ -57,6 +68,7 @@ export const libraryContext = Effect.gen(function* () {
     assisted,
     access,
     holdDraft,
+    holdText,
     audit: yield* Audit,
     storage: yield* Storage,
     documents: yield* Documents,

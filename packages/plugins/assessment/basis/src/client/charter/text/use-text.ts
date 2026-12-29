@@ -16,7 +16,7 @@ import * as m from '#messages'
 // sure in a scan is settled at once, on the page and with the server.
 
 const NOTHING: TextMoment = {
-  text: { rows: [], dropped: [] },
+  text: { rows: [], dropped: [], arranged: false },
   unsaved: false,
   undoable: false,
   redoable: false,

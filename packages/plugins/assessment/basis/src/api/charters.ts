@@ -201,8 +201,16 @@ const droppedView = Schema.Struct({
   ),
 })
 
-/** words that stand in a clause, exactly as they stand there */
-const quote = Schema.Struct({ clauseId: Schema.String, words: Schema.String })
+/** words that stand in a paragraph of the file, exactly as they stand there */
+const quote = Schema.Struct({ passage: Schema.String, words: Schema.String })
+/** a paragraph of the file without a number, by the line it begins with and by which of them it is */
+const paragraph = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  seat: Schema.NullOr(Schema.Number),
+  lines: Schema.Array(Schema.String),
+  text: Schema.String,
+})
 const draftsView = Schema.Struct({
   points: Schema.Array(
     Schema.Struct({
@@ -222,6 +230,8 @@ const contentView = Schema.Struct({
   clauses: Schema.Array(Schema.Struct({ ...clauseView.fields, uses: Schema.Number })),
   doubts: Schema.Array(doubtView),
   dropped: Schema.Array(droppedView),
+  /** the paragraphs of a file most of which has no numbers; none for any other */
+  paragraphs: Schema.Array(paragraph),
   pages: Schema.Array(
     Schema.Struct({
       number: Schema.Number,
@@ -272,10 +282,6 @@ const label = boundedText(63)
 const topic = boundedText(255)
 const body = boundedText(40_000)
 
-const taken = Schema.Array(
-  Schema.Struct({ at: Schema.Int, text: boundedText(1_000).check(Schema.isPattern(/\S/)) }),
-).check(Schema.isMaxLength(200))
-
 /** a text as somebody has it on the page, from its first clause to its last */
 const text = Schema.Struct({
   clauses: Schema.Array(
@@ -291,12 +297,16 @@ const text = Schema.Struct({
         body,
         lines: Schema.Array(Schema.String).check(Schema.isMaxLength(5_000)),
         gap: Schema.Boolean,
+        /** a model drafted it out of its lines, and somebody took it */
+        drafted: Schema.optional(Schema.Boolean),
       }),
       /** one that nobody touched */
       Schema.Struct({ id: uuidInput }),
     ]),
   ).check(Schema.isMaxLength(5_000)),
   dropped: Schema.Array(droppedView).check(Schema.isMaxLength(5_000)),
+  /** points a model made of the file are in it: what it proposed is done with */
+  arranged: Schema.optional(Schema.Boolean),
 })
 
 const arrived = Schema.Struct({ charterId: Schema.String, editionId: Schema.String })
@@ -495,13 +505,6 @@ export const charterEndpoints = [
   HttpApiEndpoint.delete('leaveCharterDrafts', '/assessment/charters/:charterId/drafts', {
     ...charterParams,
     error: refusals,
-  }).middleware(Authenticated),
-  HttpApiEndpoint.post('takeCharterDrafts', '/assessment/charters/:charterId/drafts/taken', {
-    ...charterParams,
-    /** of each list which are taken, by their places on it, and as what */
-    payload: Schema.Struct({ revision, points: taken, disputes: taken, open: taken }),
-    success: after,
-    error: [...refusals, CharterChanged],
   }).middleware(Authenticated),
   HttpApiEndpoint.post('publishCharter', '/assessment/charters/:charterId/publications', {
     ...charterParams,

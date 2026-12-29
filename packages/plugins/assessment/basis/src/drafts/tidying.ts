@@ -15,7 +15,7 @@ import { quoteIn } from './quotes.ts'
 // settled it says so. None of it is part of anything until somebody took it.
 
 export interface Passage {
-  /** the clause it is */
+  /** what it is known by */
   readonly id: string
   readonly text: string
 }
@@ -95,7 +95,7 @@ export const founded = (
   const quote = (name: string, words: string): Quote | null => {
     const passage = passages.get(name.trim().toUpperCase())
     const found = passage && quoteIn(passage.text, words)
-    return found ? { clauseId: passage.id, words: found } : null
+    return found ? { passage: passage.id, words: found } : null
   }
   /** words that are not where they were said to be may be in another of the passages named */
   const quotes = (names: readonly string[], words: readonly string[]): readonly Quote[] => {
@@ -104,24 +104,24 @@ export const founded = (
       const order = own === undefined ? names : [own, ...names.filter((name) => name !== own)]
       return order.map((name) => quote(name, said)).find((one) => one !== null) ?? []
     })
-    return [...new Map(found.map((one) => [`${one.clauseId} ${one.words}`, one])).values()]
+    return [...new Map(found.map((one) => [`${one.passage} ${one.words}`, one])).values()]
   }
   const wholes = (from: readonly Quote[]) =>
     [...passages.values()]
-      .filter(({ id }) => from.some(({ clauseId }) => clauseId === id))
+      .filter(({ id }) => from.some(({ passage }) => passage === id))
       .map(({ text }) => text)
   /** the sentence that gives these numbers and says most of the same, where the ones quoted do not */
   const givenBy = (text: string, figures: readonly number[]): Quote | null => {
     const [best] = [...passages.values()]
       .flatMap(({ id, text: whole }) =>
-        sentencesOf(whole).map((words) => ({ clauseId: id, words, like: likeness(text, words) })),
+        sentencesOf(whole).map((words) => ({ passage: id, words, like: likeness(text, words) })),
       )
       .filter(({ words, like }) => {
         const given = figuresOf(words)
         return like >= SAYS_THE_SAME && figures.every((figure) => given.has(figure))
       })
       .toSorted((a, b) => b.like - a.like)
-    return best === undefined ? null : { clauseId: best.clauseId, words: best.words }
+    return best === undefined ? null : { passage: best.passage, words: best.words }
   }
   return {
     points: answer.points.flatMap(({ text, from: names, words }) => {

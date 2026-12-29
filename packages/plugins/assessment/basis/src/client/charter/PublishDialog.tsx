@@ -1,10 +1,12 @@
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
 import { useQueryClient } from '@tanstack/react-query'
+import { ToldNote } from '@qualy/ui/folio'
 import { toast } from '@qualy/ui/toast'
 import { useLocale } from '@qualy/web-i18n'
 import { useQuery } from '@qualy/web-runtime/query'
 import { basisApi, type Charter } from '../api.ts'
 import { PublishWindow } from '../kit/PublishWindow.tsx'
+import { AiKey } from '../kit/Sparkle.tsx'
 import { refusalWords } from '../words/refusal-words.ts'
 import { labelOf } from './going-out.ts'
 import { charterRead, contentRead } from './reads.ts'
@@ -16,6 +18,8 @@ export function PublishCharter({
   first,
   sums,
   busy,
+  loose = false,
+  onArrange,
   onPublish,
   onCompare,
   onClose,
@@ -24,6 +28,10 @@ export function PublishCharter({
   readonly first: string
   readonly sums: readonly string[]
   readonly busy: boolean
+  /** nothing in it has a number to refer to it by */
+  readonly loose?: boolean
+  /** has a model put it in order first; missing where no model may be asked */
+  readonly onArrange?: (() => void) | undefined
   readonly onPublish: (label: string) => void
   readonly onCompare?: (() => void) | undefined
   readonly onClose: () => void
@@ -41,9 +49,19 @@ export function PublishCharter({
       }
       says={charter.uses > 0 ? m.charter_usesKeep() : m.dictionary_publishHint()}
       busy={busy}
+      {...(loose ? { go: m.publish_anyway() } : {})}
+      {...(loose && onArrange !== undefined
+        ? { beside: <AiKey onClick={onArrange}>{m.arrange_title()}</AiKey> }
+        : {})}
       onPublish={onPublish}
       onClose={onClose}
-    />
+    >
+      {loose && (
+        <ToldNote due>
+          {onArrange === undefined ? m.publish_loose() : m.publish_looseAdvice()}
+        </ToldNote>
+      )}
+    </PublishWindow>
   )
 }
 

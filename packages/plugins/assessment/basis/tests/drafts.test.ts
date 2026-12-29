@@ -100,21 +100,52 @@ describe.runIf(postgresAvailable)('what a model proposes', () => {
           const working = yield* w.draftOf(charterId)
           yield* w.tidy(editionId)
           const drafted = yield* w.draftOf(charterId)
-          const stray = yield* refusalOf(
-            w.charters.takeDrafts(w.admin, charterId, drafted.edition.revision, {
-              points: [{ at: 9, text: '不在单子上' }],
-              disputes: [],
-              open: [],
-            }),
+          const { drafts, revision } = drafted.edition
+          // what somebody took of it is part of the text once they save that
+          const taken = yield* w.charters.save(
+            w.admin,
+            charterId,
+            { editionId, revision },
+            {
+              clauses: [
+                {
+                  id: null,
+                  kind: 'clause',
+                  depth: 0,
+                  label: '1.',
+                  topic: '',
+                  topicDrafted: false,
+                  body: drafts!.points[0]!.text,
+                  lines: before.paragraphs[0]!.lines,
+                  gap: false,
+                  drafted: true,
+                },
+              ],
+              dropped: [
+                {
+                  why: 'arranged',
+                  lines: before.clauses.flatMap(({ lines }) => lines),
+                  text: before.clauses.map(({ body }) => body).join('\n'),
+                },
+              ],
+              arranged: true,
+            },
           )
-          yield* w.charters.takeDrafts(w.admin, charterId, drafted.edition.revision, {
-            points: [{ at: 0, text: drafted.edition.drafts!.points[0]!.text }],
-            disputes: [{ at: 0, text: '满三十个小时记一分，每年最多三分。' }],
-            open: [],
-          })
           const after = yield* w.draftOf(charterId)
           yield* w.publish(charterId)
-          return { before, working, drafted, stray, after }
+          // it reads the file and not the text there is by now, and what is in force may be asked about as well
+          yield* w.charters.tidy(w.admin, charterId)
+          yield* w.tidy(editionId)
+          const again = yield* w.charters.content(w.admin, charterId, editionId)
+          const { ids } = yield* w.charters.save(
+            w.admin,
+            charterId,
+            { editionId, revision: again.edition.revision },
+            { clauses: again.clauses.map(({ id }) => ({ id })), dropped: [], arranged: true },
+          )
+          const next = yield* w.draftOf(charterId)
+          const past = yield* w.charters.content(w.admin, charterId, editionId)
+          return { before, working, drafted, taken, after, again, ids, next, past }
         }),
       {
         tidy: () => ({
@@ -150,14 +181,16 @@ describe.runIf(postgresAvailable)('what a model proposes', () => {
         }),
       },
     )
-    const { before, working, drafted, after } = result
+    const { before, working, drafted, after, again, next, past } = result
     expect(before.edition.tidying).toBe('proposed')
     expect(working.edition).toMatchObject({ tidying: 'working', drafts: null })
     const { drafts } = drafted.edition
     expect(drafts!.points.map(({ odd }) => odd)).toEqual([false, true])
+    // by the paragraph of the file it is of, which are counted as they stand there
+    expect(before.paragraphs.map(({ seat }) => seat)).toEqual([1, 2, 3, 4, 5, 6])
     expect(drafts!.points[0]!.from).toEqual([
       {
-        clauseId: before.clauses[0]!.id,
+        passage: before.paragraphs[0]!.id,
         words: '十个人以下的单位至少给一个，十个人以上的还是按百分之十五，四舍五入',
       },
     ])
@@ -165,30 +198,57 @@ describe.runIf(postgresAvailable)('what a model proposes', () => {
     expect(drafts!.open).toMatchObject([{ about: '献血是否计入志愿服务' }])
     // nobody's work is thrown away because a model was slow
     expect(drafted.edition.revision).toBe(before.edition.revision)
-    expect(result.stray).toBe('ASSESSMENT_CHARTER_CHANGED')
     expect(after.edition).toMatchObject({ tidying: 'done', drafts: null })
     expect(
-      after.clauses
-        .slice(0, 2)
-        .map(({ topic, body, origin, lines }) => [topic, body, origin, lines]),
+      after.clauses.map(({ label, body, origin, lines }) => [label, body, origin, lines]),
     ).toEqual([
       [
-        '',
+        '1.',
         '10 人以下的单位至少分配 1 个名额，10 人以上的按人数的 15% 分配，四舍五入。',
         'drafted',
-        before.clauses[0]!.lines,
-      ],
-      [
-        '时长折算为分值的标准',
-        '满三十个小时记一分，每年最多三分。',
-        'drafted',
-        [...before.clauses[3]!.lines, ...before.clauses[4]!.lines],
+        before.paragraphs[0]!.lines,
       ],
     ])
-    // and what was said stays as it was said
-    expect(after.clauses.slice(2).map(({ body }) => body)).toEqual(
-      before.clauses.map(({ body }) => body),
+    // the paragraphs of the file are what they were, whatever the text says by now
+    expect(after.paragraphs).toEqual(before.paragraphs)
+    expect(again.edition).toMatchObject({ state: 'published', tidying: 'drafted' })
+    expect(again.edition.drafts!.points[0]!.from).toEqual(drafts!.points[0]!.from)
+    // taken into the next edition, it is done with in both
+    expect(result.ids).toEqual(next.clauses.map(({ id }) => id))
+    expect([next.edition.number, next.edition.tidying]).toEqual([2, 'done'])
+    expect(past.edition).toMatchObject({ tidying: 'done', drafts: null })
+  })
+
+  it('is for its keepers alone until somebody took it', async () => {
+    const { result } = await inWorld(
+      'bd-keepers',
+      (w) =>
+        Effect.gen(function* () {
+          yield* w.open
+          const { charterId, editionId } = yield* w.bring(w.units.root, words(TALK), '例会.txt')
+          yield* w.publish(charterId)
+          yield* w.charters.tidy(w.admin, charterId)
+          yield* w.tidy(editionId)
+          yield* w.manages(w.users.reviewer, w.units.south)
+          const south = w.principal(w.users.reviewer)
+          const { edition, paragraphs } = yield* w.charters.content(south, charterId, editionId)
+          return {
+            edition,
+            paragraphs,
+            refused: yield* refusalOf(w.charters.tidy(south, charterId)),
+          }
+        }),
+      {
+        tidy: () => ({
+          points: [
+            { text: '借调人员计入现单位。', from: ['P3'], words: ['借调的算在现在干活的那个单位'] },
+          ],
+        }),
+      },
     )
+    expect(result.edition).toMatchObject({ tidying: null, drafts: null })
+    expect(result.paragraphs).toEqual([])
+    expect(result.refused).toBe('ACCESS_DENIED')
   })
 
   it('says so where nobody could be asked, and forgets what nobody wants', async () => {

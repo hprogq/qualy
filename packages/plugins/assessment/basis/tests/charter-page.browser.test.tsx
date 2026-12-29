@@ -560,73 +560,160 @@ describe('a charter that goes out', () => {
   })
 })
 
-describe('the points a model made of long passages', () => {
-  const passage = (at: number) => clause(at, { label: '', depth: 0 })
-  const drafted = () =>
+describe('a text without numbers', () => {
+  const SAID = [
+    '下午碰头的时候意见基本一致，我整理一下。',
+    '每次按两个小时记，不满的不记。',
+    '一天算六个小时，原来是这么说的。',
+    '一天算八个小时，按新的来。',
+    '周末怎么算再议。',
+  ]
+  const paragraph = (at: number) => ({
+    id: `1-${String(at)}`,
+    path: '',
+    seat: at,
+    lines: [`1-${String(at)}`],
+    text: SAID[at - 1]!,
+  })
+  const talk = (more: Partial<Content> = {}, charter: Partial<Charter> = {}) =>
     charterServer({
-      charter: { assisted: true },
+      charter: { assisted: true, ...charter },
       content: {
-        edition: edition({ tidying: 'drafted', paged: false }),
-        clauses: [passage(1), passage(2)],
-        drafts: {
-          points: [
-            {
-              text: '每次记录 2 小时。',
-              from: [{ clauseId: passage(1).id, words: '第 1 条' }],
-              odd: false,
-            },
-            {
-              text: '全年不超过 90 小时。',
-              from: [{ clauseId: passage(2).id, words: '第 2 条' }],
-              odd: true,
-            },
-          ],
-          disputes: [
-            {
-              about: '一天算几小时',
-              sides: [
-                { clauseId: passage(1).id, words: '一天算 6 小时' },
-                { clauseId: passage(2).id, words: '一天算 8 小时' },
-              ],
-            },
-          ],
-          open: [{ about: '周末怎么算', from: { clauseId: passage(2).id, words: '周末再议' } }],
-        },
+        edition: edition({ tidying: 'proposed', paged: false }),
+        clauses: SAID.map((body, at) => clause(at + 1, { label: '', depth: 0, body })),
+        paragraphs: SAID.map((_, at) => paragraph(at + 1)),
+        ...more,
       },
     })
+  const DRAFTS: NonNullable<Content['drafts']> = {
+    points: [
+      {
+        text: '每次按 2 小时记录。',
+        from: [
+          { passage: '1-2', words: '每次按两个小时记' },
+          { passage: '1-3', words: '原来是这么说的' },
+        ],
+        odd: false,
+      },
+      { text: '全年不超过 90 小时。', from: [{ passage: '1-2', words: '不满的不记' }], odd: true },
+    ],
+    disputes: [
+      {
+        about: '一天算几小时',
+        sides: [
+          { passage: '1-3', words: '一天算六个小时' },
+          { passage: '1-4', words: '一天算八个小时' },
+        ],
+      },
+    ],
+    open: [{ about: '周末怎么算', from: { passage: '1-5', words: '周末怎么算再议' } }],
+  }
+  const key = () => page.getByTestId('arrange')
 
-  it('are taken as somebody decides about each of them', async () => {
-    const server = drafted()
+  it('has its paragraphs counted as they stand in the file, and is asked about once', async () => {
+    const server = talk()
     await open(server)
-    const take = page.getByTestId('drafts-take')
-    await expect.element(take).toBeEnabled()
-    // one whose number is not in the file is not chosen by itself
-    const ticks = page.getByRole('checkbox')
-    await expect.element(ticks.nth(0)).toBeChecked()
-    await expect.element(ticks.nth(1)).not.toBeChecked()
-    // of two that contradict each other neither is
-    await expect.element(ticks.nth(2)).not.toBeChecked()
-    await page.getByRole('radio', { name: /8 小时/ }).click()
-    await expect.element(ticks.nth(2)).toBeChecked()
-    // and what was left open stays out until somebody writes down what came of it
-    const settle = page.getByRole('radiogroup', { name: '周末怎么算' }).getByRole('radio').nth(1)
-    await settle.click()
-    await expect.element(ticks.nth(3)).not.toBeChecked()
-    await userEvent.keyboard('周末按平日计算')
-    await expect.element(ticks.nth(3)).toBeChecked()
-    await take.click()
+    await expect.element(clauses().first()).toBeVisible()
+    expect(shown().slice(0, 2)).toEqual([`1 ${SAID[0]!}`, `2 ${SAID[1]!}`])
+    // beside a flow of words it would only say the same twice
+    expect(document.querySelectorAll('[data-sheet]')).toHaveLength(0)
+    await page.getByTestId('text-beside').click()
+    await expect.poll(() => document.querySelectorAll('[data-sheet]').length).toBe(1)
+    const says = page.getByTestId('arrange-says')
+    await expect.element(says).toHaveTextContent(m.arrange_suggest())
+    await says.getByRole('button', { name: m.arrange_shut() }).click()
+    await expect.element(says).not.toBeInTheDocument()
+    expect(server.sent.map(({ to }) => to)).toEqual(['leaveCharterDrafts'])
+    // the way to it stays
+    await key().click()
+    await expect.element(key()).toHaveTextContent(m.arrange_working())
+    await expect.element(key()).toBeDisabled()
+  })
+
+  it('is put in order as somebody decides about each point, and can have its own words back', async () => {
+    const server = talk({
+      edition: edition({ tidying: 'drafted', paged: false }),
+      drafts: DRAFTS,
+    })
+    await open(server)
+    const points = page.getByTestId('arranged-point')
     await expect
-      .poll(() => server.sent.at(-1))
-      .toEqual({
-        to: 'takeCharterDrafts',
-        payload: {
-          revision: 3,
-          points: [{ at: 0, text: '每次记录 2 小时。' }],
-          disputes: [{ at: 0, text: '一天算 8 小时' }],
-          open: [{ at: 0, text: '周末按平日计算' }],
-        },
+      .poll(() => points.elements().map((one) => one.dataset['way']))
+      .toEqual(['take', undefined])
+    const go = page.getByTestId('arrange-take')
+    // a number that is nowhere in the file, and two that say different things, wait for somebody
+    await expect.element(go).toBeDisabled()
+    await expect.element(page.getByText(m.arrange_waits({ count: 2 }))).toBeVisible()
+    await expect
+      .element(page.getByRole('button', { name: `周末怎么算 ${m.clause_passage({ number: 5 })}` }))
+      .toBeVisible()
+    await points.nth(1).getByRole('radio', { name: m.arrange_change() }).click()
+    await page
+      .getByRole('textbox', { name: m.arrange_words({ number: 2 }) })
+      .fill('不满两小时的不记录。')
+    await page.getByRole('radio', { name: /八个小时/ }).click()
+    await expect.element(go).toBeEnabled()
+    // where a point is from is lit in the file while it is looked at
+    await expect.poll(() => clauses().nth(3).element().hasAttribute('data-chosen')).toBe(true)
+    await go.click()
+    await expect
+      .poll(shown)
+      .toEqual(['1. 每次按 2 小时记录。', '2. 不满两小时的不记录。', '3. 一天算八个小时'])
+    await expect
+      .element(
+        clauses()
+          .first()
+          .getByText(m.clause_passages({ from: 2, to: 3 })),
+      )
+      .toBeVisible()
+    await expect.element(page.getByTestId('left-out')).toHaveTextContent(m.left_count({ count: 1 }))
+    // it is an act on the page like every other one
+    await page.getByTestId('text-undo').click()
+    await expect.poll(() => points.elements().length).toBe(2)
+    await points.nth(1).getByRole('radio', { name: m.arrange_refuse() }).click()
+    await page.getByRole('radio', { name: m.arrange_neither() }).click()
+    await go.click()
+    await expect.poll(shown).toEqual(['1. 每次按 2 小时记录。'])
+    await save().click()
+    await expect
+      .poll(() => sentText(server))
+      .toMatchObject({
+        clauses: [
+          {
+            id: null,
+            label: '1.',
+            body: '每次按 2 小时记录。',
+            lines: ['1-2', '1-3'],
+            drafted: true,
+          },
+        ],
+        dropped: [{ why: 'arranged' }],
+        arranged: true,
       })
-    await expect.element(take).not.toBeInTheDocument()
+    await expect.element(save()).toBeDisabled()
+    // and what was proposed is done with
+    expect(points.elements()).toHaveLength(0)
+    await expect.element(key()).toBeEnabled()
+  })
+
+  it('goes out only in spite of that', async () => {
+    const server = talk()
+    await open(server)
+    await publish().click()
+    const dialog = page.getByRole('dialog')
+    await expect.element(dialog.getByText(m.publish_looseAdvice())).toBeVisible()
+    await expect.element(page.getByTestId('charter-publish')).toHaveTextContent(m.publish_anyway())
+    await dialog.getByRole('button', { name: m.arrange_title() }).click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(server.sent.map(({ to }) => to)).toEqual(['tidyCharter'])
+  })
+
+  it('is said to be without numbers where no model may be asked, and nothing is offered', async () => {
+    await open(talk({}, { assisted: false }))
+    await expect.element(clauses().first()).toBeVisible()
+    expect(key().elements()).toHaveLength(0)
+    await publish().click()
+    await expect.element(page.getByText(m.publish_loose())).toBeVisible()
   })
 })
 
@@ -1145,8 +1232,8 @@ describe('what a model is at work on', () => {
         getCharterContent: () => Effect.succeed(contentOf({ edition: at() })),
       },
     })
-    await expect.element(page.getByText(m.drafts_working())).toBeVisible()
+    await expect.element(page.getByText(m.arrange_working())).toBeVisible()
     working = false
-    await expect.element(page.getByText(m.drafts_failed()), { timeout: 6_000 }).toBeVisible()
+    await expect.element(page.getByText(m.arrange_failed()), { timeout: 6_000 }).toBeVisible()
   })
 })

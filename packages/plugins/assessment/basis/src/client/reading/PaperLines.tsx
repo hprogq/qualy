@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { cellsSeen } from '../../charters/clause-parts.ts'
 
@@ -29,7 +28,8 @@ const styles = stylex.create({
     paddingBlock: 4,
     borderRadius: 4,
   },
-  on: { backgroundColor: 'rgb(28 27 24 / 0.055)' },
+  // as a place on a page is lit
+  on: { backgroundColor: 'rgb(241 208 120 / 0.34)' },
   off: { color: '#76736d' },
   number: {
     paddingInlineEnd: 6,
@@ -57,14 +57,7 @@ export interface Paragraph {
   readonly number?: number | undefined
 }
 
-export function PaperLines({
-  lines,
-  draw,
-}: {
-  readonly lines: readonly Paragraph[]
-  /** how the words of a paragraph are drawn; as they are, where nobody says */
-  readonly draw?: (text: string) => ReactNode
-}) {
+export function PaperLines({ lines }: { readonly lines: readonly Paragraph[] }) {
   return (
     <div data-sheet="" {...stylex.props(styles.sheet)}>
       {lines.map(({ key, text, level, cells, on, off, number }) => (
@@ -78,7 +71,7 @@ export function PaperLines({
           <span {...stylex.props(styles.number)}>{number}</span>
           {cells === undefined ? (
             <span {...stylex.props(styles.words, level !== undefined && styles.heading)}>
-              {draw === undefined ? text : draw(text)}
+              {text}
             </span>
           ) : (
             <span {...stylex.props(styles.cells)}>

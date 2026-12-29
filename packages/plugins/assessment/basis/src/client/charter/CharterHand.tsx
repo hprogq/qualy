@@ -9,7 +9,6 @@ import {
   FolioRise,
   FolioSheet,
   FootSpace,
-  ToldNote,
   type WayBack,
 } from '@qualy/ui/folio'
 import { Seek } from '@qualy/web-table/seek'
@@ -47,7 +46,6 @@ export function CharterHand({
   publishKey,
   writes,
   arriving,
-  note,
   busy,
   acts,
   onSettle,
@@ -64,7 +62,6 @@ export function CharterHand({
   readonly writes: boolean
   /** what there is to say of it for as long as nobody can read it */
   readonly arriving: ReactNode
-  readonly note: ReactNode
   readonly busy: boolean
   /** what may be done with the clause that is looked at */
   readonly acts: (clause: Clause) => ReactNode
@@ -114,11 +111,6 @@ export function CharterHand({
               <div {...stylex.props(styles.seek)}>
                 <Seek whole label={m.text_find()} sought={find} onSeek={setFind} />
               </div>
-              {note !== undefined && (
-                <div {...stylex.props(styles.note)}>
-                  <ToldNote>{note}</ToldNote>
-                </div>
-              )}
               <TextRows
                 text={text}
                 hand={hand}

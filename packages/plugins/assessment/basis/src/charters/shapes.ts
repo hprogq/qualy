@@ -64,6 +64,8 @@ export const WHYS = [
   'letter',
   /** who sent it out and when stands under it */
   'closing',
+  /** points that were made of it have taken its place */
+  'arranged',
   /** somebody took it out */
   'removed',
 ] as const
@@ -85,9 +87,10 @@ export type Remark =
   /** there are pages nobody could read: they are pictures, and there is no model to ask */
   | 'pages-not-read'
 
-/** words that stand in a clause, exactly as they stand there */
+/** words that stand in a paragraph of the file, exactly as they stand there */
 export interface Quote {
-  readonly clauseId: string
+  /** the paragraph, by the line it begins with */
+  readonly passage: string
   readonly words: string
 }
 

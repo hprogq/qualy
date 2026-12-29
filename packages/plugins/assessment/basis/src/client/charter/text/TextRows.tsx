@@ -13,6 +13,7 @@ import { cutsIn } from './cuts.ts'
 import { doubtsAt } from './doubts.ts'
 import { seatsOf } from './layout.ts'
 import { RowTools } from './RowTools.tsx'
+import { isLoose, type Paragraph, paragraphsNamed, paragraphsOn } from './paragraphs.ts'
 import type { Row, Text } from './state.ts'
 import { type Hand, withUnder } from './use-hand.ts'
 import { paper } from './widths.stylex.ts'
@@ -57,6 +58,7 @@ const styles = stylex.create({
 })
 
 const NO_DOUBTS: readonly never[] = []
+const NO_PARAGRAPHS: readonly Paragraph[] = []
 
 /** what one of them may do, or undefined where that is nothing for it */
 const mayOf = (text: Text, row: Row, at: number) => {
@@ -89,7 +91,8 @@ export function TextRows({
   window,
   readable = false,
   toolsOf,
-  children,
+  paragraphs = NO_PARAGRAPHS,
+  bold,
 }: {
   readonly text: Text
   readonly hand: Hand
@@ -108,10 +111,22 @@ export function TextRows({
   readonly readable?: boolean
   /** what may be done with a clause that is only read */
   readonly toolsOf?: ((row: Row, name: string) => ReactNode) | undefined
-  readonly children?: ReactNode
+  /** the paragraphs of its file, where most of that has no numbers */
+  readonly paragraphs?: readonly Paragraph[]
+  /** words that are set to be seen first, by the clause they stand in */
+  readonly bold?: ReadonlyMap<string, readonly string[]>
 }) {
   const { rows } = text
-  const seats = useMemo(() => seatsOf(rows), [rows])
+  /** nothing in it has a number: its paragraphs are counted, as they stand in the file */
+  const counted = isLoose(text, paragraphs)
+  const seats = useMemo(
+    () => (counted ? rows.map(() => ({ from: 0, room: 38, deep: 0 })) : seatsOf(rows)),
+    [rows, counted],
+  )
+  const seatOf = useMemo(
+    () => new Map(paragraphs.flatMap(({ lines, seat }) => lines.map((line) => [line, seat]))),
+    [paragraphs],
+  )
   const names = useMemo(() => {
     const places = placesOf(rows.map((row) => ({ ...row, id: row.uid })))
     return rows.map((row) =>
@@ -146,7 +161,6 @@ export function TextRows({
           </p>
         )}
       </header>
-      {children}
       {rows.length === 0 && <p {...stylex.props(styles.nothing)}>{m.text_nothing()}</p>}
       {rows.map((row, at) => {
         const { uid } = row
@@ -196,6 +210,11 @@ export function TextRows({
               ) : null
             }
             cited={readable ? row.uses : 0}
+            count={counted ? (seatOf.get(row.lines[0] ?? '') ?? null) : null}
+            source={
+              row.origin === 'drafted' ? paragraphsNamed(paragraphsOn(paragraphs, row.lines)) : ''
+            }
+            bold={bold?.get(uid)}
             hand={writes ? hand.rows : null}
           />
         )

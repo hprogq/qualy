@@ -163,6 +163,7 @@ export const leave = (text: Text, uids: ReadonlySet<string>): Text => {
     }
   })
   return {
+    ...text,
     rows: inOrder(text.rows.filter(({ uid }) => !gone.has(uid))),
     dropped: [...text.dropped, ...left],
   }
@@ -205,7 +206,11 @@ export const putBack = (text: Text, places: readonly number[]): Text => {
     rows = [...rows.slice(0, last + 1), ...own, ...rows.slice(last + 1)]
   }
   const gone = new Set(places)
-  return { rows: inOrder(rows), dropped: text.dropped.filter((_, at) => !gone.has(at)) }
+  return {
+    ...text,
+    rows: inOrder(rows),
+    dropped: text.dropped.filter((_, at) => !gone.has(at)),
+  }
 }
 
 /** other words for one of them */
@@ -280,4 +285,62 @@ export const settle = (text: Text, doubt: Doubt, says: string): Text => {
   const [topic, body] = [putRight(row.topic, own, says), putRight(row.body, own, says)]
   if (body !== null) return write(text, row.uid, { body })
   return topic === null ? text : write(text, row.uid, { topic })
+}
+
+/** a point a model made of the file, in the words somebody took it in, with the lines it is of */
+export interface ArrangedPoint {
+  readonly body: string
+  readonly lines: readonly string[]
+}
+
+/** a paragraph of the file, or a point that was made of some before */
+const isLoose = ({ kind, label, origin }: Row): boolean =>
+  origin === 'drafted' || (kind === 'clause' && origin === 'file' && label === '')
+
+/**
+ * Puts points in the place of the paragraphs they were made of. What has a
+ * number stays where it is; the paragraphs are left out together, and can be
+ * put back.
+ */
+export const arrange = (text: Text, points: readonly ArrangedPoint[]): Text => {
+  const first = text.rows.findIndex(isLoose)
+  const stays = text.rows.filter((row) => !isLoose(row))
+  const at =
+    first === -1 ? stays.length : text.rows.slice(0, first).filter((row) => !isLoose(row)).length
+  // numbers of their own only where nothing else has any
+  const alone = stays.every(({ kind, label }) => kind === 'section' || label === '')
+  const depth = text.rows[first]?.depth ?? 0
+  const made = points.map(({ body, lines }, n) =>
+    newRow({
+      depth,
+      label: alone ? `${String(n + 1)}.` : '',
+      body,
+      lines,
+      origin: 'drafted',
+    }),
+  )
+  const gone = text.rows.filter((row) => isLoose(row) && row.origin === 'file')
+  return {
+    rows: inOrder([...stays.slice(0, at), ...made, ...stays.slice(at)]),
+    dropped:
+      gone.length === 0
+        ? text.dropped
+        : [
+            ...text.dropped,
+            {
+              why: 'arranged',
+              lines: gone.flatMap(({ lines }) => lines),
+              text: gone.map(({ body }) => body).join('\n'),
+              clauses: gone.map(({ kind, depth: deep, label, topic, body, lines }) => ({
+                kind,
+                depth: deep,
+                label,
+                topic,
+                body,
+                lines,
+              })),
+            },
+          ],
+    arranged: true,
+  }
 }

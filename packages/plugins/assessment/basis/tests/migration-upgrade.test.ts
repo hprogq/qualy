@@ -112,10 +112,14 @@ describe.runIf(postgresAvailable)('the clauses that were published there already
     ] as const) {
       const edition = await id(
         `insert into charter_editions (tenant_id, charter_id, number, state, attachment_id, file_name,
-           title, created_at, created_by, updated_at, updated_by, published_at, published_by)
+           title, created_at, created_by, updated_at, updated_by, published_at, published_by,
+           tidying, drafts)
          values ($1, $2, $3, $4::varchar, $5, 'a.pdf', 'Rules', now(), $6, now(), $6,
            case when $4::varchar = 'published' then now() end,
-           case when $4::varchar = 'published' then $6::uuid end)`,
+           case when $4::varchar = 'published' then $6::uuid end,
+           case when $4::varchar = 'published' then 'done' else 'drafted' end,
+           case when $4::varchar = 'published' then null
+             else '{"points":[],"disputes":[],"open":[]}'::jsonb end)`,
         [tenant, charter, number, state, file, SOMEBODY],
       )
       await db.query(
@@ -134,6 +138,14 @@ describe.runIf(postgresAvailable)('the clauses that were published there already
       { state: 'published', whole: 'Hours count.', label: null },
       { state: 'proofreading', whole: '', label: null },
       { state: 'proofreading', whole: '', label: null },
+    ])
+    // what a model proposed by the clauses there were then is asked for anew, by the paragraphs of the file
+    const { rows: proposed } = await db.query<{ tidying: string; none: boolean }>(
+      `select tidying, drafts is null as none from charter_editions order by number`,
+    )
+    expect(proposed).toEqual([
+      { tidying: 'done', none: true },
+      { tidying: 'proposed', none: true },
     ])
   })
 })

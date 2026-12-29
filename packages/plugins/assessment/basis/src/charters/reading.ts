@@ -13,10 +13,9 @@ import {
   type TaskHandler,
   type TaskPostponed,
 } from '@qualy/plugin-tasks/server'
-import { cut } from '../structure/blocks.ts'
-import { type SourceLine, tidied } from '../structure/lines.ts'
+import type { SourceLine } from '../structure/lines.ts'
 import { type Asking, askingOf, type AskError } from './asking.ts'
-import { type ClauseDraft, clausesOf, type LeftOut } from './clauses.ts'
+import type { ClauseDraft, LeftOut } from './clauses.ts'
 import {
   addClauses,
   addDoubts,
@@ -34,11 +33,12 @@ import {
 import { carried } from './changes.ts'
 import { likenessOf } from './likeness.ts'
 import { type NameFound, nameOf, topicsOf } from './naming.ts'
+import { cutOf, wantsTidying } from './paragraphs.ts'
 import { secretOf } from './pictures.ts'
 import { COPY } from './prompts.ts'
 import { agreedLines, type DoubtDraft, seated, twiceRead } from './scans.ts'
 import type { Dropped, LeftClause, PageLine, Remark, Seen } from './shapes.ts'
-import { type Inlaid, linesOfPage, partsOf, refusalOf, sourceOf } from './source.ts'
+import { type Inlaid, linesOfPage, partsOf, refusalOf } from './source.ts'
 
 // A file from the moment it was handed in to where somebody can proofread it.
 //
@@ -347,12 +347,7 @@ export const aroundPages = (
  * look at in the order in which they stand.
  */
 export const made = (pages: readonly PageRow[]) => {
-  // what a model copied it wrote as one writes it
-  const copied = new Set(pages.flatMap(({ number, seen }) => (seen === null ? [] : [number])))
-  const source = sourceOf(pages).map((line) =>
-    copied.has(line.page) ? line : { ...line, text: tidied(line.text) },
-  )
-  const { clauses, left, name } = clausesOf(cut(source))
+  const { source, clauses, left, name } = cutOf(pages)
   const order = new Map(source.map(({ id }, at) => [id, at]))
   const aside = aroundPages(left)
   const last = new Set(pages.map(({ lines }) => lines.at(-1)?.id))
@@ -483,32 +478,6 @@ const draftedOf = (now: EditionRow, named: NameFound | null): readonly string[] 
     (one) => now[one] === null && named !== null && named[one] !== null,
   ),
 ]
-
-/** so much of a file has no number anybody could refer to it by, and is not little */
-const LOOSE = 0.6
-const LOOSE_LEAST = 300
-/** as many passages under one heading are found by it no better than without */
-const UNDER_ONE = 4
-
-/**
- * Whether most of what a file says stands in passages nobody numbered, with
- * no headings to find them by. How long each is says nothing: talk is written
- * down in many short lines as often as in a few long ones.
- */
-export const wantsTidying = (
-  clauses: readonly Pick<ClauseDraft, 'kind' | 'label' | 'topic' | 'body'>[],
-): boolean => {
-  const lettersOf = (some: readonly Pick<ClauseDraft, 'body'>[]) =>
-    some.reduce((sum, { body }) => sum + [...body].length, 0)
-  const said = clauses.filter(({ kind, body }) => kind === 'clause' && body !== '')
-  const loose = said.filter(({ label, body }) => label === '' && !body.startsWith('|'))
-  const letters = lettersOf(loose)
-  return (
-    letters >= LOOSE_LEAST &&
-    letters >= lettersOf(said) * LOOSE &&
-    loose.length >= UNDER_ONE * (clauses.length - said.length)
-  )
-}
 
 export const readHandler: TaskHandler<Needs> = {
   kind: READ,

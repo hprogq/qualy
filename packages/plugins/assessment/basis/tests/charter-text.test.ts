@@ -3,6 +3,7 @@ import { blocksOf, figuresIn, seenOf, tableOf } from '../src/charters/clause-par
 import { labelled } from '../src/charters/labels.ts'
 import {
   addAfter,
+  arrange,
   leave,
   mayMerge,
   mayMove,
@@ -16,6 +17,7 @@ import {
 } from '../src/client/charter/text/acts.ts'
 import { doubtsAt, spanOf } from '../src/client/charter/text/doubts.ts'
 import { seatsOf } from '../src/client/charter/text/layout.ts'
+import { isLoose, paragraphsOn } from '../src/client/charter/text/paragraphs.ts'
 import { newRow, type Row, sameText, sentOf, type Text } from '../src/client/charter/text/state.ts'
 import { createTextStore } from '../src/client/charter/text/store.ts'
 import type { Doubt } from '../src/client/api.ts'
@@ -44,6 +46,7 @@ const TEXT: Text = {
     row('5', 1, '第二条', '加分不累计。同一事项取最高分。'),
   ],
   dropped: [],
+  arranged: false,
 }
 const set = (...uids: readonly string[]) => new Set(uids)
 const shape = ({ rows }: Text) =>
@@ -107,8 +110,11 @@ describe('clauses that are one, and one that is two', () => {
       ['1-5', '第二条 加分不累计。'],
       ['1-6', '2. 同一事项取最高分。'],
     ])
-    const { text, made } = split({ rows: [own], dropped: [] }, '5', '加分不累计。'.length, (line) =>
-      lines.get(line),
+    const { text, made } = split(
+      { rows: [own], dropped: [], arranged: false },
+      '5',
+      '加分不累计。'.length,
+      (line) => lines.get(line),
     )
     expect(shape(text)).toEqual(['第二条 加分不累计。', '2. 同一事项取最高分。'])
     expect(text.rows.map(({ lines: at }) => at)).toEqual([['1-5'], ['1-6']])
@@ -155,6 +161,7 @@ describe('what is left out', () => {
         { why: 'furniture', lines: ['1-1'], text: '学生手册' },
         { why: 'furniture', lines: ['2-9'], text: '- 2 -' },
       ],
+      arranged: false,
     }
     expect(shape(putBack(text, [0]))[0]).toBe('学生手册')
     // after the last clause that stands before it in the file
@@ -174,7 +181,7 @@ describe('a clause and a heading', () => {
     const { text, made } = addAfter(TEXT, '2')
     expect(text.rows.findIndex(({ uid }) => uid === made)).toBe(4)
     expect(text.rows[4]).toMatchObject({ depth: 1, id: null, origin: 'written' })
-    expect(addAfter({ rows: [], dropped: [] }, null).text.rows).toHaveLength(1)
+    expect(addAfter({ rows: [], dropped: [], arranged: false }, null).text.rows).toHaveLength(1)
   })
 })
 
@@ -244,6 +251,73 @@ describe('a place that was read in two ways', () => {
     const own = doubt({ line: '1-1', before: '计分（', after: ' 类）' })
     expect(settle(headed, own, '3').rows[0]!.topic).toBe('计分（3 类）')
     expect(doubtsAt(headed.rows, [own]).get('1')![0]).toMatchObject({ on: 'topic' })
+  })
+})
+
+describe('points a model made of the paragraphs of a file', () => {
+  const said = (uid: string, body: string) => row(uid, 0, '', body)
+  const TALK: Text = {
+    rows: [
+      said('1', '下午碰头的时候意见基本一致，我整理一下。'),
+      said('2', '时长以系统里的记录为准，系统外的活动要有盖章的证明。'),
+      said('3', '同一次活动又有记录又交了证明的，只算一次。'),
+    ],
+    dropped: [],
+    arranged: false,
+  }
+  const POINTS = [
+    { body: '时长以系统记录为准；系统外的活动须提供盖章的证明。', lines: ['1-2'] },
+    { body: '同一次活动只计算一次。', lines: ['1-3'] },
+  ]
+
+  it('take the place of those, with numbers of their own, and give it back', () => {
+    const store = createTextStore(TALK, { editionId: 'e', revision: 3 })
+    store.act((text) => arrange(text, POINTS))
+    const { text } = store.get()
+    expect(shape(text)).toEqual([
+      '1. 时长以系统记录为准；系统外的活动须提供盖章的证明。',
+      '2. 同一次活动只计算一次。',
+    ])
+    expect(text.dropped).toMatchObject([{ why: 'arranged', lines: ['1-1', '1-2', '1-3'] }])
+    expect(sentOf(text, TALK)).toMatchObject({
+      clauses: [
+        { id: null, label: '1.', drafted: true, lines: ['1-2'] },
+        { id: null, label: '2.', drafted: true, lines: ['1-3'] },
+      ],
+      arranged: true,
+    })
+    store.undo()
+    expect(store.get().text).toBe(TALK)
+  })
+
+  it('leave what has a number where it is, and take the place of earlier ones', () => {
+    const once = arrange(
+      { ...TALK, rows: [...TALK.rows, row('4', 0, '第一条', '本说明自发布之日起施行。')] },
+      POINTS,
+    )
+    // where something has a number already they have none that could be taken for one of those
+    expect(shape(once)).toEqual([
+      '时长以系统记录为准；系统外的活动须提供盖章的证明。',
+      '同一次活动只计算一次。',
+      '第一条 本说明自发布之日起施行。',
+    ])
+    const twice = arrange(once, POINTS.slice(1))
+    expect(shape(twice)).toEqual(['同一次活动只计算一次。', '第一条 本说明自发布之日起施行。'])
+    // the paragraphs were left out once, and are not again
+    expect(twice.dropped).toHaveLength(1)
+  })
+
+  it('are of the paragraphs whose lines they have, in a text that has no other numbers', () => {
+    const paragraphs = TALK.rows.map(({ uid, lines, body }, at) => ({
+      id: `1-${uid}`,
+      path: '',
+      seat: at + 1,
+      lines,
+      text: body,
+    }))
+    expect(paragraphsOn(paragraphs, ['1-2', '1-3']).map(({ seat }) => seat)).toEqual([2, 3])
+    expect(isLoose(TALK, paragraphs)).toBe(true)
+    expect(isLoose(arrange(TALK, POINTS), paragraphs)).toBe(false)
   })
 })
 

@@ -49,6 +49,7 @@ import {
 } from './library.ts'
 import { placed } from './places.ts'
 import { makeProposing, type ProposingMethods } from './proposing.ts'
+import { type Paragraph, paragraphsOf } from './paragraphs.ts'
 import { makePublishing, type PublishingMethods } from './publishing.ts'
 import { makeRoundReach } from './round-reach.ts'
 import { makeSharing, type SharingMethods } from './sharing.ts'
@@ -79,6 +80,8 @@ export interface EditionContent {
   readonly edition: EditionRow
   readonly clauses: readonly (ClauseRow & { readonly uses: number })[]
   readonly doubts: readonly DoubtRow[]
+  /** the paragraphs of a file most of which has no numbers; none for any other */
+  readonly paragraphs: readonly Paragraph[]
   readonly pages: readonly (Pick<PageRow, 'number' | 'width' | 'height' | 'unclear'> & {
     /** whether models read it: it brought no words of its own */
     readonly read: boolean
@@ -177,7 +180,8 @@ const make = Effect.gen(function* () {
     if (edition === null || edition.charterId !== charterId || (!published && !keeps)) {
       return yield* new CharterNotFound()
     }
-    return edition
+    // what a model proposes for the text is for its keepers to say
+    return keeps ? edition : { ...edition, tidying: null, drafts: null }
   })
 
   const reading: ReadingMethods = {
@@ -253,6 +257,7 @@ const make = Effect.gen(function* () {
               uses: uses.get(clause.key) ?? 0,
             })),
             doubts,
+            paragraphs: edition.tidying === null ? [] : paragraphsOf(pages),
             pages: pages.map(({ number, width, height, seen, unclear }) => ({
               number,
               width,

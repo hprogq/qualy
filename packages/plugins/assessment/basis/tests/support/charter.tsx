@@ -92,6 +92,7 @@ export const pageOf = (number: number, lines: readonly string[]): PageOfPaper =>
 export const contentOf = (more: Partial<Content> = {}): Content => ({
   edition: more.edition ?? edition(),
   drafts: null,
+  paragraphs: [],
   clauses: [clause(1), clause(2)],
   doubts: [],
   dropped: [],
@@ -250,6 +251,7 @@ export const charterServer = (
             revision: number
             clauses: readonly Partial<Clause>[]
             dropped: Content['dropped']
+            arranged?: boolean
           }
         }) => {
           const stands = charter.draft ?? charter.current!
@@ -269,6 +271,13 @@ export const charterServer = (
           })
           if (charter.draft === null) begin({ clauses, dropped: payload.dropped })
           else change((was) => ({ ...revised(was), clauses, dropped: payload.dropped }))
+          if (payload.arranged === true) {
+            change((was) => ({
+              ...was,
+              drafts: null,
+              edition: { ...was.edition, tidying: 'done' },
+            }))
+          }
           return {
             editionId: content.edition.id,
             ...revision(),
@@ -285,13 +294,12 @@ export const charterServer = (
         charter = { ...charter, current: content.edition, draft: null }
         return { number: content.edition.number }
       }),
-      takeCharterDrafts: answers('takeCharterDrafts', () => {
+      tidyCharter: answers('tidyCharter', () => {
         change((before) => ({
-          ...revised(before),
+          ...before,
           drafts: null,
-          edition: { ...before.edition, tidying: 'done', revision: before.edition.revision + 1 },
+          edition: { ...before.edition, tidying: 'working' },
         }))
-        return revision()
       }),
       leaveCharterDrafts: answers('leaveCharterDrafts', () => {
         change((before) => ({

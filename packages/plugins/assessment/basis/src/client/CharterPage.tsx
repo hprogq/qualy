@@ -1,7 +1,5 @@
 'use client'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import * as stylex from '@stylexjs/stylex'
-import { useQueryClient } from '@tanstack/react-query'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { ConfirmDialog } from '@qualy/ui/admin'
@@ -13,8 +11,6 @@ import {
   LoadFailure,
   PageLink,
   ScreenFill,
-  useApi,
-  useApiMutation,
   useApiQuery,
   useLeaveGuard,
   useLoadFailure,
@@ -30,18 +26,17 @@ import { useQuery } from '@qualy/web-runtime/query'
 import { OriginalFiles } from '../charters/files.ts'
 import { basisApi, type Charter, type Clause, type Content } from './api.ts'
 import { ArrivingPane } from './charter/ArrivingPane.tsx'
-import { Bar, Columns, Work } from './charter/Bar.tsx'
+import { Bar, Work } from './charter/Bar.tsx'
+import { ArrangeKey } from './charter/ArrangeKey.tsx'
+import { ArrangingPane } from './charter/ArrangingPane.tsx'
 import { CharterHand } from './charter/CharterHand.tsx'
 import { CharterOutline } from './charter/CharterOutline.tsx'
 import { CharterRail, type RailLine } from './charter/CharterRail.tsx'
 import { CharterUses } from './charter/CharterUses.tsx'
-import { clauseName } from './charter/clause-names.ts'
 import { Contents } from './charter/Contents.tsx'
 import { DetailsDialog } from './charter/DetailsDialog.tsx'
 import { DictionaryKey } from './charter/DictionaryKey.tsx'
 import { countOf, entriesOf } from './charter/entries.ts'
-import { DraftsPane, type TakenDrafts } from './charter/DraftsPane.tsx'
-import { FlowPaper, type LitWords } from './charter/FlowPaper.tsx'
 import { NewEditionDialog } from './charter/NewEditionDialog.tsx'
 import { type View, viewOf } from './charter/place.ts'
 import { labelOf, useSums } from './charter/going-out.ts'
@@ -50,26 +45,19 @@ import { charterRead, contentRead } from './charter/reads.ts'
 import { SharingDialog } from './charter/SharingDialog.tsx'
 import { isAtWork, isRenewable, isUnread, standing } from './charter/standing.ts'
 import { doubtsAt } from './charter/text/doubts.ts'
+import { isLoose } from './charter/text/paragraphs.ts'
 import { type OnBegun, useText } from './charter/text/use-text.ts'
 import { TextPane } from './charter/TextPane.tsx'
 import { useTextSight } from './charter/use-text-sight.ts'
 import { useCharterActs } from './charter/use-charter-acts.ts'
 import { VersionsPane } from './charter/VersionsPane.tsx'
 import { CopyDialog } from './kit/CopyDialog.tsx'
-import { AiKey } from './kit/Sparkle.tsx'
-import { write as writeRow } from './charter/text/acts.ts'
+import { arrange as arranged, write as writeRow } from './charter/text/acts.ts'
 import { useDay } from './words/use-day.ts'
-import { refusalWords } from './words/refusal-words.ts'
 import * as m from '#messages'
 
 // One charter: read as a document, put right beside the file it came as, and
 // sent out as an edition that stays as it is.
-
-const styles = stylex.create({
-  // beside a line of words, and no taller than it
-  noteKeys: { display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4, marginBlock: -5 },
-  told: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 },
-})
 
 /** while a model is at work on it, how it stands is asked for again so often */
 const AGAIN = 2_000
@@ -172,7 +160,7 @@ function Opened({
   readonly onBegun: OnBegun
 }) {
   const { id: charterId, keeps, draft, current, withdrawn } = charter
-  const { edition, clauses, drafts, doubts, pages } = content
+  const { edition, drafts, doubts, pages } = content
   const unread = isUnread(edition)
   /** what its keepers have in hand: what was never published, or changed since */
   const latest = edition.id === draft?.id || (draft === null && edition.id === current?.id)
@@ -184,8 +172,6 @@ function Opened({
   const locale = useLocale()
   const identity = useManifest().identity
   const acts = useCharterActs(charterId)
-  const queryClient = useQueryClient()
-  const { assessmentBasis } = useApi(basisApi)
   const query = useApiQuery(basisApi).assessmentBasis
   const [ask, setAsk] = useState<Ask | null>(null)
   const shut = () => setAsk(null)
@@ -255,18 +241,6 @@ function Opened({
     enabled: ask === 'copy',
   })
   const sums = useSums(charter, ask === 'publish')
-
-  const take = useApiMutation({
-    mutationFn: (taken: TakenDrafts) =>
-      assessmentBasis.takeCharterDrafts({
-        params: { charterId },
-        payload: { revision: edition.revision, ...taken },
-      }),
-    onSuccess: (_, { points, disputes, open: later }) =>
-      toast.success(m.drafts_taken({ count: points.length + disputes.length + later.length })),
-    onError: (error) => toast.error(refusalWords(error)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: query.key() }),
-  })
 
   // ---- what may be done with the whole of it ----
   const why =
@@ -430,43 +404,31 @@ function Opened({
       onDrop={drop}
     />
   )
+  // ---- a text without numbers, put in order by a model ----
   const { tidying } = edition
-  const note =
-    writes && (tidying === 'proposed' || tidying === 'working' || tidying === 'failed') ? (
-      <span {...stylex.props(styles.told)}>
-        <span>
-          {tidying === 'working'
-            ? m.drafts_working()
-            : tidying === 'failed'
-              ? m.drafts_failed()
-              : m.drafts_loose()}
-        </span>
-        {tidying !== 'working' && (
-          <span {...stylex.props(styles.noteKeys)}>
-            {charter.assisted && (
-              <AiKey disabled={acts.tidy.isPending || unsaved} onClick={() => acts.tidy.mutate()}>
-                {tidying === 'failed' ? m.drafts_again() : m.drafts_title()}
-              </AiKey>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => acts.leave.mutate()}>
-              {m.drafts_ignore()}
-            </Button>
-          </span>
-        )}
-      </span>
-    ) : undefined
-  const lit: readonly LitWords[] =
-    drafts === null
-      ? []
-      : [
-          ...drafts.points.flatMap(({ from }) =>
-            from.map(({ words: said }) => ({ words: said, odd: false })),
-          ),
-          ...drafts.disputes.flatMap(({ sides }) =>
-            sides.map(({ words: said }) => ({ words: said, odd: true })),
-          ),
-          ...drafts.open.map(({ from }) => ({ words: from.words, odd: true })),
-        ]
+  const loose = isLoose(text, content.paragraphs)
+  /** what it proposes is there to be taken, and nobody has yet */
+  const arranging = writes && drafts !== null && !text.arranged
+  const arrangeable = writes && charter.assisted && tidying !== null
+  const arrange = () => {
+    shut()
+    acts.tidy.mutate()
+  }
+  const float = arrangeable && (
+    <ArrangeKey
+      says={
+        tidying === 'failed'
+          ? m.arrange_failed()
+          : tidying === 'proposed' && loose
+            ? m.arrange_suggest()
+            : undefined
+      }
+      working={tidying === 'working'}
+      busy={acts.tidy.isPending}
+      onAsk={arrange}
+      onShut={() => acts.leave.mutate()}
+    />
+  )
 
   /** has a page read once more, where nobody could make anything of it or too much was read in two ways */
   const pageKeys = (number: number): ReactNode => {
@@ -519,24 +481,27 @@ function Opened({
         </Work>
       )
     }
-    if (drafts !== null && writes) {
+    if (arranging) {
       return (
-        <Columns>
-          <FlowPaper
-            charterId={charterId}
-            content={content}
-            chosen={sight.seen?.lines ?? null}
-            lit={lit}
-          />
-          <DraftsPane
-            drafts={drafts}
-            names={new Map(clauses.map((clause) => [clause.id, clauseName(clause)]))}
-            busy={take.isPending || acts.leave.isPending}
-            onSee={(id) => sight.hand.choose([id])}
-            onTake={(taken) => take.mutate(taken)}
-            onLeave={() => acts.leave.mutate()}
-          />
-        </Columns>
+        <ArrangingPane
+          title={edition.title}
+          drafts={drafts}
+          paragraphs={content.paragraphs}
+          busy={acts.leave.isPending || acts.tidy.isPending}
+          keys={
+            <>
+              {moreOf(false)}
+              {copyKey}
+              <Button variant="outline" disabled>
+                {m.common_save()}
+              </Button>
+              <Button disabled>{m.act_publish()}</Button>
+            </>
+          }
+          onTake={(points) => store.act((one) => arranged(one, points))}
+          onAgain={() => acts.tidy.mutate()}
+          onLeave={() => acts.leave.mutate()}
+        />
       )
     }
     return (
@@ -551,8 +516,8 @@ function Opened({
         count={count}
         beside={beside}
         busy={saving.busy !== null}
-        note={note}
         keys={keys}
+        float={float}
         acts={clauseActs}
         pageKeys={pageKeys}
         onBeside={setBeside}
@@ -580,7 +545,7 @@ function Opened({
               }
               onView={go}
             >
-              {view === 'text' && arriving === false && drafts === null && (
+              {view === 'text' && arriving === false && !arranging && !loose && (
                 <Contents
                   rows={text.rows}
                   here={sight.here}
@@ -614,7 +579,6 @@ function Opened({
           publishKey={publishKey}
           writes={writes}
           arriving={arriving === false ? undefined : arriving}
-          note={note}
           onSettle={saving.settle}
           busy={saving.busy !== null}
           acts={clauseActs}
@@ -636,6 +600,8 @@ function Opened({
           // what is not saved yet is not counted there, and is not said wrongly either
           sums={unsaved ? [] : sums}
           busy={saving.busy !== null}
+          loose={loose}
+          onArrange={arrangeable ? arrange : undefined}
           onPublish={(label) =>
             void saving.publish(label).then((done) => {
               if (!done) return

@@ -8,6 +8,7 @@ import { useIsMobile } from '@qualy/ui/use-mobile'
 import * as m from '#messages'
 
 const styles = stylex.create({
+  beside: { marginInlineEnd: 'auto' },
   sums: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -63,6 +64,8 @@ export function PublishWindow({
   busy,
   testId,
   children,
+  go = m.act_publish(),
+  beside,
   onPublish,
   onClose,
 }: {
@@ -78,6 +81,10 @@ export function PublishWindow({
   readonly testId: string
   /** what else there is to say of it */
   readonly children?: ReactNode
+  /** what publishing it is called, where it is done in spite of something */
+  readonly go?: string
+  /** what may be done with it instead */
+  readonly beside?: ReactNode
   readonly onPublish: (label: string) => void
   readonly onClose: () => void
 }) {
@@ -92,11 +99,12 @@ export function PublishWindow({
       onClose={onClose}
       footer={
         <>
+          {beside !== undefined && <span {...stylex.props(styles.beside)}>{beside}</span>}
           <Button variant="outline" onClick={onClose}>
             {m.common_cancel()}
           </Button>
           <Button data-testid={testId} disabled={!ready} onClick={() => onPublish(label.trim())}>
-            {m.act_publish()}
+            {go}
           </Button>
         </>
       }

@@ -65,11 +65,22 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   numberTop: { fontWeight: 600, color: tokens.foreground },
+  // which paragraph it is: said beside it, and no number of its own
+  count: { justifySelf: 'end', marginInlineEnd: 14, fontSize: 12.5, color: tokens.mutedForeground },
   plain: { cursor: 'default' },
   // what a line in full-width brackets begins with is air
   bracket: { marginInlineStart: -7 },
   words: { minWidth: 0, overflowWrap: 'anywhere' },
   line: { display: 'block', minHeight: '1lh', textWrap: 'pretty' },
+  // which paragraphs of the file it was made of stands at its end
+  sourced: { display: 'flex', alignItems: 'baseline', gap: 18 },
+  body: { minWidth: 0, flexGrow: 1 },
+  source: {
+    flexShrink: 0,
+    fontSize: 13,
+    color: tokens.surfaceMutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
   writes: { cursor: 'text' },
   names: { fontWeight: 600 },
   preamble: { textIndent: '2em' },
@@ -207,6 +218,23 @@ const Words = ({
   )
 }
 
+/** a text with some of its words set to be seen first */
+const Bold = ({ text, words }: { readonly text: string; readonly words: readonly string[] }) => {
+  for (const [n, one] of words.entries()) {
+    const at = one === '' ? -1 : text.indexOf(one)
+    if (at === -1) continue
+    const rest = words.slice(n + 1)
+    return (
+      <>
+        <Bold text={text.slice(0, at)} words={rest} />
+        <b>{one}</b>
+        <Bold text={text.slice(at + one.length)} words={rest} />
+      </>
+    )
+  }
+  return text
+}
+
 export const ClauseRow = memo(function ClauseRow({
   row,
   seat,
@@ -225,6 +253,9 @@ export const ClauseRow = memo(function ClauseRow({
   window,
   tools,
   cited,
+  count = null,
+  source = '',
+  bold,
   hand,
 }: {
   readonly row: Row
@@ -251,6 +282,12 @@ export const ClauseRow = memo(function ClauseRow({
   readonly tools: ReactNode
   /** how many questions go by it, said beside it where that is wanted */
   readonly cited: number
+  /** which paragraph of its file it is, in a text without numbers */
+  readonly count?: number | null
+  /** which paragraphs of its file it was made of */
+  readonly source?: string
+  /** words in it that something was made of */
+  readonly bold?: readonly string[] | undefined
   /** missing where it is only read */
   readonly hand: RowHand | null
 }) {
@@ -318,14 +355,18 @@ export const ClauseRow = memo(function ClauseRow({
                 preamble && styles.preamble,
               )}
             >
-              <Words
-                text={line}
-                from={begins}
-                find={find}
-                doubts={inBody}
-                now={now}
-                window={window}
-              />
+              {bold === undefined ? (
+                <Words
+                  text={line}
+                  from={begins}
+                  find={find}
+                  doubts={inBody}
+                  now={now}
+                  window={window}
+                />
+              ) : (
+                <Bold text={line} words={bold} />
+              )}
             </span>
           )
         })}
@@ -428,7 +469,7 @@ export const ClauseRow = memo(function ClauseRow({
         />
       </span>
     ) : (
-      label !== '' && (
+      (label !== '' || count !== null) && (
         <button
           type="button"
           data-number=""
@@ -437,12 +478,13 @@ export const ClauseRow = memo(function ClauseRow({
           aria-pressed={chosen !== false}
           {...stylex.props(
             styles.number,
-            top && styles.numberTop,
+            top && label !== '' && styles.numberTop,
             !writes && styles.plain,
             /^[（〔【]/u.test(label) && styles.bracket,
+            label === '' && styles.count,
           )}
         >
-          {label}
+          {label || count}
         </button>
       )
     )
@@ -486,16 +528,19 @@ export const ClauseRow = memo(function ClauseRow({
       ) : (
         <>
           {number}
-          <div {...stylex.props(styles.words)}>
-            {ownTopic !== '' && topicLine()}
-            {cutting
-              ? cuts()
-              : body === '' && ownTopic === ''
-                ? textBlock({ kind: 'text', text: '', from: 0, to: 0 }, 0)
-                : body !== '' &&
-                  blocks.map((block, at) =>
-                    block.kind === 'text' ? textBlock(block, at) : tableBlock(block, at),
-                  )}
+          <div {...stylex.props(styles.words, source !== '' && styles.sourced)}>
+            <div {...stylex.props(styles.body)}>
+              {ownTopic !== '' && topicLine()}
+              {cutting
+                ? cuts()
+                : body === '' && ownTopic === ''
+                  ? textBlock({ kind: 'text', text: '', from: 0, to: 0 }, 0)
+                  : body !== '' &&
+                    blocks.map((block, at) =>
+                      block.kind === 'text' ? textBlock(block, at) : tableBlock(block, at),
+                    )}
+            </div>
+            {source !== '' && <span {...stylex.props(styles.source)}>{source}</span>}
           </div>
         </>
       )}

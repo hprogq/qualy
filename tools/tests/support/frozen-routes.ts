@@ -360,7 +360,6 @@ export const FROZEN_ROUTES = [
   'POST /assessment/charters/{charterId}/copies',
   'POST /assessment/charters/{charterId}/drafts',
   'DELETE /assessment/charters/{charterId}/drafts',
-  'POST /assessment/charters/{charterId}/drafts/taken',
   'POST /assessment/charters/{charterId}/publications',
   'PUT /assessment/charters/{charterId}/withdrawn',
   'PUT /assessment/charters/{charterId}/original',

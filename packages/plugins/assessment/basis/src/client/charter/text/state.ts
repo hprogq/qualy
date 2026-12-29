@@ -27,6 +27,8 @@ export type LeftOut = Content['dropped'][number]
 export interface Text {
   readonly rows: readonly Row[]
   readonly dropped: readonly LeftOut[]
+  /** points a model made of the file have taken the place of its paragraphs here */
+  readonly arranged: boolean
 }
 
 export const textOf = ({ clauses, dropped }: Pick<Content, 'clauses' | 'dropped'>): Text => ({
@@ -47,6 +49,7 @@ export const textOf = ({ clauses, dropped }: Pick<Content, 'clauses' | 'dropped'
     }),
   ),
   dropped,
+  arranged: false,
 })
 
 let made = 0
@@ -90,14 +93,26 @@ export const sentOf = (text: Text, kept: Text) => {
   const before = new Map(kept.rows.map((row) => [row.id, row]))
   return {
     clauses: text.rows.map(
-      ({ id, kind, depth, label, topic, topicDrafted, body, lines, gap }, at) => {
+      ({ id, kind, depth, label, topic, topicDrafted, body, lines, gap, origin }, at) => {
         const was = id === null ? undefined : before.get(id)
         return id !== null && was !== undefined && same(text.rows[at]!, was)
           ? { id }
-          : { id, kind, depth, label, topic, topicDrafted, body, lines, gap }
+          : {
+              id,
+              kind,
+              depth,
+              label,
+              topic,
+              topicDrafted,
+              body,
+              lines,
+              gap,
+              ...(id === null && origin === 'drafted' ? { drafted: true } : {}),
+            }
       },
     ),
     dropped: text.dropped,
+    ...(text.arranged ? { arranged: true } : {}),
   }
 }
 

@@ -208,7 +208,7 @@ export const charterHandlers = handlersOf({
   }),
 
   getCharterContent: Effect.fn('assessmentBasis.getCharterContent.handler')(function* ({ params }) {
-    const { edition, clauses, doubts, pages } = yield* (yield* Charters).content(
+    const { edition, clauses, doubts, paragraphs, pages } = yield* (yield* Charters).content(
       yield* CurrentUser,
       params.charterId,
       params.editionId,
@@ -220,6 +220,7 @@ export const charterHandlers = handlersOf({
       clauses: clauses.map(({ uses, ...clause }) => ({ ...clauseDto(clause), uses })),
       doubts: doubts.map(({ position: _, ...doubt }) => doubt),
       dropped: edition.dropped,
+      paragraphs,
       pages,
     }
   }),
@@ -286,15 +287,6 @@ export const charterHandlers = handlersOf({
     params,
   }) {
     yield* (yield* Charters).leave(yield* CurrentUser, params.charterId)
-  }),
-
-  takeCharterDrafts: Effect.fn('assessmentBasis.takeCharterDrafts.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const { revision, ...taken } = payload
-    const charters = yield* Charters
-    return yield* charters.takeDrafts(yield* CurrentUser, params.charterId, revision, taken)
   }),
 
   publishCharter: Effect.fn('assessmentBasis.publishCharter.handler')(function* ({

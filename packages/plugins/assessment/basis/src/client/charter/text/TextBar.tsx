@@ -128,6 +128,7 @@ export function LeftOutKey({
   if (many === 0) return null
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      <span aria-hidden {...stylex.props(styles.parted)} />
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" data-testid="left-out">
           {m.left_count({ count: many })}
@@ -158,11 +159,14 @@ export function LeftOutKey({
 /** the line as long as nothing is chosen */
 export function TextBar({
   count,
+  counts = m.view_clauses(),
   left,
   children,
 }: {
   /** how many clauses an institution would count */
   readonly count: number
+  /** what it is that is counted */
+  readonly counts?: string
   /** the places nobody has settled yet, and which of them is asked about */
   readonly left: {
     readonly many: number
@@ -174,7 +178,7 @@ export function TextBar({
   const { many, at, onStep } = left
   return (
     <SubBar>
-      <SubName count={count}>{m.view_clauses()}</SubName>
+      <SubName count={count}>{counts}</SubName>
       <span {...stylex.props(styles.spring)} />
       {many === 0 ? (
         <span {...stylex.props(styles.clean)}>
@@ -209,12 +213,7 @@ export function TextBar({
           </span>
         </>
       )}
-      {children !== undefined && children !== null && children !== false && (
-        <>
-          <span aria-hidden {...stylex.props(styles.parted)} />
-          {children}
-        </>
-      )}
+      {children}
     </SubBar>
   )
 }

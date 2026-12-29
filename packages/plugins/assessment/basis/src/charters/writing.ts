@@ -39,12 +39,16 @@ export interface Written extends Pick<
 > {
   /** the one it is; null for one that was made on the page */
   readonly id: string | null
+  /** a model drafted it out of the lines it names, and somebody took it */
+  readonly drafted?: boolean | undefined
 }
 
 export interface Text {
   /** every clause in its order: one that nobody touched by its id */
   readonly clauses: readonly (Written | { readonly id: string })[]
   readonly dropped: readonly Dropped[]
+  /** points a model made of it are in it: what it proposed is done with */
+  readonly arranged?: boolean | undefined
 }
 
 /** which state of a charter somebody has on the page, handed back as it is saved */
@@ -94,8 +98,9 @@ export const makeWriting = ({ withDb, by, access, holdDraft }: LibraryContext): 
         all.push({ ...was!, position: all.length })
         continue
       }
+      const { drafted: _, ...said } = one
       const own = {
-        ...one,
+        ...said,
         label: one.label.trim(),
         topic: one.topic.trim(),
         body: one.kind === 'section' ? '' : one.body.trim(),
@@ -112,7 +117,7 @@ export const makeWriting = ({ withDb, by, access, holdDraft }: LibraryContext): 
           above: '',
           readBody: null,
           readLabel: null,
-          origin: own.lines.length > 0 ? 'file' : 'written',
+          origin: one.drafted === true ? 'drafted' : own.lines.length > 0 ? 'file' : 'written',
           sources: null,
         })
         continue
@@ -204,7 +209,7 @@ export const makeWriting = ({ withDb, by, access, holdDraft }: LibraryContext): 
   const copied = (text: Text, there: readonly ClauseRow[], ids: readonly string[]): Text => {
     const mine = new Map(there.map(({ id }, at) => [id, ids[at]!]))
     return {
-      dropped: text.dropped,
+      ...text,
       // one that is not of that edition is found missing where it is written
       clauses: text.clauses.map((clause) => ({
         ...clause,
@@ -251,12 +256,17 @@ export const makeWriting = ({ withDb, by, access, holdDraft }: LibraryContext): 
               }
             }
             const ids = yield* put(tenantId, editionId, text, who)
+            const done = { tidying: 'done', drafts: null } as const
             const revision = yield* changeEdition(
               tenantId,
               editionId,
-              { dropped: text.dropped },
+              { dropped: text.dropped, ...(text.arranged === true ? done : {}) },
               who,
             )
+            // what was proposed for the edition in force went into this one
+            if (text.arranged === true && editionId !== stand.editionId) {
+              yield* changeEdition(tenantId, stand.editionId, done)
+            }
             return { editionId, revision, ids }
           }),
         ),

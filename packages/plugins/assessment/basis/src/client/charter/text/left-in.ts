@@ -49,6 +49,12 @@ export const leftIn = (dropped: readonly LeftOut[], paged: boolean): readonly Le
     ...single('letter', m.left_letter()),
     ...together('contents', m.left_contents(), of('contents')),
     ...single('closing', m.left_closing()),
+    ...of('arranged').map(({ at, clauses = [] }) => ({
+      key: `arranged-${String(at)}`,
+      name: m.left_arranged(),
+      where: m.text_paragraphs({ count: clauses.length }),
+      places: [at],
+    })),
     ...together('running', m.left_running(), running),
     ...together('numbers', m.left_numbers(), numbers),
     // what somebody took out, by how it begins, and the last of them first
