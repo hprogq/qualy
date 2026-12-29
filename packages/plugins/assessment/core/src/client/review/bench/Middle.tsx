@@ -6,13 +6,15 @@ import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { UiSlot } from '@qualy/web-runtime'
 import { type ReviewPiece, reviewPieceSlot } from '../../../surfaces.ts'
-import { OtherReader, SameAgain } from './OtherReader.tsx'
+import { OtherClaim, SameAgain } from './OtherClaim.tsx'
+import type { ReviewDto } from '../dto.ts'
 import type { Lit } from './lit.ts'
 import type { PaperZoom } from './paper-zoom.ts'
 import { PaperNumbers } from './PaperNumbers.tsx'
 import type { Paper } from './papers.ts'
 import { PaperView } from './PaperPane.tsx'
-import { PAPER_ASKED } from './show-paper.ts'
+import { PAPER_ASKED, showPaper } from './show-paper.ts'
+import type { OpenClaim } from './use-claim.ts'
 import { ZoomKeys } from './ZoomKeys.tsx'
 import * as m from '#messages'
 
@@ -97,16 +99,6 @@ const styles = stylex.create({
   // what is opened there keeps its own head, and scrolls under it
   piece: { position: 'absolute', inset: 0, display: 'flex', minHeight: 0, flexDirection: 'column' },
   other: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' },
-  otherSheet: {
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    overflowY: 'auto',
-    overscrollBehavior: 'contain',
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${tokens.border} transparent`,
-  },
   none: { margin: 0, padding: 18, color: tokens.mutedForeground },
 })
 
@@ -216,12 +208,12 @@ export function Middle({
   papers,
   lit,
   other,
+  review,
+  worth,
   pieces,
   showing,
   look,
   zoom,
-  instanceId,
-  itemId,
   called,
   batch,
   onShow,
@@ -235,14 +227,15 @@ export function Middle({
   /** places in them that stand out */
   lit: Lit
   /** the other claim that stands open, and what it is called */
-  other: { readonly entryId: string; readonly name: string } | null
+  other: OpenClaim['other']
+  /** the claim that is judged, and what it comes to as it is determined now */
+  review: ReviewDto
+  worth: string
   /** and whatever of what the claim is judged by was opened, in the order it was */
   pieces: readonly ReviewPiece[]
   showing: Showing
   look: PaperLook
   zoom: PaperZoom
-  instanceId: string
-  itemId: string
   /** what whoever filed the claim called it */
   called: string | null
   batch: { readonly id: string; readonly name: string }
@@ -349,9 +342,18 @@ export function Middle({
             inert={!onOther}
             {...stylex.props(styles.other, !onOther && styles.away)}
           >
-            <div key={other.entryId} data-other-papers="" {...stylex.props(styles.otherSheet)}>
-              <OtherReader instanceId={instanceId} entryId={other.entryId} batchName={batch.name} />
-            </div>
+            <OtherClaim
+              key={other.claim.entryId}
+              {...other}
+              review={review}
+              batchName={batch.name}
+              worth={worth}
+              papers={papers}
+              onOwnPaper={(n) => {
+                onShow('papers')
+                showPaper(n)
+              }}
+            />
             {onSameAgain !== undefined && <SameAgain onRefuse={onSameAgain} />}
           </div>
         )}
@@ -367,7 +369,13 @@ export function Middle({
           >
             <UiSlot
               token={reviewPieceSlot}
-              context={{ instanceId, batchId: batch.id, itemId, called, piece: key }}
+              context={{
+                instanceId: review.id,
+                batchId: batch.id,
+                itemId: review.itemId,
+                called,
+                piece: key,
+              }}
             />
           </div>
         ))}

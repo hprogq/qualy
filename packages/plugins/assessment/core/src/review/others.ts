@@ -20,7 +20,7 @@ import {
   otherClaimsOf,
   type OtherClaimRow,
 } from './others-db.ts'
-import type { OtherOrder, OtherState } from './other-states.ts'
+import type { OtherOrder, OtherPlace, OtherState } from './other-states.ts'
 import type { ReviewStanding } from './standing.ts'
 import { walkOf } from './walk.ts'
 
@@ -54,12 +54,8 @@ export interface OtherClaimPage {
   /** how many there are for these words, and how many in all */
   readonly total: number
   readonly all: number
-  /** the rounds they were handed in in, the latest first, and how many in each */
-  readonly batches: readonly {
-    readonly id: string
-    readonly name: string
-    readonly many: number
-  }[]
+  /** and how many of them stand where */
+  readonly many: Readonly<Record<OtherPlace, number>>
   /** the files of the judged claim that were handed in with another, and with which */
   readonly shared: readonly { readonly attachmentId: string; readonly entryId: string }[]
 }
@@ -100,8 +96,8 @@ export interface OtherMethods {
       readonly limit?: string | undefined
       readonly search?: string | undefined
       readonly order?: OtherOrder | undefined
-      /** only those of one round */
-      readonly batchId?: string | undefined
+      /** only those that stand there */
+      readonly place?: OtherPlace | undefined
     },
     as: Principal,
   ) => Effect.Effect<OtherClaimPage, ReviewNotFound, ScoringRuntimeCatalog>
@@ -300,13 +296,13 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
             const same = new Set(shared.map(({ entryId }) => entryId))
             const wordsOf = (claim: OtherClaimRow) => [claim.itemTitle, ...answersOf(claim)]
             const sought = (request.search ?? '').trim().toLowerCase()
+            const placeOf = ({ batchId, itemId }: OtherClaimRow): OtherPlace =>
+              batchId !== row.batchId ? 'elsewhere' : itemId === row.itemId ? 'item' : 'round'
+            const many = { item: 0, round: 0, elsewhere: 0 }
+            for (const claim of claims) many[placeOf(claim)] += 1
+            const { place } = request
             const within =
-              request.batchId === undefined
-                ? claims
-                : claims.filter(({ batchId }) => batchId === request.batchId)
-            const batches = new Map<string, { id: string; name: string; many: number }>()
-            for (const { batchId: id, batchName: name } of claims)
-              batches.set(id, { id, name, many: (batches.get(id)?.many ?? 0) + 1 })
+              place === undefined ? claims : claims.filter((claim) => placeOf(claim) === place)
             const found =
               sought === ''
                 ? within
@@ -340,7 +336,7 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
               pageSize: limit,
               total: ordered.length,
               all: claims.length,
-              batches: [...batches.values()],
+              many,
               shared,
             }
           }),

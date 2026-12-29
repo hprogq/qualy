@@ -137,6 +137,8 @@ export const Finding = Schema.Struct({
   notices: Schema.Array(NoticeFound),
   values: Schema.Array(ValueFound),
   repeats: Schema.Array(RepeatFound),
+  /** how many of their other claims it was held against; null, or missing, where it was against none */
+  compared: Schema.optional(Schema.NullOr(Schema.Number)),
   unread: Schema.Array(UnreadFound),
 })
 export type Finding = typeof Finding.Type

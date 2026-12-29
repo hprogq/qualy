@@ -19,11 +19,12 @@ import { FiledTable, OldFiles, Worth } from './FiledColumn.tsx'
 import { VersionChoice } from './FiledHead.tsx'
 import type { ShowSpots } from './HintMarks.tsx'
 import { HintWalk } from './HintWalk.tsx'
-import { OtherReader, SameAgain } from './OtherReader.tsx'
+import { OtherClaim, SameAgain } from './OtherClaim.tsx'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperCard, PaperCover, PaperView } from './PaperPane.tsx'
 import type { Paper } from './papers.ts'
 import type { BenchRow } from './rows.ts'
+import { SharedNote } from './SharedNote.tsx'
 import { showPaper } from './show-paper.ts'
 import type { SideFace } from './side.ts'
 import type { OpenClaim } from './use-claim.ts'
@@ -111,18 +112,6 @@ const styles = stylex.create({
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.border,
   },
-  shared: {
-    display: 'block',
-    minHeight: 32,
-    padding: 0,
-    fontSize: 13,
-    lineHeight: '18px',
-    textAlign: 'start',
-    color: tokens.warningForeground,
-    textDecorationLine: 'underline',
-    textDecorationColor: `color-mix(in oklab, ${tokens.warningForeground} 35%, transparent)`,
-    textUnderlineOffset: 3,
-  },
   // ---- what comes up from below ----
   sheet: {
     height: '91dvh',
@@ -184,14 +173,6 @@ const styles = stylex.create({
     overscrollBehavior: 'contain',
     // a photograph is read closely by pinching it
     touchAction: 'pan-x pan-y pinch-zoom',
-  },
-  other: {
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: '0%',
-    overflowY: 'auto',
-    overscrollBehavior: 'contain',
   },
   filed: {
     flexShrink: 0,
@@ -332,7 +313,7 @@ export function Hand({
           {
             face: 'others' as const,
             name: m.bench_others(),
-            ...(others.shared.size === 0 ? {} : { dot: m.bench_sameFile() }),
+            ...(claim.again ? { dot: m.bench_again() } : {}),
           },
         ]),
   ]
@@ -347,15 +328,9 @@ export function Hand({
     setTimeout(() => claim.point(key, spots, tone), 60)
   }
   const sharedNote = (row: BenchRow) => {
-    const entryId = claim.sharedWith(row)
-    return entryId === undefined ? null : (
-      <button
-        type="button"
-        onClick={() => claim.openOther(entryId)}
-        {...stylex.props(styles.shared)}
-      >
-        {m.bench_fileUsed()}
-      </button>
+    const entries = claim.sharedWith(row)
+    return entries.length === 0 ? null : (
+      <SharedNote entries={entries} onOpen={claim.openOther} onAll={() => setFace('others')} />
     )
   }
   const first = papers[0]
@@ -456,7 +431,13 @@ export function Hand({
                 onOpen={claim.openPiece}
               />
             ) : face === 'others' ? (
-              <OthersTab others={others} openId={null} onOpen={claim.openOther} />
+              <OthersTab
+                others={others}
+                hints={claim.hints}
+                itemId={review.itemId}
+                openId={null}
+                onOpen={claim.openOther}
+              />
             ) : (
               <>
                 <ClaimFacts review={review} history={claim.history} window={window} now={now} />
@@ -505,11 +486,17 @@ export function Hand({
       >
         {other !== null && (
           <>
-            <div data-other-papers="" {...stylex.props(styles.other)}>
-              <OtherReader
-                instanceId={review.id}
-                entryId={other.claim.entryId}
+            <div {...stylex.props(styles.piece)}>
+              <OtherClaim
+                {...other}
+                review={review}
                 batchName={batch.name}
+                worth={passing.worth.tone === 'figure' ? passing.worth.says : ''}
+                papers={papers}
+                onOwnPaper={(n) => {
+                  claim.shutOther()
+                  showPapers(papers.find((paper) => paper.n === n))
+                }}
               />
             </div>
             {!shut && claim.refuseAsDuplicate !== undefined && (

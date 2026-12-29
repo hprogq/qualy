@@ -95,7 +95,7 @@ const make = Effect.gen(function* () {
         if (!(yield* holds(check !== null, tenantId, batchId, subjectUserId))) return null
 
         const say = yield* sayingIn(tenantId, locale)
-        const { note, fields, conditions, answers, notices, values, repeats, unread } =
+        const { note, fields, conditions, answers, notices, values, repeats, compared, unread } =
           check?.finding ?? NOTHING_YET
         // which rounds have to do with this one may have been said anew since
         const rounds = (yield* policyOf(tenantId, batchId))?.repeats ?? null
@@ -114,6 +114,7 @@ const make = Effect.gen(function* () {
           caution: render(text(m.desk_caution), { locale }),
           state,
           progress: state === 'working' ? { says: render(says, { locale }), ...far } : null,
+          compared: rounds === null ? null : (compared ?? null),
           note: say(note),
           fields: fields.map((one) => ({ ...one, note: say(one.note) })),
           conditions: conditions.map(({ version: _, ...one }) => one),

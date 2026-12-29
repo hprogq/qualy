@@ -1,7 +1,7 @@
 import { points } from '../../claims/words.ts'
-import type { HintsDto } from '../dto.ts'
 import { type Hints, type HintSpot, SUBJECT } from './hints.ts'
 import type { Paper } from './papers.ts'
+import { isAgain, type Repeat } from './repeats.ts'
 import * as m from '#messages'
 
 // What somebody who looked at the material before would have the reviewer look
@@ -24,8 +24,6 @@ export interface WholeHint extends Doubt {
   /** another claim of theirs that it is about */
   readonly entryId?: string
 }
-
-type Repeat = HintsDto['repeats'][number]
 
 const repeatWord = ({ says, claim }: Repeat): string =>
   (says === 'same' ? m.bench_repeatSame : m.bench_repeatStage)({
@@ -54,15 +52,13 @@ export const wholeOf = (hints: Hints | null, papers: readonly Paper[]): readonly
   const number = (attachmentId: string) =>
     papers.find((paper) => paper.id === attachmentId)?.n ?? papers.length
   return [
-    ...hints.repeats
-      .filter(({ says }) => says === 'same' || says === 'stage')
-      .map((repeat) => ({
-        key: `repeat:${repeat.claim.entryId}`,
-        at: 'whole' as const,
-        spots: [],
-        says: repeatWord(repeat),
-        entryId: repeat.claim.entryId,
-      })),
+    ...hints.repeats.filter(isAgain).map((repeat) => ({
+      key: `repeat:${repeat.claim.entryId}`,
+      at: 'whole' as const,
+      spots: [],
+      says: repeatWord(repeat),
+      entryId: repeat.claim.entryId,
+    })),
     ...hints.notices.map(({ note, at }, n) => ({
       key: `notice:${String(n)}`,
       at: 'whole' as const,

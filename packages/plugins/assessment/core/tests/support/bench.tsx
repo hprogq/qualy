@@ -439,6 +439,25 @@ export const otherOf = (n: number, over: Partial<OtherDto> = {}): OtherDto => ({
   ...over,
 })
 
+/** what somebody has to say who looked at a claim before and found nothing to remark */
+export const NO_HINTS: HintsDto = {
+  source: 'test',
+  name: '核对提示',
+  caution: null,
+  state: 'ready',
+  progress: null,
+  mark: '1',
+  compared: null,
+  note: null,
+  fields: [],
+  conditions: [],
+  answers: [],
+  notices: [],
+  repeats: [],
+  values: [],
+  unread: [],
+}
+
 export const itemsOf = () => ({
   items: [
     { id: ITEM_ID, title: '学科竞赛', scoreGroupId: INNER_GROUP_ID },
@@ -622,35 +641,25 @@ export const openScene = ({
         listOtherClaims: ({
           query,
         }: {
-          query: { search?: string; batchId?: string; order?: string }
+          query: { search?: string; place?: string; order?: string }
         }) => {
           onOthers?.(query)
           const said = query.search ?? ''
+          const placeOf = (one: OtherDto) =>
+            one.batch !== null ? 'elsewhere' : one.itemId === ITEM_ID ? 'item' : 'round'
           const items = others.filter(
             (one) =>
               (one.name[0]?.value ?? '').includes(said) &&
-              (query.batchId === undefined || (one.batch?.id ?? BATCH_ID) === query.batchId),
+              (query.place === undefined || placeOf(one) === query.place),
           )
+          const at = (place: string) => others.filter((one) => placeOf(one) === place).length
           return Effect.succeed({
             items,
             page: 1,
             pageSize: 50,
             total: items.length,
             all: others.length,
-            batches: [
-              ...new Map(
-                others.map((one) => [
-                  one.batch?.id ?? BATCH_ID,
-                  {
-                    id: one.batch?.id ?? BATCH_ID,
-                    name: one.batch?.name ?? '2026 春季综测',
-                    many: others.filter(
-                      (other) => (other.batch?.id ?? BATCH_ID) === (one.batch?.id ?? BATCH_ID),
-                    ).length,
-                  },
-                ]),
-              ).values(),
-            ],
+            many: { item: at('item'), round: at('round'), elsewhere: at('elsewhere') },
             shared,
           })
         },

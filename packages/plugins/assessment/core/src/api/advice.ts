@@ -22,6 +22,8 @@ export const adviceView = Schema.Struct({
     Schema.Struct({ says: Schema.String, done: Schema.Number, of: Schema.Number }),
   ),
   mark: Schema.String,
+  /** how many of the same person's other claims it was held against */
+  compared: Schema.NullOr(Schema.Number),
   note: Schema.NullOr(Schema.String),
   fields: Schema.Array(
     Schema.Struct({

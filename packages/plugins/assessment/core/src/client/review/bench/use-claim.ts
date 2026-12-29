@@ -17,6 +17,7 @@ import { bringDoubt } from './bring.ts'
 import { type Doubt, doubtAfter, doubtsOf, wholeOf } from './doubts.ts'
 import { type HintSpot, type HintTone, useHints } from './hints.ts'
 import { litOf, type Pointed } from './lit.ts'
+import { isAgain, markOf, repeatOf } from './repeats.ts'
 import { showPaper } from './show-paper.ts'
 import { useOthers } from './use-others.ts'
 import { usePassing } from './use-passing.ts'
@@ -88,6 +89,8 @@ export const useClaim = ({
   /** the version it is read against; undefined until the reader has said */
   const [chosen, setChosen] = useState<number | null>()
   const [other, setOther] = useState<OtherClaimDto | null>(null)
+  /** it stands beside this one line by line, and not by itself */
+  const [comparing, setComparing] = useState(false)
   /** whatever of what it is judged by is read at length, in the order it was opened */
   const [pieces, setPieces] = useState<readonly ReviewPiece[]>([])
   const [reading, setReading] = useState<Showing>('papers')
@@ -136,9 +139,13 @@ export const useClaim = ({
     showPaper(paper.n, 'papers', first!.place)
   }
   const openOther = (entryId: string) => {
-    const claim = others.find(entryId)
+    const repeat = repeatOf(hints, entryId)
+    // one that is said to be this one again may stand far down the list, unread as yet
+    const claim = others.find(entryId) ?? repeat?.claim
     if (claim === undefined) return
     setOther(claim)
+    // where it may be the same thing again the two are read against each other
+    setComparing(markOf(claim, repeat)?.due != null)
     setReading('other')
   }
   /** goes to one of the things to look at: where it is said, and where it stands in the material */
@@ -212,7 +219,22 @@ export const useClaim = ({
         : undefined,
     face,
     setFace,
-    other: other === null ? null : { claim: other, name: titleOf(other.name, other.itemTitle) },
+    other:
+      other === null
+        ? null
+        : {
+            claim: other,
+            name: titleOf(other.name, other.itemTitle),
+            repeat: repeatOf(hints, other.entryId),
+            comparing,
+            onCompare: setComparing,
+            /** the files of this claim that came with that one as well */
+            sharedFiles: new Set(
+              [...others.sharing].flatMap(([id, entries]) =>
+                entries.includes(other.entryId) ? [id] : [],
+              ),
+            ),
+          },
     openOther,
     shutOther: () => {
       setOther(null)
@@ -231,9 +253,12 @@ export const useClaim = ({
     front: typeof reading === 'string' ? null : reading.piece,
     reading,
     setReading,
-    /** which of the claim's files came with another one, and with which */
-    sharedWith: (row: BenchRow): string | undefined =>
-      (row.papers ?? []).map((paper) => others.shared.get(paper.id)).find((id) => id !== undefined),
+    /** one of the others may be this one again: somebody says so, or came to it with the same file */
+    again: others.sharing.size > 0 || (hints?.repeats ?? []).some(isAgain),
+    /** which of the others came with a file of this row */
+    sharedWith: (row: BenchRow): readonly string[] => [
+      ...new Set((row.papers ?? []).flatMap(({ id }) => others.sharing.get(id) ?? [])),
+    ],
   }
 }
 

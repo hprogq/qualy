@@ -136,6 +136,8 @@ export interface Advice {
   readonly progress: Progress | null
   /** changes with everything it says */
   readonly mark: string
+  /** how many of the same person's other claims it was held against; null where it was against none */
+  readonly compared: number | null
   /** one sentence about all of it, where it has little to say and this is why */
   readonly note: string | null
   readonly fields: readonly FieldMark[]

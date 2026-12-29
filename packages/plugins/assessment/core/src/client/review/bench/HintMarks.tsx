@@ -18,6 +18,7 @@ export type ShowSpots = (key: string, spots: readonly HintSpot[], tone: HintTone
 const styles = stylex.create({
   mark: {
     display: 'grid',
+    flexShrink: 0,
     width: 16,
     height: { default: 22, [breakpoints.phone]: 24 },
     placeItems: 'center',

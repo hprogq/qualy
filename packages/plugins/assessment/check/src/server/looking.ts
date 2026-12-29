@@ -250,7 +250,7 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
     ...(todo('repeats')
       ? [
           beside === null
-            ? add({ repeats: [] }, 'repeats')
+            ? add({ repeats: [], compared: null }, 'repeats')
             : Effect.flatMap(
                 heldBeside({
                   claim,
@@ -261,7 +261,7 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
                   words,
                   ask,
                 }),
-                (found) => add(found, 'repeats'),
+                ({ repeats }) => add({ repeats, compared: beside.length }, 'repeats'),
               ),
         ]
       : []),

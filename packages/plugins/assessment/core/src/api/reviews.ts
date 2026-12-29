@@ -27,7 +27,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { ASK_STATES, REVIEW_ACTS } from '../review/act-kinds.ts'
-import { OTHER_ORDERS } from '../review/other-states.ts'
+import { OTHER_ORDERS, OTHER_PLACES } from '../review/other-states.ts'
 import { ROUND_SORTS } from '../review/round-sorts.ts'
 import { tableFrame, tableQuery } from './claims-table.ts'
 import {
@@ -552,17 +552,19 @@ export const reviewEndpoints = [
       search: Schema.optional(boundedText(200)),
       /** the ones standing closest to the claim first, which is what an absent one says, or the latest */
       order: Schema.optional(Schema.Literals(OTHER_ORDERS)),
-      /** only those handed in in one round */
-      batchId: Schema.optional(uuidInput),
+      /** only those on the same question, on another of the round, or in another round */
+      place: Schema.optional(Schema.Literals(OTHER_PLACES)),
     }),
     success: Schema.Struct({
       ...numberedPageOf(otherClaim).fields,
       /** how many there are in all, whatever was searched for */
       all: Schema.Number,
-      /** the rounds they were handed in in, the latest first, with how many in each */
-      batches: Schema.Array(
-        Schema.Struct({ id: Schema.String, name: Schema.String, many: Schema.Number }),
-      ),
+      /** and how many of them stand where */
+      many: Schema.Struct({
+        item: Schema.Number,
+        round: Schema.Number,
+        elsewhere: Schema.Number,
+      }),
       /** the files of this claim that were handed in with another one, too, and with which */
       shared: Schema.Array(Schema.Struct({ attachmentId: Schema.String, entryId: Schema.String })),
     }),

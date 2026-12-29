@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { PieceFrame } from '@qualy/plugin-assessment/client/bench'
 import { Button } from '@qualy/ui/button'
 import { OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -12,7 +13,6 @@ import { Seek } from '@qualy/web-table/seek'
 import { basisApi } from '../api.ts'
 import { useClaimLookup } from '../reading/use-looking-up.ts'
 import { cellWords } from '../words/dictionary-words.ts'
-import { PieceFrame } from './PieceFrame.tsx'
 import * as m from '#messages'
 
 // A list beside the claim whose name is looked up in it: the rows that come

@@ -164,8 +164,9 @@ describe.runIf(postgresAvailable)('the other claims beside one being judged', ()
             near: yield* list({}),
             latest: yield* list({ order: 'latest' }),
             byRound: yield* list({ search: '上学期' }),
-            within: yield* list({ batchId: now.batch.id }),
-            batches: { last: last.batch.id, now: now.batch.id },
+            within: yield* list({ place: 'item' }),
+            elsewhere: yield* list({ place: 'elsewhere' }),
+            besides: yield* list({ place: 'round' }),
             byAnswer: yield* list({ search: '校团委' }),
             nothing: yield* list({ search: '校学生会' }),
             second: yield* list({ page: '2', limit: '1' }),
@@ -197,13 +198,14 @@ describe.runIf(postgresAvailable)('the other claims beside one being judged', ()
       [result.singing.entryId],
       [],
     ])
-    expect(ids(result.within)).toEqual([result.singing.entryId])
-    // the rounds to choose from are all there whichever one is chosen
-    for (const page of [result.near, result.within])
-      expect(page.batches).toEqual([
-        { id: result.batches.now, name: '本学期', many: 1 },
-        { id: result.batches.last, name: '上学期', many: 1 },
-      ])
+    expect([ids(result.within), ids(result.elsewhere), ids(result.besides)]).toEqual([
+      [result.singing.entryId],
+      [result.before.entryId],
+      [],
+    ])
+    // how many stand where is said of all of them, whichever are asked for
+    for (const page of [result.near, result.within, result.nothing])
+      expect(page.many).toEqual({ item: 1, round: 0, elsewhere: 1 })
     // what was searched for never changes how many there are
     expect(result.nothing).toMatchObject({ total: 0, all: 2 })
     expect(ids(result.second)).toEqual([result.singing.entryId])

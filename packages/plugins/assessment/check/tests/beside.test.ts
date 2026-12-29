@@ -120,7 +120,7 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
         const first = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
         yield* w.look(first.instanceId)
         // the first of them has nothing beside it, and nobody is asked
-        expect((yield* w.advice(first.instanceId))!.repeats).toEqual([])
+        expect(yield* w.advice(first.instanceId)).toMatchObject({ repeats: [], compared: 0 })
         expect(provider.asked()).not.toContain('repeats')
 
         const second = yield* w.file(
@@ -130,6 +130,8 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
         )
         yield* w.look(second.instanceId)
         const said = (yield* w.advice(second.instanceId))!
+        // and of how many it was held against
+        expect(said.compared).toBe(1)
         expect(said.repeats).toMatchObject([
           {
             says: 'same',
@@ -183,6 +185,7 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
 
           // nothing of this unless whoever runs the round wants it
           expect(yield* found).toEqual([])
+          expect((yield* w.advice(now.instanceId))!.compared).toBeNull()
           expect((yield* decide({ batchIds: [] })).repeats).toEqual({ rounds: [], open: true })
           expect(yield* found).toEqual([])
           expect(provider.asked()).not.toContain('repeats')
@@ -208,7 +211,7 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
 
           // and said to have nothing to do with it, it is gone at once
           yield* decide(null)
-          expect((yield* w.advice(now.instanceId))!.repeats).toEqual([])
+          expect(yield* w.advice(now.instanceId)).toMatchObject({ repeats: [], compared: null })
 
           const { rows } = yield* runSql<{ repeats: unknown }>(sql`
             select details->'repeats' as repeats from audit_events

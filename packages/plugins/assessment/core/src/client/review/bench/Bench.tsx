@@ -36,6 +36,7 @@ import { quotesOf } from './hint-words.ts'
 import { RaiseWindow } from './RaiseWindow.tsx'
 import { RefuseWindow } from './RefuseWindow.tsx'
 import { scrollPapers, showPaper } from './show-paper.ts'
+import { SharedNote } from './SharedNote.tsx'
 import { SIDE_FACES } from './side.ts'
 import { SideColumn } from './SideColumn.tsx'
 import { useArrival } from './use-arrival.ts'
@@ -96,19 +97,6 @@ const styles = stylex.create({
   measure: { maxWidth: 780 },
   // the rules lie over the papers there, at a width of their own
   beside: { display: { default: 'block', [bench.narrow]: 'none' } },
-  shared: {
-    display: 'block',
-    marginBlockStart: 2,
-    padding: 0,
-    fontSize: 12.5,
-    lineHeight: '18px',
-    textAlign: 'start',
-    color: tokens.warningForeground,
-    textDecorationLine: 'underline',
-    textDecorationColor: `color-mix(in oklab, ${tokens.warningForeground} 35%, transparent)`,
-    textUnderlineOffset: 3,
-    cursor: 'pointer',
-  },
 })
 
 /** the key that brings the rules out where they have no place of their own */
@@ -277,7 +265,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           : {
               name: m.bench_others(),
               ...(others.all === 0 ? {} : { many: String(others.all) }),
-              ...(others.shared.size === 0 ? {} : { dot: m.bench_sameFile() }),
+              ...(claim.again ? { dot: m.bench_again() } : {}),
             }),
     }),
   )
@@ -337,11 +325,16 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
     />
   )
   const sharedNote = (row: BenchRow) => {
-    const entryId = claim.sharedWith(row)
-    return entryId === undefined ? null : (
-      <button type="button" onClick={() => openOther(entryId)} {...stylex.props(styles.shared)}>
-        {m.bench_fileUsed()}
-      </button>
+    const entries = claim.sharedWith(row)
+    return entries.length === 0 ? null : (
+      <SharedNote
+        entries={entries}
+        onOpen={openOther}
+        onAll={() => {
+          claim.setFace('others')
+          setOut(true)
+        }}
+      />
     )
   }
   const side = tabs.find((tab) => tab.face === claim.face)
@@ -417,17 +410,13 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           <Middle
             papers={papers}
             lit={claim.lit}
-            other={
-              claim.other === null
-                ? null
-                : { entryId: claim.other.claim.entryId, name: claim.other.name }
-            }
+            other={claim.other}
+            review={review}
+            worth={passing.worth.tone === 'figure' ? passing.worth.says : ''}
             pieces={claim.pieces}
             showing={claim.reading}
             look={look}
             zoom={zoom}
-            instanceId={review.id}
-            itemId={review.itemId}
             called={calledOf(review)}
             batch={batch}
             onShow={claim.setReading}
@@ -463,6 +452,8 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
           ) : claim.face === 'others' ? (
             <OthersTab
               others={others}
+              hints={claim.hints}
+              itemId={review.itemId}
               openId={claim.reading === 'other' ? (claim.other?.claim.entryId ?? null) : null}
               onOpen={openOther}
             />

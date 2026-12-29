@@ -44,8 +44,9 @@ export interface Hints {
   readonly used: readonly string[]
   readonly notices: HintsDto['notices']
   readonly unread: HintsDto['unread']
-  /** other claims of theirs that were read against this one */
+  /** other claims of theirs that were read against this one, and of how many */
   readonly repeats: HintsDto['repeats']
+  readonly compared: number | null
 }
 
 const hintsOf = (said: readonly HintsDto[]): Hints | null => {
@@ -78,6 +79,7 @@ const hintsOf = (said: readonly HintsDto[]): Hints | null => {
     notices: said.flatMap((one) => one.notices),
     unread: said.flatMap((one) => one.unread),
     repeats: said.flatMap((one) => one.repeats),
+    compared: said.find(({ compared }) => compared !== null)?.compared ?? null,
   }
 }
 

@@ -275,6 +275,7 @@ describe.runIf(postgresAvailable)('what others are told of a claim', () => {
       answers: [],
       notices: [],
       repeats: [],
+      compared: null,
       values: [],
       unread: [],
     }

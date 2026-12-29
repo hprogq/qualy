@@ -1,4 +1,4 @@
-import type { OtherOrder } from '../../../review/other-states.ts'
+import type { OtherOrder, OtherPlace } from '../../../review/other-states.ts'
 
 // What the bench asks for of a person's other claims. A module of its own,
 // for the server that reads the first of them on its behalf: the input is
@@ -8,13 +8,13 @@ export const othersRead = (
   instanceId: string,
   search: string,
   order: OtherOrder,
-  batchId: string | null = null,
+  place: OtherPlace | null = null,
 ) => ({
   params: { instanceId },
   query: {
     ...(search.trim() === '' ? {} : { search: search.trim() }),
     ...(order === 'near' ? {} : { order }),
-    ...(batchId === null ? {} : { batchId }),
+    ...(place === null ? {} : { place }),
   },
 })
 

@@ -54,6 +54,7 @@ const hintsOf = (over: Partial<HintsDto> = {}): HintsDto => ({
   answers: [],
   notices: [],
   repeats: [],
+  compared: null,
   values: [
     {
       determinationId: 'rec-level',

@@ -67,12 +67,15 @@ export function PieceFrame({
   name,
   note,
   tools,
+  sheet,
   children,
 }: {
   readonly name: string
   /** a few words after its name */
   readonly note?: string | undefined
   readonly tools?: ReactNode
+  /** what the page knows the sheet by, besides that it is read and scrolled by the keys */
+  readonly sheet?: Readonly<Record<`data-${string}`, string>>
   readonly children: ReactNode
 }) {
   return (
@@ -84,7 +87,9 @@ export function PieceFrame({
         {note !== undefined && note !== '' && <span {...stylex.props(styles.note)}>{note}</span>}
         <div {...stylex.props(styles.tools)}>{tools}</div>
       </div>
-      <div {...stylex.props(styles.sheet)}>{children}</div>
+      <div data-read="" {...sheet} {...stylex.props(styles.sheet)}>
+        {children}
+      </div>
     </>
   )
 }

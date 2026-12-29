@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useApi, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import { useInfiniteQuery, useQuery } from '@qualy/web-runtime/query'
-import type { OtherOrder } from '../../../review/other-states.ts'
+import type { OtherOrder, OtherPlace } from '../../../review/other-states.ts'
 import { assessmentApi } from '../../api.ts'
 import type { OtherClaimDto } from '../dto.ts'
 import { firstOthers, othersRead } from './others-read.ts'
@@ -10,19 +10,21 @@ import { firstOthers, othersRead } from './others-read.ts'
 // them, closest first, are read with the claim: whether one came with the
 // same file is said beside that file, whoever looks at the list or not.
 
+const NOWHERE: Readonly<Record<OtherPlace, number>> = { item: 0, round: 0, elsewhere: 0 }
+
 export const useOthers = (instanceId: string, enabled: boolean) => {
   const api = useApi(assessmentApi)
   const query = useApiQuery(assessmentApi)
   const run = useRunApi()
   const [search, setSearch] = useState('')
   const [order, setOrder] = useState<OtherOrder>('near')
-  /** the round they are narrowed to; null for all of them */
-  const [batchId, setBatchId] = useState<string | null>(null)
+  /** where those stand that are listed; null for all of them */
+  const [place, setPlace] = useState<OtherPlace | null>(null)
   const first = useQuery({
     ...query.assessment.listOtherClaims.queryOptions(firstOthers(instanceId)),
     enabled,
   })
-  const asked = othersRead(instanceId, search, order, batchId)
+  const asked = othersRead(instanceId, search, order, place)
   const list = useInfiniteQuery({
     queryKey: [...query.assessment.listOtherClaims.key(asked), 'pages'],
     initialPageParam: 1,
@@ -37,25 +39,28 @@ export const useOthers = (instanceId: string, enabled: boolean) => {
       last.page * last.pageSize < last.total ? last.page + 1 : undefined,
     enabled,
     // what was read with the claim is the first page of the list it opens on
-    ...(first.data === undefined || search.trim() !== '' || order !== 'near' || batchId !== null
+    ...(first.data === undefined || search.trim() !== '' || order !== 'near' || place !== null
       ? {}
       : { initialData: { pages: [first.data], pageParams: [1] } }),
     placeholderData: (before) => before,
   })
-  const shared = useMemo(
-    () => new Map((first.data?.shared ?? []).map((one) => [one.attachmentId, one.entryId])),
-    [first.data],
-  )
+  const pairs = first.data?.shared
+  /** which of the others came with a file of this claim, by that file */
+  const sharing = useMemo(() => {
+    const by = new Map<string, string[]>()
+    for (const { attachmentId, entryId } of pairs ?? [])
+      by.set(attachmentId, [...(by.get(attachmentId) ?? []), entryId])
+    return by
+  }, [pairs])
   const items = list.data?.pages.flatMap((page) => page.items) ?? []
   return {
     /** how many there are, whatever is searched for */
     all: first.data?.all ?? 0,
-    /** the rounds they come from, with how many in each */
-    batches: first.data?.batches ?? [],
-    batchId,
-    setBatchId,
-    /** the files of the claim that came with another one, and with which */
-    shared,
+    /** and how many of them stand where */
+    many: first.data?.many ?? NOWHERE,
+    place,
+    setPlace,
+    sharing,
     list,
     items,
     /** one of those read so far, whether the list shows it now or not */

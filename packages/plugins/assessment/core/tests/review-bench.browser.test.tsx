@@ -10,6 +10,7 @@ import {
   reviewPieceSlot,
 } from '../src/surfaces.ts'
 import {
+  NO_HINTS,
   ago,
   available,
   batchOf,
@@ -622,12 +623,14 @@ describe('what else the person handed in', () => {
     await open(1440, 900, scene())
     await expect.element(side('其他申报')).toMatchTextContent('2')
     // the same file is said where nobody has to open the list for it
-    await expect.element(side('其他申报').getByRole('img', { name: '文件相同' })).toBeVisible()
+    await expect.element(side('其他申报').getByRole('img', { name: '疑似重复' })).toBeVisible()
     await side('其他申报').click()
     const rows = page.getByTestId('other-claim')
     await expect.poll(() => rows.elements().length).toBe(2)
     await expect.element(rows.first()).toMatchTextContent('2025 秋季综测')
-    await expect.element(rows.first()).toMatchTextContent('2.00 分')
+    await expect.element(rows.first()).toMatchTextContent('2.00')
+    await expect.element(rows.first()).toHaveAttribute('data-due', 'true')
+    await expect.element(rows.first()).toMatchTextContent('文件相同')
     await expect.element(rows.nth(1)).toMatchTextContent('审核中')
     await page.getByRole('searchbox', { name: '搜索其他申报' }).fill('训练营2')
     await expect.poll(() => rows.elements().length).toBe(1)
@@ -635,16 +638,23 @@ describe('what else the person handed in', () => {
     await expect.element(page.getByText('没有符合条件的申报')).toBeVisible()
   })
 
-  it('is narrowed to one round, and put in the order that is chosen from a list', async () => {
+  it('is narrowed to where it was filed, and put in the order that is chosen from a list', async () => {
     const asked = vi.fn()
     await open(1440, 900, { ...scene(), onOthers: asked })
     await side('其他申报').click()
     const rows = page.getByTestId('other-claim')
     await expect.poll(() => rows.elements().length).toBe(2)
-    await page.getByTestId('others-round').click()
-    await page.getByRole('menuitem', { name: /2025 秋季综测/ }).click()
+    const places = page.getByRole('group', { name: '申报范围' })
+    // a place where nothing was filed is not offered
+    expect(
+      places
+        .getByRole('button')
+        .elements()
+        .map((one) => one.textContent),
+    ).toEqual(['全部 2', '其他项目 1', '其他批次 1'])
+    await places.getByRole('button', { name: /^其他批次/ }).click()
     await expect.poll(() => rows.elements().length).toBe(1)
-    await expect.element(page.getByTestId('others-round')).toMatchTextContent('2025 秋季综测')
+    await expect.element(rows.first()).toMatchTextContent('2025 秋季综测')
     // the key opens what there is to choose, and changes nothing by itself
     await page.getByTestId('others-order').click()
     expect(page.getByRole('menuitem').elements()).toHaveLength(2)
@@ -653,10 +663,64 @@ describe('what else the person handed in', () => {
     await expect.poll(() => asked.mock.lastCall?.[0].order).toBe('latest')
   })
 
-  it('says of every file which field it answers, wherever it lies', async () => {
+  it('has what somebody says of it who looked before, and those before all the others', async () => {
+    const repeat = (n: number, over: object) => ({
+      claim: { ...others[n - 1]!, sameFile: false },
+      note: null,
+      numbers: [],
+      says: 'series' as const,
+      ...over,
+    })
+    await open(1440, 900, {
+      ...scene(),
+      shared: [],
+      others: [{ ...others[0]!, sameFile: false }, others[1]!, otherOf(3, { batch: null })],
+      hints: {
+        ...NO_HINTS,
+        compared: 3,
+        repeats: [
+          repeat(2, { says: 'same', note: '编号和日期相同', numbers: ['CX202501873'] }),
+          repeat(1, { note: '同一赛事，年份不同' }),
+        ],
+      },
+    })
+    await side('其他申报').click()
+    await expect.element(page.getByText('已比对 3 项申报')).toBeVisible()
+    await expect.element(page.getByText('1 项疑似重复')).toBeVisible()
+    const rows = page.getByTestId('other-claim')
+    await expect.poll(() => rows.elements().length).toBe(3)
+    expect(rows.elements().map((one) => one.getAttribute('data-due'))).toEqual(['true', null, null])
+    await expect.element(rows.nth(1)).toMatchTextContent('同一赛事，年份不同')
+    // over the score as well, from where it is read against this one
+    await page.getByTestId('bench-hints').getByRole('button', { name: /疑似/ }).click()
+    const table = page.getByTestId('other-compared')
+    await expect.element(table.getByText('CX202501873').first()).toBeVisible()
+    await expect.element(page.getByTestId('other-reader').getByText('编号和日期相同')).toBeVisible()
+  })
+
+  it('is read against this one line by line, and whole at a press', async () => {
     await open(1440, 900, scene())
+    // straight from the file that came with both
     await named('该文件已用于另一条申报').click()
     const reader = page.getByTestId('other-reader')
+    await expect.element(reader.getByText('与本次申报使用了相同的文件')).toBeVisible()
+    const line = (name: string) =>
+      reader.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
+    await expect.element(line('测评批次')).toMatchTextContent('2026 春季综测2025 秋季综测')
+    await expect.element(line('审核结果')).toMatchTextContent('审核中已通过')
+    await expect.element(line('计分')).toMatchTextContent('3.002.00')
+    // the papers of both beside each other; one of this claim leads back to it
+    expect(reader.getByRole('button', { name: /^本次申报/ }).elements()).toHaveLength(FILES.length)
+    await reader
+      .getByRole('button', { name: /^本次申报/ })
+      .nth(1)
+      .click()
+    await expect
+      .element(page.getByRole('tab', { name: /^材料/ }))
+      .toHaveAttribute('aria-selected', 'true')
+    await page.getByRole('tab', { name: '数学建模训练营1' }).click()
+    await page.getByRole('button', { name: '打开该申报' }).click()
+    // by itself: every file under the field it answers
     const lies = () =>
       [...reader.element().querySelectorAll('[data-testid="paper"]')].map((paper) => [
         paper.getAttribute('data-paper'),
@@ -667,24 +731,35 @@ describe('what else the person handed in', () => {
       ['2', '活动照片'],
       ['3', '公示名单'],
     ])
-    const keys = [...reader.element().querySelectorAll('[data-paper-key]')]
-    expect(keys.map((key) => key.getAttribute('data-paper-key'))).toEqual(['1', '2', '3'])
+    await expect.element(reader.getByText('与本条材料相同')).toBeVisible()
+    await page.getByRole('button', { name: '并列比较' }).click()
+    await expect.element(page.getByTestId('other-compared')).toBeVisible()
   })
 
-  it('opens whole beside the papers, which stay as they were', async () => {
-    await open(1440, 900, scene())
-    // straight from the file that came with both
-    await named('该文件已用于另一条申报').click()
+  it('opens beside the papers, which stay as they were', async () => {
+    await open(1440, 900, { ...scene(), shared: [] })
+    await side('其他申报').click()
+    // one that has nothing to do with this claim is read by itself
+    await page.getByTestId('other-claim').nth(1).click()
     const reader = page.getByTestId('other-reader')
-    await expect.element(reader.getByText('2025 秋季综测')).toBeVisible()
-    await expect.element(reader.getByText('数学建模训练营1')).toBeVisible()
-    await expect.element(reader.getByText('与本条材料相同')).toBeVisible()
+    await expect.element(reader.getByText('数学建模训练营2')).toBeVisible()
+    await expect.element(page.getByTestId('other-compared')).not.toBeInTheDocument()
     await page.getByRole('tab', { name: /^材料/ }).click()
     await expect.element(page.getByTestId('paper').first()).toBeVisible()
-    await page.getByRole('tab', { name: '数学建模训练营1' }).click()
+    await page.getByRole('tab', { name: '数学建模训练营2' }).click()
     await expect.element(reader).toBeVisible()
-    await named('关闭「数学建模训练营1」').click()
+    await named('关闭「数学建模训练营2」').click()
     await expect.element(reader).not.toBeInTheDocument()
+  })
+
+  it('leads to all of them where a file came with several', async () => {
+    const file = FILES[0]!.id
+    await open(1440, 900, {
+      ...scene(),
+      shared: others.map(({ entryId }) => ({ attachmentId: file, entryId })),
+    })
+    await named('该文件已用于另外 2 条申报').click()
+    await expect.element(side('其他申报')).toHaveAttribute('aria-selected', 'true')
   })
 
   it('is turned into a refusal that names it, where the reader finds it is the same thing again', async () => {

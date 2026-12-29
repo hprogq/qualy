@@ -11,12 +11,12 @@ const LINE = 64
 /** what was just read stays in sight at the edge */
 const PAGE = 0.88
 
-/** moves what is being read, its papers or the other claim beside them; false where nothing is */
+/** moves what is being read, its papers or whatever lies open beside them; false where nothing is */
 export const scrollPapers = ({ pages, lines, end }: PaperScroll, held: boolean): boolean => {
-  const pane =
-    document.querySelector<HTMLElement>('[data-papers]:not([inert])') ??
-    document.querySelector<HTMLElement>('[data-other-papers]')
-  if (pane === null) return false
+  const pane = [...document.querySelectorAll<HTMLElement>('[data-papers], [data-read]')].find(
+    (one) => one.closest('[inert]') === null,
+  )
+  if (pane === undefined) return false
   // held down, the movements would be cut short by one another
   const behavior = held ? 'auto' : scrollMotion()
   if (end !== undefined) pane.scrollTo({ top: end === 'first' ? 0 : pane.scrollHeight, behavior })
