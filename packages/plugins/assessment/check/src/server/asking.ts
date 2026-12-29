@@ -8,7 +8,7 @@ import {
 } from '@qualy/plugin-llm/server'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import { TaskFailed, TaskPostponed } from '@qualy/plugin-tasks/server'
-import { CHECK, type StepId } from '../ability.ts'
+import { CHECK, type StepId, STEPS } from '../ability.ts'
 import { keepExchange } from './db.ts'
 import type { PromptOf } from './prompts.ts'
 
@@ -53,8 +53,8 @@ export interface Look {
   readonly spare: boolean
   /** somebody has the claim open */
   readonly waitedFor: boolean
-  /** asked just before anything is sent, and before an answer is taken */
-  readonly basis: Effect.Effect<boolean, never, Orm>
+  /** whether they agree to what a step is sent: asked just before it is, and before an answer is taken */
+  readonly basis: (step: StepId) => Effect.Effect<boolean, never, Orm>
 }
 
 /** yuan at list price: what one look may come to at most, in millionths */
@@ -75,6 +75,14 @@ const meaningOf = (error: LlmError): LookOver | Unanswerable | TaskFailed | Task
 }
 
 export const askingOf = (llm: LlmService, look: Look) => {
+  /** a step the look does without where they have not agreed to what it alone is sent */
+  const agreedTo = (step: StepId) =>
+    STEPS.some((one) => one.id === step && 'optional' in one)
+      ? Effect.flatMap(look.basis(step), (agreed) =>
+          agreed ? Effect.void : Effect.fail(new Unanswerable({ reason: 'not-agreed' })),
+        )
+      : Effect.void
+
   const through = <A>(
     { step, prompt, text, pictures }: Asked,
     call: Effect.Effect<
@@ -83,8 +91,7 @@ export const askingOf = (llm: LlmService, look: Look) => {
       Orm | LlmFeatures
     >,
   ): Effect.Effect<A, AskError, Orm | LlmFeatures> =>
-    call.pipe(
-      Effect.mapError(meaningOf),
+    Effect.andThen(agreedTo(step), Effect.mapError(call, meaningOf)).pipe(
       Effect.tap(({ answered, callId }) =>
         Effect.flatMap(Clock.currentTimeMillis, (now) =>
           keepExchange({
@@ -111,7 +118,7 @@ export const askingOf = (llm: LlmService, look: Look) => {
     spare: look.spare,
     waitedFor: look.waitedFor,
     run: { ref: `check:${look.checkId}`, budgetMicros: LOOK_MICROS },
-    basis: look.basis,
+    basis: look.basis(step),
   })
   const said = ({ step, text, pictures, maxOutputTokens }: Asked) => ({
     ...common(step),
@@ -155,9 +162,12 @@ export const askingOf = (llm: LlmService, look: Look) => {
     place: (
       texts: readonly string[],
     ): Effect.Effect<readonly (readonly number[])[], AskError, Orm | LlmFeatures> =>
-      llm.embed({ ...common('place'), texts }).pipe(
-        Effect.mapError(meaningOf),
-        Effect.map(({ vectors }) => vectors),
+      Effect.andThen(
+        agreedTo('place'),
+        llm.embed({ ...common('place'), texts }).pipe(
+          Effect.mapError(meaningOf),
+          Effect.map(({ vectors }) => vectors),
+        ),
       ),
   }
 }

@@ -13,10 +13,13 @@ const styles = stylex.create({
 })
 
 export function Keys({
+  no,
   saying,
   held = false,
   onSay,
 }: {
+  /** what saying no is: to all of it, or to what has come to it */
+  readonly no: Said
   /** what is being said just now */
   readonly saying: Said | undefined
   readonly held?: boolean
@@ -39,7 +42,7 @@ export function Keys({
   )
   return (
     <div {...stylex.props(styles.keys)}>
-      {key('declined', m.ask_decline())}
+      {key(no, m.ask_decline())}
       {key('agreed', m.ask_agree())}
     </div>
   )

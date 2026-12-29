@@ -38,7 +38,7 @@ export interface PolicyWanted {
 
 export interface PolicyView {
   readonly enabled: boolean
-  readonly repeats: { readonly rounds: readonly RoundNamed[] } | null
+  readonly repeats: { readonly rounds: readonly RoundNamed[]; readonly open: boolean } | null
   readonly open: boolean
   readonly mayEnable: boolean
   readonly filingFrom: Date | null
@@ -104,26 +104,37 @@ const make = Effect.gen(function* () {
     const { stages } = yield* history.round(tenantId, batchId)
     const open = yield* openFor(tenantId)
     const from = filingFrom(stages)
-    const terms = features.conditionKeys(CHECK)
-    const said = [
+    const terms = yield* features.confirmedIn(tenantId, CHECK)
+    const needed = features.needed(CHECK)
+    const people = [
       ...(yield* answersOf(tenantId, CHECK, yield* history.people(tenantId, batchId))).values(),
-    ].filter(({ conditions }) => covers(conditions, terms))
-    const agreed = said.filter(({ answer }) => answer === 'agreed').length
+    ]
+    const agreed = people.filter((one) => covers(one.agreed, needed)).length
+    // whoever was not shown what it is now has not said no to it
+    const declined = people.filter(
+      (one) => !covers(one.agreed, needed) && covers(one.shown, terms),
+    ).length
     const looks = yield* looksIn(tenantId, batchId)
     return {
       enabled: policy?.enabled ?? false,
       repeats: policy?.repeats
-        ? { rounds: yield* access.roundNames(tenantId, policy.repeats) }
+        ? {
+            rounds: yield* access.roundNames(tenantId, policy.repeats),
+            open: yield* openFor(tenantId, 'repeats'),
+          }
         : null,
       open,
       mayEnable: open && (yield* mayBegin(tenantId, batchId, stages)),
       filingFrom: from === null ? null : new Date(from),
       filing: from !== null && from <= (yield* Clock.currentTimeMillis),
       agreed,
-      declined: said.length - agreed,
+      declined,
       checked: looks.get('ready') ?? 0,
       failed: looks.get('failed') ?? 0,
-      terms: features.explained(CHECK, locale),
+      // what people are told of is what the institution confirmed, once it has
+      terms: features
+        .explained(CHECK, locale)
+        .filter(({ key }) => terms.length === 0 || terms.includes(key)),
     } satisfies PolicyView
   })
 

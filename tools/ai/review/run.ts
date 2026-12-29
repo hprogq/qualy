@@ -213,7 +213,7 @@ const askingFor = Effect.map(Llm, (llm): Asking =>
     checkId: randomUUID(),
     spare: false,
     waitedFor: false,
-    basis: Effect.succeed(true),
+    basis: () => Effect.succeed(true),
   }),
 )
 

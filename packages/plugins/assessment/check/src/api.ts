@@ -26,7 +26,13 @@ const roundNamed = { id: Schema.String, name: Schema.String }
 const policy = Schema.Struct({
   enabled: Schema.Boolean,
   /** the other rounds a claim is held against besides its own; null where it is held against none */
-  repeats: Schema.NullOr(Schema.Struct({ rounds: Schema.Array(Schema.Struct(roundNamed)) })),
+  repeats: Schema.NullOr(
+    Schema.Struct({
+      rounds: Schema.Array(Schema.Struct(roundNamed)),
+      /** whether the institution has confirmed what that takes */
+      open: Schema.Boolean,
+    }),
+  ),
   /** whether the institution has it open */
   open: Schema.Boolean,
   /** whether it may still be turned on in this round */

@@ -63,6 +63,7 @@ const open = (
                 enabled: payload.enabled,
                 repeats: payload.repeats && {
                   rounds: ROUNDS.filter(({ id }) => payload.repeats!.batchIds.includes(id)),
+                  open: true,
                 },
               }),
           ),
@@ -108,6 +109,7 @@ describe('whether claims of a round are checked', () => {
     await expect.element(repeats()).toBeChecked()
     const part = page.getByTestId('check-repeats')
     await expect.element(part.getByText('仅本批次')).toBeVisible()
+    expect(page.getByTestId('check-repeats-wait').elements()).toHaveLength(0)
 
     await part.getByRole('button', { name: '更改' }).click()
     const dialog = page.getByRole('dialog', { name: '选择比对的批次' })
@@ -130,7 +132,7 @@ describe('whether claims of a round are checked', () => {
     await open(
       policyOf({
         enabled: true,
-        repeats: { rounds: [{ id: ROUNDS[0]!.id, name: '上一年度评价' }] },
+        repeats: { rounds: [{ id: ROUNDS[0]!.id, name: '上一年度评价' }], open: true },
       }),
       { put },
     )
@@ -147,6 +149,12 @@ describe('whether claims of a round are checked', () => {
     expect(put.mock.calls[0]![0].repeats.batchIds.toSorted()).toEqual(ROUNDS.map(({ id }) => id))
   })
 
+  it('says so where the institution has yet to confirm what that takes', async () => {
+    await open(policyOf({ enabled: true, repeats: { rounds: [], open: false } }))
+    await expect.element(repeats()).toBeChecked()
+    await expect.element(page.getByTestId('check-repeats-wait')).toBeVisible()
+  })
+
   it('is no question where nothing is checked at all', async () => {
     await open(policyOf())
     await expect.element(key()).toBeVisible()
@@ -156,7 +164,7 @@ describe('whether claims of a round are checked', () => {
   it('says why it cannot be turned on any more', async () => {
     await open(policyOf({ mayEnable: false, filing: true }))
     await expect.element(key()).toBeDisabled()
-    await expect.element(page.getByText(/本批次不能再启用/)).toBeVisible()
+    await expect.element(page.getByText(/本批次无法再启用/)).toBeVisible()
   })
 
   it('stays as it is where the server refuses, and says so', async () => {
@@ -164,7 +172,7 @@ describe('whether claims of a round are checked', () => {
       put: () => Effect.fail(apiError('ASSESSMENT_CHECK_TOO_LATE')),
     })
     await key().click()
-    await expect.element(page.getByText('填报已经开始，本批次不能再启用')).toBeVisible()
+    await expect.element(page.getByText('填报已经开始，本批次无法再启用')).toBeVisible()
     await expect.element(key()).not.toBeChecked()
   })
 

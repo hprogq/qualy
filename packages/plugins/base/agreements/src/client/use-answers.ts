@@ -19,7 +19,7 @@ export const useAnswers = () => {
       agreements.putSelfAgreement({
         params: { code: to.code },
         payload:
-          said === 'agreed' ? { answer: said, digest: to.told?.digest ?? '' } : { answer: said },
+          said === 'declined' ? { answer: said } : { answer: said, digest: to.told?.digest ?? '' },
       }),
     onSuccess: (now) => {
       const all = queryClient.setQueryData<{ agreements: readonly OwnAgreement[] }>(

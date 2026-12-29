@@ -2,7 +2,8 @@ import { defineEntity } from '@mikro-orm/core'
 
 // What people said yes or no to, for themselves. An answer is never
 // rewritten: saying something else is another row, and the last one counts,
-// so that what somebody had agreed to on any day can still be said.
+// so that what somebody had agreed to on any day can still be said. One that
+// keeps to what was agreed to stands beside the row that says what that was.
 //
 // No foreign key to the person. That they agreed is on record for as long as
 // what was done on it is, whether or not they still have an account.
@@ -26,7 +27,7 @@ export const AgreementAnswer = defineEntity({
   checks: [
     {
       name: 'chk_agreement_answers_answer',
-      expression: `answer IN ('agreed', 'declined')`,
+      expression: `answer IN ('agreed', 'declined', 'kept')`,
     },
   ],
   indexes: [

@@ -284,6 +284,11 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
               </span>
             </div>
             <p {...stylex.props(styles.says)}>{m.round_repeatsSays()}</p>
+            {policy.repeats?.open === false && (
+              <div data-testid="check-repeats-wait" {...stylex.props(styles.note)}>
+                <ToldNote due>{m.round_repeatsWaits()}</ToldNote>
+              </div>
+            )}
             {policy.repeats !== null && (
               <dl {...stylex.props(styles.facts, styles.range)}>
                 <div {...stylex.props(styles.fact)}>

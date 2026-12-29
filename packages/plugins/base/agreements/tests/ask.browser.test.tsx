@@ -83,10 +83,19 @@ describe('being asked on the way in', () => {
     await open([{ ...asked, told: { ...asked.told!, facts } }])
     await expect
       .element(page.getByRole('heading', { level: 1 }))
-      .toHaveTextContent('读取资料的说明已更新')
+      .toHaveTextContent('「读取资料」协议已更新')
     await expect.element(page.getByText('您此前已同意', { exact: false })).toBeVisible()
     const fresh = [...document.querySelectorAll('li[data-fresh]')].map((one) => one.textContent)
     expect(fresh).toEqual(['以往的资料新增'])
+  })
+
+  it('lets somebody go on with what they agreed to, and without what is new', async () => {
+    const sent = await open([askedOf({ answer: 'agreed', holds: true })])
+    // and says so before they choose
+    await expect.element(page.getByText('您此前同意的内容继续有效', { exact: false })).toBeVisible()
+    await key('不同意').click()
+    await expect.element(page.getByTestId('things')).toBeVisible()
+    expect(sent).toEqual([['things.read', { answer: 'kept', digest: 'now' }]])
   })
 
   it('leads on at once when there is nothing to answer', async () => {

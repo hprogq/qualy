@@ -10,7 +10,7 @@ import {
 } from '@qualy/ui/dialog'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Keys } from './Keys.tsx'
-import { askedOf } from './asked-words.ts'
+import { askedOf, noTo } from './asked-words.ts'
 import { Told } from './Told.tsx'
 import { useAnswers } from './use-answers.ts'
 import * as m from '#messages'
@@ -84,10 +84,11 @@ export default function AskDialog({
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <Told told={shown.told} />
+              <Told one={shown} />
             </DialogBody>
             <div {...stylex.props(styles.foot)}>
               <Keys
+                no={noTo(shown)}
                 saying={say.isPending ? say.variables.said : undefined}
                 onSay={(said) => say.mutate({ to: shown, said })}
               />

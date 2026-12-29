@@ -30,11 +30,11 @@ export const STEPS = [
   /** holds the material against each condition */
   { id: 'conditions', kind: 'chat', data: [MATERIAL, PEOPLE, RULES] },
   /** answers what was asked or doubted before */
-  { id: 'answers', kind: 'chat' },
+  { id: 'answers', kind: 'chat', data: [MATERIAL, PEOPLE, OPINIONS, RULES] },
   /** finds, among somebody's other claims, those that mean something near this one */
   { id: 'place', kind: 'embedding', data: [HISTORY], optional: true },
   /** says of each of those whether it is the same thing */
-  { id: 'repeats', kind: 'chat', data: [MATERIAL, HISTORY] },
+  { id: 'repeats', kind: 'chat', data: [MATERIAL, HISTORY], optional: true },
 ] as const
 export type StepId = (typeof STEPS)[number]['id']
 

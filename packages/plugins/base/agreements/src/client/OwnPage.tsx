@@ -9,6 +9,7 @@ import { linkStyles } from '@qualy/ui/link-styles'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { Nothing } from '@qualy/ui/nothing'
 import { Bone, waveAt, Words } from '@qualy/ui/outline'
+import { Dot } from '@qualy/ui/screen'
 import { Switch } from '@qualy/ui/switch'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -22,6 +23,7 @@ import * as m from '#messages'
 
 // Everything the reader said yes or no to, and how to say otherwise. Turning
 // one on shows once more what it is; turning one off says what ends with it.
+// One that has more to it than they agreed to says that, and opens on it.
 
 const styles = stylex.create({
   part: { maxWidth: 820 },
@@ -48,7 +50,7 @@ const styles = stylex.create({
     lineHeight: { default: '19px', [breakpoints.phone]: '21px' },
     color: tokens.mutedForeground,
   },
-  due: { color: tokens.warningForeground },
+  news: { display: 'inline-flex', alignItems: 'center', gap: 6 },
 })
 
 /** the mark of what it is: a drawing by its name, or the mark of what a model does */
@@ -59,7 +61,9 @@ const Glyph = ({ icon }: { readonly icon: string }) =>
     <NamedIcon name={icon} className={stylex.props(styles.icon).className} />
   )
 
-const on = ({ answer, due }: OwnAgreement) => answer === 'agreed' && !due
+/** there is something in it that the reader answered before, or did not agree to when it came */
+const hasNews = ({ answer, due, told }: OwnAgreement) =>
+  told !== null && (answer === 'kept' || (answer !== null && due))
 
 function Line({
   one,
@@ -73,33 +77,42 @@ function Line({
   const when = useWhen()
   const at = one.answeredAt === null ? '' : when.moment(Date.parse(one.answeredAt))
   return (
-    <div data-agreement={one.code} data-on={on(one)} {...stylex.props(styles.line)}>
+    <div data-agreement={one.code} data-on={one.holds} {...stylex.props(styles.line)}>
       <span aria-hidden {...stylex.props(styles.glyph)}>
         <Glyph icon={one.icon} />
       </span>
       <span {...stylex.props(styles.words)}>
         <span {...stylex.props(styles.name)}>{one.name}</span>
         <span {...stylex.props(styles.under)}>
-          <span {...stylex.props(one.answer !== null && one.due && styles.due)}>
-            {one.answer === null
-              ? m.own_open()
-              : one.due
-                ? m.own_again()
-                : one.answer === 'agreed'
-                  ? m.own_agreed({ at })
-                  : m.own_declined({ at })}
-          </span>
-          {one.told !== null && (
-            <button type="button" onClick={onLook} {...stylex.props(linkStyles.link)}>
-              {m.own_look()}
-            </button>
+          {hasNews(one) ? (
+            <span {...stylex.props(styles.news)}>
+              <Dot tone="warn" />
+              <button type="button" onClick={onLook} {...stylex.props(linkStyles.link)}>
+                {m.own_news()}
+              </button>
+            </span>
+          ) : (
+            <>
+              <span>
+                {one.answer === null
+                  ? m.own_open()
+                  : one.answer === 'declined'
+                    ? m.own_declined({ at })
+                    : m.own_agreed({ at })}
+              </span>
+              {one.told !== null && (
+                <button type="button" onClick={onLook} {...stylex.props(linkStyles.link)}>
+                  {m.own_look()}
+                </button>
+              )}
+            </>
           )}
         </span>
       </span>
       <Switch
-        checked={on(one)}
+        checked={one.holds}
         aria-label={one.name}
-        disabled={one.told === null && one.answer !== 'agreed'}
+        disabled={one.told === null && !one.holds}
         onCheckedChange={onTurn}
       />
     </div>
@@ -111,10 +124,9 @@ export default function OwnPage() {
   const { read, say } = useAnswers()
   const failures = useLoadFailure()
   const all = read.data?.agreements
-  // what is being looked at, and whether it is to be turned on by that
-  const [look, setLook] = useState<{ readonly code: string; readonly turning: boolean }>()
+  const [look, setLook] = useState<string>()
   const [leaving, setLeaving] = useState<string>()
-  const seen = all?.find(({ code }) => code === look?.code)
+  const seen = all?.find(({ code }) => code === look)
   const left = all?.find(({ code }) => code === leaving)
   return (
     <>
@@ -153,12 +165,8 @@ export default function OwnPage() {
                       <Line
                         key={one.code}
                         one={one}
-                        onLook={() => setLook({ code: one.code, turning: false })}
-                        onTurn={(turnedOn) =>
-                          turnedOn
-                            ? setLook({ code: one.code, turning: true })
-                            : setLeaving(one.code)
-                        }
+                        onLook={() => setLook(one.code)}
+                        onTurn={(turnedOn) => (turnedOn ? setLook : setLeaving)(one.code)}
                       />
                     ))}
                   </div>
@@ -170,7 +178,6 @@ export default function OwnPage() {
       </FolioPage>
       <Look
         one={seen}
-        turning={look?.turning ?? false}
         saying={say.isPending}
         onClose={() => setLook(undefined)}
         onAgree={(to) =>

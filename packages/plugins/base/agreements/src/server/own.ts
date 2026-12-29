@@ -9,7 +9,7 @@ import type { OwnAgreement } from '../api.ts'
 import { AgreementChanged, AgreementUnavailable } from '../errors.ts'
 import { ASK_PAGE } from '../pages.ts'
 import type { Agreement, AgreementSide, AgreementTold, Answer } from '../plugin.ts'
-import { answerOf, type AnswerRow, covers, writeAnswer } from './db.ts'
+import { answerOf, covers, type Standing, writeAnswer } from './db.ts'
 
 // What one person is asked and what they said, and nobody else's: whoever
 // has a use for an answer reads it for itself (./index.ts).
@@ -68,40 +68,55 @@ interface Shown {
   readonly conditions: readonly string[]
 }
 
-const digestOf = ({ title, says, facts, ends }: AgreementTold) =>
+/** what somebody is shown and said, and what follows from the two */
+interface Seen {
+  readonly shown: Shown | null
+  readonly last: Standing | null
+  /** what they agreed to is enough for it to go on, or for as much of it as they agreed to */
+  readonly holds: boolean
+  /** there is something to it now they were not shown */
+  readonly due: boolean
+}
+
+const digestOf = ({ title, says, facts, declined, ends }: AgreementTold) =>
   createHash('sha256')
-    .update(JSON.stringify([title, says, facts, ends]))
+    .update(JSON.stringify([title, says, facts, declined, ends]))
     .digest('hex')
 
 const viewOf = (
   { code, name, icon }: Bound,
-  shown: Shown | null,
-  last: AnswerRow | null,
+  { shown, last, holds, due }: Seen,
   locale: SupportedLocale,
-): OwnAgreement => ({
-  code,
-  name: render(name, { locale }),
-  icon,
-  told:
-    shown === null
-      ? null
-      : {
-          title: shown.told.title,
-          says: shown.told.says,
-          facts: shown.told.facts.map(({ name: of, lines }) => ({
-            name: of,
-            lines: lines.map(({ key, text }) => ({
-              text,
-              fresh: last !== null && key !== null && !last.conditions.includes(key),
+): OwnAgreement => {
+  // to somebody who said no, what they were shown is not news
+  const known = last?.answer === 'declined' ? last.shown : last?.agreed
+  return {
+    code,
+    name: render(name, { locale }),
+    icon,
+    told:
+      shown === null
+        ? null
+        : {
+            title: shown.told.title,
+            says: shown.told.says,
+            facts: shown.told.facts.map(({ name: of, lines }) => ({
+              name: of,
+              lines: lines.map(({ key, text }) => ({
+                text,
+                fresh: known !== undefined && key !== null && !known.includes(key),
+              })),
             })),
-          })),
-          ends: shown.told.ends,
-          digest: digestOf(shown.told),
-        },
-  answer: last?.answer ?? null,
-  answeredAt: last?.answeredAt.toISOString() ?? null,
-  due: shown !== null && (last === null || !covers(last.conditions, shown.conditions)),
-})
+            declined: shown.told.declined,
+            ends: shown.told.ends,
+            digest: digestOf(shown.told),
+          },
+    answer: last?.answer ?? null,
+    answeredAt: last?.answeredAt.toISOString() ?? null,
+    holds,
+    due,
+  }
+}
 
 const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
   const provided = yield* withDatabase
@@ -122,6 +137,26 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
     } satisfies Shown
   })
 
+  /** where it stands between what somebody is shown and what they said */
+  const seen = Effect.fnUntraced(function* (
+    one: Bound,
+    tenantId: string,
+    shown: Shown | null,
+    last: Standing | null,
+  ) {
+    const agreed = last?.agreed ?? []
+    return {
+      shown,
+      last,
+      holds:
+        agreed.length > 0 &&
+        (shown === null ||
+          covers(agreed, shown.conditions) ||
+          (yield* one.suffices?.(tenantId, agreed) ?? Effect.succeed(false))),
+      due: shown !== null && (last === null || !covers(last.shown, shown.conditions)),
+    } satisfies Seen
+  })
+
   return OwnAgreements.of({
     of: Effect.fn('Agreements.of')((as, locale) =>
       withDb(
@@ -130,7 +165,8 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
           for (const one of catalog) {
             const shown = yield* shownTo(one, as, locale)
             const last = yield* answerOf(as.tenantId, one.code, as.userId)
-            if (shown !== null || last !== null) found.push(viewOf(one, shown, last, locale))
+            if (shown === null && last === null) continue
+            found.push(viewOf(one, yield* seen(one, as.tenantId, shown, last), locale))
           }
           return found
         }),
@@ -144,9 +180,7 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
         Effect.gen(function* () {
           for (const one of catalog) {
             const last = yield* answerOf(as.tenantId, one.code, as.userId)
-            if (last !== null && covers(last.conditions, yield* one.conditions(as.tenantId))) {
-              continue
-            }
+            if (last !== null && covers(last.shown, yield* one.conditions(as.tenantId))) continue
             if (yield* one.concerns(as)) return true
           }
           return false
@@ -167,21 +201,27 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
             const last = yield* answerOf(tenantId, code, userId)
             // taking it back is possible wherever it was given, whatever
             // became of it since
-            if (shown === null && !(answer === 'declined' && last?.answer === 'agreed')) {
+            if (shown === null && !(answer === 'declined' && last && last.agreed.length > 0)) {
               return yield* new AgreementUnavailable()
             }
-            // nobody agrees to what they were not shown
-            if (shown !== null && answer === 'agreed' && digest !== digestOf(shown.told)) {
+            // nobody agrees to what they were not shown, and nobody keeps to
+            // what does not go on without it
+            const before = yield* seen(one, tenantId, shown, last)
+            if (
+              shown !== null &&
+              answer !== 'declined' &&
+              (digest !== digestOf(shown.told) || (answer === 'kept' && !before.holds))
+            ) {
               return yield* new AgreementChanged()
             }
-            const row: AnswerRow = {
-              answer,
-              conditions: shown?.conditions ?? last?.conditions ?? [],
-              answeredAt: new Date(yield* Clock.currentTimeMillis),
+            const answeredAt = new Date(yield* Clock.currentTimeMillis)
+            const conditions = shown?.conditions ?? last?.shown ?? []
+            yield* writeAnswer({ tenantId, userId, code, answer, conditions, answeredAt })
+            if (answer !== 'kept') {
+              yield* one.answered?.({ tenantId, userId }, answer, answeredAt) ?? Effect.void
             }
-            yield* writeAnswer({ tenantId, userId, code, ...row })
-            if (one.answered) yield* one.answered({ tenantId, userId }, answer, row.answeredAt)
-            return viewOf(one, shown, row, locale)
+            const now = yield* answerOf(tenantId, code, userId)
+            return viewOf(one, yield* seen(one, tenantId, shown, now), locale)
           }),
         ),
       ),

@@ -19,24 +19,16 @@ import {
   type TaskHandler,
   type TaskPostponed,
 } from '@qualy/plugin-tasks/server'
-import { CHECK } from '../ability.ts'
+import { CHECK, type StepId } from '../ability.ts'
 import { type Finding, NOTHING_YET, type Part } from '../finding.ts'
 import { type AskError, type Asking, askingOf, LOOK_TAKES, LookOver } from './asking.ts'
-import {
-  addToFinding,
-  beginCheck,
-  type CheckRow,
-  endCheck,
-  policyOf,
-  setAside,
-  standingCheck,
-} from './db.ts'
+import { addToFinding, beginCheck, type CheckRow, endCheck, setAside, standingCheck } from './db.ts'
 import { heldBeside } from './beside/held.ts'
 import { type Digests, digestsOf, sameDigests } from './digests.ts'
 import { answersFound, conditionsFound, settingOf, valuesFound } from './judging.ts'
 import { wordsToLookUp } from './looked-up.ts'
 import { type Held, materialOf } from './material.ts'
-import { agreedNow, openFor } from './standing.ts'
+import { agreedNow, comparedWith, openFor } from './standing.ts'
 
 // One claim held against its material, from beginning to end.
 //
@@ -192,12 +184,12 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
   const claim = yield* claims.atHand(tenantId, instanceId)
   if (claim === null || !claim.open) return
   const { batchId, itemId, subject } = claim
-  const terms = features.conditionKeys(CHECK)
-  const agreed = agreedNow(terms, tenantId, batchId, subject.userId)
-  if (!(yield* openFor(tenantId)) || !(yield* agreed)) return
+  const agreedTo = (step?: StepId) =>
+    agreedNow(features.needed(CHECK, step), tenantId, batchId, subject.userId)
+  if (!(yield* openFor(tenantId)) || !(yield* agreedTo())) return
 
-  // what else they handed in, where the round is to know of that
-  const { repeats: rounds = null } = (yield* policyOf(tenantId, batchId)) ?? {}
+  // what else they handed in, where the round is to know of that and they agreed to it
+  const rounds = yield* comparedWith(tenantId, batchId, subject.userId)
   const beside = rounds === null ? null : yield* claims.beside(claim, rounds)
   if (claim.files.length === 0 && !beside?.length) return
 
@@ -222,7 +214,7 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
     checkId,
     spare: task.attempt > 1,
     waitedFor: false,
-    basis: agreed.pipe(Effect.orDie),
+    basis: (step) => agreedTo(step).pipe(Effect.orDie),
   })
   const words = yield* promptWords(tenantId)
   const { held, unread } = yield* materialOf({ ...claim, storage, documents, ask })
@@ -272,7 +264,7 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
 
   yield* transaction(
     Effect.gen(function* () {
-      if (!(yield* task.held) || !(yield* agreed)) return
+      if (!(yield* task.held) || !(yield* agreedTo())) return
       const finishedAt = new Date(yield* Clock.currentTimeMillis)
       yield* endCheck(tenantId, { checkId }, { state: 'ready', reason: null, finishedAt })
       yield* adviceChanged(tenantId, batchId)

@@ -19,7 +19,7 @@ import { policyOf, standingCheck } from './db.ts'
 import { digestsOf, sameDigests } from './digests.ts'
 import { LOOK } from './looking.ts'
 import { sayingIn } from './notes.ts'
-import { agreedNow, mayBeShown, openFor } from './standing.ts'
+import { agreedNow, comparedWith, mayBeShown, openFor } from './standing.ts'
 
 // What was found, for whoever judges the claim.
 
@@ -42,7 +42,7 @@ const make = Effect.gen(function* () {
       if (!(yield* openFor(tenantId))) return false
       return found
         ? yield* mayBeShown(tenantId, batchId, userId)
-        : yield* agreedNow(features.conditionKeys(CHECK), tenantId, batchId, userId)
+        : yield* agreedNow(features.needed(CHECK), tenantId, batchId, userId)
     })
 
   const of: Adviser['of'] = (tenantId, instanceId, locale) =>
@@ -115,8 +115,8 @@ const make = Effect.gen(function* () {
         if (check === null || check.state !== 'ready') return
         const claim = yield* claims.atHand(tenantId, instanceId)
         if (claim === null || !claim.open) return
-        const { batchId, itemId } = claim
-        const rounds = (yield* policyOf(tenantId, batchId))?.repeats ?? null
+        const { batchId, itemId, subject } = claim
+        const rounds = yield* comparedWith(tenantId, batchId, subject.userId)
         const now = digestsOf(
           claim,
           yield* catalog.of(tenantId, batchId, itemId),

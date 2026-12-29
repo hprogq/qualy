@@ -23,6 +23,6 @@ export const followed: MaterialFollower = Effect.fnUntraced(function* (arrival) 
   const policy = yield* policyOf(tenantId, batchId)
   if (!policy?.enabled) return
   const last = yield* answerOf(tenantId, CHECK, subjectUserId)
-  if (last?.answer !== 'agreed') return
+  if (last === null || last.agreed.length === 0) return
   yield* enqueue({ tenantId, kind: LOOK, subject: instanceId })
 })

@@ -22,14 +22,19 @@ const agreement = Schema.Struct({
           lines: Schema.Array(Schema.Struct({ text: Schema.String, fresh: Schema.Boolean })),
         }),
       ),
+      /** what saying no comes to */
+      declined: Schema.String,
+      /** and saying no after having agreed */
       ends: Schema.String,
       /** the word that says which words these were */
       digest: Schema.String,
     }),
   ),
-  /** nothing until they said something */
-  answer: Schema.NullOr(Schema.Literals(['agreed', 'declined'])),
+  /** nothing until they said something; `kept`: not to what came to it since they agreed */
+  answer: Schema.NullOr(Schema.Literals(['agreed', 'declined', 'kept'])),
   answeredAt: Schema.NullOr(Schema.String),
+  /** it goes on, as far as they agreed to it */
+  holds: Schema.Boolean,
   /** they are to be asked: they said nothing yet, or not to what it is now */
   due: Schema.Boolean,
 })
@@ -46,7 +51,7 @@ export const agreementsApiGroup = HttpApiGroup.make('agreements').add(
   HttpApiEndpoint.put('putSelfAgreement', '/iam/self/agreements/answers/:code', {
     params: Schema.Struct({ code: Schema.String.check(Schema.isMaxLength(63)) }),
     payload: Schema.Union([
-      Schema.Struct({ answer: Schema.Literal('agreed'), digest: Schema.String }),
+      Schema.Struct({ answer: Schema.Literals(['agreed', 'kept']), digest: Schema.String }),
       Schema.Struct({ answer: Schema.Literal('declined') }),
     ]),
     success: agreement,

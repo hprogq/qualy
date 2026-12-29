@@ -148,7 +148,7 @@ const looked = (one: Case) =>
       checkId: randomUUID(),
       spare: false,
       waitedFor: true,
-      basis: Effect.succeed(true),
+      basis: () => Effect.succeed(true),
     })
     const person = { name: one.person, number: one.number }
     const claim = told(one.now)

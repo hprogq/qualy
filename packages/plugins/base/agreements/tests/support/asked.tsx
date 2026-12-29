@@ -15,11 +15,13 @@ export const askedOf = (more: Partial<OwnAgreement> = {}): OwnAgreement => ({
       { name: '发送的内容', lines: [{ text: '姓名', fresh: false }] },
       { name: '保存期限', lines: [{ text: '三年', fresh: false }] },
     ],
+    declined: '不影响使用',
     ends: '关闭后不再读取。',
     digest: 'now',
   },
   answer: null,
   answeredAt: null,
+  holds: false,
   due: true,
   ...more,
 })
@@ -54,7 +56,7 @@ export const server = (first: readonly OwnAgreement[], manifest: Partial<FakeMan
           payload,
         }: {
           params: { code: string }
-          payload: { answer: 'agreed' | 'declined' }
+          payload: { answer: 'agreed' | 'declined' | 'kept' }
         }) =>
           Effect.sync(() => {
             sent.push([params.code, payload])
@@ -64,6 +66,7 @@ export const server = (first: readonly OwnAgreement[], manifest: Partial<FakeMan
                     ...one,
                     answer: payload.answer,
                     answeredAt: '2026-12-22T02:24:00.000Z',
+                    holds: payload.answer !== 'declined',
                     due: false,
                   }
                 : one,

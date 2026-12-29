@@ -18,8 +18,8 @@ import type { OwnAgreement } from './api.ts'
 import { Told } from './Told.tsx'
 import * as m from '#messages'
 
-// What one of them is, to be read again, and to be agreed to where that is
-// what it was opened for.
+// What one of them is, to be read again, and to be agreed to where the reader
+// has not agreed to all of it.
 
 const styles = stylex.create({
   says: { display: 'block', lineHeight: '22px', textWrap: 'pretty' },
@@ -34,21 +34,18 @@ const styles = stylex.create({
 
 export function Look({
   one,
-  turning,
   saying,
   onClose,
   onAgree,
 }: {
   readonly one: OwnAgreement | undefined
-  /** it is to be turned on */
-  readonly turning: boolean
   readonly saying: boolean
   readonly onClose: () => void
   readonly onAgree: (one: OwnAgreement) => void
 }) {
   const hand = useIsBelow(768)
   const open = one?.told != null
-  const agree = one !== undefined && turning && (
+  const agree = one !== undefined && (one.due || one.answer !== 'agreed') && (
     <Button
       disabled={saying}
       onClick={() => onAgree(one)}
@@ -64,7 +61,7 @@ export function Look({
         {one?.told && (
           <>
             <p {...stylex.props(styles.risen)}>{one.told.says}</p>
-            <Told told={one.told} />
+            <Told one={one} />
           </>
         )}
       </FolioRise>
@@ -82,7 +79,7 @@ export function Look({
               </DialogDescription>
             </DialogHeader>
             <DialogBody>
-              <Told told={one.told} />
+              <Told one={one} />
             </DialogBody>
             {agree && (
               <DialogFooter>

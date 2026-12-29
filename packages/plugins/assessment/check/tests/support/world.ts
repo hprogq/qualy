@@ -385,7 +385,7 @@ export const world = (
       values (${t}, ${users.reviewer}, ${review}, ${team}, 'self')`)
 
     // opened for the institution, as its administrator does it
-    const enable = (what: 'enable' | 'open' | 'close' | 'disable') =>
+    const enable = (what: 'enable' | 'open' | 'reconfirm' | 'close' | 'disable') =>
       Effect.gen(function* () {
         const input = {
           kind: what,
@@ -509,6 +509,17 @@ export const world = (
           LOCALE,
         )
       })
+    /** saying no to what has come to it since they agreed, and to nothing else */
+    const keep = (userId: string) =>
+      Effect.gen(function* () {
+        const digest = (yield* asks(userId))?.told?.digest
+        return yield* agreements.answer(
+          principal(userId),
+          CHECK,
+          { answer: 'kept', digest },
+          LOCALE,
+        )
+      })
     /** saying no to it, or taking a yes back */
     const decline = (userId: string) =>
       agreements.answer(principal(userId), CHECK, { answer: 'declined' }, LOCALE)
@@ -612,6 +623,7 @@ export const world = (
       agreements,
       asks,
       agree,
+      keep,
       decline,
       upload,
       file,

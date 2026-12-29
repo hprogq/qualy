@@ -15,7 +15,7 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { UiSlot, useLoadFailure } from '@qualy/web-runtime'
 import type { OwnAgreement } from './api.ts'
 import { Keys } from './Keys.tsx'
-import { askedOf } from './asked-words.ts'
+import { askedOf, noTo } from './asked-words.ts'
 import { Told } from './Told.tsx'
 import { useAnswers } from './use-answers.ts'
 import * as m from '#messages'
@@ -202,10 +202,11 @@ export default function AskPage() {
                   )}
                   <h1 {...stylex.props(styles.title)}>{askedOf(one).title}</h1>
                   <p {...stylex.props(styles.says)}>{askedOf(one).says}</p>
-                  <Told told={one.told} />
+                  <Told one={one} />
                 </article>
                 <div {...stylex.props(styles.foot)}>
                   <Keys
+                    no={said === undefined || said === 'agreed' ? noTo(one) : said}
                     saying={said}
                     held={done}
                     onSay={(to) => say.mutate({ to: one, said: to })}

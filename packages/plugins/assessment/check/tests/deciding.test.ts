@@ -124,8 +124,8 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           // and by which company, in the language of whoever is asked
           expect.stringMatching(/^接收方：.+，服务地域为/),
           '保存期限：核对过程和结果保存三年',
-          expect.stringMatching(/^不同意时：不影响/),
         ])
+        expect(asked.told!.declined).toMatch(/^不影响/)
         const translated = yield* w.asks(w.users.luo, 'en-US')
         expect(translated?.told?.digest).not.toBe(asked.told!.digest)
 
@@ -155,10 +155,14 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
     inWorld('cd-more', (w) =>
       Effect.gen(function* () {
         const { instanceId } = yield* looked(w)
-        // what they had agreed to was less than it is by now
+        // what they had agreed to was less than it cannot do without by now
         yield* runSql(sql`
           update agreement_answers set conditions = conditions[1:1] where tenant_id = ${w.t}`)
-        expect(yield* w.asks(w.users.luo)).toMatchObject({ answer: 'agreed', due: true })
+        expect(yield* w.asks(w.users.luo)).toMatchObject({
+          answer: 'agreed',
+          holds: false,
+          due: true,
+        })
         expect((yield* w.advice(instanceId))?.state).toBe('ready')
         // and reads nothing more of theirs until they have
         const next = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
@@ -166,6 +170,48 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         expect(yield* w.advice(next.instanceId)).toBeNull()
         expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({ agreed: 0 })
       }),
+    ))
+
+  it('goes on as the institution confirmed it, and tells nobody of more until it has', () =>
+    inWorld(
+      'cd-partly',
+      (w) =>
+        Effect.gen(function* () {
+          const repeats = Effect.map(
+            w.decisions.policy(w.admin, w.batchId, LOCALE),
+            (policy) => policy.repeats,
+          )
+          const sent = Effect.map(w.asks(w.users.luo), (asked) =>
+            asked!.told!.facts[0]!.lines.map(({ text, fresh }) => [text, fresh]),
+          )
+          // it was opened when it read a claim, and nothing they had handed in before
+          yield* runSql(sql`
+            update llm_features
+            set conditions = (
+              select jsonb_agg(one) from jsonb_array_elements(conditions) one
+              where one->>'id' <> 'check.history')
+            where tenant_id = ${w.t} and feature = ${CHECK}`)
+          expect(yield* repeats).toEqual({ rounds: [], open: false })
+          expect(yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).toMatchObject({
+            open: true,
+          })
+          // nobody is asked about what does not happen
+          const past = '以往的申报内容和附件'
+          expect((yield* sent).map(([text]) => text)).not.toContain(past)
+          const { instanceId } = yield* looked(w)
+          expect((yield* w.advice(instanceId))!.repeats).toEqual([])
+
+          yield* w.enable('reconfirm')
+          expect(yield* repeats).toEqual({ rounds: [], open: true })
+          expect(yield* w.asks(w.users.luo)).toMatchObject({
+            answer: 'agreed',
+            holds: true,
+            due: true,
+          })
+          expect(yield* sent).toContainEqual([past, true])
+          expect((yield* sent).filter(([, fresh]) => fresh)).toHaveLength(1)
+        }),
+      { repeats: true },
     ))
 
   it('ends the moment it is taken back, and keeps the record', () =>

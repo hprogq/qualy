@@ -13,7 +13,11 @@ import type { Text } from '@qualy/text'
 // about, whom it concerns and what an answer changes are its plugin's; this
 // keeps the answers, asks the question, and shows everybody their own.
 
-export type Answer = 'agreed' | 'declined'
+/**
+ * Yes to all of it, no to all of it, or no to what has come to it since they
+ * agreed: that goes on as it was, and what is new does not begin.
+ */
+export type Answer = 'agreed' | 'declined' | 'kept'
 
 /** one line of what somebody would agree to */
 export interface AgreementLine {
@@ -29,6 +33,8 @@ export interface AgreementTold {
   /** what they would be agreeing to, in a sentence or two */
   readonly says: string
   readonly facts: readonly { readonly name: string; readonly lines: readonly AgreementLine[] }[]
+  /** what saying no comes to */
+  readonly declined: string
   /** what becomes of it when somebody who agreed no longer does */
   readonly ends: string
 }
@@ -43,10 +49,19 @@ export interface AgreementSide {
   /** whether there is anything here for this person to say something to */
   readonly concerns: (principal: Principal) => Effect.Effect<boolean>
   readonly told: (tenantId: string, locale: SupportedLocale) => Effect.Effect<AgreementTold>
-  /** somebody answered, told in the transaction that writes it down */
+  /**
+   * Whether what somebody agreed to earlier is still enough to go on with,
+   * now that there is more to it. Where nothing says so it is all or nothing.
+   */
+  readonly suffices?: (tenantId: string, agreed: readonly string[]) => Effect.Effect<boolean>
+  /**
+   * Somebody agreed to all of it, or to none of it any more; told in the
+   * transaction that writes it down. Keeping to what they had agreed to
+   * changes nothing, and is not told.
+   */
   readonly answered?: (
     who: { readonly tenantId: string; readonly userId: string },
-    answer: Answer,
+    answer: Exclude<Answer, 'kept'>,
     at: Date,
   ) => Effect.Effect<void, QueryFailed, Orm>
 }

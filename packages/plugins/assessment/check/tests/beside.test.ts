@@ -183,7 +183,7 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
 
           // nothing of this unless whoever runs the round wants it
           expect(yield* found).toEqual([])
-          expect((yield* decide({ batchIds: [] })).repeats).toEqual({ rounds: [] })
+          expect((yield* decide({ batchIds: [] })).repeats).toEqual({ rounds: [], open: true })
           expect(yield* found).toEqual([])
           expect(provider.asked()).not.toContain('repeats')
 
@@ -196,7 +196,10 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
           ).toEqual({ items: [], total: 0 })
 
           const chosen = yield* decide({ batchIds: [last.batchId, w.batchId] })
-          expect(chosen.repeats).toEqual({ rounds: [{ id: last.batchId, name: '上一年度' }] })
+          expect(chosen.repeats).toEqual({
+            rounds: [{ id: last.batchId, name: '上一年度' }],
+            open: true,
+          })
           // the claims still waiting are taken up again for it
           const tasks = yield* Tasks
           expect((yield* tasks.standing(REFRESH, [w.batchId])).get(w.batchId)).toBe('waiting')
@@ -214,6 +217,46 @@ describe.runIf(postgresAvailable)('a claim beside the others of its person', () 
           expect(rows.map(({ repeats }) => repeats)).toEqual([null, [], ['上一年度'], null])
         }),
       false,
+    )
+  })
+
+  it('leaves the others alone for whoever agreed before there was any of that', async () => {
+    const provider = model(script())
+    await inWorld('cb-kept', provider, (w) =>
+      Effect.gen(function* () {
+        yield* w.agree(w.users.luo)
+        // what they were shown then said nothing of what they had handed in before
+        yield* runSql(sql`
+          update agreement_answers
+          set conditions = array_remove(conditions, 'data:check.history:personal')
+          where tenant_id = ${w.t}`)
+        expect(yield* w.asks(w.users.luo)).toMatchObject({ holds: true, due: true })
+        const first = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        const now = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo(640, 480))])
+        const found = Effect.gen(function* () {
+          yield* w.look(now.instanceId)
+          const said = (yield* w.advice(now.instanceId))!
+          expect(said.state).toBe('ready')
+          return said.repeats.map(({ claim }) => claim.entryId)
+        })
+        const people = Effect.map(
+          w.decisions.policy(w.admin, w.batchId, LOCALE),
+          ({ agreed, declined }) => [agreed, declined],
+        )
+        expect(yield* found).toEqual([])
+
+        // no to what is new leaves it so, and is no to nothing else
+        expect(yield* w.keep(w.users.luo)).toMatchObject({ answer: 'kept', holds: true })
+        expect(yield* found).toEqual([])
+        expect(yield* people).toEqual([1, 0])
+        expect(provider.asked()).not.toContain('repeats')
+        // not even where they stand to one another was asked of anybody
+        expect(provider.placed()).toBe(0)
+
+        yield* w.agree(w.users.luo)
+        expect(yield* found).toEqual([first.entryId])
+        expect(yield* people).toEqual([1, 0])
+      }),
     )
   })
 
