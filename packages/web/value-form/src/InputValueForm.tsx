@@ -30,14 +30,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { checkField, fieldsOfInput, type FieldDraft, type ValueFieldSpec } from './model.ts'
 
 const styles = stylex.create({
+  // two halves of one groove, and the one that was chosen lies on top of it
   pair: {
     display: 'inline-flex',
-    alignSelf: 'flex-start',
+    boxSizing: 'border-box',
+    width: { default: 132, [breakpoints.phone]: 168 },
+    maxWidth: '100%',
     // as tall as a box to write in, which it stands among
     height: { default: 36, [breakpoints.phone]: 44 },
-    overflow: 'hidden',
-    borderRadius: 8,
-    boxShadow: `inset 0 0 0 1px ${tokens.border}`,
+    alignSelf: 'flex-start',
+    padding: 3,
+    borderRadius: { default: 8, [breakpoints.phone]: 10 },
+    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 5.5%, transparent)`,
   },
   pairWrong: {
     boxShadow: `inset 0 0 0 1px ${tokens.danger}`,
@@ -45,21 +49,30 @@ const styles = stylex.create({
   },
   pairOne: {
     display: 'inline-flex',
-    minWidth: '3.5rem',
-    height: { default: 36, [breakpoints.phone]: 44 },
+    minWidth: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingInline: 14,
+    padding: 0,
     borderWidth: 0,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
+    borderRadius: { default: 6, [breakpoints.phone]: 8 },
+    backgroundColor: 'transparent',
     fontFamily: 'inherit',
-    fontSize: 13,
-    color: tokens.mutedForeground,
+    fontSize: { default: 14, [breakpoints.phone]: 16 },
+    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
   pairOn: {
-    backgroundColor: { default: tokens.foreground, ':hover': tokens.foreground },
-    color: tokens.background,
+    backgroundColor: tokens.surface,
+    boxShadow: {
+      default: `0 0 0 0.5px ${tokens.border}, 0 1px 2px rgb(0 0 0 / 0.12)`,
+      ':focus-visible': `0 0 0 2px ${tokens.focusRing}`,
+    },
+    color: tokens.foreground,
     fontWeight: 500,
   },
   grid: { display: 'flex', flexDirection: 'column', gap: '0.625rem' },

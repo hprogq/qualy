@@ -217,7 +217,7 @@ export function Ring({
   faint?: boolean
   xstyle?: StyleXStyles
 }) {
-  const shape = size >= 40 ? 'large' : 'small'
+  const shape = size >= 34 ? 'large' : 'small'
   const { box, radius, weight, gap: widest, most, faint: thin } = SHAPE[shape]
   const drawn: readonly RingTone[] = faint
     ? Array.from({ length: FAINT[shape] }, () => 'past' as const)
