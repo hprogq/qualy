@@ -62,6 +62,14 @@ const styles = stylex.create({
     overscrollBehavior: 'contain',
     scrollbarWidth: 'thin',
   },
+  // there is more of it than is seen at once
+  long: {
+    paddingBlockEnd: { default: 14, [breakpoints.phone]: 0 },
+    maskImage: {
+      default: 'linear-gradient(to bottom, #000 calc(100% - 24px), transparent)',
+      [breakpoints.phone]: 'none',
+    },
+  },
   line: {
     display: 'grid',
     boxSizing: 'border-box',
@@ -100,6 +108,9 @@ const styles = stylex.create({
   },
   glyph: { width: 15, height: 15 },
 })
+
+/** as many of them stand over the score without being scrolled */
+const SEEN = 3
 
 export function WholeHints({
   hints,
@@ -155,7 +166,7 @@ export function WholeHints({
         </button>
       ) : (
         <div>
-          <ul {...stylex.props(styles.list)}>
+          <ul {...stylex.props(styles.list, whole.length > SEEN && styles.long)}>
             {whole.map((one) => (
               <li key={one.key} data-doubt={one.key}>
                 <button

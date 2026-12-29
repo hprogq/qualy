@@ -59,6 +59,33 @@ const open = async (width: number, height: number, scene: Scene = {}) => {
 }
 
 describe('the bench on a desk', () => {
+  it('says by its ring which steps are passed, and which one is to be judged', async () => {
+    const [filed] = reviewOf().events
+    await open(1440, 900, {
+      reviews: [
+        withFiles({
+          chain: {
+            route: 'normal',
+            stageId: 'office',
+            normal: [
+              stage('class', 0, '班级审核'),
+              stage('office', 1, '学院审核'),
+              stage('panel', 2, '工作组审核'),
+            ],
+            escalation: [],
+          },
+          events: [filed!, { ...filed!, kind: 'approved', actorName: '王老师', at: ago(DAY) }],
+        }),
+      ],
+    })
+    const ring = document.querySelector('[data-testid="bench-title"]')!.parentElement!
+      .parentElement!
+    expect(
+      [...ring.querySelectorAll<HTMLElement>('[data-tone]')].map((one) => one.dataset['tone']),
+    ).toEqual(['settled', 'ink', 'ahead'])
+    expect(ring.textContent).toContain('2/3')
+  })
+
   it('stands the claim, its papers and what it is read against beside each other', async () => {
     await open(1440, 900, { reviews: [withFiles()] })
     // over it the question, the step and how long it waited: what it says is on its lines

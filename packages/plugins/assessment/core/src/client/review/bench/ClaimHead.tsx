@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
+import { Ring } from '@qualy/ui/ring'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '@qualy/web-runtime/when'
-import { ClaimRing } from '../../claims/ClaimRing.tsx'
-import type { ClaimState } from '../../claims/model.ts'
+import { type ClaimState, ringOf } from '../../claims/model.ts'
 import { spanWord } from '../../claims/words.ts'
 import type { HistoryDto } from '../../claims/sheet/trail.ts'
 import type { ReviewWindow } from '../review-window.ts'
@@ -193,6 +193,22 @@ const useStanding = (review: ReviewDto): { readonly state: ClaimState; readonly 
   }
 }
 
+/**
+ * How far it has come, as whoever judges it has it: the steps behind it are
+ * passed, and the one it stands at is theirs.
+ */
+const pathLook = (state: ClaimState, course: ReturnType<typeof courseOf>) => {
+  const look = ringOf(state, course)
+  return state !== 'review' && state !== 'todo'
+    ? look
+    : {
+        ...look,
+        pieces: look.pieces.map((tone) =>
+          tone === 'ink' ? 'settled' : tone === 'past' ? 'ink' : tone,
+        ),
+      }
+}
+
 /** the question and the step, with the ring of how far it has come */
 export function ClaimTitle({
   review,
@@ -207,14 +223,20 @@ export function ClaimTitle({
 }) {
   const { state, says } = useStanding(review)
   const course = courseOf(review)
+  const look = pathLook(state, course)
   return (
     <div {...stylex.props(styles.what)}>
-      <ClaimRing
-        state={state}
-        course={course}
+      <Ring
+        {...look}
         size={38}
-        words={m.bench_steps({ at: Math.min(course.done + 1, course.total), of: course.total })}
         label={says}
+        {...(look.mark === undefined &&
+          !look.faint && {
+            words: m.bench_steps({
+              at: Math.min(course.done + 1, course.total),
+              of: course.total,
+            }),
+          })}
       />
       <div {...stylex.props(styles.names)}>
         <h1 tabIndex={-1} data-testid="bench-title" title={path} {...stylex.props(styles.title)}>
