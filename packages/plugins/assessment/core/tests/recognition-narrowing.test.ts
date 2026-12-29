@@ -18,6 +18,7 @@ import {
   saidOf,
   seed,
   type Seeded,
+  THREE_DAYS,
 } from './support/round.ts'
 
 // A question that admits less than it did, with determinations already made on it.
@@ -253,6 +254,75 @@ describe.runIf(postgresAvailable)('a question changed under its determinations',
       stages: [at(f, 'class')],
       escalation: [at(f, 'dept')],
     })
+
+  // Sent back and filed again, a claim stands as nothing: what it was
+  // determined as is what the round now open is there to replace.
+  it('lets go of a value only a claim filed again was once determined as', async () => {
+    const result = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const f = yield* seed('rec-refiled-narrow')
+          const assessment = yield* Assessment
+          const admin = f.principal(f.admin)
+          const g = yield* twoFacted(f)
+          const { entryId, instanceId } = yield* claimed(f, g, g.p1)
+          const determine = (round: string, ordinal: number) =>
+            decideReviewAtCurrentStage(
+              assessment,
+              f.t,
+              round,
+              {
+                decision: 'approve',
+                comment: 'checked',
+                recognition: { values: determined(g.item, { level: 'national', ordinal }) },
+              },
+              f.principal(f.reviewer),
+            )
+          yield* determine(instanceId, 9)
+          yield* assessment.interveneOnEntry(
+            f.t,
+            entryId,
+            { kind: 'return-for-revision', reason: '序位有误', within: THREE_DAYS },
+            admin,
+          )
+          yield* assessment.appendEntryRevision(
+            f.t,
+            entryId,
+            { payload: { 'claimed-level-slot': 'national' } },
+            f.principal(f.s1),
+          )
+          const again = yield* assessment.setEntryStatus(
+            f.t,
+            entryId,
+            'in_review',
+            f.principal(f.s1),
+          )
+          // 9 was determined of the filing that was sent back; the narrow
+          // calculator reads 1..5, and nothing in force is outside that
+          const saved = yield* assessment.updateItem(
+            f.t,
+            g.item.id,
+            {
+              config: {
+                entryChannels: ['participant'] as const,
+                formConfig: { files: {} },
+                scoringConfig: carrying(g.item, narrowScoring),
+                reviewPolicy: policyOf(f),
+              },
+              reason: '收紧序位',
+            },
+            admin,
+          )
+          yield* determine(again.currentReviewInstanceId!, 3)
+          return { saved, rows: yield* recognitionsOf(entryId) }
+        }),
+      ),
+    )
+
+    expect(result.saved.currentRevision?.revisionNo).toBe(2)
+    expect(result.rows.map(({ values }) => values['ordinal'])).toEqual([9, 3])
+  })
 
   it('refuses to narrow a window a determination already sits outside', async () => {
     const result = ok(

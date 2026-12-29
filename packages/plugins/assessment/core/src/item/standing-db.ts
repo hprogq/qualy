@@ -88,10 +88,11 @@ export const currentBatchConfigs = (tenantId: string, batchId: string) =>
     )
 
 /**
- * What every live claim of a batch currently stands determined as, and the
+ * What every approved claim of a batch stands determined as, and the
  * question version that determined it: a determination can be held to the
  * material window as much as a filing is, so the range impact check reads
- * both.
+ * both. A claim filed again after it was sent back stands as nothing until
+ * its round concludes, whatever it was determined as before.
  */
 export const liveBatchRecognitions = (tenantId: string, batchId: string) =>
   db.query((k) =>
@@ -110,7 +111,7 @@ export const liveBatchRecognitions = (tenantId: string, batchId: string) =>
       ])
       .where('Entry.tenantId', '=', tenantId)
       .where('Entry.batchId', '=', batchId)
-      .where('Entry.status', 'in', ['in_review', 'approved'])
+      .where('Entry.status', '=', 'approved')
       .execute(),
   )
 
@@ -357,10 +358,14 @@ export const liveEntryPayloads = (tenantId: string, itemId: string) =>
             .onRef('EntryRevision.tenantId', '=', 'Entry.tenantId')
             .onRef('EntryRevision.id', '=', 'Entry.currentRevisionId'),
         )
+        // only an approved claim stands as anything: one sent back and filed
+        // again still points at what it was determined as before, and that is
+        // what its open round is there to replace
         .leftJoin('EntryRecognition', (join) =>
           join
             .onRef('EntryRecognition.tenantId', '=', 'Entry.tenantId')
-            .onRef('EntryRecognition.id', '=', 'Entry.currentRecognitionId'),
+            .onRef('EntryRecognition.id', '=', 'Entry.currentRecognitionId')
+            .on('Entry.status', '=', 'approved'),
         )
         .select([
           'Entry.id as entryId',
