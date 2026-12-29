@@ -32,7 +32,15 @@ const person = (n: number): Principal => ({
  * goes. With `needs` it goes on for whoever agreed to that much of it.
  */
 const made = (code: string, order: number, needs?: readonly string[]) => {
-  const terms = { conditions: ['sends:name'], concerned: new Set<string>(), needs }
+  const terms = {
+    conditions: ['sends:name'],
+    concerned: new Set<string>(),
+    needs,
+    /** what it is to need from a day on, and the day */
+    later: undefined as { readonly from: Date; readonly needs: readonly string[] } | undefined,
+    /** the day the terms there are took effect */
+    from: new Date(0),
+  }
   const heard: string[] = []
   const agreement: Agreement = {
     code,
@@ -42,9 +50,9 @@ const made = (code: string, order: number, needs?: readonly string[]) => {
     bind: Effect.succeed({
       conditions: () => Effect.sync(() => terms.conditions),
       concerns: ({ userId }) => Effect.sync(() => terms.concerned.has(userId)),
-      told: () =>
+      told: (_tenantId, _locale, agreed) =>
         Effect.sync(() => ({
-          title: `use ${code}?`,
+          title: `Terms of ${code}`,
           says: 'what it does',
           facts: [
             { name: 'Sent', lines: terms.conditions.map((key) => ({ key, text: key })) },
@@ -52,10 +60,18 @@ const made = (code: string, order: number, needs?: readonly string[]) => {
           ],
           declined: 'nothing is sent',
           ends: 'nothing more is sent',
+          // whoever has agreed already is told of the change itself
+          from: agreed.length > 0 ? (terms.later?.from ?? terms.from) : terms.from,
         })),
       ...(needs !== undefined && {
         suffices: (_tenantId: string, agreed: readonly string[]) =>
           Effect.sync(() => covers(agreed, terms.needs ?? [])),
+        lapses: (_tenantId: string, agreed: readonly string[]) =>
+          Effect.sync(() =>
+            terms.later === undefined || covers(agreed, terms.later.needs)
+              ? null
+              : terms.later.from,
+          ),
       }),
       answered: ({ userId }, answer) =>
         Effect.sync(() => void heard.push(`${userId.slice(-2)} ${answer}`)),
@@ -116,6 +132,11 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
         const [one, two] = yield* own.of(me, 'en-US')
         expect([one!.code, two!.code]).toEqual(['first.of-two', 'second.of-two'])
         expect(one).toMatchObject({ answer: null, answeredAt: null, due: true })
+        expect(one!.told).toMatchObject({
+          title: 'Terms of first.of-two',
+          says: 'what it does These terms have been in effect since January 1, 1970.',
+          declined: 'nothing is sent',
+        })
         // what is there from the beginning is not news to anybody
         expect(one!.told!.facts[0]!.lines).toEqual([{ text: 'sends:name', fresh: false }])
 
@@ -154,6 +175,12 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
           // it is all or nothing where nobody says that less is enough, and
           // what has ended is asked about at once, of whoever had agreed
           expect(again).toMatchObject({ holds: false, due: true, lapsed: who === yes })
+          // under the name it had, and with nothing more about it than that
+          expect(again!.told).toMatchObject({
+            title: 'Terms of grows.with-time',
+            says: '我们更新了「grows.with-time」的使用协议，自 1970年1月1日起生效。',
+            declined: 'nothing is sent',
+          })
           expect(yield* own.lapsed(who)).toBe(who === yes)
           expect(again!.told!.facts[0]!.lines).toEqual([
             { text: 'sends:name', fresh: false },
@@ -192,7 +219,13 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
         yield* say('agreed', before)
 
         one.terms.conditions = ['sends:name', 'sends:history']
-        expect(yield* asked).toMatchObject({ answer: 'agreed', holds: true, due: true })
+        const keeps = 'Only what is new stays off. Everything else goes on.'
+        expect(yield* asked).toMatchObject({
+          answer: 'agreed',
+          holds: true,
+          due: true,
+          told: { declined: keeps },
+        })
         // it goes on, so there is no hurry about the rest
         expect(yield* own.lapsed(me)).toBe(false)
         // nor does anybody say no to what they were not shown
@@ -209,12 +242,18 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
           agreed: ['sends:name'],
         })
         // what they did not agree to is still told from what they did
-        const lines = (yield* asked).told!.facts[0]!.lines
-        expect(lines.map(({ fresh }) => fresh)).toEqual([false, true])
+        const { says, declined, facts } = (yield* asked).told!
+        expect(facts[0]!.lines.map(({ fresh }) => fresh)).toEqual([false, true])
+        expect([says.startsWith('We have updated'), declined]).toEqual([true, keeps])
 
         yield* say('agreed', yield* digest)
         expect(yield* asked).toMatchObject({ answer: 'agreed', holds: true, due: false })
-        expect((yield* asked).told!.facts[0]!.lines[1]!.fresh).toBe(false)
+        const read = (yield* asked).told!
+        expect(read.facts[0]!.lines[1]!.fresh).toBe(false)
+        expect([read.says.startsWith('what it does'), read.declined]).toEqual([
+          true,
+          'nothing is sent',
+        ])
 
         // and what does not go on without more is not kept
         one.terms.conditions = ['sends:name', 'sends:history', 'to:others']
@@ -228,6 +267,61 @@ describe.runIf(postgresAvailable)('what somebody is asked', () => {
     )
     // to keep to it is to change nothing
     expect(one.heard).toEqual(['09 agreed', '09 agreed', '09 declined'])
+  })
+
+  it('goes on by what they agreed to until the day that was named, and asks at once on it', async () => {
+    const one = made('goes.over', 1, ['to:one'])
+    const [early, late, no] = [person(11), person(12), person(13)]
+    const { code } = one.agreement
+    one.terms.conditions = ['to:one']
+    for (const { userId } of [early, late, no]) one.terms.concerned.add(userId)
+    await run([one.agreement], (own) =>
+      Effect.gen(function* () {
+        const asked = (who: Principal) => Effect.map(own.of(who, 'en-US'), ([found]) => found!)
+        const say = (who: Principal, answer: Answer) =>
+          Effect.flatMap(asked(who), ({ told }) =>
+            own.answer(who, code, { answer, digest: told!.digest }, 'en-US'),
+          )
+        for (const who of [early, late, no]) yield* say(who, 'agreed')
+        // said beforehand: the other one is to take over
+        const from = new Date('2099-01-14T16:00:00.000Z')
+        one.terms.conditions = ['to:one', 'to:other']
+        one.terms.later = { from, needs: ['to:other'] }
+        const on = 'They take effect on January 15, 2099.'
+        for (const who of [early, late, no]) {
+          expect(yield* asked(who)).toMatchObject({ holds: true, due: true, lapsed: false })
+          expect((yield* asked(who)).told).toMatchObject({
+            title: 'Terms of goes.over',
+            says: `We have updated the terms of use of goes.over. ${on}`,
+            // what they agreed to does not go on after that
+            declined: 'nothing is sent',
+          })
+        }
+        expect(yield* say(early, 'agreed')).toMatchObject({
+          holds: true,
+          due: false,
+          told: { says: 'what it does These terms take effect on January 15, 2099.' },
+        })
+        expect(yield* say(no, 'kept')).toMatchObject({ holds: true, due: false })
+
+        // the day has come
+        one.terms.needs = ['to:other']
+        one.terms.conditions = ['to:other']
+        one.terms.later = undefined
+        expect(yield* asked(early)).toMatchObject({ holds: true, due: false, lapsed: false })
+        // whoever has not come in since is asked where they are
+        expect(yield* asked(late)).toMatchObject({ holds: false, due: true, lapsed: true })
+        // and whoever said no beforehand has said it
+        expect(yield* asked(no)).toMatchObject({ holds: false, due: false, lapsed: false })
+        for (const [who, at] of [
+          [early, false],
+          [late, true],
+          [no, false],
+        ] as const) {
+          expect(yield* own.lapsed(who)).toBe(at)
+        }
+      }),
+    )
   })
 
   it('can be taken back after it stopped concerning them, and not given', async () => {

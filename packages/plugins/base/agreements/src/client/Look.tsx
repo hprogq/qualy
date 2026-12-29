@@ -57,7 +57,7 @@ export function Look({
   )
   if (hand) {
     return (
-      <FolioRise open={open} title={one?.name} onClose={onClose} foot={agree}>
+      <FolioRise open={open} title={one?.told?.title} onClose={onClose} foot={agree}>
         {one?.told && (
           <>
             <p {...stylex.props(styles.risen)}>{one.told.says}</p>
@@ -73,7 +73,7 @@ export function Look({
         {one?.told && (
           <>
             <DialogHeader>
-              <DialogTitle>{one.name}</DialogTitle>
+              <DialogTitle>{one.told.title}</DialogTitle>
               <DialogDescription>
                 <span {...stylex.props(styles.says)}>{one.told.says}</span>
               </DialogDescription>

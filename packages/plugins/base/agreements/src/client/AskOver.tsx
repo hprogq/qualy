@@ -1,5 +1,6 @@
 'use client'
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { useApiQuery, useManifest } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -26,8 +27,9 @@ export default function AskOver() {
   const query = useApiQuery(agreementsApi).agreements
   const queryClient = useQueryClient()
   // Whoever has a page open was asked before it: from then on it is asked now
-  // and then, on coming back to the page, and as soon as the manifest of a page
-  // they went to says that there is something to answer.
+  // and then, on coming back to the page, and with every page they go to while
+  // the manifest says that there is something to answer: the day it is about
+  // may have come since the last one.
   const read = useQuery({
     ...query.getSelfAgreementsLapsed.queryOptions(),
     initialData: { lapsed: false },
@@ -35,10 +37,11 @@ export default function AskOver() {
     refetchInterval: EVERY,
   })
   const named = first === ASK_PAGE
+  const { pathname } = useLocation()
   const { refetch } = read
   useEffect(() => {
     if (named) void refetch()
-  }, [named, refetch])
+  }, [named, pathname, refetch])
   const lapsed = read.data?.lapsed ?? false
   const rested = useRested(lapsed)
   const writing = useIsMutating() > 0

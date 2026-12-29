@@ -640,12 +640,20 @@ export const askedFirst = async (browser: Browser) => {
       at().pathname === '/agreements' && at().searchParams.get('next') === going,
       { at: page.url() },
     )
+    const next: string[] = []
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url())
+      if (pathname === '/account/profile.rsc') next.push(request.url())
+    })
     await page.locator('[data-say="declined"]').click()
     const on = await page.waitForURL(there, { timeout: 5_000 }).then(
       () => true,
       () => false,
     )
     check('lets them go on to where they were going', on, { at: page.url() })
+    // going there twice breaks off the page that is arriving
+    await page.waitForLoadState('networkidle')
+    check('and asks for that page once', next.length === 1, next)
     await page.goto(site + going)
     check('is not in the way again once it is answered', there(at()), { at: page.url() })
   } finally {

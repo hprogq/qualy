@@ -2,7 +2,6 @@ import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { OwnAgreement } from './api.ts'
-import { declinedOf } from './asked-words.ts'
 import * as m from '#messages'
 
 // What somebody would agree to, fact by fact, with what was not there when
@@ -66,7 +65,7 @@ export function Told({ one }: { readonly one: OwnAgreement }) {
       ))}
       <div data-declined="" {...stylex.props(styles.fact)}>
         <dt {...stylex.props(styles.what)}>{m.ask_declined()}</dt>
-        <dd {...stylex.props(styles.value)}>{declinedOf(one)}</dd>
+        <dd {...stylex.props(styles.value)}>{one.told?.declined}</dd>
       </div>
     </dl>
   )

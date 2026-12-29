@@ -10,9 +10,8 @@ import {
 } from '@qualy/ui/dialog'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Keys } from './Keys.tsx'
-import { askedOf, noTo } from './asked-words.ts'
 import { Told } from './Told.tsx'
-import { useAnswers } from './use-answers.ts'
+import { noTo, useAnswers } from './use-answers.ts'
 import * as m from '#messages'
 
 const styles = stylex.create({
@@ -77,10 +76,10 @@ export default function AskDialog({
           <>
             <DialogHeader>
               <DialogTitle>
-                <span {...stylex.props(styles.title)}>{askedOf(shown).title}</span>
+                <span {...stylex.props(styles.title)}>{shown.told.title}</span>
               </DialogTitle>
               <DialogDescription>
-                <span {...stylex.props(styles.says)}>{askedOf(shown).says}</span>
+                <span {...stylex.props(styles.says)}>{shown.told.says}</span>
               </DialogDescription>
             </DialogHeader>
             <DialogBody>

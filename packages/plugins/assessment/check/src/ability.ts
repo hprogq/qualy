@@ -17,7 +17,7 @@ const MATERIAL = 'check.material'
 const PEOPLE = 'check.people'
 const OPINIONS = 'check.opinions'
 const RULES = 'check.rules'
-const HISTORY = 'check.history'
+export const HISTORY = 'check.history'
 
 /** its questions, each to the model a deployment names for it */
 export const STEPS = [

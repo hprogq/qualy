@@ -2,6 +2,8 @@ import { Clock, Effect } from 'effect'
 import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { profileByCode } from '@qualy/plugin-llm/profiles'
+import { testSettings } from '@qualy/plugin-llm/testkit'
 import { CHECK } from '../src/ability.ts'
 import { dropExpired, keptSince } from '../src/server/keeping.ts'
 import { LOCALE, model, ok, photo, run, world, type World } from './support/world.ts'
@@ -265,6 +267,77 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
         }),
       { repeats: true },
     ))
+
+  it('goes over to another provider on the day that was named, for whoever agreed to it', async () => {
+    // the day comes when the suite says so
+    const from = new Date('2099-01-14T16:00:00.000Z')
+    const { defaultProfile, kindProfiles } = testSettings()
+    const by = (code: string) => ({
+      featureProfiles: new Map([[CHECK, profileByCode(code)!]]),
+      spareProfiles: new Map(),
+    })
+    const provider = model(script)
+    const flash = (at: number) => provider.requests.at(at)!.body['model']
+    ok(
+      await run(
+        db.url,
+        provider,
+        Effect.gen(function* () {
+          const w = yield* world('cd-planned')
+          const { luo: early, wen: late, reviewer: no } = w.users
+          // they agreed before anybody spoke of another provider
+          for (const one of [early, late, no]) yield* w.agree(one)
+          yield* runSql(sql`
+            update agreement_answers
+            set conditions = array_remove(conditions, 'destination:tokenhub-unverified:ap-guangzhou')
+            where tenant_id = ${w.t}`)
+          const asked = (yield* w.asks(early))!
+          expect(asked).toMatchObject({ holds: true, due: true, lapsed: false })
+          expect(asked.told).toMatchObject({
+            title: 'AI 辅助审核使用协议',
+            says: '我们更新了「AI 辅助审核」的使用协议，将于 2099年1月15日生效。',
+          })
+          const receivers = asked.told!.facts.find(({ name }) => name === '接收方')!.lines
+          // the one that was there goes on finding what comes near
+          expect(receivers.map(({ text, fresh }) => [text.slice(0, 5), fresh])).toEqual([
+            ['腾讯云 T', true],
+            ['阿里云百炼', false],
+          ])
+          yield* w.agree(early)
+          yield* w.keep(no)
+
+          const file = (one: string) =>
+            Effect.flatMap(w.upload(one, photo()), (proof) => w.file(one, [proof]))
+          const before = yield* file(late)
+          yield* w.look(before.instanceId)
+          expect(yield* w.advice(before.instanceId)).toMatchObject({ state: 'ready' })
+          expect(flash(-1)).toBe('qwen3.8-flash')
+
+          from.setTime(0)
+          const now = yield* file(early)
+          yield* w.look(now.instanceId)
+          expect(yield* w.advice(now.instanceId)).toMatchObject({ state: 'ready' })
+          expect(flash(-1)).toBe('hy4-flash')
+          // whoever has not come in since is asked at once, and read no more until then
+          const sent = provider.requests.length
+          const waits = yield* file(late)
+          yield* w.look(waits.instanceId)
+          expect(yield* w.advice(waits.instanceId)).toBeNull()
+          expect(yield* w.asks(late)).toMatchObject({ holds: false, lapsed: true })
+          // what was found of theirs before is still there to be seen
+          expect(yield* w.advice(before.instanceId)).toMatchObject({ state: 'ready' })
+          expect(yield* w.asks(no)).toMatchObject({ holds: false, due: false, lapsed: false })
+          expect(provider.requests).toHaveLength(sent)
+          yield* w.agree(late)
+          expect(yield* w.waiting(waits.instanceId)).toBe('waiting')
+        }),
+        {
+          ...by('bailian/qwen3.8-flash'),
+          next: { from, models: { defaultProfile, kindProfiles, ...by('tokenhub/hy4-flash') } },
+        },
+      ),
+    )
+  })
 
   it('ends the moment it is taken back, and keeps the record', () =>
     inWorld('cd-withdrawn', (w) =>

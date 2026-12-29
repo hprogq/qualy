@@ -33,7 +33,7 @@ describe('being asked on the way in', () => {
     const sent = await open([askedOf()])
     await expect
       .element(page.getByRole('heading', { level: 1 }))
-      .toHaveTextContent('是否允许读取资料')
+      .toHaveTextContent('读取资料使用协议')
     await key('不同意').click()
     await expect.element(page.getByTestId('things')).toBeVisible()
     expect(addressNow()).toBe('/things?tab=2')
@@ -51,7 +51,8 @@ describe('being asked on the way in', () => {
         const { backgroundColor, color, fontWeight, borderColor } = getComputedStyle(one)
         return [backgroundColor, color, fontWeight, borderColor].join(' ')
       })
-    // the pointer of the case before may still be leaving one of them
+    // the pointer of the case before may still be over one of them
+    await page.getByRole('heading', { level: 1 }).hover()
     await expect.poll(() => new Set(looks()).size).toBe(1)
   })
 
@@ -69,7 +70,7 @@ describe('being asked on the way in', () => {
     ])
   })
 
-  it('says what is new to somebody who answered before', async () => {
+  it('has the same name for whoever answered before, and marks what is new', async () => {
     const asked = askedOf({ answer: 'agreed', answeredAt: '2026-01-02T02:24:00.000Z' })
     const facts = [
       {
@@ -80,19 +81,17 @@ describe('being asked on the way in', () => {
         ],
       },
     ]
-    await open([{ ...asked, told: { ...asked.told!, facts } }])
+    await open([{ ...asked, told: { ...asked.told!, says: '协议已更新。', facts } }])
     await expect
       .element(page.getByRole('heading', { level: 1 }))
-      .toHaveTextContent('「读取资料」协议已更新')
-    await expect.element(page.getByText('您此前已同意', { exact: false })).toBeVisible()
+      .toHaveTextContent('读取资料使用协议')
+    await expect.element(page.getByText('协议已更新。')).toBeVisible()
     const fresh = [...document.querySelectorAll('li[data-fresh]')].map((one) => one.textContent)
     expect(fresh).toEqual(['以往的资料新增'])
   })
 
   it('lets somebody go on with what they agreed to, and without what is new', async () => {
     const sent = await open([askedOf({ answer: 'agreed', holds: true })])
-    // and says so before they choose
-    await expect.element(page.getByText('您此前同意的内容继续有效', { exact: false })).toBeVisible()
     await key('不同意').click()
     await expect.element(page.getByTestId('things')).toBeVisible()
     expect(sent).toEqual([['things.read', { answer: 'kept', digest: 'now' }]])

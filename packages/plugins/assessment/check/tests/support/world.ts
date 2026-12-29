@@ -32,7 +32,7 @@ import { llmActions } from '@qualy/plugin-llm/actions'
 import { entities as llmEntities } from '@qualy/plugin-llm/db'
 import { permissions as llmPermissions } from '@qualy/plugin-llm/permissions'
 import { type AiFeature, FeatureCatalog } from '@qualy/plugin-llm/plugin'
-import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
+import { LlmConfig, LlmFeatures, type LlmSettings } from '@qualy/plugin-llm/server'
 import { profileByCode } from '@qualy/plugin-llm/profiles'
 import {
   featureLayer,
@@ -202,7 +202,11 @@ const files = memoryBackend()
 const HY4 = profileByCode('tokenhub/hy4-flash')!
 const OCR = profileByCode('bailian/qwen3.5-ocr')!
 
-export const stackFor = (url: string, provider: ReturnType<typeof model>) => {
+export const stackFor = (
+  url: string,
+  provider: ReturnType<typeof model>,
+  models: Partial<LlmSettings> = {},
+) => {
   const gateway = Layer.merge(gatewayLayer, featureLayer).pipe(
     Layer.provide(provider.layer),
     Layer.provideMerge(
@@ -224,6 +228,7 @@ export const stackFor = (url: string, provider: ReturnType<typeof model>) => {
               [`${CHECK}:locate`, OCR],
             ]),
             spareProfiles: new Map([[CHECK, profileByCode('bailian/qwen3.8-flash')!]]),
+            ...models,
           }),
         ),
       ),
@@ -275,9 +280,10 @@ export const run = <A, E>(
   url: string,
   provider: ReturnType<typeof model>,
   effect: Effect.Effect<A, E, any>,
+  models?: Partial<LlmSettings>,
 ): Promise<Exit.Exit<A, unknown>> =>
   Effect.runPromiseExit(
-    Effect.scoped(effect).pipe(Effect.provide(stackFor(url, provider))) as Effect.Effect<
+    Effect.scoped(effect).pipe(Effect.provide(stackFor(url, provider, models))) as Effect.Effect<
       A,
       unknown
     >,

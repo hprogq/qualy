@@ -14,6 +14,7 @@ const agreement = Schema.Struct({
   told: Schema.NullOr(
     Schema.Struct({
       title: Schema.String,
+      /** what it is, or that it was updated; and the day it takes effect */
       says: Schema.String,
       facts: Schema.Array(
         Schema.Struct({

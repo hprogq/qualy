@@ -4,7 +4,9 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { Entrances } from '@qualy/plugin-ui-registry/entrance'
 import type { Principal } from '@qualy/rbac-contract'
-import { render } from '@qualy/text'
+import { effectiveDay, render, text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
 import type { OwnAgreement } from '../api.ts'
 import { AgreementChanged, AgreementUnavailable } from '../errors.ts'
 import { ASK_PAGE } from '../pages.ts'
@@ -31,6 +33,8 @@ export class OwnAgreements extends Context.Service<
     ) => Effect.Effect<OwnAgreement, AgreementUnavailable | AgreementChanged>
   }
 >()('@qualy/plugin-agreements/Own') {}
+
+const m = messageRefs<typeof M>(import.meta.url)
 
 const CODE = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+$/
 
@@ -76,42 +80,67 @@ interface Seen {
   readonly last: Standing | null
   /** what they agreed to is enough for it to go on, or for as much of it as they agreed to */
   readonly holds: boolean
+  /** and until when, where that is known */
+  readonly until: Date | null
   /** there is something to it now they were not shown */
   readonly due: boolean
   /** they had agreed, and it no longer goes on by that */
   readonly lapsed: boolean
 }
 
-const digestOf = ({ title, says, facts, declined, ends }: AgreementTold) =>
+const digestOf = ({ title, says, facts, declined, ends, from }: AgreementTold) =>
   createHash('sha256')
-    .update(JSON.stringify([title, says, facts, declined, ends]))
+    .update(JSON.stringify([title, says, facts, declined, ends, from.toISOString()]))
     .digest('hex')
 
-const viewOf = (
-  { code, name, icon }: Bound,
-  { shown, last, holds, due, lapsed }: Seen,
+/**
+ * What somebody reads: what the agreement is, the first time, and after that
+ * only that it was updated; both with the day it takes effect.
+ */
+const saidTo = (
+  { name }: Bound,
+  { told }: Shown,
+  { last, holds, until, due }: Seen,
   locale: SupportedLocale,
-): OwnAgreement => {
+  now: number,
+) => {
+  const say = (message: Parameters<typeof render>[0]) => render(message, { locale })
+  // what they did not agree to when it came is still news
+  const news = last !== null && (due || last.answer === 'kept')
+  const coming = told.from.getTime() > now
+  const from = { coming: String(coming), day: effectiveDay(told.from, locale, coming) }
+  return {
+    says: say(
+      news
+        ? text(m.told_updated, { name, ...from })
+        : text(m.told_first, { says: told.says, ...from }),
+    ),
+    // what they agreed to is something by itself, and goes on without the rest
+    declined: news && holds && until === null ? say(text(m.told_keeps)) : told.declined,
+  }
+}
+
+const viewOf = (one: Bound, seen: Seen, locale: SupportedLocale, now: number): OwnAgreement => {
+  const { shown, last, holds, due, lapsed } = seen
   // to somebody who said no, what they were shown is not news
   const known = last?.answer === 'declined' ? last.shown : last?.agreed
   return {
-    code,
-    name: render(name, { locale }),
-    icon,
+    code: one.code,
+    name: render(one.name, { locale }),
+    icon: one.icon,
     told:
       shown === null
         ? null
         : {
             title: shown.told.title,
-            says: shown.told.says,
+            ...saidTo(one, shown, seen, locale, now),
             facts: shown.told.facts.map(({ name: of, lines }) => ({
               name: of,
-              lines: lines.map(({ key, text }) => ({
-                text,
+              lines: lines.map(({ key, text: said }) => ({
+                text: said,
                 fresh: known !== undefined && key !== null && !known.includes(key),
               })),
             })),
-            declined: shown.told.declined,
             ends: shown.told.ends,
             digest: digestOf(shown.told),
           },
@@ -134,10 +163,15 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
       ),
     ) as Effect.Effect<A, Exclude<E, { _tag: 'QueryFailed' }>>
 
-  const shownTo = Effect.fnUntraced(function* (one: Bound, as: Principal, locale: SupportedLocale) {
+  const shownTo = Effect.fnUntraced(function* (
+    one: Bound,
+    as: Principal,
+    last: Standing | null,
+    locale: SupportedLocale,
+  ) {
     if (!(yield* one.concerns(as))) return null
     return {
-      told: yield* one.told(as.tenantId, locale),
+      told: yield* one.told(as.tenantId, locale, last?.agreed ?? []),
       conditions: yield* one.conditions(as.tenantId),
     } satisfies Shown
   })
@@ -156,7 +190,9 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
         covers(agreed, shown.conditions) ||
         (yield* one.suffices?.(tenantId, agreed) ?? Effect.succeed(false)))
     const due = shown !== null && (last === null || !covers(last.shown, shown.conditions))
-    return { shown, last, holds, due, lapsed: due && agreed.length > 0 && !holds } satisfies Seen
+    const until = holds ? yield* one.lapses?.(tenantId, agreed) ?? Effect.succeed(null) : null
+    const lapsed = due && agreed.length > 0 && !holds
+    return { shown, last, holds, until, due, lapsed } satisfies Seen
   })
 
   return OwnAgreements.of({
@@ -164,11 +200,12 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
       withDb(
         Effect.gen(function* () {
           const found: OwnAgreement[] = []
+          const now = yield* Clock.currentTimeMillis
           for (const one of catalog) {
-            const shown = yield* shownTo(one, as, locale)
             const last = yield* answerOf(as.tenantId, one.code, as.userId)
+            const shown = yield* shownTo(one, as, last, locale)
             if (shown === null && last === null) continue
-            found.push(viewOf(one, yield* seen(one, as.tenantId, shown, last), locale))
+            found.push(viewOf(one, yield* seen(one, as.tenantId, shown, last), locale, now))
           }
           return found
         }),
@@ -217,8 +254,8 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
             const one = catalog.find((declared) => declared.code === code)
             if (one === undefined) return yield* new AgreementUnavailable()
             const { tenantId, userId } = as
-            const shown = yield* shownTo(one, as, locale)
             const last = yield* answerOf(tenantId, code, userId)
+            const shown = yield* shownTo(one, as, last, locale)
             // taking it back is possible wherever it was given, whatever
             // became of it since
             if (shown === null && !(answer === 'declined' && last && last.agreed.length > 0)) {
@@ -240,8 +277,10 @@ const make = Effect.fnUntraced(function* (catalog: readonly Bound[]) {
             if (answer !== 'kept') {
               yield* one.answered?.({ tenantId, userId }, answer, answeredAt) ?? Effect.void
             }
+            // read anew: what they are told goes by what they agreed to
             const now = yield* answerOf(tenantId, code, userId)
-            return viewOf(one, yield* seen(one, tenantId, shown, now), locale)
+            const after = yield* seen(one, tenantId, yield* shownTo(one, as, now, locale), now)
+            return viewOf(one, after, locale, answeredAt.getTime())
           }),
         ),
       ),

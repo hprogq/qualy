@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
 import { Wordmark } from '@qualy/brand/wordmark'
@@ -12,12 +12,11 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { sidebarUser } from '@qualy/ui-contract'
 import { safeReturnPath } from '@qualy/ui-contract/return-path'
 import * as commonMessages from '@qualy/web-i18n/messages'
-import { UiSlot, useLoadFailure } from '@qualy/web-runtime'
+import { UiSlot, useLeadOn, useLoadFailure } from '@qualy/web-runtime'
 import type { OwnAgreement } from './api.ts'
 import { Keys } from './Keys.tsx'
-import { askedOf, noTo } from './asked-words.ts'
 import { Told } from './Told.tsx'
-import { useAnswers } from './use-answers.ts'
+import { noTo, useAnswers } from './use-answers.ts'
 import * as m from '#messages'
 
 // What somebody is asked before anything else, one thing after another, and
@@ -166,9 +165,7 @@ export default function AskPage() {
   const done = codes !== undefined && at < 0
   const [last, setLast] = useState<OwnAgreement>()
   if (at >= 0 && asked[at] !== last) setLast(asked[at])
-  useEffect(() => {
-    if (done) void navigate(onward, { replace: true })
-  }, [done, navigate, onward])
+  useLeadOn(done ? onward : undefined)
 
   const one = asked[at] ?? last
   const said = say.isPending || done ? say.variables?.said : undefined
@@ -200,8 +197,8 @@ export default function AskPage() {
                   {asked.length > 1 && (
                     <Steps at={at < 0 ? asked.length - 1 : at} of={asked.length} />
                   )}
-                  <h1 {...stylex.props(styles.title)}>{askedOf(one).title}</h1>
-                  <p {...stylex.props(styles.says)}>{askedOf(one).says}</p>
+                  <h1 {...stylex.props(styles.title)}>{one.told?.title}</h1>
+                  <p {...stylex.props(styles.says)}>{one.told?.says}</p>
                   <Told one={one} />
                 </article>
                 <div {...stylex.props(styles.foot)}>

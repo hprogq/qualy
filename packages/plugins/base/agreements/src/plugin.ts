@@ -28,7 +28,7 @@ export interface AgreementLine {
 
 /** what somebody is told before they answer, in their language */
 export interface AgreementTold {
-  /** the question, as whatever asks it is headed */
+  /** its name in full, which it has whether somebody reads it first or once more */
   readonly title: string
   /** what they would be agreeing to, in a sentence or two */
   readonly says: string
@@ -37,6 +37,8 @@ export interface AgreementTold {
   readonly declined: string
   /** what becomes of it when somebody who agreed no longer does */
   readonly ends: string
+  /** when this takes effect, or since when it has */
+  readonly from: Date
 }
 
 export interface AgreementSide {
@@ -48,12 +50,25 @@ export interface AgreementSide {
   readonly conditions: (tenantId: string) => Effect.Effect<readonly string[]>
   /** whether there is anything here for this person to say something to */
   readonly concerns: (principal: Principal) => Effect.Effect<boolean>
-  readonly told: (tenantId: string, locale: SupportedLocale) => Effect.Effect<AgreementTold>
+  /**
+   * By what they agreed to before: whoever agreed to all that is in force may
+   * be told of what is to take its place, and of nothing besides.
+   */
+  readonly told: (
+    tenantId: string,
+    locale: SupportedLocale,
+    agreed: readonly string[],
+  ) => Effect.Effect<AgreementTold>
   /**
    * Whether what somebody agreed to earlier is still enough to go on with,
    * now that there is more to it. Where nothing says so it is all or nothing.
    */
   readonly suffices?: (tenantId: string, agreed: readonly string[]) => Effect.Effect<boolean>
+  /**
+   * When it stops being enough, where that was said beforehand; null where it
+   * goes on for good, or is not enough already.
+   */
+  readonly lapses?: (tenantId: string, agreed: readonly string[]) => Effect.Effect<Date | null>
   /**
    * Somebody agreed to all of it, or to none of it any more; told in the
    * transaction that writes it down. Keeping to what they had agreed to

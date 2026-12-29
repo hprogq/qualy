@@ -9,7 +9,7 @@ export const askedOf = (more: Partial<OwnAgreement> = {}): OwnAgreement => ({
   name: '读取资料',
   icon: 'box',
   told: {
-    title: '是否允许读取资料',
+    title: '读取资料使用协议',
     says: '读取后给出提示。',
     facts: [
       { name: '发送的内容', lines: [{ text: '姓名', fresh: false }] },

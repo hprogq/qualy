@@ -7,6 +7,12 @@ import { refusalWords } from './refusal-words.ts'
 
 export type Said = NonNullable<OwnAgreement['answer']>
 
+/**
+ * What saying no is, for one as it stands: no to all of it, or only to what has
+ * come to it since they agreed, where that goes on as it was.
+ */
+export const noTo = ({ due, holds }: OwnAgreement): Said => (due && holds ? 'kept' : 'declined')
+
 /** everything the reader is or was asked, and saying something to one of them */
 export const useAnswers = () => {
   const { agreements } = useApi(agreementsApi)

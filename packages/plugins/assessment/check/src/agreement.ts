@@ -7,7 +7,7 @@ import { LlmFeatures } from '@qualy/plugin-llm/server'
 import { render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
-import { CHECK } from './ability.ts'
+import { CHECK, HISTORY } from './ability.ts'
 import { setAside } from './server/db.ts'
 import { openFor } from './server/standing.ts'
 import { takeUp } from './server/taking-up.ts'
@@ -39,24 +39,27 @@ export const agreement = Agreements.ask({
 
       suffices: (_tenantId, agreed) => Effect.sync(() => covers(agreed, features.needed(CHECK))),
 
+      // another provider is to take over, and it is known when
+      lapses: (_tenantId, agreed) =>
+        Effect.sync(() => {
+          const change = features.coming(CHECK)
+          return change !== null && !covers(agreed, change.needed) ? change.from : null
+        }),
+
       concerns: ({ tenantId }) =>
         provided(Effect.provideService(openFor(tenantId), LlmFeatures, features)).pipe(
           Effect.orDie,
         ),
 
-      told: (tenantId, locale) =>
-        Effect.map(features.confirmedIn(tenantId, CHECK), (confirmed) => {
+      told: (tenantId, locale, agreed) =>
+        Effect.map(features.asks(tenantId, CHECK, agreed, locale), ({ terms, from }) => {
           const say = (words: Text) => render(words, { locale })
-          const terms = features
-            .explained(CHECK, locale)
-            .filter(({ key }) => confirmed.includes(key))
-          const beside = features
-            .needed(CHECK, 'repeats')
-            .every((condition) => confirmed.includes(condition))
           const lines = (kind: 'data' | 'destination' | 'retention') =>
             terms
               .filter(({ key }) => key.startsWith(`${kind}:`))
               .map(({ key, label }) => ({ key, text: label }))
+          // only where their institution has it held against what they filed before
+          const beside = terms.some(({ key }) => key.startsWith(`data:${HISTORY}:`))
           return {
             title: say(text(m.agreement_title)),
             says: say(text(beside ? m.agreement_saysBeside : m.agreement_says)),
@@ -67,6 +70,7 @@ export const agreement = Agreements.ask({
             ],
             declined: say(text(m.agreement_declinedSays)),
             ends: say(text(m.agreement_ends)),
+            from,
           }
         }),
 
