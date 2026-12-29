@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useRef } from 'react'
+import { type FocusEvent, type PointerEvent, type ReactNode, useId, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
 import { linkStyles } from '@qualy/ui/link-styles'
@@ -10,18 +10,20 @@ import type { CapabilityState, ProviderView } from '../../api.ts'
 import { conditionChanges } from '../condition-changes.ts'
 import type { Stage } from '../stage.ts'
 import { Cell } from './Cell.tsx'
-import { BETWEEN, grid } from './grid.ts'
 import { ProviderCard } from './ProviderCard.tsx'
 import { sizes } from './sizes.stylex.ts'
-import { GAP, seatOf, TALL, usePorts } from './use-ports.ts'
+import { cardOf } from './wire-names.ts'
+import { FromPort, ToPort, Wire, type Wired } from './Wires.tsx'
 import * as m from '#messages'
 
 // What is opened, and who the material goes to: a wire runs from an ability
 // to whoever works for it, for as long as anything is sent there. Closing one
 // lets go of its wire, and whatever holds the whole of it breaks them all.
+//
+// Several of them cross where many go to a few. Whatever the reader is at,
+// an ability, a provider or a wire, stands out with everything it leads to.
 
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
-const wire = `color-mix(in oklab, ${tokens.foreground} 46%, ${tokens.surface})`
 
 const styles = stylex.create({
   abilities: { position: 'relative', display: 'grid', gap: sizes.gap },
@@ -40,7 +42,11 @@ const styles = stylex.create({
     backgroundColor: tokens.surface,
     boxShadow: `inset 0 0 0 1px ${tokens.border}, 0 1px 2px oklch(0 0 0 / 0.035)`,
     transitionProperty: 'background-color, box-shadow',
-    transitionDuration: { default: '240ms', [REDUCE]: '0s' },
+    transitionDuration: { default: '180ms', [REDUCE]: '0s' },
+  },
+  /** the reader is at it, or at something it goes to */
+  lit: {
+    boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 62%, ${tokens.surface}), 0 1px 2px oklch(0 0 0 / 0.035)`,
   },
   // one that is not opened lies flat
   flat: { backgroundColor: 'transparent', boxShadow: `inset 0 0 0 1px ${tokens.border}` },
@@ -60,71 +66,6 @@ const styles = stylex.create({
   due: { color: tokens.warningForeground },
   held: { display: 'inline-flex', borderRadius: 999 },
   providers: { display: 'grid', gap: 12 },
-  // ---- a port, and the ring of ground around it that keeps the edge clear ----
-  port: {
-    position: 'absolute',
-    zIndex: 2,
-    insetBlockStart: '50%',
-    insetInlineEnd: -7.5,
-    width: 15,
-    height: 15,
-    marginBlockStart: -7.5,
-    borderRadius: '50%',
-    backgroundColor: tokens.surface,
-    '::after': {
-      content: '""',
-      position: 'absolute',
-      inset: 3,
-      borderRadius: '50%',
-      backgroundColor: wire,
-      transitionProperty: 'background-color, box-shadow',
-      transitionDuration: { default: '240ms', [REDUCE]: '0s' },
-    },
-  },
-  portOff: {
-    '::after': {
-      backgroundColor: tokens.surface,
-      boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 26%, ${tokens.surface})`,
-    },
-  },
-  portDue: {
-    '::after': {
-      backgroundColor: tokens.surface,
-      boxShadow: `inset 0 0 0 1.5px ${tokens.warning}`,
-    },
-  },
-  // ---- the wires ----
-  wires: {
-    position: 'absolute',
-    zIndex: 1,
-    insetBlockStart: 0,
-    insetInlineStart: '100%',
-    overflow: 'visible',
-    fill: 'none',
-    pointerEvents: 'none',
-  },
-  line: {
-    stroke: wire,
-    strokeWidth: 1.5,
-    strokeDasharray: 1,
-    strokeDashoffset: 1,
-    opacity: 0,
-    transitionProperty: 'stroke-dashoffset, opacity',
-    transitionDuration: { default: '460ms, 200ms', [REDUCE]: '0s' },
-    transitionTimingFunction: 'cubic-bezier(0.3, 0.7, 0.2, 1)',
-  },
-  lineOn: { strokeDashoffset: 0, opacity: 1 },
-  dots: {
-    stroke: `color-mix(in oklab, ${tokens.foreground} 20%, transparent)`,
-    strokeWidth: 1.5,
-    strokeLinecap: 'round',
-    strokeDasharray: '0.1 5',
-    opacity: 0,
-    transitionProperty: 'opacity',
-    transitionDuration: { default: '240ms', [REDUCE]: '0s' },
-  },
-  dotsDue: { stroke: tokens.warning },
-  dotsOn: { opacity: 1 },
 })
 
 /** a switch nobody can turn for now says why, to a pointer and to the keyboard */
@@ -142,8 +83,13 @@ function Held({ why, children }: { why: string | undefined; children: ReactNode 
   )
 }
 
-/** how an ability stands towards whoever would work for it */
-type Wired = 'on' | 'due' | 'held' | 'none'
+/** what the reader is at: an ability, a provider, or the wire from the one to the other */
+interface Near {
+  readonly from?: number
+  readonly to?: number
+}
+const at = (near: Near, from: number, to: number) =>
+  (near.from ?? from) === from && (near.to ?? to) === to
 
 export function Plug({
   abilities,
@@ -167,10 +113,10 @@ export function Plug({
   onTurn: (ability: CapabilityState, on: boolean) => void
   onReview: (ability: CapabilityState) => void
 }) {
-  const host = useRef<HTMLDivElement | null>(null)
   const named = useId()
-  const wired = stage !== 'before'
-  const ports = usePorts(host, { abilities: abilities.length, providers: providers.length })
+  const [near, setNear] = useState<Near | null>(null)
+  const begun = stage !== 'before'
+  const wired = begun && providers.length > 0
   const standing = (ability: CapabilityState): Wired =>
     !ability.enabled
       ? 'none'
@@ -184,14 +130,17 @@ export function Plug({
       provider.capabilities.includes(ability.code) ? [{ ability, from, to }] : [],
     ),
   )
-  const seats = providers.map((_, to) =>
-    seatOf(
-      ports.to[to] ?? { top: 0, height: 0 },
-      goes
-        .filter((one) => one.to === to && one.ability.enabled)
-        .flatMap(({ from }) => ports.from[from] ?? []),
-    ),
+  /** the wires that stand out, and none of them where the reader is at nothing that has one */
+  const lit = goes.filter(
+    ({ ability, from, to }) => near !== null && standing(ability) !== 'none' && at(near, from, to),
   )
+  const nearing = (where: Near) => ({
+    onPointerEnter: (event: PointerEvent) => event.pointerType !== 'touch' && setNear(where),
+    onPointerLeave: () => setNear(null),
+    // and to the keyboard, wherever it stands within
+    onFocusCapture: (event: FocusEvent) => event.target.matches(':focus-visible') && setNear(where),
+    onBlurCapture: () => setNear(null),
+  })
   const why =
     stage === 'off' ? m.ability_heldOff() : stage === 'paused' ? m.ability_heldPaused() : undefined
   return (
@@ -201,26 +150,30 @@ export function Plug({
         name={stage === 'before' ? m.group_offered() : m.part_abilities()}
         data-testid="ai-abilities"
       >
-        <div ref={host} {...stylex.props(styles.abilities)}>
-          {abilities.map((ability) => {
+        <div {...stylex.props(styles.abilities)}>
+          {abilities.map((ability, from) => {
             const stands = standing(ability)
             const { code, name, available, enabled } = ability
             const paused = stage === 'on' && ability.state === 'paused' && available
             const what = conditionChanges(ability)
               .map((change) => change.name)
               .join(m.list_and())
+            const begins = lit.some((one) => one.from === from)
             return (
               <div
                 key={code}
                 data-ability={code}
                 data-stands={stands}
+                data-lit={begins || undefined}
+                {...nearing({ from })}
                 {...stylex.props(
                   styles.ability,
-                  wired && !enabled && styles.flat,
-                  (!wired || paused) && styles.keyed,
+                  begun && !enabled && styles.flat,
+                  (!begun || paused) && styles.keyed,
+                  begins && styles.lit,
                 )}
               >
-                <span {...stylex.props(!enabled && wired && styles.quiet)}>
+                <span {...stylex.props(!enabled && begun && styles.quiet)}>
                   <NamedIcon
                     name={ability.icon ?? 'sparkles'}
                     className={stylex.props(styles.glyph).className}
@@ -243,7 +196,7 @@ export function Plug({
                         : m.ability_unconfigured()}
                   </p>
                 </span>
-                {wired &&
+                {begun &&
                   (paused ? (
                     <Button variant="outline" size="sm" onClick={() => onReview(ability)}>
                       {m.told_review()}
@@ -258,53 +211,17 @@ export function Plug({
                       />
                     </Held>
                   ))}
-                {wired && providers.length > 0 && (
-                  <span
-                    aria-hidden
-                    {...stylex.props(
-                      styles.port,
-                      (stands === 'none' || stands === 'held') && styles.portOff,
-                      stands === 'due' && styles.portDue,
-                      grid.wired,
-                    )}
+                {wired && (
+                  <FromPort
+                    at={from}
+                    tone={stands === 'on' || stands === 'due' ? stands : 'off'}
+                    lit={begins}
                   />
                 )}
               </div>
             )
           })}
           {abilities.length === 0 && <p {...stylex.props(styles.says)}>{m.ability_none()}</p>}
-          {wired && providers.length > 0 && (
-            <svg
-              aria-hidden
-              width={BETWEEN}
-              height={Math.max(1, abilities.length * (TALL + GAP))}
-              {...stylex.props(styles.wires, grid.wired)}
-            >
-              {goes.map(({ ability, from, to }) => {
-                const stands = standing(ability)
-                const y = (ports.from[from] ?? 0) + 0.5
-                const z = (ports.to[to]?.top ?? 0) + seats[to]! + 0.5
-                const way = `M7 ${String(y)}C48 ${String(y)} 48 ${String(z)} 89 ${String(z)}`
-                return (
-                  <g key={`${ability.code} ${String(to)}`}>
-                    <path
-                      pathLength={1}
-                      d={way}
-                      {...stylex.props(styles.line, stands === 'on' && styles.lineOn)}
-                    />
-                    <path
-                      d={way}
-                      {...stylex.props(
-                        styles.dots,
-                        stands === 'due' && styles.dotsDue,
-                        (stands === 'due' || stands === 'held') && styles.dotsOn,
-                      )}
-                    />
-                  </g>
-                )
-              })}
-            </svg>
-          )}
         </div>
       </Cell>
       <Cell side="right" name={m.processing_title()} data-testid="ai-processing">
@@ -312,27 +229,45 @@ export function Plug({
           <ProviderCard provider={null} />
         ) : (
           <div {...stylex.props(styles.providers)}>
-            {providers.map((provider, to) => {
-              const used = goes.filter((one) => one.to === to).map((one) => standing(one.ability))
-              return (
-                <ProviderCard
-                  key={`${provider.provider} ${provider.regionId}`}
-                  provider={provider}
-                  moved={moved}
-                  {...(wired
-                    ? {
-                        port: {
-                          at: seats[to]!,
-                          tone: used.includes('on') ? 'on' : used.includes('due') ? 'due' : 'off',
-                        },
-                      }
-                    : {})}
-                />
-              )
-            })}
+            {providers.map((provider, to) => (
+              <ProviderCard
+                key={`${provider.provider} ${provider.regionId}`}
+                provider={provider}
+                named={cardOf(to)}
+                lit={lit.some((one) => one.to === to)}
+                moved={moved}
+                {...nearing({ to })}
+              />
+            ))}
           </div>
         )}
       </Cell>
+      {wired &&
+        providers.map((provider, to) => {
+          const ends = goes.filter((one) => one.to === to)
+          const tones = ends.map(({ ability }) => standing(ability))
+          return (
+            <ToPort
+              key={`${provider.provider} ${provider.regionId}`}
+              at={to}
+              from={ends.filter(({ ability }) => ability.enabled).map(({ from }) => from)}
+              tone={tones.includes('on') ? 'on' : tones.includes('due') ? 'due' : 'off'}
+              lit={lit.some((one) => one.to === to)}
+            />
+          )
+        })}
+      {wired &&
+        goes.map((one) => (
+          <Wire
+            key={`${one.ability.code} ${String(one.to)}`}
+            from={one.from}
+            to={one.to}
+            stands={standing(one.ability)}
+            lit={lit.includes(one)}
+            quiet={lit.length > 0 && !lit.includes(one)}
+            onNear={(here) => setNear(here ? { from: one.from, to: one.to } : null)}
+          />
+        ))}
     </>
   )
 }

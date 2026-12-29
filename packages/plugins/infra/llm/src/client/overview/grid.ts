@@ -8,6 +8,8 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 // the room the sheet has, not the window's: an open assistant takes some.
 
 const NARROW = '@container overview (max-width: 759.98px)'
+/** a browser that cannot lay a wire from one card to another draws the cards alone */
+const UNWIRED = '@supports not (anchor-name: --plug)'
 
 /** the room between the two columns, where the wires run */
 export const BETWEEN = 96
@@ -28,6 +30,8 @@ export const grid = stylex.create({
     lineHeight: '22px',
   },
   grid: {
+    // the names its cards go by are nobody else's
+    anchorScope: 'all',
     position: 'relative',
     display: 'grid',
     gridTemplateColumns: {
@@ -82,7 +86,7 @@ export const grid = stylex.create({
   // between two that stand under each other only where there is one column
   fold: { display: { default: 'none', [NARROW]: 'block' } },
   /** what is only drawn while there is room between the two */
-  wired: { display: { default: 'block', [NARROW]: 'none' } },
+  wired: { display: { default: 'block', [NARROW]: 'none', [UNWIRED]: 'none' } },
   head: {
     display: 'flex',
     minHeight: 32,

@@ -187,6 +187,15 @@ const stands = () =>
     ]),
   )
 const contents = () => page.getByRole('navigation', { name: 'AI 辅助' })
+/** what stands out with whatever the reader is at: abilities, providers, and the wires between */
+const lit = () =>
+  [
+    ...new Set(
+      [...document.querySelectorAll('[data-lit]')].map(
+        (one) => one.getAttribute('data-ability') ?? one.getAttribute('data-provider') ?? 'wire',
+      ),
+    ),
+  ].toSorted()
 
 beforeEach(() => page.viewport(1440, 900))
 afterEach(() => vi.restoreAllMocks())
@@ -291,9 +300,13 @@ describe('the overview of an institution that uses AI', () => {
     await show(view())
     await expect.element(page.getByTestId('ai-state')).toMatchTextContent('已启用')
     expect(stands()).toEqual({ 'test.rooms': 'on', 'test.minutes': 'none' })
-    const wires = () =>
-      [...document.querySelectorAll('[data-testid="ai-abilities"] path[pathLength]')].map(
-        (path) => getComputedStyle(path).strokeDashoffset,
+    const wires = (stands: string) =>
+      [...document.querySelectorAll(`[data-wire="${stands}"]`)].filter(
+        (one) => one.getBoundingClientRect().height > 0,
+      )
+    const away = (stands: string) =>
+      wires(stands).map((one) =>
+        getComputedStyle(one.querySelector('svg')!).clipPath.includes('100%'),
       )
     // one is drawn whole, the other not at all
     await expect.poll(wires).toEqual(['0px', '1px'])
@@ -304,6 +317,27 @@ describe('the overview of an institution that uses AI', () => {
     // the contents say how often each was used, and nothing of one that never was
     await expect.element(contents().getByText('31')).toBeVisible()
     expect(contents().element().textContent).toContain('未开通会议纪要')
+  })
+
+  it('has what goes together stand out, to a pointer and to the keyboard', async () => {
+    await show(view())
+    const abilities = page.getByTestId('ai-abilities')
+    const rooms = abilities.getByRole('button', { name: '会议室预订', exact: true })
+    await expect.element(rooms).toBeVisible()
+    expect(lit()).toEqual([])
+    await rooms.hover()
+    await expect.poll(lit).toEqual(['one', 'test.rooms', 'wire'])
+    // one that is not open leads to nobody
+    await abilities.getByRole('button', { name: '会议纪要', exact: true }).hover()
+    await expect.poll(lit).toEqual([])
+    await page.getByTestId('ai-processing').getByText('服务商甲').hover()
+    await expect.poll(lit).toEqual(['one', 'test.rooms', 'wire'])
+    await page.getByTestId('ai-state').hover()
+    await expect.poll(lit).toEqual([])
+    for (let at = 0; at < 30 && document.activeElement !== rooms.element(); at += 1) {
+      await userEvent.keyboard('{Tab}')
+    }
+    await expect.poll(lit).toEqual(['one', 'test.rooms', 'wire'])
   })
 
   it('goes on without its figures where they cannot be counted', async () => {

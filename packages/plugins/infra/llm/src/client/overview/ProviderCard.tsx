@@ -1,9 +1,9 @@
+import type { ComponentProps } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { linkStyles } from '@qualy/ui/link-styles'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { ProviderView } from '../../api.ts'
 import { modelFacts } from '../facts.ts'
-import { grid } from './grid.ts'
 import * as m from '#messages'
 
 // Whoever works for the abilities: who they are, where it happens, with what,
@@ -11,7 +11,6 @@ import * as m from '#messages'
 // asserted that their record does not say.
 
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
-const wire = `color-mix(in oklab, ${tokens.foreground} 46%, ${tokens.surface})`
 
 const styles = stylex.create({
   card: {
@@ -19,7 +18,14 @@ const styles = stylex.create({
     borderRadius: 12,
     backgroundColor: tokens.surface,
     boxShadow: `inset 0 0 0 1px ${tokens.border}, 0 1px 2px oklch(0 0 0 / 0.035)`,
+    transitionProperty: 'box-shadow',
+    transitionDuration: { default: '180ms', [REDUCE]: '0s' },
   },
+  /** the reader is at it, or at something that goes to it */
+  lit: {
+    boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 62%, ${tokens.surface}), 0 1px 2px oklch(0 0 0 / 0.035)`,
+  },
+  named: (name: string) => ({ anchorName: name }),
   none: {
     display: 'grid',
     minHeight: 132,
@@ -71,39 +77,6 @@ const styles = stylex.create({
     paddingInline: 16,
     fontSize: 13,
   },
-  port: {
-    position: 'absolute',
-    zIndex: 2,
-    insetInlineStart: -7.5,
-    width: 15,
-    height: 15,
-    marginBlockStart: -7.5,
-    borderRadius: '50%',
-    // half of it stands on the ground beside the card
-    backgroundImage: `linear-gradient(90deg, ${tokens.surfaceInset} 50%, ${tokens.surface} 50%)`,
-    '::after': {
-      content: '""',
-      position: 'absolute',
-      inset: 3,
-      borderRadius: '50%',
-      backgroundColor: wire,
-      transitionProperty: 'background-color, box-shadow',
-      transitionDuration: { default: '240ms', [REDUCE]: '0s' },
-    },
-  },
-  at: (top: number) => ({ insetBlockStart: top }),
-  portOff: {
-    '::after': {
-      backgroundColor: tokens.surface,
-      boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${tokens.foreground} 26%, ${tokens.surface})`,
-    },
-  },
-  portDue: {
-    '::after': {
-      backgroundColor: tokens.surface,
-      boxShadow: `inset 0 0 0 1.5px ${tokens.warning}`,
-    },
-  },
 })
 
 /** its agreement and what it says of privacy; the annex of ours names all there are */
@@ -111,15 +84,22 @@ const FIRST = 2
 
 export function ProviderCard({
   provider,
-  port,
+  named = 'none',
+  lit = false,
   moved = false,
+  ...near
 }: {
   /** null where nobody is set up to work for it */
   provider: ProviderView | null
-  port?: { readonly at: number; readonly tone: 'on' | 'due' | 'off' }
+  /** what the wires that end at it know it by */
+  named?: string
+  lit?: boolean
   /** where it happens has changed, and is still to be confirmed */
   moved?: boolean
-}) {
+} & Pick<
+  ComponentProps<'div'>,
+  'onPointerEnter' | 'onPointerLeave' | 'onFocusCapture' | 'onBlurCapture'
+>) {
   if (provider === null)
     return <div {...stylex.props(styles.card, styles.none)}>{m.processing_none()}</div>
   const { name, company, region, training, retention, sources, models } = provider
@@ -130,19 +110,12 @@ export function ProviderCard({
     ...(retention === '' ? [] : [[m.processing_retention(), retention] as const]),
   ]
   return (
-    <div data-provider={provider.provider} {...stylex.props(styles.card)}>
-      {port !== undefined && (
-        <span
-          aria-hidden
-          {...stylex.props(
-            styles.port,
-            styles.at(port.at),
-            port.tone === 'off' && styles.portOff,
-            port.tone === 'due' && styles.portDue,
-            grid.wired,
-          )}
-        />
-      )}
+    <div
+      data-provider={provider.provider}
+      data-lit={lit || undefined}
+      {...near}
+      {...stylex.props(styles.card, lit && styles.lit, styles.named(named))}
+    >
       <div {...stylex.props(styles.head)}>
         <span {...stylex.props(styles.name)}>{name}</span>
         {company !== '' && <span {...stylex.props(styles.company)}>{company}</span>}
