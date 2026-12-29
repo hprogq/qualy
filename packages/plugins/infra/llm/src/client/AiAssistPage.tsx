@@ -52,6 +52,7 @@ import { zoned } from './reads.ts'
 import { useSettingsChange } from './settings-change.ts'
 import { AGREEMENT, CHANGES, type Stage, stageOf, waitsFor } from './stage.ts'
 import { ReadDialog, TermsDialog } from './Terms.tsx'
+import { abilityUpdate, serviceUpdate } from './update-words.ts'
 import * as m from '#messages'
 
 // What an administrator decides about AI for the whole institution
@@ -333,10 +334,13 @@ function Settings({ settings }: { settings: SettingsView }) {
       {enabling && <EnableWindow settings={settings} onClose={() => enable(false)} />}
       {asked !== null && agreementIn(asked.body) && (
         <ReviewWindow
-          title={asked.change.kind === 'enable' ? m.enable_title() : m.review_title()}
+          {...(asked.change.kind === 'enable'
+            ? { title: m.enable_title() }
+            : { title: m.agreement_name(), says: serviceUpdate(service) })}
           action={asked.change.kind === 'enable' ? m.ai_enable() : m.reconfirm_apply()}
           service={service}
-          abilities={open}
+          // nothing waits for a change that is still to come
+          abilities={service.state === 'paused' ? open : []}
           body={asked.body}
           pending={make.isPending}
           onConfirm={confirm}
@@ -345,12 +349,12 @@ function Settings({ settings }: { settings: SettingsView }) {
       )}
       <TermsDialog
         open={asked !== null && asked.body !== '' && !agreementIn(asked.body)}
-        title={
-          shown?.change.kind === 'reconfirm'
-            ? m.reconfirm_ability({ name: about?.name ?? '' })
-            : m.open_ability({ name: about?.name ?? '' })
-        }
-        first={shown?.change.kind === 'reconfirm' && about !== undefined && <Changes of={about} />}
+        title={(shown?.change.kind === 'reconfirm' ? m.reconfirm_ability : m.open_ability)({
+          name: about?.name ?? '',
+        })}
+        {...(shown?.change.kind === 'reconfirm' && about !== undefined
+          ? { says: abilityUpdate(about), first: <Changes of={about} /> }
+          : {})}
         body={agreement ? '' : (shown?.body ?? '')}
         declaration={shown?.change.kind === 'reconfirm' ? m.declare_terms() : m.declare_ability()}
         action={shown?.change.kind === 'reconfirm' ? m.reconfirm_apply() : m.ability_open()}

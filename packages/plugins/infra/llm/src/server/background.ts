@@ -21,7 +21,7 @@ import {
   RUN_REF,
   type Calls,
 } from './calls.ts'
-import type { LlmSettings } from './config.ts'
+import { inForce, type LlmSettings } from './config.ts'
 import {
   bytesSent,
   inspectPrompt,
@@ -242,9 +242,10 @@ export const makeBackground = (deps: {
       }
       const basis = request.basis ?? Effect.succeed(true)
       const classes = classesOf(ability, step)
-      const first = routeOf(settings, capability, classes, step)
+      const now = inForce(settings, yield* Clock.currentTimeMillis)
+      const first = routeOf(now, capability, classes, step)
       if (typeof first === 'string') return yield* Effect.fail(new LlmRefused({ reason: first }))
-      const profile = (request.spare && spareOf(settings, capability, classes, step)) || first
+      const profile = (request.spare && spareOf(now, capability, classes, step)) || first
       if (profile.kind !== how.kind) {
         return yield* misuse(
           `${profile.code} answers for ${capability}, and is no ${how.kind} model`,

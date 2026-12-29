@@ -9,7 +9,7 @@ import {
   recordSettled,
   profileByCode,
 } from '../src/profiles.ts'
-import { config, LlmConfig, yuanToMicros } from '../src/server/config.ts'
+import { config, inForce, LlmConfig, yuanToMicros } from '../src/server/config.ts'
 
 // What a deployment has to say for the gateway, and what it is told back.
 //
@@ -56,15 +56,66 @@ describe('gateway configuration', () => {
     })
   })
 
-  it('lets the environment name another profile, and refuses one nobody knows', async () => {
-    const overridden = await configured({}, { QUALY_LLM_PROFILE: 'tokenhub/hy4' })
-    expect(Exit.isSuccess(overridden) && overridden.value.defaultProfile.code).toBe('tokenhub/hy4')
+  it('lets a deployment name other models beside the manifest, and refuses what nobody knows', async () => {
+    const manifest = {
+      profile: 'bailian/qwen4-max',
+      profiles: { 'mail.sorting': 'bailian/qwen3.8-flash', 'x.y': 'tokenhub/hy4' },
+    }
+    const named = (said: unknown) =>
+      configured(manifest, {
+        QUALY_LLM_MODELS: typeof said === 'string' ? said : JSON.stringify(said),
+      })
+    const moved = await named({
+      profile: 'tokenhub/hy4',
+      profiles: { 'mail.sorting': 'tokenhub/hy4-flash' },
+      next: { from: '2099-01-15', profile: 'bailian/qwen4-max' },
+    })
+    if (!Exit.isSuccess(moved)) throw new Error(Cause.pretty(moved.cause))
+    const { defaultProfile, featureProfiles, next } = moved.value
+    expect(defaultProfile.code).toBe('tokenhub/hy4')
+    // what it does not name stays as the manifest has it
+    expect([...featureProfiles].map(([feature, { code }]) => [feature, code])).toEqual([
+      ['mail.sorting', 'tokenhub/hy4-flash'],
+      ['x.y', 'tokenhub/hy4'],
+    ])
+    expect(next?.models.defaultProfile.code).toBe('bailian/qwen4-max')
 
-    const typo = await configured({}, { QUALY_LLM_PROFILE: 'bailian/qwen-max-typo' })
-    expect(Exit.isFailure(typo) && Cause.pretty(typo.cause)).toContain('QUALY_LLM_PROFILE')
-
+    for (const said of ['{', { profil: 'tokenhub/hy4' }, { budgets: { call: '9' } }]) {
+      const refused = await named(said)
+      expect(Exit.isFailure(refused) && Cause.pretty(refused.cause)).toContain('QUALY_LLM_MODELS')
+    }
+    const typo = await named({ profile: 'bailian/qwen-max-typo' })
+    expect(Exit.isFailure(typo) && Cause.pretty(typo.cause)).toContain('profile names')
     const single = await configured({ profiles: { 'x.y': 'nobody/model' } }, {})
     expect(Exit.isFailure(single) && Cause.pretty(single.cause)).toContain('x.y names')
+  })
+
+  it('has other models take over at the moment that is named, and leaves the rest as it is', async () => {
+    const exit = await configured(
+      {
+        profile: 'bailian/qwen4-max',
+        profiles: { 'mail.sorting': 'bailian/qwen3.8-flash', 'mail.sorting:read': 'tokenhub/hy4' },
+        next: { from: '2099-01-15', profiles: { 'mail.sorting': 'tokenhub/hy4-flash' } },
+      },
+      {},
+    )
+    if (!Exit.isSuccess(exit)) throw new Error(Cause.pretty(exit.cause))
+    const settings = exit.value
+    // the day begins as it does where the agreement is under the law
+    const day = Date.parse('2099-01-15T00:00:00+08:00')
+    expect(settings.next?.from.getTime()).toBe(day)
+    const answers = (at: number) => {
+      const { defaultProfile, featureProfiles } = inForce(settings, at)
+      return [defaultProfile, ...featureProfiles.values()].map(({ code }) => code)
+    }
+    expect(answers(day - 1)).toEqual(['bailian/qwen4-max', 'bailian/qwen3.8-flash', 'tokenhub/hy4'])
+    expect(answers(day)).toEqual(['bailian/qwen4-max', 'tokenhub/hy4-flash', 'tokenhub/hy4'])
+    // and nothing is planned any more once it has
+    expect(inForce(settings, day).next).toBeUndefined()
+
+    for (const from of ['soon', '2099-13-01', '2099-01-15T08:00']) {
+      expect(Exit.isFailure(await configured({ next: { from } }, {}))).toBe(true)
+    }
   })
 
   it('never reaches the development-only provider from a production server', async () => {

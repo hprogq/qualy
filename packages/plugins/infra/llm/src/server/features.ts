@@ -1,4 +1,4 @@
-import { Context, Effect, Layer } from 'effect'
+import { Clock, Context, Effect, Layer } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { Api } from '@qualy/api-kit/plugin'
 import { requestLocale } from '@qualy/api-kit/locale'
@@ -13,18 +13,22 @@ import type { DataClass } from '../profiles.ts'
 import { LlmTenantUnavailable, LlmTenantNoticeChanged } from '../tenant-errors.ts'
 import { bodyDigest } from './disclosure.ts'
 import { db, lockTenant } from './db.ts'
-import { LlmConfig } from './config.ts'
+import { inForce, LlmConfig, type LlmSettings } from './config.ts'
 import {
+  asOf,
   confirmed,
   covers,
   decode,
   derive,
+  explainWhole,
   holds,
   keyOf,
   load,
+  offered,
   type Ready,
   type Row,
   serves,
+  whole,
 } from './conditions.ts'
 export { derive, covers, keyOf, Condition } from './conditions.ts'
 import { deploymentFor, firstUse, reached, describeCapability } from './terms.ts'
@@ -40,7 +44,24 @@ export const makeFeatures = Effect.gen(function* () {
   const withDb = yield* withDatabase
   const safe = <A, E>(task: Effect.Effect<A, E | QueryFailed, Orm>) =>
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
-  const current = new Map(catalog.map((item) => [item.code, derive(settings, catalog, item)]))
+  const under = (these: LlmSettings) =>
+    new Map(catalog.map((item) => [item.code, derive(these, catalog, item)]))
+  const first = under(settings)
+  const { next } = settings
+  const second = next && under(inForce(settings, next.from.getTime()))
+  for (const [code, now] of first) {
+    if (now === undefined || second === undefined || second.get(code) !== undefined) continue
+    yield* Effect.logWarning(
+      `from ${next!.from.toISOString()} on no model configured here may answer for ${code}: check the keys of what "next" names`,
+    )
+  }
+  const clock = yield* Clock.Clock
+  const over = () =>
+    next !== undefined && next.from.getTime() <= clock.currentTimeMillisUnsafe() ? next : undefined
+  /** the terms as they are at this moment: what was said beforehand takes over by itself */
+  const current = { get: (code: string) => ((over() && second) || first).get(code) }
+  /** the day the terms of this one changed as was said beforehand, once it has come */
+  const changedOn = (code: string) => (first.get(code)?.next?.differs ? over()?.from : undefined)
   const root = serviceIn(catalog)
   const seen = (as: Principal, feature: string, lock = false) =>
     db.query((k) =>
@@ -129,7 +150,9 @@ export const makeFeatures = Effect.gen(function* () {
           const opened = yield* load(as.tenantId, code)
           if (ability && opened?.enabled && holds(opened, ability)) scope.push(ability)
         }
-        return deploymentFor(settings, config, scope, details)
+        // what reaches somebody now, whatever is to change
+        const now = scope.map((one) => asOf(one, null))
+        return deploymentFor(settings, asOf(config, null), now, details)
       }),
     )
   })
@@ -137,19 +160,80 @@ export const makeFeatures = Effect.gen(function* () {
   const conditionKeys = (code: string) => current.get(code)?.terms.map(keyOf).sort() ?? []
   // For a plugin that has to ask somebody besides the institution about an
   // ability of its own, and keeps what they said to it.
-  /** each condition in words */
-  const explained = (code: string, locale: SupportedLocale) =>
-    current.get(code)?.explain(locale) ?? []
+  /** everything there is to it in words, what is still to come as well */
+  const explained = (code: string, locale: SupportedLocale) => {
+    const config = current.get(code)
+    return config ? explainWhole(config, locale) : []
+  }
   /** what one step of it rests on, or the whole of it where none is named */
   const needed = (code: string, step?: string): readonly string[] =>
     current.get(code)?.needs(step).map(keyOf) ?? []
+  /** the same from a moment on that is still to come, where another change was said beforehand */
+  const coming = (
+    code: string,
+  ): { readonly from: Date; readonly needed: readonly string[] } | null => {
+    const change = current.get(code)?.next
+    return change?.differs ? { from: change.from, needed: change.after.needs().map(keyOf) } : null
+  }
   /** what an institution has confirmed of it, which is all anybody else can be asked about */
   const confirmedIn = (tenantId: string, code: string) =>
     safe(
       Effect.gen(function* () {
         const config = current.get(code)
         const row = config && (yield* load(tenantId, code))
-        return config && row?.enabled ? confirmed(row, config).map(keyOf) : []
+        return config && row?.enabled ? confirmed(row, whole(config)).map(keyOf) : []
+      }),
+    )
+  /**
+   * What somebody besides the institution is asked to agree to, by what they
+   * agreed to before: as much of it as the institution confirmed, in words, and
+   * the day it takes effect. That is the day the institution confirmed it, or
+   * the one that was named for the change.
+   */
+  const asks = (
+    tenantId: string,
+    code: string,
+    agreed: readonly string[],
+    locale: SupportedLocale,
+  ): Effect.Effect<{
+    readonly terms: readonly { readonly key: string; readonly label: string }[]
+    readonly from: Date
+  }> =>
+    safe(
+      Effect.gen(function* () {
+        const now = new Date(yield* Clock.currentTimeMillis)
+        const config = current.get(code)
+        const row = config && (yield* load(tenantId, code))
+        if (!config || !row?.enabled) return { terms: [], from: now }
+        const known = new Set(confirmed(row, whole(config)).map(keyOf))
+        // a change its institution has not confirmed is not known to anybody else
+        const { next } = config
+        const { of, from } = offered(
+          {
+            ...config,
+            terms: config.terms.filter((term) => known.has(keyOf(term))),
+            next: next !== null && holds(row, next.after) ? next : null,
+          },
+          agreed,
+        )
+        const terms = explainWhole(of, locale).filter(({ key }) => known.has(key))
+        if (from !== null) return { terms, from }
+        const { confirmationId } = row
+        const word =
+          confirmationId === null
+            ? undefined
+            : yield* db.query((k) =>
+                k
+                  .selectFrom('LlmChange')
+                  .where('tenantId', '=', tenantId)
+                  .where('id', '=', confirmationId)
+                  .select('occurredAt')
+                  .executeTakeFirst(),
+              )
+        const since = [word?.occurredAt, changedOn(code)].flatMap((at) =>
+          at ? [new Date(at).getTime()] : [],
+        )
+        return { terms, from: since.length === 0 ? now : new Date(Math.max(...since)) }
       }),
     )
   /** what may be used in a conversation of this service */
@@ -205,7 +289,7 @@ export const makeFeatures = Effect.gen(function* () {
           config,
           service,
           terms: [
-            ...(row?.enabled ? confirmed(row, config) : config.terms),
+            ...(row?.enabled ? confirmed(row, config.terms) : config.terms),
             ...service.terms.filter((t) => t._tag === 'destination'),
           ],
         }
@@ -331,7 +415,9 @@ export const makeFeatures = Effect.gen(function* () {
     conditionKeys,
     explained,
     needed,
+    coming,
     confirmedIn,
+    asks,
     capabilities,
     carried,
     declared,

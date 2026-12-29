@@ -64,6 +64,7 @@ const state = (over: Partial<CapabilityState> = {}): CapabilityState => ({
   previous: [{ key: 'purpose:x', label: 'x' }],
   added: [],
   removed: [],
+  takesEffect: null,
   ...over,
 })
 const minutes = state({
@@ -384,7 +385,7 @@ describe('the overview of an institution that uses AI', () => {
 
   it.each([
     ['off', { enabled: false, state: 'off' }, 'held', /AI 辅助已停用/],
-    ['paused', { state: 'paused' }, 'due', /服务协议已更新/],
+    ['paused', { state: 'paused' }, 'due', /请您先确认服务协议/],
   ] as const)(
     'holds every switch while it is %s, and says why',
     async (_name, service, how, why) => {
@@ -533,7 +534,7 @@ describe('what has moved since it was confirmed', () => {
       { previewSettings: preview, changeSettings: change },
     )
     const told = page.getByTestId('ai-paused')
-    await expect.element(told).toMatchTextContent('服务协议已更新')
+    await expect.element(told).toMatchTextContent('我们更新了 AI 辅助的服务协议')
     await press('查看并确认', told)
     const moved = page.getByTestId('ai-moved')
     await expect.element(moved.getByText('甲公司，北京')).toBeVisible()
@@ -610,6 +611,53 @@ describe('what has come to an ability since, and holds up nothing of it', () => 
     expect(read).toEqual(['会议室', '访客名单个人信息新增'])
     // it is open, and does not say otherwise anywhere
     await expect.element(page.getByText('已暂停')).not.toBeInTheDocument()
+  })
+})
+
+describe('a change that was said beforehand', () => {
+  const takesEffect = '2099年1月15日'
+  const added = ['destination:two:gz']
+  const conditions = [{ key: added[0]!, label: '服务商乙，广州' }]
+  const planned = state({ unchanged: false, added, conditions, takesEffect })
+
+  it('names its day at the ability it is about, which goes on until then', async () => {
+    const preview = vi.fn(() => Effect.succeed(answer('### 会议室预订\n\n全部条款')))
+    await show(view({ capabilities: [planned, minutes], needsAttention: true }), {
+      previewSettings: preview,
+    })
+    await expect.poll(() => stands()['test.rooms']).toBe('on')
+    const abilities = page.getByTestId('ai-abilities')
+    await expect
+      .element(abilities.getByText(/服务协议已更新，将于 2099年1月15日生效。/))
+      .toBeVisible()
+    await press('查看并确认', abilities)
+    // the agreement by its name, and one line on why it is here
+    await expect
+      .element(dialog().getByRole('heading', { name: '「会议室预订」服务协议' }))
+      .toBeVisible()
+    await expect
+      .element(dialog().getByText('我们更新了「会议室预订」的服务协议，将于 2099年1月15日生效。'))
+      .toBeVisible()
+    await expect.element(page.getByTestId('ai-moved').getByText(/服务商乙，广州/)).toBeVisible()
+  })
+
+  it('names it for the whole of it as well, and holds up nothing', async () => {
+    const service = state({ ...planned, code: 'assistant', name: '助手' })
+    await show(view({ service, needsAttention: true }), {
+      previewSettings: () => Effect.succeed(answer(AGREEMENT)),
+    })
+    await expect.element(page.getByTestId('ai-state')).toMatchTextContent('已启用')
+    const told = page.getByTestId('ai-planned')
+    const says = '我们更新了 AI 辅助的服务协议，将于 2099年1月15日生效。'
+    await expect.element(told).toMatchTextContent(says)
+    await press('查看并确认', told)
+    await expect.element(page.getByTestId('ai-agreement').getByText(/正文/)).toBeVisible()
+    await expect
+      .element(dialog().getByRole('heading', { name: 'Qualy AI 辅助功能服务协议' }))
+      .toBeVisible()
+    await expect.element(dialog().getByText(says)).toBeVisible()
+    // no ability is said to wait for it
+    await expect.element(dialog().getByText('确认后可继续使用')).not.toBeInTheDocument()
   })
 })
 

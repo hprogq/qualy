@@ -13,12 +13,14 @@ import * as m from '#messages'
 const styles = stylex.create({
   title: { margin: 0, marginBlockEnd: 12, fontSize: 15, lineHeight: '22px', fontWeight: 600 },
   next: { marginBlockStart: 26 },
+  says: { margin: 0, marginBlockEnd: 22, lineHeight: '24px', textWrap: 'pretty' },
   ability: { display: 'flex', minHeight: 34, alignItems: 'center', gap: 10 },
   glyph: { width: 17, height: 17, strokeWidth: 1.6 },
 })
 
 export function ReviewWindow({
   title,
+  says,
   action,
   service,
   abilities,
@@ -28,6 +30,8 @@ export function ReviewWindow({
   onClose,
 }: {
   title: string
+  /** why it is read once more */
+  says?: string
   action: string
   service: CapabilityState
   /** the ones that go on with it */
@@ -45,6 +49,7 @@ export function ReviewWindow({
       about={m.review_changes()}
       first={
         <>
+          {says && <p {...stylex.props(styles.says)}>{says}</p>}
           <Changes of={service} />
           {abilities.length > 0 && (
             <>

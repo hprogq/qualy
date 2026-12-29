@@ -179,6 +179,26 @@ export const render = (said: Text, context: RenderContext): string => {
   }
 }
 
+/**
+ * The day something takes effect, as a text names it: by the clock of the place
+ * whose law it is under, wherever the server runs and whoever reads it. `exact`:
+ * with its hour, where it does not begin with the day.
+ */
+export const effectiveDay = (at: Date, locale: SupportedLocale, exact = false): string => {
+  const place = { timeZone: 'Asia/Shanghai' } as const
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'long', ...place })
+  const [hour, minute] = at.toLocaleTimeString('en-GB', place).split(':')
+  if (!exact || (hour === '00' && minute === '00')) return day.format(at)
+  // a formal text in Chinese has the hour in characters, and stands in a sentence as it is
+  if (locale === 'zh-CN') return `${day.format(at)}${Number(hour)}时${minute}分`
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    hourCycle: 'h23',
+    ...place,
+  }).format(at)
+}
+
 /** a value's shape once every Text in it is said */
 export type Rendered<T> = T extends Text
   ? string

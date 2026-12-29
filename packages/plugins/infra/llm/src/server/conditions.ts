@@ -1,5 +1,5 @@
 import { Effect, Schema } from 'effect'
-import { literal, render, text, type Text } from '@qualy/text'
+import { effectiveDay, literal, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type * as M from '#messages'
@@ -86,11 +86,7 @@ export const operationTerm = ({ id, reach, undo }: AiOperation): Term => ({
 export const agreementVersion = '2026-12-23'
 // Change this only when obligations or processing rules materially change.
 export const agreementRevision = '2026-12-23'
-export const derive = (
-  settings: LlmSettings,
-  catalog: readonly AiFeature[],
-  feature: AiFeature,
-) => {
+const restsOn = (settings: LlmSettings, catalog: readonly AiFeature[], feature: AiFeature) => {
   const steps = stepsOf(feature)
   // what a conversation reads travels in the same requests as the rest of it,
   // to the model that answers for the service
@@ -206,7 +202,76 @@ export const derive = (
   ]
   return { feature, profile, profiles, terms, needs, explain }
 }
-export type Ready = NonNullable<ReturnType<typeof derive>>
+type InForce = NonNullable<ReturnType<typeof restsOn>>
+
+/**
+ * What an ability rests on now, and what is to take the place of some of it
+ * from a moment on, where that was said beforehand. Whether anything may be
+ * sent goes by the first alone; what there is to confirm and to agree to is
+ * both of them, so that nobody has to be asked on the day itself.
+ */
+export interface Ready extends InForce {
+  readonly next: {
+    readonly from: Date
+    readonly after: InForce
+    /** what comes with it */
+    readonly added: readonly Term[]
+    /** its own terms are others then; the model it shares with the service may be in any case */
+    readonly differs: boolean
+  } | null
+}
+export const derive = (
+  settings: LlmSettings,
+  catalog: readonly AiFeature[],
+  feature: AiFeature,
+): Ready | undefined => {
+  const now = restsOn(settings, catalog, feature)
+  if (now === undefined) return
+  const { next } = settings
+  const after = next && restsOn({ ...settings, ...next.models }, catalog, feature)
+  if (!next || !after) return { ...now, next: null }
+  const coming = new Set(minus(after.terms, now.terms))
+  const added = after.terms.filter((term) => coming.has(keyOf(term)))
+  const differs = added.length > 0 || !covers(after.terms, now.terms)
+  return { ...now, next: { from: next.from, after, added, differs } }
+}
+
+/** everything there is to confirm of it: what it rests on now, and what it is to rest on */
+export const whole = ({ terms, next }: Pick<Ready, 'terms' | 'next'>): readonly Term[] =>
+  next === null ? terms : [...terms, ...next.added]
+
+/** all of that in words */
+export const explainWhole = ({ explain, next }: Ready, locale: SupportedLocale) => {
+  const coming = new Set(next?.added.map(keyOf))
+  return [
+    ...explain(locale),
+    ...(next?.after.explain(locale).filter(({ key }) => coming.has(key)) ?? []),
+  ]
+}
+
+/** as it is now and nothing besides, or as it is to be from the moment on that was named */
+export const asOf = (ready: Ready, from: Date | null): Ready => ({
+  ...(from === null ? ready : (ready.next?.after ?? ready)),
+  next: null,
+})
+
+/** something to agree to, and the day it takes effect where that is still to come */
+export interface Offer {
+  readonly of: Ready
+  readonly from: Date | null
+}
+/**
+ * What somebody is asked to agree to, by what they agreed to before. Whoever
+ * agreed to all that is in force reads the one that takes its place; anybody
+ * else reads everything at once, and is not asked again on the day.
+ */
+export const offered = (ready: Ready, agreed: readonly string[]): Offer => {
+  const { next, terms } = ready
+  const had = new Set(agreed)
+  return next?.differs && terms.every((term) => had.has(keyOf(term)))
+    ? { of: asOf(ready, next.from), from: next.from }
+    : { of: ready, from: null }
+}
 
 /** what an institution last confirmed, as its row has it */
 type Accepted = { readonly conditions: unknown } | undefined
@@ -218,8 +283,8 @@ const acceptedIn = (row: Accepted): readonly Term[] => decode(row?.conditions ??
  */
 export const holds = (row: Accepted, { needs }: Pick<Ready, 'needs'>, step?: string): boolean =>
   covers(acceptedIn(row), needs(step))
-/** what an institution confirmed of it, as far as it is still a part of it */
-export const confirmed = (row: Accepted, { terms }: Pick<Ready, 'terms'>): readonly Term[] => {
+/** what an institution confirmed of some terms */
+export const confirmed = (row: Accepted, terms: readonly Term[]): readonly Term[] => {
   const accepted = new Set(acceptedIn(row).map(keyOf))
   return terms.filter((term) => accepted.has(keyOf(term)))
 }
@@ -251,8 +316,10 @@ export const snapshot = (
   row: Row,
   locale: SupportedLocale,
 ) => {
-  const now = current?.terms ?? []
   const accepted = decode(row?.conditions ?? [])
+  const offer = current && offered(current, accepted.map(keyOf))
+  const now = offer ? whole(offer.of) : []
+  const added = minus(now, accepted)
   const state: 'off' | 'on' | 'paused' = !row?.enabled
     ? 'off'
     : current && holds(row, current)
@@ -263,8 +330,9 @@ export const snapshot = (
     name: render(feature.name, { locale }),
     state,
     available: !!current,
-    conditions: current?.explain(locale) ?? [],
-    added: minus(now, accepted),
+    conditions: offer ? explainWhole(offer.of, locale) : [],
+    added,
     removed: minus(accepted, now),
+    takesEffect: offer?.from && added.length > 0 ? effectiveDay(offer.from, locale, true) : null,
   }
 }

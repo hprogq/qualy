@@ -193,7 +193,9 @@ export function Plug({
                     {waits === 'all'
                       ? m.ability_paused()
                       : waits === 'some'
-                        ? m.ability_partly()
+                        ? ability.takesEffect === null
+                          ? m.ability_partly()
+                          : m.ability_planned({ day: ability.takesEffect })
                         : available
                           ? ability.purpose
                           : m.ability_unconfigured()}

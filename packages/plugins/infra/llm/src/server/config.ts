@@ -1,4 +1,4 @@
-import { Config, Context, Effect, Layer, Redacted, Schema } from 'effect'
+import { Clock, Config, Context, Effect, Layer, Redacted, Schema } from 'effect'
 import { decodePluginConfig } from '@qualy/plugin-kit/config'
 import {
   PROFILES,
@@ -15,9 +15,10 @@ import {
 // what, how much a call and a tenant may spend, and the credentials each
 // provider needs.
 //
-// The choice of model is the manifest's, with an environment override, so a
-// deployment can move to another verified model without a release. The keys
-// are the environment's only. A provider without its key takes part
+// The choice of model is the manifest's. A deployment may name others beside
+// it, `QUALY_LLM_MODELS`, and move to another verified model without a release
+// when a provider fails it. The keys are the environment's only. A provider
+// without its key takes part
 // unconfigured: what is routed to it answers "unconfigured" and the rest
 // of the product does not notice, which is how a development machine without
 // keys and CI run this same manifest. A model name nobody knows is a typo and
@@ -29,7 +30,8 @@ const YUAN = /^\d{1,9}(?:\.\d{1,6})?$/
 /** an amount of yuan, as configuration writes it: "2", "0.5" */
 export const Yuan = Schema.String.check(Schema.isPattern(YUAN))
 
-export const LlmManifestConfig = Schema.Struct({
+/** which model answers for what */
+const named = {
   /** the profile that answers for everything not named below */
   profile: Schema.optional(Schema.String),
   /** the profiles that place words among others and put passages in order, likewise */
@@ -42,6 +44,33 @@ export const LlmManifestConfig = Schema.Struct({
   profiles: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   /** the same, for what is asked when the first gave no answer */
   spares: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+}
+type Named = Schema.Struct.Type<typeof named>
+
+/** a day, which begins as it does in Shanghai, or a moment with its offset */
+const MOMENT = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2}))?$/
+const momentOf = (said: string): Date =>
+  new Date(said.includes('T') ? said : `${said}T00:00:00+08:00`)
+const Moment = Schema.String.check(
+  Schema.isPattern(MOMENT),
+  Schema.makeFilter((said) => !Number.isNaN(momentOf(said).getTime()), {
+    expected: 'a day or a moment there is',
+  }),
+)
+
+const models = {
+  ...named,
+  /**
+   * Which model is to answer for what from a moment on, said beforehand. The
+   * ones above do until then, while institutions and people read what is to
+   * come and say what they say to it; nobody has to deploy anything when the
+   * moment has come. What is not named here stays as it is.
+   */
+  next: Schema.optional(Schema.Struct({ from: Moment, ...named })),
+}
+
+export const LlmManifestConfig = Schema.Struct({
+  ...models,
   budgets: Schema.optional(
     Schema.Struct({
       /** the most one call may be allowed to cost, in yuan */
@@ -85,7 +114,16 @@ export interface Operator {
   readonly role: 'entrusted' | 'same'
 }
 
-export interface LlmSettings {
+export interface Models {
+  readonly defaultProfile: ModelProfile
+  readonly kindProfiles: Readonly<Record<Exclude<ModelKind, 'chat'>, ModelProfile>>
+  /** by the code of the service or the background ability it answers for, or `code:step` */
+  readonly featureProfiles: ReadonlyMap<string, ModelProfile>
+  /** likewise, for a second try */
+  readonly spareProfiles: ReadonlyMap<string, ModelProfile>
+}
+
+export interface LlmSettings extends Models {
   readonly environment: Environment
   /** undefined where the deployment did not say */
   readonly operatorId?: string | undefined
@@ -95,12 +133,8 @@ export interface LlmSettings {
    * sends is made up, whatever it is about; nothing else is waived.
    */
   readonly madeUp: boolean
-  readonly defaultProfile: ModelProfile
-  readonly kindProfiles: Readonly<Record<Exclude<ModelKind, 'chat'>, ModelProfile>>
-  /** by the code of the service or the background ability it answers for, or `code:step` */
-  readonly featureProfiles: ReadonlyMap<string, ModelProfile>
-  /** likewise, for a second try */
-  readonly spareProfiles: ReadonlyMap<string, ModelProfile>
+  /** the models that take the place of these, and when; undefined where nothing is planned */
+  readonly next?: { readonly from: Date; readonly models: Models } | undefined
   readonly providers: ReadonlyMap<ProviderCode, ProviderAccess>
   readonly budgets: {
     readonly callMicros: bigint
@@ -118,6 +152,15 @@ export interface LlmSettings {
 export class LlmConfig extends Context.Service<LlmConfig, LlmSettings>()(
   '@qualy/plugin-llm/LlmConfig',
 ) {}
+
+/**
+ * The configuration as it is at a moment: what was said beforehand has taken
+ * the place of the rest once its time has come, in every process by itself.
+ */
+export const inForce = (settings: LlmSettings, at: number): LlmSettings =>
+  settings.next !== undefined && settings.next.from.getTime() <= at
+    ? { ...settings, ...settings.next.models, next: undefined }
+    : settings
 
 export const DEFAULT_PROFILE = 'bailian/qwen4-max'
 export const DEFAULT_EMBEDDING = 'bailian/qwen3.7-text-embedding'
@@ -188,6 +231,25 @@ const unknownProfile = (code: string, where: string) =>
       `known: ${PROFILES.map((profile) => profile.code).join(', ')}`,
   )
 
+/** what one place says about models, over what another says */
+const over = <A extends Named, B extends Named>(under: A, said: B) => ({
+  ...under,
+  ...said,
+  profiles: { ...under.profiles, ...said.profiles },
+  spares: { ...under.spares, ...said.spares },
+})
+
+/** the models a deployment names for itself: the manifest's own words for them, as JSON */
+const ownModels = Effect.gen(function* () {
+  const said = yield* Config.String('QUALY_LLM_MODELS').pipe(Config.withDefault(''))
+  if (said.trim() === '') return {}
+  return yield* decodePluginConfig(Schema.fromJsonString(Schema.Struct(models)), said).pipe(
+    Effect.catch(({ message }) =>
+      Effect.die(new Error(`QUALY_LLM_MODELS is no list of models: ${message}`)),
+    ),
+  )
+})
+
 const keyOf = (name: string) =>
   Config.option(Config.Redacted(name)).pipe(
     Effect.map((key) => (key._tag === 'Some' ? Redacted.value(key.value).trim() : '')),
@@ -211,27 +273,16 @@ export const config = (
   Layer.effect(
     LlmConfig,
     Effect.gen(function* () {
-      const declared = yield* decodePluginConfig(LlmManifestConfig, manifest)
+      const declared = over(
+        yield* decodePluginConfig(LlmManifestConfig, manifest),
+        yield* ownModels,
+      )
       const environment: Environment =
         (yield* Config.String('NODE_ENV').pipe(Config.withDefault('development'))) === 'production'
           ? 'production'
           : 'development'
 
-      const overridden = yield* Config.option(Config.String('QUALY_LLM_PROFILE'))
-      const defaultCode =
-        overridden._tag === 'Some' && overridden.value.trim() !== ''
-          ? overridden.value.trim()
-          : (declared.profile ?? DEFAULT_PROFILE)
-      const defaultProfile = profileByCode(defaultCode)
-      if (defaultProfile === undefined) {
-        return yield* Effect.die(
-          unknownProfile(
-            defaultCode,
-            overridden._tag === 'Some' ? 'QUALY_LLM_PROFILE' : 'qualy.yml',
-          ),
-        )
-      }
-      const named = Effect.fnUntraced(function* (given: Readonly<Record<string, string>>) {
+      const each = Effect.fnUntraced(function* (given: Readonly<Record<string, string>>) {
         const profiles = new Map<string, ModelProfile>()
         for (const [feature, code] of Object.entries(given)) {
           const profile = profileByCode(code)
@@ -240,20 +291,38 @@ export const config = (
         }
         return profiles
       })
-      const featureProfiles = yield* named(declared.profiles ?? {})
-      const spareProfiles = yield* named(declared.spares ?? {})
       const ofKind = Effect.fnUntraced(function* (kind: Exclude<ModelKind, 'chat'>, code: string) {
         const profile = profileByCode(code)
         if (profile?.kind === kind) return profile
         return yield* Effect.die(
           profile === undefined
-            ? unknownProfile(code, 'qualy.yml')
-            : new Error(`qualy.yml has ${code} for ${kind}, and it is a ${profile.kind} model`),
+            ? unknownProfile(code, kind)
+            : new Error(`${kind} names ${code}, which is a ${profile.kind} model`),
         )
       })
-      const kindProfiles = {
-        embedding: yield* ofKind('embedding', declared.embedding ?? DEFAULT_EMBEDDING),
-        rerank: yield* ofKind('rerank', declared.rerank ?? DEFAULT_RERANK),
+      const modelsOf = Effect.fnUntraced(function* (names: Named) {
+        const code = names.profile ?? DEFAULT_PROFILE
+        const defaultProfile = profileByCode(code)
+        if (defaultProfile === undefined) return yield* Effect.die(unknownProfile(code, 'profile'))
+        return {
+          defaultProfile,
+          kindProfiles: {
+            embedding: yield* ofKind('embedding', names.embedding ?? DEFAULT_EMBEDDING),
+            rerank: yield* ofKind('rerank', names.rerank ?? DEFAULT_RERANK),
+          },
+          featureProfiles: yield* each(names.profiles ?? {}),
+          spareProfiles: yield* each(names.spares ?? {}),
+        } satisfies Models
+      })
+      const now = yield* modelsOf(declared)
+      const next = declared.next && {
+        from: momentOf(declared.next.from),
+        models: yield* modelsOf(over(declared, declared.next)),
+      }
+      if (next && next.from.getTime() <= (yield* Clock.currentTimeMillis)) {
+        yield* Effect.logInfo(
+          `the models under "next" have answered since ${next.from.toISOString()}; they can take the place of the ones above them`,
+        )
       }
       const madeUp = yield* Config.Boolean('QUALY_LLM_MADE_UP_DATA').pipe(Config.withDefault(false))
       if (madeUp) {
@@ -314,11 +383,15 @@ export const config = (
         }
       }
 
-      const routed = new Set([
-        defaultProfile,
-        ...featureProfiles.values(),
-        ...spareProfiles.values(),
-      ])
+      const routed = new Set(
+        [now, ...(next ? [next.models] : [])].flatMap(
+          ({ defaultProfile, featureProfiles, spareProfiles }) => [
+            defaultProfile,
+            ...featureProfiles.values(),
+            ...spareProfiles.values(),
+          ],
+        ),
+      )
       if (environment === 'production') {
         for (const profile of routed) {
           if (!productionReady(profile)) {
@@ -338,10 +411,8 @@ export const config = (
           Effect.map((x) => x.trim() || undefined),
         ),
         madeUp,
-        defaultProfile,
-        kindProfiles,
-        featureProfiles,
-        spareProfiles,
+        ...now,
+        next,
         providers,
         budgets: {
           callMicros: yuanToMicros(budgets.call ?? '2'),

@@ -16,7 +16,20 @@ import {
   LlmTenantNoticeChanged,
 } from '../tenant-errors.ts'
 import { db, lockTenant } from './db.ts'
-import { agreementVersion, decode, holds, load, minus, snapshot, type Ready } from './conditions.ts'
+import {
+  agreementVersion,
+  asOf,
+  decode,
+  explainWhole,
+  holds,
+  keyOf,
+  load,
+  minus,
+  offered,
+  type Ready,
+  snapshot,
+  whole,
+} from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { bodyDigest, checkDetails, type TenantDetails } from './disclosure.ts'
 
@@ -33,7 +46,7 @@ const keys = ['legalName', 'department', 'contact'] as const
 import { institution, unchanged } from './institution.ts'
 export const management = Effect.fn('Llm.management')(function* (
   catalog: readonly AiFeature[],
-  current: ReadonlyMap<string, Ready | undefined>,
+  current: Pick<ReadonlyMap<string, Ready | undefined>, 'get'>,
   settings: LlmSettings,
 ) {
   const audit = yield* Audit
@@ -70,7 +83,12 @@ export const management = Effect.fn('Llm.management')(function* (
           const before = institution(original)
           const enabled = (c: AiFeature) => !!states.get(c.code)?.enabled
           const same = (c: AiFeature) => unchanged(states.get(c.code), current.get(c.code))
-          const rootOn = enabled(root) && same(root)
+          /** what is put to an institution that confirmed what it did */
+          const offer = (code: string, ready: Ready) =>
+            offered(ready, decode(states.get(code)?.conditions ?? []).map(keyOf))
+          // what is only to come holds up nothing that is opened now
+          const standing = current.get(service)
+          const rootOn = enabled(root) && !!standing && holds(original, standing)
           const groups: { kind: Kind; items: AiFeature[] }[] = []
           const group = (action: Kind, items: AiFeature[]) => {
             if (items.length) groups.push({ kind: action, items })
@@ -142,23 +160,35 @@ export const management = Effect.fn('Llm.management')(function* (
             const involved = isService ? (fresh ? scope : []) : items
             const capabilities = involved.map((c) => describeCapability(c, locale))
             const conditions = Object.fromEntries(
-              items.map((c) => [c.code, current.get(c.code)?.terms ?? []]),
+              items.map((c) => {
+                const config = current.get(c.code)
+                return [c.code, config ? whole(config) : []]
+              }),
             )
             const references: Record<string, string> = {}
             if (refreshing && !fresh)
               for (const c of items) references[c.code] = states.get(c.code)!.confirmationId!
-            const rendered = fresh
-              ? termsFor(
-                  settings,
-                  current.get(service)!,
-                  // one that no model here may serve is open and reaches nobody
-                  involved.flatMap((c) => current.get(c.code) ?? []),
-                  details!,
-                  isService,
-                  locale,
-                  occurredAt,
-                )
-              : null
+            // one that no model here may serve is open and reaches nobody
+            const ready = involved.flatMap((c) => current.get(c.code) ?? [])
+            const above = fresh ? offer(service, current.get(service)!) : null
+            const rendered =
+              above === null
+                ? null
+                : termsFor(
+                    settings,
+                    above,
+                    // its annex is of the day the agreement takes effect; one
+                    // confirmed by itself has a day of its own
+                    ready.map((one) =>
+                      !isService
+                        ? offer(one.feature.code, one)
+                        : { of: above.from === null ? one : asOf(one, above.from), from: null },
+                    ),
+                    details!,
+                    isService,
+                    locale,
+                    occurredAt,
+                  )
             const signed = rendered
               ? {
                   locale: rendered.locale,
@@ -168,7 +198,9 @@ export const management = Effect.fn('Llm.management')(function* (
                   facts: {
                     tenantId,
                     ...rendered.facts,
-                    labels: items.flatMap((c) => current.get(c.code)!.explain(rendered.locale)),
+                    labels: items.flatMap((c) =>
+                      explainWhole(current.get(c.code)!, rendered.locale),
+                    ),
                   },
                   conditions,
                 }
@@ -215,7 +247,7 @@ export const management = Effect.fn('Llm.management')(function* (
                   row = states.get(feature),
                   config = current.get(feature)
                 const old = decode(row?.conditions ?? [])
-                const conditions = g.signed ? [...config!.terms] : [...old]
+                const conditions = g.signed ? [...whole(config!)] : [...old]
                 const off = g.kind === 'close' || g.kind === 'disable'
                 const on = !off && (g.kind !== 'details' || !!row?.enabled)
                 const values = {

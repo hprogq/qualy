@@ -27,6 +27,8 @@ const feature = Schema.Struct({
   conditions,
   added: Schema.Array(Schema.String),
   removed: Schema.Array(Schema.String),
+  /** the day what is to be confirmed takes effect, in words, where it is still to come */
+  takesEffect: Schema.NullOr(Schema.String),
   available: Schema.Boolean,
 })
 const info = Schema.Struct({

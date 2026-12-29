@@ -8,6 +8,7 @@ import { useWhen } from '@qualy/web-runtime/when'
 import type { CapabilityState, SettingsView, UseView } from '../../api.ts'
 import { operatorFacts } from '../facts.ts'
 import type { Stage } from '../stage.ts'
+import { serviceUpdate } from '../update-words.ts'
 import { Budget } from './Budget.tsx'
 import { Cell, Rule } from './Cell.tsx'
 import { Days, Figures } from './Figures.tsx'
@@ -84,7 +85,11 @@ function Told({
         data-testid="ai-paused"
         {...(service.available ? { act: link(m.told_review(), onReview) } : {})}
       >
-        {service.available ? m.told_paused() : m.told_unavailable()}
+        {service.available ? serviceUpdate(service) : m.told_unavailable()}
+      </ToldNote>
+    ) : service.takesEffect !== null ? (
+      <ToldNote due data-testid="ai-planned" act={link(m.told_review(), onReview)}>
+        {serviceUpdate(service)}
       </ToldNote>
     ) : spent !== null ? (
       <ToldNote due data-testid="ai-spent">

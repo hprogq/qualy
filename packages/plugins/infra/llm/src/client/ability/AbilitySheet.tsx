@@ -21,6 +21,7 @@ import type { CapabilityState, ProviderView, ReachView, UseView } from '../../ap
 import { Days, Figures } from '../overview/Figures.tsx'
 import { modelFacts } from '../facts.ts'
 import { type Stage, waitsFor } from '../stage.ts'
+import { abilityUpdate } from '../update-words.ts'
 import * as m from '#messages'
 
 // One ability by itself: what it reads, what it may do and how that is taken
@@ -235,11 +236,7 @@ export function AbilitySheet({
                 }
               : {})}
           >
-            {waits === 'some'
-              ? m.told_abilityPartly()
-              : available
-                ? m.told_abilityMoved()
-                : m.told_abilityUnavailable()}
+            {available ? abilityUpdate(ability) : m.told_abilityUnavailable()}
           </FolioNote>
         )}
         {!enabled && !available && <FolioNote due>{m.told_abilityUnconfigured()}</FolioNote>}

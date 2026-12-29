@@ -8,6 +8,7 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -117,6 +118,7 @@ export function Declaration({
 export function TermsDialog({
   open,
   title,
+  says,
   first,
   body,
   declaration,
@@ -127,6 +129,8 @@ export function TermsDialog({
 }: {
   open: boolean
   title: string
+  /** why it is read once more */
+  says?: string
   /** what is to be seen before all of it */
   first?: ReactNode
   body: string
@@ -143,6 +147,7 @@ export function TermsDialog({
       <DialogContent size="30rem" restfulFocus showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
+          {says && <DialogDescription>{says}</DialogDescription>}
         </DialogHeader>
         <DialogBody data-testid="ai-terms">
           {first}

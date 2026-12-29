@@ -14,7 +14,7 @@ export {
   type Ranked,
   type RankRequest,
 } from './service.ts'
-export { LlmConfig, Yuan, yuanToMicros } from './config.ts'
+export { LlmConfig, type LlmSettings, Yuan, yuanToMicros } from './config.ts'
 export type { TokenUsage } from './cost.ts'
 export { outcomeOf, type Outcome } from './outcomes.ts'
 export {

@@ -1,22 +1,15 @@
 import { readFileSync } from 'node:fs'
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { render, text, type Text } from '@qualy/text'
+import { effectiveDay, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { PROVIDER_RECORDS, type ModelProfile } from '../profiles.ts'
 import { alwaysAsked, retentionOf, type AiFeature } from '../plugin.ts'
 import { PROVIDER_NAMES, type TenantDetails } from './disclosure.ts'
 import type { LlmSettings } from './config.ts'
-import { agreementVersion, type Ready, regionName } from './conditions.ts'
+import { agreementVersion, type Offer, type Ready, regionName } from './conditions.ts'
 
 const m = messageRefs<typeof M>(import.meta.url)
-// The agreement takes effect on the day it is confirmed, and says which day
-// that is: the date is part of the text, so a page left open past midnight
-// holds a text the server no longer writes, and its confirmation is refused
-// like any other that was read before it moved. The day is the one in the
-// agreement's own jurisdiction, whatever zone the server runs in.
-const effectiveDay = (at: Date) =>
-  new Intl.DateTimeFormat('zh-CN', { dateStyle: 'long', timeZone: 'Asia/Shanghai' }).format(at)
 const original = readFileSync(
   new URL('./service-agreement-' + agreementVersion + '.md', import.meta.url),
   'utf8',
@@ -122,11 +115,16 @@ export const firstUse = (service: Ready, locale: SupportedLocale) => {
     ].map(([title, body]) => ({ title: say(text(title)), body: say(text(body)), link: null })),
   ]
 }
-/** the providers an institution's data reaches with these abilities open, and which of them for what */
+/**
+ * The providers an institution's data reaches with these abilities open, and
+ * which of them for what; `coming`: and those it is to reach by what was said
+ * beforehand.
+ */
 export const reached = (
   service: Ready | undefined,
   scope: readonly Ready[],
   locale: SupportedLocale,
+  coming = false,
 ) => {
   const models = new Map<string, { model: ModelProfile; codes: string[] }>()
   const add = (model: ModelProfile, code?: string) => {
@@ -137,6 +135,12 @@ export const reached = (
   if (service) add(service.profile)
   for (const { feature, profile, profiles } of scope)
     for (const model of [profile, ...profiles]) add(model, feature.code)
+  if (coming) {
+    if (service?.next) add(service.next.after.profile)
+    for (const { feature, next } of scope)
+      if (next)
+        for (const model of [next.after.profile, ...next.after.profiles]) add(model, feature.code)
+  }
   return providersFor([...models.values()], locale)
 }
 /**
@@ -156,7 +160,7 @@ export const deploymentFor = (
   const say = (label: Text) => render(label, { locale })
   const sep = say(text(m.notice_listSeparator))
   const capabilities = scope.map((c) => describeCapability(c.feature, locale))
-  const providers = reached(service, scope, locale)
+  const providers = reached(service, scope, locale, true)
   const operator = settings.operator ?? null
   const each = (fn: (p: (typeof providers)[number]) => string) =>
     providers.map((p) => cell(p.name) + '：' + fn(p)).join('；')
@@ -251,8 +255,8 @@ export const deploymentFor = (
 }
 export const termsFor = (
   settings: LlmSettings,
-  service: Ready,
-  scope: readonly Ready[],
+  service: Offer,
+  offers: readonly Offer[],
   details: TenantDetails,
   isService: boolean,
   language: SupportedLocale,
@@ -260,15 +264,16 @@ export const termsFor = (
 ) => {
   const locale = isService ? 'zh-CN' : language
   const say = (label: Text) => render(label, { locale })
+  const scope = offers.map(({ of }) => of)
   const capabilities = scope.map((c) => describeCapability(c.feature, locale))
-  const providers = reached(service, scope, locale)
+  const providers = reached(service.of, scope, locale, true)
   const facts = {
     details,
     operator: settings.operator ?? null,
     environment: settings.environment,
     providers,
     capabilities,
-    retention: retentionOf(service.feature).map((r) => say(r.label)),
+    retention: retentionOf(service.of.feature).map((r) => say(r.label)),
   }
   const sep = say(text(m.notice_listSeparator))
   const dest = (code: string) =>
@@ -279,9 +284,9 @@ export const termsFor = (
   const list = new Intl.ListFormat(locale, { type: 'conjunction' })
   // names beside what they are: a table whose head says nothing, which is
   // drawn as such (@qualy/ui markdown)
-  const rules = scope
-    .map(({ feature }, at) => {
-      const c = capabilities[at]!
+  const rules = offers
+    .map(({ of: { feature }, from }, place) => {
+      const c = capabilities[place]!
       const kept = retentionOf(feature).map((x) => say(x.label))
       const rows = [
         [m.terms_purpose, c.purpose],
@@ -299,6 +304,8 @@ export const termsFor = (
         [m.condition_basis, c.unattended?.basis ?? ''],
         [m.condition_retention, kept.join(sep)],
         [m.terms_send, dest(c.code)],
+        // one that is in force already says nothing about it
+        [m.terms_from, from === null ? '' : effectiveDay(from, locale, true)],
       ] as const
       return [
         '### ' + cell(c.name),
@@ -314,13 +321,19 @@ export const termsFor = (
     })
     .join('\n\n')
   if (!isService) return { body: rules, facts, locale }
-  return { body: agreementFor(settings, service, { scope, details, at }), facts, locale }
+  const day = dayOf(service, at)
+  return { body: agreementFor(settings, service.of, { scope, details, day }), facts, locale }
 }
 
+/** the day the agreement takes effect: one that was named beforehand, or the day it is confirmed */
+export const dayOf = ({ from }: Pick<Offer, 'from'>, confirmed: Date) =>
+  from === null ? effectiveDay(confirmed, 'zh-CN') : effectiveDay(from, 'zh-CN', true)
+
 /**
- * The agreement in full, from the day it took effect. One nobody has confirmed
- * yet takes effect on the day somebody does; a deployment with no model to
- * answer for it has no annex to show.
+ * The agreement in full, with the day it takes effect. The day is part of the
+ * text, so a page left open past midnight holds one the server no longer
+ * writes, and its confirmation is refused like any other that was read before
+ * it moved. A deployment with no model to answer for it has no annex to show.
  */
 export const agreementFor = (
   settings: LlmSettings,
@@ -328,15 +341,13 @@ export const agreementFor = (
   of: {
     readonly scope: readonly Ready[]
     readonly details: TenantDetails | null
-    readonly at: Date | null
+    /** null: whoever is to confirm it has not yet */
+    readonly day: string | null
   },
 ) => {
   const annex = service && deploymentFor(settings, service, of.scope, of.details)
   return [
-    original.replace(
-      '{effectiveDate}',
-      of.at === null ? '使用机构确认本协议之日' : effectiveDay(of.at),
-    ),
+    original.replace('{effectiveDate}', of.day ?? '使用机构确认本协议之日'),
     ...(annex ? ['## 附表：' + annex.title, annex.body] : []),
   ].join('\n\n')
 }

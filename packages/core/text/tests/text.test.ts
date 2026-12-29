@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   createTextRenderer,
+  effectiveDay,
   isText,
   literal,
   render,
@@ -18,6 +19,20 @@ import { loadMessageTable, messageRefs } from '../src/node.ts'
 
 const repoRoot = path.resolve(fileURLToPath(new URL('../../../..', import.meta.url)))
 const moduleOf = (relative: string) => pathToFileURL(path.join(repoRoot, relative)).href
+
+describe('the day something takes effect', () => {
+  // the place whose law it is under is eight hours ahead
+  const day = new Date('2027-01-14T16:00:00.000Z')
+  const later = new Date('2027-01-15T03:10:00.000Z')
+
+  it('is the one of the place, and has its hour only where that is asked for', () => {
+    expect(effectiveDay(day, 'zh-CN', true)).toBe('2027年1月15日')
+    expect(effectiveDay(day, 'en-US', true)).toBe('January 15, 2027')
+    expect(effectiveDay(later, 'zh-CN')).toBe('2027年1月15日')
+    expect(effectiveDay(later, 'zh-CN', true)).toBe('2027年1月15日11时10分')
+    expect(effectiveDay(later, 'en-US', true)).toBe('January 15, 2027 at 11:10')
+  })
+})
 
 describe('a message named from the module that declares it', () => {
   // the namespace comes from the package that holds the module, and it has

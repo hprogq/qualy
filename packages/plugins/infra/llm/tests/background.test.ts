@@ -7,10 +7,12 @@ import type { Orm } from '@qualy/plugin-database/server'
 import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { AiBackground } from '../src/plugin.ts'
 import { LlmFeatures } from '../src/server/features.ts'
+import { profileByCode } from '../src/profiles.ts'
 import { Llm, type GenerateObjectRequest } from '../src/server/service.ts'
 import { scriptedProvider, type ScriptOptions } from '../src/testkit/index.ts'
 import {
   ability,
+  access,
   DETAILS,
   feature,
   minutes,
@@ -264,6 +266,170 @@ describe.runIf(postgresAvailable)('a background ability', () => {
             ])
           }),
           { features: [wider, talk, minutes], provider },
+        ),
+      )
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('goes over to another provider on the day that was named, for whoever confirmed it', async () => {
+    const db = await createTestContext('llm-background-planned')
+    // the day of the two suites, which comes when they say so
+    const from = new Date('2099-01-14T16:00:00.000Z')
+    const { defaultProfile, kindProfiles, spareProfiles } = settings()
+    const both = {
+      providers: new Map([
+        ['bailian', access],
+        ['tokenhub', access],
+      ] as const),
+    }
+    const planned = settings({
+      ...both,
+      next: {
+        from,
+        models: {
+          defaultProfile,
+          kindProfiles,
+          spareProfiles,
+          featureProfiles: new Map([[minutes.code, profileByCode('tokenhub/hy4-flash')!]]),
+        },
+      },
+    })
+    const features = [feature, minutes]
+    const TOKENHUB = 'destination:tokenhub-unverified:ap-guangzhou'
+    try {
+      const as = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('planned')
+            yield* change(admin, { kind: 'enable', capabilities: [minutes.code] })
+            return admin
+          }),
+          { features, settings: settings(both) },
+        ),
+      )
+      const provider = scriptedProvider([reply('a'), reply('b'), reply('c')])
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const f = yield* LlmFeatures
+            const stands = Effect.map(
+              f.admin.settings(as, 'zh-CN'),
+              ({ capabilities }) => capabilities[0]!,
+            )
+            const refusal = f.refusal(as.tenantId, minutes.code)
+            const answered = Effect.map(ask(as.tenantId), ({ profile }) => profile)
+            const both = { kind: 'reconfirm' as const, capabilities: [minutes.code] }
+
+            // it goes on as it was, and there is something to confirm by then
+            expect(yield* stands).toMatchObject({
+              state: 'on',
+              added: [TOKENHUB],
+              takesEffect: '2099年1月15日',
+            })
+            expect(yield* answered).toBe('bailian/qwen4-max')
+            expect(f.coming(minutes.code)).toMatchObject({ from })
+            expect(f.needed(minutes.code)).not.toContain(TOKENHUB)
+
+            // nobody confirmed it, and the day comes: nothing is sent to the other one
+            const day = from.getTime()
+            from.setTime(0)
+            expect(yield* refusal).toBe('needs-confirmation')
+            expect(yield* stands).toMatchObject({ state: 'paused', takesEffect: null })
+            expect(f.coming(minutes.code)).toBeNull()
+            from.setTime(day)
+
+            // read beforehand, as it is to be from that day on
+            const { body, digest } = yield* f.admin.preview(as, both, 'zh-CN')
+            expect(body).toContain('腾讯云 TokenHub，广州')
+            expect(body).not.toContain('阿里云百炼')
+            expect(body).toContain('| 生效日期 | 2099年1月15日 |')
+            yield* f.admin.change(as, { ...both, digest }, 'zh-CN')
+            expect(yield* stands).toMatchObject({ state: 'on', added: [], takesEffect: null })
+            expect(yield* answered).toBe('bailian/qwen4-max')
+
+            // then nothing is left to do on the day itself
+            from.setTime(0)
+            expect(yield* refusal).toBeNull()
+            expect(yield* answered).toBe('tokenhub/hy4-flash')
+            expect(provider.requests.map(({ body }) => body['model'])).toEqual([
+              'qwen4-max',
+              'qwen4-max',
+              'hy4-flash',
+            ])
+          }),
+          { features, provider, settings: planned },
+        ),
+      )
+    } finally {
+      await db.dispose()
+    }
+  })
+
+  it('has the whole agreement read as it is to be, with the day it takes effect', async () => {
+    const db = await createTestContext('llm-background-planned-whole')
+    const { defaultProfile, kindProfiles, featureProfiles, spareProfiles } = settings()
+    const providers = new Map([
+      ['bailian', access],
+      ['tokenhub', access],
+    ] as const)
+    const from = new Date('2099-01-14T16:00:00.000Z')
+    const planned = {
+      from,
+      models: {
+        defaultProfile: profileByCode('tokenhub/hy4')!,
+        kindProfiles,
+        featureProfiles,
+        spareProfiles,
+      },
+    }
+    expect(defaultProfile.provider).toBe('bailian')
+    try {
+      const as = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('planned-whole')
+            yield* change(admin, { kind: 'enable', capabilities: [talk.code] })
+            return admin
+          }),
+          { features: [feature, talk], settings: settings({ providers: providers }) },
+        ),
+      )
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* LlmFeatures
+            const service = Effect.map(admin.settings(as, 'zh-CN'), (all) => all.service)
+            const standing = Effect.map(admin.agreement(as), ({ body }) => body)
+            const review = { kind: 'reconfirm' as const }
+            const DAY = '生效日期：2099年1月15日'
+
+            // until it is confirmed the agreement is the one in force
+            expect(yield* service).toMatchObject({ state: 'on', takesEffect: '2099年1月15日' })
+            expect(yield* standing).not.toContain(DAY)
+            expect(yield* standing).not.toContain('腾讯云')
+            const { body, digest } = yield* admin.preview(as, review, 'zh-CN')
+            expect(body).toContain(DAY)
+            expect(body).toContain('腾讯云')
+            expect(body).not.toContain('阿里云')
+
+            yield* admin.change(as, { ...review, digest }, 'zh-CN')
+            expect(yield* service).toMatchObject({ state: 'on', added: [], takesEffect: null })
+            expect(yield* standing).toContain(DAY)
+            // the day itself changes nothing any more
+            from.setTime(0)
+            expect(yield* service).toMatchObject({ state: 'on', added: [], takesEffect: null })
+            expect(yield* standing).toContain('腾讯云')
+          }),
+          {
+            features: [feature, talk],
+            settings: settings({ providers: providers, next: planned }),
+          },
         ),
       )
     } finally {

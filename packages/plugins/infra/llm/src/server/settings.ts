@@ -16,6 +16,8 @@ import { MANAGE } from '../permissions.ts'
 import { LlmTenantConfirmationNotFound, LlmTenantUnavailable } from '../tenant-errors.ts'
 import {
   agreementVersion,
+  asOf,
+  covers,
   dataTerm,
   decode,
   keyOf,
@@ -23,10 +25,11 @@ import {
   serves,
   snapshot,
   type Ready,
+  whole,
 } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { institution, unchanged } from './institution.ts'
-import { agreementFor, reached } from './terms.ts'
+import { agreementFor, dayOf, reached } from './terms.ts'
 
 const db = Db.scope([...auth, ...entities] as const)
 const page = 'llm.changes'
@@ -125,7 +128,7 @@ const explained = (item: AiFeature, locale: SupportedLocale) => {
 }
 export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
   catalog: readonly AiFeature[],
-  current: ReadonlyMap<string, Ready | undefined>,
+  current: Pick<ReadonlyMap<string, Ready | undefined>, 'get'>,
   deployment: LlmSettings,
 ) {
   const rbac = yield* Rbac
@@ -272,11 +275,19 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         const scope = caps.filter(
           (c) => details === null || rows.some((r) => r.feature === c.code && r.enabled),
         )
+        // the one that is to come, from when it was confirmed, and until then the
+        // one in force; whoever is still to confirm one reads all there is
+        const service = current.get(root.code)
+        const from =
+          service?.next?.differs && covers(decode(own?.conditions ?? []), whole(service))
+            ? service.next.from
+            : null
+        const put = (ready: Ready) => (signed ? asOf(ready, from) : ready)
         return {
-          body: agreementFor(deployment, current.get(root.code), {
-            scope: scope.flatMap((c) => current.get(c.code) ?? []),
+          body: agreementFor(deployment, service && put(service), {
+            scope: scope.flatMap((c) => current.get(c.code) ?? []).map(put),
             details,
-            at: signed ? new Date(signed.occurredAt) : null,
+            day: signed ? dayOf({ from }, new Date(signed.occurredAt)) : null,
           }),
           version: agreementVersion,
         }

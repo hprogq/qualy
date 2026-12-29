@@ -6,7 +6,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { LlmProviderFailed, LlmRefused, LlmResultDiscarded } from '../errors.ts'
 import { strictestOf } from '../profiles.ts'
 import { classify, misuse, RUN_REF, type Calls } from './calls.ts'
-import type { LlmSettings } from './config.ts'
+import { inForce, type LlmSettings } from './config.ts'
 import { inspectPrompt, reservationMicros, usageOf, type TokenUsage } from './cost.ts'
 import type { SettledStatus } from './db.ts'
 import { routeOf } from './disclosure.ts'
@@ -60,7 +60,8 @@ export const makeTurn =
         if (!classes) return yield* misuse('a turn with something nobody declared')
         if (!RUN_REF.test(run.ref) || (run.budgetMicros !== undefined && run.budgetMicros <= 0n))
           return yield* misuse('invalid run or budget')
-        const profile = routeOf(settings, feature, classes)
+        const now = inForce(settings, yield* Clock.currentTimeMillis)
+        const profile = routeOf(now, feature, classes)
         if (typeof profile === 'string')
           return yield* Effect.fail(new LlmRefused({ reason: profile }))
         const descriptors = tools.map((t) => ({
