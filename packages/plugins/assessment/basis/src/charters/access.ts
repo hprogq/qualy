@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { type Expression, type RawBuilder, sql } from 'kysely'
-import type { Orm } from '@qualy/plugin-database/server'
+
 import { Db, type ScopedKysely } from '@qualy/plugin-database/plugin'
 import { entities as orgEntities } from '@qualy/plugin-org/db'
 import { type AuthorizationScope, type Principal, scopeCoverage } from '@qualy/rbac-contract'
@@ -193,4 +193,3 @@ export const makeAccess = Effect.gen(function* () {
 })
 
 export type Access = Effect.Success<typeof makeAccess>
-export type AccessNeeds = Orm

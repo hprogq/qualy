@@ -1,8 +1,7 @@
 import type { ComparedClause } from '../api.ts'
 
 /** how many clauses are changed, new and gone */
-export const sumsOf = (changes: readonly ComparedClause[]) => ({
-  changed: changes.filter(({ was, now }) => was !== null && now !== null).length,
-  added: changes.filter(({ was }) => was === null).length,
-  removed: changes.filter(({ now }) => now === null).length,
-})
+export const sumsOf = (changes: readonly Pick<ComparedClause, 'how'>[]) => {
+  const many = (which: ComparedClause['how']) => changes.filter(({ how }) => how === which).length
+  return { changed: many('changed'), added: many('added'), removed: many('removed') }
+}

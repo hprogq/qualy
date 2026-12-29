@@ -1,9 +1,11 @@
 import { Effect } from 'effect'
+import type { AssessmentConfigurationAccess } from '@qualy/plugin-assessment/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { shelf } from '../charters/access.ts'
 import type { LibraryContext } from '../charters/context.ts'
 import { DictionaryNotFound } from '../errors.ts'
+import { type Use, type UsesSeen, usesSeen } from '../uses.ts'
 import type { DictionaryAccess } from './access.ts'
 import { type Cells, type Column, readCells } from './columns.ts'
 import {
@@ -85,7 +87,7 @@ const PART_ROWS = 2_000
 export const partSize = (columns: number): number =>
   Math.min(PART_ROWS, Math.max(1, Math.floor(PART_CELLS / Math.max(1, columns))))
 
-type Uses = Effect.Success<ReturnType<typeof usesOf>>
+type Uses = UsesSeen<Use>
 
 export interface ViewingMethods {
   readonly overview: (as: Principal) => Effect.Effect<DictionariesOverview, AccessDenied>
@@ -131,6 +133,7 @@ export interface ViewingMethods {
 export const makeViewing = (
   { withDb, access }: LibraryContext,
   { seen }: DictionaryAccess,
+  rounds: AssessmentConfigurationAccess['Service'],
 ): ViewingMethods => {
   /** an edition as somebody may read it: one nobody published is its keepers' alone */
   const readable = Effect.fnUntraced(function* (as: Principal, id: string, editionId?: string) {
@@ -282,7 +285,12 @@ export const makeViewing = (
     ),
 
     uses: Effect.fn('Dictionaries.uses')((as, id) =>
-      withDb(Effect.flatMap(seen(as, id), () => usesOf(as.tenantId, id))),
+      withDb(
+        Effect.gen(function* () {
+          yield* seen(as, id)
+          return yield* usesSeen(rounds, as, yield* usesOf(as.tenantId, id))
+        }),
+      ),
     ),
   }
 }

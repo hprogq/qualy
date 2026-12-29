@@ -4,6 +4,7 @@ import { Field, FormDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { Input } from '@qualy/ui/input'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useIsMobile } from '@qualy/ui/use-mobile'
 import * as m from '#messages'
 
 const styles = stylex.create({
@@ -80,12 +81,13 @@ export function PublishWindow({
   readonly onPublish: (label: string) => void
   readonly onClose: () => void
 }) {
+  const hand = useIsMobile()
   const [label, setLabel] = useState(first)
   const ready = label.trim() !== '' && !busy
   return (
     <FormDialog
       open
-      restfulFocus
+      restfulFocus={first !== '' || hand}
       title={title}
       onClose={onClose}
       footer={
@@ -113,6 +115,8 @@ export function PublishWindow({
               value={label}
               maxLength={100}
               placeholder={placeholder}
+              // one that says nothing yet waits for somebody to write in it
+              autoFocus={first === '' && !hand}
               onChange={(event) => setLabel(event.target.value)}
             />
           )}

@@ -30,9 +30,6 @@ const tokenOf = (ids: readonly string[]) =>
 /** whether one place is another or stands under it */
 const covers = (above: string, path: string) => path === above || path.startsWith(`${above}.`)
 
-/** as many units as one charter is offered to one by one */
-export const UNITS_MOST = 200
-
 export interface SharingMethods {
   readonly sharing: (as: Principal, charterId: string) => Effect.Effect<Sharing, CharterNotFound>
   readonly share: (

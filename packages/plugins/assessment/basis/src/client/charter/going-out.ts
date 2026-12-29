@@ -30,7 +30,7 @@ export const useSums = (charter: Charter, asked: boolean): readonly string[] => 
   const query = useApiQuery(basisApi).assessmentBasis
   const { data } = useQuery({
     ...query.compareCharterEditions.queryOptions(
-      comparisonRead(charter.id, current?.id ?? '', draft?.id ?? ''),
+      comparisonRead(charter.id, { from: current?.id ?? '', to: draft?.id ?? '' }),
     ),
     enabled: asked && current !== null && draft !== null,
   })

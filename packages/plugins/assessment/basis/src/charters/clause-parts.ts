@@ -80,6 +80,13 @@ export interface Seen {
 const JOINED_LEAST = 3
 const FIGURE = /^[\s\d.,:：%％+\-–—~～/（）()]*$/u
 
+/** how many of its rows are its head: two where the first of them has cells that are one with others under them */
+export const headsOf = (rows: readonly (readonly string[])[]): number => {
+  const [first = []] = rows
+  const doubled = first.some((cell, n) => cell !== '' && cell === first[n - 1])
+  return Math.min(rows.length, doubled && first.length > 1 ? 2 : 1)
+}
+
 /**
  * A table as it looked before its cells were taken one by one: what several
  * cells share is said in each of them. In the head any two side by side are
@@ -90,9 +97,7 @@ const FIGURE = /^[\s\d.,:：%％+\-–—~～/（）()]*$/u
 export const seenOf = (
   rows: readonly (readonly string[])[],
 ): readonly (readonly (Seen | null)[])[] => {
-  const [first = []] = rows
-  const doubled = first.some((cell, n) => cell !== '' && cell === first[n - 1])
-  const heads = doubled && first.length > 1 ? 2 : 1
+  const heads = headsOf(rows)
   // two columns that are one in some row are so in all the rows in which they say the same
   const joined = new Set(
     rows

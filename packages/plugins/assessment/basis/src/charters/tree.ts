@@ -79,7 +79,11 @@ export const settled = <C extends Sorted>(clauses: readonly C[]): readonly C[] =
 const TIGHT = /[）】〕、．]$|^[^\p{L}\p{N}]?\p{No}$|^（.*）$/u
 
 /** what it says of itself: what it is called where the file calls it something, and its own words */
-export const ownWords = ({ topic, topicDrafted = false, body }: Worded): string =>
+export const ownWords = ({
+  topic,
+  topicDrafted = false,
+  body,
+}: Pick<Worded, 'topic' | 'topicDrafted' | 'body'>): string =>
   [topicDrafted ? '' : topic, body].filter((words) => words !== '').join('\n')
 
 /** a clause as it is read out: its number, and its words right behind it */

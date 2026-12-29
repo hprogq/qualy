@@ -19,6 +19,7 @@ import {
   CharterSharingChanged,
   CharterUploadRefused,
 } from '../errors.ts'
+import { usesOf } from './uses.ts'
 
 // The library over the wire: its lists, one charter with its editions, and
 // everything its keepers do to one.
@@ -117,6 +118,8 @@ const edition = Schema.Struct({
   revision: Schema.Number,
   createdAt: Schema.String,
   publishedAt: nullable,
+  /** who published it, as they are called now */
+  publishedBy: nullable,
 })
 
 const charterDetail = Schema.Struct({
@@ -247,7 +250,12 @@ const pageView = Schema.Struct({
   ),
 })
 
-const comparedClause = Schema.Struct({ ...calledView, body: Schema.String, kind })
+const comparedClause = Schema.Struct({
+  ...calledView,
+  topicDrafted: Schema.Boolean,
+  body: Schema.String,
+  kind,
+})
 
 const charterParams = { params: Schema.Struct({ charterId: uuidInput }) }
 const editionParams = { params: Schema.Struct({ charterId: uuidInput, editionId: uuidInput }) }
@@ -514,10 +522,16 @@ export const charterEndpoints = [
   }).middleware(Authenticated),
   HttpApiEndpoint.get('compareCharterEditions', '/assessment/charters/:charterId/comparison', {
     ...charterParams,
-    query: Schema.Struct({ from: uuidInput, to: uuidInput }),
+    query: Schema.Struct({
+      from: uuidInput,
+      to: uuidInput,
+      /** with those that stayed as they were */
+      all: Schema.optional(Schema.Literal('true')),
+    }),
     success: Schema.Struct({
       changes: Schema.Array(
         Schema.Struct({
+          how: Schema.Literals(['added', 'changed', 'removed', 'same']),
           key: Schema.String,
           was: Schema.NullOr(comparedClause),
           now: Schema.NullOr(comparedClause),
@@ -529,18 +543,9 @@ export const charterEndpoints = [
   }).middleware(Authenticated),
   HttpApiEndpoint.get('listCharterUses', '/assessment/charters/:charterId/uses', {
     ...charterParams,
-    success: Schema.Struct({
-      uses: Schema.Array(
-        Schema.Struct({
-          batchId: Schema.String,
-          batchName: Schema.String,
-          itemId: Schema.String,
-          itemTitle: Schema.String,
-          /** the newest edition it goes by, and how many clauses of the charter */
-          number: Schema.Number,
-          clauses: Schema.Number,
-        }),
-      ),
+    success: usesOf({
+      /** which of its clauses, in their order */
+      clauses: Schema.Array(Schema.Struct(calledView)),
     }),
     error: [CharterNotFound],
   }).middleware(Authenticated),

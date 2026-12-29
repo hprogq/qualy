@@ -25,6 +25,21 @@ export const clauseHandlers = handlersOf({
     return yield* charters.follow(yield* CurrentUser, params.batchId, params.itemId, payload)
   }),
 
+  listClauseCounterparts: Effect.fn('assessmentBasis.listClauseCounterparts.handler')(function* ({
+    params,
+    query,
+  }) {
+    const charters = yield* Charters
+    return {
+      counterparts: yield* charters.counterparts(
+        yield* CurrentUser,
+        params.batchId,
+        params.itemId,
+        query,
+      ),
+    }
+  }),
+
   listRoundCharters: Effect.fn('assessmentBasis.listRoundCharters.handler')(function* ({ params }) {
     return yield* (yield* Charters).choices(yield* CurrentUser, params.batchId)
   }),

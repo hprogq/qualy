@@ -6,31 +6,16 @@ import { ToldNote } from '@qualy/ui/folio'
 import { Words } from '@qualy/ui/outline'
 import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
 import { clauseName } from '../charter/clause-names.ts'
+import { labelled } from '../kit/edition-name.ts'
 import { AiKey } from '../kit/Sparkle.tsx'
+import { citedIn } from './cited.ts'
 import type { Given } from './given.ts'
+import { MoveClauses } from './MoveClauses.tsx'
 import { PickClauses } from './PickClauses.tsx'
 import { rowStyles } from './row-styles.ts'
 import { UpdateClauses } from './UpdateClauses.tsx'
-import { type BoundClause, useBinding, useBoundClauses } from './use-bound.ts'
+import { useBinding, useBoundClauses } from './use-bound.ts'
 import * as m from '#messages'
-
-/** what a later edition of the charters says otherwise, a charter to each */
-const laterIn = (clauses: readonly BoundClause[]) => {
-  const charters = new Map<string, { title: string; number: number; clauses: BoundClause[] }>()
-  for (const clause of clauses) {
-    if (clause.later === null) continue
-    const known = charters.get(clause.charterId)
-    if (known) known.clauses.push(clause)
-    else {
-      charters.set(clause.charterId, {
-        title: clause.charter,
-        number: clause.later.number,
-        clauses: [clause],
-      })
-    }
-  }
-  return [...charters.entries()].map(([id, charter]) => ({ id, ...charter }))
-}
 
 /** the clauses a question is judged by, which those who file may read as well */
 export function ClausesRow({ batchId, item, editable, assisted }: Given) {
@@ -40,6 +25,7 @@ export function ClausesRow({ batchId, item, editable, assisted }: Given) {
   /** null while nothing is being chosen; `related` begins with what a model finds */
   const [picking, setPicking] = useState<'charters' | 'related' | null>(null)
   const [updating, setUpdating] = useState<string | null>(null)
+  const [moving, setMoving] = useState<string | null>(null)
   if (list === undefined) {
     return isError ? (
       <LoadFailure
@@ -53,25 +39,30 @@ export function ClausesRow({ batchId, item, editable, assisted }: Given) {
     )
   }
   const { clauses, token } = list
-  const later = laterIn(clauses)
-  const open = later.find(({ id }) => id === updating)
+  const charters = citedIn(clauses)
+  const open = charters.find(({ id }) => id === updating)
   return (
     <>
       {editable &&
-        later.map(({ id, title, number, clauses: changed }) => (
-          <div key={id} {...stylex.props(rowStyles.note)}>
-            <ToldNote
-              due
-              act={
-                <Button variant="outline" size="sm" onClick={() => setUpdating(id)}>
-                  {m.basis_seeChanges()}
-                </Button>
-              }
-            >
-              {m.basis_later({ title, number, count: changed.length })}
-            </ToldNote>
-          </div>
-        ))}
+        charters.map(
+          ({ id, title, later, changed }) =>
+            // an edition that says the same of all it goes by is nothing to decide about
+            later !== null &&
+            changed > 0 && (
+              <div key={id} {...stylex.props(rowStyles.note)}>
+                <ToldNote
+                  due
+                  act={
+                    <Button variant="outline" size="sm" onClick={() => setUpdating(id)}>
+                      {m.basis_seeChanges()}
+                    </Button>
+                  }
+                >
+                  {m.basis_later({ title, name: labelled(later), count: changed })}
+                </ToldNote>
+              </div>
+            ),
+        )}
       {clauses.length > 0 && (
         <ul {...stylex.props(rowStyles.list)}>
           {clauses.map((clause) => {
@@ -86,9 +77,10 @@ export function ClausesRow({ batchId, item, editable, assisted }: Given) {
                 <span title={charter} {...stylex.props(rowStyles.from)}>
                   {clause.withdrawn
                     ? m.basis_fromWithdrawn({ title: clause.charter })
-                    : clause.later === null
-                      ? charter
-                      : m.basis_fromEdition({ title: clause.charter, number: clause.number })}
+                    : m.basis_fromEdition({
+                        title: clause.charter,
+                        name: labelled(clause.edition),
+                      })}
                 </span>
                 {editable && (
                   <Button
@@ -126,6 +118,18 @@ export function ClausesRow({ batchId, item, editable, assisted }: Given) {
             {m.pick_title()}
           </Button>
           {assisted && <AiKey onClick={() => setPicking('related')}>{m.pick_related()}</AiKey>}
+          {charters.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              // one that is out of use is what somebody comes for
+              onClick={() =>
+                setMoving((charters.find(({ withdrawn }) => withdrawn) ?? charters[0]!).id)
+              }
+            >
+              {m.move_title()}
+            </Button>
+          )}
         </div>
       )}
       {picking !== null && (
@@ -137,14 +141,23 @@ export function ClausesRow({ batchId, item, editable, assisted }: Given) {
           onClose={() => setPicking(null)}
         />
       )}
-      {open !== undefined && (
+      {open !== undefined && open.later !== null && (
         <UpdateClauses
           batchId={batchId}
           item={item}
-          title={open.title}
-          number={open.number}
-          clauses={open.clauses}
+          assisted={assisted}
+          charter={{ ...open, later: open.later }}
           onClose={() => setUpdating(null)}
+        />
+      )}
+      {moving !== null && (
+        <MoveClauses
+          batchId={batchId}
+          item={item}
+          charters={charters}
+          list={list}
+          first={moving}
+          onClose={() => setMoving(null)}
         />
       )}
     </>

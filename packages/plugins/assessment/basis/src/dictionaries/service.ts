@@ -44,7 +44,7 @@ const make = Effect.gen(function* () {
   const reach = makeRoundReach(context, rounds, yield* AssessmentItemCandidates)
   const access = makeDictionaryAccess(context, rbac)
   return Dictionaries.of({
-    ...makeViewing(context, access),
+    ...makeViewing(context, access, rounds),
     ...makeEditing(context, access),
     ...makeFromClause(context),
     ...makeImporting(context),

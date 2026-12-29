@@ -496,7 +496,10 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(result.after.rows[0]!.cells[level]).toBe('一般')
     expect(result.none).toEqual([])
     expect(result.still.dictionaries[0]).toMatchObject({ number: 2, withdrawn: true })
-    expect(result.uses).toMatchObject([{ itemTitle: '参加培训', number: 2, label: '2027 年补充' }])
+    expect(result.uses).toMatchObject({
+      hidden: 0,
+      uses: [{ itemTitle: '参加培训', number: 2, label: '2027 年补充', current: true }],
+    })
     expect(result.noted).toBe(2)
   })
 

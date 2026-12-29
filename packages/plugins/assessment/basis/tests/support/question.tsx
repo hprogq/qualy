@@ -55,7 +55,7 @@ export const found = (
 export const bound = (of: FoundClause, more: Partial<BoundClause> = {}): BoundClause => ({
   ...of,
   code: null,
-  number: 1,
+  edition: { number: 1, label: null },
   withdrawn: false,
   later: null,
   ...more,
@@ -77,6 +77,7 @@ export const dictionary = (
   id: idOf('d300', at),
   editionId: idOf('d400', at),
   number: 1,
+  label: null,
   name,
   unit: '记录委员会',
   rows: 224,
@@ -163,7 +164,7 @@ export const questionServer = (given: Given = {}) => {
   const listed = (own: PointList['points']) => ({ points: own, token: tokenOf(own) })
   type Points = { payload: { points: readonly PointWish[] } }
   const read = () =>
-    clauses.map(({ number: _, withdrawn: __, later: ___, ...clause }) => ({
+    clauses.map(({ edition: _, withdrawn: __, later: ___, ...clause }) => ({
       ...clause,
       opens: given.open ?? false,
     }))
@@ -257,16 +258,31 @@ export const questionServer = (given: Given = {}) => {
       ),
       followCharterEdition: answers(
         'followCharterEdition',
-        ({ payload }: { payload: { follow: readonly string[]; keep: readonly string[] } }) => {
+        ({ payload }: { payload: { charterId: string; follow: boolean } }) => {
           written += 1
           clauses = clauses.flatMap((one) => {
-            if (payload.keep.includes(one.id)) return [{ ...one, later: null }]
-            if (!payload.follow.includes(one.id)) return [one]
-            const now = one.later?.now
-            return now == null ? [] : [{ ...one, ...now, number: one.later!.number, later: null }]
+            const { later } = one
+            if (one.charterId !== payload.charterId || later === null) return [one]
+            if (!payload.follow) return [{ ...one, later: null }]
+            const { now, number, label } = later
+            return now === null ? [] : [{ ...one, ...now, edition: { number, label }, later: null }]
           })
           return { clauses, token: tokenOf(clauses) }
         },
+      ),
+      // of two clauses in different charters the one with the same number is the other
+      listClauseCounterparts: answers(
+        'listClauseCounterparts',
+        ({ query }: { query: { from: string; to: string } }) => ({
+          counterparts: clauses
+            .filter(({ charterId }) => charterId === query.from)
+            .map(({ id, label }) => ({
+              clauseId: id,
+              counterpartId:
+                library.find((one) => one.charterId === query.to && one.label === label)?.id ??
+                null,
+            })),
+        }),
       ),
       proposeQuestionClauses: answers('proposeQuestionClauses', () => ({
         clauses: given.related ?? [],

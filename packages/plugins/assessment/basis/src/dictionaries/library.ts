@@ -4,6 +4,7 @@ import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
 import { likeContains, pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
 import type { AuthorizationScope } from '@qualy/rbac-contract'
 import { keptBy, type Shelf, shelf } from '../charters/access.ts'
+import { momentOf, type Use } from '../uses.ts'
 import { DICTIONARY_ID, reach, UNIT } from './access.ts'
 import type { Column } from './columns.ts'
 
@@ -226,17 +227,12 @@ export const listDictionaries = Effect.fn('Dictionaries.list')(function* (
 /** the questions looked up in a dictionary, those of the newest round first */
 export const usesOf = (tenantId: string, dictionaryId: string) =>
   shelf.query((k) =>
-    sql<{
-      batchId: string
-      batchName: string
-      itemId: string
-      itemTitle: string
-      number: number
-      label: string | null
-    }>`
+    sql<Use>`
       select b.batch_id as "batchId", r.name as "batchName", b.item_id as "itemId",
-        i.title as "itemTitle", e.number, e.label
+        i.title as "itemTitle", e.number, e.label, e.id = d.current_edition_id as current,
+        ${momentOf(sql`b.bound_at`)} as "boundAt"
       from item_dictionaries b
+      join dictionaries d on d.tenant_id = b.tenant_id and d.id = b.dictionary_id
       join dictionary_editions e on e.tenant_id = b.tenant_id and e.id = b.edition_id
       join assessment_items i on i.tenant_id = b.tenant_id and i.id = b.item_id
       join assessment_batches r on r.tenant_id = b.tenant_id and r.id = b.batch_id

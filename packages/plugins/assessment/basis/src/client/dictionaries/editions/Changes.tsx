@@ -50,7 +50,15 @@ function RowChange({
     return only === '' || only === name ? [] : [{ column, old: only, is: only }]
   })
   return (
-    <ChangeLine testId="row-change" how={how} name={name || m.rows_unnamed()}>
+    <ChangeLine
+      roomy
+      testId="row-change"
+      how={how}
+      name={name || m.rows_unnamed()}
+      under={
+        how === 'added' ? m.change_added() : how === 'removed' ? m.change_removed() : undefined
+      }
+    >
       <span {...stylex.props(styles.cells, how === 'removed' && styles.gone)}>
         {lines.map(({ column, old, is }) => (
           <span key={column.key} style={{ display: 'contents' }}>
@@ -69,7 +77,7 @@ export function Changes({ comparison }: { readonly comparison: DictionaryCompari
   return (
     <>
       {columns.length > 0 && (
-        <ChangeLine testId="column-changes" how="changed" name={m.fields_title()}>
+        <ChangeLine roomy testId="column-changes" how="changed" name={m.fields_title()}>
           <ul {...stylex.props(styles.list)}>
             {columns.map((line) => (
               <li key={line}>{line}</li>

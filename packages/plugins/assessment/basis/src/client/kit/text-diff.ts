@@ -79,3 +79,20 @@ export const textDiff = (was: string, now: string): readonly Piece[] => {
   put('same', one.slice(one.length - tail))
   return joined(pieces)
 }
+
+/** as many letters of what stayed as are read on either side of a change */
+const AROUND = 34
+const LEFT_OUT = '……'
+
+/** the same with what stayed cut down to the words round each change */
+export const shortened = (pieces: readonly Piece[]): readonly Piece[] =>
+  pieces.map((piece, at) => {
+    if (piece.kind !== 'same') return piece
+    const letters = [...piece.text]
+    const [before, after] = [at === 0 ? 0 : AROUND, at === pieces.length - 1 ? 0 : AROUND]
+    if (letters.length <= before + after + LEFT_OUT.length * 2) return piece
+    return {
+      kind: 'same',
+      text: `${letters.slice(0, before).join('')}${LEFT_OUT}${after === 0 ? '' : letters.slice(-after).join('')}`,
+    }
+  })

@@ -16,19 +16,23 @@ const said = {
   ...calledView,
   body: Schema.String,
 }
+/** what an edition is called: by what whoever published it said, or by its number */
+const named = { number: Schema.Number, label: Schema.NullOr(Schema.String) }
 const boundClause = Schema.Struct({
   ...said,
   charterId: Schema.String,
   charter: Schema.String,
   code: Schema.NullOr(Schema.String),
-  /** the edition the round refers to */
-  number: Schema.Number,
+  /** the edition the question goes by */
+  edition: Schema.Struct(named),
   /** the charter itself is not in force any more */
   withdrawn: Schema.Boolean,
-  /** what the edition in force says instead, where nobody has decided about it yet */
+  /** the same clause in the edition in force, where that is a later one and nobody has decided about it yet */
   later: Schema.NullOr(
     Schema.Struct({
-      number: Schema.Number,
+      id: Schema.String,
+      ...named,
+      how: Schema.Literals(['changed', 'same', 'removed']),
       /** nothing where it is not in that edition any more */
       now: Schema.NullOr(Schema.Struct(said)),
     }),
@@ -70,18 +74,38 @@ export const clauseEndpoints = [
       error: [BatchNotFound, ItemNotFound, AccessDenied, ReviewPointsChanged, BadRequest],
     },
   ).middleware(Authenticated),
-  // of those a later edition says something else about: follow it, or keep the words
+  // all it goes by of a charter goes over to the edition in force, or stays where it is
   HttpApiEndpoint.post(
     'followCharterEdition',
     '/assessment/batches/:batchId/items/:itemId/charter-clauses/updates',
     {
       ...question,
       payload: Schema.Struct({
-        follow: Schema.Array(uuidInput),
-        keep: Schema.Array(uuidInput),
+        charterId: uuidInput,
+        /** the edition that was looked at */
+        editionId: uuidInput,
+        follow: Schema.Boolean,
       }),
       success: boundList,
-      error: [BatchNotFound, ItemNotFound, AccessDenied],
+      error: [BatchNotFound, ItemNotFound, AccessDenied, ReviewPointsChanged],
+    },
+  ).middleware(Authenticated),
+  /** which clauses of another charter say the same as those it goes by of one, as far as that can be found */
+  HttpApiEndpoint.get(
+    'listClauseCounterparts',
+    '/assessment/batches/:batchId/items/:itemId/charter-clauses/counterparts',
+    {
+      ...question,
+      query: Schema.Struct({ from: uuidInput, to: uuidInput }),
+      success: Schema.Struct({
+        counterparts: Schema.Array(
+          Schema.Struct({
+            clauseId: Schema.String,
+            counterpartId: Schema.NullOr(Schema.String),
+          }),
+        ),
+      }),
+      error: [BatchNotFound, ItemNotFound, AccessDenied, CharterNotFound],
     },
   ).middleware(Authenticated),
   /** the charters a round may refer to */

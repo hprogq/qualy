@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
 import { Seek } from '@qualy/web-table/seek'
+import { labelled } from '../kit/edition-name.ts'
 import type { Given } from './given.ts'
 import { rowStyles } from './row-styles.ts'
 import {
@@ -179,7 +180,7 @@ export function DictionariesRow({ batchId, item, editable }: Given) {
                 >
                   {m.lists_later({
                     name,
-                    number: later.number,
+                    edition: labelled(later),
                     added: later.added,
                     changed: later.changed,
                     removed: later.removed,
@@ -190,7 +191,7 @@ export function DictionariesRow({ batchId, item, editable }: Given) {
         )}
       {dictionaries.length > 0 && (
         <ul {...stylex.props(rowStyles.list)}>
-          {dictionaries.map(({ id, name, unit, rows, withdrawn }) => (
+          {dictionaries.map(({ id, name, rows, withdrawn, ...edition }) => (
             <li
               key={id}
               data-testid="bound-dictionary"
@@ -203,7 +204,7 @@ export function DictionariesRow({ batchId, item, editable }: Given) {
               <span {...stylex.props(rowStyles.from)}>
                 {withdrawn
                   ? m.lists_withdrawn({ count: rows })
-                  : m.lists_from({ unit, count: rows })}
+                  : m.lists_edition({ name: labelled(edition), count: rows })}
               </span>
               {editable && (
                 <Button

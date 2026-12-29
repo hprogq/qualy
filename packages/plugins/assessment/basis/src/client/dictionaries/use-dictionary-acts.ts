@@ -34,5 +34,3 @@ export const useDictionaryActs = (dictionaryId: string) => {
     }),
   }
 }
-
-export type DictionaryActs = ReturnType<typeof useDictionaryActs>

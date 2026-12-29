@@ -48,5 +48,3 @@ export const useCharterActs = (charterId: string) => {
   })
   return { readPage, drop, withdraw, tidy, leave }
 }
-
-export type CharterActs = ReturnType<typeof useCharterActs>

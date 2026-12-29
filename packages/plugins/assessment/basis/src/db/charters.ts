@@ -1,5 +1,5 @@
 import { defineEntity } from '@mikro-orm/core'
-import type { Drafts, Dropped, PageLine, Remark, Seen } from '../charters/shapes.ts'
+import type { Drafts, Dropped, PageLine, Seen } from '../charters/shapes.ts'
 import { tenantOf } from './points.ts'
 
 // The regulations an institution goes by, as its own files say them.
@@ -430,8 +430,6 @@ export const CharterExchange = defineEntity({
     },
   ],
 })
-
-export type CharterRemark = Remark
 
 const under = (table: string, name: string, columns: string, target: string, act = 'cascade') =>
   `alter table ${table} add constraint ${name}

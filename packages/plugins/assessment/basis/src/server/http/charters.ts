@@ -27,9 +27,12 @@ const editionDto = (
     revision,
     createdAt,
     publishedAt,
+    publishedBy,
   }: EditionRow,
   /** whether the reader may open the file it came as */
   opens: boolean,
+  /** the names of those who publish */
+  names: ReadonlyMap<string, string>,
 ) => ({
   id,
   number,
@@ -52,6 +55,7 @@ const editionDto = (
   revision,
   createdAt: new Date(createdAt).toISOString(),
   publishedAt: publishedAt === null ? null : new Date(publishedAt).toISOString(),
+  publishedBy: publishedBy === null ? null : (names.get(publishedBy) ?? null),
 })
 
 export const clauseDto = ({
@@ -88,12 +92,22 @@ export const clauseDto = ({
   gap,
 })
 
-const comparedDto = ({ label, path, seat, origin, topic, body, kind }: ClauseRow) => ({
+const comparedDto = ({
   label,
   path,
   seat,
   origin,
   topic,
+  topicDrafted,
+  body,
+  kind,
+}: ClauseRow) => ({
+  label,
+  path,
+  seat,
+  origin,
+  topic,
+  topicDrafted,
   body,
   kind,
 })
@@ -147,7 +161,7 @@ export const charterHandlers = handlersOf({
   }),
 
   getCharter: Effect.fn('assessmentBasis.getCharter.handler')(function* ({ params }) {
-    const { charter, current, draft, editions, ...detail } = yield* (yield* Charters).detail(
+    const { charter, current, draft, editions, names, ...detail } = yield* (yield* Charters).detail(
       yield* CurrentUser,
       params.charterId,
     )
@@ -157,9 +171,9 @@ export const charterHandlers = handlersOf({
       id: charter.id,
       withdrawn: charter.withdrawnAt !== null,
       openOriginal: charter.openOriginal,
-      current: current === null ? null : editionDto(current, opens),
-      draft: draft === null ? null : editionDto(draft, opens),
-      editions: editions.map((edition) => editionDto(edition, opens)),
+      current: current === null ? null : editionDto(current, opens, names),
+      draft: draft === null ? null : editionDto(draft, opens, names),
+      editions: editions.map((edition) => editionDto(edition, opens, names)),
     }
   }),
 
@@ -200,7 +214,8 @@ export const charterHandlers = handlersOf({
       params.editionId,
     )
     return {
-      edition: editionDto(edition, false),
+      // its file and who published it are told with the charter
+      edition: editionDto(edition, false, new Map()),
       drafts: edition.drafts,
       clauses: clauses.map(({ uses, ...clause }) => ({ ...clauseDto(clause), uses })),
       doubts: doubts.map(({ position: _, ...doubt }) => doubt),
@@ -309,14 +324,14 @@ export const charterHandlers = handlersOf({
     params,
     query,
   }) {
-    const compared = yield* (yield* Charters).compare(
-      yield* CurrentUser,
-      params.charterId,
-      query.from,
-      query.to,
-    )
+    const compared = yield* (yield* Charters).compare(yield* CurrentUser, params.charterId, {
+      from: query.from,
+      to: query.to,
+      all: query.all === 'true',
+    })
     return {
       changes: compared.map(({ change, uses }) => ({
+        how: change.kind,
         key: (change.kind === 'added' ? change.now : change.was).key,
         was: change.kind === 'added' ? null : comparedDto(change.was),
         now: change.kind === 'removed' ? null : comparedDto(change.now),
@@ -326,7 +341,7 @@ export const charterHandlers = handlersOf({
   }),
 
   listCharterUses: Effect.fn('assessmentBasis.listCharterUses.handler')(function* ({ params }) {
-    return { uses: yield* (yield* Charters).uses(yield* CurrentUser, params.charterId) }
+    return yield* (yield* Charters).uses(yield* CurrentUser, params.charterId)
   }),
 
   getCharterSharing: Effect.fn('assessmentBasis.getCharterSharing.handler')(function* ({ params }) {

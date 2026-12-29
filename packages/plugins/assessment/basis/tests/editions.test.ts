@@ -322,16 +322,24 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const draft = yield* w.draftOf(charterId)
         const early = yield* w.charters.bound(w.admin, w.batchId)
         yield* w.charters.publish(w.admin, charterId, standOf(draft.edition), '第二次发布')
-        const compared = yield* w.charters.compare(w.admin, charterId, one, two)
+        const asked = { from: one, to: two }
+        const compared = yield* w.charters.compare(w.admin, charterId, { ...asked, all: false })
+        const all = yield* w.charters.compare(w.admin, charterId, { ...asked, all: true })
         const [question] = yield* w.charters.bound(w.admin, w.batchId)
         const texts = yield* w.texts(w.items.training)
 
-        const [later, , gone] = question!.clauses
-        yield* w.charters.follow(w.admin, w.batchId, w.items.training, {
-          follow: [later!.id],
-          keep: [gone!.id],
-        })
-        const [followed] = yield* w.charters.bound(w.admin, w.batchId)
+        const follow = (editionId: string, over: boolean) =>
+          w.charters.follow(w.admin, w.batchId, w.items.training, {
+            charterId,
+            editionId,
+            follow: over,
+          })
+        // only what was looked at is decided about
+        const other = yield* refusalOf(follow(one, true))
+        const stayed = yield* follow(two, false)
+        const older = yield* w.charters.uses(w.admin, charterId)
+        // and whoever kept to the older words may go over later on
+        const followed = yield* follow(two, true)
         const uses = yield* w.charters.uses(w.admin, charterId)
         const detail = yield* w.charters.detail(w.admin, charterId)
         yield* w.charters.withdraw(w.admin, charterId, true)
@@ -346,9 +354,13 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
           draft,
           early,
           compared,
+          all,
           question: question!,
           texts,
-          followed: followed!,
+          other,
+          stayed,
+          older,
+          followed,
           uses,
           detail,
           withdrawn,
@@ -381,15 +393,27 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       ['changed', '第三条', 1],
       ['removed', '第四条', 1],
     ])
+    expect(result.all.map(({ change: { kind } }) => kind)).toEqual([
+      'same',
+      'added',
+      'changed',
+      'changed',
+      'removed',
+    ])
     expect(result.question.clauses).toMatchObject([
       {
         label: '第二条',
         body: '半天计四小时，全天计八小时。',
-        number: 1,
-        later: { number: 2, now: { label: '第三条', body: '半天计四小时，全天计六小时。' } },
+        edition: { number: 1, label: '首次发布' },
+        later: {
+          number: 2,
+          label: '第二次发布',
+          how: 'changed',
+          now: { label: '第三条', body: '半天计四小时，全天计六小时。' },
+        },
       },
-      { label: '第三条', later: { now: { label: '第四条' } } },
-      { label: '第四条', later: { number: 2, now: null } },
+      { label: '第三条', later: { how: 'changed', now: { label: '第四条' } } },
+      { label: '第四条', later: { number: 2, how: 'removed', now: null } },
     ])
     // whoever judges reads the words the round goes by
     expect(result.texts.map(({ name, source, text }) => [name, source, text])).toEqual([
@@ -397,12 +421,40 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       ['第三条', '志愿服务管理办法', '每年累计时长不得超过一百小时。'],
       ['第四条', '志愿服务管理办法', '本办法由办公室解释。'],
     ])
+    expect(result.other).toBe('ASSESSMENT_REVIEW_POINTS_CHANGED')
+    expect(result.stayed.clauses).toMatchObject(
+      ['第二条', '第三条', '第四条'].map((label) => ({
+        label,
+        edition: { number: 1 },
+        later: null,
+      })),
+    )
+    // all of them go over at once, without the one that is not there any more
     expect(result.followed.clauses).toMatchObject([
-      { label: '第三条', body: '半天计四小时，全天计六小时。', number: 2, later: null },
-      { label: '第三条', number: 1, later: { number: 2 } },
-      { label: '第四条', number: 1, later: null },
+      {
+        label: '第三条',
+        body: '半天计四小时，全天计六小时。',
+        edition: { number: 2 },
+        later: null,
+      },
+      { label: '第四条', edition: { number: 2 }, later: null },
     ])
-    expect(result.uses).toMatchObject([{ itemId: expect.any(String), number: 2, clauses: 3 }])
+    expect(result.older.uses).toMatchObject([
+      { number: 1, label: '首次发布', current: false, clauses: { length: 3 } },
+    ])
+    expect(result.uses).toMatchObject({
+      hidden: 0,
+      uses: [
+        {
+          itemId: expect.any(String),
+          number: 2,
+          label: '第二次发布',
+          current: true,
+          boundAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+          clauses: [{ path: '第三条' }, { path: '第四条' }],
+        },
+      ],
+    })
     expect(result.detail).toMatchObject({
       current: { number: 2, state: 'published' },
       draft: null,
@@ -414,6 +466,64 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
     ])
     expect(result.withdrawn[0]!.clauses.every(({ withdrawn }) => withdrawn)).toBe(true)
     expect(result.choices).toEqual({ charters: [], assisted: false })
+  })
+
+  it('is told apart from next year’s, whose clauses are found by what they say', async () => {
+    const result = await inWorld('be-year', (w) =>
+      Effect.gen(function* () {
+        const old = yield* w.bring(
+          w.units.north,
+          words(
+            [
+              '第一条 加分标准如下：',
+              '（一）代表单位参加市级以上竞赛获得名次者，第一名国家级加5分，省级加3分，集体项目减半。',
+              '（二）同一赛事只以最高等级计分。',
+              '（三）竞赛等级由办公室认定。',
+              '第二条 本办法由办公室解释。',
+            ].join('\n'),
+          ),
+          'a.txt',
+        )
+        yield* w.publish(old.charterId)
+        const next = yield* w.bring(
+          w.units.north,
+          words(
+            [
+              '第一条 为做好评价工作，制定本办法。',
+              '第二条 计分规则如下：',
+              '（一）代表单位参加市级以上各类与专业相关的竞赛获得名次者，第一名国家级加3分，省级加2分，集体项目减半，第二名起依次递减0.2分。',
+              '（二）同一赛事或科研项目（含各级选拔赛）只以最高等级计分。',
+              '第三条 未尽事宜由办公室解释。',
+            ].join('\n'),
+          ),
+          'b.txt',
+        )
+        yield* w.publish(next.charterId)
+        const { current } = yield* w.charters.detail(w.admin, old.charterId)
+        const { clauses } = yield* w.charters.content(w.admin, old.charterId, current!.id)
+        yield* w.charters.bind(w.admin, w.batchId, w.items.training, {
+          clauseIds: clauses.slice(1, 4).map(({ id }) => id),
+          token: null,
+        })
+        const ask = (to: string) =>
+          w.charters.counterparts(w.admin, w.batchId, w.items.training, { from: old.charterId, to })
+        const pairs = yield* ask(next.charterId)
+        const its = yield* w.charters.clausesFor(w.admin, w.batchId, next.charterId)
+        yield* w.charters.withdraw(w.admin, next.charterId, true)
+        return { pairs, its, clauses, gone: yield* refusalOf(ask(next.charterId)) }
+      }),
+    )
+    const path = (id: string | null) => result.its.find((one) => one.id === id)?.path ?? null
+    expect(result.pairs.map(({ clauseId }) => clauseId)).toEqual(
+      result.clauses.slice(1, 4).map(({ id }) => id),
+    )
+    // one that grew is still the one it was, and one that has no other like it is said to have none
+    expect(result.pairs.map(({ counterpartId }) => path(counterpartId))).toEqual([
+      '第二条（一）',
+      '第二条（二）',
+      null,
+    ])
+    expect(result.gone).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
   })
 
   it('takes a file for the next edition of what it is like, once somebody says so', async () => {

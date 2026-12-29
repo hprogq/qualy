@@ -286,6 +286,18 @@ describe('a table in a clause', () => {
     expect([...figuresIn(rows)]).toEqual([2, 3])
   })
 
+  it('may be nothing but its head', () => {
+    expect(seenOf(rows.slice(0, 1))).toEqual([
+      [
+        { text: '项目', across: 2, down: 1 },
+        null,
+        { text: '主持人', across: 1, down: 1 },
+        { text: '参与人', across: 1, down: 1 },
+      ],
+    ])
+    expect(seenOf([])).toEqual([])
+  })
+
   it('is written on by itself among the paragraphs around it', () => {
     const body = `标准如下：\n${tableOf(rows.slice(2, 4))}\n未列明的不计分。`
     const blocks = blocksOf(body)

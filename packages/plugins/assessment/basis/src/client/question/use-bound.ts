@@ -89,8 +89,9 @@ export const useBinding = (batchId: string, itemId: string) => {
   })
   const follow = useApiMutation({
     mutationFn: (payload: {
-      readonly follow: readonly string[]
-      readonly keep: readonly string[]
+      readonly charterId: string
+      readonly editionId: string
+      readonly follow: boolean
     }) => assessmentBasis.followCharterEdition({ params, payload }),
     ...common,
     onError: (error) => void toast.error(refusalWords(error)),

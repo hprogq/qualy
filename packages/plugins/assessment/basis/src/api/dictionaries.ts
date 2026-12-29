@@ -19,6 +19,7 @@ import {
   DictionaryNotFound,
   DictionaryRefused,
 } from '../errors.ts'
+import { usesOf } from './uses.ts'
 
 // The dictionaries over the wire: their list, one with its columns, rows and
 // editions, a file brought into one, and the questions looked up in them.
@@ -154,8 +155,9 @@ const offer = Schema.Struct({ units: Schema.Array(unit), token: Schema.String })
 const bound = Schema.Struct({
   id: Schema.String,
   editionId: Schema.String,
-  /** the edition the round refers to */
+  /** the edition the question goes by, and what that is called */
   number: Schema.Number,
+  label: nullable,
   name: Schema.String,
   unit: Schema.String,
   rows: Schema.Number,
@@ -164,6 +166,7 @@ const bound = Schema.Struct({
   later: Schema.NullOr(
     Schema.Struct({
       number: Schema.Number,
+      label: nullable,
       added: Schema.Number,
       removed: Schema.Number,
       changed: Schema.Number,
@@ -422,19 +425,7 @@ export const dictionaryEndpoints = [
   }).middleware(Authenticated),
   HttpApiEndpoint.get('listDictionaryUses', `${root}/:dictionaryId/uses`, {
     ...of,
-    success: Schema.Struct({
-      uses: Schema.Array(
-        Schema.Struct({
-          batchId: Schema.String,
-          batchName: Schema.String,
-          itemId: Schema.String,
-          itemTitle: Schema.String,
-          /** the edition it refers to, and what that is called */
-          number: Schema.Number,
-          label: nullable,
-        }),
-      ),
-    }),
+    success: usesOf({}),
     error: [DictionaryNotFound],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('getDictionarySharing', `${root}/:dictionaryId/sharing`, {

@@ -1,26 +1,18 @@
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
-import {
-  ContentsLine,
-  ContentsList,
-  FolioFoot,
-  FootSpace,
-  HandWaits,
-  ToldNote,
-} from '@qualy/ui/folio'
+import { FolioFoot, FootSpace, HandWaits, ToldNote } from '@qualy/ui/folio'
 import { Pager } from '@qualy/ui/pager'
-import { bench } from '@qualy/ui/theme/bench.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { LoadFailure, useLoadFailure } from '@qualy/web-runtime'
-import { useWhen } from '@qualy/web-runtime/when'
 import type { Dictionary, DictionaryEdition } from '../../api.ts'
 import { Bar, Columns, Work } from '../../charter/Bar.tsx'
-import { Tag } from '../../kit/Tag.tsx'
+import { editionName } from '../../kit/edition-name.ts'
+import { EditionsList } from '../../kit/EditionsList.tsx'
+import { Facts } from '../../kit/Facts.tsx'
 import { PAGE } from '../reads.ts'
 import { Changes } from './Changes.tsx'
-import { editionName } from './edition-name.ts'
 import { before, editionsIn, useComparison } from './use-comparison.ts'
 import * as m from '#messages'
 
@@ -28,46 +20,14 @@ import * as m from '#messages'
 // each than in the one before it.
 
 const styles = stylex.create({
-  editions: {
-    position: 'relative',
-    zIndex: 2,
-    display: 'flex',
-    boxSizing: 'border-box',
-    width: 292,
-    flexShrink: 0,
-    flexDirection: 'column',
-    backgroundColor: tokens.surfaceInset,
-    '::after': {
-      content: '""',
-      position: 'absolute',
-      zIndex: -1,
-      insetBlock: 0,
-      insetInlineEnd: 0,
-      width: 1,
-      backgroundColor: bench.edge,
-    },
-  },
-  note: { padding: '14px 24px 10px' },
+  note: { padding: '14px 28px 10px' },
   none: {
     margin: 0,
     paddingBlock: 28,
-    paddingInline: { default: 24, [breakpoints.phone]: 16 },
+    paddingInline: { default: 28, [breakpoints.phone]: 16 },
     color: tokens.surfaceMutedForeground,
   },
 })
-
-/** whether one is in force or not published yet, where either is so */
-export function EditionTag({
-  dictionary: { current, draft },
-  edition,
-}: {
-  readonly dictionary: Dictionary
-  readonly edition: DictionaryEdition
-}) {
-  // one nobody published yet is called that, and needs no mark of it besides
-  if (edition.id === draft?.id) return null
-  return edition.id === current?.id ? <Tag tone="ok">{m.charter_current()}</Tag> : null
-}
 
 /** what is otherwise in one edition, with the pages of it at the foot */
 export function Comparison({
@@ -126,7 +86,7 @@ export function Comparison({
   )
 }
 
-/** how much of it is otherwise, in a few words */
+/** how much of it is otherwise */
 function Sums({
   dictionary,
   edition,
@@ -137,11 +97,15 @@ function Sums({
   const { data } = useComparison(dictionary.id, before(editionsIn(dictionary), edition), edition, 1)
   if (data === undefined) return null
   const { changed, added, removed } = data
-  return [
-    ...(changed === 0 ? [] : [m.publish_changed({ count: changed })]),
-    ...(added === 0 ? [] : [m.publish_added({ count: added })]),
-    ...(removed === 0 ? [] : [m.publish_removed({ count: removed })]),
-  ].join(m.dictionary_comma())
+  return (
+    <Facts
+      facts={[
+        ...(changed === 0 ? [] : [m.publish_changed({ count: changed })]),
+        ...(added === 0 ? [] : [m.publish_added({ count: added })]),
+        ...(removed === 0 ? [] : [m.publish_removed({ count: removed })]),
+      ]}
+    />
+  )
 }
 
 export function EditionsPane({
@@ -155,38 +119,18 @@ export function EditionsPane({
   /** what may be done with the one nobody published yet */
   readonly end: ReactNode
 }) {
-  const when = useWhen()
   const editions = editionsIn(dictionary)
   const [chosen, setChosen] = useState<string | null>(null)
   const open = editions.find(({ id }) => id === chosen) ?? editions[0]
-  const under = ({ publishedAt, publishedBy }: DictionaryEdition) =>
-    [
-      publishedAt === null
-        ? null
-        : m.version_publishedOn({ when: when.day(Date.parse(publishedAt)) }),
-      publishedBy,
-    ]
-      .filter((one) => one !== null)
-      .join(m.dictionary_comma())
   const from = open === undefined ? undefined : before(editions, open)
   return (
     <Columns>
-      <section aria-label={m.view_versions()} {...stylex.props(styles.editions)}>
-        <Bar work={false} title={m.view_versions()} />
-        <ContentsList label={m.view_versions()}>
-          {editions.map((edition) => (
-            <ContentsLine
-              key={edition.id}
-              id={edition.id}
-              name={editionName(edition)}
-              under={under(edition)}
-              mark={<EditionTag dictionary={dictionary} edition={edition} />}
-              chosen={edition.id === open?.id}
-              onPick={() => setChosen(edition.id)}
-            />
-          ))}
-        </ContentsList>
-      </section>
+      <EditionsList
+        editions={editions}
+        current={dictionary.current?.id ?? null}
+        open={open?.id}
+        onPick={setChosen}
+      />
       {open !== undefined && (
         <Comparison
           key={open.id}

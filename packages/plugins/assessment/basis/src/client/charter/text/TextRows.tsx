@@ -5,6 +5,7 @@ import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { placesOf } from '../../../charters/places.ts'
 import { headsOthers, isTop } from '../../../charters/tree.ts'
 import type { Doubt } from '../../api.ts'
+import { Facts } from '../../kit/Facts.tsx'
 import { clauseName } from '../clause-names.ts'
 import { mayMerge, mayMove } from './acts.ts'
 import { ClauseRow } from './ClauseRow.tsx'
@@ -51,25 +52,9 @@ const styles = stylex.create({
     lineHeight: '20px',
     color: tokens.mutedForeground,
   },
-  fact: {
-    marginInlineStart: { default: 11, ':first-child': 0 },
-    paddingInlineStart: { default: 11, ':first-child': 0 },
-    borderInlineStartWidth: { default: 1, ':first-child': 0 },
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.border,
-    lineHeight: '14px',
-  },
   head: { marginBlockEnd: 18 },
   nothing: { margin: 0, paddingBlock: 40, color: tokens.mutedForeground },
 })
-
-/** a few things that are said of it one beside the other */
-export const Facts = ({ facts }: { readonly facts: readonly string[] }) =>
-  facts.map((fact) => (
-    <span key={fact} {...stylex.props(styles.fact)}>
-      {fact}
-    </span>
-  ))
 
 const NO_DOUBTS: readonly never[] = []
 

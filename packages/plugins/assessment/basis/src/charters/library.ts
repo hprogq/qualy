@@ -3,7 +3,9 @@ import { sql } from 'kysely'
 import { DEFAULT_PAGE_SIZE } from '@qualy/api-kit'
 import { likeContains, pageNumber, pageSize, pageWindow } from '@qualy/api-kit/schema'
 import type { AuthorizationScope } from '@qualy/rbac-contract'
+import { momentOf, type Use } from '../uses.ts'
 import { keptBy, offeredTo, type Shelf, shelf, thereFor } from './access.ts'
+import type { ClauseRow } from './db.ts'
 import type { EditionState } from './shapes.ts'
 
 // The library as its lists show it. Every list is of what comes to the
@@ -388,27 +390,29 @@ export const listImports = Effect.fn('Library.imports')(function* (
   } satisfies Paged<ImportLine>
 })
 
-/** the questions that go by a charter, those of the newest round first */
+/** what a clause is called, and what it is about */
+export type Called = Pick<ClauseRow, 'label' | 'path' | 'seat' | 'origin' | 'topic'>
+
+/** the questions that go by a charter with the clauses of each, those of the newest round first */
 export const usesOf = (tenantId: string, charterId: string) =>
   shelf.query((k) =>
-    sql<{
-      batchId: string
-      batchName: string
-      itemId: string
-      itemTitle: string
-      number: number
-      clauses: number
-    }>`
+    sql<Use & { readonly clauses: readonly Called[] }>`
       select b.batch_id as "batchId", r.name as "batchName", b.item_id as "itemId",
-        i.title as "itemTitle", max(e.number)::int as number, count(*)::int as clauses
+        i.title as "itemTitle", e.number, e.label, e.id = c.current_edition_id as current,
+        ${momentOf(sql`max(b.bound_at)`)} as "boundAt",
+        jsonb_agg(jsonb_build_object(
+          'label', l.label, 'path', l.path, 'seat', l.seat, 'origin', l.origin, 'topic', l.topic
+        ) order by l.position) as clauses
       from item_clauses b
+      join charters c on c.tenant_id = b.tenant_id and c.id = b.charter_id
       join charter_clauses l on l.tenant_id = b.tenant_id and l.id = b.clause_id
       join charter_editions e on e.tenant_id = l.tenant_id and e.id = l.edition_id
       join assessment_items i on i.tenant_id = b.tenant_id and i.id = b.item_id
       join assessment_batches r on r.tenant_id = b.tenant_id and r.id = b.batch_id
       where b.tenant_id = ${tenantId} and b.charter_id = ${charterId}
-      group by 1, 2, 3, 4, r.created_at, i.sort_order
-      order by r.created_at desc, i.sort_order
+      group by b.batch_id, r.name, r.created_at, b.item_id, i.title, i.sort_order, e.id,
+        c.current_edition_id
+      order by r.created_at desc, i.sort_order, b.item_id, e.number desc
     `
       .execute(k as never)
       .then(({ rows }) => rows),

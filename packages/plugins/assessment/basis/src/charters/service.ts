@@ -16,6 +16,8 @@ import { type AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import { CharterNotFound } from '../errors.ts'
 import { findClauses } from '../search/finding.ts'
 import { type BindingMethods, type FoundClause, makeBinding, quoted } from './binding.ts'
+import { namesOf } from '../dictionaries/db.ts'
+import { type UsesSeen, usesSeen } from '../uses.ts'
 import { type Change, changesBetween } from './changes.ts'
 import { libraryContext } from './context.ts'
 import {
@@ -65,6 +67,8 @@ export interface CharterDetail {
   /** what is being worked on; nobody but its keepers is told of it */
   readonly draft: EditionRow | null
   readonly editions: readonly EditionRow[]
+  /** who published them, by how they are called now */
+  readonly names: ReadonlyMap<string, string>
   readonly uses: number
   readonly shares: number
   /** whether a model may be asked for any of it */
@@ -83,7 +87,7 @@ export interface EditionContent {
   })[]
 }
 
-type Uses = Effect.Success<ReturnType<typeof usesOf>>
+type Uses = UsesSeen<Effect.Success<ReturnType<typeof usesOf>>[number]>
 
 export interface ReadingMethods {
   readonly overview: (
@@ -128,11 +132,11 @@ export interface ReadingMethods {
     charterId: string,
     asked: readonly string[],
   ) => Effect.Effect<readonly string[]>
+  /** what became of the clauses of one edition in another; those that stayed only where they are asked for */
   readonly compare: (
     as: Principal,
     charterId: string,
-    from: string,
-    to: string,
+    asked: { readonly from: string; readonly to: string; readonly all: boolean },
   ) => Effect.Effect<readonly { readonly change: Change; readonly uses: number }[], CharterNotFound>
   readonly uses: (as: Principal, charterId: string) => Effect.Effect<Uses, CharterNotFound>
   /** the clauses that answer a question, among all that come to whoever asks */
@@ -158,6 +162,7 @@ export class Charters extends Context.Service<
 const make = Effect.gen(function* () {
   const context = yield* libraryContext
   const rbac = yield* Rbac
+  const rounds = yield* AssessmentConfigurationAccess
   const { withDb, access, assisted } = context
 
   /** an edition as somebody may read it: one nobody published is its keepers' alone */
@@ -218,7 +223,11 @@ const make = Effect.gen(function* () {
             current: all.find(({ id }) => id === charter.currentEditionId) ?? null,
             draft: keeps ? (all.find(({ id }) => id === charter.draftEditionId) ?? null) : null,
             editions: keeps ? all : published,
-            uses: uses.length,
+            names: yield* namesOf(
+              as.tenantId,
+              all.flatMap(({ publishedBy }) => (publishedBy === null ? [] : [publishedBy])),
+            ),
+            uses: new Set(uses.map(({ itemId }) => itemId)).size,
             shares: Number(shares?.many ?? 0),
             assisted: yield* assisted(as.tenantId),
           } satisfies CharterDetail
@@ -285,7 +294,7 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    compare: Effect.fn('Library.compare')((as, charterId, from, to) =>
+    compare: Effect.fn('Library.compare')((as, charterId, { from, to, all }) =>
       withDb(
         Effect.gen(function* () {
           yield* readable(as, charterId, from)
@@ -295,16 +304,23 @@ const make = Effect.gen(function* () {
             clausesIn(as.tenantId, to),
             usesByKey(as.tenantId, charterId),
           ])
-          return changesBetween(placed(before), placed(after)).map((change) => ({
-            change,
-            uses: uses.get((change.kind === 'added' ? change.now : change.was).key) ?? 0,
-          }))
+          return changesBetween(placed(before), placed(after))
+            .filter(({ kind }) => all || kind !== 'same')
+            .map((change) => ({
+              change,
+              uses: uses.get((change.kind === 'added' ? change.now : change.was).key) ?? 0,
+            }))
         }),
       ),
     ),
 
     uses: Effect.fn('Library.usesFor')((as, charterId) =>
-      withDb(Effect.flatMap(access.seen(as, charterId), () => usesOf(as.tenantId, charterId))),
+      withDb(
+        Effect.gen(function* () {
+          yield* access.seen(as, charterId)
+          return yield* usesSeen(rounds, as, yield* usesOf(as.tenantId, charterId))
+        }),
+      ),
     ),
 
     search: Effect.fn('Library.search')((as, question) =>
@@ -327,7 +343,6 @@ const make = Effect.gen(function* () {
     ),
   }
 
-  const rounds = yield* AssessmentConfigurationAccess
   const reach = makeRoundReach(context, rounds, yield* AssessmentItemCandidates)
   return Charters.of({
     ...reading,

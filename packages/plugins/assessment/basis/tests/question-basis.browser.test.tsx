@@ -15,6 +15,7 @@ import {
   type QuestionServer,
 } from './support/question.tsx'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
+import * as m from '#messages'
 
 // What one question is judged by, as whoever runs the round puts it together.
 
@@ -130,32 +131,110 @@ describe('the clauses a question is judged by', () => {
     await expect.poll(() => lines().elements().length).toBe(1)
   })
 
-  it('follow a later edition one by one, and one that is gone stays until somebody says so', async () => {
-    const changed = bound(HOURS, {
-      later: {
-        number: 2,
-        now: { ...HOURS, id: found(11, '第三条').id, body: '每次记录不少于 3 小时。' },
-      },
-    })
-    const gone = bound(YEARLY, { later: { number: 2, now: null } })
+  const LATER = { id: 'later', number: 2, label: '勘误：第三条' }
+  const changed = bound(HOURS, {
+    later: {
+      ...LATER,
+      how: 'changed',
+      now: { ...HOURS, id: found(11, '第三条').id, body: '每次记录不少于 3 小时。' },
+    },
+  })
+  const gone = bound(YEARLY, { later: { ...LATER, how: 'removed', now: null } })
+  const seeChanges = () => page.getByRole('button', { name: m.basis_seeChanges() })
+
+  it('go over to a later edition together, or stay in the one they are of', async () => {
     const server = questionServer({ library: LIBRARY, clauses: [changed, gone] })
     await open(server)
-    await page.getByRole('button', { name: '查看变化' }).click()
+    await expect
+      .element(page.getByText(m.basis_later({ title: '记录办法', name: LATER.label, count: 2 })))
+      .toBeVisible()
+    await seeChanges().click()
     const dialog = page.getByRole('dialog')
-    await expect.poll(() => dialog.getByTestId('clause-change').elements().length).toBe(2)
-    expect(
-      [...dialog.element().querySelectorAll('s, ins')].map((one) => one.textContent).slice(0, 2),
-    ).toEqual(['2', '3'])
-    await page.getByTestId('update-clauses').click()
+    const lines = dialog.getByTestId('clause-change')
+    await expect
+      .poll(() => lines.elements().map((one) => one.dataset['how']))
+      .toEqual(['changed', 'removed'])
+    expect([...dialog.element().querySelectorAll('s, ins')].map((one) => one.textContent)).toEqual([
+      '2',
+      '3',
+    ])
+    // one that is not there any more is said to be gone, and goes with the rest
+    await expect.element(lines.nth(1).getByText(m.change_removed())).toBeVisible()
+    await dialog.getByTestId('update-clauses').click()
     await expect
       .poll(() => server.sent.at(-1))
       .toEqual({
         to: 'followCharterEdition',
-        payload: { follow: [HOURS.id], keep: [YEARLY.id] },
+        payload: { charterId: HANDBOOK.id, editionId: LATER.id, follow: true },
       })
-    // both are decided about, and nothing is said of them any more
-    await expect.element(page.getByRole('button', { name: '查看变化' })).not.toBeInTheDocument()
+    await expect.element(seeChanges()).not.toBeInTheDocument()
+    await expect.poll(names).toEqual(['第三条'])
+  })
+
+  it('stay in the edition they are of once somebody says so', async () => {
+    const server = questionServer({ library: LIBRARY, clauses: [changed, gone] })
+    await open(server)
+    await seeChanges().click()
+    await page.getByRole('button', { name: m.update_keep() }).click()
+    await expect
+      .poll(() => server.sent.at(-1)?.payload)
+      .toEqual({ charterId: HANDBOOK.id, editionId: LATER.id, follow: false })
+    await expect.element(seeChanges()).not.toBeInTheDocument()
     await expect.poll(names).toEqual(['第三条', '第四条'])
+  })
+
+  it('are not spoken of where a later edition says the same of all of them', async () => {
+    const same = bound(HOURS, { later: { ...LATER, how: 'same', now: HOURS } })
+    await open(questionServer({ library: LIBRARY, clauses: [same] }))
+    await expect.poll(names).toEqual(['第三条'])
+    expect(seeChanges().elements()).toHaveLength(0)
+  })
+
+  it('go over to next year’s charter, each to the one somebody confirms for it', async () => {
+    const [mine, yours] = [
+      found(21, '第三条', { body: '每次记录不少于 3 小时。' }, FILING),
+      found(22, '第九条', { body: '归档后不得修改。' }, FILING),
+    ]
+    const server = questionServer({
+      library: [...LIBRARY, mine, yours],
+      clauses: [
+        bound(STAMP),
+        bound(HOURS, { withdrawn: true }),
+        bound(YEARLY, { withdrawn: true }),
+      ],
+    })
+    await open(server)
+    await page.getByRole('button', { name: m.move_title() }).click()
+    const dialog = page.getByRole('dialog')
+    const confirm = dialog.getByTestId('move-clauses')
+    await dialog.getByRole('combobox', { name: m.move_to() }).click()
+    await page.getByRole('option', { name: /归档细则/ }).click()
+    const pairs = dialog.getByTestId('clause-pair')
+    await expect.poll(() => pairs.elements().length).toBe(2)
+    // what was found is there to be confirmed, with what is new in it lit
+    const beside = (name: string) => dialog.getByRole('combobox', { name: m.move_clause({ name }) })
+    await expect.element(beside('第三条')).toHaveValue('第三条')
+    expect(
+      [...pairs.nth(0).element().querySelectorAll('ins')].map((one) => one.textContent),
+    ).toEqual(['3'])
+    // and what was not waits for somebody
+    await expect.element(beside('第四条')).toHaveValue('')
+    await expect.element(confirm).toBeDisabled()
+    await beside('第四条').click()
+    await page.getByRole('option', { name: m.move_letGo() }).click()
+    await expect.element(confirm).toBeEnabled()
+    await beside('第四条').click()
+    await userEvent.keyboard('不得修改')
+    await page.getByRole('option', { name: /第九条/ }).click()
+    await confirm.click()
+    await expect
+      .poll(() => server.sent.at(-1))
+      .toEqual({
+        to: 'putQuestionClauses',
+        payload: { token: 'list-0', clauseIds: [STAMP.id, mine.id, yours.id] },
+      })
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.poll(names).toEqual(['第二条', '第三条', '第九条'])
   })
 
   it('are let go of where they stand', async () => {
@@ -198,11 +277,12 @@ describe('the dictionaries names are looked up in', () => {
   })
 
   it('stay as they were until somebody follows a later edition, or says not to', async () => {
-    const later = { number: 2, added: 3, removed: 1, changed: 4, columns: 0 }
+    const later = { number: 2, label: '2027年版', added: 3, removed: 1, changed: 4, columns: 0 }
     const server = questionServer({ dictionaries: [{ ...NAMES, later }] })
     await open(server)
     await expect.element(page.getByText(/新增 3 行，修改 4 行，删除 1 行/)).toBeVisible()
-    await page.getByRole('button', { name: '保留原版本' }).click()
+    await expect.element(page.getByText(/2027年版/)).toBeVisible()
+    await page.getByRole('button', { name: m.lists_keep() }).click()
     await expect
       .poll(() => server.sent.at(-1))
       .toEqual({

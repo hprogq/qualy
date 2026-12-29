@@ -157,7 +157,7 @@ export const dictionaryHandlers = handlersOf({
   listDictionaryUses: Effect.fn('assessmentBasis.listDictionaryUses.handler')(function* ({
     params,
   }) {
-    return { uses: yield* (yield* Dictionaries).uses(yield* CurrentUser, params.dictionaryId) }
+    return yield* (yield* Dictionaries).uses(yield* CurrentUser, params.dictionaryId)
   }),
 
   getDictionarySharing: Effect.fn('assessmentBasis.getDictionarySharing.handler')(function* ({

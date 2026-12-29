@@ -189,7 +189,9 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
     expect(result.compared).toMatchObject({ removed: 1, total: 1, items: [{ now: null }] })
     // somebody said to keep to the edition there is, and is not asked about this one again
     expect(result.followed.dictionaries).toMatchObject([{ number: 1, later: null }])
-    expect(result.uses).toMatchObject([{ number: 1, label: '首次发布' }])
+    expect(result.uses).toMatchObject([
+      { number: 1, label: '首次发布', current: false, boundAt: expect.stringMatching(/Z$/) },
+    ])
     expect(result.list.items).toMatchObject([
       { name: '公益活动目录', withdrawn: true, published: true, uses: 1, changes: 0 },
     ])

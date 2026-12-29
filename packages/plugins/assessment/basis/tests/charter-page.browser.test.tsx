@@ -528,7 +528,9 @@ describe('a charter that goes out', () => {
     const current = edition({ number: 2, state: 'published' })
     await written({ current, editions: [current, before] })
     await rail().getByRole('button', { name: m.view_versions() }).click()
-    await page.getByRole('button', { name: m.version_name({ number: 1 }) }).click()
+    await page
+      .getByRole('button', { name: new RegExp(`^${m.version_name({ number: 1 })}`) })
+      .click()
     await page.getByRole('button', { name: m.version_open() }).click()
     const asked = page.getByRole('alertdialog')
     await asked.getByRole('button', { name: leave_stay() }).click()
@@ -632,7 +634,7 @@ describe('the versions of a charter', () => {
   it('say what each says otherwise than the one before it', async () => {
     const [draft, current] = [
       edition({ number: 2 }),
-      edition({ id: BEFORE, state: 'published', publishedAt: '2026-01-05T02:00:00.000Z' }),
+      edition({ id: BEFORE, state: 'published', label: '2026年1月印发', publishedBy: '宋澄' }),
     ]
     const server = charterServer({
       charter: { draft, current, editions: [draft, current], uses: 3 },
@@ -642,19 +644,36 @@ describe('the versions of a charter', () => {
     await open(server, {
       search: '?view=versions',
       more: {
-        compareCharterEditions: ({ query }: { query: { from: string; to: string } }) =>
+        compareCharterEditions: ({
+          query,
+        }: {
+          query: { from: string; to: string; all?: 'true' }
+        }) =>
           Effect.succeed({
             changes:
               query.from === BEFORE
                 ? [
+                    ...(query.all === 'true'
+                      ? [
+                          {
+                            key: 'c',
+                            how: 'same',
+                            was: clause(1, { label: '第一条' }),
+                            now: clause(1, { label: '第一条' }),
+                            uses: 0,
+                          },
+                        ]
+                      : []),
                     {
                       key: 'a',
+                      how: 'changed',
                       was: says('应当在 15 日内答复。'),
                       now: says('应当在 10 日内答复。'),
                       uses: 3,
                     },
                     {
                       key: 'b',
+                      how: 'added',
                       was: null,
                       now: { ...says('可以延长一次。'), label: '第三条' },
                       uses: 0,
@@ -666,15 +685,24 @@ describe('the versions of a charter', () => {
     })
     const changes = page.getByTestId('clause-change')
     await expect.poll(() => changes.elements().length).toBe(2)
-    expect(
+    const marked = () =>
       [...changes.first().element().querySelectorAll('s, ins')].map((one) => [
         one.tagName,
         one.textContent,
-      ]),
-    ).toEqual([
+      ])
+    await expect.poll(marked).toEqual([
       ['S', '15'],
       ['INS', '10'],
     ])
+    await expect.element(changes.nth(1).getByText(m.change_added())).toBeVisible()
+    // each by its name, with the day it went out and who published it
+    await expect.element(page.getByText('2026年1月印发', { exact: true })).toBeVisible()
+    await expect.element(page.getByText(/，宋澄$/)).toBeVisible()
+    // and the whole of it with what is otherwise in it
+    await page.getByRole('radio', { name: m.version_all() }).click()
+    await expect
+      .poll(() => changes.elements().map((one) => one.dataset['how']))
+      .toEqual(['same', 'changed', 'added'])
   })
 })
 
@@ -967,10 +995,27 @@ describe('another file for a charter that is there', () => {
     await userEvent.upload(input, new File(['x'], name))
   }
 
+  /** another file is asked for among the acts of the page */
+  const offered = () => page.getByRole('menuitem', { name: m.edition_upload() })
+  const askForFile = async () => {
+    await page.getByTestId('charter-more').click()
+    await offered().click()
+  }
+  /** whether the page would take one */
+  const offersFile = async () => {
+    const acts = page.getByTestId('charter-more')
+    if (acts.elements().length === 0) return false
+    await acts.click()
+    await expect.element(page.getByRole('menuitem').first()).toBeVisible()
+    const found = offered().elements().length > 0
+    await userEvent.keyboard('{Escape}')
+    return found
+  }
+
   it('becomes its next edition, which the page goes on to as it is read', async () => {
     const { server, sent, more, becomes } = inForce()
-    await open(server, { search: '?view=versions', more })
-    await page.getByTestId('edition-upload').click()
+    await open(server, { more })
+    await askForFile()
     await expect.element(dialog()).toBeVisible()
     await hand('记录办法修订.pdf')
     await expect.element(arriving()).toBeVisible()
@@ -995,7 +1040,6 @@ describe('another file for a charter that is there', () => {
       .getByRole('button', { name: new RegExp(`^${m.view_versions()}`) })
       .click()
     await expect.element(page.getByText(m.version_unread())).toBeVisible()
-    expect(page.getByTestId('edition-upload').elements()).toHaveLength(0)
     await rail()
       .getByRole('button', { name: new RegExp(`^${m.view_text()}`) })
       .click()
@@ -1011,9 +1055,9 @@ describe('another file for a charter that is there', () => {
     ['it is out of use', { withdrawn: true }],
   ] as const)('is not asked for where %s', async (_, how) => {
     const { server, more } = inForce(how)
-    await open(server, { search: '?view=versions&edition=1', more })
-    await expect.element(page.getByText(m.version_first())).toBeVisible()
-    expect(page.getByTestId('edition-upload').elements()).toHaveLength(0)
+    await open(server, { more })
+    await expect.element(clauses().first()).toBeVisible()
+    expect(await offersFile()).toBe(false)
   })
 
   it('is refused in words, and another one is taken in its place', async () => {
@@ -1022,14 +1066,13 @@ describe('another file for a charter that is there', () => {
       Effect.fail(apiError('ASSESSMENT_CHARTER_UPLOAD_REFUSED', { reason: 'empty' })),
     ]
     await open(server, {
-      search: '?view=versions',
       more: {
         ...more,
         prepareCharterUpload: (request: { payload: unknown }) =>
           refused.shift() ?? more.prepareCharterUpload(request),
       },
     })
-    await page.getByTestId('edition-upload').click()
+    await askForFile()
     await hand('没有内容.pdf')
     const wrong = dialog().getByRole('alert')
     await expect.element(wrong).toHaveTextContent(m.upload_empty())
@@ -1046,7 +1089,6 @@ describe('another file for a charter that is there', () => {
   it('leads to the one somebody else has begun in the meantime', async () => {
     const { server, more, becomes } = inForce()
     await open(server, {
-      search: '?view=versions',
       more: {
         ...more,
         importCharterEdition: () => {
@@ -1055,11 +1097,11 @@ describe('another file for a charter that is there', () => {
         },
       },
     })
-    await page.getByTestId('edition-upload').click()
+    await askForFile()
     await hand('记录办法修订.pdf')
     await expect.element(page.getByText(m.refused_draftThere())).toBeVisible()
     await expect.element(dialog()).not.toBeInTheDocument()
-    await expect.element(page.getByTestId('edition-upload')).not.toBeInTheDocument()
+    expect(await offersFile()).toBe(false)
   })
 
   it('asks for the password of one that is locked', async () => {

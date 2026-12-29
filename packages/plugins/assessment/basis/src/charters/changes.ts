@@ -1,4 +1,5 @@
 import type { ClauseRow, NewClause } from './db.ts'
+import { ownWords } from './tree.ts'
 
 // What becomes of clauses when somebody puts them right, worked out on the
 // clauses alone: which rows are written, which go, and what is left out.
@@ -25,6 +26,39 @@ const common = (left: ReadonlySet<string>, right: ReadonlySet<string>): number =
 
 export const likeness = (one: string, other: string): number =>
   bare(one) === bare(other) ? 1 : common(pairsOf(one), pairsOf(other))
+
+/** how much of the shorter of two texts is in the longer one, from 0 to 1 */
+const within = (left: ReadonlySet<string>, right: ReadonlySet<string>): number => {
+  const [few, many] = left.size <= right.size ? [left, right] : [right, left]
+  return few.size === 0 ? 0 : [...few].filter((pair) => many.has(pair)).length / few.size
+}
+
+/** two clauses of different regulations that say this much of the same speak of the same thing */
+const COUNTERPART = 0.55
+/** what the same number says for it, where the words leave it open */
+const SAME_NUMBER = 0.04
+
+/**
+ * The clause of another regulation that takes the place of one: the one that
+ * says the most of the same. A rule grows from one year to the next, so it is
+ * as good that most of the old words are in the new ones as that both are
+ * equally long; what holds it and everything beside it is worse than it is.
+ */
+export const counterpartOf = <C extends Pick<ClauseRow, 'kind' | 'path' | 'whole'>>(
+  clause: { readonly path: string; readonly body: string },
+  among: readonly C[],
+): C | null => {
+  const pairs = pairsOf(clause.body)
+  let [best, worth]: [C | null, number] = [null, COUNTERPART]
+  for (const other of among) {
+    if (other.kind !== 'clause') continue
+    const others = pairsOf(other.whole)
+    const said = (common(pairs, others) + within(pairs, others)) / 2
+    const all = said + (clause.path !== '' && clause.path === other.path ? SAME_NUMBER : 0)
+    if (said >= COUNTERPART && all > worth) [best, worth] = [other, all]
+  }
+  return best
+}
 
 /** two that say so much of the same are one, changed; less where its number is the same as well */
 const SAME = 0.6
@@ -92,8 +126,13 @@ export type Change =
   | { readonly kind: 'added'; readonly now: ClauseRow }
   | { readonly kind: 'removed'; readonly was: ClauseRow }
   | { readonly kind: 'changed'; readonly was: ClauseRow; readonly now: ClauseRow }
+  | { readonly kind: 'same'; readonly was: ClauseRow; readonly now: ClauseRow }
 
-/** what is different between two editions, in the order of the later one */
+/** whether a clause says what it said, under the same number */
+const saysTheSame = (was: ClauseRow, now: ClauseRow): boolean =>
+  was.label === now.label && ownWords(was) === ownWords(now)
+
+/** what became of every clause between two editions, in the order of the later one */
 export const changesBetween = (
   before: readonly ClauseRow[],
   after: readonly ClauseRow[],
@@ -112,14 +151,11 @@ export const changesBetween = (
   for (const now of after) {
     const then = was.get(now.key)
     if (then !== undefined) passed(then.position)
-    if (then === undefined) changes.push({ kind: 'added', now })
-    else if (
-      then.label !== now.label ||
-      then.body !== now.body ||
-      (now.kind === 'section' && then.topic !== now.topic)
-    ) {
-      changes.push({ kind: 'changed', was: then, now })
-    }
+    changes.push(
+      then === undefined
+        ? { kind: 'added', now }
+        : { kind: saysTheSame(then, now) ? 'same' : 'changed', was: then, now },
+    )
   }
   passed(Number.POSITIVE_INFINITY)
   return changes

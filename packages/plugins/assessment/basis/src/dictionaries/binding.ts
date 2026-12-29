@@ -31,7 +31,9 @@ import { changedColumns } from './draft.ts'
 export interface BoundDictionary {
   readonly id: string
   readonly editionId: string
+  /** the edition the question goes by, and what that is called */
   readonly number: number
+  readonly label: string | null
   readonly name: string
   readonly unit: string
   readonly rows: number
@@ -39,6 +41,7 @@ export interface BoundDictionary {
   /** what the edition in force has otherwise, where nobody has decided about it yet */
   readonly later: {
     readonly number: number
+    readonly label: string | null
     readonly added: number
     readonly removed: number
     readonly changed: number
@@ -95,6 +98,7 @@ export interface BoundRow {
   readonly id: string
   readonly editionId: string
   readonly number: number
+  readonly label: string | null
   readonly name: string
   readonly unit: string
   readonly rows: number
@@ -103,6 +107,7 @@ export interface BoundRow {
   readonly keptOver: string | null
   readonly currentId: string | null
   readonly currentNumber: number | null
+  readonly currentLabel: string | null
   readonly currentColumns: readonly Column[] | null
 }
 
@@ -110,10 +115,10 @@ export interface BoundRow {
 export const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
   shelf.query((k) =>
     sql<BoundRow>`
-      select b.item_id as "itemId", d.id, b.edition_id as "editionId", e.number, d.name,
+      select b.item_id as "itemId", d.id, b.edition_id as "editionId", e.number, e.label, d.name,
         n.name as unit, e.rows, e.columns, d.withdrawn_at is not null as withdrawn,
         b.kept_over as "keptOver", d.current_edition_id as "currentId",
-        f.number as "currentNumber", f.columns as "currentColumns"
+        f.number as "currentNumber", f.label as "currentLabel", f.columns as "currentColumns"
       from item_dictionaries b
       join dictionaries d on d.tenant_id = b.tenant_id and d.id = b.dictionary_id
       join org_nodes n on n.tenant_id = d.tenant_id and n.id = d.org_node_id
@@ -142,6 +147,7 @@ const listOf = Effect.fnUntraced(function* (tenantId: string, rows: readonly Bou
         currentNumber !== null && currentId !== editionId && keptOver !== currentId
           ? {
               number: currentNumber,
+              label: row.currentLabel,
               ...(yield* countDifferences(tenantId, id, number, currentNumber)),
               columns: changedColumns(row.columns, row.currentColumns ?? []),
             }
@@ -152,6 +158,7 @@ const listOf = Effect.fnUntraced(function* (tenantId: string, rows: readonly Bou
         id,
         editionId,
         number,
+        label: row.label,
         name: row.name,
         unit: row.unit,
         rows: row.rows,

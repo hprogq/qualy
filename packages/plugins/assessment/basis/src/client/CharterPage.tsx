@@ -34,6 +34,7 @@ import { Bar, Columns, Work } from './charter/Bar.tsx'
 import { CharterHand } from './charter/CharterHand.tsx'
 import { CharterOutline } from './charter/CharterOutline.tsx'
 import { CharterRail, type RailLine } from './charter/CharterRail.tsx'
+import { CharterUses } from './charter/CharterUses.tsx'
 import { clauseName } from './charter/clause-names.ts'
 import { Contents } from './charter/Contents.tsx'
 import { DetailsDialog } from './charter/DetailsDialog.tsx'
@@ -53,7 +54,6 @@ import { type OnBegun, useText } from './charter/text/use-text.ts'
 import { TextPane } from './charter/TextPane.tsx'
 import { useTextSight } from './charter/use-text-sight.ts'
 import { useCharterActs } from './charter/use-charter-acts.ts'
-import { UsesPane } from './charter/UsesPane.tsx'
 import { VersionsPane } from './charter/VersionsPane.tsx'
 import { CopyDialog } from './kit/CopyDialog.tsx'
 import { AiKey } from './kit/Sparkle.tsx'
@@ -508,11 +508,10 @@ function Opened({
           {...(publishable && !unsaved && draft !== null
             ? { onPublish: () => setAsk('publish') }
             : {})}
-          {...(renewable ? { onUpload: () => setAsk('renew') } : {})}
         />
       )
     }
-    if (view === 'uses') return <UsesPane charterId={charterId} />
+    if (view === 'uses') return <CharterUses charterId={charterId} />
     if (arriving !== false) {
       return (
         <Work label={m.view_text()} bar={<Bar title={m.view_text()}>{moreOf(false)}</Bar>}>

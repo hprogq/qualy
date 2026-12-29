@@ -12,7 +12,10 @@ export const pagesRead = (charterId: string, editionId: string) => ({
   query: {},
 })
 
-export const comparisonRead = (charterId: string, from: string, to: string) => ({
+export const comparisonRead = (
+  charterId: string,
+  { from, to, all = false }: { readonly from: string; readonly to: string; readonly all?: boolean },
+) => ({
   params: { charterId },
-  query: { from, to },
+  query: { from, to, ...(all ? { all: 'true' as const } : {}) },
 })

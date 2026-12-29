@@ -78,6 +78,7 @@ export interface EditionRow {
   readonly createdAt: Date
   readonly createdBy: string
   readonly publishedAt: Date | null
+  readonly publishedBy: string | null
 }
 
 const EDITION = [
@@ -109,6 +110,7 @@ const EDITION = [
   'createdAt',
   'createdBy',
   'publishedAt',
+  'publishedBy',
 ] as const
 
 /** a day as the database hands it over, whichever way its driver writes one */

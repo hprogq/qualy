@@ -64,6 +64,7 @@ export const edition = (more: Partial<Edition> = {}): Edition => ({
   pagesRead: 1,
   pagesTotal: 1,
   title: '记录办法',
+  publishedBy: null,
   code: null,
   issuer: null,
   effectiveOn: null,
@@ -73,7 +74,9 @@ export const edition = (more: Partial<Edition> = {}): Edition => ({
   tidying: null,
   revision: 3,
   createdAt: '2026-09-01T02:00:00.000Z',
-  publishedAt: null,
+  // one that went out has done so on some day
+  publishedAt:
+    more.state === 'published' || more.state === 'replaced' ? '2026-01-05T02:00:00.000Z' : null,
   ...more,
 })
 
