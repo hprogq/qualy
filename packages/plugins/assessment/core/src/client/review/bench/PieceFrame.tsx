@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import type { ReviewPieceFrame } from '../../../surfaces.ts'
 
 // Something opened where the papers of a claim lie: a line that says what it
 // is and has what may be done with it, and a sheet under it to read.
@@ -69,14 +69,9 @@ export function PieceFrame({
   tools,
   sheet,
   children,
-}: {
-  readonly name: string
-  /** a few words after its name */
-  readonly note?: string | undefined
-  readonly tools?: ReactNode
+}: ReviewPieceFrame & {
   /** what the page knows the sheet by, besides that it is read and scrolled by the keys */
   readonly sheet?: Readonly<Record<`data-${string}`, string>>
-  readonly children: ReactNode
 }) {
   return (
     <>

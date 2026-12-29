@@ -319,12 +319,6 @@ export function FieldNote({ hint, onShow }: { hint: FieldHint; onShow: ShowSpots
   return lead === null ? null : <Note lead={lead} rest={rest} {...own} />
 }
 
-/** whether something that is said beside it is worth a line of its own */
-export const saysMore = (hint: FieldHint | undefined): boolean =>
-  hint !== undefined &&
-  toneOf(hint.says) !== 'same' &&
-  (hint.note !== null || (hint.says === 'differs' && hint.found !== null))
-
 const ANSWER_WORD: Readonly<Record<AnswerHint['says'], () => string>> = {
   settled: m.bench_hintAnswered,
   open: m.bench_hintStillOpen,

@@ -29,6 +29,12 @@ export const toneOf = (says: FieldHint['says'] | ConditionHint['says']): HintTon
       ? 'odd'
       : 'unsaid'
 
+/** whether something that is said beside it is worth a line of its own */
+export const saysMore = (hint: FieldHint | undefined): boolean =>
+  hint !== undefined &&
+  toneOf(hint.says) !== 'same' &&
+  (hint.note !== null || (hint.says === 'differs' && hint.found !== null))
+
 export interface Hints {
   readonly name: string
   readonly caution: string | null

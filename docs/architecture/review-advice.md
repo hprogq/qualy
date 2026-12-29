@@ -75,7 +75,7 @@
 
 PDF 由浏览器自带的阅读器显示，只能翻到对应的页，不能标出位置，也没有截图。
 
-评审依据中的章程条款和业务字典由提供依据的插件经槽位画出（`reviewBasisSlot`），打开后占用材料的位置（`reviewPieceSlot`）。中间打开的内容共用一个外框 `PieceFrame`，插件从 `@qualy/plugin-assessment/client/bench` 引入。没有开通 AI 时同样可用。参评人在项目页看到引用的条款和字典，看不到审核要点（`questionReadingSlot`）。
+评审依据中的章程条款和业务字典由提供依据的插件经槽位画出（`reviewBasisSlot`），打开后占用材料的位置（`reviewPieceSlot`）。中间打开的内容外框相同：名称、说明、操作和可以滚动的正文，由槽位上下文中的 `frame` 画出，插件只给出内容。没有开通 AI 时同样可用。参评人在项目页看到引用的条款和字典，看不到审核要点（`questionReadingSlot`）。
 
 ### 同意、停用和撤回
 

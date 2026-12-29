@@ -380,6 +380,15 @@ export const reviewPieceSlot = defineUiSlot({
   cardinality: 'many',
 })
 
+export interface ReviewPieceFrame {
+  readonly name: string
+  /** a few words after its name */
+  readonly note?: string | undefined
+  /** what may be done with it, at the end of the line it is named in */
+  readonly tools?: ReactNode
+  readonly children: ReactNode
+}
+
 export interface ReviewPieceContext {
   readonly instanceId: string
   readonly batchId: string
@@ -388,6 +397,8 @@ export interface ReviewPieceContext {
   readonly called: string | null
   /** the one that is open */
   readonly piece: string
+  /** draws it as everything is drawn that lies there: a line that names it, and a sheet to read */
+  readonly frame: (frame: ReviewPieceFrame) => ReactNode
 }
 
 /**

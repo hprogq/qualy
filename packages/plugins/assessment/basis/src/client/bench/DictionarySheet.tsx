@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { PieceFrame } from '@qualy/plugin-assessment/client/bench'
+import type { ReviewPieceContext } from '@qualy/plugin-assessment/surfaces'
 import { Button } from '@qualy/ui/button'
 import { OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -118,11 +118,13 @@ export function DictionarySheet({
   instanceId,
   dictionary: { id, name, rows: many },
   called,
+  frame,
 }: {
   readonly instanceId: string
   readonly dictionary: { readonly id: string; readonly name: string; readonly rows: number }
   /** what the claim is called, which the nearest rows are looked for by; empty for nothing */
   readonly called: string
+  readonly frame: ReviewPieceContext['frame']
 }) {
   const [search, setSearch] = useState('')
   const hand = useIsBelow(768)
@@ -175,17 +177,16 @@ export function DictionarySheet({
       </th>
     </tr>
   )
-  return (
-    <PieceFrame
-      name={name}
-      note={hand ? undefined : m.rows_many({ count: many })}
-      tools={
-        <div {...stylex.props(styles.find)}>
-          <Seek whole label={m.look_find()} sought={search} onSeek={setSearch} />
-        </div>
-      }
-    >
-      {list.data === undefined ? (
+  return frame({
+    name,
+    note: hand ? undefined : m.rows_many({ count: many }),
+    tools: (
+      <div {...stylex.props(styles.find)}>
+        <Seek whole label={m.look_find()} sought={search} onSeek={setSearch} />
+      </div>
+    ),
+    children:
+      list.data === undefined ? (
         list.isError ? (
           <LoadFailure
             size="section"
@@ -236,7 +237,6 @@ export function DictionarySheet({
             </div>
           )}
         </>
-      )}
-    </PieceFrame>
-  )
+      ),
+  })
 }

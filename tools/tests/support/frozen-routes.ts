@@ -409,6 +409,7 @@ export const FROZEN_ROUTES = [
   'GET /assessment/review/instances/{instanceId}',
   'GET /assessment/review/instances/{instanceId}/judged-by',
   'GET /assessment/review/instances/{instanceId}/judged-by/dictionary-rows',
+  'GET /assessment/review/instances/{instanceId}/judged-by/dictionaries/{dictionaryId}/rows',
   'GET /assessment/review/instances/{instanceId}/advice',
   'POST /assessment/review/instances/{instanceId}/advice',
   'GET /assessment/review/instances/{instanceId}/others',

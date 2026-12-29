@@ -7,10 +7,7 @@ import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLingering } from '@qualy/ui/use-lingering'
-import { UiSlot } from '@qualy/web-runtime'
-import { reviewPieceSlot } from '../../../surfaces.ts'
 import { BasisTab } from './BasisTab.tsx'
-import { calledOf } from './called.ts'
 import type { BenchProps } from './Bench.tsx'
 import { ClaimFacts, HandTitle } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
@@ -19,6 +16,7 @@ import { FiledTable, OldFiles, Worth } from './FiledColumn.tsx'
 import { VersionChoice } from './FiledHead.tsx'
 import type { ShowSpots } from './HintMarks.tsx'
 import { HintWalk } from './HintWalk.tsx'
+import { OpenPiece } from './OpenPiece.tsx'
 import { OtherClaim, SameAgain } from './OtherClaim.tsx'
 import { OthersTab } from './OthersTab.tsx'
 import { PaperCard, PaperCover, PaperView } from './PaperPane.tsx'
@@ -443,16 +441,7 @@ export function Hand({
       >
         {piece !== null && (
           <div data-testid="bench-piece" {...stylex.props(styles.piece)}>
-            <UiSlot
-              token={reviewPieceSlot}
-              context={{
-                instanceId: review.id,
-                batchId: review.batchId,
-                itemId: review.itemId,
-                called: calledOf(review),
-                piece: piece.key,
-              }}
-            />
+            <OpenPiece review={review} piece={piece.key} />
           </div>
         )}
       </Below>

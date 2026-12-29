@@ -2,14 +2,13 @@ import * as stylex from '@stylexjs/stylex'
 import { generated } from '@qualy/ui/generated'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { useList, useLocale } from '@qualy/web-i18n'
+import { useLocale } from '@qualy/web-i18n'
 import { usePickerWords } from '@qualy/web-i18n/picker-words'
 import { AtomicValueField } from '@qualy/web-value-form/InputValueForm'
-import { proposedBy } from './hint-words.ts'
 import { Sparkle } from './HintMarks.tsx'
-import type { Hints } from './hints.ts'
 import type { BenchRow } from './rows.ts'
 import type { Passing } from './use-passing.ts'
+import type { Proposed } from './use-proposed.ts'
 import * as m from '#messages'
 
 // What the reviewer determines out of one answer, and the value the material
@@ -156,44 +155,8 @@ export function Determine({ row, passing }: { row: BenchRow; passing: Passing })
   )
 }
 
-/** the values the material would have a row say, for as long as it says others */
-export const useProposed = (
-  row: BenchRow,
-  { determination }: Passing,
-  hints: Hints | null,
-): readonly {
-  readonly id: string
-  readonly name: string
-  readonly says: string
-  readonly from: string
-  readonly take: () => void
-}[] => {
-  const listed = useList()
-  if (hints === null || determination.locked) return []
-  return row.determined.flatMap(({ id, name }) => {
-    const value = hints.proposed(id)
-    if (value === undefined) return []
-    const says = determination.say(id, value.value)
-    if (says === determination.saysNow(id)) return []
-    return [
-      {
-        id,
-        name,
-        says,
-        from: proposedBy(value, listed),
-        take: () => determination.take(id, value.value),
-      },
-    ]
-  })
-}
-
 /** takes one of them: pressed, it is what the field says */
-export function Take({
-  name,
-  says,
-  from,
-  take,
-}: Omit<ReturnType<typeof useProposed>[number], 'id'>) {
+export function Take({ name, says, from, take }: Omit<Proposed, 'id'>) {
   return (
     <button
       type="button"

@@ -45,7 +45,6 @@
       "react-server": "./src/client/batch/RoundHead.server.tsx",
       "default": "./src/client/batch/RoundHead.tsx"
     },
-    "./client/bench": "./src/client/bench.ts",
     "./client/browser": "./src/client/browser.ts",
     "./client/calculators": "./src/client/calculators.ts",
     "./client/entry/MyEntriesPage": {

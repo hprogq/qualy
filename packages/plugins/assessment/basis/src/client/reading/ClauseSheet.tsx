@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { PieceFrame } from '@qualy/plugin-assessment/client/bench'
+import type { ReviewPieceContext } from '@qualy/plugin-assessment/surfaces'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -44,15 +44,16 @@ type Face = 'words' | 'paper'
 export function ClauseSheet({
   itemId,
   clause,
-  framed = false,
+  frame,
 }: {
   readonly itemId: string
   readonly clause: ReadClause
-  /** it lies beside a claim, under a line that says what it is */
-  readonly framed?: boolean
+  /** it lies beside a claim, and is drawn as whatever lies there */
+  readonly frame?: ReviewPieceContext['frame']
 }) {
   // a page of paper is too small to be read in a hand, and the words are not
   const hand = useIsBelow(768)
+  const framed = frame !== undefined
   const [chosen, choose] = useState<Face | null>(null)
   const face: Face = clause.opens ? (chosen ?? (hand || !framed ? 'words' : 'paper')) : 'words'
   const faces = clause.opens && (
@@ -76,7 +77,7 @@ export function ClauseSheet({
         <ClauseText body={clause.body} />
       </div>
     )
-  if (!framed)
+  if (frame === undefined)
     return (
       <article data-testid="clause-sheet">
         {faces && <div {...stylex.props(styles.head)}>{faces}</div>}
@@ -85,13 +86,12 @@ export function ClauseSheet({
     )
   return (
     <article data-testid="clause-sheet" {...stylex.props(styles.whole)}>
-      <PieceFrame
-        name={clause.charter}
-        note={[clause.code, clauseName(clause)].filter(Boolean).join(m.reading_and())}
-        tools={faces}
-      >
-        {inner}
-      </PieceFrame>
+      {frame({
+        name: clause.charter,
+        note: [clause.code, clauseName(clause)].filter(Boolean).join(m.reading_and()),
+        tools: faces,
+        children: inner,
+      })}
     </article>
   )
 }

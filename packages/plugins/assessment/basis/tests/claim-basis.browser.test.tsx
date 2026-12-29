@@ -98,6 +98,14 @@ function Desk({
               itemId: ITEM.id,
               called,
               piece: piece.key,
+              frame: ({ name, note, tools, children }) => (
+                <>
+                  <h3>{name}</h3>
+                  <span>{note}</span>
+                  {tools}
+                  {children}
+                </>
+              ),
             }}
           />
         </aside>

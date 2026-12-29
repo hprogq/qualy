@@ -7,7 +7,6 @@ import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { EntryFiles, ReviewFiles } from '../../../attachment/contexts.ts'
 import { titleOf } from '../../claims/words.ts'
-import { calledOf } from './called.ts'
 import { responseRuleOf } from '../../deadline/rule.ts'
 import { AttachmentScope } from '../../entry/AttachmentScope.tsx'
 import type { BatchDto } from '../../phase/model.ts'
@@ -447,8 +446,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             showing={claim.reading}
             look={look}
             zoom={zoom}
-            called={calledOf(review)}
-            batch={batch}
+            batchName={batch.name}
             onShow={claim.setReading}
             onShut={claim.shutOther}
             onShutPiece={claim.shutPiece}

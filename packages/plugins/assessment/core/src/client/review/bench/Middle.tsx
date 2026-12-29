@@ -4,8 +4,8 @@ import { Maximize2Icon, Minimize2Icon, XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { UiSlot } from '@qualy/web-runtime'
-import { type ReviewPiece, reviewPieceSlot } from '../../../surfaces.ts'
+import type { ReviewPiece } from '../../../surfaces.ts'
+import { OpenPiece } from './OpenPiece.tsx'
 import { OtherClaim, SameAgain } from './OtherClaim.tsx'
 import type { ReviewDto } from '../dto.ts'
 import type { Lit } from './lit.ts'
@@ -214,8 +214,7 @@ export function Middle({
   showing,
   look,
   zoom,
-  called,
-  batch,
+  batchName,
   onShow,
   onShut,
   onShutPiece,
@@ -236,9 +235,8 @@ export function Middle({
   showing: Showing
   look: PaperLook
   zoom: PaperZoom
-  /** what whoever filed the claim called it */
-  called: string | null
-  batch: { readonly id: string; readonly name: string }
+  /** the round it is in */
+  batchName: string
   onShow: (showing: Showing) => void
   onShut: () => void
   onShutPiece: (key: string) => void
@@ -346,7 +344,7 @@ export function Middle({
               key={other.claim.entryId}
               {...other}
               review={review}
-              batchName={batch.name}
+              batchName={batchName}
               worth={worth}
               papers={papers}
               onOwnPaper={(n) => {
@@ -367,16 +365,7 @@ export function Middle({
             inert={front?.key !== key}
             {...stylex.props(styles.piece, front?.key !== key && styles.away)}
           >
-            <UiSlot
-              token={reviewPieceSlot}
-              context={{
-                instanceId: review.id,
-                batchId: batch.id,
-                itemId: review.itemId,
-                called,
-                piece: key,
-              }}
-            />
+            <OpenPiece review={review} piece={key} />
           </div>
         ))}
       </div>
