@@ -15,7 +15,7 @@ import type { BenchProps } from './Bench.tsx'
 import { ClaimFacts, ClaimHead } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
 import { FiledTable, OldFiles, WhyLine, Worth } from './FiledColumn.tsx'
-import { ConditionHints, HintFoot, type ShowSpots } from './HintMarks.tsx'
+import { ConditionHints, HintFoot, HintHead, type ShowSpots } from './HintMarks.tsx'
 import { nextHint } from './next-hint.ts'
 import { OtherReader, SameAgain } from './OtherReader.tsx'
 import { OthersTab } from './OthersTab.tsx'
@@ -44,6 +44,16 @@ const styles = stylex.create({
     borderBlockEndColor: tokens.border,
     overflowX: 'auto',
     scrollbarWidth: 'none',
+  },
+  // over what was filed, and still there when that is scrolled
+  hints: {
+    flexShrink: 0,
+    minHeight: 46,
+    paddingInline: layout.pageGutter,
+    borderBlockEndWidth: 1,
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+    fontSize: 14,
   },
   tab: {
     position: 'relative',
@@ -375,6 +385,9 @@ export function Hand({
         ))}
       </div>
       {notice}
+      {face === 'filed' && claim.hints !== null && (
+        <HintHead hints={claim.hints} onNext={nextHint} xstyle={styles.hints} />
+      )}
       <div
         key={face}
         role="tabpanel"
@@ -403,9 +416,7 @@ export function Hand({
             {claim.hints !== null && (
               <ConditionHints conditions={claim.hints.conditions} onShow={show} />
             )}
-            {claim.hints !== null && (
-              <HintFoot hints={claim.hints} papers={papers} onShow={show} onNext={nextHint} />
-            )}
+            {claim.hints !== null && <HintFoot hints={claim.hints} papers={papers} onShow={show} />}
             {decides && (
               <Worth passing={passing} hinted={claim.hints !== null} xstyle={styles.worth} />
             )}

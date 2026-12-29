@@ -253,6 +253,19 @@ describe('the hints of the bench', () => {
     expect(pieces()).toEqual([])
   })
 
+  it('say so at the top of a phone, before anything is scrolled', async () => {
+    const progress = { says: '正在比对填写内容', done: 3, of: 6 }
+    await open({ hints: hintsOf({ state: 'working', progress, fields: [], values: [] }) }, 390, 760)
+    const head = page.getByTestId('bench-hints-head')
+    await expect.element(head.getByText('正在核对')).toBeVisible()
+    const [bar, body] = [head, page.getByTestId('bench-face')].map((one) =>
+      one.element().getBoundingClientRect(),
+    )
+    expect(bar!.bottom).toBeLessThanOrEqual(body!.top + 1)
+    // and only once
+    expect(head.elements()).toHaveLength(1)
+  })
+
   it('come to a claim nobody had looked at, once it is opened', async () => {
     let begun = false
     const read = vi.fn(() =>

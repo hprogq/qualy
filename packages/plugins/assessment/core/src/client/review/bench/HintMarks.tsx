@@ -430,17 +430,13 @@ const unreadWord = ({ why, pages }: Hints['unread'][number], n: number): string 
   }
 }
 
-/** all of it in a line, and beneath it what is wrong with the material itself */
-export function HintFoot({
+/** how many of each came out, or how far whoever is still at it has come */
+export function HintHead({
   hints,
-  papers,
-  onShow,
   onNext,
   xstyle,
 }: {
   hints: Hints
-  papers: readonly Paper[]
-  onShow: ShowSpots
   /** goes to the next one that has to be looked at */
   onNext: () => void
   xstyle?: stylex.StyleXStyles
@@ -455,6 +451,50 @@ export function HintFoot({
     hints.tones.length <= PIECES
       ? hints.tones
       : hints.tones.toSorted((a, b) => a.localeCompare(b)).filter((_, n) => n % 2 === 0)
+  return (
+    <div data-testid="bench-hints-head" {...stylex.props(styles.footHead, xstyle)}>
+      <Sparkle />
+      <span {...stylex.props(styles.footName)}>{hints.name}</span>
+      <span role="status" {...stylex.props(styles.footSays)}>
+        {same > 0 && <span>{m.bench_hintSameMany({ count: same })}</span>}
+        {odd > 0 && (
+          <button type="button" onClick={onNext} {...stylex.props(styles.go, styles.footOdd)}>
+            {m.bench_hintOddMany({ count: odd })}
+          </button>
+        )}
+        {working ? (
+          <>
+            {!said && <span>{m.bench_hintWorking()}</span>}
+            {far === null ? <Spinner /> : <Strip pieces={far} xstyle={styles.far(far.length)} />}
+          </>
+        ) : (
+          <>
+            {!said && <span>{m.bench_hintNothing()}</span>}
+            <Ring size={18} pieces={said ? pieces.map((tone) => RING[tone]) : ['ahead']} />
+          </>
+        )}
+      </span>
+    </div>
+  )
+}
+
+/** all of it in a line, and beneath it what is wrong with the material itself */
+export function HintFoot({
+  hints,
+  papers,
+  onShow,
+  onNext,
+  xstyle,
+}: {
+  hints: Hints
+  papers: readonly Paper[]
+  onShow: ShowSpots
+  /** its line stands elsewhere where this is left out */
+  onNext?: () => void
+  xstyle?: stylex.StyleXStyles
+}) {
+  const working = hints.state === 'working'
+  const said = hints.tones.some((tone) => tone !== 'unsaid')
   const number = (attachmentId: string) =>
     papers.find((paper) => paper.id === attachmentId)?.n ?? papers.length
   const line = (key: string, words: ReactNode) => (
@@ -469,29 +509,7 @@ export function HintFoot({
       data-state={hints.state}
       {...stylex.props(styles.foot, xstyle)}
     >
-      <div {...stylex.props(styles.footHead)}>
-        <Sparkle />
-        <span {...stylex.props(styles.footName)}>{hints.name}</span>
-        <span role="status" {...stylex.props(styles.footSays)}>
-          {same > 0 && <span>{m.bench_hintSameMany({ count: same })}</span>}
-          {odd > 0 && (
-            <button type="button" onClick={onNext} {...stylex.props(styles.go, styles.footOdd)}>
-              {m.bench_hintOddMany({ count: odd })}
-            </button>
-          )}
-          {working ? (
-            <>
-              {!said && <span>{m.bench_hintWorking()}</span>}
-              {far === null ? <Spinner /> : <Strip pieces={far} xstyle={styles.far(far.length)} />}
-            </>
-          ) : (
-            <>
-              {!said && <span>{m.bench_hintNothing()}</span>}
-              <Ring size={18} pieces={said ? pieces.map((tone) => RING[tone]) : ['ahead']} />
-            </>
-          )}
-        </span>
-      </div>
+      {onNext !== undefined && <HintHead hints={hints} onNext={onNext} />}
       {hints.note !== null && line('note', hints.note)}
       {hints.notices.map((one, at) => (
         <p key={`${one.kind}:${String(at)}`} {...stylex.props(styles.footLine, styles.notice)}>
