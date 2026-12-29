@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { BadRequest } from '@qualy/api-kit/schema'
 import { attachmentInfo, presentAttachmentMetadata, Storage } from '@qualy/plugin-storage/server'
+import type { OtherClaim } from '../../review/others.ts'
 import type { Principal } from '@qualy/rbac-contract'
 import { entryFileIds, reviewFileIds } from '../../attachment/citations.ts'
 import type { BatchCardRow } from '../../batch/cards.ts'
@@ -10,6 +11,12 @@ import type { EntryView } from '../../entry/views.ts'
 import type { ReviewDetailView } from '../../review/views.ts'
 
 // What the service answers, as the wire carries it.
+
+/** one of somebody's other claims, with the day it was handed in as the wire has days */
+export const otherWire = <C extends OtherClaim>(claim: C) => ({
+  ...claim,
+  submittedAt: new Date(claim.submittedAt).toISOString(),
+})
 
 export const isoOf = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString())
 

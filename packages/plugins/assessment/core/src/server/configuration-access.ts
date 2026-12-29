@@ -7,6 +7,7 @@ import { AssessmentConfigurationAccess } from '../plugin.ts'
 import { batchWithinReach } from '../batch/visibility.ts'
 import { lockBatch, lockTenant, managementAnchors, oneBatch } from '../batch/db.ts'
 import { BatchNotFound } from '../errors.ts'
+import { roundNames, roundsBeside, roundsSeen } from '../roster/beside-db.ts'
 
 /** the one spelling of the batch-administration permission */
 export const BATCH_MANAGE = 'assessment.batch.manage'
@@ -100,6 +101,22 @@ export const make = Effect.fn('AssessmentConfigurationAccess.make')(function* ()
           ),
         ),
       ),
+    roundsBeside: Effect.fn('AssessmentConfigurationAccess.roundsBeside')(
+      function* (tenantId, batchId, as, filter) {
+        const held = yield* rbac.listAuthorizedScope(as, BATCH_MANAGE)
+        const viewer = { held, userId: as.userId }
+        return yield* withDb(roundsBeside(tenantId, batchId, viewer, filter)).pipe(Effect.orDie)
+      },
+    ),
+    roundsSeen: Effect.fn('AssessmentConfigurationAccess.roundsSeen')(
+      function* (tenantId, batchIds, as) {
+        const held = yield* rbac.listAuthorizedScope(as, BATCH_MANAGE)
+        return yield* withDb(roundsSeen(tenantId, batchIds, { held, userId: as.userId })).pipe(
+          Effect.orDie,
+        )
+      },
+    ),
+    roundNames: (tenantId, batchIds) => withDb(roundNames(tenantId, batchIds)).pipe(Effect.orDie),
   })
 })
 

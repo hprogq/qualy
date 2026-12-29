@@ -1,12 +1,13 @@
 import { Effect } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
-import { type Advice, Advisers } from '../advice/advice.ts'
+import { type Advice, Advisers, type RepeatMark } from '../advice/advice.ts'
 import { ReviewNotFound } from '../errors.ts'
-import type { QuestionPlace } from '../plugin.ts'
+import type { QuestionPlace, ScoringRuntimeCatalog } from '../plugin.ts'
 import { dieQuery } from '../server/context.ts'
 import { instanceOf } from './db.ts'
 import type { ReviewDeps } from './deps.ts'
+import type { OtherClaim, OtherMethods } from './others.ts'
 import type { ReviewStanding } from './standing.ts'
 
 // What whoever judges a round has beside the claim: what advisers have to say
@@ -15,6 +16,11 @@ import type { ReviewStanding } from './standing.ts'
 // Not for its subject, who reads the rest of their round through another
 // door: these are notes among reviewers, and a claimant who read them would
 // file to them.
+
+/** advice as somebody has it who may read the round: of the claims it may repeat, those they may see */
+export interface ReadAdvice extends Omit<Advice, 'repeats'> {
+  readonly repeats: readonly (Omit<RepeatMark, 'entryId'> & { readonly claim: OtherClaim })[]
+}
 
 export interface AdvisedMethods {
   /** which question a round is about, for whoever may judge it or runs its batch and for nobody else */
@@ -28,7 +34,7 @@ export interface AdvisedMethods {
     instanceId: string,
     locale: SupportedLocale,
     as: Principal,
-  ) => Effect.Effect<readonly Advice[], ReviewNotFound, Advisers>
+  ) => Effect.Effect<readonly ReadAdvice[], ReviewNotFound, Advisers | ScoringRuntimeCatalog>
   /** a reviewer has the round open: what is still being looked at is looked at first */
   readonly wantAdvice: (
     tenantId: string,
@@ -40,6 +46,7 @@ export interface AdvisedMethods {
 export const makeAdvisedMethods = (
   deps: ReviewDeps,
   { mayRead }: ReviewStanding,
+  { otherClaims }: OtherMethods,
 ): AdvisedMethods => {
   const { withDb } = deps
 
@@ -70,7 +77,20 @@ export const makeAdvisedMethods = (
         const said = yield* Effect.forEach(yield* Advisers, (adviser) =>
           adviser.of(tenantId, instanceId, locale),
         )
-        return said.filter((one) => one !== null)
+        const advice = said.filter((one) => one !== null)
+        const claims = yield* otherClaims(
+          tenantId,
+          instanceId,
+          advice.flatMap(({ repeats }) => repeats.map(({ entryId }) => entryId)),
+          as,
+        )
+        return advice.map(({ repeats, ...one }) => ({
+          ...one,
+          repeats: repeats.flatMap(({ entryId, ...mark }) => {
+            const claim = claims.get(entryId)
+            return claim === undefined ? [] : [{ ...mark, claim }]
+          }),
+        }))
       },
     ),
 

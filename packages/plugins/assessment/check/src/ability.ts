@@ -31,6 +31,10 @@ export const STEPS = [
   { id: 'conditions', kind: 'chat', data: [MATERIAL, PEOPLE, RULES] },
   /** answers what was asked or doubted before */
   { id: 'answers', kind: 'chat' },
+  /** finds, among somebody's other claims, those that mean something near this one */
+  { id: 'place', kind: 'embedding', data: [HISTORY], optional: true },
+  /** says of each of those whether it is the same thing */
+  { id: 'repeats', kind: 'chat', data: [MATERIAL, HISTORY] },
 ] as const
 export type StepId = (typeof STEPS)[number]['id']
 

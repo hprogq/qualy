@@ -5,26 +5,40 @@ import {
   adviceChanged,
   AssessmentConfigurationAccess,
   AssessmentRoundHistory,
+  type RoundBeside,
+  type RoundNamed,
 } from '@qualy/plugin-assessment/plugin'
 import type { BatchNotFound } from '@qualy/plugin-assessment/errors'
 import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { answersOf, covers } from '@qualy/plugin-agreements/server'
 import { LlmFeatures } from '@qualy/plugin-llm/server'
+import { enqueue } from '@qualy/plugin-tasks/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { CHECK } from '../ability.ts'
 import { CheckPolicyChanged } from '../actions.ts'
 import { CheckTooLate } from '../errors.ts'
 import { looksIn, policyOf, setAside, writePolicy } from './db.ts'
+import { REFRESH } from './refreshing.ts'
 import { filingFrom, mayBegin, openFor } from './standing.ts'
 
-// Whether a round has it, which is for whoever runs the round to say.
+// Whether a round has it, and which other rounds have to do with it, which
+// is for whoever runs the round to say: one may take the same material as
+// another did and count it by itself, and then neither knows of the other.
 // Whether somebody's claims are read is theirs to say, for all of their
 // rounds at once (../agreement.ts), and nobody else's to see: here it is a
 // number.
 
+/** what whoever runs a round says of it */
+export interface PolicyWanted {
+  readonly enabled: boolean
+  /** the other rounds a claim is held against besides its own; null for none of that at all */
+  readonly repeats: { readonly batchIds: readonly string[] } | null
+}
+
 export interface PolicyView {
   readonly enabled: boolean
+  readonly repeats: { readonly rounds: readonly RoundNamed[] } | null
   readonly open: boolean
   readonly mayEnable: boolean
   readonly filingFrom: Date | null
@@ -51,9 +65,18 @@ export class CheckDecisions extends Context.Service<
     readonly decide: (
       as: Principal,
       batchId: string,
-      enabled: boolean,
+      wanted: PolicyWanted,
       locale: SupportedLocale,
     ) => Effect.Effect<PolicyView, BatchNotFound | AccessDenied | CheckTooLate>
+    /** the other rounds people of this one are in, for saying which have to do with it */
+    readonly rounds: (
+      as: Principal,
+      batchId: string,
+      filter: { readonly search: string; readonly page: number; readonly limit: number },
+    ) => Effect.Effect<
+      { readonly items: readonly RoundBeside[]; readonly total: number },
+      BatchNotFound | AccessDenied
+    >
   }
 >()('@qualy/plugin-assessment-check/Decisions') {}
 
@@ -89,6 +112,9 @@ const make = Effect.gen(function* () {
     const looks = yield* looksIn(tenantId, batchId)
     return {
       enabled: policy?.enabled ?? false,
+      repeats: policy?.repeats
+        ? { rounds: yield* access.roundNames(tenantId, policy.repeats) }
+        : null,
       open,
       mayEnable: open && (yield* mayBegin(tenantId, batchId, stages)),
       filingFrom: from === null ? null : new Date(from),
@@ -111,28 +137,63 @@ const make = Effect.gen(function* () {
       ),
     ),
 
-    decide: Effect.fn('CheckDecisions.decide')((as, batchId, enabled, locale) =>
+    rounds: Effect.fn('CheckDecisions.rounds')((as, batchId, filter) =>
+      withDb(
+        Effect.gen(function* () {
+          yield* access.requireManage(as.tenantId, batchId, as)
+          return yield* access.roundsBeside(as.tenantId, batchId, as, filter)
+        }),
+      ),
+    ),
+
+    decide: Effect.fn('CheckDecisions.decide')((as, batchId, wanted, locale) =>
       withDb(
         transaction(
           Effect.gen(function* () {
             const { tenantId } = as
             yield* access.holdManaged(tenantId, batchId, as)
             const before = yield* policyView(tenantId, batchId, locale)
-            if (before.enabled === enabled) return before
-            if (enabled && !before.mayEnable) return yield* new CheckTooLate()
+            const { enabled } = wanted
+            if (enabled && !before.enabled && !before.mayEnable) return yield* new CheckTooLate()
+            // a round they may not see is none they can name, unless it stood there before
+            const stood = before.repeats?.rounds.map(({ id }) => id) ?? []
+            const named = new Set(wanted.repeats?.batchIds)
+            named.delete(batchId)
+            const seen = yield* access.roundsSeen(tenantId, [...named], as)
+            const repeats =
+              wanted.repeats === null
+                ? null
+                : [...named].filter((id) => seen.includes(id) || stood.includes(id))
+            const asBefore =
+              (repeats === null) === (before.repeats === null) &&
+              (repeats ?? []).toSorted().join() === stood.toSorted().join()
+            if (before.enabled === enabled && asBefore) return before
             const changedAt = new Date(yield* Clock.currentTimeMillis)
-            yield* writePolicy({ tenantId, batchId, enabled, changedAt, changedBy: as.userId })
-            // what was found is shown no more
-            if (!enabled && (yield* setAside({ tenantId, batchId }, changedAt)).length > 0) {
-              yield* adviceChanged(tenantId, batchId)
+            yield* writePolicy({
+              tenantId,
+              batchId,
+              enabled,
+              repeats,
+              changedAt,
+              changedBy: as.userId,
+            })
+            if (!enabled) {
+              // what was found is shown no more
+              if ((yield* setAside({ tenantId, batchId }, changedAt)).length > 0) {
+                yield* adviceChanged(tenantId, batchId)
+              }
+            } else if (!asBefore) {
+              // the claims still waiting are held against what they are to be held against now
+              yield* enqueue({ tenantId, kind: REFRESH, subject: batchId, priority: 'spare' })
             }
+            const after = yield* policyView(tenantId, batchId, locale)
             yield* audit.record(CheckPolicyChanged, {
               tenantId,
               actor: { kind: 'user', userId: as.userId },
               target: { id: batchId, label: (yield* history.round(tenantId, batchId)).name },
-              details: { enabled },
+              details: { enabled, repeats: after.repeats?.rounds.map(({ name }) => name) ?? null },
             })
-            return yield* policyView(tenantId, batchId, locale)
+            return after
           }),
         ),
       ),

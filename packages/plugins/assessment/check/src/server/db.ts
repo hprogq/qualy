@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { Db } from '@qualy/plugin-database/plugin'
 import { entities } from '../db/entities.ts'
-import type { Finding, Part } from '../finding.ts'
+import { type Finding, NOTHING_YET, type Part } from '../finding.ts'
 import type { Reading } from '../reading.ts'
 
 // The tables, as queries. A decision and a look are never rewritten: what
@@ -19,6 +19,8 @@ const texts = (values: readonly string[]) => sql<string[]>`${[...values]}::text[
 
 export interface PolicyRow {
   readonly enabled: boolean
+  /** the other rounds a claim is held against, besides its own; null where it is held against none */
+  readonly repeats: readonly string[] | null
   readonly changedAt: Date
 }
 
@@ -28,7 +30,7 @@ export const policyOf = (tenantId: string, batchId: string, until?: Date) =>
     .query((k) =>
       k
         .selectFrom('CheckPolicy')
-        .select(['enabled', 'changedAt'])
+        .select(['enabled', 'repeats', 'repeatRounds', 'changedAt'])
         .where('tenantId', '=', tenantId)
         .where('batchId', '=', batchId)
         .$if(until !== undefined, (q) => q.where('changedAt', '<=', until!))
@@ -38,17 +40,34 @@ export const policyOf = (tenantId: string, batchId: string, until?: Date) =>
     )
     .pipe(
       Effect.map((row): PolicyRow | null =>
-        row ? { enabled: row.enabled, changedAt: new Date(row.changedAt) } : null,
+        row
+          ? {
+              enabled: row.enabled,
+              repeats: row.repeats ? row.repeatRounds : null,
+              changedAt: new Date(row.changedAt),
+            }
+          : null,
       ),
     )
 
-export const writePolicy = (row: {
+export const writePolicy = ({
+  repeats,
+  ...row
+}: PolicyRow & {
   readonly tenantId: string
   readonly batchId: string
-  readonly enabled: boolean
-  readonly changedAt: Date
   readonly changedBy: string
-}) => db.query((k) => k.insertInto('CheckPolicy').values(row).execute())
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('CheckPolicy')
+      .values({
+        ...row,
+        repeats: repeats !== null,
+        repeatRounds: sql<string[]>`${[...(repeats ?? [])]}::uuid[]`,
+      })
+      .execute(),
+  )
 
 /** whether any of these rounds has it now */
 export const anyEnabled = (tenantId: string, batchIds: readonly string[]) =>
@@ -81,6 +100,7 @@ export interface CheckRow {
   readonly material: string
   readonly basis: string
   readonly words: string
+  readonly beside: string
   readonly finding: Finding
 }
 
@@ -93,6 +113,7 @@ const CHECK = [
   'material',
   'basis',
   'words',
+  'beside',
   'finding',
 ] as const
 
@@ -142,7 +163,14 @@ export const standingCheck = (tenantId: string, instanceId: string) =>
     )
     .pipe(
       Effect.map((row): CheckRow | null =>
-        row ? { ...row, state: row.state as CheckRow['state'] } : null,
+        row
+          ? {
+              ...row,
+              state: row.state as CheckRow['state'],
+              // one from before something was looked for has nothing of it
+              finding: { ...NOTHING_YET, ...row.finding },
+            }
+          : null,
       ),
     )
 
@@ -181,6 +209,7 @@ export const beginCheck = ({
   readonly material: string
   readonly basis: string
   readonly words: string
+  readonly beside: string
   readonly finding: Finding
   readonly startedAt: Date
 }) =>

@@ -77,6 +77,17 @@ export const ConditionsAnswer = Schema.Struct({
 })
 export type ConditionsAnswer = typeof ConditionsAnswer.Type
 
+export const RepeatsAnswer = Schema.Struct({
+  others: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      why: said(Schema.String),
+      relation: Schema.Literals(['same', 'stage', 'series', 'unclear', 'other']),
+    }),
+  ),
+})
+export type RepeatsAnswer = typeof RepeatsAnswer.Type
+
 export const AnswersAnswer = Schema.Struct({
   answers: Schema.Array(
     Schema.Struct({ about: Schema.String, why: said(Schema.String), lines, solved: verdict }),

@@ -27,7 +27,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { ASK_STATES, REVIEW_ACTS } from '../review/act-kinds.ts'
-import { OTHER_ORDERS, OTHER_STATES } from '../review/other-states.ts'
+import { OTHER_ORDERS } from '../review/other-states.ts'
 import { ROUND_SORTS } from '../review/round-sorts.ts'
 import { tableFrame, tableQuery } from './claims-table.ts'
 import {
@@ -41,6 +41,7 @@ import {
   stepName,
 } from './shared.ts'
 import { adviceView } from './advice.ts'
+import { otherClaim } from './other-claims.ts'
 import { recognitionSnapshotView } from './recognitions.ts'
 import { reviewSupplementView } from './supplements.ts'
 
@@ -99,25 +100,6 @@ const askedClaim = Schema.Struct({
   requestedAt: Schema.String,
   /** null where the round set no deadline as it was asked */
   dueAt: Schema.NullOr(Schema.String),
-})
-
-/** another claim of the person whose claim is being judged */
-const otherClaim = Schema.Struct({
-  entryId: Schema.String,
-  itemId: Schema.String,
-  itemTitle: Schema.String,
-  /** the round it was handed in in; null for the one the judged claim is in */
-  batch: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
-  name: claimName,
-  /** what tells it from another of the same name: a level, a place, a day */
-  telling: claimName,
-  state: Schema.Literals(OTHER_STATES),
-  /** what it counts for by itself; null where it counts for nothing, or nobody can say now */
-  worth: Schema.NullOr(Schema.String),
-  done: Schema.Number,
-  total: Schema.Number,
-  submittedAt: Schema.String,
-  sameFile: Schema.Boolean,
 })
 
 /** one thing a reviewer did with a claim, and what became of it */

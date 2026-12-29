@@ -47,8 +47,8 @@ export const otherClaimsOf = (input: {
   readonly userId: string
   /** the claim these are read beside, which is not one of them */
   readonly besides: string
-  /** only this round's, for a reader the others are none of whose business */
-  readonly batchId?: string | undefined
+  /** only those of these rounds */
+  readonly batchIds?: readonly string[] | undefined
   /** only this one */
   readonly entryId?: string | undefined
 }) =>
@@ -101,8 +101,8 @@ export const otherClaimsOf = (input: {
         .where('e.id', '<>', input.besides)
         .where('e.source', '=', 'self')
         .where('e.status', 'not in', ['draft', 'voided'])
-        .$if(input.batchId !== undefined, (query) =>
-          query.where('e.batchId', '=', input.batchId ?? ''),
+        .$if(input.batchIds !== undefined, (query) =>
+          query.where((eb) => eb('e.batchId', '=', eb.fn.any(uuids(input.batchIds ?? [])))),
         )
         .$if(input.entryId !== undefined, (query) => query.where('e.id', '=', input.entryId ?? ''))
         .orderBy('er.createdAt', 'desc')

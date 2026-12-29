@@ -1,6 +1,12 @@
 import { Schema } from 'effect'
 import { HttpApiEndpoint, HttpApiGroup } from 'effect/http-api'
-import { uuidInput } from '@qualy/api-kit/schema'
+import {
+  BadRequest,
+  boundedText,
+  numberedPageOf,
+  numberedPageQuery,
+  uuidInput,
+} from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { BatchNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
@@ -15,8 +21,12 @@ const round = { params: Schema.Struct({ batchId: uuidInput }) }
 /** what people are told, term by term: the first word of a key says what kind of term it is */
 const terms = Schema.Array(Schema.Struct({ key: Schema.String, label: Schema.String }))
 
+const roundNamed = { id: Schema.String, name: Schema.String }
+
 const policy = Schema.Struct({
   enabled: Schema.Boolean,
+  /** the other rounds a claim is held against besides its own; null where it is held against none */
+  repeats: Schema.NullOr(Schema.Struct({ rounds: Schema.Array(Schema.Struct(roundNamed)) })),
   /** whether the institution has it open */
   open: Schema.Boolean,
   /** whether it may still be turned on in this round */
@@ -41,8 +51,23 @@ export const checkApiGroup = HttpApiGroup.make('assessmentCheck').add(
   }).middleware(Authenticated),
   HttpApiEndpoint.put('putCheckPolicy', '/assessment/batches/:batchId/checks/policy', {
     ...round,
-    payload: Schema.Struct({ enabled: Schema.Boolean }),
+    payload: Schema.Struct({
+      enabled: Schema.Boolean,
+      repeats: Schema.NullOr(
+        Schema.Struct({ batchIds: Schema.Array(uuidInput).check(Schema.isMaxLength(100)) }),
+      ),
+    }),
     success: policy,
     error: [BatchNotFound, AccessDenied, CheckTooLate],
+  }).middleware(Authenticated),
+  // the rounds people of this one are in as well, among those the reader may see
+  HttpApiEndpoint.get('listCheckRounds', '/assessment/batches/:batchId/checks/rounds', {
+    ...round,
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      search: Schema.optional(boundedText(100)),
+    }),
+    success: numberedPageOf(Schema.Struct({ ...roundNamed, people: Schema.Number })),
+    error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
 )

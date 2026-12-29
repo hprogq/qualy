@@ -400,6 +400,7 @@ export const FROZEN_ROUTES = [
   'POST /assessment/batches/{batchId}/items/{itemId}/dictionaries/updates',
   'GET /assessment/batches/{batchId}/items/{itemId}/dictionary-rows',
   'GET /assessment/batches/{batchId}/checks/policy',
+  'GET /assessment/batches/{batchId}/checks/rounds',
   'PUT /assessment/batches/{batchId}/checks/policy',
   'GET /assessment/batches/{batchId}/review',
   'GET /assessment/batches/{batchId}/review/queue',

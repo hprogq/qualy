@@ -56,7 +56,9 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
             checked: 0,
           })
           expect(
-            yield* Effect.flip(w.decisions.decide(luo, w.batchId, true, LOCALE)),
+            yield* Effect.flip(
+              w.decisions.decide(luo, w.batchId, { enabled: true, repeats: null }, LOCALE),
+            ),
           ).toMatchObject({
             _tag: 'ACCESS_DENIED',
           })
@@ -66,7 +68,9 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           yield* w.begin
           expect((yield* w.decisions.policy(w.admin, w.batchId, LOCALE)).mayEnable).toBe(false)
           expect(
-            yield* Effect.flip(w.decisions.decide(w.admin, w.batchId, true, LOCALE)),
+            yield* Effect.flip(
+              w.decisions.decide(w.admin, w.batchId, { enabled: true, repeats: null }, LOCALE),
+            ),
           ).toMatchObject({
             _tag: 'ASSESSMENT_CHECK_TOO_LATE',
           })
@@ -86,11 +90,13 @@ describe.runIf(postgresAvailable)('deciding about checks', () => {
           checked: 1,
           failed: 0,
         })
-        yield* w.decisions.decide(w.admin, w.batchId, false, LOCALE)
+        yield* w.decisions.decide(w.admin, w.batchId, { enabled: false, repeats: null }, LOCALE)
         expect(yield* w.advice(instanceId)).toBeNull()
         const quiet = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
         expect(yield* w.waiting(quiet.instanceId)).toBeNull()
-        expect(yield* w.decisions.decide(w.admin, w.batchId, true, LOCALE)).toMatchObject({
+        expect(
+          yield* w.decisions.decide(w.admin, w.batchId, { enabled: true, repeats: null }, LOCALE),
+        ).toMatchObject({
           enabled: true,
         })
         // what was found before does not come back

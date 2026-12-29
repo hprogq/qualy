@@ -33,12 +33,13 @@ export interface ReviewMethods
 export const makeReviewMethods = (deps: ReviewDeps): ReviewMethods => {
   const detail = makeReviewDetail(deps)
   const standing = makeReviewStanding(deps)
+  const others = makeOtherMethods(deps, standing)
   return {
     ...makeQueueMethods(deps),
     ...makeActMethods(deps),
-    ...makeAdvisedMethods(deps, standing),
+    ...makeAdvisedMethods(deps, standing, others),
     ...makeOpeningMethods(deps, detail, standing),
-    ...makeOtherMethods(deps, standing),
+    ...others,
     ...makeDecisionMethods(deps, detail, standing),
     ...makeContestMethods(deps, detail),
     ...makeSupplementMethods(deps, detail, standing),

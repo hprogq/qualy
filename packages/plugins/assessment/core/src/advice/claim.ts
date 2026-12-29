@@ -112,11 +112,34 @@ export interface ClaimAtHand {
   readonly said: readonly EarlierWord[]
 }
 
+/** another claim the same person handed in, in this round or another, as holding the two together takes it */
+export interface ClaimBeside {
+  readonly entryId: string
+  /** the version of it last handed in, which is the one anybody judges */
+  readonly revisionId: string
+  readonly batchId: string
+  readonly batchName: string
+  readonly itemId: string
+  readonly title: string
+  readonly fields: readonly ClaimField[]
+  readonly note: string | null
+  readonly files: readonly string[]
+}
+
 export class AssessmentClaims extends Context.Service<
   AssessmentClaims,
   {
     /** the claim a round is about, as it is now; null for no round of this tenant */
     readonly atHand: (tenantId: string, instanceId: string) => Effect.Effect<ClaimAtHand | null>
+    /**
+     * What else whose claim it is has handed in in the same round and in
+     * these others, the latest first. Who may be shown one of them is asked
+     * where it is shown, and not here.
+     */
+    readonly beside: (
+      claim: ClaimAtHand,
+      batchIds: readonly string[],
+    ) => Effect.Effect<readonly ClaimBeside[]>
     /** a question as it stands now, for a claim nobody has filed yet; null for none of this round */
     readonly question: (
       tenantId: string,

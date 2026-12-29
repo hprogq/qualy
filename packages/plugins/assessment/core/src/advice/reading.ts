@@ -6,6 +6,7 @@ import { basisOf, descriptionOf } from '../item/display.ts'
 import { type ItemTypeDriver, ItemTypeCatalog } from '../plugin.ts'
 import { groupsAbove } from '../review/context-db.ts'
 import { instanceOf } from '../review/db.ts'
+import { filesOfClaims, otherClaimsOf } from '../review/others-db.ts'
 import { supplementsOf, type SupplementRow } from '../review/supplement-db.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { recognitionFormFields } from '../scoring/recognition.ts'
@@ -15,6 +16,7 @@ import { type MaterialRange, parseRange } from '../batch/detail.ts'
 import {
   AssessmentClaims,
   type ClaimAtHand,
+  type ClaimBeside,
   type ClaimFile,
   type Determination,
   type EarlierWord,
@@ -115,6 +117,45 @@ const asksFor = Effect.fnUntraced(function* (
           }))
         : [],
   }
+})
+
+/** as many of somebody's other claims as anything is held against, the latest of them */
+const BESIDE_MOST = 300
+
+/** somebody's other claims, each read by the form it was filed in */
+const claimsBeside = Effect.fnUntraced(function* (
+  itemTypes: ItemTypeCatalog['Service'],
+  { tenantId, batchId, entryId, range, subject }: ClaimAtHand,
+  batchIds: readonly string[],
+) {
+  const rows = (yield* otherClaimsOf({
+    tenantId,
+    userId: subject.userId,
+    besides: entryId,
+    batchIds: [batchId, ...batchIds],
+  })).slice(0, BESIDE_MOST)
+  const files = yield* filesOfClaims(tenantId, rows)
+  return rows.map((row): ClaimBeside => {
+    const payload = asRecord(row.payload)
+    const fields =
+      itemTypes.get(row.itemType)?.bindableFields?.(row.formConfig, { materialRange: range }) ?? []
+    return {
+      entryId: row.entryId,
+      revisionId: row.revisionId,
+      batchId: row.batchId,
+      batchName: row.batchName,
+      itemId: row.itemId,
+      title: row.itemTitle,
+      fields: fields.map(({ fieldId, payloadKey, schema }) => ({
+        id: fieldId,
+        key: payloadKey,
+        schema,
+        value: Object.hasOwn(payload, payloadKey) ? payload[payloadKey] : undefined,
+      })),
+      note: row.note,
+      files: (files.get(row.entryId) ?? []).map(({ attachmentId }) => attachmentId),
+    }
+  })
 })
 
 const groupNames = (of: { tenantId: string; batchId: string; groupId: string }) =>
@@ -232,6 +273,7 @@ const make = Effect.gen(function* () {
           }),
         ),
       ),
+    beside: (claim, batchIds) => dieQuery(withDb(claimsBeside(itemTypes, claim, batchIds))),
     open: (tenantId, filter) => dieQuery(withDb(openRounds(tenantId, filter))),
   })
 })

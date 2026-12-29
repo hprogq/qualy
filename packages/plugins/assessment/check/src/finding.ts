@@ -102,6 +102,18 @@ export const ValueFound = Schema.Struct({
 })
 export type ValueFound = typeof ValueFound.Type
 
+export const RepeatFound = Schema.Struct({
+  /** the other claim, the round it is of, and the version of it this one was held against */
+  entryId: Schema.String,
+  batchId: Schema.String,
+  revisionId: Schema.String,
+  says: Schema.Literals(['same', 'stage', 'series', 'unclear']),
+  note: Schema.NullOr(Note),
+  /** numbers that stand in both, figure by figure */
+  numbers: Schema.Array(Schema.String),
+})
+export type RepeatFound = typeof RepeatFound.Type
+
 export const UnreadFound = Schema.Struct({
   attachmentId: Schema.String,
   why: Schema.Literals(['locked', 'kind', 'too-long', 'broken', 'unreadable']),
@@ -110,7 +122,7 @@ export const UnreadFound = Schema.Struct({
 export type UnreadFound = typeof UnreadFound.Type
 
 /** the questions a look comes down to; each is answered by itself, and answered once */
-export const PARTS = ['values', 'conditions', 'answers'] as const
+export const PARTS = ['values', 'conditions', 'answers', 'repeats'] as const
 export type Part = (typeof PARTS)[number]
 
 export const Finding = Schema.Struct({
@@ -122,6 +134,7 @@ export const Finding = Schema.Struct({
   answers: Schema.Array(AnswerFound),
   notices: Schema.Array(NoticeFound),
   values: Schema.Array(ValueFound),
+  repeats: Schema.Array(RepeatFound),
   unread: Schema.Array(UnreadFound),
 })
 export type Finding = typeof Finding.Type
@@ -134,5 +147,6 @@ export const NOTHING_YET: Finding = {
   answers: [],
   notices: [],
   values: [],
+  repeats: [],
   unread: [],
 }

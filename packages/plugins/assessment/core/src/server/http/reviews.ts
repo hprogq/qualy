@@ -6,7 +6,7 @@ import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
 import { listed } from '../../api/shared.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
-import { columnWire, isoOf, parseInstant, reviewWithFiles } from './wire.ts'
+import { columnWire, isoOf, otherWire, parseInstant, reviewWithFiles } from './wire.ts'
 
 export const reviewHandlers = handlersOf({
   getReviewDesk: Effect.fn('assessment.getReviewDesk.handler')(function* ({ params }) {
@@ -99,13 +99,17 @@ export const reviewHandlers = handlersOf({
   getReviewAdvice: Effect.fn('assessment.getReviewAdvice.handler')(function* ({ params }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
+    const advice = yield* assessment.reviewAdvice(
+      principal.tenantId,
+      params.instanceId,
+      yield* requestLocale,
+      principal,
+    )
     return {
-      advice: yield* assessment.reviewAdvice(
-        principal.tenantId,
-        params.instanceId,
-        yield* requestLocale,
-        principal,
-      ),
+      advice: advice.map(({ repeats, ...one }) => ({
+        ...one,
+        repeats: repeats.map(({ claim, ...mark }) => ({ ...mark, claim: otherWire(claim) })),
+      })),
     }
   }),
 
@@ -126,10 +130,7 @@ export const reviewHandlers = handlersOf({
     )
     return {
       ...page,
-      items: page.items.map((claim) => ({
-        ...claim,
-        submittedAt: new Date(claim.submittedAt).toISOString(),
-      })),
+      items: page.items.map(otherWire),
     }
   }),
 
@@ -150,8 +151,7 @@ export const reviewHandlers = handlersOf({
     )
     return {
       claim: {
-        ...claim,
-        submittedAt: new Date(claim.submittedAt).toISOString(),
+        ...otherWire(claim),
         files: claim.files.flatMap(({ attachmentId, ...how }) => {
           const file = known.get(attachmentId)
           return file === undefined ? [] : [{ ...file, ...how }]

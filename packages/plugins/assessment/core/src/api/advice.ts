@@ -1,4 +1,5 @@
 import { Schema } from 'effect'
+import { otherClaim } from './other-claims.ts'
 
 // What an adviser says of a round, as the review desk reads it.
 
@@ -64,6 +65,15 @@ export const adviceView = Schema.Struct({
         }),
       ),
       at,
+    }),
+  ),
+  /** claims of the same person's it may repeat, of those the reader may see */
+  repeats: Schema.Array(
+    Schema.Struct({
+      claim: otherClaim,
+      says: Schema.Literals(['same', 'stage', 'series', 'unclear']),
+      note: Schema.NullOr(Schema.String),
+      numbers: Schema.Array(Schema.String),
     }),
   ),
   unread: Schema.Array(

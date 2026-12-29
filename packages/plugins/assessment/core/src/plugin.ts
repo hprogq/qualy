@@ -1,4 +1,5 @@
 import { Context, Layer } from 'effect'
+import type { RoundBeside, RoundNamed } from './roster/beside-db.ts'
 import type { Effect, Schema } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
@@ -79,6 +80,7 @@ export {
 export {
   AssessmentClaims,
   type ClaimAtHand,
+  type ClaimBeside,
   type ClaimField,
   type ClaimFile,
   type Determination,
@@ -87,6 +89,8 @@ export {
   type UnitAbove,
 } from './advice/claim.ts'
 export { type Asked, askedOf, fieldsSaid, isCode } from './advice/fields.ts'
+export type { RoundBeside, RoundNamed } from './roster/beside-db.ts'
+export { closenessOf } from './review/likeness.ts'
 export { PROMPT_LOCALE, type PromptWords, promptWords, said } from './advice/words.ts'
 export {
   Basis,
@@ -111,6 +115,7 @@ export {
   type ConditionMark,
   type FieldMark,
   type Notice,
+  type RepeatMark,
   type ProposedValue,
   type Spot,
   type Unread,
@@ -690,6 +695,28 @@ export class AssessmentConfigurationAccess extends Context.Service<
       tenantId: string,
       batchId: string,
     ) => Effect.Effect<{ readonly managementAnchors: readonly string[] }, BatchNotFound>
+    /**
+     * Other rounds that people of this one are in as well, the most of them
+     * first, among those whoever asks may see: for saying which rounds have
+     * to do with one another.
+     */
+    readonly roundsBeside: (
+      tenantId: string,
+      batchId: string,
+      as: Principal,
+      filter: { readonly search: string; readonly page: number; readonly limit: number },
+    ) => Effect.Effect<{ readonly items: readonly RoundBeside[]; readonly total: number }>
+    /** those of these rounds whoever asks may see */
+    readonly roundsSeen: (
+      tenantId: string,
+      batchIds: readonly string[],
+      as: Principal,
+    ) => Effect.Effect<readonly string[]>
+    /** what these rounds are called, as far as they are there */
+    readonly roundNames: (
+      tenantId: string,
+      batchIds: readonly string[],
+    ) => Effect.Effect<readonly RoundNamed[]>
   }
 >()('@qualy/plugin-assessment/ConfigurationAccess') {}
 

@@ -6,6 +6,7 @@ import {
   BasisFinders,
   type BasisText,
   type ClaimAtHand,
+  type PromptWords,
   promptWords,
 } from '@qualy/plugin-assessment/plugin'
 import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/server'
@@ -20,12 +21,21 @@ import {
 } from '@qualy/plugin-tasks/server'
 import { CHECK } from '../ability.ts'
 import { type Finding, NOTHING_YET, type Part } from '../finding.ts'
-import { askingOf, LOOK_TAKES, LookOver } from './asking.ts'
-import { addToFinding, beginCheck, type CheckRow, endCheck, setAside, standingCheck } from './db.ts'
-import { type Digests, digestsOf } from './digests.ts'
+import { type AskError, type Asking, askingOf, LOOK_TAKES, LookOver } from './asking.ts'
+import {
+  addToFinding,
+  beginCheck,
+  type CheckRow,
+  endCheck,
+  policyOf,
+  setAside,
+  standingCheck,
+} from './db.ts'
+import { heldBeside } from './beside/held.ts'
+import { type Digests, digestsOf, sameDigests } from './digests.ts'
 import { answersFound, conditionsFound, settingOf, valuesFound } from './judging.ts'
 import { wordsToLookUp } from './looked-up.ts'
-import { materialOf } from './material.ts'
+import { type Held, materialOf } from './material.ts'
 import { agreedNow, openFor } from './standing.ts'
 
 // One claim held against its material, from beginning to end.
@@ -53,12 +63,7 @@ const begun = Effect.fnUntraced(function* (
   standing: CheckRow | null,
 ) {
   const { tenantId, batchId, entryId, instanceId } = claim
-  if (
-    standing?.state === 'working' &&
-    standing.material === digests.material &&
-    standing.basis === digests.basis &&
-    standing.words === digests.words
-  ) {
+  if (standing?.state === 'working' && sameDigests(standing, digests)) {
     return { id: standing.id, finding: standing.finding }
   }
   const same =
@@ -68,6 +73,7 @@ const begun = Effect.fnUntraced(function* (
     : [
         ...(standing.basis === digests.basis ? (['values', 'conditions'] as const) : []),
         ...(standing.words === digests.words ? (['answers'] as const) : []),
+        ...(standing.beside === digests.beside ? (['repeats'] as const) : []),
       ]
   const finding: Finding = !same
     ? NOTHING_YET
@@ -102,6 +108,77 @@ const begun = Effect.fnUntraced(function* (
   )
 })
 
+type Add = (
+  found: Partial<Omit<Finding, 'done'>>,
+  part: Part | null,
+) => Effect.Effect<void, AskError, Orm>
+
+/** the questions there are to the material itself, those that are not answered yet */
+const questioned = Effect.fnUntraced(function* (input: {
+  readonly claim: ClaimAtHand
+  readonly basis: readonly BasisText[]
+  readonly seen: readonly Held[]
+  readonly words: PromptWords
+  readonly ask: Asking
+  readonly documents: Documents['Service']
+  readonly finders: BasisFinders['Service']
+  readonly todo: (part: Part) => boolean
+  readonly add: Add
+}) {
+  const { claim, basis, seen, words, ask, documents, finders, todo, add } = input
+  const { tenantId, batchId, itemId } = claim
+  // only what is on the material can say which row of a list is meant, so
+  // the lists are looked into once it has been read
+  const entries = basis.some(({ kind }) => kind === 'list')
+    ? yield* finders.near(
+        tenantId,
+        batchId,
+        itemId,
+        wordsToLookUp(
+          claim,
+          seen.map(({ sheet }) => sheet),
+        ),
+      )
+    : []
+  const setting = yield* settingOf({
+    claim,
+    basis: [...basis, ...entries],
+    held: seen,
+    documents,
+    words,
+    ask,
+  })
+  return [
+    ...(todo('values')
+      ? [Effect.flatMap(valuesFound(setting), (found) => add(found, 'values'))]
+      : []),
+    ...(todo('conditions')
+      ? [
+          Effect.flatMap(
+            conditionsFound(setting).pipe(
+              Effect.catchTag('Unanswerable', () =>
+                Effect.succeed({ conditions: [], notices: [] }),
+              ),
+            ),
+            (found) => add(found, 'conditions'),
+          ),
+        ]
+      : []),
+    ...(todo('answers')
+      ? [
+          claim.said.length === 0
+            ? add({ answers: [] }, 'answers')
+            : Effect.flatMap(
+                answersFound(setting).pipe(
+                  Effect.catchTag('Unanswerable', () => Effect.succeed({ answers: [] })),
+                ),
+                (found) => add(found, 'answers'),
+              ),
+        ]
+      : []),
+  ]
+})
+
 const looking = Effect.fn('Check.look')(function* (task: Task) {
   const { tenantId, subject: instanceId } = task
   const claims = yield* AssessmentClaims
@@ -113,23 +190,21 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
   const documents = yield* Documents
 
   const claim = yield* claims.atHand(tenantId, instanceId)
-  if (claim === null || !claim.open || claim.files.length === 0) return
+  if (claim === null || !claim.open) return
   const { batchId, itemId, subject } = claim
   const terms = features.conditionKeys(CHECK)
   const agreed = agreedNow(terms, tenantId, batchId, subject.userId)
   if (!(yield* openFor(tenantId)) || !(yield* agreed)) return
 
+  // what else they handed in, where the round is to know of that
+  const { repeats: rounds = null } = (yield* policyOf(tenantId, batchId)) ?? {}
+  const beside = rounds === null ? null : yield* claims.beside(claim, rounds)
+  if (claim.files.length === 0 && !beside?.length) return
+
   const basis = yield* catalog.of(tenantId, batchId, itemId)
-  const digests = digestsOf(claim, basis)
+  const digests = digestsOf(claim, basis, beside)
   const standing = yield* standingCheck(tenantId, instanceId)
-  if (
-    standing?.state === 'ready' &&
-    standing.material === digests.material &&
-    standing.basis === digests.basis &&
-    standing.words === digests.words
-  ) {
-    return
-  }
+  if (standing?.state === 'ready' && sameDigests(standing, digests)) return
   const { id: checkId, finding } = yield* begun({ claim, basis, digests }, standing)
 
   /** one more part, if the look still speaks for the claim and the task is still ours */
@@ -150,76 +225,50 @@ const looking = Effect.fn('Check.look')(function* (task: Task) {
     basis: agreed.pipe(Effect.orDie),
   })
   const words = yield* promptWords(tenantId)
-  const { held, unread } = yield* materialOf({ claim, storage, documents, ask })
+  const { held, unread } = yield* materialOf({ ...claim, storage, documents, ask })
   const seen = held.filter(({ sheet }) => sheet.clear !== 'none')
   yield* add({ unread }, null)
 
-  if (seen.length === 0) {
-    yield* add(
-      {
-        ...NOTHING_YET,
-        unread,
-        note: unread.length < claim.files.length ? { _tag: 'blank' } : null,
-      },
-      'values',
-    )
-  } else {
-    // only what is on the material can say which row of a list is meant, so
-    // the lists are looked into once it has been read
-    const entries = basis.some(({ kind }) => kind === 'list')
-      ? yield* finders.near(
-          tenantId,
-          batchId,
-          itemId,
-          wordsToLookUp(
-            claim,
-            seen.map(({ sheet }) => sheet),
+  const todo = (part: Part) => !finding.done.includes(part)
+  const parts = [
+    ...(seen.length === 0
+      ? [
+          add(
+            {
+              fields: [],
+              conditions: [],
+              answers: [],
+              notices: [],
+              values: [],
+              note: unread.length < claim.files.length ? { _tag: 'blank' } : null,
+            },
+            'values',
           ),
-        )
-      : []
-    const setting = yield* settingOf({
-      claim,
-      basis: [...basis, ...entries],
-      held: seen,
-      documents,
-      words,
-      ask,
-    })
-    const todo = (part: Part) => !finding.done.includes(part)
-    const parts = [
-      ...(todo('values')
-        ? [Effect.flatMap(valuesFound(setting), (found) => add(found, 'values'))]
-        : []),
-      ...(todo('conditions')
-        ? [
-            Effect.flatMap(
-              conditionsFound(setting).pipe(
-                Effect.catchTag('Unanswerable', () =>
-                  Effect.succeed({ conditions: [], notices: [] }),
-                ),
+        ]
+      : yield* questioned({ claim, basis, seen, words, ask, documents, finders, todo, add })),
+    ...(todo('repeats')
+      ? [
+          beside === null
+            ? add({ repeats: [] }, 'repeats')
+            : Effect.flatMap(
+                heldBeside({
+                  claim,
+                  sheets: seen.map(({ sheet }) => sheet),
+                  beside,
+                  storage,
+                  documents,
+                  words,
+                  ask,
+                }),
+                (found) => add(found, 'repeats'),
               ),
-              (found) => add(found, 'conditions'),
-            ),
-          ]
-        : []),
-      ...(todo('answers')
-        ? [
-            claim.said.length === 0
-              ? add({ answers: [] }, 'answers')
-              : Effect.flatMap(
-                  answersFound(setting).pipe(
-                    Effect.catchTag('Unanswerable', () => Effect.succeed({ answers: [] })),
-                  ),
-                  (found) => add(found, 'answers'),
-                ),
-          ]
-        : []),
-    ]
-    // one that fails does not stop the others: what they find is found, and
-    // the next try asks for the rest alone
-    const exits = yield* Effect.forEach(parts, Effect.exit, { concurrency: 'unbounded' })
-    for (const exit of exits) if (Exit.isFailure(exit)) return yield* exit
-  }
+        ]
+      : []),
+  ]
+  // one that fails does not stop the others: what they find is found, and
+  // the next try asks for the rest alone
+  const exits = yield* Effect.forEach(parts, Effect.exit, { concurrency: 'unbounded' })
+  for (const exit of exits) if (Exit.isFailure(exit)) return yield* exit
 
   yield* transaction(
     Effect.gen(function* () {

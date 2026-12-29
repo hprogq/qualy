@@ -66,6 +66,25 @@ export interface Notice {
   readonly at: readonly Spot[]
 }
 
+/** another claim of the same person's, held against this one */
+export interface RepeatMark {
+  /** which of their claims */
+  readonly entryId: string
+  readonly says:
+    /** the same thing, handed in there as well */
+    | 'same'
+    /** another part of the same thing: another stage of it, another level, another standing in it */
+    | 'stage'
+    /** another time of what is done again and again: another year, another day */
+    | 'series'
+    /** they come near each other, and there is too little to tell by */
+    | 'unclear'
+  /** what they have in common and in what they differ, in one sentence */
+  readonly note: string | null
+  /** numbers that stand in both of them, figure by figure */
+  readonly numbers: readonly string[]
+}
+
 /** something a question is judged by: a `BasisText`, or the rule written on the question itself */
 export interface WorkedOutBy {
   /** the text's own, and `rule` for the rule */
@@ -113,6 +132,8 @@ export interface Advice {
   readonly answers: readonly AnswerMark[]
   readonly notices: readonly Notice[]
   readonly values: readonly ProposedValue[]
+  /** the claims it may repeat, those that surely do first */
+  readonly repeats: readonly RepeatMark[]
   readonly unread: readonly Unread[]
 }
 

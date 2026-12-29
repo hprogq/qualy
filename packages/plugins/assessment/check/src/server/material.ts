@@ -1,6 +1,5 @@
 import { Effect, Stream } from 'effect'
 import type { Documents } from '@qualy/plugin-documents/server'
-import type { ClaimAtHand } from '@qualy/plugin-assessment/plugin'
 import type { Storage } from '@qualy/plugin-storage/server'
 import { TaskFailed } from '@qualy/plugin-tasks/server'
 import type { UnreadFound } from '../finding.ts'
@@ -11,7 +10,7 @@ import { readPage } from './pages.ts'
 import { READ } from './prompts.ts'
 import type { Sheet } from './sheets.ts'
 
-// The files of a claim, as sheets with words on them.
+// Files that were filed, as sheets with words on them.
 //
 // A file that brings its words is taken at its word. Whatever is only a
 // picture is copied by a model that is told nothing of the claim, once for
@@ -63,13 +62,15 @@ const bytesOf = Effect.fnUntraced(
 const rowOf = (cells: readonly string[]) => cells.join(' | ')
 
 export const materialOf = Effect.fn('Check.material')(function* (input: {
-  readonly claim: ClaimAtHand
+  readonly tenantId: string
+  readonly files: readonly { readonly attachmentId: string }[]
+  /** as many pages as are to be looked at, where that is less than a claim may have */
+  readonly most?: number
   readonly storage: Storage['Service']
   readonly documents: Documents['Service']
   readonly ask: Asking
 }) {
-  const { claim, storage, documents, ask } = input
-  const { tenantId, files } = claim
+  const { tenantId, files, storage, documents, ask } = input
   const known = yield* readingsOf(
     tenantId,
     files.map(({ attachmentId }) => attachmentId),
@@ -77,7 +78,7 @@ export const materialOf = Effect.fn('Check.material')(function* (input: {
   )
   const held: Held[] = []
   const unread: UnreadFound[] = []
-  let left = PAGES_OF_CLAIM
+  let left = input.most ?? PAGES_OF_CLAIM
 
   /** the pictures of one file read, those that were not before, and laid down in order */
   const take = Effect.fnUntraced(function* (

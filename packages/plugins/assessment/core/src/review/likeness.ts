@@ -17,10 +17,15 @@ const pairsOf = (text: string): readonly string[] => {
   return plain.slice(1).map((character, at) => plain[at]! + character)
 }
 
+/** how soon a pair that is there again says nothing new, and how much a long claim is held to its length */
+const SOON = 1.2
+const LENGTH = 0.75
+
 /**
  * How close each of these stands to a claim: the pairs of characters they
- * have in common, a rare one weighing more than one most of them share. The
- * figures only compare with one another.
+ * have in common (BM25), a rare one weighing more than one most of them
+ * share, and one in a few words more than one in many. The figures only
+ * compare with one another.
  */
 export const closenessOf = (
   claim: { readonly name: string; readonly said: readonly string[] },
@@ -29,12 +34,23 @@ export const closenessOf = (
   const asked = new Map<string, number>()
   for (const text of claim.said) for (const pair of pairsOf(text)) asked.set(pair, 1)
   for (const pair of pairsOf(claim.name)) asked.set(pair, NAME)
-  const held = others.map((said) => new Set(said.flatMap(pairsOf)))
-  const weights = [...asked].map(([pair, weight]): readonly [string, number] => {
-    const many = held.filter((pairs) => pairs.has(pair)).length
-    return [pair, weight * Math.log(1 + others.length / (1 + many))]
+  const held = others.map((said) => {
+    const pairs = said.flatMap(pairsOf)
+    const times = new Map<string, number>()
+    for (const pair of pairs) times.set(pair, (times.get(pair) ?? 0) + 1)
+    return { times, length: pairs.length }
   })
-  return held.map((pairs) =>
-    weights.reduce((sum, [pair, weight]) => (pairs.has(pair) ? sum + weight : sum), 0),
+  const usual = Math.max(1, held.reduce((sum, { length }) => sum + length, 0) / others.length)
+  const weights = [...asked].map(([pair, weight]): readonly [string, number] => {
+    const many = held.filter(({ times }) => times.has(pair)).length
+    return [pair, weight * Math.log(1 + (others.length - many + 0.5) / (many + 0.5))]
+  })
+  return held.map(({ times, length }) =>
+    weights.reduce((sum, [pair, weight]) => {
+      const here = times.get(pair)
+      if (here === undefined) return sum
+      const damped = here + SOON * (1 - LENGTH + (LENGTH * length) / usual)
+      return sum + (weight * here * (SOON + 1)) / damped
+    }, 0),
   )
 }

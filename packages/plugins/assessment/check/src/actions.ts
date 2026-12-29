@@ -21,7 +21,11 @@ export const CheckPolicyChanged = AuditAction.define({
   version: 1,
   area: checksArea,
   name: text(m.audit_policy),
-  details: Schema.Struct({ enabled: Schema.Boolean }),
+  details: Schema.Struct({
+    enabled: Schema.Boolean,
+    /** the other rounds claims are held against, by their names; null where they are held against none */
+    repeats: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+  }),
 })
 
 export const checkActions = [CheckPolicyChanged]

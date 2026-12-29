@@ -28,6 +28,10 @@ export const CheckPolicy = defineEntity({
     tenantId: p.uuid(),
     batchId: p.uuid(),
     enabled: p.boolean(),
+    /** whether a claim is held against the other claims of its person as well */
+    repeats: p.boolean().default(false),
+    /** the rounds besides this one those may be of; the rest have nothing to do with it */
+    repeatRounds: p.array().columnType('uuid[]').defaultRaw(`'{}'::uuid[]`),
     changedAt: p.datetime(),
     changedBy: p.uuid(),
   },
@@ -118,12 +122,15 @@ export const ReviewCheck = defineEntity({
     state: p.string().length(15),
     /**
      * What it was held against: digests of the claim with its material, of
-     * what the question is judged by, and of the words that were to be
-     * answered. Any of them reading differently now is a reason to look again.
+     * what the question is judged by, of the words that were to be answered,
+     * and of the person's other claims. Any of them reading differently now is
+     * a reason to look again.
      */
     material: p.string().length(64),
     basis: p.string().length(64),
     words: p.string().length(64),
+    /** and of the other claims it was held against; empty where it was to be held against none */
+    beside: p.string().length(64).default(''),
     finding: p.json<Finding>(),
     /** why it came to nothing, as a code */
     reason: p.string().length(63).nullable(),

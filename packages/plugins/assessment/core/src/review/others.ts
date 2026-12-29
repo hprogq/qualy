@@ -82,6 +82,16 @@ export interface OtherFiling extends OtherClaim {
 }
 
 export interface OtherMethods {
+  /**
+   * Some of the other claims, by their ids, as far as this reader may see
+   * them: for whoever has something to say of one beside the judged claim.
+   */
+  readonly otherClaims: (
+    tenantId: string,
+    instanceId: string,
+    entryIds: readonly string[],
+    as: Principal,
+  ) => Effect.Effect<ReadonlyMap<string, OtherClaim>, ReviewNotFound, ScoringRuntimeCatalog>
   readonly listOtherClaims: (
     tenantId: string,
     instanceId: string,
@@ -181,7 +191,8 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
       tenantId,
       userId: row.subjectUserId,
       besides: row.entryId,
-      batchId,
+      // the others are none of the business of whoever only runs this one
+      batchIds: batchId === undefined ? undefined : [batchId],
       entryId,
     })
 
@@ -249,6 +260,27 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
       }
     })
   })
+
+  const otherClaims: OtherMethods['otherClaims'] = Effect.fn('Assessment.otherClaims')(
+    function* (tenantId, instanceId, entryIds, as) {
+      if (entryIds.length === 0) return new Map()
+      const reading = yield* reach(tenantId, instanceId, as)
+      return yield* dieQuery(
+        withDb(
+          Effect.gen(function* () {
+            const claims = (yield* claimsBeside(tenantId, reading)).filter(({ entryId }) =>
+              entryIds.includes(entryId),
+            )
+            const { files, ownOf } = yield* sharedWith(tenantId, reading.row, claims)
+            const lines = yield* said(tenantId, reading.row, claims, (entryId) =>
+              (files.get(entryId) ?? []).some(({ attachmentId }) => ownOf(attachmentId)),
+            )
+            return new Map(lines.map((line) => [line.entryId, line]))
+          }),
+        ),
+      )
+    },
+  )
 
   const listOtherClaims: OtherMethods['listOtherClaims'] = Effect.fn('Assessment.listOtherClaims')(
     function* (tenantId, instanceId, request, as) {
@@ -372,5 +404,5 @@ export const makeOtherMethods = (deps: ReviewDeps, { mayRead }: ReviewStanding):
     },
   )
 
-  return { listOtherClaims, getOtherClaim, otherClaimFiles }
+  return { otherClaims, listOtherClaims, getOtherClaim, otherClaimFiles }
 }

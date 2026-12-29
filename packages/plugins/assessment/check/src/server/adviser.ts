@@ -15,8 +15,8 @@ import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { CHECK } from '../ability.ts'
 import { NOTHING_YET } from '../finding.ts'
-import { standingCheck } from './db.ts'
-import { digestsOf } from './digests.ts'
+import { policyOf, standingCheck } from './db.ts'
+import { digestsOf, sameDigests } from './digests.ts'
 import { LOOK } from './looking.ts'
 import { sayingIn } from './notes.ts'
 import { agreedNow, mayBeShown, openFor } from './standing.ts'
@@ -68,8 +68,16 @@ const make = Effect.gen(function* () {
         if (!(yield* holds(check !== null, tenantId, batchId, subjectUserId))) return null
 
         const say = yield* sayingIn(tenantId, locale)
-        const { note, fields, conditions, answers, notices, values, unread } =
+        const { note, fields, conditions, answers, notices, values, repeats, unread } =
           check?.finding ?? NOTHING_YET
+        // which rounds have to do with this one may have been said anew since
+        const rounds = (yield* policyOf(tenantId, batchId))?.repeats ?? null
+        const again = repeats.filter(
+          (one) => rounds !== null && (one.batchId === batchId || rounds.includes(one.batchId)),
+        )
+        // a claim with nothing to read, and none like it: there is nothing to say of it
+        const nothing = note === null && fields.length + again.length + unread.length === 0
+        if (!coming && check?.state === 'ready' && nothing) return null
         const said: Omit<Advice, 'mark'> = {
           source: SOURCE,
           name: render(text(m.desk_name), { locale }),
@@ -82,6 +90,12 @@ const make = Effect.gen(function* () {
           answers,
           notices,
           values: values.map((one) => ({ ...one, note: say(one.note) })),
+          repeats: again.map(({ entryId, says, note: why, numbers }) => ({
+            entryId,
+            says,
+            note: say(why),
+            numbers,
+          })),
           unread,
         }
         return {
@@ -101,12 +115,14 @@ const make = Effect.gen(function* () {
         if (check === null || check.state !== 'ready') return
         const claim = yield* claims.atHand(tenantId, instanceId)
         if (claim === null || !claim.open) return
-        const now = digestsOf(claim, yield* catalog.of(tenantId, claim.batchId, claim.itemId))
-        if (
-          now.material !== check.material ||
-          now.basis !== check.basis ||
-          now.words !== check.words
-        ) {
+        const { batchId, itemId } = claim
+        const rounds = (yield* policyOf(tenantId, batchId))?.repeats ?? null
+        const now = digestsOf(
+          claim,
+          yield* catalog.of(tenantId, batchId, itemId),
+          rounds === null ? null : yield* claims.beside(claim, rounds),
+        )
+        if (!sameDigests(check, now)) {
           yield* tasks.enqueue({ tenantId, kind: LOOK, subject: instanceId, priority: 'now' })
         }
       }),

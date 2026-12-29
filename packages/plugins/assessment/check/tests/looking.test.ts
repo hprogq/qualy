@@ -81,7 +81,7 @@ const script = (over: Script = {}): Script => ({
   ...over,
 })
 
-const saysOf = (said: Advice | null) =>
+const saysOf = (said: Pick<Advice, 'fields'> | null) =>
   Object.fromEntries((said?.fields ?? []).map(({ field: key, says }) => [key, says]))
 
 describe.runIf(postgresAvailable)('a claim that is handed in', () => {
@@ -290,7 +290,7 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
         return { first, again, meanwhile, standing, after: yield* w.advice(instanceId) }
       }),
     )
-    const conditions = (said: Advice | null) =>
+    const conditions = (said: Pick<Advice, 'conditions'> | null) =>
       said!.conditions.map(({ basisId, text, says }) => [basisId, text, says])
     expect(conditions(seen.first)).toEqual([
       ['a', '须盖章', 'unmet'],
@@ -374,7 +374,7 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
         })
         const later = [yield* w.waiting(looked.instanceId), yield* w.waiting(other.instanceId)]
         // and nothing at all where the round has none of it
-        yield* w.decisions.decide(w.admin, w.batchId, false, 'zh-CN')
+        yield* w.decisions.decide(w.admin, w.batchId, { enabled: false, repeats: null }, 'zh-CN')
         yield* tasks.withdraw(REFRESH, [subject, w.batchId])
         yield* basisFollowed(change)
         const off = yield* tasks.standing(REFRESH, [subject])

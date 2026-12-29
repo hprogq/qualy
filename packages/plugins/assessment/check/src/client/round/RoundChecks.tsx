@@ -6,6 +6,7 @@ import type { RoundSettingContext } from '@qualy/plugin-assessment/surfaces'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { ToldNote } from '@qualy/ui/folio'
+import { linkStyles } from '@qualy/ui/link-styles'
 import { OutlineForm, Waits } from '@qualy/ui/outline'
 import { Switch } from '@qualy/ui/switch'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -23,6 +24,7 @@ import {
 } from '@qualy/web-runtime'
 import { useWhen } from '@qualy/web-runtime/when'
 import { checkApi, type Policy, roundRead } from '../api.ts'
+import { ChooseRounds } from './ChooseRounds.tsx'
 import { refusalWords } from '../refusal-words.ts'
 import { TermsKey } from '../terms/Terms.tsx'
 import { usePolicy } from './use-policy.ts'
@@ -30,7 +32,14 @@ import * as m from '#messages'
 
 // Whether claims of a round are held against their material by a model, for
 // whoever runs it: the switch, until when it may be turned on, and once it is
-// on, how many people agreed and how many claims were looked at.
+// on, whether they are held against one another as well and against which
+// other rounds, how many people agreed and how many claims were looked at.
+
+/** what is decided at once: whether there is any of it, and which rounds claims are held against */
+interface Wanted {
+  readonly enabled: boolean
+  readonly repeats: { readonly batchIds: readonly string[] } | null
+}
 
 /** where an institution says what a model may be asked, for whoever decides that */
 const AI = 'llm/tenant'
@@ -101,6 +110,15 @@ const styles = stylex.create({
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
   },
+  range: { marginBlockStart: 12, paddingBlockStart: 0, borderBlockStartWidth: 0 },
+  ranged: { display: 'flex', flexWrap: 'wrap', columnGap: 12 },
+  rounds: {
+    margin: 0,
+    marginBlockStart: 4,
+    padding: 0,
+    listStyle: 'none',
+    color: tokens.surfaceMutedForeground,
+  },
   fact: { display: 'contents' },
   what: { color: tokens.mutedForeground },
   value: { margin: 0, textWrap: 'pretty' },
@@ -150,11 +168,13 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
   const [leaving, setLeaving] = useState(false)
   const settings = usePageHref(AI)
   const key = query.getCheckPolicy.key(roundRead(batch.id))
+  const [choosing, setChoosing] = useState(false)
   const turn = useApiMutation({
-    mutationFn: (enabled: boolean) =>
-      assessmentCheck.putCheckPolicy({ ...roundRead(batch.id), payload: { enabled } }),
+    mutationFn: (payload: Wanted) =>
+      assessmentCheck.putCheckPolicy({ ...roundRead(batch.id), payload }),
     onSuccess: (policy) => {
       setLeaving(false)
+      setChoosing(false)
       queryClient.setQueryData<Policy>(key, policy)
     },
     onError: (error) => void toast.error(refusalWords(error)),
@@ -179,8 +199,14 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
     })
   }
   const { enabled, open, mayEnable, filing, checked, failed } = policy
+  const rounds = policy.repeats?.rounds ?? []
+  const stands: Wanted = {
+    enabled,
+    repeats: policy.repeats && { batchIds: rounds.map(({ id }) => id) },
+  }
   // a switch stands where it was put while the answer is on its way
-  const on = turn.isPending ? turn.variables : enabled
+  const wanted = turn.isPending ? turn.variables : stands
+  const on = wanted.enabled
   const from = policy.filingFrom === null ? null : when.moment(Date.parse(policy.filingFrom))
   const facts: readonly (readonly [string, ReactNode])[] = enabled
     ? [
@@ -211,7 +237,9 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
               checked={on}
               disabled={!editable || turn.isPending || (!enabled && !mayEnable)}
               aria-label={m.round_switch()}
-              onCheckedChange={(next) => (next ? turn.mutate(true) : setLeaving(true))}
+              onCheckedChange={(next) =>
+                next ? turn.mutate({ ...stands, enabled: true }) : setLeaving(true)
+              }
             />
           </span>
         </div>
@@ -240,6 +268,56 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
             </div>
           )
         )}
+        {enabled && open && (
+          <section data-testid="check-repeats" {...stylex.props(styles.part)}>
+            <div {...stylex.props(styles.top)}>
+              {m.round_repeats()}
+              <span {...stylex.props(styles.switch)}>
+                <Switch
+                  checked={wanted.repeats !== null}
+                  disabled={!editable || turn.isPending}
+                  aria-label={m.round_repeats()}
+                  onCheckedChange={(next) =>
+                    turn.mutate({ enabled, repeats: next ? { batchIds: [] } : null })
+                  }
+                />
+              </span>
+            </div>
+            <p {...stylex.props(styles.says)}>{m.round_repeatsSays()}</p>
+            {policy.repeats !== null && (
+              <dl {...stylex.props(styles.facts, styles.range)}>
+                <div {...stylex.props(styles.fact)}>
+                  <dt {...stylex.props(styles.what)}>{m.round_range()}</dt>
+                  <dd {...stylex.props(styles.value)}>
+                    <span {...stylex.props(styles.ranged)}>
+                      <span>
+                        {rounds.length === 0
+                          ? m.round_rangeOwn()
+                          : m.round_rangeMore({ count: rounds.length })}
+                      </span>
+                      {editable && (
+                        <button
+                          type="button"
+                          onClick={() => setChoosing(true)}
+                          {...stylex.props(linkStyles.link)}
+                        >
+                          {m.round_rangeChange()}
+                        </button>
+                      )}
+                    </span>
+                    {rounds.length > 0 && (
+                      <ul {...stylex.props(styles.rounds)}>
+                        {rounds.map(({ id, name }) => (
+                          <li key={id}>{name}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </section>
+        )}
         {enabled && <Choices policy={policy} people={batch.people} />}
         {open && (
           <dl {...stylex.props(styles.facts)}>
@@ -260,7 +338,15 @@ export default function RoundChecks({ context }: { context: RoundSettingContext 
           cancelLabel={m.action_cancel()}
           pending={turn.isPending}
           onCancel={() => setLeaving(false)}
-          onConfirm={() => turn.mutate(false)}
+          onConfirm={() => turn.mutate({ ...stands, enabled: false })}
+        />
+        <ChooseRounds
+          batchId={batch.id}
+          open={choosing}
+          first={rounds.map(({ id }) => id)}
+          saving={turn.isPending}
+          onClose={() => setChoosing(false)}
+          onChoose={(batchIds) => turn.mutate({ enabled, repeats: { batchIds } })}
         />
       </div>
     ),

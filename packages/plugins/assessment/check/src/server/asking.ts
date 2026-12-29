@@ -104,7 +104,7 @@ export const askingOf = (llm: LlmService, look: Look) => {
       Effect.withSpan('Check.ask', { attributes: { step, prompt: prompt.id } }),
     )
 
-  const said = ({ step, text, pictures, maxOutputTokens }: Asked) => ({
+  const common = (step: StepId) => ({
     tenantId: look.tenantId,
     capability: CHECK,
     step,
@@ -112,6 +112,9 @@ export const askingOf = (llm: LlmService, look: Look) => {
     waitedFor: look.waitedFor,
     run: { ref: `check:${look.checkId}`, budgetMicros: LOOK_MICROS },
     basis: look.basis,
+  })
+  const said = ({ step, text, pictures, maxOutputTokens }: Asked) => ({
+    ...common(step),
     temperature: 0,
     maxOutputTokens,
     prompt: [
@@ -147,6 +150,14 @@ export const askingOf = (llm: LlmService, look: Look) => {
         llm
           .generateText(said(asked))
           .pipe(Effect.map(({ value, callId }) => ({ value, answered: value, callId }))),
+      ),
+    /** where texts stand among one another by what they mean, one list of figures to each */
+    place: (
+      texts: readonly string[],
+    ): Effect.Effect<readonly (readonly number[])[], AskError, Orm | LlmFeatures> =>
+      llm.embed({ ...common('place'), texts }).pipe(
+        Effect.mapError(meaningOf),
+        Effect.map(({ vectors }) => vectors),
       ),
   }
 }

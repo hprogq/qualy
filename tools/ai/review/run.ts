@@ -220,10 +220,9 @@ const askingFor = Effect.map(Llm, (llm): Asking =>
 /** a file read before the claims that hold it are looked at: one that is known is not read again */
 const readFirst = (file: string) =>
   Effect.gen(function* () {
-    const claim = atHand(claims.find(({ files }) => files.includes(file))!)
-    const files = claim.files.filter(({ attachmentId }) => attachmentId === fileIds.get(file))
     yield* materialOf({
-      claim: { ...claim, files },
+      tenantId: TENANT,
+      files: [{ attachmentId: fileIds.get(file)! }],
       storage,
       documents: yield* Documents,
       ask: yield* askingFor,
@@ -235,7 +234,7 @@ const looked = (one: SetClaim) =>
     const claim = atHand(one)
     const documents = yield* Documents
     const ask = yield* askingFor
-    const { held } = yield* materialOf({ claim, storage, documents, ask })
+    const { held } = yield* materialOf({ ...claim, storage, documents, ask })
     const legible = held.filter(({ sheet }) => sheet.clear !== 'none')
     const none: Result = { id: one.id, fields: [], values: [], conditions: [], notices: [] }
     if (legible.length === 0) return none

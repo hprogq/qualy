@@ -273,6 +273,7 @@ describe.runIf(postgresAvailable)('what others are told of a claim', () => {
       conditions: [],
       answers: [],
       notices: [],
+      repeats: [],
       values: [],
       unread: [],
     }

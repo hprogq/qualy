@@ -138,6 +138,7 @@ export interface Script {
   readonly values?: (request: RecordedRequest) => unknown
   readonly conditions?: (request: RecordedRequest) => unknown
   readonly answers?: (request: RecordedRequest) => unknown
+  readonly repeats?: (request: RecordedRequest) => unknown
 }
 
 export type Kind = keyof Script
@@ -162,6 +163,7 @@ export const kindOf = (request: RecordedRequest): Kind => {
   if (words.includes('请找出材料支持的取值')) return 'values'
   if (words.includes('请核对材料是否符合')) return 'conditions'
   if (words.includes('请逐条说明材料能不能回答')) return 'answers'
+  if (words.includes('说的是不是同一件事')) return 'repeats'
   throw new Error(`nobody asks: ${words.slice(0, 60)}`)
 }
 
@@ -170,8 +172,13 @@ const usage = { prompt: 1000, completion: 100 }
 export const failing = (reply: ProviderReply) => ({ [REPLY]: reply })
 const REPLY = Symbol('reply')
 
+/** nobody here can say where texts stand by what they mean: whoever wants to know goes on without */
+const refused: ProviderReply = { status: 400, error: { code: 'x', message: 'x' } }
+const isPlacing = ({ url }: RecordedRequest) => url.endsWith('/embeddings')
+
 export const model = (script: Script) => {
   const provider = scriptedProvider((request) => {
+    if (isPlacing(request)) return refused
     const kind = kindOf(request)
     const said = script[kind]?.(request)
     if (said === undefined) throw new Error(`the script has no answer to ${kind}`)
@@ -182,8 +189,10 @@ export const model = (script: Script) => {
   })
   return {
     ...provider,
-    asked: () => provider.requests.map(kindOf),
-    questions: (kind: Kind) => provider.requests.filter((request) => kindOf(request) === kind),
+    asked: () => provider.requests.filter((request) => !isPlacing(request)).map(kindOf),
+    questions: (kind: Kind) =>
+      provider.requests.filter((request) => !isPlacing(request) && kindOf(request) === kind),
+    placed: () => provider.requests.filter(isPlacing).length,
   }
 }
 
@@ -319,7 +328,10 @@ const FILING = [
 export const LOCALE = 'zh-CN'
 
 /** a round nobody files into yet: `begin` opens it */
-export const world = (slug: string, options: { readonly opened?: boolean } = {}) =>
+export const world = (
+  slug: string,
+  options: { readonly opened?: boolean; readonly repeats?: boolean } = {},
+) =>
   Effect.gen(function* () {
     const assessment = yield* Assessment
     const decisions = yield* CheckDecisions
@@ -389,95 +401,100 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
       })
     yield* enable('enable')
 
-    const batch = yield* assessment.createBatch(
-      t,
-      {
-        name: '年度评定',
-        materialRange: { start: '2025-01-01', end: '2026-01-01' },
-        import: { orgNodeIds: [root], userTypeIds: [staff] },
-      },
-      admin,
-    )
-    yield* assessment.replacePlan(
-      t,
-      batch.id,
-      {
-        specs: [
-          { phaseKey: 'before', displayName: '准备', permissionProfile: [] },
-          { phaseKey: 'filing', displayName: '申报', permissionProfile: FILING },
-        ],
-      },
-      admin,
-    )
-    const { groups } = yield* assessment.replaceScoreGroups(
-      t,
-      batch.id,
-      {
-        groups: [{ name: '培训', parentGroupId: null, cap: '100.00', floor: null }],
-        expectedVersion: 1,
-      },
-      admin,
-    )
-    const steps = (id: string) => ({
-      stages: [
+    /** a round everybody is in, with the one question they file into; `begin` opens it */
+    const roundOf = Effect.fnUntraced(function* (name: string) {
+      const batch = yield* assessment.createBatch(
+        t,
         {
-          id,
-          selector: { kind: 'roleAt', nodeTypeId: crew, roleIds: [review] },
-          quorum: { type: 'any' },
+          name,
+          materialRange: { start: '2025-01-01', end: '2026-01-01' },
+          import: { orgNodeIds: [root], userTypeIds: [staff] },
         },
-      ],
-    })
-    const item = yield* assessment.createItem(
-      t,
-      batch.id,
-      {
-        itemType: 'evidence',
-        title: '参加培训',
-        scoreGroupId: groups[0]!.id,
-        maxEntries: null,
-        config: {
-          entryChannels: ['participant'],
-          displayConfig: { basis: '按培训证明上的学时认定。' },
-          formConfig: {
-            fields: [
-              { key: 'name', type: 'text', label: '培训名称', required: true },
-              { key: 'date', type: 'date', label: '完成日期', inMaterialRange: true },
-              { key: 'hours', type: 'decimal', label: '学时', maxScale: 1 },
-              { key: 'files', type: 'attachment', label: '证明', maxCount: 5 },
-            ],
+        admin,
+      )
+      yield* assessment.replacePlan(
+        t,
+        batch.id,
+        {
+          specs: [
+            { phaseKey: 'before', displayName: '准备', permissionProfile: [] },
+            { phaseKey: 'filing', displayName: '申报', permissionProfile: FILING },
+          ],
+        },
+        admin,
+      )
+      const { groups } = yield* assessment.replaceScoreGroups(
+        t,
+        batch.id,
+        {
+          groups: [{ name: '培训', parentGroupId: null, cap: '100.00', floor: null }],
+          expectedVersion: 1,
+        },
+        admin,
+      )
+      const steps = (id: string) => ({
+        stages: [
+          {
+            id,
+            selector: { kind: 'roleAt', nodeTypeId: crew, roleIds: [review] },
+            quorum: { type: 'any' },
           },
-          scoringConfig: fixedScoring('1.00'),
-          reviewPolicy: { normal: steps('first'), escalation: steps('second') },
+        ],
+      })
+      const item = yield* assessment.createItem(
+        t,
+        batch.id,
+        {
+          itemType: 'evidence',
+          title: '参加培训',
+          scoreGroupId: groups[0]!.id,
+          maxEntries: null,
+          config: {
+            entryChannels: ['participant'],
+            displayConfig: { basis: '按培训证明上的学时认定。' },
+            formConfig: {
+              fields: [
+                { key: 'name', type: 'text', label: '培训名称', required: true },
+                { key: 'date', type: 'date', label: '完成日期', inMaterialRange: true },
+                { key: 'hours', type: 'decimal', label: '学时', maxScale: 1 },
+                { key: 'files', type: 'attachment', label: '证明', maxCount: 5 },
+              ],
+            },
+            scoringConfig: fixedScoring('1.00'),
+            reviewPolicy: { normal: steps('first'), escalation: steps('second') },
+          },
         },
-      },
-      admin,
-    )
-    yield* assessment.setItemStatus(t, item.id, { status: 'active' }, admin)
-    const [before, filing] = (yield* assessment.getPlan(t, batch.id, admin)).map(
-      ({ id }) => id,
-    ) as [string, string]
-    const HOUR = 3_600_000
-    yield* schedulePhase(t, batch.id, before, Date.now() + HOUR, admin)
-    yield* assessment.advancePhase(
-      t,
-      batch.id,
-      { to: before, force: true, reason: 'the suite begins' },
-      admin,
-    )
-    const begin = Effect.gen(function* () {
-      yield* schedulePhase(t, batch.id, filing, Date.now() + HOUR, admin)
+        admin,
+      )
+      yield* assessment.setItemStatus(t, item.id, { status: 'active' }, admin)
+      const [before, filing] = (yield* assessment.getPlan(t, batch.id, admin)).map(
+        ({ id }) => id,
+      ) as [string, string]
+      const HOUR = 3_600_000
+      yield* schedulePhase(t, batch.id, before, Date.now() + HOUR, admin)
       yield* assessment.advancePhase(
         t,
         batch.id,
-        { to: filing, force: true, reason: 'claims are taken' },
+        { to: before, force: true, reason: 'the suite begins' },
         admin,
       )
-    })
+      const begin = Effect.gen(function* () {
+        yield* schedulePhase(t, batch.id, filing, Date.now() + HOUR, admin)
+        yield* assessment.advancePhase(
+          t,
+          batch.id,
+          { to: filing, force: true, reason: 'claims are taken' },
+          admin,
+        )
+      })
 
-    const { rows } = yield* runSql<{ id: string; user_id: string }>(
-      sql`select id, user_id from batch_participants where batch_id = ${batch.id}`,
-    )
-    const participant = (userId: string) => rows.find((row) => row.user_id === userId)!.id
+      const { rows } = yield* runSql<{ id: string; user_id: string }>(
+        sql`select id, user_id from batch_participants where batch_id = ${batch.id}`,
+      )
+      const participant = (userId: string) => rows.find((row) => row.user_id === userId)!.id
+      return { batchId: batch.id, itemId: item.id, begin, participant }
+    })
+    const { batchId, itemId, begin, participant } = yield* roundOf('年度评定')
 
     /** what somebody is asked of it, as they have it before them; null for nothing */
     const asks = (userId: string, locale: 'zh-CN' | 'en-US' = LOCALE) =>
@@ -517,14 +534,18 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
       userId: string,
       proofs: readonly string[],
       filed: Readonly<Record<string, unknown>> = {},
+      into: Pick<Effect.Success<ReturnType<typeof roundOf>>, 'itemId' | 'participant'> = {
+        itemId,
+        participant,
+      },
     ) =>
       Effect.gen(function* () {
         const as = principal(userId)
         const entry = yield* assessment.createEntry(
           t,
           {
-            itemId: item.id,
-            participantId: participant(userId),
+            itemId: into.itemId,
+            participantId: into.participant(userId),
             payload: {
               name: '叉车操作培训',
               date: '2025-03-08',
@@ -567,7 +588,12 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
       )
 
     if (options.opened !== false) {
-      yield* decisions.decide(admin, batch.id, true, 'zh-CN')
+      yield* decisions.decide(
+        admin,
+        batchId,
+        { enabled: true, repeats: options.repeats === true ? { batchIds: [] } : null },
+        LOCALE,
+      )
       yield* begin
     }
     return {
@@ -578,8 +604,9 @@ export const world = (slug: string, options: { readonly opened?: boolean } = {})
       assessment,
       decisions,
       claims: yield* AssessmentClaims,
-      batchId: batch.id,
-      itemId: item.id,
+      batchId,
+      itemId,
+      roundOf,
       begin,
       enable,
       agreements,
