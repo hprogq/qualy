@@ -156,6 +156,23 @@ describe('every claim at once', () => {
     await expect.element(page.getByRole('dialog', { name: '补充审核所需材料' })).toBeVisible()
   })
 
+  it('opens one that waits for its owner wherever its line is pressed', async () => {
+    await show(mine)
+    await shown()
+    const { right, top, height } = line(CLAIMS.asked)
+      .getByRole('button', { name: '补充材料' })
+      .element()
+      .getBoundingClientRect()
+    const left = line(CLAIMS.asked).element().getBoundingClientRect().left
+    const across = Array.from({ length: 40 }, (_, n) => left + ((right - left) * n) / 40)
+    const middle = across
+      .map((x) => document.elementFromPoint(x, top + height / 2)!)
+      .find((one) => one.closest('button') === null)!
+    // between its words and its keys, where nothing by itself can be pressed
+    middle.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await expect.element(page.getByTestId('claim-sheet')).toBeVisible()
+  })
+
   it('draws a dot instead of a ring past forty claims', async () => {
     const many = Array.from({ length: 41 }, (_, n) =>
       claim(100 + n, CULTURE, `活动 ${String(n)}`, 'approved'),

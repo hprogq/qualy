@@ -103,6 +103,7 @@ const styles = stylex.create({
   // ---- what waits on its owner ----
   owed: {
     display: 'flex',
+    cursor: 'pointer',
     minHeight: 64,
     flexWrap: 'wrap',
     alignItems: 'center',
@@ -374,7 +375,15 @@ export function OwedRow({
   const left = dueAt === null ? null : dueAt - now
   const soon = left !== null && left < DAY
   return (
-    <div data-claim={claim.id} data-state={claim.state} {...stylex.props(styles.line, styles.owed)}>
+    <div
+      data-claim={claim.id}
+      data-state={claim.state}
+      // the room between its words and its keys is of the same line
+      onClick={(event) => {
+        if ((event.target as Element).closest('button') === null) onOpen(claim.id)
+      }}
+      {...stylex.props(styles.line, styles.owed)}
+    >
       <button type="button" onClick={() => onOpen(claim.id)} {...stylex.props(styles.owedKey)}>
         <ClaimRing state={restingState(claim.state, over)} course={claim.course} />
         <span {...stylex.props(styles.words)}>

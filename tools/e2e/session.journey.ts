@@ -1,6 +1,6 @@
 import type { Page } from 'playwright'
 import { describe, expect, it } from 'vitest'
-import { browsing, claims, signIn, stack, submitSignIn } from './support.ts'
+import { browsing, claims, press, signIn, stack, submitSignIn } from './support.ts'
 
 // A session that ends while somebody is reading: the next load sends them to
 // sign in, and signing in brings them back to the page they were on - not to
@@ -57,7 +57,18 @@ describe('a session that ends under an open page', () => {
     await page.goto(where)
     await claims(page).first().waitFor()
     const search = page.getByRole('searchbox', { name: '搜索申报内容或项目' })
-    await search.fill('成绩')
+    // typed before the page answers it is lost, and is typed again; a claim that
+    // was opened out of the whole list would not be on the one that is looked for
+    const all = await claims(page).count()
+    for (let time = 0; time < 5 && (await claims(page).count()) === all; time += 1) {
+      await search.fill('')
+      await search.fill('成绩')
+      await expect
+        .poll(() => claims(page).count(), { timeout: 5_000 })
+        .not.toBe(all)
+        .catch(() => {})
+    }
+    expect(await claims(page).count()).toBeLessThan(all)
 
     const answers: { url: string; status: number }[] = []
     page.on('response', (response) => {
@@ -69,9 +80,8 @@ describe('a session that ends under an open page', () => {
     // the session is gone while the reader is away, and the next thing they
     // ask of the page, one of their claims, is refused
     await page.context().clearCookies()
-    await claims(page).first().click()
     const lost = page.getByTestId('session-recovery')
-    await lost.waitFor()
+    await press(claims(page).first(), lost)
     await expect.poll(() => lost.getAttribute('data-state'), { timeout: 20_000 }).toBe('expired')
     expect(new URL(page.url()).pathname).toBe(where)
     // but for pictures: their elements ask for them, and for whichever the claim shows by then
