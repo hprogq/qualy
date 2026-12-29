@@ -23,6 +23,7 @@ import { comparedTo, readable } from './compare.ts'
 import { bare, plain } from './letters.ts'
 import type { Held } from './material.ts'
 import { lookedAgain } from './names.ts'
+import { type Called, calledIn, plainly } from './plainly.ts'
 import { ANSWERS, CONDITIONS, VALUES } from './prompts.ts'
 import type { Sheet } from './sheets.ts'
 import { spotsOf } from './spots.ts'
@@ -63,7 +64,8 @@ const isNotice = (kind: string): kind is (typeof NOTICES)[number] =>
   (NOTICES as readonly string[]).includes(kind)
 
 /** as much of a sentence as stands beside a mark */
-const sentence = (words: string | null | undefined) => (words ?? '').trim().slice(0, 200)
+const sentence = (words: string | null | undefined, called: Called = new Map()) =>
+  plainly((words ?? '').trim(), called).slice(0, 200)
 
 export interface Setting {
   readonly claim: ClaimAtHand
@@ -170,6 +172,12 @@ export const valuesFound = Effect.fnUntraced(function* (setting: Setting) {
   }
 })
 
+/** the question's own before those of the whole round, as they are read at the desk */
+const ownFirst = (rules: readonly NamedRule[]): readonly NamedRule[] =>
+  rules.toSorted(
+    (a, b) => Number(b.basis?.scope === 'question') - Number(a.basis?.scope === 'question'),
+  )
+
 export const conditionsFound = Effect.fnUntraced(function* (setting: Setting) {
   const { claim, asked, rules, sheets, pictures, words, ask } = setting
   const answer = yield* ask.object({
@@ -182,11 +190,12 @@ export const conditionsFound = Effect.fnUntraced(function* (setting: Setting) {
     maxOutputTokens: VERDICTS_TOKENS,
   })
   const certain = readable(sheets)
+  const called = calledIn(rules, sheets)
   return {
-    conditions: rules.filter(isCondition).flatMap(({ name, basis }): ConditionFound[] => {
+    conditions: ownFirst(rules.filter(isCondition)).flatMap(({ name, basis }): ConditionFound[] => {
       const point = (answer.points ?? []).find(({ rule }) => rule.trim() === name)
       if (!point || basis === null) return []
-      const why = sentence(point.why)
+      const why = sentence(point.why, called)
       return [
         {
           basisId: basis.id,
@@ -200,11 +209,12 @@ export const conditionsFound = Effect.fnUntraced(function* (setting: Setting) {
       ]
     }),
     notices: (answer.notices ?? [])
-      .flatMap(({ kind, what, lines }): NoticeFound[] =>
-        isNotice(kind) && sentence(what) !== ''
-          ? [{ kind, note: sentence(what), at: spotsOf(sheets, lines ?? [], '') }]
-          : [],
-      )
+      .flatMap(({ kind, what, lines }): NoticeFound[] => {
+        const note = sentence(what, called)
+        return isNotice(kind) && note !== ''
+          ? [{ kind, note, at: spotsOf(sheets, lines ?? [], '') }]
+          : []
+      })
       .slice(0, NOTICES_MOST),
   }
 })
@@ -222,6 +232,7 @@ export const answersFound = Effect.fnUntraced(function* (setting: Setting) {
     name: 'answers',
     maxOutputTokens: VERDICTS_TOKENS,
   })
+  const called = new Map(claim.said.map((_, at) => [opinionName(at), '该意见']))
   return {
     answers: claim.said.flatMap(({ id }, at) => {
       const one = answers.find(({ about }) => about.trim() === opinionName(at))
@@ -230,7 +241,7 @@ export const answersFound = Effect.fnUntraced(function* (setting: Setting) {
             {
               wordId: id,
               says: SOLVED[one.solved],
-              note: sentence(one.why),
+              note: sentence(one.why, called),
               at: spotsOf(sheets, one.lines ?? [], ''),
             },
           ]

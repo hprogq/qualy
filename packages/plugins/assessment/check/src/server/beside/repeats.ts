@@ -5,6 +5,7 @@ import { RepeatsAnswer } from '../answers.ts'
 import type { Asking } from '../asking.ts'
 import { REPEATS } from '../prompts.ts'
 import { nearestFirst, stretchOf } from './nearest.ts'
+import { plainly } from '../plainly.ts'
 import { numbersShared } from './numbers.ts'
 import { type Told, written } from './told.ts'
 
@@ -107,7 +108,8 @@ const repeatsQuestion = (
 }
 
 /** as much of a sentence as stands beside a mark */
-const sentence = (words: string | null | undefined) => (words ?? '').trim().slice(0, 200)
+const sentence = (words: string | null | undefined, called: ReadonlyMap<string, string>) =>
+  plainly((words ?? '').trim(), called).slice(0, 200)
 
 const FIRST = { same: 0, unclear: 1, stage: 2, series: 3 } as const
 
@@ -139,10 +141,11 @@ export const repeatsFound = Effect.fnUntraced(function* (
     name: 'repeats',
     maxOutputTokens: ANSWER_TOKENS,
   })
+  const called = new Map(others.map((_, at) => [`K${at + 1}`, `该${words.entry}`]))
   const repeats = others.flatMap(({ entryId, batchId, revisionId }, at): RepeatFound[] => {
     const one = answer.others.find(({ id }) => id.trim() === `K${at + 1}`)
     if (one === undefined || one.relation === 'other') return []
-    const why = sentence(one.why)
+    const why = sentence(one.why, called)
     return [
       {
         entryId,
