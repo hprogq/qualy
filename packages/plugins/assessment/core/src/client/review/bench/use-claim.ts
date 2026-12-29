@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useApiQuery } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useList, useLocale } from '@qualy/web-i18n'
@@ -13,7 +13,9 @@ import type { Showing } from './Middle.tsx'
 import { papersOf } from './papers.ts'
 import { askedOf, type BenchRow, rowsOf, type Version } from './rows.ts'
 import { firstFace, type SideFace } from './side.ts'
-import { type HintSpot, type HintTone, SUBJECT, useHints } from './hints.ts'
+import { bringDoubt } from './bring.ts'
+import { type Doubt, doubtAfter, doubtsOf, wholeOf } from './doubts.ts'
+import { type HintSpot, type HintTone, useHints } from './hints.ts'
 import { litOf, type Pointed } from './lit.ts'
 import { showPaper } from './show-paper.ts'
 import { useOthers } from './use-others.ts'
@@ -86,9 +88,16 @@ export const useClaim = ({
   /** the version it is read against; undefined until the reader has said */
   const [chosen, setChosen] = useState<number | null>()
   const [other, setOther] = useState<OtherClaimDto | null>(null)
-  /** something of what it is judged by that is read at length */
-  const [piece, setPiece] = useState<ReviewPiece | null>(null)
+  /** whatever of what it is judged by is read at length, in the order it was opened */
+  const [pieces, setPieces] = useState<readonly ReviewPiece[]>([])
   const [reading, setReading] = useState<Showing>('papers')
+  /** which one of what it is judged by each thing is, as they are drawn: they are gone through so */
+  const [places, setPlaces] = useState<ReadonlyMap<string, number>>(new Map())
+  const placed = useCallback(
+    (id: string, number: number) =>
+      setPlaces((known) => (known.get(id) === number ? known : new Map(known).set(id, number))),
+    [],
+  )
   /** the hint that was pressed, whose places in the material are lit up */
   const [pointed, setPointed] = useState<Pointed | null>(null)
 
@@ -105,23 +114,38 @@ export const useClaim = ({
     () => whyHere(review, history, listed, (at) => when.moment(Date.parse(at))),
     [review, history, listed, when],
   )
-  const lit = useMemo(
-    () => litOf(hints, [SUBJECT, ...rows.map(({ key }) => key)], pointed),
-    [hints, rows, pointed],
+  const lit = useMemo(() => litOf(pointed), [pointed])
+  const whole = useMemo(() => wholeOf(hints, papers), [hints, papers])
+  const doubts = useMemo(
+    () =>
+      doubtsOf(
+        hints,
+        rows.map(({ key }) => key),
+        whole,
+        places,
+      ),
+    [hints, rows, whole, places],
   )
   /** lights places of the material up, and brings the first of them into sight */
   const point = (key: string, spots: readonly HintSpot[], tone: HintTone) => {
     const [first] = spots
     const paper = papers.find(({ id }) => id === first?.attachmentId)
     setPointed({ key, spots, tone })
+    if (paper === undefined) return
     setReading('papers')
-    if (paper !== undefined) showPaper(paper.n, 'papers', first!.place)
+    showPaper(paper.n, 'papers', first!.place)
   }
   const openOther = (entryId: string) => {
     const claim = others.find(entryId)
     if (claim === undefined) return
     setOther(claim)
     setReading('other')
+  }
+  /** goes to one of the things to look at: where it is said, and where it stands in the material */
+  const goTo = (doubt: Doubt) => {
+    if (doubt.at === 'basis') setFace('basis')
+    point(doubt.key, doubt.spots, 'odd')
+    bringDoubt(doubt.key)
   }
   const openAct = (next: BenchAct | null) => {
     setRefusal(null)
@@ -136,6 +160,19 @@ export const useClaim = ({
     hints,
     lit,
     point,
+    placed,
+    /** what is wrong with the material or with the claim itself, and belongs to no field */
+    whole,
+    /** all there is to look at, and which of it the reader is at */
+    doubts,
+    at: pointed?.key ?? null,
+    goTo,
+    /** to the next of them, or to the one before */
+    walk: (by: 1 | -1): Doubt | undefined => {
+      const next = doubtAfter(doubts, pointed?.key ?? null, by)
+      if (next !== undefined) goTo(next)
+      return next
+    },
     rows,
     /** what was handed in later, when more was asked for */
     asked,
@@ -144,7 +181,12 @@ export const useClaim = ({
     comparison:
       versions.length === 0
         ? null
-        : { versions, versus: before === null ? null : versus, choose: setChosen },
+        : {
+            versions,
+            versus: before === null ? null : versus,
+            changed: rows.filter(({ was }) => was !== null).length,
+            choose: setChosen,
+          },
     /** against the version before it, or against none */
     compare: () => setChosen(before === null ? (versions[0]?.revisionNo ?? null) : null),
     act,
@@ -176,15 +218,17 @@ export const useClaim = ({
       setOther(null)
       setReading('papers')
     },
-    piece,
+    pieces,
     openPiece: (next: ReviewPiece) => {
-      setPiece(next)
-      setReading('piece')
+      setPieces(pieces.some(({ key }) => key === next.key) ? pieces : [...pieces, next])
+      setReading({ piece: next.key })
     },
-    shutPiece: () => {
-      setPiece(null)
-      setReading('papers')
+    shutPiece: (key: string) => {
+      setPieces(pieces.filter((one) => one.key !== key))
+      if (typeof reading !== 'string' && reading.piece === key) setReading('papers')
     },
+    /** the piece in front, if one is */
+    front: typeof reading === 'string' ? null : reading.piece,
     reading,
     setReading,
     /** which of the claim's files came with another one, and with which */

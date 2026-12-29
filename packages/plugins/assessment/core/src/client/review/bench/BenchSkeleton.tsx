@@ -10,26 +10,26 @@ import { bench, columns } from './widths.stylex.ts'
 // going to stand.
 
 const styles = stylex.create({
-  head: {
-    display: 'flex',
-    boxSizing: 'border-box',
-    minHeight: { default: 85, [breakpoints.phone]: 72 },
+  // in the bar on a desk, and a line of its own in the hand
+  title: { display: 'flex', alignItems: 'center', gap: 15 },
+  hand: {
+    display: { default: 'none', [breakpoints.phone]: 'flex' },
+    minHeight: 60,
     flexShrink: 0,
     alignItems: 'center',
-    gap: 18,
-    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+    paddingInline: layout.pageGutter,
+  },
+  names: { display: 'flex', width: 148, flexDirection: 'column', gap: 9 },
+  filedHead: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    height: 46,
+    flexShrink: 0,
+    alignItems: 'center',
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.border,
-    backgroundColor: tokens.surface,
+    borderBlockEndColor: tokens.divider,
   },
-  names: { display: 'flex', width: 320, maxWidth: '60%', flexDirection: 'column', gap: 12 },
-  facts: {
-    display: { default: 'flex', [bench.narrow]: 'none' },
-    marginInlineStart: 'auto',
-    gap: 32,
-  },
-  fact: { display: 'flex', flexDirection: 'column', gap: 11 },
   body: {
     display: 'flex',
     minHeight: 0,
@@ -50,21 +50,19 @@ const styles = stylex.create({
     },
     flexShrink: 0,
     flexDirection: 'column',
-    paddingBlock: 14,
-    paddingInlineStart: { default: 28, [breakpoints.phone]: layout.pageGutter },
-    paddingInlineEnd: { default: 20, [breakpoints.phone]: layout.pageGutter },
+    paddingInline: { default: 24, [breakpoints.phone]: layout.pageGutter },
     backgroundColor: tokens.surface,
   },
   row: {
     display: 'flex',
     boxSizing: 'border-box',
-    height: 47,
+    height: 49,
     alignItems: 'center',
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
   },
-  name: { display: 'flex', width: 116, flexShrink: 0 },
+  name: { display: 'flex', width: 114, flexShrink: 0 },
   value: { display: 'flex', minWidth: 0, flexGrow: 1 },
   papers: {
     display: { default: 'flex', [breakpoints.phone]: 'none' },
@@ -112,7 +110,7 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: 'center',
     gap: 8,
-    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+    paddingInline: { default: 24, [breakpoints.phone]: layout.pageGutter },
     borderBlockStartWidth: 1,
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.border,
@@ -120,27 +118,31 @@ const styles = stylex.create({
   },
 })
 
+/** which claim it is, before it is known */
+export function BenchTitleOutline() {
+  return (
+    <div {...stylex.props(styles.title)}>
+      <OutlineRing size={38} thick={6} />
+      <div {...stylex.props(styles.names)}>
+        <Bone w={92} h={14} />
+        <Bone w={132} h={11} />
+      </div>
+    </div>
+  )
+}
+
 /** the claim, under the bar of the run it is one of */
 export function BenchSkeleton() {
   return (
     <Outline>
-      <div {...stylex.props(styles.head)}>
-        <OutlineRing size={52} thick={9} />
-        <div {...stylex.props(styles.names)}>
-          <Bone w="92%" h={16} />
-          <Bone w="64%" h={11} />
-        </div>
-        <div {...stylex.props(styles.facts)}>
-          {[148, 92, 34].map((wide) => (
-            <span key={wide} {...stylex.props(styles.fact)}>
-              <Bone w={48} h={10} />
-              <Bone w={wide} h={13} />
-            </span>
-          ))}
-        </div>
+      <div {...stylex.props(styles.hand)}>
+        <BenchTitleOutline />
       </div>
       <div {...stylex.props(styles.body)}>
         <div {...stylex.props(styles.filed)}>
+          <div {...stylex.props(styles.filedHead)}>
+            <Bone w={56} h={13} />
+          </div>
           {[44, 46, 22, 10, 14, 34].map((wide, row) => (
             <Wave key={wide} at={row} xstyle={styles.row}>
               <span {...stylex.props(styles.name)}>

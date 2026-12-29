@@ -1,11 +1,17 @@
 import { Schema } from 'effect'
 import { HttpApiEndpoint, HttpApiSchema } from 'effect/http-api'
-import { BadRequest, boundedText, uuidInput } from '@qualy/api-kit/schema'
+import {
+  BadRequest,
+  boundedText,
+  numberedPageOf,
+  numberedPageQuery,
+  uuidInput,
+} from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { ItemNotFound, ReviewNotFound } from '@qualy/plugin-assessment/errors'
-import { CharterNotFound } from '../errors.ts'
+import { CharterNotFound, DictionaryNotFound } from '../errors.ts'
 import { calledView } from './charters.ts'
-import { lookup } from './dictionaries.ts'
+import { cells, columns, lookup } from './dictionaries.ts'
 import { pointList } from './points.ts'
 
 // What a question is judged by, for those who read it: the clauses it goes by
@@ -111,5 +117,18 @@ export const readingEndpoints = [
     query: looked,
     success: lookup,
     error: [ReviewNotFound, BadRequest],
+  }).middleware(Authenticated),
+  // a list itself, for whoever has to see that something is not in it
+  HttpApiEndpoint.get('listRowsForClaim', `${ofClaim}/dictionaries/:dictionaryId/rows`, {
+    params: Schema.Struct({ instanceId: uuidInput, dictionaryId: uuidInput }),
+    query: Schema.Struct({
+      ...numberedPageQuery,
+      search: Schema.optional(boundedText(200)),
+    }),
+    success: Schema.Struct({
+      ...numberedPageOf(Schema.Struct({ key: Schema.String, number: Schema.Number, cells })).fields,
+      columns,
+    }),
+    error: [ReviewNotFound, DictionaryNotFound],
   }).middleware(Authenticated),
 ] as const

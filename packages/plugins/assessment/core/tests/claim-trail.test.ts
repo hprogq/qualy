@@ -131,7 +131,7 @@ describe('the way a claim went', () => {
 
   it('tells each round, the latest first, and what is ahead only of that one', () => {
     const [latest, first] = trailOf(twice, listed, 'zh-CN')
-    expect(latest!.round).toMatchObject({ no: 2, open: true })
+    expect(latest!.round).toMatchObject({ no: 2 })
     expect(drawn(latest!.rows)).toEqual([
       'sent 提交',
       'asked 班级审核',
@@ -141,7 +141,7 @@ describe('the way a claim went', () => {
       'now 一班 / 班长',
       'ahead 学院审定',
     ])
-    expect(first!.round).toMatchObject({ no: 1, open: false })
+    expect(first!.round).toMatchObject({ no: 1 })
     expect(drawn(first!.rows)).toEqual(['sent 提交', 'refused 班级审核'])
     expect(first!.rows[1]!.says).toEqual(['级别不符', '证书为市级'])
   })

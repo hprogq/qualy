@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -8,12 +8,9 @@ import { recognitionRows, type RecognitionSnapshot } from '../../entry/recogniti
 import type { HistoryDto, TrailRow } from '../../claims/sheet/trail.ts'
 import { TrailList } from '../../claims/sheet/TrailList.tsx'
 import { ReviewersNamed } from '../../claims/sheet/WhoseTurn.tsx'
-import { useWhen } from '@qualy/web-runtime/when'
-import { Long } from '../../claims/Long.tsx'
 import type { ReviewDto } from '../dto.ts'
 import type { Hints } from './hints.ts'
 import { AnswerLine, type ShowSpots } from './HintMarks.tsx'
-import type { WhyHere } from './why-here.ts'
 import * as m from '#messages'
 
 // How the claim came to stand here, round by round, with what only whoever
@@ -22,34 +19,6 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   tab: { paddingBlockStart: 8, paddingBlockEnd: 16 },
-  // ---- what brought it here, before the course of it ----
-  why: {
-    marginBlockStart: 8,
-    marginBlockEnd: 8,
-    paddingBlock: 12,
-    paddingInline: 14,
-    borderRadius: 12,
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
-    lineHeight: '22px',
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 9%, ${tokens.surface})`,
-    boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${tokens.warning} 30%, transparent)`,
-  },
-  whyHead: { display: 'flex', alignItems: 'baseline', gap: 12, fontWeight: 600 },
-  whyAt: {
-    flexShrink: 0,
-    marginInlineStart: 'auto',
-    fontSize: 12.5,
-    fontWeight: 400,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
-  },
-  whySays: { marginBlockStart: 4 },
-  whyFoot: {
-    marginBlockStart: 6,
-    fontSize: 13,
-    lineHeight: '20px',
-    color: tokens.surfaceMutedForeground,
-  },
   vote: {
     marginBlockStart: 6,
     paddingBlock: 8,
@@ -132,46 +101,17 @@ function DeterminedThen({
   )
 }
 
-/** what somebody disputes, or wants looked at again: it is read before anything else */
-function Why({ why, children }: { why: WhyHere; children: ReactNode }) {
-  const when = useWhen()
-  return (
-    <section data-testid="bench-why" data-why={why.kind} {...stylex.props(styles.why)}>
-      <div {...stylex.props(styles.whyHead)}>
-        {why.title}
-        <span {...stylex.props(styles.whyAt)}>{when.moment(Date.parse(why.at))}</span>
-      </div>
-      {why.says.map((said) => (
-        <div key={said} {...stylex.props(styles.whySays)}>
-          <Long text={said} lines={8} room={22} />
-        </div>
-      ))}
-      {why.foot !== null && (
-        <div {...stylex.props(styles.whyFoot)}>
-          <Long text={why.foot} lines={4} room={23} />
-        </div>
-      )}
-      {children}
-    </section>
-  )
-}
-
 export function CourseTab({
   review,
   history,
-  why,
   hints,
   onShow,
 }: {
   review: ReviewDto
   history: HistoryDto
-  why: WhyHere | null
   hints: Hints | null
   onShow: ShowSpots
 }) {
-  // a claim handed in again says so by its course alone: what was wrong with
-  // it and what was changed stand one under the other there
-  const above = why === null || why.kind === 'again' ? null : why
   // whom it waits for besides the reader, where this step is told apart from those to come
   const here = [...review.chain.normal, ...review.chain.escalation].find(
     (one) => one.id === review.chain.stageId,
@@ -228,16 +168,7 @@ export function CourseTab({
   }
   return (
     <div data-testid="bench-course" {...stylex.props(styles.tab)}>
-      {above !== null && (
-        <Why why={above}>
-          {answered(
-            history.rounds
-              .flatMap((round) => round.events)
-              .find((event) => event.at === above.at && event.kind !== 'submitted')?.id,
-          )}
-        </Why>
-      )}
-      <TrailList history={history} office={null} whole toldAt={above?.at ?? null} more={more} />
+      <TrailList history={history} office={null} recent={2} more={more} />
     </div>
   )
 }

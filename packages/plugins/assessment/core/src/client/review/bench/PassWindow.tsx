@@ -13,7 +13,6 @@ import { revisitOf, stageWord, stepAfter } from './route.ts'
 import type { Passing } from './use-passing.ts'
 import type { WindowSpot } from './use-spot.ts'
 import { Words } from './Words.tsx'
-import { worthWords } from './worth-words.ts'
 import * as m from '#messages'
 
 // Passing a claim: what it is determined as and what that comes to, why where
@@ -108,9 +107,8 @@ const styles = stylex.create({
 })
 
 function Values({ passing }: { passing: Passing }) {
-  const { determination } = passing
+  const { determination, worth } = passing
   const phone = useIsBelow(768)
-  const worth = worthWords(determination)
   return (
     <div data-testid="pass-values" {...stylex.props(styles.values)}>
       {determination.fields.map(({ id }) => {

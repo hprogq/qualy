@@ -20,6 +20,8 @@ export interface BenchKeys {
   readonly scroll: (by: PaperScroll, held: boolean) => boolean
   readonly turn: () => void
   readonly compare: () => void
+  /** through what there is to look at */
+  readonly walk: (by: 1 | -1) => void
   /** takes away whatever lies on top; false where nothing does */
   readonly close: () => boolean
 }
@@ -36,6 +38,8 @@ const LETTERS: Readonly<Record<string, (bench: BenchKeys) => void>> = {
   f: ({ wide }) => wide(),
   b: ({ turn }) => turn(),
   d: ({ compare }) => compare(),
+  n: ({ walk }) => walk(1),
+  p: ({ walk }) => walk(-1),
   '+': ({ size }) => size(1),
   '=': ({ size }) => size(1),
   '-': ({ size }) => size(-1),

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useApi, useRunApi } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useSettled } from '@qualy/ui/use-settled'
@@ -26,6 +27,17 @@ export type PreviewState =
   | { readonly kind: 'amount'; readonly amount: string }
 
 type Said = ApiResult<typeof assessmentApi, 'assessment', 'previewDetermination'>
+
+/** the amount some values came to, where they were asked about before; nothing is asked for it */
+export const useKnownAmount = (
+  instanceId: string,
+  values: Record<string, unknown> | null,
+): string | null => {
+  const known = useQueryClient().getQueryData<Said>(
+    previewKey(instanceId, values === null ? null : askedKey(values)),
+  )
+  return known?.amount ?? null
+}
 
 const stateOf = ({ refusal, issues, amount }: Said): PreviewState =>
   refusal !== null

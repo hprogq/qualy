@@ -46,6 +46,10 @@ const boxOf = (testId: string) =>
 const side = (face: string) =>
   page.getByTestId('bench-side').getByRole('tab', { name: new RegExp(`^${face}`) })
 
+/** one line of the claim */
+const field = (key: string) =>
+  document.querySelector<HTMLElement>(`[data-testid="bench-fields"] [data-field="${key}"]`)!
+
 const open = async (width: number, height: number, scene: Scene = {}) => {
   await page.viewport(width, height)
   const rendered = await openScene(scene)
@@ -56,11 +60,14 @@ const open = async (width: number, height: number, scene: Scene = {}) => {
 describe('the bench on a desk', () => {
   it('stands the claim, its papers and what it is read against beside each other', async () => {
     await open(1440, 900, { reviews: [withFiles()] })
-    await expect.element(title()).toMatchTextContent('全国大学生数学竞赛')
-    // whose it is and where they stand, how far it has come, and its figures
-    await expect.element(page.getByText('周予安').first()).toBeVisible()
-    await expect.element(page.getByText('2023011047')).toBeVisible()
-    await expect.element(page.getByText('当前环节：班级审核')).toBeVisible()
+    // over it the question, the step and how long it waited: what it says is on its lines
+    await expect.element(title()).toMatchTextContent('学科竞赛')
+    await expect.element(page.getByTestId('bench-state')).toHaveTextContent('班级审核')
+    await expect.element(page.getByTestId('bench-waits')).toMatchTextContent('已等待')
+    const subject = field('subject')
+    expect(subject.textContent).toContain('周予安')
+    expect(subject.textContent).toContain('2023011047')
+    expect(field('name').textContent).toContain('全国大学生数学竞赛')
     await expect.element(page.getByText('2026-01-01 至 2026-06-30').first()).toBeVisible()
     const filed = page.getByRole('region', { name: '申报内容' }).element().getBoundingClientRect()
     const [middle, rules] = [boxOf('bench-middle'), boxOf('bench-side')]
@@ -98,11 +105,11 @@ describe('the bench on a desk', () => {
   it('says what the claim is judged by, and the limits it stands under', async () => {
     await open(1440, 900)
     const rules = page.getByTestId('bench-basis')
-    await expect.element(rules.getByText('最多 3 条，已通过 0 条')).toBeVisible()
-    await expect.element(rules.getByText('「竞赛与科研」计分上限')).toBeVisible()
+    await expect.element(rules.getByText('每人 3 项，已通过 0 项')).toBeVisible()
+    await expect.element(rules.getByText('竞赛与科研上限')).toBeVisible()
     await expect.element(rules.getByText('10.00 分')).toBeVisible()
-    // a group without one is said to have none, not left out
-    await expect.element(rules.getByText('「能力拓展」计分上限')).toBeVisible()
+    // a group without a limit says nothing
+    await expect.element(rules.getByText('能力拓展上限')).not.toBeInTheDocument()
   })
 
   it('has what other plugins keep of it between the rule and the limits, and gives it the tab', async () => {
@@ -137,7 +144,7 @@ describe('the bench on a desk', () => {
       page.getByText(one, { exact: true }).element().getBoundingClientRect().top <
       page.getByText(other, { exact: true }).element().getBoundingClientRect().top
     expect(above('第十二条 学科竞赛获奖的，按级别计分。', '另有规定')).toBe(true)
-    expect(above('第 60 行', '每人可通过条数')).toBe(true)
+    expect(above('第 60 行', '申报上限')).toBe(true)
     const tab = page.getByTestId('bench-side').getByRole('tabpanel').element()
     tab.scrollTop = 300
     page
@@ -158,16 +165,22 @@ describe('the bench on a desk', () => {
 
   it('opens what has to be read at length beside the papers, and leaves them where they were', async () => {
     function Kept({ context }: { context: ReviewBasisContext }) {
+      const key = (id: string, name: string, says: string, sized: boolean) => (
+        <button
+          type="button"
+          aria-pressed={context.opened === id}
+          onClick={() => context.open({ key: id, name, sized })}
+        >
+          {says}
+        </button>
+      )
       return context.part({
         name: '另有规定',
         children: (
-          <button
-            type="button"
-            aria-pressed={context.opened === 'another/7'}
-            onClick={() => context.open({ key: 'another/7', name: '培训管理办法' })}
-          >
-            第七条
-          </button>
+          <>
+            {key('another/7', '培训管理办法', '第七条', true)}
+            {key('another/list', '培训目录', '目录', false)}
+          </>
         ),
       })
     }
@@ -189,6 +202,13 @@ describe('the bench on a desk', () => {
     // the reader sizes it as they do the papers
     await userEvent.keyboard('+')
     await expect.element(named('恢复为 100%')).toHaveTextContent('150%')
+    // another beside it, which has a size of its own
+    await page.getByRole('button', { name: '目录' }).click()
+    await expect.element(middle.getByText('another/list 的全文')).toBeVisible()
+    await expect.element(middle.getByText('another/7 的全文')).not.toBeVisible()
+    await expect.element(named('恢复为 100%')).not.toBeInTheDocument()
+    await named('关闭「培训目录」').click()
+    await clause.click()
     await userEvent.keyboard('{Escape}')
     await expect.element(middle.getByText('another/7 的全文')).not.toBeVisible()
     await expect.element(clause).toHaveAttribute('aria-pressed', 'false')
@@ -411,46 +431,49 @@ describe('what somebody filed again', () => {
 
   it('is told with why it came back, and read against the version before it', async () => {
     await open(1440, 900, again())
-    // beside the claim, by the course that opens by itself, and over its fields nowhere
-    const course = page.getByTestId('bench-course')
-    await expect.element(course).toMatchTextContent('申报内容与证明材料不一致')
-    await expect.element(course).toMatchTextContent('证书为省部级')
-    await expect.element(page.getByTestId('bench-why-line')).not.toBeVisible()
-    const row = document.querySelector<HTMLElement>('[data-field="level"]')!
+    // the reason is a line of the claim, before anything that was filed
+    const why = field('why:again')
+    expect(why.textContent).toContain('上一轮未通过')
+    expect(why.textContent).toContain('申报内容与证明材料不一致：证书为省部级')
+    const row = field('level')
     expect(row.dataset['changed']).toBe('true')
     expect(row.textContent).toContain('第 1 版为「国家级」')
+    const versus = page.getByTestId('versus')
+    await expect.element(versus).toMatchTextContent('对比第 1 版，1 处修改')
     // against nothing, at the key and at the choice
     await userEvent.keyboard('d')
     await expect.poll(() => row.dataset['changed']).toBeUndefined()
-    await expect.element(page.getByTestId('versus')).toHaveAttribute('data-versus', 'none')
-    await page.getByTestId('versus').click()
+    await expect.element(versus).toHaveAttribute('data-versus', 'none')
+    await versus.click()
     await page.getByRole('menuitem', { name: /第 1 版/ }).click()
     await expect.poll(() => row.dataset['changed']).toBe('true')
   })
 
-  it('says so in one line where its course has no place beside it, and leads there', async () => {
-    await open(1100, 800, again())
-    const line = page.getByTestId('bench-why-line')
-    await expect.element(line).toMatchTextContent('申报内容与证明材料不一致：证书为省部级')
-    await expect.element(page.getByTestId('bench-course')).not.toBeVisible()
-    await line.click()
-    await expect.element(page.getByTestId('bench-course')).toBeVisible()
+  it.each([
+    ['where there is no room for what stands beside it', 1100, 800],
+    ['in the hand', 390, 844],
+  ] as const)('says so %s', async (_where, width, height) => {
+    await open(width, height, again())
+    expect(field('why:again').textContent).toContain('申报内容与证明材料不一致：证书为省部级')
   })
 
-  it('opens the way it has come instead of the rules', async () => {
+  it('has the way it has come a press away from the rules', async () => {
     await open(1440, 900, again())
+    await expect.element(side('评审依据')).toHaveAttribute('aria-selected', 'true')
+    await userEvent.keyboard('b')
     await expect.element(side('审核过程')).toHaveAttribute('aria-selected', 'true')
     const course = page.getByTestId('bench-course')
     await expect.element(course.getByText('证书为省部级')).toBeVisible()
-    // what a round before it determined, by the names it had then
+    // the round before this one stands open as well, and any older one is a line to press
+    const older = course.getByRole('button', { name: /^第 0 轮/ })
+    await expect.element(older).toHaveAttribute('aria-expanded', 'false')
+    await older.click()
+    // what it determined, by the names it had then
     await course.getByRole('button', { name: '认定结果' }).click()
     await expect.element(course.getByText('当时的赛事级别')).toBeVisible()
     await expect.element(course.getByText('国家级（旧）')).toBeVisible()
     await userEvent.keyboard('b')
     await expect.element(side('其他申报')).toHaveAttribute('aria-selected', 'true')
-    // its round is a key to the same account
-    await named('第 2 轮').first().click()
-    await expect.element(side('审核过程')).toHaveAttribute('aria-selected', 'true')
   })
 })
 
@@ -539,10 +562,12 @@ describe('a claim handed on to be judged by others', () => {
           }),
       },
     })
-    const why = page.getByTestId('bench-why')
-    await expect.element(why).toHaveAttribute('data-why', 'raised')
-    await expect.element(why).toMatchTextContent('由张老师提出，原因为「材料真实性存疑」。')
-    // the way it came opens by itself, with each member's own word
+    const why = field('why:raised').textContent
+    expect(why).toContain('复核理由')
+    expect(why).toContain('请核实主办单位')
+    expect(why).toContain('由张老师提出，原因为「材料真实性存疑」。')
+    // the way it came has each member's own word
+    await side('审核过程').click()
     const votes = page.getByTestId('course-vote')
     await expect.poll(() => votes.elements().length).toBe(2)
     await expect.element(votes.nth(1)).toMatchTextContent('不同意通过')
@@ -846,7 +871,7 @@ describe('a claim that is not the reader’s to decide', () => {
     await expect.element(page.getByRole('dialog', { name: '通过' })).toBeVisible()
     here = 'college'
     Effect.runSync(Queue.offer(line, { kind: 'review-instance-changed' }))
-    await expect.element(page.getByText('当前环节：学院审核')).toBeVisible()
+    await expect.element(page.getByTestId('bench-state')).toHaveTextContent('学院审核')
     await expect.element(page.getByText('该申报的审核环节已变化，请重新核对')).toBeVisible()
     expect(page.getByTestId('decision').elements()).toHaveLength(0)
     await userEvent.keyboard('a')
@@ -909,7 +934,7 @@ describe('the bench in the hand', () => {
     await expect.element(page.getByTestId('bench-basis')).toBeVisible()
     await face('审核过程').click()
     // the figures the head has no room for stand over the course
-    await expect.element(page.getByTestId('bench-face').getByText('已等待')).toBeVisible()
+    await expect.element(page.getByTestId('bench-face').getByText(/已等待/)).toBeVisible()
     await face('其他申报').click()
     await expect.element(page.getByTestId('other-claim')).toBeVisible()
     expect(document.documentElement.scrollWidth).toBe(390)

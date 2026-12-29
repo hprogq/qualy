@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { litOf, turnedPlace } from '../src/client/review/bench/lit.ts'
-import type { Hints } from '../src/client/review/bench/hints.ts'
+import { type ReviewBasisContext, reviewBasisSlot } from '../src/surfaces.ts'
 import {
   batchOf,
   DEFAULT_VIEWPORT,
@@ -100,37 +100,68 @@ const open = async (scene: Scene = {}, width = 1440, height = 900) => {
 const row = (key: string) =>
   document.querySelector<HTMLElement>(`[data-testid="bench-fields"] [data-field="${key}"]`)
 const toneAt = (key: string) => row(key)?.querySelector<HTMLElement>('[data-hint]')?.dataset['hint']
+/** over the score: what belongs to no field, and how far to rely on any of it */
 const foot = () => page.getByTestId('bench-hints')
+/** over the fields: how much there is to look at, and the way through it */
+const head = () => page.getByTestId('bench-hints-head')
 
 describe('the hints of the bench', () => {
   it('are not there for a claim nobody looked at, and take no room', async () => {
     await open()
     await expect.element(page.getByTestId('bench-worth')).toBeVisible()
     expect(foot().elements()).toHaveLength(0)
-    expect(row('subject')).toBeNull()
+    expect(head().elements()).toHaveLength(0)
+    // whose it is stands there whether anybody looked or not, and so does the place for a mark
+    expect(row('subject')!.textContent).toContain('周予安')
     expect(document.querySelector('[data-hint]')).toBeNull()
   })
 
-  it('stand beside each field, with what the material says instead', async () => {
+  it('stand beside each field, with words only where the material says something else', async () => {
     await open({ hints: hintsOf() })
     await expect.element(foot()).toBeVisible()
-    expect(['subject', 'name', 'level'].map(toneAt)).toEqual(['same', 'unsaid', 'odd'])
-    // whose it is has a row only here: it is held against the material like a field
-    expect(row('subject')!.textContent).toContain('周予安')
-    expect(row('subject')!.textContent).toContain('材料中为「Zhou Yuan」')
-    expect(row('level')!.textContent).toContain('材料中为「省部级」')
+    expect(['subject', 'name', 'level'].map(toneAt)).toEqual(['same', undefined, 'odd'])
+    expect(row('subject')!.textContent).not.toContain('Zhou Yuan')
+    expect(row('level')!.textContent).toContain('材料载明 省部级')
     expect(row('level')!.dataset['odd']).toBe('true')
     // a file is held against nothing
     expect(row('proof')!.querySelector('[data-hint]')).toBeNull()
-    await expect.element(foot().getByText('1 项一致')).toBeVisible()
-    await expect.element(foot().getByText('1 项需核对')).toBeVisible()
+    await expect.element(head()).toMatchTextContent('核对提示 1 处待确认')
     await expect.element(foot().getByText('提示可能有误，请以材料原件为准。')).toBeVisible()
+  })
+
+  it('are gone through one after another, each lit where it stands and nothing besides', async () => {
+    await open({
+      hints: hintsOf({
+        notices: [{ kind: 'void', note: '盖有“作废”字样', at: [spot()] }],
+      }),
+      reviews: [{ ...withFiles({ supplements: [] }), recognitionForm: null }],
+    })
+    const here = () =>
+      [...document.querySelectorAll('[data-testid="bench-fields"] [data-field][aria-current]')].map(
+        (one) => (one as HTMLElement).dataset['field'],
+      )
+    await expect.element(head()).toMatchTextContent('2 处待确认')
+    expect(here()).toEqual([])
+    await page.getByRole('button', { name: '下一处' }).click()
+    await expect.element(head()).toMatchTextContent('第 1 处，共 2 处')
+    expect(here()).toEqual(['level'])
+    await userEvent.keyboard('n')
+    await expect.element(head()).toMatchTextContent('第 2 处，共 2 处')
+    expect(here()).toEqual([])
+    await expect
+      .element(foot().getByRole('button', { name: /盖有“作废”字样/ }))
+      .toHaveAttribute('aria-current', 'true')
+    // round again, and back
+    await userEvent.keyboard('n')
+    expect(here()).toEqual(['level'])
+    await userEvent.keyboard('p')
+    await expect.element(head()).toMatchTextContent('第 2 处，共 2 处')
   })
 
   it('offer a value, which is taken only by a press and can be taken back', async () => {
     await open({ hints: hintsOf() })
     const offer = page.getByTestId('proposal')
-    await expect.element(offer).toMatchTextContent('建议 省部级')
+    await expect.element(offer).toMatchTextContent('采用 省部级')
     await expect.element(offer).toHaveAccessibleName('认定级别：填入建议值 省部级')
     const says = () => row('level')!.querySelector('[data-slot="select-trigger"]')!.textContent
     expect(says()).toContain('国家级')
@@ -156,39 +187,50 @@ describe('the hints of the bench', () => {
   ] as const)('say what a value was worked out by: $says', async ({ by, says }) => {
     const [value] = hintsOf().values
     await open({ hints: hintsOf({ values: [{ ...value!, by }] }) })
-    await expect.element(page.getByText(says, { exact: true })).toBeVisible()
+    await expect.element(page.getByTestId('proposal')).toHaveAttribute('title', says)
   })
 
-  it('list the conditions, those that are met folded away among many', async () => {
+  it('count what the claim is judged by like the fields, and go through it as it stands there', async () => {
     const condition = (n: number, says: HintsDto['conditions'][number]['says']) => ({
       basisId: `c${String(n)}`,
       text: `第 ${String(n)} 项条件`,
       says,
-      note: says === 'met' ? '看到印章' : '已过有效期',
+      note: says === 'met' ? '看到印章' : `第 ${String(n)} 项不符`,
       at: [spot()],
     })
+    // drawn by whoever keeps them, and not in the order they were looked at
+    const Kept = ({ context }: { context: ReviewBasisContext }) =>
+      context.part({
+        name: '另有规定',
+        looked: context.looked,
+        children: [4, 2, 1].map((n, at) =>
+          context.point({ id: `c${String(n)}`, text: `第 ${String(n)} 项条件`, number: at + 1 }),
+        ),
+      })
     await open({
       hints: hintsOf({
-        conditions: [
-          condition(1, 'met'),
-          condition(2, 'met'),
-          condition(3, 'unmet'),
-          condition(4, 'unclear'),
-        ],
+        fields: [],
+        values: [],
+        conditions: [condition(1, 'met'), condition(2, 'unmet'), condition(4, 'unmet')],
       }),
+      slots: { [reviewBasisSlot.key]: Kept },
     })
-    const list = page.getByTestId('bench-conditions')
-    await expect.element(list.getByText('第 3 项条件')).toBeVisible()
-    const shown = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-condition]')].map(
-        ({ dataset }) => dataset['condition'],
+    await expect.element(head()).toMatchTextContent('2 处待确认')
+    expect(document.querySelector('[data-testid="bench-fields"]')!.textContent).not.toContain(
+      '第 2 项条件',
+    )
+    const rules = page.getByRole('region', { name: '另有规定' })
+    // what holds is a mark, and what does not says why
+    await expect.element(rules.getByText('第 4 项不符')).toBeVisible()
+    await expect.element(rules.getByText('看到印章')).not.toBeInTheDocument()
+    const here = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-condition][aria-current]')].map(
+        ({ dataset }) => dataset['doubt'],
       )
-    expect(shown()).toEqual(['unmet', 'unclear'])
-    await list.getByRole('button', { name: '另有 2 条符合' }).click()
-    expect(shown()).toEqual(['unmet', 'unclear', 'met', 'met'])
-    // they count like the fields do
-    await expect.element(foot().getByText('3 项一致')).toBeVisible()
-    await expect.element(foot().getByText('2 项需核对')).toBeVisible()
+    await userEvent.keyboard('n')
+    await expect.poll(here).toEqual(['c4'])
+    await userEvent.keyboard('n')
+    await expect.poll(here).toEqual(['c2'])
   })
 
   it('say what is wrong with the material, and what of it was not looked at', async () => {
@@ -209,10 +251,17 @@ describe('the hints of the bench', () => {
       '盖有「作废」字样',
       '材料 2 已加密，无法读取。',
       '材料 1 页数较多，只核对了前 10 页。',
-      '未能核对',
     ]) {
       await expect.element(foot().getByText(said)).toBeVisible()
     }
+    await expect.element(head()).toMatchTextContent('3 处待确认')
+    // folded away it still says how many there are
+    await foot().getByRole('button', { name: '收起' }).click()
+    await expect.element(foot().getByText('盖有「作废」字样')).not.toBeInTheDocument()
+    await foot()
+      .getByRole('button', { name: /3 处待确认/ })
+      .click()
+    await expect.element(foot().getByText('盖有「作废」字样')).toBeVisible()
   })
 
   it('grow while somebody is still at it, and come when they are there', async () => {
@@ -229,7 +278,7 @@ describe('the hints of the bench', () => {
     // it is open before somebody who decides, and that is said once
     expect(wanted.mock.calls.map(([asked]) => asked.params.instanceId)).toEqual([roundId(1)])
     done = true
-    await expect.element(foot().getByText('1 项一致'), { timeout: 8_000 }).toBeVisible()
+    await expect.element(head().getByText('1 处待确认'), { timeout: 8_000 }).toBeVisible()
   })
 
   it('say what is being done and how far it is, and go on to the next piece', async () => {
@@ -239,7 +288,7 @@ describe('the hints of the bench', () => {
     const read = vi.fn(() => Effect.succeed({ advice: [said.at(0)!] }))
     await open({ stubs: { getReviewAdvice: read } })
     const pieces = () =>
-      [...foot().element().querySelectorAll('[data-slot="strip"] [data-tone]')].map(
+      [...head().element().querySelectorAll('[data-slot="strip"] [data-tone]')].map(
         (one) => (one as HTMLElement).dataset['tone'],
       )
     await expect.element(foot().getByText('正在读取材料，已读 1 页，共 2 页')).toBeVisible()
@@ -249,21 +298,20 @@ describe('the hints of the bench', () => {
     expect(pieces()).toEqual(['past', 'past', 'past', 'ink', 'ahead', 'ahead'])
     // and what was found is there by itself
     said.shift()
-    await expect.element(foot().getByText('1 项一致'), { timeout: 5_000 }).toBeVisible()
+    await expect.element(head().getByText('1 处待确认'), { timeout: 5_000 }).toBeVisible()
     expect(pieces()).toEqual([])
   })
 
   it('say so at the top of a phone, before anything is scrolled', async () => {
     const progress = { says: '正在比对填写内容', done: 3, of: 6 }
     await open({ hints: hintsOf({ state: 'working', progress, fields: [], values: [] }) }, 390, 760)
-    const head = page.getByTestId('bench-hints-head')
-    await expect.element(head.getByText('正在核对')).toBeVisible()
-    const [bar, body] = [head, page.getByTestId('bench-face')].map((one) =>
+    await expect.element(head().getByText('核对提示中')).toBeVisible()
+    const [bar, body] = [head(), page.getByTestId('bench-face')].map((one) =>
       one.element().getBoundingClientRect(),
     )
     expect(bar!.bottom).toBeLessThanOrEqual(body!.top + 1)
     // and only once
-    expect(head.elements()).toHaveLength(1)
+    expect(head().elements()).toHaveLength(1)
   })
 
   it('come to a claim nobody had looked at, once it is opened', async () => {
@@ -330,7 +378,7 @@ describe('the hints of the bench', () => {
     await open({ hints: hintsOf(), reviews: [{ ...files, recognitionForm: null }] }, 1440, 700)
     const reading = () =>
       document.querySelector('[data-testid="paper-key"][aria-current="true"]')?.textContent
-    await page.getByRole('button', { name: '材料中为「省部级」' }).click()
+    await page.getByRole('button', { name: '材料载明 省部级' }).click()
     await expect.poll(reading).toContain('证明-two.txt')
   })
 
@@ -338,29 +386,18 @@ describe('the hints of the bench', () => {
     await open({ hints: hintsOf() }, 390, 844)
     await expect.element(foot()).toBeVisible()
     expect(toneAt('level')).toBe('odd')
-    await userEvent.click(page.getByRole('button', { name: '材料中为「省部级」' }))
+    await userEvent.click(page.getByRole('button', { name: '材料载明 省部级' }))
     await expect.element(page.getByTestId('papers-sheet')).toBeVisible()
   })
 })
 
 describe('places in the papers', () => {
-  const said = hintsOf()
-  const hints = {
-    field: (key: string) => said.fields.find(({ field }) => field === key),
-    conditions: [],
-  } as unknown as Hints
-
-  it('stand out where the material says something else, and where the reader pressed', () => {
-    const keys = ['subject', 'name', 'level']
-    expect([...litOf(hints, keys, null)]).toEqual([
-      [two.id, [{ page: 1, place: [100, 200, 400, 240], tone: 'odd', on: false }]],
+  it('stand out for the one hint the reader is at, and for no other', () => {
+    expect(litOf(null).size).toBe(0)
+    const { at } = hintsOf().fields[2]!
+    expect([...litOf({ key: 'level', spots: at, tone: 'odd' })]).toEqual([
+      [two.id, [{ page: 1, place: [100, 200, 400, 240], tone: 'odd' }]],
     ])
-    const pressed = { key: 'level', spots: said.fields[2]!.at, tone: 'odd' as const }
-    // one place, and once
-    expect(litOf(hints, keys, pressed).get(two.id)).toEqual([
-      { page: 1, place: [100, 200, 400, 240], tone: 'odd', on: true },
-    ])
-    expect(litOf(null, keys, null).size).toBe(0)
   })
 
   it('turn with their paper', () => {

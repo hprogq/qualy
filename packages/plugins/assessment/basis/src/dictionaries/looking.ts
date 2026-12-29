@@ -7,8 +7,9 @@ import type { LibraryContext } from '../charters/context.ts'
 import type { RoundReach } from '../charters/round-reach.ts'
 import { boundRows } from './binding.ts'
 import { type Cells, type Column, readCells } from './columns.ts'
-import { columnsOf, editionOf, rowsByKey } from './db.ts'
+import { columnsOf, countRows, editionOf, pageOfRows, rowsByKey } from './db.ts'
 import { listNames, type Near, nameColumns, NEAREST, nearest } from './finding.ts'
+import { type Asked, windowOf } from './library.ts'
 
 // What the dictionaries of a question have for the words of a claim.
 //
@@ -34,6 +35,19 @@ export interface Lookup {
   readonly rows: readonly FoundRow[]
 }
 
+/** rows as whoever only reads them has them */
+export interface ReadPage {
+  readonly columns: readonly Column[]
+  readonly items: readonly {
+    readonly key: string
+    readonly number: number
+    readonly cells: Cells
+  }[]
+  readonly total: number
+  readonly page: number
+  readonly pageSize: number
+}
+
 export interface LookupMethods {
   /**
    * The rows nearest to some words. They are a hint and nothing is counted
@@ -48,6 +62,14 @@ export interface LookupMethods {
     /** one of them alone; all of the question's where it is missing */
     dictionaryId?: string,
   ) => Effect.Effect<Lookup>
+  /** a page of one of the question's lists as it stands in the edition the question goes by; null for another */
+  readonly read: (
+    tenantId: string,
+    batchId: string,
+    itemId: string,
+    dictionaryId: string,
+    asked: Asked & { readonly search?: string | undefined },
+  ) => Effect.Effect<ReadPage | null>
   /** the same for whoever runs the round */
   readonly tryLookup: (
     as: Principal,
@@ -120,6 +142,32 @@ export const makeLookup = Effect.fnUntraced(function* (
 
   return {
     lookUp,
+    read: Effect.fn('Dictionaries.read')((tenantId, batchId, itemId, dictionaryId, asked) =>
+      withDb(
+        Effect.gen(function* () {
+          const bound = (yield* boundRows(tenantId, batchId, itemId)).find(
+            ({ id }) => id === dictionaryId,
+          )
+          const edition = bound && (yield* editionOf(tenantId, bound.editionId))
+          if (!edition) return null
+          const search = asked.search?.trim() ?? ''
+          const total = yield* countRows(tenantId, edition, search)
+          const { page, offset, size } = windowOf(asked, total)
+          const rows = yield* pageOfRows(tenantId, edition, { search, limit: size, offset })
+          return {
+            columns: edition.columns,
+            items: rows.map(({ key, number, cells }) => ({
+              key,
+              number,
+              cells: readCells(edition.columns, cells).cells,
+            })),
+            total,
+            page,
+            pageSize: size,
+          }
+        }),
+      ),
+    ),
     tryLookup: Effect.fn('Dictionaries.tryLookup')(function* (as, batchId, itemId, words) {
       yield* withDb(
         Effect.andThen(

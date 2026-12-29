@@ -54,4 +54,12 @@ export const readingHandlers = handlersOf({
       dictionaryId: query.dictionary,
     })
   }),
+
+  listRowsForClaim: Effect.fn('assessmentBasis.listRowsForClaim.handler')(function* ({
+    params,
+    query,
+  }) {
+    const reading = yield* BasisReading
+    return yield* reading.rows(yield* CurrentUser, params.instanceId, params.dictionaryId, query)
+  }),
 })

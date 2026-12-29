@@ -3,7 +3,7 @@ import { type AtomicSchema, choiceLabel, declaredTitle, kindOf } from '@qualy/va
 import { useLocale } from '@qualy/web-i18n'
 import { draftsFromFields, type FieldDraft, materializeFields } from '@qualy/web-value-form/model'
 import type { ReviewDto } from '../dto.ts'
-import { useDeterminationPreview } from '../decide/use-determination-preview.ts'
+import { useDeterminationPreview, useKnownAmount } from '../decide/use-determination-preview.ts'
 import type { WordedDecision } from '../decide/worded.ts'
 import { changedSeedKeys, recognitionProblemText } from '../recognition.ts'
 import * as m from '#messages'
@@ -44,6 +44,8 @@ export const useDetermination = (
     !review.capabilities.canDecide ? null : form === null ? {} : values,
     review.capabilities.canDecide && locked === null && fields.length > 0,
   )
+  const first = useMemo(() => materializeFields(fields, blank).value, [fields, blank])
+  const firstAmount = useKnownAmount(review.id, form === null ? null : first)
   const nameOf = (id: string) => {
     const field = fields.find((one) => one.id === id)
     return field === undefined ? id : (declaredTitle(field.schema, locale) ?? id)
@@ -78,6 +80,8 @@ export const useDetermination = (
     /** the values to decide with; null while one of them cannot be taken */
     values,
     preview,
+    /** what the values it was opened with came to; null where nobody knows */
+    firstAmount,
     /** the ones that say something else than they were opened with */
     changed: values === null || locked !== null ? [] : changedSeedKeys(seed, values),
     /** what keeps a value from being taken: words, or null where it is only still to be filled in */

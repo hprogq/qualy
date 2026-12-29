@@ -30,7 +30,7 @@ const styles = stylex.create({
       default: 0,
       [breakpoints.phone]: 'max(12px, env(safe-area-inset-bottom))',
     },
-    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
+    paddingInline: { default: 24, [breakpoints.phone]: layout.pageGutter },
     borderBlockStartWidth: 1,
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.border,
@@ -45,13 +45,13 @@ const styles = stylex.create({
     fontWeight: 600,
   },
   open: { backgroundColor: tokens.surfaceMuted },
-  // told apart from the ones that may be pressed, and answering all the same
-  blocked: {
+  // told apart from the ones that may be pressed at once, and answering all the same
+  quiet: {
     color: tokens.mutedForeground,
     backgroundColor: { default: tokens.surfaceInset, ':hover': tokens.surfaceInset },
-    cursor: 'not-allowed',
   },
-  capBlocked: { opacity: 0.55 },
+  blocked: { cursor: 'not-allowed' },
+  capQuiet: { opacity: 0.55 },
   cap: { display: { default: 'inline-flex', [breakpoints.phone]: 'none' } },
   says: {
     minWidth: 0,
@@ -77,10 +77,13 @@ const KEYS: readonly {
 
 export function ActFoot({
   review,
+  owes,
   open,
   onAct,
 }: {
   review: ReviewDto
+  /** what an approval still waits for: its key is quiet until then, and leads to it all the same */
+  owes: string | undefined
   /** the one whose window stands open */
   open: BenchAct | null
   onAct: (act: BenchAct) => void
@@ -90,12 +93,15 @@ export function ActFoot({
       {KEYS.map(({ act, word, letter, strong = false }) => {
         const why = whyNot(review, act)
         const blocked = why !== undefined
+        const waits = act === 'approve' && !blocked ? owes : undefined
+        const quiet = blocked || (waits !== undefined && open !== act)
+        const says = why ?? (open === act ? undefined : waits)
         const key = (
           <Button
             key={act}
             // the one that settles it is filled until some window is open:
             // then the key to press is in that window
-            variant={act === 'approve' && open === null && !blocked ? 'default' : 'outline'}
+            variant={act === 'approve' && open === null && !quiet ? 'default' : 'outline'}
             aria-expanded={open === act}
             // in reach all the same: hovered or pressed, it says why it does nothing
             aria-disabled={blocked || undefined}
@@ -106,20 +112,21 @@ export function ActFoot({
                 styles.key,
                 strong && styles.strong,
                 open === act && styles.open,
+                quiet && styles.quiet,
                 blocked && styles.blocked,
               ).className
             }
           >
             {word()}
-            <Kbd xstyle={[styles.cap, blocked && styles.capBlocked]}>{letter}</Kbd>
+            <Kbd xstyle={[styles.cap, quiet && styles.capQuiet]}>{letter}</Kbd>
           </Button>
         )
         return [
           act === 'reject' && <span key="grow" {...stylex.props(styles.grow)} />,
-          blocked ? (
+          says !== undefined ? (
             <Tooltip key={act}>
               <TooltipTrigger asChild>{key}</TooltipTrigger>
-              <TooltipContent>{why}</TooltipContent>
+              <TooltipContent>{says}</TooltipContent>
             </Tooltip>
           ) : (
             key

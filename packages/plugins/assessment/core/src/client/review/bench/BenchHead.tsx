@@ -11,18 +11,19 @@ import { KeysList } from './KeysList.tsx'
 import { RunStrip } from './RunStrip.tsx'
 import * as m from '#messages'
 
-// The bar over a claim: the way out, which question it is on, how far the
-// run has got, and the ways through it.
+// The one bar over a claim: the way out, which question it is on and at which
+// step, how long it has waited, how far the run has got, and the ways through
+// it.
 
 const styles = stylex.create({
   bar: {
     display: 'flex',
     boxSizing: 'border-box',
-    height: 52,
+    height: 64,
     flexShrink: 0,
     alignItems: 'center',
-    gap: 14,
-    paddingInlineStart: 20,
+    gap: 15,
+    paddingInlineStart: 22,
     paddingInlineEnd: 16,
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
@@ -36,26 +37,18 @@ const styles = stylex.create({
     gap: 8,
     paddingInlineStart: 8,
     paddingInlineEnd: 10,
-    fontWeight: 400,
-    color: tokens.surfaceMutedForeground,
+    fontWeight: 500,
   },
   rule: {
-    display: { default: 'block', [bench.narrow]: 'none' },
     width: 1,
-    height: 16,
+    height: 22,
     flexShrink: 0,
     backgroundColor: tokens.border,
   },
-  path: {
-    display: { default: 'block', [bench.narrow]: 'none' },
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    fontSize: 13,
-    color: tokens.mutedForeground,
-  },
-  grow: { flexGrow: 1 },
+  // the ring takes a thing or two with it as the claim before it leaves
+  claim: { display: 'flex', minWidth: 0, flexGrow: 1, alignItems: 'center', gap: 15 },
+  waits: { marginInlineStart: 'auto' },
+  run: { display: 'flex', flexShrink: 0, width: { default: 150, [bench.narrow]: 90 } },
   place: {
     height: 34,
     flexShrink: 0,
@@ -64,7 +57,6 @@ const styles = stylex.create({
     fontWeight: 500,
     fontVariantNumeric: 'tabular-nums',
   },
-  placeGlyph: { width: 14, height: 14, color: tokens.mutedForeground },
   side: {
     display: { default: 'none', [bench.narrow]: 'inline-flex' },
     height: 34,
@@ -77,7 +69,8 @@ const styles = stylex.create({
 })
 
 export function BenchHead({
-  path,
+  claim,
+  waits,
   run,
   handled,
   side,
@@ -87,8 +80,10 @@ export function BenchHead({
   onBack,
   onMove,
 }: {
-  /** the groups its question stands in, and the question */
-  path: string
+  /** which question it is on, and at which step it stands */
+  claim: ReactNode
+  /** and how long it has waited there */
+  waits: ReactNode
   /** where it stands in the run; null for one opened from elsewhere */
   run: BenchRun | null
   handled: readonly Decided[]
@@ -114,13 +109,16 @@ export function BenchHead({
         {m.review_tab()}
       </Button>
       <span aria-hidden {...stylex.props(styles.rule)} />
-      <span title={path} {...stylex.props(styles.path)}>
-        {path}
-      </span>
-      <span {...stylex.props(styles.grow)} />
+      <div data-arrives="" {...stylex.props(styles.claim)}>
+        {claim}
+        <div {...stylex.props(styles.waits)}>{waits}</div>
+      </div>
       {run !== null && (
         <>
-          <RunStrip handled={handled} at={run.at} total={run.total} />
+          <span aria-hidden {...stylex.props(styles.rule)} />
+          <span {...stylex.props(styles.run)}>
+            <RunStrip handled={handled} at={run.at} total={run.total} room={20} fill />
+          </span>
           <Popover
             open={listed === 'queue'}
             onOpenChange={(open) => onListed(open ? 'queue' : null)}
@@ -133,7 +131,6 @@ export function BenchHead({
                 className={stylex.props(styles.place).className}
               >
                 {m.bench_placeShort({ at: run.at + 1, total: run.total })}
-                <ChevronDownIcon aria-hidden {...stylex.props(styles.placeGlyph)} />
               </Button>
             </PopoverTrigger>
             <PopoverContent

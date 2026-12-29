@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { useList } from '@qualy/web-i18n'
 import type { FieldDraft } from '@qualy/web-value-form/model'
 import type { WordedDecision } from '../decide/worded.ts'
 import type { ReviewDto } from '../dto.ts'
 import { type DraftReceipt, stageDraftId, useLocalDraft } from '../use-draft.ts'
 import { useDetermination } from './use-determination.ts'
+import { worthWords } from './worth-words.ts'
 
 // Everything an approval is made of, from the first value typed beside the
 // claim to the word that goes with it. Kept on this device as one draft,
@@ -15,6 +17,7 @@ export const usePassing = (review: ReviewDto, held: WordedDecision | undefined) 
   const [comment, setComment] = useState(held?.comment ?? '')
   const [why, setWhy] = useState(held?.recognition?.reason ?? '')
   const { drafts, blank, locked, values, changed, preview } = determination
+  const worth = worthWords(determination, useList())
   const draft = useLocalDraft<{
     comment: string
     reason: string
@@ -40,6 +43,10 @@ export const usePassing = (review: ReviewDto, held: WordedDecision | undefined) 
   const determined = review.recognitionForm === null || values !== null
   return {
     determination,
+    /** what it comes to as it is determined now, or why it comes to nothing */
+    worth,
+    /** why it cannot be passed as it is determined now; undefined where it can */
+    owes: worth.tone === 'bad' ? worth.says : undefined,
     comment,
     setComment,
     why,

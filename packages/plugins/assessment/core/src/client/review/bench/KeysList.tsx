@@ -37,6 +37,7 @@ export function KeysList() {
     [['F'], m.bench_keyWide()],
     [['B'], m.bench_keyTurn()],
     [['D'], m.bench_keyCompare()],
+    [['N', 'P'], m.bench_keyWalk()],
     [['Esc'], m.bench_keyClose()],
   ]
   return (

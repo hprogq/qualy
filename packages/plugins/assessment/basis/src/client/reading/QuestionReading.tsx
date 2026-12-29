@@ -146,9 +146,7 @@ export default function QuestionReading({ context }: { context: QuestionReadingC
           </Button>
         }
       >
-        {shown !== null && (
-          <ClauseSheet key={shown.id} titled={false} itemId={context.itemId} clause={shown} />
-        )}
+        {shown !== null && <ClauseSheet key={shown.id} itemId={context.itemId} clause={shown} />}
       </FormDialog>
       <FormDialog
         open={list !== null}

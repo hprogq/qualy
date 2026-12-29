@@ -122,7 +122,7 @@ describe('determining a claim', () => {
     await open()
     expect(box('rec-place').getAttribute('aria-invalid')).toBe('true')
     expect(trigger('rec-level').getAttribute('aria-invalid')).not.toBe('true')
-    await expect.element(page.getByTestId('bench-worth')).toMatchTextContent('认定字段填写不完整')
+    await expect.element(page.getByTestId('bench-worth')).toMatchTextContent('请填写认定序位')
     await userEvent.fill(box('rec-place'), '2')
     await expect.poll(() => box('rec-place').getAttribute('aria-invalid')).not.toBe('true')
     await userEvent.fill(box('rec-place'), '40')
@@ -338,7 +338,7 @@ describe('determining a claim', () => {
   it('asks nothing of a question that determines nothing, and sends nothing of it', async () => {
     const decided = answered()
     await open({ reviews: [reviewOf()], stubs: { decideReview: decided } })
-    expect(page.getByRole('columnheader', { name: '认定结果' }).elements()).toHaveLength(0)
+    expect(page.getByRole('columnheader', { name: '认定' }).elements()).toHaveLength(0)
     await userEvent.keyboard('a')
     await decide().click()
     await expect.poll(() => decided.mock.calls.length, OUT).toBe(1)

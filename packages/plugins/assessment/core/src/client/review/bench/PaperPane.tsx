@@ -44,8 +44,10 @@ const styles = stylex.create({
     lineHeight: '18px',
     textAlign: 'center',
     fontVariantNumeric: 'tabular-nums',
-    color: tokens.primaryForeground,
-    backgroundColor: tokens.primary,
+    fontWeight: 600,
+    color: tokens.surfaceMutedForeground,
+    backgroundColor: tokens.surface,
+    boxShadow: `0 0 0 1px ${tokens.border}`,
   },
   name: {
     minWidth: 0,
@@ -54,7 +56,6 @@ const styles = stylex.create({
     whiteSpace: 'nowrap',
     fontWeight: 500,
   },
-  size: { flexShrink: 0, color: tokens.mutedForeground },
   // which field of the claim it answers
   of: {
     minWidth: 48,
@@ -124,7 +125,6 @@ const styles = stylex.create({
   litSame: { borderColor: '#17946a', backgroundColor: 'rgb(23 148 106 / 0.13)' },
   litUnsaid: { borderColor: '#6f6d69', backgroundColor: 'rgb(111 109 105 / 0.13)' },
   // the one that was pressed, on whatever colour the paper is
-  litOn: { boxShadow: '0 0 0 3px rgb(255 255 255 / 0.75), 0 2px 10px rgb(0 0 0 / 0.3)' },
   viewer: { display: 'block', width: '100%', height: '100%', borderWidth: 0 },
   waiting: {
     position: 'absolute',
@@ -214,17 +214,13 @@ function Picture({
       />
       {/* not before the picture has said how tall it is: they would stand elsewhere */}
       {ratio !== null &&
-        lit.map(({ place, tone, on }) =>
+        lit.map(({ place, tone }) =>
           place === null ? null : (
             <span
               key={place.join(' ')}
               aria-hidden
-              data-spot={on ? 'on' : tone}
-              {...stylex.props(
-                styles.lit(...turnedPlace(place, turns)),
-                LIT[tone],
-                on && styles.litOn,
-              )}
+              data-spot={tone}
+              {...stylex.props(styles.lit(...turnedPlace(place, turns)), LIT[tone])}
             />
           ),
         )}
@@ -271,6 +267,7 @@ function Document({
 export function PaperView({
   id,
   n,
+  numbered = false,
   of = null,
   added = false,
   same = false,
@@ -279,6 +276,8 @@ export function PaperView({
   id: string
   /** its number among the files of the claim it came with */
   n: number
+  /** there are several, and its number is what tells it apart */
+  numbered?: boolean
   /** the field it answers, or what it was asked for as */
   of?: string | null
   /** handed in later, when more was asked for */
@@ -298,7 +297,7 @@ export function PaperView({
   return (
     <figure ref={seat} data-testid="paper" data-paper={n} {...stylex.props(styles.paper)}>
       <figcaption {...stylex.props(styles.caption)}>
-        <span {...stylex.props(styles.number)}>{n}</span>
+        {numbered && <span {...stylex.props(styles.number)}>{n}</span>}
         {/* first what it was asked for as: its own name is whatever a phone gave it */}
         {of !== null && (
           <span title={of} {...stylex.props(styles.of)}>
@@ -308,9 +307,6 @@ export function PaperView({
         <span title={name} {...stylex.props(styles.name, of !== null && styles.nameAfter)}>
           {name}
         </span>
-        {metadata !== undefined && (
-          <span {...stylex.props(styles.size)}>{sizeLabel(Number(metadata.size))}</span>
-        )}
         {added && <span {...stylex.props(styles.tag)}>{m.bench_fileAdded()}</span>}
         {same && <span {...stylex.props(styles.tag, styles.tagWarm)}>{m.bench_fileSame()}</span>}
         <span {...stylex.props(styles.keys)}>
@@ -348,7 +344,7 @@ export function PaperView({
           mime={metadata.declaredMime}
           name={name}
           wanted={seen}
-          page={lit.find(({ on }) => on)?.page ?? null}
+          page={lit[0]?.page ?? null}
           renew={file.renew}
         />
       ) : (
@@ -404,8 +400,10 @@ const keyStyles = stylex.create({
     lineHeight: '16px',
     textAlign: 'center',
     fontVariantNumeric: 'tabular-nums',
-    color: tokens.background,
-    backgroundColor: `color-mix(in oklab, ${tokens.foreground} 80%, transparent)`,
+    fontWeight: 600,
+    color: tokens.surfaceMutedForeground,
+    backgroundColor: tokens.surface,
+    boxShadow: `0 0 0 1px ${tokens.border}`,
   },
   words: { minWidth: 0 },
   name: {
@@ -423,10 +421,13 @@ export function PaperKey({
   id,
   n,
   on = false,
+  numbered = false,
   onPick,
 }: {
   id: string
   n: number
+  /** there are several, and its number is what tells it apart */
+  numbered?: boolean
   /** it is the one that is being read */
   on?: boolean
   onPick: () => void
@@ -457,7 +458,7 @@ export function PaperKey({
         ) : (
           <FileIcon aria-hidden {...stylex.props(keyStyles.glyph)} />
         )}
-        <span {...stylex.props(keyStyles.n)}>{n}</span>
+        {numbered && <span {...stylex.props(keyStyles.n)}>{n}</span>}
       </span>
       <span {...stylex.props(keyStyles.words)}>
         <span title={name} {...stylex.props(keyStyles.name)}>

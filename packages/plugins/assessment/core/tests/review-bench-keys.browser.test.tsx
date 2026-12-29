@@ -99,7 +99,7 @@ describe('what was pressed before a key', () => {
     await userEvent.keyboard('1')
     expect(has()).toBe(document.body)
     // the column of the fields has the focus for the arrows alone
-    await page.getByRole('columnheader', { name: '申报内容' }).click()
+    await page.getByRole('columnheader', { name: '填报' }).click()
     await userEvent.keyboard('{ArrowDown}')
     expect(getComputedStyle(document.querySelector('[data-filed]')!).outlineStyle).toBe('none')
     // where the keyboard itself went, it stays

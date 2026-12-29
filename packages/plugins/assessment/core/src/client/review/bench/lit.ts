@@ -1,18 +1,15 @@
-import type { Hints, HintSpot, HintTone } from './hints.ts'
-import { toneOf } from './hints.ts'
+import type { HintSpot, HintTone } from './hints.ts'
 
-// Places in the papers that stand out: always the ones where the material
-// says something else, and whatever the reader pressed to see.
+// Places in the papers that stand out: those of the one hint the reader is at,
+// and no others. All of them at once would say nothing about any.
 
 export interface LitPlace {
   readonly page: number
   readonly place: HintSpot['place']
   readonly tone: HintTone
-  /** it is what the reader asked for */
-  readonly on: boolean
 }
 
-/** what was pressed: which mark, and the places it stands on */
+/** the hint the reader is at, and the places it stands on */
 export interface Pointed {
   readonly key: string
   readonly spots: readonly HintSpot[]
@@ -22,30 +19,10 @@ export interface Pointed {
 /** by the file they are in */
 export type Lit = ReadonlyMap<string, readonly LitPlace[]>
 
-export const litOf = (
-  hints: Hints | null,
-  keys: readonly string[],
-  pointed: Pointed | null,
-): Lit => {
+export const litOf = (pointed: Pointed | null): Lit => {
   const lit = new Map<string, LitPlace[]>()
-  const met = new Set<string>()
-  const add = (spots: readonly HintSpot[], tone: HintTone, on: boolean) => {
-    for (const { attachmentId, page, place } of spots) {
-      // one place that two marks stand on is drawn once, as the one pressed
-      const seat = [attachmentId, page, ...(place ?? [])].join(' ')
-      if (met.has(seat)) continue
-      met.add(seat)
-      lit.set(attachmentId, [...(lit.get(attachmentId) ?? []), { page, place, tone, on }])
-    }
-  }
-  if (pointed !== null) add(pointed.spots, pointed.tone, true)
-  if (hints !== null) {
-    for (const key of keys) {
-      const hint = hints.field(key)
-      if (hint?.says === 'differs') add(hint.at, 'odd', false)
-    }
-    for (const one of hints.conditions) if (toneOf(one.says) === 'odd') add(one.at, 'odd', false)
-  }
+  for (const { attachmentId, page, place } of pointed?.spots ?? [])
+    lit.set(attachmentId, [...(lit.get(attachmentId) ?? []), { page, place, tone: pointed!.tone }])
   return lit
 }
 

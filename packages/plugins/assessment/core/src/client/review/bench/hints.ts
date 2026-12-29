@@ -44,8 +44,8 @@ export interface Hints {
   readonly used: readonly string[]
   readonly notices: HintsDto['notices']
   readonly unread: HintsDto['unread']
-  /** every one of them by how it came out, in the order they are read */
-  readonly tones: readonly HintTone[]
+  /** other claims of theirs that were read against this one */
+  readonly repeats: HintsDto['repeats']
 }
 
 const hintsOf = (said: readonly HintsDto[]): Hints | null => {
@@ -77,10 +77,7 @@ const hintsOf = (said: readonly HintsDto[]): Hints | null => {
     used: [...values.values()].flatMap(({ by }) => by.map(({ id }) => id)),
     notices: said.flatMap((one) => one.notices),
     unread: said.flatMap((one) => one.unread),
-    tones: [
-      ...[...fields.values()].map(({ says }) => toneOf(says)),
-      ...conditions.map(({ says }) => toneOf(says)),
-    ],
+    repeats: said.flatMap((one) => one.repeats),
   }
 }
 

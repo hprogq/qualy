@@ -294,15 +294,28 @@ export const reviewBasisSlot = defineUiSlot({
   cardinality: 'many',
 })
 
-/**
- * What came of something a claim is judged by, as far as whoever looked at
- * its material before can say: the material meets it or not, or does not say;
- * or a value was worked out by it.
- */
+/** what came of one of the things a claim was held against */
 export type BasisUse = 'met' | 'unmet' | 'unclear' | 'used'
+
+/** how it came out for this claim, and what was said of it; no words where there is nothing to say */
+export interface BasisFinding {
+  readonly use: BasisUse
+  readonly note: string
+}
+
+/** one thing that has to hold, in a list of them */
+export interface ReviewBasisPoint {
+  /** what a claim is held against it by (`BasisText`) */
+  readonly id: string
+  readonly text: string
+  /** which one it is, from 1: said where nobody has looked at the claim before */
+  readonly number: number
+}
 
 export interface ReviewBasisPart {
   readonly name: string
+  /** what it is marked with is from somebody who looked at the claim before */
+  readonly looked?: boolean
   /** at the end of the line it is named in */
   readonly tools?: ReactNode
   readonly children: ReactNode
@@ -324,6 +337,8 @@ export interface ReviewPiece {
   readonly key: string
   /** what its tab says */
   readonly name: string
+  /** it is read at the size the reader set for the papers, as a page of one is */
+  readonly sized?: boolean
 }
 
 export interface ReviewBasisContext {
@@ -333,12 +348,19 @@ export interface ReviewBasisContext {
   /** what whoever filed the claim called it; null where they called it nothing */
   readonly called: string | null
   /** by the id of what the claim was held against (`BasisText`); empty where nobody looked */
-  readonly uses: ReadonlyMap<string, BasisUse>
-  /** how such a use is marked everywhere at the desk */
-  readonly mark: (use: BasisUse) => ReactNode
+  readonly found: ReadonlyMap<string, BasisFinding>
+  /** somebody looked at the claim before: what came of it is marked, and nothing is numbered */
+  readonly looked: boolean
   /** another number each time something the round is judged by was changed by somebody */
   readonly changes: number
   readonly part: (part: ReviewBasisPart) => ReactNode
+  /**
+   * One thing that has to hold, drawn as it is everywhere at the desk: with how
+   * it came out, and pressed to see where in the material that is. Whatever a
+   * claim is held against as a condition has to be drawn by it, or the reader is
+   * led to something that is not there.
+   */
+  readonly point: (point: ReviewBasisPoint) => ReactNode
   readonly page: (page: ReviewBasisPage) => ReactNode
   /** which piece lies open now */
   readonly opened: string | null
@@ -362,6 +384,8 @@ export interface ReviewPieceContext {
   readonly instanceId: string
   readonly batchId: string
   readonly itemId: string
+  /** what whoever filed the claim called it; null where they called it nothing */
+  readonly called: string | null
   /** the one that is open */
   readonly piece: string
 }

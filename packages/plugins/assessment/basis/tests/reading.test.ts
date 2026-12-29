@@ -148,6 +148,15 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
             dictionaryId: crypto.randomUUID(),
           }),
           refused: yield* refusalOf(w.reading.lookUp(luo, instanceId, asked)),
+          read: yield* w.reading.rows(reviewer, instanceId, dictionaryId, {
+            limit: '2',
+            page: '2',
+          }),
+          sought: yield* w.reading.rows(reviewer, instanceId, dictionaryId, { search: '高处' }),
+          unread: [
+            yield* refusalOf(w.reading.rows(luo, instanceId, dictionaryId, {})),
+            yield* refusalOf(w.reading.rows(reviewer, instanceId, crypto.randomUUID(), {})),
+          ],
           told: yield* near(w.t, w.batchId, w.items.training, ['叉车培训']),
         }
       }),
@@ -157,6 +166,15 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
     ])
     expect(result.filed.dictionaries).toEqual(result.basis.dictionaries)
     expect(result.filedFound).toEqual(result.found)
+    // whoever judges reads the list itself, a page at a time, and nobody else does by the claim
+    const names = ({ items, columns }: typeof result.read) =>
+      items.map(({ number, cells }) => [number, cells[columns[0]!.key]])
+    expect([result.read.total, names(result.read)]).toEqual([3, [[3, '起重作业培训']]])
+    expect(names(result.sought)).toEqual([[2, '高处作业培训']])
+    expect(result.unread).toEqual([
+      'ASSESSMENT_REVIEW_NOT_FOUND',
+      'ASSESSMENT_DICTIONARY_NOT_FOUND',
+    ])
     // a question without a list has nothing to look up, and one that is not there says so
     expect(result.elsewhere).toEqual({ dictionaries: [], rows: [] })
     expect(result.outside).toBe('ASSESSMENT_ITEM_NOT_FOUND')

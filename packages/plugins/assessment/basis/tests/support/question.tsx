@@ -102,6 +102,8 @@ interface Given {
   readonly open?: boolean
   /** what the lists have for some words, whatever they are */
   readonly rows?: readonly LookedUp[]
+  /** and what stands in it altogether */
+  readonly whole?: readonly LookedUp[]
 }
 type LookedUp = ApiResult<typeof basisApi, 'assessmentBasis', 'lookUpForClaim'>['rows'][number]
 
@@ -216,6 +218,12 @@ export const questionServer = (given: Given = {}) => {
       })),
       lookUpForClaim: answers('lookUpForClaim', looksUp('lookUpForClaim')),
       lookUpForQuestion: answers('lookUpForQuestion', looksUp('lookUpForQuestion')),
+      listRowsForClaim: answers('listRowsForClaim', ({ query }: { query: { search?: string } }) => {
+        const items = (given.whole ?? [])
+          .filter(({ cells }) => (cells['n'] ?? '').includes(query.search ?? ''))
+          .map(({ key, cells }, at) => ({ key, number: at + 1, cells }))
+        return { items, total: items.length, page: 1, pageSize: 50, columns: COLUMNS }
+      }),
       listRoundCharters: answers('listRoundCharters', () => ({
         charters: CHARTERS,
         assisted: given.assisted ?? false,

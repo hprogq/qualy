@@ -36,9 +36,9 @@ const column = Schema.Struct({
   role,
   options: Schema.optional(Schema.Array(Schema.String)),
 })
-const columns = Schema.Array(column)
+export const columns = Schema.Array(column)
 /** what a row says, by the keys of the columns; nothing for an empty cell */
-const cells = Schema.Record(Schema.String, Schema.String)
+export const cells = Schema.Record(Schema.String, Schema.String)
 
 const line = Schema.Struct({
   id: Schema.String,

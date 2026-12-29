@@ -17,7 +17,7 @@
   "agreement_kept": "保存期限",
   "agreement_declinedSays": "不影响您的申报、审核和计分，由审核人自行核对",
   "agreement_ends": "关闭后，AI 不再核对您的申报，审核人也不再看到已有的提示。已作出的审核决定不变。",
-  "desk_name": "AI 核对提示",
+  "desk_name": "AI 核对",
   "desk_caution": "AI 生成的内容可能有误，请以材料原件为准。",
   "audit_area": "AI 审核建议",
   "audit_policy": "更改批次的 AI 审核建议",

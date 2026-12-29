@@ -65,8 +65,6 @@ export interface TrailPart {
     readonly no: number
     readonly title: string
     readonly ending: string
-    /** it is still going on, or is how the claim now stands */
-    readonly open: boolean
   } | null
   readonly rows: readonly TrailRow[]
 }
@@ -94,7 +92,7 @@ const said = (...words: readonly (string | null | undefined)[]): readonly string
   ...new Set(words.flatMap((one) => (one == null || one.trim() === '' ? [] : [one.trim()]))),
 ]
 
-const partOf = (round: RoundDto, latest: boolean): NonNullable<TrailPart['round']> => ({
+const partOf = (round: RoundDto): NonNullable<TrailPart['round']> => ({
   no: round.roundNo,
   title: (round.origin === 'appeal'
     ? m.claims_roundAppeal
@@ -106,7 +104,6 @@ const partOf = (round: RoundDto, latest: boolean): NonNullable<TrailPart['round'
           ? m.claims_roundFirst
           : m.claims_roundAgain)(),
   ending: endingOf(round),
-  open: latest,
 })
 
 const endingOf = (round: RoundDto): string => {
@@ -354,7 +351,7 @@ export const trailOf = (
     at: Date.parse(round.submittedAt),
     part: {
       key: round.id,
-      round: partOf(round, round === last),
+      round: partOf(round),
       rows: rowsOf(round, history, round === last, listed, corrections),
     },
   }))

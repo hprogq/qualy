@@ -78,7 +78,6 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   tabName: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  tabMany: { flexShrink: 0, fontSize: 13, fontWeight: 400, color: tokens.mutedForeground },
   shut: { width: 24, height: 24, flexShrink: 0, marginInlineStart: 3, marginInlineEnd: -6 },
   shutGlyph: { width: 13, height: 13 },
   tools: { display: 'flex', flexShrink: 0, alignItems: 'center', marginInlineStart: 'auto' },
@@ -95,6 +94,8 @@ const styles = stylex.create({
   },
   papers: { paddingBlockStart: 14, paddingBlockEnd: 24, paddingInline: 18 },
   away: { visibility: 'hidden' },
+  // what is opened there keeps its own head, and scrolls under it
+  piece: { position: 'absolute', inset: 0, display: 'flex', minHeight: 0, flexDirection: 'column' },
   other: { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column' },
   otherSheet: {
     minHeight: 0,
@@ -109,8 +110,8 @@ const styles = stylex.create({
   none: { margin: 0, padding: 18, color: tokens.mutedForeground },
 })
 
-/** which of its tabs is in front */
-export type Showing = 'papers' | 'other' | 'piece'
+/** which of its tabs is in front: the papers, another claim, or a piece by its key */
+export type Showing = 'papers' | 'other' | { readonly piece: string }
 
 /** how the papers are shown, kept from one claim to the next */
 export interface PaperLook {
@@ -215,12 +216,13 @@ export function Middle({
   papers,
   lit,
   other,
-  piece,
+  pieces,
   showing,
   look,
   zoom,
   instanceId,
   itemId,
+  called,
   batch,
   onShow,
   onShut,
@@ -234,17 +236,19 @@ export function Middle({
   lit: Lit
   /** the other claim that stands open, and what it is called */
   other: { readonly entryId: string; readonly name: string } | null
-  /** and something of what the claim is judged by */
-  piece: ReviewPiece | null
+  /** and whatever of what the claim is judged by was opened, in the order it was */
+  pieces: readonly ReviewPiece[]
   showing: Showing
   look: PaperLook
   zoom: PaperZoom
   instanceId: string
   itemId: string
+  /** what whoever filed the claim called it */
+  called: string | null
   batch: { readonly id: string; readonly name: string }
   onShow: (showing: Showing) => void
   onShut: () => void
-  onShutPiece: () => void
+  onShutPiece: (key: string) => void
   onLook: (look: PaperLook) => void
   /** where a refusal for being filed twice is on offer */
   onSameAgain: (() => void) | undefined
@@ -254,11 +258,12 @@ export function Middle({
   const [pane, setPane] = useState<HTMLDivElement | null>(null)
   const [piecePane, setPiecePane] = useState<HTMLDivElement | null>(null)
   const reading = useReading(pane, papers.length)
-  const onPiece = showing === 'piece' && piece !== null
+  const front =
+    typeof showing === 'string' ? undefined : pieces.find(({ key }) => key === showing.piece)
   const onOther = showing === 'other' && other !== null
-  const onPapers = !onPiece && !onOther
+  const onPapers = front === undefined && !onOther
   // before it is painted: it has the size the claim before it was read at
-  const sized = onPiece ? piecePane : pane
+  const sized = front?.sized === true ? piecePane : pane
   useLayoutEffect(() => (sized === null ? undefined : zoom.attach(sized)), [sized, zoom])
   const read = onPapers ? reading : null
   useEffect(() => onRead(read), [read, onRead])
@@ -275,7 +280,6 @@ export function Middle({
               {...stylex.props(styles.tabKey)}
             >
               {m.bench_papers()}
-              <span {...stylex.props(styles.tabMany)}>{papers.length}</span>
             </button>
           </span>
           {other !== null && (
@@ -287,19 +291,20 @@ export function Middle({
               onShut={onShut}
             />
           )}
-          {piece !== null && (
+          {pieces.map(({ key, name }) => (
             <Tab
-              name={piece.name}
-              on={onPiece}
-              shutName={m.bench_shutOther({ name: piece.name })}
-              onPick={() => onShow('piece')}
-              onShut={onShutPiece}
+              key={key}
+              name={name}
+              on={front?.key === key}
+              shutName={m.bench_shutOther({ name })}
+              onPick={() => onShow({ piece: key })}
+              onShut={() => onShutPiece(key)}
             />
-          )}
+          ))}
         </div>
         {onPapers && papers.length > 1 && <PaperNumbers papers={papers} reading={reading} />}
         <div {...stylex.props(styles.tools)}>
-          {(onPiece || (onPapers && papers.length > 0)) && <ZoomKeys zoom={zoom} />}
+          {(front?.sized === true || (onPapers && papers.length > 0)) && <ZoomKeys zoom={zoom} />}
           <Button
             variant="ghost"
             size="icon-sm"
@@ -329,6 +334,7 @@ export function Middle({
               key={paper.id}
               id={paper.id}
               n={paper.n}
+              numbered={papers.length > 1}
               of={paper.of}
               added={paper.added}
               lit={lit.get(paper.id) ?? []}
@@ -349,22 +355,22 @@ export function Middle({
             {onSameAgain !== undefined && <SameAgain onRefuse={onSameAgain} />}
           </div>
         )}
-        {piece !== null && (
+        {pieces.map(({ key, name, sized: grows }) => (
           <div
-            ref={setPiecePane}
+            key={key}
+            ref={front?.key === key && grows === true ? setPiecePane : undefined}
             role="region"
-            aria-label={piece.name}
+            aria-label={name}
             data-testid="bench-piece"
-            inert={!onPiece}
-            {...stylex.props(styles.sheet, styles.papers, !onPiece && styles.away)}
+            inert={front?.key !== key}
+            {...stylex.props(styles.piece, front?.key !== key && styles.away)}
           >
             <UiSlot
-              key={piece.key}
               token={reviewPieceSlot}
-              context={{ instanceId, batchId: batch.id, itemId, piece: piece.key }}
+              context={{ instanceId, batchId: batch.id, itemId, called, piece: key }}
             />
           </div>
-        )}
+        ))}
       </div>
     </div>
   )

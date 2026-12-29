@@ -18,7 +18,7 @@ import {
 } from '../points/use-points.ts'
 import { DraftPoints } from '../question/DraftPoints.tsx'
 import { benchStyles as styles } from './bench-styles.ts'
-import { byUse, pointId, type Uses, wordsForUse } from './points-by-use.ts'
+import { dueFirst, type Found, pointId, wordsForUse } from './points-by-use.ts'
 import type { ClaimBasis } from './use-claim-basis.ts'
 import * as m from '#messages'
 
@@ -26,16 +26,16 @@ const wishOf = ({ id, kind, text }: Point): PointWish => ({ id, kind, text })
 
 function Row({
   point,
-  uses,
+  found,
   onChange,
 }: {
   readonly point: Point
-  readonly uses: Uses
+  readonly found: Found
   /** missing for one that is changed elsewhere */
   readonly onChange?: (() => void) | undefined
 }) {
   const when = useWhen()
-  const use = uses.get(pointId(point))
+  const use = found.get(pointId(point))?.use
   return (
     <li data-testid="claim-point" {...stylex.props(styles.row)}>
       <div>
@@ -73,7 +73,7 @@ function OwnPoints({
   batchId,
   itemId,
   list,
-  uses,
+  found,
   find,
   manages,
   adding,
@@ -82,7 +82,7 @@ function OwnPoints({
   readonly batchId: string
   readonly itemId: string
   readonly list: PointList
-  readonly uses: Uses
+  readonly found: Found
   readonly find: string
   readonly manages: boolean
   readonly adding: boolean
@@ -104,7 +104,7 @@ function OwnPoints({
         />
       )}
       <ul {...stylex.props(styles.list)}>
-        {byUse(points, uses)
+        {dueFirst(points, found)
           .filter(({ text }) => text.includes(find))
           .map((point) =>
             point.id === open ? (
@@ -129,7 +129,7 @@ function OwnPoints({
               <Row
                 key={point.id}
                 point={point}
-                uses={uses}
+                found={found}
                 onChange={manages ? () => setOpen(point.id) : undefined}
               />
             ),
@@ -152,7 +152,7 @@ export function ClaimPoints({
   readonly first: 'list' | 'adding'
   readonly onBack: () => void
 }) {
-  const { batchId, item, uses, page } = context
+  const { batchId, item, found, page } = context
   const { manages, assisted, points } = basis
   const { question, round } = points
   const [find, setFind] = useState('')
@@ -160,7 +160,7 @@ export function ClaimPoints({
   const [drafting, setDrafting] = useState(false)
   const many = question.points.length + round.points.length
   const mayAdd = manages && question.points.length < POINTS_MOST
-  const shared = byUse(round.points, uses).filter(({ text }) => text.includes(find))
+  const shared = dueFirst(round.points, found).filter(({ text }) => text.includes(find))
   const own = question.points.filter(({ text }) => text.includes(find))
   return page({
     name: m.points_title(),
@@ -195,7 +195,7 @@ export function ClaimPoints({
               batchId={batchId}
               itemId={item.id}
               list={question}
-              uses={uses}
+              found={found}
               find={find}
               manages={manages}
               adding={adding}
@@ -212,7 +212,7 @@ export function ClaimPoints({
             </h4>
             <ul {...stylex.props(styles.list)}>
               {shared.map((point) => (
-                <Row key={point.id} point={point} uses={uses} />
+                <Row key={point.id} point={point} found={found} />
               ))}
             </ul>
           </section>

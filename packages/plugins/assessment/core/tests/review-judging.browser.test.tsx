@@ -62,7 +62,7 @@ describe('passing a claim', () => {
       at: '/reviews?q=数学',
     })
     await page.getByTestId('begin-run').click()
-    await expect.element(title()).toMatchTextContent('全国大学生数学竞赛')
+    await expect.element(title()).toMatchTextContent('学科竞赛')
     // the letter opens the window, where a word is not owed; only the key in
     // the window decides
     await userEvent.keyboard('a')
@@ -206,7 +206,7 @@ describe('passing a claim', () => {
       ],
     })
     await open({ reviews: [appeal] })
-    await expect.element(page.getByTestId('bench-why')).toHaveAttribute('data-why', 'appeal')
+    await expect.element(page.getByRole('rowheader', { name: '申诉理由' })).toBeVisible()
     await userEvent.keyboard('a')
     await expect.element(said('通过')).toMatchTextContent('本轮为终审，提交后将作为最终决定。')
     // the words have the keyboard, so it is left before a letter opens another

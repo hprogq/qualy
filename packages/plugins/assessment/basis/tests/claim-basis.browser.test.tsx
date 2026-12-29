@@ -2,7 +2,12 @@ import { type ReactNode, useState } from 'react'
 import { Effect } from 'effect'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import type { BasisUse, ReviewBasisContext, ReviewPiece } from '@qualy/plugin-assessment/surfaces'
+import type {
+  BasisFinding,
+  BasisUse,
+  ReviewBasisContext,
+  ReviewPiece,
+} from '@qualy/plugin-assessment/surfaces'
 import ClaimBasis from '../src/client/bench/ClaimBasis.tsx'
 import ClausePiece from '../src/client/bench/ClausePiece.tsx'
 import QuestionReading from '../src/client/reading/QuestionReading.tsx'
@@ -40,20 +45,27 @@ const screen = (server: QuestionServer, element: ReactNode) =>
   })
 
 /** the desk around it: a tab it draws its parts into, and the papers' place beside */
-function Desk({ called, uses }: { called: string | null; uses: ReadonlyMap<string, BasisUse> }) {
+function Desk({
+  called,
+  found,
+}: {
+  called: string | null
+  found: ReadonlyMap<string, BasisFinding>
+}) {
   const [piece, open] = useState<ReviewPiece | null>(null)
   const context: ReviewBasisContext = {
     instanceId: CLAIM,
     batchId: BATCH,
     item: ITEM,
     called,
-    uses,
-    mark: (use) => (
-      <span role="img" aria-label={use}>
-        *
-      </span>
-    ),
+    found,
+    looked: found.size > 0,
     changes: 0,
+    point: ({ id, text, number }) => (
+      <p key={id} data-testid="point">
+        {found.get(id)?.use ?? number} {text}
+      </p>
+    ),
     part: ({ name, tools, children }) => (
       <section aria-label={name}>
         {tools}
@@ -80,7 +92,13 @@ function Desk({ called, uses }: { called: string | null; uses: ReadonlyMap<strin
       {piece !== null && (
         <aside aria-label={piece.name}>
           <ClausePiece
-            context={{ instanceId: CLAIM, batchId: BATCH, itemId: ITEM.id, piece: piece.key }}
+            context={{
+              instanceId: CLAIM,
+              batchId: BATCH,
+              itemId: ITEM.id,
+              called,
+              piece: piece.key,
+            }}
           />
         </aside>
       )}
@@ -91,12 +109,16 @@ function Desk({ called, uses }: { called: string | null; uses: ReadonlyMap<strin
 const open = (
   server: QuestionServer,
   { called = null, uses = [] }: { called?: string | null; uses?: [string, BasisUse][] } = {},
-) => screen(server, <Desk called={called} uses={new Map(uses)} />)
+) =>
+  screen(
+    server,
+    <Desk called={called} found={new Map(uses.map(([id, use]) => [id, { use, note: '' }]))} />,
+  )
 
 const part = (name: string) => page.getByRole('region', { name, exact: true })
-const texts = (name: string) =>
-  part(name)
-    .getByRole('listitem')
+const texts = () =>
+  part('审核要点')
+    .getByTestId('point')
     .elements()
     .map((line) => line.textContent)
 
@@ -106,45 +128,34 @@ describe('what a claim is judged by, beside the claim', () => {
   const [TWO, THREE] = [point(2, '每次须有两人签字。'), point(3, '按落款日期认定。', 'method')]
   const ROUND = [point(1, '证明须盖有印章。')]
 
-  it('begins with the points that had a part in it, and has all of them a press away', async () => {
+  it('has every point there is, the ones that do not hold first', async () => {
     const server = questionServer({ points: [TWO, THREE], round: ROUND, reads: true })
     await open(server, {
       uses: [
-        [`point:${ROUND[0]!.id}`, 'met'],
+        [`point:${ROUND[0]!.id}`, 'unmet'],
         [`point:${THREE.id}`, 'used'],
-        [`point:${TWO.id}`, 'unmet'],
+        [`point:${TWO.id}`, 'met'],
       ],
     })
-    // what does not hold first; one that is met needs nobody's eye
-    await expect.poll(() => texts('审核要点')).toEqual(['*每次须有两人签字。', '*按落款日期认定。'])
-    await part('审核要点').getByRole('button', { name: '全部 3 条' }).click()
-    const all = part('整页审核要点')
-    await expect.element(all.getByText('证明须盖有印章。')).toBeVisible()
-    await expect.element(all.getByText('不符合')).toBeVisible()
-    await expect.element(all.getByText('本次用到')).toBeVisible()
+    await expect
+      .poll(texts)
+      .toEqual(['unmet 证明须盖有印章。', 'met 每次须有两人签字。', 'used 按落款日期认定。'])
+    await expect.element(part('审核要点').getByText('3 条')).toBeVisible()
     // whoever judges reads them, and changes none
-    expect(
-      all
-        .getByRole('button')
-        .elements()
-        .map((key) => key.textContent),
-    ).toEqual(['返回'])
-    await all.getByRole('searchbox').fill('签字')
-    await expect.element(all.getByText('按落款日期认定。')).not.toBeInTheDocument()
-    await expect.element(all.getByText('每次须有两人签字。')).toBeVisible()
+    expect(part('审核要点').getByRole('button').elements()).toHaveLength(0)
   })
 
-  it('shows the first of them where nobody has looked at the claim', async () => {
+  it('has them as they were written down where nobody has looked at the claim', async () => {
     await open(questionServer({ points: [TWO, THREE], round: ROUND, reads: true }))
     await expect
-      .poll(() => texts('审核要点'))
-      .toEqual(['每次须有两人签字。', '按落款日期认定。', '证明须盖有印章。'])
+      .poll(texts)
+      .toEqual(['1 每次须有两人签字。', '2 按落款日期认定。', '3 证明须盖有印章。'])
   })
 
   it('has the points of the question changed where they are read, by whoever runs the round', async () => {
     const server = questionServer({ points: [TWO], round: ROUND })
     await open(server)
-    await part('审核要点').getByRole('button', { name: '全部 2 条' }).click()
+    await part('审核要点').getByRole('button', { name: '编辑' }).click()
     const all = part('整页审核要点')
     await all.getByRole('button', { name: '添加' }).click()
     await all.getByRole('textbox', { name: '审核要点' }).fill('起止日期须写明。')
@@ -167,12 +178,12 @@ describe('what a claim is judged by, beside the claim', () => {
 
   it('opens a clause where the papers lie, with its words or the file it stands in', async () => {
     const server = questionServer({ clauses: [bound(HOURS), bound(STAMP)], open: true })
-    await open(server, { uses: [[`clause:${STAMP.key}`, 'used']] })
+    await open(server)
     const rules = part('章程')
     await expect.element(rules.getByText('归档细则')).toBeVisible()
-    await expect.element(rules.getByRole('img', { name: 'used' })).toBeVisible()
     await rules.getByRole('button', { name: /第三条/ }).click()
-    const beside = page.getByRole('complementary', { name: '记录办法' })
+    const beside = page.getByRole('complementary', { name: '第三条' })
+    await expect.element(beside.getByRole('heading', { name: '记录办法' })).toBeVisible()
     // the file, with the clause marked in it
     const marked = beside.element().querySelector.bind(beside.element())
     await expect.poll(() => marked('[data-on]')?.textContent).toBe('第三条 每次记录不少于 2 小时。')
@@ -181,26 +192,39 @@ describe('what a claim is judged by, beside the claim', () => {
     await expect.poll(() => marked('[data-on]')).toBe(null)
   })
 
-  it('looks a list through for what the claim is called, and for whatever else is asked', async () => {
+  it('reads a list where the papers lie, what comes near to the claim before the rest', async () => {
     const server = questionServer({
       dictionaries: [dictionary(1, '培训目录')],
       rows: [row(1, '记录整理培训', '甲类', 'same'), row(2, '归档培训', '乙类', 'letters')],
+      whole: [row(1, '记录整理培训', '甲类', 'same'), row(3, '叉车培训', '乙类', 'letters')],
     })
     await open(server, { called: '记录整理培训' })
     await part('业务字典')
       .getByRole('button', { name: /培训目录/ })
       .click()
-    const list = part('整页培训目录')
-    await expect.element(list.getByRole('searchbox')).toHaveValue('记录整理培训')
-    await expect.poll(() => list.getByTestId('found-row').elements().length).toBe(2)
-    await expect.element(list.getByTestId('found-row').first()).toMatchTextContent('名称一致')
-    await expect.element(list.getByTestId('found-row').nth(1)).toMatchTextContent('级别乙类')
-    await list.getByRole('searchbox').fill('归档')
+    const sheet = page.getByRole('complementary', { name: '培训目录' })
+    const lines = () =>
+      sheet
+        .getByRole('row')
+        .elements()
+        .map((line) => line.textContent)
     await expect
-      .poll(() => [...new Set(server.sent.map(({ payload }) => (payload as { q: string }).q))])
-      .toEqual(['记录整理培训', '归档'])
-    await list.getByRole('searchbox').fill('')
-    await expect.element(list.getByText('请输入名称')).toBeVisible()
+      .poll(lines)
+      .toEqual([
+        '名称级别',
+        '与申报内容相近',
+        '记录整理培训甲类',
+        '归档培训乙类',
+        '全部内容',
+        '记录整理培训甲类',
+        '叉车培训乙类',
+      ])
+    // what a name has in common with the claim stands out in it
+    const marked = [...sheet.element().querySelectorAll('mark')].map((one) => one.textContent)
+    expect(marked.slice(0, 2)).toEqual(['记录整理培训', '培训'])
+    // looked through, it is the list alone
+    await sheet.getByRole('searchbox').fill('叉车')
+    await expect.poll(lines).toEqual(['名称级别', '叉车培训乙类'])
   })
 
   it('says nothing of what there is none of', async () => {

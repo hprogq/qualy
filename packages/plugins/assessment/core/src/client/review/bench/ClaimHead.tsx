@@ -5,227 +5,178 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useWhen } from '@qualy/web-runtime/when'
-import { ClaimName } from '../../claims/ClaimName.tsx'
 import { ClaimRing } from '../../claims/ClaimRing.tsx'
 import type { ClaimState } from '../../claims/model.ts'
 import { spanWord } from '../../claims/words.ts'
 import type { HistoryDto } from '../../claims/sheet/trail.ts'
 import type { ReviewWindow } from '../review-window.ts'
 import type { ReviewDto } from '../dto.ts'
-import { courseOf, revisitOf, stageWord, standingAt } from './route.ts'
+import { courseOf, stageWord, standingAt } from './route.ts'
+import { bench } from './widths.stylex.ts'
 import * as m from '#messages'
 
-// Which claim it is: what it is called, whose it is, how far it has come and
-// how long it has stood here.
+// Which question the claim is on and at which step it stands, and how long it
+// has waited there. Whose it is and what it says is on its lines, and said
+// nowhere else.
 
 const styles = stylex.create({
-  head: {
-    display: 'flex',
-    flexShrink: 0,
-    flexWrap: { default: 'wrap', [breakpoints.phone]: 'nowrap' },
-    alignItems: 'center',
-    columnGap: { default: 18, [breakpoints.phone]: 13 },
-    rowGap: 10,
-    paddingBlockStart: { default: 14, [breakpoints.phone]: 4 },
-    paddingBlockEnd: { default: 14, [breakpoints.phone]: 2 },
-    paddingInline: { default: 28, [breakpoints.phone]: layout.pageGutter },
-    borderBlockEndWidth: { default: 1, [breakpoints.phone]: 0 },
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.border,
-  },
-  names: {
-    minWidth: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: { default: 320, [breakpoints.phone]: '0%' },
-  },
-  // in the hand the name has a line to itself, and the tags the one under it
-  line: {
-    display: 'flex',
-    minWidth: 0,
-    flexWrap: { default: 'nowrap', [breakpoints.phone]: 'wrap' },
-    alignItems: 'center',
-    columnGap: { default: 10, [breakpoints.phone]: 6 },
-    rowGap: 4,
-  },
+  what: { display: 'flex', minWidth: 0, alignItems: 'center', gap: 15 },
+  names: { minWidth: 0 },
   title: {
-    minWidth: 0,
-    flexBasis: { default: 'auto', [breakpoints.phone]: '100%' },
-    margin: 0,
-    fontSize: { default: 20, [breakpoints.phone]: 18 },
-    lineHeight: { default: '28px', [breakpoints.phone]: '26px' },
-    fontWeight: 600,
-    letterSpacing: '-0.015em',
-    outline: 'none',
-  },
-  tag: {
-    flexShrink: 0,
-    paddingInline: 7,
-    borderRadius: 6,
-    fontSize: 12,
-    lineHeight: '21px',
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-    color: tokens.surfaceMutedForeground,
-    backgroundColor: tokens.surfaceMuted,
-  },
-  tagWarm: {
-    color: tokens.warningForeground,
-    backgroundColor: `color-mix(in oklab, ${tokens.warning} 20%, transparent)`,
-  },
-  turn: {
-    position: 'relative',
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
-    backgroundColor: {
-      default: tokens.surfaceMuted,
-      ':hover': `color-mix(in oklab, ${tokens.foreground} 12%, transparent)`,
-    },
-    cursor: 'pointer',
-    // small as a tag, and as large as a finger to whoever reaches for it
-    '::after': {
-      content: '""',
-      position: 'absolute',
-      insetInline: -6,
-      insetBlock: { default: -4, [breakpoints.phone]: -12 },
-    },
-  },
-  whose: {
     display: 'flex',
-    flexWrap: { default: 'wrap', [breakpoints.phone]: 'nowrap' },
-    columnGap: 14,
-    fontSize: 14,
-    lineHeight: '22px',
-  },
-  state: {
-    display: { default: 'inline', [breakpoints.phone]: 'none' },
-    fontWeight: 500,
-  },
-  due: { color: tokens.warningForeground },
-  who: { flexShrink: 0, fontWeight: 500 },
-  quiet: {
     minWidth: 0,
+    alignItems: 'baseline',
+    gap: 10,
+    margin: 0,
+    fontSize: { default: 16, [breakpoints.phone]: 18 },
+    lineHeight: { default: '23px', [breakpoints.phone]: '26px' },
+    fontWeight: 600,
+    letterSpacing: '-0.005em',
+    whiteSpace: 'nowrap',
+    outline: 'none',
+  },
+  cut: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' },
+  round: {
+    display: { default: 'inline', [breakpoints.phone]: 'none' },
+    flexShrink: 1,
+    fontSize: 13,
+    fontWeight: 400,
+    letterSpacing: 'normal',
+    color: tokens.mutedForeground,
+  },
+  step: {
+    margin: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    color: tokens.mutedForeground,
+    fontSize: { default: 13, [breakpoints.phone]: 15 },
+    lineHeight: { default: '19px', [breakpoints.phone]: '22px' },
+    color: tokens.surfaceMutedForeground,
   },
-  number: { display: { default: 'inline', [breakpoints.phone]: 'none' } },
-  facts: {
-    display: { default: 'flex', [breakpoints.phone]: 'none' },
+  waits: {
+    display: { default: 'block', [bench.narrow]: 'none' },
     flexShrink: 0,
-    flexWrap: 'wrap',
-    columnGap: 32,
-    rowGap: 8,
-    margin: 0,
+    fontSize: 13,
+    lineHeight: '20px',
+    textAlign: 'end',
+    whiteSpace: 'nowrap',
+    color: tokens.surfaceMutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  span: { fontWeight: 600, color: tokens.foreground },
+  due: { color: tokens.warningForeground },
+  hand: {
+    display: 'flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 13,
+    paddingBlock: '4px 2px',
+    paddingInline: layout.pageGutter,
   },
   factsUnder: {
     display: 'flex',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     columnGap: 12,
-    rowGap: 8,
     margin: 0,
     paddingBlock: 14,
     borderBlockEndWidth: 1,
     borderBlockEndStyle: 'solid',
     borderBlockEndColor: tokens.divider,
-  },
-  factName: { fontSize: 12.5, lineHeight: '18px', color: tokens.mutedForeground },
-  factSays: {
-    margin: 0,
-    fontSize: 15,
-    lineHeight: '24px',
-    fontWeight: 600,
-    whiteSpace: 'nowrap',
+    color: tokens.surfaceMutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
 })
 
 const DAY = 86_400_000
 
-/** the figures at its end: when it was handed in, how long it has waited, and until when it may be judged */
-const useClaimFacts = (
+interface Waits {
+  /** how long it has waited, or how long there is left: a name and a figure */
+  readonly name: string
+  readonly span: string
+  /** the moment that goes with it */
+  readonly at: string
+  /** it is nearly over */
+  readonly soon: boolean
+}
+
+/** how long the claim has stood where it stands, or how long there is */
+const useWaits = (
   review: ReviewDto,
   history: HistoryDto | undefined,
   window: ReviewWindow,
   now: number,
-) => {
+): Waits => {
   const when = useWhen()
   const at = (iso: string) => Date.parse(iso)
-  const fact = (name: string, says: string, soon = false) => ({ name, says, soon })
   const open = review.supplements.find((ask) => ask.status === 'open')
   if (open !== undefined)
-    return [
-      fact(m.bench_factAsked(), when.moment(at(open.requestedAt))),
-      ...(open.dueAt === null
-        ? [fact(m.queue_waited(), spanWord(now - at(open.requestedAt)))]
-        : [
-            fact(
-              m.bench_factLeft(),
-              at(open.dueAt) <= now ? m.queue_overdue() : spanWord(at(open.dueAt) - now),
-              at(open.dueAt) - now < DAY,
-            ),
-            fact(m.bench_factDue(), when.until(at(open.dueAt))),
-          ]),
-    ]
-  if (review.state === 'completed')
-    return [
-      fact(m.queue_filed(), when.moment(at(review.submittedAt))),
-      ...(review.completedAt === null
-        ? []
-        : [fact(m.bench_factDecided(), when.moment(at(review.completedAt)))]),
-    ]
+    return open.dueAt === null
+      ? {
+          name: m.queue_waited(),
+          span: spanWord(now - at(open.requestedAt)),
+          at: m.bench_askedAt({ at: when.moment(at(open.requestedAt)) }),
+          soon: false,
+        }
+      : {
+          name: m.bench_factLeft(),
+          span: at(open.dueAt) <= now ? m.queue_overdue() : spanWord(at(open.dueAt) - now),
+          at: m.bench_dueAt({ at: when.until(at(open.dueAt)) }),
+          soon: at(open.dueAt) - now < DAY,
+        }
+  const filed = m.bench_filedAt({ at: when.moment(at(review.submittedAt)) })
+  if (review.state === 'completed' && review.completedAt !== null)
+    return {
+      name: m.bench_factDecided(),
+      span: when.moment(at(review.completedAt)),
+      at: filed,
+      soon: false,
+    }
   const waiting = history?.rounds.find((round) => round.roundNo === review.roundNo)?.waitingSince
-  return [
-    ...(review.context === null
-      ? []
-      : [
-          fact(
-            m.bench_range(),
-            m.table_between({
-              least: review.context.worth.materialRange.start,
-              most: review.context.worth.materialRange.end,
-            }),
-          ),
-        ]),
-    fact(m.queue_filed(), when.moment(at(review.submittedAt))),
-    fact(m.queue_waited(), spanWord(now - at(waiting ?? review.submittedAt))),
-    ...(window.kind === 'closes' && window.at > now
-      ? [fact(m.bench_factCloses(), when.until(window.at), window.at - now < DAY)]
-      : []),
-  ]
+  const closes = window.kind === 'closes' && window.at > now && window.at - now < DAY
+  return {
+    name: m.queue_waited(),
+    span: spanWord(now - at(waiting ?? review.submittedAt)),
+    // the end of the time there is to judge it is worth more than when it came, once it is near
+    at: closes ? m.bench_closesAt({ at: when.until(window.at) }) : filed,
+    soon: closes,
+  }
 }
 
-function Facts({ facts }: { facts: ReturnType<typeof useClaimFacts> }) {
-  return facts.map((fact) => (
-    <div key={fact.name}>
-      <dt {...stylex.props(styles.factName)}>{fact.name}</dt>
-      <dd {...stylex.props(styles.factSays, fact.soon && styles.due)}>{fact.says}</dd>
-    </div>
-  ))
-}
-
-/** the same figures where the head has no room for them, over the course they belong to */
-export function ClaimFacts({
-  review,
-  history,
-  window,
-  now,
-}: {
+interface WaitsProps {
   review: ReviewDto
   history: HistoryDto | undefined
   window: ReviewWindow
   now: number
-}) {
+}
+
+export function ClaimWaits({ review, history, window, now }: WaitsProps) {
+  const { name, span, at, soon } = useWaits(review, history, window, now)
   return (
-    <dl {...stylex.props(styles.factsUnder)}>
-      <Facts facts={useClaimFacts(review, history, window, now)} />
-    </dl>
+    <div data-testid="bench-waits" {...stylex.props(styles.waits)}>
+      <div>
+        {name} <b {...stylex.props(styles.span)}>{span}</b>
+      </div>
+      <div {...stylex.props(soon && styles.due)}>{at}</div>
+    </div>
   )
 }
 
-/** how the round stands, as the ring and the word beside it say it */
+/** the same where the head has no room for it, over the course it belongs to */
+export function ClaimFacts({ review, history, window, now }: WaitsProps) {
+  const { name, span, at, soon } = useWaits(review, history, window, now)
+  return (
+    <div {...stylex.props(styles.factsUnder)}>
+      <span>
+        {name} <b {...stylex.props(styles.span)}>{span}</b>
+      </span>
+      <span {...stylex.props(soon && styles.due)}>{at}</span>
+    </div>
+  )
+}
+
+/** how the round stands, as the ring and the word under the question say it */
 const useStanding = (review: ReviewDto): { readonly state: ClaimState; readonly says: string } => {
   const listed = useList()
   if (review.state === 'awaiting_supplement') return { state: 'todo', says: m.bench_stateAsked() }
@@ -238,91 +189,59 @@ const useStanding = (review: ReviewDto): { readonly state: ClaimState; readonly 
   const here = standingAt(review)
   return {
     state: 'review',
-    says:
-      here?.label == null
-        ? m.bench_stateReview()
-        : m.bench_stateAt({ step: stageWord(here, listed) }),
+    says: here === undefined ? m.bench_stateReview() : stageWord(here, listed),
   }
 }
 
-export function ClaimHead({
+/** the question and the step, with the ring of how far it has come */
+export function ClaimTitle({
   review,
-  history,
-  window,
-  now,
-  onCourse,
-  children,
+  round,
+  path,
 }: {
   review: ReviewDto
-  history: HistoryDto | undefined
-  window: ReviewWindow
-  now: number
-  /** shows how it came to be here again */
-  onCourse: () => void
-  /** what stands at its end in the hand: its papers */
-  children?: ReactNode
+  /** the round it is in */
+  round: string
+  /** the groups its question stands in, and the question */
+  path?: string
 }) {
-  const facts = useClaimFacts(review, history, window, now)
   const { state, says } = useStanding(review)
   const course = courseOf(review)
-  const revisit = revisitOf(review)
-  const answered = review.supplements.some((ask) => ask.status === 'answered')
   return (
-    <div data-arrives="" {...stylex.props(styles.head)}>
+    <div {...stylex.props(styles.what)}>
       <ClaimRing
         state={state}
         course={course}
-        size={56}
+        size={38}
         words={m.bench_steps({ at: Math.min(course.done + 1, course.total), of: course.total })}
         label={says}
       />
       <div {...stylex.props(styles.names)}>
-        <div {...stylex.props(styles.line)}>
-          <h1 tabIndex={-1} data-testid="bench-title" {...stylex.props(styles.title)}>
-            <ClaimName name={review.name} question={review.itemTitle} />
-          </h1>
-          {review.roundNo > 1 && (
-            <button
-              type="button"
-              title={m.bench_roundHint()}
-              onClick={onCourse}
-              {...stylex.props(styles.tag, styles.turn)}
-            >
-              {m.claims_roundNo({ no: review.roundNo })}
-            </button>
-          )}
-          {review.state === 'active' && answered && (
-            <span {...stylex.props(styles.tag)}>{m.queue_sortAdded()}</span>
-          )}
-          {revisit !== null && (
-            <span {...stylex.props(styles.tag, styles.tagWarm)}>
-              {(revisit === 'appeal' ? m.queue_sortAppeal : m.queue_sortReopened)()}
-            </span>
-          )}
-        </div>
-        <div {...stylex.props(styles.whose)}>
-          <span
-            data-testid="bench-state"
-            data-state={review.state}
-            {...stylex.props(styles.state, state === 'todo' && styles.due)}
-          >
-            {says}
-          </span>
-          <span {...stylex.props(styles.who)}>{review.participantName}</span>
-          <span
-            title={review.unitPath.map((unit) => unit ?? m.review_unitGone()).join(' / ')}
-            {...stylex.props(styles.quiet)}
-          >
-            {review.unitName}
-          </span>
-          {review.businessNo !== null && (
-            <span {...stylex.props(styles.quiet, styles.number)}>{review.businessNo}</span>
-          )}
-        </div>
+        <h1 tabIndex={-1} data-testid="bench-title" title={path} {...stylex.props(styles.title)}>
+          <span {...stylex.props(styles.cut)}>{review.itemTitle}</span>
+          <span {...stylex.props(styles.cut, styles.round)}>{round}</span>
+        </h1>
+        <p data-testid="bench-state" data-state={review.state} {...stylex.props(styles.step)}>
+          {says}
+        </p>
       </div>
-      <dl {...stylex.props(styles.facts)}>
-        <Facts facts={facts} />
-      </dl>
+    </div>
+  )
+}
+
+/** the same in the hand, with the papers at its end */
+export function HandTitle({
+  review,
+  round,
+  children,
+}: {
+  review: ReviewDto
+  round: string
+  children?: ReactNode
+}) {
+  return (
+    <div data-arrives="" {...stylex.props(styles.hand)}>
+      <ClaimTitle review={review} round={round} />
       {children}
     </div>
   )

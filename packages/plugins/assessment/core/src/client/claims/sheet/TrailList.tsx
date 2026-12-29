@@ -135,24 +135,14 @@ const RECORDED = 'recorded'
 const SAID: Readonly<Partial<Record<TrailMark, () => string>>> = {
   passed: m.claims_endPassed,
   refused: m.claims_endRefused,
-  asked: m.claims_endAsked,
+  asked: m.claims_actAsked,
   raised: m.claims_actRaised,
 }
 
 /** what a reader who may know more is told under a row */
 type MoreOf = ((row: TrailRow) => ReactNode) | undefined
 
-function Row({
-  row,
-  last,
-  toldAt,
-  more,
-}: {
-  row: TrailRow
-  last: boolean
-  toldAt: string | null
-  more: MoreOf
-}) {
+function Row({ row, last, more }: { row: TrailRow; last: boolean; more: MoreOf }) {
   const { moment } = useWhen()
   const word = SAID[row.mark]?.()
   return (
@@ -197,7 +187,7 @@ function Row({
           />
         </div>
       )}
-      {(row.at !== null && row.at === toldAt ? [] : row.says).map((words) => (
+      {row.says.map((words) => (
         <div key={words} {...stylex.props(styles.says)}>
           <Long text={words} lines={6} room={20} />
         </div>
@@ -223,15 +213,7 @@ function Row({
   )
 }
 
-function Rows({
-  rows,
-  toldAt,
-  more,
-}: {
-  rows: readonly TrailRow[]
-  toldAt: string | null
-  more: MoreOf
-}) {
+function Rows({ rows, more }: { rows: readonly TrailRow[]; more: MoreOf }) {
   const [whole, setWhole] = useState(false)
   // the latest on top, as the rounds are: what is still ahead stands over
   // where the claim is now, and what was done under it
@@ -242,13 +224,7 @@ function Rows({
     <ol {...stylex.props(styles.list)}>
       {shown.map((one, index) =>
         one.kind === 'row' ? (
-          <Row
-            key={one.row.key}
-            row={one.row}
-            last={index === shown.length - 1}
-            toldAt={toldAt}
-            more={more}
-          />
+          <Row key={one.row.key} row={one.row} last={index === shown.length - 1} more={more} />
         ) : (
           <li key={one.key} data-fold={one.side} {...stylex.props(styles.row)}>
             {index < shown.length - 1 && <span aria-hidden {...stylex.props(styles.rule)} />}
@@ -268,22 +244,21 @@ function Rows({
 function Part({
   part,
   alone,
-  whole,
-  toldAt,
+  recent,
   more,
 }: {
   part: TrailPart
   alone: boolean
-  whole: boolean
-  toldAt: string | null
+  /** it is one of those that stand open */
+  recent: boolean
   more: MoreOf
 }) {
-  const [open, setOpen] = useState(whole || (part.round?.open ?? true))
+  const [open, setOpen] = useState(recent)
   const { round } = part
   if (round === null || alone)
     return (
       <section {...stylex.props(styles.part)}>
-        <Rows rows={part.rows} toldAt={toldAt} more={more} />
+        <Rows rows={part.rows} more={more} />
       </section>
     )
   return (
@@ -299,7 +274,7 @@ function Part({
         <span {...stylex.props(styles.ending)}>{round.ending}</span>
         <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, open && styles.turned)} />
       </button>
-      {open && <Rows rows={part.rows} toldAt={toldAt} more={more} />}
+      {open && <Rows rows={part.rows} more={more} />}
     </section>
   )
 }
@@ -307,18 +282,15 @@ function Part({
 export function TrailList({
   history,
   office,
-  whole = false,
+  recent = 1,
   title,
-  toldAt = null,
   more,
 }: {
   history: HistoryDto
   /** what stands over it, where that is not how it was reviewed or recorded */
   title?: string
-  /** every time it was handed in stands open, not only the last */
-  whole?: boolean
-  /** the act whose words stand over the list already, by when it was */
-  toldAt?: string | null
+  /** how many of the times it was handed in stand open, the latest of them */
+  recent?: number
   more?: MoreOf
   /** the office recorded it, so there was never a review to tell of */
   office: {
@@ -331,7 +303,9 @@ export function TrailList({
 }) {
   const listed = useList()
   const parts = trailOf(history, listed, useLocale())
-  const rounds = parts.filter((part) => part.round !== null).length
+  const numbers = parts.flatMap(({ round }) => (round === null ? [] : [round.no]))
+  const rounds = numbers.length
+  const newest = Math.max(0, ...numbers)
   const recorded: TrailPart | null =
     office === null
       ? null
@@ -367,8 +341,7 @@ export function TrailList({
             key={part.key}
             part={part}
             alone={rounds <= 1}
-            whole={whole}
-            toldAt={toldAt}
+            recent={part.round !== null && part.round.no > newest - recent}
             more={more}
           />
         ))

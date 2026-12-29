@@ -7,6 +7,7 @@ import { toast } from '@qualy/ui/toast'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { EntryFiles, ReviewFiles } from '../../../attachment/contexts.ts'
 import { titleOf } from '../../claims/words.ts'
+import { calledOf } from './called.ts'
 import { responseRuleOf } from '../../deadline/rule.ts'
 import { AttachmentScope } from '../../entry/AttachmentScope.tsx'
 import type { BatchDto } from '../../phase/model.ts'
@@ -20,12 +21,12 @@ import { AskWindow, type WordedSupplement } from './AskWindow.tsx'
 import { BasisTab } from './BasisTab.tsx'
 import { ActFoot, SaidFoot } from './BenchFoot.tsx'
 import type { Decided } from './decided.ts'
-import { ClaimHead } from './ClaimHead.tsx'
+import { ClaimTitle, ClaimWaits } from './ClaimHead.tsx'
 import { CourseTab } from './CourseTab.tsx'
-import { FiledTable, OldFiles, WhyLine, Worth } from './FiledColumn.tsx'
+import { FiledTable, OldFiles, Worth } from './FiledColumn.tsx'
+import { FiledHead } from './FiledHead.tsx'
 import { Hand } from './Hand.tsx'
-import { ConditionHints, HintFoot } from './HintMarks.tsx'
-import { nextHint } from './next-hint.ts'
+import { HintWalk } from './HintWalk.tsx'
 import { type PaperLook, Middle } from './Middle.tsx'
 import type { PaperZoom } from './paper-zoom.ts'
 import { OthersTab } from './OthersTab.tsx'
@@ -41,6 +42,7 @@ import { useArrival } from './use-arrival.ts'
 import { type OpenClaim, useClaim } from './use-claim.ts'
 import { useBenchKeys } from './use-bench-keys.ts'
 import { useStandingWords } from './use-standing.ts'
+import { WholeHints } from './WholeHints.tsx'
 import type { WindowEnd, WindowSpot } from './use-spot.ts'
 import type { BenchRow } from './rows.ts'
 import { bench, columns } from './widths.stylex.ts'
@@ -72,6 +74,8 @@ const styles = stylex.create({
     minHeight: 0,
     flexShrink: 0,
     flexDirection: 'column',
+    containerType: 'inline-size',
+    containerName: 'filed',
   },
   fields: {
     boxSizing: 'border-box',
@@ -79,9 +83,6 @@ const styles = stylex.create({
     flexGrow: 1,
     flexShrink: 1,
     flexBasis: '0%',
-    paddingBlockEnd: 12,
-    paddingInlineStart: 28,
-    paddingInlineEnd: 20,
     overflowY: 'auto',
     // what stands over it stays where it is: nothing in here bounces
     overscrollBehavior: 'none',
@@ -89,22 +90,6 @@ const styles = stylex.create({
     scrollbarColor: `${tokens.border} transparent`,
     // reached by a press, for the arrows to scroll it, and by no key
     outline: 'none',
-  },
-  hints: {
-    flexShrink: 0,
-    paddingInlineStart: 28,
-    paddingInlineEnd: 20,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.divider,
-  },
-  worth: {
-    flexShrink: 0,
-    paddingInlineStart: 28,
-    paddingInlineEnd: 20,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.border,
   },
   // nothing came with it: the claim has the room of its papers as well
   filedAlone: { width: 'auto', maxWidth: 'none', flexGrow: 1, flexShrink: 1, flexBasis: '0%' },
@@ -131,6 +116,12 @@ export interface BenchSide {
   readonly name: string
   readonly open: boolean
   readonly turn: () => void
+}
+
+/** which claim it is, as the bar over it says it */
+export interface BenchHeading {
+  readonly title: ReactNode
+  readonly waits: ReactNode
 }
 
 /** the way through the run the claim stands in */
@@ -177,8 +168,10 @@ export interface BenchProps {
     receipt?: Promise<DraftReceipt | null>,
   ) => void
   readonly onAsk: (worded: WordedSupplement, receipt?: Promise<DraftReceipt | null>) => void
+  /** the groups its question stands in, and the question */
+  readonly path: string
   /** draws the bar over the claim; without a side it is the one for the hand */
-  readonly head: (side: BenchSide | null) => ReactNode
+  readonly head: (side: BenchSide | null, claim?: BenchHeading) => ReactNode
 }
 
 /** the window of the act that is open */
@@ -249,7 +242,9 @@ function Foot({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
   const { review, window, shut, onWithdraw } = props
   const standing = useStandingWords(review, window)
   if (!shut && review.capabilities.canDecide)
-    return <ActFoot review={review} open={claim.act} onAct={claim.toggleAct} />
+    return (
+      <ActFoot review={review} owes={claim.passing.owes} open={claim.act} onAct={claim.toggleAct} />
+    )
   const open = review.supplements.find((ask) => ask.status === 'open')
   return (
     <SaidFoot says={standing}>
@@ -286,12 +281,8 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             }),
     }),
   )
-  const middle = papers.length > 0 || claim.other !== null || claim.piece !== null
+  const middle = papers.length > 0 || claim.other !== null || claim.pieces.length > 0
   const decides = !shut && review.capabilities.canDecide
-  const showCourse = () => {
-    claim.setFace('course')
-    setOut(true)
-  }
   const openOther = (entryId: string) => {
     claim.openOther(entryId)
     setOut(false)
@@ -322,6 +313,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       setOut(true)
     },
     compare: claim.compare,
+    walk: claim.walk,
     close: () => {
       if (claim.act !== null) claim.openAct(null)
       else if (out) setOut(false)
@@ -336,6 +328,7 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
       key={paper.id}
       id={paper.id}
       n={paper.n}
+      numbered={papers.length > 1}
       on={papers.length > 1 && paper.n === read}
       onPick={() => {
         claim.setReading('papers')
@@ -354,17 +347,26 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
   const side = tabs.find((tab) => tab.face === claim.face)
   return (
     <>
-      {head({ name: side?.name ?? '', open: out, turn: () => setOut(!out) })}
-      <ClaimHead
-        review={review}
-        history={claim.history}
-        window={window}
-        now={now}
-        onCourse={showCourse}
-      />
+      {head(
+        { name: side?.name ?? '', open: out, turn: () => setOut(!out) },
+        {
+          title: <ClaimTitle review={review} round={batch.name} path={props.path} />,
+          waits: <ClaimWaits review={review} history={claim.history} window={window} now={now} />,
+        },
+      )}
       {notice}
       <div data-arrives="" {...stylex.props(styles.body)}>
         <div {...stylex.props(styles.filed, !middle && styles.filedAlone)}>
+          <FiledHead comparison={claim.comparison}>
+            {claim.hints !== null && (
+              <HintWalk
+                hints={claim.hints}
+                doubts={claim.doubts}
+                at={claim.at}
+                onWalk={claim.walk}
+              />
+            )}
+          </FiledHead>
           <div
             role="region"
             aria-label={m.review_payloadTitle()}
@@ -373,37 +375,35 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             {...stylex.props(styles.fields)}
           >
             <div {...stylex.props(!middle && styles.measure)}>
-              <WhyLine why={claim.why} onCourse={showCourse} />
               <FiledTable
                 review={review}
                 rows={claim.rows}
+                why={claim.why}
                 asked={claim.asked}
-                comparison={claim.comparison}
+                versus={claim.comparison?.versus ?? null}
                 passing={passing}
                 decides={decides}
                 hints={claim.hints}
+                at={claim.at}
                 onShow={claim.point}
                 paperOf={paperOf}
                 oldFiles={(ids) => <OldFiles ids={ids} />}
                 sharedNote={sharedNote}
               />
-              {claim.hints !== null && (
-                <ConditionHints conditions={claim.hints.conditions} onShow={claim.point} />
-              )}
             </div>
           </div>
-          {decides && (
-            <Worth passing={passing} hinted={claim.hints !== null} xstyle={styles.worth} />
-          )}
           {claim.hints !== null && (
-            <HintFoot
+            <WholeHints
               hints={claim.hints}
-              papers={papers}
-              onShow={claim.point}
-              onNext={nextHint}
-              xstyle={styles.hints}
+              whole={claim.whole}
+              at={claim.at}
+              onGo={(hint) => {
+                claim.goTo(hint)
+                if (hint.entryId !== undefined) openOther(hint.entryId)
+              }}
             />
           )}
+          {decides && <Worth review={review} passing={passing} />}
         </div>
         {middle && (
           <ColumnHandle
@@ -422,12 +422,13 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
                 ? null
                 : { entryId: claim.other.claim.entryId, name: claim.other.name }
             }
-            piece={claim.piece}
+            pieces={claim.pieces}
             showing={claim.reading}
             look={look}
             zoom={zoom}
             instanceId={review.id}
             itemId={review.itemId}
+            called={calledOf(review)}
             batch={batch}
             onShow={claim.setReading}
             onShut={claim.shutOther}
@@ -449,8 +450,11 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
             <BasisTab
               review={review}
               hints={claim.hints}
+              at={claim.at}
+              onShow={claim.point}
+              onPlace={claim.placed}
               changes={props.basisChanges}
-              opened={claim.reading === 'piece' ? (claim.piece?.key ?? null) : null}
+              opened={claim.front}
               onOpen={(piece) => {
                 claim.openPiece(piece)
                 setOut(false)
@@ -467,7 +471,6 @@ function Desk({ claim, ...props }: { claim: OpenClaim } & BenchProps) {
               <CourseTab
                 review={review}
                 history={claim.history}
-                why={claim.why}
                 hints={claim.hints}
                 onShow={claim.point}
               />

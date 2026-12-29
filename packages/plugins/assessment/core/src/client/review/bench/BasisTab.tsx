@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -8,57 +8,67 @@ import {
   type BasisUse,
   type ReviewBasisPage,
   type ReviewBasisPart,
+  type ReviewBasisPoint,
   reviewBasisSlot,
   type ReviewPiece,
 } from '../../../surfaces.ts'
-import { points, titleOf } from '../../claims/words.ts'
+import { points } from '../../claims/words.ts'
 import type { ReviewDto } from '../dto.ts'
-import { usesOf } from './basis-uses.ts'
+import { foundOf } from './basis-uses.ts'
 import { BasisPage } from './BasisPage.tsx'
-import { HintMark, Sparkle } from './HintMarks.tsx'
-import type { Hints } from './hints.ts'
+import { calledOf } from './called.ts'
+import { HintMark, Sparkle, type ShowSpots } from './HintMarks.tsx'
+import type { Hints, HintTone } from './hints.ts'
 import * as m from '#messages'
 
-// What the claim is judged by: the rule its question states, whatever other
-// plugins keep of it, and the limits it stands under - how many a person may
-// file, and how much their group counts for.
+// What the claim is judged by, all of it to be seen: the rule its question
+// states, whatever other plugins keep of it, each thing that has to hold with
+// how it came out, and the limits the claim stands under. What has to be read
+// at length opens where the papers lie.
 
 const styles = stylex.create({
-  tab: { paddingBlockStart: 16, paddingBlockEnd: 16 },
   away: { display: 'none' },
   part: {
-    marginBlockStart: 16,
-    paddingBlockStart: 14,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.divider,
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
-    lineHeight: '22px',
+    paddingBlock: '15px 14px',
+    borderBlockEndWidth: { default: 1, ':last-child': 0 },
+    borderBlockEndStyle: 'solid',
+    borderBlockEndColor: tokens.divider,
+    fontSize: { default: 14, [breakpoints.phone]: 16 },
+    lineHeight: { default: '21px', [breakpoints.phone]: '25px' },
   },
   head: {
     display: 'flex',
-    minHeight: { default: 24, [breakpoints.phone]: 32 },
+    minHeight: { default: 18, [breakpoints.phone]: 24 },
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    marginBlockEnd: 7,
+    color: tokens.mutedForeground,
   },
   title: {
     margin: 0,
-    fontSize: { default: 13, [breakpoints.phone]: 14 },
-    lineHeight: '20px',
-    fontWeight: 600,
+    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
+    lineHeight: '18px',
+    fontWeight: 500,
   },
-  tools: { display: 'flex', alignItems: 'center', gap: 4, marginInlineStart: 'auto' },
+  tools: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 4,
+    marginInlineStart: 'auto',
+    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
+    lineHeight: '18px',
+  },
   more: {
     display: 'inline-flex',
-    minHeight: { default: 24, [breakpoints.phone]: 40 },
+    minHeight: { default: 22, [breakpoints.phone]: 40 },
     alignItems: 'center',
     gap: 3,
-    marginInlineStart: 'auto',
+    marginBlock: { default: -2, [breakpoints.phone]: -8 },
     marginInlineEnd: -5,
     paddingInline: 5,
     borderRadius: 6,
-    fontSize: 13,
-    lineHeight: '18px',
+    fontSize: 'inherit',
+    lineHeight: 'inherit',
     color: { default: tokens.surfaceMutedForeground, ':hover': tokens.foreground },
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     outline: 'none',
@@ -69,9 +79,7 @@ const styles = stylex.create({
   turned: { rotate: '180deg' },
   rule: {
     margin: 0,
-    marginBlockStart: 3,
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
-    lineHeight: '22px',
+    fontSize: { default: 13.5, [breakpoints.phone]: 15.5 },
     // a rule keeps the lines it was written in
     whiteSpace: 'pre-line',
     overflowWrap: 'anywhere',
@@ -80,44 +88,80 @@ const styles = stylex.create({
   folded: {
     display: '-webkit-box',
     WebkitBoxOrient: 'vertical',
-    WebkitLineClamp: 2,
+    WebkitLineClamp: 4,
     overflow: 'hidden',
   },
-  none: { color: tokens.mutedForeground },
-  used: {
+  // ---- one thing that has to hold ----
+  point: {
     display: 'grid',
-    width: 16,
-    height: { default: 22, [breakpoints.phone]: 23 },
-    placeItems: 'center',
+    boxSizing: 'border-box',
+    width: 'calc(100% + 20px)',
+    gridTemplateColumns: '18px minmax(0, 1fr)',
+    columnGap: 8,
+    marginInline: -10,
+    paddingBlock: 4.5,
+    paddingInline: 10,
+    borderRadius: 9,
+    fontSize: { default: 13.5, [breakpoints.phone]: 15.5 },
+    lineHeight: { default: '21px', [breakpoints.phone]: '24px' },
+    textAlign: 'start',
+    scrollMarginBlock: 60,
   },
-  limits: { margin: 0, marginBlockStart: 18 },
-  limit: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: 14,
-    paddingBlock: 8,
-    borderBlockStartWidth: 1,
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.divider,
-    fontSize: { default: 13.5, [breakpoints.phone]: 14 },
-    lineHeight: '20px',
+  pressed: {
+    backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
   },
-  name: { flexShrink: 0, maxWidth: '55%', color: tokens.mutedForeground },
-  says: { minWidth: 0, margin: 0, marginInlineStart: 'auto', textAlign: 'end' },
+  pointDue: {
+    paddingBlock: 6,
+    fontSize: { default: 14, [breakpoints.phone]: 16 },
+    lineHeight: { default: '22px', [breakpoints.phone]: '25px' },
+  },
+  at: { backgroundColor: { default: tokens.surfaceMuted, ':hover': tokens.surfaceMuted } },
+  number: {
+    fontSize: { default: 12.5, [breakpoints.phone]: 14 },
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  text: { display: 'block', overflowWrap: 'anywhere', textWrap: 'pretty' },
+  note: {
+    display: 'block',
+    marginBlockStart: 1,
+    fontSize: { default: 13, [breakpoints.phone]: 14.5 },
+    lineHeight: { default: '20px', [breakpoints.phone]: '21px' },
+    color: tokens.mutedForeground,
+    overflowWrap: 'anywhere',
+  },
+  // ---- the limits ----
+  limits: {
+    display: 'grid',
+    gridTemplateColumns: 'fit-content(45%) minmax(0, 1fr)',
+    columnGap: 22,
+    rowGap: 6,
+    margin: 0,
+    fontSize: { default: 13.5, [breakpoints.phone]: 15 },
+    lineHeight: '21px',
+  },
+  name: { color: tokens.mutedForeground, overflowWrap: 'anywhere' },
+  says: { minWidth: 0, margin: 0, fontVariantNumeric: 'tabular-nums' },
   full: { color: tokens.warningForeground },
 })
 
-function Limit({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div {...stylex.props(styles.limit)}>
-      <dt {...stylex.props(styles.name)}>{name}</dt>
-      <dd {...stylex.props(styles.says)}>{children}</dd>
+const Part = ({ name, looked = false, tools, children }: ReviewBasisPart) => (
+  <section aria-label={name} {...stylex.props(styles.part)}>
+    <div {...stylex.props(styles.head)}>
+      <h3 {...stylex.props(styles.title)}>{name}</h3>
+      {looked && <Sparkle />}
+      {tools !== undefined && <div {...stylex.props(styles.tools)}>{tools}</div>}
     </div>
-  )
-}
+    {children}
+  </section>
+)
+const part = (own: ReviewBasisPart) => <Part {...own} />
 
 /** the rule on the question: its first lines, and the rest at a press */
-function Rule({ basis }: { basis: string | null }) {
+function Rule({ basis }: { basis: string }) {
   const [whole, setWhole] = useState(false)
   const [text, setText] = useState<HTMLParagraphElement | null>(null)
   const [more, setMore] = useState(false)
@@ -130,10 +174,10 @@ function Rule({ basis }: { basis: string | null }) {
     return () => watched.disconnect()
   }, [text, whole, basis])
   return (
-    <section>
-      <div {...stylex.props(styles.head)}>
-        <h3 {...stylex.props(styles.title)}>{m.entry_basis()}</h3>
-        {(more || whole) && (
+    <Part
+      name={m.entry_basis()}
+      tools={
+        (more || whole) && (
           <button
             type="button"
             aria-expanded={whole}
@@ -143,59 +187,115 @@ function Rule({ basis }: { basis: string | null }) {
             {(whole ? m.bench_foldRule : m.bench_wholeRule)()}
             <ChevronDownIcon aria-hidden {...stylex.props(styles.glyph, whole && styles.turned)} />
           </button>
-        )}
-      </div>
-      <p
-        ref={setText}
-        {...stylex.props(styles.rule, !whole && styles.folded, basis === null && styles.none)}
-      >
-        {basis ?? m.bench_noBasis()}
+        )
+      }
+    >
+      <p ref={setText} {...stylex.props(styles.rule, !whole && styles.folded)}>
+        {basis}
       </p>
-    </section>
+    </Part>
   )
 }
 
-const Part = ({ name, tools, children }: ReviewBasisPart) => (
-  <section aria-label={name} {...stylex.props(styles.part)}>
-    <div {...stylex.props(styles.head)}>
-      <h3 {...stylex.props(styles.title)}>{name}</h3>
-      {tools !== undefined && <div {...stylex.props(styles.tools)}>{tools}</div>}
-    </div>
-    {children}
-  </section>
-)
-const part = (own: ReviewBasisPart) => <Part {...own} />
+const TONES: Readonly<Record<BasisUse, HintTone | undefined>> = {
+  met: 'same',
+  unmet: 'odd',
+  unclear: 'unsaid',
+  used: undefined,
+}
 
-const TONES = { met: 'same', unmet: 'odd', unclear: 'unsaid' } as const
-const mark = (use: BasisUse) =>
-  use === 'used' ? (
-    <span role="img" aria-label={m.bench_hintUsed()} {...stylex.props(styles.used)}>
-      <Sparkle />
-    </span>
-  ) : (
-    <HintMark tone={TONES[use]} />
+function Point({
+  point: { id, text, number },
+  looked,
+  hints,
+  at,
+  onShow,
+  onPlace,
+}: {
+  point: ReviewBasisPoint
+  looked: boolean
+  hints: Hints | null
+  at: string | null
+  onShow: ShowSpots
+  onPlace: (id: string, number: number) => void
+}) {
+  useEffect(() => onPlace(id, number), [id, number, onPlace])
+  const hint = hints?.conditions.find((one) => one.basisId === id)
+  const used = hints?.used.includes(id) ?? false
+  const tone = hint === undefined ? undefined : TONES[hint.says]
+  const here = at === id
+  const inner = (
+    <>
+      {tone === 'odd' || tone === 'same' ? (
+        <HintMark tone={tone} />
+      ) : used ? (
+        <span role="img" aria-label={m.bench_hintUsed()} title={m.bench_hintUsed()}>
+          <Sparkle />
+        </span>
+      ) : (
+        <span aria-hidden {...stylex.props(styles.number)}>
+          {!looked && number}
+        </span>
+      )}
+      <span>
+        <span {...stylex.props(styles.text)}>{text}</span>
+        {/* what holds needs no words, and what does not says why */}
+        {hint !== undefined && tone !== 'same' && hint.note !== '' && (
+          <span {...stylex.props(styles.note)}>{hint.note}</span>
+        )}
+      </span>
+    </>
   )
+  const look = [styles.point, tone === 'odd' && styles.pointDue, here && styles.at]
+  return hint === undefined || hint.at.length === 0 ? (
+    <div data-doubt={id} data-condition={hint?.says} {...stylex.props(look)}>
+      {inner}
+    </div>
+  ) : (
+    <button
+      type="button"
+      data-doubt={id}
+      data-condition={hint.says}
+      aria-current={here || undefined}
+      title={m.bench_hintShow()}
+      onClick={() => onShow(id, hint.at, tone ?? 'unsaid')}
+      {...stylex.props(styles.pressed, look)}
+    >
+      {inner}
+    </button>
+  )
+}
 
 export function BasisTab({
   review,
   hints,
+  at,
+  onShow,
+  onPlace,
   changes,
   opened,
   onOpen,
 }: {
   review: ReviewDto
   hints: Hints | null
+  /** which hint the reader is at */
+  at: string | null
+  onShow: ShowSpots
+  /** told which one of all of them each thing is that is drawn here */
+  onPlace: (id: string, number: number) => void
   /** another number each time what the round is judged by was changed */
   changes: number
   /** what of it lies open where the papers lie */
   opened: string | null
   onOpen: (piece: ReviewPiece) => void
 }) {
-  const { context, id, batchId, itemId, itemTitle, name } = review
+  const { context, id, batchId, itemId, itemTitle } = review
   const [host, setHost] = useState<HTMLDivElement | null>(null)
   /** one part has the whole of the tab */
   const [paged, setPaged] = useState(false)
-  const uses = useMemo(() => usesOf(hints), [hints])
+  const found = useMemo(() => foundOf(hints), [hints])
+  /** somebody has said how each of them came out */
+  const looked = (hints?.conditions.length ?? 0) > 0
   const page = useCallback(
     (own: ReviewBasisPage) => <BasisPage {...own} host={host} onHere={setPaged} />,
     [host],
@@ -205,45 +305,65 @@ export function BasisTab({
   const { materialRange: range, maxEntries, approved } = worth
   // approving this one would take the last of them
   const last = maxEntries !== null && approved >= maxEntries - 1
+  const limit = (key: string, says: ReactNode) => [
+    <dt key={`${key} name`} {...stylex.props(styles.name)}>
+      {key}
+    </dt>,
+    <dd key={key} {...stylex.props(styles.says)}>
+      {says}
+    </dd>,
+  ]
   return (
     <div data-testid="bench-basis">
-      <div {...stylex.props(styles.tab, paged && styles.away)}>
-        <Rule key={itemId} basis={basis} />
+      <div {...stylex.props(paged && styles.away)}>
+        {basis !== null && basis.trim() !== '' && <Rule key={itemId} basis={basis} />}
         <UiSlot
           token={reviewBasisSlot}
           context={{
             instanceId: id,
             batchId,
             item: { id: itemId, title: itemTitle },
-            called: name.length === 0 ? null : titleOf(name, itemTitle),
-            uses,
-            mark,
+            called: calledOf(review),
+            found,
+            looked,
             changes,
             part,
+            point: (point) => (
+              <Point
+                key={point.id}
+                point={point}
+                looked={looked}
+                hints={hints}
+                at={at}
+                onShow={onShow}
+                onPlace={onPlace}
+              />
+            ),
             page,
             opened,
             open: onOpen,
           }}
         />
-        <dl {...stylex.props(styles.limits)}>
-          <Limit name={m.bench_range()}>
-            {m.table_between({ least: range.start, most: range.end })}
-          </Limit>
-          <Limit name={m.bench_mostClaims()}>
-            {maxEntries === null ? (
-              m.bench_noLimit()
-            ) : (
-              <span {...stylex.props(last && styles.full)}>
-                {m.bench_mostClaimsSaid({ most: maxEntries, approved })}
-              </span>
+        <Part name={m.bench_limits()}>
+          <dl {...stylex.props(styles.limits)}>
+            {limit(m.bench_range(), m.table_between({ least: range.start, most: range.end }))}
+            {limit(
+              m.bench_mostClaims(),
+              maxEntries === null ? (
+                m.bench_noLimit()
+              ) : (
+                <span {...stylex.props(last && styles.full)}>
+                  {m.bench_mostClaimsSaid({ most: maxEntries, approved })}
+                </span>
+              ),
             )}
-          </Limit>
-          {worth.groups.map(({ name: group, cap }, index) => (
-            <Limit key={index} name={m.bench_groupMost({ group })}>
-              {cap === null ? m.bench_noLimit() : m.entries_points({ value: points(cap) })}
-            </Limit>
-          ))}
-        </dl>
+            {worth.groups.flatMap(({ name: group, cap }) =>
+              cap === null
+                ? []
+                : limit(m.bench_groupMost({ group }), m.entries_points({ value: points(cap) })),
+            )}
+          </dl>
+        </Part>
       </div>
       <div ref={setHost} />
     </div>

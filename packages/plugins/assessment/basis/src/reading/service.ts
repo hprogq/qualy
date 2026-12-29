@@ -14,9 +14,9 @@ import { libraryContext } from '../charters/context.ts'
 import { editionOf } from '../charters/db.ts'
 import { pictureOf } from '../charters/pictures.ts'
 import { boundRows as boundDictionaries } from '../dictionaries/binding.ts'
-import type { Lookup } from '../dictionaries/looking.ts'
+import type { Lookup, ReadPage } from '../dictionaries/looking.ts'
 import { Dictionaries } from '../dictionaries/service.ts'
-import { CharterNotFound } from '../errors.ts'
+import { CharterNotFound, DictionaryNotFound } from '../errors.ts'
 import { pointsOf } from '../points/db.ts'
 import { listOf, type PointList } from '../points/service.ts'
 import { type Original, originalOf } from './original.ts'
@@ -103,6 +103,17 @@ export class BasisReading extends Context.Service<
       instanceId: string,
       asked: Asked,
     ) => Effect.Effect<Lookup, ReviewNotFound>
+    /** one of the lists itself, page by page, for whoever judges a claim to it */
+    readonly rows: (
+      as: Principal,
+      instanceId: string,
+      dictionaryId: string,
+      asked: {
+        readonly page?: string | undefined
+        readonly limit?: string | undefined
+        readonly search?: string | undefined
+      },
+    ) => Effect.Effect<ReadPage, ReviewNotFound | DictionaryNotFound>
   }
 >()('@qualy/plugin-assessment-basis/BasisReading') {}
 
@@ -217,6 +228,13 @@ const make = Effect.gen(function* () {
     lookUp: Effect.fn('BasisReading.lookUp')(function* (as, instanceId, { words, dictionaryId }) {
       const { batchId, itemId } = yield* readers.ofClaim(as.tenantId, instanceId, as)
       return yield* dictionaries.lookUp(as.tenantId, batchId, itemId, [words], dictionaryId)
+    }),
+
+    rows: Effect.fn('BasisReading.rows')(function* (as, instanceId, dictionaryId, asked) {
+      const { batchId, itemId } = yield* readers.ofClaim(as.tenantId, instanceId, as)
+      const read = yield* dictionaries.read(as.tenantId, batchId, itemId, dictionaryId, asked)
+      if (read === null) return yield* new DictionaryNotFound()
+      return read
     }),
   })
 })

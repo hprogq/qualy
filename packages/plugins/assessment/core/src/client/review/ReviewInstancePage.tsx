@@ -32,9 +32,9 @@ import { titleOf } from '../claims/words.ts'
 import { useBatchLive } from '../live.ts'
 import type { BatchDto } from '../phase/model.ts'
 import type { WordedSupplement } from './bench/AskWindow.tsx'
-import { Bench, type BenchSide } from './bench/Bench.tsx'
+import { Bench, type BenchHeading, type BenchSide } from './bench/Bench.tsx'
 import { BenchHead } from './bench/BenchHead.tsx'
-import { BenchSkeleton } from './bench/BenchSkeleton.tsx'
+import { BenchSkeleton, BenchTitleOutline } from './bench/BenchSkeleton.tsx'
 import { EndScreen } from './bench/EndScreen.tsx'
 import { HandHead } from './bench/HandHead.tsx'
 import { LostNotice } from './bench/LostNotice.tsx'
@@ -381,9 +381,10 @@ function Desk({ batch }: { batch: BatchDto }) {
       onMove={move}
     />
   )
-  const deskHead = (side: BenchSide | undefined) => (
+  const deskHead = (side: BenchSide | undefined, claim?: BenchHeading) => (
     <BenchHead
-      path={path}
+      claim={claim?.title ?? <BenchTitleOutline />}
+      waits={claim?.waits}
       run={run.done ? null : run.place}
       handled={decisions}
       side={side}
@@ -476,7 +477,8 @@ function Desk({ batch }: { batch: BatchDto }) {
           }
           onDecide={decide}
           onAsk={ask}
-          head={(side) => (side === null ? handHead : deskHead(side))}
+          path={path}
+          head={(side, claim) => (side === null ? handHead : deskHead(side, claim))}
         />
       )}
       <div {...stylex.props(styles.undo)}>
