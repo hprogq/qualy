@@ -716,6 +716,56 @@ describe.runIf(postgresAvailable).concurrent('placement reconciliation', () => {
     expect(r.home.items).toEqual([])
   })
 
+  // What was kept was kept against where the round had them then. Let back on,
+  // they are taken from where they stand now, and nothing is decided about that.
+  it('raises a place kept before a removal again once they are back from another', async () => {
+    const exit = await run(
+      db.url,
+      Effect.gen(function* () {
+        const f = yield* seed('kept-then-readmitted')
+        const assessment = yield* Assessment
+        const batch = yield* activateBatch(f, 'Batch', [f.gradeA])
+        yield* f.moveUser(f.s1, f.class2)
+        const shown = (yield* differences(f, batch.id)).items[0]!
+        yield* assessment.reconcileParticipantPlacements(
+          f.tenant,
+          batch.id,
+          {
+            decisions: [
+              {
+                participantId: shown.participantId,
+                observedFingerprint: shown.observedFingerprint,
+                decision: 'keep',
+              },
+            ],
+          },
+          f.principal,
+        )
+        const kept = yield* differences(f, batch.id)
+
+        const participantIds = [shown.participantId]
+        yield* assessment.removeParticipants(
+          f.tenant,
+          batch.id,
+          { whom: { participantIds } },
+          f.principal,
+        )
+        yield* f.moveUser(f.s1, f.class1)
+        yield* assessment.readmitParticipants(f.tenant, batch.id, { participantIds }, f.principal)
+        const back = yield* differences(f, batch.id)
+        yield* f.moveUser(f.s1, f.class2)
+        const again = yield* differences(f, batch.id)
+        return { shown, kept, back, again }
+      }),
+    )
+    const { shown, kept, back, again } = ok(exit)
+    expect(kept.items).toEqual([])
+    expect(back.items).toEqual([])
+    expect(again.items.map((row) => [row.displayName, row.kind])).toEqual([['S1', 'unit']])
+    // the very state of the organization the earlier decision was about
+    expect(again.items[0]!.observedFingerprint).toBe(shown.observedFingerprint)
+  })
+
   it('sees a class moved whole, not a class renamed', async () => {
     const exit = await run(
       db.url,

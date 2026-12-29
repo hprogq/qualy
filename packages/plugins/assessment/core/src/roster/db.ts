@@ -70,6 +70,9 @@ export const insertParticipants = (
                anchor_path = excluded.anchor_path,
                anchor_lineage = excluded.anchor_lineage,
                user_type_id = excluded.user_type_id,
+               -- what was once kept was kept against the placement just
+               -- replaced: it settles nothing about the one taken now
+               reconciled_org_state_hash = null,
                updated_at = now()
          where batch_participants.status <> 'active'
         -- xmax is zero on a row this statement inserted: it is the only way
