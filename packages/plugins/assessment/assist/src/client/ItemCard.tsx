@@ -5,6 +5,7 @@ import { ChevronDownIcon } from 'lucide-react'
 import type { AssistantCardContext } from '@qualy/ui-contract'
 import { compareDecimal, parseDecimal } from '@qualy/value-schema'
 import { Button } from '@qualy/ui/button'
+import { hasTable, linesOf, Passage } from '@qualy/ui/passage'
 import { Facts } from '@qualy/ui/screen'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
@@ -246,14 +247,15 @@ const isBrief = (words: string) =>
 /** the words it was made from, by their first line: the server found them in the rules */
 function Quoted({ words }: { words: string }) {
   const [open, show] = useState(false)
-  if (isBrief(words)) return <span {...stylex.props(s.words, s.quote, s.quiet)}>{words}</span>
+  if (isBrief(words) && !hasTable(words))
+    return <span {...stylex.props(s.words, s.quote, s.quiet)}>{words}</span>
   return (
     <Fold name={m.item_basis()} open={open} onTurn={() => show(!open)}>
       <span
         tabIndex={open ? 0 : undefined}
         {...stylex.props(s.words, s.quote, s.quiet, open ? s.page : s.excerpt)}
       >
-        {words}
+        {open && hasTable(words) ? <Passage text={words} /> : linesOf(words)}
       </span>
     </Fold>
   )

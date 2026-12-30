@@ -32,6 +32,7 @@
     "./undo-steps": "./src/lib/undo-steps.ts",
     "./count": "./src/components/count.tsx",
     "./markdown": "./src/components/markdown.tsx",
+    "./passage": "./src/components/passage.tsx",
     "./input": "./src/components/input.tsx",
     "./autofill": "./src/lib/autofill.ts",
     "./label": "./src/components/label.tsx",

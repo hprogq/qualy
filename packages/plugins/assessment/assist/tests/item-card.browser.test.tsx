@@ -378,6 +378,28 @@ describe('the items on a card', () => {
     expect(card.element().querySelectorAll('dl [aria-expanded]')).toHaveLength(0)
   })
 
+  it('draws the table a clause has its amounts in, and shows no strokes for it', async () => {
+    const basis = [
+      '第九条 发表论文的，按下表计分。',
+      '| 等级 | 第一作者 | 其他作者 |',
+      '| --- | --- | --- |',
+      '| 核心 | 5 | 2 |',
+      '| 普通 | 2 | 1 |',
+    ].join('\n')
+    const { card } = await open({
+      operation: '新建项目',
+      lines: [{ name: '发表论文', card: asked({ ...volunteering, basis }) }],
+    })
+    const more = card.getByRole('button', { name: '评分依据' })
+    await expect.element(more).toHaveAttribute('aria-expanded', 'false')
+    expect(card.element().textContent).not.toContain('|')
+    await more.click()
+    const table = card.getByRole('table')
+    await expect.element(table.getByRole('columnheader', { name: '第一作者' })).toBeVisible()
+    expect(table.getByRole('row').elements()).toHaveLength(3)
+    expect(card.element().textContent).not.toContain('|')
+  })
+
   it('names nothing to file or review for one that everybody is given', async () => {
     const { card } = await open({ ...several, lines: several.lines.slice(3) })
     const facts = card.getByRole('term')

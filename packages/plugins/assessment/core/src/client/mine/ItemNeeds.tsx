@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
 import { ChevronDownIcon } from 'lucide-react'
+import { Passage } from '@qualy/ui/passage'
 import { Ring, type RingTone } from '@qualy/ui/ring'
 import { Strip } from '@qualy/ui/strip'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -199,9 +200,9 @@ export function ItemNeeds({
       )}
       {basis !== null && (
         <Told name={m.entry_basis()}>
-          <p data-testid="item-basis" {...stylex.props(styles.toldSays)}>
-            {basis}
-          </p>
+          <div data-testid="item-basis" {...stylex.props(styles.toldSays)}>
+            <Passage text={basis} />
+          </div>
         </Told>
       )}
       <UiSlot

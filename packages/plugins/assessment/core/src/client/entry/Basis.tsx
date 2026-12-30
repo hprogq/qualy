@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { Passage } from '@qualy/ui/passage'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 
@@ -27,9 +28,6 @@ const styles = stylex.create({
     fontSize: 14,
     lineHeight: 1.625,
     textWrap: 'pretty',
-    // a clause keeps the lines it was written in
-    whiteSpace: 'pre-line',
-    overflowWrap: 'anywhere',
     color: tokens.mutedForeground,
   },
 })
@@ -40,7 +38,9 @@ export function Basis({ text }: { text: string | null }) {
   return (
     <section data-testid="entry-basis" {...stylex.props(styles.block)}>
       <p {...stylex.props(styles.title)}>{m.entry_basis()}</p>
-      <p {...stylex.props(styles.clause)}>{text}</p>
+      <div {...stylex.props(styles.clause)}>
+        <Passage text={text} />
+      </div>
     </section>
   )
 }

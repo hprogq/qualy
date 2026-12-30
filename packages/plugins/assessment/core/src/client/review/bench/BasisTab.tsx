@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
+import { hasTable, linesOf, Passage } from '@qualy/ui/passage'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { UiSlot } from '@qualy/web-runtime'
@@ -177,6 +178,8 @@ function Rule({ basis }: { basis: string }) {
   const [whole, setWhole] = useState(false)
   const [text, setText] = useState<HTMLParagraphElement | null>(null)
   const [more, setMore] = useState(false)
+  // a table is only drawn once all of it is asked for
+  const tabled = hasTable(basis)
   useLayoutEffect(() => {
     if (text === null || whole) return
     const look = () => setMore(text.scrollHeight > text.clientHeight + 1)
@@ -189,7 +192,7 @@ function Rule({ basis }: { basis: string }) {
     <Part
       name={m.entry_basis()}
       tools={
-        (more || whole) && (
+        (more || whole || tabled) && (
           <button
             type="button"
             aria-expanded={whole}
@@ -202,9 +205,15 @@ function Rule({ basis }: { basis: string }) {
         )
       }
     >
-      <p ref={setText} {...stylex.props(styles.rule, !whole && styles.folded)}>
-        {basis}
-      </p>
+      {whole && tabled ? (
+        <div {...stylex.props(styles.rule)}>
+          <Passage text={basis} />
+        </div>
+      ) : (
+        <p ref={setText} {...stylex.props(styles.rule, !whole && styles.folded)}>
+          {linesOf(basis)}
+        </p>
+      )}
     </Part>
   )
 }
