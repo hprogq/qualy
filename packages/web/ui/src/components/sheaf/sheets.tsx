@@ -1,8 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
 import { useRef } from 'react'
+import { useLight } from '../../hooks/use-light.ts'
 import type { SheafShape } from './shape.ts'
 import { BEHIND, sheetStyles } from './sheet-styles.ts'
-import { useLight } from './use-light.ts'
 
 // Several sheets of paper lying on one another, and nothing written on them: each
 // is a little larger than the one before it, and the front one is where a page puts
@@ -30,7 +30,7 @@ export function Sheets({
     <div ref={scene} aria-hidden {...stylex.props(sheetStyles.scene)}>
       {BEHIND.map(({ key, at, tone, after }) => (
         <span key={key} {...stylex.props(sheetStyles.sheet, at, tone, grows, after)}>
-          <span data-sheaf-line={key} {...stylex.props(sheetStyles.line)} />
+          <span data-light-line={key} {...stylex.props(sheetStyles.line)} />
         </span>
       ))}
       {!still && (

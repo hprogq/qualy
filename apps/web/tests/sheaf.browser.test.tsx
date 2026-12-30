@@ -23,7 +23,7 @@ const scene = () => document.querySelector<HTMLElement>('[data-sheaf] [aria-hidd
 /** the sheets on the screen, the front one first and then each behind the one before it */
 const sheets = () =>
   [...scene().children]
-    .filter((sheet) => sheet.querySelector(':scope > :not([data-sheaf-line])') === null)
+    .filter((sheet) => sheet.querySelector(':scope > :not([data-light-line])') === null)
     .filter((sheet) => sheet.getClientRects().length > 0)
     .toReversed()
     .map(box)
@@ -166,9 +166,9 @@ describe('with somebody at the page', () => {
   it('is lit where the pointer is, and has nothing running once that rests', async () => {
     await show(written())
     await userEvent.hover(page.getByText('something to be answered'))
-    await expect.poll(() => said('--sheaf-near')).toBeGreaterThan(0.95)
+    await expect.poll(() => said('--light-near')).toBeGreaterThan(0.95)
     const at = box(page.getByText('something to be answered').element())
-    const across = Number.parseFloat(scene().style.getPropertyValue('--sheaf-hand-x'))
+    const across = Number.parseFloat(scene().style.getPropertyValue('--light-x'))
     expect(across).toBeGreaterThanOrEqual(at.left)
     expect(across).toBeLessThanOrEqual(at.right)
     await expect
@@ -193,9 +193,9 @@ describe('with somebody at the page', () => {
     }
     await show(<Waits />)
     await userEvent.hover(page.getByRole('button', { name: 'go' }))
-    await expect.poll(() => said('--sheaf-near')).toBeGreaterThan(0.95)
+    await expect.poll(() => said('--light-near')).toBeGreaterThan(0.95)
     await userEvent.click(page.getByRole('button', { name: 'go' }))
-    await expect.poll(() => [said('--sheaf-near'), said('--sheaf-x') + 0]).toEqual([0, 0])
+    await expect.poll(() => [said('--light-near'), said('--light-across') + 0]).toEqual([0, 0])
   })
 
   /** one page after another, each taking the place of the one before it */

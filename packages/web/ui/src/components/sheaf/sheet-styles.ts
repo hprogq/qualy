@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { layoutPreferenceRoot } from '../../theme/layout-preference.stylex.ts'
+import { light } from '../../theme/light.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { sheaf } from './widths.stylex.ts'
 
@@ -10,8 +11,6 @@ const REDUCE = '@media (prefers-reduced-motion: reduce)'
 /** the page was asked for from a sheet for a few keys, and this is its first frame */
 const FROM_NARROW = '[data-document-entrance="narrow"]'
 
-/** the strongest a line gets, where the pointer is */
-const LIT = `color-mix(in srgb, ${tokens.foreground} 44%, transparent)`
 /** where a sheet begins under the bar, its line is drawn from below the bar on; any other has all of it */
 const UNDER =
   'calc(var(--sheaf-top) - var(--up) + 20 * max(0px, calc(var(--sheaf-top) - var(--up) - 64px)))'
@@ -65,7 +64,7 @@ export const sheetStyles = stylex.create({
     transformOrigin: '50% 0',
     transform: {
       default:
-        'translate3d(calc(var(--sheaf-x, 0) * var(--slide)), calc(var(--sheaf-y, 0) * var(--slide)), 0)',
+        'translate(calc(var(--light-across, 0) * var(--slide)), calc(var(--light-down, 0) * var(--slide)))',
       [sheaf.hand]: 'none',
     },
   },
@@ -127,15 +126,14 @@ export const sheetStyles = stylex.create({
       [sheaf.hand]: 'none',
     },
   },
-  lit: { borderColor: LIT },
+  lit: { borderColor: light.lit },
   // the same lines once more, seen only as far as the light of the pointer reaches
   light: {
     position: 'absolute',
     inset: 0,
     display: { default: 'block', [sheaf.hand]: 'none' },
-    opacity: 'var(--sheaf-near, 0)',
-    maskImage:
-      'radial-gradient(circle 250px at var(--sheaf-hand-x, 0px) var(--sheaf-hand-y, 0px), #000, rgb(0 0 0 / 0.69) 17%, rgb(0 0 0 / 0.44) 33%, rgb(0 0 0 / 0.25) 50%, rgb(0 0 0 / 0.11) 67%, rgb(0 0 0 / 0.03) 83%, transparent)',
+    opacity: light.near,
+    maskImage: light.falls,
   },
   front: {
     position: 'absolute',

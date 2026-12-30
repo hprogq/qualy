@@ -113,7 +113,10 @@
     "./use-sliding-mark": "./src/hooks/use-sliding-mark.ts",
     "./use-column-widths": "./src/hooks/use-column-widths.ts",
     "./column-widths-boot": "./src/lib/column-widths.ts",
+    "./use-carried": "./src/hooks/use-carried.ts",
+    "./use-coming": "./src/hooks/use-coming.ts",
     "./use-enters": "./src/hooks/use-enters.ts",
+    "./use-light": "./src/hooks/use-light.ts",
     "./entrance": "./src/lib/entrance.ts",
     "./use-lingering": "./src/hooks/use-lingering.ts",
     "./use-reorder": "./src/hooks/use-reorder.ts",
@@ -135,6 +138,7 @@
     "./provider": "./src/theme/mantine.tsx",
     "./theme/breakpoints.stylex": "./src/theme/breakpoints.stylex.ts",
     "./theme/layout.stylex": "./src/theme/layout.stylex.ts",
+    "./theme/light.stylex": "./src/theme/light.stylex.ts",
     "./theme/bench.stylex": "./src/theme/bench.stylex.ts",
     "./fonts.css": "./src/styles/fonts.css",
     "./fresh-page": "./src/components/outline/fresh-page.tsx"

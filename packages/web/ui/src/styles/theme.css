@@ -288,6 +288,17 @@
       transform: translateY(6px);
     }
   }
+  @keyframes q-rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+  @keyframes q-come-in {
+    from {
+      opacity: 0;
+    }
+  }
   @keyframes q-slide-in-right {
     from {
       transform: translateX(100%);
