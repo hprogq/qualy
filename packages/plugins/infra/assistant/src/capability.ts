@@ -196,6 +196,7 @@ export interface ToolContext {
   readonly principal: Principal
   readonly conversationId: string
   readonly quoted: Quoted
+  readonly earlier: Earlier
 }
 
 /** A read may also be told by the name a thing has in its reader's language. */
@@ -214,6 +215,20 @@ export interface ReadContext extends ToolContext {
  * passage of theirs to hand on.
  */
 export type Quoted = (words: string, among?: { readonly picked: boolean }) => string | undefined
+
+/**
+ * What this ability's own tools were asked in this conversation before the
+ * reply the call came in, and what they answered, the oldest first. A card
+ * can say of it what somebody ought to know who sees only what came last.
+ */
+export type Earlier = () => readonly Answered[]
+export interface Answered {
+  readonly tool: string
+  /** as the model sent them, which may be anything */
+  readonly parameters: unknown
+  /** as the model was told: for a tool that would not do it, `{ error, details }` */
+  readonly result: unknown
+}
 
 /** what a tool was worked out from is no longer so; a model reads it again and starts over */
 export const MOVED = 'moved'

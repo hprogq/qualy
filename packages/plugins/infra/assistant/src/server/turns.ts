@@ -34,6 +34,7 @@ import { AssistantConfig } from './config.ts'
 import type { Core } from './core.ts'
 import { FEATURE, db, end, latest, noteAbilities, owned, type Conversation } from './db.ts'
 import { cutBy, failureCode } from './ending.ts'
+import { earlierIn } from './earlier.ts'
 import { stepOf } from './entries.ts'
 import {
   circles,
@@ -203,8 +204,12 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       declined,
       standing,
       quoted,
+      earlier,
       locale,
-    }: Composed & Pick<ReadContext, 'quoted' | 'locale'>,
+    }: Composed &
+      Pick<ReadContext, 'quoted' | 'locale'> & {
+        readonly earlier: (ability: string) => ToolContext['earlier']
+      },
     asking: boolean,
   ): Effect.fn.Return<Ran> {
     const definition = catalog.tools.get(call.name)?.definition
@@ -218,7 +223,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     if (!(yield* may(as, ability))) return unavailable(UNAVAILABLE)
     const step = stepOf(definition, call.params, undefined, undefined)
     if (step) under.set(turnId, { type: definition.object ?? null, step })
-    const context = { principal: as, conversationId: id, quoted }
+    const context = { principal: as, conversationId: id, quoted, earlier: earlier(ability) }
     return yield* Effect.gen(function* () {
       const given = (yield* decodeParameters(definition.parameters, call.params)) as Record<
         string,
@@ -457,6 +462,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             ...composed,
             held,
             quoted: quoting(log.rows),
+            earlier: (ability: string) => earlierIn(log.rows, catalog, ability),
             replies: repliesIn(log.rows, turnId),
           }
         }),

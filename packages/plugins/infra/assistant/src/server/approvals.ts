@@ -25,6 +25,7 @@ import {
 } from './changes.ts'
 import type { Core } from './core.ts'
 import { latest, owned, refuse, type Conversation, type Message } from './db.ts'
+import { earlierIn } from './earlier.ts'
 import { decode, isReply } from './log.ts'
 import { goOn, open, type Log } from './store.ts'
 import { quoting } from './quotes.ts'
@@ -100,11 +101,12 @@ export const givenOf = (parameters: Readonly<Record<string, unknown>>) => {
   return given
 }
 
+/** the reply a change was called in */
+const replyFor = (rows: readonly Message[], { turnId, number }: ChangeRow) =>
+  rows.findLast((row) => isReply(row) && row.turnId === turnId && row.sequence < number)
 /** what the model sent at the time; nothing of it ever comes from a browser */
 const sentFor = (rows: readonly Message[], change: ChangeRow): unknown => {
-  const reply = rows.findLast(
-    (row) => isReply(row) && row.turnId === change.turnId && row.sequence < change.number,
-  )
+  const reply = replyFor(rows, change)
   const [message] = reply ? decode(reply.parts).content : []
   if (message?.role !== 'assistant') return undefined
   return message.content.flatMap((part) =>
@@ -123,22 +125,26 @@ const targetOf = (type: string, { id, name, version, within }: Target): Line['ob
   ...(within === undefined ? {} : { within }),
 })
 
-/** for whom a change is worked out again: they had said no more by then than when it was submitted */
-const contextOf = (
-  as: Principal,
-  id: string,
-  rows: readonly Message[],
-  { number }: ChangeRow,
-): ToolContext => ({
-  principal: as,
-  conversationId: id,
-  quoted: quoting(rows.filter(({ sequence }) => sequence < number)),
-})
-
 /** while one of these is the latest, it takes up the news itself */
 const UNDER_WAY: ReadonlySet<string> = new Set(['running', 'waiting', 'permission'])
 
 export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may }: Core) => {
+  /** for whom a change is worked out again: no more had been said by then than when it was submitted */
+  const contextOf = (
+    as: Principal,
+    id: string,
+    rows: readonly Message[],
+    change: ChangeRow,
+  ): ToolContext => {
+    const called = replyFor(rows, change)?.sequence ?? change.number
+    const then = rows.filter(({ sequence }) => sequence < called)
+    return {
+      principal: as,
+      conversationId: id,
+      quoted: quoting(then),
+      earlier: earlierIn(then, catalog, change.ability),
+    }
+  }
   const toolOf = (name: string): OperationTool | undefined => {
     const definition = catalog.tools.get(name)?.definition
     return definition?.kind === 'operation' ? definition : undefined

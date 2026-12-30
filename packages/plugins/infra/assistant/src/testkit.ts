@@ -35,6 +35,7 @@ export const conversationsLayer = (abilities: readonly AbilityTools[], manifest:
   Layer.effect(Conversations, makeConversations(abilities)).pipe(Layer.provide(config(manifest)))
 
 type Given = Readonly<Record<string, unknown>>
+type Asked = Omit<ToolContext, 'earlier'> & Partial<Pick<ToolContext, 'earlier'>>
 
 /** the words of a person, for a tool that asks whether something is theirs */
 export const quotedFrom = (...said: readonly string[]): ToolContext['quoted'] =>
@@ -66,6 +67,8 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
   }
   const encoded = <A>(schema: S.Codec<A, unknown>, value: A) =>
     S.encodeEffect(schema)(value).pipe(Effect.orDie)
+  /** nothing was asked of them before, unless a suite says so */
+  const from = (context: Asked): ToolContext => ({ earlier: () => [], ...context })
   const operation = (name: string, given: Given) => {
     const { handler, definition } = tool(name, 'operation')
     return decodeParameters(definition.parameters, { note: 'Because.', ...given }).pipe(
@@ -76,10 +79,10 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
       })),
     )
   }
-  const prepared = (name: string, given: Given, context: ToolContext) =>
+  const prepared = (name: string, given: Given, context: Asked) =>
     Effect.gen(function* () {
       const { definition, handler, parameters } = yield* operation(name, given)
-      const ready = yield* handler.prepare(parameters, context)
+      const ready = yield* handler.prepare(parameters, from(context))
       const all: readonly Ready<unknown, unknown, unknown>[] =
         ready === 'unchanged' ? [] : Array.isArray(ready) ? ready : [ready]
       return yield* Effect.forEach(all, ({ object, card, detail, commit }) =>
@@ -98,17 +101,20 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
       )
     })
   return {
-    read: (name: string, given: Given, context: ToolContext & Partial<ReadContext>) =>
+    read: (name: string, given: Given, context: Asked & Partial<ReadContext>) =>
       Effect.suspend(() => {
         const { handler, definition } = tool(name, 'read')
         return decodeParameters(definition.parameters, given).pipe(
           Effect.flatMap((parameters) =>
-            (handler as ReadHandler<unknown, unknown>)(parameters, { locale: 'zh-CN', ...context }),
+            (handler as ReadHandler<unknown, unknown>)(parameters, {
+              locale: 'zh-CN',
+              ...from(context),
+            }),
           ),
           Effect.flatMap((result) => encoded(definition.result, result)),
         )
       }),
-    prepare: (name: string, given: Given, context: ToolContext) =>
+    prepare: (name: string, given: Given, context: Asked) =>
       prepared(name, given, context).pipe(
         Effect.map((all) => {
           if (all.length > 1) throw new Error(`"${name}" came to ${all.length} things`)
@@ -117,11 +123,11 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
       ),
     /** for an operation on several things at once, in the order of its card */
     prepareAll: prepared,
-    standing: (name: string, given: Given, context: ToolContext) =>
+    standing: (name: string, given: Given, context: Asked) =>
       Effect.gen(function* () {
         const { handler, parameters } = yield* operation(name, given)
         if (!handler.standing) throw new Error(`nothing but its card does "${name}"`)
-        return yield* handler.standing(parameters, context)
+        return yield* handler.standing(parameters, from(context))
       }),
     /** the words for a call, in the language given */
     say: (

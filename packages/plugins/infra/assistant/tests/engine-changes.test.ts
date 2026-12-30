@@ -168,6 +168,45 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
     )
   })
 
+  it('can say on its card what was turned down before, and is done as the card has it', async () => {
+    const room = '二楼小会议室'
+    const provider = script(
+      // the second of these is worked out before anybody knows of the first
+      calls(
+        call('book_room', { room, time: '周四', note }),
+        call('book_room', { room, time: '周二', note }),
+      ),
+      calls(call('book_room', { room, time: '周五', note })),
+      writes('周四已被占用，改为周五，请确认。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { book, say, press, settled, bookings } = yield* begin()
+        yield* book(room, '周四')
+        const cards = cardsIn(yield* say('订二楼小会议室，周四', { ability: ROOMS }))
+        const times = [
+          { label: '时间', value: '周二' },
+          { label: '座位', value: '8' },
+        ]
+        expect(cards.map(({ facts }) => facts)).toEqual([
+          times,
+          [
+            { label: '时间', value: '周五' },
+            { label: '座位', value: '8' },
+            { label: '原定时间', value: '周四' },
+          ],
+        ])
+        // worked out again, each comes to the same, whatever has been said since
+        for (const { change } of cards) yield* press(change, 'once')
+        expect(cardsIn(yield* settled).map(({ status }) => status)).toEqual(['done', 'done'])
+        expect((yield* bookings).map(({ time }) => time).toSorted()).toEqual(
+          ['周二', '周五', '周四'].toSorted(),
+        )
+      }),
+    )
+  })
+
   it('is over when turned down, and is not brought up again unasked', async () => {
     let id = ''
     const provider = script(

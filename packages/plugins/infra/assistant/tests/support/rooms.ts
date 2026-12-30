@@ -41,6 +41,7 @@ const WORDS = {
   submitting: ['正在准备', 'Getting it ready'],
   taken: ['这个时间已被占用', 'Taken at that time'],
   time: ['时间', 'Time'],
+  instead: ['原定时间', 'Asked for first'],
   guests: ['参会人', 'Guests'],
   seats: ['座位', 'Seats'],
 } as const
@@ -138,10 +139,11 @@ const book = rooms.operation('book', {
   parameters: { room: S.String, time: S.String },
   result: Kept,
   object: 'booking',
-  card: S.Struct({ time: S.String, seats: S.Int }),
+  card: S.Struct({ time: S.String, seats: S.Int, instead: S.optionalKey(S.String) }),
   facts: (card) => [
     { label: say('time'), value: card.time },
     { label: say('seats'), value: card.seats },
+    ...(card.instead === undefined ? [] : [{ label: say('instead'), value: card.instead }]),
   ],
   say: ({ room }, outcome) => ({
     doing: say('submitting'),
@@ -210,6 +212,9 @@ const invite = rooms.operation('invite', {
     object: { id: given.id },
   }),
 })
+
+const isTaken = S.is(S.Struct({ error: S.Literal('taken') }))
+const isBooking = S.is(S.Struct({ room: S.String, time: S.String }))
 
 /** a table of its own, in the scratch database, so that a rollback can be seen */
 export const createBookings = runSql(sql`create table if not exists test_bookings (
@@ -330,9 +335,21 @@ export const roomTools = Assistant.tools(
                 and room = ${room} and time = ${time}`),
             )
             if (rows.length) return yield* refused('taken')
+            // somebody who sees only this card should know that it is not what was asked for
+            const instead = context
+              .earlier()
+              .flatMap(({ parameters, result }) =>
+                isTaken(result) && isBooking(parameters) && parameters.room === room
+                  ? [parameters.time]
+                  : [],
+              )[0]
             return {
               object: { name: room },
-              card: { time, seats: behaviour.seats },
+              card: {
+                time,
+                seats: behaviour.seats,
+                ...(instead === undefined ? {} : { instead }),
+              },
               commit: insert(room, time, context),
             }
           }),
