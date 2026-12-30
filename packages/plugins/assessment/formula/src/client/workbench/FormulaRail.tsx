@@ -1,13 +1,12 @@
 import * as stylex from '@stylexjs/stylex'
 import type { ReactNode } from 'react'
 import { generated } from '@qualy/ui/generated'
-import { RailEntry, RailFold, RailList } from '@qualy/ui/rail'
+import { RailBack, RailEntry, RailFold, RailList } from '@qualy/ui/rail'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { PageLink } from '@qualy/web-runtime'
 import {
-  ArrowLeftIcon,
   CheckIcon,
   CodeIcon,
   HistoryIcon,
@@ -29,32 +28,6 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   head: { flexShrink: 0, paddingBlockStart: 8 },
-  back: {
-    display: 'inline-flex',
-    boxSizing: 'border-box',
-    height: { default: 30, [at.slim]: 52 },
-    width: { default: 'auto', [at.slim]: 'calc(100% - 16px)' },
-    flexDirection: { default: 'row', [at.slim]: 'column' },
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: { default: 7, [at.slim]: 5 },
-    marginInlineStart: { default: 16, [at.slim]: 8 },
-    paddingInline: 7,
-    borderRadius: 8,
-    fontSize: { default: 13, [at.slim]: 11.5 },
-    lineHeight: { default: '20px', [at.slim]: '14px' },
-    whiteSpace: 'nowrap',
-    textDecoration: 'none',
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    backgroundColor: { default: 'transparent', [at.slim]: { ':hover': tokens.hoverSurface } },
-    outline: 'none',
-    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
-  },
-  backIcon: {
-    width: { default: 14, [at.slim]: 18 },
-    height: { default: 14, [at.slim]: 18 },
-    flexShrink: 0,
-  },
   rule: {
     display: { default: 'none', [at.slim]: 'block' },
     height: 1,
@@ -184,10 +157,10 @@ export function FormulaRail({
   return (
     <>
       <div {...stylex.props(styles.head)}>
-        <PageLink page="assessment-formula/list" className={stylex.props(styles.back).className}>
-          <ArrowLeftIcon aria-hidden {...stylex.props(styles.backIcon)} />
-          {m.list_title()}
-        </PageLink>
+        <RailBack
+          label={m.list_title()}
+          link={(key) => <PageLink page="assessment-formula/list" {...key} />}
+        />
         <span aria-hidden {...stylex.props(styles.rule)} />
         <div {...stylex.props(styles.named)}>
           <div {...stylex.props(styles.nameLine)}>
