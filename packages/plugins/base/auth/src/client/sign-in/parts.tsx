@@ -16,6 +16,8 @@ const styles = stylex.create({
     color: tokens.surfaceMutedForeground,
   },
   underTenant: { marginTop: { default: 3, [sheaf.hand]: 2 } },
+  // as wide as a space, by itself: that of a face that is still on its way is another
+  gap: { display: 'inline-block', width: '0.23em' },
   // it stands on the line of the words before it, its tail under it as theirs would be
   product: { display: 'inline-block', verticalAlign: '-0.195em' },
   block: {
@@ -74,9 +76,10 @@ function Named({ children: words }: { children: string }) {
   if (at < 0) return words
   return (
     <>
-      {words.slice(0, at)}
+      {words.slice(0, at).trimEnd()}
+      {words[at - 1] === ' ' && <span {...stylex.props(styles.gap)}> </span>}
       {/* its capital is as tall as those of the words beside it */}
-      <Wordmark height={29} title={NAME} xstyle={styles.product} />
+      <Wordmark height={26} title={NAME} xstyle={styles.product} />
       {words.slice(at + NAME.length)}
     </>
   )
@@ -100,7 +103,9 @@ export function SignInHeader({
           {tenant}
         </span>
       )}
-      <Title {...stylex.props(pageStyles.title, named && styles.underTenant)}>
+      <Title
+        {...stylex.props(pageStyles.title, pageStyles.titleFirst, named && styles.underTenant)}
+      >
         <Named>{m.login_title()}</Named>
       </Title>
     </>

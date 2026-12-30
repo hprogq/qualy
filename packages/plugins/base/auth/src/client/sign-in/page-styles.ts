@@ -11,13 +11,15 @@ export const pageStyles = stylex.create({
   // every page in this frame is called by one large line
   title: {
     margin: 0,
-    fontSize: 38,
+    fontSize: 28,
     lineHeight: 1.36,
     fontWeight: 600,
-    letterSpacing: '-0.03em',
+    letterSpacing: '-0.02em',
     textWrap: 'balance',
     overflowWrap: 'break-word',
   },
+  // and the first of them, which has the product's name in it, by a larger one
+  titleFirst: { fontSize: 34, letterSpacing: '-0.03em' },
   // the way back, whether it is a key or a link
   back: {
     alignSelf: 'flex-start',
