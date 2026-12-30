@@ -43,7 +43,7 @@ import { config as llmConfig, serviceLayer } from '@qualy/plugin-llm/testkit'
 import type { Storage } from '@qualy/plugin-storage/server'
 import { type AtomicSchema, DECIMAL_FORMAT, ENUM_LABELS, MAX_SCALE } from '@qualy/value-schema'
 import { papersIn } from './papers.ts'
-import { rate, type Result, scoreOf, type Tally } from './score.ts'
+import { NOTHING, rate, type Result, scoreOf, type Tally } from './score.ts'
 import { type Field, type Point, SET, type SetClaim } from './set.ts'
 
 const { values: asked } = parseArgs({
@@ -207,33 +207,61 @@ const WORDS = {
   identifier: '人员编号',
 }
 
-const askingFor = Effect.map(Llm, (llm): Asking =>
-  askingOf(llm, {
-    tenantId: TENANT,
-    checkId: randomUUID(),
-    spare: false,
-    waitedFor: false,
-    basis: () => Effect.succeed(true),
-  }),
-)
+const askingFor = (spare = false) =>
+  Effect.map(Llm, (llm): Asking =>
+    askingOf(llm, {
+      tenantId: TENANT,
+      checkId: randomUUID(),
+      spare,
+      waitedFor: false,
+      basis: () => Effect.succeed(true),
+    }),
+  )
+
+/** what came to nothing is begun again by the other model, as the task it is part of would be */
+const taken = <A, E extends { readonly _tag: string }, R>(
+  attempt: (spare: boolean) => Effect.Effect<A, E, R>,
+) =>
+  attempt(false).pipe(
+    Effect.catchIf(
+      (error) => error._tag === 'TaskFailed',
+      () => attempt(true),
+    ),
+  )
 
 /** a file read before the claims that hold it are looked at: one that is known is not read again */
 const readFirst = (file: string) =>
-  Effect.gen(function* () {
-    yield* materialOf({
-      tenantId: TENANT,
-      files: [{ attachmentId: fileIds.get(file)! }],
-      storage,
-      documents: yield* Documents,
-      ask: yield* askingFor,
-    })
-  })
+  taken((spare) =>
+    Effect.gen(function* () {
+      yield* materialOf({
+        tenantId: TENANT,
+        files: [{ attachmentId: fileIds.get(file)! }],
+        storage,
+        documents: yield* Documents,
+        ask: yield* askingFor(spare),
+      })
+    }),
+  )
 
 const looked = (one: SetClaim) =>
+  taken((spare) => lookedAt(one, spare)).pipe(
+    Effect.catchCause((cause) =>
+      Effect.succeed<Result>({
+        id: one.id,
+        error: String(cause).slice(0, 300),
+        fields: [],
+        values: [],
+        conditions: [],
+        notices: [],
+      }),
+    ),
+  )
+
+const lookedAt = (one: SetClaim, spare: boolean) =>
   Effect.gen(function* () {
     const claim = atHand(one)
     const documents = yield* Documents
-    const ask = yield* askingFor
+    const ask = yield* askingFor(spare)
     const { held } = yield* materialOf({ ...claim, storage, documents, ask })
     const legible = held.filter(({ sheet }) => sheet.clear !== 'none')
     const none: Result = { id: one.id, fields: [], values: [], conditions: [], notices: [] }
@@ -253,18 +281,7 @@ const looked = (one: SetClaim) =>
       },
     )
     return { ...none, ...values, ...conditions }
-  }).pipe(
-    Effect.catchCause((cause) =>
-      Effect.succeed<Result>({
-        id: one.id,
-        error: String(cause).slice(0, 300),
-        fields: [],
-        values: [],
-        conditions: [],
-        notices: [],
-      }),
-    ),
-  )
+  })
 
 // ---- the run ----
 
@@ -284,6 +301,7 @@ const row = (what: string, t: Tally) => ({
   'values wrong': t.valuesWrong,
   'unmet found': `${t.unmetFound}/${t.unmet}`,
   'unmet wrongly': t.unmetWrong,
+  'met found': `${t.metFound}/${t.met}`,
   remarks: `${t.remarksFound}/${t.remarks}`,
   'remarks idle': t.remarksIdle,
   failed: t.failed,
@@ -340,8 +358,9 @@ try {
       ? path.join(import.meta.dirname, 'baseline.json')
       : undefined)
   if (against !== undefined) {
-    const before = JSON.parse(fs.readFileSync(against, 'utf8')) as { all: Tally }
-    console.table([row('before', before.all), row('now', score.all)])
+    // one that is older may not have counted all of it
+    const before = JSON.parse(fs.readFileSync(against, 'utf8')) as { all: Partial<Tally> }
+    console.table([row('before', { ...NOTHING, ...before.all }), row('now', score.all)])
   }
   const out = path.join(folder, `${new Date().toISOString().replaceAll(/[:.]/g, '-')}.json`)
   fs.writeFileSync(

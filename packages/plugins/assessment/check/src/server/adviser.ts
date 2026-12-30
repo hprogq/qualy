@@ -117,7 +117,10 @@ const make = Effect.gen(function* () {
           compared: rounds === null ? null : (compared ?? null),
           note: say(note),
           fields: fields.map((one) => ({ ...one, note: say(one.note) })),
-          conditions: conditions.map(({ version: _, ...one }) => one),
+          conditions: conditions.map(({ version: _, note: why, ...one }) => ({
+            ...one,
+            note: typeof why === 'string' ? why : (say(why) ?? ''),
+          })),
           answers,
           notices,
           values: values.map((one) => ({ ...one, note: say(one.note) })),

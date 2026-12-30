@@ -16,12 +16,12 @@ export interface Result {
   readonly conditions: readonly {
     readonly basisId: string
     readonly says: 'met' | 'unmet' | 'unclear'
-    readonly note: string
+    readonly note: unknown
   }[]
   readonly notices: readonly { readonly kind: string; readonly note: string }[]
 }
 
-const NOTHING = {
+export const NOTHING = {
   claims: 0,
   /** nothing came of the claim at all */
   failed: 0,
@@ -41,6 +41,8 @@ const NOTHING = {
   unmetFound: 0,
   /** conditions that hold, called unmet */
   unmetWrong: 0,
+  met: 0,
+  metFound: 0,
   remarks: 0,
   remarksFound: 0,
   /** a remark on material there is nothing to remark on */
@@ -99,10 +101,12 @@ const scored = (claim: SetClaim, result: Result): { tally: Tally; misses: readon
     }
   }
 
-  const unmet = result.conditions.flatMap(({ basisId, says }) => {
-    const point = pointOf(basisId)
-    return says === 'unmet' && point !== null ? [point] : []
-  })
+  const called = (wanted: 'met' | 'unmet') =>
+    result.conditions.flatMap(({ basisId, says }) => {
+      const point = pointOf(basisId)
+      return says === wanted && point !== null ? [point] : []
+    })
+  const [unmet, met] = [called('unmet'), called('met')]
   tally.unmet += claim.unmet.length
   for (const point of claim.unmet) {
     if (unmet.includes(point)) tally.unmetFound += 1
@@ -112,6 +116,11 @@ const scored = (claim: SetClaim, result: Result): { tally: Tally; misses: readon
     if (claim.unmet.includes(point) || claim.mayBeUnmet?.includes(point)) continue
     tally.unmetWrong += 1
     miss(`point ${point}: said to be unmet`)
+  }
+  for (const point of claim.met ?? []) {
+    tally.met += 1
+    if (met.includes(point)) tally.metFound += 1
+    else if (!unmet.includes(point)) miss(`point ${point}: not said to be met`)
   }
 
   const remarks = result.notices.map(({ kind, note }) => `${kind} ${note}`)

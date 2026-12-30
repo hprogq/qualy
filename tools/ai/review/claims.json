@@ -4934,6 +4934,358 @@
       "values": {},
       "unmet": [],
       "mayBeNoticed": true
+    },
+    {
+      "id": "lasting-safety",
+      "set": "fifth",
+      "area": "企业",
+      "files": ["safety-photo"],
+      "question": {
+        "title": "兼任安全员",
+        "rule": "按任期认定。",
+        "fields": [
+          {
+            "key": "post",
+            "label": "职务",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "开始日期",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "结束日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "担任安全员不少于 4 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "担任安全员不少于 5 个月。"
+          }
+        ]
+      },
+      "person": "韩牧",
+      "filed": {
+        "post": "装配二班安全员",
+        "from": "2025-03-10",
+        "until": "2025-07-14"
+      },
+      "marks": {
+        "subject": ["same"],
+        "post": ["same"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": [2],
+      "met": [1],
+      "mayBeNoticed": true
+    },
+    {
+      "id": "lasting-further",
+      "set": "fifth",
+      "area": "医院",
+      "files": ["secondment-photo"],
+      "question": {
+        "title": "外出进修",
+        "rule": "按进修时间认定。",
+        "fields": [
+          {
+            "key": "place",
+            "label": "进修科室",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "开始日期",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "结束日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "进修时间不少于 3 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "连续进修满 90 天。"
+          }
+        ]
+      },
+      "person": "周浩宇",
+      "filed": {
+        "place": "康复治疗中心",
+        "from": "2025-02-17",
+        "until": "2025-05-16"
+      },
+      "marks": {
+        "subject": ["same"],
+        "place": ["same"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": [2],
+      "met": [1]
+    },
+    {
+      "id": "lasting-posting",
+      "set": "fifth",
+      "area": "机关",
+      "files": ["posting-plain"],
+      "question": {
+        "title": "挂职锻炼",
+        "rule": "按挂职时间认定。",
+        "fields": [
+          {
+            "key": "unit",
+            "label": "接收单位",
+            "type": "text"
+          },
+          {
+            "key": "post",
+            "label": "挂职职务",
+            "type": "text"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "挂职时间不少于 10 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "挂职时间不少于 13 个月。"
+          }
+        ]
+      },
+      "person": "许知遥",
+      "filed": {
+        "unit": "南屏县青石镇",
+        "post": "副主任"
+      },
+      "marks": {
+        "subject": ["same"],
+        "unit": ["same"],
+        "post": ["same"]
+      },
+      "values": {},
+      "unmet": [2],
+      "met": [1]
+    },
+    {
+      "id": "lasting-service",
+      "set": "fifth",
+      "area": "社区",
+      "files": ["service-photo"],
+      "question": {
+        "title": "志愿服务",
+        "rule": "按服务期认定。",
+        "fields": [
+          {
+            "key": "unit",
+            "label": "服务单位",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "开始日期",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "结束日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "服务期不超过 6 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "服务期不少于 26 周。"
+          },
+          {
+            "kind": "condition",
+            "text": "服务期不少于 7 个月。"
+          }
+        ]
+      },
+      "person": "秦川",
+      "filed": {
+        "unit": "青石社区服务站",
+        "from": "2025-04-01",
+        "until": "2025-09-30"
+      },
+      "marks": {
+        "subject": ["same"],
+        "unit": ["same"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": [3],
+      "met": [1, 2]
+    },
+    {
+      "id": "lasting-visiting",
+      "set": "fifth",
+      "area": "外文",
+      "files": ["visiting-plain"],
+      "question": {
+        "title": "外派工作",
+        "rule": "按外派时间认定。",
+        "fields": [
+          {
+            "key": "unit",
+            "label": "接收单位",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "开始日期",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "结束日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "外派工作不少于 4 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "外派工作不少于半年。"
+          }
+        ]
+      },
+      "person": "沈砚",
+      "filed": {
+        "unit": "Lakeside Institute of Marine Research",
+        "from": "2025-02-03",
+        "until": "2025-06-02"
+      },
+      "marks": {
+        "subject": ["same"],
+        "unit": ["same"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": [2],
+      "met": [1]
+    },
+    {
+      "id": "lasting-leader",
+      "set": "fifth",
+      "area": "企业",
+      "files": ["leader-photo"],
+      "question": {
+        "title": "担任班组长",
+        "rule": "按任职时间和考核结果认定。",
+        "fields": [
+          {
+            "key": "team",
+            "label": "所在班组",
+            "type": "text"
+          },
+          {
+            "key": "from",
+            "label": "开始日期",
+            "type": "date"
+          },
+          {
+            "key": "until",
+            "label": "结束日期",
+            "type": "date"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "任职满 4 个月，并且考核结果在称职以上。"
+          },
+          {
+            "kind": "condition",
+            "text": "任职满 5 个月。"
+          }
+        ]
+      },
+      "person": "罗禾",
+      "filed": {
+        "team": "装配一班",
+        "from": "2025-01-06",
+        "until": "2025-06-30"
+      },
+      "marks": {
+        "subject": ["same"],
+        "team": ["same"],
+        "from": ["same"],
+        "until": ["same"]
+      },
+      "values": {},
+      "unmet": [1],
+      "met": [2]
+    },
+    {
+      "id": "lasting-twice",
+      "set": "fifth",
+      "area": "企业",
+      "files": ["detached-plain"],
+      "question": {
+        "title": "外派工作",
+        "rule": "按外派时间认定。",
+        "fields": [
+          {
+            "key": "post",
+            "label": "外派岗位",
+            "type": "text"
+          }
+        ],
+        "points": [
+          {
+            "kind": "condition",
+            "text": "累计外派不少于 4 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "累计外派不少于 6 个月。"
+          },
+          {
+            "kind": "condition",
+            "text": "连续外派不少于 4 个月。"
+          }
+        ]
+      },
+      "person": "温渐",
+      "filed": {
+        "post": "青石分仓收发管理"
+      },
+      "marks": {
+        "subject": ["same"],
+        "post": ["same"]
+      },
+      "values": {},
+      "unmet": [2, 3],
+      "met": [1]
     }
   ]
 }

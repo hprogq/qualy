@@ -44,6 +44,14 @@ export const Note = Schema.TaggedUnion({
   hardToRead: {},
   /** the date in the material lies outside of the round's time */
   outOfRange: { start: Schema.String, end: Schema.String },
+  /** how long something lasted, held against the least or the most a rule asks for */
+  lasted: {
+    spans: Schema.Array(Schema.Struct({ from: Schema.String, until: Schema.String })),
+    limit: Schema.Literals(['least', 'most']),
+    count: Schema.Number,
+    unit: Schema.Literals(['year', 'month', 'week', 'day']),
+    says: Schema.Literals(['yes', 'no', 'unclear']),
+  },
   /** none of the material has to do with the question */
   unrelated: {},
   /** nothing could be made out on any of it */
@@ -66,7 +74,8 @@ export const ConditionFound = Schema.Struct({
   version: Schema.String,
   text: Schema.String,
   says: Schema.Literals(['met', 'unmet', 'unclear']),
-  note: Schema.String,
+  /** what a model saw, as it wrote it, or what was worked out from that */
+  note: Schema.Union([Schema.String, Note]),
   at,
 })
 export type ConditionFound = typeof ConditionFound.Type

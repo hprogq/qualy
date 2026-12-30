@@ -27,7 +27,7 @@ export interface Point {
 
 export interface SetClaim {
   readonly id: string
-  readonly set: 'first' | 'second' | 'third' | 'fourth'
+  readonly set: 'first' | 'second' | 'third' | 'fourth' | 'fifth'
   /** the kind of organisation it is from, or what is awkward about it */
   readonly area: string
   readonly files: readonly string[]
@@ -51,6 +51,8 @@ export interface SetClaim {
   readonly unmet: readonly number[]
   /** and those it may be said not to meet */
   readonly mayBeUnmet?: readonly number[]
+  /** the ones it has to be said to meet, where that is what is measured */
+  readonly met?: readonly number[]
   /** words one of which a remark on the material has to have */
   readonly notice?: readonly string[]
   readonly mayBeNoticed?: boolean

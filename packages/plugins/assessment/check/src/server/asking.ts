@@ -57,6 +57,9 @@ export interface Look {
   readonly basis: (step: StepId) => Effect.Effect<boolean, never, Orm>
 }
 
+/** the gateway's word for an answer that filled all the room it had */
+const RAN_ON = 'answer-too-long'
+
 /** yuan at list price: what one look may come to at most, in millionths */
 const LOOK_MICROS = 500_000n
 /** what a refusal or a failure of the gateway means for the work */
@@ -111,17 +114,17 @@ export const askingOf = (llm: LlmService, look: Look) => {
       Effect.withSpan('Check.ask', { attributes: { step, prompt: prompt.id } }),
     )
 
-  const common = (step: StepId) => ({
+  const common = (step: StepId, spare = look.spare) => ({
     tenantId: look.tenantId,
     capability: CHECK,
     step,
-    spare: look.spare,
+    spare,
     waitedFor: look.waitedFor,
     run: { ref: `check:${look.checkId}`, budgetMicros: LOOK_MICROS },
     basis: look.basis(step),
   })
-  const said = ({ step, text, pictures, maxOutputTokens }: Asked) => ({
-    ...common(step),
+  const said = ({ step, text, pictures, maxOutputTokens }: Asked, spare = look.spare) => ({
+    ...common(step, spare),
     temperature: 0,
     maxOutputTokens,
     prompt: [
@@ -140,16 +143,30 @@ export const askingOf = (llm: LlmService, look: Look) => {
   })
 
   return {
-    /** an answer of a given shape */
+    /**
+     * An answer of a given shape. One that never came to its end is asked for
+     * once more, of the other model: hardly ever is it too much to write down,
+     * and nearly always a model that wrote the same line over and over.
+     */
     object: <A, I extends Record<string, unknown>>(
       asked: Asked & { readonly schema: Schema.Codec<A, I>; readonly name: string },
-    ) =>
-      through(
-        asked,
-        llm
-          .generateObject({ ...said(asked), schema: asked.schema, objectName: asked.name })
-          .pipe(Effect.map(({ value, text, callId }) => ({ value, answered: text, callId }))),
-      ),
+    ) => {
+      const answeredBy = (spare: boolean) =>
+        through(
+          asked,
+          llm
+            .generateObject({ ...said(asked, spare), schema: asked.schema, objectName: asked.name })
+            .pipe(Effect.map(({ value, text, callId }) => ({ value, answered: text, callId }))),
+        )
+      return look.spare
+        ? answeredBy(true)
+        : answeredBy(false).pipe(
+            Effect.catchIf(
+              (error) => error._tag === 'Unanswerable' && error.reason === RAN_ON,
+              () => answeredBy(true),
+            ),
+          )
+    },
     /** an answer in words, taken for what it is */
     words: (asked: Asked) =>
       through(

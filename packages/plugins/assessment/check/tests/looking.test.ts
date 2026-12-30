@@ -268,11 +268,119 @@ describe.runIf(postgresAvailable)('a claim that is handed in', () => {
     expect(second).not.toBe(first)
   })
 
+  it('has a length of time worked out from what was read, and not guessed', async () => {
+    const time = (span: string, least: string, rest: string | null = null) => ({
+      spans: span.split('、'),
+      least,
+      most: null,
+      rest,
+    })
+    const lines = ['1-3']
+    const provider = model(
+      script({
+        conditions: () => ({
+          points: [
+            // it says no to what the days say yes to, and the other way round
+            {
+              rule: 'R1',
+              why: '少于四个月',
+              lines,
+              time: time('2025-03-10/2025-07-14', '4个月'),
+              met: 'no',
+            },
+            {
+              rule: 'R2',
+              why: '足够',
+              lines,
+              time: time('2025-03-10/2025-07-14', '5个月'),
+              met: 'yes',
+            },
+            {
+              rule: 'R3',
+              why: '写明了月份',
+              lines,
+              time: time('2025-03/2025-07', '4个月'),
+              met: 'yes',
+            },
+            // the rest of a rule is not worked out
+            {
+              rule: 'R4',
+              why: '考核不合格',
+              lines,
+              time: time('2025-03-10/2025-07-14', '4个月', 'no'),
+              met: 'no',
+            },
+            // without two days there is nothing to work out
+            { rule: 'R5', why: '没有写明日期', lines, time: null, met: 'unclear' },
+          ],
+          notices: [],
+        }),
+      }),
+    )
+    const [here, there] = await inWorld('ck-lasting', provider, (w) =>
+      Effect.gen(function* () {
+        judgedBy.set(
+          w.t,
+          ['1', '2', '3', '4', '5'].map((id) => condition(`point-${id}`, `要求 ${id}`)),
+        )
+        yield* w.agree(w.users.luo)
+        const { instanceId } = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        yield* w.look(instanceId)
+        return [yield* w.advice(instanceId), yield* w.advice(instanceId, w.users.reviewer, 'en-US')]
+      }),
+    )
+    const told = (said: Pick<Advice, 'conditions'> | null | undefined) =>
+      said?.conditions.map(({ says, note }) => [says, note])
+    expect(told(here)).toEqual([
+      ['met', '2025-03-10 至 2025-07-14，已满 4 个月'],
+      ['unmet', '2025-03-10 至 2025-07-14，不满 5 个月'],
+      ['unclear', '2025-03 至 2025-07，能否达到 4 个月，按写明的日期无法确定'],
+      ['unmet', '考核不合格'],
+      ['unclear', '没有写明日期'],
+    ])
+    expect(told(there)?.[1]).toEqual(['unmet', '2025-03-10 to 2025-07-14: less than 5 months'])
+  })
+
+  it('has the other model write down what the first never came to the end of', async () => {
+    let tries = 0
+    const provider = model(
+      script({
+        read: () =>
+          ++tries === 1
+            ? failing({
+                content: `{"what":"证明","clear":"all","lines":[${'"100,200,500,230 罗禾",'.repeat(3)}`,
+                incomplete: 'length',
+                usage: { prompt: 1, completion: 1 },
+              })
+            : PAGE,
+      }),
+    )
+    const said = await inWorld('ck-ran-on', provider, (w) =>
+      Effect.gen(function* () {
+        yield* w.agree(w.users.luo)
+        const { instanceId } = yield* w.file(w.users.luo, [yield* w.upload(w.users.luo, photo())])
+        yield* w.look(instanceId)
+        return yield* w.advice(instanceId)
+      }),
+    )
+    expect(said).toMatchObject({ state: 'ready', note: null, unread: [] })
+    expect(saysOf(said)).toMatchObject({ subject: 'same', name: 'same', date: 'same' })
+    const [first, second, ...more] = provider.questions('read').map(({ body }) => body['model'])
+    expect(more).toEqual([])
+    expect(second).not.toBe(first)
+    // what comes after is asked of the first again
+    expect(provider.questions('values').map(({ body }) => body['model'])).toEqual([first])
+  })
+
   it('waits as long as it is asked to, and gives up on what cannot be answered', async () => {
+    const cut = () =>
+      failing({ content: '{"about":[', incomplete: 'length', usage: { prompt: 1, completion: 1 } })
     const answers = [
       failing({ status: 429, headers: { 'retry-after': '7' } }),
       failing({ content: 'not an object', usage: { prompt: 1, completion: 1 } }),
-      failing({ content: '{"about":[', incomplete: 'length', usage: { prompt: 1, completion: 1 } }),
+      // neither of the two came to its end
+      cut(),
+      cut(),
     ]
     const provider = model(script({ values: () => answers.shift() }))
     const outcomes = await inWorld('ck-failing', provider, (w) =>

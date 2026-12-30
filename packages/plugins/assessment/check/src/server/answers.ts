@@ -65,12 +65,28 @@ export type ValuesAnswer = typeof ValuesAnswer.Type
 
 const verdict = Schema.Literals(['yes', 'no', 'unclear'])
 
+/** how long something lasted by the material, and how long it had to by the rule */
+export const TimeAnswer = Schema.Struct({
+  /** each stretch of it as two dates with a stroke between */
+  spans: said(Schema.Array(Schema.String)),
+  least: said(Schema.String),
+  most: said(Schema.String),
+  /** whether the rest of the rule is met, where it asks for more than time */
+  rest: said(Schema.String),
+})
+export type TimeAnswer = typeof TimeAnswer.Type
+
+export const PointAnswer = Schema.Struct({
+  rule: Schema.String,
+  why: said(Schema.String),
+  lines,
+  time: said(TimeAnswer),
+  met: verdict,
+})
+export type PointAnswer = typeof PointAnswer.Type
+
 export const ConditionsAnswer = Schema.Struct({
-  points: said(
-    Schema.Array(
-      Schema.Struct({ rule: Schema.String, why: said(Schema.String), lines, met: verdict }),
-    ),
-  ),
+  points: said(Schema.Array(PointAnswer)),
   notices: said(
     Schema.Array(Schema.Struct({ kind: Schema.String, what: said(Schema.String), lines })),
   ),

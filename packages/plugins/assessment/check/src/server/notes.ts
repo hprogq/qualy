@@ -46,6 +46,17 @@ const saying = (note: Note, identifier: Text): Text => {
       return text(m.note_hardToRead)
     case 'outOfRange':
       return text(m.note_outOfRange, { start: note.start, end: note.end })
+    case 'lasted': {
+      const { spans, limit, count, unit, says } = note
+      const [first, ...others] = spans.map((span) => text(m.note_span, span))
+      const said = {
+        spans: others.reduce((before, next) => text(m.note_spans, { before, next }), first!),
+        many: spans.length > 1 ? 'yes' : 'no',
+        length: text(m.note_length, { count, unit }),
+        says,
+      }
+      return limit === 'least' ? text(m.note_lastedLeast, said) : text(m.note_lastedMost, said)
+    }
     case 'unrelated':
       return text(m.note_unrelated)
     case 'blank':

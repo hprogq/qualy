@@ -613,9 +613,13 @@ export const world = (
         held: Effect.succeed(true),
       })
     })
-    const advice = (instanceId: string, userId = users.reviewer) =>
+    const advice = (
+      instanceId: string,
+      userId = users.reviewer,
+      locale: 'zh-CN' | 'en-US' = LOCALE,
+    ) =>
       Effect.map(
-        assessment.reviewAdvice(t, instanceId, LOCALE, principal(userId)),
+        assessment.reviewAdvice(t, instanceId, locale, principal(userId)),
         ([said]) => said ?? null,
       )
 

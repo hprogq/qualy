@@ -8,7 +8,13 @@ import {
 } from '@qualy/plugin-assessment/plugin'
 import type { Documents } from '@qualy/plugin-documents/server'
 import { type ConditionFound, NOTICES, type NoticeFound } from '../finding.ts'
-import { AnswersAnswer, ConditionsAnswer, type FieldAnswer, ValuesAnswer } from './answers.ts'
+import {
+  AnswersAnswer,
+  ConditionsAnswer,
+  type FieldAnswer,
+  type PointAnswer,
+  ValuesAnswer,
+} from './answers.ts'
 import type { Asking, Picture } from './asking.ts'
 import {
   answersQuestion,
@@ -20,6 +26,7 @@ import {
   valuesQuestion,
 } from './claim-words.ts'
 import { comparedTo, readable } from './compare.ts'
+import { lastedAs } from './lasting.ts'
 import { bare, plain } from './letters.ts'
 import type { Held } from './material.ts'
 import { lookedAgain } from './names.ts'
@@ -172,6 +179,27 @@ export const valuesFound = Effect.fnUntraced(function* (setting: Setting) {
   }
 })
 
+const VERDICTS = ['no', 'unclear', 'yes'] as const
+
+/**
+ * Whether a condition is met, and why. A length of time is worked out from
+ * the days the material has, whatever was said of it; the word of the model
+ * stands for everything else a condition asks for.
+ */
+const judged = (
+  { why, time, met }: PointAnswer,
+  called: Called,
+): { readonly met: PointAnswer['met']; readonly note: ConditionFound['note'] } => {
+  const seen = sentence(why, called)
+  const lasted = time ? lastedAs(time) : null
+  if (lasted === null) return { met, note: seen }
+  const rest = VERDICTS.find((one) => one === time?.rest?.trim().toLowerCase()) ?? 'yes'
+  return {
+    met: VERDICTS.find((one) => one === rest || one === lasted.says)!,
+    note: lasted.says === 'yes' && rest !== 'yes' ? seen : lasted,
+  }
+}
+
 /** the question's own before those of the whole round, as they are read at the desk */
 const ownFirst = (rules: readonly NamedRule[]): readonly NamedRule[] =>
   rules.toSorted(
@@ -195,15 +223,15 @@ export const conditionsFound = Effect.fnUntraced(function* (setting: Setting) {
     conditions: ownFirst(rules.filter(isCondition)).flatMap(({ name, basis }): ConditionFound[] => {
       const point = (answer.points ?? []).find(({ rule }) => rule.trim() === name)
       if (!point || basis === null) return []
-      const why = sentence(point.why, called)
+      const { met, note } = judged(point, called)
       return [
         {
           basisId: basis.id,
           version: basis.version,
           text: basis.text,
           // nobody is held to what cannot be made out
-          says: point.met === 'yes' ? 'met' : point.met === 'no' && certain ? 'unmet' : 'unclear',
-          note: why,
+          says: met === 'yes' ? 'met' : met === 'no' && certain ? 'unmet' : 'unclear',
+          note,
           at: spotsOf(sheets, point.lines ?? [], ''),
         },
       ]
