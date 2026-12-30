@@ -165,7 +165,16 @@ export const styles = stylex.create({
     display: { default: 'none', [breakpoints.phone]: 'block' },
     minWidth: 0,
   },
-  headBones: { display: 'grid', gap: 9, paddingInline: 12, paddingBlock: '12px 14px' },
+  // the way out, and what is open under it
+  headBonesOut: {
+    display: 'flex',
+    height: 30,
+    alignItems: 'center',
+    marginBlockStart: 6,
+    paddingInlineStart: 12,
+  },
+  headBones: { display: 'grid', gap: 9, paddingInline: 12, paddingBlock: '9px 14px' },
+  headBonesOutFolded: { display: 'grid', height: 52, placeItems: 'center', marginBlock: '4px 2px' },
   headBonesFolded: { display: 'grid', justifyItems: 'center', gap: 6, paddingBlock: 6 },
   // where the name will be, after the way out
   headBonesPhone: { display: 'grid', gap: 7, paddingInline: '54px 16px' },

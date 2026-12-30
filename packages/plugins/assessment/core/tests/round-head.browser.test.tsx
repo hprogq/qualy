@@ -153,7 +153,7 @@ describe('its shapes', () => {
   })
 })
 
-describe('the way out of it on a phone', () => {
+describe('the way out of it', () => {
   const TIMES = { getTimeline: () => Effect.succeed({ timeline: running(39 * HOUR) }) }
   const app = (id: string, label: string, path: string, icon: string) => ({
     group: { id: `app/${id}`, label, icon },
@@ -174,8 +174,40 @@ describe('the way out of it on a phone', () => {
     'app-shell/navigation-primary': APPS.map(({ page: first }) => first),
   }
   const out = () => page.getByRole('link', { name: '返回全部测评' })
+  // drawn for a rail and for a folded one, and only what is on screen has a role
+  const over = () => page.getByRole('link', { name: '测评批次', exact: true })
 
-  it('leads to every round, from before anything of this one has come', async () => {
+  it('stands over the name in a rail and in a folded one, by the name of the page it leads to', async () => {
+    let answer!: (value: { timeline: ReturnType<typeof running> }) => void
+    const timeline = new Promise<{ timeline: ReturnType<typeof running> }>((done) => {
+      answer = done
+    })
+    await page.viewport(1440, 844)
+    await inShell({ getTimeline: () => Effect.promise(() => timeline) })
+    // from before anything of the round has come, and in the same place after
+    await expect.element(page.getByTestId('round-head')).toHaveAttribute('data-loading', 'true')
+    await expect.element(over()).toHaveTextContent('测评批次')
+    await expect.element(over()).toHaveAttribute('href', '/assessment/batches')
+    const before = over().element().getBoundingClientRect()
+    answer({ timeline: running(39 * HOUR) })
+    const name = page.getByTestId('round-name')
+    await expect.element(name).toBeVisible()
+    expect(over().element().getBoundingClientRect()).toEqual(before)
+    expect(before.bottom).toBeLessThanOrEqual(name.element().getBoundingClientRect().top)
+    // its arrow begins where the words under it do
+    const arrow = over().element().querySelector('svg')!.getBoundingClientRect()
+    const words = name.element().querySelector('[title]')!.getBoundingClientRect()
+    expect(Math.abs(arrow.left - words.left)).toBeLessThan(2)
+
+    await page.viewport(1024, 844)
+    await expect.element(over()).toHaveTextContent('测评批次')
+    const folded = over().element().getBoundingClientRect()
+    expect([folded.width, folded.height]).toEqual([72, 52])
+    await over().click()
+    await expect.element(page.getByText('every round')).toBeVisible()
+  })
+
+  it('leads to every round from the edge of a phone, from before anything of this one has come', async () => {
     await page.viewport(390, 844)
     await inShell({ getTimeline: () => Effect.never })
     await expect.element(page.getByTestId('round-head')).toHaveAttribute('data-loading', 'true')
@@ -188,7 +220,7 @@ describe('the way out of it on a phone', () => {
     await expect.element(page.getByText('every round')).toBeVisible()
   })
 
-  it('is not there beside a page, where the applications are over it', async () => {
+  it('offers no other application beside a page, where they stand over it', async () => {
     await inShell(TIMES, undefined, undefined, COLLECTIONS)
     await expect.element(page.getByTestId('round-name')).toBeVisible()
     expect(out().elements()).toHaveLength(0)

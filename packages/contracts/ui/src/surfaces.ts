@@ -365,9 +365,9 @@ export interface OfferedApplication {
  * shape, which shows it where the shell stands that way and nowhere else.
  */
 export interface WorkspaceContextForms {
-  /** across the rail, over its entries: two or three short lines */
+  /** across the rail, over its entries: the way out of the workspace, and two or three short lines */
   readonly rail: string
-  /** over a rail folded to its icons: no wider than one of them with its name */
+  /** the same over a rail folded to its icons: no wider than one of them with its name */
   readonly folded: string
   /**
    * the head of the window on a phone: one row, which begins with the way out of

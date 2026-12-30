@@ -24,6 +24,7 @@ import {
   usePublishWorkspaceCapabilities,
 } from '@qualy/web-runtime'
 import { liveStateOf, LiveMark, type LiveState } from '@qualy/ui/live-mark'
+import { RailBack } from '@qualy/ui/rail'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -50,10 +51,10 @@ import * as m from '#messages'
 // The shell says where it stands and in which shape it is seen
 // (`WorkspaceContextForms`); this knows nothing of what is around it. It reads
 // the round from the route it was mounted at, the same way the pages beside it
-// do. Two things can be done with it and no more: another round is opened from
-// the name, and the whole timetable from the strip. Across a phone it also begins
-// with the way out, to all of the rounds: there the bar at the foot has the
-// sections of this one, and nothing that leads out of it.
+// do. It begins with the way out, to all of the rounds: over the name in a rail,
+// and before it across a phone, whose bar at the foot has the sections of this one
+// and nothing that leads out of it. Two things can be done with it besides:
+// another round is opened from the name, and the whole timetable from the strip.
 //
 // Whether the page still hears of what happens in the round is said here too,
 // once for all its pages: they hold one line between them, and the stage and
@@ -82,11 +83,14 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   // ---- across the rail ----
+  // as far from the rail's edges as over a charter or a formula: the shell keeps
+  // room around what stands here, for keys that have less of their own
+  outAcross: { marginBlockStart: 6, marginInline: '-12px -10px' },
   round: {
     display: 'flex',
     alignItems: 'flex-start',
     gap: 6,
-    paddingBlock: 7,
+    paddingBlock: 5,
     paddingInline: '12px 8px',
   },
   name: {
@@ -166,8 +170,9 @@ const styles = stylex.create({
   soon: { fontWeight: 600, color: tokens.warningForeground },
   quiet: { color: tokens.mutedForeground },
   room: { minHeight: 74 },
-  bones: { display: 'grid', gap: 9, paddingBlock: '12px 14px', paddingInline: 12 },
+  bones: { display: 'grid', gap: 9, paddingBlock: '9px 14px', paddingInline: 12 },
   // ---- over a folded rail ----
+  outOver: { marginBlock: '4px 2px', marginInline: -8 },
   folded: { display: 'grid', justifyItems: 'center', gap: 2 },
   dial: {
     display: 'grid',
@@ -306,6 +311,20 @@ function Line({ live }: { live: NonNullable<HeadParts['live']> }) {
   )
 }
 
+/** where the way out leads, from before anything of the round has come */
+const OUT = 'assessment/batches'
+
+/** over its name, by the name of the page it leads to */
+function Out({ xstyle }: { xstyle: stylex.StyleXStyles }) {
+  return (
+    <RailBack
+      label={m.batch_title()}
+      link={(key) => <PageLink page={OUT} unavailable={null} data-testid="to-rounds" {...key} />}
+      xstyle={xstyle}
+    />
+  )
+}
+
 function InRail({ batchId, name, stages, stand, status, live }: HeadParts) {
   const scale = stand === null ? null : scaleOf(stages, stand.now, PIECES)
   const lost = live !== null && (live.state === 'reconnecting' || live.state === 'waiting')
@@ -420,11 +439,11 @@ function OverFolded({ batchId, name, stages, stand, status, live }: HeadParts) {
   )
 }
 
-/** out of the round, to all of them */
-function WayOut() {
+/** at the edge of the window, for a thumb */
+function OutOnPhone() {
   return (
     <PageLink
-      page="assessment/batches"
+      page={OUT}
       unavailable={null}
       aria-label={m.batch_goneBack()}
       data-testid="leave-round"
@@ -443,7 +462,7 @@ function OnPhone({ batchId, name, stages, stand, status, live, elsewhere }: Head
   if (name === undefined || stand === null)
     return (
       <div {...stylex.props(styles.phone)}>
-        <WayOut />
+        <OutOnPhone />
         <div {...stylex.props(styles.phoneRound)}>
           <Skeleton height={15} width="78%" radius={4} />
         </div>
@@ -452,7 +471,7 @@ function OnPhone({ batchId, name, stages, stand, status, live, elsewhere }: Head
   const quiet = atFront && said !== false && !lost
   return (
     <div data-quiet={quiet || undefined} {...stylex.props(styles.phone)}>
-      <WayOut />
+      <OutOnPhone />
       <button
         type="button"
         aria-label={m.times_title()}
@@ -608,11 +627,13 @@ function Shapes({
   return (
     <div data-testid="round-head" data-loading={pending || undefined}>
       <div className={context?.rail}>
+        <Out xstyle={styles.outAcross} />
         <InRail {...parts} />
       </div>
       {context !== undefined && (
         <>
           <div className={context.folded}>
+            <Out xstyle={styles.outOver} />
             <OverFolded {...parts} />
           </div>
           <div className={context.head}>

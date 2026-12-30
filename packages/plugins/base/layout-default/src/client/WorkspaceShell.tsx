@@ -390,6 +390,9 @@ function Workspace() {
               loading={
                 <>
                   <div {...stylex.props(styles.headRail)} aria-hidden>
+                    <div {...stylex.props(styles.headBonesOut)}>
+                      <Skeleton height={12} width={72} radius={4} />
+                    </div>
                     <div {...stylex.props(styles.headBones)}>
                       <Skeleton height={14} width="92%" radius={4} />
                       <Skeleton height={14} width="58%" radius={4} />
@@ -398,6 +401,9 @@ function Workspace() {
                     </div>
                   </div>
                   <div {...stylex.props(styles.headFolded)} aria-hidden>
+                    <div {...stylex.props(styles.headBonesOutFolded)}>
+                      <Skeleton height={12} width={44} radius={4} />
+                    </div>
                     <div {...stylex.props(styles.headBonesFolded)}>
                       <Skeleton height={46} width={46} radius={23} />
                       <Skeleton height={10} width={44} radius={3} />
