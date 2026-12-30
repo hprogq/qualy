@@ -48,15 +48,15 @@ const MOSTLY = 0.6
  *
  * Part by part, because what is copied is often put together from several
  * places, and with a little room, because who copies leaves things out. What
- * was added in brackets is not looked for.
+ * was added in brackets is not looked for, unless there is nothing else.
  */
 export const standsIn = (text: string, words: string): boolean => {
   const all = bare(text)
   if (all === '') return true
+  const beside = words.replace(/[（(][^（()）]*[）)]/gu, ' ')
   const pairs = (of: string) => new Set([...of].slice(1).map((letter, n) => [...of][n]! + letter))
   const held = pairs(all)
-  return words
-    .replace(/[（(][^（()）]*[）)]/gu, ' ')
+  return (bare(beside) === '' ? words : beside)
     .split(/[；;、，,|/\s]|\.{3}|…/u)
     .map(bare)
     .filter((part) => part !== '')

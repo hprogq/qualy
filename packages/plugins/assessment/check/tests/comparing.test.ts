@@ -360,6 +360,9 @@ describe('letters', () => {
     expect(standsIn(all, '叉车操作培训；2025年3月8日')).toBe(true)
     expect(standsIn(all, '叉车操作培训证明（复印件）')).toBe(true)
     expect(standsIn(all, '焊接技能竞赛')).toBe(false)
+    // nothing but what is in brackets was copied, so that is what has to be there
+    expect(standsIn('春季技能竞赛（省赛）', '（省赛）')).toBe(true)
+    expect(standsIn(all, '（省赛）')).toBe(false)
     // a page without any words can hold nobody to them
     expect(standsIn('', '焊接技能竞赛')).toBe(true)
   })
