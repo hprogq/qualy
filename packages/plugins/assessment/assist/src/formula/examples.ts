@@ -56,7 +56,7 @@ const inputKey = (input: unknown) =>
   JSON.stringify(
     Object.entries(input ?? {})
       .map(([key, value]) => [key, String(value)])
-      .toSorted(),
+      .toSorted(([one = ''], [other = '']) => (one < other ? -1 : one > other ? 1 : 0)),
   )
 const amountOf = (expected: string) => canonicalDecimal(expected.trim()) ?? expected.trim()
 
