@@ -157,6 +157,32 @@ describe('the text of a charter', () => {
     await expect.element(page.getByText('第一条（二）')).toBeVisible()
   })
 
+  it('has its contents scroll by themselves, with the present article in sight and the foot of the rail in place', async () => {
+    await page.viewport(1440, 700)
+    const many = Array.from({ length: 60 }, (_, at) =>
+      clause(at + 1, { body: `第 ${String(at + 1)} 条的内容。`.repeat(30), topic: '某项规定' }),
+    )
+    await open(charterServer({ content: { clauses: many } }))
+    const contents = page.getByRole('navigation', { name: m.contents_title() })
+    await expect.element(contents.getByTestId('contents-entry').first()).toBeVisible()
+    const fold = rail().getByTestId('rail-fold').element().getBoundingClientRect()
+    expect(fold.bottom).toBeLessThanOrEqual(700)
+    // the last of them is there to be reached
+    const last = contents.getByTestId('contents-entry').last().element()
+    const room = last.parentElement!.parentElement!
+    expect(room.scrollHeight).toBeGreaterThan(room.clientHeight)
+    expect(room.getBoundingClientRect().bottom).toBeLessThanOrEqual(fold.top)
+    // and as the text goes by, the one it is at stays in sight
+    clauses().nth(45).element().scrollIntoView({ block: 'start' })
+    const present = () => contents.element().querySelector('[aria-current]')!
+    await expect.poll(() => Number(/\d+/.exec(present().textContent)?.[0])).toBeGreaterThan(40)
+    const inside = () => {
+      const [at, within] = [present().getBoundingClientRect(), room.getBoundingClientRect()]
+      return at.top >= within.top && at.bottom <= within.bottom
+    }
+    await expect.poll(inside).toBe(true)
+  })
+
   it('is lit on the paper where it is chosen, and what is left out is veiled there', async () => {
     await open(
       charterServer({

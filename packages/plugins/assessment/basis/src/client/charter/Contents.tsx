@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PencilIcon } from 'lucide-react'
 import { IconKey } from '@qualy/ui/icon-key'
@@ -14,19 +14,33 @@ import * as m from '#messages'
 // What stands in a charter, by its headings and its articles: what each is
 // about in a few words, and which of them has something to be looked at.
 
+/** how tall a line is, and as much is kept in sight beyond the present one */
+const LINE = 31
+
 const styles = stylex.create({
+  // it takes what the rail has left, and what is longer than that scrolls in it
   contents: {
     display: { default: 'flex', [at.slim]: 'none' },
+    minHeight: 124,
+    flexShrink: 1,
     flexDirection: 'column',
     marginBlockStart: 14,
     marginInlineEnd: 10,
-    paddingBlock: '12px 20px',
+    paddingBlockStart: 12,
     borderBlockStartWidth: 1,
     borderBlockStartStyle: 'solid',
     borderBlockStartColor: tokens.divider,
   },
+  lines: {
+    minHeight: 0,
+    paddingBlockEnd: 20,
+    overflowY: 'auto',
+    overscrollBehaviorY: 'contain',
+    scrollbarWidth: 'thin',
+  },
   head: {
     display: 'flex',
+    flexShrink: 0,
     alignItems: 'center',
     gap: 6,
     paddingBlockEnd: 6,
@@ -45,7 +59,7 @@ const styles = stylex.create({
     display: 'flex',
     width: 'calc(100% - 12px)',
     boxSizing: 'border-box',
-    height: 31,
+    height: LINE,
     alignItems: 'center',
     gap: 9,
     marginInlineStart: 12,
@@ -121,6 +135,16 @@ export function Contents({
   readonly onName?: ((uid: string, topic: string) => void) | undefined
 }) {
   const [naming, setNaming] = useState<string | null>(null)
+  const lines = useRef<HTMLDivElement>(null)
+  // as the text goes by, the line that says where one is stays in sight
+  useEffect(() => {
+    const room = lines.current
+    const line = room?.querySelector('[aria-current]')
+    if (room === null || line == null) return
+    const [within, at] = [room.getBoundingClientRect(), line.getBoundingClientRect()]
+    if (at.top < within.top) room.scrollTop -= within.top - at.top + LINE
+    else if (at.bottom > within.bottom) room.scrollTop += at.bottom - within.bottom + LINE
+  }, [here])
   const entries = entriesOf(rows)
   if (entries.length < 2) return null
   const room = Math.min(
@@ -135,73 +159,77 @@ export function Contents({
           <span {...stylex.props(styles.made, generated.ink)}>{m.contents_made()}</span>
         )}
       </div>
-      {entries.map(({ row, heading }) => {
-        const { uid, label } = row
-        const on = uid === here
-        const about = aboutOf(row)
-        if (naming === uid) {
-          return (
-            <form
-              key={uid}
-              {...stylex.props(styles.renames)}
-              onSubmit={(event) => {
-                event.preventDefault()
-                setNaming(null)
-                onName?.(uid, String(new FormData(event.currentTarget).get('topic') ?? ''))
-              }}
-            >
-              <Input
-                name="topic"
-                aria-label={m.contents_name({ label })}
-                defaultValue={row.topic}
-                maxLength={60}
-                autoFocus
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') setNaming(null)
+      <div ref={lines} {...stylex.props(styles.lines)}>
+        {entries.map(({ row, heading }) => {
+          const { uid, label } = row
+          const on = uid === here
+          const about = aboutOf(row)
+          if (naming === uid) {
+            return (
+              <form
+                key={uid}
+                {...stylex.props(styles.renames)}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  setNaming(null)
+                  onName?.(uid, String(new FormData(event.currentTarget).get('topic') ?? ''))
                 }}
-                onBlur={(event) => event.currentTarget.form?.requestSubmit()}
-              />
-            </form>
-          )
-        }
-        return (
-          <span key={uid} {...stylex.props(styles.seat)}>
-            <button
-              type="button"
-              aria-current={on || undefined}
-              data-testid="contents-entry"
-              title={[label, about].filter((one) => one !== '').join(' ')}
-              onClick={() => onGo(uid)}
-              {...stylex.props(
-                styles.entry,
-                heading && styles.chapter,
-                heading && row.depth > 0 && styles.inner,
-                on && styles.on,
-              )}
-            >
-              {label !== '' &&
-                (heading ? (
-                  <span>{label}</span>
-                ) : (
-                  <span {...stylex.props(styles.number(room), on && styles.numberOn)}>{label}</span>
-                ))}
-              <span {...stylex.props(styles.name)}>{about}</span>
-              {due.has(uid) && (
-                <span role="img" aria-label={m.proof_due()} {...stylex.props(styles.due)} />
-              )}
-            </button>
-            {onName !== undefined && !heading && (row.topicDrafted || row.topic === '') && (
-              <IconKey
-                label={m.contents_rename({ label })}
-                onClick={() => setNaming(uid)}
-                xstyle={styles.pencil}
               >
-                <PencilIcon size={13} aria-hidden />
-              </IconKey>
-            )}
-          </span>
-        )
-      })}
+                <Input
+                  name="topic"
+                  aria-label={m.contents_name({ label })}
+                  defaultValue={row.topic}
+                  maxLength={60}
+                  autoFocus
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setNaming(null)
+                  }}
+                  onBlur={(event) => event.currentTarget.form?.requestSubmit()}
+                />
+              </form>
+            )
+          }
+          return (
+            <span key={uid} {...stylex.props(styles.seat)}>
+              <button
+                type="button"
+                aria-current={on || undefined}
+                data-testid="contents-entry"
+                title={[label, about].filter((one) => one !== '').join(' ')}
+                onClick={() => onGo(uid)}
+                {...stylex.props(
+                  styles.entry,
+                  heading && styles.chapter,
+                  heading && row.depth > 0 && styles.inner,
+                  on && styles.on,
+                )}
+              >
+                {label !== '' &&
+                  (heading ? (
+                    <span>{label}</span>
+                  ) : (
+                    <span {...stylex.props(styles.number(room), on && styles.numberOn)}>
+                      {label}
+                    </span>
+                  ))}
+                <span {...stylex.props(styles.name)}>{about}</span>
+                {due.has(uid) && (
+                  <span role="img" aria-label={m.proof_due()} {...stylex.props(styles.due)} />
+                )}
+              </button>
+              {onName !== undefined && !heading && (row.topicDrafted || row.topic === '') && (
+                <IconKey
+                  label={m.contents_rename({ label })}
+                  onClick={() => setNaming(uid)}
+                  xstyle={styles.pencil}
+                >
+                  <PencilIcon size={13} aria-hidden />
+                </IconKey>
+              )}
+            </span>
+          )
+        })}
+      </div>
     </nav>
   )
 }
