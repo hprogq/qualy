@@ -332,6 +332,35 @@ describe.runIf(postgresAvailable)('what is over without anybody deciding', () =>
 })
 
 describe.runIf(postgresAvailable)('one card in the place of another', () => {
+  it('is no other card where it says the same, however often it is handed in', async () => {
+    let id = ''
+    const provider = script(
+      () => calls(move(id, '周五')),
+      (request) => calls(move(id, '周五', 1, { replaces: changesIn(request).at(-1) })),
+      (request) => calls(move(id, '周五', 1, { replaces: changesIn(request).at(-1) })),
+      (request) => calls(move(id, '周五', 1, { replaces: changesIn(request).at(-1) })),
+      // it was told nothing new twice, and has the last word
+      writes('请确认。'),
+      // with more to do once it is done it is another request
+      () => calls(move(id, '周五', 1, { remaining: '再订一间大会议室' })),
+      writes('确认后继续预订。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { card, view, say } = yield* waiting((made) => (id = made))
+        expect(cardsIn(view).map(({ change, status }) => [change, status])).toEqual([
+          [card.change, 'pending'],
+        ])
+        expect(provider.used).toBe(5)
+        expect(sent(provider.requests[2]!).said.at(-1)).toContain('"unchanged":true')
+        expect(sent(provider.requests[2]!).said.at(-1)).toContain(`"change":${card.change}`)
+        const after = yield* say('之后再订一间大会议室')
+        expect(cardsIn(after).map(({ status }) => status)).toEqual(['replaced', 'pending'])
+      }),
+    )
+  })
+
   it('keeps the newest for the same thing, by its object or by the number it names', async () => {
     let id = ''
     const newBooking = (time: string, more: object = {}) =>

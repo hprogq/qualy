@@ -390,6 +390,20 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         'declined',
         lines.length > 1 ? { details: { objects: again.map(({ object }) => object.name) } } : {},
       )
+    // Word for word what waits already: another card would say no more, and a
+    // model that is given a new number for it hands it in over and over.
+    const waits = changes.find(
+      (change) =>
+        change.status === 'pending' &&
+        change.operation === wanted.operation &&
+        change.digest === digest &&
+        change.remaining === remaining,
+    )
+    if (waits)
+      return {
+        came: 'unchanged',
+        result: { status: 'pending', change: waits.number, unchanged: true },
+      } satisfies Ran
     const older = [...supersededBy(changes, wanted)]
     if (replaces !== undefined) {
       const named = changes.find((change) => change.number === replaces)
