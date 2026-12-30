@@ -66,24 +66,22 @@ export const sendOut = (
   {
     next = NEXT_MS,
     after = 0,
-    pressed = PRESSED,
+    pressed = () => PRESSED,
   }: {
     readonly next?: number
     readonly after?: number
-    /** what becomes of a line as it gets there, for lines that are no borders */
-    readonly pressed?: PropertyIndexedKeyframes
+    /** what becomes of a line as it gets there, by its number, for lines that are no borders */
+    readonly pressed?: (line: number) => PropertyIndexedKeyframes
   } = {},
 ): void => {
   if (window.matchMedia(REDUCE).matches) return
-  for (const line of scene.querySelectorAll<HTMLElement | SVGElement>('[data-light-line]'))
+  for (const line of scene.querySelectorAll<HTMLElement | SVGElement>('[data-light-line]')) {
+    const number = Number(line.dataset['lightLine'])
     line.animate(
-      { ...pressed, offset: 0.4 },
-      {
-        duration: LASTS_MS,
-        delay: after + (Number(line.dataset['lightLine']) - 1) * next,
-        easing: 'ease-in-out',
-      },
+      { ...pressed(number), offset: 0.4 },
+      { duration: LASTS_MS, delay: after + (number - 1) * next, easing: 'ease-in-out' },
     )
+  }
 }
 
 /** a press on one of these is meant for it, and not for the ground */

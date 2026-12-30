@@ -61,22 +61,17 @@ const styles = stylex.create({
   ground: { stopColor: tokens.background },
 })
 
-/** as strong as a press makes them; weaker the further it has got */
-const pressed = (at: number) => 0.26 - at * 0.02
-
 /** what is pressed for them to go out: all of the paper, and in a hand what the ring stands in */
 const paperOf = (scene: Element) => scene.closest<HTMLElement>('[data-slot="paper"]')
 const roundOf = (scene: Element) => scene.closest<HTMLElement>('article')
 
-const press = (scene: HTMLElement | SVGElement, after = 0) => {
-  for (const [at, line] of [...scene.querySelectorAll<SVGElement>('[data-light-line]')].entries())
-    line.style.setProperty('--pressed', String(pressed(at)))
+const press = (scene: HTMLElement | SVGElement, after = 0) =>
   sendOut(scene, {
     next: PRESS_NEXT_MS,
     after,
-    pressed: { strokeOpacity: ['var(--pressed)'] },
+    // weaker the further it has got
+    pressed: (line) => ({ strokeOpacity: [0.28 - line * 0.02] }),
   })
-}
 
 /** the further out the further they go against the pointer, and those near it are drawn stronger */
 const shine = (scene: HTMLElement | SVGElement, { x, y, near, across, down }: Light) => {
