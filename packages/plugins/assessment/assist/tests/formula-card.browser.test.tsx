@@ -325,6 +325,7 @@ const created: Contents = {
   moreInputs: 0,
   passed: 10,
   examples: [{ name: '竞赛一等奖', expected: '3.25' }],
+  more: 9,
 }
 const card = page.getByTestId('assistant-card')
 const button = (name: string) => card.getByRole('button', { name, exact: true })
@@ -337,8 +338,9 @@ describe('a formula on the assistant’s cards', () => {
     )
     await button('查看内容').click()
     await expect.element(card).toMatchTextContent('填写内容成果类别、基础分等 4 项')
-    await expect.element(card).toMatchTextContent('示例10 条示例全部通过')
-    await expect.element(card).toMatchTextContent('竞赛一等奖3.25')
+    await expect.element(card).toMatchTextContent('试算10 条示例全部通过')
+    await expect.element(card).toMatchTextContent('示例竞赛一等奖3.25另有 9 条未列出')
+    await expect.element(card).not.toMatchTextContent('改动的分值')
     // on its own page already, there is nowhere to go
     await expect.element(button('打开')).not.toBeInTheDocument()
     // taking it back asks in the product's own dialog, and keeping it closes that
@@ -354,6 +356,39 @@ describe('a formula on the assistant’s cards', () => {
       params: { functionId: FN_ID },
       payload: { status: 'archived' },
     })
+  })
+
+  it('says first which amounts were changed after a trial, and what they were', async () => {
+    await open({
+      card: {
+        kind: 'create',
+        inputs: ['竞赛级别', '获奖名次', '是否集体项目', '是否优秀奖'],
+        moreInputs: 0,
+        passed: 12,
+        examples: [
+          { name: '国家级集体第二名（每档减 0.1）', was: '1.4', expected: '1.45' },
+          { name: '省部级集体第三名', was: '0.8', expected: '0.9' },
+          { name: '市级集体第十名不为负', was: '0', expected: null },
+          { name: '国家级个人第一名', expected: '3' },
+          { name: '省部级个人第一名', expected: '2' },
+          { name: '市级个人第一名', expected: '1' },
+          { name: '国家级集体第一名', expected: '1.5' },
+          { name: '国家级个人第二名', expected: '2.8' },
+          { name: '国家级个人第三名', expected: '2.6' },
+          { name: '省部级优秀奖', expected: '1.8' },
+          { name: '市级个人第六名恰好为零', expected: '0' },
+          { name: '市级个人第七名不为负', expected: '0' },
+          { name: '国家级个人第二十名', expected: '0' },
+        ],
+      },
+    })
+    for (const words of [
+      '改动的分值国家级集体第二名（每档减 0.1）1.4 → 1.45省部级集体第三名0.8 → 0.9',
+      '市级集体第十名不为负0 → 删除试算未通过后改动，请对照规定核对。',
+      '示例国家级个人第一名3省部级个人第一名2',
+      '国家级个人第二十名0',
+    ])
+      await expect.element(card).toMatchTextContent(words)
   })
 
   it.each([
@@ -398,6 +433,7 @@ describe('a formula on the assistant’s cards', () => {
           { name: '新的情况', was: null, now: '2' },
           { name: '过时的情况', was: '3', now: null },
         ],
+        altered: [{ name: '迟到五次', was: '1.5', expected: '2.5' }],
       },
       detail,
     })
@@ -408,6 +444,7 @@ describe('a formula on the assistant’s cards', () => {
       '迟到三次1 → 0.5',
       '新的情况2',
       '过时的情况3 → 删除',
+      '改动的分值迟到五次1.5 → 2.5',
       '试算12 条示例全部通过',
       'AI 的说明科研成果按双倍基础分计分',
     ])

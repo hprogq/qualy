@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { Schema as S } from 'effect'
 import { boundedText, trimmedName } from '@qualy/api-kit/schema'
 import { EXAMPLES_LIMIT, type FormulaExample } from '@qualy/plugin-assessment-formula/plugin'
-import type { InputSchema } from '@qualy/value-schema'
+import { canonicalDecimal, type InputSchema } from '@qualy/value-schema'
 import { takenAs } from '../values.ts'
 
 const Example = S.Struct({
@@ -35,6 +35,60 @@ export const examplesFrom = (
     ),
     expected: expected.trim(),
   }))
+
+/** a try that some examples did not come through, as it was made and as it was answered */
+export interface FailedTry {
+  readonly examples: readonly {
+    readonly name: string
+    readonly input: Readonly<Record<string, unknown>>
+    readonly expected: string
+  }[]
+  readonly report: readonly { readonly passed: boolean }[]
+}
+/** an example that failed and was then made to come to another amount, or left out */
+export interface AlteredExample {
+  readonly name: string
+  readonly was: string
+  readonly now: FormulaExample | null
+}
+/** a model may send a number for a text and the other way round */
+const inputKey = (input: unknown) =>
+  JSON.stringify(
+    Object.entries(input ?? {})
+      .map(([key, value]) => [key, String(value)])
+      .toSorted(),
+  )
+const amountOf = (expected: string) => canonicalDecimal(expected.trim()) ?? expected.trim()
+
+/**
+ * What was made of the examples that failed on the way to these.
+ *
+ * The amount may have been wrong, or it was turned to fit a formula that is.
+ * A trial only finds that the two differ, and which of them is right nobody
+ * can tell but somebody who knows the rule, so it has to come before them. An
+ * example is the same one while the entry is the same, or else its name.
+ */
+export const alteredExamples = (
+  tries: readonly FailedTry[],
+  next: readonly FormulaExample[],
+): readonly AlteredExample[] => {
+  const failed = new Map<string, FailedTry['examples'][number]>()
+  for (const { examples, report } of tries)
+    for (const [at, example] of examples.entries()) {
+      const key = inputKey(example.input)
+      if (report[at]?.passed === false && !failed.has(key)) failed.set(key, example)
+    }
+  const altered = [...failed].flatMap(([key, { name, expected }]): AlteredExample[] => {
+    const now =
+      next.find(({ input }) => inputKey(input) === key) ??
+      next.find((one) => one.name === name) ??
+      null
+    if (now && amountOf(now.expected) === amountOf(expected)) return []
+    return [{ name: now?.name ?? name, was: expected, now }]
+  })
+  const placeOf = ({ now }: AlteredExample) => (now === null ? next.length : next.indexOf(now))
+  return altered.toSorted((a, b) => placeOf(a) - placeOf(b))
+}
 
 /** what becomes of one example: `was` and `now` are what it comes to, null where there is none */
 export interface ExampleChange {

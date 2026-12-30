@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useQueryClient } from '@tanstack/react-query'
 import { Api } from '@qualy/api-kit/local'
@@ -32,6 +32,8 @@ const s = stylex.create({
   value: { fontVariantNumeric: 'tabular-nums' },
   was: { color: t.mutedForeground },
   quiet: { color: t.mutedForeground },
+  below: { display: 'block' },
+  warn: { color: t.warningForeground },
   keys: { display: 'flex', gap: 8, marginTop: 12 },
   // as tall as a finger needs on a phone, said by the stylesheet so the
   // first frame already is
@@ -90,13 +92,13 @@ function InFull({ card }: { card: Exclude<Contents, { kind: 'change' }> }) {
             ? m.cardInputsMore({ names: list(inputs), count: inputs.length + moreInputs })
             : list(inputs),
         },
-        { label: m.cardExamples(), value: m.cardPassed({ count: passed }) },
-        {
-          label: m.cardSuchAs(),
-          value: examples.map(({ name, expected }, i) => (
-            <Example key={i} name={name} now={expected} />
-          )),
-        },
+        { label: m.cardTrial(), value: m.cardPassed({ count: passed }) },
+        ...alteredRows(examples.filter(({ was }) => was !== undefined)),
+        ...rows(
+          m.cardExamples(),
+          examples.filter(({ was }) => was === undefined),
+          others(card.more),
+        ),
       ]}
     />
   )
@@ -104,7 +106,7 @@ function InFull({ card }: { card: Exclude<Contents, { kind: 'change' }> }) {
 
 function Changed({ card }: { card: Extract<Contents, { kind: 'change' }> }) {
   const list = useList()
-  const { lines, parameters, passed, examples, shown } = card
+  const { lines, parameters, passed, examples, shown, altered = [], more } = card
   const told = (
     { changed, added, removed }: typeof examples,
     words: Record<keyof typeof examples, typeof m.cardExamplesChanged>,
@@ -137,6 +139,7 @@ function Changed({ card }: { card: Extract<Contents, { kind: 'change' }> }) {
             removed: m.cardParametersRemoved,
           }),
         },
+        { label: m.cardTrial(), value: m.cardPassed({ count: passed }) },
         {
           label: m.cardExamples(),
           value: told(examples, {
@@ -145,21 +148,50 @@ function Changed({ card }: { card: Extract<Contents, { kind: 'change' }> }) {
             removed: m.cardExamplesRemoved,
           }),
         },
-        ...(shown.length
-          ? [
-              {
-                label: m.cardSuchAs(),
-                value: shown.map(({ name, was, now }, i) => (
-                  <Example key={i} name={name} was={was ?? undefined} now={now} />
-                )),
-              },
-            ]
-          : []),
-        { label: m.cardTrial(), value: m.cardPassed({ count: passed }) },
+        ...alteredRows(altered),
+        ...rows(
+          m.cardSuchAs(),
+          shown.map(({ name, was, now }) => ({
+            name,
+            expected: now,
+            ...(was === null ? {} : { was }),
+          })),
+          others(more),
+        ),
       ]}
     />
   )
 }
+
+type Listed = Exclude<Contents, { kind: 'change' }>['examples'][number]
+
+/** examples under a label, with what is to be said below them; nothing where there is neither */
+const rows = (label: string, examples: readonly Listed[], below?: ReactNode) =>
+  examples.length || below
+    ? [
+        {
+          label,
+          value: (
+            <>
+              {examples.map(({ name, was, expected }, i) => (
+                <Example key={i} name={name} was={was} now={expected} />
+              ))}
+              {below}
+            </>
+          ),
+        },
+      ]
+    : []
+/** those a trial had not come to before they were changed, which only a reader can judge */
+const alteredRows = (examples: readonly Listed[]) =>
+  rows(
+    m.cardAltered(),
+    examples,
+    examples.length > 0 && <span {...stylex.props(s.below, s.warn)}>{m.cardAlteredNote()}</span>,
+  )
+/** how many there was no room for */
+const others = (more = 0) =>
+  more > 0 && <span {...stylex.props(s.below, s.quiet)}>{m.cardMore({ count: more })}</span>
 
 /** one example by its name, with what it comes to: before as well, where that is another */
 function Example({ name, was, now }: { name: string; was?: string; now: string | null }) {

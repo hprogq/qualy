@@ -24,6 +24,59 @@ const examplesAt = (rate: number) => [
 describe.runIf(postgresAvailable)('the assistant and the formula library', () => {
   beforeAll(() => installProductMessages(path.resolve(import.meta.dirname, '../../../../..')))
 
+  it('tells of an example that was changed to pass, and saves it as the card had it', async () => {
+    const database = await createTestContext('formula-altered')
+    const create = (twice: string) =>
+      call('create_formula_draft', {
+        name: '志愿服务',
+        language,
+        source: sourceOf(2),
+        parameters: PARAMETERS,
+        examples: [example('一次', 1, '2'), example('两次', 2, twice)],
+        note: '每次 2 分',
+      })
+    const provider = scriptedProvider([
+      call('open_ability', { code: 'assessment.formula' }),
+      create('5'),
+      create('4'),
+      says('请确认。'),
+    ])
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const { admin } = yield* seed('altered', { empty: true })
+          const library = yield* FormulaLibrary
+          const { id, service, settled, say, press, cards } = yield* talk(admin, '计分公式', [
+            'assessment.formula',
+          ])
+          const { waiting } = yield* say('志愿服务每次 2 分，帮我写一个公式')
+          if (waiting?.kind !== 'permission') throw new Error('it did not ask')
+          yield* service.permit(
+            admin,
+            id,
+            { messageId: waiting.messageId, decision: 'allow' },
+            LOCALE,
+          )
+          const [card, ...more] = cards(yield* settled)
+          expect(more).toEqual([])
+          expect(card).toMatchObject({
+            status: 'pending',
+            card: {
+              examples: [
+                { name: '两次', was: '5', expected: '4' },
+                { name: '一次', expected: '2' },
+              ],
+            },
+          })
+          expect(cards(yield* press(card!.change, 'once'))[0]).toMatchObject({ status: 'done' })
+          expect((yield* library.listFunctions({}, admin)).total).toBe(1)
+        }).pipe(Effect.provide(talkLayer(database.url, provider, [formulaTools]))),
+      )
+    } finally {
+      await database.dispose()
+    }
+  }, 60_000)
+
   it('writes a formula, goes on changing it as allowed, and leaves a change to the editor', async () => {
     const database = await createTestContext('formula-conversation')
     // the ids are only known once something has been made

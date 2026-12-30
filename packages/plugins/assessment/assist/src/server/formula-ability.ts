@@ -10,13 +10,27 @@ import {
 } from '@qualy/plugin-assessment-formula/plugin'
 import { formulaTerms } from '@qualy/plugin-assessment-formula/terms'
 import { assessmentTerms } from '@qualy/plugin-assessment/terms'
-import { Assistant, MOVED, refused, type Outcome } from '@qualy/plugin-assistant/plugin'
+import {
+  Assistant,
+  MOVED,
+  refused,
+  type Outcome,
+  type ToolContext,
+} from '@qualy/plugin-assistant/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import { displayTitle, inputOrder, type InputSchema } from '@qualy/value-schema'
 import type * as M from '#messages'
-import { Examples, exampleChanges, examplesFrom, type ExampleChange } from '../formula/examples.ts'
+import {
+  Examples,
+  alteredExamples,
+  exampleChanges,
+  examplesFrom,
+  type AlteredExample,
+  type ExampleChange,
+  type FailedTry,
+} from '../formula/examples.ts'
 import {
   Parameters,
   SaidParameter,
@@ -352,8 +366,69 @@ const inputsOf = (parameters: InputSchema) => {
     moreInputs: Math.max(0, inputs.length - 2 * NAMED),
   }
 }
-const firstOf = (examples: readonly FormulaExample[]) =>
-  examples.slice(0, NAMED).map(({ name, expected }) => ({ name, expected }))
+const listed = ({ name, expected }: FormulaExample) => ({ name, expected })
+const relisted = ({ name, was, now }: AlteredExample) => ({
+  name,
+  was,
+  expected: now?.expected ?? null,
+})
+
+/** as much as a card holds, with something to spare for what is said around it */
+const ROOM = 7 * 1024
+const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+/** as many of them as the rest of the card leaves room for */
+const fitting = <One>(all: readonly One[], ...rest: readonly unknown[]): readonly One[] => {
+  let room = ROOM - bytesOf(rest)
+  const end = all.findIndex((one) => (room -= bytesOf(one) + 1) < 0)
+  return end < 0 ? all : all.slice(0, end)
+}
+/** how many are not shown, where that is not all of them */
+const moreThan = (shown: number, all: number) => (all > shown ? { more: all - shown } : {})
+/** a formula for somebody who does not read its source: what it takes in, and what every example comes to */
+const inFull = (
+  parameters: InputSchema,
+  examples: readonly FormulaExample[],
+  altered: readonly AlteredExample[] = [],
+  ...rest: readonly unknown[]
+) => {
+  const inputs = inputsOf(parameters)
+  const first = altered.map(({ now }) => now)
+  const all = [
+    ...altered.map(relisted),
+    ...examples.filter((example) => !first.includes(example)).map(listed),
+  ]
+  const shown = fitting(all, inputs, ...rest)
+  return {
+    ...inputs,
+    passed: examples.length,
+    examples: shown,
+    ...moreThan(shown.length, all.length),
+  }
+}
+
+const isSubmitted = S.is(S.Struct({ status: S.Literal('pending') }))
+const isFailing = S.is(
+  S.Struct({ error: S.Literal(FAILED), details: S.Array(S.Struct({ passed: S.Boolean })) }),
+)
+const isTry = S.is(
+  S.Struct({
+    examples: S.Array(
+      S.Struct({ name: S.String, input: S.Record(S.String, S.Json), expected: S.String }),
+    ),
+  }),
+)
+/** the tries that examples failed in, since the last time something was submitted */
+const failedTries = ({ earlier }: ToolContext): readonly FailedTry[] => {
+  const calls = earlier()
+  return calls
+    .slice(calls.findLastIndex(({ result }) => isSubmitted(result)) + 1)
+    .flatMap(({ parameters, result }) =>
+      isFailing(result) && isTry(parameters)
+        ? [{ examples: parameters.examples, report: result.details }]
+        : [],
+    )
+}
+
 /** a schema the library has read, as the json it is */
 /** a formula as it travels to the page it is read over on; the library has read all of it */
 const whole = ({
@@ -483,20 +558,17 @@ export const formulaTools = Assistant.tools(
       create: {
         prepare: Effect.fn('Formulas.create')(function* (
           { name, language, source, ...said },
-          { principal },
+          context,
         ) {
+          const { principal } = context
           const parameters = yield* given(said.parameters)
           const examples = examplesFrom(parameters, said.examples)
           const formula = { language, source, parameters, examples }
           const tried = yield* proven(formula, principal)
+          const altered = alteredExamples(failedTries(context), examples)
           return {
             object: { name },
-            card: {
-              kind: 'create',
-              ...inputsOf(tried.parameters),
-              passed: examples.length,
-              examples: firstOf(examples),
-            },
+            card: { kind: 'create', ...inFull(tried.parameters, examples, altered) },
             commit: library.createDraft({ name, ...formula }, principal).pipe(
               Effect.mapError(refusalOf()),
               Effect.map(({ functionId, draftRevision, name }) => ({
@@ -510,8 +582,9 @@ export const formulaTools = Assistant.tools(
       change: {
         prepare: Effect.fn('Formulas.change')(function* (
           { functionId, baseRevision, source, summary, ...said },
-          { principal },
+          context,
         ) {
+          const { principal } = context
           const draft = yield* draftOf(functionId, principal)
           if (movedFrom(draft, baseRevision))
             return yield* refused(MOVED, {
@@ -533,6 +606,15 @@ export const formulaTools = Assistant.tools(
           const count = (kind: ExampleChange['kind']) =>
             changes.filter((change) => change.kind === kind).length
           const told = parameterChanges(draft.parameters, tried.parameters)
+          // one that is again what it was in the draft was nobody's to look at
+          const altered = alteredExamples(failedTries(context), examples)
+            .filter(({ name, now }) => !now || changes.some((change) => change.name === name))
+            .map(relisted)
+          const others = changes
+            .filter(({ name }) => !altered.some((one) => one.name === name))
+            .map(({ name, was, now }) => ({ name, was, now }))
+          const first = fitting(altered)
+          const shown = fitting(others, first)
           return {
             object: target(draft, baseRevision),
             card: {
@@ -552,7 +634,9 @@ export const formulaTools = Assistant.tools(
                 added: count('added'),
                 removed: count('removed'),
               },
-              shown: changes.slice(0, NAMED).map(({ name, was, now }) => ({ name, was, now })),
+              shown,
+              ...(first.length ? { altered: first } : {}),
+              ...moreThan(first.length + shown.length, altered.length + others.length),
             },
             detail: {
               ...(summary === undefined ? {} : { summary }),
@@ -646,9 +730,7 @@ export const formulaTools = Assistant.tools(
               version: made.versionNo,
               name: made.releaseName,
               notes: made.releaseNotes,
-              ...inputsOf(made.parameters),
-              passed: made.examples,
-              examples: firstOf(draft.examples),
+              ...inFull(made.parameters, draft.examples, [], made.releaseName, made.releaseNotes),
             },
             commit: made.write.pipe(
               Effect.mapError(refusalOf()),

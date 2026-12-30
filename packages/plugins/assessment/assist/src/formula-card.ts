@@ -6,6 +6,17 @@ import { Schema as S } from 'effect'
 /** how many of a kind are named on a card before the rest are only counted */
 export const NAMED = 3
 
+/**
+ * An example and what it comes to. `was` is there where a trial had not come
+ * to it and it was changed after that: what it said before. One that was left
+ * out instead comes to nothing any more.
+ */
+const Listed = S.Struct({
+  name: S.String,
+  was: S.optionalKey(S.String),
+  expected: S.NullOr(S.String),
+})
+
 /** what a formula is, for somebody who does not read its source */
 const inFull = {
   /** what somebody fills in for one entry, in the words people know it by */
@@ -13,7 +24,10 @@ const inFull = {
   moreInputs: S.Int,
   /** all of them came out as expected, or there would be no card */
   passed: S.Int,
-  examples: S.Array(S.Struct({ name: S.String, expected: S.String })),
+  /** those with a `was` first: they are what somebody has to look at */
+  examples: S.Array(Listed),
+  /** and how many there was no room for */
+  more: S.optionalKey(S.Int),
 }
 const Created = S.Struct({ kind: S.Literal('create'), ...inFull })
 const Published = S.Struct({
@@ -32,8 +46,10 @@ const Changed = S.Struct({
   parameters: counts,
   passed: S.Int,
   examples: counts,
-  /** the first of them; `was` and `now` are what each comes to */
+  /** what each comes to, `was` in the draft it changes; those a trial had not come to are apart */
   shown: S.Array(S.Struct({ name: S.String, was: S.NullOr(S.String), now: S.NullOr(S.String) })),
+  altered: S.optionalKey(S.Array(Listed)),
+  more: S.optionalKey(S.Int),
 })
 export const FormulaCard = S.Union([Created, Changed, Published])
 export type FormulaCard = typeof FormulaCard.Type

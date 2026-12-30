@@ -271,6 +271,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
               { name: '一次', expected: '2' },
               { name: '两次', expected: '4' },
               { name: '三次', expected: '6' },
+              { name: '四次', expected: '8' },
             ],
           },
           detail: undefined,
@@ -300,6 +301,157 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
             ),
           ),
         ).toMatchObject({ code: 'examples-failed' })
+      }),
+    ))
+
+  it('puts first what became of the examples that a trial had not come to', () =>
+    run(
+      Effect.gen(function* () {
+        const { tools, draft, me } = yield* seeded('ability-altered')
+        const formula = { language, source: sourceOf(2), parameters: PARAMETERS }
+        const wrong = [once, { ...twice, expected: '5' }, { ...thrice, expected: '7' }]
+        const five = example('五次', 5, '10')
+        const right = [five, once, example('两次，每次两分', 2, '4'), silver]
+        /** a call as it stands in a conversation once the platform has answered it */
+        const refused = (tool: string, parameters: Record<string, unknown>) =>
+          Effect.flip(
+            tool === 'trial_formula'
+              ? tools.read(tool, parameters, me)
+              : tools.prepare(tool, parameters, me),
+          ).pipe(
+            Effect.map(({ code: error, details }) => ({
+              tool,
+              parameters: { note: '每次两分', ...parameters },
+              result: { error, details },
+            })),
+          )
+        const created = { name: '志愿服务', ...formula }
+        const examplesOf = (
+          earlier: readonly { tool: string; parameters: unknown; result: unknown }[],
+          examples: readonly (typeof once)[] = right,
+        ) =>
+          tools
+            .prepare(
+              'create_formula_draft',
+              { ...created, examples },
+              { ...me, earlier: () => earlier },
+            )
+            .pipe(Effect.map((ready) => (ready === 'unchanged' ? undefined : ready.card) as object))
+        const others = [
+          { name: '五次', expected: '10' },
+          { name: '一次', expected: '2' },
+          { name: '银奖', expected: '2' },
+        ]
+        // the same entry under another name is the same example, and one left out is said to be
+        const altered = [
+          { name: '两次，每次两分', was: '5', expected: '4' },
+          { name: '三次', was: '7', expected: null },
+        ]
+        const tried = yield* refused('trial_formula', { formula, examples: wrong })
+        expect(yield* examplesOf([tried])).toMatchObject({
+          passed: 4,
+          examples: [...altered, ...others],
+        })
+        // however many tries it took, and whatever else stood in the way of them
+        const again = yield* refused('create_formula_draft', {
+          ...created,
+          examples: [once, { ...twice, expected: '6' }, five],
+        })
+        const faulty = { tool: 'create_formula_draft', parameters: created, result: { error: 'x' } }
+        expect(yield* examplesOf([tried, faulty, again])).toMatchObject({
+          examples: [...altered, ...others],
+        })
+
+        // put right in the formula, an example is as it was, and so is an amount written another way
+        const plain = [once, twice, thrice]
+        const doubled = yield* refused('create_formula_draft', {
+          ...created,
+          source: sourceOf(4),
+          examples: [{ ...once, expected: '2.0' }, twice, thrice],
+        })
+        const untouched = plain.map(({ name, expected }) => ({ name, expected }))
+        expect(yield* examplesOf([doubled], plain)).toMatchObject({ examples: untouched })
+        // what was submitted since has been in front of somebody
+        const submitted = {
+          tool: 'create_formula_draft',
+          parameters: { ...created, examples: plain },
+          result: { status: 'pending', change: 4 },
+        }
+        expect(yield* examplesOf([tried, submitted], plain)).toMatchObject({ examples: untouched })
+
+        // a change says it apart from what is different from the draft
+        const functionId = yield* draft('志愿服务', [once, twice])
+        const change = (examples: readonly (typeof once)[], source = sourceOf(3)) => ({
+          functionId,
+          baseRevision: 1,
+          source,
+          examples,
+        })
+        const failed = yield* refused(
+          'change_formula_draft',
+          change([{ ...once, expected: '4' }, twice, thrice]),
+        )
+        const after = yield* tools.prepare(
+          'change_formula_draft',
+          change([
+            { ...once, expected: '3' },
+            { ...twice, expected: '6' },
+          ]),
+          { ...me, earlier: () => [failed] },
+        )
+        expect(after === 'unchanged' ? after : after.card).toMatchObject({
+          passed: 2,
+          examples: { changed: 2, added: 0, removed: 0 },
+          altered: [
+            { name: '一次', was: '4', expected: '3' },
+            { name: '两次', was: '4', expected: '6' },
+            { name: '三次', was: '6', expected: null },
+          ],
+          shown: [],
+        })
+        // and leaves out one that is what the draft had all along
+        const strayed = yield* refused(
+          'change_formula_draft',
+          change([{ ...once, expected: '9' }, twice], sourceOf(2, '标题')),
+        )
+        const kept = yield* tools.prepare(
+          'change_formula_draft',
+          change([once, twice], sourceOf(2, '标题')),
+          { ...me, earlier: () => [strayed] },
+        )
+        expect(kept === 'unchanged' ? kept : kept.card).toEqual({
+          kind: 'change',
+          lines: { added: 1, removed: 0 },
+          parameters: { changed: 0, added: 0, removed: 0 },
+          passed: 2,
+          examples: { changed: 0, added: 0, removed: 0 },
+          shown: [],
+        })
+      }),
+    ))
+
+  it('names as many examples as there is room for, and counts the others', () =>
+    run(
+      Effect.gen(function* () {
+        const { tools, me } = yield* seeded('ability-room')
+        const long = '各级各类与专业相关的活动，'.repeat(7)
+        const examples = Array.from({ length: 50 }, (_, at) =>
+          example(`${long}${at + 1}`, (at % 9) + 1, String(2 * ((at % 9) + 1))),
+        )
+        const ready = yield* tools.prepare(
+          'create_formula_draft',
+          { name: '活动', language, source: sourceOf(2), parameters: PARAMETERS, examples },
+          me,
+        )
+        const card = (ready === 'unchanged' ? {} : ready.card) as {
+          examples: readonly unknown[]
+          more: number
+        }
+        expect(card).toMatchObject({ passed: 50 })
+        expect(card.examples.length).toBeGreaterThan(10)
+        expect(card.examples.length + card.more).toBe(50)
+        // what the platform lets a card take up (docs/architecture/assistant.md, 4.5)
+        expect(Buffer.byteLength(JSON.stringify(card))).toBeLessThan(8 * 1024)
       }),
     ))
 
@@ -334,6 +486,7 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
             { name: '一次', was: '2', now: '3' },
             { name: '银奖', was: '2', now: '3' },
             { name: '五次', was: null, now: '15' },
+            { name: '两次', was: '4', now: null },
           ],
         })
         const parameters = expect.objectContaining({ required: ['count', 'grade'] })
