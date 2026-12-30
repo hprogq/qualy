@@ -42,7 +42,7 @@ describe('choosing how a question is handled', () => {
     await expect.element(editor()).toHaveAttribute('data-mode', 'review')
     await expect.element(page.getByRole('radio', { name: '审核后生效' })).toBeChecked()
     await expect.element(page.getByRole('checkbox', { name: '参评人申报' })).toBeChecked()
-    await expect.element(page.getByRole('checkbox', { name: '工作人员统一认定' })).not.toBeChecked()
+    await expect.element(page.getByRole('checkbox', { name: '行政认定' })).not.toBeChecked()
     expect(partsShown()).toEqual(['basics', 'scoring', 'basis', 'form', 'review', 'escalation'])
   })
 
@@ -64,8 +64,8 @@ describe('choosing how a question is handled', () => {
   // the staff door on a question with no escalation step leaves it pending.
   it('asks for an escalation step before staff records are opened', async () => {
     await open({ items: [officerItem()], question: ITEM_ID })
-    await expect.element(page.getByRole('checkbox', { name: '工作人员统一认定' })).toBeVisible()
-    await page.getByRole('checkbox', { name: '工作人员统一认定' }).click()
+    await expect.element(page.getByRole('checkbox', { name: '行政认定' })).toBeVisible()
+    await page.getByRole('checkbox', { name: '行政认定' }).click()
     expect(await pendingCodes()).toContain('escalation-required')
   })
 

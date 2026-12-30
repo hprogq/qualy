@@ -47,7 +47,7 @@
 
 ## 服务端
 
-- assessment 的统一认定模板首列表头由 `TenantSettings.resolveTerm` 解出（`统一编号 *`）；解析器从不读回该表头，所以旧模板在术语改名后照常导入。
+- assessment 的行政认定模板首列表头由 `TenantSettings.resolveTerm` 解出（`统一编号 *`）；解析器从不读回该表头，所以旧模板在术语改名后照常导入。
 - assessment 通过 `Effect.serviceOption(TenantSettings)` 读取：装配里有 settings 插件时经它解析，测试 harness 没有时退回术语默认值。
 
 ## 门禁

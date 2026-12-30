@@ -10,7 +10,7 @@
 
 ```text
 @qualy/spreadsheet                 xlsx 引擎：archive 守卫、限额、openWorkbook / sheetsOf / readTable / cellText、列号换算
-                                   （从 assessment 的 administrative-import 抽出；统一认定的模板协议仍留在 assessment）
+                                   （从 assessment 的 administrative-import 抽出；行政认定的模板协议仍留在 assessment）
 @qualy/org-contract/effect         OrgProvisioning 端口：rootNode / nodesById / childNamed / types / rules /
                                    createChild（调用方事务内，走 org 自己的 createNode 与审计）/ deleteUnused（各自事务）
 @qualy/auth-contract/provisioning  UserProvisioning 端口：byBusinessNo / userType / placementAllowedAtType /
@@ -35,7 +35,7 @@ directory-import 不自己判断组织规则、站位、权限；它经端口问
 
 ## 文件限额
 
-由 `@qualy/spreadsheet` 统一执行，名录导入与统一认定导入共用：文件不超过 10 MiB；最多 8 个工作表；单表最多 2000 行数据、128 列，单元格不超过 4000 字。**单元格数按全部工作表合计**，不超过一张满表（2001 × 128）：读取器会为工作簿里的每个工作表建对象，与导入哪一张无关，所以这条上限管的是堆。超出时以 `too-many-cells` 拒绝，界面提示删除不需要导入的工作表和行，而不是笼统的「文件过大」。
+由 `@qualy/spreadsheet` 统一执行，名录导入与行政认定导入共用：文件不超过 10 MiB；最多 8 个工作表；单表最多 2000 行数据、128 列，单元格不超过 4000 字。**单元格数按全部工作表合计**，不超过一张满表（2001 × 128）：读取器会为工作簿里的每个工作表建对象，与导入哪一张无关，所以这条上限管的是堆。超出时以 `too-many-cells` 拒绝，界面提示删除不需要导入的工作表和行，而不是笼统的「文件过大」。
 
 ## Preview / Commit
 

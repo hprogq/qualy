@@ -183,7 +183,7 @@ describe('saving', () => {
   it('saves both doors when both are open', async () => {
     const saved: { config?: unknown }[] = []
     await open({ items: [officerWithAppeals()], question: ITEM_ID, saved })
-    await page.getByRole('checkbox', { name: '工作人员统一认定' }).click()
+    await page.getByRole('checkbox', { name: '行政认定' }).click()
     await page.getByTestId('item-save').click()
     await vi.waitFor(() => expect(saved).toHaveLength(1))
     expect((saved[0]!.config as { entryChannels: string[] }).entryChannels).toEqual([
@@ -195,7 +195,7 @@ describe('saving', () => {
   it('names only the plain facts changed here, so a rename made elsewhere stands', async () => {
     const saved: Record<string, unknown>[] = []
     await open({ items: [officerWithAppeals()], question: ITEM_ID, saved })
-    await page.getByRole('checkbox', { name: '工作人员统一认定' }).click()
+    await page.getByRole('checkbox', { name: '行政认定' }).click()
     await page.getByTestId('item-save').click()
     await vi.waitFor(() => expect(saved).toHaveLength(1))
     expect(Object.keys(saved[0]!)).not.toContain('title')
