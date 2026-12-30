@@ -1,13 +1,12 @@
 'use client'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
-import { Wordmark } from '@qualy/brand/wordmark'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { useColophon } from '@qualy/ui/screen'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layout } from '@qualy/ui/theme/layout.stylex'
+import { openFromSheaf, Sheaf } from '@qualy/ui/sheaf'
+import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { sidebarUser } from '@qualy/ui-contract'
 import { safeReturnPath } from '@qualy/ui-contract/return-path'
@@ -22,40 +21,11 @@ import * as m from '#messages'
 // What somebody is asked before anything else, one thing after another, and
 // then on to where they were going. Nothing here is a condition for that: a
 // page that could not be read lets them pass as well.
+//
+// It is written on the sheet they signed in on, made larger, and the page they
+// go on to comes out of it.
 
 const styles = stylex.create({
-  page: {
-    display: 'flex',
-    minHeight: '100dvh',
-    flexDirection: 'column',
-    color: tokens.foreground,
-    backgroundColor: tokens.background,
-  },
-  bar: {
-    display: 'flex',
-    height: layout.topBarHeight,
-    flexShrink: 0,
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingInline: { default: 24, [breakpoints.phone]: layout.pageGutter },
-  },
-  // in the middle of what is left, a little above it
-  body: {
-    display: 'flex',
-    flexGrow: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
-    paddingBlock: { default: '32px 72px', [breakpoints.phone]: '28px 0' },
-    paddingInline: layout.pageGutter,
-  },
-  column: {
-    display: 'flex',
-    width: '100%',
-    maxWidth: { default: 560, [breakpoints.phone]: 'none' },
-    flexGrow: { default: 0, [breakpoints.phone]: 1 },
-    flexDirection: 'column',
-    marginBlock: { default: 'auto', [breakpoints.phone]: 0 },
-  },
   steps: { display: 'flex', gap: 3, marginBlockEnd: 22 },
   step: {
     width: 16,
@@ -67,50 +37,42 @@ const styles = stylex.create({
   stepNow: { backgroundColor: tokens.foreground },
   title: {
     margin: 0,
-    fontSize: { default: 26, [breakpoints.phone]: 24 },
-    lineHeight: { default: '36px', [breakpoints.phone]: '34px' },
+    fontSize: { default: 31, [sheaf.hand]: 26 },
+    lineHeight: 1.36,
     fontWeight: 600,
-    letterSpacing: '-0.02em',
+    letterSpacing: '-0.028em',
     textWrap: 'balance',
   },
   says: {
     margin: 0,
-    marginBlock: '8px 22px',
-    fontSize: { default: 15, [breakpoints.phone]: 16 },
-    lineHeight: { default: '25px', [breakpoints.phone]: '26px' },
+    marginBlock: {
+      default:
+        'clamp(5px, calc(var(--sheaf-tall) * 0.01), 9px) clamp(15px, calc(var(--sheaf-tall) * 0.028), 26px)',
+      [sheaf.hand]: '7px 18px',
+    },
+    fontSize: { default: 15.5, [sheaf.hand]: 15 },
+    lineHeight: {
+      default: 'clamp(24px, calc(var(--sheaf-tall) * 0.029), 27px)',
+      [sheaf.hand]: '25px',
+    },
     color: tokens.surfaceMutedForeground,
     textWrap: 'pretty',
   },
-  // on a phone the answer is where a thumb is, however much there is to read
-  foot: {
-    position: { default: 'static', [breakpoints.phone]: 'sticky' },
-    insetBlockEnd: 0,
-    marginBlockStart: { default: 28, [breakpoints.phone]: 'auto' },
-    marginInline: { default: 0, [breakpoints.phone]: `calc(-1 * ${layout.pageGutter})` },
-    paddingBlock: {
-      default: 0,
-      [breakpoints.phone]: '10px max(12px, env(safe-area-inset-bottom))',
-    },
-    paddingInline: { default: 0, [breakpoints.phone]: layout.pageGutter },
-    borderBlockStartWidth: { default: 0, [breakpoints.phone]: 1 },
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.border,
-    backgroundColor: { default: 'transparent', [breakpoints.phone]: tokens.surface },
-  },
-  // the last fact and the keys are never one heap
-  read: { paddingBlockEnd: { default: 0, [breakpoints.phone]: 24 } },
   note: {
     margin: 0,
-    marginBlockStart: { default: 14, [breakpoints.phone]: 8 },
+    marginBlockStart: {
+      default: 'clamp(8px, calc(var(--sheaf-tall) * 0.014), 13px)',
+      [sheaf.hand]: 11,
+    },
     textAlign: 'center',
     fontSize: 13,
     lineHeight: '20px',
     color: tokens.mutedForeground,
   },
+  // a phone has the answer where the thumb is, and nothing under it
   colophon: {
-    display: { default: 'block', [breakpoints.phone]: 'none' },
-    flexShrink: 0,
-    paddingBlockEnd: 20,
+    display: { default: 'block', [sheaf.hand]: 'none' },
+    marginBlockStart: 'clamp(8px, calc(var(--sheaf-tall) * 0.015), 14px)',
   },
 })
 
@@ -169,57 +131,67 @@ export default function AskPage() {
 
   const one = asked[at] ?? last
   const said = say.isPending || done ? say.variables?.said : undefined
+  // what takes the place of this page comes out of it, and only that: leaving it
+  // unanswered, or for an address of one's own, is leaving
+  const leads = useRef(false)
+  useLayoutEffect(() => {
+    leads.current = done
+  }, [done])
+  useLayoutEffect(
+    () => () => {
+      if (leads.current) openFromSheaf()
+    },
+    [],
+  )
   return (
-    <div data-testid="agreements-ask" {...stylex.props(styles.page)}>
-      <header {...stylex.props(styles.bar)}>
-        <Wordmark height={14} title="Qualy" />
-        <UiSlot token={sidebarUser} waitForFirstPaint />
-      </header>
-      <main {...stylex.props(styles.body)}>
-        <div {...stylex.props(styles.column)}>
-          <AsyncSection
-            framed
-            pending={all === undefined && !read.isError}
-            error={read.isError && all === undefined ? failures.of(read.error) : null}
-            errorAction={
-              <Button variant="outline" onClick={() => void navigate(onward, { replace: true })}>
-                {m.ask_skip()}
-              </Button>
-            }
-            retrying={read.isFetching}
-            loadingLabel={commonMessages.state_loading()}
-            retryLabel={commonMessages.action_retry()}
-            onRetry={() => void read.refetch()}
-          >
-            {one?.told && (
-              <>
-                <article key={one.code} data-agreement={one.code} {...stylex.props(styles.read)}>
-                  {asked.length > 1 && (
-                    <Steps at={at < 0 ? asked.length - 1 : at} of={asked.length} />
-                  )}
-                  <h1 {...stylex.props(styles.title)}>{one.told?.title}</h1>
-                  <p {...stylex.props(styles.says)}>{one.told?.says}</p>
-                  <Told one={one} />
-                </article>
-                <div {...stylex.props(styles.foot)}>
-                  <Keys
-                    no={said === undefined || said === 'agreed' ? noTo(one) : said}
-                    saying={said}
-                    held={done}
-                    onSay={(to) => say.mutate({ to: one, said: to })}
-                  />
-                  <p {...stylex.props(styles.note)}>{m.ask_later()}</p>
-                </div>
-              </>
+    <Sheaf
+      shape="wide"
+      data-testid="agreements-ask"
+      waiting={said !== undefined}
+      tools={<UiSlot token={sidebarUser} waitForFirstPaint />}
+      foot={
+        one?.told && (
+          <>
+            <Keys
+              page
+              no={said === undefined || said === 'agreed' ? noTo(one) : said}
+              saying={said}
+              held={done}
+              onSay={(to) => say.mutate({ to: one, said: to })}
+            />
+            <p {...stylex.props(styles.note)}>{m.ask_later()}</p>
+            {Colophon !== null && (
+              <footer {...stylex.props(styles.colophon)}>
+                <Colophon align="center" />
+              </footer>
             )}
-          </AsyncSection>
-        </div>
-      </main>
-      {Colophon !== null && (
-        <footer {...stylex.props(styles.colophon)}>
-          <Colophon align="center" />
-        </footer>
-      )}
-    </div>
+          </>
+        )
+      }
+    >
+      <AsyncSection
+        framed
+        pending={all === undefined && !read.isError}
+        error={read.isError && all === undefined ? failures.of(read.error) : null}
+        errorAction={
+          <Button variant="outline" onClick={() => void navigate(onward, { replace: true })}>
+            {m.ask_skip()}
+          </Button>
+        }
+        retrying={read.isFetching}
+        loadingLabel={commonMessages.state_loading()}
+        retryLabel={commonMessages.action_retry()}
+        onRetry={() => void read.refetch()}
+      >
+        {one?.told && (
+          <article key={one.code} data-agreement={one.code}>
+            {asked.length > 1 && <Steps at={at < 0 ? asked.length - 1 : at} of={asked.length} />}
+            <h1 {...stylex.props(styles.title)}>{one.told.title}</h1>
+            <p {...stylex.props(styles.says)}>{one.told.says}</p>
+            <Told one={one} page />
+          </article>
+        )}
+      </AsyncSection>
+    </Sheaf>
   )
 }
