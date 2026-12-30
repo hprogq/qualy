@@ -700,7 +700,9 @@ export const acquire = (prepared, context) => web.acquire({
     assert.equal((await offline.goto(`${site}/login`))?.status(), 503)
     const emergency = offline.locator('[data-qualy-emergency]')
     assert.ok(await emergency.isVisible())
-    assert.equal(await emergency.locator('a').count(), 2)
+    // to ask again is all there is to do: nothing answers at home either
+    assert.equal(await emergency.locator('a').count(), 1)
+    assert.equal(await emergency.locator('a').getAttribute('href'), '')
     assert.equal(
       await emergency
         .locator('a')
