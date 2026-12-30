@@ -17,11 +17,14 @@ fn worth(level : AwardLevel) -> Decimal {
 }
 
 fn score(given : Input) -> Decimal raise Refusal {
-  if given.held_on < date("2026-09-01") {
-    refuse("The award is from before the period.")
+  if given.times < 1 {
+    refuse("The number of times has to be 1 or more.")
   }
   let counted = min(given.times, 3)
-  (worth(given.award_level) * whole(counted) * given.rate).round(2)
+  let full = worth(given.award_level) * whole(counted) * given.rate
+  // half of it until the new terms
+  let due = if given.held_on < date("2026-09-01") { full / dec("2") } else { full }
+  due.round(2)
 }
 \`\`\`
 
@@ -37,7 +40,7 @@ Decimals are exact. They take \`+ - * /\` and comparisons, only with other decim
 
 Dates: \`date("2026-09-01")\`, comparisons, \`.year()\`, \`.month()\`, \`.day()\` and \`later.days_since(earlier)\`.
 
-\`refuse("...")\` gives no score and shows the reason to whoever filed. A function of your own that may refuse needs \`raise Refusal\` after its result type, and every function states the types of its parameters and its result.
+\`refuse("...")\` gives no score and shows the reason to whoever filed. It is for values that cannot be right, such as two that contradict each other. A function of your own that may refuse needs \`raise Refusal\` after its result type, and every function states the types of its parameters and its result.
 
 \`let\` names a value and \`let mut\` one that changes. \`if\` and \`match\` have values, and the last expression of a function is its result; \`return\` leaves early. A \`match\` has to cover every option, \`_ =>\` being the rest. Conditions are joined with \`&&\`, \`||\` and \`!\`, with parentheses where the first two meet. Comments begin with \`//\`.
 
