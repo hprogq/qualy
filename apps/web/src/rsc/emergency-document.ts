@@ -26,7 +26,7 @@ export const emergencyCss = `
   padding: 40px 24px;
   color: var(--error-foreground);
   background: var(--error-background);
-  font: 14px/1.5 'Inter', sans-serif;
+  font: 14px/1.5 'Inter', 'Inter stand-in', sans-serif;
   text-align: center;
 }
 /* the room above and below, one part to two, as the product's own state */
