@@ -36,6 +36,7 @@ import {
 } from '@qualy/web-runtime'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
+import { useEnters } from '@qualy/ui/use-enters'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-preferences'
@@ -229,6 +230,7 @@ function Workspace() {
   )
   const railFolded = useLayoutPreference('workspace-rail-folded')
   const hydrating = useHydrating()
+  const enters = useEnters()
 
   // an entry carrying a capability token waits for the open workspace to
   // publish its set, and renders only while the set holds it; a gated entry
@@ -355,7 +357,6 @@ function Workspace() {
           </section>
         ))}
       </div>
-      <div {...stylex.props(styles.toggleSeat)}>{toggle(m.shell_toggleSidebar())}</div>
     </RailLines>
   )
 
@@ -380,7 +381,7 @@ function Workspace() {
         <aside
           data-testid="workspace-rail"
           data-folded={absent || undefined}
-          {...stylex.props(styles.aside, absent && styles.folded)}
+          {...stylex.props(styles.aside, enters && styles.asideComes, absent && styles.folded)}
         >
           <div data-testid="shell-context" data-rail-heads="" {...stylex.props(styles.railHead)}>
             <UiSlot
@@ -418,6 +419,9 @@ function Workspace() {
             <UiSlot token={headerActions} />
           </div>
           {!absent && rail}
+          {!absent && (
+            <div {...stylex.props(styles.toggleSeat)}>{toggle(m.shell_toggleSidebar())}</div>
+          )}
         </aside>
         {/* auto, not scroll: the screens that fill the viewport - the review
             workbench, my filings - then carry a scrollbar that can never

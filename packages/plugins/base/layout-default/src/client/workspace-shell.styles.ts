@@ -64,6 +64,17 @@ export const styles = stylex.create({
   // Beside the page, from a tablet up; across the head of the window in a
   // hand. Over the paper, by one pixel: that is where the piece of paper under
   // the open entry takes its edge away.
+  // it comes with the round that is gone into, and is there with a document that opens on it
+  asideComes: {
+    animationName: {
+      default: 'q-come-in',
+      [breakpoints.phone]: 'none',
+      '@media (prefers-reduced-motion: reduce)': 'none',
+    },
+    animationDuration: '280ms',
+    animationTimingFunction: 'ease-out',
+    animationFillMode: 'backwards',
+  },
   aside: {
     // A screen that stands something of its own beside its work - one
     // person on a roster - draws that column itself, in the rail's place,
@@ -182,17 +193,14 @@ export const styles = stylex.create({
     // for the first entry to turn into the paper as any other does
     paddingBlock: 12,
   },
-  // At the foot of the rail, its glyph in the icons' column: the control that
-  // changes the rail is not mistaken for one of its entries.
+  // At the foot of the rail and not among its entries, which go by over it. It
+  // folds the rail and unfolds it from one and the same place: where the middle
+  // of the folded one is.
   toggleSeat: {
-    display: { default: 'flex', [SLIM]: 'none' },
-    marginTop: 'auto',
-    paddingBlockStart: 12,
-    paddingInlineStart: {
-      default: 2,
-      [SLIM]: 18,
-      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 18,
-    },
+    display: { default: 'flex', [SLIM]: 'none', [breakpoints.phone]: 'none' },
+    flexShrink: 0,
+    paddingBlock: 12,
+    paddingInlineStart: 26,
   },
   toggleButton: {
     display: 'grid',

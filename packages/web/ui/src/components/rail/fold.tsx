@@ -8,16 +8,15 @@ import type { LayoutPreferences } from '../../lib/layout-preference-spec.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { setLayoutPreference, useLayoutPreference } from '../layout-preferences.tsx'
 import { turnRail } from './turn.ts'
-import { rail as at } from './widths.stylex.ts'
 
 const styles = stylex.create({
-  // at the foot, its glyph in the icons' column: what changes the rail is not
-  // mistaken for one of its entries
+  // at the foot, and not mistaken for one of its entries; it folds the rail and
+  // unfolds it from one place, which is the middle of the folded one
   seat: {
     flexShrink: 0,
     marginTop: 'auto',
     paddingBlock: 12,
-    paddingInlineStart: { default: 14, [at.slim]: 26 },
+    paddingInlineStart: 26,
   },
   key: {
     display: 'grid',
