@@ -233,6 +233,8 @@ export function renderScreen({
   routes?: {
     path: string
     element: ReactNode
+    /** what stands there where it fails */
+    errorElement?: ReactNode
     /** pages a layout renders in its outlet, as the app nests them under a shell */
     children?: { path?: string; element: ReactNode }[]
   }[]

@@ -5,7 +5,7 @@ import { render } from 'vitest-browser-react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router'
 import { UiProvider } from '@qualy/ui/provider'
 import { RenderNetworkError, RenderResponseError } from '@qualy/web-runtime/render-network-error'
-import { DocumentError, PageError } from '../src/rsc/route-error.tsx'
+import { DocumentError, PageError, type RouteErrorProps } from '../src/rsc/route-error.tsx'
 import '../src/app.css'
 
 const mount = (router: ReturnType<typeof createMemoryRouter>) => {
@@ -113,9 +113,10 @@ describe('the RSC route error screen', () => {
     const router = createMemoryRouter([
       {
         path: '/',
-        ErrorBoundary: DocumentError,
+        ErrorBoundary: () => <DocumentError homePath="/home" />,
         loader: async () => {
-          if (++tries === 1) throw new RenderNetworkError(new TypeError('private network detail'))
+          // answered by something on the way that is no server of ours, and names no request
+          if (++tries === 1) throw new RenderResponseError(502, undefined)
           await arrived
           return null
         },
@@ -128,8 +129,7 @@ describe('the RSC route error screen', () => {
         .poll(() =>
           document.querySelector('[data-slot="resource-state"]')?.getAttribute('data-state'),
         )
-        .toBe('offline')
-      expect(document.body.textContent).not.toContain('private network detail')
+        .toBe('unavailable')
       expect(document.body.textContent).not.toContain('Unexpected Application Error')
       // The emergency surface must not need the application's style pipeline.
       const main = page.getByTestId('route-error').element()
@@ -184,11 +184,11 @@ describe('the RSC route error screen', () => {
   // cousin of it. Measured side by side, property by property: a change to
   // either that the other does not follow fails here.
   it('draws the fallback exactly as the product draws its own error state', async () => {
-    const failing = (Boundary: () => React.ReactNode) =>
+    const failing = (Boundary: React.ComponentType<RouteErrorProps>) =>
       createMemoryRouter([
         {
           path: '/',
-          ErrorBoundary: Boundary,
+          ErrorBoundary: () => <Boundary homePath="/home" />,
           loader: () => {
             throw new RenderResponseError(503, '2493330c-c85b-488c-a533-a95008204f42')
           },
@@ -279,7 +279,7 @@ describe('the RSC route error screen', () => {
               loader: () => {
                 throw new TypeError('private server implementation')
               },
-              ErrorBoundary: PageError,
+              ErrorBoundary: () => <PageError homePath="/" />,
             },
             { path: '/', Component: () => <p data-testid="home">home</p> },
           ],
@@ -302,6 +302,57 @@ describe('the RSC route error screen', () => {
     } finally {
       router.dispose()
       report.mockRestore()
+    }
+  })
+
+  // What to do about a lost connection is said; there is nobody to quote a number to.
+  it('tells of a lost connection without a number, and without what the network said', async () => {
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        ErrorBoundary: DocumentError,
+        loader: () => {
+          throw new RenderNetworkError(new TypeError('private network detail'))
+        },
+      },
+    ])
+    try {
+      await mount(router)
+      await expect
+        .poll(() =>
+          document.querySelector('[data-slot="resource-state"]')?.getAttribute('data-state'),
+        )
+        .toBe('offline')
+      expect(document.querySelector('[data-problem-reference]')).toBeNull()
+      expect(document.body.textContent).not.toContain('private network detail')
+    } finally {
+      router.dispose()
+    }
+  })
+
+  it('offers the way home from anywhere but home', async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          ErrorBoundary: () => <PageError homePath="/home" />,
+          loader: () => {
+            throw new RenderResponseError(503, undefined)
+          },
+        },
+      ],
+      { initialEntries: ['/home'] },
+    )
+    try {
+      await mount(router)
+      await expect.element(page.getByRole('button', { name: '重试' })).toBeVisible()
+      expect(page.getByRole('link').elements()).toHaveLength(0)
+      await router.navigate('/elsewhere')
+      await expect
+        .element(page.getByRole('link', { name: '返回首页' }))
+        .toHaveAttribute('href', '/home')
+    } finally {
+      router.dispose()
     }
   })
 

@@ -1,14 +1,19 @@
 // The last usable screen must not need the application stylesheet, its
 // widget provider, web fonts, or JavaScript. Both the router and the raw
 // document use the same deliberately small, scoped stylesheet.
+//
+// It restates the product's own tokens (@qualy/ui styles/tokens.css), its error
+// state and its buttons - 36 px tall, 12 px in, 8 px corners, the medium weight -
+// for this page has to look exactly like the product's, without its sheet: the
+// room above and below one part to two, the problem number at the foot of the
+// screen after the room below the message and a little apart from it. Every document
+// brings it along (last-resort.ts), so nothing is explained inside it.
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import * as m from '@qualy/web-i18n/messages'
 import { renderRequestId } from '@qualy/web-runtime/render-network-error'
 
-export const emergencyCss = `
+const LOOK = `
 [data-qualy-emergency] {
-  /* the product's own tokens (@qualy/ui styles/tokens.css), restated: this
-     page must look exactly like the product's error state, without its sheet */
   --error-foreground: oklch(0.21 0.006 80);
   --error-background: oklch(0.99 0.001 80);
   --error-muted: oklch(0.52 0.003 80);
@@ -29,7 +34,6 @@ export const emergencyCss = `
   font: 14px/1.5 'Inter', 'Inter stand-in', sans-serif;
   text-align: center;
 }
-/* the room above and below, one part to two, as the product's own state */
 [data-qualy-emergency]::before { content: ''; flex: 1 1 0; }
 [data-qualy-emergency]::after { content: ''; flex: 2 1 0; }
 html[data-mode="dark"] [data-qualy-emergency] {
@@ -93,7 +97,6 @@ html[data-mode="dark"] [data-qualy-emergency] {
   gap: 8px;
   margin-top: 12px;
 }
-/* the product's buttons: 36px tall, 12px in, 8px corners, the medium weight */
 [data-qualy-emergency] [data-emergency-actions] > * {
   box-sizing: border-box;
   display: inline-flex;
@@ -126,6 +129,23 @@ html[data-mode="dark"] [data-qualy-emergency] {
   background: color-mix(in oklab, var(--error-primary) 80%, transparent);
 }
 [data-qualy-emergency] [data-emergency-actions] > :focus-visible { outline-offset: 3px; }
+[data-qualy-emergency] > [data-problem-reference] {
+  order: 1;
+  max-width: 100%;
+  margin-top: 24px;
+  color: var(--error-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+[data-problem-reference] code { user-select: all; cursor: text; }
+@media (max-width: 767.98px) {
+  [data-qualy-emergency] { padding-inline: 16px; }
+  [data-qualy-emergency] [data-emergency-actions] { width: 100%; flex-direction: column; align-items: stretch; }
+}
+`
+
+/** and what only a page with its scripts does: tries again where it stands, and copies the number */
+export const emergencyCss = `${LOOK}
 [data-qualy-emergency] [data-emergency-actions] > [aria-busy="true"] {
   opacity: .65;
   cursor: wait;
@@ -139,17 +159,6 @@ html[data-mode="dark"] [data-qualy-emergency] {
 @media (prefers-reduced-motion: reduce) {
   [data-qualy-emergency] [data-retry-shake], [data-qualy-emergency] [aria-busy="true"] svg { animation: none; }
 }
-/* the problem number at the foot of the screen, where the product's state
-   puts it: after the room below the message, a little apart from it */
-[data-qualy-emergency] > [data-problem-reference] {
-  order: 1;
-  max-width: 100%;
-  margin-top: 24px;
-  color: var(--error-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-[data-problem-reference] code { user-select: all; cursor: text; }
 [data-qualy-emergency] [data-problem-reference] button {
   border: 0;
   border-radius: 4px;
@@ -160,14 +169,45 @@ html[data-mode="dark"] [data-qualy-emergency] {
   margin-inline-start: 4px;
   vertical-align: middle;
 }
-@media (max-width: 767.98px) {
-  [data-qualy-emergency] { padding-inline: 16px; }
-  [data-qualy-emergency] [data-emergency-actions] { width: 100%; flex-direction: column; align-items: stretch; }
-}
 `
 
 const escapeHtml = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+/** what is told on it, in the reader's language */
+export interface EmergencyWords {
+  readonly locale: SupportedLocale
+  readonly title: string
+  readonly hint: string
+  /** the number to quote for it */
+  readonly number: string | undefined
+  /** where home is; none where that is here, or where nothing answers there either */
+  readonly home: string | undefined
+}
+
+/**
+ * What is in the html of a page that says something went wrong, with nothing of the
+ * product's in it: for a server that could not draw a document, and for a document
+ * whose code did not come (last-resort.ts). Its ways out are plain links, which need
+ * no script.
+ */
+export const emergencyPage = ({ locale, title, hint, number, home }: EmergencyWords): string => {
+  const at = { locale }
+  const words = {
+    title: escapeHtml(title),
+    hint: escapeHtml(hint),
+    retry: escapeHtml(m.action_retry({}, at)),
+    home: escapeHtml(m.action_goHome({}, at)),
+    number: escapeHtml(m.load_problemId({}, at)),
+  }
+  const reference =
+    number === undefined
+      ? ''
+      : `<div data-problem-reference>${words.number} <code>${escapeHtml(number)}</code></div>`
+  const away = home === undefined ? '' : `<a href="${escapeHtml(home)}">${words.home}</a>`
+  const look = LOOK.replaceAll(/\n\s*/g, '')
+  return `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${words.title} - Qualy</title><style>body{margin:0}${look}</style></head><body><main data-qualy-emergency><div data-slot="resource-state"><svg data-emergency-mark aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.5 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg><h1 tabindex="-1">${words.title}</h1><p>${words.hint}</p><nav data-emergency-actions><a href="" data-emergency-primary>${words.retry}</a>${away}</nav></div>${reference}</main></body>`
+}
 
 /** A document response when the renderer could not produce a router payload. */
 export function unavailableDocument(
@@ -176,19 +216,15 @@ export function unavailableDocument(
   requestId: string,
 ): Response {
   const at = { locale }
-  const title = escapeHtml(m.load_unavailableTitle({}, at))
-  const hint = escapeHtml(m.load_unavailableHint({}, at))
-  const retry = escapeHtml(m.action_retry({}, at))
-  const home = escapeHtml(m.action_goHome({}, at))
-  const id = renderRequestId(requestId)
-  const reference =
-    id === undefined
-      ? ''
-      : `<div data-problem-reference>${escapeHtml(m.load_problemId({}, at))} <code>${id}</code></div>`
+  const page = emergencyPage({
+    locale,
+    title: m.load_unavailableTitle({}, at),
+    hint: m.load_unavailableHint({}, at),
+    number: renderRequestId(requestId),
+    home: undefined,
+  })
   return new Response(
-    method === 'HEAD'
-      ? null
-      : `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>${title} - Qualy</title><style>body{margin:0}${emergencyCss}</style></head><body><main data-qualy-emergency><div data-slot="resource-state"><svg data-emergency-mark aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.5 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 4h.01"/></svg><h1>${title}</h1><p>${hint}</p><nav data-emergency-actions><a href="" data-emergency-primary>${retry}</a><a href="/">${home}</a></nav></div>${reference}</main></body></html>`,
+    method === 'HEAD' ? null : `<!doctype html><html lang="${locale}">${page}</html>`,
     {
       status: 503,
       headers: {

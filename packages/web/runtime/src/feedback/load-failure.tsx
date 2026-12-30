@@ -13,9 +13,7 @@ import {
 import { usePageHref } from '../runtime-context.tsx'
 import type { PageHrefOptions } from '../routing/pages.ts'
 import { loadFailureKind, retryHelps, subjectFailureKind } from './failure-kind.ts'
-import { problemReferenceOf } from './problem-reference.ts'
-import { ProblemReference } from './ProblemReference.tsx'
-import { RenderResponseError } from '../routing/render-network-error.ts'
+import { ProblemOf } from './Problem.tsx'
 import { useClaimDocumentTitle } from '../document/document-title.tsx'
 import * as commonMessages from '@qualy/web-i18n/messages'
 
@@ -67,13 +65,12 @@ export function useLoadFailure(): LoadFailureWords {
     (kind: ResourceStateKind, options?: LoadFailureOptions, error?: unknown): ResourceFailure => {
       const [title, description] = words[kind]
       const own = options?.copy?.[kind]
-      const reference = SERVER_SIDE.has(kind) ? referenceOf(error) : undefined
       return {
         kind,
         title: own?.title ?? title(),
         description: own?.description ?? description(),
         retryable: retryHelps(kind),
-        ...(reference === undefined ? {} : { detail: <ProblemReference id={reference} /> }),
+        ...(SERVER_SIDE.has(kind) ? { detail: <ProblemOf error={error} /> } : {}),
       }
     },
     [],
@@ -92,15 +89,11 @@ export function useLoadFailure(): LoadFailureWords {
 }
 
 /**
- * The failures that happened on the server's side, which the server's log
- * files under a request id worth quoting. Not there, not the reader's, or no
- * connection at all are answers the reader can act on themselves.
+ * The failures that are not the reader's to mend: each has a number to quote
+ * (problem-number.ts). Not there, not the reader's, or no connection at all are
+ * answers the reader can act on themselves.
  */
 const SERVER_SIDE: ReadonlySet<ResourceStateKind> = new Set(['failed', 'unavailable'])
-
-/** the server's request id for a failure, wherever the failure kept it */
-const referenceOf = (error: unknown): string | undefined =>
-  error instanceof RenderResponseError ? error.requestId : problemReferenceOf(error)
 
 /** what no manifest names, for the hook that must be asked whether or not there is a way back */
 const NO_PAGE = 'none/none' as NamespacedId

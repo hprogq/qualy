@@ -14,9 +14,9 @@ const Frame = () => null
 const frames: RouteFrames = {
   Html: Frame,
   Document: Frame,
-  DocumentError: Frame,
-  PageError: Frame,
-  LayoutError: Frame,
+  DocumentError: () => null,
+  PageError: () => null,
+  LayoutError: () => null,
   Surface: Frame,
   Missing: Frame,
   NotFound: Frame,
@@ -147,12 +147,16 @@ describe('server-owned plugin route assembly', () => {
 
   it('registers document, layout and page error boundaries at the corresponding level', () => {
     const tree = routes()
-    expect(tree[0]?.ErrorBoundary).toBe(frames.DocumentError)
+    // each told where home is, for the way out it offers from anywhere else
+    const told = (route: Route) => {
+      const { type, props } = draw(route.ErrorBoundary)
+      expect(props).toEqual({ homePath: '/home' })
+      return type
+    }
+    expect(told(tree[0]!)).toBe(frames.DocumentError)
     expect(tree[0]?.Layout).toBeTypeOf('function')
-    expect(
-      childrenOf(tree[0]!).every((layout) => layout.ErrorBoundary === frames.LayoutError),
-    ).toBe(true)
-    expect(last(tree, '/home').ErrorBoundary).toBe(frames.PageError)
+    expect(childrenOf(tree[0]!).every((layout) => told(layout) === frames.LayoutError)).toBe(true)
+    expect(told(last(tree, '/home'))).toBe(frames.PageError)
   })
 
   it('prepares visible page-requested slot reads once and hands them to the document', async () => {
@@ -355,6 +359,7 @@ describe('server-owned plugin route assembly', () => {
       renderedAt: 123,
       release: { releaseId: 'release-a', clientProtocol: 5 },
       nonce: 'request-nonce',
+      correlation: { requestId: 'request-a' },
       routeTitle: 'Home screen',
       cookie: undefined,
       apiOrigin: 'http://localhost',
@@ -376,6 +381,8 @@ describe('server-owned plugin route assembly', () => {
       releaseId: 'release-a',
       title: 'Home screen',
       nonce: 'request-nonce',
+      // what a failure in it is quoted by
+      requestId: 'request-a',
       children: 'failed or healthy',
     })
   })

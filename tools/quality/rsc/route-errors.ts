@@ -57,16 +57,10 @@ export const acceptRouteErrors = async ({
     const error = page.getByTestId('route-error')
     await error.waitFor({ state: 'visible' })
     down = false
-    const browserReference = error.locator('[data-problem-reference] code')
-    await browserReference.waitFor()
     check(
-      'an offline navigation offers a browser problem reference',
-      /^W-[a-f0-9]{24}$/.test((await browserReference.textContent()) ?? ''),
-    )
-    check(
-      'shows the product offline state for a failed RSC navigation',
+      'shows the product offline state for a failed RSC navigation, and no number for it',
       (await error.locator('[data-slot="resource-state"]').getAttribute('data-state')) ===
-        'offline',
+        'offline' && (await error.locator('[data-problem-reference]').count()) === 0,
     )
     const text = await page.locator('body').innerText()
     check(
@@ -133,6 +127,8 @@ export const acceptRouteErrors = async ({
       (await serverReference.textContent()) === requestId,
     )
 
+    await acceptMissingDocumentCode({ context, site, address: from, hydrated, check })
+
     const older = await context.newPage()
     await older.addInitScript('window.ReadableStream = undefined')
     await older.goto(`${site}${from}`)
@@ -182,5 +178,93 @@ export const acceptRouteErrors = async ({
     }
   } finally {
     await context.close()
+  }
+}
+
+/**
+ * The code of the document does not come: none of it, or what starts the page alone, which
+ * then cannot read what the server sent it. No page of the product can be drawn either
+ * way, and the document puts up the one it has brought along (apps/web/src/rsc/last-resort.ts).
+ */
+const acceptMissingDocumentCode = async ({
+  context,
+  site,
+  address,
+  hydrated,
+  check,
+}: {
+  readonly context: BrowserContext
+  readonly site: string
+  readonly address: string
+  readonly hydrated: (page: Page) => Promise<unknown>
+  readonly check: (name: string, ok: boolean, detail?: unknown) => void
+}) => {
+  const html = await (await context.request.get(`${site}${address}`)).text()
+  // what the document starts with, and everything that imports
+  const starts = [...html.matchAll(/\bimport\("(\/assets\/[^"]+\.js)"\)/g)].map(([, file]) => file!)
+  const entry = new Set<string>()
+  const follow = async (file: string): Promise<void> => {
+    if (entry.has(file)) return
+    entry.add(file)
+    const code = await (await context.request.get(`${site}${file}`)).text()
+    await Promise.all(
+      [...code.matchAll(/(?:^|[;}])\s*(?:import|export)\b[^;'"()]*?["']\.\/([^"']+\.js)["']/g)].map(
+        ([, next]) => follow(`/assets/${next!}`),
+      ),
+    )
+  }
+  await Promise.all(starts.map(follow))
+  for (const [what, comes] of [
+    ['none of its code came', new Set<string>()],
+    ['the code of the document did not come', entry],
+  ] as const) {
+    const page = await context.newPage()
+    let arrived = 0
+    let dropped = 0
+    await page.route('**/assets/**/*.js', (route) => {
+      if (comes.has(new URL(route.request().url()).pathname)) {
+        arrived++
+        return route.continue()
+      }
+      dropped++
+      return route.abort('failed')
+    })
+    const [document] = await Promise.all([
+      page.waitForResponse((answer) => answer.request().isNavigationRequest()),
+      page.goto(`${site}${address}`, { waitUntil: 'commit' }),
+    ])
+    const last = page.locator('[data-qualy-emergency]')
+    const shown = await last.waitFor({ timeout: 10_000 }).then(
+      () => true,
+      () => false,
+    )
+    const text = await page.locator('body').innerText()
+    check(
+      `puts up its own error page where ${what}`,
+      starts.length > 0 &&
+        dropped > 0 &&
+        arrived >= comes.size &&
+        shown &&
+        !/Application Error|TypeError/.test(text),
+      { starts, arrived, dropped, text: text.slice(0, 200) },
+    )
+    const number = last.locator('[data-problem-reference] code')
+    check(
+      `and quotes the request the document came on where ${what}`,
+      shown && (await number.textContent()) === document.headers()['x-qualy-request-id'],
+    )
+    await page.unroute('**/assets/**/*.js')
+    const back = shown
+      ? await last
+          .locator('[data-emergency-primary]')
+          .click()
+          .then(() => hydrated(page))
+          .then(
+            () => page.locator('[data-qualy-emergency]').count(),
+            () => -1,
+          )
+      : -1
+    check(`and is left for the page itself once its code comes, where ${what}`, back === 0, back)
+    await page.close()
   }
 }

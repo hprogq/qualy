@@ -9,28 +9,25 @@ import {
   useNavigation,
   useRouteError,
 } from 'react-router'
-import { captureException } from '@qualy/browser-observability'
-import { Failure, ProblemReference, useLoadFailure } from '@qualy/web-runtime'
-import { cameToGrief } from '@qualy/web-runtime/missing-code'
-import { Button } from '@qualy/ui/button'
+import { Failure, ProblemOf, useLoadFailure } from '@qualy/web-runtime'
 import { LoaderCircleIcon, RotateCwIcon, TriangleAlertIcon, WifiOffIcon } from 'lucide-react'
 import { RenderResponseError } from '@qualy/web-runtime/render-network-error'
 import { asRedraw } from '@qualy/web-runtime/redraw'
 import * as messages from '@qualy/web-i18n/messages'
+import { HomeLink, useWayHome } from '../way-home.tsx'
 import { emergencyCss } from './emergency-document.ts'
 
 const styles = stylex.create({
   container: { display: 'flex', flexDirection: 'column', flexGrow: 1, minHeight: 0, width: '100%' },
 })
 
-const browserProblemId = () =>
-  'W-' +
-  Array.from(crypto.getRandomValues(new Uint8Array(12)), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('')
+/** what the host tells the page of a failure: where home is, for whoever is recognised */
+export interface RouteErrorProps {
+  readonly homePath?: string | undefined
+}
 
 /** Router failures include loader, transport and server-render errors. */
-function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
+function RouteError({ fullscreen = false, homePath }: RouteErrorProps & { fullscreen?: boolean }) {
   const error = useRouteError()
   const describe = useLoadFailure()
   const location = useLocation()
@@ -55,30 +52,7 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
   const mounted = useRef(false)
   const [working, setWorking] = useState(false)
   const [attempts, setAttempts] = useState(0)
-  const [browserId, setBrowserId] = useState<string>()
-  const recorded = useRef<{ readonly error: unknown; readonly id: string } | undefined>(undefined)
-  // the server's own request id, where the server knows of the failure: the
-  // response's header for a navigation, the render's digest for a document,
-  // which the html carries, so the number stands before hydration as after
-  const digest = (error as { digest?: unknown } | null)?.digest
-  const requestId =
-    error instanceof RenderResponseError
-      ? error.requestId
-      : typeof digest === 'string' && /^[0-9a-f-]{8,64}$/i.test(digest)
-        ? digest
-        : undefined
-  useEffect(() => {
-    // for want of its code: the whole page cannot go on, and says so itself
-    if (cameToGrief(error)) return
-    if (!shown.retryable) return
-    const id =
-      requestId ??
-      (recorded.current?.error === error ? recorded.current?.id : undefined) ??
-      browserProblemId()
-    recorded.current = { error, id }
-    if (requestId === undefined) setBrowserId(id)
-    captureException(error, { problemId: id })
-  }, [error, requestId, shown.retryable])
+  const home = useWayHome(homePath)
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -88,7 +62,8 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
   useEffect(() => {
     if (fullscreen) heading.current?.focus({ preventScroll: true })
   }, [fullscreen])
-  const reference = shown.retryable ? (requestId ?? browserId) : undefined
+  // a lost connection is the reader's own to mend, and has no number to quote
+  const numbered = shown.retryable && shown.kind !== 'offline'
   const retrying = working || navigation.state !== 'idle'
   const retry = () => {
     if (active.current || retrying) return
@@ -143,13 +118,15 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
                 {messages.action_retry()}
               </button>
             )}
-            <Link to="/" data-emergency-primary={shown.retryable ? undefined : ''}>
-              {messages.action_goHome()}
-            </Link>
+            {home !== undefined && (
+              <Link to={home} data-emergency-primary={shown.retryable ? undefined : ''}>
+                {messages.action_goHome()}
+              </Link>
+            )}
           </div>
         </div>
         {/* at the foot of the screen, where the product's own state puts it */}
-        {reference !== undefined && <ProblemReference id={reference} />}
+        {numbered && <ProblemOf error={error} />}
       </main>
     )
   }
@@ -159,27 +136,25 @@ function RouteError({ fullscreen = false }: { fullscreen?: boolean }) {
       <Failure
         {...shown}
         retrying={retrying}
-        detail={reference === undefined ? undefined : <ProblemReference id={reference} />}
+        detail={numbered ? <ProblemOf error={error} /> : undefined}
         {...(shown.retryable ? { onRetry: retry } : {})}
-        actions={[
-          <Button key="home" asChild variant={shown.retryable ? 'outline' : 'default'}>
-            <Link to="/">{messages.action_goHome()}</Link>
-          </Button>,
-        ]}
+        actions={
+          home === undefined ? [] : [<HomeLink key="home" to={home} primary={!shown.retryable} />]
+        }
       />
     </div>
   )
 }
 
 /** No runtime or plugin surface needs to have loaded for this boundary. */
-export function DocumentError() {
-  return <RouteError fullscreen />
+export function DocumentError(props: RouteErrorProps) {
+  return <RouteError {...props} fullscreen />
 }
 
-export function PageError() {
-  return <RouteError />
+export function PageError(props: RouteErrorProps) {
+  return <RouteError {...props} />
 }
 
-export function LayoutError() {
-  return <RouteError fullscreen />
+export function LayoutError(props: RouteErrorProps) {
+  return <RouteError {...props} fullscreen />
 }

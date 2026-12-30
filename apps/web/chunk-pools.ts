@@ -129,7 +129,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // requests of every document, the sign-in page's included.
     {
       name: 'document-parts',
-      test: /[\\/]packages[\\/]web[\\/](?:ui[\\/]src[\\/](?:hooks[\\/]use-(?:exit|modal-layer|opens-answered|eased-arrival)|components[\\/](?:toast|button|dialog|dropdown-menu|sheet|alert-dialog|resource-state|admin[\\/]dialog))|runtime[\\/]src[\\/](?:surfaces[\\/](?:registry|component-boundary|slot-reference|surfaces)|feedback[\\/](?:ProblemReference|load-failure)|document[\\/]document-title))\.tsx?$/,
+      test: /[\\/]packages[\\/]web[\\/](?:ui[\\/]src[\\/](?:hooks[\\/]use-(?:exit|modal-layer|opens-answered|eased-arrival)|components[\\/](?:toast|button|dialog|dropdown-menu|sheet|alert-dialog|resource-state|admin[\\/]dialog))|runtime[\\/]src[\\/](?:surfaces[\\/](?:registry|component-boundary|slot-reference|surfaces)|feedback[\\/](?:ProblemReference|Problem|problem-number|load-failure)|document[\\/]document-title))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

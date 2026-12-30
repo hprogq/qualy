@@ -1,6 +1,7 @@
 import { Component, Suspense, type ComponentType, type ReactNode } from 'react'
 import { surfaceLabel, type BrowserSurface } from '@qualy/ui-contract'
-import { captureDiagnostic, captureException } from '@qualy/browser-observability'
+import { captureDiagnostic } from '@qualy/browser-observability'
+import { DocumentRequest, problemNumber, reportProblem } from '../feedback/problem-number.ts'
 import { cameToGrief } from '../missing-code.ts'
 import { resolveSurface, type ComponentRegistry } from './registry.ts'
 
@@ -17,22 +18,25 @@ import { resolveSurface, type ComponentRegistry } from './registry.ts'
 interface BoundaryProps {
   surface: BrowserSurface
   // rendered when the component throws; a slot may choose to render nothing
-  fallback: (retry: () => void) => ReactNode
+  fallback: (retry: () => void, error: unknown) => ReactNode
   onError?: (error: unknown) => void
   children: ReactNode
 }
 
 interface BoundaryState {
   failed: boolean
+  error?: unknown
   /** which surface failed, so a different one is not held to its answer */
   surface: string | null
 }
 
 export class PluginComponentBoundary extends Component<BoundaryProps, BoundaryState> {
+  static override contextType = DocumentRequest
+  declare context: string | undefined
   override state: BoundaryState = { failed: false, surface: null }
 
-  static getDerivedStateFromError(): Pick<BoundaryState, 'failed'> {
-    return { failed: true }
+  static getDerivedStateFromError(error: unknown): Pick<BoundaryState, 'failed' | 'error'> {
+    return { failed: true, error }
   }
 
   /**
@@ -62,15 +66,19 @@ export class PluginComponentBoundary extends Component<BoundaryProps, BoundarySt
     console.error(`[qualy] ${surfaceLabel(this.props.surface)} failed`, error)
     // the same fact is what a report is worth reading with: this is the one
     // seam where a component failure is already identified, so it is where it
-    // gets reported rather than at each of them
-    captureException(error, { surface: this.props.surface })
-    cameToGrief(error)
+    // gets reported rather than at each of them - under the number the reader
+    // is given for it
+    if (!cameToGrief(error))
+      reportProblem(error, problemNumber(error, this.context), { surface: this.props.surface })
     this.props.onError?.(error)
   }
 
   override render() {
     if (this.state.failed) {
-      return this.props.fallback(() => this.setState({ failed: false, surface: null }))
+      return this.props.fallback(
+        () => this.setState({ failed: false, surface: null }),
+        this.state.error,
+      )
     }
     return this.props.children
   }
@@ -94,7 +102,7 @@ export interface PluginComponentProps {
   loading: ReactNode
   /** let the enclosing server render wait for a first-frame contribution */
   waitForFirstPaint?: boolean
-  fallback: (retry: () => void) => ReactNode
+  fallback: (retry: () => void, error: unknown) => ReactNode
   missing: ReactNode
 }
 

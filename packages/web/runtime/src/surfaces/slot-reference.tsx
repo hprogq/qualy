@@ -67,7 +67,7 @@ export function SlotReferenceComponent({
       <>
         {props.fallback(() => {
           void reference.refetch()
-        })}
+        }, reference.error)}
       </>
     )
   if (reference.data.kind === 'denied') return <>{props.missing}</>

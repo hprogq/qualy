@@ -1,17 +1,16 @@
 import { useEffect, useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { Link } from 'react-router'
 import {
   drawerSignOut,
   surfaceLabel,
   type BrowserSurface,
   type DrawerSignOutContext,
 } from '@qualy/ui-contract'
-import { Failure, UiSlot, useManifest } from '@qualy/web-runtime'
+import { Failure, ProblemOf, UiSlot, useManifest } from '@qualy/web-runtime'
 
-import { Button } from '@qualy/ui/button'
 import { ResourceState } from '@qualy/ui/resource-state'
 import { webRelease } from './release.ts'
+import { HomeLink, useWayHome } from './way-home.tsx'
 import * as commonMessages from '@qualy/web-i18n/messages'
 
 // What the host draws where the route tree has no page to show: a page or a
@@ -21,8 +20,8 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 // can offer.
 
 export interface RouteStates {
-  pageError: (retry: () => void) => React.ReactNode
-  layoutError: (retry: () => void) => React.ReactNode
+  pageError: (retry: () => void, error: unknown) => React.ReactNode
+  layoutError: (retry: () => void, error: unknown) => React.ReactNode
   componentMissing: (surface: BrowserSurface) => React.ReactNode
   notFound: (context: { homePath?: string; standalone: boolean }) => React.ReactNode
   empty: React.ReactNode
@@ -57,21 +56,9 @@ export function useRouteSlots(homePath: string | undefined): RouteStates {
     return {
       // A page's code that failed is drawn as any page that cannot be shown
       // is: where the page would have been, with a retry and the way home.
-      pageError: (retry) => (
-        <Failure
-          title={commonMessages.component_pageFailed()}
-          description={commonMessages.load_failedHint()}
-          onRetry={retry}
-          actions={homePath === undefined ? [] : [<HomeLink key="home" to={homePath} />]}
-        />
-      ),
-      layoutError: (retry) => (
-        <Failure
-          title={commonMessages.component_layoutFailed()}
-          description={commonMessages.load_failedHint()}
-          onRetry={retry}
-          fullscreen
-        />
+      pageError: (retry, error) => <Failed error={error} onRetry={retry} homePath={homePath} />,
+      layoutError: (retry, error) => (
+        <Failed error={error} onRetry={retry} homePath={homePath} fullscreen />
       ),
       componentMissing: (surface) => (
         <MissingComponent surface={surface} title={commonMessages.component_missing()} />
@@ -110,12 +97,32 @@ export function useRouteSlots(homePath: string | undefined): RouteStates {
   }, [homePath, signedIn])
 }
 
-/** home, as a way out of a state that is not a page */
-function HomeLink({ to, primary = false }: { to: string; primary?: boolean }) {
+/**
+ * A page, or the shell around it, whose code failed. Told as the server tells of one
+ * that failed while it was drawn (rsc/route-error.tsx), whose html this may take the
+ * place of: in the same words, with the same ways out and under the same number.
+ */
+function Failed({
+  error,
+  onRetry,
+  homePath,
+  fullscreen = false,
+}: {
+  error: unknown
+  onRetry: () => void
+  homePath: string | undefined
+  fullscreen?: boolean
+}) {
+  const home = useWayHome(homePath)
   return (
-    <Button asChild variant={primary ? 'default' : 'outline'}>
-      <Link to={to}>{commonMessages.action_goHome()}</Link>
-    </Button>
+    <Failure
+      title={commonMessages.load_failedTitle()}
+      description={commonMessages.load_failedHint()}
+      onRetry={onRetry}
+      actions={home === undefined ? [] : [<HomeLink key="home" to={home} />]}
+      detail={<ProblemOf error={error} />}
+      fullscreen={fullscreen}
+    />
   )
 }
 

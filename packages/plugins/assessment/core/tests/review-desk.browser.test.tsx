@@ -359,7 +359,7 @@ describe('keeping current', () => {
     const failure = page.getByResourceState().first()
     await expect.element(failure).toBeVisible()
     reachable = true
-    await failure.getByRole('button').click()
+    await failure.getByRole('button', { name: '重试' }).click()
     await expect.poll(() => rows().elements().length).toBe(5)
   })
 

@@ -154,16 +154,21 @@ function DocumentHtml({ children, ...props }: ComponentProps<typeof HtmlDocument
   )
 }
 
+/** the page a reader comes to first, for whoever has one */
+const homePathOf = (manifest: Manifest): string | undefined =>
+  (
+    (manifest.collections[primaryNavigation.key] ?? []) as readonly {
+      readonly target: { readonly kind: string; readonly path?: string }
+    }[]
+  ).find((item) => item.target.kind === 'page')?.target.path
+
 const routes = new WeakMap<Manifest, ReturnType<typeof serverRoutes>>()
 
 /** the routes of a reader, once for all the pages one request has drawn */
 const routesOf = (manifest: Manifest) => {
   const known = routes.get(manifest)
   if (known !== undefined) return known
-  const home = (manifest.collections[primaryNavigation.key] ?? []) as readonly {
-    readonly target: { readonly kind: string; readonly path?: string }
-  }[]
-  const homePath = home.find((item) => item.target.kind === 'page')?.target.path
+  const homePath = homePathOf(manifest)
   const made = serverRoutes({
     manifest,
     frames: {
@@ -442,7 +447,14 @@ async function handle(
       'index',
     )
     return withCookies(
-      await ssr.renderDocument(request, served, asked.locale, context.nonce, correlation),
+      await ssr.renderDocument(
+        request,
+        served,
+        asked.locale,
+        context.nonce,
+        correlation,
+        homePathOf(manifest) === pathname ? undefined : homePathOf(manifest),
+      ),
       clearings,
     )
   } catch (error) {

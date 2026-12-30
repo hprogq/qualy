@@ -1,5 +1,7 @@
 export { Failure } from './feedback/failure.tsx'
 export { ProblemReference } from './feedback/ProblemReference.tsx'
+export { ProblemOf, RequestOfDocument } from './feedback/Problem.tsx'
+export { useProblemNumber } from './feedback/problem-number.ts'
 export {
   LoadFailure,
   useLoadFailure,

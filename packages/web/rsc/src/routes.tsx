@@ -42,6 +42,11 @@ import {
 // module path. What each route renders is chosen here, on the server, from
 // the request's own surface table; the browser is handed the result.
 
+/** what a page about a failure is told: where home is, for whoever has one */
+interface FailureProps {
+  readonly homePath?: string | undefined
+}
+
 /** the host's client components a route is drawn in; each a client reference */
 export interface RouteFrames {
   /** HTML and shared appearance, including when the document route fails. */
@@ -52,11 +57,13 @@ export interface RouteFrames {
     readonly nonce?: string | undefined
     readonly width?: RenderRequest['width']
     readonly theme?: RenderRequest['theme']
+    /** the request it is drawn for: the number of what fails in it */
+    readonly requestId?: string | undefined
     readonly children: ReactNode
   }>
-  readonly DocumentError: ComponentType
-  readonly PageError: ComponentType
-  readonly LayoutError: ComponentType
+  readonly DocumentError: ComponentType<FailureProps>
+  readonly PageError: ComponentType<FailureProps>
+  readonly LayoutError: ComponentType<FailureProps>
   /** the document's runtime providers and the routes under them */
   readonly Document: ComponentType<{
     readonly manifest: Manifest
@@ -180,6 +187,11 @@ export const serverRoutes = ({
   const routable = manifest.pages.filter((page) => provided.has(page.layout))
   const home = routable.find((page) => page.path === homePath) ?? routable[0]
   const shell = home?.layout
+  // each as it is asked for by a failure, told where the way home leads
+  const told = (Failure: ComponentType<FailureProps>) =>
+    function Failed() {
+      return <Failure homePath={home?.path} />
+    }
 
   const index: RSCRouteConfigEntry = home
     ? { id: 'qualy:home', index: true, loader: () => redirect(home.path) }
@@ -335,7 +347,7 @@ export const serverRoutes = ({
   const layouts: RSCRouteConfigEntry[] = manifest.layouts.map((layout) => ({
     id: surfaceLabel({ kind: 'layout', id: layout.contract }),
     Component: surfaceRoute({ kind: 'layout', id: layout.contract }, frames),
-    ErrorBoundary: frames.LayoutError,
+    ErrorBoundary: told(frames.LayoutError),
     shouldRevalidate: frameRevalidation,
     loader: () => null,
     clientLoader: reframing,
@@ -344,7 +356,7 @@ export const serverRoutes = ({
         id: surfaceLabel({ kind: 'page', id: page.id }),
         path: page.path,
         Component: pageRoute(page),
-        ErrorBoundary: frames.PageError,
+        ErrorBoundary: told(frames.PageError),
         shouldRevalidate: pageRevalidation,
         // nothing of its own, and there for the browser's to have a server
         // to turn to: a route without one is never asked again
@@ -361,7 +373,7 @@ export const serverRoutes = ({
       path: '',
       shouldRevalidate: frameRevalidation,
       Layout: function DocumentLayout({ children }: { children: ReactNode }) {
-        const { locale, release, nonce, routeTitle, width, theme } = renderRequest()
+        const { locale, release, nonce, routeTitle, width, theme, correlation } = renderRequest()
         return (
           <frames.Html
             locale={locale}
@@ -370,12 +382,13 @@ export const serverRoutes = ({
             nonce={nonce}
             width={width}
             theme={theme}
+            requestId={correlation?.requestId}
           >
             {children}
           </frames.Html>
         )
       },
-      ErrorBoundary: frames.DocumentError,
+      ErrorBoundary: told(frames.DocumentError),
       Component: async function DocumentRoute({
         matches = [],
       }: {

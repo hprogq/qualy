@@ -1,7 +1,7 @@
 import '@qualy/browser-observability/bootstrap'
 import { createFromReadableStream } from '@vitejs/plugin-rsc/browser'
 import { startTransition, StrictMode, useLayoutEffect, type ReactNode } from 'react'
-import { hydrateRoot } from 'react-dom/client'
+import { hydrateRoot, type Root } from 'react-dom/client'
 import {
   unstable_getRSCStream as getRSCStream,
   unstable_RSCHydratedRouter as RSCHydratedRouter,
@@ -13,6 +13,7 @@ import { withEarlyPages } from '@qualy/web-runtime/early-pages'
 import { askPagesWith } from '@qualy/web-runtime/pages-ahead'
 import { renderedAhead, renderedFetch } from '@qualy/web-runtime/rendered-fetch'
 import { releases, webRelease } from '../release.ts'
+import { uncaught, unreadable } from './uncaught.ts'
 
 // The page's half (docs/adr/0012-rsc-data-mode.md): the same start a
 // page-rendered tab makes - the release protocol and the plugins' browser
@@ -94,13 +95,14 @@ const TakenOver = ({ payload, children }: { payload: RSCPayload; children: React
 if (!document.documentElement.hasAttribute('data-browser-unsupported')) {
   releases.start()
   startBrowserPlugins(browserPlugins, { release: webRelease })
-  void createFromReadableStream<RSCPayload>(getRSCStream()).then((payload) => {
+  const takeOver = (payload: RSCPayload) => {
     // Drawn for an address the reader has already left: nothing on screen
     // is theirs to take over. The document of where they are is asked for
     // instead, and it is drawn for that address, so this happens once.
     if (redrawn(payload)) return
+    let root: Root | undefined
     startTransition(() => {
-      hydrateRoot(
+      root = hydrateRoot(
         document,
         <StrictMode>
           <TakenOver payload={payload}>
@@ -111,7 +113,10 @@ if (!document.documentElement.hasAttribute('data-browser-unsupported')) {
             />
           </TakenOver>
         </StrictMode>,
+        uncaught(() => root),
       )
     })
-  })
+  }
+  // react's own promise, not the language's: whoever does not ask is not told that it failed
+  createFromReadableStream<RSCPayload>(getRSCStream()).then(takeOver, unreadable)
 }

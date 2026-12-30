@@ -10,6 +10,7 @@ import {
   reportRenderFailure,
   type RenderCorrelation,
 } from '@qualy/release-contract/render-diagnostics'
+import { lastResortScript, orLastResort } from './last-resort.ts'
 
 // The html half (docs/adr/0012-rsc-data-mode.md): the server components'
 // answer, drawn once as html with the client components in it, for a reader
@@ -43,8 +44,10 @@ export const renderDocument = async (
   /** the document's script nonce, for every inline script the html carries */
   nonce: string | undefined,
   correlation: RenderCorrelation,
+  /** the way home from here; none where this is it */
+  home: string | undefined,
 ): Promise<Response> => {
-  const drawn = await draw(request, serverResponse, locale, nonce, correlation)
+  const drawn = await draw(request, serverResponse, locale, nonce, correlation, home)
   // a personalised document is the reader's alone: never kept, by anybody
   const headers = new Headers(drawn.headers)
   headers.set('cache-control', 'private, no-store')
@@ -57,6 +60,7 @@ const draw = (
   locale: SupportedLocale,
   nonce: string | undefined,
   correlation: RenderCorrelation,
+  home: string | undefined,
 ): Promise<Response> =>
   withDocumentLocale(locale, () =>
     routeRSCServerRequest({
@@ -66,13 +70,14 @@ const draw = (
       // the payload's own inline scripts, written into the html as it streams
       ...(nonce === undefined ? {} : { nonce }),
       async renderHTML(getPayload, options) {
-        const start = await import.meta.viteRsc.loadBootstrapScriptContent('index')
+        const start = orLastResort(await import.meta.viteRsc.loadBootstrapScriptContent('index'))
+        const resort = lastResortScript({ locale, number: correlation.requestId, home })
         return withDocumentLocale(locale, () =>
           renderToReadableStream(<RSCStaticRouter getPayload={getPayload} nonce={nonce} />, {
             ...options,
             // the bootstrap script, and whatever react writes inline to stream the html
             ...(nonce === undefined ? {} : { nonce }),
-            bootstrapScriptContent: import.meta.env.PROD ? onceItIsRead(start) : start,
+            bootstrapScriptContent: `${resort};${import.meta.env.PROD ? onceItIsRead(start) : start}`,
             // What is drawn when the html goes is written where it stands. Left to
             // itself, react writes everything past its first 12 KB out of place and
             // has a script move it, the bar over a page included.

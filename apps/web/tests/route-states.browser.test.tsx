@@ -7,8 +7,10 @@ import type { DrawerSignOutContext } from '@qualy/ui-contract'
 import {
   emptyComponentRegistry,
   PluginComponentBoundary,
+  RequestOfDocument,
   type ComponentRegistry,
 } from '@qualy/web-runtime'
+import { PageError } from '../src/rsc/route-error.tsx'
 import { useRouteSlots } from '../src/route-states.tsx'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './support/harness.tsx'
 
@@ -86,6 +88,9 @@ function Host({ shown, homePath }: { shown: Manifest; homePath?: string }) {
   )
 }
 
+/** the request a document came on */
+const REQUEST = '5a1f0f0e-9d2b-4c6a-8f0e-1c2d3e4f5a6b'
+
 function BrokenSurface({ homePath }: { homePath: string | undefined }) {
   const slots = useRouteSlots(homePath)
   return (
@@ -110,6 +115,24 @@ const mount = (shown: Manifest, route: string, homePath?: string) =>
       },
       { path: '/home', element: <p data-testid="home">home</p> },
       { path: '/broken', element: <BrokenSurface homePath={homePath} /> },
+      // the same failure twice: as a server tells of it, and as the browser does that takes it over
+      {
+        path: '/drawn',
+        element: <Broken />,
+        errorElement: (
+          <RequestOfDocument id={REQUEST}>
+            <PageError homePath={homePath} />
+          </RequestOfDocument>
+        ),
+      },
+      {
+        path: '/taken',
+        element: (
+          <RequestOfDocument id={REQUEST}>
+            <BrokenSurface homePath={homePath} />
+          </RequestOfDocument>
+        ),
+      },
       {
         path: '*',
         element: <Host shown={shown} {...(homePath === undefined ? {} : { homePath })} />,
@@ -143,6 +166,40 @@ describe('a page whose own code failed', () => {
     await expect
       .element(page.getByRole('link', { name: '返回首页' }))
       .toHaveAttribute('href', '/home')
+    // and a number to quote for it, which only the browser knows of
+    expect(document.querySelector('[data-problem-reference] code')?.textContent).toMatch(
+      /^W-[a-f0-9]{24}$/,
+    )
+    vi.restoreAllMocks()
+  })
+
+  // A page that fails as a server draws it fails again as it is taken over, and
+  // what the browser draws then takes the place of what the html said: with other
+  // words, ways out or another number the reader sees one failure turn into another.
+  it('is told in the same way by the server and by the browser that takes it over', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const told = async (route: string) => {
+      const drawn = await mount(withHome(), route, '/home')
+      await vi.waitFor(() => expect(state()?.getAttribute('data-state')).toBe('failed'))
+      const looks = {
+        says: [...state()!.querySelectorAll('h1, p')].map((one) => one.textContent),
+        offers: [...state()!.querySelectorAll('button, a')].flatMap((one) => one.textContent || []),
+        number: document.querySelector('[data-problem-reference] code')?.textContent,
+      }
+      await drawn.unmount()
+      return looks
+    }
+    const drawn = await told('/drawn')
+    expect(drawn).toMatchObject({ offers: ['重试', '返回首页'], number: REQUEST })
+    expect(await told('/taken')).toEqual(drawn)
+    vi.restoreAllMocks()
+  })
+
+  it('offers no way home where that is the page that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await mount(withHome(), '/broken', '/broken')
+    await expect.element(page.getByRole('button', { name: '重试' })).toBeVisible()
+    expect(page.getByRole('link', { name: '返回首页' }).elements()).toHaveLength(0)
     vi.restoreAllMocks()
   })
 })

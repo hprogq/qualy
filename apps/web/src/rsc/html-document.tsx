@@ -10,7 +10,13 @@ import { UiProvider } from '@qualy/ui/provider'
 import { SheafOpening } from '@qualy/ui/sheaf/opening'
 import { primaryFont } from '@qualy/ui/primary-font'
 import { DocumentLocaleContext } from '@qualy/web-i18n'
-import { type ThemeChoice, ThemeProvider, useTheme, useHydrating } from '@qualy/web-runtime'
+import {
+  RequestOfDocument,
+  type ThemeChoice,
+  ThemeProvider,
+  useTheme,
+  useHydrating,
+} from '@qualy/web-runtime'
 import { THEME_COOKIE } from '@qualy/web-runtime/theme-choice'
 import { bootstrapMessages } from '@qualy/web-i18n/bootstrap'
 import * as m from '@qualy/web-i18n/messages'
@@ -76,6 +82,7 @@ export function HtmlDocument({
   nonce,
   width,
   theme,
+  requestId,
   children,
 }: {
   locale: SupportedLocale
@@ -86,6 +93,8 @@ export function HtmlDocument({
   width?: DrawnFor | undefined
   /** and the appearance its reader has chosen, as far as their browser has said */
   theme?: ThemeChoice | undefined
+  /** the request it is drawn for, which is the number of what fails in it */
+  requestId?: string | undefined
   children: ReactNode
 }) {
   // The hint is for the document response, not for an already styled client route.
@@ -143,7 +152,9 @@ export function HtmlDocument({
             <DocumentLocaleContext value={locale}>
               <DrawnWidth value={width}>
                 <ThemeProvider drawn={theme}>
-                  <WidgetBridge>{children}</WidgetBridge>
+                  <WidgetBridge>
+                    <RequestOfDocument id={requestId}>{children}</RequestOfDocument>
+                  </WidgetBridge>
                 </ThemeProvider>
               </DrawnWidth>
             </DocumentLocaleContext>
