@@ -47,6 +47,11 @@ const STAFF_BADGES = [
 // org-tree 57 / 470305. Compared module by module, it is their icons, which
 // share one file, the api of the hints and the names of more pages: a few
 // hundred bytes each, and nothing that only one page uses.
+// On 2026-12-30, with the sign-in page and the page of rounds drawn anew:
+// login 46 / 425042, batches 57 / 480440, batch-overview 58 / 477027, my-entries
+// 72 / 517046, org-tree 55 / 475334. What came with them is a handful of files of
+// a few hundred bytes, eight requests of the largest page while they stood
+// alone; most of them have a place in the pools now.
 //
 // Each is held to what it was measured at and a little: five requests, 3% of
 // the bytes, four of the smallest files. A budget further off lets a page

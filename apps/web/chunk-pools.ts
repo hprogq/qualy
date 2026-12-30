@@ -57,9 +57,11 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // request of a few hundred bytes: vite's preload helper (which
     // @vitejs/plugin-rsc 0.5.41 stopped sharing a chunk with) and the
     // document's identity, which leans only on the platform pool below.
+    // So do the two that say how sheets of paper are laid: what opens a page
+    // out of one of them stands in the entry of every document.
     {
       name: 'boot-leaves',
-      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity|missing-code)\.ts$)/,
+      test: /(?:(?:^|[\\/\0])vite[\\/]preload-helper|[\\/]packages[\\/]web[\\/]runtime[\\/]src[\\/](?:session[\\/]document-identity|missing-code)\.ts$|[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/]sheaf[\\/](?:shape|sheet-styles)\.ts$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
@@ -104,7 +106,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     },
     {
       name: 'reader-marks',
-      test: /[\\/]base[\\/]auth[\\/]src[\\/]client[\\/](?:initials|identity|identity-bits|UserMenu|DrawerAccount|DrawerIdentity|DrawerSignOut)\.tsx?$/,
+      test: /[\\/]base[\\/]auth[\\/]src[\\/]client[\\/](?:initials|identity|identity-bits|UserMenu|DrawerAccount|DrawerIdentity|DrawerSignOut|account[\\/]use-sign-out)\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -161,6 +163,15 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     {
       name: 'page-parts',
       test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/]components[\\/](?:folio[\\/][A-Za-z.-]+|tabs|search-field|live-mark|more-menu|admin[\\/]page)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // The rail beside a page: what it is laid with, how it folds away, the way
+    // out of what it belongs to, and how a list in it is scrolled by hand and
+    // takes in what has joined it.
+    {
+      name: 'rail-parts',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/](?:components[\\/]rail[\\/][A-Za-z.-]+|hooks[\\/]use-(?:hand-scroll|joins))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
