@@ -108,6 +108,23 @@ describe('several sheets of paper', () => {
     expect(getComputedStyle(root).backgroundColor).toBe(getComputedStyle(scene()).backgroundColor)
   })
 
+  it.each(['narrow', 'wide'] as const)(
+    'are no reason to scroll while a page comes in on a %s one',
+    async (shape) => {
+      await commands.emulateMedia({ reducedMotion: 'no-preference' })
+      try {
+        root.setAttribute(ENTRANCE, 'narrow')
+        await show(written(shape))
+        const higher: number[] = []
+        for (const until = performance.now() + 500; performance.now() < until; await frame())
+          higher.push(root.scrollHeight - root.clientHeight)
+        expect(Math.max(...higher)).toBe(0)
+      } finally {
+        await commands.emulateMedia({ reducedMotion: 'reduce' })
+      }
+    },
+  )
+
   it('leave the wordmark where the pages of the application have it', async () => {
     const application = await renderScreen({
       client: fakeClient({

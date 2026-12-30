@@ -35,7 +35,14 @@ const styles = stylex.create({
   // it has sheets of its own, and is seen on none that a page may begin with (opening.tsx)
   page: { position: 'relative', zIndex: layers.page },
   drawn: (tall: number) => ({ '--sheaf-tall': `${String(tall)}px`, minHeight: tall }),
-  frame: { position: 'relative', display: 'flex', flexDirection: 'column', flexGrow: 1 },
+  // whatever moves in it on its way in, the page is no higher for that
+  frame: {
+    position: 'relative',
+    display: 'flex',
+    flexDirection: 'column',
+    flexGrow: 1,
+    overflow: 'clip',
+  },
   // the wordmark is where it is on every page after this one
   bar: {
     position: 'absolute',
@@ -170,11 +177,11 @@ export function Sheaf({
           <div {...stylex.props(styles.tools)}>{tools}</div>
         </header>
         <Page {...stylex.props(styles.sheet)}>
-          <div {...stylex.props(styles.body, reads ? styles.read : styles.middle, styles.comes)}>
+          <div {...stylex.props(styles.body, reads ? [styles.read, styles.comes] : styles.middle)}>
             {children}
           </div>
           {foot !== undefined && foot !== null && (
-            <div {...stylex.props(styles.foot, reads && styles.footStays, styles.comes)}>
+            <div {...stylex.props(styles.foot, reads && [styles.footStays, styles.comes])}>
               <div {...stylex.props(styles.footWords, reads && styles.footRead)}>{foot}</div>
             </div>
           )}
