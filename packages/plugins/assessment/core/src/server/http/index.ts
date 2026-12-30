@@ -11,6 +11,7 @@ import { phaseHandlers } from './phases.ts'
 import { reviewHandlers } from './reviews.ts'
 import { rosterHandlers } from './roster.ts'
 import { roundClaimHandlers } from './round-claims.ts'
+import { roundHandlers } from './rounds.ts'
 import { settingsHandlers } from './settings.ts'
 import { statisticsHandlers } from './statistics.ts'
 
@@ -18,6 +19,7 @@ export const assessmentApiHandlers = HttpApiBuilder.group(local, 'assessment', (
   handlers
     .handleAll({
       ...batchHandlers,
+      ...roundHandlers,
       ...settingsHandlers,
       ...phaseHandlers,
       ...accessHandlers,

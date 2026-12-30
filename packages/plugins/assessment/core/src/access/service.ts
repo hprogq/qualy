@@ -43,6 +43,7 @@ import {
   type TemporaryFilter,
   temporaryRows,
 } from './listing.ts'
+import { makePendingCount } from './pending.ts'
 import { type AccessReading, batchResource } from './reading.ts'
 import { makeStaffReading, type Staff } from './staff.ts'
 import {
@@ -347,6 +348,7 @@ export const makeAccessMethods = (
   const { withDb, rbac } = context
   const { requireBatchAdministration } = authority
   const readStaff = makeStaffReading(context, reading)
+  const pendingAccess = makePendingCount(context, reading)
 
   const readActs = Effect.fn('Assessment.readStaffActs')(function* (
     tenantId: string,
@@ -555,8 +557,8 @@ export const makeAccessMethods = (
     }),
 
     countAccess: Effect.fn('Assessment.countAccess')(function* (tenantId, batchId, as) {
-      const staff = yield* read(tenantId, batchId, as)
-      return { pending: keptChanges(staff, { state: 'pending' }).length }
+      yield* requireBatchAdministration(tenantId, batchId, as)
+      return { pending: yield* pendingAccess(tenantId, batchId) }
     }),
 
     listAccessPeople: Effect.fn('Assessment.listAccessPeople')(

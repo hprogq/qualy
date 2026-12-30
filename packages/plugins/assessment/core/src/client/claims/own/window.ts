@@ -1,16 +1,10 @@
-import type { TimelineLike } from '../../batch/progress.ts'
+import { nextTaking, takes, type TakingStage } from '../../../phase/taking.ts'
+import type { TimelineLike } from '../../batch/flow.ts'
 
 // Until when a question may be handed in, by the round's own timetable.
 
 /** a stage of the timetable, with whom and what it takes claims from */
-export interface FilingStage extends TimelineLike {
-  readonly submitting?: boolean | undefined
-  readonly scope: {
-    readonly items: readonly { readonly id: string }[] | null
-    readonly participantsLimited: boolean
-    readonly includesReader: boolean | null
-  }
-}
+export type FilingStage = TimelineLike & TakingStage
 
 export type FilingWindow =
   /** it may be handed in now: until `until`, or for as long as nobody has said */
@@ -24,19 +18,12 @@ const atOf = (stage: FilingStage | undefined): number | null =>
   stage?.entry.at == null ? null : Date.parse(stage.entry.at)
 
 export const windowOf = (stages: readonly FilingStage[], itemId: string): FilingWindow => {
-  const admits = (stage: FilingStage) =>
-    stage.submitting === true &&
-    (!stage.scope.participantsLimited || stage.scope.includesReader === true) &&
-    (stage.scope.items === null || stage.scope.items.some((item) => item.id === itemId))
-  const here = stages.findIndex((stage) => stage.status === 'current')
-  const from = here === -1 ? stages.findIndex((stage) => stage.status === 'future') : here
-  if (from === -1) return { kind: 'over' }
-  const opens = stages.findIndex((stage, index) => index >= from && admits(stage))
+  const opens = nextTaking(stages, itemId)
   if (opens === -1) return { kind: 'over' }
-  const closes = stages.find((stage, index) => index > opens && !admits(stage))
+  const closes = stages.find((stage, index) => index > opens && !takes(stage, itemId))
   // one that does not say what it takes is no evidence of an end
   const until = closes?.submitting === undefined ? null : atOf(closes)
-  return opens === here
+  return stages[opens]!.status === 'current'
     ? { kind: 'open', until }
     : { kind: 'ahead', from: atOf(stages[opens]), until }
 }

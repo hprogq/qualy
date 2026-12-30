@@ -15,9 +15,9 @@
       "react-server": "./src/client/access/AccessPage.server.tsx",
       "default": "./src/client/access/AccessPage.tsx"
     },
-    "./client/BatchListPage": {
-      "react-server": "./src/client/BatchListPage.server.tsx",
-      "default": "./src/client/BatchListPage.tsx"
+    "./client/rounds/RoundsPage": {
+      "react-server": "./src/client/rounds/RoundsPage.server.tsx",
+      "default": "./src/client/rounds/RoundsPage.tsx"
     },
     "./client/LibraryFront": {
       "react-server": "./src/client/LibraryFront.server.tsx",

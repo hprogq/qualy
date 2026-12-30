@@ -4,8 +4,8 @@ import { likeContains, pageWindow } from '@qualy/api-kit/schema'
 import { transaction } from '@qualy/plugin-database/server'
 import type { AuthorizationScope } from '@qualy/rbac-contract'
 import { staffReachOver } from '../access/db.ts'
-import { db } from '../db/sql.ts'
-import { type BatchRow, batchSelection, currentPhaseName, toBatchRow } from './db.ts'
+import { db, epoch, msOf, msOrNull } from '../db/sql.ts'
+import { batchSelection, currentPhaseName, participantCount, toBatchRow } from './db.ts'
 import { batchRow, isStaff, visibleTo, withinReach } from './visibility.ts'
 
 // Rounds as a list: for whoever runs them, for whoever is in them, and for
@@ -75,85 +75,78 @@ export const countBatchesByStatus = (
       }),
     )
 
+/** a round this person may see, before where it stands in its plan is worked out */
+export interface ListedRound {
+  readonly id: string
+  readonly name: string
+  readonly status: 'draft' | 'active' | 'archived'
+  readonly timezone: string
+  readonly participantCount: number
+  readonly createdAt: number
+  /** when it was last ended, for one that stands ended */
+  readonly endedAt: number | null
+  /** whether this person administers it */
+  readonly manageable: boolean
+}
+
 /**
- * At most `limit` clock-active rounds this person may see, newest first.
+ * Every round this person may see whose name has all of these words, newest
+ * first, a line of columns each.
  *
- * A round is in hand only when a phase began after its most recent closure.
- * Keeping that predicate and the limit in SQL makes the home projection a
- * bounded query rather than fetching every stored-active round and trimming
- * the encoded answer afterwards. The service still derives the exact phase
- * and timeline from the selected rows so it agrees with the ordinary list.
+ * All of them, not a page: which of them come first is told by where each
+ * stands in its plan and by what waits in it, and neither is a column. There
+ * are as many as an institution has ever run and lets this person see.
  */
-export const runningBatchesVisibleTo = (
+export const roundsVisibleTo = (
   tenantId: string,
   viewer: { held: AuthorizationScope; userId: string },
-  now: number,
-  limit: number,
+  words: readonly string[],
 ) =>
   db
     .query((k) =>
-      batchSelection(k)
-        .select(withinReach(viewer.held).as('manageable'))
+      k
+        .selectFrom('AssessmentBatch')
+        .select(['id', 'name', 'status', 'timezone'])
+        .select((eb) => [
+          epoch('created_at').as('createdAt'),
+          participantCount(eb).as('participantCount'),
+          eb
+            .selectFrom('BatchLifecycleEvent as event')
+            .select(
+              sql<number | null>`(extract(epoch from max(event.occurred_at)) * 1000)::float8`.as(
+                'at',
+              ),
+            )
+            .whereRef('event.tenantId', '=', 'AssessmentBatch.tenantId')
+            .whereRef('event.batchId', '=', 'AssessmentBatch.id')
+            .where('event.kind', '=', 'archived')
+            .as('endedAt'),
+          withinReach(viewer.held).as('manageable'),
+        ])
         .where('tenantId', '=', tenantId)
-        .where('status', '=', 'active')
         .where(visibleTo(viewer))
-        .where((eb) =>
-          eb.exists(
-            eb
-              .selectFrom('BatchPhase as ph')
-              .select('ph.id')
-              .whereRef('ph.tenantId', '=', 'AssessmentBatch.tenantId')
-              .whereRef('ph.batchId', '=', 'AssessmentBatch.id')
-              .where((q) => {
-                const entry = q.fn.coalesce('ph.actualEntryAt', 'ph.plannedEntryAt')
-                // begun, and begun after the round was last closed, if it ever was
-                const lastArchived = q
-                  .selectFrom('BatchLifecycleEvent as event')
-                  .select((agg) => agg.fn.max('event.occurredAt').as('at'))
-                  .whereRef('event.tenantId', '=', 'AssessmentBatch.tenantId')
-                  .whereRef('event.batchId', '=', 'AssessmentBatch.id')
-                  .where('event.kind', '=', 'archived')
-                return q.and([
-                  q(entry, '<=', new Date(now)),
-                  q(entry, '>', q.fn.coalesce(lastArchived, sql<Date>`'-infinity'::timestamptz`)),
-                ])
-              }),
-          ),
+        .$if(words.length > 0, (query) =>
+          query.where((eb) => eb.and(words.map((word) => eb('name', 'ilike', likeContains(word))))),
         )
         .orderBy('createdAt', 'desc')
         .orderBy('id', 'desc')
-        .limit(limit)
         .execute(),
     )
     .pipe(
       Effect.map((rows) =>
-        (rows as unknown as Record<string, unknown>[]).map((row) => toBatchRow(row)),
+        rows.map((row): ListedRound => ({
+          id: row.id,
+          name: row.name,
+          status: row.status as ListedRound['status'],
+          timezone: row.timezone,
+          participantCount: Number(row.participantCount ?? 0),
+          createdAt: msOf(row.createdAt),
+          // one ended and opened again is among those under way
+          endedAt: row.status === 'archived' ? msOrNull(row.endedAt) : null,
+          manageable: row.manageable === true,
+        })),
       ),
     )
-
-/** The requested active page rows, still authorization-filtered in SQL. */
-export const activeBatchesVisibleByIds = (
-  tenantId: string,
-  viewer: { held: AuthorizationScope; userId: string },
-  batchIds: readonly string[],
-) =>
-  batchIds.length === 0
-    ? Effect.succeed([] as BatchRow[])
-    : db
-        .query((k) =>
-          batchSelection(k)
-            .select(withinReach(viewer.held).as('manageable'))
-            .where('tenantId', '=', tenantId)
-            .where('status', '=', 'active')
-            .where('id', 'in', batchIds as string[])
-            .where(visibleTo(viewer))
-            .execute(),
-        )
-        .pipe(
-          Effect.map((rows) =>
-            (rows as unknown as Record<string, unknown>[]).map((row) => toBatchRow(row)),
-          ),
-        )
 
 /**
  * One page of the batches this person may see, newest first. The

@@ -375,6 +375,15 @@ const checks = async () => {
       reads: [/\/review(?:\?|$)/, /\/review\/queue\?/, /\/timeline(?:\?|$)/],
     }),
   )
+  await step('the page of rounds', () =>
+    pageFirstScreen(browser, {
+      name: 'the page of rounds',
+      who: 'admin',
+      address: '/assessment/batches',
+      content: 'enter-round',
+      reads: [/^\/assessment\/rounds(?:[/?]|$)/],
+    }),
+  )
   await step("the reader's rounds", () =>
     pageFirstScreen(browser, {
       name: "the reader's rounds",

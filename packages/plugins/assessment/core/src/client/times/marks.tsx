@@ -44,6 +44,7 @@ const styles = stylex.create({
   left: { stroke: tokens.foreground },
   spent: { stroke: `color-mix(in oklab, ${tokens.foreground} 12%, transparent)` },
   running: { stroke: `color-mix(in oklab, ${tokens.foreground} 30%, transparent)` },
+  over: { stroke: `color-mix(in oklab, ${tokens.foreground} 20%, transparent)` },
   dueArc: { stroke: marks.due },
   middle: {
     position: 'absolute',
@@ -157,6 +158,8 @@ export function LeftRing({
   pieces,
   full,
   due = false,
+  still = 'running',
+  drawn,
   children,
 }: {
   size: number
@@ -165,6 +168,10 @@ export function LeftRing({
   /** what is left of it, from 0 to 1; null for what has no end */
   full: number | null
   due?: boolean
+  /** where nothing of it runs out, all of it is of one tone: it goes on, it is over, or it has not begun */
+  still?: 'running' | 'over' | 'spent'
+  /** how large it is drawn, where the page has a say in that */
+  drawn?: StyleXStyles
   /** what stands in the middle, where there is room */
   children?: ReactNode
 }) {
@@ -181,6 +188,7 @@ export function LeftRing({
         viewBox={`0 0 ${String(size)} ${String(size)}`}
         fill="none"
         data-gone={full === null ? '' : gone}
+        {...stylex.props(drawn)}
       >
         {Array.from({ length: pieces }, (_, piece) => (
           <circle
@@ -194,7 +202,7 @@ export function LeftRing({
             {...stylex.props(
               styles.arc,
               full === null
-                ? styles.running
+                ? styles[still]
                 : piece < gone
                   ? styles.spent
                   : due

@@ -9,6 +9,7 @@ import type { FieldColumn } from '../../claims-table/columns.ts'
 import { parseRange } from '../../batch/detail.ts'
 import type { EntryView } from '../../entry/views.ts'
 import type { ReviewDetailView } from '../../review/views.ts'
+import type { RoundAtHand } from '../../standing/rounds.ts'
 
 // What the service answers, as the wire carries it.
 
@@ -199,6 +200,30 @@ export const supplementDto = (supplement: ReviewDetailView['supplements'][number
         },
 })
 
+/** where a round stands in its plan, a line to a stage */
+const timelineDto = (timeline: BatchCardRow['timeline']) =>
+  timeline.map((entry) => ({
+    phaseId: entry.phaseId,
+    displayName: entry.displayName,
+    status: entry.status,
+    entry: {
+      kind: entry.entry.kind,
+      at: entry.entry.kind === 'pending' ? null : new Date(entry.entry.at).toISOString(),
+    },
+  }))
+
+export const roundDto = (round: RoundAtHand) => ({
+  id: round.id,
+  name: round.name,
+  status: round.status,
+  timezone: round.timezone,
+  participantCount: round.participantCount,
+  timeline: timelineDto(round.timeline),
+  endedAt: isoOf(round.endedAt),
+  tasks: round.tasks,
+  unread: round.unread,
+})
+
 export const toBatchListDto = (row: BatchCardRow) => ({
   id: row.id,
   name: row.name,
@@ -211,15 +236,7 @@ export const toBatchListDto = (row: BatchCardRow) => ({
   manageable: row.manageable,
   currentPhaseId: row.currentPhaseId,
   currentPhaseName: row.currentPhaseName,
-  timeline: row.timeline.map((entry) => ({
-    phaseId: entry.phaseId,
-    displayName: entry.displayName,
-    status: entry.status,
-    entry: {
-      kind: entry.entry.kind,
-      at: entry.entry.kind === 'pending' ? null : new Date(entry.entry.at).toISOString(),
-    },
-  })),
+  timeline: timelineDto(row.timeline),
   createdAt: new Date(row.createdAt).toISOString(),
 })
 

@@ -7,6 +7,13 @@ import { effectiveIndexOf } from '../phase/standing.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
 import { type BatchRow, lastArchivedFor } from './db.ts'
 
+/** where a batch has got to in its plan */
+export interface Standing {
+  readonly currentPhaseId: string | null
+  readonly currentPhaseName: string | null
+  readonly timeline: readonly TimelineEntry[]
+}
+
 /** a batch as a card shows it: the row, plus where the batch has got to */
 export interface BatchCardRow extends BatchRow {
   readonly timeline: readonly TimelineEntry[]
@@ -25,13 +32,13 @@ export const makeBatchCards = ({ withDb }: ServiceContext) => {
    * cursor. The ordinary list and home projection must not disagree during
    * the sweeper's projection lag.
    */
-  const batchesWithStanding = <Row extends BatchRow>(
+  const batchesWithStanding = <Row extends { readonly id: string; readonly status: string }>(
     tenantId: string,
     rows: readonly Row[],
     at?: number,
   ) =>
     Effect.gen(function* () {
-      if (rows.length === 0) return [] as readonly (Row & BatchCardRow)[]
+      if (rows.length === 0) return [] as readonly (Row & Standing)[]
       const now = at ?? (yield* Clock.currentTimeMillis)
       const phases = yield* dieQuery(
         withDb(

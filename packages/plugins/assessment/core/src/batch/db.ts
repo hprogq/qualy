@@ -94,6 +94,15 @@ export const currentPhaseName = (eb: ExpressionBuilder<Schema, 'AssessmentBatch'
     .whereRef('p.tenantId', '=', 'AssessmentBatch.tenantId')
     .whereRef('p.id', '=', 'AssessmentBatch.currentPhaseId')
 
+/** how many people are on the batch's roster now */
+export const participantCount = (eb: ExpressionBuilder<Schema, 'AssessmentBatch'>) =>
+  eb
+    .selectFrom('BatchParticipant as bp')
+    .select((count) => count.fn.countAll<string>().as('n'))
+    .whereRef('bp.tenantId', '=', 'AssessmentBatch.tenantId')
+    .whereRef('bp.batchId', '=', 'AssessmentBatch.id')
+    .where('bp.status', '=', 'active')
+
 export const batchSelection = (k: Parameters<Parameters<typeof db.query>[0]>[0]) =>
   k
     .selectFrom('AssessmentBatch')
@@ -113,13 +122,7 @@ export const batchSelection = (k: Parameters<Parameters<typeof db.query>[0]>[0])
     .select((eb) => [
       eb.cast<string>('materialRange', 'text').as('materialRange'),
       epoch('created_at').as('createdAt'),
-      eb
-        .selectFrom('BatchParticipant as bp')
-        .select((count) => count.fn.countAll<string>().as('n'))
-        .whereRef('bp.tenantId', '=', 'AssessmentBatch.tenantId')
-        .whereRef('bp.batchId', '=', 'AssessmentBatch.id')
-        .where('bp.status', '=', 'active')
-        .as('participantCount'),
+      participantCount(eb).as('participantCount'),
       // the first thing anybody asks of a running batch is where it has got
       // to, and an id does not answer that
       currentPhaseName(eb).as('currentPhaseName'),

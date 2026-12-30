@@ -1,5 +1,11 @@
-import type { TimelineLike } from './progress.ts'
 import type { PhaseGatedCode } from '../../permission-codes.ts'
+
+/** a stage as every reading of a round tells it: what it is called, and when it begins */
+export interface TimelineLike {
+  readonly displayName: string
+  readonly status: 'ended' | 'current' | 'future'
+  readonly entry: { readonly kind: 'entered' | 'planned' | 'pending'; readonly at: string | null }
+}
 
 // what the flow needs of a timeline entry, beyond what the countdown reads
 export interface FlowEntry extends TimelineLike {

@@ -86,10 +86,10 @@ const timeZoneName = trimmedName(63).check(
 /** the reasons on offer to a reviewer: what each is told by, and what it is called */
 const offeredReasons = Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String }))
 
-const batchStatus = Schema.Literals(['draft', 'active', 'archived'])
+export const batchStatus = Schema.Literals(['draft', 'active', 'archived'])
 
 /** where a batch has got to, as a list draws it: one line per stage */
-const batchTimelineEntry = Schema.Struct({
+export const batchTimelineEntry = Schema.Struct({
   phaseId: Schema.String,
   displayName: Schema.String,
   status: Schema.Literals(['ended', 'current', 'future']),
@@ -133,13 +133,10 @@ export const batchListQuery = Schema.Struct({
   q: Schema.optional(boundedText(100)),
 })
 
-export const batchListView = Schema.Struct({
+const batchListView = Schema.Struct({
   ...batchFields,
   timeline: Schema.Array(batchTimelineEntry),
 })
-
-/** The home card is a bounded projection, not another unpaged batch list. */
-export const MAX_RUNNING_BATCH_CARDS = 20
 
 /**
  * A round one person is or was in, as their own record lists it.

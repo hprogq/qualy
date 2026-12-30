@@ -3,7 +3,8 @@ import { sql } from 'kysely'
 import { readEntryChannels } from '../item/channels.ts'
 import { routeLevels, type ReviewRoute } from './chain.ts'
 import { policyModeOf, readPolicy } from './policy.ts'
-import { db } from '../db/sql.ts'
+import { groupBy } from '../db/rows.ts'
+import { db, uuids } from '../db/sql.ts'
 
 // Who on the roster a question's review routes have nowhere to stand for.
 //
@@ -125,35 +126,50 @@ const lineageLevels = sql<string[]>`coalesce((
     from jsonb_array_elements(${sql.ref('bp.anchor_lineage')}) as step
 ), '{}')`
 
-/** the batch's members, counted by the set of unit kinds each sits under */
-export const levelGroupsOf = (tenantId: string, batchId: string) =>
+/** the members of each of these batches, counted by the set of unit kinds each sits under */
+export const levelGroupsIn = (tenantId: string, batchIds: readonly string[]) =>
   db
     .query((k) =>
       k
         .selectFrom((inner) =>
           inner
             .selectFrom('BatchParticipant as bp')
-            .select(lineageLevels.as('levels'))
+            .select(['bp.batchId', lineageLevels.as('levels')])
             .where('bp.tenantId', '=', tenantId)
-            .where('bp.batchId', '=', batchId)
+            .where((eb) => eb('bp.batchId', '=', eb.fn.any(uuids(batchIds))))
             .where('bp.status', '=', 'active')
             .as('member'),
         )
-        .select(['member.levels', (eb) => eb.fn.countAll<string>().as('participants')])
-        .groupBy('member.levels')
+        .select([
+          'member.batchId',
+          'member.levels',
+          (eb) => eb.fn.countAll<string>().as('participants'),
+        ])
+        .groupBy(['member.batchId', 'member.levels'])
         .execute(),
     )
     .pipe(
       Effect.map((rows) =>
-        rows.map((row): LevelGroup => ({
-          levels: (row.levels ?? []).map(String),
-          participants: Number(row.participants),
-        })),
+        groupBy(
+          rows,
+          (row) => row.batchId,
+          (row): LevelGroup => ({
+            levels: (row.levels ?? []).map(String),
+            participants: Number(row.participants),
+          }),
+        ),
       ),
     )
 
-/** every question the round is asking, in its own order, with its current routes */
-export const routeDemandsOf = (tenantId: string, batchId: string) =>
+/** the batch's members, counted the same way */
+export const levelGroupsOf = (tenantId: string, batchId: string) =>
+  Effect.map(
+    levelGroupsIn(tenantId, [batchId]),
+    (found): readonly LevelGroup[] => found.get(batchId) ?? [],
+  )
+
+/** every question each of these rounds is asking, in its own order, with its current routes */
+export const routeDemandsIn = (tenantId: string, batchIds: readonly string[]) =>
   db
     .query((k) =>
       k
@@ -161,9 +177,9 @@ export const routeDemandsOf = (tenantId: string, batchId: string) =>
         .innerJoin('AssessmentItemRevision as r', (join) =>
           join.onRef('r.tenantId', '=', 'i.tenantId').onRef('r.id', '=', 'i.currentRevisionId'),
         )
-        .select(['i.id', 'i.title', 'r.reviewPolicy', 'r.entryChannels'])
+        .select(['i.batchId', 'i.id', 'i.title', 'r.reviewPolicy', 'r.entryChannels'])
         .where('i.tenantId', '=', tenantId)
-        .where('i.batchId', '=', batchId)
+        .where((eb) => eb('i.batchId', '=', eb.fn.any(uuids(batchIds))))
         .where('i.status', '=', 'active')
         .orderBy('i.sortOrder')
         .orderBy('i.id')
@@ -171,16 +187,27 @@ export const routeDemandsOf = (tenantId: string, batchId: string) =>
     )
     .pipe(
       Effect.map((rows) =>
-        rows.flatMap((row) =>
-          demandsOf({
-            itemId: row.id,
-            itemTitle: row.title,
-            reviewPolicy: row.reviewPolicy,
-            entryChannels: row.entryChannels,
-          }),
+        groupBy(
+          rows.flatMap((row) =>
+            demandsOf({
+              itemId: row.id,
+              itemTitle: row.title,
+              reviewPolicy: row.reviewPolicy,
+              entryChannels: row.entryChannels,
+            }).map((demand) => ({ batchId: row.batchId, demand })),
+          ),
+          (row) => row.batchId,
+          (row): RouteDemand => row.demand,
         ),
       ),
     )
+
+/** every question the round is asking, in its own order, with its current routes */
+export const routeDemandsOf = (tenantId: string, batchId: string) =>
+  Effect.map(
+    routeDemandsIn(tenantId, [batchId]),
+    (found): readonly RouteDemand[] => found.get(batchId) ?? [],
+  )
 
 /**
  * One question's demands, whatever state it is in - a question still being

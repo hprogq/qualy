@@ -261,7 +261,7 @@ const plugin = Plugin.define(
   Ui.page({
     id: 'assessment/batches',
     path: '/assessment/batches',
-    component: Ui.react('./client/BatchListPage'),
+    component: Ui.react('./client/rounds/RoundsPage'),
     layout: APP_SHELL,
     // the list answers "which rounds are mine", which everybody has an answer
     // to; what it contains is decided per reader, not per permission

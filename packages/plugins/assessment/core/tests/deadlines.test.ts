@@ -491,13 +491,14 @@ describe.runIf(postgresAvailable)('time given to answer', () => {
           )
           const kept = yield* claimOf(first.entryId)
           const waiting = yield* assessment.getMyOverview(f.t, g.batch.id, first.who)
-          const card = (yield* assessment.listMyStanding(f.t, first.who)).items[0]!.myEntries!
+          const listed = (yield* assessment.frontRounds(f.t, undefined, first.who)).running
+            .items[0]!
           const drafted = yield* capabilities(first)
           const sent = yield* assessment.setEntryStatus(f.t, first.entryId, 'in_review', first.who)
           const handed = yield* claimOf(first.entryId)
           // the other is given up instead, which the time covers as well
           const gone = yield* assessment.setEntryStatus(f.t, second.entryId, 'voided', second.who)
-          return { back, draft, kept, waiting, card, drafted, sent, handed, gone }
+          return { back, draft, kept, waiting, listed, drafted, sent, handed, gone }
         }),
       ),
     )
@@ -512,12 +513,8 @@ describe.runIf(postgresAvailable)('time given to answer', () => {
     expect(result.waiting.participant!.actions).toMatchObject([
       { kind: 'revision', summary: '证书需要重新上传', dueAt: expect.any(String) },
     ])
-    expect(result.card).toMatchObject({
-      toFix: 1,
-      draft: 0,
-      filing: 'closed',
-      continuable: { toFix: true, draft: false },
-    })
+    // one thing to do, in the list of rounds as on the round's own page
+    expect(result.listed.tasks).toBe(1)
     expect(result.drafted).toMatchObject({ edit: open, submit: open, abandon: open })
     expect(result.sent.status).toBe('in_review')
     expect(result.handed.reviseBy).toBeNull()

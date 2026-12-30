@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { dotDay, dotMoment } from '../src/client/batch/dates.ts'
 import { calendarDaysBetween, dayKeyOf, readableZone } from '@qualy/ui/instant'
 import { deviceDiffers, deviceEverDiffers, zoneNameOf } from '../src/client/batch/zone.ts'
 
@@ -9,16 +8,6 @@ import { deviceDiffers, deviceEverDiffers, zoneNameOf } from '../src/client/batc
 const at = (iso: string) => Date.parse(iso)
 
 describe("a batch's clock", () => {
-  it('spells a day and a moment on the batch clock', () => {
-    // 16:30 UTC on the 4th is 00:30 on the 5th in Shanghai, 22:15 in Kathmandu
-    expect(dotDay('2026-09-04T16:30:00.000Z', 'Asia/Shanghai')).toBe('2026.09.05')
-    expect(dotMoment('2026-09-04T16:30:00.000Z', 'Asia/Shanghai')).toBe('09.05 00:30')
-    expect(dotDay('2026-09-04T16:30:00.000Z', 'Asia/Kathmandu')).toBe('2026.09.04')
-    expect(dotMoment('2026-09-04T16:30:00.000Z', 'Asia/Kathmandu')).toBe('09.04 22:15')
-    // a stored calendar date is a date, whatever the zone
-    expect(dotDay('2026-09-05', 'Asia/Kathmandu')).toBe('2026.09.05')
-  })
-
   it('counts days on the batch calendar, not in spans of hours', () => {
     // twenty minutes apart, either side of midnight in Shanghai
     const before = at('2026-09-04T15:50:00.000Z')

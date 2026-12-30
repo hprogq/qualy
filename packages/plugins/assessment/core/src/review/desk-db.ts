@@ -1,8 +1,9 @@
 import { Effect } from 'effect'
 import { type SelectQueryBuilder, sql } from 'kysely'
-import { db, epoch, msOf, type Schema } from '../db/sql.ts'
+import { db, epoch, msOf, type Schema, uuids } from '../db/sql.ts'
 import { chainNames } from './chain-db.ts'
 import { atHeldNode, mayActOn, roundActor } from './reviewers-db.ts'
+import type { Query } from './rounds-db.ts'
 import { JUDGED, WAITS_FROM } from './walk.ts'
 
 // The reviewer's desk (§32.73, §32.120 ⑤): what waits for them, one line for
@@ -71,35 +72,111 @@ type RoundRow = SelectQueryBuilder<
   object
 >
 
+/** whose queue it is, and in which batches */
+interface Judging {
+  readonly tenantId: string
+  readonly userId: string
+  readonly batchIds: readonly string[]
+}
+
+/** the rounds this person may act on: the same composition the queue itself is drawn with */
+const heldBy = (k: Query, input: Judging): RoundRow =>
+  k
+    .selectFrom('ReviewInstance as ri')
+    .innerJoin('Entry as e', (join) =>
+      join.onRef('e.tenantId', '=', 'ri.tenantId').onRef('e.id', '=', 'ri.entryId'),
+    )
+    .innerJoin('BatchParticipant as bp', (join) =>
+      join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
+    )
+    .innerJoin('EntryRevision as er', (join) =>
+      join.onRef('er.tenantId', '=', 'ri.tenantId').onRef('er.id', '=', 'ri.revisionId'),
+    )
+    .where('ri.tenantId', '=', input.tenantId)
+    .where((eb) => eb('e.batchId', '=', eb.fn.any(uuids(input.batchIds))))
+    .where((eb) => atHeldNode(input.tenantId, input.userId, eb.ref('ri.currentNodeId')))
+    .where((eb) => mayActOn(roundActor(eb, input.tenantId, input.userId)))
+
+const stepLabel = sql<string | null>`(
+  select stage ->> 'label'
+    from jsonb_array_elements(ri.effective_policy -> ri.current_route) stage
+   where stage ->> 'id' = ri.current_stage_id
+   limit 1)`
+
+/** and of those the ones an ask of theirs has come back answered on, still to be read */
+const answeredTo = (k: Query, input: Judging) =>
+  heldBy(k, input)
+    .innerJoin('ReviewSupplementRequest as sr', (join) =>
+      join.onRef('sr.tenantId', '=', 'ri.tenantId').onRef('sr.reviewInstanceId', '=', 'ri.id'),
+    )
+    .where('sr.requestedBy', '=', input.userId)
+    .where('sr.status', '=', 'answered')
+    .where('ri.state', 'in', ['active', 'blocked'])
+    // still unread by the step that asked: a round judged since has gone on
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('ReviewEvent as later')
+            .select('later.id')
+            .whereRef('later.tenantId', '=', 'sr.tenantId')
+            .whereRef('later.reviewInstanceId', '=', 'sr.reviewInstanceId')
+            .whereRef('later.createdAt', '>', 'sr.answeredAt')
+            .where('later.kind', 'in', [...JUDGED]),
+        ),
+      ),
+    )
+
+/**
+ * How many lines the desk has in each of these batches, and how many asks
+ * have come back answered, told without reading what any of them says. A
+ * batch with neither has no entry.
+ */
+export const deskLinesIn = Effect.fnUntraced(function* (input: Judging) {
+  if (input.batchIds.length === 0) {
+    return new Map<string, { readonly steps: number; readonly answered: number }>()
+  }
+  const waiting = yield* db.query((k) =>
+    heldBy(k, input)
+      .where('ri.state', '=', 'active')
+      .select([
+        'e.batchId',
+        stepLabel.as('label'),
+        'ri.currentNodeId as nodeId',
+        'ri.currentRoleIds as roleIds',
+      ])
+      .distinct()
+      .execute(),
+  )
+  const answered = yield* db.query((k) =>
+    answeredTo(k, input)
+      .select([
+        'e.batchId',
+        stepLabel.as('label'),
+        'ri.currentNodeId as nodeId',
+        'ri.currentRoleIds as roleIds',
+      ])
+      .distinct()
+      .execute(),
+  )
+  const linesOf = (rows: typeof waiting, batchId: string) =>
+    byStep(rows.filter((row) => row.batchId === batchId)).length
+  return new Map(
+    [...new Set([...waiting, ...answered].map(({ batchId }) => batchId))].map((batchId) => [
+      batchId,
+      { steps: linesOf(waiting, batchId), answered: linesOf(answered, batchId) },
+    ]),
+  )
+})
+
 export const reviewerDeskOf = (input: { tenantId: string; batchId: string; userId: string }) =>
   Effect.gen(function* () {
-    // the same composition the queue itself is drawn with
-    const heldBy = (k: Parameters<Parameters<typeof db.query>[0]>[0]): RoundRow =>
-      k
-        .selectFrom('ReviewInstance as ri')
-        .innerJoin('Entry as e', (join) =>
-          join.onRef('e.tenantId', '=', 'ri.tenantId').onRef('e.id', '=', 'ri.entryId'),
-        )
-        .innerJoin('BatchParticipant as bp', (join) =>
-          join.onRef('bp.tenantId', '=', 'e.tenantId').onRef('bp.id', '=', 'e.participantId'),
-        )
-        .innerJoin('EntryRevision as er', (join) =>
-          join.onRef('er.tenantId', '=', 'ri.tenantId').onRef('er.id', '=', 'ri.revisionId'),
-        )
-        .where('ri.tenantId', '=', input.tenantId)
-        .where('e.batchId', '=', input.batchId)
-        .where((eb) => atHeldNode(input.tenantId, input.userId, eb.ref('ri.currentNodeId')))
-        .where((eb) => mayActOn(roundActor(eb, input.tenantId, input.userId)))
-    const stepLabel = sql<string | null>`(
-      select stage ->> 'label'
-        from jsonb_array_elements(ri.effective_policy -> ri.current_route) stage
-       where stage ->> 'id' = ri.current_stage_id
-       limit 1)`
+    const mine = { tenantId: input.tenantId, userId: input.userId, batchIds: [input.batchId] }
 
     const waiting = yield* db.query((k) =>
       k
         .selectFrom(
-          heldBy(k)
+          heldBy(k, mine)
             .where('ri.state', '=', 'active')
             .select((eb) => [
               'e.itemId as questionId',
@@ -137,10 +214,7 @@ export const reviewerDeskOf = (input: { tenantId: string; batchId: string; userI
         .execute(),
     )
     const answered = yield* db.query((k) =>
-      heldBy(k)
-        .innerJoin('ReviewSupplementRequest as sr', (join) =>
-          join.onRef('sr.tenantId', '=', 'ri.tenantId').onRef('sr.reviewInstanceId', '=', 'ri.id'),
-        )
+      answeredTo(k, mine)
         .innerJoin('User as su', (join) =>
           join.onRef('su.tenantId', '=', 'bp.tenantId').onRef('su.id', '=', 'bp.userId'),
         )
@@ -152,23 +226,6 @@ export const reviewerDeskOf = (input: { tenantId: string; batchId: string; userI
           'ri.currentRoleIds as roleIds',
           epoch('sr.answered_at').as('answeredMs'),
         ])
-        .where('sr.requestedBy', '=', input.userId)
-        .where('sr.status', '=', 'answered')
-        .where('ri.state', 'in', ['active', 'blocked'])
-        // still unread by the step that asked: a round judged since has gone on
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom('ReviewEvent as later')
-                .select('later.id')
-                .whereRef('later.tenantId', '=', 'sr.tenantId')
-                .whereRef('later.reviewInstanceId', '=', 'sr.reviewInstanceId')
-                .whereRef('later.createdAt', '>', 'sr.answeredAt')
-                .where('later.kind', 'in', [...JUDGED]),
-            ),
-          ),
-        )
         .orderBy('sr.answeredAt', 'desc')
         .execute(),
     )

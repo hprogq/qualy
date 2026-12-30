@@ -411,17 +411,6 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
     takesRefiling(question, deps.itemTypes)
 
   /**
-   * What sending a draft for review asks of the question itself, before the
-   * phase: the same refusals `setEntryStatus` reaches before it reads the
-   * draft (`item-not-active`, `item-not-configured`,
-   * `item-type-not-installed`).
-   */
-  const questionTakesDraft = (question: OwnerWorkFacts) =>
-    question.active &&
-    question.entryChannels !== null &&
-    deps.itemTypes.get(question.itemType) !== undefined
-
-  /**
    * Whether a claim's owner could revise it and send it again right now: on
    * the roster, on a live question whose current version asks participants
    * to file and is filed at all (not derived), with the phase opening both
@@ -468,8 +457,6 @@ export const makeEntryPresenting = (deps: EntryDeps) => {
     reviewersVeiled,
     veil,
     recognitionOf,
-    questionTakesRefiling,
-    questionTakesDraft,
     ownerMayRefile,
   }
 }

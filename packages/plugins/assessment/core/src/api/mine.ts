@@ -11,8 +11,7 @@ import {
   ScoringUnavailable,
 } from '../errors.ts'
 import { MOVE_KINDS } from '../history/move-kinds.ts'
-import { batchListView, MAX_RUNNING_BATCH_CARDS } from './batches.ts'
-import { claimName, idListUpTo, isoInstant, stepName } from './shared.ts'
+import { claimName, isoInstant, stepName } from './shared.ts'
 
 // What a round means to whoever opened it: what waits for them there, what
 // has happened to what they filed, and what they did.
@@ -187,74 +186,6 @@ export const myEndpoints = [
       ),
     }),
     error: [BatchNotFound, AccessDenied],
-  }).middleware(Authenticated),
-  /**
-   * What this reader has to do in the bounded home-card rounds and the
-   * current batch-list page, one row each.
-   *
-   * Its own endpoint rather than a column on the batch list: that list is
-   * paged and filtered, and a reader's standing is not a fact about the
-   * batch - computing it for every row of every page would make a list of
-   * rounds pay for a question only the card above it asks.
-   *
-   * Both halves are null for a reader the half is not about, and present
-   * - nought included - for one it is: "not your job" and "your job,
-   * nothing pending" are different answers, and only the first means
-   * there is no line to draw. So `reviewsWaiting` is null for somebody
-   * who does not judge in that round, and `myEntries` is null for
-   * somebody who is not on its roster; a participant who has filed
-   * nothing yet gets all noughts, which is a line worth drawing. The
-   * query may name only the current paged-list batch ids; the server still
-   * intersects them with this reader's visibility, and no user id is
-   * accepted, so there is no way to ask on somebody else's behalf.
-   */
-  HttpApiEndpoint.get('listMyStanding', '/assessment/standing', {
-    query: Schema.Struct({
-      batchIds: Schema.optional(idListUpTo(MAX_RUNNING_BATCH_CARDS)),
-    }),
-    success: Schema.Struct({
-      items: Schema.Array(
-        Schema.Struct({
-          batchId: Schema.String,
-          /**
-           * this reader's own filings, each counted once under what it is
-           * waiting for, and whether a new one can be started now, at a
-           * later stage, or not again - or, `unreachable`, whether the
-           * stage opens questions to them whose every ordinary route
-           * finds them nowhere, so there is nothing they could start
-           * (§32.93③)
-           */
-          myEntries: Schema.NullOr(
-            Schema.Struct({
-              toAnswer: Schema.Number,
-              toFix: Schema.Number,
-              draft: Schema.Number,
-              rejected: Schema.Number,
-              submitted: Schema.Number,
-              approved: Schema.Number,
-              filing: Schema.Literals(['open', 'upcoming', 'closed', 'unreachable']),
-              /**
-               * whether at least one draft, and at least one claim sent
-               * back, can be edited and submitted by this reader now: the
-               * question the write path asks, so a line offers to continue
-               * only what would go through
-               */
-              continuable: Schema.Struct({ draft: Schema.Boolean, toFix: Schema.Boolean }),
-            }),
-          ),
-          reviewsWaiting: Schema.NullOr(Schema.Number),
-        }),
-      ).check(Schema.isMaxLength(MAX_RUNNING_BATCH_CARDS * 2)),
-      /**
-       * The batches truly under way, derived by the server against the same
-       * clock as a batch page. The card deliberately caps its switcher; the
-       * flag says the answer was shortened instead of silently truncating it.
-       */
-      running: Schema.Struct({
-        items: Schema.Array(batchListView).check(Schema.isMaxLength(MAX_RUNNING_BATCH_CARDS)),
-        hasMore: Schema.Boolean,
-      }),
-    }),
   }).middleware(Authenticated),
   /**
    * What happened around this user in the batch, newest first: their own

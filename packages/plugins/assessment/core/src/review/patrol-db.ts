@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { pageWindow } from '@qualy/api-kit/schema'
-import { db } from '../db/sql.ts'
+import { db, uuids } from '../db/sql.ts'
 import type { ResolvedPolicy } from './chain.ts'
 
 // Every open round, for the sweep that notices the ones nobody can judge.
@@ -154,6 +154,26 @@ export const blockedGroups = (tenantId: string, batchId: string, page: number) =
       }),
     }
   })
+
+/** which of these batches have a round nobody can currently act on */
+export const blockedIn = (tenantId: string, batchIds: readonly string[]) =>
+  batchIds.length === 0
+    ? Effect.succeed(new Set<string>())
+    : db
+        .query((k) =>
+          k
+            .selectFrom('ReviewInstance as ri')
+            .innerJoin('Entry as e', (join) =>
+              join.onRef('e.tenantId', '=', 'ri.tenantId').onRef('e.id', '=', 'ri.entryId'),
+            )
+            .select('e.batchId')
+            .distinct()
+            .where('ri.tenantId', '=', tenantId)
+            .where((eb) => eb('e.batchId', '=', eb.fn.any(uuids(batchIds))))
+            .where('ri.state', '=', 'blocked')
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => new Set(rows.map((row) => row.batchId))))
 
 /** the tenants with open rounds at all, so the patrol visits nothing empty */
 export const tenantsWithOpenRounds = db

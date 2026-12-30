@@ -3,7 +3,7 @@ import { CurrentUser } from '@qualy/auth-contract/session'
 import { presentAttachmentMetadata } from '@qualy/plugin-storage/server'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
-import { isoOf, parseInstant, toBatchListDto } from './wire.ts'
+import { isoOf, parseInstant } from './wire.ts'
 
 export const myHandlers = handlersOf({
   listMyCourses: Effect.fn('assessment.listMyCourses.handler')(function* ({ params }) {
@@ -34,25 +34,6 @@ export const myHandlers = handlersOf({
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
     return yield* assessment.markMyEntriesRead(principal.tenantId, params.batchId, principal)
-  }),
-
-  listMyStanding: Effect.fn('assessment.listMyStanding.handler')(function* ({ query }) {
-    const assessment = yield* Assessment
-    const principal = yield* CurrentUser
-    const batchIds =
-      query.batchIds === undefined
-        ? []
-        : typeof query.batchIds === 'string'
-          ? [query.batchIds]
-          : query.batchIds
-    const standing = yield* assessment.listMyStanding(principal.tenantId, principal, batchIds)
-    return {
-      ...standing,
-      running: {
-        ...standing.running,
-        items: standing.running.items.map(toBatchListDto),
-      },
-    }
   }),
 
   getMyOverview: Effect.fn('assessment.getMyOverview.handler')(function* ({ params }) {

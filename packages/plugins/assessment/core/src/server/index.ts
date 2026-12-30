@@ -14,12 +14,15 @@ import { makePhaseGates } from '../phase/gates.ts'
 import { type AccessExportingMethods, makeAccessExportingMethods } from '../access/exporting.ts'
 import { type AccessImportingMethods, makeAccessImportingMethods } from '../access/importing.ts'
 import { type AccessMethods, makeAccessMethods } from '../access/service.ts'
+import { makePendingCount } from '../access/pending.ts'
 import { makeAccessReading } from '../access/reading.ts'
 import { type RosterMethods, makeRosterMethods } from '../roster/service.ts'
 import { type PlacementMethods, makePlacementMethods } from '../roster/placements.ts'
 import { makeStatisticsMethods, type StatisticsMethods } from '../statistics/service.ts'
 import { makeScoreMoveMethods, type ScoreMoveMethods } from '../standing/score-moves.ts'
+import { makeRoundMethods, type RoundMethods } from '../standing/rounds.ts'
 import { type StandingMethods, makeStandingMethods } from '../standing/service.ts'
+import { makeWaiting } from '../standing/waiting.ts'
 import { type OversightMethods, makeOversightMethods } from '../review/oversight.ts'
 import { makeOverdueMethods, type OverdueMethods } from '../review/overdue.ts'
 import { type PatrolMethods, makePatrolMethods } from '../review/patrol.ts'
@@ -72,6 +75,7 @@ export interface AssessmentMethods
     ItemMethods,
     EntryMethods,
     StandingMethods,
+    RoundMethods,
     ScoreMoveMethods,
     ReviewMethods,
     RoundClaimMethods,
@@ -174,6 +178,8 @@ export const make = Effect.fn('Assessment.make')(function* () {
 
   const officeAsking = makeOfficeAsking({ withDb, holdsRecord, itemTypes })
 
+  const phaseMethods = makePhaseMethods(context, access, authority, gates)
+
   // what everybody on a roster comes to, kept while anybody asks for it
   const { standingsOf } = makeStandings(
     { withDb, itemTypes, catalogs: { aggregators: scoring.aggregators } },
@@ -183,7 +189,7 @@ export const make = Effect.fn('Assessment.make')(function* () {
   return Assessment.of({
     ...makeBatchMethods(context, access, authority, cards),
     ...makeSettingsMethods(context, authority),
-    ...makePhaseMethods(context, access, authority, gates),
+    ...phaseMethods,
     ...makeArrangingMethods(context, authority),
     ...makeStagePeopleMethods(context, authority),
     ...makeTemplateMethods(context, authority),
@@ -218,7 +224,13 @@ export const make = Effect.fn('Assessment.make')(function* () {
       },
     }),
     ...entryMethods,
-    ...makeStandingMethods(context, access, authority, gates, cards, entryMethods),
+    ...makeStandingMethods(context, authority, gates, entryMethods),
+    ...makeRoundMethods(
+      context,
+      authority,
+      cards,
+      makeWaiting(context, access, gates, phaseMethods, makePendingCount(context, access)),
+    ),
     ...makeScoreMoveMethods({ withDb, requireBatchVisible, itemTypes, catalogs: scoring }),
     ...reviewMethods,
     ...makeRoundClaimMethods({

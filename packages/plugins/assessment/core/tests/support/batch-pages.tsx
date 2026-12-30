@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { assessmentApi } from '@qualy/plugin-assessment/client/api'
 import type { ApiResult, ClientOf } from '@qualy/web-runtime/api'
 import AccessPage from '../../src/client/access/AccessPage.tsx'
-import BatchListPage from '../../src/client/BatchListPage.tsx'
+import RoundsPage from '../../src/client/rounds/RoundsPage.tsx'
 import BatchOverviewPage from '../../src/client/BatchOverviewPage.tsx'
 import StagesPage from '../../src/client/stages/StagesPage.tsx'
 import BatchSettingsPage from '../../src/client/BatchSettingsPage.tsx'
@@ -155,6 +155,75 @@ export const listRow = (over: Partial<BatchDto> = {}, timeline: unknown[] = []) 
   timeline,
 })
 
+export type FrontDto = ApiResult<typeof assessmentApi, 'assessment', 'frontRounds'>
+export type RoundDto = FrontDto['running']['items'][number]
+export type TableDto = ApiResult<typeof assessmentApi, 'assessment', 'listRounds'>
+
+/** a stage as the page of rounds is told of it, `hours` from now; null for one nobody has set */
+export const stage = (
+  displayName: string,
+  status: RoundDto['timeline'][number]['status'],
+  hours: number | null,
+): RoundDto['timeline'][number] => ({
+  phaseId: `phase-${displayName}`,
+  displayName,
+  status,
+  entry: {
+    kind: hours === null ? 'pending' : status === 'future' ? 'planned' : 'entered',
+    at: hours === null ? null : at(hours * HOUR),
+  },
+})
+
+/** a round as the page of them all is told of it: in its first stage, which ends in ten days */
+export const round = (over: Partial<RoundDto> = {}): RoundDto => ({
+  id: BATCH_ID,
+  name: '2026 春季综测',
+  status: 'active',
+  timezone: 'Asia/Shanghai',
+  participantCount: 12,
+  timeline: [stage('正式填报', 'current', -240), stage('审核', 'future', 240.5)],
+  endedAt: null,
+  tasks: 0,
+  unread: 0,
+  ...over,
+})
+
+export const frontOf = ({
+  running = [],
+  drafts = [],
+  ended = [],
+  more,
+  create = true,
+}: {
+  running?: readonly RoundDto[]
+  drafts?: readonly RoundDto[]
+  ended?: readonly RoundDto[]
+  /** how many of those that are over there are in all, and where the next of them begin */
+  more?: { readonly total: number; readonly cursor: string }
+  create?: boolean
+}): FrontDto => ({
+  running: { items: running, total: running.length },
+  drafts: { items: drafts, total: drafts.length },
+  ended: { items: ended, total: more?.total ?? ended.length, nextCursor: more?.cursor ?? null },
+  capabilities: { create },
+})
+
+export const tableOf = (
+  items: readonly RoundDto[],
+  over: Partial<Omit<TableDto, 'items'>> = {},
+): TableDto => {
+  const many = (status: RoundDto['status']) => items.filter((one) => one.status === status).length
+  return {
+    items,
+    total: items.length,
+    page: 1,
+    pageSize: 20,
+    statusCounts: { draft: many('draft'), active: many('active'), archived: many('archived') },
+    capabilities: { create: true },
+    ...over,
+  }
+}
+
 export const assessmentStubs = (over: Stubs = {}): Stubs => {
   const listBatches =
     over.listBatches ??
@@ -167,7 +236,9 @@ export const assessmentStubs = (over: Stubs = {}): Stubs => {
       }))
   return {
     listBatches,
-    listMyStanding: () => Effect.succeed({ items: [], running: { items: [], hasMore: false } }),
+    frontRounds: () => Effect.succeed(frontOf({ running: [round()] })),
+    listEndedRounds: () => Effect.succeed({ items: [], nextCursor: null }),
+    listRounds: () => Effect.succeed(tableOf([round()])),
     getBatch: () => Effect.succeed({ batch: batch() }),
     getPhases: () => Effect.succeed({ phases: [], planFingerprint: 'plan-empty' }),
     getBatchSettings: () => Effect.succeed(settings()),
@@ -243,6 +314,13 @@ export const workspace = (element: ReactNode) => (
   </>
 )
 
+/** the room the shell gives a page, so that its parts scroll as they do in the product */
+const room = (page: ReactNode) => (
+  <div style={{ display: 'flex', height: '100dvh', flexDirection: 'column', overflow: 'hidden' }}>
+    {page}
+  </div>
+)
+
 export const screen = (
   over: Stubs = {},
   route = `/assessment/batches/${BATCH_ID}/phases`,
@@ -254,7 +332,7 @@ export const screen = (
       assessment: assessmentStubs(over),
     }),
     routes: [
-      { path: '/assessment/batches', element: <BatchListPage /> },
+      { path: '/assessment/batches', element: room(<RoundsPage />) },
       { path: '/assessment/batches/:batchId', element: workspace(<BatchOverviewPage />) },
       { path: '/assessment/batches/:batchId/phases', element: workspace(<StagesPage />) },
       { path: '/assessment/batches/:batchId/access', element: workspace(<AccessPage />) },

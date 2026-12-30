@@ -20,8 +20,8 @@ import { type PeopleScope, peopleIn } from './table-db.ts'
 // The levels above a unit are read once for each unit people stand at now,
 // and not once for each of its people.
 
-/** the units the members of a round stand at now, each with those above it */
-const unitsNow = (tenantId: string, batchId: string) => sql<{
+/** the units the members of these rounds stand at now, each with those above it */
+const unitsNow = (tenantId: string, batchIds: readonly string[]) => sql<{
   stands_at: string
   lies_in: string
   steps: string
@@ -37,7 +37,7 @@ const unitsNow = (tenantId: string, batchId: string) => sql<{
      and n.id in (select lu.primary_org_node_id
                     from batch_participants lp
                     join users lu on lu.tenant_id = lp.tenant_id and lu.id = lp.user_id
-                   where lp.tenant_id = ${tenantId}::uuid and lp.batch_id = ${batchId}::uuid)
+                   where lp.tenant_id = ${tenantId}::uuid and lp.batch_id = any(${uuids(batchIds)}))
    group by n.id, n.path)`
 
 /** where the round has a member */
@@ -82,7 +82,7 @@ export const movedPeople = (
       .$if(only !== undefined, (query) =>
         query.where((eb) => eb('bp.id', '=', eb.fn.any(uuids(only!)))),
       )
-      .leftJoin(unitsNow(scope.tenantId, scope.batchId).as('live'), (join) =>
+      .leftJoin(unitsNow(scope.tenantId, [scope.batchId]).as('live'), (join) =>
         join.on(sql<boolean>`live.stands_at = su.primary_org_node_id`),
       )
       .leftJoin('OrgNode as n', (join) =>
@@ -119,6 +119,30 @@ export const movedPeople = (
 /** how many they are */
 export const movedCount = (scope: PeopleScope, under: readonly string[] | null) =>
   Effect.map(movedPeople(scope, under, null), (rows) => rows.length)
+
+/** which of these rounds have anybody of whom that is so */
+export const movedIn = (tenantId: string, batchIds: readonly string[]) =>
+  batchIds.length === 0
+    ? Effect.succeed(new Set<string>())
+    : db
+        .query((k) =>
+          k
+            .selectFrom('BatchParticipant as bp')
+            .innerJoin('User as su', (join) =>
+              join.onRef('su.tenantId', '=', 'bp.tenantId').onRef('su.id', '=', 'bp.userId'),
+            )
+            .leftJoin(unitsNow(tenantId, batchIds).as('live'), (join) =>
+              join.on(sql<boolean>`live.stands_at = su.primary_org_node_id`),
+            )
+            .select('bp.batchId')
+            .distinct()
+            .where('bp.tenantId', '=', tenantId)
+            .where((eb) => eb('bp.batchId', '=', eb.fn.any(uuids(batchIds))))
+            .where('bp.status', '=', 'active')
+            .where(UNSETTLED)
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => new Set(rows.map((row) => row.batchId))))
 
 /** one level of a placement's lineage, from the unit up */
 export interface PlacementStep {
@@ -169,7 +193,7 @@ export const participantPlacements = (tenantId: string, batchId: string, ids: re
             named: [],
             numbers: [],
           })
-            .leftJoin(unitsNow(tenantId, batchId).as('live'), (join) =>
+            .leftJoin(unitsNow(tenantId, [batchId]).as('live'), (join) =>
               join.on(sql<boolean>`live.stands_at = su.primary_org_node_id`),
             )
             .select((eb) => [
@@ -263,7 +287,7 @@ export const syncParticipantPlacements = (
                user_type_id = su.user_type_id,
                reconciled_org_state_hash = asked.seen,
                updated_at = now()
-          from ${observedAs(observed)}, users su, ${unitsNow(tenantId, batchId)} live
+          from ${observedAs(observed)}, users su, ${unitsNow(tenantId, [batchId])} live
          where bp.tenant_id = ${tenantId}::uuid
            and bp.batch_id = ${batchId}::uuid
            and bp.id = asked.id
@@ -293,7 +317,7 @@ export const keepParticipantPlacements = (
            set reconciled_org_state_hash = asked.seen,
                updated_at = now()
           from ${observedAs(observed)}, users su
-          left join ${unitsNow(tenantId, batchId)} live on live.stands_at = su.primary_org_node_id
+          left join ${unitsNow(tenantId, [batchId])} live on live.stands_at = su.primary_org_node_id
          where bp.tenant_id = ${tenantId}::uuid
            and bp.batch_id = ${batchId}::uuid
            and bp.id = asked.id

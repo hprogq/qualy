@@ -10,6 +10,7 @@ import { phaseEndpoints } from './api/phases.ts'
 import { reviewEndpoints } from './api/reviews.ts'
 import { rosterEndpoints } from './api/roster.ts'
 import { roundClaimEndpoints } from './api/round-claims.ts'
+import { roundEndpoints } from './api/rounds.ts'
 import { settingsEndpoints } from './api/settings.ts'
 import { statisticsEndpoints } from './api/statistics.ts'
 
@@ -18,6 +19,7 @@ import { statisticsEndpoints } from './api/statistics.ts'
 
 export const assessmentApiGroup = HttpApiGroup.make('assessment').add(
   ...batchEndpoints,
+  ...roundEndpoints,
   ...settingsEndpoints,
   ...phaseEndpoints,
   ...accessEndpoints,

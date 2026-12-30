@@ -13,32 +13,29 @@ import { ownReads } from './sessions.ts'
 export const batchListFirstScreen = async (browser: Browser, batch: string) => {
   const list = '/assessment/batches'
   const overview = `${list}/${batch}`
-  const row = `[data-testid="batch-row"][data-batch="${batch}"]`
+  const row = `[data-testid="round-row"][data-round="${batch}"]`
   const staticContext = await signedInContext(browser, 'admin', { javaScriptEnabled: false })
   const html = await staticContext.newPage()
   await html.goto(`${site}${list}?q=RSC%20acceptance&status=draft&page=1`)
   check('paints the filtered batch list without JavaScript', await painted(html.locator(row)))
-  await html.goto(`${site}${list}`)
+  await html.goto(`${site}${list}?page=1`)
   check(
     'paints the account menu on the batch list without JavaScript',
     await painted(html.getByRole('button', { name: '系统管理员' })),
   )
-  const listControls = (page: Page, hydrated: boolean) =>
-    inPage<{ checked: boolean; thumb: string; border: string }>(
+  const listControls = (page: Page) =>
+    inPage<{ view: string | null; key: string; border: string }>(
       page,
       `(() => {
-      const radio = document.querySelector('[data-slot="toggle-group"] input[value="all"]')
-      const search = document.querySelector('input[name="batches-search"]')
-      const thumb = ${hydrated}
-        ? radio.closest('[data-slot="toggle-group"]').querySelector('.mantine-SegmentedControl-indicator')
-        : radio.nextElementSibling
-      return { checked: radio.checked,
-        thumb: getComputedStyle(thumb, ${hydrated} ? null : '::before').backgroundColor,
+      const key = document.querySelector('[data-view][aria-pressed="true"]')
+      const search = document.querySelector('[data-slot="search-field"]')
+      return { view: key.getAttribute('data-view'),
+        key: getComputedStyle(key).backgroundColor,
         border: getComputedStyle(search).borderTopColor,
       }
     })()`,
     )
-  const firstControls = await listControls(html, false)
+  const firstControls = await listControls(html)
   const malformed = await html.goto(`${site}${list}?q=${'x'.repeat(101)}`)
   check('keeps the batch list reachable with an invalid search', malformed?.status() === 200)
   await staticContext.close()
@@ -49,23 +46,22 @@ export const batchListFirstScreen = async (browser: Browser, batch: string) => {
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
     if (
-      ['/api/assessment/batches', '/api/assessment/standing', '/api/auth/session'].includes(
+      ['/api/assessment/rounds', '/api/assessment/rounds/front', '/api/auth/session'].includes(
         pathname,
       )
     ) {
       duplicateReads.push(pathname)
     }
   })
-  await page.goto(`${site}${list}`)
+  await page.goto(`${site}${list}?page=1`)
   await hydrated(page)
-  await page.locator('.mantine-SegmentedControl-indicator').first().waitFor()
-  const finalControls = await listControls(page, true)
+  const finalControls = await listControls(page)
   check(
-    'paints the selected filter and search border before hydration',
-    firstControls.checked &&
-      finalControls.checked &&
-      firstControls.thumb !== 'rgba(0, 0, 0, 0)' &&
-      firstControls.thumb === finalControls.thumb &&
+    'paints the chosen view and the search border before hydration',
+    firstControls.view === 'list' &&
+      finalControls.view === 'list' &&
+      firstControls.key !== 'rgba(0, 0, 0, 0)' &&
+      firstControls.key === finalControls.key &&
       firstControls.border !== 'rgba(0, 0, 0, 0)' &&
       firstControls.border === finalControls.border,
     { firstControls, finalControls },
@@ -305,9 +301,9 @@ export const hydrationPositions = async (browser: Browser, batch: string) => {
       const anchor = isList
         ? page.locator('[data-shell-head]').getByRole('button', { name: '系统管理员' })
         : page.getByTestId('stage-key')
-      const label = isList ? 'account trigger' : 'current-stage control'
+      const label = isList ? 'account trigger and the round in front' : 'current-stage control'
       const targets = isList
-        ? [anchor]
+        ? [anchor, page.getByTestId('front-dial'), page.getByTestId('enter-round')]
         : [anchor, page.getByTestId('stage-left').filter({ visible: true })]
       let release!: () => void
       const scripts = new Promise<void>((resolve) => {
@@ -350,9 +346,8 @@ export const hydrationPositions = async (browser: Browser, batch: string) => {
             )
           )
         })
-        // the front page fills its room from the html on, so no gutter is kept for it
-        const guttered = isList ? gutter > 0 : gutter === 0
-        check(`keeps the ${label} in place through hydration`, guttered && close, {
+        // both fill their room from the html on, so no gutter is kept for them
+        check(`keeps the ${label} in place through hydration`, gutter === 0 && close, {
           gutter,
           before,
           after,

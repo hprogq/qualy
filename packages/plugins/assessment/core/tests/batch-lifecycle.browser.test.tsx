@@ -5,7 +5,6 @@ import {
   at,
   batch,
   BATCH_ID,
-  ENTRY_PHASE_ID,
   HOUR,
   listRow,
   type Request,
@@ -13,37 +12,11 @@ import {
   screen,
 } from './support/batch-pages.tsx'
 
-// Where a round stands, said on its card and over its pages, and going from
+// Where a round stands, said over its pages, and going from
 // one to another. What becomes of one is on its settings page
 // (batch-settings.browser.test.tsx).
 
 describe('where a batch stands', () => {
-  it('says on the card the last day the material window takes', async () => {
-    await screen(
-      {
-        listBatches: () =>
-          Effect.succeed({
-            items: [listRow({ status: 'active', currentPhaseId: ENTRY_PHASE_ID })],
-            nextCursor: null,
-            total: 1,
-            capabilities: { create: true },
-          }),
-        listMyStanding: () =>
-          Effect.succeed({
-            items: [],
-            running: {
-              items: [listRow({ status: 'active', currentPhaseId: ENTRY_PHASE_ID })],
-              hasMore: false,
-            },
-          }),
-      },
-      '/assessment/batches',
-    )
-    await expect
-      .element(page.getByTestId('material-window').first())
-      .toHaveAttribute('data-until', '2026-08-31')
-  })
-
   it('says a scheduled batch has not begun, rather than calling it under way', async () => {
     await screen({
       getBatch: () => Effect.succeed({ batch: batch({ status: 'active', currentPhaseId: null }) }),

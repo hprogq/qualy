@@ -15,7 +15,7 @@ import { participantRowByUser } from '../scoring/db.ts'
 import { currentRecognitionsOfEntries, recognitionsOfEntry } from '../scoring/recognition-db.ts'
 import { recognitionViewOf } from '../scoring/recognition-view.ts'
 import { recognitionHash } from '../scoring/recognition.ts'
-import { activeItemIdsOf, ownerWorkFactsOf, unreadEntryIdsOf } from './attention-db.ts'
+import { activeItemIdsOf, unreadEntryIdsOf } from './attention-db.ts'
 import { makeCorrections } from './corrections.ts'
 import { coursesOf } from './course.ts'
 import {
@@ -56,27 +56,6 @@ export interface EntryReading {
     entryId: string,
     as: Principal,
   ) => Effect.Effect<boolean>
-  /**
-   * Of the questions the owner's drafts and claims sent back stand on, the
-   * ones they could get on with right now, for a line that offers to
-   * continue only what would go through. Each asks what its own write asks:
-   * a draft is finished by sending it, so the submit gate is enough; a claim
-   * sent back needs a new version sent, so both gates (`ownerMayRefile`) -
-   * and neither while it was sent back with time that has not run out
-   * (`timed`, a subset of `toFix`). Asked by the owner themselves, whose
-   * gates these are.
-   */
-  readonly itemsOwnerMayContinue: (
-    tenantId: string,
-    batchId: string,
-    participantId: string,
-    asked: {
-      readonly draft: readonly string[]
-      readonly toFix: readonly string[]
-      readonly timed: readonly string[]
-    },
-    as: Principal,
-  ) => Effect.Effect<{ readonly draft: ReadonlySet<string>; readonly toFix: ReadonlySet<string> }>
   readonly listMyEntries: (
     tenantId: string,
     batchId: string,
@@ -145,57 +124,10 @@ export const makeEntryReading = (
     reviewersVeiled,
     veil,
     recognitionOf,
-    questionTakesRefiling,
-    questionTakesDraft,
   }: EntryPresenting,
 ): EntryReading => {
   const { withDb } = deps
   const correctionsOf = makeCorrections(deps)
-
-  const itemsOwnerMayContinue: EntryReading['itemsOwnerMayContinue'] = (
-    tenantId,
-    batchId,
-    participantId,
-    asked,
-    as,
-  ) =>
-    withDb(
-      Effect.gen(function* () {
-        const draft = new Set<string>()
-        const toFix = new Set<string>()
-        const participant = yield* participantOf(tenantId, batchId, participantId)
-        // the gates below are the reader's own, so they answer for this
-        // participant only when the reader is them
-        if (
-          participant === null ||
-          participant.status !== 'active' ||
-          participant.userId !== as.userId
-        ) {
-          return { draft, toFix }
-        }
-        // every question the card names, and every gate on them, read once
-        const itemIds = [...new Set([...asked.draft, ...asked.toFix])]
-        const questions = yield* ownerWorkFactsOf(tenantId, batchId, itemIds)
-        const gates = yield* gatesFor(as, batchId, participantId, [...questions.keys()])
-        for (const itemId of new Set(asked.draft)) {
-          const question = questions.get(itemId)
-          if (question === undefined || !questionTakesDraft(question)) continue
-          if (gates.get(itemId)?.submit.allowed === true) draft.add(itemId)
-        }
-        for (const itemId of new Set(asked.toFix)) {
-          const question = questions.get(itemId)
-          if (question === undefined || !questionTakesRefiling(question)) continue
-          const gate = gates.get(itemId)
-          if (
-            asked.timed.includes(itemId) ||
-            (gate?.edit.allowed === true && gate.submit.allowed)
-          ) {
-            toFix.add(itemId)
-          }
-        }
-        return { draft, toFix }
-      }),
-    ).pipe(Effect.orDie)
 
   /** the same question by id, for the doors that hold a citation rather than a row */
   const mayReadEntryById = (
@@ -732,8 +664,6 @@ export const makeEntryReading = (
     getEntry,
 
     mayReadEntryById,
-
-    itemsOwnerMayContinue,
 
     listMyEntries,
 
