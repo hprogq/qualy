@@ -107,6 +107,16 @@ export const painted = async (located: Locator): Promise<boolean> => {
   return (await element.count()) > 0 && paintedOne(element)
 }
 
+/** the same of what comes in with a movement of its own: it is there once that is under way */
+export const paintedSoon = async (located: Locator): Promise<boolean> => {
+  const until = Date.now() + 2_000
+  while (!(await painted(located))) {
+    if (Date.now() > until) return false
+    await located.page().waitForTimeout(40)
+  }
+  return true
+}
+
 export const paintedOne = async (element: Locator): Promise<boolean> =>
   (await element.isVisible()) &&
   (await element.evaluate((node) => {

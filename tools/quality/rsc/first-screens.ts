@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { Browser, BrowserContext, Page } from 'playwright'
 import { QUALY_ACTIVITY_HEADER, QUALY_LOCALE_COOKIE, QUALY_LOCALE_HEADER } from '@qualy/api-kit'
 import { repoRoot } from '../../lib/manifest.ts'
-import { hydrated, inPage, painted, paintedOne, signedInContext } from './reader.ts'
+import { hydrated, inPage, painted, paintedOne, paintedSoon, signedInContext } from './reader.ts'
 import { accounts, check, site } from './run.ts'
 import { ownReads } from './sessions.ts'
 
@@ -154,7 +154,7 @@ export const batchListFirstScreen = async (browser: Browser, batch: string) => {
 
   check(
     'shows the overview in the same document after navigation',
-    (await painted(page.getByTestId('batch-note'))) &&
+    (await paintedSoon(page.getByTestId('batch-note'))) &&
       (await inPage<boolean>(page, 'window.__same === true')),
   )
   check(
@@ -303,7 +303,13 @@ export const hydrationPositions = async (browser: Browser, batch: string) => {
         : page.getByTestId('stage-key')
       const label = isList ? 'account trigger and the round in front' : 'current-stage control'
       const targets = isList
-        ? [anchor, page.getByTestId('front-dial'), page.getByTestId('enter-round')]
+        ? // drawn for a desk and for a phone, one of which is on screen
+          [
+            anchor,
+            ...['front-dial', 'enter-round'].map((id) =>
+              page.getByTestId(id).filter({ visible: true }),
+            ),
+          ]
         : [anchor, page.getByTestId('stage-left').filter({ visible: true })]
       let release!: () => void
       const scripts = new Promise<void>((resolve) => {
