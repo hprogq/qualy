@@ -29,14 +29,26 @@ export function prepareDocument(
       if (raw !== null) {
         const intent = JSON.parse(raw)
         const age = Date.now() - intent.at
+        // asked for by its address, or led to from there: home is where the server
+        // says it is, and whoever has something to answer first is sent to that
+        const visit = performance.getEntriesByType('navigation')[0]
+        const led = visit instanceof PerformanceNavigationTiming && visit.redirectCount > 0
         if (
           typeof intent.at === 'number' &&
           age >= 0 &&
           age < 600_000 &&
           (intent.target === undefined ||
+            led ||
             intent.target === `${location.pathname}${location.search}`)
         ) {
-          root.setAttribute('data-document-entrance', '')
+          const from = intent.from === 'narrow' || intent.from === 'wide' ? intent.from : ''
+          root.setAttribute('data-document-entrance', from)
+          // the page that was left goes out over this one (entrance.ts)
+          if (from !== '') {
+            const sheet = new CSSStyleSheet()
+            sheet.replaceSync('@view-transition{navigation:auto}')
+            document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+          }
         }
       }
     }

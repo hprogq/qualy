@@ -160,6 +160,13 @@
        every scroller in the product takes it from here. */
     scrollbar-color: color-mix(in oklab, var(--q-foreground) 24%, transparent) transparent;
   }
+  /* A page on several sheets of paper (@qualy/ui/sheaf) has what those lie on
+     for its ground. A window made larger is filled with that by the browser
+     before the page has been laid out in it, and a phone shows it past either
+     end of the page. */
+  html:has([data-sheaf]) {
+    background-color: var(--q-desk);
+  }
 }
 
 /* Product adjustments to widget baselines. The components layer sits above

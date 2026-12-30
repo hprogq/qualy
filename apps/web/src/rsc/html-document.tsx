@@ -7,6 +7,7 @@ import { earlyLayoutPreferences } from '@qualy/ui/layout-preference-spec'
 import { keepSayingWidth, settleWidthScript, type DrawnFor } from '@qualy/ui/drawn-width'
 import { DrawnWidth } from '@qualy/ui/use-mobile'
 import { UiProvider } from '@qualy/ui/provider'
+import { SheafOpening } from '@qualy/ui/sheaf/opening'
 import { primaryFont } from '@qualy/ui/primary-font'
 import { DocumentLocaleContext } from '@qualy/web-i18n'
 import { type ThemeChoice, ThemeProvider, useTheme, useHydrating } from '@qualy/web-runtime'
@@ -136,6 +137,7 @@ export function HtmlDocument({
             __html: `<aside class="qualy-browser-notice qualy-scripts-off"><h1>${escapeNotice(m.browser_scriptsOffTitle({}, { locale }))}</h1><p>${escapeNotice(m.browser_scriptsOffHint({}, { locale }))}</p></aside>`,
           }}
         />
+        <SheafOpening />
         <div id="root">
           <ReleaseRecoveryGate coordinator={releases} copy={bootstrapMessages}>
             <DocumentLocaleContext value={locale}>

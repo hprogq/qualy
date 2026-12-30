@@ -2,10 +2,11 @@ import { defineConfig } from 'vitest/config'
 import base from './vitest.browser.config.ts'
 
 // Engine-sensitive loading feedback, shared keyboard controls, areas that are
-// scrolled as they open and pages that cross over also run in WebKit. Pointer
-// focus, text selection, the pictures of a crossing and what a scroller does on
-// a change of overflow differ from Chromium; these tests guard the regressions
-// actually found there.
+// scrolled as they open, pages that cross over and the sheets one page leaves
+// for the next to come out of also run in WebKit. Pointer focus, text selection,
+// the pictures of a crossing, what a scroller does on a change of overflow and
+// when a style that asks what is on the page is asked again differ from
+// Chromium; these tests guard the regressions actually found there.
 
 const test = base.test!
 export default defineConfig({
@@ -21,6 +22,7 @@ export default defineConfig({
       'tests/overlay-widgets.browser.test.tsx',
       'tests/page-edge.browser.test.tsx',
       'tests/scroll-area.browser.test.tsx',
+      'tests/sheaf.browser.test.tsx',
     ],
     browser: {
       ...test.browser!,

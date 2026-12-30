@@ -11,6 +11,7 @@ const again = stylex.createTheme(tokens, {
   surfaceMuted: 'var(--q-surface-muted)',
   surfaceInset: 'var(--q-surface-inset)',
   surfaceElevated: 'var(--q-surface-elevated)',
+  desk: 'var(--q-desk)',
   border: 'var(--q-border)',
   divider: 'var(--q-divider)',
   input: 'var(--q-input)',

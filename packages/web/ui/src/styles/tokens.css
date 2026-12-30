@@ -25,6 +25,9 @@
      the faintest step below white that still reads as a step */
   --q-surface-inset: oklch(0.985 0.002 80);
   --q-surface-elevated: oklch(1 0 0);
+  /* what several sheets of paper lie on (@qualy/ui/sheaf): far enough below
+     white for the steps between them to show, and for nothing smaller */
+  --q-desk: oklch(0.957 0.0036 80);
   /* lines are alpha black, so they read the same on the page and on a
      card; two weights, because the lines do the layering now - the edge
      of a card or a table, and the lighter rule between its rows */
@@ -110,6 +113,7 @@
   --q-surface-muted: oklch(0.25 0.006 80);
   --q-surface-inset: oklch(0.19 0.006 80);
   --q-surface-elevated: oklch(0.24 0.006 80);
+  --q-desk: oklch(0.14 0.006 80);
   --q-border: oklch(1 0 0 / 0.1);
   --q-divider: oklch(1 0 0 / 0.06);
   --q-input: oklch(1 0 0 / 15%);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DOCUMENT_ENTRANCE_KEY,
   prepareDocumentEntrance,
@@ -50,5 +50,54 @@ describe('document entrance intent', () => {
       expect(root.hasAttribute('data-document-entrance')).toBe(false)
       expect(sessionStorage.getItem(DOCUMENT_ENTRANCE_KEY)).toBeNull()
     }
+  })
+
+  describe('from a page on several sheets', () => {
+    afterEach(() => {
+      vi.restoreAllMocks()
+      document.adoptedStyleSheets = []
+      document.querySelector('[data-sheaf]')?.remove()
+    })
+    const begin = (intent: object) => {
+      const root = document.createElement('div')
+      sessionStorage.setItem(DOCUMENT_ENTRANCE_KEY, JSON.stringify({ at: Date.now(), ...intent }))
+      prepareDocument(root, DOCUMENT_ENTRANCE_KEY)
+      return root.getAttribute('data-document-entrance')
+    }
+
+    it('says of what shape the front one was, for the next document to come out of', () => {
+      const page = document.createElement('div')
+      page.setAttribute('data-sheaf', 'wide')
+      document.body.append(page)
+      prepareDocumentEntrance(location.href)
+      expect(JSON.parse(sessionStorage.getItem(DOCUMENT_ENTRANCE_KEY)!)).toMatchObject({
+        from: 'wide',
+      })
+      // the picture of this page is asked for by both sides, and by no other navigation
+      expect(document.adoptedStyleSheets).toHaveLength(1)
+      const root = document.createElement('div')
+      prepareDocument(root, DOCUMENT_ENTRANCE_KEY)
+      expect(root.getAttribute('data-document-entrance')).toBe('wide')
+      expect(document.adoptedStyleSheets).toHaveLength(2)
+    })
+
+    it('takes no other word for a shape', () => {
+      expect(begin({ from: 'narrow' })).toBe('narrow')
+      expect(begin({ from: 'sideways' })).toBe('')
+      expect(begin({})).toBe('')
+    })
+
+    it('comes in where the server led on from what was asked for', () => {
+      const visit = (redirectCount: number) =>
+        vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+          Object.create(PerformanceNavigationTiming.prototype, {
+            redirectCount: { value: redirectCount },
+          }),
+        ])
+      visit(1)
+      expect(begin({ from: 'narrow', target: '/' })).toBe('narrow')
+      visit(0)
+      expect(begin({ from: 'narrow', target: '/' })).toBeNull()
+    })
   })
 })

@@ -14,7 +14,9 @@
 @import '@qualy/ui/theme.css';
 
 /* Identity changes open a new document. Animate that navigation before
-   hydration; a fresh external visit carries no entrance intent. */
+   hydration; a fresh external visit carries no entrance intent. A page that is
+   reached from one on several sheets comes out of those instead (SheafOpening),
+   while the picture of the page that was left goes out over it. */
 @keyframes qualy-document-entrance {
   from {
     opacity: 0;
@@ -23,9 +25,29 @@
     opacity: 1;
   }
 }
+@keyframes qualy-page-left {
+  to {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
-  html[data-document-entrance] #root {
+  html[data-document-entrance=''] #root {
     animation: qualy-document-entrance 240ms ease-out backwards;
+  }
+  html[data-document-entrance='narrow']::view-transition-group(root),
+  html[data-document-entrance='wide']::view-transition-group(root) {
+    animation-duration: 160ms;
+  }
+  html[data-document-entrance='narrow']::view-transition-old(root),
+  html[data-document-entrance='wide']::view-transition-old(root) {
+    z-index: 1;
+    mix-blend-mode: normal;
+    animation: qualy-page-left 160ms ease-out both;
+  }
+  html[data-document-entrance='narrow']::view-transition-new(root),
+  html[data-document-entrance='wide']::view-transition-new(root) {
+    mix-blend-mode: normal;
+    animation: none;
   }
 }
 
