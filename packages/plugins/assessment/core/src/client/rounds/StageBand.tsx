@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { waveAt, Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useComing } from '@qualy/ui/use-coming'
+import { useEnters } from '@qualy/ui/use-enters'
 import { useWhen, type When } from '@qualy/web-runtime/when'
 import type { FlowStage } from '../batch/flow.ts'
 import { useEndedDay } from './days.ts'
@@ -16,6 +19,10 @@ import * as m from '#messages'
 
 /** how far the turns reach by which the sheet goes over into it */
 const TURN = 15
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+const comesDown = stylex.keyframes({ from: { transform: 'scaleY(0)' } })
+/** what stands at the foot comes with the lower part of what is over it */
+const AFTER = 2
 
 const styles = stylex.create({
   band: {
@@ -87,6 +94,15 @@ const styles = stylex.create({
       height: TURN,
       backgroundImage: `radial-gradient(circle at 100% 100%, transparent 13.7px, ${paper.edge} 14.2px, ${paper.edge} 14.8px, ${tokens.surface} 15.3px)`,
     },
+  },
+  // the paper comes down to it
+  tabComes: {
+    transformOrigin: 'top',
+    animationName: { default: comesDown, [REDUCE]: 'none' },
+    animationDuration: '420ms',
+    animationDelay: '140ms',
+    animationTimingFunction: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    animationFillMode: 'backwards',
   },
   words: {
     display: 'grid',
@@ -168,6 +184,8 @@ export function StageBand({ round }: { round: Round }) {
   const when = useWhen(round.timezone)
   const ended = useEndedDay(round.timezone)
   const stages = stagesIn(round)
+  const enters = useEnters()
+  const coming = useComing()
   if (stages.length === 0) return <div {...stylex.props(styles.band)} />
   const words = (name: string, time: string | null, mark: ReactNode) => (
     <>
@@ -183,7 +201,8 @@ export function StageBand({ round }: { round: Round }) {
   return (
     <div data-testid="stage-band" {...stylex.props(styles.band)}>
       <ol aria-label={m.times_title()} {...stylex.props(styles.places)}>
-        {placesOf(stages).map((place) => {
+        {placesOf(stages).map((place, turn) => {
+          const comes = coming(AFTER + turn)
           if (place.kind === 'stage') {
             const stage = stages[place.index]!
             const here = stage.status === 'current'
@@ -194,8 +213,10 @@ export function StageBand({ round }: { round: Round }) {
                 {...(here ? { 'aria-current': 'step' as const } : {})}
                 {...stylex.props(styles.place, here && styles.here)}
               >
-                {here && <span aria-hidden {...stylex.props(styles.tab)} />}
-                <span {...stylex.props(styles.words, here && styles.wordsHere)}>
+                {here && (
+                  <span aria-hidden {...stylex.props(styles.tab, enters && styles.tabComes)} />
+                )}
+                <span {...stylex.props(styles.words, here && styles.wordsHere, comes)}>
                   {words(
                     stage.name,
                     timeOf(round, stages, place.index, when, ended),
@@ -213,7 +234,7 @@ export function StageBand({ round }: { round: Round }) {
             <li key={place.kind} data-gathered={count} {...stylex.props(styles.place)}>
               <RoundTimes round={round}>
                 {(key) => (
-                  <button type="button" {...key} {...stylex.props(styles.words, styles.key)}>
+                  <button type="button" {...key} {...stylex.props(styles.words, styles.key, comes)}>
                     {words(
                       (behind ? m.times_behind : m.times_more)({ count }),
                       at === null
@@ -244,6 +265,24 @@ export function StageBand({ round }: { round: Round }) {
           )
         })}
       </ol>
+    </div>
+  )
+}
+
+/** the foot of the page before its stages are known */
+export function StageBandOutline() {
+  return (
+    <div {...stylex.props(styles.band)}>
+      <div {...stylex.props(styles.places)}>
+        {[64, 52, 76, 58, 40].map((wide, at) => (
+          <span key={wide} {...stylex.props(styles.place)}>
+            <span {...stylex.props(styles.words, waveAt(at + 2))}>
+              <Words w={wide} h={11} />
+              <Words w={82} h={9} xstyle={styles.time} />
+            </span>
+          </span>
+        ))}
+      </div>
     </div>
   )
 }

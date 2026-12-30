@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { ArrowRightIcon, CalendarRangeIcon } from 'lucide-react'
+import { entrance } from '@qualy/ui/entrance'
 import { Bone, OutlineRing } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { FlowStage } from '../batch/flow.ts'
@@ -63,19 +64,33 @@ const styles = stylex.create({
   rows: { display: 'grid', width: '100%', gap: 16 },
 })
 
-export function TimeSide({ stages, stand }: { stages: readonly FlowStage[]; stand: Stand }) {
+export function TimeSide({
+  stages,
+  stand,
+  comes,
+}: {
+  stages: readonly FlowStage[]
+  stand: Stand
+  /** the page is come to: all of it but the ring, which has an entrance of its own */
+  comes: boolean
+}) {
+  const turn = (at: number) => comes && entrance.rises(at, '70ms')
   if (stages.length === 0) return null
   const scale = scaleOf(stages, stand.now, PIECES)
   return (
     <section aria-label={m.times_title()} data-testid="time-side" {...stylex.props(styles.side)}>
       {stand.stage !== null && (
         <div {...stylex.props(styles.dial)}>
-          <StandDial stand={stand} size={156} />
-          <span>{stand.ends ?? (stand.index < stages.length - 1 ? m.desk_noEnd() : null)}</span>
+          <StandDial stand={stand} size={156} comes={comes} />
+          <span {...stylex.props(turn(3))}>
+            {stand.ends ?? (stand.index < stages.length - 1 ? m.desk_noEnd() : null)}
+          </span>
         </div>
       )}
-      <Modes />
-      <div {...stylex.props(styles.lists)}>
+      <div {...stylex.props(turn(2))}>
+        <Modes />
+      </div>
+      <div {...stylex.props(styles.lists, turn(3))}>
         <div {...stylex.props(kept.stage)}>
           <StageList stages={stages} stand={stand} />
         </div>
@@ -87,7 +102,7 @@ export function TimeSide({ stages, stand }: { stages: readonly FlowStage[]; stan
         type="button"
         aria-haspopup="dialog"
         onClick={() => openTimes()}
-        {...stylex.props(styles.all)}
+        {...stylex.props(styles.all, turn(4))}
       >
         <CalendarRangeIcon aria-hidden {...stylex.props(styles.glyph)} />
         {m.times_all()}

@@ -35,6 +35,22 @@ const messageOwner = (() => {
   }
 })()
 
+/**
+ * What a server hands to a page only for some of those who open it: the table of
+ * the rounds, for whoever has chosen it. All that one server module names is one
+ * group otherwise, and the page of everybody else would come with it.
+ */
+const APART = /[\\/]client[\\/]rounds[\\/](?:ListOutline|RoundsList)\.tsx$/
+
+/** the group a client module goes into, for those that are not to go with their page */
+export const clientGroupOf = ({
+  normalizedId,
+  serverChunk,
+}: {
+  readonly normalizedId: string
+  readonly serverChunk: string
+}): string | undefined => (APART.test(normalizedId) ? `${serverChunk}-apart` : undefined)
+
 export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = {
   groups: [
     // Two leaves every document loads before anything else, each its own
@@ -102,7 +118,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:autofill|column-widths|heading-rank|link-styles|tip|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-ahead|use-arrival|use-enters|use-hydrating|use-keyboard-room|use-lingering|use-mobile|use-page-edge|use-still|use-unfolding)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|outline[\\/][a-z-]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks|trail|way-back)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:autofill|column-widths|entrance|heading-rank|link-styles|tip|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-ahead|use-arrival|use-carried|use-coming|use-enters|use-hydrating|use-keyboard-room|use-light|use-lingering|use-mobile|use-page-edge|use-still|use-unfolding)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|outline[\\/][a-z-]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks|trail|way-back)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
@@ -266,7 +282,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // and what it waits for. What opens one is fetched when one is opened.
     {
       name: 'claim-shape',
-      test: /[\\/]assessment[\\/]core[\\/]src[\\/]client[\\/](?:claims[\\/](?:model|words|state-words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)|desk[\\/](?:stages|tasks))\.tsx?$/,
+      test: /[\\/]assessment[\\/]core[\\/]src[\\/](?:phase[\\/]taking|client[\\/](?:claims[\\/](?:model|words|state-words|owed|activity|ClaimName|ClaimRing|ActMark|own[\\/]window)|desk[\\/](?:stages|tasks)))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },

@@ -2,12 +2,15 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
+import { entrance } from '@qualy/ui/entrance'
+import { Words } from '@qualy/ui/outline'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { action_retry } from '@qualy/web-i18n/messages'
 import { yearIn } from './days.ts'
 import { rounds as at } from './rounds.stylex.ts'
 import { endedAtOf, type Others, type Round } from './round.ts'
-import { RoundLine } from './RoundLine.tsx'
+import { LineOutline, RoundLine } from './RoundLine.tsx'
 import { useRestEnded } from './use-rest.ts'
 import * as m from '#messages'
 
@@ -22,6 +25,8 @@ import * as m from '#messages'
 const BY_YEAR = 6
 /** how tall the name of a group is where it stays */
 const NAME = 40
+/** as many come one after another with the page as are seen of them at most */
+const COME = 14
 
 const styles = stylex.create({
   group: { display: 'contents' },
@@ -46,6 +51,8 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
   nameHand: { marginBlockStart: 8, paddingInlineStart: 15 },
+  nameWords: { display: 'flex', alignItems: 'center', gap: 9 },
+  nameWaits: { gap: 0 },
   // over the lines that go by under it, whose ground it has
   stays: {
     position: { default: 'sticky', [at.under]: 'static' },
@@ -193,6 +200,7 @@ function Group({
   scroller,
   first,
   another = false,
+  turn,
   hand,
   corner,
   children,
@@ -205,6 +213,8 @@ function Group({
   first: boolean
   /** a group comes after it */
   another?: boolean
+  /** its name comes with the first of its rounds */
+  turn: number | undefined
   hand: boolean
   corner: boolean
   children: ReactNode
@@ -233,7 +243,9 @@ function Group({
     <section data-testid={`rounds-${id}`} aria-label={name} {...stylex.props(styles.group)}>
       <h2 data-apart={apart ?? undefined} {...stylex.props(drawn, apart !== null && styles.leads)}>
         {apart === null ? (
-          words
+          <span {...stylex.props(styles.nameWords, turn !== undefined && entrance.comes(turn))}>
+            {words}
+          </span>
         ) : (
           <GroupKey
             label={name}
@@ -305,10 +317,12 @@ function GroupKey({
 function Ended({
   rounds,
   byYear,
+  turnOf,
   hand,
 }: {
   rounds: readonly Round[]
   byYear: boolean
+  turnOf: (round: Round | undefined) => number | undefined
   hand: boolean
 }) {
   const years: { readonly year: number | null; readonly rounds: Round[] }[] = []
@@ -330,6 +344,7 @@ function Ended({
           <RoundLine
             key={round.id}
             round={round}
+            turn={turnOf(round)}
             hand={hand}
             dated={byYear && year !== null ? 'in-year' : 'whole'}
           />
@@ -385,6 +400,19 @@ export function Groups({
     return () => observer.disconnect()
   }, [scroller, waiting, over.length])
   const byYear = !found && ended.total > BY_YEAR
+  // those that are here when it comes; what is added to them later is simply there
+  const enters = useEnters()
+  const [turns] = useState(
+    () =>
+      new Map(
+        (enters ? [...running.items, ...drafts.items, ...over].slice(0, COME) : []).map(
+          // a ring may be on its way over the first of them (FrontDial.tsx)
+          ({ id }, at) => [id, at + 3],
+        ),
+      ),
+  )
+  const turnOf = (round: Round | undefined) =>
+    round === undefined ? undefined : turns.get(round.id)
   const all = (status: 'active' | 'draft', shown: number, total: number, words: string) =>
     onAll !== undefined &&
     total > shown && (
@@ -403,6 +431,7 @@ export function Groups({
           id="running"
           name={found || frontEnded ? m.status_active() : m.rounds_others()}
           many={running.total === 0 ? null : running.total}
+          turn={turnOf(running.items[0])}
           first
           {...common}
         >
@@ -413,7 +442,13 @@ export function Groups({
           ) : (
             <ul {...sheet}>
               {running.items.map((round, at) => (
-                <RoundLine key={round.id} round={round} ruled={at > 0} hand={hand} />
+                <RoundLine
+                  key={round.id}
+                  round={round}
+                  turn={turnOf(round)}
+                  ruled={at > 0}
+                  hand={hand}
+                />
               ))}
             </ul>
           )}
@@ -430,13 +465,14 @@ export function Groups({
           id="drafts"
           name={m.status_draft()}
           many={drafts.total}
+          turn={turnOf(drafts.items[0])}
           first={running.items.length === 0 && !frontEnded}
           another={over.length > 0}
           {...common}
         >
           <ul {...stylex.props(styles.ground)}>
             {drafts.items.map((round) => (
-              <RoundLine key={round.id} round={round} hand={hand} />
+              <RoundLine key={round.id} round={round} turn={turnOf(round)} hand={hand} />
             ))}
           </ul>
           {all(
@@ -452,10 +488,11 @@ export function Groups({
           id="ended"
           name={frontEnded && !found ? m.rounds_othersEnded() : m.status_archived()}
           many={ended.total}
+          turn={turnOf(over[0])}
           first={running.items.length === 0 && drafts.items.length === 0 && !frontEnded}
           {...common}
         >
-          <Ended rounds={over} byYear={byYear} hand={hand} />
+          <Ended rounds={over} byYear={byYear} turnOf={turnOf} hand={hand} />
           {rest.failed && (
             <div role="status" {...stylex.props(styles.again)}>
               {m.rounds_moreFailed()}
@@ -466,6 +503,43 @@ export function Groups({
           )}
           {rest.more && <div ref={sentinel} aria-hidden {...stylex.props(styles.sentinel)} />}
         </Group>
+      )}
+    </>
+  )
+}
+
+/** the groups before any of the rounds is known: as few as there were, or some under way and some that are over */
+export function GroupsOutline({
+  few,
+  hand = false,
+  corner = false,
+}: {
+  few?: number
+  hand?: boolean
+  corner?: boolean
+}) {
+  const name = (wide: number) => (
+    <Words
+      w={wide}
+      h={12}
+      xstyle={[styles.name, hand && styles.nameHand, corner && styles.nameCorner, styles.nameWaits]}
+    />
+  )
+  const lines = (from: number, to: number, bare: boolean) =>
+    Array.from({ length: to - from }, (_, at) => (
+      <LineOutline key={at} at={from + at} bare={bare} hand={hand} />
+    ))
+  return (
+    <>
+      {name(86)}
+      <div {...stylex.props(styles.sheet, hand && styles.sheetHand, corner && styles.sheetCorner)}>
+        {lines(0, few ?? 3, false)}
+      </div>
+      {few === undefined && (
+        <>
+          {name(56)}
+          <div {...stylex.props(styles.ground)}>{lines(3, 5, true)}</div>
+        </>
       )}
     </>
   )

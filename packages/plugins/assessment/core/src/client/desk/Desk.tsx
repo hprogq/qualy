@@ -12,9 +12,12 @@ import {
 import { useQuery } from '@qualy/web-runtime/query'
 import { AsyncSection } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
+import { entrance } from '@qualy/ui/entrance'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
+import { useArrives } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { roundNoticeSlot } from '../../surfaces.ts'
 import { assessmentApi } from '../api.ts'
 import { owesAdministration, useAdminAlerts } from '../batch/admin-alerts.ts'
@@ -146,6 +149,12 @@ function Page({
   const failures = useLoadFailure()
   const navigate = usePageNavigate()
   const listed = useList()
+  // After the ring of the round, which goes over the head of the page to its place.
+  // What takes the place of an outline has a way of its own to do that.
+  const enters = useEnters()
+  const arrives = useArrives()
+  const comesIn = enters && !arrives
+  const comes = (turn: number) => stylex.props(comesIn && entrance.rises(turn, '70ms'))
   const now = useNow()
   const when = useWhen()
   const { personal, review, manage } = batch.capabilities
@@ -288,6 +297,7 @@ function Page({
                     stages={stages}
                     stand={stand}
                     note={noted}
+                    comes={comesIn}
                     onFile={
                       personal ? () => navigate('assessment/batch-my-entries', { params }) : null
                     }
@@ -300,129 +310,143 @@ function Page({
                   {...stylex.props(styles.works)}
                 >
                   {preparing && (
-                    <SetupList
-                      batch={batch}
-                      stages={plan.data?.timeline.length}
-                      items={
-                        questions.data?.items.filter((item) => item.status === 'active').length
-                      }
-                    />
-                  )}
-                  {(!preparing || tasks.length > 0) && (
-                    <TaskList
-                      tasks={tasks}
-                      now={now}
-                      pending={desk.isPending || (manage && alerts.pending)}
-                      busy={busy}
-                      clear={clear}
-                      failed={
-                        manage && alerts.failed
-                          ? { retrying: alerts.retrying, retry: alerts.retry }
-                          : null
-                      }
-                      before={
-                        <UiSlot
-                          token={roundNoticeSlot}
-                          context={{ batchId: batch.id, personal, manage }}
-                          waitForFirstPaint
-                        />
-                      }
-                      onOpen={(task) =>
-                        task.entryId === null
-                          ? go(task)
-                          : onMean?.({ act: 'open', id: task.entryId })
-                      }
-                      onAct={(task) =>
-                        task.entryId === null
-                          ? go(task)
-                          : onMean?.({ act: 'proceed', id: task.entryId })
-                      }
-                      onDrop={(task) => {
-                        if (task.entryId !== null) onMean?.({ act: 'giveUp', id: task.entryId })
-                      }}
-                    />
-                  )}
-                  {showsNews && (
-                    <DeskPart
-                      title={m.desk_news()}
-                      testId="desk-news"
-                      pending={news.isPending}
-                      failed={againFor(news)}
-                      {...(unread.size === 0 ? {} : { about: <UnreadCount many={unread.size} /> })}
-                      {...(unread.size === 0
-                        ? {}
-                        : {
-                            tail: (
-                              <Button
-                                variant="ghost"
-                                disabled={readAll.isPending}
-                                onClick={() => readAll.mutate()}
-                                className={stylex.props(styles.read).className}
-                              >
-                                {m.desk_readAll()}
-                              </Button>
-                            ),
-                          })}
-                      more={{
-                        label: m.desk_toLog(),
-                        go: () =>
-                          navigate('assessment/batch-my-entries', {
-                            params,
-                            search: { open: 'log' },
-                          }),
-                      }}
-                    >
-                      <News
-                        rows={rows}
-                        unread={unread}
-                        worthOf={(id) => worth.get(id)}
-                        onOpen={(id) => onMean?.({ act: 'open', id })}
-                      />
-                    </DeskPart>
-                  )}
-                  {showsJudged && (
-                    <DeskPart
-                      title={m.desk_judged()}
-                      testId="desk-judged"
-                      pending={judged.isPending}
-                      failed={againFor(judged)}
-                      {...((desk.data?.reviewer?.judgedToday ?? 0) === 0
-                        ? {}
-                        : {
-                            about: m.desk_judgedToday({
-                              count: desk.data?.reviewer?.judgedToday ?? 0,
-                            }),
-                          })}
-                      more={
-                        judged.data?.items.length === 0
-                          ? undefined
-                          : {
-                              label: m.bench_endRecord(),
-                              go: () =>
-                                navigate('assessment/batch-reviews', {
-                                  params,
-                                  search: { view: 'done' },
-                                }),
-                            }
-                      }
-                    >
-                      <Judged
-                        rows={judged.data?.items ?? []}
-                        now={now}
-                        onOpen={(instanceId) =>
-                          navigate('assessment/review-instance', {
-                            params: { batchId: batch.id, instanceId },
-                          })
+                    <div {...comes(1)}>
+                      <SetupList
+                        batch={batch}
+                        stages={plan.data?.timeline.length}
+                        items={
+                          questions.data?.items.filter((item) => item.status === 'active').length
                         }
                       />
-                    </DeskPart>
+                    </div>
+                  )}
+                  {(!preparing || tasks.length > 0) && (
+                    <div {...comes(1)}>
+                      <TaskList
+                        tasks={tasks}
+                        now={now}
+                        pending={desk.isPending || (manage && alerts.pending)}
+                        busy={busy}
+                        clear={clear}
+                        failed={
+                          manage && alerts.failed
+                            ? { retrying: alerts.retrying, retry: alerts.retry }
+                            : null
+                        }
+                        before={
+                          <UiSlot
+                            token={roundNoticeSlot}
+                            context={{ batchId: batch.id, personal, manage }}
+                            waitForFirstPaint
+                          />
+                        }
+                        onOpen={(task) =>
+                          task.entryId === null
+                            ? go(task)
+                            : onMean?.({ act: 'open', id: task.entryId })
+                        }
+                        onAct={(task) =>
+                          task.entryId === null
+                            ? go(task)
+                            : onMean?.({ act: 'proceed', id: task.entryId })
+                        }
+                        onDrop={(task) => {
+                          if (task.entryId !== null) onMean?.({ act: 'giveUp', id: task.entryId })
+                        }}
+                      />
+                    </div>
+                  )}
+                  {showsNews && (
+                    <div {...comes(2)}>
+                      <DeskPart
+                        title={m.desk_news()}
+                        testId="desk-news"
+                        pending={news.isPending}
+                        failed={againFor(news)}
+                        {...(unread.size === 0
+                          ? {}
+                          : { about: <UnreadCount many={unread.size} /> })}
+                        {...(unread.size === 0
+                          ? {}
+                          : {
+                              tail: (
+                                <Button
+                                  variant="ghost"
+                                  disabled={readAll.isPending}
+                                  onClick={() => readAll.mutate()}
+                                  className={stylex.props(styles.read).className}
+                                >
+                                  {m.desk_readAll()}
+                                </Button>
+                              ),
+                            })}
+                        more={{
+                          label: m.desk_toLog(),
+                          go: () =>
+                            navigate('assessment/batch-my-entries', {
+                              params,
+                              search: { open: 'log' },
+                            }),
+                        }}
+                      >
+                        <News
+                          rows={rows}
+                          unread={unread}
+                          worthOf={(id) => worth.get(id)}
+                          onOpen={(id) => onMean?.({ act: 'open', id })}
+                        />
+                      </DeskPart>
+                    </div>
+                  )}
+                  {showsJudged && (
+                    <div {...comes(3)}>
+                      <DeskPart
+                        title={m.desk_judged()}
+                        testId="desk-judged"
+                        pending={judged.isPending}
+                        failed={againFor(judged)}
+                        {...((desk.data?.reviewer?.judgedToday ?? 0) === 0
+                          ? {}
+                          : {
+                              about: m.desk_judgedToday({
+                                count: desk.data?.reviewer?.judgedToday ?? 0,
+                              }),
+                            })}
+                        more={
+                          judged.data?.items.length === 0
+                            ? undefined
+                            : {
+                                label: m.bench_endRecord(),
+                                go: () =>
+                                  navigate('assessment/batch-reviews', {
+                                    params,
+                                    search: { view: 'done' },
+                                  }),
+                              }
+                        }
+                      >
+                        <Judged
+                          rows={judged.data?.items ?? []}
+                          now={now}
+                          onOpen={(instanceId) =>
+                            navigate('assessment/review-instance', {
+                              params: { batchId: batch.id, instanceId },
+                            })
+                          }
+                        />
+                      </DeskPart>
+                    </div>
                   )}
                 </div>
               </div>
               <aside {...stylex.props(styles.side)}>
-                {plan.isPending ? <TimeSideOutline /> : <TimeSide stages={stages} stand={stand} />}
+                {plan.isPending ? (
+                  <TimeSideOutline />
+                ) : (
+                  <TimeSide stages={stages} stand={stand} comes={comesIn} />
+                )}
                 {note !== '' && (
-                  <div {...stylex.props(styles.note)}>
+                  <div {...stylex.props(styles.note, comesIn && entrance.rises(4, '70ms'))}>
                     <DeskNote text={note} drawn={drawn} />
                   </div>
                 )}

@@ -3,11 +3,13 @@ import * as stylex from '@stylexjs/stylex'
 import { ChevronRightIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { InLevel, FolioKey } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
+import { Bone } from '@qualy/ui/outline'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useComing } from '@qualy/ui/use-coming'
 import { usePageTitle } from '@qualy/web-runtime'
 import { Front } from './Front.tsx'
-import { Groups } from './Groups.tsx'
+import { Groups, GroupsOutline } from './Groups.tsx'
 import {
   answered,
   type FrontRounds,
@@ -19,6 +21,7 @@ import {
 } from './round.ts'
 import { RoundTimes } from './RoundTimes.tsx'
 import { SeekRounds } from './SeekRounds.tsx'
+import type { Drawn } from './view.ts'
 import * as m from '#messages'
 
 // The page on a phone: the same things on the middle line, one under another,
@@ -71,6 +74,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
+  stagesWait: { cursor: 'default' },
   pieces: { display: 'flex', flexShrink: 0, gap: 3.5 },
   piece: { width: 6, height: 13, borderRadius: 1.5 },
   // of very many stages the pieces give way, and the words tell how many there are
@@ -98,12 +102,13 @@ const WIDE_PIECES = 10
 
 function Stages({ round }: { round: Round }) {
   const { timeline } = round
+  const coming = useComing()
   if (timeline.length === 0) return null
   const here = timeline.findIndex(({ status }) => status === 'current')
   return (
     <RoundTimes round={round}>
       {(key) => (
-        <button type="button" {...key} {...stylex.props(styles.stages)}>
+        <button type="button" {...key} {...stylex.props(styles.stages, coming(4))}>
           <span aria-hidden {...stylex.props(styles.pieces)}>
             {timeline.slice(0, 24).map((stage) => (
               <i
@@ -234,6 +239,39 @@ export function RoundsHand({
             </div>
           )}
         </>
+      )}
+    </div>
+  )
+}
+
+const nothing = () => undefined
+
+/** the same before any of the rounds is known, laid out as it was the last time */
+export function HandOutline({
+  drawn: { beside, creates },
+  children,
+}: {
+  drawn: Drawn
+  /** what stands for the round in front */
+  children: ReactNode
+}) {
+  return (
+    <div {...stylex.props(styles.page)}>
+      <HandHead
+        seeking={false}
+        onSeeking={beside === 0 ? undefined : nothing}
+        onNew={creates ? nothing : undefined}
+      />
+      <div {...stylex.props(styles.first)}>
+        {children}
+        <div {...stylex.props(styles.stages, styles.stagesWait)}>
+          <Bone w={168} h={13} />
+        </div>
+      </div>
+      {beside !== 0 && (
+        <div {...stylex.props(styles.others)}>
+          <GroupsOutline hand {...(beside === 'side' ? {} : { few: beside })} />
+        </div>
       )}
     </div>
   )

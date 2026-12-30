@@ -1,6 +1,8 @@
+import type { Ref } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { type RingComes, runningDown } from '../times/running-down.ts'
 
 // How much of the stage in force is left, as a dial of pieces: dark is what
 // is left of it. A stage nobody has set an end to has none to run out: its
@@ -30,6 +32,8 @@ export function StageDial({
   small,
   label,
   size,
+  comes = false,
+  ref,
 }: {
   /** how much of it has gone, from 0 to 1; null where it has no end */
   spent: number | null
@@ -40,10 +44,14 @@ export function StageDial({
   small: string | null
   label: string
   size: number
+  /** it is come to, and runs down to what is left before its reader's eyes, or fills where a faint one stood */
+  comes?: RingComes
+  ref?: Ref<SVGSVGElement>
 }) {
   const gone = spent === null ? 0 : Math.min(PIECES - 1, Math.floor(spent * PIECES))
   return (
     <svg
+      ref={ref}
       viewBox="0 0 252 252"
       width={size}
       height={size}
@@ -71,6 +79,12 @@ export function StageDial({
                 : due
                   ? styles.due
                   : styles.left,
+            runningDown(piece, {
+              from: comes,
+              gone: spent === null ? null : gone,
+              pieces: PIECES,
+              isDue: due,
+            }),
           )}
         />
       ))}

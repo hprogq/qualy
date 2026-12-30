@@ -7,9 +7,11 @@ import type { GivenCuts } from './Broken.tsx'
 import { cutsOf } from './cuts.ts'
 import { frontRead, listRead, roundsPlaceOf } from './reads.ts'
 import type { FrontRounds } from './round.ts'
+import { ListOutline } from './ListOutline.tsx'
+import { RoundsList } from './RoundsList.tsx'
 import { RoundsOutline } from './RoundsOutline.tsx'
 import RoundsPage from './RoundsPage.tsx'
-import { viewSaid } from './view.ts'
+import { drawnSaid } from './view.ts'
 
 // The page of rounds as a server draws it (docs/adr/0012-rsc-data-mode.md):
 // the way its reader last looked at it, with what that way shows, and with
@@ -29,13 +31,16 @@ export default function Rounds() {
   const place = roundsPlaceOf((key) => url.searchParams.get(key))
   // a phone has no table, whatever was chosen elsewhere
   const hand = width !== undefined && width.px < 768
-  const view = !hand && (place.listed || viewSaid(cookie) === 'list') ? 'list' : 'front'
-  return firstScreen(<RoundsOutline view={view} />, async () => {
+  const drawn = drawnSaid(cookie)
+  const view = !hand && (place.listed || drawn.view === 'list') ? 'list' : 'front'
+  const outline = view === 'list' ? <ListOutline drawn={drawn} /> : <RoundsOutline drawn={drawn} />
+  return firstScreen(outline, async () => {
     const reads = readsOf(assessmentApi, 'assessment')
     if (view === 'list') {
       const input = listRead(place)
       return {
-        page: <RoundsPage drawn="list" />,
+        // whoever opens the page as a table has it with the page
+        page: <RoundsPage drawn={drawn} table={RoundsList} />,
         reads: [reads.one('listRounds', input, (client) => client.assessment.listRounds(input))],
       }
     }
@@ -57,6 +62,6 @@ export default function Rounds() {
         return read.kind === 'answer' ? cutsIn(read.value as FrontRounds) : {}
       }),
     ) as GivenCuts
-    return { page: <RoundsPage drawn="front" cuts={cuts} />, reads: asked }
+    return { page: <RoundsPage drawn={drawn} cuts={cuts} />, reads: asked }
   })
 }

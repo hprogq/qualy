@@ -82,7 +82,7 @@ export function RoundsDesk({
       data-others={many}
       {...stylex.props(desk.desk, many > 0 && (few ? desk.besideFew : desk.beside))}
     >
-      <div {...stylex.props(desk.sheet)}>
+      <div data-slot="front-sheet" {...stylex.props(desk.sheet)}>
         {head}
         <Front round={inFront} />
         <StageBand round={inFront} />

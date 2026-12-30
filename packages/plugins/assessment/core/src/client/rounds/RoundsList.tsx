@@ -1,3 +1,5 @@
+'use client'
+
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'

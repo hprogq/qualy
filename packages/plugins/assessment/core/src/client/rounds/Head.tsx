@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { LayoutPanelLeftIcon, ListIcon } from 'lucide-react'
+import { LayoutPanelLeftIcon, ListIcon, PlusIcon } from 'lucide-react'
+import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
 import { usePageTitle } from '@qualy/web-runtime'
+import { fetchTable, withTable } from './the-table.ts'
 import { chooseView, type RoundsView } from './view.ts'
 import * as m from '#messages'
 
@@ -86,9 +88,16 @@ export function ViewSwitch({
               aria-label={name}
               aria-pressed={view === way}
               data-view={way}
+              // a moment before it is asked for
+              onPointerEnter={() => void fetchTable()}
+              onFocus={() => void fetchTable()}
               onClick={() => {
-                chooseView(way)
-                onView(way)
+                const change = () => {
+                  chooseView(way)
+                  onView(way)
+                }
+                if (way === 'list') withTable(change)
+                else change()
               }}
               {...stylex.props(styles.way, view === way && styles.chosen)}
             >
@@ -112,5 +121,15 @@ export function RoundsHead({ ways, children }: { ways?: ReactNode; children?: Re
       {ways}
       <div {...stylex.props(styles.tools)}>{children}</div>
     </header>
+  )
+}
+
+/** the key for another round, before the page is there to make one */
+export function NewKeyOutline() {
+  return (
+    <Button variant="outline" data-slot="new-outline">
+      <PlusIcon aria-hidden />
+      {m.batch_new()}
+    </Button>
   )
 }

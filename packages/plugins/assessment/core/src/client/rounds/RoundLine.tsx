@@ -1,6 +1,11 @@
+import { useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { entrance } from '@qualy/ui/entrance'
+import { Bone, Words, waveAt } from '@qualy/ui/outline'
 import { PageLink } from '@qualy/web-runtime'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useCarried } from '@qualy/ui/use-carried'
+import { ringOf, standsAlready } from '../times/running-down.ts'
 import { useStand } from '../times/stand.ts'
 import { Broken } from './Broken.tsx'
 import { Counts } from './Counts.tsx'
@@ -28,6 +33,9 @@ const styles = stylex.create({
     backgroundColor: { default: 'transparent', ':hover': tokens.hoverSurface },
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
   },
+  // grey, there is one thing in a line of words and no gap before it
+  waits: { backgroundColor: 'transparent' },
+  waitsSays: { columnGap: 0 },
   // over, or not begun: it stands on the ground, and not on a sheet of its own
   bare: { paddingBlock: 9, borderRadius: 11 },
   ruled: {
@@ -70,6 +78,7 @@ export function RoundLine({
   ruled = false,
   hand = false,
   dated = 'whole',
+  turn,
 }: {
   round: Round
   /** another stands over it on the same sheet */
@@ -77,10 +86,15 @@ export function RoundLine({
   hand?: boolean
   /** the year is said over it, and is not said again */
   dated?: 'whole' | 'in-year'
+  /** which of those that come with the page it is; none for one that is added to it */
+  turn?: number | undefined
 }) {
   const day = useEndedDay(round.timezone)
   const stand = useStand(stagesIn(round), round.status, round.timezone)
   const bare = round.status !== 'active'
+  const ring = useRef<HTMLSpanElement>(null)
+  useCarried(ringOf(round.id), ring, { onCarried: () => standsAlready(ring.current) })
+  const comes = turn !== undefined && entrance.comes(turn)
   const ended = endedAtOf(round)
   const says =
     round.status === 'draft' ? (
@@ -114,10 +128,10 @@ export function RoundLine({
           ruled && !bare && styles.ruled,
         )}
       >
-        <span {...stylex.props(styles.ring, bare && styles.ringBare)}>
+        <span ref={ring} {...stylex.props(styles.ring, bare && styles.ringBare, comes)}>
           <RoundRing status={round.status} stand={stand} size={30} />
         </span>
-        <span {...stylex.props(styles.words)}>
+        <span {...stylex.props(styles.words, comes)}>
           <span
             {...stylex.props(
               styles.name,
@@ -133,5 +147,46 @@ export function RoundLine({
         </span>
       </PageLink>
     </li>
+  )
+}
+
+/** one of them before it is known, as tall as one with a name of two lines, or of one where it is over */
+export function LineOutline({
+  at,
+  bare = false,
+  hand = false,
+}: {
+  /** which of them it is, from the top of the page */
+  at: number
+  bare?: boolean
+  hand?: boolean
+}) {
+  const name = [
+    styles.name,
+    bare && styles.nameBare,
+    hand && styles.nameHand,
+    hand && bare && styles.nameHandBare,
+  ]
+  return (
+    <span
+      {...stylex.props(
+        styles.line,
+        styles.waits,
+        bare && styles.bare,
+        hand && styles.hand,
+        hand && bare && styles.handBare,
+        at > 0 && !bare && styles.ruled,
+        waveAt(at),
+      )}
+    >
+      <span {...stylex.props(styles.ring, bare && styles.ringBare)}>
+        <Bone round w={30} h={30} />
+      </span>
+      <span {...stylex.props(styles.words)}>
+        <Words w="84%" h={12} xstyle={name} />
+        {!bare && <Words w="58%" h={12} xstyle={name} />}
+        <Words w={bare ? 96 : '66%'} h={10} xstyle={[styles.says, styles.waitsSays]} />
+      </span>
+    </span>
   )
 }

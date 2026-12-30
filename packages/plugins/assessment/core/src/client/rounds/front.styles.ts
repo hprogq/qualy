@@ -29,6 +29,22 @@ export const front = stylex.create({
     marginBlockStart: { default: 32, [at.mid]: 26, [at.low]: 20 },
   },
   wordsHand: { marginBlockStart: 26 },
+  // as tall as a name of two lines, and as wide and tall as the key
+  nameRoom: {
+    display: 'flex',
+    height: { default: 104, [at.mid]: 88, [at.low]: 76 },
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+  },
+  nameRoomHand: { height: 74 },
+  keyRoom: {
+    width: 138,
+    height: { default: 48, [at.mid]: 46, [at.low]: 44 },
+    marginBlockStart: { default: 27, [at.mid]: 22, [at.low]: 18 },
+    borderRadius: 12,
+  },
+  keyRoomHand: { width: '100%', height: 50, marginBlockStart: 22, borderRadius: 13 },
   name: {
     display: '-webkit-box',
     WebkitBoxOrient: 'vertical',

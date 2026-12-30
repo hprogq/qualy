@@ -19,7 +19,7 @@ import {
 import { qualyChunkGraph } from '../../packages/build/web/src/chunk-graph.ts'
 import { qualyChunkIdentity } from './chunk-identity.ts'
 import { opensWithClientDirective } from '../../packages/build/web/src/client-directive.ts'
-import { chunkPools } from './chunk-pools.ts'
+import { chunkPools, clientGroupOf } from './chunk-pools.ts'
 import { touchStyles } from './touch-styles.ts'
 import {
   DOCUMENT_HOST_MODULES,
@@ -246,6 +246,7 @@ export default defineConfig(({ command, mode }) => ({
         ssr: './src/rsc/entry.ssr.tsx',
         client: './src/rsc/entry.browser.tsx',
       },
+      clientChunks: clientGroupOf,
     }),
     qualyChunkIdentity(repoRoot),
     // The browser's half fails here, rather than in a visitor's browser,

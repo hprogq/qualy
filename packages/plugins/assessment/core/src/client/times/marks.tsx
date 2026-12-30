@@ -9,6 +9,7 @@ import { useEnters } from '@qualy/ui/use-enters'
 import type { PhaseGatedCode } from '../../permission-codes.ts'
 import type { FlowStage } from '../batch/flow.ts'
 import { standingOf, windowsOf } from './acts.ts'
+import { type RingComes, runningDown } from './running-down.ts'
 import type { Scale } from './scale.ts'
 
 // Time as it is drawn everywhere in a round: pieces of one size, dark for what
@@ -159,6 +160,7 @@ export function LeftRing({
   full,
   due = false,
   still = 'running',
+  comes = false,
   drawn,
   children,
 }: {
@@ -170,6 +172,8 @@ export function LeftRing({
   due?: boolean
   /** where nothing of it runs out, all of it is of one tone: it goes on, it is over, or it has not begun */
   still?: 'running' | 'over' | 'spent'
+  /** it is come to, and runs down to what is left before its reader's eyes, or fills where a faint one stood */
+  comes?: RingComes
   /** how large it is drawn, where the page has a say in that */
   drawn?: StyleXStyles
   /** what stands in the middle, where there is room */
@@ -208,6 +212,13 @@ export function LeftRing({
                   : due
                     ? styles.dueArc
                     : styles.left,
+              still !== 'spent' &&
+                runningDown(piece, {
+                  from: comes,
+                  gone: full === null ? null : gone,
+                  pieces,
+                  isDue: due,
+                }),
             )}
           />
         ))}

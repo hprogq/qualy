@@ -1,9 +1,15 @@
+import { useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useArrives } from '@qualy/ui/outline'
+import { useCarried } from '@qualy/ui/use-carried'
+import { useComing } from '@qualy/ui/use-coming'
+import { useEnters } from '@qualy/ui/use-enters'
 import { useWhen } from '@qualy/web-runtime/when'
 import { BatchLocalTime } from '../batch/BatchZone.tsx'
 import { LeftRing } from '../times/marks.tsx'
+import { ringOf, standsAlready } from '../times/running-down.ts'
 import type { Stand } from '../times/stand.ts'
 import { dialSays } from './dial-says.ts'
 import { drawn } from './front.styles.ts'
@@ -17,6 +23,8 @@ import { rounds as at } from './rounds.stylex.ts'
 
 const styles = stylex.create({
   dial: { position: 'relative', display: 'grid', flexShrink: 0, placeItems: 'center' },
+  // the ring and what it says are one thing, and go from page to page as one
+  whole: { position: 'relative', display: 'grid', placeItems: 'center' },
   // over the ring and not in it, whose pieces say nothing to whoever hears the page
   middle: {
     position: 'absolute',
@@ -88,6 +96,9 @@ const styles = stylex.create({
   tickHand: { width: 34, height: 34, marginBlock: '0 5px' },
 })
 
+/** how long a ring that comes from another page is over the edge of the sheet */
+const CARRIED_MS = 300
+
 export function FrontDial({
   round,
   stand,
@@ -100,67 +111,103 @@ export function FrontDial({
 }) {
   const when = useWhen(round.timezone)
   const { above, figure, word, below, at: moment } = dialSays(round, stand, when)
+  const enters = useEnters()
+  // the ring of the outline stood there, faint, and this one fills it
+  const arrives = useArrives()
+  const coming = useComing()
+  const whole = useRef<HTMLDivElement>(null)
+  /** how long it is on its way before anything goes out from it */
+  const waits = useRef(0)
+  const last = useRef<Animation>(undefined)
+  // Whoever comes out of this round has its ring with them. It has run down long
+  // since, and what goes out from it waits until it is there. It comes over the
+  // edge of the sheet, and is not cut off by it.
+  useCarried(ringOf(round.id), whole, {
+    onCarried: (moves) => {
+      last.current = moves
+      waits.current = CARRIED_MS
+      standsAlready(whole.current)
+      const sheet = whole.current?.closest<HTMLElement>('[data-slot="front-sheet"]')
+      const circles =
+        whole.current?.parentElement?.querySelector<SVGElement>('[data-slot="ripples"]')
+      if (sheet == null || circles == null) return
+      // the circles are the only thing on the sheet that would be seen beyond it
+      sheet.style.overflow = 'visible'
+      circles.style.visibility = 'hidden'
+      const over = () => {
+        if (last.current !== moves) return
+        sheet.style.removeProperty('overflow')
+        circles.style.removeProperty('visibility')
+      }
+      // over the sheet long before it lies still
+      setTimeout(over, CARRIED_MS)
+      moves.finished.then(over, over)
+    },
+  })
   return (
     <div data-testid="front-dial" {...stylex.props(styles.dial)}>
-      <Ripples hand={hand} />
-      <LeftRing
-        size={288}
-        weight={34}
-        pieces={60}
-        full={round.status === 'active' ? stand.full : null}
-        due={stand.loud !== 'open'}
-        still={round.status === 'archived' ? 'over' : stand.stage === null ? 'spent' : 'running'}
-        drawn={[drawn.ring, hand && drawn.hand]}
-      />
-      <div {...stylex.props(styles.middle)}>
-        {round.status === 'archived' && (
-          <svg
-            aria-hidden
-            viewBox="0 0 24 24"
-            strokeWidth={2.4}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            {...stylex.props(styles.tick, hand && styles.tickHand)}
-          >
-            <path d="M5.5 12.6l4.3 4.3L18.5 7.4" />
-          </svg>
-        )}
-        {above !== null && (
-          <span {...stylex.props(styles.above, hand && styles.aboveHand)}>
-            {above[0] !== '' && <span {...stylex.props(styles.said)}>{above[0]}</span>}
-            {above[1] !== '' && <span {...stylex.props(styles.stage)}>{above[1]}</span>}
-            {above[2] !== '' && <span {...stylex.props(styles.said)}>{above[2]}</span>}
-          </span>
-        )}
-        {figure !== null && (
-          <span {...stylex.props(styles.figure, hand && styles.figureHand)}>
-            <span
-              {...stylex.props(
-                figure.unit === null ? styles.clock : styles.value,
-                hand && (figure.unit === null ? styles.clockHand : styles.valueHand),
-              )}
+      <Ripples hand={hand} waits={() => waits.current} />
+      <div ref={whole} {...stylex.props(styles.whole)}>
+        <LeftRing
+          size={288}
+          weight={34}
+          pieces={60}
+          full={round.status === 'active' ? stand.full : null}
+          due={stand.loud !== 'open'}
+          still={round.status === 'archived' ? 'over' : stand.stage === null ? 'spent' : 'running'}
+          comes={enters && (arrives ? 'faint' : 'full')}
+          drawn={[drawn.ring, hand && drawn.hand]}
+        />
+        <div {...stylex.props(styles.middle, coming(0))}>
+          {round.status === 'archived' && (
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              {...stylex.props(styles.tick, hand && styles.tickHand)}
             >
-              {figure.value}
+              <path d="M5.5 12.6l4.3 4.3L18.5 7.4" />
+            </svg>
+          )}
+          {above !== null && (
+            <span {...stylex.props(styles.above, hand && styles.aboveHand)}>
+              {above[0] !== '' && <span {...stylex.props(styles.said)}>{above[0]}</span>}
+              {above[1] !== '' && <span {...stylex.props(styles.stage)}>{above[1]}</span>}
+              {above[2] !== '' && <span {...stylex.props(styles.said)}>{above[2]}</span>}
             </span>
-            {figure.unit !== null && (
-              <span {...stylex.props(styles.unit, hand && styles.unitHand)}>{figure.unit}</span>
-            )}
-          </span>
-        )}
-        {word !== null && (
-          <span {...stylex.props(styles.word, hand && styles.wordHand)}>{word}</span>
-        )}
-        {below !== null && (
-          <span {...stylex.props(styles.below, hand && styles.belowHand)}>
-            {moment === null ? (
-              below
-            ) : (
-              <BatchLocalTime at={moment} zone={round.timezone}>
-                {below}
-              </BatchLocalTime>
-            )}
-          </span>
-        )}
+          )}
+          {figure !== null && (
+            <span {...stylex.props(styles.figure, hand && styles.figureHand)}>
+              <span
+                {...stylex.props(
+                  figure.unit === null ? styles.clock : styles.value,
+                  hand && (figure.unit === null ? styles.clockHand : styles.valueHand),
+                )}
+              >
+                {figure.value}
+              </span>
+              {figure.unit !== null && (
+                <span {...stylex.props(styles.unit, hand && styles.unitHand)}>{figure.unit}</span>
+              )}
+            </span>
+          )}
+          {word !== null && (
+            <span {...stylex.props(styles.word, hand && styles.wordHand)}>{word}</span>
+          )}
+          {below !== null && (
+            <span {...stylex.props(styles.below, hand && styles.belowHand)}>
+              {moment === null ? (
+                below
+              ) : (
+                <BatchLocalTime at={moment} zone={round.timezone}>
+                  {below}
+                </BatchLocalTime>
+              )}
+            </span>
+          )}
+        </div>
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowRightIcon } from 'lucide-react'
+import { useComing } from '@qualy/ui/use-coming'
 import { PageLink } from '@qualy/web-runtime'
 import { useStand } from '../times/stand.ts'
 import { Broken } from './Broken.tsx'
@@ -16,6 +17,7 @@ import * as m from '#messages'
 
 export function Front({ round, hand = false }: { round: Round; hand?: boolean }) {
   const stand = useStand(stagesIn(round), round.status, round.timezone)
+  const coming = useComing()
   return (
     <article
       aria-label={round.name}
@@ -26,15 +28,15 @@ export function Front({ round, hand = false }: { round: Round; hand?: boolean })
     >
       <FrontDial round={round} stand={stand} hand={hand} />
       <div {...stylex.props(front.words, hand && front.wordsHand)}>
-        <h2 title={round.name} {...stylex.props(front.name, hand && front.nameHand)}>
+        <h2 title={round.name} {...stylex.props(front.name, hand && front.nameHand, coming(1))}>
           <Broken name={round.name} />
         </h2>
-        <Counts round={round} large xstyle={[front.counts, hand && front.countsHand]} />
+        <Counts round={round} large xstyle={[front.counts, hand && front.countsHand, coming(2)]} />
         <PageLink
           page="assessment/batch"
           params={{ batchId: round.id }}
           data-testid="enter-round"
-          {...stylex.props(front.key, hand && front.keyHand)}
+          {...stylex.props(front.key, hand && front.keyHand, coming(3))}
         >
           {m.rounds_enter()}
           <ArrowRightIcon aria-hidden {...stylex.props(front.arrow)} />

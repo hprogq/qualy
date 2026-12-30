@@ -15,6 +15,7 @@ import {
   tableOf,
   USER_ID,
 } from './support/batch-pages.tsx'
+import { chooseView, drawnSaid, keepLayout } from '../src/client/rounds/view.ts'
 import { addressNow, apiError } from './support/screen.tsx'
 
 // Every round somebody is in, works on or runs: the one to go into first on
@@ -60,18 +61,17 @@ const linesOf = (group: string) =>
     line.getAttribute('data-round'),
   )
 
-/** what is remembered of how the page was looked at, as this browser says it with a request */
-const remembered = () => /(?:^|; )qualy-rounds=(\w+)/.exec(document.cookie)?.[1]
+/** what is remembered of the page, as this browser says it with a request */
+const remembered = () => drawnSaid(document.cookie)
 
 beforeEach(async () => {
   await page.viewport(1728, 940)
 })
 
 afterEach(async () => {
-  // the page as it is before anybody has chosen
-  const front = document.querySelector<HTMLButtonElement>('[data-view="front"]')
-  if (front?.getAttribute('aria-pressed') === 'false') front.click()
-  document.cookie = 'qualy-rounds=front; Path=/; Max-Age=0'
+  // the page as it is before anybody has been there
+  chooseView('front')
+  keepLayout({ beside: 0, creates: false })
   await page.viewport(1280, 800)
 })
 
@@ -624,7 +624,7 @@ describe('the others', () => {
       .element(page.getByRole('tab', { name: /进行中/ }))
       .toHaveAttribute('aria-selected', 'true')
     // it is not what was chosen, and is not remembered as that
-    expect(remembered()).toBeUndefined()
+    expect(remembered().view).toBe('front')
     await page.getByRole('tab', { name: /全部/ }).click()
     await vi.waitFor(() => expect(listRounds.mock.calls.at(-1)![0].query).toEqual({}))
     await expect.element(page.getByTestId('rounds-table')).toBeVisible()
@@ -664,7 +664,7 @@ describe('the rounds as a table', () => {
     await page.getByRole('button', { name: '列表', exact: true }).click()
     await expect.element(page.getByTestId('rounds-table')).toBeVisible()
     expect(page.getByTestId('front-round').elements()).toHaveLength(0)
-    expect(remembered()).toBe('list')
+    expect(remembered().view).toBe('list')
     await view.unmount()
 
     // the next time it opens as it was left, and nothing is asked for the other
@@ -674,7 +674,7 @@ describe('the rounds as a table', () => {
     expect(frontRounds).not.toHaveBeenCalled()
     await page.getByRole('button', { name: '总览', exact: true }).click()
     await expect.element(page.getByTestId('front-round')).toBeVisible()
-    expect(remembered()).toBe('front')
+    expect(remembered().view).toBe('front')
   })
 
   it('says of each where it stands, until when, what waits in it and how many are in it', async () => {
@@ -847,7 +847,7 @@ describe('the page on a phone', () => {
   })
 
   it('has no table there, whatever is remembered or asked for', async () => {
-    document.cookie = 'qualy-rounds=list; Path=/'
+    chooseView('list')
     const listRounds = vi.fn(() => Effect.succeed(tableOf([FRONT])))
     await screen(
       { frontRounds: () => Effect.succeed(frontOf({ running: [FRONT] })), listRounds },
@@ -880,6 +880,60 @@ describe('the page on a phone', () => {
     await page.getByRole('button', { name: '搜索批次名称' }).click()
     await expect.element(page.getByTestId('front-round')).toBeVisible()
     expect(page.getByRole('searchbox').elements()).toHaveLength(0)
+  })
+})
+
+describe('the page while it is on its way', () => {
+  const MANY = {
+    running: [FRONT, under('b', '乙'), under('c', '丙'), under('d', '丁')],
+    ended: [over('e1', '已结束一', '2026-03-18T10:00:00.000Z')],
+  }
+  const box = (selector: string) => {
+    const found = [...document.querySelectorAll(selector)].find(
+      (one) => one.getBoundingClientRect().width > 0,
+    )
+    if (found === undefined) return null
+    const { left, top, width, height } = found.getBoundingClientRect()
+    return [left, top, width, height].map(Math.round)
+  }
+  const places = () => ({
+    ring: box('[data-slot="left-ring"]'),
+    key: box('[data-slot="key-outline"] > *, [data-testid="enter-round"]'),
+    // how tall they are is by what is in them
+    side: box('aside')?.filter((_, at) => at !== 1 && at !== 3),
+    switch: box('[data-view="front"]'),
+    create: box('[data-testid="new-round"], [data-slot="new-outline"]'),
+  })
+
+  // The ring stood in the middle of the whole page and went to that of the
+  // sheet once it was known that the others have a side of it.
+  it.each([
+    ['a side of the page', 1728, 940, frontOf(MANY)],
+    ['a side of a small window', 1280, 720, frontOf(MANY)],
+    [
+      'a card in its corner',
+      1728,
+      940,
+      frontOf({ running: [FRONT, under('b', '乙')], create: false }),
+    ],
+    ['nothing beside it', 1440, 860, frontOf({ running: [FRONT], create: false })],
+    ['a phone, and others below', 390, 844, frontOf(MANY)],
+  ])('stands as it was the last time, with %s', async (_, width, height, answer) => {
+    await page.viewport(width, height)
+    // it was here before
+    const before = await screen({ frontRounds: () => Effect.succeed(answer) }, ALL)
+    await expect.element(page.getByTestId('front-round')).toBeVisible()
+    const stood = places()
+    await before.unmount()
+
+    let come!: () => void
+    const waiting = new Promise<void>((resolve) => (come = resolve))
+    await screen({ frontRounds: () => Effect.promise(() => waiting).pipe(Effect.as(answer)) }, ALL)
+    await expect.poll(() => document.querySelector('[data-slot="outline"]')).not.toBeNull()
+    expect(places()).toEqual(stood)
+    come()
+    await expect.element(page.getByTestId('front-round')).toBeVisible()
+    expect(places()).toEqual(stood)
   })
 })
 

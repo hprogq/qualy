@@ -308,15 +308,19 @@ export const PAGES = [
 
 /** a section of the batch, inside the chrome the workspace shell gives it */
 export const workspace = (element: ReactNode) => (
-  <>
+  // one thing, as the shell is: a page that is left goes with all that is around it
+  <div key="workspace">
     <RoundHead />
     {element}
-  </>
+  </div>
 )
 
 /** the room the shell gives a page, so that its parts scroll as they do in the product */
 const room = (page: ReactNode) => (
-  <div style={{ display: 'flex', height: '100dvh', flexDirection: 'column', overflow: 'hidden' }}>
+  <div
+    key="room"
+    style={{ display: 'flex', height: '100dvh', flexDirection: 'column', overflow: 'hidden' }}
+  >
     {page}
   </div>
 )

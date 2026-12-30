@@ -4,6 +4,7 @@ import { useList } from '@qualy/web-i18n'
 import { CalendarRangeIcon, FileTextIcon, FilterIcon } from 'lucide-react'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
+import { entrance } from '@qualy/ui/entrance'
 import { Bone, OutlineStrip } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
@@ -187,6 +188,8 @@ export interface StageNowProps {
   stages: readonly FlowStage[]
   stand: Stand
   note: { readonly text: string; readonly drawn: DrawnNote['drawn'] | undefined } | null
+  /** the page is come to: its words come after the ring, which goes over them to its place */
+  comes: boolean
   /** the way to the reader's own claims; null for whoever has none here */
   onFile: (() => void) | null
 }
@@ -215,7 +218,7 @@ const goWord = () => (
   </>
 )
 
-function AtDesk({ stages, stand, note, onFile }: StageNowProps) {
+function AtDesk({ stages, stand, note, comes, onFile }: StageNowProps) {
   const when = useWhen()
   const listed = useList()
   const { stage } = stand
@@ -235,7 +238,7 @@ function AtDesk({ stages, stand, note, onFile }: StageNowProps) {
             : m.desk_openEnded({ at: when.moment(stage.at) })
   return (
     <div {...stylex.props(styles.split)}>
-      <div {...stylex.props(styles.words)}>
+      <div {...stylex.props(styles.words, comes && entrance.rises(0, '70ms'))}>
         <h1 {...stylex.props(styles.name)}>
           {stand.name}
           {stage !== null && <span {...stylex.props(styles.here)}>{m.times_here()}</span>}
@@ -275,13 +278,13 @@ function AtDesk({ stages, stand, note, onFile }: StageNowProps) {
         </div>
       </div>
       <div {...stylex.props(styles.dial)}>
-        <StandDial stand={stand} size={148} />
+        <StandDial stand={stand} size={148} comes={comes} />
       </div>
     </div>
   )
 }
 
-function InHand({ stages, stand, note, onFile }: StageNowProps) {
+function InHand({ stages, stand, note, comes, onFile }: StageNowProps) {
   const { stage } = stand
   const scale = scaleOf(stages, stand.now, PIECES)
   const next = stages[stand.index + 1]
@@ -296,7 +299,7 @@ function InHand({ stages, stand, note, onFile }: StageNowProps) {
     }
   }, [])
   return (
-    <>
+    <div {...stylex.props(comes && entrance.rises(0, '0ms'))}>
       <p {...stylex.props(styles.top)}>
         <span>{stage === null ? '' : m.times_here()}</span>
         {stage !== null && (
@@ -351,7 +354,7 @@ function InHand({ stages, stand, note, onFile }: StageNowProps) {
           {goWord()}
         </Button>
       )}
-    </>
+    </div>
   )
 }
 

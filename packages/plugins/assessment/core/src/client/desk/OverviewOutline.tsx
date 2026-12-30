@@ -7,14 +7,13 @@ import { Folio, FolioBody, FolioSheet } from '@qualy/ui/folio'
 import { Bone, Outline, OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { KnownStage } from './KnownStage.tsx'
+import { KnownStage, KnownTime } from './KnownStage.tsx'
 import { TaskList } from './TaskList.tsx'
-import { TimeSideOutline } from './TimeSide.tsx'
 import { desk as at } from './widths.stylex.ts'
 
-// The round's front page before it is here: the stage it is in, which is known
-// by then, and what waits on the reader and the time beside them, each as it
-// draws itself while it waits. What the reader has in the round is not known
+// The round's front page before it is here: the stage it is in and the time
+// beside it, which are known by then, and what waits on the reader as it draws
+// itself while it waits. What the reader has in the round is not known
 // yet, so what stands under the two has no name.
 
 const styles = stylex.create({
@@ -67,7 +66,7 @@ export function OverviewOutline() {
                   </div>
                 </div>
                 <div {...stylex.props(styles.side)}>
-                  <TimeSideOutline />
+                  <KnownTime />
                 </div>
               </div>
             </div>
