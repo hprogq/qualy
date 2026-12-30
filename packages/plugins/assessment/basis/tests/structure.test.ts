@@ -17,8 +17,8 @@ const flow = (text: string): SourceLine[] =>
     .filter(Boolean)
     .map((line, n) => ({ id: `1-${String(n + 1)}`, page: 1, text: line, place: null }))
 
-/** the same set on pages, broken where the line is full */
-const printed = (text: string, letters = 34, perPage = 28): SourceLine[] => {
+/** the same set on pages, broken where the line is full, each paragraph set in by so much */
+const printed = (text: string, letters = 34, perPage = 28, setIn = 48): SourceLine[] => {
   const lines: SourceLine[] = []
   let page = 1
   let row = 0
@@ -42,7 +42,7 @@ const printed = (text: string, letters = 34, perPage = 28): SourceLine[] => {
     .map((line) => line.trim())
     .filter(Boolean)) {
     let rest = [...paragraph]
-    let indent = 48
+    let indent = setIn
     while (rest.length > 0) {
       const room = letters - Math.round(indent / 24)
       const now = rest.slice(0, room)
@@ -332,6 +332,35 @@ describe('the parts of a numbered text', () => {
       return parent === null ? null : blocks[parent]!.marker
     }
     expect([under('四月'), under('已经'), under('一级')]).toEqual(['一、', '（一）', '（二）'])
+  })
+
+  it('begin where their number is next, though nothing is set in and the line above is full', () => {
+    // every line is as long as every other, and one looks as if it went on with another
+    const { blocks } = cut(
+      printed(
+        `
+        第一条　为了规范表彰工作，特制定本办法。
+        第二条　凡符合下列条件的，可以申请表彰：
+        （1）遵守各项规章制度，没有违反纪律的；
+        （2）认真履行职责，按时完成各项任务的；
+        第三条　名单应由办公室公布，并接受监督。第一条所称的表彰，包括了各级各类的奖励。
+        第四条　本办法自公布之日起，开始执行的。
+        `,
+        20,
+        28,
+        0,
+      ),
+    )
+    expect(outline(blocks)).toEqual([
+      '第一条',
+      '第二条',
+      '  （1）',
+      '  （2）',
+      // what it says of the first of them goes on with it
+      '第三条',
+      '第四条',
+    ])
+    expect(blocks.find(({ marker }) => marker === '第三条')?.text).toContain('第一条所称的表彰')
   })
 
   it('say that a number is missing between them', () => {

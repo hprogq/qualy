@@ -172,7 +172,7 @@ const CLOSING_WIDE = 60
 /** a year as it is written in figures, in words or by the reign */
 const YEAR = /(?:1[89]|20)\d{2}|[〇○零一二三四五六七八九]{4}年|(?:明治|大正|昭和|平成|令和)/u
 /** a sentence that is over */
-const OVER = /[。.!?！？；;][”"』」)）】\]〕]?\s*$/u
+export const OVER = /[。.!?！？；;][”"』」)）】\]〕]?\s*$/u
 /** 抄送：…, cc: … */
 const LABELLED = /^\s*\p{L}[\p{L}\s]{0,14}[：:]/u
 /** as many lines as whoever signs has a name of */

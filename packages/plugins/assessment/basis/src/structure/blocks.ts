@@ -3,6 +3,8 @@ import {
   HEADING_MOST,
   leftOut,
   type LeftWhy,
+  opens,
+  OVER,
   plainWords,
   ranksOf,
   setRight,
@@ -12,11 +14,14 @@ import {
   wrapsIn,
 } from './lines.ts'
 import {
+  begins,
   type Bullet,
   bulletOf,
   bulletsIn,
+  follows,
   type Reading,
   readingsOf,
+  type Shape,
   shapesIn,
   unitsIn,
 } from './markers.ts'
@@ -94,6 +99,35 @@ const distinct = (readings: readonly Reading[]): readonly Reading[] => [
   ...new Map(readings.map((one) => [`${one.shape} ${one.path.join('.')}`, one])).values(),
 ]
 
+/** whether something else may begin after a line: its sentence is over, or it says that something follows */
+const ended = (text: string) => OVER.test(text) || opens(text)
+
+/**
+ * Which lines go on with the one before, but for those their numbers say do
+ * not. Where nothing is set in, a line under a full one looks as if it went
+ * on. It does not where the sentence was over and it begins with the very
+ * number that is next, or with the first after a colon.
+ */
+const numberedOn = (
+  lines: readonly SourceLine[],
+  goesOn: readonly boolean[],
+  written: readonly (readonly Reading[])[],
+  /** what numbers something here */
+  shapes: ReadonlyMap<string, Shape>,
+): readonly boolean[] => {
+  const last = new Map<string, readonly number[]>()
+  return goesOn.map((one, at) => {
+    const found = written[at]!.filter(({ shape }) => shapes.has(shape))
+    const before = lines[at - 1]?.text ?? ''
+    const isNext = ({ shape, path }: Reading) =>
+      (OVER.test(before) && last.has(shape) && follows(path, last.get(shape)!)) ||
+      (opens(before) && begins(path))
+    const runsOn = one && !found.some(isNext)
+    if (!runsOn) for (const { shape, path } of found) last.set(shape, path)
+    return runsOn
+  })
+}
+
 /** everything that can be told of the lines before they are gone through one by one */
 const sheetOf = (lines: readonly SourceLine[], named: ReadonlySet<string>): Sheet => {
   const tabled = rowsAt(lines)
@@ -107,23 +141,30 @@ const sheetOf = (lines: readonly SourceLine[], named: ReadonlySet<string>): Shee
   const listed = lines.map(({ text }, at) => !tabled.has(at) && named.has(plainWords(text)))
   const read = (text: string) => readingsOf(text, units)
   const written = lines.map(({ text }, at) => (tabled.has(at) ? [] : read(text)))
-  const wraps = wrapsIn(
+  // a line that goes on with a sentence begins with a number only by chance,
+  // unless the number stands by itself
+  const readingsWhere = (goesOn: readonly boolean[]) =>
+    written.map((found, at) => found.filter(({ apart }) => apart || !goesOn[at]))
+  const shapesOf = (some: readonly (readonly Reading[])[]) =>
+    shapesIn(
+      lines.flatMap(({ text }, at) => {
+        // an article and its first paragraph may be numbered on one line
+        const seconds = some[at]!.flatMap(({ length }) => read(text.slice(length)))
+        const both = distinct([...some[at]!, ...seconds])
+        return both.length === 0 ? [] : [{ at, readings: both }]
+      }),
+    )
+  const set = wrapsIn(
     lines,
     (at) => tabled.has(at) || lines[at]!.level !== undefined,
     (at) => signed[at] !== null || written[at]!.length > 0,
   ).map((one, at) => one && signed[at]?.sure !== true && !listed[at] && listed[at - 1] !== true)
+  // what may be a number is told from the lines a sentence is over before
+  const midSentence = set.map((one, at) => one && !ended(lines[at - 1]!.text))
+  const wraps = numberedOn(lines, set, written, shapesOf(readingsWhere(midSentence)))
   const bullets = signed.map((one, at) => (wraps[at] ? null : one))
-  // a line that goes on with a sentence begins with a number only by chance,
-  // unless the number stands by itself
-  const readings = written.map((found, at) => found.filter(({ apart }) => apart || !wraps[at]))
-  const shapes = shapesIn(
-    lines.flatMap(({ text }, at) => {
-      // an article and its first paragraph may be numbered on one line
-      const seconds = readings[at]!.flatMap(({ length }) => read(text.slice(length)))
-      const both = distinct([...readings[at]!, ...seconds])
-      return both.length === 0 ? [] : [{ at, readings: both }]
-    }),
-  )
+  const readings = readingsWhere(wraps)
+  const shapes = shapesOf(readings)
   const orderly = (given: readonly Reading[]) =>
     given.filter(({ shape, apart }) => {
       const known = shapes.get(shape)
