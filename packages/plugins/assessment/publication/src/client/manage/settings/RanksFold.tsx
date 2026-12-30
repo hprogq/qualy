@@ -36,6 +36,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
+  inside: { color: tokens.mutedForeground },
   tieOn: {
     paddingInlineStart: 7,
     borderColor: tokens.foreground,
@@ -145,7 +146,7 @@ export function RanksFold({
             )}
           </div>
           <div role="group" aria-label={m.set_ties()} {...stylex.props(styles.ties)}>
-            {groups.map(({ id, name }) => {
+            {groups.map(({ id, name, inside }) => {
               const at = ties.indexOf(id)
               const on = at !== -1
               return (
@@ -159,7 +160,12 @@ export function RanksFold({
                   {...stylex.props(styles.tie, on && styles.tieOn)}
                 >
                   {on && <span {...stylex.props(styles.at)}>{at + 1}</span>}
-                  {name}
+                  <span>
+                    {inside.length > 0 && (
+                      <span {...stylex.props(styles.inside)}>{`${inside.join(' / ')} / `}</span>
+                    )}
+                    {name}
+                  </span>
                 </button>
               )
             })}

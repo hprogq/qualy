@@ -324,7 +324,8 @@ export const world = (slug: string) =>
           {
             itemType,
             title,
-            scoreGroupId: group(where),
+            // one of those above by its name, or one made since by its id
+            scoreGroupId: groups.find(({ name }) => name === where)?.id ?? where,
             maxEntries: null,
             config: {
               entryChannels: channel === null ? [] : [channel],
@@ -450,6 +451,7 @@ export const world = (slug: string) =>
       closeAt,
       schedule,
       participant,
+      ask,
       file,
       judge,
       approved,

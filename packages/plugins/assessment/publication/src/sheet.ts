@@ -19,6 +19,8 @@ export interface Person {
   readonly total: number
   /** what each of the main groups came to, in their order */
   readonly parts: readonly number[]
+  /** what every group came to, those inside others too, by its id */
+  readonly groups: Readonly<Record<string, number>>
 }
 
 export interface Unit {
@@ -67,6 +69,7 @@ export interface SheetInput {
   readonly units: readonly { readonly id: string; readonly typeId: string; readonly name: string }[]
   readonly total: number
   readonly parts: readonly number[]
+  readonly groups: Readonly<Record<string, number>>
 }
 
 export interface Sheet {
@@ -84,10 +87,10 @@ export interface Sheet {
   /** everybody in a unit; null for all there are */
   readonly among: (unit: number | null) => readonly number[]
   /** everybody's place within their unit of a level, nought for whoever has none */
-  readonly places: (level: string, ties: readonly number[]) => Int32Array
-  readonly inOrder: (order: ListOrder, ties: readonly number[]) => readonly number[]
+  readonly places: (level: string, ties: readonly string[]) => Int32Array
+  readonly inOrder: (order: ListOrder, ties: readonly string[]) => readonly number[]
   /** those who share a place among everybody, by the place they share */
-  readonly shared: (ties: readonly number[]) => readonly (readonly number[])[]
+  readonly shared: (ties: readonly string[]) => readonly (readonly number[])[]
   /** how the total and every part lie in a unit, drawn over its own range or everybody's */
   readonly lies: (unit: number | null, over: 'itself' | 'everybody') => readonly Lie[]
   /** somebody else of their own unit goes by the same name */
@@ -241,12 +244,12 @@ export const sheetOf = (input: readonly SheetInput[]): Sheet => {
   const standsIn: Sheet['standsIn'] = (person, level) =>
     level === WHOLE ? null : people[person]!.units.find((unit) => units[unit]!.typeId === level)
 
-  /** more first, and where that is equal more of what was named to break it */
-  const above = (ties: readonly number[]) => (a: number, b: number) => {
+  /** more first, and where that is equal more of the groups named to break it, in turn */
+  const above = (ties: readonly string[]) => (a: number, b: number) => {
     const [one, other] = [people[a]!, people[b]!]
     if (one.total !== other.total) return other.total - one.total
-    for (const part of ties) {
-      const by = (other.parts[part] ?? 0) - (one.parts[part] ?? 0)
+    for (const group of ties) {
+      const by = (other.groups[group] ?? 0) - (one.groups[group] ?? 0)
       if (by !== 0) return by
     }
     return 0

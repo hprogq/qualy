@@ -7,7 +7,7 @@ import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { WHOLE } from '../audience.ts'
 import { isIntact } from '../content.ts'
 import type { PublicationNotFound } from '../errors.ts'
-import { mainGroups, tiesIn } from '../paper.ts'
+import { mainGroups } from '../paper.ts'
 import { binOf, type Lie, type Sheet } from '../sheet.ts'
 import { stageAt, type Standing, stillAhead } from '../standing.ts'
 import { previousOf, type Services } from './common.ts'
@@ -452,7 +452,7 @@ export const readingOf = ({
               Effect.catchTag('ASSESSMENT_PUBLICATION_NOT_FOUND', () => Effect.succeed(null)),
             )
       const { audience, round } = publication
-      const ties = tiesIn(round, audience)
+      const { ties } = audience
       const chosen = chosenPeople({ sheet, before, views, ties }, filter)
       const window = pageWindow(filter.page, filter.limit, chosen.people.length)
       const levels = tableLevels(sheet, audience.ranks)
@@ -528,7 +528,7 @@ export const chosenPeople = (
     readonly sheet: Sheet
     readonly before: Sheet | null
     readonly views: ReadonlyMap<string, number> | null
-    readonly ties: readonly number[]
+    readonly ties: readonly string[]
   },
   { unitId, q, moved = false, unseen = false, sort = 'rank' }: AccountsFilter,
 ) => {

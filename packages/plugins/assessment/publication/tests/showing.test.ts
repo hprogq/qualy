@@ -285,6 +285,56 @@ describe.runIf(postgresAvailable)('what people see of a publication', () => {
     expect(alone).toEqual(['ACCESS_DENIED', null])
   })
 
+  it('breaks a tie by a group inside another where every main group is equal', async () => {
+    const seen = ok(
+      await run(
+        db.url,
+        Effect.gen(function* () {
+          const w = yield* world('show-nested')
+          // both of them come to one of conduct and two of sports, by a race each
+          const { groups } = yield* w.assessment.replaceScoreGroups(
+            w.t,
+            w.batchId,
+            {
+              groups: [
+                ...w.groupsNow,
+                { name: 'Cadres', parentGroupId: w.groups.sports, cap: null, floor: null },
+              ],
+              expectedVersion: w.groupsVersion,
+              reason: 'cadres are counted by themselves',
+            },
+            w.admin,
+          )
+          const cadres = groups.find(({ name }) => name === 'Cadres')!.id
+          const lead = yield* w.ask('Lead', 'evidence', cadres, '2.00', 'participant')
+          yield* w.approved('wang', lead)
+          const id = yield* drafted(w)
+          const { publication } = yield* detailOf(w, id)
+          const named = publication.round.groups.map(({ name }) => name)
+          yield* with_(w, id, { ranks: [w.types.school], order: 'rank' })
+          yield* confirmed(w, id)
+          const places = Effect.gen(function* () {
+            const of = (who: Who) =>
+              Effect.map(reads(w, id, who), ({ mine }) => [
+                mine!.account.total,
+                mine!.places[0]!.place,
+              ])
+            return { li: yield* of('li'), wang: yield* of('wang') }
+          })
+          const shared = yield* places
+          yield* with_(w, id, { ties: [w.groups.conduct, w.groups.sports] })
+          const still = yield* places
+          yield* with_(w, id, { ties: [w.groups.conduct, cadres, w.groups.sports] })
+          return { named, shared, still, broken: yield* places }
+        }),
+      ),
+    )
+    expect(seen.named).toContain('Cadres')
+    expect(seen.shared).toEqual({ li: ['3.00', 2], wang: ['3.00', 2] })
+    expect(seen.still).toEqual(seen.shared)
+    expect(seen.broken).toEqual({ li: ['3.00', 3], wang: ['3.00', 2] })
+  })
+
   it('tells people their place in as many of their units as was decided, and lists each', async () => {
     const seen = ok(
       await run(

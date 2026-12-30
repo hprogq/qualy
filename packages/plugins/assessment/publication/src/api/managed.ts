@@ -77,8 +77,8 @@ const publicationDetail = Schema.Struct({
   confirmedBy: Schema.NullOr(Schema.String),
   endReason: Schema.NullOr(Schema.String),
   timezone: Schema.String,
-  /** the groups its results are divided into, and the questions that were asked */
-  groups: Schema.Array(named),
+  /** the groups its results are divided into, each before those inside it and with the names of those it is inside */
+  groups: Schema.Array(Schema.Struct({ ...named.fields, inside: Schema.Array(Schema.String) })),
   items: Schema.Array(
     Schema.Struct({
       id: Schema.String,

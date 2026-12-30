@@ -28,7 +28,7 @@ export interface Audience {
   readonly numbers: boolean
   /** the kinds of unit people are told their place in; none where places are kept to oneself */
   readonly ranks: readonly string[]
-  /** groups compared in turn where totals are equal; whoever is equal there too shares the place */
+  /** groups at any depth, compared in turn where totals are equal; whoever is equal there too shares the place */
   readonly ties: readonly string[]
 }
 

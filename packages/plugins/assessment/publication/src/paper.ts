@@ -20,6 +20,20 @@ const inside = <G extends Group>(groups: readonly G[], parentId: string | null):
 export const mainGroups = <G extends Group>(groups: readonly G[]): readonly G[] =>
   inside(groups, null).flatMap((sheet) => inside(groups, sheet.id))
 
+/** every group a round is divided into, each before those inside it */
+export const groupsInOrder = <G extends Group>(groups: readonly G[]): readonly G[] => {
+  const of = (group: G): readonly G[] => [group, ...inside(groups, group.id).flatMap(of)]
+  return mainGroups(groups).flatMap(of)
+}
+
+/** the groups one is inside, the outermost first; the sheet is not told, which holds them all */
+export const groupsAround = <G extends Group>(groups: readonly G[], group: G): readonly G[] => {
+  const holder = groups.find(({ id }) => id === group.parentId)
+  return holder === undefined || holder.parentId === null
+    ? []
+    : [...groupsAround(groups, holder), holder]
+}
+
 /** every question, a group's own before those of the groups inside it */
 export const itemsInOrder = <I extends { id: string; groupId: string; order: number }>(
   groups: readonly Group[],
@@ -43,19 +57,8 @@ export const frameOf = <
 >(
   round: Round,
 ) =>
-  ({ groups: mainGroups(round.groups), items: round.items, unitTypes: round.unitTypes }) as Pick<
-    Round,
-    'groups' | 'items' | 'unitTypes'
-  >
-
-/** the main groups named to break a tie, by where they stand among them all */
-export const tiesIn = (
-  round: { readonly groups: readonly Group[] },
-  { ties }: { readonly ties: readonly string[] },
-): readonly number[] => {
-  const groups = mainGroups(round.groups)
-  return ties.flatMap((id) => {
-    const at = groups.findIndex((group) => group.id === id)
-    return at < 0 ? [] : [at]
-  })
-}
+  ({
+    groups: groupsInOrder(round.groups),
+    items: round.items,
+    unitTypes: round.unitTypes,
+  }) as Pick<Round, 'groups' | 'items' | 'unitTypes'>

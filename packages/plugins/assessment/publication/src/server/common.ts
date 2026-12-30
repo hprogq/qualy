@@ -92,6 +92,9 @@ export const servicesOf = Effect.gen(function* () {
               ...person,
               total: centsOf(amount),
               parts: groups.map((group) => centsOf(came[group.id] ?? '0.00')),
+              groups: Object.fromEntries(
+                Object.entries(came).map(([id, final]) => [id, centsOf(final)]),
+              ),
             })),
           )
         }),

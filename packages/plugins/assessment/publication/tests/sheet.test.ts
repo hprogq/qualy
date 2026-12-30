@@ -24,6 +24,7 @@ const person = (
   total: number,
   parts: readonly number[] = [total, 0],
   number: string | null = null,
+  cadres = 0,
 ): SheetInput => ({
   id: `row-${name}`,
   participantId: `p-${name}`,
@@ -33,14 +34,15 @@ const person = (
   units: [CLASSES[where], MAJORS[where === 'b1' ? 'b' : 'a'], YEAR, COLLEGE],
   total,
   parts,
+  groups: { conduct: parts[0]!, sports: parts[1]!, cadres },
 })
 
 const people = [
-  person('Ada', 'a1', 9000, [5000, 4000], '3'),
+  person('Ada', 'a1', 9000, [5000, 4000], '3', 1000),
   person('Bo', 'a1', 8000, [4000, 4000], '20'),
   person('Cy', 'a2', 9000, [6000, 3000], '1'),
   person('Di', 'a2', 7000, [3000, 4000]),
-  person('Ed', 'b1', 9000, [5000, 4000], '2'),
+  person('Ed', 'b1', 9000, [5000, 4000], '2', 3000),
   person('Flo', 'b1', 1000, [1000, 0], '4'),
 ]
 const named = (sheet: ReturnType<typeof sheetOf>, all: readonly number[]) =>
@@ -83,16 +85,26 @@ describe('the levels people are put in order within', () => {
 describe('places', () => {
   it('are shared by whoever comes to the same, and told within a unit or among all', () => {
     const sheet = sheetOf(people)
-    const at = (level: string, ties: readonly number[] = []) => {
+    const at = (level: string, ties: readonly string[] = []) => {
       const places = sheet.places(level, ties)
       return Object.fromEntries(sheet.people.map(({ name }, person) => [name, places[person]]))
     }
     expect(at('year')).toEqual({ Ada: 1, Cy: 1, Ed: 1, Bo: 4, Di: 5, Flo: 6 })
     expect(at('class')).toEqual({ Ada: 1, Bo: 2, Cy: 1, Di: 2, Ed: 1, Flo: 2 })
     // the first group named is looked at first, and may leave some equal still
-    expect(at('year', [0])).toMatchObject({ Cy: 1, Ada: 2, Ed: 2, Bo: 4 })
-    expect(named(sheet, sheet.shared([0])[0]!)).toEqual(['Ada', 'Ed'])
+    expect(at('year', ['conduct'])).toMatchObject({ Cy: 1, Ada: 2, Ed: 2, Bo: 4 })
+    expect(named(sheet, sheet.shared(['conduct'])[0]!)).toEqual(['Ada', 'Ed'])
     expect(sheet.shared([]).map(({ length }) => length)).toEqual([3])
+  })
+
+  it('go by a group inside another as by one that holds it, in the order they are named', () => {
+    const sheet = sheetOf(people)
+    const first = (ties: readonly string[]) => named(sheet, sheet.inOrder('rank', ties)).slice(0, 3)
+    expect(first(['conduct', 'cadres', 'sports'])).toEqual(['Cy', 'Ed', 'Ada'])
+    expect(first(['sports', 'cadres'])).toEqual(['Ed', 'Ada', 'Cy'])
+    expect(sheet.shared(['conduct', 'cadres'])).toEqual([])
+    // one that is not there tells nobody apart
+    expect(sheet.shared(['gone'])).toEqual(sheet.shared([]))
   })
 
   it('are nobody’s who stands in no unit of the kind', () => {

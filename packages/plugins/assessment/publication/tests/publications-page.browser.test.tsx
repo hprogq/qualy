@@ -21,6 +21,7 @@ import {
   checks,
   CLASS,
   COLLEGE,
+  CADRES,
   CONDUCT,
   detail,
   FIRST,
@@ -549,15 +550,17 @@ describe('what people see of it', () => {
     await expect.element(page.getByText('学校的人员与学院相同，不重复显示')).toBeVisible()
     await college.click()
     await expect.element(page.getByRole('checkbox', { name: /班级/ })).toBeDisabled()
-    await page.getByRole('button', { name: '文体', exact: true }).click()
     await page.getByRole('button', { name: '品德', exact: true }).click()
+    // a group inside another may come before the one that holds it
+    await page.getByRole('button', { name: '文体 / 学生工作', exact: true }).click()
+    await page.getByRole('button', { name: '文体', exact: true }).click()
     await page.getByTestId('publication-save').click()
     await expect
       .poll(() => of('change').at(-1)?.['audience'])
       .toMatchObject({
         ranks: [CLASS],
         // in the order they were pressed
-        ties: [SPORTS, CONDUCT],
+        ties: [CONDUCT, CADRES, SPORTS],
       })
   })
 
@@ -750,7 +753,14 @@ describe('what was done to it', () => {
             changes: {
               audience: {
                 from: audience,
-                to: { ...audience, others: 'total', ranks: [CLASS], order: 'rank', within: CLASS },
+                to: {
+                  ...audience,
+                  others: 'total',
+                  ranks: [CLASS],
+                  order: 'rank',
+                  within: CLASS,
+                  ties: [CADRES, SPORTS],
+                },
               },
               timing: {
                 from: { kind: 'times', opensAt: null, closesAt: null },
@@ -771,6 +781,7 @@ describe('what was done to it', () => {
     const changed = rows.nth(1)
     await expect.element(changed).toMatchTextContent('公开内容本人得分 → 公示名单和名次')
     await expect.element(changed).toMatchTextContent('可见范围全部参评人 → 同一班级')
+    await expect.element(changed).toMatchTextContent('名次并列 → 文体 / 学生工作、文体')
     await expect.element(changed).toMatchTextContent('公示时间确认后开始 → 随「结果申诉」阶段')
     await expect.element(rows.nth(2)).toMatchTextContent('数据截止2026年3月11日 00:00:00')
   })

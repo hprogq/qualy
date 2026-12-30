@@ -17,7 +17,9 @@ export const sideAt = (round: RoundAsOf): Side => {
       return []
     }
     items.set(participantId, itemsOf(participantId, account))
-    const came = new Map(account.groups.map(({ groupId, final }) => [groupId, final]))
+    const came = Object.fromEntries(
+      account.groups.map(({ groupId, final }) => [groupId, centsOf(final)]),
+    )
     return [
       {
         id: participantId,
@@ -27,7 +29,8 @@ export const sideAt = (round: RoundAsOf): Side => {
         number: businessNo,
         units,
         total: centsOf(account.total),
-        parts: groups.map(({ id }) => centsOf(came.get(id) ?? '0.00')),
+        parts: groups.map(({ id }) => came[id] ?? 0),
+        groups: came,
       },
     ]
   })

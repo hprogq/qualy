@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PersonAsOf, RoundAsOf } from '@qualy/plugin-assessment/plugin'
 import { audienceFits, audienceOver, defaultAudience, WHOLE } from '../src/audience.ts'
 import { differencesOf, freeze, heldOf, isWhole, sameFrame } from '../src/content.ts'
-import { itemsInOrder, mainGroups } from '../src/paper.ts'
+import { groupsAround, groupsInOrder, itemsInOrder, mainGroups } from '../src/paper.ts'
 
 // Taking a copy of a round and telling two of them apart, with rounds made up
 // for it.
@@ -299,6 +299,27 @@ describe('a paper in the order it reads', () => {
     const groups = [group('b', 'sheet', 2), group('sheet', null, 0), group('a', 'sheet', 1)]
     expect(mainGroups([...groups, group('a1', 'a', 0)]).map(({ id }) => id)).toEqual(['a', 'b'])
     expect(mainGroups([group('sheet', null, 0)])).toEqual([])
+  })
+
+  it('has each group before those inside it, and says which ones hold it', () => {
+    const groups = [
+      group('b', 'sheet', 2),
+      group('deep', 'a1', 0),
+      group('sheet', null, 0),
+      group('a2', 'a', 1),
+      group('a', 'sheet', 1),
+      group('a1', 'a', 0),
+    ]
+    expect(
+      groupsInOrder(groups).map((one) => [one.id, groupsAround(groups, one).map(({ id }) => id)]),
+    ).toEqual([
+      ['a', []],
+      ['a1', ['a']],
+      ['deep', ['a', 'a1']],
+      ['a2', ['a']],
+      ['b', []],
+    ])
+    expect(groupsInOrder([group('sheet', null, 0)])).toEqual([])
   })
 
   it('has the questions of a group before those of the groups in it', () => {

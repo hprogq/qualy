@@ -36,6 +36,8 @@ const id = (last: string) => `01920000-0000-7000-8000-0000000001${last}`
 export const SHEET = id('00')
 export const CONDUCT = id('01')
 export const SPORTS = id('02')
+export const CADRES = id('03')
+export const EVENTS = id('04')
 export const SERVICE = id('11')
 export const OFFENCE = id('12')
 export const RACE = id('13')
@@ -136,8 +138,10 @@ export const detail = (over: Partial<PublicationDetail> = {}): PublicationDetail
   endReason: null,
   timezone: 'Asia/Shanghai',
   groups: [
-    { id: CONDUCT, name: '品德' },
-    { id: SPORTS, name: '文体' },
+    { id: CONDUCT, name: '品德', inside: [] },
+    { id: SPORTS, name: '文体', inside: [] },
+    { id: CADRES, name: '学生工作', inside: ['文体'] },
+    { id: EVENTS, name: '文体活动', inside: ['文体'] },
   ],
   items: (
     [

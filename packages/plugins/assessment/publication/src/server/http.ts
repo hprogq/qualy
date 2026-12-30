@@ -11,7 +11,7 @@ import { amountOf } from '../amounts.ts'
 import { publicationApiGroup } from '../api.ts'
 import type { FrozenRound } from '../content.ts'
 import { PublicationRefused } from '../errors.ts'
-import { itemsInOrder, mainGroups } from '../paper.ts'
+import { groupsAround, groupsInOrder, itemsInOrder } from '../paper.ts'
 import { type Standing, timingFrom, type TimingSaid, timingSaid } from '../standing.ts'
 import type { PublicationRow } from './db.ts'
 import { Publications } from './publications.ts'
@@ -76,7 +76,11 @@ const detailDto = ({
       publication.confirmedBy === null ? null : (names.get(publication.confirmedBy) ?? null),
     endReason: publication.endReason,
     timezone,
-    groups: mainGroups(round.groups).map(({ id, name }) => ({ id, name })),
+    groups: groupsInOrder(round.groups).map((group) => ({
+      id: group.id,
+      name: group.name,
+      inside: groupsAround(round.groups, group).map(({ name }) => name),
+    })),
     items: itemsInOrder(round.groups, round.items)
       .filter(({ status }) => status === 'active')
       .map(({ id, title, groupId, channels }) => ({

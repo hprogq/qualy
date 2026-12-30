@@ -45,7 +45,7 @@ const words = new Intl.Collator('zh-CN')
 /** the level that holds everybody of a sheet */
 export const topOf = (sheet: Sheet): string => sheet.levels.at(-1)?.id ?? WHOLE
 
-export const comparisonOf = (from: Side, to: Side, ties: readonly number[]): Comparison => {
+export const comparisonOf = (from: Side, to: Side, ties: readonly string[]): Comparison => {
   const [was, is] = [from.sheet, to.sheet]
   const before = was.places(topOf(was), ties)
   const after = is.places(topOf(is), ties)

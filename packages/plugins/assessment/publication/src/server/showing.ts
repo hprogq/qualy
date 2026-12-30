@@ -9,7 +9,7 @@ import { type Audience, audienceFits, type ListOrder, WHOLE } from '../audience.
 import type { FrozenRound } from '../content.ts'
 import { PublicationNotFound, PublicationRefused } from '../errors.ts'
 import { type Move, movesOf } from '../moves.ts'
-import { frameOf, itemsInOrder, mainGroups, tiesIn } from '../paper.ts'
+import { frameOf, itemsInOrder, mainGroups } from '../paper.ts'
 import { binOf, type Sheet } from '../sheet.ts'
 import { stageAt, type Standing } from '../standing.ts'
 import { previousOf, type Services } from './common.ts'
@@ -222,8 +222,7 @@ export const columnsOf = (round: FrozenRound, { others, items }: Audience) => {
 export const placesFor = (
   sheet: Sheet,
   person: number,
-  { ranks }: Pick<Audience, 'ranks'>,
-  ties: readonly number[],
+  { ranks, ties }: Pick<Audience, 'ranks' | 'ties'>,
 ): readonly Place[] => {
   const wanted = sheet.levelsOf(ranks)
   const places: Place[] = []
@@ -400,7 +399,7 @@ export const showingOf = ({
         listOver: !listed && audience.others !== 'none',
         mine: {
           ...(yield* accountRead({ history }, tenantId, publication.round, account)),
-          places: placesFor(sheet, person, audience, tiesIn(publication.round, audience)),
+          places: placesFor(sheet, person, audience),
           previous: yield* movedSince(tenantId, account, previous, publication.asOf),
           since: yield* history.claimsSince(
             tenantId,
@@ -466,7 +465,7 @@ export const showingOf = ({
         return yield* new AccessDenied({ reason: 'the results of others are not shown' })
       }
       const sheet = yield* sheetFor(tenantId, publication)
-      const ties = tiesIn(round, audience)
+      const { ties } = audience
       const self = sheet.participantOf(account.participantId)!
       const list = listOf(sheet, round, audience, self)!
       const level =

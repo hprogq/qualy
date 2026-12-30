@@ -14,7 +14,6 @@ import {
 } from '../compare.ts'
 import type { FrozenRound } from '../content.ts'
 import type { PublicationNotFound } from '../errors.ts'
-import { tiesIn } from '../paper.ts'
 import { previousOf, type Services } from './common.ts'
 import {
   itemAmountsOf,
@@ -149,7 +148,7 @@ export const checkingOf = ({
     return {
       ...other,
       rules: ruleChangesOf(publication.round, other.round),
-      comparison: comparisonOf(side, other.side, tiesIn(publication.round, publication.audience)),
+      comparison: comparisonOf(side, other.side, publication.audience.ties),
     }
   })
 
@@ -170,7 +169,7 @@ export const checkingOf = ({
       comparison: comparisonOf(
         yield* sideOf(tenantId, before),
         yield* sideOf(tenantId, publication),
-        tiesIn(publication.round, publication.audience),
+        publication.audience.ties,
       ),
     }
   })
@@ -182,7 +181,7 @@ export const checkingOf = ({
       const publication = yield* known(tenantId, id, as)
       const { round, audience } = publication
       const sheet = yield* sheetFor(tenantId, publication)
-      const shared = sheet.shared(tiesIn(round, audience))
+      const shared = sheet.shared(audience.ties)
       const previous = yield* besidePrevious(tenantId, publication)
       const { undecided: reviewing, unsent } = round.figures.claims
       return {
@@ -242,7 +241,7 @@ export const checkingOf = ({
     ties: Effect.fn('Publications.ties')(function* (tenantId, id, { page, limit }, as) {
       const publication = yield* known(tenantId, id, as)
       const sheet = yield* sheetFor(tenantId, publication)
-      const ties = tiesIn(publication.round, publication.audience)
+      const { ties } = publication.audience
       const shared = sheet.shared(ties)
       const places = sheet.places(sheet.levels.at(-1)!.id, ties)
       const window = pageWindow(page, limit, shared.length)

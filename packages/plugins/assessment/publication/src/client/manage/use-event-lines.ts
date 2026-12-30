@@ -60,7 +60,10 @@ export function useEventLines(
         ? m.order_number({ businessNo: number })
         : m.order_name()
   const tiesWord = (ties: readonly string[]) => {
-    const names = ties.flatMap((id) => groups.find((group) => group.id === id)?.name ?? [])
+    const names = ties.flatMap((id) => {
+      const group = groups.find((one) => one.id === id)
+      return group === undefined ? [] : [[...group.inside, group.name].join(' / ')]
+    })
     return names.length === 0 ? m.ties_none() : listed(names)
   }
 

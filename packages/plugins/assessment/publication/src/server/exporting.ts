@@ -22,7 +22,7 @@ import { amountOf } from '../amounts.ts'
 import { WHOLE } from '../audience.ts'
 import type { FrozenAccount } from '../content.ts'
 import type { PublicationNotFound } from '../errors.ts'
-import { itemsInOrder, mainGroups, tiesIn } from '../paper.ts'
+import { itemsInOrder, mainGroups } from '../paper.ts'
 import type { Person } from '../sheet.ts'
 import type { Services } from './common.ts'
 import { claimsOf, itemAmountsOf, viewsOf } from './db.ts'
@@ -96,7 +96,7 @@ export const exportingOf = ({
       Effect.gen(function* () {
         const sheet = yield* sheetFor(tenantId, publication)
         const views = shown ? yield* withDb(viewsOf(tenantId, id)) : null
-        const ties = tiesIn(round, audience)
+        const { ties } = audience
         const { people } = chosenPeople(
           { sheet, before: null, views, ties },
           {
