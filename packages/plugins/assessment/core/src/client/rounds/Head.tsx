@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { LayoutPanelLeftIcon, ListIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
@@ -78,6 +78,11 @@ export function ViewSwitch({
     ['front', m.rounds_viewFront(), LayoutPanelLeftIcon],
     ['list', m.rounds_viewList(), ListIcon],
   ] as const
+  // a press is answered at once, whatever the other view still has to fetch, and
+  // counts for as long as the view it was made in stands
+  const [press, setPress] = useState({ on: view, way: view })
+  if (press.on !== view) setPress({ on: view, way: view })
+  const asked = press.on === view ? press.way : view
   return (
     <div role="group" aria-label={m.rounds_view()} {...stylex.props(styles.ways)}>
       {ways.map(([way, name, Glyph]) => (
@@ -86,12 +91,13 @@ export function ViewSwitch({
             <button
               type="button"
               aria-label={name}
-              aria-pressed={view === way}
+              aria-pressed={asked === way}
               data-view={way}
               // a moment before it is asked for
               onPointerEnter={() => void fetchTable()}
               onFocus={() => void fetchTable()}
               onClick={() => {
+                setPress({ on: view, way })
                 const change = () => {
                   chooseView(way)
                   onView(way)
@@ -99,7 +105,7 @@ export function ViewSwitch({
                 if (way === 'list') withTable(change)
                 else change()
               }}
-              {...stylex.props(styles.way, view === way && styles.chosen)}
+              {...stylex.props(styles.way, asked === way && styles.chosen)}
             >
               <Glyph aria-hidden {...stylex.props(styles.glyph)} />
             </button>

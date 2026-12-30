@@ -1,6 +1,8 @@
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { render } from 'vitest-browser-react'
+import { UiProvider } from '@qualy/ui/provider'
 import {
   batch,
   frontOf,
@@ -15,7 +17,8 @@ import {
   tableOf,
   USER_ID,
 } from './support/batch-pages.tsx'
-import { chooseView, drawnSaid, keepLayout } from '../src/client/rounds/view.ts'
+import { ViewSwitch } from '../src/client/rounds/Head.tsx'
+import { chooseView, drawnSaid, keepLayout, type RoundsView } from '../src/client/rounds/view.ts'
 import { addressNow, apiError } from './support/screen.tsx'
 
 // Every round somebody is in, works on or runs: the one to go into first on
@@ -675,6 +678,27 @@ describe('the rounds as a table', () => {
     await page.getByRole('button', { name: '总览', exact: true }).click()
     await expect.element(page.getByTestId('front-round')).toBeVisible()
     expect(remembered().view).toBe('front')
+  })
+
+  it('is shown to be chosen at the press, however long the page still takes to change', async () => {
+    const chosen = () => document.querySelector('[data-view][aria-pressed="true"]')
+    const pressed = () => chosen()?.getAttribute('data-view')
+    // the page under it changes when this does
+    const at = (view: RoundsView) => (
+      <UiProvider scheme="light">
+        <ViewSwitch view={view} onView={() => undefined} />
+      </UiProvider>
+    )
+    document.documentElement.dataset['locale'] = 'zh-CN'
+    const switched = await render(at('front'))
+    expect(pressed()).toBe('front')
+    await page.getByRole('button', { name: '列表', exact: true }).click()
+    expect(pressed()).toBe('list')
+    await switched.rerender(at('list'))
+    expect(pressed()).toBe('list')
+    // back by another way than this
+    await switched.rerender(at('front'))
+    expect(pressed()).toBe('front')
   })
 
   it('says of each where it stands, until when, what waits in it and how many are in it', async () => {
