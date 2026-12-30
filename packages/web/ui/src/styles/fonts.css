@@ -96,13 +96,14 @@
    figures did, on every first visit and in Safari on many a reload. Figures are as
    wide as ours are in a column, which is how most of them stand; those of Verdana
    are of that build to begin with. A hyphen of ours is wider among such figures
-   than in a sentence, and this one is half way between. A device that has neither
-   face, such as one with Android, is left with its own. */
+   than in a sentence, and this one is half way between. Linux has others in their
+   place, drawn to the same widths. A device that has none of them, such as one with
+   Android, is left with its own. */
 
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 100 599;
-  src: local('Arial'), local('ArialMT');
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
   size-adjust: 100.6%;
   ascent-override: 97.4%;
   descent-override: 21.9%;
@@ -113,7 +114,7 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 100 599;
-  src: local('Arial'), local('ArialMT');
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
   size-adjust: 108.1%;
   ascent-override: 90.7%;
   descent-override: 20.4%;
@@ -124,7 +125,7 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 100 599;
-  src: local('Verdana');
+  src: local('Verdana'), local('DejaVu Sans'), local('DejaVuSans');
   size-adjust: 102%;
   ascent-override: 96.1%;
   descent-override: 21.6%;
@@ -135,7 +136,7 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 100 599;
-  src: local('Verdana');
+  src: local('Verdana'), local('DejaVu Sans'), local('DejaVuSans');
   size-adjust: 122%;
   ascent-override: 80.3%;
   descent-override: 18%;
@@ -146,7 +147,9 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 600 900;
-  src: local('Arial Bold'), local('Arial-BoldMT');
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold');
   size-adjust: 100.8%;
   ascent-override: 97.2%;
   descent-override: 21.8%;
@@ -157,7 +160,9 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 600 900;
-  src: local('Arial Bold'), local('Arial-BoldMT');
+  src:
+    local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'),
+    local('LiberationSans-Bold');
   size-adjust: 102%;
   ascent-override: 96.1%;
   descent-override: 21.6%;
@@ -168,7 +173,9 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 600 900;
-  src: local('Verdana Bold'), local('Verdana-Bold');
+  src:
+    local('Verdana Bold'), local('Verdana-Bold'), local('DejaVu Sans Bold'),
+    local('DejaVuSans-Bold');
   size-adjust: 91%;
   ascent-override: 107.7%;
   descent-override: 24.2%;
@@ -179,7 +186,9 @@
 @font-face {
   font-family: 'Inter stand-in';
   font-weight: 600 900;
-  src: local('Verdana Bold'), local('Verdana-Bold');
+  src:
+    local('Verdana Bold'), local('Verdana-Bold'), local('DejaVu Sans Bold'),
+    local('DejaVuSans-Bold');
   size-adjust: 116%;
   ascent-override: 84.5%;
   descent-override: 19%;
