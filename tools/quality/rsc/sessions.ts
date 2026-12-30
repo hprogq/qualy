@@ -200,14 +200,34 @@ export const ownSessionChanges = async (browser: Browser) => {
       const marker = response.headers()[QUALY_RENDER_REFUSED_HEADER]
       if (marker !== undefined) refused.push(marker)
     })
-    await page.goto(`${site}/login?method=local&next=${encodeURIComponent(list)}`)
+    // filled in as soon as the form is there, and its scripts come after that
+    let resume!: () => void
+    const scripts = new Promise<void>((resolve) => (resume = resolve))
+    await page.route('**/*', async (route) => {
+      if (route.request().resourceType() === 'script') await scripts
+      await route.continue()
+    })
+    await page.goto(`${site}/login?method=local&next=${encodeURIComponent(list)}`, {
+      waitUntil: 'commit',
+    })
+    const typed = { '#email': accounts.admin.email, '#password': accounts.admin.password }
+    for (const [box, words] of Object.entries(typed)) await page.locator(box).fill(words)
+    resume()
     await hydrated(page)
     check(
       'does not animate an external first document',
       (await inPage<string[]>(page, 'window.__documentEntries')).length === 0,
     )
-    await page.locator('#email').fill(accounts.admin.email)
-    await page.locator('#password').fill(accounts.admin.password)
+    // the eye answers once the form is the page's own, and draws the form anew
+    await page.getByTestId('password-eye').click()
+    await page.locator('#password[type="text"]').waitFor()
+    const kept: string[] = []
+    for (const box of Object.keys(typed)) kept.push(await page.locator(box).inputValue())
+    check(
+      'keeps what was typed before the page had taken over',
+      kept.join() === Object.values(typed).join(),
+      kept.map((words) => words.length),
+    )
     await inPage(page, 'window.__same = true')
     await page.getByTestId('local-submit').click()
     await page.waitForURL(`${site}${list}`, { timeout: 12_000 })

@@ -1,6 +1,13 @@
 'use client'
 import { assertNever, formatPlatformFailure } from '@qualy/web-i18n'
-import { useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { useLocation } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
@@ -210,6 +217,15 @@ export default function LocalLoginMethod({
   const [email, setEmail] = useState(() => prefill?.email ?? remembered())
   const [keep, setKeep] = useState(() => prefill === undefined && remembered() !== '')
   const [password, setPassword] = useState(prefill?.password ?? '')
+  // What was typed, or filled in by the browser, before the page had taken over is in
+  // the boxes and nowhere else yet: taken from there once, or the first change of
+  // anything on the page would put back what this knew without it.
+  const emailBox = useRef<HTMLInputElement>(null)
+  const passwordBox = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (emailBox.current?.value) setEmail(emailBox.current.value)
+    if (passwordBox.current?.value) setPassword(passwordBox.current.value)
+  }, [])
   // the form mounts when its way in is chosen, so the first box still empty
   // is where the reader goes next: the address, or the password when this
   // browser kept the address. A demo account's form is filled in whole.
@@ -353,6 +369,7 @@ export default function LocalLoginMethod({
           {m.field_email()}
         </Label>
         <Input
+          ref={emailBox}
           id="email"
           type="email"
           autoFocus={startAt === 'email'}
@@ -381,6 +398,7 @@ export default function LocalLoginMethod({
         </Label>
         <div {...stylex.props(styles.passwordSeat)}>
           <Input
+            ref={passwordBox}
             id="password"
             autoFocus={startAt === 'password'}
             type={shown ? 'text' : 'password'}
