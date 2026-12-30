@@ -162,11 +162,14 @@ describe('with somebody at the page', () => {
   beforeAll(() => commands.emulateMedia({ reducedMotion: 'no-preference' }))
   afterAll(() => commands.emulateMedia({ reducedMotion: 'reduce' }))
   const said = (name: string) => Number(scene().style.getPropertyValue(name))
+  // it goes on by the frame, and no further in one than in a twentieth of a
+  // second: a machine that draws few of them takes longer over the same way
+  const comes = { timeout: 8_000 }
 
   it('is lit where the pointer is, and has nothing running once that rests', async () => {
     await show(written())
     await userEvent.hover(page.getByText('something to be answered'))
-    await expect.poll(() => said('--light-near')).toBeGreaterThan(0.95)
+    await expect.poll(() => said('--light-near'), comes).toBeGreaterThan(0.95)
     const at = box(page.getByText('something to be answered').element())
     const across = Number.parseFloat(scene().style.getPropertyValue('--light-x'))
     expect(across).toBeGreaterThanOrEqual(at.left)
@@ -176,7 +179,7 @@ describe('with somebody at the page', () => {
         const before = scene().getAttribute('style')
         await new Promise((passed) => setTimeout(passed, 120))
         return scene().getAttribute('style') === before
-      })
+      }, comes)
       .toBe(true)
   })
 
@@ -193,9 +196,11 @@ describe('with somebody at the page', () => {
     }
     await show(<Waits />)
     await userEvent.hover(page.getByRole('button', { name: 'go' }))
-    await expect.poll(() => said('--light-near')).toBeGreaterThan(0.95)
+    await expect.poll(() => said('--light-near'), comes).toBeGreaterThan(0.95)
     await userEvent.click(page.getByRole('button', { name: 'go' }))
-    await expect.poll(() => [said('--light-near'), said('--light-across') + 0]).toEqual([0, 0])
+    await expect
+      .poll(() => [said('--light-near'), said('--light-across') + 0], comes)
+      .toEqual([0, 0])
   })
 
   /** one page after another, each taking the place of the one before it */
