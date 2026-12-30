@@ -41,11 +41,18 @@ export interface When {
   lately: (at: number) => string
   /** the same for an end: midnight belongs to the day it ends, not the one it begins */
   until: (at: number) => string
+  /** the same of a day close by: which of two years it is in is plain, and is not said */
+  near: (at: number) => string
+  /** an end still to come, in the middle of a sentence: today and tomorrow are said by name */
+  due: (at: number) => string
   /** the day an end belongs to */
   dayUntil: (at: number) => string
   /** both edges of a span, with everything repeated between them dropped */
   span: (from: number | null, to: number | null) => string | null
 }
+
+/** as far off as a day is close by: the same day of the other year is further than that */
+const NEAR = 200 * 86_400_000
 
 export const useWhen = (zone?: string): When => {
   const locale = useLocale()
@@ -62,6 +69,10 @@ export const useWhen = (zone?: string): When => {
       yearOf(at, clock) === thisYear ? 'short-month-day' : 'short-date',
       clock,
     )
+  const near = (at: number) =>
+    Math.abs(at - now) < NEAR
+      ? formatDateTime(new Date(at), locale, 'short-month-day', clock)
+      : day(at)
   const time = (at: number) => formatDateTime(new Date(at), locale, 'clock-local', clock)
   const moment = (at: number) => `${day(at)} ${time(at)}`
   const midnight = (at: number) => {
@@ -72,6 +83,7 @@ export const useWhen = (zone?: string): When => {
 
   return {
     day,
+    near,
     time,
     moment,
     lately: (at) => {
@@ -81,6 +93,18 @@ export const useWhen = (zone?: string): When => {
       return yearOf(at, clock) === thisYear ? moment(at) : day(at)
     },
     until: (at) => (midnight(at) ? m.when_endOf({ day: day(at - 1) }) : moment(at)),
+    due: (at) => {
+      const whole = midnight(at)
+      const ahead = calendarDaysBetween(now, whole ? at - 1 : at, clock)
+      if (ahead !== 0 && ahead !== 1) {
+        return whole ? m.when_endOf({ day: near(at - 1) }) : `${near(at)} ${time(at)}`
+      }
+      return whole
+        ? m.when_endOf({ day: ahead === 0 ? m.when_thisDay() : m.when_nextDay() })
+        : ahead === 0
+          ? m.when_dueToday({ time: time(at) })
+          : m.when_dueTomorrow({ time: time(at) })
+    },
     dayUntil: (at) => day(midnight(at) ? at - 1 : at),
     // both edges or nothing: a span with one end is a sentence, and the
     // caller is the one that knows how to say it
