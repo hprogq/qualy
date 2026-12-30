@@ -12,7 +12,9 @@ import { Spinner } from '@qualy/ui/spinner'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import { authApi } from '../api.ts'
+import { doorstep } from '../password/form-styles.ts'
 import { AuthShell } from '../sign-in/AuthShell.tsx'
+import { pageStyles } from '../sign-in/page-styles.ts'
 import * as m from '#messages'
 
 // Where a link that proves an address, or moves an account to a new one,
@@ -35,26 +37,12 @@ const styles = stylex.create({
     color: tokens.foreground,
   },
   badgeDanger: {
-    backgroundColor: tokens.background,
+    backgroundColor: tokens.surface,
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     color: tokens.danger,
   },
-  title: { margin: 0, fontSize: 24, fontWeight: 600, letterSpacing: '-0.025em' },
-  said: { margin: 0, marginTop: 8, fontSize: 14.5, lineHeight: 1.6, color: tokens.mutedForeground },
-  waiting: { display: 'flex', justifyContent: 'center', paddingBlock: 24 },
-  next: {
-    display: 'flex',
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 28,
-    borderRadius: 12,
-    backgroundColor: tokens.primary,
-    fontSize: 15,
-    fontWeight: 500,
-    color: tokens.primaryForeground,
-    textDecoration: 'none',
-  },
+  waiting: { display: 'flex', paddingBlock: 24 },
+  next: { marginTop: 28 },
 })
 
 /** the outcome's badge, settling in after the column */
@@ -130,7 +118,7 @@ export default function ConfirmEmailPage() {
       <div {...stylex.props(styles.panel)}>
         {outcome === null ? (
           <>
-            <h1 {...stylex.props(styles.title)}>{m.confirm_title()}</h1>
+            <h1 {...stylex.props(pageStyles.title)}>{m.confirm_title()}</h1>
             <div {...stylex.props(styles.waiting)}>
               <Spinner />
             </div>
@@ -144,23 +132,29 @@ export default function ConfirmEmailPage() {
                 <CheckIcon size={22} strokeWidth={2.2} />
               )}
             </Badge>
-            <h1 {...stylex.props(styles.title)}>{m.confirm_title()}</h1>
+            <h1 {...stylex.props(pageStyles.title)}>{m.confirm_title()}</h1>
             <p
               data-testid="confirm-state"
               data-state={outcome.state}
               {...(outcome.state === 'done' ? { 'data-purpose': purpose } : {})}
-              {...stylex.props(styles.said)}
+              {...stylex.props(doorstep.hint)}
             >
               {outcome.said}
             </p>
           </>
         )}
         {account === undefined ? (
-          <PageLink page="auth/login" className={stylex.props(styles.next).className}>
+          <PageLink
+            page="auth/login"
+            className={stylex.props(doorstep.primary, styles.next).className}
+          >
             {m.reset_toSignIn()}
           </PageLink>
         ) : (
-          <PageLink page="auth/account-profile" className={stylex.props(styles.next).className}>
+          <PageLink
+            page="auth/account-profile"
+            className={stylex.props(doorstep.primary, styles.next).className}
+          >
             {m.confirm_toAccount()}
           </PageLink>
         )}

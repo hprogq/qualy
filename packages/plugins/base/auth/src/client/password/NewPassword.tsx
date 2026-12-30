@@ -12,11 +12,11 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   seat: { position: 'relative', display: 'flex' },
-  inputWithEye: { paddingInlineEnd: 46 },
+  inputWithEye: { paddingInlineEnd: 48 },
   eye: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: 'calc(50% - 16px)',
+    right: 9,
     display: 'inline-flex',
     width: 32,
     height: 32,

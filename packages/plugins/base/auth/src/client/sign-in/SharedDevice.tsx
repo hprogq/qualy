@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { useHydrating } from '@qualy/web-runtime'
 import * as stylex from '@stylexjs/stylex'
+import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import {
   deviceOfCookieHeader,
@@ -39,28 +40,27 @@ const remember = (shared: boolean) => {
 }
 
 const styles = stylex.create({
-  // on its own at the foot of the page: as wide as its words and centred
-  // there as one piece, not lined up with the ways in it is kept apart from
+  // the box and its words at one edge of the page's column, what it does at the
+  // other, and under them where both do not fit
   seat: {
     display: 'flex',
-    justifyContent: 'center',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: 12,
+    transitionProperty: 'opacity',
+    transitionDuration: '150ms',
   },
-  choice: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: 8,
-    textAlign: 'start',
+  held: { opacity: 0.42, pointerEvents: 'none' },
+  choice: { display: 'flex', alignItems: 'center', gap: 10 },
+  label: {
+    fontSize: { default: 14, [sheaf.hand]: 15 },
+    lineHeight: '22px',
+    cursor: 'pointer',
   },
-  // the box on the label's line
-  box: { marginTop: 2 },
-  words: { display: 'flex', flexDirection: 'column', gap: 2 },
-  label: { fontSize: 14, cursor: 'pointer' },
-  hint: {
-    margin: 0,
-    fontSize: 12,
-    lineHeight: 1.5,
-    color: tokens.mutedForeground,
-  },
+  hint: { margin: 0, fontSize: 13, lineHeight: '22px', color: tokens.mutedForeground },
+  roomy: { display: { default: 'inline', [sheaf.hand]: 'none' } },
+  brief: { display: { default: 'none', [sheaf.hand]: 'inline' } },
 })
 
 /**
@@ -72,32 +72,43 @@ const styles = stylex.create({
  * coming back from a way in - it is the browser's own cookie again, which
  * the reader may have changed since.
  */
-export function SharedDeviceChoice({ rendered }: { rendered?: boolean | undefined } = {}) {
+export function SharedDeviceChoice({
+  rendered,
+  held = false,
+}: {
+  rendered?: boolean | undefined
+  /** a way in was taken, and it went with that */
+  held?: boolean
+} = {}) {
   const id = useId()
   const hydrating = useHydrating()
   const [shared, setShared] = useState(() =>
     hydrating && rendered !== undefined ? rendered : remembered(),
   )
   return (
-    <div data-testid="sign-in-shared-device-seat" {...stylex.props(styles.seat)}>
+    <div
+      data-testid="sign-in-shared-device-seat"
+      inert={held}
+      {...stylex.props(styles.seat, held && styles.held)}
+    >
       <div {...stylex.props(styles.choice)}>
         <Checkbox
           id={id}
           data-testid="sign-in-shared-device"
-          className={stylex.props(styles.box).className}
           checked={shared}
           onCheckedChange={(next) => {
             remember(next === true)
             setShared(next === true)
           }}
         />
-        <div {...stylex.props(styles.words)}>
-          <label htmlFor={id} {...stylex.props(styles.label)}>
-            {m.login_sharedDevice()}
-          </label>
-          <p {...stylex.props(styles.hint)}>{m.login_sharedDeviceHint()}</p>
-        </div>
+        <label htmlFor={id} {...stylex.props(styles.label)}>
+          {m.login_sharedDevice()}
+        </label>
       </div>
+      <p {...stylex.props(styles.hint)}>
+        <span {...stylex.props(styles.roomy)}>{m.login_sharedDeviceHint()}</span>
+        <span {...stylex.props(styles.brief)}>{m.login_sharedDeviceHintBrief()}</span>
+      </p>
     </div>
   )
 }

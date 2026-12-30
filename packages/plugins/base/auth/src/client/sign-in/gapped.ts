@@ -1,3 +1,5 @@
+import * as m from '#messages'
+
 // A name set inside a sentence of another script.
 //
 // Chinese runs its words together, so "使用{name}登录" needs no spaces around a
@@ -14,3 +16,7 @@ export const gapped = (name: string, locale: string): string => {
   const last = trimmed.charAt(trimmed.length - 1)
   return `${LATIN_EDGE.test(first) ? ' ' : ''}${trimmed}${LATIN_EDGE.test(last) ? ' ' : ''}`
 }
+
+/** the words for a way in that leads elsewhere, while the browser gets there; what follows the name is no word */
+export const goingTo = (name: string, locale: string): string =>
+  m.login_goingTo({ name: gapped(name, locale).trimEnd() })

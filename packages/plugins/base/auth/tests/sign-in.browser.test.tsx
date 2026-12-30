@@ -1,4 +1,5 @@
 import LoginPage from '../src/client/LoginPage.tsx'
+import { Home } from '../src/client/sign-in/Home.tsx'
 import { lazy } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -96,7 +97,7 @@ describe('the sign-in screen', () => {
     // renderer was resolved rather than the shell drawing an empty card
     await expect.element(page.getByLabelText('邮箱')).toBeVisible()
     await expect.element(page.getByLabelText('密码')).toBeVisible()
-    // exact, because the way back out of the driver says 其他登录方式
+    // exact, because the page it stands on is called by more than that
     await expect.element(page.getByRole('button', { name: '登录', exact: true })).toBeVisible()
   })
 
@@ -362,7 +363,7 @@ describe('the sign-in screen', () => {
       .element(page.getByTestId('login-renderer'))
       .toHaveAttribute('data-renderer', 'missing')
     // and the way out is still there, which is the whole point of catching it
-    await expect.element(page.getByRole('button', { name: '其他登录方式' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: '返回', exact: true })).toBeVisible()
   })
 
   it('fails closed when this build carries no renderer for that type', async () => {
@@ -374,7 +375,7 @@ describe('the sign-in screen', () => {
       .element(page.getByTestId('login-renderer'))
       .toHaveAttribute('data-renderer', 'missing')
     await expect.element(page.getByLabelText('用户名')).not.toBeInTheDocument()
-    await expect.element(page.getByRole('button', { name: '其他登录方式' })).toBeVisible()
+    await expect.element(page.getByRole('button', { name: '返回', exact: true })).toBeVisible()
   })
 
   it('says why a sign-in that went elsewhere came back, and reads only codes', async () => {
@@ -486,9 +487,66 @@ describe('the ways in, as the page lays them out', () => {
           .elements()
           .map((key) => key.getAttribute('data-last')),
       ).toEqual(['false', 'false'])
+      // the mark on it is said in words to whoever rests on it
+      await page.getByTestId('sign-in-tile').hover()
+      await expect.element(page.getByText('使用 GitHub 登录，上次使用')).toBeVisible()
     } finally {
       document.cookie = 'qualy_login_method=; Path=/; Max-Age=0'
     }
+  })
+
+  /** the first view while the browser is on its way to one of the ways in */
+  const leaving = async (going: string) => {
+    const onChoose = vi.fn()
+    const onStay = vi.fn()
+    await renderScreen({
+      client: fakeClient({ app: { getManifest: emptyManifest() } }),
+      children: (
+        <Home
+          last={null}
+          header={null}
+          methods={
+            [
+              away('cas', '统一身份认证', { prominence: 'primary' }),
+              password,
+              away('github', 'GitHub'),
+              away('wecom', '企业微信'),
+            ] as never
+          }
+          failed={undefined}
+          demoAccounts={[]}
+          onDismiss={() => {}}
+          onChoose={onChoose}
+          onMore={() => {}}
+          onDemo={() => {}}
+          going={going}
+          onStay={onStay}
+        />
+      ),
+    })
+    return { onChoose, onStay }
+  }
+
+  it('says in the key that was pressed where it leads, and can be told to stay', async () => {
+    const { onChoose, onStay } = await leaving('cas')
+    const key = page.getByRole('button', { name: '正在前往统一身份认证…' })
+    await expect.element(key).toBeVisible()
+    ;(key.element() as HTMLElement).click()
+    expect(onChoose).not.toHaveBeenCalled()
+    // the rest answer nobody meanwhile
+    await expect.element(page.getByRole('button', { name: '账号密码' })).toBeDisabled()
+    for (const tile of page.getByTestId('sign-in-tile').elements())
+      expect(tile).toHaveProperty('disabled', true)
+    await page.getByRole('button', { name: '取消' }).click()
+    expect(onStay).toHaveBeenCalledOnce()
+  })
+
+  it('says it under the tiles for one of those', async () => {
+    const { onStay } = await leaving('github')
+    await expect.element(page.getByText('正在前往 GitHub…')).toBeVisible()
+    await expect.element(page.getByRole('button', { name: '统一身份认证' })).toBeDisabled()
+    await page.getByRole('button', { name: '取消' }).click()
+    expect(onStay).toHaveBeenCalledOnce()
   })
 
   it('draws the recommended way by the version for its filled ground', async () => {

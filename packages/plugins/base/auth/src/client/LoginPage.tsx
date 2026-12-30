@@ -7,8 +7,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import type { LoginMethod } from '@qualy/auth-contract/login'
 import { Skeleton } from '@qualy/ui/skeleton'
+import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { Spinner } from '@qualy/ui/spinner'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLocale } from '@qualy/web-i18n'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import {
@@ -29,15 +29,15 @@ import { useQuery } from '@qualy/web-runtime/query'
 import * as m from '#messages'
 import { authApi } from './api.ts'
 import { AllMethods } from './sign-in/AllMethods.tsx'
-import { AuthShell, Ring } from './sign-in/AuthShell.tsx'
+import { AuthShell } from './sign-in/AuthShell.tsx'
 import { Home } from './sign-in/Home.tsx'
 import { MethodRenderer, UnreadWaysIn } from './sign-in/MethodRenderer.tsx'
 import { SharedDeviceChoice } from './sign-in/SharedDevice.tsx'
-import { gapped } from './sign-in/gapped.ts'
+import { goingTo } from './sign-in/gapped.ts'
 import { lastUsed, markUsed } from './sign-in/last-used.ts'
 import { DEPTH, EASE, type RenderedSignIn, type View } from './sign-in/model.ts'
 import { pageStyles } from './sign-in/page-styles.ts'
-import { BackButton, Block } from './sign-in/parts.tsx'
+import { BackButton, Block, SignInHeader } from './sign-in/parts.tsx'
 import { returnPathFrom, startHref } from './sign-in/return-path.ts'
 
 // asked for by the one sign-in in many that ends in it
@@ -49,53 +49,18 @@ const Renewal = lazy(() => import('./sign-in/Renewal.tsx'))
 // page does not pick one for the visitor unless the tenant recommended it -
 // and the rest are tiles under them, a row of six at most, the sixth opening
 // all of them. Choosing a way that draws its own form (a password) opens it
-// in the same column; one that goes elsewhere says so while the browser
-// leaves. Every one of those is a state of /login, so the browser's back
-// button walks them.
+// in the same column; one that goes elsewhere says so in its own key while
+// the browser leaves. Every one of those is a state of /login, so the
+// browser's back button walks them.
 
 const styles = stylex.create({
-  tenant: { fontSize: 13.5, fontWeight: 500, color: tokens.mutedForeground },
-  title: {
-    margin: 0,
-    marginTop: 6,
-    fontSize: 28,
-    fontWeight: 600,
-    letterSpacing: '-0.025em',
-    lineHeight: 1.2,
-  },
-  titleAlone: { marginTop: 0 },
-  eyebrow: { fontSize: 13.5, fontWeight: 500, color: tokens.mutedForeground },
-  eyebrowTitle: { marginTop: 6 },
   // the page's own shape while its ways in are on their way
-  boneLine: { height: 14, width: 88, borderRadius: 4 },
-  boneSub: { height: 14, width: 150, marginTop: 14, borderRadius: 4 },
-  boneKey: { height: 50, borderRadius: 12 },
-  boneTiles: { display: 'flex', justifyContent: 'center', gap: 10, marginTop: 50 },
-  boneTile: { width: 44, height: 44, borderRadius: 12 },
-  going: {
-    position: 'absolute',
-    inset: 0,
-    pointerEvents: 'auto',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 16,
-    backgroundColor: `color-mix(in oklab, ${tokens.background} 88%, transparent)`,
-    backdropFilter: 'blur(4px)',
+  boneTenant: { height: 16, width: 116, marginBlock: '4px 5px', borderRadius: 4 },
+  boneKey: {
+    height: { default: 57, [sheaf.hand]: 56 },
+    borderRadius: { default: 14, [sheaf.hand]: 15 },
   },
-  goingWords: { fontSize: 14.5, fontWeight: 500 },
-  stay: {
-    paddingBlock: 4,
-    paddingInline: 8,
-    borderWidth: 0,
-    borderRadius: 8,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
-    fontFamily: 'inherit',
-    fontSize: 13,
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    cursor: 'pointer',
-  },
+  going: { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' },
 })
 
 /** what the address says went wrong, read only when it is shaped like a code */
@@ -299,6 +264,11 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
     go({ method: method.code, ...(from === 'more' ? { from: 'more' } : {}) })
   }
 
+  const stay = () => {
+    window.stop()
+    setLeaving(null)
+  }
+
   const onAuthenticated = () => {
     if (chosen !== undefined) markUsed(chosen.code)
     // Signing in for a waiting page: asked again, and the ending above
@@ -316,33 +286,16 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
     void startSession({ destination })
   }
 
-  const header = (
-    <>
-      {context.data?.tenant != null && (
-        <span data-testid="sign-in-tenant" {...stylex.props(styles.tenant)}>
-          {context.data.tenant.name}
-        </span>
-      )}
-      <h1 {...stylex.props(styles.title, context.data?.tenant == null && styles.titleAlone)}>
-        {m.login_title()}
-      </h1>
-    </>
-  )
+  const header = <SignInHeader tenant={context.data?.tenant?.name} />
 
   // the page while it waits to know who is here and which ways in there are
   const waiting = (
     <div data-testid="sign-in-waiting" aria-busy {...stylex.props(pageStyles.panel)}>
-      <Skeleton className={stylex.props(styles.boneLine).className} />
-      <h1 {...stylex.props(styles.title)}>{m.login_title()}</h1>
-      <Skeleton className={stylex.props(styles.boneSub).className} />
+      <Skeleton className={stylex.props(styles.boneTenant).className} />
+      <SignInHeader tenant={null} />
       <div {...stylex.props(pageStyles.primaries)}>
-        {[0, 1, 2].map((key) => (
+        {[0, 1].map((key) => (
           <Skeleton key={key} className={stylex.props(styles.boneKey).className} />
-        ))}
-      </div>
-      <div {...stylex.props(styles.boneTiles)}>
-        {[0, 1, 2, 3, 4].map((key) => (
-          <Skeleton key={key} className={stylex.props(styles.boneTile).className} />
         ))}
       </div>
     </div>
@@ -422,23 +375,10 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
       return (
         <div {...stylex.props(pageStyles.panel)}>
           <BackButton
-            label={m.login_otherMethods()}
+            label={m.login_back()}
             onClick={() => go(params.get('from') === 'more' ? { view: 'more' } : {})}
           />
-          {/* the workspace small and the way in large, as on the first view */}
-          {context.data?.tenant != null && (
-            <span {...stylex.props(styles.eyebrow)} style={{ marginTop: 20 }}>
-              {context.data.tenant.name}
-            </span>
-          )}
-          <h1
-            {...stylex.props(
-              pageStyles.subTitle,
-              context.data?.tenant != null && styles.eyebrowTitle,
-            )}
-          >
-            {m.login_signInWith({ name: gapped(chosen.name, locale) })}
-          </h1>
+          <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{chosen.name}</h1>
           <MethodRenderer
             method={chosen}
             onAuthenticated={onAuthenticated}
@@ -455,6 +395,8 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
           methods={methods.filter((method) => method.prominence === 'secondary')}
           onBack={() => go({})}
           onChoose={(method) => choose(method, 'more')}
+          going={leaving?.code ?? null}
+          onStay={stay}
         />
       )
     }
@@ -477,6 +419,8 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
         onDemo={(index) =>
           passwordMethod !== undefined && go({ method: passwordMethod.code, demo: String(index) })
         }
+        going={leaving?.code ?? null}
+        onStay={stay}
       />
     )
   })()
@@ -489,39 +433,17 @@ export default function LoginPage({ rendered }: { rendered?: RenderedSignIn } = 
 
   return (
     <AuthShell
-      footer={choosing ? <SharedDeviceChoice rendered={rendered?.sharedDevice} /> : undefined}
-      overlay={
-        <AnimatePresence>
-          {leaving !== null && (
-            <motion.div
-              key="leaving"
-              data-testid="sign-in-leaving"
-              role="status"
-              {...stylex.props(styles.going)}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Ring />
-              <span {...stylex.props(styles.goingWords)}>
-                {m.login_goingTo({ name: gapped(leaving.name, locale) })}
-              </span>
-              <button
-                type="button"
-                {...stylex.props(styles.stay)}
-                onClick={() => {
-                  window.stop()
-                  setLeaving(null)
-                }}
-              >
-                {m.login_stay()}
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+      waiting={leaving !== null || entering}
+      footer={
+        choosing ? (
+          <SharedDeviceChoice rendered={rendered?.sharedDevice} held={leaving !== null} />
+        ) : undefined
       }
     >
+      {/* told to whoever cannot see the key that says it */}
+      <span role="status" data-testid="sign-in-leaving" {...stylex.props(styles.going)}>
+        {leaving !== null && goingTo(leaving.name, locale)}
+      </span>
       {/* Animate a change of address, not a query becoming ready. The initial
           skeleton gives way to its answer in place, without holding the ready
           page behind an exit and entrance. A method named in the initial

@@ -180,18 +180,18 @@ export const ownReads = async (page: Page, address: string): Promise<readonly st
  * the first frame, which a busy machine may draw after the page has already
  * taken over, so it is waited for rather than read off at once.
  */
-const entrances = async (page: Page): Promise<number> => {
+const entrances = async (page: Page): Promise<string> => {
   await page
     .waitForFunction('window.__documentEntries.length > 0', undefined, { timeout: 3_000 })
     .catch(() => undefined)
-  return (await inPage<string[]>(page, 'window.__documentEntries')).length
+  return (await inPage<string[]>(page, 'window.__documentEntries')).join(', ')
 }
 
 export const ownSessionChanges = async (browser: Browser) => {
   const context = await browser.newContext({ locale: 'en-US' })
   try {
     await context.addInitScript(
-      `window.__documentEntries = []; document.addEventListener('animationstart', (event) => { if (event.animationName === 'qualy-document-entrance') window.__documentEntries.push(event.animationName) }, true)`,
+      `window.__documentEntries = []; document.addEventListener('animationstart', (event) => { if (event.animationName === 'qualy-document-entrance') window.__documentEntries.push('faded in'); else if (event.target.hasAttribute('data-sheaf-opening')) window.__documentEntries.push('out of a sheet') }, true)`,
     )
     const page = await context.newPage()
     const list = '/assessment/batches'
@@ -212,7 +212,12 @@ export const ownSessionChanges = async (browser: Browser) => {
     await page.getByTestId('local-submit').click()
     await page.waitForURL(`${site}${list}`, { timeout: 12_000 })
     await hydrated(page)
-    check('animates the new document after signing in', (await entrances(page)) === 1)
+    const signedIn = await entrances(page)
+    check(
+      'has the new document come out of the sheet it was signed in on',
+      signedIn === 'out of a sheet',
+      signedIn,
+    )
     const account = page.getByRole('button', { name: '系统管理员' })
     await account.waitFor()
     check(
@@ -227,7 +232,8 @@ export const ownSessionChanges = async (browser: Browser) => {
     await page.getByTestId('confirm-accept').click()
     await page.waitForURL(`${site}/login`, { timeout: 12_000 })
     await hydrated(page)
-    check('animates the new document after signing out', (await entrances(page)) === 1)
+    const signedOut = await entrances(page)
+    check('fades the new document in after signing out', signedOut === 'faded in', signedOut)
     check(
       'signs out from the account menu into a fresh login document',
       refused.length === 0 &&

@@ -43,20 +43,6 @@ const login = (
     routes: [{ path: '/login', element: <BlankShell />, children: [{ element: <LoginPage /> }] }],
   })
 
-/**
- * The records where the sign-in frame shows them at this width. The frame
- * draws them in both halves and its stylesheet shows one, so a server that
- * cannot measure the window draws the right one; exactly one is on screen.
- */
-const shownRecords = (): Element => {
-  const shown = page
-    .getByTestId('site-registration')
-    .elements()
-    .filter((records) => records.getClientRects().length > 0)
-  expect(shown).toHaveLength(1)
-  return shown[0]!
-}
-
 describe('deployment registration in the page shells', () => {
   it('adds no registration footer when nothing is configured', async () => {
     await login('zh-CN', {})
@@ -92,7 +78,7 @@ describe('deployment registration in the page shells', () => {
     await page.viewport(width, 800)
     await login('zh-CN', { 'site/registration': registration })
     await expect.element(page.getByTestId('sign-in-tenant')).toBeVisible()
-    const footer = shownRecords()
+    const footer = page.getByTestId('site-registration').element()
     // drawn inside the sign-in frame rather than under it: the frame keeps
     // the whole viewport and nothing is pushed up to make room
     const shell = page.getByTestId('auth-shell').element()
@@ -105,21 +91,18 @@ describe('deployment registration in the page shells', () => {
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
     const [icp, security] = footer.querySelectorAll('a')
     const [first, second] = [icp!.getBoundingClientRect(), security!.getBoundingClientRect()]
+    // on the sheet the page is written on, at its lower edge
+    expect(footer.closest('main')).not.toBeNull()
     if (width === 320) {
-      // one record to a line on a phone
+      // one goes under the other where both do not fit, and neither is broken
       expect(second.top).toBeGreaterThanOrEqual(first.bottom)
-      expect(footer.closest('main')).not.toBeNull()
     } else {
-      // one to a line, flush with the product's name above them, closing the
-      // product half rather than piling up under the form column's choices
-      const aside = footer.closest('aside')
-      expect(aside).not.toBeNull()
-      expect(footer.closest('main')).toBeNull()
-      expect(second.top).toBeGreaterThanOrEqual(first.bottom)
-      expect(first.left).toBe(second.left)
-      expect(first.left).toBe(
-        aside!.querySelector(':scope > svg:last-of-type')!.getBoundingClientRect().left,
-      )
+      // one line, from the one edge of the page's column to the other
+      const column = page.getByTestId('sign-in-tenant').element().parentElement!
+      const { left, right } = column.getBoundingClientRect()
+      expect(Math.abs(second.top - first.top)).toBeLessThanOrEqual(1)
+      expect(Math.abs(first.left - left)).toBeLessThanOrEqual(1)
+      expect(Math.abs(second.right - right)).toBeLessThanOrEqual(1)
     }
   })
 
@@ -141,25 +124,13 @@ describe('deployment registration in the page shells', () => {
       ])
       const seat = page.getByTestId('sign-in-shared-device-seat')
       await expect.element(seat).toBeVisible()
-      const records = shownRecords()
-      if (width === 320) {
-        // the choice follows the ways in; the records alone close the column
-        const gap =
-          records.getBoundingClientRect().top - seat.element().getBoundingClientRect().bottom
-        expect(gap).toBeGreaterThan(80)
-      } else {
-        // the choice closes the form's column, the records the product half
-        expect(seat.element().closest('main')).not.toBeNull()
-        expect(records.closest('aside')).not.toBeNull()
-        // two lines across from two lines: one bottom edge across the divide,
-        // and the tops within the label's taller line of each other
-        const [ours, theirs] = [
-          records.getBoundingClientRect(),
-          seat.element().getBoundingClientRect(),
-        ]
-        expect(Math.abs(ours.bottom - theirs.bottom)).toBeLessThanOrEqual(1)
-        expect(Math.abs(ours.top - theirs.top)).toBeLessThanOrEqual(3)
-      }
+      // both at the lower edge of the sheet, the choice over the records and a step apart
+      const records = page.getByTestId('site-registration').element().getBoundingClientRect()
+      const choice = seat.element().getBoundingClientRect()
+      expect(records.top - choice.bottom).toBeGreaterThanOrEqual(8)
+      expect(800 - records.bottom).toBeLessThanOrEqual(24)
+      const way = page.getByTestId('sign-in-primary').element().getBoundingClientRect()
+      expect(choice.top - way.bottom).toBeGreaterThan(80)
     },
   )
 

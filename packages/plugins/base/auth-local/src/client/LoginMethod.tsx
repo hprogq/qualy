@@ -5,6 +5,7 @@ import { useLocation } from 'react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import * as stylex from '@stylexjs/stylex'
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { PageLink, useApi, useApiMutation } from '@qualy/web-runtime'
 import { Button } from '@qualy/ui/button'
@@ -12,6 +13,8 @@ import { deviceOfCookieHeader } from '@qualy/auth-contract/device'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { Input } from '@qualy/ui/input'
 import { Label } from '@qualy/ui/label'
+import { Turning } from '@qualy/ui/sheaf'
+import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { normalizeEmail } from '@qualy/auth-contract/email'
 import { type LoginMethodRendererProps } from '@qualy/auth-contract/login'
 import { type CaptchaPrompt, type CaptchaProof } from '@qualy/plugin-captcha/contract'
@@ -71,7 +74,17 @@ const shake = stylex.keyframes({
 })
 
 const styles = stylex.create({
-  form: { display: 'flex', flexDirection: 'column', gap: 18 },
+  // The fields and the key are a size up from a form's: the one thing on the page.
+  // The widgets take their measures from here.
+  form: {
+    '--door-field': { default: '50px', [sheaf.hand]: '52px' },
+    '--door-round': { default: '12px', [sheaf.hand]: '14px' },
+    '--q-input-fz': { default: '15px', [breakpoints.touch]: '16px' },
+    display: 'flex',
+    flexDirection: 'column',
+    // less in a lower window, which the page it stands on has told it (@qualy/ui/sheaf)
+    gap: 'clamp(12px, calc(var(--sheaf-tall, 100dvh) * 0.0205), 18px)',
+  },
   shaking: {
     animationName: shake,
     animationDuration: '350ms',
@@ -80,11 +93,29 @@ const styles = stylex.create({
   },
   refused: {
     boxShadow: `0 0 0 1px color-mix(in oklab, ${tokens.danger} 60%, transparent), 0 0 0 4px color-mix(in oklab, ${tokens.danger} 8%, transparent)`,
-    borderRadius: 11,
+    borderRadius: 'var(--door-round)',
   },
   field: { display: 'flex', flexDirection: 'column', gap: 8 },
   said: { margin: 0, fontSize: 13, lineHeight: '1.25rem', color: tokens.danger },
-  submit: { width: '100%', marginTop: 6 },
+  label: { height: 20, fontSize: { default: 14, [sheaf.hand]: 15 } },
+  submit: {
+    position: 'relative',
+    width: '100%',
+    height: { default: 57, [sheaf.hand]: 56 },
+    borderRadius: { default: 14, [sheaf.hand]: 15 },
+    fontSize: { default: 16, [sheaf.hand]: 16.5 },
+    fontWeight: 600,
+  },
+  // It keeps its ink whatever keeps it from being pressed: in full while what was
+  // sent is waited for, and fainter while it is held.
+  sent: {
+    opacity: 1,
+    color: tokens.primaryForeground,
+    backgroundColor: tokens.primary,
+    cursor: 'default',
+  },
+  held: { opacity: 0.5 },
+  turning: { position: 'absolute', insetInlineEnd: 20 },
   // The link sits beside the label but follows the input in the document,
   // so Tab goes from the address straight to the password.
   passwordField: {
@@ -93,7 +124,7 @@ const styles = stylex.create({
     // the label's row is the link's height whether or not the link is there
     gridTemplateRows: '20px auto auto',
     gridTemplateAreas: '"label forgot" "input input" "said said"',
-    alignItems: 'baseline',
+    alignItems: 'center',
     rowGap: 8,
     columnGap: 8,
   },
@@ -101,11 +132,11 @@ const styles = stylex.create({
   passwordSeat: { gridArea: 'input', position: 'relative' },
   passwordSaid: { gridArea: 'said' },
   // room at the end of the field for the eye
-  passwordInput: { paddingInlineEnd: 44 },
+  passwordInput: { paddingInlineEnd: 48 },
   eye: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: 'calc(50% - 16px)',
+    right: 9,
     zIndex: 1,
     display: 'inline-flex',
     width: 32,
@@ -122,7 +153,7 @@ const styles = stylex.create({
   // of this form repeats
   forgot: {
     gridArea: 'forgot',
-    fontSize: 13,
+    fontSize: { default: 13.5, [sheaf.hand]: 14 },
     lineHeight: '20px',
     color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
     textDecoration: 'none',
@@ -138,8 +169,11 @@ const styles = stylex.create({
   },
 })
 
-/** the doorstep's fields are a size up from a form's: the one thing on the page */
-const field = { '--input-height': '44px', '--input-radius': '11px' } as CSSProperties
+const field = {
+  '--input-height': 'var(--door-field)',
+  '--input-radius': 'var(--door-round)',
+  '--input-padding-inline-start': '16px',
+} as CSSProperties
 
 /** a line under a field that opens and closes rather than jumping in */
 function Said({ id, children }: { id: string; children: ReactNode }) {
@@ -315,7 +349,9 @@ export default function LocalLoginMethod({
       {...stylex.props(styles.form, shaking && styles.shaking)}
     >
       <div {...stylex.props(styles.field)}>
-        <Label htmlFor="email">{m.field_email()}</Label>
+        <Label htmlFor="email" xstyle={styles.label}>
+          {m.field_email()}
+        </Label>
         <Input
           id="email"
           type="email"
@@ -340,7 +376,7 @@ export default function LocalLoginMethod({
         <Said id="email-said">{emailSaid}</Said>
       </div>
       <div {...stylex.props(styles.passwordField)}>
-        <Label htmlFor="password" xstyle={styles.passwordLabel}>
+        <Label htmlFor="password" xstyle={[styles.label, styles.passwordLabel]}>
           {m.field_password()}
         </Label>
         <div {...stylex.props(styles.passwordSeat)}>
@@ -405,7 +441,13 @@ export default function LocalLoginMethod({
       <Button
         type="submit"
         size="lg"
-        className={stylex.props(styles.submit).className}
+        className={
+          stylex.props(
+            styles.submit,
+            (busy || held || challenging) && styles.sent,
+            !busy && (held || challenging) && styles.held,
+          ).className
+        }
         disabled={busy || held || challenging}
         data-testid="local-submit"
         // the seconds the door asked to wait, while it is waited out
@@ -424,6 +466,7 @@ export default function LocalLoginMethod({
                 : held && limited
                   ? m.action_wait({ time: clock(secondsLeft) })
                   : m.action_submit()}
+        {busy && <Turning xstyle={styles.turning} />}
       </Button>
     </form>
   )

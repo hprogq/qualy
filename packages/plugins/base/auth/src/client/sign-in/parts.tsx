@@ -1,28 +1,23 @@
 import * as stylex from '@stylexjs/stylex'
 import { ArrowLeftIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Wordmark } from '@qualy/brand/wordmark'
+import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import * as m from '#messages'
 import { pageStyles } from './page-styles.ts'
 
 // What the views of the sign-in page are both made of.
 
 const styles = stylex.create({
-  back: {
-    alignSelf: 'flex-start',
-    display: 'inline-flex',
-    height: 30,
-    alignItems: 'center',
-    gap: 6,
-    marginInlineStart: -4,
-    paddingInline: '4px 8px',
-    borderWidth: 0,
-    borderRadius: 8,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
-    fontFamily: 'inherit',
-    fontSize: 13.5,
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    cursor: 'pointer',
+  tenant: {
+    fontSize: 16,
+    lineHeight: '25px',
+    color: tokens.surfaceMutedForeground,
   },
+  underTenant: { marginTop: { default: 3, [sheaf.hand]: 2 } },
+  // it stands on the line of the words before it, its tail under it as theirs would be
+  product: { display: 'inline-block', verticalAlign: '-0.195em' },
   block: {
     display: 'flex',
     flexDirection: 'column',
@@ -40,18 +35,83 @@ const styles = stylex.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 11,
-    backgroundColor: tokens.background,
+    backgroundColor: tokens.surface,
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
   },
   blockTitle: { marginTop: 16, fontSize: 16, fontWeight: 600 },
   blockBody: { marginTop: 4, fontSize: 14, lineHeight: 1.6, color: tokens.mutedForeground },
+  stay: {
+    paddingBlock: 4,
+    paddingInline: 8,
+    borderWidth: 0,
+    borderRadius: 8,
+    backgroundColor: {
+      default: 'transparent',
+      ':hover': 'color-mix(in oklab, currentColor 9%, transparent)',
+    },
+    fontFamily: 'inherit',
+    fontSize: 13,
+    lineHeight: '20px',
+    color: 'inherit',
+    cursor: 'pointer',
+  },
 })
 
 export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" {...stylex.props(styles.back)} onClick={onClick}>
+    <button type="button" {...stylex.props(pageStyles.back)} onClick={onClick}>
       <ArrowLeftIcon size={15} aria-hidden />
       {label}
+    </button>
+  )
+}
+
+const NAME = 'Qualy'
+
+/** what the page is called, with the product's name in it as it is drawn and not as it is typed */
+function Named({ children: words }: { children: string }) {
+  const at = words.indexOf(NAME)
+  if (at < 0) return words
+  return (
+    <>
+      {words.slice(0, at)}
+      {/* its capital is as tall as those of the words beside it */}
+      <Wordmark height={29} title={NAME} xstyle={styles.product} />
+      {words.slice(at + NAME.length)}
+    </>
+  )
+}
+
+/** whose workspace this is, and what one is here for */
+export function SignInHeader({
+  tenant,
+  picture = false,
+}: {
+  tenant: string | null | undefined
+  /** drawn small on another page, which has a heading of its own */
+  picture?: boolean
+}) {
+  const Title = picture ? 'p' : 'h1'
+  const named = tenant !== null && tenant !== undefined
+  return (
+    <>
+      {named && (
+        <span data-testid="sign-in-tenant" {...stylex.props(styles.tenant)}>
+          {tenant}
+        </span>
+      )}
+      <Title {...stylex.props(pageStyles.title, named && styles.underTenant)}>
+        <Named>{m.login_title()}</Named>
+      </Title>
+    </>
+  )
+}
+
+/** takes back what is on its way elsewhere */
+export function Stay({ onStay }: { onStay: () => void }) {
+  return (
+    <button type="button" {...stylex.props(styles.stay)} onClick={onStay}>
+      {m.login_stay()}
     </button>
   )
 }

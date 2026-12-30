@@ -14,9 +14,9 @@ import * as m from '#messages'
 // opened does not repeat them on every screen.
 //
 // Centred, they are one line where there is room and one record to a line
-// on a phone, so a record never breaks in the middle of its number. Set
-// flush to the start edge, under a name that stands there too, they are one
-// record to a line at every width.
+// on a phone, so a record never breaks in the middle of its number. Spread
+// over a column, they keep to its two edges, and one goes under the other
+// only where both do not fit.
 
 const styles = stylex.create({
   links: {
@@ -37,8 +37,15 @@ const styles = stylex.create({
     textAutospace: 'normal',
     color: tokens.mutedForeground,
   },
-  // as tall as the two lines of a choice set across from them
-  start: { flexDirection: 'column', alignItems: 'flex-start', rowGap: 4 },
+  spread: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    columnGap: { default: 12, [breakpoints.phone]: 8 },
+    rowGap: 4,
+    // both in one line on a phone as well
+    fontSize: { default: 12, [breakpoints.phone]: 11.5 },
+    letterSpacing: { default: '0.04em', [breakpoints.phone]: 0 },
+  },
   link: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -136,7 +143,7 @@ export function SiteRegistrationLinks({
   return (
     <div
       data-testid="site-registration"
-      {...stylex.props(styles.links, align === 'start' && styles.start, xstyle)}
+      {...stylex.props(styles.links, align === 'spread' && styles.spread, xstyle)}
     >
       {links.map(({ kind, value, label, lead }) =>
         value === undefined ? null : (

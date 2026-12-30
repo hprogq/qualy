@@ -18,6 +18,7 @@ import { Spinner } from '@qualy/ui/spinner'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowLeftIcon, CheckIcon, CircleAlertIcon, MailCheckIcon } from 'lucide-react'
 
+import { sheaf } from '@qualy/ui/sheaf/widths.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { normalizeEmail } from '@qualy/auth-contract/email'
 import { retryAfterOf } from '@qualy/auth-contract/session'
@@ -30,6 +31,7 @@ import { doorstep } from '../password/form-styles.ts'
 import { NewPasswordFields } from '../password/NewPassword.tsx'
 import { useNewPassword } from '../password/use-new-password.ts'
 import { clock, PAUSE_MS, useHold } from '../sign-in/hold.ts'
+import { pageStyles } from '../sign-in/page-styles.ts'
 import * as m from '#messages'
 
 // A forgotten password, in two visits. Without a token the page asks for the
@@ -42,35 +44,20 @@ const EASE = [0.2, 0.8, 0.2, 1] as const
 const tagOf = (error: unknown) => (error as { _tag?: unknown } | null | undefined)?._tag
 
 const styles = stylex.create({
-  back: {
-    alignSelf: 'flex-start',
-    display: 'inline-flex',
-    height: 30,
-    alignItems: 'center',
-    gap: 6,
-    marginInlineStart: -4,
-    marginBottom: 20,
-    paddingInline: '4px 8px',
-    borderRadius: 8,
-    backgroundColor: { default: 'transparent', ':hover': tokens.surfaceMuted },
-    fontSize: 13.5,
-    color: { default: tokens.mutedForeground, ':hover': tokens.foreground },
-    textDecoration: 'none',
-  },
   strong: { fontWeight: 500, color: tokens.foreground },
   secondary: {
     display: 'flex',
     flex: 1,
-    height: 48,
+    height: { default: 57, [sheaf.hand]: 56 },
     alignItems: 'center',
     justifyContent: 'center',
     paddingInline: 18,
     borderWidth: 0,
-    borderRadius: 12,
-    backgroundColor: { default: tokens.background, ':hover': tokens.surfaceMuted },
+    borderRadius: { default: 14, [sheaf.hand]: 15 },
+    backgroundColor: { default: tokens.surface, ':hover': tokens.surfaceInset },
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     fontFamily: 'inherit',
-    fontSize: 14.5,
+    fontSize: 15,
     fontWeight: 500,
     color: tokens.foreground,
     cursor: 'pointer',
@@ -91,7 +78,7 @@ const styles = stylex.create({
     color: tokens.foreground,
   },
   badgeDanger: {
-    backgroundColor: tokens.background,
+    backgroundColor: tokens.surface,
     boxShadow: `inset 0 0 0 1px ${tokens.border}`,
     color: tokens.danger,
   },
@@ -194,7 +181,7 @@ export default function ResetPasswordPage() {
       {token === undefined ? (
         <div {...stylex.props(doorstep.panel)}>
           <BackToSignIn />
-          <h1 {...stylex.props(doorstep.title)}>{m.reset_title()}</h1>
+          <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{m.reset_title()}</h1>
           <Spinner />
         </div>
       ) : token === null ? (
@@ -231,7 +218,7 @@ function ToSignIn({ className, children }: { className: string | undefined; chil
 
 function BackToSignIn() {
   return (
-    <ToSignIn className={stylex.props(styles.back).className}>
+    <ToSignIn className={stylex.props(pageStyles.back).className}>
       <ArrowLeftIcon size={15} aria-hidden />
       {m.reset_back()}
     </ToSignIn>
@@ -303,7 +290,7 @@ function Ask() {
           <Badge>
             <MailCheckIcon size={22} strokeWidth={1.8} />
           </Badge>
-          <h1 {...stylex.props(doorstep.title)}>{m.reset_sentTitle()}</h1>
+          <h1 {...stylex.props(pageStyles.title)}>{m.reset_sentTitle()}</h1>
           {/* the same sentence whatever is behind the address, and only
               the address the person typed themselves */}
           <p {...stylex.props(doorstep.hint)}>{m.reset_sentBody({ email: sentTo })}</p>
@@ -330,7 +317,7 @@ function Ask() {
     <Slide id="ask">
       <div {...stylex.props(doorstep.panel)}>
         <BackToSignIn />
-        <h1 {...stylex.props(doorstep.title)}>{m.reset_title()}</h1>
+        <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{m.reset_title()}</h1>
         <p {...stylex.props(doorstep.hint)}>{m.reset_askHint()}</p>
         <form
           {...stylex.props(doorstep.form)}
@@ -455,7 +442,7 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
           <Badge>
             <CheckIcon size={22} strokeWidth={2.2} />
           </Badge>
-          <h1 {...stylex.props(doorstep.title)}>{m.reset_doneTitle()}</h1>
+          <h1 {...stylex.props(pageStyles.title)}>{m.reset_doneTitle()}</h1>
           <p {...stylex.props(doorstep.hint)}>{m.reset_doneBody()}</p>
           <PageLink
             page="auth/login"
@@ -475,7 +462,7 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
           <Badge tone="danger">
             <CircleAlertIcon size={22} strokeWidth={1.9} />
           </Badge>
-          <h1 {...stylex.props(doorstep.title)}>{m.reset_expiredTitle()}</h1>
+          <h1 {...stylex.props(pageStyles.title)}>{m.reset_expiredTitle()}</h1>
           <p {...stylex.props(doorstep.hint)}>{m.error_challengeInvalid()}</p>
           <div {...stylex.props(styles.pair)}>
             <button
@@ -501,7 +488,7 @@ function SetNew({ token, onAskAgain }: { token: string; onAskAgain: () => void }
   return (
     <Slide id="set">
       <div {...stylex.props(doorstep.panel)}>
-        <h1 {...stylex.props(doorstep.title)}>{m.reset_setTitle()}</h1>
+        <h1 {...stylex.props(pageStyles.title)}>{m.reset_setTitle()}</h1>
         <p {...stylex.props(doorstep.hint)}>{m.reset_setHint()}</p>
         <form
           {...stylex.props(doorstep.form)}

@@ -79,7 +79,7 @@ export default function Renewal({
   return (
     <div data-testid="sign-in-renewal" {...stylex.props(doorstep.panel)}>
       <BackButton label={m.login_back()} onClick={onBack} />
-      <h1 {...stylex.props(pageStyles.subTitle)}>{m.reset_setTitle()}</h1>
+      <h1 {...stylex.props(pageStyles.title, pageStyles.underBack)}>{m.reset_setTitle()}</h1>
       <p {...stylex.props(doorstep.hint)}>{m.renewal_hint()}</p>
       <form {...stylex.props(doorstep.form)} noValidate onSubmit={submit}>
         <NewPasswordFields of={fresh} />
