@@ -148,6 +148,8 @@ class Unreadable extends Error {
   }
 }
 
+const cutShort = () => new Unreadable(CUT_SHORT, 'the answer ran into its limit')
+
 const utf8 = new TextEncoder()
 const bytesOf = (texts: readonly string[]) =>
   texts.reduce((sum, text) => sum + utf8.encode(text).length, 0)
@@ -451,7 +453,7 @@ export const makeBackground = (deps: {
     effect: Effect.Effect<A, E, R>,
     request: Worded,
     reach: Reach,
-    told: (usage: TokenUsage | undefined) => void,
+    told: (usage: TokenUsage | undefined, finished?: string) => void,
     asJson = false,
   ) =>
     effect.pipe(
@@ -465,7 +467,10 @@ export const makeBackground = (deps: {
       Effect.provide(
         LanguageModel.layerProviderTransformer({
           generateText: Effect.tap((parts) =>
-            Effect.sync(() => told(usageOf(parts.find((part) => part.type === 'finish')?.usage))),
+            Effect.sync(() => {
+              const finish = parts.find((part) => part.type === 'finish')
+              told(usageOf(finish?.usage), finish?.reason)
+            }),
           ),
           streamText: (stream) => stream,
         }),
@@ -482,9 +487,7 @@ export const makeBackground = (deps: {
   ) =>
     spoken(LanguageModel.generateText({ prompt }), request, reach, told, asJson).pipe(
       Effect.flatMap((answer) =>
-        answer.finishReason === 'length'
-          ? Effect.fail(new Unreadable(CUT_SHORT, 'the answer ran into its limit'))
-          : Effect.succeed(answer.text),
+        answer.finishReason === 'length' ? Effect.fail(cutShort()) : Effect.succeed(answer.text),
       ),
     )
 
@@ -510,18 +513,29 @@ export const makeBackground = (deps: {
       sends: bytesSent(prompt),
       send: (profile, reach, told) =>
         profile.answers === 'schema'
-          ? spoken(
-              LanguageModel.generateObject({
-                prompt,
-                schema: request.schema as never,
-                objectName: request.objectName,
-              }),
-              request,
-              reach,
-              told,
-            ).pipe(
-              Effect.map((answer) => ({ object: answer.value as unknown as A, text: answer.text })),
-            )
+          ? Effect.suspend(() => {
+              let ended: string | undefined
+              return spoken(
+                LanguageModel.generateObject({
+                  prompt,
+                  schema: request.schema as never,
+                  objectName: request.objectName,
+                }),
+                request,
+                reach,
+                (usage, finished) => {
+                  told(usage)
+                  ended = finished
+                },
+              ).pipe(
+                Effect.map((answer) => ({
+                  object: answer.value as unknown as A,
+                  text: answer.text,
+                })),
+                // half an object reads as a broken one, and is not that
+                Effect.mapError((error) => (ended === 'length' ? cutShort() : error)),
+              )
+            })
           : words(request, prompt, reach, told, profile.answers === 'json').pipe(
               Effect.flatMap((text) =>
                 Effect.map(readObject(request.schema, text), (object) => ({ object, text })),

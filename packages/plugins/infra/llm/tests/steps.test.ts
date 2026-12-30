@@ -59,6 +59,8 @@ const allowing = (profile: ModelProfile): ModelProfile => ({
 })
 const flash = allowing(profileByCode('tokenhub/hy4-flash')!)
 const letters = allowing(profileByCode('bailian/qwen3.5-ocr')!)
+/** held to a shape by its provider */
+const strict = allowing(profileByCode('bailian/qwen3.8-flash')!)
 
 const deployment = (over: Partial<LlmSettings> = {}) =>
   testSettings({
@@ -236,6 +238,25 @@ describe.runIf(postgresAvailable)('the steps of an ability', () => {
             'output-cut-short',
           ])
         }),
+    ))
+
+  it('tells an answer that was cut short from a broken one where the provider keeps the shape', () =>
+    on(
+      [said('{"from":"Lin"'), said('{"from":"Lin","pages":1', { incomplete: 'length' })],
+      ({ llm, asked, tenantId }) =>
+        Effect.gen(function* () {
+          const ask = llm.generateObject({ ...asked, ...letter, step: 'read' })
+          expect(yield* Effect.flip(ask)).toMatchObject({ _tag: 'LLM_OUTPUT_INVALID' })
+          expect(yield* Effect.flip(ask)).toMatchObject({
+            _tag: 'LLM_PROVIDER_FAILED',
+            kind: 'incomplete',
+          })
+          expect((yield* ledger(tenantId)).map((row) => row['error_code'])).toEqual([
+            'output-malformed-json',
+            'output-cut-short',
+          ])
+        }),
+      { featureProfiles: new Map([['mail.sorting', strict]]) },
     ))
 
   it('asks the second model only when told that the first did not answer', () =>
