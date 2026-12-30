@@ -108,9 +108,11 @@ describe('a sandbox', () => {
 
   it('uses what a plugin brought, and says when it breaks, hangs or is not there', async () => {
     const { client } = await openSandbox()
-    const use = (request: Json, plugin = '@test/plugin') =>
+    // only what hangs is given little time: how fast a machine is says nothing
+    // about whether the others answer
+    const use = (request: Json, plugin = '@test/plugin', deadlineMs = 10_000) =>
       Effect.runPromise(
-        client.Use({ plugin, request, deadlineMs: 500 }).pipe(
+        client.Use({ plugin, request, deadlineMs }).pipe(
           Effect.map(({ answer }) => answer),
           Effect.result,
           Effect.map((result) => (Result.isSuccess(result) ? result.success : result.failure._tag)),
@@ -118,7 +120,7 @@ describe('a sandbox', () => {
       )
     expect(await use({ some: ['thing', 1, null] })).toEqual({ heard: { some: ['thing', 1, null] } })
     expect(await use('throw')).toBe('SandboxBroke')
-    expect(await use('hang')).toBe('SandboxOverrun')
+    expect(await use('hang', '@test/plugin', 500)).toBe('SandboxOverrun')
     expect(await use('long')).toBe('SandboxRefused')
     expect(await use('hello', '@test/nowhere')).toBe('SandboxLacks')
     // nor has one that brought something else a tool
