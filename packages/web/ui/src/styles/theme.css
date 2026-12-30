@@ -143,7 +143,7 @@
      comes to differ from the frame after it */
   html {
     background-color: var(--q-background);
-    --q-font-sans: 'Inter', sans-serif;
+    --q-font-sans: 'Inter', 'Inter stand-in', sans-serif;
     font-family: var(--q-font-sans);
     line-height: 1.5;
     tab-size: 4;

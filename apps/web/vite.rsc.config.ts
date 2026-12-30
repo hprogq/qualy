@@ -159,6 +159,27 @@ const assetFileNames = (info: { readonly names?: readonly string[] }) =>
 const apiOrigin =
   process.env['QUALY_RENDER_API_ORIGIN'] ?? `http://127.0.0.1:${process.env['PORT'] ?? '3000'}`
 
+/**
+ * A typeface of an installed package is the same file for as long as its address
+ * names the same version. Asked about again at every load, as everything is that is
+ * being developed, it came after the first frame in Safari, and the page was set
+ * twice.
+ */
+const installedFonts: Plugin = {
+  name: 'qualy-installed-fonts',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((request, response, next) => {
+      if (/\/node_modules\/.+\.woff2$/.test(request.url ?? '')) {
+        response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+        // a copy that may differ by who asks is one Safari asks about again
+        response.removeHeader('Vary')
+      }
+      next()
+    })
+  },
+}
+
 /** Name slow renders even when Vite has not reached the render entry yet. */
 const slowDevelopmentRender: Plugin = {
   name: 'qualy:slow-development-render',
@@ -199,6 +220,7 @@ export default defineConfig(({ command, mode }) => ({
     qualyScriptFunctions(),
     qualyMessages({ documentLocaleModule: '@qualy/web-rsc/document-locale' }),
     slowDevelopmentRender,
+    installedFonts,
     // StyleX wherever components are drawn: a client component in the html
     // renderer and the page, a server component in its own environment
     ...serverModulesInServerComponents(

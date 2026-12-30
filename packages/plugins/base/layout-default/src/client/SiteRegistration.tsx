@@ -34,6 +34,8 @@ const styles = stylex.create({
     // little, and with the browser's own gap between the scripts, the
     // number reads as a number rather than as a bar of ink.
     letterSpacing: '0.04em',
+    // each figure as wide as the next, whichever face it is set in
+    fontVariantNumeric: 'tabular-nums',
     textAutospace: 'normal',
     color: tokens.mutedForeground,
   },
@@ -70,6 +72,7 @@ const styles = stylex.create({
     fontSize: 12,
     lineHeight: '18px',
     letterSpacing: '0.04em',
+    fontVariantNumeric: 'tabular-nums',
     textAutospace: 'normal',
     whiteSpace: 'nowrap',
   },
