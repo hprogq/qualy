@@ -19,6 +19,7 @@ import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
 import { orgApiHandlers } from './server/http.ts'
 import { serviceLayer } from './server/index.ts'
+import { unitName, unitTypeName } from './server/objects.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -41,6 +42,18 @@ const plugin = Plugin.define(
     ],
   },
   Db.entities(entities, { compositeForeignKeys, baselineDir: 'db/baseline' }),
+  Ui.object({
+    type: 'org.node',
+    label: text(m.object_node),
+    icon: 'building-2',
+    bind: unitName,
+  }),
+  Ui.object({
+    type: 'org.type',
+    label: text(m.object_type),
+    icon: 'network',
+    bind: unitTypeName,
+  }),
   Ui.page({
     id: 'org/page',
     path: '/organization/tree',

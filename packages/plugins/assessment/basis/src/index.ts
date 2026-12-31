@@ -17,7 +17,7 @@ import { Storage } from '@qualy/plugin-storage/plugin'
 import { Tasks } from '@qualy/plugin-tasks/server'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
-import { text } from '@qualy/text'
+import { literal, text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import {
   APP_SHELL,
@@ -240,6 +240,29 @@ const plugin = Plugin.define(
       },
     ],
   }),
+  Ui.object({
+    type: 'assessment-charter',
+    label: text(m.object_charter),
+    icon: 'scroll-text',
+    version: (label) => literal(label),
+    bind: Effect.map(
+      Charters,
+      (charters) =>
+        (id, { principal }) =>
+          charters.glance(principal, id),
+    ),
+  }),
+  Ui.object({
+    type: 'assessment-dictionary',
+    label: text(m.object_dictionary),
+    icon: 'table-2',
+    bind: Effect.map(
+      Dictionaries,
+      (dictionaries) =>
+        (id, { principal }) =>
+          Effect.map(dictionaries.name(principal, id), (name) => ({ name })),
+    ),
+  }),
   Ui.page({
     id: 'assessment-basis/charter',
     path: '/library/charters/:charterId',
@@ -269,6 +292,7 @@ const plugin = Plugin.define(
     path: '/library/dictionaries/:dictionaryId',
     component: Ui.react('./client/DictionaryPage'),
     layout: APP_SHELL,
+    object: { type: 'assessment-dictionary', param: 'dictionaryId' },
     title: text(m.dictionaries_title),
     visibility: permissionOf(MANAGE),
   }),

@@ -66,6 +66,7 @@ import { claimsLayer } from './advice/reading.ts'
 import { schedulerLayer } from './phase/scheduler.ts'
 import { assessmentApiHandlers } from './server/http/index.ts'
 import { serviceLayer } from './server/index.ts'
+import { batchName, itemName } from './server/objects.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -291,6 +292,19 @@ const plugin = Plugin.define(
   // reader was; the batch on its own sends them to the first section.
   // Where a batch opens. Whoever takes part in one may read it; everything
   // that configures it is a section of its own behind the permission.
+  Ui.object({
+    type: ROUND.type,
+    label: text(m.object_batch),
+    icon: 'list-checks',
+    bind: batchName,
+  }),
+  Ui.object({
+    type: 'assessment-item',
+    label: text(m.object_item),
+    icon: 'clipboard-list',
+    version: (number) => text(m.object_itemVersion, { number }),
+    bind: itemName,
+  }),
   Ui.page({
     id: 'assessment/batch',
     path: '/assessment/batches/:batchId',

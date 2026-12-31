@@ -226,6 +226,12 @@ export interface BatchMethods {
     page: number
     pageSize: number
   }>
+  /** what it is called, to somebody it exists for */
+  readonly nameOfBatch: (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) => Effect.Effect<string, BatchNotFound>
   readonly getBatch: (
     tenantId: string,
     batchId: string,
@@ -470,6 +476,13 @@ export const makeBatchMethods = (
         return yield* dieQuery(withDb(userEntriesPage(tenantId, userId, viewer, filter)))
       },
     ),
+
+    nameOfBatch: Effect.fn('Assessment.nameOfBatch')(function* (tenantId, batchId, as) {
+      yield* requireBatchSeen(tenantId, batchId, as)
+      const batch = yield* dieQuery(withDb(oneBatch(tenantId, batchId)))
+      if (!batch) return yield* new BatchNotFound()
+      return batch.name
+    }),
 
     getBatch: Effect.fn('Assessment.getBatch')(function* (tenantId, batchId, as) {
       // with the reader, so the row can say whether it is theirs to change:

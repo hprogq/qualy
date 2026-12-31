@@ -20,6 +20,8 @@
   "words_and": "、",
   "list_shown": "第 {from, number} 至 {to, number} 份，共 {total, number} 份",
   "library_title": "章程库",
+  "object_charter": "章程",
+  "object_dictionary": "业务字典",
   "library_all": "全部章程",
   "library_units": "单位",
   "library_offered": "其他单位共享",

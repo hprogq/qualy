@@ -55,6 +55,8 @@
   "export_own": "本单位人数",
   "export_all": "含下级单位人数",
   "navigation_types": "组织类型",
+  "object_node": "组织单位",
+  "object_type": "组织类型",
   "navGroup_structure": "组织",
   "navGroup_people": "用户与权限",
   "navGroup_system": "系统",

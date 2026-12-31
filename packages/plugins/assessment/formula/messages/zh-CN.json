@@ -23,6 +23,8 @@
   "templates_copiedFrom": "复制自「{name}」的「{release}」版本",
   "navigation_templates": "公式模板",
   "list_title": "计分公式",
+  "object_formula": "公式",
+  "object_revision": "修订 {revision}",
   "list_empty": "暂无公式",
   "list_new": "新建公式",
   "editor_detailsTitle": "公式信息",

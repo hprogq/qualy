@@ -31,6 +31,7 @@ import { formulaAuthoringPolicy } from './scoring/authoring-policy.ts'
 import { FORMULA_REF, formula1 } from './scoring/formula-calculator.ts'
 import { BindableFormulaCatalog } from './server/binding-catalog.ts'
 import { formulaApiHandlers } from './server/handlers.ts'
+import { FormulaLibrary } from './server/library.ts'
 import { servicesLayer } from './server/services.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
@@ -138,6 +139,24 @@ const plugin = Plugin.define(
     id: 'assessment-formula/figures',
     component: Ui.react('./client/FrontFigures'),
     visibility: permissionOf('assessment.formula.author'),
+  }),
+  Ui.object({
+    type: 'formula',
+    label: text(m.object_formula),
+    icon: 'square-function',
+    version: (revision) => text(m.object_revision, { revision }),
+    bind: Effect.map(
+      FormulaLibrary,
+      (library) =>
+        (id, { principal }) =>
+          Effect.map(
+            library.getFunction(id, principal),
+            ({ function: { name, draftRevision } }) => ({
+              name,
+              version: String(draftRevision),
+            }),
+          ),
+    ),
   }),
   Ui.page({
     id: 'assessment-formula/editor',

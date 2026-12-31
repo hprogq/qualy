@@ -116,6 +116,11 @@ export interface ReadingMethods {
     as: Principal,
     asked: Asked & { readonly search?: string | undefined; readonly order?: Order | undefined },
   ) => Effect.Effect<Paged<PendingCharter>, AccessDenied>
+  /** what it is called, and in which edition */
+  readonly glance: (
+    as: Principal,
+    charterId: string,
+  ) => Effect.Effect<{ readonly name: string; readonly version?: string }, CharterNotFound>
   readonly detail: (
     as: Principal,
     charterId: string,
@@ -215,6 +220,21 @@ const make = Effect.gen(function* () {
     pending: Effect.fn('Library.pendingFor')((as, asked) =>
       withDb(
         Effect.flatMap(access.requireReach(as), (scope) => listPending(as.tenantId, scope, asked)),
+      ),
+    ),
+
+    glance: Effect.fn('Library.glance')((as, charterId) =>
+      withDb(
+        Effect.gen(function* () {
+          const { charter, keeps } = yield* access.seen(as, charterId)
+          const open = charter.currentEditionId ?? (keeps ? charter.draftEditionId : null)
+          const edition = open === null ? null : yield* editionOf(as.tenantId, open)
+          if (edition === null) return yield* new CharterNotFound()
+          return {
+            name: edition.title,
+            ...(edition.label === null ? {} : { version: edition.label }),
+          }
+        }),
       ),
     ),
 

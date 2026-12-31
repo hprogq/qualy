@@ -66,6 +66,7 @@
   "error_roleOrgTypeNotFound": "Organization type not found.",
   "error_lastAdministrator": "The institution would be left without an administrator who can still sign in.",
   "navigation_roles": "Roles",
+  "object_role": "Role",
   "permissionGroup_access": "Roles and access",
   "audit_areaRoles": "Roles and grants",
   "typeUsage_roles": "Roles granted here",

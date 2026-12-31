@@ -23,6 +23,8 @@
   "templates_copiedFrom": "Copied from {name} ({release})",
   "navigation_templates": "Formula templates",
   "list_title": "Scoring formulas",
+  "object_formula": "Formula",
+  "object_revision": "Revision {revision}",
   "list_empty": "No formulas yet",
   "list_new": "New formula",
   "editor_detailsTitle": "Formula details",

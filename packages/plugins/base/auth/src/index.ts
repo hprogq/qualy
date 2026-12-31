@@ -48,6 +48,7 @@ import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
 import { identityApiHandlers } from './server/http/identity.ts'
 import { pluginLayer } from './server/index.ts'
+import { personName, signInName, userTypeName } from './server/objects.ts'
 import { selfApiHandlers } from './server/http/self.ts'
 import { sessionApiHandlers } from './server/http/session.ts'
 import { text } from '@qualy/text'
@@ -106,6 +107,25 @@ const plugin = Plugin.define(
     // no menu entry to borrow the words from: a page reached before there is
     // anybody to show a menu to
     title: text(m.navigation_login),
+  }),
+  Ui.object({
+    type: 'auth.user',
+    label: text(m.object_user),
+    icon: 'user-round',
+    person: true,
+    bind: personName,
+  }),
+  Ui.object({
+    type: 'auth.user-type',
+    label: text(m.object_userType),
+    icon: 'id-card',
+    bind: userTypeName,
+  }),
+  Ui.object({
+    type: 'auth.provider',
+    label: text(m.object_provider),
+    icon: 'key-round',
+    bind: signInName,
   }),
   Ui.page({
     id: 'auth/users',

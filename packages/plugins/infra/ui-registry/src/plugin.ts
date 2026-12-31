@@ -27,8 +27,15 @@ import {
 } from '@qualy/plugin-kit'
 import { registerSurfaces, uiContributionsLayer, uiLayer } from './server/registry.ts'
 import { documentContext } from './document-context.ts'
+import { object } from './objects.ts'
 
 export type { DocumentContextProvider } from './document-context.ts'
+export {
+  UiObjectDeclarations,
+  type ObjectGlance,
+  type ObjectKind,
+  type ObjectReader,
+} from './objects.ts'
 
 // The shell's face in the descriptor model.
 //
@@ -189,6 +196,9 @@ export const Ui = {
 
   /** something of this plugin's that a whole page reads, delivered with the manifest */
   documentContext,
+
+  /** a kind of thing this plugin has pages about, and what one of them is called */
+  object,
 
   /**
    * The owner's interpretation: the registry, already populated.

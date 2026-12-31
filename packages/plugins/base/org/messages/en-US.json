@@ -55,6 +55,8 @@
   "export_own": "People in this unit",
   "export_all": "People including units below",
   "navigation_types": "Unit types",
+  "object_node": "Unit",
+  "object_type": "Unit type",
   "navGroup_structure": "Organization",
   "navGroup_people": "People and access",
   "navGroup_system": "System",

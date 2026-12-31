@@ -66,6 +66,7 @@
   "error_roleOrgTypeNotFound": "未找到该组织类型。",
   "error_lastAdministrator": "机构将失去最后一个还能登录的管理员。",
   "navigation_roles": "角色",
+  "object_role": "角色",
   "permissionGroup_access": "角色与授权",
   "audit_areaRoles": "角色与授权",
   "typeUsage_roles": "可授予的角色",

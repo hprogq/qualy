@@ -116,6 +116,7 @@ export interface ViewingMethods {
     as: Principal,
     asked: Asked & { readonly search?: string | undefined; readonly order?: Order | undefined },
   ) => Effect.Effect<Paged<PendingDictionary>, AccessDenied>
+  readonly name: (as: Principal, id: string) => Effect.Effect<string, DictionaryNotFound>
   readonly detail: (
     as: Principal,
     id: string,
@@ -160,6 +161,10 @@ export const makeViewing = (
       withDb(
         Effect.flatMap(access.requireReach(as), (scope) => listPending(as.tenantId, scope, asked)),
       ),
+    ),
+
+    name: Effect.fn('Dictionaries.name')((as, id) =>
+      withDb(Effect.map(seen(as, id), ({ dictionary }) => dictionary.name)),
     ),
 
     detail: Effect.fn('Dictionaries.detail')((as, id) =>

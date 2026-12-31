@@ -31,6 +31,7 @@ import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
 import { accessApiHandlers } from './server/http/access.ts'
 import { serviceLayer } from './server/index.ts'
+import { roleName } from './server/objects.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -51,6 +52,12 @@ const plugin = Plugin.define(
   Db.entities(entities, {
     compositeForeignKeys,
     dependsOn: ['@qualy/plugin-org', '@qualy/plugin-auth'],
+  }),
+  Ui.object({
+    type: 'iam.role',
+    label: text(m.object_role),
+    icon: 'shield-check',
+    bind: roleName,
   }),
   Ui.page({
     id: 'rbac/roles',

@@ -20,6 +20,8 @@
   "words_and": ", ",
   "list_shown": "{from, number}–{to, number} of {total, number}",
   "library_title": "Regulations",
+  "object_charter": "Regulation",
+  "object_dictionary": "Dictionary",
   "library_all": "All regulations",
   "library_units": "Units",
   "library_offered": "Shared by other units",
