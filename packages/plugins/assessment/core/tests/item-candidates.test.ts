@@ -130,7 +130,8 @@ describe.runIf(postgresAvailable)('questions composed outside the editor', () =>
     expect(frame.batch).toMatchObject({ name: 'Round', status: 'active' })
     // what a step of a route may be made of, by the names people know
     expect(frame.roles.map((role) => role.name)).toEqual(['Class reviewer', 'Recorder'])
-    expect(frame.orgTypes.map((type) => type.name)).toEqual(['Class', 'College'])
+    // from the whole down to its smallest units
+    expect(frame.orgTypes.map((type) => type.name)).toEqual(['College', 'Class'])
     expect(frame.groups.map((group) => group.name)).toEqual(['文体'])
     // the questions come whole, their review routes with them
     expect(frame.items).toMatchObject([

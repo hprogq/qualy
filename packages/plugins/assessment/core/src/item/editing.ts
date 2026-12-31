@@ -70,6 +70,8 @@ export interface CreateItemInput {
   readonly maxEntries: number | null
   /** where it stands in its group; after the ones there are when it does not say */
   readonly sortOrder?: number
+  /** the question it is made from: what other plugins keep of that one it has as well */
+  readonly like?: string
   readonly config: ItemConfigInput
 }
 
@@ -148,6 +150,7 @@ export const makeItemEditing = (
     readonly trial: ScoringTrial
     /** the report as counted before the trial, whose token names the state */
     readonly impact: ChangeImpact
+    readonly reasonRequired: boolean
   }> {}
 
   /** puts in place what was sent of what others keep, and answers all they keep of the question now */
@@ -195,6 +198,12 @@ export const makeItemEditing = (
                 issues: [{ path: 'scoreGroupId', reason: 'group-not-in-batch' }],
               })
             }
+            const like = input.like === undefined ? null : yield* itemOf(tenantId, input.like)
+            if (input.like !== undefined && like?.batchId !== batchId) {
+              return yield* new ItemConfigInvalid({
+                issues: [{ path: 'like', reason: 'item-not-in-batch' }],
+              })
+            }
             const itemId = yield* insertItem({
               tenantId,
               batchId,
@@ -232,7 +241,14 @@ export const makeItemEditing = (
                 previous: null,
                 as,
               }),
-              parts: yield* partsOf({ tenantId, batchId, itemId }, as, config.parts),
+              parts: yield* partsOf(
+                { tenantId, batchId, itemId },
+                as,
+                config.parts ??
+                  (like === null
+                    ? undefined
+                    : yield* (yield* QuestionParts).again({ tenantId, batchId, itemId: like.id })),
+              ),
               actorId: as.userId,
               reason: null,
             })
@@ -398,16 +414,18 @@ export const makeItemEditing = (
               // A question nobody has been asked yet has produced no facts to
               // explain (§32.60), so composing one inside a running round is
               // still just composing.
-              if (
+              const reasonRequired =
                 locked.status === 'active' &&
                 item.status !== 'draft' &&
                 semanticChange &&
                 reason === ''
-              ) {
-                return yield* new ItemConfigInvalid({
-                  issues: [{ path: 'reason', reason: 'reason-required' }],
-                })
-              }
+              const asksReason = Effect.suspend(() =>
+                reasonRequired
+                  ? new ItemConfigInvalid({
+                      issues: [{ path: 'reason', reason: 'reason-required' }],
+                    })
+                  : Effect.void,
+              )
 
               // the plain fields are written only once every gate below has
               // let the save through: a pass that stops to ask must leave
@@ -508,6 +526,7 @@ export const makeItemEditing = (
                 ) {
                   return yield* new TrialNeeded({
                     impact: counted.impact,
+                    reasonRequired,
                     trial: {
                       tenantId,
                       batchId: item.batchId,
@@ -548,16 +567,24 @@ export const makeItemEditing = (
                 // it would disturb rather than going ahead or refusing. The
                 // whole transaction rolls back, so nothing was half done while
                 // the question was being asked.
+                // Whoever saves is asked once for all of it, the reason among it.
                 if (missingDecisions(counted.impact, input.effects)) {
-                  return yield* new ItemChangeDecisionRequired(counted.impact)
+                  return yield* new ItemChangeDecisionRequired({
+                    ...counted.impact,
+                    reasonRequired,
+                  })
                 }
+                yield* asksReason
                 // and the answer is only carried out against the state it was
                 // drawn from: reviewers keep working while a dialog is open
                 if (
                   input.effects !== undefined &&
                   input.effects.impactToken !== counted.impact.impactToken
                 ) {
-                  return yield* new ItemChangeDecisionRequired(counted.impact)
+                  return yield* new ItemChangeDecisionRequired({
+                    ...counted.impact,
+                    reasonRequired,
+                  })
                 }
                 // claims sent back are given time to be put right in, as any
                 // other claim sent back is: a choice the round's terms do not
@@ -634,6 +661,7 @@ export const makeItemEditing = (
                   }
                 }
               } else {
+                yield* asksReason
                 yield* applyFields
               }
               // an update that changed nothing leaves no event and moves no
@@ -686,6 +714,7 @@ export const makeItemEditing = (
       const retried = yield* trialScoringImpact(runtime, second.failure.trial)
       return yield* new ItemChangeDecisionRequired({
         ...second.failure.impact,
+        reasonRequired: second.failure.reasonRequired,
         scoring: retried,
       })
     },

@@ -33,6 +33,8 @@ export interface QuestionPartKeeper {
   readonly key: string
   /** what the question has of it now, in words a version can keep; null for nothing */
   readonly held: (at: QuestionAt) => Effect.Effect<unknown, QueryFailed, Orm>
+  /** the same as it is sent for another question to have it, of those words */
+  readonly again: (held: unknown) => unknown
 }
 
 export const QuestionPartKeepers = ExtensionPoint.make<QuestionPartKeeper>(
@@ -45,18 +47,28 @@ export class QuestionParts extends Context.Service<
   QuestionParts,
   {
     readonly held: (at: QuestionAt) => Effect.Effect<Record<string, unknown>, QueryFailed, Orm>
+    /** what has to be sent with another question for it to have the same */
+    readonly again: (at: QuestionAt) => Effect.Effect<Record<string, unknown>, QueryFailed, Orm>
   }
 >()('@qualy/plugin-assessment/QuestionParts') {
-  static readonly of_ = (keepers: readonly QuestionPartKeeper[]) =>
-    QuestionParts.of({
-      held: (at) =>
-        Effect.map(
-          Effect.forEach(keepers, ({ key, held }) =>
-            Effect.map(held(at), (value) => [key, value] as const),
-          ),
-          (all) => Object.fromEntries(all.filter(([, value]) => value !== null)),
+  static readonly of_ = (keepers: readonly QuestionPartKeeper[]) => {
+    const each = (at: QuestionAt, say: (held: unknown, by: QuestionPartKeeper) => unknown) =>
+      Effect.map(
+        Effect.forEach(keepers, (keeper) =>
+          Effect.map(keeper.held(at), (value) => ({ keeper, value })),
         ),
+        (all) =>
+          Object.fromEntries(
+            all.flatMap(({ keeper, value }) =>
+              value === null ? [] : [[keeper.key, say(value, keeper)] as const],
+            ),
+          ),
+      )
+    return QuestionParts.of({
+      held: (at) => each(at, (held) => held),
+      again: (at) => each(at, (held, { again }) => again(held)),
     })
+  }
 }
 
 /** and puts in place what is sent with a question, in the transaction that saves it */

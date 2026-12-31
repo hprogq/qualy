@@ -115,6 +115,7 @@ export const notesOf = new Map<string, string>()
 const notes: QuestionPartKeeper & QuestionPartWriter = {
   key: 'notes',
   held: ({ itemId }) => Effect.sync(() => notesOf.get(itemId) ?? null),
+  again: (held) => held,
   put: ({ itemId }, _as, sent) =>
     typeof sent === 'string'
       ? Effect.sync(() => void notesOf.set(itemId, sent))

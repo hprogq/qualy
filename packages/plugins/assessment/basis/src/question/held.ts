@@ -3,11 +3,12 @@ import type { QuestionPartKeeper } from '@qualy/plugin-assessment/plugin'
 import { boundRows as boundClauses } from '../charters/binding.ts'
 import { boundRows as boundDictionaries } from '../dictionaries/binding.ts'
 import { pointsOf } from '../points/db.ts'
-import { type KeptBasis, PART } from './words.ts'
+import { type KeptBasis, PART, sentAgain } from './words.ts'
 
 /** what a question goes by, as a version of the question keeps it */
 export const keptBasis: QuestionPartKeeper = {
   key: PART,
+  again: (held) => sentAgain(held as KeptBasis),
   held: Effect.fn('Basis.held')(function* ({ tenantId, batchId, itemId }) {
     const clauses = yield* boundClauses(tenantId, batchId, itemId)
     const dictionaries = yield* boundDictionaries(tenantId, batchId, itemId)

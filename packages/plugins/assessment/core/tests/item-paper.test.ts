@@ -177,11 +177,13 @@ describe.runIf(postgresAvailable)("a round's paper, as whoever runs it is told o
       unfinished: 2,
       passed: 0,
       savedBy: 'Admin',
+      stopped: null,
       news: [{ key: 'test/rules', name: '项目配置', how: 'newer', part: 'basis' }],
     })
     expect(items.find(({ itemId }) => itemId === round.otherId)).toMatchObject({
       claims: 0,
       unfinished: 0,
+      stopped: { at: expect.any(String), by: 'Admin' },
       news: [],
     })
   })

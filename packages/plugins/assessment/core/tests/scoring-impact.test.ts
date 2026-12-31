@@ -234,10 +234,23 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
           yield* standing(f, g, g.p1, f.s1, 3)
           yield* standing(f, g, g.p2, f.s2, 4)
           const repriced = config(f, carrying(g.item, probeScoring({ bonus: 1 })))
+          // whoever has not said why yet is asked for that in the same breath
+          const wordless = yield* Effect.exit(
+            assessment.updateItem(f.t, g.item.id, { config: repriced }, admin),
+          )
           const asked = yield* Effect.exit(
             assessment.updateItem(f.t, g.item.id, { config: repriced, reason: '加一分' }, admin),
           )
           const report = errorOf<Report>(asked)!
+          // and an answer without it is not carried out
+          const silent = yield* Effect.exit(
+            assessment.updateItem(
+              f.t,
+              g.item.id,
+              { config: repriced, effects: { impactToken: report.impactToken } },
+              admin,
+            ),
+          )
           const untouched = yield* revisionNoOf(g.item.id)
           // the same candidate, acknowledged: the token is the whole answer
           const saved = yield* assessment.updateItem(
@@ -252,6 +265,8 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
               order by revision desc limit 1`),
           )
           return {
+            wordless: errorOf<Report & { reasonRequired: boolean }>(wordless),
+            silent: errorOf<{ issues?: readonly { reason: string }[] }>(silent)?.issues,
             asked: tagOf(asked),
             report,
             untouched,
@@ -262,6 +277,9 @@ describe.runIf(postgresAvailable)('what a scoring change makes of what stands', 
       ),
     )
     expect(result.asked).toBe('ASSESSMENT_ITEM_CHANGE_DECISION_REQUIRED')
+    expect(result.wordless).toMatchObject({ ...result.report, reasonRequired: true })
+    expect(result.report).toMatchObject({ reasonRequired: false })
+    expect(result.silent?.map(({ reason }) => reason)).toEqual(['reason-required'])
     expect(result.report.scoring.changed).toBe(true)
     expect(result.report.scoring.approved).toEqual({
       total: 2,

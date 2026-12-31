@@ -29,6 +29,7 @@ import type {
   UpdateItemError,
   UpdateItemInput,
 } from './item/editing.ts'
+import type { QuestionAsked } from './advice/claim.ts'
 import type { ItemCheckInput, ItemCheckView } from './item/checking.ts'
 import type { ItemView, ScoreGroupView } from './item/views.ts'
 import type { NewScoreGroup } from './item/groups.ts'
@@ -924,6 +925,20 @@ export class AssessmentItemCandidates extends Context.Service<
       as: Principal,
     ) => Effect.Effect<
       ItemCheckView,
+      BatchNotFound | AccessDenied,
+      ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+    >
+    /** the same candidate as a claim to it would be judged, as far as it says so yet */
+    readonly describe: (
+      tenantId: string,
+      batchId: string,
+      input: Omit<ItemCheckInput, 'scoreGroupId'> & {
+        readonly title: string
+        readonly scoreGroupId?: string | undefined
+      },
+      as: Principal,
+    ) => Effect.Effect<
+      QuestionAsked,
       BatchNotFound | AccessDenied,
       ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
     >

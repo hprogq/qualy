@@ -238,6 +238,8 @@ export class ItemChangeDecisionRequired extends Schema.TaggedError<ItemChangeDec
   {
     currentRevisionId: Schema.NullOr(Schema.String),
     impactToken: Schema.String,
+    /** it has to be said as well why the question is changed, and that was not */
+    reasonRequired: Schema.Boolean,
     form: Schema.Struct({
       changed: Schema.Boolean,
       inReview: Schema.Struct({ total: Schema.Number, incompatible: Schema.Number }),

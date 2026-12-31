@@ -28,6 +28,8 @@ export interface QuestionStanding {
   readonly passed: number
   /** who saved the version in force */
   readonly savedBy: string | null
+  /** when it was withdrawn and by whom; null for one in use, or never in use */
+  readonly stopped: { readonly at: string; readonly by: string | null } | null
   readonly news: readonly QuestionNewsOf[]
 }
 
@@ -59,13 +61,22 @@ export interface PaperMethods {
 const standingRows = (tenantId: string, batchId: string) =>
   db
     .query((k) =>
-      sql<{ item_id: string; unfinished: number; passed: number; saved_by: string | null }>`
+      sql<{
+        item_id: string
+        unfinished: number
+        passed: number
+        saved_by: string | null
+        stopped_at: string | null
+        stopped_by: string | null
+      }>`
         select i.id item_id, u.display_name saved_by,
+          i.voided_at stopped_at, s.display_name stopped_by,
           coalesce(e.unfinished, 0)::int unfinished, coalesce(e.passed, 0)::int passed
         from assessment_items i
         left join assessment_item_revisions r
           on r.tenant_id = i.tenant_id and r.id = i.current_revision_id
         left join users u on u.tenant_id = r.tenant_id and u.id = r.created_by
+        left join users s on s.tenant_id = i.tenant_id and s.id = i.voided_by
         left join lateral (
           select count(*) filter (where e.status in ('draft', 'in_review', 'needs_revision'))
               unfinished,
@@ -116,6 +127,7 @@ export const makePaperMethods = (deps: ItemDeps): PaperMethods => {
         unfinished: row.unfinished,
         passed: row.passed,
         savedBy: row.saved_by,
+        stopped: row.stopped_at === null ? null : { at: row.stopped_at, by: row.stopped_by },
         news: news.get(row.item_id) ?? [],
       }))
     }),

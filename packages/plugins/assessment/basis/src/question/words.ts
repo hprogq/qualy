@@ -50,6 +50,14 @@ export interface KeptBasis {
   }[]
 }
 
+/** as it is sent for a question to go by the same; what it has points for is noted anew */
+export const sentAgain = ({ clauses, dictionaries, points }: KeptBasis): SentBasis => ({
+  clauses: clauses.map(({ id }) => id),
+  open: [...new Set(clauses.flatMap(({ open, charterId }) => (open ? [charterId] : [])))],
+  dictionaries: dictionaries.map(({ id, editionId }) => ({ id, editionId })),
+  points: points.map(({ kind, text }) => ({ kind, text })),
+})
+
 export const CLAUSES_MOST = 40
 export const DICTIONARIES_MOST = 10
 export const POINTS_MOST = 60

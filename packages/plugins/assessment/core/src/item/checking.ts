@@ -2,6 +2,8 @@ import { Effect, Schema } from 'effect'
 import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
+import type { QuestionAsked } from '../advice/claim.ts'
+import { asksFor, groupNames } from '../advice/reading.ts'
 import { lockBatch, oneBatch } from '../batch/db.ts'
 import { BatchNotFound, ItemConfigInvalid, ScoringUnavailable } from '../errors.ts'
 import { ScoringAuthoringPolicyCatalog, ScoringRuntimeCatalog } from '../plugin.ts'
@@ -129,6 +131,25 @@ export interface ScoringPreviewView {
 }
 
 export interface ItemChecking {
+  /**
+   * A candidate as its claims would be judged by it, for whoever is asked
+   * about a question that is still being written. What it does not say yet is
+   * left out, and nothing is refused for that.
+   */
+  readonly describeItem: (
+    tenantId: string,
+    batchId: string,
+    input: Omit<ItemCheckInput, 'scoreGroupId'> & {
+      readonly title: string
+      /** missing while nobody has said where it counts */
+      readonly scoreGroupId?: string | undefined
+    },
+    as: Principal,
+  ) => Effect.Effect<
+    QuestionAsked,
+    BatchNotFound | AccessDenied,
+    ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+  >
   readonly checkItem: (
     tenantId: string,
     batchId: string,
@@ -353,6 +374,51 @@ export const makeItemChecking = (
               )
             }
             return { standing, issues: namedIssues(issues, handleOf) }
+          }),
+        ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
+      )
+    },
+  )
+
+  const describeItem: ItemChecking['describeItem'] = Effect.fn('Assessment.describeItem')(
+    function* (tenantId, batchId, { title, scoreGroupId, ...input }, as) {
+      return yield* withDb(
+        transaction(
+          Effect.gen(function* () {
+            const { read } = yield* readCandidate(tenantId, batchId, input, as)
+            const groups =
+              scoreGroupId === undefined
+                ? []
+                : yield* groupNames({ tenantId, batchId, groupId: scoreGroupId })
+            const asked = { title: title.trim(), groups }
+            const { displayConfig = null, formConfig } = input.config
+            if (read === null)
+              return { ...asked, ...asksFor({ displayConfig, fields: [], plan: null }) }
+            const { item, current, materialRange, normalized } = read
+            const driver = catalogs.itemTypes.get(item.itemType)
+            const compiled =
+              'issues' in normalized
+                ? normalized
+                : yield* planOfCandidate({
+                    tenantId,
+                    item,
+                    materialRange,
+                    config: { ...input.config, scoringConfig: normalized.config },
+                    previous: current,
+                    as,
+                  })
+            return {
+              ...asked,
+              ...asksFor({
+                displayConfig,
+                // field by field: one without a name yet takes no other with it
+                fields:
+                  driver?.draftFields?.(formConfig, { materialRange }).bindableFields ??
+                  driver?.bindableFields?.(formConfig, { materialRange }) ??
+                  [],
+                plan: 'issues' in compiled ? null : compiled.plan,
+              }),
+            }
           }),
         ).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
       )
@@ -590,6 +656,7 @@ export const makeItemChecking = (
   )
 
   return {
+    describeItem,
     checkItem,
 
     tryItem,

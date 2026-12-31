@@ -31,7 +31,7 @@ import { configJson, decimalAmount, responseWithin } from './shared.ts'
 // The questions of a round, the groups they count in, and trying them out.
 
 /** a driver id: lowercase words joined by dots or dashes */
-const itemTypeCode = Schema.String.check(
+export const itemTypeCode = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/),
   Schema.isMaxLength(63),
 )
@@ -197,7 +197,7 @@ const changeEffects = Schema.Struct({
   ),
 })
 
-const itemConfigPayload = Schema.Struct({
+export const itemConfigPayload = Schema.Struct({
   entryChannels: Schema.Array(entryChannel),
   formConfig: configJson,
   scoringConfig: configJson,
@@ -248,6 +248,8 @@ export const createItemPayload = Schema.Struct({
   scoreGroupId: uuidInput,
   maxEntries: Schema.optional(Schema.NullOr(entryLimit)),
   sortOrder: Schema.optional(sortOrder),
+  /** the question it is made from: what other plugins keep of that one it has as well */
+  like: Schema.optional(uuidInput),
   config: itemConfigPayload,
 })
 
@@ -428,6 +430,10 @@ export const itemEndpoints = [
           passed: Schema.Number,
           /** who saved the version in force */
           savedBy: Schema.NullOr(Schema.String),
+          /** when it was withdrawn and by whom; null for one in use, or never in use */
+          stopped: Schema.NullOr(
+            Schema.Struct({ at: Schema.String, by: Schema.NullOr(Schema.String) }),
+          ),
           /** what became of something it goes by since it was set up */
           news: Schema.Array(
             Schema.Struct({

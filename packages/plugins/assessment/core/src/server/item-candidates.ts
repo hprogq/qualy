@@ -51,6 +51,8 @@ export const make = Effect.fn('AssessmentItemCandidates.make')(function* () {
       }),
     find: (tenantId, itemId, as) => assessment.getItem(tenantId, itemId, as),
     check: (tenantId, batchId, input, as) => assessment.checkItem(tenantId, batchId, input, as),
+    describe: (tenantId, batchId, input, as) =>
+      assessment.describeItem(tenantId, batchId, input, as),
     create: (tenantId, batchId, input, as) =>
       Effect.map(assessment.createItem(tenantId, batchId, input, as), (item) => ({
         itemId: item.id,

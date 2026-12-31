@@ -88,7 +88,11 @@ export const itemHandlers = handlersOf({
   }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
-    const items = yield* assessment.questionsStanding(principal.tenantId, params.batchId, principal)
+    const found = yield* assessment.questionsStanding(principal.tenantId, params.batchId, principal)
+    const items = found.map(({ stopped, ...item }) => ({
+      ...item,
+      stopped: stopped && { ...stopped, at: new Date(stopped.at).toISOString() },
+    }))
     return renderTexts({ items }, { locale: yield* requestLocale })
   }),
 
@@ -119,6 +123,7 @@ export const itemHandlers = handlersOf({
         scoreGroupId: payload.scoreGroupId,
         maxEntries: payload.maxEntries ?? null,
         ...(payload.sortOrder !== undefined ? { sortOrder: payload.sortOrder } : {}),
+        ...(payload.like !== undefined ? { like: payload.like } : {}),
         config: configInput(payload.config),
       },
       principal,

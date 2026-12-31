@@ -761,11 +761,24 @@ export const makePhaseMethods = (
       const orgTypes = yield* dieQuery(
         withDb(
           db.query((k) =>
+            // from the whole down to its smallest units, as the structure has
+            // them; a kind no unit is of comes last
             k
-              .selectFrom('OrgType')
-              .select(['id', 'name'])
-              .where('tenantId', '=', tenantId)
-              .orderBy('name')
+              .selectFrom('OrgType as t')
+              .leftJoin('OrgNode as n', (join) =>
+                join
+                  .onRef('n.tenantId', '=', 't.tenantId')
+                  .onRef('n.orgTypeId', '=', 't.id')
+                  .on('n.deletedAt', 'is', null),
+              )
+              .select(['t.id', 't.name'])
+              .where('t.tenantId', '=', tenantId)
+              .groupBy(['t.id', 't.name'])
+              .orderBy(
+                (eb) => eb.fn.min('n.depth'),
+                (order) => order.asc().nullsLast(),
+              )
+              .orderBy('t.name')
               .execute(),
           ),
         ),

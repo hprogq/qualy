@@ -70,6 +70,22 @@ describe.runIf(postgresAvailable)('what others keep of a question', () => {
               f.recorder,
             ),
           )
+          const alike = (like: string) =>
+            assessment.createItem(
+              f.t,
+              g.batch.id,
+              {
+                itemType: 'evidence',
+                title: '志愿服务（二）',
+                scoreGroupId: g.item.scoreGroupId,
+                maxEntries: 1,
+                like,
+                config,
+              },
+              admin,
+            )
+          const copy = yield* alike(g.item.id)
+          const stray = yield* Effect.flip(alike(g.batch.id))
           const history = (itemId: string) =>
             Effect.map(assessment.listItemRevisions(f.t, itemId, { limit: 20 }, admin), (all) =>
               all.map(({ revisionNo, parts }) => [revisionNo, parts['notes'] ?? null]),
@@ -80,6 +96,8 @@ describe.runIf(postgresAvailable)('what others keep of a question', () => {
           )
           return {
             made: yield* history(made.id),
+            copy: yield* history(copy.id),
+            stray: (stray as ItemConfigInvalid).issues,
             versions: yield* history(g.item.id),
             same: same.currentRevision?.id === noted.currentRevision?.id,
             alone: alone.currentRevision?.revisionNo,
@@ -91,6 +109,9 @@ describe.runIf(postgresAvailable)('what others keep of a question', () => {
       ),
     )
     expect(result.made).toEqual([[1, 'from the start']])
+    // another one made from a question has what is kept of that
+    expect(result.copy).toEqual([[1, 'elsewhere']])
+    expect(result.stray).toEqual([{ path: 'like', reason: 'item-not-in-batch' }])
     expect(result.versions).toEqual([
       [4, 'elsewhere'],
       [3, 'first'],

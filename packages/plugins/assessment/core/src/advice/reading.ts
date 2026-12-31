@@ -1,13 +1,14 @@
-import { Effect, Layer } from 'effect'
+import { Effect, Layer, Option } from 'effect'
 import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import { entryRevisionOf, revisionAttachmentsOf } from '../entry/db.ts'
 import { type ItemRevisionRow, itemOf, revisionOf } from '../item/db.ts'
 import { basisOf, descriptionOf } from '../item/display.ts'
-import { type ItemTypeDriver, ItemTypeCatalog } from '../plugin.ts'
+import { type BindableField, type ItemTypeDriver, ItemTypeCatalog } from '../plugin.ts'
 import { groupsAbove } from '../review/context-db.ts'
 import { instanceOf } from '../review/db.ts'
 import { filesOfClaims, otherClaimsOf } from '../review/others-db.ts'
 import { supplementsOf, type SupplementRow } from '../review/supplement-db.ts'
+import type { ScoringPlan } from '../scoring/plan.ts'
 import { readScoringPlan } from '../scoring/read-plan.ts'
 import { recognitionFormFields } from '../scoring/recognition.ts'
 import { dieQuery } from '../server/context.ts'
@@ -94,30 +95,50 @@ const stillToAnswer = (
   ]
 }
 
-/** what a version of a question asks for, and what is settled about it afterwards */
-const asksFor = Effect.fnUntraced(function* (
-  driver: ItemTypeDriver | undefined,
-  revision: ItemRevisionRow,
-  range: MaterialRange,
-) {
-  const plan = yield* Effect.option(readScoringPlan(revision))
-  const bindings = plan._tag === 'Some' ? plan.value.defaultBindings : {}
+/** what a question asks for, and what is settled about it afterwards */
+export const asksFor = ({
+  displayConfig,
+  fields,
+  plan,
+}: {
+  readonly displayConfig: unknown
+  readonly fields: readonly BindableField[]
+  /** null where there is no arithmetic to be had, as in one that is still being written */
+  readonly plan: ScoringPlan | null
+}): Omit<QuestionAsked, 'title' | 'groups'> => {
+  const bindings = plan?.defaultBindings ?? {}
   return {
-    guidance: descriptionOf(revision.displayConfig),
-    rule: basisOf(revision.displayConfig),
-    fields: (driver?.bindableFields?.(revision.formConfig, { materialRange: range }) ?? []).map(
-      ({ fieldId, payloadKey, schema }) => ({ id: fieldId, key: payloadKey, schema }),
-    ),
+    guidance: descriptionOf(displayConfig),
+    rule: basisOf(displayConfig),
+    fields: fields.map(({ fieldId, payloadKey, schema }) => ({
+      id: fieldId,
+      key: payloadKey,
+      schema,
+    })),
     determinations:
-      plan._tag === 'Some'
-        ? (recognitionFormFields(plan.value) ?? []).map(({ id, schema }): Determination => ({
+      plan === null
+        ? []
+        : (recognitionFormFields(plan) ?? []).map(({ id, schema }): Determination => ({
             id,
             schema,
             from: Object.hasOwn(bindings, id) ? (bindings[id]?.payloadKey ?? null) : null,
-          }))
-        : [],
+          })),
   }
-})
+}
+
+/** and the same of a version of it */
+const askedIn = (
+  driver: ItemTypeDriver | undefined,
+  revision: ItemRevisionRow,
+  range: MaterialRange,
+) =>
+  Effect.map(Effect.option(readScoringPlan(revision)), (plan) =>
+    asksFor({
+      displayConfig: revision.displayConfig,
+      fields: driver?.bindableFields?.(revision.formConfig, { materialRange: range }) ?? [],
+      plan: Option.getOrNull(plan),
+    }),
+  )
 
 /** as many of somebody's other claims as anything is held against, the latest of them */
 const BESIDE_MOST = 300
@@ -158,7 +179,8 @@ const claimsBeside = Effect.fnUntraced(function* (
   })
 })
 
-const groupNames = (of: { tenantId: string; batchId: string; groupId: string }) =>
+/** the groups a question counts into, the outermost first */
+export const groupNames = (of: { tenantId: string; batchId: string; groupId: string }) =>
   Effect.map(groupsAbove(of), (groups) => groups.map(({ name }) => name))
 
 const make = Effect.gen(function* () {
@@ -184,7 +206,7 @@ const make = Effect.gen(function* () {
         ? revision.payload
         : driver.projectPayload(written.formConfig, judged.formConfig, revision.payload),
     )
-    const asks = yield* asksFor(driver, judged, range)
+    const asks = yield* askedIn(driver, judged, range)
 
     const cited = new Map(
       (driver?.attachmentRefs(written.formConfig, revision.payload) ?? []).map((ref) => [
@@ -258,7 +280,7 @@ const make = Effect.gen(function* () {
     return {
       title: item.title,
       groups: yield* groupNames({ tenantId, batchId, groupId: item.scoreGroupId }),
-      ...(yield* asksFor(itemTypes.get(item.itemType), revision, parseRange(batch.materialRange))),
+      ...(yield* askedIn(itemTypes.get(item.itemType), revision, parseRange(batch.materialRange))),
     } satisfies QuestionAsked
   })
 
