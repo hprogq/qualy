@@ -21,6 +21,7 @@ import {
   MOVED,
   refused,
   type Outcome,
+  type Passage,
   type ToolContext,
 } from '@qualy/plugin-assistant/plugin'
 import type { Principal } from '@qualy/rbac-contract'
@@ -28,8 +29,8 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import { canonicalDecimal } from '@qualy/value-schema'
 import type * as M from '#messages'
-import { FILED_BY, ItemCard, QuestionChange, type ScoreFacts } from '../item-card.ts'
-import { BATCH, CHARTER, ITEM, ITEMS } from '../items.ts'
+import { FILED_BY, ItemCard, QuestionChange, QuestionDraft, type ScoreFacts } from '../item-card.ts'
+import { BATCH, CHARTER, CLAUSES, ITEM, ITEMS } from '../items.ts'
 import { unsaidAmounts } from '../question/amounts.ts'
 import {
   changed,
@@ -99,6 +100,12 @@ export const items = Assistant.capability({
       undo: text(m.op_createItemUndo),
       reach: 'shared',
       affects: text(m.op_createItemAffects),
+      words: {
+        allow: (count) => text(m.op_createItemDo, { count }),
+        decline: text(m.op_createItemNot),
+        done: text(m.op_createItemDone),
+        left: text(m.op_createItemLeft),
+      },
     },
     change: {
       label: text(m.op_changeItem),
@@ -147,16 +154,18 @@ const itemIds = S.Array(uuidInput)
 
 /** what a refusal of this ability says is wrong, thing by thing */
 const TO_CORRECT = 'to-correct'
+const ALREADY_THERE = 'already-there'
 const isToCorrect = S.is(S.Array(S.Struct({ problems: S.Array(S.Unknown) })))
-const wentWrong = (outcome: Outcome<unknown> | undefined) => {
+const isThere = S.is(S.Struct({ problem: S.Literal(ALREADY_THERE) }))
+const wentWrong = (outcome: Outcome<unknown> | undefined, moved = text(m.step_itemMoved)) => {
   if (outcome?.kind !== 'refused') return undefined
   const { code, details } = outcome
-  if (code === MOVED) return text(m.step_itemMoved)
-  return code === TO_CORRECT && isToCorrect(details)
-    ? text(m.step_toCorrect, {
-        count: details.reduce((sum, { problems }) => sum + problems.length, 0),
-      })
-    : undefined
+  if (code === MOVED) return moved
+  if (code !== TO_CORRECT || !isToCorrect(details)) return undefined
+  const problems = details.flatMap((one) => one.problems)
+  return problems.every(isThere)
+    ? text(m.step_itemThere)
+    : text(m.step_toCorrect, { count: problems.length })
 }
 
 const findBatches = items.read({
@@ -322,11 +331,13 @@ const createItems = items.operation('create', {
   result: S.Struct({ itemId: S.String, title: S.String }),
   object: ITEM,
   card: ItemCard,
+  detail: QuestionDraft,
+  each: 'items',
   component,
   say: ({ items: given }, outcome) => ({
     doing: text(m.step_draftingItems, { count: given.length }),
     label: text(m.op_createItem),
-    outcome: wentWrong(outcome),
+    outcome: wentWrong(outcome, text(m.step_draftMoved)),
     object: given.length === 1 ? { name: given[0]!.title } : undefined,
   }),
   forming: ({ items: given }) => ({
@@ -408,6 +419,17 @@ const amountsIn = (score: ScoreFacts): readonly string[] =>
 
 const number = (amount: string | null) => (amount === null ? null : Number(amount))
 
+/** a passage with what it was found in; what stands in something is called without that */
+const groundOf = ({ text: words, of }: Passage) => {
+  const from = of?.object?.name ?? null
+  const named = of?.name ?? null
+  return {
+    name: from !== null && named?.startsWith(`《${from}》`) ? named.slice(from.length + 2) : named,
+    from,
+    text: words,
+  }
+}
+
 /** what was wrong with one thing, all of it, for a model to put right in one go */
 const collected = () => {
   const problems: Problem[] = []
@@ -470,8 +492,8 @@ export const itemTools = Assistant.tools(
       const passages = [
         ...clauses,
         ...said.flatMap((words) => quoted(words, { picked: true }) ?? []),
-      ]
-      const basis = clauses.length ? clauses.join('\n') : undefined
+      ].map((passage) => passage.text)
+      const basis = clauses.length ? clauses.map((passage) => passage.text).join('\n') : undefined
       if (basis && basis.length > BASIS_MOST) say('passages-too-long', { most: BASIS_MOST })
       const wanted = given.score?.formula
       const formula =
@@ -497,7 +519,7 @@ export const itemTools = Assistant.tools(
           ? undefined
           : usual()
       const grounds: Grounds = { basis, formula, review }
-      return { grounds, passages }
+      return { grounds, passages, clauses }
     })
 
     /** judged as a save from the form would be, for whatever is not told apart here */
@@ -693,7 +715,7 @@ export const itemTools = Assistant.tools(
               const { title, groupId } = proposal
               const { problems, say } = collected()
               const staff = proposal.filedBy === 'staff' || proposal.filedBy === 'both'
-              const { grounds, passages } = yield* groundsFor(
+              const { grounds, passages, clauses } = yield* groundsFor(
                 { ...proposal, review: proposal.review ?? review },
                 { frame, groupId, staff },
                 context,
@@ -706,14 +728,14 @@ export const itemTools = Assistant.tools(
               const there = frame.items.find(
                 (item) => item.status !== 'voided' && item.scoreGroupId === groupId && same(item),
               )
-              if (there) say('already-there', { itemId: there.id })
+              if (there) say(ALREADY_THERE, { itemId: there.id })
               if (given.slice(0, place).some((one) => one.groupId === groupId && same(one)))
                 say('said-twice')
               if (!frame.groups.some(({ id }) => id === groupId)) say('no-such-group', { groupId })
               if (question.itemType !== GRANTED && !grounds.review && !(proposal.review ?? review))
                 say('review-needed', { roles: frame.roles.map(({ name }) => name) })
               if (!problems.length) yield* judged(question, frame, undefined, principal, say)
-              return { title, question, passages, problems, assumed: proposal.assumed }
+              return { title, question, passages, clauses, problems, assumed: proposal.assumed }
             }),
           )
           const wrong = worked.filter(({ problems }) => problems.length)
@@ -721,9 +743,20 @@ export const itemTools = Assistant.tools(
             return yield* refused(TO_CORRECT, {
               details: wrong.map(({ title, problems }) => ({ item: title, problems })),
             })
-          return yield* Effect.forEach(worked, ({ title, question, passages, assumed }) =>
-            told(question, names, principal).pipe(
-              Effect.map(({ facts }) => ({
+          return yield* Effect.forEach(
+            worked,
+            Effect.fnUntraced(function* ({ title, question, passages, clauses, assumed }) {
+              const { facts } = yield* told(question, names, principal)
+              const input = inputOf(question)
+              // the clauses it was made from are what claims to it are judged by as well
+              const goesBy = yield* regulations.toGoBy(
+                principal,
+                frame.batch.id,
+                clauses.flatMap(({ of }) =>
+                  of?.material?.from === CLAUSES ? [of.material.id] : [],
+                ),
+              )
+              return {
                 object: { name: title, within: withinBatch(frame) },
                 card: {
                   kind: 'question' as const,
@@ -731,8 +764,22 @@ export const itemTools = Assistant.tools(
                   unsaid: unsaidAmounts(amountsIn(facts.score), passages),
                   assumed: [...new Set(assumed)],
                 },
+                detail: {
+                  title: input.title,
+                  scoreGroupId: input.scoreGroupId,
+                  maxEntries: input.maxEntries ?? null,
+                  itemType: input.itemType,
+                  config: revisionOf(question) as (typeof QuestionDraft.Type)['config'],
+                  grounds: clauses.map(groundOf),
+                  kept: (goesBy?.kept ?? {}) as (typeof QuestionDraft.Type)['kept'],
+                },
                 commit: candidates
-                  .create(principal.tenantId, frame.batch.id, inputOf(question), principal)
+                  .create(
+                    principal.tenantId,
+                    frame.batch.id,
+                    goesBy ? { ...input, config: { ...input.config, parts: goesBy.sent } } : input,
+                    principal,
+                  )
                   .pipe(
                     Effect.provide(scoring),
                     Effect.mapError(refusalOf),
@@ -741,9 +788,18 @@ export const itemTools = Assistant.tools(
                       result: { itemId, title },
                     })),
                   ),
-              })),
-            ),
+              }
+            }),
           )
+        }),
+        // whoever wants something else of it sets it up and saves it there
+        made: Effect.fn('Items.made')(function* (itemId, { batchId }, { principal }) {
+          const item = yield* found(itemId, principal)
+          if (item.batchId !== batchId.toLowerCase()) return yield* refused('no-such-item')
+          return {
+            object: { id: item.id, name: item.title, within: { type: BATCH, id: item.batchId } },
+            result: { itemId: item.id, title: item.title },
+          }
         }),
       },
       changeItem: {

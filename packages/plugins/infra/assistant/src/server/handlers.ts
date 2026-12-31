@@ -95,9 +95,11 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
         Effect.flatMap(({ service, as, locale }) => service.permit(as, params.id, payload, locale)),
       ),
     )
-    .handle('getChange', ({ params }) =>
+    .handle('getChange', ({ params, query }) =>
       asked.pipe(
-        Effect.flatMap(({ service, as }) => service.detail(as, params.id, Number(params.change))),
+        Effect.flatMap(({ service, as }) =>
+          service.detail(as, params.id, Number(params.change), Number(query.line ?? 1)),
+        ),
       ),
     )
     .handle('decideChange', ({ params, payload }) =>
@@ -107,7 +109,7 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
             as,
             params.id,
             Number(params.change),
-            { choice: payload.decision, leaveOut: payload.leaveOut },
+            { choice: payload.decision, leaveOut: payload.leaveOut, only: payload.only },
             locale,
           ),
         ),
@@ -117,6 +119,13 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
       asked.pipe(
         Effect.flatMap(({ service, as, locale }) =>
           service.check(as, params.id, Number(params.change), locale),
+        ),
+      ),
+    )
+    .handle('madeChange', ({ params, payload }) =>
+      asked.pipe(
+        Effect.flatMap(({ service, as, locale }) =>
+          service.made(as, params.id, Number(params.change), payload, locale),
         ),
       ),
     )

@@ -2,7 +2,7 @@ import { Schema as S } from 'effect'
 import { Prompt } from 'effect/ai'
 import type { Step } from '../capability.ts'
 import { Place } from '../view.ts'
-import { statusFor, type ChangeRow } from './changes.ts'
+import { statusFor, toldOf, type ChangeRow } from './changes.ts'
 import type { Message } from './db.ts'
 import { Reference } from './work.ts'
 
@@ -34,6 +34,8 @@ const Page = S.Struct({
   icon: S.optional(S.String),
   /** the one thing it is about */
   object: S.optional(Reference),
+  /** or one that is not there yet, which a change of this conversation would make */
+  proposed: S.optional(S.Struct({ type: S.String, name: S.String, change: S.Int })),
   /** what it is a part of */
   within: S.optional(S.Struct({ ...Place.fields, name: S.optional(S.String) })),
 })
@@ -44,6 +46,9 @@ const Brought = S.Struct({
   cite: S.String,
   icon: S.String,
   object: S.optional(Reference),
+  /** as what it was chosen, and in which window */
+  from: S.optional(S.String),
+  id: S.optional(S.String),
 })
 /** what a person wrote, and what came with it */
 export const Said = S.Struct({
@@ -237,7 +242,7 @@ export const outcome = (change: ChangeRow) => ({
       ...(change.status === 'done' && change.remaining ? { remaining: change.remaining } : {}),
     },
   ),
-  artifact: { told: change.number },
+  artifact: toldOf(change),
 })
 
 /** an ability opened before the model asks for it */

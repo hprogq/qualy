@@ -107,7 +107,7 @@ export function CardPart({
   const drawn = (
     <PluginSurface
       surface={{ kind: 'slot', slot: assistantCards.key, id: entry.component }}
-      props={{ context: { ...cardOf(entry, line), part, reviewing, review: onReview } }}
+      props={{ context: { ...cardOf(line), part, reviewing, review: onReview } }}
       waitForFirstPaint
       loading={loading}
       fallback={missing}

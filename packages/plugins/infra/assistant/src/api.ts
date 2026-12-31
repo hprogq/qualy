@@ -11,7 +11,7 @@ import {
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
 import { AssistantRefused, ConversationFull } from './errors.ts'
-import { Again, Answer, Decide, Permit, Rename, Send, Where } from './input.ts'
+import { Again, Answer, Decide, Made, Permit, Rename, Send, Where } from './input.ts'
 import { Ability, ChangeStatus, Here, Listed, Summary, View } from './view.ts'
 
 // What a browser asks of the assistant (docs/architecture/assistant.md, 7.1).
@@ -26,7 +26,11 @@ const params = S.Struct(one)
 const change = S.Struct({ ...one, change: positiveIntParam })
 const code = S.Struct({ code: boundedText(63) })
 /** what a change has come to, with a turn that may already go on with it */
-const settled = S.Struct({ status: ChangeStatus })
+const settled = S.Struct({
+  status: ChangeStatus,
+  /** why the one thing that was decided on goes on waiting after all */
+  why: S.optional(S.String),
+})
 
 export const assistantApi = HttpApiGroup.make('assistant').add(
   Endpoint.get('listAbilities', '/assistant/abilities', {
@@ -144,6 +148,8 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
   }).middleware(Authenticated),
   Endpoint.get('getChange', '/assistant/conversations/:id/changes/:change', {
     params: change,
+    /** which of several things, from 1 */
+    query: { line: S.optional(positiveIntParam) },
     /** in the shape its own plugin declared; null for one that has no more to it */
     success: S.Struct({ detail: S.NullOr(S.Json) }),
     error,
@@ -156,6 +162,12 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
   }).middleware(Authenticated),
   Endpoint.post('checkChange', '/assistant/conversations/:id/changes/:change/check', {
     params: change,
+    success: settled,
+    error,
+  }).middleware(Authenticated),
+  Endpoint.post('madeChange', '/assistant/conversations/:id/changes/:change/made', {
+    params: change,
+    payload: Made,
     success: settled,
     error,
   }).middleware(Authenticated),

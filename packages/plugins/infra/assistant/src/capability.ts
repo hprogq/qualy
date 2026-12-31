@@ -28,6 +28,17 @@ export interface AbilityOperation extends Omit<AiOperation, 'id'> {
    * reaches others and does not say how is only said to.
    */
   readonly affects?: Text
+  /**
+   * What the keys of its card say, and how each thing came out, where there is
+   * something plainer than allowing it: what is made is added, or it is not.
+   */
+  readonly words?: {
+    /** the key that has so many of them done */
+    readonly allow: (count: number) => Text
+    readonly decline: Text
+    readonly done: Text
+    readonly left: Text
+  }
 }
 
 export interface AbilityOptions<Operations extends string> extends Omit<
@@ -251,6 +262,11 @@ type ReadOptions<Names extends Fields, Result extends Plain> = ToolOptions<Names
   readonly cites?: (result: Result['Type']) => readonly Cite[]
 }
 
+/** the parameters that are lists */
+type ListsOf<Names extends Fields> = {
+  readonly [Name in keyof Names]: Names[Name]['Type'] extends readonly unknown[] ? Name : never
+}[keyof Names]
+
 /** What a person decides on is drawn by the plugin's own component, or is a list of facts. */
 type Shown<Card> =
   | { readonly component: NamespacedId; readonly facts?: undefined }
@@ -268,6 +284,12 @@ type OperationOptions<
   readonly card: Card
   /** what is only fetched once somebody looks closer */
   readonly detail?: Detail
+  /**
+   * The parameter that lists what it is done to, for one that makes a line of
+   * its card out of each. A person may then decide on any of them by itself,
+   * and it is worked out with only those that were decided on.
+   */
+  readonly each?: ListsOf<Names>
 } & Shown<Card['Type']>
 
 /** the parameters every operation takes, which only the platform reads */
@@ -320,6 +342,8 @@ export interface OperationTool<
   readonly parameters: Schema.Codec<Parameters & Submission, unknown>
   readonly card: Schema.Codec<Card, unknown>
   readonly detail: Schema.Codec<Detail, unknown> | undefined
+  /** the parameter each line of its card comes from, where each can be decided on by itself */
+  readonly each: string | undefined
   readonly component: NamespacedId | undefined
   readonly facts: ((card: Card) => readonly Fact[]) | undefined
 }
@@ -339,17 +363,34 @@ export interface ReadContext extends ToolContext {
   readonly locale: SupportedLocale
 }
 
+/** A passage as it stands where it was found, and what that is. */
+export interface Passage {
+  readonly text: string
+  /** none for what the person typed or answered themselves */
+  readonly of?:
+    | {
+        /** what the file, or the text of the product's, is called */
+        readonly name: string
+        /** for one that was chosen to go along with a message: as what, and in which window */
+        readonly material?: { readonly from: string; readonly id: string } | undefined
+        /** what it is a part of */
+        readonly object?: Omit<Target, 'version'> | undefined
+      }
+    | undefined
+}
+
 /**
- * These words as the person gave them here, in a message, an answer or a
- * file, up to the moment the tool was called. A model may have spaced or
- * punctuated them its own way; what comes back is theirs. Undefined where
- * nobody but the model said it.
+ * These words as the person gave them here, in a message, an answer or
+ * something that went along with one, up to the moment the tool was called;
+ * or as a tool found them that says its reader can look them up (`cites`). A
+ * model may have spaced or punctuated them its own way; what comes back is
+ * the text itself. Undefined where nobody but the model said it.
  *
  * An answer they picked was worded by the model and settled by them. It
  * counts where that is asked for: as what somebody decided, never as a
  * passage of theirs to hand on.
  */
-export type Quoted = (words: string, among?: { readonly picked: boolean }) => string | undefined
+export type Quoted = (words: string, among?: { readonly picked: boolean }) => Passage | undefined
 
 /**
  * What this ability's own tools were asked in this conversation before the
@@ -422,13 +463,13 @@ export type Ready<Result, Card, Detail = undefined> = {
 
 /**
  * What an operation comes to: nothing, one thing, or several on one card. Of
- * several a person may leave out any, and the rest are done in this order, all
- * of them or none. What can be looked at closer is one thing.
+ * several a person may leave out any, and those they decide on in one go are
+ * done in this order, all of them or none.
  */
 export type Prepared<Result, Card, Detail = undefined> =
   | 'unchanged'
   | Ready<Result, Card, Detail>
-  | (undefined extends Detail ? readonly Ready<Result, Card>[] : never)
+  | readonly Ready<Result, Card, Detail>[]
 
 /** What became of a change that somebody took to a page instead of deciding on it. */
 export type Standing<Result> = 'applies' | 'moved' | Done<Result>
@@ -443,6 +484,16 @@ export interface OperationHandler<Parameters, Result, Card, Detail> {
     parameters: Parameters,
     context: ToolContext,
   ) => Effect.Effect<Standing<Result>, Refused>
+  /**
+   * Only where a page can make what is not there yet: whether the thing of
+   * this id, which a page says it made out of it, is one that somebody could
+   * have made so. What they changed about it first is theirs.
+   */
+  readonly made?: (
+    id: string,
+    parameters: Parameters,
+    context: ToolContext,
+  ) => Effect.Effect<Done<Result>, Refused>
 }
 
 export type HandlerOf<One> =
@@ -523,7 +574,7 @@ const capability = <const Operations extends string>(
         cites: given.cites,
       }) as never,
     operation: (id, given) => {
-      const { card, detail, component, facts, parameters } = given
+      const { card, detail, each, component, facts, parameters } = given
       for (const name of Object.keys(SUBMISSION))
         if (name in parameters) throw new Error(`${given.name} names a parameter "${name}"`)
       return {
@@ -532,6 +583,7 @@ const capability = <const Operations extends string>(
         ...define(given as never, { ...parameters, ...SUBMISSION }),
         card,
         detail,
+        each,
         component,
         facts,
       } as never

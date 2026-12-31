@@ -190,14 +190,8 @@ const Grouped = S.Struct({
 export const ItemCard = S.Union([Created, Changed, Grouped])
 export type ItemCard = typeof ItemCard.Type
 
-/**
- * A question as it would be stored, for its editor to be reviewed in. Read
- * by core's own form, which knows what is in it.
- */
-export const QuestionChange = S.Struct({
-  itemId: S.String,
-  /** the revision it was made from */
-  revisionId: S.NullOr(S.String),
+/** a question as it would be stored; core's own pages know what is in it */
+const Stored = {
   title: S.String,
   scoreGroupId: S.String,
   maxEntries: S.NullOr(S.Int),
@@ -209,5 +203,25 @@ export const QuestionChange = S.Struct({
     reviewPolicy: S.Json,
     displayConfig: S.optional(S.Json),
   }),
+}
+
+/** a change of one, for its editor to be reviewed in */
+export const QuestionChange = S.Struct({
+  itemId: S.String,
+  /** the revision it was made from */
+  revisionId: S.NullOr(S.String),
+  ...Stored,
 })
 export type QuestionChange = typeof QuestionChange.Type
+
+/** one that is not there yet, for the pages it would be read and set up on */
+export const QuestionDraft = S.Struct({
+  ...Stored,
+  /** the passages it rests on, each with what it was found in: a clause of a regulation, a file */
+  grounds: S.Array(
+    S.Struct({ name: S.NullOr(S.String), from: S.NullOr(S.String), text: S.String }),
+  ),
+  /** what others would keep of it, as a version of a question has that */
+  kept: S.Record(S.String, S.Json),
+})
+export type QuestionDraft = typeof QuestionDraft.Type

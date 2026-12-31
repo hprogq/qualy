@@ -352,7 +352,13 @@ export const join = Effect.fn('test.join')(function* (people: Effect.Success<typ
         post(text, more).pipe(Effect.andThen(settled)),
       press: (change: number, choice: Decision['choice'], leaveOut?: readonly number[]) =>
         service.decide(as, id, change, { choice, leaveOut }, LOCALE),
+      /** the same for one of several things, while the others wait */
+      pressOne: (change: number, only: number, choice: 'once' | 'decline' = 'once') =>
+        service.decide(as, id, change, { choice, only }, LOCALE),
       check: (change: number) => service.check(as, id, change, LOCALE),
+      made: (change: number, line: number, thing: string) =>
+        service.made(as, id, change, { line, id: thing }, LOCALE),
+      closer: (change: number, line?: number) => service.detail(as, id, change, line),
       permit: (messageId: string, decision: 'allow' | 'decline') =>
         service.permit(as, id, { messageId, decision }, LOCALE),
       /** what was written down about somebody deciding in this conversation */

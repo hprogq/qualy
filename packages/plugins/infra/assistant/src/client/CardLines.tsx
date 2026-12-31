@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { CheckIcon, ChevronDownIcon, CircleAlertIcon, MinusIcon } from 'lucide-react'
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  MinusIcon,
+} from 'lucide-react'
 import { Checkbox } from '@qualy/ui/checkbox'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
@@ -36,6 +42,27 @@ const s = stylex.create({
   },
   tick: { cursor: 'pointer' },
   words: { minWidth: 0, flexGrow: 1, paddingBlock: 8, paddingInlineEnd: 9 },
+  // the one that lies open on its page
+  here: { backgroundColor: t.surfaceInset },
+  // all of a line but its box leads to its page
+  goes: {
+    display: 'flex',
+    minWidth: 0,
+    flexGrow: 1,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    padding: 0,
+    paddingInlineEnd: 11,
+    borderWidth: 0,
+    font: 'inherit',
+    textAlign: 'start',
+    color: 'inherit',
+    backgroundColor: 'transparent',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${t.focusRing}` },
+    cursor: 'pointer',
+  },
+  goesOn: { flexShrink: 0, color: t.mutedForeground, opacity: 0.8 },
   name: {
     fontSize: { default: 14, [breakpoints.phone]: 15 },
     lineHeight: '22px',
@@ -51,6 +78,7 @@ const s = stylex.create({
   },
   hint: { fontSize: 13, lineHeight: '19px', color: t.mutedForeground },
   end: { flexShrink: 0, paddingInline: '8px 15px', fontSize: 12.5, color: t.mutedForeground },
+  endGoes: { paddingInline: '4px 7px' },
   chevron: { marginInlineEnd: 6 },
   turned: { transform: 'rotate(180deg)' },
   out: { opacity: 0.55 },
@@ -66,11 +94,18 @@ const s = stylex.create({
 })
 
 /** how one of them came out, where a box was before */
-function Mark({ line: { left, outcome }, status }: { line: LineEntry; status: string }) {
-  if (left) return <MinusIcon size={15} aria-label={m.lineLeft()} {...stylex.props(s.off)} />
-  if (status === 'done')
-    return <CheckIcon size={15} aria-label={m.standingDone()} {...stylex.props(shared.ok)} />
-  if (status === 'failed' && outcome)
+function Mark({
+  line: { state },
+  words,
+}: {
+  line: LineEntry
+  words: { readonly done: string; readonly left: string }
+}) {
+  if (state === 'left')
+    return <MinusIcon size={15} aria-label={words.left} {...stylex.props(s.off)} />
+  if (state === 'done')
+    return <CheckIcon size={15} aria-label={words.done} {...stylex.props(shared.ok)} />
+  if (state === 'failed')
     return (
       <CircleAlertIcon size={15} aria-label={m.standingFailed()} {...stylex.props(shared.due)} />
     )
@@ -79,13 +114,16 @@ function Mark({ line: { left, outcome }, status }: { line: LineEntry; status: st
 
 // The things a card is about when there are several: a box beside each for as
 // long as it waits, with what somebody has to know to leave it ticked, and
-// what came of each afterwards. All of them are done together or none is, so
-// there is one pair of keys under them and none beside each.
+// what came of each afterwards. One pair of keys under them is for all that
+// are ticked. Where each can be decided on by itself its line leads to its
+// page, and it is decided there while the others wait.
 export function CardLines({
   entry,
   expanded,
   out,
   onTurn,
+  looking,
+  lookAt,
   tell,
 }: {
   entry: ChangeEntry
@@ -94,10 +132,13 @@ export function CardLines({
   out: ReadonlySet<number>
   /** takes one out or puts it back; null while they are being carried out */
   onTurn: ((line: number) => void) | null
+  /** the one that is open on its page */
+  looking: number | null
+  lookAt: (line: number) => (() => void) | null
   tell: Tell
 }) {
   const { status, lines, component } = entry
-  const waiting = status === 'pending'
+  const words = entry.words ?? { done: m.standingDone(), left: m.lineLeft() }
   const [open, unfold] = useState<ReadonlySet<number>>(new Set())
   const turn = (at: number) => {
     const next = new Set(open)
@@ -107,22 +148,43 @@ export function CardLines({
   // folded, a card that is over keeps what came of it in sight
   const shown = lines
     .map((line, index) => ({ line, at: index + 1 }))
-    .filter(({ line }) => expanded || status === 'done' || line.outcome)
+    .filter(({ line }) => expanded || status === 'done' || line.outcome || line.state === 'done')
   if (!shown.length) return null
   return (
     <ul {...stylex.props(s.lines)}>
       {shown.map(({ line, at }) => {
-        const { object, outcome, facts, left } = line
+        const { object, outcome, facts, state } = line
         const { name } = object
-        const gone = waiting ? out.has(at) : left
+        const waiting = state === 'waiting'
+        const gone = waiting ? out.has(at) : state === 'left'
         const unfolded = open.has(at)
         const drawn = { entry, line, tell }
+        const look = lookAt(at)
+        const told = (
+          <>
+            {outcome && (
+              <div {...stylex.props(s.hint, state === 'failed' && shared.due)}>{outcome}</div>
+            )}
+            {expanded && (
+              <div {...stylex.props(s.hint)}>
+                <CardPart part="summary" {...drawn} />
+              </div>
+            )}
+          </>
+        )
+        // a card whose others still wait says how each of its lines came out
+        const said =
+          looking === at
+            ? m.lookedAt()
+            : state === 'left' || (state === 'done' && status !== 'done')
+              ? words[state]
+              : null
         return (
           <li
             key={at}
             data-testid="assistant-line"
             data-left={gone || undefined}
-            {...stylex.props(s.line)}
+            {...stylex.props(s.line, looking === at && s.here)}
           >
             <div {...stylex.props(s.head, !expanded && s.brief)}>
               <span {...stylex.props(s.mark)}>
@@ -135,24 +197,38 @@ export function CardLines({
                     onCheckedChange={() => onTurn?.(at)}
                   />
                 ) : (
-                  <Mark line={line} status={status} />
+                  <Mark line={line} words={words} />
                 )}
               </span>
-              <span {...stylex.props(s.words, gone && s.out)}>
-                <ThingLink object={object} xstyle={[[s.name, !waiting && s.settled], s.nameLink]}>
-                  {name}
-                </ThingLink>
-                {outcome && (
-                  <div {...stylex.props(s.hint, status === 'failed' && shared.due)}>{outcome}</div>
-                )}
-                {expanded && (
-                  <div {...stylex.props(s.hint)}>
-                    <CardPart part="summary" {...drawn} />
-                  </div>
-                )}
-              </span>
-              {left && <span {...stylex.props(s.end)}>{m.lineLeft()}</span>}
-              {expanded && component && (
+              {look ? (
+                <button
+                  type="button"
+                  aria-current={looking === at || undefined}
+                  onClick={look}
+                  {...stylex.props(s.goes)}
+                >
+                  <span {...stylex.props(s.words, gone && s.out)}>
+                    <span {...stylex.props(s.name)}>{name}</span>
+                    {told}
+                  </span>
+                  {said !== null && <span {...stylex.props(s.end, s.endGoes)}>{said}</span>}
+                  <ChevronRightIcon size={17} aria-hidden {...stylex.props(s.goesOn)} />
+                </button>
+              ) : (
+                <>
+                  <span {...stylex.props(s.words, gone && s.out)}>
+                    <ThingLink
+                      object={object}
+                      xstyle={[[s.name, !waiting && s.settled], s.nameLink]}
+                    >
+                      {name}
+                    </ThingLink>
+                    {told}
+                  </span>
+                  {said !== null && <span {...stylex.props(s.end)}>{said}</span>}
+                </>
+              )}
+              {expanded && component && !look && !(entry.apart && line.detail) && (
                 <IconAct
                   small
                   label={unfolded ? m.foldLine({ name }) : m.unfoldLine({ name })}

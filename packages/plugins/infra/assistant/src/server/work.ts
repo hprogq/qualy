@@ -1,6 +1,6 @@
 import { Schema as S } from 'effect'
 import { Place } from '../view.ts'
-import type { ChangeRow } from './changes.ts'
+import { madeIn, type ChangeRow } from './changes.ts'
 import type { Conversation } from './db.ts'
 
 // What a conversation is about, kept beside its messages: what was decided,
@@ -78,10 +78,8 @@ export const summaryOf = (work: Work, begun: string, changes: readonly ChangeRow
     sources: [...(carried?.sources ?? []), ...work.sources],
     results: [
       ...(carried?.results ?? []),
-      ...changes.flatMap(({ status, operation, lines, note }) =>
-        status === 'done'
-          ? lines.flatMap(({ object, left }) => (left ? [] : [{ operation, object, note }]))
-          : [],
+      ...changes.flatMap(({ operation, note, ...change }) =>
+        madeIn(change).map((object) => ({ operation, object, note })),
       ),
     ],
   }

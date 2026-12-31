@@ -27,6 +27,7 @@ import {
   isSame,
   statusFor,
   supersededBy,
+  toldOf,
   turnedDown,
   untold,
 } from './changes.ts'
@@ -348,7 +349,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         if (!change) return yield* refused('unknown-change')
         // then it needs no telling any more
         const over = untold(log.rows).some((one) => one.number === number)
-        return { result: statusFor(change), ...(over ? { artifact: { told: number } } : {}) }
+        return { result: statusFor(change), ...(over ? { artifact: toldOf(change) } : {}) }
       }
       case 'withdraw_change': {
         const { change: number } = yield* given(call.name)
@@ -474,7 +475,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           return {
             ...composed,
             held,
-            quoted: quoting(log.rows),
+            quoted: quoting(log.rows, catalog),
             earlier: (ability: string) => earlierIn(log.rows, catalog, ability),
             replies,
             full,

@@ -21,6 +21,7 @@ describe('clauses that go along with a message', () => {
     const regulations = Regulations.of({
       find: () => Effect.succeed([]),
       read: () => Effect.fail(new CharterNotFound()),
+      toGoBy: () => Effect.succeed(null),
       ofQuestion: () => Effect.succeed([]),
       chosen: (as, ids, locale) =>
         Effect.sync(() => {

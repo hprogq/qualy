@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { isProposed } from '@qualy/ui-contract'
 import type { OpenObject } from '../routing/open-page.ts'
 
 // What an assistant and the pages beside it know of each other. Neither is
@@ -16,13 +17,18 @@ export interface AssistantReference extends OpenObject {
 export interface AssistantReview {
   readonly conversationId: string
   readonly change: number
-  readonly object: OpenObject
+  /** which of the things it is about, from 1, and how many there are */
+  readonly line: number
+  readonly of: number
+  /** one that is not there yet goes by what it is proposed as */
+  readonly object: OpenObject & { readonly name: string }
   /** in the shape its own plugin declared */
   readonly detail: unknown
   /** the reader pressed to look at it; otherwise its page only says that it waits */
   readonly asked: boolean
 }
-export type AssistantReported = 'applied' | 'declined' | 'stale'
+/** `accepted` is for one that is not there yet: it is to be made as it is */
+export type AssistantReported = 'applied' | 'accepted' | 'declined' | 'stale'
 /** what the reader is to begin with, put in the input for them to finish */
 interface Request {
   readonly text: string
@@ -46,9 +52,16 @@ interface State {
   readonly place?: OpenObject | undefined
   /** for as long as it is looked at, or stands where it waits */
   readonly review?: AssistantReview | undefined
+  /** what was decided about it on its page is being carried out */
+  readonly settling?: boolean | undefined
   /** what a page made of one, until whichever panel is on the screen takes it up */
   readonly report?:
-    | { readonly review: AssistantReview; readonly status: AssistantReported }
+    | {
+        readonly review: AssistantReview
+        readonly status: AssistantReported
+        /** what it was made as, for one that was not there */
+        readonly made?: string | undefined
+      }
     | undefined
 }
 const empty: State = { available: false, open: false }
@@ -92,8 +105,16 @@ export function openAssistant(
  * for the assistant to look and not the fact: whether the change was made, it
  * asks the business.
  */
-export function reportReview(review: AssistantReview, status: AssistantReported) {
-  updateAssistant({ review: undefined, report: { review, status } })
+export function reportReview(
+  review: AssistantReview,
+  status: AssistantReported,
+  { made }: { readonly made?: string } = {},
+) {
+  updateAssistant({
+    report: { review, status, made },
+    // One of several leads on to the next, and stays where it is until then.
+    ...(isProposed(review.object.id) ? { settling: true } : { review: undefined }),
+  })
 }
 /**
  * For the page it was to be looked at on, where it was not after all. Nothing

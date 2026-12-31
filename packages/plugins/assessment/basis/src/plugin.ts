@@ -85,6 +85,19 @@ export class Regulations extends Context.Service<
       ids: readonly { readonly id: string; readonly batchId?: string | undefined }[],
       locale: SupportedLocale,
     ) => Effect.Effect<readonly ChosenClause[]>
+    /**
+     * What a question of a round has to be given for it to go by these
+     * clauses: as a version of it keeps them, and as they are sent with it.
+     * Null where the round may go by none of them.
+     */
+    readonly toGoBy: (
+      as: Principal,
+      batchId: string,
+      clauseIds: readonly string[],
+    ) => Effect.Effect<{
+      readonly kept: Readonly<Record<string, unknown>>
+      readonly sent: Readonly<Record<string, unknown>>
+    } | null>
     /** the clauses one question goes by, for whoever it is shown to */
     readonly ofQuestion: (
       as: Principal,

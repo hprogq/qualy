@@ -50,3 +50,8 @@ export const waitingIn = (thread: Thread | undefined): readonly ChangeEntry[] =>
   (thread?.entries ?? []).flatMap((entry) =>
     entry.kind === 'change' && entry.status === 'pending' ? [entry] : [],
   )
+/** how many things of these have come so far */
+export const countOf = (
+  changes: readonly ChangeEntry[],
+  state: ChangeEntry['lines'][number]['state'],
+): number => changes.reduce((n, { lines }) => n + lines.filter((x) => x.state === state).length, 0)

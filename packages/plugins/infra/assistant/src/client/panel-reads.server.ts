@@ -65,10 +65,7 @@ export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
   for (const entry of thread.entries ?? [])
     if (entry.kind === 'change' && entry.component) {
       const drawn = entry.component
-      contexts.set(drawn, [
-        ...(contexts.get(drawn) ?? []),
-        ...entry.lines.map((line) => cardOf(entry, line)),
-      ])
+      contexts.set(drawn, [...(contexts.get(drawn) ?? []), ...entry.lines.map(cardOf)])
     }
   return {
     ...whole,

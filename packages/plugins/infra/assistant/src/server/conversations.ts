@@ -15,7 +15,7 @@ import { AttachmentIds, Rename, type Again, type Answer, type Permit, type Send 
 import { USE } from '../permissions.ts'
 import { TurnStatus, type View } from '../view.ts'
 import { makeApprovals, type Decision, type Settled } from './approvals.ts'
-import { changesIn } from './changes.ts'
+import { changesIn, type ChangeRow } from './changes.ts'
 import { recover } from './closing.ts'
 import { makeCore } from './core.ts'
 import { FEATURE, db, latest, owned, purge, refuse, type Conversation, type Message } from './db.ts'
@@ -58,14 +58,24 @@ export type Sent = Omit<Send, 'page' | 'materials'> & {
 }
 
 /** a page as it is kept with a message: as its reader knows it */
-const kept = ({ id, params, title, icon, object, within }: Opened): Page => ({
+const kept = ({ id, params, title, icon, object, proposed, within }: Opened): Page => ({
   id,
   params,
   title,
   icon,
   ...(object ? { object } : {}),
+  ...(proposed ? { proposed } : {}),
   ...(within ? { within } : {}),
 })
+
+/** with what a change of the conversation would make, where the page shows that */
+const showing = (page: Opened, changes: readonly ChangeRow[]): Opened => {
+  const { change = 0, line = 0 } = page.proposal ?? {}
+  const object = changes.find(({ number }) => number === change)?.lines[line - 1]?.object
+  return object && object.id === undefined
+    ? { ...page, proposed: { type: object.type, name: object.name, change } }
+    : page
+}
 
 const summary = (row: Conversation) => ({
   id: row.id,
@@ -210,7 +220,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const turn = yield* begin(row, input.key)
         if (!turn) return yield* refuse('conflict')
         yield* log.tell(turn.id)
-        const { page, references = [] } = input
+        const { references = [] } = input
+        const page = input.page && showing(input.page, changesIn(log.rows))
         const wanted = [
           input.ability,
           ...[page?.object, ...references].map((it) => it && catalog.objects.get(it.type)),
@@ -250,10 +261,12 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                   ? {
                       attachments: [
                         ...files.map(({ ref }) => ref.name),
-                        ...brought.map(({ name, cite, icon, object }) => ({
+                        ...brought.map(({ name, cite, icon, object, from, id }) => ({
                           name,
                           cite,
                           icon,
+                          from,
+                          id,
                           ...(object ? { object } : {}),
                         })),
                       ],
@@ -465,8 +478,10 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
 
   const goingOn =
     (as: Principal, id: string, locale: SupportedLocale) =>
-    ({ status, next }: Settled) =>
-      (next ? turns.launch(as, id, next, locale) : Effect.void).pipe(Effect.as({ status }))
+    ({ status, next, why }: Settled) =>
+      (next ? turns.launch(as, id, next, locale) : Effect.void).pipe(
+        Effect.as(why ? { status, why: render(why, { locale }) } : { status }),
+      )
 
   const decide = (
     as: Principal,
@@ -480,6 +495,18 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     )
   const check = (as: Principal, id: string, change: number, locale: SupportedLocale) =>
     through(approvals.check(as, id, change).pipe(Effect.flatMap(goingOn(as, id, locale))))
+  const made = (
+    as: Principal,
+    id: string,
+    change: number,
+    thing: { readonly line: number; readonly id: string },
+    locale: SupportedLocale,
+  ) =>
+    through(
+      approvals
+        .made(as, id, change, thing.line, thing.id)
+        .pipe(Effect.flatMap(goingOn(as, id, locale))),
+    )
 
   const cancel = Effect.fn('Assistant.cancel')(function* (
     as: Principal,
@@ -592,9 +619,17 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 .selectFrom('AssistantMessage as said')
                 .select([
                   'said.conversationId as id',
-                  sql<number>`count(*) filter (where said.status = 'pending')::int`.as('waits'),
+                  // each thing on a card counts that nobody has decided on yet
+                  sql<number>`coalesce(sum((
+                    select count(*) from jsonb_array_elements(said.artifact->'change'->'lines') line
+                    where not line ?| array['left', 'done']
+                  )) filter (where said.status = 'pending'), 0)::int`.as('waits'),
                   sql<string | null>`(array_agg(
-                    coalesce(said.artifact->'page'->'object'->>'name', said.artifact->'page'->>'title')
+                    coalesce(
+                      said.artifact->'page'->'object'->>'name',
+                      said.artifact->'page'->'proposed'->>'name',
+                      said.artifact->'page'->>'title'
+                    )
                     order by said.sequence desc
                   ) filter (where said.role = 'user' and said.artifact ? 'page'))[1]`.as('where'),
                 ])
@@ -798,6 +833,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     permit,
     decide,
     check,
+    made,
     detail: approvals.detail,
     revokeGrant: approvals.revoke,
     cancel,

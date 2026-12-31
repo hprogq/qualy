@@ -5,7 +5,7 @@ import type { Message } from './db.ts'
 
 // What an operation leaves in a conversation: one request, which a person
 // decides on, and what came of it. It is about one thing, or about several
-// that are decided on together.
+// that are decided on together or one after another.
 //
 // It lives in the message that answered the call, so it goes when the
 // conversation goes and there is one place to look. Its number is that
@@ -25,9 +25,13 @@ type Target = typeof Target.Type
 const Line = S.Struct({
   object: Target,
   card: S.Json,
-  /** what came of it, once it was done */
+  /** what is only fetched when somebody looks closer at this one of several */
+  detail: S.optional(S.Json),
+  /** it was done; a request that was done says so for all of them that nobody took out */
+  done: S.optional(S.Literal(true)),
+  /** what came of it then */
   result: S.optional(S.Json),
-  /** somebody took it out, and allowed the rest */
+  /** somebody took it out, or said no to this one alone */
   left: S.optional(S.Literal(true)),
 })
 export type Line = typeof Line.Type
@@ -62,6 +66,25 @@ export const Change = S.Struct({
 export type Change = typeof Change.Type
 /** what somebody decides on */
 export type Seen = Pick<Change, 'lines' | 'detail'>
+
+/** how far one thing of a request has come: `open` still waits, or came to nothing with the rest */
+export const stands = (
+  status: ChangeStatus,
+  { left, done }: Pick<Line, 'left' | 'done'>,
+): 'open' | 'done' | 'left' => (left ? 'left' : done || status === 'done' ? 'done' : 'open')
+
+/** which of its lines still wait to be decided on, from 1 */
+export const openIn = ({ status, lines }: Pick<ChangeRow, 'status' | 'lines'>): readonly number[] =>
+  status === 'pending'
+    ? lines.flatMap((line, at) => (stands(status, line) === 'open' ? [at + 1] : []))
+    : []
+
+/** what was done of it so far */
+export const madeIn = ({
+  status,
+  lines,
+}: Pick<ChangeRow, 'status' | 'lines'>): readonly Line['object'][] =>
+  lines.flatMap((line) => (stands(status, line) === 'done' ? [line.object] : []))
 
 /** the parts of an artifact that hold for whatever waits on an ability */
 const Kept = S.Struct({
@@ -125,11 +148,24 @@ const sorted = (value: unknown): unknown =>
       : value
 
 /** what somebody decides on, as one value: anything else in it is another request */
-export const digestOf = ({ lines, detail }: Seen): string =>
+export const digestOf = ({
+  lines,
+  detail,
+}: {
+  readonly lines: readonly Pick<Line, 'object' | 'card' | 'detail'>[]
+  readonly detail?: S.Json | undefined
+}): string =>
   createHash('sha256')
     .update(
       JSON.stringify(
-        sorted({ lines: lines.map(({ object, card }) => ({ object, card })), detail }),
+        sorted({
+          lines: lines.map(({ object, card, detail: closer }) => ({
+            object,
+            card,
+            ...(closer === undefined ? {} : { detail: closer }),
+          })),
+          detail,
+        }),
       ),
     )
     .digest('hex')
@@ -169,47 +205,70 @@ export const supersededBy = (
       wanted.lines.some(({ object }) => object.id !== undefined && about(one, object)),
   )
 
-/** what somebody said no to: all that a change was about, or what they took out of it */
+/** what somebody said no to: all that a change was still about, or what they took out of it */
 export const turnedDown = ({ status: now, lines }: ChangeRow): readonly Target[] =>
-  lines.flatMap(({ object, left }) => (now === 'declined' || left ? [object] : []))
+  lines.flatMap((line) =>
+    line.left || (now === 'declined' && stands(now, line) === 'open') ? [line.object] : [],
+  )
 
-/** the numbers a model has been told the end of */
-const told = (rows: readonly Message[]): ReadonlySet<number> =>
-  new Set(
-    rows.flatMap(({ artifact }) =>
-      typeof artifact?.['told'] === 'number' ? [artifact['told']] : [],
-    ),
+/** what a model is told goes with this, so that it is told once */
+export const toldOf = ({ number, status: now, lines }: ChangeRow) => ({
+  told: number,
+  // of one that waits, how many of its lines were decided by then
+  ...(now === 'pending' ? { decided: lines.length - openIn({ status: now, lines }).length } : {}),
+})
+
+/** the requests a model has been told of, with how many of their lines it knows the end of */
+const told = (rows: readonly Message[]): ReadonlyMap<number, number> =>
+  new Map(
+    rows.flatMap(({ artifact }) => {
+      const { told: number, decided = Infinity } = (artifact ?? {}) as {
+        readonly told?: unknown
+        readonly decided?: number
+      }
+      return typeof number === 'number' ? [[number, decided] as const] : []
+    }),
   )
 
 /**
- * What the model does not know yet. A request it took back itself, or put
- * another in the place of, it does.
+ * What the model does not know yet: how a request ended, or which of its
+ * lines were decided while the others wait. A request it took back itself, or
+ * put another in the place of, it does.
  */
 export const untold = (rows: readonly Message[]): readonly ChangeRow[] => {
   const known = told(rows)
-  return changesIn(rows).filter(
-    ({ number, status: now }) =>
-      now !== 'pending' && now !== 'withdrawn' && now !== 'replaced' && !known.has(number),
-  )
+  return changesIn(rows).filter((change) => {
+    const { number, status: now, lines } = change
+    if (now === 'withdrawn' || now === 'replaced') return false
+    const was = known.get(number)
+    return now === 'pending'
+      ? lines.length - openIn(change).length > (was ?? 0)
+      : was === undefined || was !== Infinity
+  })
 }
 
 /** what became of a request, as a model reads it: thing by thing where there were several */
 export const statusFor = ({ number, status: now, lines, reason }: ChangeRow) => {
   const several = lines.length > 1
   const [{ result }] = lines
-  const kept = lines.filter(({ left }) => !left)
-  const left = lines.flatMap(({ object, left }) => (left ? [object.name] : []))
+  const of = (how: ReturnType<typeof stands>) => lines.filter((line) => stands(now, line) === how)
+  const [done, open] = [of('done'), of('open')]
+  const left = of('left').map(({ object }) => object.name)
   const at = several && reason?.line ? lines[reason.line - 1]?.object.name : undefined
   return {
     change: number,
     status: now,
-    ...(now !== 'done'
-      ? {}
-      : several
-        ? { objects: kept.map(({ object: { name }, result }) => ({ name, result })) }
-        : result === undefined
-          ? {}
-          : { result }),
+    ...(several
+      ? done.length
+        ? { objects: done.map(({ object: { name }, result }) => ({ name, result })) }
+        : {}
+      : now !== 'done' || result === undefined
+        ? {}
+        : { result }),
+    // some of them were decided on already
+    ...(now === 'pending' && open.length < lines.length
+      ? { stillWaiting: open.map(({ object }) => object.name) }
+      : {}),
     ...(now === 'failed' && reason
       ? {
           reason: {

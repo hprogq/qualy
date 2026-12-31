@@ -45,6 +45,7 @@ export const quotedFrom = (...said: readonly string[]): ToolContext['quoted'] =>
       parts: { ...encode(Prompt.make(text)) },
       artifact: null,
     })),
+    { tools: new Map() },
   )
 
 /**
@@ -128,6 +129,13 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
         const { handler, parameters } = yield* operation(name, given)
         if (!handler.standing) throw new Error(`nothing but its card does "${name}"`)
         return yield* handler.standing(parameters, from(context))
+      }),
+    /** for a thing that was made on its page out of one line of a card */
+    made: (name: string, id: string, given: Given, context: Asked) =>
+      Effect.gen(function* () {
+        const { handler, parameters } = yield* operation(name, given)
+        if (!handler.made) throw new Error(`no page makes anything of "${name}"`)
+        return yield* handler.made(id, parameters, from(context))
       }),
     /** the words for a call, in the language given */
     say: (

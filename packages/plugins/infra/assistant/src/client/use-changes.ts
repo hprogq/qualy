@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isProposed } from '@qualy/ui-contract'
 import { toast } from '@qualy/ui/toast'
 import {
   uncoverPage,
@@ -12,9 +13,10 @@ import {
   type AssistantReview,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
+import { proposalOf } from '../proposed.ts'
 import type { ChangeEntry } from '../view.ts'
 import { client } from './api.ts'
-import type { Choice, Said } from './Card.tsx'
+import type { Said } from './Card.tsx'
 import { fail } from './acts.ts'
 import type { Thread } from './use-thread.ts'
 
@@ -22,36 +24,115 @@ import type { Thread } from './use-thread.ts'
 // and on the page of what one is about. A page only ever says that there is
 // something to look at. Whether a change was made, the server asks the
 // business, so a page that says it wrongly changes nothing.
+//
+// Something that is not there yet has a page as well, under the name it is
+// proposed as. Of several such things each is decided on by itself there, and
+// the next one that waits takes its place.
 
 /** the reviews whose page was reached: a move there may draw the panel anew */
 const reached = new WeakSet<AssistantReview>()
 
+/** one of the things of a change, as its page is asked for it */
+const placeOf = (
+  { change, lines }: Pick<ChangeEntry, 'change' | 'lines'>,
+  line: number,
+): AssistantReview['object'] => {
+  const { type, id, name, within } = lines[line - 1]!.object
+  return {
+    type,
+    id: id ?? proposalOf(change, line),
+    name,
+    ...(within ? { within } : {}),
+  }
+}
+
+/** what is decided: all that waits on a card, or one of its things */
+interface Deciding extends Said {
+  readonly of: string
+  readonly change: number
+  readonly only?: number | undefined
+}
+
 export function useChanges(id: string, thread: Thread | undefined, refresh: () => unknown) {
   const api = useApi(client).assistant
-  const { review, report, place } = useAssistant()
+  const { review, report, place, settling = false } = useAssistant()
   const unsaved = useUnsaved()
   const visit = useObjectVisit()
   const opened = useOpenObject()
   const paramsOf = (of: string, change: number) => ({ id: of, change: String(change) })
+  const changeOf = (change: number) =>
+    thread?.entries.find(
+      (entry): entry is ChangeEntry => entry.kind === 'change' && entry.change === change,
+    )
 
   const failed = (error: { readonly _tag: string }) => {
     // nothing was decided: the card is as it was, for the same press again
     if ('reason' in error && error.reason === 'later') toast.error(m.tryLater())
     else fail()
   }
+  /** once one of several was decided on its page: the next that waits, or none */
+  const leadOn = (change: number, from: number) => {
+    const entry = changeOf(change)
+    const waiting = (entry?.lines ?? []).flatMap(({ state, detail }, at) =>
+      state === 'waiting' && detail && at + 1 !== from ? [at + 1] : [],
+    )
+    const next = waiting.find((line) => line > from) ?? waiting[0]
+    if (entry && next !== undefined)
+      look.mutate({ change, line: next, entry, asked: true, instead: true })
+    else updateAssistant({ review: undefined, settling: false })
+  }
+  const stay = () => updateAssistant({ settling: false })
   const decide = useApiMutation({
-    mutationFn: ({ of, change, choice, leaveOut = [] }: { of: string; change: number } & Said) =>
+    mutationFn: ({ of, change, choice, leaveOut = [], only }: Deciding) =>
       api.decideChange({
         params: paramsOf(of, change),
-        payload: { decision: choice, ...(leaveOut.length ? { leaveOut } : {}) },
+        payload: {
+          decision: choice,
+          ...(leaveOut.length ? { leaveOut } : {}),
+          ...(only === undefined ? {} : { only }),
+        },
       }),
-    onError: failed,
+    onSuccess: ({ why }, { change, choice, only }) => {
+      if (only === undefined) return
+      if (why !== undefined) {
+        // its reader can still make something else of it
+        toast.error(why)
+        return stay()
+      }
+      const { words, lines } = changeOf(change) ?? {}
+      if (choice !== 'decline' && words && lines)
+        toast.success(m.cameOut({ name: lines[only - 1]!.object.name, words: words.done }))
+      leadOn(change, only)
+    },
+    onError: (error, { only }) => {
+      failed(error)
+      if (only !== undefined) stay()
+    },
     onSettled: refresh,
   })
   const check = useApiMutation({
     mutationFn: ({ of, change }: { of: string; change: number }) =>
       api.checkChange({ params: paramsOf(of, change) }),
     onError: failed,
+    onSettled: refresh,
+  })
+  const make = useApiMutation({
+    mutationFn: ({
+      of,
+      change,
+      ...made
+    }: {
+      of: string
+      change: number
+      line: number
+      id: string
+    }) => api.madeChange({ params: paramsOf(of, change), payload: made }),
+    onSuccess: (_, { change, line }) => leadOn(change, line),
+    // it is made all the same, and there is nothing more to look at
+    onError: (error) => {
+      failed(error)
+      updateAssistant({ review: undefined, settling: false })
+    },
     onSettled: refresh,
   })
   const revoke = useApiMutation({
@@ -62,22 +143,35 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
   const look = useApiMutation({
     mutationFn: ({
       change,
+      line,
     }: {
       change: number
-      object: AssistantReview['object']
+      line: number
+      entry: ChangeEntry
       asked: boolean
-    }) => api.getChange({ params: paramsOf(id, change) }),
-    onSuccess: ({ detail }, { change, object, asked }) => {
+      /** it takes the place of the one before, which nobody goes back to */
+      instead?: boolean
+    }) => api.getChange({ params: paramsOf(id, change), query: { line: String(line) } }),
+    onSuccess: ({ detail }, { change, line, entry, asked, instead = false }) => {
       // its plugin would not know it any more: it is decided on its card
-      if (detail === null) return asked ? fail() : undefined
-      updateAssistant({ review: { conversationId: id, change, object, detail, asked } })
+      if (detail === null) {
+        if (instead) updateAssistant({ review: undefined, settling: false })
+        return asked ? fail() : undefined
+      }
+      const object = placeOf(entry, line)
+      const of = entry.lines.length
+      updateAssistant({
+        review: { conversationId: id, change, line, of, object, detail, asked },
+        settling: false,
+      })
       if (!asked) return
-      if (!isOpen(object)) visit(object)?.()
+      if (!isOpen(object)) visit(object)?.({ replace: instead })
       uncoverPage()
     },
     // nobody waits for what they did not ask for: its card is where it was
-    onError: (error, { asked }) => {
+    onError: (error, { asked, instead = false }) => {
       if (asked) failed(error)
+      if (instead) updateAssistant({ review: undefined, settling: false })
     },
   })
   const isOpen = ({ type, id }: { readonly type: string; readonly id: string | null }) =>
@@ -89,16 +183,13 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
   const here = !!review && isOpen(review.object)
   const waits =
     review?.conversationId === id &&
-    (!thread ||
-      thread.entries.some(
-        (entry) =>
-          entry.kind === 'change' && entry.change === review.change && entry.status === 'pending',
-      ))
+    (!thread || changeOf(review.change)?.lines[review.line - 1]?.state === 'waiting')
   useEffect(() => {
-    if (!review) return
+    // while it is carried out, whatever comes of it says what is next
+    if (!review || settling) return
     if (here) reached.add(review)
     if (!waits || (!here && reached.has(review))) updateAssistant({ review: undefined })
-  }, [review, here, waits])
+  }, [review, settling, here, waits])
   // Where the open page has a place for it, what waits about its object is put
   // up there by itself. Once for as long as that page is open: what its reader
   // put down there does not come back while that is carried out.
@@ -108,9 +199,9 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
       ? thread?.entries.findLast(
           (entry): entry is ChangeEntry =>
             entry.kind === 'change' &&
-            entry.status === 'pending' &&
-            entry.detail &&
             entry.lines.length === 1 &&
+            entry.lines[0].state === 'waiting' &&
+            entry.lines[0].detail &&
             entry.lines[0].object.type === place.type &&
             entry.lines[0].object.id === place.id,
         )
@@ -121,7 +212,7 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     const mark = `${id}/${String(offer.change)}`
     if (offered.current === mark) return
     offered.current = mark
-    look.mutate({ change: offer.change, object: place, asked: false })
+    look.mutate({ change: offer.change, line: 1, entry: offer, asked: false })
   })
   // what its page made of it, taken once
   const taken = useRef<typeof report>(undefined)
@@ -129,46 +220,55 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
     if (!report || taken.current === report) return
     taken.current = report
     updateAssistant({ report: undefined })
-    const { conversationId: of, change } = report.review
-    if (report.status === 'declined') decide.mutate({ of, change, choice: 'decline' })
+    const { status, made } = report
+    const { conversationId: of, change, line, object } = report.review
+    const only = isProposed(object.id) ? line : undefined
+    if (made !== undefined) make.mutate({ of, change, line, id: made })
+    else if (status === 'declined') decide.mutate({ of, change, choice: 'decline', only })
+    else if (status === 'accepted') decide.mutate({ of, change, choice: 'once', only })
     else check.mutate({ of, change })
   })
 
   /** what the reader said of a change, here or on its page, while that is carried out */
-  const said = (change: number): Choice | null => {
-    if (decide.isPending && decide.variables.change === change) return decide.variables.choice
-    return check.isPending && check.variables.change === change ? 'once' : null
+  const said = (change: number): (Said & { readonly only?: number | undefined }) | null => {
+    if (decide.isPending && decide.variables.change === change) return decide.variables
+    if (make.isPending && make.variables.change === change)
+      return { choice: 'once', only: make.variables.line }
+    return check.isPending && check.variables.change === change ? { choice: 'once' } : null
   }
   return {
     /** something is being decided, and the conversation goes on from it */
-    deciding: decide.isPending || check.isPending,
+    deciding: decide.isPending || check.isPending || make.isPending,
     /** how one card stands with what the reader has done so far */
     of: (entry: ChangeEntry) => {
       const { change, lines } = entry
-      const [{ object }, ...others] = lines
-      const { type, id: at, within } = object
-      // more than one cannot be looked at on the page of one
-      const about =
-        at === null || others.length ? undefined : { type, id: at, ...(within ? { within } : {}) }
+      /** opens one of its things on its page, where there is more to see and this reader has one */
+      const lookAt = (line: number) => {
+        const object = placeOf(entry, line)
+        const { state, detail } = lines[line - 1]!
+        // one of several is only looked at where it is decided on by itself
+        if (state !== 'waiting' || !detail || (lines.length > 1 && !entry.apart) || !visit(object))
+          return null
+        return () => {
+          // it is there already, and only has to be turned to
+          if (here && waits && review.change === change && review.line === line) {
+            updateAssistant({ review: { ...review, asked: true } })
+            uncoverPage()
+          } else if (!look.isPending) look.mutate({ change, line, entry, asked: true })
+        }
+      }
+      const looked = here && waits && review.asked && review.change === change
       return {
-        unsaved:
-          lines.find(({ object: one }) =>
-            unsaved.some(({ type, id }) => one.type === type && one.id === id),
-          )?.object.name ?? null,
+        /** the things the open page holds changes to that nobody saved, from 1 */
+        unsaved: lines.flatMap((_, at) => {
+          const { type, id } = placeOf(entry, at + 1)
+          return unsaved.some((one) => one.type === type && one.id === id) ? [at + 1] : []
+        }),
         deciding: said(change),
         revoking: revoke.isPending,
         // what only stands where it waits is still to be looked at
-        reviewing: here && waits && review.asked && review.change === change,
-        onReview:
-          entry.detail && about && visit(about)
-            ? () => {
-                // it is there already, and only has to be turned to
-                if (here && waits && review.change === change) {
-                  updateAssistant({ review: { ...review, asked: true } })
-                  uncoverPage()
-                } else if (!look.isPending) look.mutate({ change, object: about, asked: true })
-              }
-            : null,
+        looking: looked ? review.line : null,
+        lookAt,
         onDecide: (said: Said) => decide.mutate({ of: id, change, ...said }),
         onRevoke: (granted: number) => revoke.mutate(granted),
       }

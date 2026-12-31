@@ -55,6 +55,7 @@ const kept = Layer.succeed(
             clauses: [{ ...clause(from + 1), under: from === 0 ? ['第一章 认定'] : [] }],
           })
         : Effect.fail(new CharterNotFound()),
+    toGoBy: () => Effect.succeed(null),
     ofQuestion: () => Effect.succeed([]),
     chosen: () => Effect.succeed([]),
   }),

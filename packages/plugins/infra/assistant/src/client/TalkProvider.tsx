@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { upload } from '@qualy/plugin-storage/client'
-import { assistantMaterials, type AssistantMaterial } from '@qualy/ui-contract'
+import { assistantMaterials, isProposed, type AssistantMaterial } from '@qualy/ui-contract'
 import {
   PluginSurface,
   updateAssistant,
@@ -27,7 +27,7 @@ import { useChoosing } from './use-choosing.ts'
 import { useDraft } from './use-draft.ts'
 import { useHere, useWhere } from './use-here.ts'
 import { useQuiz } from './use-quiz.ts'
-import { useThread, waitingIn } from './use-thread.ts'
+import { countOf, useThread, waitingIn } from './use-thread.ts'
 
 // what one send carries, taken from the composer when it is sent
 type Sending =
@@ -75,7 +75,19 @@ export function TalkProvider({
   const apart = left !== null && left === place
   const here = useHere(where, state.open)
   const page = where && !apart ? where : undefined
-  const about = apart ? null : (here.data?.about ?? null)
+  // something that is only proposed has no name anywhere but in here
+  const { review } = state
+  const proposed =
+    review &&
+    isProposed(review.object.id) &&
+    where &&
+    Object.values(where.params).includes(review.object.id)
+      ? {
+          icon: kinds.find(({ type }) => type === review.object.type)?.icon ?? 'file-text',
+          name: review.object.name,
+        }
+      : null
+  const about = apart ? null : (proposed ?? here.data?.about ?? null)
   const [filled, setFull] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const busy = useRef(false)
@@ -85,12 +97,13 @@ export function TalkProvider({
   const questions = asked?.kind === 'questions' ? asked.questions : []
   // an ability the assistant would use, waiting for the reader's word
   const permission = asked?.kind === 'permission' ? asked : null
-  const deciding = waitingIn(thread).length
+  const deciding = countOf(waitingIn(thread), 'waiting')
   // Something the assistant did shows on the pages that list it without a
   // reload: what is on screen outside the panel is read again.
-  const made =
-    thread?.entries.filter((entry) => entry.kind === 'change' && entry.status === 'done').length ??
-    0
+  const made = countOf(
+    (thread?.entries ?? []).filter((entry) => entry.kind === 'change'),
+    'done',
+  )
   const seen = useRef<{ id: string; made: number } | null>(null)
   useEffect(() => {
     const was = seen.current

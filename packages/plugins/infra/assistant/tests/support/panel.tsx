@@ -103,40 +103,54 @@ export const line = (more: Partial<LineEntry> = {}): LineEntry => ({
     { label: '地点', value: '大会议室' },
   ],
   outcome: null,
-  left: false,
+  state: 'waiting',
+  detail: false,
   ...more,
 })
+/** the things of a card, which stand as the card does where nothing else was said of them */
+const along = (entry: ChangeEntry): ChangeEntry => {
+  const { status } = entry
+  const state: LineEntry['state'] =
+    status === 'pending' ? 'waiting' : status === 'done' ? 'done' : null
+  const [first, ...others] = entry.lines
+  const stand = (one: LineEntry) => (one.state === 'waiting' ? { ...one, state } : one)
+  return { ...entry, lines: [stand(first), ...others.map(stand)] }
+}
 /** what a card says of one booking, or of the lines a case gives */
-export type Changed = Partial<ChangeEntry> & Partial<Pick<LineEntry, 'object' | 'card' | 'facts'>>
+export type Changed = Partial<ChangeEntry> &
+  Partial<Pick<LineEntry, 'object' | 'card' | 'facts' | 'detail'>>
 /** a change that waits, of an operation that may be allowed for the conversation */
 export const change = (
   number: number,
-  { object, card, facts, ...more }: Changed = {},
-): ChangeEntry => ({
-  kind: 'change',
-  id: `change:${String(number)}`,
-  change: number,
-  status: 'pending',
-  operation: '修改预订',
-  lines: [
-    line({
-      ...(object ? { object } : {}),
-      ...(card === undefined ? {} : { card }),
-      ...(facts ? { facts } : {}),
-    }),
-  ],
-  note: '改到上午十点，仍在大会议室',
-  undo: '可以在预订页恢复到修改前',
-  affects: null,
-  choices: ['object', 'operation'],
-  component: null,
-  detail: false,
-  by: null,
-  under: null,
-  grant: null,
-  outcome: null,
-  ...more,
-})
+  { object, card, facts, detail = false, ...more }: Changed = {},
+): ChangeEntry =>
+  along({
+    kind: 'change',
+    id: `change:${String(number)}`,
+    change: number,
+    status: 'pending',
+    operation: '修改预订',
+    lines: [
+      line({
+        detail,
+        ...(object ? { object } : {}),
+        ...(card === undefined ? {} : { card }),
+        ...(facts ? { facts } : {}),
+      }),
+    ],
+    apart: false,
+    words: null,
+    note: '改到上午十点，仍在大会议室',
+    undo: '可以在预订页恢复到修改前',
+    affects: null,
+    choices: ['object', 'operation'],
+    component: null,
+    by: null,
+    under: null,
+    grant: null,
+    outcome: null,
+    ...more,
+  })
 
 type Turn = NonNullable<View['turn']>
 export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => ({
@@ -199,7 +213,7 @@ export const talk = (start: Partial<Omit<View, 'conversation'>> = {}, title = '�
       view = {
         ...view,
         entries: view.entries!.map((entry) =>
-          entry.kind === 'change' && entry.change === number ? { ...entry, ...more } : entry,
+          entry.kind === 'change' && entry.change === number ? along({ ...entry, ...more }) : entry,
         ),
         conversation: { ...view.conversation, revision: view.conversation.revision + 1 },
       }

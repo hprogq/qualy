@@ -64,6 +64,9 @@ export const materialsFor = Effect.fn('Assistant.materials')(function* (
 
 export interface Brought extends MaterialText {
   readonly icon: string
+  /** as what it was chosen, and in which window */
+  readonly from: string
+  readonly id: string
 }
 /**
  * The texts of what was chosen to go along. Whoever sends it saw it there a
@@ -88,7 +91,8 @@ export const broughtBy = Effect.fn('Assistant.brought')(function* (
             .pipe(Effect.catch(() => refuse('attachment')))
         : []
       if (!material || texts.length < wanted.length) return yield* refuse('attachment')
-      return texts.map((one): Brought => ({ ...one, icon: material.icon }))
+      const { icon } = material
+      return texts.map((one, at): Brought => ({ ...one, icon, from, id: wanted[at]!.id }))
     }),
   )
   return read.flat()

@@ -91,8 +91,13 @@ const Line = S.Struct({
   facts: S.Array(Fact),
   /** how it came out, for one of several, where there is more to say than that it did or did not */
   outcome: S.NullOr(S.String),
-  /** the reader took it out and allowed the rest */
-  left: S.Boolean,
+  /**
+   * How far it has come: it waits, it was done, the reader took it out, or it
+   * could not be done. Null for one that came to nothing with the rest.
+   */
+  state: S.NullOr(S.Literals(['waiting', 'done', 'left', 'failed'])),
+  /** there is more to see of it than what is on the card */
+  detail: S.Boolean,
 })
 export type LineEntry = typeof Line.Type
 const Changed = S.Struct({
@@ -105,6 +110,18 @@ const Changed = S.Struct({
   operation: S.String,
   /** one thing, or several that are decided on together */
   lines: S.NonEmptyArray(Line),
+  /** each of several may be decided on by itself as well, while the others wait */
+  apart: S.Boolean,
+  /** what its keys say and what came of it, where its ability has plainer words for that */
+  words: S.NullOr(
+    S.Struct({
+      /** for one of them, for two, and so on */
+      allow: S.Array(S.String),
+      decline: S.String,
+      done: S.String,
+      left: S.String,
+    }),
+  ),
   /** what the assistant says of it; all else on a card is worked out by the server */
   note: S.String,
   /** how to take it back; null where nobody can */
@@ -115,8 +132,6 @@ const Changed = S.Struct({
   choices: S.Array(S.Literals(['object', 'operation'])),
   /** the component that draws the contents; without one they are names and values */
   component: S.NullOr(S.TemplateLiteral([S.String, '/', S.String])),
-  /** there is more to see than what is on the card */
-  detail: S.Boolean,
   /** who let it through: somebody on the card, on a page, or before, for the conversation */
   by: S.NullOr(S.Literals(['card', 'grant', 'page'])),
   /** the change on whose card that was allowed before, while it still lets more go on */

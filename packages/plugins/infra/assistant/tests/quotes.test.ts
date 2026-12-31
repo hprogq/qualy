@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { alongPart } from '../src/server/log.ts'
-import { quoting } from '../src/server/quotes.ts'
+import { quoting as quotingIn } from '../src/server/quotes.ts'
 import { Prompt } from 'effect/ai'
+import { compileAbilities } from '../src/capability.ts'
+import { abilityIn } from '../src/testkit.ts'
+import { roomTools } from './support/rooms.ts'
 import { answers, asks, calls, written, writes } from './support/rows.ts'
 
 // What counts as a person's own words, and what is handed on of them.
@@ -14,6 +17,12 @@ const RULES = `（一）会议室预订
 | 会议室 | 座位 |
 | 二楼小会议室 | 8 |
 | 三楼大会议室 | 40 |`
+
+/** the words alone, where nothing was looked up and nothing went along */
+const quoting = (rows: Parameters<typeof quotingIn>[0]) => {
+  const find = quotingIn(rows, { tools: new Map() })
+  return (...asked: Parameters<typeof find>) => find(...asked)?.text
+}
 
 describe('quoting somebody', () => {
   const find = quoting(written({ says: asks(RULES) }))
@@ -92,5 +101,71 @@ describe('whose words they are', () => {
     )
     expect(find('提前三天')).toBeUndefined()
     expect(find('订一间')).toBe('订一间')
+  })
+
+  it('says what a passage stands in, where that is not the person’s own message', () => {
+    const catalog = compileAbilities([abilityIn(roomTools)])
+    const clause = { type: 'office', id: 'o-1', name: '办公区' }
+    const files = [
+      { name: '制度.txt', text: '走廊的会议角不用预订。' },
+      { name: '《公约》第二条', text: '八点以后请保持安静。' },
+    ]
+    const find = quotingIn(
+      written(
+        {
+          says: Prompt.fromMessages([
+            Prompt.makeMessage('user', {
+              content: [Prompt.makePart('text', { text: '按这些来' }), alongPart({ files })],
+            }),
+          ]),
+          artifact: {
+            text: '按这些来',
+            attachments: [
+              '制度.txt',
+              {
+                name: '第二条',
+                cite: '《公约》第二条',
+                icon: 'scroll-text',
+                from: 'rooms/rules',
+                id: 'rule-2',
+                object: clause,
+              },
+            ],
+          },
+        },
+        { says: calls('read_booking', { id: 'b-1' }) },
+        {
+          says: answers('read_booking', {
+            id: 'b-1',
+            room: '二楼小会议室',
+            time: '周三上午十点',
+            revision: 1,
+            guests: ['甲', '乙'],
+          }),
+        },
+      ),
+      catalog,
+    )
+    expect(find('按这些来')).toEqual({ text: '按这些来' })
+    expect(find('会议角不用预订')).toEqual({
+      text: '会议角不用预订',
+      of: { name: '制度.txt' },
+    })
+    expect(find('请保持安静')).toEqual({
+      text: '请保持安静',
+      of: {
+        name: '第二条',
+        material: { from: 'rooms/rules', id: 'rule-2' },
+        object: clause,
+      },
+    })
+    // a tool that says its reader can look something up found it, and no model wrote it
+    expect(find('周三上午十点')).toEqual({
+      text: '周三上午十点',
+      of: {
+        name: '二楼小会议室的预订',
+        object: { type: 'booking', id: 'b-1', name: '二楼小会议室' },
+      },
+    })
   })
 })

@@ -8,7 +8,7 @@ import { page, userEvent } from 'vitest/browser'
 import DraftItems from '../src/client/DraftItems.tsx'
 import ItemCard from '../src/client/ItemCard.tsx'
 import ItemReview from '../src/client/ItemReview.tsx'
-import type { QuestionChange } from '../src/item-card.ts'
+import type { QuestionChange, QuestionDraft } from '../src/item-card.ts'
 import { addressNow, emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // The assistant on the page a round's questions are set up on: its way in,
@@ -20,6 +20,7 @@ const PAPER = '01930000-0000-7000-8000-0000000000b2'
 const ITEM = '01930001-0000-7000-8000-000000000001'
 const FIRST = '01930002-0000-7000-8000-000000000001'
 const SECOND = '01930002-0000-7000-8000-000000000002'
+const THIRD = '01930001-0000-7000-8000-000000000003'
 const CONVERSATION = '01920000-0000-7000-8000-0000000000c1'
 const ROLE = '01930003-0000-7000-8000-000000000001'
 const UNIT = '01930003-0000-7000-8000-000000000002'
@@ -116,18 +117,57 @@ const line = {
   },
   facts: [],
   outcome: null,
-  left: false,
+  state: 'waiting' as string | null,
+  detail: true,
 }
+
+const RULE = '第八条 参加志愿服务的，每次计 0.5 分，累计不超过 3 分。'
+/** two questions the round does not have yet, on one card */
+const drafted = (title: string) => ({
+  ...line,
+  object: { ...line.object, id: null, name: title, version: null },
+  card: {
+    kind: 'question',
+    unsaid: [],
+    assumed: [],
+    question: {
+      title,
+      group: [],
+      filedBy: 'participants',
+      entries: null,
+      counted: 0,
+      description: null,
+      basis: RULE,
+      score: { by: 'fixed', amount: '0.5' },
+      determined: [],
+      fields: [],
+      review: null,
+    },
+  },
+})
+const draft = (title: string): QuestionDraft => ({
+  title,
+  scoreGroupId: PAPER,
+  maxEntries: null,
+  itemType: 'evidence',
+  config: configOf('0.5'),
+  grounds: [{ name: '第八条', from: '评定办法', text: RULE }],
+  kept: {},
+})
+const DRAFTS = ['志愿服务活动', '无偿献血']
 
 /** the page of the round with the panel beside it, for a reader who may use these abilities */
 const open = async ({
   abilities = [ability],
   empty = false,
   at = '',
+  drafts = false,
 }: {
   readonly abilities?: readonly (typeof ability)[]
   readonly empty?: boolean
   readonly at?: string
+  /** the card is about two new questions instead of a change of the one there is */
+  readonly drafts?: boolean
 } = {}) => {
   const held = { item: itemOf(FIRST, '0.5') }
   const card = {
@@ -135,14 +175,22 @@ const open = async ({
     id: 'card',
     change: 1,
     status: 'pending',
-    operation: '修改项目',
-    lines: [line],
+    operation: drafts ? '新建项目' : '修改项目',
+    lines: (drafts ? DRAFTS.map(drafted) : [line]) as (typeof line)[],
     note: '每次改为 1 分，最多申报 6 次',
     undo: '可在项目页改回，或恢复此前的版本',
     affects: '本批次其他管理员可见，参评人目前不可见',
     choices: [],
     component: 'assessment-assist/item-card',
-    detail: true,
+    apart: drafts,
+    words: drafts
+      ? {
+          allow: ['加入批次', '加入 2 个项目'],
+          decline: '不加入',
+          done: '已加入',
+          left: '未加入',
+        }
+      : null,
     by: null as string | null,
     under: null,
     grant: null,
@@ -152,9 +200,25 @@ const open = async ({
   const settle = (more: Partial<typeof card>) =>
     Effect.sync(() => {
       Object.assign(card, more)
+      // the one thing it is about stands as it does
+      card.lines = card.lines.map((one) => ({
+        ...one,
+        state: card.status === 'pending' ? 'waiting' : card.status === 'done' ? 'done' : null,
+      }))
       revision++
       return { status: card.status }
     })
+  /** one of the drafts, as it was decided */
+  const settleOne = (at: number, id: string | null) => {
+    card.lines = card.lines.map((one, n) =>
+      n + 1 === at
+        ? { ...one, object: { ...one.object, id: id! }, state: id === null ? 'left' : 'done' }
+        : one,
+    )
+    if (card.lines.every(({ state }) => state !== 'waiting')) card.status = 'done'
+    revision++
+    return { status: card.status }
+  }
   const calls = {
     sendMessage: vi.fn((_: { payload: Record<string, unknown> }) =>
       Effect.succeed({ id: CONVERSATION }),
@@ -167,7 +231,20 @@ const open = async ({
           : settle({ status: 'moved' }),
       ),
     ),
-    decideChange: vi.fn((_: { payload: { decision: string } }) => settle({ status: 'declined' })),
+    decideChange: vi.fn(
+      ({ payload: { decision, only } }: { payload: { decision: string; only?: number } }) =>
+        only === undefined
+          ? settle({ status: 'declined' })
+          : Effect.sync(() => settleOne(only, decision === 'once' ? SECOND : null)),
+    ),
+    madeChange: vi.fn(({ payload: { line: at, id } }: { payload: { line: number; id: string } }) =>
+      Effect.sync(() => settleOne(at, id)),
+    ),
+    createItem: vi.fn(({ payload }: { payload: Record<string, any> }) =>
+      Effect.sync(() => ({
+        item: { ...itemOf(FIRST, '0.5'), id: THIRD, title: payload['title'] },
+      })),
+    ),
     updateItem: vi.fn(({ payload }: { payload: Record<string, any> }) =>
       Effect.sync(() => {
         const saved = itemOf(SECOND, '1')
@@ -230,11 +307,13 @@ const open = async ({
             entries: [{ ...card }],
             overview: { goal: '', results: [], decisions: [], sources: [], grants: [] },
           })),
-        getChange: () => Effect.succeed({ detail: change }),
+        getChange: ({ query }: { query: { line?: string } }) =>
+          Effect.succeed({ detail: drafts ? draft(DRAFTS[Number(query.line) - 1]!) : change }),
         createConversation: () => Effect.succeed({ id: CONVERSATION }),
         sendMessage: calls.sendMessage,
         checkChange: calls.checkChange,
         decideChange: calls.decideChange,
+        madeChange: calls.madeChange,
       },
       app: {
         getManifest: {
@@ -244,7 +323,7 @@ const open = async ({
               id: 'assessment/batch-items',
               path: '/assessment/batches/:batchId/items',
               layout: 'app-shell/v1',
-              object: { type: 'assessment-item', param: 'question', in: 'query' },
+              object: { type: 'assessment-item', param: 'question', in: 'query', proposed: true },
               within: { type: 'assessment-batch', param: 'batchId' },
             },
           ],
@@ -327,6 +406,7 @@ const open = async ({
             nextCursor: null,
           })),
         updateItem: calls.updateItem,
+        createItem: calls.createItem,
       },
     }),
     registry: {
@@ -497,5 +577,49 @@ describe('a change of a question, read over on its pages', () => {
     await amountIs('0.5')
     expect(decideChange).not.toHaveBeenCalled()
     expect(checkChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('questions that are drafted, each read on the page it would have', () => {
+  const rowOf = (name: string) => card.getByRole('button', { name: new RegExp(name) })
+  const title = (name: string) => page.getByTestId('assistant-panel').getByText(name)
+  const openedNow = () => new URLSearchParams(addressNow().split('?')[1]).get('question')
+
+  it('are taken in one after another, changed there first or not', async () => {
+    const { decideChange, madeChange, createItem } = await open({ drafts: true })
+    await talk()
+    await expect.element(card.getByRole('button', { name: '加入 2 个项目' })).toBeEnabled()
+    await rowOf('志愿服务活动').click()
+    const grounds = page.getByTestId('question-grounds')
+    await expect.element(grounds).toMatchTextContent('评定办法第八条')
+    await expect.element(page.getByText('AI 起草', { exact: true })).toBeVisible()
+    expect(openedNow()).toBe('~1.1')
+    // what a question is about goes along with what is written beside it
+    await expect.element(title('志愿服务活动').last()).toBeVisible()
+    await page.getByTestId('proposed-take').click()
+    expect(decideChange.mock.calls[0]![0].payload).toEqual({ decision: 'once', only: 1 })
+
+    // the next one takes its place by itself
+    await vi.waitFor(() => expect(openedNow()).toBe('~1.2'))
+    await page.getByTestId('proposed-setup').click()
+    await expect.element(page.getByTestId('setup-standing')).toHaveTextContent('AI 起草，尚未加入')
+    await page.getByTestId('setup-title').fill('参加无偿献血')
+    await page.getByTestId('setup-save').click()
+    await vi.waitFor(() => expect(madeChange).toHaveBeenCalledOnce())
+    expect(createItem.mock.calls[0]![0].payload['title']).toBe('参加无偿献血')
+    expect(madeChange.mock.calls[0]![0].payload).toEqual({ line: 2, id: THIRD })
+    // with none left, the questions of the round are there
+    await vi.waitFor(() => expect(openedNow()).toBe(null))
+    await expect.element(card).toMatchTextContent('已加入')
+  })
+
+  it('are left out one by one as well', async () => {
+    const { decideChange } = await open({ drafts: true })
+    await talk()
+    await rowOf('无偿献血').click()
+    await page.getByTestId('proposed-leave').click()
+    expect(decideChange.mock.calls[0]![0].payload).toEqual({ decision: 'decline', only: 2 })
+    await vi.waitFor(() => expect(openedNow()).toBe('~1.1'))
+    await expect.element(card.getByRole('button', { name: '加入批次' })).toBeEnabled()
   })
 })

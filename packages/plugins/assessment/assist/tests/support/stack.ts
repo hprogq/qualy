@@ -107,6 +107,9 @@ const library = Layer.succeed(
   Regulations.of({
     find: () => Effect.succeed([]),
     read: () => Effect.fail(new CharterNotFound()),
+    // told by whoever keeps the library; what is sent is nobody's here
+    toGoBy: (_, __, ids) =>
+      Effect.succeed(ids.length === 0 ? null : { kept: { library: ids }, sent: {} }),
     ofQuestion: (_, itemId) => Effect.succeed(heldBy.get(itemId) ?? []),
     chosen: () => Effect.succeed([]),
   }),

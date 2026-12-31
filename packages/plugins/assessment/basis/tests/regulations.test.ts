@@ -111,6 +111,51 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
     expect(given.filed).toEqual([])
   })
 
+  it('are what a question of a round may be given to go by, as it is kept and as it is sent', async () => {
+    const seen = await inWorld('rg-bind', (w) =>
+      Effect.gen(function* () {
+        const { training } = yield* library(w)
+        const clauses = (yield* w.charters.clausesFor(w.admin, w.batchId, training)).filter(
+          ({ kind }) => kind === 'clause',
+        )
+        const [first, second] = clauses.map(({ id }) => id)
+        const nowhere = '0199a0b0-0000-7000-8000-0000000000ff'
+        return {
+          first,
+          second,
+          given: yield* w.regulations.toGoBy(w.admin, w.batchId, [
+            second!,
+            nowhere,
+            first!,
+            second!,
+          ]),
+          none: yield* w.regulations.toGoBy(w.admin, w.batchId, [nowhere]),
+          theirs: yield* w.regulations.toGoBy(w.principal(w.users.luo), w.batchId, [first!]),
+        }
+      }),
+    )
+    const { first, second, given } = seen
+    expect(given!.kept).toMatchObject({
+      '@qualy/plugin-assessment-basis': {
+        clauses: [
+          { id: second, label: '第二条', charter: '培训管理办法', open: false },
+          { id: first, label: '第一条', charter: '培训管理办法', open: false },
+        ],
+        dictionaries: [],
+        points: [],
+      },
+    })
+    expect(given!.sent).toEqual({
+      '@qualy/plugin-assessment-basis': {
+        clauses: [second, first],
+        open: [],
+        dictionaries: [],
+        points: [],
+      },
+    })
+    expect([seen.none, seen.theirs]).toEqual([null, null])
+  })
+
   it('are read on where they are open, and otherwise clause by clause', async () => {
     const read = await inWorld('rg-read', (w) =>
       Effect.gen(function* () {

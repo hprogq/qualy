@@ -1,8 +1,14 @@
 import { Effect } from 'effect'
 import { UiObjects, type ObjectReader } from '@qualy/plugin-ui-registry/objects'
 import { UiManifest } from '@qualy/plugin-ui-registry/service'
-import { navigationCollections, type NavigationItem, type PagePlace } from '@qualy/ui-contract'
+import {
+  isProposed,
+  navigationCollections,
+  type NavigationItem,
+  type PagePlace,
+} from '@qualy/ui-contract'
 import type { Send } from '../input.ts'
+import { proposalIn } from '../proposed.ts'
 import type { Page } from './log.ts'
 
 // Where somebody is (docs/architecture/assistant.md, 3.5).
@@ -20,6 +26,8 @@ export interface Opened extends Page {
   readonly icon: string
   /** it is about somebody: what they are called stays on their reader's screen */
   readonly person: boolean
+  /** one of the things of a change is on it, which is not there yet */
+  readonly proposal?: ReturnType<typeof proposalIn>
   readonly unsaved: boolean
 }
 
@@ -35,7 +43,7 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
   if (!page) return undefined
   const named = (place: PagePlace | undefined) => {
     const id = place && where.params[place.param]
-    if (!id) return Effect.succeed(undefined)
+    if (!id || isProposed(id)) return Effect.succeed(undefined)
     const { type } = place
     return Effect.map(
       objects.glance({ type, id }, reader),
@@ -53,6 +61,7 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
     icon: entry?.icon ?? PLAIN,
     ...(object ? { object: { ...object, ...(within ? { within: placeOf(within) } : {}) } } : {}),
     ...(within ? { within: { ...placeOf(within), name: within.name } } : {}),
+    proposal: proposalIn((page.object && where.params[page.object.param]) ?? ''),
     person: !!object && !!objects.kinds.get(object.type)?.person,
     unsaved: where.unsaved ?? false,
   } satisfies Opened
@@ -60,9 +69,17 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
 const placeOf = ({ type, id }: { readonly type: string; readonly id: string }) => ({ type, id })
 
 /** what is said of it to a model: names, and nothing of a person */
-export const whereabouts = ({ id, object, within, person, unsaved }: Opened) => ({
+export const whereabouts = ({ id, object, proposed, within, person, unsaved }: Opened) => ({
   id,
   ...(object ? { object: person ? { type: object.type } : object } : {}),
+  ...(proposed
+    ? {
+        proposed: {
+          ...proposed,
+          note: `It is one of the things of change ${String(proposed.change)}, and not there yet. To have it otherwise, submit all that still waits of that change once more, with replaces.`,
+        },
+      }
+    : {}),
   ...(within ? { within } : {}),
   ...(unsaved
     ? { unsaved: 'There are changes on it that are not saved; tools read what is.' }

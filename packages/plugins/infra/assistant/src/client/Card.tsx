@@ -160,49 +160,62 @@ export function Card({
   unsaved,
   deciding,
   revoking,
-  reviewing,
-  onReview,
+  looking,
+  lookAt,
   onDecide,
   onRevoke,
 }: {
   entry: ChangeEntry
-  /** what the open page holds changes to that nobody saved, if this is about it as well */
-  unsaved: string | null
-  /** what the reader said, while it is being carried out */
-  deciding: Choice | null
+  /** the things of it the open page holds changes to that nobody saved, from 1 */
+  unsaved: readonly number[]
+  /** what the reader said, of all that waits or of one thing, while it is being carried out */
+  deciding: (Pick<Said, 'choice'> & { readonly only?: number | undefined }) | null
   revoking: boolean
-  /** it is being looked at on the page of its object, and is decided there */
-  reviewing: boolean
-  onReview: (() => void) | null
+  /** the one that is being looked at on its page */
+  looking: number | null
+  /** opens one on its page, where there is more to see of it */
+  lookAt: (line: number) => (() => void) | null
   onDecide: (said: Said) => void
   /** takes back what a card allowed for the conversation */
   onRevoke: (change: number) => void
 }) {
-  const { operation, status, choices, lines } = entry
+  const { operation, status, choices, lines, words } = entry
   const [only] = lines
   const { object } = only
   const count = lines.length
   const several = count > 1
   const waiting = status === 'pending'
+  // a change to what is there is decided on its page while it is looked at
+  // there; what is only proposed is the same on its card and on its page
+  const reviewing = looking !== null && !entry.apart
   const [unfolded, unfold] = useState(false)
   /** how many parts of it nobody can read for now */
   const [unread, tell] = useState(0)
   const [out, turn] = useTakenOut(entry.id)
-  const kept = count - (waiting ? out.size : lines.filter(({ left }) => left).length)
+  /** what this card would do now: the things that wait and are left on it */
+  const open = lines.flatMap(({ state }, at) => (state === 'waiting' ? [at + 1] : []))
+  const wanted = open.filter((line) => !out.has(line))
+  const kept = waiting ? wanted.length : lines.filter(({ state }) => state === 'done').length
   const expanded = waiting || unfolded
   const root = useRef<HTMLElement>(null)
   const decide = (choice: Choice) => {
     // the keys go away under the finger that pressed one
     root.current?.focus({ preventScroll: true })
-    onDecide(choice === 'decline' ? { choice } : { choice, leaveOut: [...out] })
+    onDecide(
+      choice === 'decline'
+        ? { choice }
+        : { choice, leaveOut: open.filter((line) => out.has(line)) },
+    )
   }
   // what cannot be read says so itself, where it should stand
-  const held = unsaved && m.heldUnsaved({ name: unsaved })
+  const inTheWay = unsaved.find((line) => wanted.includes(line))
+  const held =
+    inTheWay === undefined ? null : m.heldUnsaved({ name: lines[inTheWay - 1]!.object.name })
   const drawn = {
     entry,
     line: only,
     reviewing,
-    onReview: waiting ? onReview : null,
+    onReview: waiting ? lookAt(1) : null,
     tell,
   }
   const body = (
@@ -213,6 +226,8 @@ export function Card({
           expanded={expanded}
           out={out}
           onTurn={deciding === null ? turn : null}
+          looking={looking}
+          lookAt={lookAt}
           tell={tell}
         />
       ) : (
@@ -268,13 +283,18 @@ export function Card({
             </ThingLink>
           )}
           <span {...stylex.props(shared.clip, s.pastAct)}>
-            {several
-              ? kept === count || status !== 'done'
-                ? m.cardCount({ count })
-                : m.cardDone({ count, kept })
-              : operation}
+            {several ? m.cardCount({ count }) : operation}
           </span>
-          <span {...stylex.props(s.stands, how === 'bad' && shared.due)}>{says()}</span>
+          <span {...stylex.props(s.stands, how === 'bad' && shared.due)}>
+            {status === 'declined' && words
+              ? words.left
+              : // some may be done whatever became of the rest
+                kept > 0 && (status !== 'done' || kept < count)
+                ? m.cardSome({ words: words?.done ?? m.status_done(), count: kept })
+                : status === 'done' && words
+                  ? words.done
+                  : says()}
+          </span>
           <IconAct
             small
             label={unfolded ? m.fold() : m.unfold()}
@@ -327,7 +347,7 @@ export function Card({
         )}
         <span {...stylex.props(shared.cardAct)}>
           {several
-            ? kept === count
+            ? kept === open.length
               ? m.cardCount({ count })
               : m.cardKept({ count, kept })
             : operation}
@@ -375,15 +395,20 @@ export function Card({
               {...stylex.props(shared.act)}
               onClick={() => decide('decline')}
             >
-              {m.permitDecline()}
+              {words?.decline ?? m.permitDecline()}
             </Button>
             <Allow
-              words={several && kept > 0 ? m.permitAllowSome({ count: kept }) : m.permitAllow()}
+              words={
+                words?.allow[Math.max(kept, 1) - 1] ??
+                (several && kept > 0 ? m.permitAllowSome({ count: kept }) : m.permitAllow())
+              }
               name={object.name}
               operation={operation}
               choices={choices}
               off={deciding !== null || held !== null || unread > 0 || kept === 0}
-              busy={deciding !== null && deciding !== 'decline'}
+              busy={
+                deciding !== null && deciding.choice !== 'decline' && deciding.only === undefined
+              }
               onAllow={decide}
             />
           </footer>

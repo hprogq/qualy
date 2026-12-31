@@ -449,11 +449,13 @@ describe('a card about several things', () => {
       component: 'rooms/booked',
       // for one of them alone nothing can be allowed
       choices: ['operation'],
-      detail: false,
+      // but each may be decided on by itself, and this one was kept with nothing more to see
+      apart: true,
+      words: { allow: ['预订 1 间', '预订 2 间'], done: '已预订' },
       outcome: null,
       lines: [
-        { ...small, card: { time: '周一' }, left: false, outcome: null },
-        { ...large, card: { time: '周二' }, left: false, outcome: null },
+        { ...small, card: { time: '周一' }, state: 'waiting', detail: false, outcome: null },
+        { ...large, card: { time: '周二' }, state: 'waiting', detail: false, outcome: null },
       ],
     })
     const [first] = both.lines
@@ -477,15 +479,18 @@ describe('a card about several things', () => {
     expect(done.entries[0]).toMatchObject({
       outcome: null,
       lines: [
-        { object: { id, version: '第 1 版' }, outcome: '第 1 版', left: false },
-        { object: { id: null }, outcome: null, left: true },
+        { object: { id, version: '第 1 版' }, outcome: '第 1 版', state: 'done' },
+        { object: { id: null }, outcome: null, state: 'left' },
       ],
     })
     expect(done.overview.results).toMatchObject([{ objects: [{ id }], note: '改到周五' }])
     const reason = { code: 'taken', details: null }
     expect(several({ reason: { ...reason, line: 2 } }, 'failed').entries[0]).toMatchObject({
       outcome: null,
-      lines: [{ outcome: null }, { outcome: '这个时间已被占用' }],
+      lines: [
+        { state: null, outcome: null },
+        { state: 'failed', outcome: '这个时间已被占用' },
+      ],
     })
     // or it was none of them alone
     expect(several({ reason }, 'failed').entries[0]).toMatchObject({

@@ -11,6 +11,7 @@ import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
 import { parametersFrom } from '../src/formula/parameters.ts'
 import type { ItemCard, QuestionChange } from '../src/item-card.ts'
+import { CHARTER, CLAUSES } from '../src/items.ts'
 import type { SaidQuestion } from '../src/question/language.ts'
 import { changed } from '../src/server/asks.ts'
 import { itemTools } from '../src/server/item-ability.ts'
@@ -120,6 +121,65 @@ describe.runIf(postgresAvailable)('the item ability', () => {
     await runtime.dispose()
     await database.dispose()
   })
+
+  it('drafts an item with the page it would have, down to the clauses it was made from', () =>
+    run(
+      Effect.gen(function* () {
+        const { tools, me, honour, batchId } = yield* seeded('ability-drafts')
+        // the rule came along as a clause of the library, and the rest was typed
+        const context: typeof me = {
+          ...me,
+          quoted: (words, among) => {
+            const passage = me.quoted(words, among)
+            return passage && words === HONOUR
+              ? {
+                  ...passage,
+                  of: {
+                    name: '《评定办法》第八条',
+                    material: { from: CLAUSES, id: 'clause-8' },
+                    object: { type: CHARTER, id: 'c-1', name: '评定办法' },
+                  },
+                }
+              : passage
+          },
+        }
+        const given = { batchId, items: [honour] }
+        const [ready] = yield* tools.prepareAll('create_items', given, context)
+        expect(ready!.detail).toMatchObject({
+          title: honour.title,
+          itemType: 'evidence',
+          maxEntries: null,
+          // called by its number, for what it stands in is said beside it
+          grounds: [{ name: '第八条', from: '评定办法', text: HONOUR }],
+          kept: { library: ['clause-8'] },
+          config: {
+            entryChannels: ['participant'],
+            displayConfig: { basis: HONOUR },
+            // as a version keeps it, for its page to read like one
+            scoringConfig: { version: 1, recognitions: expect.any(Object) },
+          },
+        })
+        const { object } = yield* ready!.commit
+        // it is one of the round now, whether made here or on its page
+        const made = yield* tools.made('create_items', object.id, given, me)
+        expect(made).toMatchObject({ object: { id: object.id, name: honour.title } })
+        const elsewhere = yield* seeded('ability-drafts-elsewhere')
+        expect(
+          yield* Effect.flip(
+            tools.made('create_items', object.id, { ...given, batchId: elsewhere.batchId }, me),
+          ),
+        ).toMatchObject({ code: 'no-such-item' })
+        // drafted once more, it is there already, and that is what is said of it
+        const refused = yield* Effect.flip(tools.prepareAll('create_items', given, me))
+        expect(
+          tools.say('create_items', given, {
+            kind: 'refused',
+            code: refused.code,
+            details: refused.details,
+          }).outcome,
+        ).toBe('该分组已有同名项目')
+      }),
+    ))
 
   it('reads the clauses an item goes by with it, and what they have come to say since', () =>
     run(
@@ -450,7 +510,7 @@ describe.runIf(postgresAvailable)('the item ability', () => {
           ...me,
           quoted: ((words, among) =>
             among?.picked && words === picked
-              ? words
+              ? { text: words }
               : me.quoted(words)) satisfies ToolContext['quoted'],
         }
         const seven = (said: string, who = me) =>

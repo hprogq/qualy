@@ -17,7 +17,7 @@ import {
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
 import Panel from '../src/client/Panel.tsx'
-import type { ChangeEntry } from '../src/view.ts'
+import type { ChangeEntry, LineEntry } from '../src/view.ts'
 import {
   ID,
   booking,
@@ -365,7 +365,7 @@ describe('a change the assistant asks for', () => {
       choices: [],
       lines: [
         line({ ...small, object: { ...small.object, id: 'b-7' }, outcome: '第 1 版' }),
-        line({ ...large, left: true }),
+        line({ ...large, state: 'left' }),
         line({ ...corner, object: { ...corner.object, id: 'b-8' } }),
       ],
     }))
@@ -403,7 +403,8 @@ describe('a change the assistant asks for', () => {
     )
 
     // afterwards each leads to what was made of it, with nothing to unfold first
-    await expect.element(card).toMatchTextContent('完成 2 个，共 3 个')
+    await expect.element(card).toMatchTextContent('共 3 个')
+    await expect.element(card).toMatchTextContent('已完成 2 个')
     await expect
       .element(card.getByRole('link', { name: '二楼小会议室' }))
       .toHaveAttribute('href', '/bookings/b-7')
@@ -425,7 +426,11 @@ describe('a change the assistant asks for', () => {
         : {
             status: 'failed',
             by: 'card',
-            lines: [line(small), line({ ...large, outcome: '这个时间已被占用' }), line(corner)],
+            lines: [
+              line(small),
+              line({ ...large, state: 'failed', outcome: '这个时间已被占用' }),
+              line(corner),
+            ],
           },
     )
     await show(of, { ...drawnBy(Several), assistant: { decideChange } })
@@ -571,7 +576,10 @@ describe('a change the assistant asks for', () => {
       await expect
         .element(page.getByTestId('review'))
         .toHaveTextContent('{"from":"周三","to":"周四"}')
-      expect(getChange).toHaveBeenCalledExactlyOnceWith({ params: { id: ID, change: '1' } })
+      expect(getChange).toHaveBeenCalledExactlyOnceWith({
+        params: { id: ID, change: '1' },
+        query: { line: '1' },
+      })
       // decided there, and in one place at a time
       await expect.element(cards.first()).toMatchTextContent('已放入页面，保存后生效')
       await expect.element(key('允许')).not.toBeInTheDocument()
@@ -678,6 +686,186 @@ describe('a change the assistant asks for', () => {
     await expect.element(page.getByTestId('review')).toHaveTextContent('没有在核对')
     await expect.element(key('允许')).toBeEnabled()
     expect(checkChange).not.toHaveBeenCalled()
+  })
+
+  describe('of several things that are not there yet', () => {
+    const wordsOf = {
+      allow: ['预订 1 间', '预订 2 间', '预订 3 间'],
+      decline: '不预订',
+      done: '已预订',
+      left: '未预订',
+    }
+    const proposedCard: Partial<ChangeEntry> = {
+      operation: '预订会议室',
+      component: 'rooms/card',
+      choices: [],
+      apart: true,
+      words: wordsOf,
+      lines: [
+        line({ ...small, detail: true }),
+        line({ ...large, detail: true }),
+        line({ ...corner, detail: true }),
+      ],
+    }
+    /** the page of a booking, whether it is there or only proposed */
+    const Booking = () => {
+      const { review, settling = false } = useAssistant()
+      return (
+        <>
+          <p data-testid="review">
+            {review
+              ? `${review.object.name} ${String(review.line)}/${String(review.of)}`
+              : '没有在核对'}
+          </p>
+          {review && (
+            <>
+              <button
+                type="button"
+                disabled={settling}
+                onClick={() => reportReview(review, 'accepted')}
+              >
+                就这样订
+              </button>
+              <button type="button" onClick={() => reportReview(review, 'declined')}>
+                这间不订
+              </button>
+              <button
+                type="button"
+                onClick={() => reportReview(review, 'applied', { made: 'b-9' })}
+              >
+                改好了
+              </button>
+            </>
+          )}
+        </>
+      )
+    }
+    const shown = (assistant: Record<string, unknown>) => {
+      const of = talk({ ...done, entries: [change(1, proposedCard)] })
+      const pages = onPages(
+        { getChange: vi.fn(() => Effect.succeed({ detail: 'the detail' })), ...assistant },
+        '/bookings',
+      )
+      return {
+        of,
+        pages: {
+          ...pages,
+          manifest: {
+            ...pages.manifest,
+            pages: pages.manifest.pages!.map((one) =>
+              'object' in one
+                ? { ...one, object: { ...(one.object as object), proposed: true } }
+                : one,
+            ),
+          },
+          registry: { slots: { 'assistant/card': { 'rooms/card': Several as never } } },
+          routes: [
+            pages.routes[0]!,
+            {
+              path: '/bookings/:bookingId',
+              element: (
+                <div key="booking">
+                  <Booking />
+                  <Panel />
+                </div>
+              ),
+            },
+          ],
+        },
+      }
+    }
+    /** what becomes of the lines once these were decided, as the server has it */
+    const became = (states: readonly LineEntry['state'][]): Partial<ChangeEntry> => {
+      const [first, ...others] = [small, large, corner].map((one, at) =>
+        line({
+          ...one,
+          detail: true,
+          state: states[at]!,
+          ...(states[at] === 'done'
+            ? { object: { ...one.object, id: `b-${String(at + 7)}` } }
+            : {}),
+        }),
+      )
+      return { lines: [first!, ...others] }
+    }
+    const review = page.getByTestId('review')
+    const rowOf = (at: number) => lines.nth(at - 1).getByRole('button')
+
+    it('opens each on the page it would have, and goes on to the next once it was decided', async () => {
+      const decideChange = vi.fn(
+        ({ payload: { decision, only } }: { payload: { decision: string; only?: number } }) =>
+          Effect.sync(() => {
+            of.settle(
+              1,
+              decision === 'once' && only === 2
+                ? became(['waiting', 'done', 'waiting'])
+                : { status: 'done', ...became(['left', 'done', 'done']) },
+            )
+            return { status: 'pending' }
+          }),
+      )
+      const { of, pages } = shown({ decideChange })
+      await show(of, pages)
+      await resume(of)
+      await expect.element(key('预订 3 间')).toBeEnabled()
+      await rowOf(2).click()
+      await vi.waitFor(() => expect(addressNow()).toBe('/bookings/~1.2'))
+      await expect.element(review).toHaveTextContent('三楼大会议室 2/3')
+      await expect.element(lines.nth(1)).toMatchTextContent('正在查看')
+      // it can still be decided on its card, with the others
+      await expect.element(key('预订 3 间')).toBeEnabled()
+
+      await page.getByRole('button', { name: '就这样订' }).click()
+      await vi.waitFor(() => expect(addressNow()).toBe('/bookings/~1.3'))
+      expect(decideChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ payload: { decision: 'once', only: 2 } }),
+      )
+      await expect.element(review).toHaveTextContent('走廊会议角 3/3')
+      await expect.element(page.getByText('“三楼大会议室”已预订')).toBeVisible()
+      await expect.element(lines.nth(1)).toMatchTextContent('已预订')
+      await expect.element(key('预订 2 间')).toBeEnabled()
+      await expect
+        .element(lines.nth(1).getByRole('link', { name: '三楼大会议室' }))
+        .toHaveAttribute('href', '/bookings/b-8')
+    })
+
+    it('stays with one that could not be done, and says why', async () => {
+      const decideChange = vi.fn(() =>
+        Effect.succeed({ status: 'pending', why: '这个时间已被占用' }),
+      )
+      const { of, pages } = shown({ decideChange })
+      await show(of, pages)
+      await resume(of)
+      await rowOf(1).click()
+      await expect.element(review).toHaveTextContent('二楼小会议室 1/3')
+      await page.getByRole('button', { name: '就这样订' }).click()
+      await expect.element(page.getByText('这个时间已被占用')).toBeVisible()
+      await expect.element(page.getByRole('button', { name: '就这样订' })).toBeEnabled()
+      expect(addressNow()).toBe('/bookings/~1.1')
+    })
+
+    it('asks what was made of one on its page, and is over with the last of them', async () => {
+      const madeChange = vi.fn(() =>
+        Effect.sync(() => {
+          of.settle(1, { status: 'done', ...became(['done', 'left', 'left']) })
+          return { status: 'done' }
+        }),
+      )
+      const { of, pages } = shown({ madeChange })
+      of.settle(1, became(['waiting', 'left', 'left']))
+      await show(of, pages)
+      await resume(of)
+      // what was decided before is neither ticked nor counted any more
+      await expect.element(key('预订 1 间')).toBeEnabled()
+      await rowOf(1).click()
+      await page.getByRole('button', { name: '改好了' }).click()
+      expect(madeChange).toHaveBeenCalledWith({
+        params: { id: ID, change: '1' },
+        payload: { line: 1, id: 'b-9' },
+      })
+      await expect.element(review).toHaveTextContent('没有在核对')
+      await expect.element(cards.first()).toMatchTextContent('已预订 1 个')
+    })
   })
 
   it('goes back to its card when what its page said could not be looked into', async () => {

@@ -23,6 +23,7 @@ import { Charters } from '../charters/service.ts'
 import { aboutOf, allOver, isTop, readOut } from '../charters/tree.ts'
 import { CharterNotFound } from '../errors.ts'
 import { type CitedClause, type HeldClause, Regulations } from '../plugin.ts'
+import { CLAUSES_MOST, type KeptBasis, PART, sentAgain } from '../question/words.ts'
 import { findClauses } from '../search/finding.ts'
 
 // The regulations of an institution as far as somebody may read them, for
@@ -242,6 +243,34 @@ const make = Effect.gen(function* () {
           }))
         }),
       )
+    }),
+
+    toGoBy: Effect.fn('Regulations.toGoBy')(function* (as, batchId, clauseIds) {
+      const wanted = [...new Set(clauseIds)].slice(0, CLAUSES_MOST)
+      if (wanted.length === 0) return null
+      const usable = yield* charters
+        .named(as, batchId, wanted)
+        .pipe(Effect.orElseSucceed((): Effect.Success<ReturnType<typeof charters.named>> => []))
+      if (usable.length === 0) return null
+      const rows = yield* withDb(
+        quoted(
+          as.tenantId,
+          usable.map(({ id }) => id),
+        ),
+      )
+      const kept: KeptBasis = {
+        clauses: rows.map(
+          ({ id, key, label, path, seat, origin, topic, charterId, charter }, at) => ({
+            ...{ id, key, label, path, seat, origin, topic, charterId, charter },
+            edition: { number: usable[at]!.edition.number, label: usable[at]!.edition.label },
+            // that is for whoever sets the question up to say
+            open: false,
+          }),
+        ),
+        dictionaries: [],
+        points: [],
+      }
+      return { kept: { [PART]: kept }, sent: { [PART]: sentAgain(kept) } }
     }),
 
     ofQuestion: Effect.fn('Regulations.ofQuestion')(function* (as, itemId, locale) {

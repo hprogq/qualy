@@ -98,15 +98,22 @@ const open = (
         card: given.card,
         facts: [],
         outcome: null,
-        left: false,
+        state:
+          (given.status ?? 'pending') === 'pending'
+            ? 'waiting'
+            : given.status === 'done'
+              ? 'done'
+              : null,
+        detail: given.detail !== undefined,
       },
     ],
+    apart: false,
+    words: null,
     note: '科研成果按双倍基础分计分',
     undo: '可在公式的版本记录中恢复',
     affects: null,
     choices: [] as string[],
     component: 'assessment-assist/formula-card',
-    detail: given.detail !== undefined,
     by: null as string | null,
     under: null,
     grant: null,
@@ -116,6 +123,11 @@ const open = (
   const settle = (more: Partial<typeof card>) =>
     Effect.sync(() => {
       Object.assign(card, more)
+      // the one thing it is about stands as it does
+      card.lines = card.lines.map((one) => ({
+        ...one,
+        state: card.status === 'pending' ? 'waiting' : card.status === 'done' ? 'done' : null,
+      }))
       revision++
       return { status: card.status }
     })

@@ -79,7 +79,12 @@ export const Decide = S.Struct({
   decision: S.Literals(['once', 'object', 'operation', 'decline']),
   /** the lines that were taken out of a card about several things, from 1 */
   leaveOut: S.optional(S.Array(S.Int).check(S.isMaxLength(64), S.isUnique())),
+  /** or the one line it is about, while the others go on waiting */
+  only: S.optional(S.Int),
 })
+
+/** which of its lines was made on a page, and as what */
+export const Made = S.Struct({ line: S.Int, id: uuid })
 
 export const Rename = S.Struct({ revision: S.Int, title: trimmedName(100) })
 export type Rename = typeof Rename.Type

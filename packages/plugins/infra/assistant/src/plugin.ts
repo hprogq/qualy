@@ -18,6 +18,7 @@ export {
   type DeclaredMaterial,
   type MaterialText,
   type Outcome,
+  type Passage,
   type ReadTool,
   type Refused,
   type Standing,

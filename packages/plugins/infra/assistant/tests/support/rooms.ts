@@ -33,6 +33,10 @@ const WORDS = {
   version: ['第 {} 版', 'version {}'],
   book: ['预订会议室', 'Book a room'],
   bookUndo: ['可以取消预订', 'You can cancel the booking'],
+  bookSome: ['预订 {} 间', 'Book {}'],
+  bookNot: ['不预订', 'Leave them'],
+  booked: ['已预订', 'Booked'],
+  notBooked: ['未预订', 'Not booked'],
   move: ['调整预订时间', 'Move a booking'],
   moveUndo: ['可以再改回来', 'You can move it back'],
   release: ['取消预订', 'Cancel a booking'],
@@ -76,7 +80,17 @@ export const rooms = Assistant.capability({
   data: [{ id: 'rooms.bookings', label: say('data'), class: 'synthetic' }],
   objects: ['room', 'booking'],
   operations: {
-    book: { label: say('book'), undo: say('bookUndo'), reach: 'own' },
+    book: {
+      label: say('book'),
+      undo: say('bookUndo'),
+      reach: 'own',
+      words: {
+        allow: (count) => say('bookSome', count),
+        decline: say('bookNot'),
+        done: say('booked'),
+        left: say('notBooked'),
+      },
+    },
     move: { label: say('move'), undo: say('moveUndo'), reach: 'own' },
     release: { label: say('release'), undo: null, reach: 'own' },
     invite: { label: say('invite'), undo: say('inviteUndo'), reach: 'shared' },
@@ -172,6 +186,8 @@ const bookAll = rooms.operation('book', {
   result: Kept,
   object: 'booking',
   card: S.Struct({ time: S.String, words: S.NullOr(S.String) }),
+  detail: S.Struct({ seats: S.Int, found: S.NullOr(S.String) }),
+  each: 'rooms',
   component: 'rooms/booked',
   say: (_, outcome) => ({
     doing: say('submitting'),
@@ -371,13 +387,35 @@ export const roomTools = Assistant.tools(
       },
       bookAll: {
         prepare: ({ rooms: wanted }, context) =>
-          Effect.as(
-            working,
-            wanted.map(({ room, time, words }) => ({
-              object: { name: room },
-              card: { time, words: words === undefined ? null : (context.quoted(words) ?? null) },
-              commit: insert(room, time, context),
-            })),
+          Effect.gen(function* () {
+            yield* working
+            // a room is only there for one of them at a time
+            const { rows } = yield* withDb(
+              runSql<{ room: string; time: string }>(sql`select room, time from test_bookings
+                where tenant_id = ${context.principal.tenantId}`),
+            )
+            if (wanted.some((one) => rows.some((x) => x.room === one.room && x.time === one.time)))
+              return yield* refused('taken')
+            return wanted.map(({ room, time, words }) => {
+              const passage = words === undefined ? undefined : context.quoted(words)
+              return {
+                object: { name: room },
+                card: { time, words: passage?.text ?? null },
+                detail: { seats: behaviour.seats, found: passage?.of?.name ?? null },
+                commit: insert(room, time, context),
+              }
+            })
+          }),
+        made: (booking, { rooms: [wanted] }, context) =>
+          own(booking, context).pipe(
+            Effect.flatMap((row) =>
+              row.room === wanted!.room
+                ? Effect.succeed({
+                    object: target(row),
+                    result: { id: row.id, revision: row.revision },
+                  })
+                : refused('not-found'),
+            ),
           ),
       },
       move: {

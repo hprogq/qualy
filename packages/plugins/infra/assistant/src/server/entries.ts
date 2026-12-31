@@ -18,7 +18,7 @@ import type {
   Thing,
 } from '../view.ts'
 import type { Doing } from './along.ts'
-import { changesIn, type ChangeRow, type Line } from './changes.ts'
+import { changesIn, madeIn, stands, type ChangeRow, type Line } from './changes.ts'
 import type { Message } from './db.ts'
 import {
   type Came,
@@ -213,6 +213,12 @@ export const project = (input: {
       return words ? say(words) : null
     }
     const several = row.lines.length > 1
+    const stateOf = (line: Line, at: number): LineEntry['state'] => {
+      const so = stands(status, line)
+      if (so !== 'open') return so
+      if (status === 'pending') return 'waiting'
+      return status === 'failed' && (!several || reason?.line === at + 1) ? 'failed' : null
+    }
     const [first, ...others] = row.lines.map((line, at): LineEntry => ({
       object: about(line),
       card: drawn ? line.card : null,
@@ -224,12 +230,13 @@ export const project = (input: {
       ),
       outcome: !several
         ? null
-        : status === 'done' && !line.left
+        : stateOf(line, at) === 'done'
           ? outcome('done', line.result)
-          : status === 'failed' && reason?.line === at + 1
+          : stateOf(line, at) === 'failed'
             ? outcome('refused', refusal)
             : null,
-      left: !!line.left,
+      state: stateOf(line, at),
+      detail: (line.detail ?? (several ? undefined : row.detail)) !== undefined,
     }))
     return {
       kind: 'change',
@@ -238,6 +245,15 @@ export const project = (input: {
       status,
       operation: nameOf(row),
       lines: [first!, ...others],
+      apart: tool?.each !== undefined,
+      words: operation?.words
+        ? {
+            allow: row.lines.map((_, at) => say(operation.words!.allow(at + 1))),
+            decline: say(operation.words.decline),
+            done: say(operation.words.done),
+            left: say(operation.words.left),
+          }
+        : null,
       note: row.note,
       undo: operation?.undo ? say(operation.undo) : null,
       affects: operation?.reach === 'shared' ? say(operation.affects ?? text(m.cardShared)) : null,
@@ -248,7 +264,6 @@ export const project = (input: {
             ? ['operation']
             : ['object', 'operation'],
       component: drawn ?? null,
-      detail: row.detail !== undefined,
       by: row.decision?.by ?? null,
       under:
         row.decision?.grant !== undefined && granting.has(row.decision.grant)
@@ -315,7 +330,7 @@ export const project = (input: {
     }
     if (role === 'user') {
       const { text: typed, attachments = [], page, references = [] } = saidOf(row)
-      const { object, within } = page ?? {}
+      const { object, within, proposed } = page ?? {}
       if (within?.name) learn(within.type, within.id, { name: within.name })
       if (object) {
         const kept = object.within ?? within
@@ -326,8 +341,8 @@ export const project = (input: {
       }
       for (const one of references) learn(one.type, one.id, one)
       const at = page && {
-        icon: (object && kinds.get(object.type)?.icon) ?? page.icon ?? 'file-text',
-        name: object?.name ?? page.title ?? '',
+        icon: kinds.get((object ?? proposed)?.type ?? '')?.icon ?? page.icon ?? 'file-text',
+        name: (object ?? proposed)?.name ?? page.title ?? '',
       }
       entries.push({
         kind: 'user',
@@ -424,11 +439,11 @@ export const project = (input: {
       ...result,
       objects: [object],
     })),
-    ...all.flatMap(({ status, operation, note, lines }) =>
-      status === 'done'
-        ? [{ operation, note, objects: lines.flatMap((one) => (one.left ? [] : [one.object])) }]
-        : [],
-    ),
+    ...all.map(({ operation, note, ...change }) => ({
+      operation,
+      note,
+      objects: madeIn(change),
+    })),
   ]
   return {
     entries,

@@ -63,9 +63,9 @@ describe.runIf(postgresAvailable)('a change of several things', () => {
         expect((yield* bookings).map(({ time }) => time)).toEqual(['周一', '周三'])
         const [after] = cardsIn(yield* settled)
         expect(after!.lines).toMatchObject([
-          { object: { name: SMALL, id: expect.any(String) }, outcome: '第 1 版', left: false },
-          { object: { name: LARGE, id: null }, outcome: null, left: true },
-          { object: { name: CORNER, id: expect.any(String) }, left: false },
+          { object: { name: SMALL, id: expect.any(String) }, outcome: '第 1 版', state: 'done' },
+          { object: { name: LARGE, id: null }, outcome: null, state: 'left' },
+          { object: { name: CORNER, id: expect.any(String) }, state: 'done' },
         ])
         const made = after!.lines.flatMap(({ object }) => object.id ?? [])
         // one line in the audit trail for each that was made, and one for those that were not
@@ -186,13 +186,193 @@ describe.runIf(postgresAvailable)('a change of several things', () => {
         const view = yield* say('再订两间')
         expect(cardsIn(view)).toMatchObject([
           { status: 'done', grant: 'operation' },
-          { status: 'done', by: 'grant', lines: [{ left: false }, { left: false }] },
+          { status: 'done', by: 'grant', lines: [{ state: 'done' }, { state: 'done' }] },
         ])
         expect((yield* bookings).map(({ time }) => time).toSorted()).toEqual([
           '周一',
           '周三',
           '周五',
         ])
+      }),
+    )
+  })
+
+  it('may be decided on one by one, while the others go on waiting', async () => {
+    const provider = script(all(), writes('会订三间会议室。'), writes('走廊会议角还没有定。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, pressOne, closer, settled, bookings, audited } = yield* begin()
+        const [card] = cardsIn(yield* say(asked, { ability: ROOMS }))
+        const { change } = card!
+        expect(card).toMatchObject({
+          apart: true,
+          words: {
+            allow: ['预订 1 间', '预订 2 间', '预订 3 间'],
+            decline: '不预订',
+            done: '已预订',
+            left: '未预订',
+          },
+          lines: [
+            { state: 'waiting', detail: true },
+            { state: 'waiting', detail: true },
+            { state: 'waiting', detail: true },
+          ],
+        })
+        expect(yield* closer(change, 2)).toEqual({ detail: { seats: 8, found: null } })
+        expect(yield* closer(change, 4)).toEqual({ detail: null })
+
+        // the second first; what is left of the card waits as it did
+        expect(yield* pressOne(change, 2)).toEqual({ status: 'pending' })
+        expect((yield* bookings).map(({ time }) => time)).toEqual(['周二'])
+        // pressed once more, in another window say, it is not booked again
+        expect(yield* pressOne(change, 2)).toEqual({ status: 'pending' })
+        expect(yield* bookings).toHaveLength(1)
+        expect(yield* pressOne(change, 1, 'decline')).toEqual({ status: 'pending' })
+        const between = yield* settled
+        expect(cardsIn(between)[0]).toMatchObject({
+          status: 'pending',
+          by: null,
+          lines: [
+            { object: { id: null }, state: 'left' },
+            { object: { id: expect.any(String) }, outcome: '第 1 版', state: 'done' },
+            { object: { id: null }, state: 'waiting' },
+          ],
+        })
+        expect(between.overview?.results).toMatchObject([{ objects: [{ name: LARGE }] }])
+
+        // asked something in between, it knows what was decided and what was not
+        yield* say('还剩哪间？')
+        const told = sent(provider.requests.at(-1)!).said.at(-2)
+        for (const part of [
+          '"status":"pending"',
+          `"stillWaiting":["${CORNER}"]`,
+          `"leftOutByThePerson":["${SMALL}"]`,
+          `"name":"${LARGE}"`,
+        ])
+          expect(told).toContain(part)
+
+        expect(yield* pressOne(change, 3)).toEqual({ status: 'done' })
+        expect(cardsIn(yield* settled)[0]).toMatchObject({
+          status: 'done',
+          by: 'card',
+          lines: [{ state: 'left' }, { state: 'done' }, { state: 'done' }],
+        })
+        expect(
+          (yield* audited).map(({ result, object }) => [
+            result,
+            (object as { readonly id: string | null }).id !== null,
+          ]),
+        ).toEqual([
+          ['done', true],
+          ['declined', false],
+          ['done', true],
+        ])
+      }),
+    )
+  })
+
+  it('is spoken of as what it is by whoever has one of them open', async () => {
+    const provider = script(
+      all(),
+      writes('会订三间会议室。'),
+      writes('改好了。'),
+      writes('您说的是哪一间？'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        const [card] = cardsIn(yield* say(asked, { ability: ROOMS }))
+        const { change } = card!
+        const open = (id: string) => ({
+          page: { id: 'rooms/booking', params: { bookingId: id } },
+        })
+        const { entries } = yield* say('这间改到下午', open(`~${String(change)}.2`))
+        const mine = entries!.findLast((entry) => entry.kind === 'user')
+        expect(mine).toMatchObject({ on: [{ icon: 'calendar-clock', name: LARGE }] })
+        const told = sent(provider.requests.at(-1)!).said.at(-1)
+        expect(told).toContain(`"proposed":{"type":"booking","name":"${LARGE}","change":${change}`)
+        // a name nothing is proposed under is no thing at all
+        const after = yield* say('那这间呢', open('~99.1'))
+        expect(after.entries!.findLast((entry) => entry.kind === 'user')).toMatchObject({
+          on: [{ name: 'Booking' }],
+        })
+      }),
+    )
+  })
+
+  it('has one that cannot be done go on waiting, and says why', async () => {
+    const provider = script(all(), writes('会订三间会议室。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, press, pressOne, settled, bookings } = yield* begin()
+        const [card] = cardsIn(yield* say(asked, { ability: ROOMS }))
+        const { change } = card!
+        behaviour.refusesRoom = LARGE
+        expect(yield* pressOne(change, 2)).toEqual({ status: 'pending', why: '这个时间已被占用' })
+        // what another card would show by now is not what was read on this one
+        behaviour.seats = 12
+        expect(yield* pressOne(change, 1)).toMatchObject({ status: 'pending' })
+        behaviour.seats = 8
+        expect(yield* bookings).toEqual([])
+        expect(cardsIn(yield* settled)[0]).toMatchObject({
+          status: 'pending',
+          lines: [{ state: 'waiting' }, { state: 'waiting' }, { state: 'waiting' }],
+        })
+        // a number that is none of its lines, or what only holds for all of them
+        for (const wrong of [press(change, 'once', [4]), press(change, 'object')])
+          expect(yield* Effect.flip(wrong)).toMatchObject({ reason: 'invalid' })
+        // the others are not held up by it
+        behaviour.refusesRoom = undefined
+        expect(yield* pressOne(change, 1)).toMatchObject({ status: 'pending' })
+        expect(yield* press(change, 'once', [2])).toEqual({ status: 'done' })
+        expect((yield* bookings).map(({ time }) => time)).toEqual(['周一', '周三'])
+      }),
+    )
+  })
+
+  it('takes one that was made on its page, where it is one that could be made of it', async () => {
+    const provider = script(all({}, rooms.slice(0, 2)), writes('会订两间会议室。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, press, made, settled, book } = yield* begin()
+        const [card] = cardsIn(yield* say(asked, { ability: ROOMS }))
+        const { change } = card!
+        // its reader wanted another time, and booked it so themselves
+        const mine = yield* book(SMALL, '周一下午')
+        expect(yield* Effect.flip(made(change, 2, mine))).toMatchObject({
+          reason: 'invalid',
+        })
+        expect(yield* made(change, 1, mine)).toEqual({
+          status: 'pending',
+        })
+        expect(cardsIn(yield* settled)[0]).toMatchObject({
+          status: 'pending',
+          lines: [{ object: { id: mine }, state: 'done' }, { state: 'waiting' }],
+        })
+        // the last one turned down: it was done all the same, for the other
+        expect(yield* press(change, 'decline')).toEqual({ status: 'done' })
+        expect(cardsIn(yield* settled)[0]).toMatchObject({
+          status: 'done',
+          lines: [{ state: 'done' }, { state: 'left' }],
+        })
+      }),
+    )
+  })
+
+  it('is turned down whole where each of them was', async () => {
+    const provider = script(all({}, rooms.slice(0, 2)), writes('会订两间会议室。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, pressOne, settled } = yield* begin()
+        const [card] = cardsIn(yield* say(asked, { ability: ROOMS }))
+        expect(yield* pressOne(card!.change, 1, 'decline')).toMatchObject({ status: 'pending' })
+        expect(yield* pressOne(card!.change, 2, 'decline')).toMatchObject({ status: 'declined' })
+        expect(cardsIn(yield* settled)[0]).toMatchObject({ status: 'declined' })
       }),
     )
   })

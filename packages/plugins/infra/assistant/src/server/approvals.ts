@@ -1,6 +1,7 @@
 import { Data, Effect, Result, Schema as S } from 'effect'
 import type { Principal } from '@qualy/rbac-contract'
 import { alwaysAsked } from '@qualy/plugin-llm/plugin'
+import type { Text } from '@qualy/text'
 import type { ChangeStatus } from '../view.ts'
 import { Decided } from '../actions.ts'
 import {
@@ -9,6 +10,7 @@ import {
   refused,
   type Done,
   type OperationTool,
+  type Ready,
   type Refused,
   type Target,
   type ToolContext,
@@ -18,6 +20,8 @@ import {
   continues,
   digestOf,
   grantFor,
+  openIn,
+  stands,
   type Change,
   type ChangeRow,
   type Line,
@@ -27,6 +31,7 @@ import type { Core } from './core.ts'
 import { latest, owned, refuse, type Conversation, type Message } from './db.ts'
 import { earlierIn } from './earlier.ts'
 import { decode, isReply } from './log.ts'
+import { stepOf } from './entries.ts'
 import { goOn, open, type Log } from './store.ts'
 import { quoting } from './quotes.ts'
 import { decodeParameters } from './tools.ts'
@@ -47,11 +52,15 @@ import type { Standing } from './transcript.ts'
 //
 // So a card is done at most once whoever presses it how often, and no writing
 // is left without its card saying so, or the other way round. A card about
-// several things is done for all that somebody left on it, or for none.
+// several things is done for all that somebody left on it, or for none; where
+// its tool says what each of them comes from, one may be decided on by itself
+// and the others go on waiting.
 
 /** what a card says of one thing, and of all; it is there to be read before deciding */
 const CARD_BYTES = 8 * 1024
 const CARDS_BYTES = 32 * 1024
+/** and what is fetched of all of them when somebody looks closer */
+const DETAILS_BYTES = 256 * 1024
 
 /** an operation worked out, as its card shows it, with what would do it line by line */
 export interface Worked {
@@ -64,12 +73,16 @@ export interface Worked {
 export interface Decision {
   readonly choice: 'once' | 'object' | 'operation' | 'decline'
   readonly leaveOut?: readonly number[] | undefined
+  /** the one line it is about; the others go on waiting */
+  readonly only?: number | undefined
 }
 
 /** what became of a change, with the turn that goes on with it */
 export interface Settled {
   readonly status: ChangeStatus
   readonly next?: string | undefined
+  /** why the one line that was decided on goes on waiting after all */
+  readonly why?: Text | undefined
 }
 
 const over = (status: ChangeStatus, next?: string): Settled => ({ status, next })
@@ -84,7 +97,7 @@ type Verdict =
 
 type By = NonNullable<Change['decision']>['by']
 
-/** a line that would not be done; it takes everything of its card with it */
+/** a line that would not be done; it takes everything it was decided on with along */
 class Halted extends Data.TaggedError('Halted')<{
   readonly refusal: Refused
   readonly line?: number
@@ -99,6 +112,18 @@ const encoded = <A>(schema: S.Codec<A, unknown>, value: A) =>
 export const givenOf = (parameters: Readonly<Record<string, unknown>>) => {
   const { note: _, replaces: _r, remaining: _m, ...given } = parameters
   return given
+}
+
+/** what it was called with, with only some of its lines */
+const someOf = (
+  { each }: OperationTool,
+  parameters: Readonly<Record<string, unknown>>,
+  lines: readonly number[],
+): Readonly<Record<string, unknown>> => {
+  const all = each === undefined ? undefined : parameters[each]
+  return each === undefined || !Array.isArray(all)
+    ? parameters
+    : { ...parameters, [each]: lines.map((line) => all[line - 1]) }
 }
 
 /** the reply a change was called in */
@@ -141,7 +166,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     return {
       principal: as,
       conversationId: id,
-      quoted: quoting(then),
+      quoted: quoting(then, catalog),
       earlier: earlierIn(then, catalog, change.ability),
     }
   }
@@ -149,6 +174,8 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     const definition = catalog.tools.get(name)?.definition
     return definition?.kind === 'operation' ? definition : undefined
   }
+  /** whether each thing on a card can be decided on by itself */
+  const apart = ({ each }: OperationTool) => each !== undefined
   /** what a card is about, if it is about one thing; only that can be done on a page as well */
   const onlyOf = ({ lines: [line, ...others] }: ChangeRow) =>
     others.length ? undefined : line.object
@@ -167,22 +194,29 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     if (!handler) return yield* refused('unknown-tool')
     const ready = yield* handler.prepare(givenOf(parameters), context)
     if (ready === 'unchanged') return ready
-    const all = Array.isArray(ready) ? ready : [ready]
+    const several = Array.isArray(ready)
+    const all: readonly Ready<unknown, unknown, unknown>[] = several ? ready : [ready]
     const lines: Line[] = []
-    let bytes = 0
-    for (const { object, card } of all) {
+    let [bytes, closer] = [0, 0]
+    for (const { object, card, detail } of all) {
       const shown = yield* encoded(tool.card, card)
       const size = Buffer.byteLength(JSON.stringify(shown))
       bytes += size
-      if (size > CARD_BYTES || bytes > CARDS_BYTES) return yield* refused('too-large')
-      lines.push({ object: targetOf(tool.object, object), card: shown })
+      const more = several && tool.detail ? yield* encoded(tool.detail, detail) : undefined
+      closer += more === undefined ? 0 : Buffer.byteLength(JSON.stringify(more))
+      if (size > CARD_BYTES || bytes > CARDS_BYTES || closer > DETAILS_BYTES)
+        return yield* refused('too-large')
+      lines.push({
+        object: targetOf(tool.object, object),
+        card: shown,
+        ...(more === undefined ? {} : { detail: more }),
+      })
     }
     const [first, ...others] = lines
     if (!first) return 'unchanged'
-    const detail = tool.detail && !Array.isArray(ready) ? tool.detail : undefined
     const seen: Seen = {
       lines: [first, ...others],
-      ...(detail ? { detail: yield* encoded(detail, all[0]!.detail) } : {}),
+      ...(tool.detail && !several ? { detail: yield* encoded(tool.detail, all[0]!.detail) } : {}),
     }
     return { seen, digest: digestOf(seen), commits: all.map(({ commit }) => commit) }
   })
@@ -272,23 +306,38 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     return { kind: 'over', status: 'failed', set: { reason } }
   })
 
-  /** everything once more, as if it had just been submitted */
+  /**
+   * The lines that are decided on once more, as if they had just been
+   * submitted. Where one comes from is not known of every tool: then all of
+   * them have to come to what they did.
+   */
   const judge = Effect.fn('Assistant.judge')(function* (
     tool: OperationTool,
     change: ChangeRow,
     sent: unknown,
     context: ToolContext,
+    wanted: readonly number[],
   ): Effect.fn.Return<Verdict> {
     const given = yield* Effect.result(decodeParameters(tool.parameters, sent))
     if (Result.isFailure(given))
       return yield* verdictOn(tool, change, undefined, context, given.failure)
-    const worked = yield* Effect.result(workOut(tool, given.success, context))
+    const alone = apart(tool)
+    const worked = yield* Effect.result(
+      workOut(tool, alone ? someOf(tool, given.success, wanted) : given.success, context),
+    )
     if (Result.isFailure(worked))
       return yield* verdictOn(tool, change, given.success, context, worked.failure)
     const { success } = worked
-    return success !== 'unchanged' && success.digest === change.digest
-      ? { kind: 'commit', worked: success }
-      : yield* verdictOn(tool, change, given.success, context, undefined)
+    const shown = alone
+      ? digestOf({ lines: wanted.map((line) => change.lines[line - 1]!) })
+      : change.digest
+    if (success === 'unchanged' || success.digest !== shown)
+      return yield* verdictOn(tool, change, given.success, context, undefined)
+    const { commits } = success
+    return {
+      kind: 'commit',
+      worked: { ...success, commits: alone ? commits : wanted.map((line) => commits[line - 1]!) },
+    }
   })
 
   /**
@@ -300,14 +349,14 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     id: string,
     number: number,
     verdict: Exclude<Verdict, { kind: 'later' }>,
-    how:
-      | { readonly by: 'grant' }
-      | {
-          readonly by: 'card'
-          readonly scope?: 'object' | 'operation'
-          /** the lines that somebody took out */
-          readonly without?: ReadonlySet<number>
-        },
+    how: {
+      readonly by: 'grant' | 'card'
+      readonly scope?: 'object' | 'operation'
+      /** the lines that are to be done, in their order */
+      readonly wanted: readonly number[]
+      /** the lines that somebody took out */
+      readonly without?: ReadonlySet<number>
+    },
   ) =>
     tx(
       as,
@@ -324,49 +373,48 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         if (how.by === 'grant' && !grant) return over('pending')
         const tool = toolOf(change.tool)
         if (!tool) return yield* refuse('missing')
-        const scope = how.by === 'card' ? how.scope : undefined
+        const { scope, wanted, without } = how
+        // somebody was quicker with one of them, on this card or on its page
+        const waiting = new Set(openIn(change))
+        if (wanted.some((line) => !waiting.has(line))) return over('pending')
         const by: By = verdict.kind === 'elsewhere' ? 'page' : how.by
         const decision = {
           by,
           at: new Date().toISOString(),
           ...(grant ? { grant: grant.number } : {}),
         }
-        const without = how.by === 'card' ? how.without : undefined
-        const [first, ...others] = change.lines.map((line, at): Line =>
+        // what they took out stays taken out, however the rest came out
+        const lines: Line[] = change.lines.map((line, at) =>
           without?.has(at + 1) ? { ...line, left: true } : line,
         )
-        const given = {
-          decision,
-          ...(scope ? { grant: { scope } } : {}),
-          // what they took out stays taken out, however the rest came out
-          lines: [first!, ...others] as const,
+        const of = (some: Iterable<number>) => [...some].map((line) => lines[line - 1]!)
+        const given = { decision, ...(scope ? { grant: { scope } } : {}) }
+        const settled = (now: ChangeStatus, set: Partial<Change> = {}) => {
+          const [first, ...others] = lines
+          return log.settle(change, now, { ...set, lines: [first!, ...others] })
         }
-        const status = verdict.kind === 'over' ? verdict.status : 'done'
+        let status: ChangeStatus = verdict.kind === 'over' ? verdict.status : 'done'
         if (verdict.kind === 'over') {
-          yield* log.settle(change, status, { ...given, ...verdict.set })
-          yield* record(as, id, change, status, by)
+          yield* settled(status, { ...given, ...verdict.set })
+          yield* record(as, id, change, status, by, null, of(wanted))
         } else {
-          const lines: Line[] = []
-          for (const [at, line] of given.lines.entries()) {
-            if (line.left) {
-              lines.push(line)
-              continue
-            }
+          for (const [at, number] of wanted.entries()) {
+            const line = lines[number - 1]!
             const done =
               verdict.kind === 'commit'
                 ? yield* verdict.worked.commits[at]!.pipe(
-                    Effect.mapError((refusal) => new Halted({ refusal, line: at + 1 })),
+                    Effect.mapError((refusal) => new Halted({ refusal, line: number })),
                   )
                 : verdict.done
             const object = targetOf(line.object.type, done.object)
-            lines.push({ ...line, object, result: yield* encoded(tool.result, done.result) })
+            const result = yield* encoded(tool.result, done.result)
+            lines[number - 1] = { ...line, object, done: true, result }
           }
-          const [made, ...more] = lines
-          yield* log.settle(change, status, { ...given, lines: [made!, ...more] })
-          const kept = lines.filter(({ left }) => !left)
-          yield* record(as, id, change, status, by, null, kept)
-          const out = lines.filter(({ left }) => left)
-          if (out.length) yield* record(as, id, change, 'declined', by, null, out)
+          // the others go on waiting
+          if (openIn({ status: 'pending', lines: lines as never }).length) status = 'pending'
+          yield* settled(status, status === 'pending' ? {} : given)
+          yield* record(as, id, change, 'done', by, null, of(wanted))
+          if (without?.size) yield* record(as, id, change, 'declined', by, null, of(without))
         }
         // what they said about later ones holds however this one came out
         if (scope) yield* record(as, id, change, 'granted', 'card', scope)
@@ -400,14 +448,13 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     )
   })
 
-  /** somebody pressed a button on a card */
+  /** somebody pressed a button on a card, or on the page of one thing of it */
   const decide = Effect.fn('Assistant.decide')(function* (
     as: Principal,
     id: string,
     number: number,
-    { choice, leaveOut = [] }: Decision,
+    { choice, leaveOut = [], only }: Decision,
   ) {
-    const without = new Set(leaveOut)
     const first = yield* tx(
       as,
       Effect.gen(function* () {
@@ -418,46 +465,91 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
           yield* log.save()
           return { over: over('expired') }
         }
-        if (choice === 'decline') {
-          const at = new Date().toISOString()
-          yield* log.settle(change, 'declined', { decision: { by: 'card', at } })
-          yield* record(as, id, change, 'declined', 'card')
-          const next = yield* carryOn(row, log, change)
-          yield* log.save()
-          return { over: over('declined', next) }
-        }
         const operation = operationOf(change)
         const tool = toolOf(change.tool)
         if (!operation || !tool) return yield* refuse('missing')
+        const waiting = openIn(change)
+        if (only !== undefined) {
+          if (!apart(tool) || leaveOut.length) return yield* refuse('invalid')
+          // decided on before, on its page or in another window
+          if (!waiting.includes(only)) return { over: over('pending') }
+        }
+        if (choice === 'decline') {
+          const out = only === undefined ? waiting : [only]
+          const lines = change.lines.map((line, at): Line =>
+            out.includes(at + 1) && change.lines.length > 1 ? { ...line, left: true } : line,
+          ) as [Line, ...Line[]]
+          const rest = waiting.length - out.length
+          const status = rest
+            ? 'pending'
+            : lines.some((line) => stands('pending', line) === 'done')
+              ? 'done'
+              : 'declined'
+          const at = new Date().toISOString()
+          yield* log.settle(change, status, {
+            lines,
+            ...(rest ? {} : { decision: { by: 'card' as const, at } }),
+          })
+          const refusedThings = out.map((line) => lines[line - 1]!)
+          yield* record(as, id, change, 'declined', 'card', null, refusedThings)
+          const next = yield* carryOn(row, log, change)
+          yield* log.save()
+          return { over: over(status, next) }
+        }
         if (choice !== 'once') {
+          if (only !== undefined) return yield* refuse('invalid')
           // nobody can leave out being asked where the terms say they are asked
           if (alwaysAsked(operation)) return yield* refuse('invalid')
           if (choice === 'object' && onlyOf(change)?.id === undefined)
             return yield* refuse('invalid')
         }
-        // something of it has to be left, and only what is on it can be taken out
-        const { length } = change.lines
-        if (without.size >= length || [...without].some((line) => line < 1 || line > length))
+        // something of it has to be left, and only what still waits can be taken out
+        const without = new Set(leaveOut)
+        const wanted = only === undefined ? waiting.filter((line) => !without.has(line)) : [only]
+        if (!wanted.length || leaveOut.some((line) => !waiting.includes(line)))
           return yield* refuse('invalid')
         const context = contextOf(as, id, log.rows, change)
-        return { change, tool, sent: sentFor(log.rows, change), context }
+        return { change, tool, wanted, without, sent: sentFor(log.rows, change), context }
       }),
       true,
     )
     if (first.over) return first.over
-    const { change, tool, sent, context } = first
-    const settled = yield* settle(
-      as,
-      id,
-      number,
-      yield* judge(tool, change, sent, context),
-      {
-        by: 'card',
-        without,
-        ...(choice === 'object' || choice === 'operation' ? { scope: choice } : {}),
-      },
-      (halted) => judgeRefusal(tool, change, sent, context, halted),
-    )
+    const { change, tool, wanted, without, sent, context } = first
+    /**
+     * One by itself that cannot be done goes on waiting with the others, and
+     * whoever pressed is told why: they can still make something else of it.
+     */
+    const waits = ({ status, set }: Extract<Verdict, { kind: 'over' }>): Settled => ({
+      status: 'pending',
+      why: stepOf(
+        tool,
+        someOf(tool, (sent ?? {}) as Record<string, unknown>, wanted),
+        'refused',
+        status === 'moved'
+          ? { error: MOVED, details: null }
+          : { error: set.reason?.code ?? '', details: set.reason?.details },
+      )?.outcome,
+    })
+    const verdict = yield* judge(tool, change, sent, context, wanted)
+    if (only !== undefined && verdict.kind === 'over') return waits(verdict)
+    const halted = (by: Halted) => judgeRefusal(tool, change, sent, context, by)
+    const how = {
+      by: 'card' as const,
+      wanted,
+      without,
+      ...(choice === 'object' || choice === 'operation' ? { scope: choice } : {}),
+    }
+    const settled = yield* only === undefined
+      ? settle(as, id, number, verdict, how, halted)
+      : verdict.kind === 'later'
+        ? Effect.succeed('later' as const)
+        : write(as, id, number, verdict, how).pipe(
+            Effect.catchTag('Halted', (by) =>
+              Effect.map(halted(by), (second) =>
+                second.kind === 'over' ? waits(second) : ('later' as const),
+              ),
+            ),
+          )
     return settled === 'later' ? yield* refuse('later') : settled
   })
 
@@ -497,9 +589,58 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     },
   ) {
     const { tool, sent, context, worked } = submitted
-    yield* settle(as, id, change.number, { kind: 'commit', worked }, { by: 'grant' }, (halted) =>
-      judgeRefusal(tool, change, sent, context, halted),
+    yield* settle(
+      as,
+      id,
+      change.number,
+      { kind: 'commit', worked },
+      { by: 'grant', wanted: openIn(change) },
+      (halted) => judgeRefusal(tool, change, sent, context, halted),
     )
+  })
+
+  /**
+   * A page made one of the things on a card, as somebody wanted it. Which one
+   * it says; whether it is there, and is one that they could have made of it,
+   * the plugin does.
+   */
+  const made = Effect.fn('Assistant.made')(function* (
+    as: Principal,
+    id: string,
+    number: number,
+    line: number,
+    thing: string,
+  ) {
+    const first = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const { log, change } = yield* find(as, id, number)
+        if (change.status !== 'pending') return { over: over(change.status) }
+        if (!openIn(change).includes(line)) return { over: over('pending') }
+        const tool = toolOf(change.tool)
+        const handler = operations.get(change.tool)?.made
+        if (!tool || !handler) return yield* refuse('invalid')
+        const context = contextOf(as, id, log.rows, change)
+        return { change, tool, handler, sent: sentFor(log.rows, change), context }
+      }),
+    )
+    if (first.over) return first.over
+    const { tool, handler, sent, context } = first
+    const done = yield* Effect.result(
+      decodeParameters(tool.parameters, sent).pipe(
+        Effect.flatMap((given) => handler(thing, givenOf(someOf(tool, given, [line])), context)),
+      ),
+    )
+    if (Result.isFailure(done)) return yield* refuse(done.failure.transient ? 'later' : 'invalid')
+    const settled = yield* settle(
+      as,
+      id,
+      number,
+      { kind: 'elsewhere', done: done.success },
+      { by: 'card', wanted: [line] },
+      Effect.die,
+    )
+    return settled === 'later' ? yield* refuse('later') : settled
   })
 
   /**
@@ -536,7 +677,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
           id,
           number,
           { kind: 'elsewhere', done: stands.success },
-          { by: 'card' },
+          { by: 'card', wanted: [1] },
           Effect.die,
         )
         return done === 'later' ? yield* refuse('later') : done
@@ -560,11 +701,13 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     as: Principal,
     id: string,
     number: number,
+    line = 1,
   ) {
     const { change } = yield* tx(as, find(as, id, number))
     const schema = toolOf(change.tool)?.detail
-    const fits = schema && change.detail !== undefined && S.is(S.toEncoded(schema))(change.detail)
-    return { detail: fits ? change.detail! : null }
+    const kept = change.lines[line - 1]?.detail ?? (line === 1 ? change.detail : undefined)
+    const fits = schema && kept !== undefined && S.is(S.toEncoded(schema))(kept)
+    return { detail: fits ? kept : null }
   })
 
   /** from now on it is asked about again */
@@ -607,6 +750,6 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
     }
   })
 
-  return { workOut, decide, granted, check, detail, revoke, lapse }
+  return { workOut, decide, granted, made, check, detail, revoke, lapse }
 }
 export type Approvals = ReturnType<typeof makeApprovals>
