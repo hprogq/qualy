@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
+import { toast } from '@qualy/ui/toast'
 import { upload } from '@qualy/plugin-storage/client'
 import { assistantMaterials, isProposed, type AssistantMaterial } from '@qualy/ui-contract'
 import {
@@ -267,8 +268,11 @@ export function TalkProvider({
       if (draft.answers) quiz.reset()
     },
     onError: (refusal: Failure) => {
-      if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
-      else fail()
+      if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') return setFull(true)
+      // somebody goes on with it in another window: what they said there is
+      // read now, and what was sent here is theirs to send again
+      if (refusal.reason === 'conflict') return void toast.message(m.movedOn())
+      fail()
     },
     onSettled: async (sent, error, draft) => {
       busy.current = false

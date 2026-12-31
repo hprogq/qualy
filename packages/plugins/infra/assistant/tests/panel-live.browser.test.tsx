@@ -7,7 +7,7 @@ import type {
   AssistantMaterial,
   AssistantMaterialContext,
 } from '@qualy/ui-contract'
-import { fakeLiveServer, type FakeLiveSocket } from '@qualy/testkit/browser'
+import { apiError, fakeLiveServer, type FakeLiveSocket } from '@qualy/testkit/browser'
 import { updateAssistant } from '@qualy/web-runtime'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import { DEFAULT_DOCK } from '../src/client/dock.ts'
@@ -418,6 +418,24 @@ describe('a line that breaks while something is sent', () => {
     await write('坐得下十个人吗？')
     await expect.poll(() => keys.length).toBe(3)
     expect(keys[2]).not.toBe(keys[0])
+  })
+
+  it('says so where the conversation has moved on in another window', async () => {
+    const of = talk({ entries: [said('你好'), wrote('您好。')] })
+    const sendMessage = vi.fn(() =>
+      Effect.suspend(() => {
+        of.go({ entries: [...of.now().entries!, said('有哪些会议室？'), wrote('有两间。')] })
+        return Effect.fail(apiError('ASSISTANT_REFUSED', { reason: 'conflict' }))
+      }),
+    )
+    await show(of, { assistant: { sendMessage } })
+    await resume(of)
+    await write('坐得下十个人吗？')
+    await expect.element(page.getByText('对话已在其他窗口中更新，请查看后重新发送')).toBeVisible()
+    // what was said there is here by now, and what was to be sent is still in the input
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    await expect.element(input).toHaveValue('坐得下十个人吗？')
+    await expect.element(send).toBeEnabled()
   })
 
   it('is over with it where only the answer was lost', async () => {

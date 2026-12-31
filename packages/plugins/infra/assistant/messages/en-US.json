@@ -98,6 +98,7 @@
   "retry": "Load again",
   "toLatest": "Back to the latest",
   "tryLater": "Not possible right now. Please try again later",
+  "movedOn": "This conversation has moved on in another window. Please review it and send again",
   "downloadFile": "Download {name}",
   "openObject": "Open {name}",
   "showSource": "Show the source",

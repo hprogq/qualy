@@ -98,6 +98,7 @@
   "retry": "重新加载",
   "toLatest": "回到最新",
   "tryLater": "暂时无法处理，请稍后重试",
+  "movedOn": "对话已在其他窗口中更新，请查看后重新发送",
   "downloadFile": "下载{name}",
   "openObject": "打开{name}",
   "showSource": "查看出处",
