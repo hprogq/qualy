@@ -26,6 +26,8 @@ const ELSEWHERE = id(2, 3)
 const TUTOR = id(3, 1)
 const ADMIN = id(3, 2)
 const DEAN = id(3, 3)
+/** a day is said with its year where that is not this one */
+const nextYear = String(new Date().getFullYear() + 1)
 
 const grant = (n: number, over: Partial<Grant> = {}): Grant => ({
   id: id(4, n),
@@ -115,7 +117,7 @@ describe('the roles somebody holds', () => {
       getUserRoleGrants: () =>
         Effect.succeed({
           grants: [
-            grant(1, { validUntil: '2027-06-30T16:00:00.000Z' }),
+            grant(1, { validUntil: `${nextYear}-06-30T16:00:00.000Z` }),
             grant(2, {
               roleName: '学院督查',
               roleStatus: 'disabled',
@@ -143,7 +145,7 @@ describe('the roles somebody holds', () => {
       .toEqual([
         '全机构公式编写',
         '软件学院学院',
-        '1班班级所属单位辅导员仅本单位至 2027年6月30日调整有效期撤销',
+        `1班班级所属单位辅导员仅本单位至 ${nextYear}年6月30日调整有效期撤销`,
         '2班学院督查含下级单位已停用',
       ])
   })

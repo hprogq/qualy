@@ -35,7 +35,12 @@ const OFFICE = id(2, 9)
 const YEAR = id(2, 7)
 
 const some: readonly Line[] = [
-  line(1, { displayName: '林听澜', state: 'active', lastSignInAt: '2026-05-01T04:00:00.000Z' }),
+  line(1, {
+    displayName: '林听澜',
+    state: 'active',
+    // of this year, which is not said
+    lastSignInAt: `${String(new Date().getFullYear())}-05-01T04:00:00.000Z`,
+  }),
   line(2, {
     displayName: '沈嘉禾',
     unit: { id: UNIT.two, name: '2班' },

@@ -12,6 +12,8 @@ import { addressNow, apiError, emptyManifest, fakeClient, renderScreen } from '.
 
 const USER = '88888888-8888-4888-8888-888888888888'
 const uuid = (n: number) => `99999999-9999-4999-8999-${String(n).padStart(12, '0')}`
+/** a day of it is said without its year */
+const thisYear = String(new Date().getFullYear())
 
 const round = (n: number, over: { status?: 'active' | 'excluded'; unit?: string | null } = {}) => ({
   batch: {
@@ -26,7 +28,7 @@ const round = (n: number, over: { status?: 'active' | 'excluded'; unit?: string 
   },
   membership: {
     status: over.status ?? ('active' as const),
-    includedAt: '2026-03-04T01:00:00.000Z',
+    includedAt: `${thisYear}-03-04T01:00:00.000Z`,
     excludedAt: null,
     anchorNodeName: over.unit === undefined ? '软件学院' : over.unit,
   },
@@ -39,8 +41,8 @@ const claim = (n: number) => ({
   itemTitle: `第 ${String(n)} 项`,
   status: 'approved' as const,
   source: 'self' as const,
-  createdAt: '2026-03-01T00:00:00.000Z',
-  updatedAt: '2026-03-01T00:00:00.000Z',
+  createdAt: `${thisYear}-03-01T00:00:00.000Z`,
+  updatedAt: `${thisYear}-03-01T00:00:00.000Z`,
 })
 const pageOf = <Item,>(items: readonly Item[], total = items.length, at = 1) => ({
   items,

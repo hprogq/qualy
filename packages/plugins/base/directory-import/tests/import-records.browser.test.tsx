@@ -30,7 +30,8 @@ const record = (n: number, over: Partial<Records['items'][number]> = {}) => ({
   existingUserCount: 3,
   createdNodeCount: 6,
   reusedNodeCount: 2,
-  createdAt: '2026-05-01T04:00:00.000Z',
+  // of this year, which is not said
+  createdAt: `${String(new Date().getFullYear())}-05-01T04:00:00.000Z`,
   standing: { living: 125, deleted: 0 },
   ...over,
 })
