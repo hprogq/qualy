@@ -36,6 +36,7 @@ export function DatePicker({
   value,
   onChange,
   placeholder,
+  placeholderDay,
   clearLabel,
   localeTag,
   monthLabel,
@@ -58,6 +59,8 @@ export function DatePicker({
   max?: string | null
   /** what the field says while nothing is chosen */
   placeholder?: string
+  /** the same where that is a day, which is spelled as a chosen one would be */
+  placeholderDay?: string
   /**
    * Naming the clear button turns it on.
    *
@@ -85,7 +88,7 @@ export function DatePicker({
       data-slot="date-picker"
       value={value === '' ? null : value}
       onChange={(next) => onChange(typeof next === 'string' && next !== '' ? next : null)}
-      placeholder={placeholder}
+      placeholder={placeholderDay === undefined ? placeholder : dayIn(localeTag, placeholderDay)}
       disabled={disabled}
       {...(ariaInvalid === true ? { error: true } : {})}
       {...(min === undefined || min === null || min === '' ? {} : { minDate: min })}
