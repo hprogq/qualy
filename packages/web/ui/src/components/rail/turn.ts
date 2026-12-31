@@ -2,7 +2,10 @@
 // other. Its column narrows by itself; what stands in it - an icon with its
 // name beside it, then under it - would be in another place from one frame to
 // the next. Each of them goes over from where it was instead, the name to its
-// other size, and what only one of the two shapes has comes in.
+// other size, and what only one of the two shapes has comes in. Folded, a list is
+// longer than it was: the open entry is brought into sight on the way.
+
+import { bringOpen } from './list.ts'
 
 const MOVE = { duration: 220, easing: 'cubic-bezier(0.3, 0.8, 0.2, 1)' } as const
 const COME = { duration: 180, easing: 'ease-out' } as const
@@ -21,7 +24,9 @@ interface Stand {
 /** where it is seen: the words themselves, where they do not fill what they stand in */
 const standing = (part: Element): Stand => {
   const own = part.getBoundingClientRect()
-  if (own.width === 0 || !part.matches('[data-rail-part="name"]'))
+  // a name with a mark at the end of its line has no room at all while the rail
+  // is as good as folded, and is one that is there all the same
+  if (part.getClientRects().length === 0 || !part.matches('[data-rail-part="name"]'))
     return { box: own, size: own.height }
   const words = document.createRange()
   words.selectNodeContents(part)
@@ -64,7 +69,8 @@ const goOver = (part: Element, was: Stand, now: Stand): void => {
 
 /** called as the key is pressed, before the page has answered it */
 export const turnRail = (rail: Element | null): void => {
-  if (rail === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (rail === null) return
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const parts = [...rail.querySelectorAll(PARTS)]
   let before = parts.map(standing)
   const look = (left: number) => {
@@ -74,8 +80,12 @@ export const turnRail = (rail: Element | null): void => {
         Math.abs(box.top - before[at]!.box.top) > 2 ||
         (box.width === 0) !== (before[at]!.box.width === 0),
     )
-    if (turned) parts.forEach((part, at) => goOver(part, before[at]!, now[at]!))
-    else if (left > 0) {
+    if (turned) {
+      bringOpen(rail)
+      if (still) return
+      const there = parts.map(standing)
+      parts.forEach((part, at) => goOver(part, before[at]!, there[at]!))
+    } else if (left > 0) {
       before = now
       requestAnimationFrame(() => look(left - 1))
     }

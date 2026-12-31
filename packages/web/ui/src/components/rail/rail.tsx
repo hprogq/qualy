@@ -4,9 +4,9 @@ import { type ReactNode, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
-import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
 import { marks } from '../../theme/marks.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
+import { useRailList } from './list.ts'
 import { rail as at } from './widths.stylex.ts'
 
 // The entries beside a sheet of paper, the chosen one of a piece with it.
@@ -45,11 +45,23 @@ const styles = stylex.create({
     flexDirection: 'column',
     paddingInlineStart: { default: 12, [at.slim]: 8 },
   },
+  scrolls: {
+    minHeight: 0,
+    flexShrink: 1,
+    overflowX: 'hidden',
+    overflowY: 'auto',
+    overscrollBehaviorY: 'none',
+    scrollbarWidth: 'none',
+    // for the first and the last to turn into the paper as any other does
+    paddingBlockStart: 12,
+    paddingBlockEnd: 12,
+  },
   entry: {
     position: 'relative',
     zIndex: 0,
     display: 'flex',
     boxSizing: 'border-box',
+    flexShrink: 0,
     // it ends short of the paper: only what lies under the chosen one reaches it
     width: { default: 'calc(100% - 10px)', [at.slim]: 'calc(100% - 8px)' },
     height: { default: 36, [at.slim]: 52 },
@@ -257,17 +269,24 @@ export function Rail({
 /** the entries; the paper under the chosen one goes over to the next as it is pressed */
 export function RailList({
   label,
+  scrolls = false,
   children,
   xstyle,
 }: {
   label: string
+  /** what there is no room for is scrolled to; without it that is left to what stands under the list */
+  scrolls?: boolean
   children: ReactNode
   xstyle?: StyleXStyles
 }) {
   const list = useRef<HTMLElement>(null)
-  useSlidingMark(list, { chosen: '[data-rail-chosen]', mark: '[data-rail-mark]', whole: true })
+  useRailList(list, { chosen: '[data-rail-chosen]', scrolls })
   return (
-    <nav ref={list} aria-label={label} {...stylex.props(styles.list, xstyle)}>
+    <nav
+      ref={list}
+      aria-label={label}
+      {...stylex.props(styles.list, scrolls && styles.scrolls, xstyle)}
+    >
       {children}
     </nav>
   )
