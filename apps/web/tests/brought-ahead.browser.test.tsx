@@ -1,11 +1,17 @@
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
+import { hydrateRoot } from 'react-dom/client'
+import { renderToReadableStream } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'
-import { broughtAhead, useBringing } from '@qualy/ui/brought-ahead'
+import { broughtAhead, type Brought, useBringing } from '@qualy/ui/brought-ahead'
 
 // A part of a page whose code comes before anybody asks for it: there at once
-// where it has come, waited for where it has not.
+// where it has come, waited for where it has not, and left as a server drew it
+// until then.
+
+type Part = Brought<{ name: string }>['Part']
+const WAITS = <p data-testid="waits">等待</p>
 
 let begun = 0
 function Counts({ name }: { name: string }) {
@@ -17,7 +23,7 @@ function Counts({ name }: { name: string }) {
   )
 }
 /** a page that goes on to the part at a press, and says each thing it has shown */
-function Page({ Part, ahead }: { Part: typeof Counts; ahead?: () => Promise<unknown> }) {
+function Page({ Part, ahead }: { Part: Part; ahead?: () => Promise<unknown> }) {
   const [on, setOn] = useState(false)
   const [name, setName] = useState('甲')
   useBringing(...(ahead === undefined ? [] : [{ bring: ahead }]))
@@ -29,11 +35,7 @@ function Page({ Part, ahead }: { Part: typeof Counts; ahead?: () => Promise<unkn
       <button type="button" onClick={() => setName('乙')}>
         改名
       </button>
-      {on && (
-        <Suspense fallback={<p data-testid="waits">等待</p>}>
-          <Part name={name} />
-        </Suspense>
-      )}
+      {on && <Part meanwhile={WAITS} name={name} />}
     </>
   )
 }
@@ -49,7 +51,7 @@ describe('a part that is brought ahead', () => {
   it('is there with the press where its code has come, with nothing in its place before', async () => {
     const load = vi.fn(() => Promise.resolve(Counts))
     const { Part, bring } = broughtAhead(load)
-    await render(<Page Part={Part as typeof Counts} ahead={bring} />)
+    await render(<Page Part={Part} ahead={bring} />)
     // nobody waits for it: it comes once the page has stood for a moment
     expect(load).not.toHaveBeenCalled()
     await expect.poll(() => load.mock.calls.length, { timeout: 3_000 }).toBe(1)
@@ -66,7 +68,7 @@ describe('a part that is brought ahead', () => {
     const { Part, bring } = broughtAhead(
       () => new Promise<typeof Counts>((resolve) => (come = resolve)),
     )
-    await render(<Page Part={Part as typeof Counts} />)
+    await render(<Page Part={Part} />)
     await press('打开').click()
     await expect.element(page.getByTestId('waits')).toBeVisible()
     come(Counts)
@@ -77,5 +79,78 @@ describe('a part that is brought ahead', () => {
     come(Counts)
     await press('改名').click()
     await expect.element(page.getByTestId('part')).toHaveTextContent(first.replace('甲', '乙'))
+  })
+
+  const Says = ({ name }: { name: string }) => <p data-testid="part">{name}</p>
+  /** a page that opens on the part, and says itself what it hands to it */
+  const Opens = ({ Part }: { Part: Part }) => {
+    const [name, setName] = useState('甲')
+    return (
+      <>
+        <button type="button" onClick={() => setName('乙')}>
+          {name}
+        </button>
+        <Part meanwhile={WAITS} name={name} />
+      </>
+    )
+  }
+  /** as a server draws it, which has the code of everything */
+  const drawn = async () => {
+    const { Part } = broughtAhead(() => Promise.resolve(Says))
+    const html = await renderToReadableStream(<Opens Part={Part} />)
+    await html.allReady
+    const host = document.createElement('div')
+    document.body.append(host)
+    host.innerHTML = await new Response(html).text()
+    return host
+  }
+  /** what has stood in the page since, whether or not anybody could have seen it */
+  const watched = (host: HTMLElement) => {
+    const seen = new Set<string>()
+    const look = () => {
+      for (const one of host.querySelectorAll<HTMLElement>('[data-testid]'))
+        seen.add(one.dataset['testid']!)
+      if (host.querySelector('[data-testid="part"]') === null) seen.add('nothing')
+    }
+    const watch = new MutationObserver(look)
+    watch.observe(host, { childList: true, subtree: true })
+    look()
+    return { seen, end: () => watch.disconnect() }
+  }
+
+  const part = (host: HTMLElement) => host.querySelector('[data-testid="part"]')?.textContent
+  /** presses until the page, taken over by now, hands something else to the part */
+  const change = (host: HTMLElement) =>
+    expect
+      .poll(() => {
+        const button = host.querySelector('button')!
+        button.click()
+        return button.textContent
+      })
+      .toBe('乙')
+
+  it('stays as a server drew it until its code is here, whatever changes until then', async () => {
+    const host = await drawn()
+    const { seen, end } = watched(host)
+    let come: (part: typeof Says) => void = () => {}
+    const { Part } = broughtAhead(() => new Promise<typeof Says>((resolve) => (come = resolve)))
+    const failures: unknown[] = []
+    const root = hydrateRoot(host, <Opens Part={Part} />, {
+      onRecoverableError: (error) => failures.push(error),
+    })
+    try {
+      await change(host)
+      // longer than React waits before it puts up what stands in the place of a part
+      await new Promise((settled) => setTimeout(settled, 400))
+      expect(part(host)).toBe('甲')
+      come(Says)
+      await expect.poll(() => part(host)).toBe('乙')
+      expect([...seen]).toEqual(['part'])
+      expect(failures).toEqual([])
+    } finally {
+      end()
+      root.unmount()
+      host.remove()
+    }
   })
 })
