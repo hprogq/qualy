@@ -180,29 +180,20 @@ export const styles = stylex.create({
   headBonesFolded: { display: 'grid', justifyItems: 'center', gap: 6, paddingBlock: 6 },
   // where the name will be, after the way out
   headBonesPhone: { display: 'grid', gap: 7, paddingInline: '54px 16px' },
-  // the entries, which scroll by themselves under what is open
+  // the entries, which scroll by themselves under what is open (`useRailList`)
   railNav: {
     position: 'relative',
     isolation: 'isolate',
     display: { default: 'flex', [breakpoints.phone]: 'none' },
     boxSizing: 'border-box',
-    minHeight: 0,
     flexGrow: 1,
-    flexShrink: 1,
     flexBasis: '0%',
     flexDirection: 'column',
-    overflowX: 'hidden',
-    overflowY: 'auto',
-    overscrollBehaviorY: 'none',
-    scrollbarWidth: 'none',
-    '::-webkit-scrollbar': { display: 'none' },
     paddingInlineStart: {
       default: 12,
       [SLIM]: 8,
       [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 8,
     },
-    // for the first entry to turn into the paper as any other does
-    paddingBlock: 12,
   },
   // At the foot of the rail and not among its entries, which go by over it. Its
   // glyph stands in the icons' column in either shape and goes over with them as

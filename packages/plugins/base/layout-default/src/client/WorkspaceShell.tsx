@@ -4,7 +4,7 @@ import { SectionNavigation, useSectionNavigation } from './section-navigation.ts
 import { type ReactNode, useMemo, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
-import { turnRail, useRailList } from '@qualy/ui/rail'
+import { railOpen, turnRail, useRailList } from '@qualy/ui/rail'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
@@ -117,7 +117,7 @@ function RailEntry({
           <>
             {navigation.selected(isActive) && <span hidden data-lit="" />}
             {navigation.selected(isActive) && (
-              <span aria-hidden data-rail-mark="" {...stylex.props(styles.entryMark)} />
+              <span aria-hidden data-rail-mark="" {...stylex.props(styles.entryMark, railOpen)} />
             )}
             <span aria-hidden data-rail-part="" {...stylex.props(styles.entryIcon)}>
               <NamedIcon name={icon} className={stylex.props(styles.entryGlyph).className} />
@@ -149,9 +149,9 @@ function RailLines({ children }: { children: ReactNode }) {
   const list = useRef<HTMLElement>(null)
   // drawn again as a navigation begins and as it lands, which is when an entry changes
   useNavigation()
-  useRailList(list, { chosen: 'a:has([data-lit])', scrolls: true })
+  const worn = useRailList(list, { chosen: 'a:has([data-lit])', scrolls: true })
   return (
-    <nav ref={list} data-testid="rail-entries" {...stylex.props(styles.railNav)}>
+    <nav ref={list} data-testid="rail-entries" {...stylex.props(styles.railNav, worn)}>
       {children}
     </nav>
   )
