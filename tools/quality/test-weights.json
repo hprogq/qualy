@@ -58,7 +58,6 @@
   "apps/web/tests/overlay-widgets.browser.test.tsx": 2.9,
   "apps/web/tests/overlay.browser.test.tsx": 2,
   "apps/web/tests/page-link.browser.test.tsx": 0.1,
-  "apps/web/tests/page-notices.browser.test.tsx": 4.4,
   "apps/web/tests/pager.browser.test.tsx": 0.6,
   "apps/web/tests/photo-view.browser.test.tsx": 0.6,
   "apps/web/tests/query-hydration.browser.test.tsx": 3.2,
