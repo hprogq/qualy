@@ -177,6 +177,30 @@ describe.runIf(postgresAvailable)('what is heard of a turn', () => {
     )
   })
 
+  it('is nothing of a turn of another conversation, whoever names it', async () => {
+    const provider = script({
+      ...writes('有两间'),
+      later: { content: '……', after: Effect.never },
+    })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, service, admin, id, colleague } = yield* begin()
+        const { id: turn } = yield* post('有哪些会议室？')
+        const page = yield* following(service, admin, id, turn)
+        yield* page.until(({ writing }) => writing === '有两间')
+        // each of these conversations is theirs to read, and the turn is of none of them
+        for (const as of [colleague, admin]) {
+          const { id: own } = yield* service.create(as)
+          const { sync, messages } = yield* service.follow(as, own, turn, LOCALE)
+          expect(sync).toMatchObject({ writing: null, current: null })
+          expect(yield* Stream.runCollect(messages)).toEqual([])
+        }
+        yield* service.cancel(admin, id, turn)
+      }).pipe(Effect.scoped),
+    )
+  })
+
   it('says that it was stopped, with what there is of it kept', async () => {
     const provider = script({
       ...writes('有两间'),

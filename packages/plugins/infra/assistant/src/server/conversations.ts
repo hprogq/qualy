@@ -779,7 +779,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const row = yield* owned(as, id)
         const { rows } = yield* open(row)
         const standing = standingOf(yield* access(as, locale))
-        return { revision: row.revision, rows, work: workOf(row), standing }
+        const turn = (yield* latest(row))?.id
+        return { turn, revision: row.revision, rows, work: workOf(row), standing }
       }),
     )
     const nothing = { kind: 'sync', revision: 0, writing: null, current: null } as const
@@ -787,7 +788,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     if (!turns.runs(turnId)) return none
     let kept = turns.keptOf(turnId)
     const first = yield* Effect.option(read)
-    if (Option.isNone(first)) return none
+    // a turn is somebody's by its conversation, and by nothing else that was said of it
+    if (Option.isNone(first) || first.value.turn !== turnId) return none
     let known = first.value
     const currentOf = (running: Doing | undefined) =>
       running === undefined
