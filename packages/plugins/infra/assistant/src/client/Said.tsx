@@ -5,8 +5,10 @@ import { NamedIcon } from '@qualy/ui/named-icon'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
+import type { Entry, Thing } from '../view.ts'
 import { fileMark } from './file-mark.tsx'
 import { shared } from './shared.styles.ts'
+import { ThingLink } from './Steps.tsx'
 
 /** a message is this tall before it is folded, which no more than a few of them are */
 const FOLDED = 153
@@ -114,6 +116,8 @@ const s = stylex.create({
     color: t.surfaceMutedForeground,
     backgroundColor: t.surfaceMuted,
   },
+  chipIcon: { width: 17, height: 17, strokeWidth: 1.7 },
+  chipLink: { textDecorationLine: 'none' },
   chipName: { display: 'block', fontSize: 13, lineHeight: '17px', fontWeight: 500 },
   save: { flexShrink: 0, color: t.mutedForeground },
   // ---- the same in the input, where it is only named
@@ -186,8 +190,13 @@ export const TagIcon = ({ name }: { name: string }) => (
   <NamedIcon name={name} className={stylex.props(s.tagIcon).className} />
 )
 
-// What the reader sent: what they were at when they wrote it, the files it
-// carried as files, and their words. A file is saved again from there.
+type Along = Pick<Extract<Entry, { kind: 'user' }>['files'][number], 'name' | 'icon'> & {
+  readonly object?: Thing | null
+}
+
+// What the reader sent: what they were at when they wrote it, what it carried,
+// and their words. A file is saved again from there, and what is of the
+// product leads to where it stands.
 export function Sent({
   text,
   files,
@@ -196,7 +205,7 @@ export function Sent({
   onFile,
 }: {
   text: string
-  files: readonly string[]
+  files: readonly Along[]
   on?: readonly { readonly icon: string; readonly name: string }[]
   /** nothing was said after it */
   last?: boolean
@@ -218,15 +227,29 @@ export function Sent({
           <span {...stylex.props(shared.clip)}>{name}</span>
         </span>
       ))}
-      {files.map((name, at) => {
+      {files.map(({ name, icon, object }, at) => {
         const said = (
           <>
-            <span {...stylex.props(s.chipMark)}>{fileMark(name)}</span>
+            <span {...stylex.props(s.chipMark)}>
+              {icon === null ? (
+                fileMark(name)
+              ) : (
+                <NamedIcon name={icon} className={stylex.props(s.chipIcon).className} />
+              )}
+            </span>
             <span {...stylex.props(shared.clip, s.chipName)}>{name}</span>
-            {onFile && <DownloadIcon size={15} aria-hidden {...stylex.props(s.save)} />}
+            {icon === null && onFile && (
+              <DownloadIcon size={15} aria-hidden {...stylex.props(s.save)} />
+            )}
           </>
         )
-        return onFile ? (
+        if (object)
+          return (
+            <ThingLink key={at} object={object} xstyle={[s.chip, s.chipLink]}>
+              {said}
+            </ThingLink>
+          )
+        return icon === null && onFile ? (
           <button
             key={at}
             type="button"

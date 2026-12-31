@@ -53,7 +53,7 @@ import type { Decision } from '../../src/server/approvals.ts'
 import { Conversations } from '../../src/server/conversations.ts'
 import type { Entry } from '../../src/view.ts'
 import { openedPage } from '../../src/server/where.ts'
-import { kindsLayer, placesLayer, waits } from './kinds.ts'
+import { kindsLayer, materialsLayer, placesLayer, waits } from './kinds.ts'
 import { people, peopleTools } from './people.ts'
 import { behaviour, createBookings, roomTools, rooms } from './rooms.ts'
 import { abilityIn, conversationsLayer } from '../../src/testkit.ts'
@@ -175,7 +175,7 @@ export const layerOf = (
     ),
   )
   return conversationsLayer(abilities, manifest).pipe(
-    Layer.provideMerge(Layer.mergeAll(gateway, storage, kindsLayer, placesLayer)),
+    Layer.provideMerge(Layer.mergeAll(gateway, storage, kindsLayer, placesLayer, materialsLayer)),
     Layer.provideMerge(base),
   )
 }

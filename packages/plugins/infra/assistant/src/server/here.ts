@@ -92,7 +92,7 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
     says: say(says),
     hint: hint ? say(hint) : null,
     write: fill || wants ? { fill: fill ? say(fill) : '', wants: wants ? say(wants) : null } : null,
-    material: material ?? null,
+    material: material ? { from: material.from, act: say(material.act) } : null,
     due,
   })
   const listed = (words: readonly Text[]) =>

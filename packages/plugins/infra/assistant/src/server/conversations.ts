@@ -37,6 +37,7 @@ import { shortTitle } from './title.ts'
 import { REQUEST_BYTES, openedIn } from './transcript.ts'
 import { makeTurns, titleSource } from './turns.ts'
 import { whereabouts, type Opened } from './where.ts'
+import type { Brought } from './materials.ts'
 import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
 
 // The conversations of one person: what they may ask of the assistant, and
@@ -50,7 +51,11 @@ const PAGE = 'assistant.history'
 const isTurnStatus = Schema.is(TurnStatus)
 
 /** a message as it is taken in: where it was written from is known by then */
-export type Sent = Omit<Send, 'page'> & { readonly page?: Opened | undefined }
+export type Sent = Omit<Send, 'page' | 'materials'> & {
+  readonly page?: Opened | undefined
+  /** what of the product goes along, read already */
+  readonly brought?: readonly Brought[] | undefined
+}
 
 /** a page as it is kept with a message: as its reader knows it */
 const kept = ({ id, params, title, icon, object, within }: Opened): Page => ({
@@ -163,7 +168,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
       new Set(requested?.map((one) => one.toLowerCase())),
       (one) => fileOf(storage, as, one),
     )
-    if (!input.text.trim() && !files.length) return yield* refuse('invalid')
+    const { brought = [] } = input
+    if (!input.text.trim() && !files.length && !brought.length) return yield* refuse('invalid')
     const begun = yield* tx(
       as,
       Effect.gen(function* () {
@@ -218,8 +224,13 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const along = {
           ...(page ? { page: whereabouts(page) } : {}),
           ...(references.length ? { references } : {}),
-          ...(files.length
-            ? { files: files.map(({ ref, text }) => ({ name: ref.name, text })) }
+          ...(files.length || brought.length
+            ? {
+                files: [
+                  ...files.map(({ ref, text }) => ({ name: ref.name, text })),
+                  ...brought.map(({ cite, text }) => ({ name: cite, text })),
+                ],
+              }
             : {}),
         }
         const more = Object.keys(along).length > 0
@@ -235,7 +246,19 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           artifact: more
             ? ({
                 text: input.text,
-                ...(files.length ? { attachments: files.map(({ ref }) => ref.name) } : {}),
+                ...(files.length || brought.length
+                  ? {
+                      attachments: [
+                        ...files.map(({ ref }) => ref.name),
+                        ...brought.map(({ name, cite, icon, object }) => ({
+                          name,
+                          cite,
+                          icon,
+                          ...(object ? { object } : {}),
+                        })),
+                      ],
+                    }
+                  : {}),
                 ...(page ? { page: kept(page) } : {}),
                 ...(references.length ? { references } : {}),
               } satisfies Said)
@@ -243,7 +266,13 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         })
         work = {
           ...work,
-          sources: sourcesWith(work, [...references, ...files.map(({ ref }) => ref)]),
+          sources: sourcesWith(work, [
+            ...references,
+            ...files.map(({ ref }) => ref),
+            ...brought.flatMap(({ name, object }) =>
+              object ? [{ ...object, position: name }] : [],
+            ),
+          ]),
         }
         const { bytes } = yield* compose(as, log.rows, work, locale)
         if (bytes > REQUEST_BYTES) return yield* new ConversationFull()
@@ -251,7 +280,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         yield* log.save(
           row.title ||
             shortTitle(input.text) ||
-            shortTitle(files[0]?.ref.name ?? '') ||
+            shortTitle(files[0]?.ref.name ?? brought[0]?.name ?? '') ||
             Array.from(input.text.trim()).slice(0, 16).join(''),
         )
         // Until a conversation is named it goes by its first words. A naming

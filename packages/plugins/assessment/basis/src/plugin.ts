@@ -25,6 +25,11 @@ export interface CitedClause {
   readonly questions: readonly ShownQuestion[]
 }
 
+/** a clause somebody chose, by what it is called where they chose it as well */
+export interface ChosenClause extends Omit<CitedClause, 'questions'> {
+  readonly name: string
+}
+
 /** a clause a question goes by, in the words it had when somebody chose it */
 export interface HeldClause extends Omit<CitedClause, 'questions'> {
   /**
@@ -70,6 +75,16 @@ export class Regulations extends Context.Service<
       charterId: string,
       asked: { readonly from: number; readonly locale: SupportedLocale },
     ) => Effect.Effect<RegulationPage, CharterNotFound>
+    /**
+     * Clauses somebody chose to hand on, each with all that stands under it,
+     * in the order they were chosen. What they may not read, or is not there,
+     * is left out. One chosen for a round is there for whoever runs that.
+     */
+    readonly chosen: (
+      as: Principal,
+      ids: readonly { readonly id: string; readonly batchId?: string | undefined }[],
+      locale: SupportedLocale,
+    ) => Effect.Effect<readonly ChosenClause[]>
     /** the clauses one question goes by, for whoever it is shown to */
     readonly ofQuestion: (
       as: Principal,

@@ -135,7 +135,7 @@ Asked to check one item, hold it against the clauses it goes by, which come with
 When the items are there, say in a few words what in the rules they do not see to: what only a reviewer can tell, such as the same work filed twice, and what no item holds, such as a deadline. Name nothing that the rules do not have. An item keeps its basis when somebody only says here what is to be different: when its amounts are then no longer what the basis says, say so.`,
   terms: { ...assessmentTerms, ...formulaTerms },
   offers: text(m.cap_itemsOffers),
-  asks: [asks.paste],
+  asks: [asks.clauses, asks.paste],
 })
 
 const positive = S.Int.check(S.isGreaterThan(0))

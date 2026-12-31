@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import type { AssistantMaterial, NamespacedId } from '@qualy/ui-contract'
 import { useAssistant, useHydrating, type AssistantReference } from '@qualy/web-runtime'
 import { DEFAULT_DOCK, DOCK_COOKIE, DOCK_KEY, dockValue, type Dock } from './dock.ts'
 
@@ -8,6 +9,10 @@ import { DEFAULT_DOCK, DOCK_COOKIE, DOCK_KEY, dockValue, type Dock } from './doc
 // document takes the server's reading of the cookie; a panel mounted again by
 // a move to a page in another shell takes this, so it stays as it was.
 
+/** something of the product's that goes along with a message, and the window it was chosen in */
+export interface Chosen extends AssistantMaterial {
+  readonly from: NamespacedId
+}
 /** The words, files and references not yet sent, by the document's query cache. */
 export const drafts = new WeakMap<
   QueryClient,
@@ -15,6 +20,7 @@ export const drafts = new WeakMap<
     readonly text: string
     readonly refs: readonly AssistantReference[]
     readonly files: readonly File[]
+    readonly materials: readonly Chosen[]
     readonly ability: string | undefined
   }
 >()

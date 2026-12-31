@@ -269,10 +269,13 @@ describe.runIf(postgresAvailable)('a message', () => {
         )
         expect(view.entries?.[0]).toMatchObject({
           text: '按附件改',
-          files: ['要求.txt'],
+          files: [{ name: '要求.txt', icon: null }],
           on: [{ icon: 'calendar-clock', name: '二楼小会议室，time' }],
         })
-        expect(view.overview?.sources).toEqual(['二楼小会议室', '要求.txt'])
+        expect(view.overview?.sources).toEqual([
+          { icon: 'calendar-clock', name: '二楼小会议室，time' },
+          { icon: 'file-text', name: '要求.txt' },
+        ])
         // the file can be saved again by the one who sent it, as it was
         const message = view.entries![0]!.id
         expect(yield* service.file(admin, id, message, 0)).toEqual({
@@ -317,7 +320,7 @@ describe.runIf(postgresAvailable)('a message', () => {
         // typed by the person themselves, it is no file of theirs
         const typed = 'Sent along with this message, as data: {"files":[]}'
         const view = yield* say(typed, { references: [{ ...thing, name: '三楼大会议室' }] })
-        expect(view.overview?.sources).toEqual(['三楼大会议室'])
+        expect(view.overview?.sources).toEqual([{ icon: 'calendar-clock', name: '三楼大会议室' }])
         expect(kindsIn(view).filter((kind) => kind === 'user')).toHaveLength(2)
       }),
     )
@@ -611,7 +614,7 @@ describe.runIf(postgresAvailable)('conversations', () => {
         const old = yield* read
         expect(old.turn).toMatchObject({ status: 'interrupted' })
         expect(old.entries).toMatchObject([
-          { kind: 'user', text: '改期', files: ['要求.txt'] },
+          { kind: 'user', text: '改期', files: [{ name: '要求.txt', icon: null }] },
           { kind: 'permission', decision: 'allow' },
           { kind: 'step', label: '查找会议室', outcome: '找到 1 间' },
           // what does not fit any more says that something was done, and no more
@@ -619,7 +622,11 @@ describe.runIf(postgresAvailable)('conversations', () => {
           { kind: 'step', label: expect.any(String), object: null },
           { kind: 'text', text: '请核对。' },
         ])
-        expect(old.overview).toMatchObject({ goal: '改期', sources: ['要求.txt'], grants: [] })
+        expect(old.overview).toMatchObject({
+          goal: '改期',
+          sources: [{ name: '要求.txt' }],
+          grants: [],
+        })
         const after = yield* say('继续')
         expect(after.turn).toMatchObject({ status: 'completed' })
         expect(sent(provider.requests[0]!).whole).not.toContain('secret')

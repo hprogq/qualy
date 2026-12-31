@@ -108,6 +108,7 @@ const library = Layer.succeed(
     find: () => Effect.succeed([]),
     read: () => Effect.fail(new CharterNotFound()),
     ofQuestion: (_, itemId) => Effect.succeed(heldBy.get(itemId) ?? []),
+    chosen: () => Effect.succeed([]),
   }),
 )
 

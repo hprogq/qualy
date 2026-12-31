@@ -22,9 +22,11 @@ import {
   move,
   run,
   script,
+  sent as sentTo,
   writes,
   type Services,
 } from './support/engine.ts'
+import { NORTH, RULEBOOK } from './support/kinds.ts'
 import { installWords } from './support/rooms.ts'
 
 // The assistant as a browser reaches it: every address, with the engine behind
@@ -104,6 +106,7 @@ describe.runIf(postgresAvailable)('the assistant over http', () => {
         const { body: open } = yield* ask('GET', '/abilities')
         expect(open.open).toEqual([ROOMS, PEOPLE])
         expect(open.allowed).toEqual([])
+        expect(open.materials).toEqual([{ id: RULEBOOK, icon: 'scroll-text', label: '会议室公约' }])
 
         const { body: made } = yield* ask('POST', '/conversations', {})
         const at = '/conversations/' + made.id
@@ -194,6 +197,75 @@ describe.runIf(postgresAvailable)('the assistant over http', () => {
         expect(yield* view()).toMatchObject({
           status: 409,
           body: { _tag: 'ASSISTANT_REFUSED', reason: 'missing' },
+        })
+      }).pipe(Effect.scoped),
+    )
+  })
+
+  it('has a text of the product go along with a message, as its sender may read it', async () => {
+    // it is asked for a name as well, and either may be answered first
+    const reply = writes('按《公约》quiet，八点以后请保持安静。')
+    const provider = script(reply, reply)
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { admin } = yield* begin({ allowed: [] })
+        const ask = yield* browserOf(admin.tenantId, admin.userId)
+        const { body: made } = yield* ask('POST', '/conversations', {})
+        const at = '/conversations/' + made.id
+        const own = { type: 'person', id: admin.userId }
+        const send = (revision: number, materials: readonly object[]) =>
+          ask('POST', at + '/messages', {
+            key: randomUUID(),
+            revision,
+            text: '说明一下',
+            materials,
+          })
+        // what is not there for them is said, and nothing is sent without it
+        for (const refused of [
+          [{ from: RULEBOOK, id: 'keys' }],
+          [
+            { from: RULEBOOK, id: 'quiet' },
+            { from: RULEBOOK, id: 'nowhere' },
+          ],
+          [{ from: 'rooms/nothing', id: 'quiet' }],
+        ])
+          expect(yield* send(0, refused)).toMatchObject({
+            status: 409,
+            body: { _tag: 'ASSISTANT_REFUSED', reason: 'attachment' },
+          })
+        expect(provider.used).toBe(0)
+        const sent = yield* send(0, [
+          { from: RULEBOOK, id: 'quiet' },
+          { from: RULEBOOK, id: 'keys', within: own },
+        ])
+        expect(sent.status).toBe(200)
+        let view = (yield* ask('GET', at)).body
+        for (let i = 0; i < 400 && view.turn?.status === 'running'; i++) {
+          yield* Effect.sleep(5)
+          view = (yield* ask('GET', at)).body
+        }
+        // it is theirs: no ability is asked for, and all of it is there for the model
+        expect(view.turn.status).toBe('completed')
+        const told = provider.requests.flatMap((request) => sentTo(request).said).join('\n')
+        expect(told).toContain('"name":"《公约》quiet","text":"晚上八点以后保持安静。"')
+        expect(told).toContain('钥匙由管理员保管')
+        const [message, reply] = view.entries
+        const north = { type: 'office', id: NORTH, name: '北楼' }
+        expect(message.files).toMatchObject([
+          { name: 'quiet', icon: 'scroll-text', object: north },
+          { name: 'keys', icon: 'scroll-text', object: north },
+        ])
+        // and a reply that names it leads to what it says
+        expect(reply.cites).toMatchObject([
+          { name: '《公约》quiet', text: '晚上八点以后保持安静。', object: north },
+        ])
+        expect(view.overview.sources).toEqual([
+          { icon: 'building-2', name: '北楼，quiet' },
+          { icon: 'building-2', name: '北楼，keys' },
+        ])
+        expect(yield* ask('GET', `${at}/messages/${message.id}/files/2`)).toMatchObject({
+          body: { name: '《公约》keys', text: '钥匙由管理员保管，借用须登记。' },
         })
       }).pipe(Effect.scoped),
     )

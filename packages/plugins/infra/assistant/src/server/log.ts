@@ -38,11 +38,18 @@ const Page = S.Struct({
   within: S.optional(S.Struct({ ...Place.fields, name: S.optional(S.String) })),
 })
 export type Page = typeof Page.Type
+/** a text of the product's that went along with a message, by what it was called there */
+const Brought = S.Struct({
+  name: S.String,
+  cite: S.String,
+  icon: S.String,
+  object: S.optional(Reference),
+})
 /** what a person wrote, and what came with it */
 export const Said = S.Struct({
   text: S.String,
-  /** the names of files */
-  attachments: S.optional(S.Array(S.String)),
+  /** files by their names, and what of the product went along like one */
+  attachments: S.optional(S.Array(S.Union([S.String, Brought]))),
   page: S.optional(Page),
   references: S.optional(S.Array(Reference)),
 })

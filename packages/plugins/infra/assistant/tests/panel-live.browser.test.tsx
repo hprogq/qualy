@@ -1,7 +1,12 @@
+import { useState } from 'react'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import type { AssistantCardContext } from '@qualy/ui-contract'
+import type {
+  AssistantCardContext,
+  AssistantMaterial,
+  AssistantMaterialContext,
+} from '@qualy/ui-contract'
 import { updateAssistant } from '@qualy/web-runtime'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import { DEFAULT_DOCK } from '../src/client/dock.ts'
@@ -348,6 +353,144 @@ describe('what goes with a message', () => {
     expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
       text: '请核对这次预订的时间，看有没有冲突。',
     })
+  })
+})
+
+describe('what of the product goes along', () => {
+  /** a window of a plugin's: two rules, and a key that takes what is chosen */
+  const Rules = ({
+    context: { open, held, act, onTake, onClose },
+  }: {
+    context: AssistantMaterialContext
+  }) => {
+    const [chosen, choose] = useState<readonly AssistantMaterial[]>(held)
+    return (
+      open && (
+        <div role="dialog" aria-label="会议室公约">
+          {['安静', '钥匙'].map((name) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => choose([...chosen, { id: name, name }])}
+            >
+              {name}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => {
+              onTake(chosen)
+              onClose()
+            }}
+          >
+            {act ?? '添加'}
+          </button>
+        </div>
+      )
+    )
+  }
+  const drawn = {
+    manifest: { slots: { 'assistant/material': [{ id: 'rooms/rules', order: 10 }] } },
+    registry: { slots: { 'assistant/material': { 'rooms/rules': Rules as never } } },
+  }
+  const chooser = page.getByRole('dialog', { name: '会议室公约' })
+  const inside = (name: string) => chooser.getByRole('button', { name, exact: true })
+
+  it('is chosen in the window of its plugin, and taken out again like a file', async () => {
+    const sendMessage = vi.fn((_: { payload: Record<string, unknown> }) =>
+      Effect.succeed({ id: ID }),
+    )
+    await show(talk(), { ...drawn, assistant: { sendMessage } })
+    updateAssistant({ open: true })
+    const choose = async () => {
+      await button('添加资料').click()
+      await page.getByRole('menuitem', { name: '会议室公约' }).click()
+    }
+    await choose()
+    await inside('安静').click()
+    await inside('钥匙').click()
+    await inside('添加').click()
+    await expect.element(chooser).not.toBeInTheDocument()
+    const chips = page.getByTestId('assistant-chip')
+    await expect.element(chips.nth(1)).toHaveTextContent('钥匙')
+    await chips.nth(0).getByRole('button', { name: '移除安静' }).click()
+    // opened again, it begins with what goes along by then
+    await choose()
+    await inside('添加').click()
+    await expect.poll(() => chips.elements().length).toBe(1)
+    // it can be sent without a word
+    await send.click()
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
+    expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
+      text: '',
+      materials: [{ from: 'rooms/rules', id: '钥匙' }],
+    })
+    await expect.element(chips).not.toBeInTheDocument()
+  })
+
+  it('is what a suggestion begins with, whose key sends it', async () => {
+    const sendMessage = vi.fn((_: { payload: Record<string, unknown> }) =>
+      Effect.succeed({ id: ID }),
+    )
+    const begins = ask('按公约检查', {
+      says: '请按所附公约检查本周的预订。',
+      material: { from: 'rooms/rules', act: '开始检查' },
+    })
+    await show(talk(), { ...drawn, here: { asks: [begins] }, assistant: { sendMessage } })
+    updateAssistant({ open: true })
+    await page.getByTestId('assistant-starter').click()
+    expect(sendMessage).not.toHaveBeenCalled()
+    await inside('安静').click()
+    await inside('开始检查').click()
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
+    expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
+      text: '请按所附公约检查本周的预订。',
+      materials: [{ from: 'rooms/rules', id: '安静' }],
+    })
+  })
+
+  it('is not offered to a reader who does not have its window', async () => {
+    const begins = ask('按公约检查', { material: { from: 'rooms/rules', act: '开始检查' } })
+    await show(talk(), { here: { asks: [begins, ask('看看我这周的预订')] } })
+    updateAssistant({ open: true })
+    await expect
+      .element(page.getByTestId('assistant-starter'))
+      .toHaveTextContent('看看我这周的预订')
+    await button('添加资料').click()
+    await expect.element(page.getByRole('menuitem', { name: '文本文件' })).toBeVisible()
+    await expect.element(page.getByRole('menuitem', { name: '会议室公约' })).not.toBeInTheDocument()
+  })
+
+  it('leads to where it stands once it was sent, and a file is saved again', async () => {
+    const of = talk({
+      entries: [
+        {
+          ...said('按公约检查', ['名单.txt']),
+          files: [
+            { name: '名单.txt', icon: null, object: null },
+            { name: '安静', icon: 'scroll-text', object: booking('公约', { id: 'b-1' }) },
+          ],
+        },
+      ],
+      turn: turn('completed'),
+    })
+    await show(of, {
+      manifest: {
+        pages: [
+          {
+            id: 'rooms/booking',
+            path: '/bookings/:bookingId',
+            layout: 'app-shell/v1',
+            ...{ object: { type: 'booking', param: 'bookingId' } },
+          },
+        ],
+      },
+    })
+    await resume(of)
+    await expect
+      .element(page.getByRole('link', { name: '安静' }))
+      .toHaveAttribute('href', '/bookings/b-1')
+    await expect.element(page.getByRole('button', { name: /名单\.txt/ })).toBeVisible()
   })
 })
 

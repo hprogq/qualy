@@ -44,6 +44,16 @@ export const Send = S.Struct({
   page: S.optional(S.Struct({ id: boundedText(128), params, unsaved: S.optional(S.Boolean) })),
   /** what they point at */
   references: S.optional(S.Array(reference).check(S.isMaxLength(10))),
+  /** what of the product goes along, by what it was chosen in; the server reads it */
+  materials: S.optional(
+    S.Array(
+      S.Struct({
+        from: S.TemplateLiteral([S.String, '/', S.String]),
+        id: boundedText(128),
+        within: S.optional(place),
+      }),
+    ).check(S.isMaxLength(40)),
+  ),
   /** the ability of the entry they came in by; it is opened if they may use it */
   ability: S.optional(boundedText(63)),
 })

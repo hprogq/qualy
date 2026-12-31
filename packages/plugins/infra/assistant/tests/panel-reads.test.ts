@@ -9,7 +9,7 @@ import { prefetch } from '../src/client/panel-reads.server.ts'
 const CONVERSATION = '11111111-1111-4111-8111-111111111111'
 const NOTICE = `/llm/features/${FEATURE}/notice`
 const here = { reader: '林知远', about: null, offers: '查看会议室', asks: [] }
-const abilities = { visible: true, open: [], kinds: [], allowed: [] }
+const abilities = { visible: true, open: [], kinds: [], materials: [], allowed: [] }
 const notice = { conditions: [], tips: [], digest: 'a'.repeat(64), seen: true }
 
 /** the page the document is of, and what it opens */

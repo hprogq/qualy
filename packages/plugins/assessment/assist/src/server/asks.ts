@@ -4,6 +4,7 @@ import type { Ask, PlaceAsk } from '@qualy/plugin-assistant/plugin'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
+import { CLAUSES } from '../items.ts'
 
 // What to begin with, by the page it is offered on (places.ts). Each is
 // something the tools of its ability can answer: what they cannot read is not
@@ -15,6 +16,13 @@ const ask = <const Name extends string>(all: Readonly<Record<Name, Ask>>) => all
 
 export const asks = ask({
   // ---- the questions of a round
+  clauses: {
+    icon: 'scroll-text',
+    label: text(m.ask_clauses),
+    says: text(m.ask_clausesSays),
+    hint: text(m.ask_clausesHint),
+    material: { from: CLAUSES, act: text(m.ask_clausesAct) },
+  },
   paste: {
     icon: 'clipboard-list',
     label: text(m.ask_paste),

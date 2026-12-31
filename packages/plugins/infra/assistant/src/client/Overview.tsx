@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { FileTextIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
@@ -139,9 +138,9 @@ export function Overview() {
         {sources.length > 0 && (
           <Part name={m.workSources()}>
             <ul {...stylex.props(s.list)}>
-              {sources.map((name, at) => (
+              {sources.map(({ icon, name }, at) => (
                 <li key={at} {...stylex.props(s.line)}>
-                  <FileTextIcon size={17} aria-hidden {...stylex.props(s.icon)} />
+                  <NamedIcon name={icon} className={stylex.props(s.icon).className} />
                   <span {...stylex.props(shared.clip)}>{name}</span>
                 </li>
               ))}

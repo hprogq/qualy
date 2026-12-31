@@ -319,9 +319,8 @@ const plugin = Plugin.define(
   Plugin.layer(
     Layer.mergeAll(
       reviewPointsLayer,
-      chartersLayer,
       basisReadingLayer.pipe(Layer.provideMerge(dictionariesLayer)),
-      regulationsLayer,
+      regulationsLayer.pipe(Layer.provideMerge(chartersLayer)),
       keepingLayer,
       Layer.effectDiscard(
         Effect.gen(function* () {

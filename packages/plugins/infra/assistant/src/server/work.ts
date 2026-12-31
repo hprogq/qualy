@@ -60,7 +60,7 @@ export const workOf = (row: Pick<Conversation, 'workRecord'>): Work => decode(ro
 
 /** what was brought, once each, as it was the last time */
 export const sourcesWith = (work: Work, added: readonly Reference[]): readonly Reference[] => {
-  const keyOf = ({ type, id }: Reference) => JSON.stringify([type, id])
+  const keyOf = ({ type, id, position }: Reference) => JSON.stringify([type, id, position])
   return [...new Map([...work.sources, ...added].map((one) => [keyOf(one), one])).values()]
 }
 

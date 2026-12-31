@@ -69,11 +69,14 @@ export const booking = (name = '周三例会', more: Partial<Thing> = {}): Thing
   ...more,
 })
 
-export const said = (text: string, files: readonly string[] = []): Entry => ({
+export const said = (
+  text: string,
+  files: readonly string[] = [],
+): Extract<Entry, { kind: 'user' }> => ({
   kind: 'user',
   id: `said:${text}`,
   text,
-  files: [...files],
+  files: files.map((name) => ({ name, icon: null, object: null })),
   on: [],
 })
 export const wrote = (text: string, cites: readonly Cited[] = []): Entry => ({
@@ -251,6 +254,7 @@ export const show = (
             visible: open.length > 0,
             open,
             kinds: [{ type: 'booking', label: '预订', icon: 'calendar-clock' }],
+            materials: [{ id: 'rooms/rules', icon: 'scroll-text', label: '会议室公约' }],
             allowed: [],
           }),
         getHere: () => Effect.succeed({ ...HERE, ...here }),

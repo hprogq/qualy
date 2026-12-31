@@ -2,6 +2,7 @@ import { Assistant } from '@qualy/plugin-assistant/plugin'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
+import { CHARTER } from '../items.ts'
 import { asks, changed } from './asks.ts'
 import { formulas } from './formula-ability.ts'
 import { items } from './item-ability.ts'
@@ -27,8 +28,9 @@ export const itemPlaces = Assistant.here(items, {
   },
   'assessment/batch-items': {
     offers: () => text(m.here_items),
-    asks: [asks.paste, asks.missing],
+    asks: [asks.clauses, asks.paste, asks.missing],
   },
+  [CHARTER]: { asks: [asks.clauses] },
   'assessment/batch-claims': READING,
   'assessment/batch-statistics': READING,
   'assessment/batch-results': READING,

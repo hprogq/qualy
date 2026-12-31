@@ -15,7 +15,7 @@ import { closeAbility, closeAll } from './server/closing.ts'
 import { usedSince } from './server/use.ts'
 import { Api } from '@qualy/api-kit/plugin'
 import { assistantApi } from './api.ts'
-import { config, placesProvider, provider } from './server/index.ts'
+import { config, materialsProvider, placesProvider, provider } from './server/index.ts'
 import { apiHandlers } from './server/handlers.ts'
 import { Decided } from './actions.ts'
 const m = messageRefs<typeof M>(import.meta.url)
@@ -68,6 +68,7 @@ export default Plugin.define(
   }),
   provider,
   placesProvider,
+  materialsProvider,
   Api.group(assistantApi, apiHandlers),
 )
 export { apiHandlers }

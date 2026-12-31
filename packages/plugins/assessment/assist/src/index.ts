@@ -1,8 +1,10 @@
 import { Plugin } from '@qualy/plugin-kit'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
-import { assistantCards, permissionOf } from '@qualy/ui-contract'
+import { assistantCards, assistantMaterials, permissionOf } from '@qualy/ui-contract'
 import { questionMakingSlot, questionReviewSlot } from '@qualy/plugin-assessment/surfaces'
 import { formulaReviewSlot } from '@qualy/plugin-assessment-formula/surfaces'
+import { CLAUSES } from './items.ts'
+import { clauses } from './server/clauses.ts'
 import { formulas, formulaTools } from './server/formula-ability.ts'
 import { items, itemTools } from './server/item-ability.ts'
 import { formulaPlaces, itemPlaces, regulationPlaces } from './server/places.ts'
@@ -37,6 +39,7 @@ const plugin = Plugin.define(
   regulationPlaces,
   itemPlaces,
   formulaPlaces,
+  clauses,
   Ui.surfaces({
     slots: [
       {
@@ -52,6 +55,13 @@ const plugin = Plugin.define(
         component: Ui.react('./client/ItemCard'),
         visibility: permissionOf('assessment.batch.manage'),
         order: 20,
+      },
+      {
+        key: assistantMaterials.key,
+        id: CLAUSES,
+        component: Ui.react('./client/ChooseClauses'),
+        visibility: permissionOf('assessment.batch.manage'),
+        order: 10,
       },
       {
         key: formulaReviewSlot.key,

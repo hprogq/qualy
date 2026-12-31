@@ -8,8 +8,9 @@ import {
   type ObjectDeclaration,
 } from '@qualy/plugin-ui-registry/objects'
 import type { PluginFeature } from '@qualy/plugin-kit'
-import { Assistant, type DeclaredPlaces } from '../../src/capability.ts'
+import { Assistant, type DeclaredMaterial, type DeclaredPlaces } from '../../src/capability.ts'
 import { Places, compilePlaces } from '../../src/server/here.ts'
+import { Materials, compileMaterials } from '../../src/server/materials.ts'
 import { rooms, say } from './rooms.ts'
 
 // What the made-up business says of its things without knowing that anybody
@@ -92,6 +93,43 @@ export const placesLayer = Layer.effect(
           offers: () => say('offers'),
           asks: [{ icon: 'scan-search', label: say('search') }],
         },
+      }),
+    ),
+  ]),
+)
+
+/** the house rules of a building, which can go along with a message; one of them is the owner's alone */
+export const RULES: Readonly<Record<string, { readonly text: string; readonly of?: string }>> = {
+  quiet: { text: '晚上八点以后保持安静。' },
+  keys: { text: '钥匙由管理员保管，借用须登记。', of: '管理员' },
+}
+export const RULEBOOK = 'rooms/rules'
+export const materialIn = (feature: PluginFeature) =>
+  (feature as unknown as { readonly value: DeclaredMaterial<never> }).value
+export const materialsLayer = Layer.effect(
+  Materials,
+  compileMaterials([
+    materialIn(
+      Assistant.material(rooms, {
+        id: RULEBOOK,
+        icon: 'scroll-text',
+        label: say('rules'),
+        read: Effect.succeed((chosen, { principal }) =>
+          Effect.succeed(
+            chosen.flatMap(({ id, within }) => {
+              const rule = RULES[id]
+              if (!rule || (rule.of !== undefined && within?.id !== principal.userId)) return []
+              return [
+                {
+                  name: id,
+                  cite: `《公约》${id}`,
+                  text: rule.text,
+                  object: { type: 'office', id: NORTH, name: '北楼' },
+                },
+              ]
+            }),
+          ),
+        ),
       }),
     ),
   ]),

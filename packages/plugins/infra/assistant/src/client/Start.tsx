@@ -125,7 +125,10 @@ const hello = (hour: number) =>
  * can do on the page that is open, and something to begin with there.
  */
 export function Start() {
-  const { here, begin } = useTalk()
+  const { here, begin, materials } = useTalk()
+  const asks = here?.asks.filter(
+    ({ material }) => material === null || materials.some(({ id }) => id === material.from),
+  )
   const now = useDocumentNow()
   const zone = useDocumentZone()
   const hour = Number(
@@ -147,9 +150,9 @@ export function Start() {
               {here.reader ? hello(hour)({ name: here.reader }) : m.hello()}
             </h2>
             <p {...stylex.props(s.offers)}>{m.offers({ offers: here.offers })}</p>
-            {here.asks.length > 0 && (
+            {!!asks?.length && (
               <div {...stylex.props(s.asks)}>
-                {here.asks.map((ask, at) => (
+                {asks.map((ask, at) => (
                   <button
                     key={`${ask.ability} ${ask.label}`}
                     type="button"

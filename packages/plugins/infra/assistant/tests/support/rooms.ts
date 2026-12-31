@@ -25,6 +25,7 @@ const WORDS = {
   starterHint: ['查看空闲时间', 'See what is free'],
   hereBooking: ['查看和调整{}的预订', 'see and move the booking of {}'],
   late: ['处理已过期的预订', 'See to a booking that is over'],
+  rules: ['会议室公约', 'House rules'],
   office: ['办公区', 'Office'],
   person: ['同事', 'Colleague'],
   room: ['会议室', 'Room'],

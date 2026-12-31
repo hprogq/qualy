@@ -126,6 +126,17 @@ export const aboveOf = (
 /** as many words as name what follows them, by how wide they are set */
 const NAMES_MOST = 48
 
+/** words that name what comes after them, and say nothing else */
+const isHeading = (words: string) =>
+  /[：:]\s*$/u.test(words) && !/[。；;，,]/u.test(words) && [...words].length * 2 <= NAMES_MOST
+
+/** what a clause is about, in a few words: as somebody said it, or as it begins itself */
+export const aboutOf = ({ topic, body }: Pick<Worded, 'topic' | 'body'>): string => {
+  if (topic !== '') return topic
+  const [first = ''] = body.split('\n')
+  return isHeading(first) ? first.replace(/[：:]\s*$/u, '') : ''
+}
+
 /**
  * Whether its words only name what stands under it: 加分情形： over a list of
  * them. They are set as a heading is.
@@ -137,10 +148,5 @@ export const headsOthers = (clauses: readonly Worded[], at: number): boolean => 
   const next = clauses[at + 1]
   // the clauses under it, or a table right below it
   const follows = others.length > 0 || (next !== undefined && next.depth > depth)
-  return (
-    follows &&
-    /[：:]\s*$/u.test(first) &&
-    !/[。；;，,]/u.test(first) &&
-    [...first].length * 2 <= NAMES_MOST
-  )
+  return follows && isHeading(first)
 }

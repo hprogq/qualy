@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { upload } from '@qualy/plugin-storage/client'
+import { assistantMaterials, type AssistantMaterial } from '@qualy/ui-contract'
 import {
+  PluginSurface,
   updateAssistant,
   useApi,
   useApiMutation,
@@ -18,9 +20,10 @@ import type { Answer, Send } from '../input.ts'
 import type { Here } from '../view.ts'
 import { client } from './api.ts'
 import { fail } from './acts.ts'
-import { dockIn, keep } from './dock-state.ts'
+import { dockIn, keep, type Chosen } from './dock-state.ts'
 import { Talking, type Look, type Outbox, type Talk } from './talk.ts'
 import { useChanges } from './use-changes.ts'
+import { useChoosing } from './use-choosing.ts'
 import { useDraft } from './use-draft.ts'
 import { useHere, useWhere } from './use-here.ts'
 import { useQuiz } from './use-quiz.ts'
@@ -33,6 +36,7 @@ type Sending =
       readonly answers?: undefined
       readonly text: string
       readonly files: readonly File[]
+      readonly materials: readonly Chosen[]
       readonly refs: readonly AssistantReference[]
       readonly ability: string | undefined
       readonly page: Send['page']
@@ -42,11 +46,14 @@ type Failure = AssistantRefused | ConversationFull
 export function TalkProvider({
   phone,
   kinds,
+  materials,
   children,
 }: {
   phone: boolean
   /** the kinds of thing there are, for one that is pointed at */
   kinds: readonly { readonly type: string; readonly icon: string }[]
+  /** what of the product can go along with a message */
+  materials: Talk['materials']
   children: ReactNode
 }) {
   const state = useAssistant()
@@ -60,7 +67,7 @@ export function TalkProvider({
   const [look, turnTo] = useState<Look>('talk')
   const [outbox, queue] = useState<Outbox | null>(null)
   const draft = useDraft()
-  const { text, edit, refs, refer, files, attach } = draft
+  const { text, edit, refs, refer, files, attach, materials: chosen, choose } = draft
   const where = useWhere()
   // the page somebody would not have go along, for as long as it is open
   const [left, leave] = useState<string | null>(null)
@@ -106,7 +113,7 @@ export function TalkProvider({
   // Unsent words are asked about in the panel itself before anything
   // replaces them; nothing else - a page changing beside it - can.
   const [discarding, confirmDiscard] = useState<(() => void) | null>(null)
-  const unsent = !!text.trim() || files.length > 0 || quiz.touched
+  const unsent = !!text.trim() || files.length > 0 || chosen.length > 0 || quiz.touched
   const guard = (go: () => void) => (unsent ? confirmDiscard(() => go) : go())
   const key = useRef('')
   const switchTo = (next: string) => {
@@ -215,6 +222,15 @@ export function TalkProvider({
             ...request,
             text: draft.text,
             ...(attachmentIds.length ? { attachmentIds } : {}),
+            ...(draft.materials.length
+              ? {
+                  materials: draft.materials.map(({ from, id, within }) => ({
+                    from,
+                    id,
+                    ...(within ? { within } : {}),
+                  })),
+                }
+              : {}),
             ...(draft.refs.length ? { references: draft.refs } : {}),
             ...(draft.page ? { page: draft.page } : {}),
             ...(draft.ability ? { ability: draft.ability } : {}),
@@ -232,6 +248,7 @@ export function TalkProvider({
       if (!draft.answers) {
         edit((now) => now || draft.text)
         attach((now) => (now.length ? now : draft.files))
+        choose((now) => (now.length ? now : draft.materials))
         refer((now) => (now.length ? now : draft.refs))
       }
       if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
@@ -301,7 +318,7 @@ export function TalkProvider({
   const [skipped, skip] = useState('')
   const answering = questions.length > 0 && skipped !== pendingKey
   const asking = !!quiz.question && !processing && answering
-  const valid = answering ? quiz.valid : !!text.trim() || files.length > 0
+  const valid = answering ? quiz.valid : !!text.trim() || files.length > 0 || chosen.length > 0
   const rename = useApiMutation({
     mutationFn: (input: { id: string; revision: number; title: string }) =>
       api.renameConversation({
@@ -311,17 +328,26 @@ export function TalkProvider({
     onError: fail,
     onSettled: refresh,
   })
-  const post = (words: string, ability: string | undefined) => {
+  const drawnBy = (from: string) => materials.find(({ id }) => id === from)?.icon ?? 'file-text'
+  const post = (words: string, ability: string | undefined, along = chosen) => {
     busy.current = true
     const on = refs.length ? [] : about ? [about] : []
-    queue({ revision, text: words, files: files.map((f) => f.name), on })
+    queue({
+      revision,
+      text: words,
+      files: [
+        ...files.map(({ name }) => ({ name, icon: null })),
+        ...along.map(({ name, from }) => ({ name, icon: drawnBy(from) })),
+      ],
+      on,
+    })
     const sent = page && {
       id: page.page,
       params: page.params,
       ...(page.unsaved ? { unsaved: true } : {}),
     }
     // the input is free for the next message as soon as this one is on its way
-    send.mutate({ text: words, files, refs, page: sent, ability })
+    send.mutate({ text: words, files, materials: along, refs, page: sent, ability })
     draft.clear()
   }
   const submit = () => {
@@ -340,9 +366,14 @@ export function TalkProvider({
     })
     send.mutate({ answers })
   }
+  // what of the product goes along is chosen in a window of its plugin's; it
+  // stays drawn until it has gone away
+  const [choosing, chooseFrom] = useChoosing()
   /** what is offered to begin with: sent as it is, or put before the reader to say the rest */
-  const begin = ({ ability, says, write }: Here['asks'][number]) => {
+  const begin = (ask: Here['asks'][number]) => {
+    const { ability, says, write, material } = ask
     if (locked || busy.current) return
+    if (material) return chooseFrom(material.from, ask)
     if (!write) return post(says, ability)
     draft.begin(ability, write.wants ?? undefined)
     edit(write.fill)
@@ -381,6 +412,8 @@ export function TalkProvider({
         : undefined,
     again: retry.isPending ? undefined : () => retry.mutate(),
     begin,
+    materials,
+    choose: chooseFrom,
     permit: (decision) => {
       if (permission) permit.mutate({ messageId: permission.messageId, decision })
     },
@@ -410,6 +443,41 @@ export function TalkProvider({
         onCancel={() => confirmDiscard(null)}
       />
       {children}
+      {choosing && (
+        <PluginSurface
+          key={choosing.turn}
+          surface={{ kind: 'slot', slot: assistantMaterials.key, id: choosing.from }}
+          props={{
+            context: {
+              open: choosing.open,
+              held: chosen.filter(({ from }) => from === choosing.from),
+              act: choosing.ask?.material?.act ?? null,
+              onTake: (taken: readonly AssistantMaterial[]) => {
+                const along = taken.map((one) => ({ ...one, from: choosing.from }))
+                const { ask } = choosing
+                if (ask) return post(ask.says, ask.ability, along)
+                choose([...chosen.filter(({ from }) => from !== choosing.from), ...along])
+                hand((n) => n + 1)
+              },
+              onClose: choosing.close,
+            },
+          }}
+          loading={null}
+          fallback={() => <NotChosen onClose={choosing.close} />}
+          missing={<NotChosen onClose={choosing.close} />}
+        />
+      )}
     </Talking>
   )
+}
+
+/** a window that did not come up is not waited for */
+function NotChosen({ onClose }: { onClose: () => void }) {
+  const gone = useRef(onClose)
+  gone.current = onClose
+  useEffect(() => {
+    fail()
+    gone.current()
+  }, [])
+  return null
 }

@@ -240,6 +240,8 @@
   "pick_none": "There is no regulation to refer to",
   "pick_noneHint": "Publish one in the library, or have another unit share theirs.",
   "pick_says": "{count, number} chosen. Participants can read the clauses an item refers to.",
+  "choose_says": "{count, plural, one {# clause chosen} other {# clauses chosen}}",
+  "choose_go": "Add",
   "pick_full": "{count, number} chosen, which is as many as there can be",
   "pick_go": "Refer to them",
   "about_field": "About “{name}”",

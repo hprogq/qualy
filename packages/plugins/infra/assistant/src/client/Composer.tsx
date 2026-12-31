@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { Written } from '@qualy/ui/written'
@@ -151,11 +152,12 @@ const s = stylex.create({
 export function Composer() {
   const talk = useTalk()
   const { draft, quiz, asking, about, processing, locked, valid, input, submit } = talk
-  const { text, edit, refs, refer, files, attach, take, wants } = draft
+  const { text, edit, refs, refer, files, attach, take, materials, choose, wants } = draft
   const { question, selected, note, position, last, move, canAdvance } = quiz
   const chooser = useRef<HTMLInputElement>(null)
   const [over, hover] = useState(false)
-  const carries = !asking && (!!about || refs.length > 0 || files.length > 0)
+  const carries =
+    !asking && (!!about || refs.length > 0 || files.length > 0 || materials.length > 0)
   const box = (
     <div {...stylex.props(s.box, asking && s.boxOn, over && s.over)}>
       {carries && (
@@ -176,6 +178,19 @@ export function Composer() {
               name={x.position ? m.placed({ name: x.name, position: x.position }) : x.name}
               removes={m.remove({ name: x.name })}
               onRemove={() => refer(refs.filter((y) => y !== x))}
+            />
+          ))}
+          {materials.map((one) => (
+            <Tag
+              key={one.id}
+              icon={
+                <TagIcon
+                  name={talk.materials.find(({ id }) => id === one.from)?.icon ?? 'file-text'}
+                />
+              }
+              name={one.name}
+              removes={m.remove({ name: one.name })}
+              onRemove={() => choose(materials.filter((y) => y !== one))}
             />
           ))}
           {files.map((f) => (
@@ -320,6 +335,7 @@ export function Composer() {
 
 /** what can go along with a message, besides the page it is written on */
 function Materials({ onFile }: { onFile: () => void }) {
+  const { materials, choose } = useTalk()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -338,6 +354,12 @@ function Materials({ onFile }: { onFile: () => void }) {
           <PaperclipIcon />
           {m.upload()}
         </DropdownMenuItem>
+        {materials.map(({ id, icon, label }) => (
+          <DropdownMenuItem key={id} onSelect={() => choose(id)}>
+            <NamedIcon name={icon} />
+            {label}
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   )

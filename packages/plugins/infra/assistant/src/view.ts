@@ -42,7 +42,8 @@ const Said = S.Struct({
   kind: S.Literal('user'),
   id,
   text: S.String,
-  files: S.Array(S.String),
+  /** what went along: files of their own, and texts of the product's, which have a drawing and a page */
+  files: S.Array(S.Struct({ name: S.String, icon: S.NullOr(S.String), object: S.NullOr(Thing) })),
   /** what they pointed at; where they were, if they pointed at nothing */
   on: S.Array(S.Struct({ icon: S.String, name: S.String })),
 })
@@ -143,7 +144,7 @@ export const Overview = S.Struct({
     S.Struct({ operation: S.String, objects: S.NonEmptyArray(Thing), note: S.String }),
   ),
   decisions: S.Array(S.Struct({ statement: S.String, evidence: S.String })),
-  sources: S.Array(S.String),
+  sources: S.Array(S.Struct({ icon: S.String, name: S.String })),
   /** what the assistant may go on doing here without asking; for one object, or for all */
   grants: S.Array(S.Struct({ change: S.Int, operation: S.String, object: S.NullOr(S.String) })),
 })
@@ -179,8 +180,10 @@ export const Here = S.Struct({
       hint: S.NullOr(S.String),
       /** there is more to be said first: what the input begins with, and what it asks for while empty */
       write: S.NullOr(S.Struct({ fill: S.String, wants: S.NullOr(S.String) })),
-      /** what has material chosen for it first */
-      material: S.NullOr(S.TemplateLiteral([S.String, '/', S.String])),
+      /** what goes along is chosen first, in the window of this item, whose key sends it */
+      material: S.NullOr(
+        S.Struct({ from: S.TemplateLiteral([S.String, '/', S.String]), act: S.String }),
+      ),
       /** something on the page waits to be seen to */
       due: S.Boolean,
     }),

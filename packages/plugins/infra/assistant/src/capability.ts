@@ -66,8 +66,12 @@ export interface Ask {
   readonly fill?: Text
   /** the same where there is no beginning to give: what the empty input says of what to write */
   readonly wants?: Text
-  /** they choose material first: the item of `assistantMaterials` that has it chosen */
-  readonly material?: NamespacedId
+  /** they choose material first (`Assistant.material`), and that begins it */
+  readonly material?: {
+    readonly from: NamespacedId
+    /** what the key of the window is called, which sends it */
+    readonly act: Text
+  }
 }
 
 /** One that depends on what is on the page. */
@@ -104,6 +108,53 @@ export interface DeclaredPlaces<R = unknown> {
 
 export const PlaceDeclarations = ExtensionPoint.make<DeclaredPlaces>(
   '@qualy/plugin-assistant/places',
+  { phase: 'runtime' },
+)
+
+/** One text that was chosen to go along with a message, all of it. */
+export interface MaterialText {
+  /** what it is called where it was chosen */
+  readonly name: string
+  /** the one name it has among all there are, by which a reply can speak of it */
+  readonly cite: string
+  readonly text: string
+  /** what it is a part of, whose page shows it there */
+  readonly object?: Omit<Target, 'version'> & { readonly type: string; readonly id: string }
+}
+
+/**
+ * Something of the product's that people can send along with a message, as
+ * they can a file: chosen in a window of the plugin that declares it, and read
+ * here when it is sent, by what the sender may read. It is theirs from then
+ * on, like anything else they wrote.
+ */
+export interface MaterialDefinition<R = never> {
+  /** the item of `assistantMaterials` whose window it is chosen in */
+  readonly id: NamespacedId
+  readonly icon: string
+  readonly label: Text
+  /** in the order they were chosen; what is not there for the sender is left out */
+  readonly read: Effect.Effect<
+    (
+      chosen: readonly {
+        readonly id: string
+        readonly within?: { readonly type: string; readonly id: string } | undefined
+      }[],
+      reader: ObjectReader,
+    ) => Effect.Effect<readonly MaterialText[], unknown>,
+    never,
+    R
+  >
+}
+
+export interface DeclaredMaterial<R = unknown> {
+  /** it is offered to whoever can use this ability */
+  readonly ability: string
+  readonly material: MaterialDefinition<R>
+}
+
+export const MaterialDeclarations = ExtensionPoint.make<DeclaredMaterial>(
+  '@qualy/plugin-assistant/materials',
   { phase: 'runtime' },
 )
 
@@ -614,4 +665,9 @@ export const Assistant = {
       ability: ability.code,
       places,
     }),
+  /** something that can go along with a message, for whoever can use this ability */
+  material: <Services = never>(
+    { ability }: { readonly ability: DeclaredAbility },
+    material: MaterialDefinition<Services>,
+  ): PluginFeature => Plugin.contribute(MaterialDeclarations, { ability: ability.code, material }),
 }

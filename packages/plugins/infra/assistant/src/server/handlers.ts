@@ -6,6 +6,7 @@ import { CurrentDisplayName, CurrentUser } from '@qualy/auth-contract/session'
 import { assistantApi } from '../api.ts'
 import { Conversations } from './conversations.ts'
 import { hereFor } from './here.ts'
+import { broughtBy, materialsFor } from './materials.ts'
 import { openedPage } from './where.ts'
 
 /** who asks, of whom, and in which language the answer is */
@@ -14,7 +15,11 @@ const asked = Effect.all({ service: Conversations, as: CurrentUser, locale: requ
 export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assistant', (handlers) =>
   handlers
     .handle('listAbilities', () =>
-      asked.pipe(Effect.flatMap(({ service, as, locale }) => service.abilities(as, locale))),
+      Effect.gen(function* () {
+        const { service, as, locale } = yield* asked
+        const abilities = yield* service.abilities(as, locale)
+        return { ...abilities, materials: yield* materialsFor(as, locale) }
+      }),
     )
     .handle('getHere', ({ query }) =>
       Effect.gen(function* () {
@@ -55,11 +60,12 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     .handle('removeConversation', ({ params }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.remove(as, params.id))),
     )
-    .handle('sendMessage', ({ params, payload: { page, ...said } }) =>
+    .handle('sendMessage', ({ params, payload: { page, materials = [], ...said } }) =>
       Effect.gen(function* () {
         const { service, as, locale } = yield* asked
         const opened = page && (yield* openedPage({ principal: as, locale }, page))
-        return yield* service.send(as, params.id, { ...said, page: opened }, locale)
+        const brought = yield* broughtBy(as, locale, materials)
+        return yield* service.send(as, params.id, { ...said, page: opened, brought }, locale)
       }),
     )
     .handle('getFile', ({ params }) =>

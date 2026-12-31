@@ -78,6 +78,39 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
     expect(seen.none).toEqual([])
   })
 
+  it('are handed on as somebody chose them, as far as they may read them', async () => {
+    const given = await inWorld('rg-chosen', (w) =>
+      Effect.gen(function* () {
+        const { training, travel } = yield* library(w)
+        const clausesOf = (charterId: string) =>
+          Effect.map(w.charters.clausesFor(w.admin, w.batchId, charterId), (all) =>
+            all.filter(({ kind }) => kind === 'clause').map(({ id }) => id),
+          )
+        const [first, , third] = yield* clausesOf(training)
+        const [approval] = yield* clausesOf(travel)
+        const luo = w.principal(w.users.luo)
+        const wanted = [{ id: third! }, { id: approval!, batchId: w.batchId }, { id: first! }]
+        const nowhere = { id: '0199a0b0-0000-7000-8000-0000000000ff' }
+        return {
+          kept: yield* w.regulations.chosen(w.admin, [...wanted, nowhere], 'zh-CN'),
+          // one that files does not run the round, whatever they say of it
+          filed: yield* w.regulations.chosen(
+            luo,
+            wanted.map((one) => ({ ...one, batchId: w.batchId })),
+            'zh-CN',
+          ),
+        }
+      }),
+    )
+    expect(given.kept.map(({ cite, name, charter }) => [cite, name, charter])).toEqual([
+      ['《培训管理办法》第三条', '第三条', '培训管理办法'],
+      ['《出差管理办法》第一条', '第一条', '出差管理办法'],
+      ['《培训管理办法》第一条', '第一条', '培训管理办法'],
+    ])
+    expect(given.kept[0]!.text).toBe('本办法由人力部门负责解释。')
+    expect(given.filed).toEqual([])
+  })
+
   it('are read on where they are open, and otherwise clause by clause', async () => {
     const read = await inWorld('rg-read', (w) =>
       Effect.gen(function* () {

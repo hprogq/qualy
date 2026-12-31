@@ -240,6 +240,8 @@
   "pick_none": "没有可以引用的章程",
   "pick_noneHint": "在章程库中发布章程，或请其他单位共享后，即可引用。",
   "pick_says": "已选择 {count, number} 条，参评人可以查看引用的条款",
+  "choose_says": "已选择 {count} 条",
+  "choose_go": "添加",
   "pick_full": "已选择 {count, number} 条，达到上限",
   "pick_go": "引用",
   "about_field": "与“{name}”有关",

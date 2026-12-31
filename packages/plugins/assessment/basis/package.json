@@ -34,6 +34,7 @@
       "default": "./src/client/bench/ClaimBasis.tsx"
     },
     "./client/bench/ClausePiece": "./src/client/bench/ClausePiece.tsx",
+    "./client/choose-clauses": "./src/client/choosing/ChooseClauses.tsx",
     "./client/points/RoundPoints": {
       "react-server": "./src/client/points/RoundPoints.server.tsx",
       "default": "./src/client/points/RoundPoints.tsx"

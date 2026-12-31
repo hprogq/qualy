@@ -19,7 +19,8 @@ import { boundRows, inMarkdown, quoted, type Said } from '../charters/binding.ts
 import { libraryContext } from '../charters/context.ts'
 import { type ClauseRow, clausesIn } from '../charters/db.ts'
 import { placed } from '../charters/places.ts'
-import { allOver, isTop, readOut } from '../charters/tree.ts'
+import { Charters } from '../charters/service.ts'
+import { aboutOf, allOver, isTop, readOut } from '../charters/tree.ts'
 import { CharterNotFound } from '../errors.ts'
 import { type CitedClause, type HeldClause, Regulations } from '../plugin.ts'
 import { findClauses } from '../search/finding.ts'
@@ -95,6 +96,7 @@ const underTheirs = (
 const make = Effect.gen(function* () {
   const { withDb, access, llm } = yield* libraryContext
   const readers = yield* AssessmentReaders
+  const charters = yield* Charters
 
   /** the clauses the questions somebody is shown go by */
   const boundTo = (tenantId: string, questions: readonly ShownQuestion[]) =>
@@ -204,6 +206,44 @@ const make = Effect.gen(function* () {
       )
     }),
 
+    chosen: Effect.fn('Regulations.chosen')(function* (as, wanted, locale) {
+      const rounds = new Map<string, string[]>()
+      for (const { id, batchId } of wanted)
+        if (batchId !== undefined) rounds.set(batchId, [...(rounds.get(batchId) ?? []), id])
+      // a round that is not theirs to run has none for them
+      const named = yield* Effect.forEach(rounds, ([batchId, ids]) =>
+        charters.named(as, batchId, ids).pipe(
+          Effect.map((rows) => rows.map(({ id }) => id)),
+          Effect.orElseSucceed((): readonly string[] => []),
+        ),
+      )
+      return yield* withDb(
+        Effect.gen(function* () {
+          const library = yield* kept(as)
+          const ids = wanted.map(({ id }) => id)
+          const own = yield* shelf.query((k) =>
+            sql<{ id: string }>`
+              select l.id from charter_clauses l
+              where l.tenant_id = ${as.tenantId} and l.id = any(${ids}::uuid[])
+                and l.edition_id in (${library})
+            `
+              .execute(k as never)
+              .then(({ rows }) => rows),
+          )
+          const may = new Set([...named.flat(), ...own.map(({ id }) => id)])
+          const rows = yield* quoted(
+            as.tenantId,
+            ids.filter((id) => may.has(id)),
+          )
+          return rows.map((row) => ({
+            ...cited(row, locale),
+            name: [nameOf(row, locale), aboutOf(row)].filter((one) => one !== '').join(' '),
+            text: cut(row.body, PAGE_LETTERS),
+          }))
+        }),
+      )
+    }),
+
     ofQuestion: Effect.fn('Regulations.ofQuestion')(function* (as, itemId, locale) {
       const { batchId } = yield* readers.ofQuestion(as.tenantId, itemId, as)
       const rows = yield* withDb(boundRows(as.tenantId, batchId, itemId))
@@ -276,5 +316,14 @@ const make = Effect.gen(function* () {
 export const regulationsLayer: Layer.Layer<
   Regulations,
   never,
-  Orm | Rbac | Audit | Storage | Documents | Secrets | Llm | LlmFeatures | AssessmentReaders
+  | Orm
+  | Rbac
+  | Audit
+  | Storage
+  | Documents
+  | Secrets
+  | Llm
+  | LlmFeatures
+  | AssessmentReaders
+  | Charters
 > = Layer.effect(Regulations, make)

@@ -248,9 +248,8 @@ export const stackFor = (url: string, provider = model()) => {
     Effect.map(takeBasis, (writer) => QuestionPartWriters.of_(new Map([[PART, writer]]))),
   )
   return taking.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(reviewPointsLayer, chartersLayer, basisReadingLayer, regulationsLayer),
-    ),
+    Layer.provideMerge(Layer.mergeAll(reviewPointsLayer, basisReadingLayer, regulationsLayer)),
+    Layer.provideMerge(chartersLayer),
     Layer.provideMerge(dictionariesLayer),
     Layer.provideMerge(Layer.mergeAll(configurationAccessLayer, itemCandidatesLayer, readersLayer)),
     Layer.provideMerge(

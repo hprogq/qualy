@@ -404,6 +404,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
 
   // contract leaves: what a plugin publishes FOR its neighbours
   '@qualy/plugin-assessment/terms': 'catalog references for assessment terminology',
+  '@qualy/plugin-assessment-basis/client/choose-clauses':
+    'the window clauses are chosen in, for whatever goes on with them',
   '@qualy/plugin-assessment-formula/terms': 'catalog references for formula terminology',
   '@qualy/plugin-llm/api': 'the feature notice and user acknowledgement contract',
   '@qualy/plugin-assessment-formula/api':

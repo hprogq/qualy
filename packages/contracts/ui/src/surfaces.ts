@@ -71,6 +71,7 @@ export interface UiSlotContextTypes {
   'app-shell/dock': undefined
   'app-shell/over-page': undefined
   'assistant/card': AssistantCardContext
+  'assistant/material': AssistantMaterialContext
   'app-shell/user-menu': undefined
   'app-shell/drawer-identity': undefined
   'app-shell/drawer-account': undefined
@@ -934,6 +935,31 @@ export interface AssistantCardContext {
   readonly review: (() => void) | null
   /** it is being looked at there: say how to go on instead of drawing the contents */
   readonly reviewing: boolean
+}
+
+/**
+ * Something of the product's that can go along with a message, besides a file:
+ * a window it is chosen in, of the plugin that has it. The item's id is what
+ * it is declared under, and one of them is drawn at a time.
+ */
+export const assistantMaterials = defineUiSlot({ key: 'assistant/material', cardinality: 'many' })
+
+/** a piece of it by what it is called there; what it says is read when it is sent */
+export interface AssistantMaterial {
+  readonly id: string
+  readonly name: string
+  /** what it was chosen in, where that is why the reader may have it */
+  readonly within?: { readonly type: string; readonly id: string } | undefined
+}
+export interface AssistantMaterialContext {
+  /** false while the window goes away */
+  readonly open: boolean
+  /** what goes along by now */
+  readonly held: readonly AssistantMaterial[]
+  /** what its key is called where it begins something at once; it adds to a message otherwise */
+  readonly act: string | null
+  readonly onTake: (chosen: readonly AssistantMaterial[]) => void
+  readonly onClose: () => void
 }
 
 export const appDock = defineUiSlot({ key: 'app-shell/dock', cardinality: 'many' })

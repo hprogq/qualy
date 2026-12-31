@@ -37,6 +37,14 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
       open: S.Array(S.String),
       /** the kinds of thing there are, for what a page points at before anything was said */
       kinds: S.Array(S.Struct({ type: S.String, label: S.String, icon: S.String })),
+      /** what of the product can go along with a message, by the window it is chosen in */
+      materials: S.Array(
+        S.Struct({
+          id: S.TemplateLiteral([S.String, '/', S.String]),
+          icon: S.String,
+          label: S.String,
+        }),
+      ),
       /** what they have allowed, whether or not it can be used now */
       allowed: S.Array(Ability),
     }),

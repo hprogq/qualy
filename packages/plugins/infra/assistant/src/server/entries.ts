@@ -21,16 +21,17 @@ import type { Doing } from './along.ts'
 import { changesIn, type ChangeRow, type Line } from './changes.ts'
 import type { Message } from './db.ts'
 import {
+  type Came,
   begunWith,
   cameOf,
   decode,
+  fileIn,
   gateOf,
   isAnswer,
   isCut,
   offerOf,
   saidOf,
   stoppedOf,
-  type Came,
 } from './log.ts'
 import { isPlatform } from './tools.ts'
 import { DECLINED, type Standing } from './transcript.ts'
@@ -332,7 +333,14 @@ export const project = (input: {
         kind: 'user',
         id,
         text: typed,
-        files: [...attachments],
+        files: attachments.map((one, at) => {
+          if (typeof one === 'string') return { name: one, icon: null, object: null }
+          const { name, cite, icon, object } = one
+          const about = thing(object?.type, object)
+          // a reply may name it as it was called for the model, and it can be read there
+          found.set(cite, { name: cite, text: fileIn(row, at)?.text ?? '', object: about })
+          return { name, icon, object: about }
+        }),
         on: references.length
           ? references.map(({ type, name, position }) => ({
               icon: kinds.get(type)?.icon ?? 'file-text',
@@ -427,7 +435,10 @@ export const project = (input: {
     overview: {
       goal,
       decisions,
-      sources: sources.map(({ name }) => name),
+      sources: sources.map(({ type, name, position }) => ({
+        icon: kinds.get(type)?.icon ?? 'file-text',
+        name: position ? say(text(m.placed, { name, position })) : name,
+      })),
       results: came.flatMap((result) => {
         const [first, ...others] = result.objects.flatMap((one) => thing(one.type, one) ?? [])
         return first

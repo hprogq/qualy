@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
@@ -7,6 +7,7 @@ import { AiStar } from '@qualy/ui/ai-star'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
+import { assistantMaterials } from '@qualy/ui-contract'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import {
   updateAssistant,
@@ -14,6 +15,7 @@ import {
   useApiMutation,
   useAssistant,
   useHydrating,
+  useManifest,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
 import { useAbilities, useNotice } from './access.ts'
@@ -175,6 +177,8 @@ const s = stylex.create({
   },
 })
 
+const NONE: readonly never[] = []
+
 /** whether the panel floats over the page as the window stands now */
 export const floats = (form: Form | undefined) =>
   form === 'half' ||
@@ -184,6 +188,13 @@ export default function Panel() {
   const state = useAssistant()
   const notice = useNotice()
   const abilities = useAbilities()
+  // what goes along is chosen in a window, which not every reader has
+  const windows = useManifest().slots[assistantMaterials.key]
+  const all = abilities.data?.materials
+  const materials = useMemo(
+    () => (all ?? NONE).filter(({ id }) => windows?.some((one) => one.id === id)),
+    [all, windows],
+  )
   const api = useApi(client)
   const cache = useQueryClient()
   const hydrating = useHydrating()
@@ -296,7 +307,7 @@ export default function Panel() {
     </>
   )
   return seen ? (
-    <TalkProvider phone={hand} kinds={abilities.data?.kinds ?? []}>
+    <TalkProvider phone={hand} kinds={abilities.data?.kinds ?? NONE} materials={materials}>
       {drawn}
       {hand && <Told />}
     </TalkProvider>

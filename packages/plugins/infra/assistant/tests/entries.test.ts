@@ -115,7 +115,7 @@ describe('what a reader gets of a conversation', () => {
   it('is what happened, in the words of its abilities, and none of the machinery', () => {
     const { entries } = show(talk)
     expect(entries).toMatchObject([
-      { kind: 'user', text: '我的预订改到周五，行吗？', files: ['议程.txt'] },
+      { kind: 'user', text: '我的预订改到周五，行吗？', files: [{ name: '议程.txt', icon: null }] },
       {
         kind: 'step',
         state: 'done',
@@ -533,7 +533,7 @@ describe('the overview', () => {
     expect(overview).toMatchObject({
       goal: '安排周会',
       decisions: [{ statement: '几个人？' }, { statement: '哪一间？' }],
-      sources: ['议程.txt'],
+      sources: [{ icon: 'file-text', name: '议程.txt' }],
       results: [
         { operation: '预订会议室', objects: [{ id: 'b-9' }], note: '周会用' },
         { operation: '预订会议室', objects: [{ id, name: '旧名字' }], note: '' },

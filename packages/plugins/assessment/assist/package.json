@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./client/ChooseClauses": "./src/client/ChooseClauses.tsx",
     "./client/DraftItems": "./src/client/DraftItems.tsx",
     "./client/FormulaCard": {
       "react-server": "./src/client/FormulaCard.server.tsx",

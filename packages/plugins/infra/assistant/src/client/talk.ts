@@ -1,4 +1,5 @@
 import { createContext, use, type RefObject } from 'react'
+import type { NamespacedId } from '@qualy/ui-contract'
 import type { Here } from '../view.ts'
 import type { useChanges } from './use-changes.ts'
 import type { Draft } from './use-draft.ts'
@@ -19,7 +20,7 @@ export type Look = 'talk' | 'history' | 'work' | 'info'
 export interface Outbox {
   readonly revision: number
   readonly text: string
-  readonly files?: readonly string[]
+  readonly files?: readonly { readonly name: string; readonly icon: string | null }[]
   readonly on?: readonly { readonly icon: string; readonly name: string }[]
   readonly pairs?: readonly { readonly question: string; readonly answer: string }[]
 }
@@ -58,6 +59,14 @@ export interface Talk {
   readonly stop: (() => void) | undefined
   readonly again: (() => void) | undefined
   readonly begin: (ask: Here['asks'][number]) => void
+  /** what of the product can go along with a message */
+  readonly materials: readonly {
+    readonly id: NamespacedId
+    readonly icon: string
+    readonly label: string
+  }[]
+  /** opens the window it is chosen in; `ask` is what choosing begins, where it does */
+  readonly choose: (from: NamespacedId, ask?: Here['asks'][number]) => void
   readonly permit: (decision: 'allow' | 'decline') => void
   readonly permitting: boolean
   readonly changes: ReturnType<typeof useChanges>
