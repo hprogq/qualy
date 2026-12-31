@@ -101,6 +101,10 @@ const PAGES = [
   pageOf('people/card', '/people/:personId', 'Colleague', {
     object: { type: 'person', param: 'personId' },
   }),
+  pageOf('people/booking', '/people/:personId/bookings/:bookingId', 'Booking of a colleague', {
+    object: { type: 'booking', param: 'bookingId' },
+    within: { type: 'person', param: 'personId' },
+  }),
   pageOf('rooms/admin', '/rooms/admin', 'Room administration', {
     visibility: permissionOf('rooms.administer'),
   }),

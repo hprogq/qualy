@@ -24,8 +24,8 @@ const PLAIN = 'file-text'
 export interface Opened extends Page {
   readonly title: string
   readonly icon: string
-  /** it is about somebody: what they are called stays on their reader's screen */
-  readonly person: boolean
+  /** the kinds on it that are people: what they are called stays on their reader's screen */
+  readonly people: ReadonlySet<string>
   /** one of the things of a change is on it, which is not there yet */
   readonly proposal?: ReturnType<typeof proposalIn>
   readonly unsaved: boolean
@@ -51,6 +51,12 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
     )
   }
   const [object, within] = yield* Effect.all([named(page.object), named(page.within)])
+  const people = new Set(
+    [object, within].flatMap((one) =>
+      one && objects.kinds.get(one.type)?.person ? [one.type] : [],
+    ),
+  )
+  const kept = within && !people.has(within.type) ? { within: placeOf(within) } : {}
   const entry = navigationCollections
     .flatMap((key) => (collections[key] ?? []) as readonly NavigationItem[])
     .find(({ target }) => target.kind === 'page' && target.pageId === page.id)
@@ -59,19 +65,19 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
     params: where.params,
     title: page.title ?? '',
     icon: entry?.icon ?? PLAIN,
-    ...(object ? { object: { ...object, ...(within ? { within: placeOf(within) } : {}) } } : {}),
+    ...(object ? { object: { ...object, ...kept } } : {}),
     ...(within ? { within: { ...placeOf(within), name: within.name } } : {}),
     proposal: proposalIn((page.object && where.params[page.object.param]) ?? ''),
-    person: !!object && !!objects.kinds.get(object.type)?.person,
+    people,
     unsaved: where.unsaved ?? false,
   } satisfies Opened
 })
 const placeOf = ({ type, id }: { readonly type: string; readonly id: string }) => ({ type, id })
 
 /** what is said of it to a model: names, and nothing of a person */
-export const whereabouts = ({ id, object, proposed, within, person, unsaved }: Opened) => ({
+export const whereabouts = ({ id, object, proposed, within, people, unsaved }: Opened) => ({
   id,
-  ...(object ? { object: person ? { type: object.type } : object } : {}),
+  ...(object ? { object: people.has(object.type) ? { type: object.type } : object } : {}),
   ...(proposed
     ? {
         proposed: {
@@ -80,7 +86,7 @@ export const whereabouts = ({ id, object, proposed, within, person, unsaved }: O
         },
       }
     : {}),
-  ...(within ? { within } : {}),
+  ...(within ? { within: people.has(within.type) ? { type: within.type } : within } : {}),
   ...(unsaved
     ? { unsaved: 'There are changes on it that are not saved; tools read what is.' }
     : {}),

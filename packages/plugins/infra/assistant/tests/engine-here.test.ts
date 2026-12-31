@@ -98,6 +98,25 @@ describe.runIf(postgresAvailable)('the page somebody has open', () => {
     )
   })
 
+  it('says no more of a person whose thing it is about', async () => {
+    const provider = script(writes('好的。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, book } = yield* begin()
+        const bookingId = yield* book('二楼小会议室', '周四')
+        yield* say('改到周五', {
+          page: { id: 'people/booking', params: { personId: NORTH, bookingId } },
+        })
+        const { said } = sent(provider.requests[0]!)
+        expect(said.at(-1)).toContain('"within":{"type":"person"}')
+        expect(said.at(-1)).toContain('二楼小会议室')
+        expect(JSON.stringify(provider.requests[0]!.body)).not.toContain('周同事')
+        expect(JSON.stringify(provider.requests[0]!.body)).not.toContain(NORTH)
+      }),
+    )
+  })
+
   it('is offered something by one ability once', async () => {
     const twice = placesIn(Assistant.here(rooms, { booking: { asks: [] } }))
     const build = Effect.exit(compilePlaces([twice, twice]))
