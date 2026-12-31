@@ -6,7 +6,7 @@ import type { StyleXStyles } from '@stylexjs/stylex'
 
 import { marks } from '../../theme/marks.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
-import { useRailList } from './list.ts'
+import { railOpen, useRailList } from './list.ts'
 import { rail as at } from './widths.stylex.ts'
 
 // The entries beside a sheet of paper, the chosen one of a piece with it.
@@ -44,17 +44,6 @@ const styles = stylex.create({
     flexShrink: 0,
     flexDirection: 'column',
     paddingInlineStart: { default: 12, [at.slim]: 8 },
-  },
-  scrolls: {
-    minHeight: 0,
-    flexShrink: 1,
-    overflowX: 'hidden',
-    overflowY: 'auto',
-    overscrollBehaviorY: 'none',
-    scrollbarWidth: 'none',
-    // for the first and the last to turn into the paper as any other does
-    paddingBlockStart: 12,
-    paddingBlockEnd: 12,
   },
   entry: {
     position: 'relative',
@@ -280,13 +269,9 @@ export function RailList({
   xstyle?: StyleXStyles
 }) {
   const list = useRef<HTMLElement>(null)
-  useRailList(list, { chosen: '[data-rail-chosen]', scrolls })
+  const worn = useRailList(list, { chosen: '[data-rail-chosen]', scrolls })
   return (
-    <nav
-      ref={list}
-      aria-label={label}
-      {...stylex.props(styles.list, scrolls && styles.scrolls, xstyle)}
-    >
+    <nav ref={list} aria-label={label} {...stylex.props(styles.list, worn, xstyle)}>
       {children}
     </nav>
   )
@@ -368,7 +353,11 @@ export function RailEntry({
       {...stylex.props(styles.entry, tall && styles.tall, chosen && styles.chosen)}
     >
       {chosen && (
-        <span aria-hidden data-rail-mark="" {...stylex.props(styles.mark, inset && styles.inset)} />
+        <span
+          aria-hidden
+          data-rail-mark=""
+          {...stylex.props(styles.mark, railOpen, inset && styles.inset)}
+        />
       )}
       {link === undefined ? (
         <button

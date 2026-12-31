@@ -159,7 +159,10 @@ describe('the pages of a question', () => {
     expect(at(key.element()).bottom).toBeLessThanOrEqual(at(frame).bottom)
     const last = railKey('versions').element()
     expect(at(last).bottom).toBeGreaterThan(at(key.element()).top)
-    last.closest('nav')!.scrollTop = 1000
+    const list = last.closest('nav')!
+    // it is held at the page that is open for the moment it comes in
+    await expect.poll(() => getComputedStyle(list).scrollSnapType).toBe('none')
+    list.scrollTop = 1000
     expect(at(last).bottom).toBeLessThanOrEqual(at(key.element()).top)
   })
 

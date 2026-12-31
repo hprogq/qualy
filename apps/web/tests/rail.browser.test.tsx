@@ -42,6 +42,8 @@ const ends = () => {
   ].map(([, much]) => Number(much))
   return { above, below }
 }
+/** it is held at the open entry for the moment it comes in */
+const free = () => expect.poll(() => getComputedStyle(list()).scrollSnapType).toBe('none')
 /** how far one of them stands from the top and from the foot of its room */
 const clear = (at: number) => {
   const [room, one] = [list().getBoundingClientRect(), entries()[at]!.getBoundingClientRect()]
@@ -52,6 +54,7 @@ describe('a rail longer than its room', () => {
   it('fades out where there is more of it, and nowhere once all of it is there', async () => {
     const { rerender } = await render(<Beside open={0} tall={400} />)
     await expect.poll(ends).toEqual({ above: 0, below: 44 })
+    await free()
     // it comes over the first of them no faster than that goes out of sight
     list().scrollTop = 10
     await expect.poll(ends).toEqual({ above: 10, below: 44 })
@@ -74,6 +77,7 @@ describe('a rail longer than its room', () => {
   it('shows the open one, whichever that is, clear of what fades', async () => {
     const { rerender } = await render(<Beside open={14} tall={400} />)
     await expect.poll(() => clear(14)).toBeGreaterThanOrEqual(43)
+    await free()
     await rerender(<Beside open={5} tall={400} />)
     await expect.poll(() => clear(5)).toBeGreaterThanOrEqual(43)
     await rerender(<Beside open={5} tall={200} />)

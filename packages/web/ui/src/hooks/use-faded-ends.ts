@@ -22,7 +22,7 @@ const watch = (room: HTMLElement): (() => void) => {
     const below = deep(room.scrollHeight - room.clientHeight - room.scrollTop)
     const mask =
       above + below === 0
-        ? ''
+        ? 'none'
         : `linear-gradient(to bottom, transparent, #000 ${String(above)}px, #000 calc(100% - ${String(below)}px), transparent)`
     if (mask === worn) return
     worn = mask
