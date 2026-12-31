@@ -59,7 +59,7 @@ export function ReviewWindow({
               {abilities.map(({ code, name, icon }) => (
                 <div key={code} {...stylex.props(styles.ability)}>
                   <NamedIcon
-                    name={icon ?? 'sparkles'}
+                    name={icon ?? 'sparkle'}
                     className={stylex.props(styles.glyph).className}
                   />
                   {name}

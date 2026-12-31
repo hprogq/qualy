@@ -30,91 +30,121 @@ import { tokens } from '../theme/tokens.stylex.ts'
 // number stands clear of the words, at the depth it counts at - and the
 // first column of a table names its row. The words are the same in both.
 
+const GAP = 10
 const styles = stylex.create({
   root: {
     fontSize: 'inherit',
-    lineHeight: 1.6,
+    lineHeight: 'inherit',
     overflowWrap: 'anywhere',
+    textWrap: 'pretty',
   },
-  p: { margin: 0, marginBlockEnd: { default: '0.6em', ':last-child': 0 } },
+  p: { margin: 0, marginBlockStart: { default: GAP, ':first-child': 0 } },
   heading: {
+    margin: 0,
+    marginBlockStart: { default: GAP + 6, ':first-child': 0 },
     fontSize: '1em',
     fontWeight: 600,
-    margin: 0,
-    marginBlockStart: '0.9em',
-    marginBlockEnd: '0.4em',
   },
   list: {
+    display: 'grid',
+    gap: 4,
     margin: 0,
-    marginBlockEnd: { default: '0.6em', ':last-child': 0 },
-    paddingInlineStart: '1.4em',
+    marginBlockStart: { default: GAP, ':first-child': 0 },
+    paddingInlineStart: 18,
   },
   // said again here: the product's lists carry no marks, and the ones in a
   // text are what tells one point from the next
   bullets: { listStyleType: 'disc' },
-  numbers: { listStyleType: 'decimal' },
-  item: { marginBlock: '0.15em', '::marker': { color: tokens.mutedForeground } },
+  numbers: { listStyleType: 'decimal', paddingInlineStart: 22 },
+  item: { '::marker': { color: tokens.mutedForeground }, paddingInlineStart: 2 },
   strong: { fontWeight: 600 },
   link: {
     color: 'inherit',
     textDecorationLine: 'underline',
     textDecorationColor: tokens.border,
-    textUnderlineOffset: 2,
+    textUnderlineOffset: 3,
   },
   code: {
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-    fontSize: '0.9em',
+    fontSize: '0.88em',
     borderRadius: tokens.radiusSm,
     paddingInline: 4,
     paddingBlock: 1,
     backgroundColor: tokens.surfaceMuted,
     color: tokens.foreground,
   },
-  pre: {
+  // what is quoted or is code lies on a ground of its own, inside a hairline
+  apart: {
     margin: 0,
-    marginBlockEnd: { default: '0.6em', ':last-child': 0 },
-    padding: 10,
-    overflowX: 'auto',
-    borderRadius: tokens.radiusMd,
+    marginBlockStart: { default: GAP, ':first-child': 0 },
+    borderRadius: 12,
     backgroundColor: tokens.surfaceInset,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
-    color: tokens.foreground,
+    boxShadow: `inset 0 0 0 1px ${tokens.divider}`,
   },
+  pre: { paddingBlock: 11, paddingInline: 14, overflowX: 'auto', scrollbarWidth: 'none' },
   blockCode: {
     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-    fontSize: '0.85em',
+    fontSize: 12.5,
+    lineHeight: '21px',
     whiteSpace: 'pre',
   },
   quote: {
-    margin: 0,
-    marginBlockEnd: { default: '0.6em', ':last-child': 0 },
-    paddingInlineStart: 10,
-    borderInlineStartWidth: 2,
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.border,
-    color: tokens.mutedForeground,
+    paddingBlock: 10,
+    paddingInline: 15,
+    fontSize: '0.94em',
+    lineHeight: '24px',
+    color: tokens.surfaceMutedForeground,
   },
   rule: {
-    marginBlock: '0.8em',
+    margin: 0,
+    marginBlockStart: GAP + 4,
     borderWidth: 0,
     borderBlockStartWidth: 1,
     borderStyle: 'solid',
-    borderColor: tokens.border,
+    borderColor: tokens.divider,
   },
-  tableWrap: { overflowX: 'auto', marginBlockEnd: { default: '0.6em', ':last-child': 0 } },
-  table: { borderCollapse: 'collapse', fontSize: '0.92em' },
+  // as wide as the text and ruled by hairlines alone; figures stand at the end
+  // of their columns, under one another
+  tableWrap: {
+    marginBlockStart: { default: GAP, ':first-child': 0 },
+    overflowX: 'auto',
+    scrollbarWidth: 'none',
+  },
+  table: {
+    width: '100%',
+    borderCollapse: 'collapse',
+    fontSize: '0.94em',
+    lineHeight: '21px',
+    fontVariantNumeric: 'tabular-nums',
+  },
   cell: {
+    paddingBlock: 8,
+    paddingInlineStart: { default: 14, ':first-child': 0 },
+    paddingInlineEnd: 0,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: tokens.divider,
     textAlign: 'start',
     verticalAlign: 'top',
-    paddingBlock: 4,
-    paddingInline: 8,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: tokens.border,
   },
-  head: { fontWeight: 600, backgroundColor: tokens.surfaceInset },
+  head: {
+    paddingBlockStart: 0,
+    paddingBlockEnd: 7,
+    borderBlockStartWidth: 0,
+    fontSize: 13,
+    fontWeight: 400,
+    whiteSpace: 'nowrap',
+    color: tokens.mutedForeground,
+  },
+  figure: { textAlign: 'end' },
+  // ---- while it is being written: the last letters are not dry yet. They are
+  // out of focus and in the colour of whoever writes, and ink a moment later
+  wet: {
+    opacity: 'calc(0.06 + 0.94 * var(--dry, 1))',
+    filter: 'blur(calc((1 - var(--dry, 1)) * 2.4px))',
+    color: `color-mix(in oklab, currentColor calc(var(--dry, 1) * 100%), ${tokens.generatedFrom})`,
+  },
+  writing: { textWrap: 'stable' },
 })
 
 // how far a clause's number and an item's number stand in front of the words
@@ -230,9 +260,36 @@ const heavy = () => (tree: Block) => {
   visit(tree)
 }
 
+/** what a cell says, as plain words */
+const saidIn = (block: Block): string => block.value ?? (block.children ?? []).map(saidIn).join('')
+/** a figure, with its sign, its unit or the range it is in */
+const FIGURE = /^[-−+±]?\d[\d,.\s]*(?:%|[-–~～至]\s*\d[\d,.]*)?\s*(?:分|元|条|个|项|次)?$/u
+
+/** the columns of a table that hold nothing but figures, which are read from their ends */
+const figures = () => (tree: Block) => {
+  const visit = (block: Block) => {
+    if (block.type !== 'table') {
+      block.children?.forEach(visit)
+      return
+    }
+    const [, ...rows] = block.children ?? []
+    if (!rows.length) return
+    block.align = (block.align ?? []).map((given, at) => {
+      const said = rows.map((row) =>
+        saidIn(row.children?.[at] ?? { type: 'text', value: '' }).trim(),
+      )
+      const holds =
+        said.some((one) => one !== '') && said.every((one) => one === '' || FIGURE.test(one))
+      return given ?? (at > 0 && holds ? 'right' : null)
+    })
+  }
+  visit(tree)
+}
+
 type Place = 'sheet' | 'meta' | 'meta-last' | 'clause' | 'item' | 'under-clause' | 'under-item'
 interface Block {
   type: string
+  align?: (string | null)[]
   depth?: number
   ordered?: boolean | null
   value?: string
@@ -319,6 +376,8 @@ const placed = () => (tree: Block) => {
 /** how the names of a text are drawn, by their places in the list it was given */
 const Names = createContext<((index: number) => React.ReactNode) | undefined>(undefined)
 
+const isEnd = (style: React.CSSProperties | undefined) => style?.textAlign === 'right'
+
 const components: Components = {
   p: ({ children }) => <p {...stylex.props(styles.p)}>{children}</p>,
   h1: ({ children }) => <h3 {...stylex.props(styles.heading)}>{children}</h3>,
@@ -344,7 +403,7 @@ const components: Components = {
       {children}
     </a>
   ),
-  pre: ({ children }) => <pre {...stylex.props(styles.pre)}>{children}</pre>,
+  pre: ({ children }) => <pre {...stylex.props(styles.apart, styles.pre)}>{children}</pre>,
   // a fenced block arrives as <pre><code>; inline code has no <pre> above it
   code: ({ children, className }) =>
     className?.startsWith('language-') || String(children).includes('\n') ? (
@@ -352,15 +411,30 @@ const components: Components = {
     ) : (
       <code {...stylex.props(styles.code)}>{children}</code>
     ),
-  blockquote: ({ children }) => <blockquote {...stylex.props(styles.quote)}>{children}</blockquote>,
+  blockquote: ({ children }) => (
+    <blockquote {...stylex.props(styles.apart, styles.quote)}>{children}</blockquote>
+  ),
   hr: () => <hr {...stylex.props(styles.rule)} />,
   table: ({ children }) => (
     <div {...stylex.props(styles.tableWrap)}>
       <table {...stylex.props(styles.table)}>{children}</table>
     </div>
   ),
-  th: ({ children }) => <th {...stylex.props(styles.cell, styles.head)}>{children}</th>,
-  td: ({ children }) => <td {...stylex.props(styles.cell)}>{children}</td>,
+  th: ({ children, style }) => (
+    <th {...stylex.props(styles.cell, styles.head, isEnd(style) && styles.figure)}>{children}</th>
+  ),
+  td: ({ children, style }) => (
+    <td {...stylex.props(styles.cell, isEnd(style) && styles.figure)}>{children}</td>
+  ),
+  // letters that are not dry yet, and how far they are
+  i: ({ children, ...rest }) => (
+    <span
+      style={{ ['--dry' as string]: (rest as { 'data-dry'?: string })['data-dry'] }}
+      {...stylex.props(styles.wet)}
+    >
+      {children}
+    </span>
+  ),
   img: ({ alt }) => <span>{alt}</span>,
   // One component for every name in every text, told by its place what to draw:
   // one made anew with each drawing would lose whatever stands open in it.
@@ -436,6 +510,7 @@ const documentComponents: Components = {
 // Two ranges in one paragraph, "2~5" and "10~20", are no words struck out:
 // that takes the tilde doubled.
 const extended: Options['remarkPlugins'] = [[remarkGfm, { singleTilde: false }], numbered, heavy]
+const replying = [...extended, figures]
 const documentPlugins = [...extended, placed]
 
 const NO_NAMES: readonly string[] = []
@@ -486,9 +561,58 @@ const parted = (names: readonly string[]) => () => (tree: Drawn) => {
   visit(tree)
 }
 
+/** so many letters behind the edge of what is written are still drying, a few at a time */
+export const WET = 18
+const TOGETHER = 3
+
+/**
+ * Parts the last letters of a text that is being written, each with how dry it
+ * is. `beyond` is how far the edge has gone on past the last letter, which
+ * lets the end of a text dry as well.
+ */
+const drying = (beyond: number) => (tree: Drawn) => {
+  let behind = beyond
+  const visit = (node: Drawn) => {
+    if (node.children === undefined) return
+    const done: Drawn[] = []
+    for (const child of [...node.children].reverse()) {
+      if (behind >= WET || (child.type !== 'text' && child.tagName === 'mark')) {
+        done.push(child)
+        continue
+      }
+      if (child.type !== 'text') {
+        visit(child)
+        done.push(child)
+        continue
+      }
+      let text = child.value ?? ''
+      // what only parts the rows of a table is no letter, and no place for one
+      if (text.trim() === '') {
+        done.push(child)
+        continue
+      }
+      while (text !== '' && behind < WET) {
+        const some = text.slice(-TOGETHER)
+        text = text.slice(0, -some.length)
+        behind += some.length
+        done.push({
+          type: 'element',
+          tagName: 'i',
+          properties: { dataDry: Math.min(1, behind / WET).toFixed(2) },
+          children: [{ type: 'text', value: some }],
+        })
+      }
+      if (text !== '') done.push({ type: 'text', value: text })
+    }
+    node.children = done.reverse()
+  }
+  visit(tree)
+}
+
 function Markdown({
   children,
   variant = 'reply',
+  wet,
   names,
   className,
   style,
@@ -500,6 +624,8 @@ function Markdown({
   names?: { readonly all: readonly string[]; readonly draw: (index: number) => React.ReactNode }
   /** a reply in a conversation, or a document read from top to bottom */
   variant?: 'reply' | 'document'
+  /** it is being written: how far the edge is past its last letter, from 0 on */
+  wet?: number | undefined
   /** the formal StyleX extension seat */
   xstyle?: stylex.StyleXStyles
   /** legacy interop hatch */
@@ -517,12 +643,16 @@ function Markdown({
   return (
     <div
       data-slot="markdown"
-      {...seatOf(stylex.props(whole ? doc.root : styles.root, xstyle), className, style)}
+      {...seatOf(
+        stylex.props(whole ? doc.root : styles.root, wet !== undefined && styles.writing, xstyle),
+        className,
+        style,
+      )}
     >
       <Names value={names?.draw}>
         <ReactMarkdown
-          remarkPlugins={whole ? documentPlugins : extended}
-          rehypePlugins={plugins}
+          remarkPlugins={whole ? documentPlugins : replying}
+          rehypePlugins={wet === undefined ? plugins : [...plugins, [drying, wet]]}
           components={whole ? documentComponents : components}
         >
           {children}

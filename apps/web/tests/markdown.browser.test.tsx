@@ -68,6 +68,46 @@ describe('Markdown', () => {
     expect(view.container.querySelector('strong mark')?.textContent).toBe('<1>')
   })
 
+  it('puts figures under one another at the ends of their columns', async () => {
+    const view = await show(
+      [
+        '| 级别 | 第一名 | 备注 |',
+        '| --- | --- | --- |',
+        '| 国家级 | 3 | 集体减半 |',
+        '| 市级 | 0.8 | |',
+      ].join('\n'),
+    )
+    const ends = [...view.container.querySelectorAll('tbody tr:first-child td')].map(
+      (cell) => getComputedStyle(cell).textAlign,
+    )
+    expect(ends).toEqual(['start', 'end', 'start'])
+  })
+
+  it('draws the last letters of what is being written as not dry yet, and nothing between cells', async () => {
+    const source = ['| 级别 | 第一名 |', '| --- | --- |', '| 国家级 | 3 |'].join('\n')
+    const wet = (beyond: number, words: string) => (
+      <UiProvider scheme="light">
+        <Markdown wet={beyond}>{words}</Markdown>
+      </UiProvider>
+    )
+    const view = await render(wet(0, source))
+    // a letter in a table stands in one of its cells
+    for (const one of view.container.querySelectorAll('table [style*="--dry"]'))
+      expect(one.closest('th, td')).not.toBeNull()
+    await view.rerender(wet(0, '从第二名起，每降一个名次递减 0.2 分，集体项目减半'))
+    const drying = [...view.container.querySelectorAll<HTMLElement>('[style*="--dry"]')]
+    expect(drying.length).toBeGreaterThan(3)
+    // the driest first, and the text itself as it was
+    const dry = drying.map((one) => Number(one.style.getPropertyValue('--dry')))
+    expect(dry).toEqual(dry.toSorted((a, b) => b - a))
+    expect(view.container.querySelector('[data-slot="markdown"]')?.textContent).toBe(
+      '从第二名起，每降一个名次递减 0.2 分，集体项目减半',
+    )
+    // past the end of a text, that dries as well
+    await view.rerender(wet(40, '从第二名起，每降一个名次递减 0.2 分，集体项目减半'))
+    expect(view.container.querySelectorAll('[style*="--dry"]')).toHaveLength(0)
+  })
+
   it('leaves a range written with a tilde as it is', async () => {
     const view = await show('Each time 2~5, over the year 10~20. ~~Three~~ four at most.')
     const root = view.container.querySelector('[data-slot="markdown"]')!

@@ -59,7 +59,7 @@ const plugin = Plugin.define(
     visibility: permissionOf(MANAGE),
     navigation: {
       label: text(m.navigation_aiAssist),
-      icon: 'sparkles',
+      icon: 'sparkle',
       order: 10,
       group: 'org/system',
     },

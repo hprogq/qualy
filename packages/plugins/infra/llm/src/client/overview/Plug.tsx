@@ -176,7 +176,7 @@ export function Plug({
               >
                 <span {...stylex.props(!enabled && begun && styles.quiet)}>
                   <NamedIcon
-                    name={ability.icon ?? 'sparkles'}
+                    name={ability.icon ?? 'sparkle'}
                     className={stylex.props(styles.glyph).className}
                   />
                 </span>
