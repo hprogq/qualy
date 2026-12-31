@@ -247,6 +247,16 @@ const temporaryRow = Schema.Struct({
   empties: Schema.Array(dutyRef),
 })
 
+const emptyUnit = Schema.Struct({
+  /** nothing for a role nobody holds anywhere */
+  id: maybe(Schema.String),
+  name: maybe(Schema.String),
+  /** the unit it is a part of, where the reader runs that as well */
+  above: maybe(Schema.Struct({ id: Schema.String, name: Schema.String })),
+  /** how many people of the round are in it */
+  people: Schema.Number,
+})
+
 const dutyRow = Schema.Struct({
   ...dutyRef.fields,
   roles: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
@@ -666,6 +676,24 @@ export const accessEndpoints = [
     }),
     success: Schema.Struct({ ...numberedPageOf(dutyRow).fields, standings: tally(DUTY_STANDINGS) }),
     error: [BatchNotFound, AccessDenied, BadRequest],
+  }).middleware(Authenticated),
+  // every step the questions in use are judged at that somewhere has nobody,
+  // with all those units at once: what a round has to appoint people for
+  HttpApiEndpoint.get('listVacancies', '/assessment/batches/:batchId/access/vacancies', {
+    params: ofRound,
+    success: Schema.Struct({
+      steps: Schema.Array(
+        Schema.Struct({
+          /** the kind of unit it stands at; null for one that looks for its role wherever it is held */
+          nodeTypeId: maybe(Schema.String),
+          roleIds: Schema.Array(Schema.String),
+          /** how many units it stands in altogether */
+          units: Schema.Number,
+          vacant: Schema.Array(emptyUnit),
+        }),
+      ),
+    }),
+    error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('getDuty', '/assessment/batches/:batchId/access/duties/:dutyId', {
     params: Schema.Struct({ batchId: uuidInput, dutyId: Schema.String }),

@@ -112,6 +112,18 @@ export const formulaApiHandlers = HttpApiBuilder.group(local, 'assessmentFormula
       }),
     )
     .handle(
+      'listRoundFormulas',
+      Effect.fn('assessmentFormula.roundFormulas.handler')(function* ({ params }) {
+        const principal = yield* CurrentUser
+        const access = yield* AssessmentConfigurationAccess
+        const catalog = yield* BindableFormulaCatalog
+        const { tenantId, userId } = principal
+        yield* access.requireManage(tenantId, params.batchId, principal)
+        const bound = yield* catalog.boundIn(tenantId, params.batchId, userId)
+        return { questions: bound.map(publishedDto) }
+      }),
+    )
+    .handle(
       'createFormulaFunction',
       Effect.fn('assessmentFormula.create.handler')(function* ({ payload }) {
         const library = yield* FormulaLibrary

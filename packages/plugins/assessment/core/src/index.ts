@@ -36,7 +36,16 @@ import {
 } from '@qualy/ui-contract'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { calculatorAuthoringOptions, calculatorEditorSlot } from './surfaces.ts'
-import { Advising, Basis, ItemTypes, Kept, Material, QuestionPart, Scoring } from './plugin.ts'
+import {
+  Advising,
+  Basis,
+  ItemTypes,
+  Kept,
+  Material,
+  News,
+  QuestionPart,
+  Scoring,
+} from './plugin.ts'
 import { constantDriver } from './item/constant.ts'
 import { declarationDriver } from './item/declaration.ts'
 import { builtinAggregators, builtinCalculators } from './scoring/builtins.ts'
@@ -118,6 +127,7 @@ const plugin = Plugin.define(
   Basis.finderProvider,
   QuestionPart.provider,
   QuestionPart.writerProvider,
+  News.provider,
   Advising.provider,
   ...builtinCalculators.flatMap((calculator) => [...Scoring.calculator(calculator)]),
   ...builtinAggregators.map((aggregator) => Scoring.aggregator(aggregator)),

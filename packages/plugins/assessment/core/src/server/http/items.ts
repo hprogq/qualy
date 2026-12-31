@@ -1,7 +1,9 @@
 import { Effect } from 'effect'
 import { DEFAULT_PAGE_SIZE, encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
+import { requestLocale } from '@qualy/api-kit/locale'
 import { CurrentUser } from '@qualy/auth-contract/session'
+import { renderTexts } from '@qualy/text'
 import type { ItemRevisionView, ItemView } from '../../item/views.ts'
 import { Assessment } from '../index.ts'
 import { handlersOf } from './handler.ts'
@@ -78,6 +80,30 @@ export const itemHandlers = handlersOf({
     return {
       items: found.items.map(itemDto),
       capabilities: found.capabilities,
+    }
+  }),
+
+  getQuestionsStanding: Effect.fn('assessment.getQuestionsStanding.handler')(function* ({
+    params,
+  }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const items = yield* assessment.questionsStanding(principal.tenantId, params.batchId, principal)
+    return renderTexts({ items }, { locale: yield* requestLocale })
+  }),
+
+  listPaperChanges: Effect.fn('assessment.listPaperChanges.handler')(function* ({ params, query }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    const { items, nextCursor } = yield* assessment.listPaperChanges(
+      principal.tenantId,
+      params.batchId,
+      query,
+      principal,
+    )
+    return {
+      items: items.map((change) => ({ ...change, at: new Date(change.at).toISOString() })),
+      nextCursor,
     }
   }),
 

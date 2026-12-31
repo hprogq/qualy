@@ -2,6 +2,7 @@ import { Context, Data, Effect, Layer } from 'effect'
 import { sql } from 'kysely'
 import { withDatabase } from '@qualy/plugin-database/server'
 import type { NormalizedInputSchema } from '@qualy/value-schema'
+import { RUNTIME_REF_KIND } from '../scoring/ref.ts'
 import { query, type Scoped } from './db.ts'
 
 // What a question may be scored by - a read model of facts, and only facts.
@@ -32,6 +33,16 @@ export interface BindableFormulaVersion {
   readonly publishedAt: Date
   /** what it has to be told about a record */
   readonly parameters: NormalizedInputSchema
+}
+
+/** the version a question is scored by, and a newer one of the same formula where there is one */
+export interface BoundFormula extends Omit<BindableFormulaVersion, 'parameters'> {
+  readonly itemId: string
+  readonly later: {
+    readonly versionId: string
+    readonly versionNo: number
+    readonly releaseName: string
+  } | null
 }
 
 /** where a page of the offer ends, in the order it is read in */
@@ -105,6 +116,16 @@ export class BindableFormulaCatalog extends Context.Service<
       readonly version: BindableFormulaVersion
       readonly bindableForNew: boolean
     } | null>
+    /**
+     * What each question of a round is scored by, where that is a formula,
+     * with the newest version there is - as far as whoever asks could have the
+     * question go by it.
+     */
+    readonly boundIn: (
+      tenantId: string,
+      batchId: string,
+      viewerUserId: string,
+    ) => Effect.Effect<readonly BoundFormula[]>
     /**
      * What a NEW binding needs, asked of rows this holds.
      *
@@ -223,6 +244,35 @@ const make = Effect.gen(function* () {
       // whether THIS viewer could bind the same version afresh today: a
       // policy snapshot beside a historical fact, and nothing more
       return { version, bindableForNew: archivedAt === null && createdBy === viewerUserId }
+    }),
+
+    boundIn: Effect.fnUntraced(function* (tenantId, batchId, viewerUserId) {
+      // by the compiled plan of each question: what is run, and not what was typed
+      const { rows } = yield* read((k) =>
+        sql<Omit<BoundFormula, 'publishedAt'> & { readonly publishedAt: Date }>`
+          select i.id as "itemId", v.id as "versionId", f.id as "functionId",
+            f.name as "functionName", f.description as "functionDescription",
+            v.version_no as "versionNo", v.release_name as "releaseName",
+            v.release_notes as "releaseNotes", v.published_at as "publishedAt",
+            case when l.version_no > v.version_no then jsonb_build_object(
+              'versionId', l.id, 'versionNo', l.version_no, 'releaseName', l.release_name)
+            end as later
+          from assessment_items i
+          join assessment_item_revisions r
+            on r.tenant_id = i.tenant_id and r.id = i.current_revision_id
+          join assessment_formula_versions v on v.tenant_id = i.tenant_id
+            and v.id::text = r.scoring_plan #>> '{calculator,runtimeRef,id}'
+          join assessment_formula_functions f on f.tenant_id = v.tenant_id and f.id = v.function_id
+          left join lateral (
+            select n.id, n.version_no, n.release_name from assessment_formula_versions n
+             where n.tenant_id = f.tenant_id and n.function_id = f.id
+               and f.archived_at is null and f.created_by = ${viewerUserId}
+             order by n.version_no desc limit 1) l on true
+          where i.tenant_id = ${tenantId} and i.batch_id = ${batchId}
+            and r.scoring_plan #>> '{calculator,runtimeRef,kind}' = ${RUNTIME_REF_KIND}
+          order by i.sort_order, i.id`.execute(k),
+      )
+      return rows
     }),
 
     requireBindable: Effect.fnUntraced(function* (tenantId, versionId) {

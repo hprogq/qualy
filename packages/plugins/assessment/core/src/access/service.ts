@@ -8,7 +8,8 @@ import { AccessRecordNotFound, type BatchNotFound } from '../errors.ts'
 import { BATCH_STAFF_CODES } from '../permissions.ts'
 import { chainNames } from '../review/chain-db.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
-import { placedUnits } from '../units/db.ts'
+import { groupBy } from '../db/rows.ts'
+import { placedUnits, unitAbove } from '../units/db.ts'
 import { BATCH_MANAGE } from '../server/configuration-access.ts'
 import { type ActGroup, actsOf, groupOf, type StaffAct } from './acts.ts'
 import { assignmentsTold, staffNotes, withdrawalsOf } from './acts-db.ts'
@@ -88,7 +89,30 @@ export interface DutyRowView extends View<'dutyRef'> {
   readonly vacantFrom: string | null
 }
 
+/** a step of review, with the units nobody reviews it in */
+export interface VacantStep {
+  /** the kind of unit it stands at; null for one that looks for its role wherever it is held */
+  readonly nodeTypeId: string | null
+  readonly roleIds: readonly string[]
+  /** how many units it stands in altogether */
+  readonly units: number
+  readonly vacant: readonly {
+    /** nothing for a role nobody holds anywhere */
+    readonly id: string | null
+    readonly name: string | null
+    /** the unit it is a part of, where the reader runs that as well */
+    readonly above: { readonly id: string; readonly name: string } | null
+    readonly people: number
+  }[]
+}
+
 export interface AccessReadingMethods {
+  /** the steps the questions in use are judged at that nobody reviews somewhere */
+  readonly listVacancies: (
+    tenantId: string,
+    batchId: string,
+    as: Principal,
+  ) => Effect.Effect<readonly VacantStep[], Refused>
   readonly getAccess: (
     tenantId: string,
     batchId: string,
@@ -330,6 +354,11 @@ const paged = <T, V>(all: readonly T[], { page, limit }: Page, seen: (one: T) =>
 const FIRST_APPOINTMENTS = 6
 
 const vacant = ({ standing }: Duty) => standing === 'vacant'
+
+/** the tenth class after the ninth */
+const inOrder = new Intl.Collator('zh-CN', { numeric: true })
+const byName = (one: { readonly name: string | null }, other: { readonly name: string | null }) =>
+  inOrder.compare(one.name ?? '', other.name ?? '')
 
 export const makeAccessMethods = (
   context: ServiceContext,
@@ -778,6 +807,35 @@ export const makeAccessMethods = (
         items: yield* dutyRows(tenantId, batchId, shown.items, views, staff),
         standings,
       }
+    }),
+
+    listVacancies: Effect.fn('Assessment.listVacancies')(function* (tenantId, batchId, as) {
+      const staff = yield* read(tenantId, batchId, as)
+      const above = unitAbove(staff.units)
+      const steps = groupBy(
+        staff.duties,
+        ({ step }) => step.key,
+        (duty) => duty,
+      )
+      return [...steps.values()].flatMap((duties): readonly VacantStep[] => {
+        const { nodeTypeId, roleIds } = duties[0]!.step
+        const empty = duties.filter(vacant)
+        if (empty.length === 0) return []
+        const units = empty.map(({ unitId, people }) => ({
+          id: unitId,
+          name: unitId === null ? null : (staff.places.get(unitId)?.name ?? null),
+          above: unitId === null ? null : above(unitId),
+          people,
+        }))
+        return [
+          {
+            nodeTypeId,
+            roleIds,
+            units: duties.filter(({ unitId }) => unitId !== null).length,
+            vacant: units.toSorted(byName),
+          },
+        ]
+      })
     }),
 
     getDuty: Effect.fn('Assessment.getDuty')(function* (tenantId, batchId, dutyId, as) {

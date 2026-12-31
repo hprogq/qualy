@@ -31,6 +31,7 @@ import {
   QuestionPartWriters,
   type QuestionPartWriterRegistration,
 } from './item/parts.ts'
+import { bindQuestionNews, QuestionNews, type QuestionNewsRegistration } from './item/news.ts'
 import {
   ItemTypeCatalog,
   KeptRoundCatalog,
@@ -96,7 +97,14 @@ const byKey = <K extends string, T extends { readonly [key in K]: string }>(
  * the way the host does. The suite brings the rest: rbac, audit, a database
  * with every table, and whatever its calculators ask for.
  */
-export const assessmentTestLayer = <C = never, P = never, K = never, A = never, W = never>({
+export const assessmentTestLayer = <
+  C = never,
+  P = never,
+  K = never,
+  A = never,
+  W = never,
+  N = never,
+>({
   itemTypes,
   calculators = [],
   policies = [],
@@ -108,6 +116,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never, 
   advisers = [],
   parts = [],
   partWriters = [],
+  news = [],
   files = memoryBackend(),
 }: {
   readonly itemTypes: readonly ItemTypeDriver[]
@@ -127,6 +136,8 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never, 
   /** whoever keeps something of a question, and whoever takes it with the question */
   readonly parts?: readonly QuestionPartKeeper[]
   readonly partWriters?: readonly QuestionPartWriterRegistration<W>[]
+  /** whoever knows of newer versions of what questions go by */
+  readonly news?: readonly QuestionNewsRegistration<N>[]
   /** where uploads are kept, for a suite that has to put something in them */
   readonly files?: MemoryBackend
 }) => {
@@ -141,6 +152,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never, 
         Layer.effect(ScoringAuthoringPolicyCatalog, bindAuthoringPolicies(contributed(policies))),
         Layer.effect(KeptRoundCatalog, bindKeptRounds(contributed(kept))),
         Layer.effect(QuestionPartWriters, bindQuestionPartWriters(contributed(partWriters))),
+        Layer.effect(QuestionNews, bindQuestionNews(contributed(news))),
       ),
     ),
     Layer.provideMerge(

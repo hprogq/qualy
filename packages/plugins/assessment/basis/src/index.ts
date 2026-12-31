@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { Basis, QuestionPart } from '@qualy/plugin-assessment/plugin'
+import { Basis, News, QuestionPart } from '@qualy/plugin-assessment/plugin'
 import {
   questionBasisSlot,
   questionReadingSlot,
@@ -46,6 +46,7 @@ import { finderOver, keeper } from './keeper.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
 import { keptBasis } from './question/held.ts'
+import { basisNews } from './question/news.ts'
 import { takeBasis } from './question/taking.ts'
 import { PART } from './question/words.ts'
 import { regulationsLayer } from './reading/regulations.ts'
@@ -100,6 +101,34 @@ const plugin = Plugin.define(
   // it is saved with the question, and every version of the question says what it was
   QuestionPart.keep(keptBasis),
   QuestionPart.write({ key: PART, bind: takeBasis }),
+  News.tell({
+    key: 'assessment-basis/clauses',
+    name: text(m.news_clauses),
+    how: 'newer',
+    part: 'basis',
+    bind: basisNews('clauses'),
+  }),
+  News.tell({
+    key: 'assessment-basis/dictionaries',
+    name: text(m.news_dictionaries),
+    how: 'newer',
+    part: 'basis',
+    bind: basisNews('dictionaries'),
+  }),
+  News.tell({
+    key: 'assessment-basis/withdrawn-charters',
+    name: text(m.news_charters),
+    how: 'withdrawn',
+    part: 'basis',
+    bind: basisNews('charters'),
+  }),
+  News.tell({
+    key: 'assessment-basis/withdrawn-dictionaries',
+    name: text(m.news_dictionaries),
+    how: 'withdrawn',
+    part: 'basis',
+    bind: basisNews('lists'),
+  }),
   Basis.find({ bind: Effect.map(Dictionaries, finderOver) }),
   Storage.readContext(
     OriginalFiles,

@@ -4,6 +4,7 @@ import { createTestContext, postgresAvailable } from '@qualy/plugin-database/tes
 import type { ItemConfigInvalid } from '@qualy/plugin-assessment/errors'
 import { readHandler } from '../src/charters/reading.ts'
 import { ReviewPoints } from '../src/points/service.ts'
+import { basisNews } from '../src/question/news.ts'
 import { words } from './support/files.ts'
 import { ok, run, world } from './support/world.ts'
 
@@ -198,5 +199,43 @@ describe.runIf(postgresAvailable)('what a question goes by', () => {
     expect(result.list).toEqual(about('.dictionaries.0', 'dictionary-not-usable'))
     expect(result.point).toEqual(about('.points.0', 'point-not-of-question'))
     expect(result.shape).toEqual(about('', 'basis-invalid'))
+  })
+
+  it('is told of where somebody says something else by now, and where it is in force no more', async () => {
+    const result = await inWorld('qp-news', (w) =>
+      Effect.gen(function* () {
+        const { charterId, clauseOf, list } = yield* library(w)
+        // one of them reads the same in the next edition, and the other does not
+        yield* w.goesBy(w.items.training, { clauses: [clauseOf('第一条')], dictionaries: [list] })
+        yield* w.goesBy(w.items.contest, { clauses: [clauseOf('第二条')] })
+        const told = (of: Parameters<typeof basisNews>[0]) =>
+          Effect.gen(function* () {
+            const found = yield* (yield* basisNews(of)).of(w.t, w.batchId, w.admin)
+            return [...new Set(found)].map((id) =>
+              id === w.items.training ? 'training' : 'contest',
+            )
+          })
+        const all = Effect.all({
+          clauses: told('clauses'),
+          charters: told('charters'),
+          dictionaries: told('dictionaries'),
+          lists: told('lists'),
+        })
+        const before = yield* all
+        const file = yield* w.put(w.admin, w.units.north, words(LATER), '办法.txt')
+        const { editionId } = yield* w.charters.arriveFor(w.admin, charterId, file)
+        yield* w.work(readHandler, editionId)
+        yield* w.publish(charterId, '第二次发布')
+        const later = yield* all
+        yield* w.charters.withdraw(w.admin, charterId, true)
+        yield* w.dictionaries.withdraw(w.admin, list.id, true)
+        return { before, later, gone: yield* all }
+      }),
+    )
+    const none = { clauses: [], charters: [], dictionaries: [], lists: [] }
+    expect(result.before).toEqual(none)
+    expect(result.later).toEqual({ ...none, clauses: ['training'] })
+    expect(result.gone).toMatchObject({ lists: ['training'] })
+    expect(result.gone.charters.toSorted()).toEqual(['contest', 'training'])
   })
 })

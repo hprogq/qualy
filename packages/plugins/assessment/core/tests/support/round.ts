@@ -46,6 +46,8 @@ import {
   BasisCatalog,
   type BasisText,
   type KeptRoundCatalog,
+  QuestionNews,
+  type QuestionNewsOf,
   type QuestionPartKeeper,
   QuestionPartRefused,
   QuestionParts,
@@ -104,6 +106,9 @@ export const servicesFor = (url: string) =>
     { catalog },
   )
 
+/** what became of something a question goes by, by the question's id */
+export const newsOf = new Map<string, readonly QuestionNewsOf[]>()
+
 /** what somebody else keeps of a question: a few words, by the question's id */
 export const notesOf = new Map<string, string>()
 
@@ -134,6 +139,12 @@ export const stack = (url: string) => {
     ),
     Layer.provideMerge(
       Layer.succeed(
+        QuestionNews,
+        QuestionNews.of({ of: () => Effect.sync(() => new Map(newsOf)) }),
+      ),
+    ),
+    Layer.provideMerge(
+      Layer.succeed(
         BasisCatalog,
         BasisCatalog.of({
           of: (_tenantId, batchId, itemId) =>
@@ -150,6 +161,7 @@ export const stack = (url: string) => {
     | KeptRoundCatalog
     | Advisers
     | BasisCatalog
+    | QuestionNews
     | QuestionParts
     | QuestionPartWriters
   >
@@ -202,6 +214,7 @@ type RunServices =
   | KeptRoundCatalog
   | Advisers
   | BasisCatalog
+  | QuestionNews
   | QuestionParts
   | QuestionPartWriters
   | AssessmentClaims

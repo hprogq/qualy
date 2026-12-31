@@ -427,6 +427,10 @@ export const reviewEndpoints = [
         Schema.Struct({
           id: Schema.String,
           name: Schema.String,
+          /** the unit it is a part of, where the reader runs that as well */
+          above: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+          /** how many people of the round are in it */
+          people: Schema.Number,
           reviewers: Schema.Number,
         }),
       ),

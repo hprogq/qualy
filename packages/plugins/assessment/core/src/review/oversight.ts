@@ -16,7 +16,8 @@ import {
 } from '../errors.ts'
 import { validateReviewPolicy } from '../item/policy.ts'
 import { dieQuery, type ServiceContext } from '../server/context.ts'
-import { orgTypesNamed } from '../units/db.ts'
+import { batchUnits, orgTypesNamed, unitAbove } from '../units/db.ts'
+import { BATCH_MANAGE } from '../server/configuration-access.ts'
 import { chainNames, stageNodesOf } from './chain-db.ts'
 import { resolvePolicy as resolveTrackingPolicy, type ReviewRoute } from './chain.ts'
 import { instanceOf as trackingInstanceOf } from './db.ts'
@@ -63,7 +64,16 @@ export interface OversightMethods {
     stage: { nodeTypeId: string; roleIds: readonly string[] },
     as: Principal,
   ) => Effect.Effect<
-    { nodes: readonly { id: string; name: string; reviewers: number }[] },
+    {
+      nodes: readonly {
+        id: string
+        name: string
+        /** the unit it is a part of, where the reader runs that as well */
+        above: { id: string; name: string } | null
+        people: number
+        reviewers: number
+      }[]
+    },
     BatchNotFound | AccessDenied
   >
   /**
@@ -260,7 +270,15 @@ export const makeOversightMethods = (
       const nodes = yield* dieQuery(
         withDb(stageNodesOf({ tenantId, batchId, nodeTypeId: stage.nodeTypeId })),
       )
-      const counted: { id: string; name: string; reviewers: number }[] = []
+      const above = unitAbove(
+        yield* dieQuery(
+          withDb(batchUnits(tenantId, batchId, yield* rbac.listAuthorizedScope(as, BATCH_MANAGE))),
+        ),
+      )
+      const counted: ((typeof nodes)[number] & {
+        above: ReturnType<typeof above>
+        reviewers: number
+      })[] = []
       for (const node of nodes) {
         const holders = yield* dieQuery(
           withDb(
@@ -276,7 +294,7 @@ export const makeOversightMethods = (
             }),
           ),
         )
-        counted.push({ id: node.id, name: node.name, reviewers: holders.length })
+        counted.push({ ...node, above: above(node.id), reviewers: holders.length })
       }
       return { nodes: counted }
     }),

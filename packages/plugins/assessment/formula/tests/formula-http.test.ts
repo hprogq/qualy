@@ -12,12 +12,15 @@ import { FormulaTemplateLibrary } from '../src/server/template-library.ts'
 import { PLAIN } from '../src/testkit/index.ts'
 import { served } from './support/http.ts'
 import {
+  DOUBLED,
   IDENTITY,
   offer,
   ok,
   PARAMETERS,
   plainOver,
+  publish,
   publishedFormula,
+  save,
   written,
 } from './support/library.ts'
 import { untilWaiting } from './support/locks.ts'
@@ -473,5 +476,57 @@ describe.runIf(postgresAvailable)('formulas over http', () => {
       noRound: { _tag: 'ASSESSMENT_BATCH_NOT_FOUND' },
       denied: { _tag: 'ACCESS_DENIED' },
     })
+  })
+
+  it('names what each question of a round is scored by, and a later version to whoever could give it that', async () => {
+    const outcome = await run(
+      Effect.gen(function* () {
+        const round = yield* openRound('fh-round')
+        const { f, as, batchId } = round
+        const bound = yield* publishedFormula(as, '题目在用')
+        const question = yield* createQuestion(round, '公式题', bound.versionId, as)
+        const browserOf = yield* served
+        const { client } = yield* browserOf(as)
+        const read = () => client.listRoundFormulas({ params: { batchId } })
+        const before = yield* read()
+        yield* save(as, bound.functionId, 2, DOUBLED)
+        const { versionId: next } = yield* publish(as, bound.functionId, 3, 'second')
+        const after = yield* read()
+        yield* client.setFormulaFunctionStatus({
+          params: { functionId: bound.functionId },
+          payload: { status: 'archived' },
+        })
+        const stranger = yield* browserOf(f.principal(f.bystander))
+        return {
+          question: question.id,
+          bound: bound.versionId,
+          next,
+          before: before.questions,
+          after: after.questions,
+          // put away: nobody gives a question any of its versions any more
+          away: (yield* read()).questions,
+          denied: yield* Effect.flip(stranger.client.listRoundFormulas({ params: { batchId } })),
+        }
+      }),
+    )
+    expect(outcome.before).toMatchObject([
+      {
+        itemId: outcome.question,
+        versionId: outcome.bound,
+        functionName: '题目在用',
+        versionNo: 1,
+        releaseName: 'first',
+        later: null,
+      },
+    ])
+    expect(outcome.after).toMatchObject([
+      {
+        versionId: outcome.bound,
+        versionNo: 1,
+        later: { versionId: outcome.next, versionNo: 2, releaseName: 'second' },
+      },
+    ])
+    expect(outcome.away).toMatchObject([{ versionId: outcome.bound, later: null }])
+    expect(outcome.denied).toMatchObject({ _tag: 'ACCESS_DENIED' })
   })
 })

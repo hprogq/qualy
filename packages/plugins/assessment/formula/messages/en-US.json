@@ -130,6 +130,7 @@
   "examples_noExpectation": "No expected value",
   "examples_needsFix": "Needs fixing",
   "binding_calculator": "Formula",
+  "news_formula": "the formula",
   "binding_summaryVersion": "v{no}",
   "binding_summaryUnchosen": "No version chosen yet",
   "binding_summaryUnknown": "A version this round cannot read",

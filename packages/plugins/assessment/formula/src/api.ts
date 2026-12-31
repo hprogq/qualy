@@ -315,6 +315,26 @@ const bindingOptionView = Schema.Struct({
   parameters: parametersView,
 })
 
+const boundFormulaView = Schema.Struct({
+  itemId: Schema.String,
+  versionId: Schema.String,
+  functionId: Schema.String,
+  functionName: Schema.String,
+  functionDescription: Schema.NullOr(Schema.String),
+  versionNo: Schema.Number,
+  releaseName: Schema.String,
+  releaseNotes: Schema.NullOr(Schema.String),
+  publishedAt: Schema.String,
+  /** the newest version, where that is a later one the reader may have the question go by */
+  later: Schema.NullOr(
+    Schema.Struct({
+      versionId: Schema.String,
+      versionNo: Schema.Number,
+      releaseName: Schema.String,
+    }),
+  ),
+})
+
 export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
   .add(
     HttpApiEndpoint.get('listFormulaFunctions', '/assessment/formula-functions', {
@@ -363,6 +383,14 @@ export const formulaApiGroup = HttpApiGroup.make('assessmentFormula')
         error: [BadRequest, AccessDenied, BatchNotFound],
       },
     ).middleware(Authenticated),
+  )
+  .add(
+    // what the questions of a round are scored by, each formula by its name
+    HttpApiEndpoint.get('listRoundFormulas', '/assessment/batches/:batchId/formulas', {
+      params: Schema.Struct({ batchId: id }),
+      success: Schema.Struct({ questions: Schema.Array(boundFormulaView) }),
+      error: [AccessDenied, BatchNotFound],
+    }).middleware(Authenticated),
   )
   .add(
     HttpApiEndpoint.post('createFormulaFunction', '/assessment/formula-functions', {

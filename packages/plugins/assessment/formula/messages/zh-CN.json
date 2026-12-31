@@ -130,6 +130,7 @@
   "examples_noExpectation": "未设预期",
   "examples_needsFix": "待修正",
   "binding_calculator": "公式",
+  "news_formula": "公式",
   "binding_summaryVersion": "v{no}",
   "binding_summaryUnchosen": "尚未选择版本",
   "binding_summaryUnknown": "暂时无法读取该版本",

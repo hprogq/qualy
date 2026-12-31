@@ -5,6 +5,7 @@ import {
   boundedText,
   changed,
   expectedVersion,
+  pageOf,
   pageQuery,
   trimmedName,
   uuidInput,
@@ -95,6 +96,43 @@ const itemRevisionRecordView = Schema.Struct({
       scoring: Schema.NullOr(Schema.Struct({ claims: Schema.Number, changed: Schema.Number })),
     }),
   ),
+})
+
+const amountOrNone = Schema.NullOr(Schema.String)
+const paperEdit = Schema.Union([
+  Schema.Struct({ of: Schema.Literal('name'), from: Schema.String, to: Schema.String }),
+  /** the group a question counts in, or the one a group adds up into, by its name */
+  Schema.Struct({ of: Schema.Literal('group'), from: amountOrNone, to: amountOrNone }),
+  Schema.Struct({ of: Schema.Literals(['cap', 'floor']), from: amountOrNone, to: amountOrNone }),
+  /** how many claims somebody may make to it; null for as many as they like */
+  Schema.Struct({
+    of: Schema.Literal('most'),
+    from: Schema.NullOr(Schema.Number),
+    to: Schema.NullOr(Schema.Number),
+  }),
+  /** something in one part of a question's settings; its versions say what */
+  Schema.Struct({
+    of: Schema.Literal('part'),
+    part: Schema.Literals(['basics', 'scoring', 'form', 'review', 'basis']),
+  }),
+])
+
+const paperChange = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(['item', 'group']),
+  /** the question or the group; it may be gone by now */
+  subjectId: Schema.String,
+  /** what it was called then */
+  name: Schema.String,
+  act: Schema.Literals(['created', 'edited', 'published', 'stopped', 'resumed', 'deleted']),
+  edits: Schema.Array(paperEdit),
+  /** the version of the question it left, where it made one */
+  version: Schema.NullOr(Schema.Number),
+  at: Schema.String,
+  /** null where nobody did it, or the account is gone */
+  actorName: Schema.NullOr(Schema.String),
+  /** why, where that was said */
+  reason: Schema.NullOr(Schema.String),
 })
 
 export const itemView = Schema.Struct({
@@ -372,6 +410,51 @@ export const itemEndpoints = [
       capabilities: Schema.Struct({ canManage: Schema.Boolean }),
     }),
     error: [AccessDenied, BatchNotFound],
+  }).middleware(Authenticated),
+  // How the questions stand beside what they say, for whoever runs the round:
+  // apart from the list itself, which everybody in the round reads and which
+  // changes only when somebody changes a question.
+  HttpApiEndpoint.get('getQuestionsStanding', '/assessment/batches/:batchId/items/standing', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    success: Schema.Struct({
+      items: Schema.Array(
+        Schema.Struct({
+          itemId: Schema.String,
+          /** the claims there are to it, as the page of claims counts them */
+          claims: Schema.Number,
+          /** what withdrawing it would end: whatever is not concluded, drafts among it */
+          unfinished: Schema.Number,
+          /** and what it would leave out of everybody's points */
+          passed: Schema.Number,
+          /** who saved the version in force */
+          savedBy: Schema.NullOr(Schema.String),
+          /** what became of something it goes by since it was set up */
+          news: Schema.Array(
+            Schema.Struct({
+              key: Schema.String,
+              /** what it is about, as a sentence names it */
+              name: Schema.String,
+              how: Schema.Literals(['newer', 'withdrawn']),
+              /** the part of its settings that is taken in */
+              part: Schema.Literals(['scoring', 'basis']),
+            }),
+          ),
+        }),
+      ),
+    }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  // what was changed about any question or group, latest first
+  HttpApiEndpoint.get('listPaperChanges', '/assessment/batches/:batchId/items/changes', {
+    params: Schema.Struct({ batchId: uuidInput }),
+    query: Schema.Struct({
+      ...pageQuery,
+      kind: Schema.optional(Schema.Literals(['item', 'group'])),
+      /** in the name of what was changed, of whoever did it, or in the reason given */
+      search: Schema.optional(boundedText(200)),
+    }),
+    success: pageOf(paperChange),
+    error: [BatchNotFound, AccessDenied, BadRequest],
   }).middleware(Authenticated),
   HttpApiEndpoint.post('createItem', '/assessment/batches/:batchId/items', {
     params: Schema.Struct({ batchId: uuidInput }),

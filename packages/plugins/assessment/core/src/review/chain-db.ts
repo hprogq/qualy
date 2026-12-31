@@ -14,8 +14,8 @@ import { reviewersAt } from './reviewers-db.ts'
 export const stageNodesOf = (input: { tenantId: string; batchId: string; nodeTypeId: string }) =>
   db
     .query((k) =>
-      sql<{ node_id: string; name: string }>`
-        select distinct step.node_id, n.name
+      sql<{ node_id: string; name: string; people: number }>`
+        select step.node_id, n.name, count(*)::int people
         from batch_participants bp
         cross join lateral (
           select (element->>'nodeId')::uuid as node_id, element->>'nodeTypeId' as node_type_id
@@ -26,12 +26,17 @@ export const stageNodesOf = (input: { tenantId: string; batchId: string; nodeTyp
           and bp.batch_id = ${input.batchId}
           and bp.status = 'active'
           and step.node_type_id = ${input.nodeTypeId}
+        group by step.node_id, n.name
         order by n.name
       `.execute(k),
     )
     .pipe(
       Effect.map(({ rows }) =>
-        rows.map((row) => ({ id: String(row.node_id), name: String(row.name) })),
+        rows.map((row) => ({
+          id: String(row.node_id),
+          name: String(row.name),
+          people: row.people,
+        })),
       ),
     )
 

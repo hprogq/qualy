@@ -111,6 +111,21 @@ export const batchUnits = (tenantId: string, batchId: string, held: Authorizatio
       }),
     )
 
+/** the unit each of these is a part of, where that is one of them as well */
+export const unitAbove = (
+  units: readonly {
+    readonly id: string
+    readonly name: string
+    readonly parentId: string | null
+  }[],
+) => {
+  const known = new Map(units.map((unit) => [unit.id, unit]))
+  return (id: string): { readonly id: string; readonly name: string } | null => {
+    const parent = known.get(known.get(id)?.parentId ?? '')
+    return parent === undefined ? null : { id: parent.id, name: parent.name }
+  }
+}
+
 /** the names of these units, leaving out the ones this reader cannot reach */
 export const reachableNodeNames = (
   tenantId: string,

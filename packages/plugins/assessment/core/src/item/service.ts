@@ -4,6 +4,7 @@ import type { ItemDeps } from './deps.ts'
 import { type ItemEditing, makeItemEditing } from './editing.ts'
 import { type GroupMethods, makeGroupMethods } from './groups.ts'
 import { type ItemLifecycle, makeItemLifecycle } from './lifecycle.ts'
+import { makePaperMethods, type PaperMethods } from './paper.ts'
 import { type ItemReading, makeItemReading } from './reading.ts'
 import { makeStranding } from './stranding.ts'
 
@@ -17,7 +18,7 @@ import { makeStranding } from './stranding.ts'
 // updated in place: fixing a configuration is appending the next one.
 
 export interface ItemMethods
-  extends ItemReading, ItemEditing, ItemLifecycle, GroupMethods, ItemChecking {}
+  extends ItemReading, ItemEditing, ItemLifecycle, GroupMethods, ItemChecking, PaperMethods {}
 
 export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
   const definition = makeItemDefinition(deps)
@@ -28,5 +29,6 @@ export const makeItemMethods = (deps: ItemDeps): ItemMethods => {
     ...makeItemLifecycle(deps, definition),
     ...makeGroupMethods(deps),
     ...makeItemChecking(deps, definition, stranding),
+    ...makePaperMethods(deps),
   }
 }

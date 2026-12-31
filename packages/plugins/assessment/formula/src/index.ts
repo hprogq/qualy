@@ -1,3 +1,4 @@
+import { Effect } from 'effect'
 import { Plugin } from '@qualy/plugin-kit'
 import { Browser } from '@qualy/plugin-kit/browser'
 import { Db } from '@qualy/plugin-database/plugin'
@@ -5,7 +6,7 @@ import { Api } from '@qualy/api-kit/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
-import { Scoring } from '@qualy/plugin-assessment/plugin'
+import { News, Scoring } from '@qualy/plugin-assessment/plugin'
 import {
   calculatorAuthoringOptions,
   calculatorEditorSlot,
@@ -28,6 +29,7 @@ import { Formulas } from './language/plugin.ts'
 import { permissions } from './permissions.ts'
 import { formulaAuthoringPolicy } from './scoring/authoring-policy.ts'
 import { FORMULA_REF, formula1 } from './scoring/formula-calculator.ts'
+import { BindableFormulaCatalog } from './server/binding-catalog.ts'
 import { formulaApiHandlers } from './server/handlers.ts'
 import { servicesLayer } from './server/services.ts'
 
@@ -84,6 +86,20 @@ const plugin = Plugin.define(
   // what a question can be scored by: one published version, by its exact id
   ...Scoring.calculator(formula1),
   Scoring.authoringPolicy(formulaAuthoringPolicy),
+  // a question goes on by the version it was given, and whoever could give it
+  // a later one is told that there is one
+  News.tell({
+    key: 'assessment-formula/later',
+    name: text(m.news_formula),
+    how: 'newer',
+    part: 'scoring',
+    bind: Effect.map(BindableFormulaCatalog, (catalog) => ({
+      of: (tenantId, batchId, { userId }) =>
+        Effect.map(catalog.boundIn(tenantId, batchId, userId), (bound) =>
+          bound.flatMap(({ itemId, later }) => (later === null ? [] : [itemId])),
+        ),
+    })),
+  }),
   Audit.actions('assessment-formula', formulaActions),
   Plugin.layer(servicesLayer),
   Api.group(formulaApiGroup, formulaApiHandlers),

@@ -60,6 +60,13 @@ export type {
   UpdateItemInput,
 } from './item/editing.ts'
 export {
+  News,
+  QuestionNews,
+  type QuestionNewsOf,
+  type QuestionNewsRegistration,
+  type QuestionNewsTeller,
+} from './item/news.ts'
+export {
   type QuestionAt,
   QuestionPart,
   type QuestionPartKeeper,

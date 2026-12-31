@@ -268,6 +268,14 @@ export const accessHandlers = handlersOf({
     )
   }),
 
+  listVacancies: Effect.fn('assessment.listVacancies.handler')(function* ({ params }) {
+    const assessment = yield* Assessment
+    const principal = yield* CurrentUser
+    return {
+      steps: yield* assessment.listVacancies(principal.tenantId, params.batchId, principal),
+    }
+  }),
+
   getDuty: Effect.fn('assessment.getDuty.handler')(function* ({ params }) {
     const assessment = yield* Assessment
     const principal = yield* CurrentUser
