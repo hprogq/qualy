@@ -258,8 +258,6 @@ export const ItemDictionary = defineEntity({
     itemId: p.uuid(),
     dictionaryId: p.uuid(),
     editionId: p.uuid(),
-    /** nothing reads it: a later edition is told of for as long as the question goes by an older one */
-    keptOver: p.uuid().nullable(),
     position: p.integer(),
     boundAt: p.datetime(),
     boundBy: p.uuid(),

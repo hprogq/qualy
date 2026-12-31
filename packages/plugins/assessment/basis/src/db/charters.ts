@@ -25,8 +25,6 @@ export const Charter = defineEntity({
     currentEditionId: p.uuid().nullable(),
     /** what is being worked on beside it, or before it */
     draftEditionId: p.uuid().nullable(),
-    /** nothing reads it: what of a charter is open is said by each question that goes by it */
-    openOriginal: p.boolean().default(false),
     /** when it stopped being in force, for good or until it is taken up again */
     withdrawnAt: p.datetime().nullable(),
     withdrawnBy: p.uuid().nullable(),
@@ -344,8 +342,6 @@ export const ItemClause = defineEntity({
     clauseId: p.uuid(),
     /** whoever the question is shown to may look at the whole of the charter; the same for all of its clauses here */
     open: p.boolean().default(false),
-    /** nothing reads it: a later edition is told of for as long as the question goes by an older one */
-    keptOver: p.uuid().nullable(),
     position: p.integer(),
     boundAt: p.datetime(),
     boundBy: p.uuid(),
