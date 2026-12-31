@@ -159,6 +159,7 @@ export function SideSheet({
   label,
   roomy = false,
   comes: coming = false,
+  onCame,
   onEscape,
   children,
   testId,
@@ -168,6 +169,8 @@ export function SideSheet({
   readonly roomy?: boolean
   /** somebody just did, and it comes from its edge */
   readonly comes?: boolean
+  /** it stands where it belongs: whoever says `comes` stops saying it, or the next one comes in again */
+  readonly onCame?: (() => void) | undefined
   /** Escape was pressed in it, and nothing in it wanted that */
   readonly onEscape?: (() => void) | undefined
   readonly children: ReactNode
@@ -179,6 +182,9 @@ export function SideSheet({
       data-slot="side-sheet"
       data-testid={testId}
       data-roomy={roomy || undefined}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) onCame?.()
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented) onEscape?.()
       }}
