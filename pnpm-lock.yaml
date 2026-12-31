@@ -1000,6 +1000,9 @@ importers:
       '@qualy/settings-contract':
         specifier: workspace:*
         version: link:../settings
+      '@qualy/telemetry':
+        specifier: workspace:*
+        version: link:../../core/telemetry
       '@qualy/text':
         specifier: workspace:*
         version: link:../../core/text
@@ -3140,6 +3143,12 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.4
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
+      ws:
+        specifier: 8.23.3
+        version: 8.23.3
 
   packages/plugins/infra/captcha:
     dependencies:

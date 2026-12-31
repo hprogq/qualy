@@ -481,4 +481,30 @@ describe('how a tab answers the end of a connection', () => {
     expect(screen.kinds).not.toContain('not json')
     release()
   })
+
+  it('hands on all of a frame where the channel says more than wake-ups, in its own language', async () => {
+    const { server, channels } = channelsOn((socket) => {
+      socket.accept()
+      socket.send('sync')
+      socket.sendRaw(JSON.stringify({ kind: 'words', text: 'x'.repeat(4_000) }))
+      setTimeout(() => socket.close(4001, 'over'), 20)
+    })
+    const words: unknown[] = []
+    const states: LiveChannelState[] = []
+    const release = channels.hold(
+      'user:a',
+      PATH,
+      { onMessage: (_, word) => words.push(word), onState: (state) => states.push(state) },
+      { subprotocol: 'qualy.words.1', frame: 10_000 },
+    )
+    await until(() => words.length === 2)
+    expect(server.sockets[0]!.protocols).toEqual(['qualy.words.1'])
+    expect(words[1]).toEqual({ kind: 'words', text: 'x'.repeat(4_000) })
+    // what it was open for is over: nothing is lost, and nobody dials again
+    await until(() => states.at(-1)?.live === false)
+    await sleep(200)
+    expect(states.at(-1)).toMatchObject({ live: false, lost: false })
+    expect(server.sockets).toHaveLength(1)
+    release()
+  })
 })

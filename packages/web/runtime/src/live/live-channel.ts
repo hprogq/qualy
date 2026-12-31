@@ -38,7 +38,8 @@ import type { ClientIdentity } from '../data/api.ts'
 // How a connection ended decides what comes next, by its close code. A
 // renewal dials again at once. A seat refused waits for one, longer each
 // time and never in step with anyone else; the screen goes on polling and
-// says it is restoring. An outage backs away the same way, and comes back
+// says it is restoring. One that is over, for what it was open for is, is not
+// dialled again. An outage backs away the same way, and comes back
 // sooner when the network or the tab does. A session gone, a refusal and an
 // unsupported page stop dialling and hand over to the flows that own them.
 // Nothing is ever dialled in a loop at a fixed rate.
@@ -70,8 +71,14 @@ const STEADY_MS = 15_000
 const WATCH_MS = 5_000
 /** how long a channel nobody holds stays open for the next holder */
 export const LIVE_GRACE_MS = 3_000
-/** the frame size a server word cannot reach; past it the connection is broken */
-const FRAME_LIMIT = 1_024
+/** what a channel speaks: its subprotocol, and the size no frame of it reaches */
+export interface LiveLanguage {
+  readonly subprotocol: string
+  /** past this many letters a frame is none of the server's, and the connection is broken */
+  readonly frame: number
+}
+/** wake-ups, which are a word each */
+const WAKE_UPS: LiveLanguage = { subprotocol: LIVE_SUBPROTOCOL, frame: 1_024 }
 
 const RETRY = { floor: 1_000, cap: 30_000 } as const
 const QUOTA = { floor: 4_000, cap: 60_000 } as const
@@ -119,7 +126,8 @@ export function liveBackoffMs(
 
 /** what one holder hears of a channel */
 export interface LiveHolder {
-  readonly onMessage: (kind: string) => void
+  /** `word` is all of the frame, for a channel that says more than which kind it is */
+  readonly onMessage: (kind: string, word: unknown) => void
   readonly onState: (state: LiveChannelState) => void
 }
 
@@ -158,16 +166,19 @@ interface Outcome {
 const globalWebSocket: Socket.WebSocketConstructor['Service'] = (url, options) =>
   new globalThis.WebSocket(url, options as string | string[] | undefined)
 
-/** the kind a server frame names, or nothing where it is not a word of this protocol */
-const kindOf = (frame: Uint8Array | string): string | undefined => {
-  if (typeof frame !== 'string' || frame.length > FRAME_LIMIT) return undefined
+/** what a server frame says and the kind it names, or nothing where it is not a word of this protocol */
+const wordIn = (
+  frame: Uint8Array | string,
+  limit: number,
+): { readonly kind: string } | undefined => {
+  if (typeof frame !== 'string' || frame.length > limit) return undefined
   try {
     const parsed = JSON.parse(frame) as { kind?: unknown }
     return typeof parsed === 'object' &&
       parsed !== null &&
       typeof parsed.kind === 'string' &&
       /^[a-z][a-z-]{0,39}$/.test(parsed.kind)
-      ? parsed.kind
+      ? (parsed as { readonly kind: string })
       : undefined
   } catch {
     return undefined
@@ -190,12 +201,16 @@ const connect = (
   webSocket: Socket.WebSocketConstructor['Service'],
   now: () => number,
   timing: LiveTiming,
-  hooks: { readonly heard: (at: number) => void; readonly message: (kind: string) => void },
+  language: LiveLanguage,
+  hooks: {
+    readonly heard: (at: number) => void
+    readonly message: (word: { readonly kind: string }) => void
+  },
 ): Effect.Effect<Outcome> =>
   Effect.scoped(
     Effect.gen(function* () {
       const socket = yield* Socket.makeWebSocket(url, {
-        protocols: LIVE_SUBPROTOCOL,
+        protocols: language.subprotocol,
         openTimeout: timing.openTimeout,
       })
       const { pull } = yield* socket.reader
@@ -207,12 +222,12 @@ const connect = (
           heardAt = now()
           hooks.heard(heardAt)
           for (const frame of frames) {
-            const kind = kindOf(frame)
-            if (kind === undefined) {
+            const word = wordIn(frame, language.frame)
+            if (word === undefined) {
               return { code: LIVE_CLOSE.policy, reason: 'unexpected message' } satisfies Outcome
             }
-            if (kind === 'heartbeat') yield* write(LIVE_PONG)
-            else hooks.message(kind)
+            if (word.kind === 'heartbeat') yield* write(LIVE_PONG)
+            else hooks.message(word)
           }
         }
       }).pipe(
@@ -255,6 +270,7 @@ class Channel {
 
   constructor(
     readonly url: string,
+    private readonly language: LiveLanguage,
     private readonly options: ChannelOptions,
     private readonly ended: (channel: Channel, admitted: boolean) => void,
   ) {}
@@ -299,21 +315,29 @@ class Channel {
       if (generation === this.generation) this.set({ lost: true })
     }, this.options.timing.answer)
     const fiber = Effect.runFork(
-      connect(this.url, this.options.webSocket, this.options.now, this.options.timing, {
-        heard: (at) => {
-          if (generation === this.generation) this.heardAt = at
+      connect(
+        this.url,
+        this.options.webSocket,
+        this.options.now,
+        this.options.timing,
+        this.language,
+        {
+          heard: (at) => {
+            if (generation === this.generation) this.heardAt = at
+          },
+          message: (word) => {
+            if (generation !== this.generation) return
+            const { kind } = word
+            if (kind === LIVE_SYNC || kind === LIVE_CURRENT) {
+              this.syncedAt = this.options.now()
+              this.refusals = 0
+              this.clearAnswer()
+              this.set({ live: true, lost: false, heard: true, waiting: false })
+            }
+            for (const holder of this.holders) holder.onMessage(kind, word)
+          },
         },
-        message: (kind) => {
-          if (generation !== this.generation) return
-          if (kind === LIVE_SYNC || kind === LIVE_CURRENT) {
-            this.syncedAt = this.options.now()
-            this.refusals = 0
-            this.clearAnswer()
-            this.set({ live: true, lost: false, heard: true, waiting: false })
-          }
-          for (const holder of this.holders) holder.onMessage(kind)
-        },
-      }),
+      ),
     )
     this.fiber = fiber
     fiber.addObserver((exit) => {
@@ -357,6 +381,10 @@ class Channel {
         // says whether anything was lost; one that never lasted is lost now
         if (!steady) this.set({ lost: true })
         this.schedule(liveBackoffMs(this.retries++, timing.retry, this.options.random), 'network')
+        return
+      case 'over':
+        // what it was open for has ended; the screen has been told so
+        this.stop()
         return
       case 'unauthenticated':
         this.stop()
@@ -490,13 +518,18 @@ export class LiveChannels {
    * Hold the channel at an api path for an identity. The release lets go
    * once, however many times it is called.
    */
-  hold(identity: string, path: string, holder: LiveHolder): () => void {
+  hold(
+    identity: string,
+    path: string,
+    holder: LiveHolder,
+    language: LiveLanguage = WAKE_UPS,
+  ): () => void {
     if (this.frozen) return () => {}
     this.retain(identity)
     const key = `${identity}\u0000${path}`
     let channel = this.channels.get(key)
     if (channel === undefined || channel.disposed) {
-      channel = new Channel(this.urlOf(path, identity), this.options, (ended, admitted) =>
+      channel = new Channel(this.urlOf(path, identity), language, this.options, (ended, admitted) =>
         this.freed(ended, admitted),
       )
       this.channels.set(key, channel)

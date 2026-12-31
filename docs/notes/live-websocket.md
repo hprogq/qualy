@@ -1,5 +1,7 @@
 # 批次实时通道：从 SSE 迁到 WebSocket
 
+2027-01-01 起，AI 助手的边写边看使用第二条通道（`/api/assistant/conversations/:id/words`）。准入、席位、心跳、续期、关闭码和指标的写法移到 `@qualy/auth-contract/live`（`serveLive`、`liveRecord`）与 `@qualy/api-kit/live-seats`，两条通道共用，各自只写听到什么；新增关闭码 4001，表示连接所为的事情已经结束，页面不再重连。下文写的是批次通道，规则对两条都成立。
+
 2026-10-28 用户要求把 `/api/assessment/batches/:batchId/events` 从 SSE 迁为原生 WebSocket（同源 WSS）。迁移只替换传输：事件仍是不带业务数据的唤醒，收到后由页面经既有授权端点重读；过滤、突发合并、query invalidation 和轮询降级保持不变。数据读写继续走 HTTP，通道上没有 RPC，也没有业务写能力。
 
 ## 为什么换

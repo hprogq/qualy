@@ -17,7 +17,7 @@ import {
   connectionLedger,
   DEFAULT_CONNECTION_LIMITS,
   type ConnectionLedger,
-} from './connections.ts'
+} from '@qualy/api-kit/live-seats'
 
 // The receiving half of the live bus: one dedicated LISTEN session per
 // process, fanned out in-process to however many live connections are open.

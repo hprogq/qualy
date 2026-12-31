@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useManifest, type Manifest } from '../runtime-context.tsx'
-import type { LiveChannels, LiveChannelState } from './live-channel.ts'
+import type { LiveChannels, LiveChannelState, LiveLanguage } from './live-channel.ts'
 
 // The tab's live channels as a React resource, with the same division of
 // labour as the query side: a screen says which channel and what to do with
@@ -22,7 +22,9 @@ export const liveIdentityOf = (manifest: Manifest): string =>
 export function useLiveChannel(
   /** the api path of the channel; undefined where the screen has none to hold */
   path: string | undefined,
-  onMessage: (kind: string) => void,
+  onMessage: (kind: string, word: unknown) => void,
+  /** what is spoken on it, where that is more than wake-ups; the same each time */
+  language?: LiveLanguage,
 ): LiveChannelState {
   const channels = useContext(LiveChannelsContext)
   const identity = liveIdentityOf(useManifest())
@@ -33,15 +35,20 @@ export function useLiveChannel(
 
   useEffect(() => {
     if (channels === undefined || path === undefined) return
-    const release = channels.hold(identity, path, {
-      onMessage: (kind) => handler.current(kind),
-      onState: setState,
-    })
+    const release = channels.hold(
+      identity,
+      path,
+      {
+        onMessage: (kind, word) => handler.current(kind, word),
+        onState: setState,
+      },
+      language,
+    )
     return () => {
       release()
       setState(QUIET)
     }
-  }, [channels, identity, path])
+  }, [channels, identity, path, language])
 
   return state
 }

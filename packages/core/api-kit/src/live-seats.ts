@@ -1,14 +1,14 @@
 import { Effect, type Duration, type Scope } from 'effect'
-import type { LiveQuotaReason } from '@qualy/api-kit/live-socket'
+import type { LiveQuotaReason } from './live-socket.ts'
 
-// How many live connections one process keeps open, and for how long.
+// How many live connections of one kind a process keeps open, and for how long.
 //
-// A batch's live channel is the one connection here that is meant to stay
-// open, which makes it the cheapest way to hold a socket, a fiber and a bus
-// subscription each: nothing would bound how many one session could open,
-// and one opened before a sign-out would go on after it. Both bounds fall
-// back on what a page already does without the channel - it polls - so a
-// refusal costs a reader freshness, never function.
+// A live channel is the one connection here that is meant to stay open, which
+// makes it the cheapest way to hold a socket, a fiber and a subscription
+// each: nothing would bound how many one session could open, and one opened
+// before a sign-out would go on after it. Both bounds fall back on what a
+// page already does without the channel - it polls - so a refusal costs a
+// reader freshness, never function.
 
 export interface ConnectionLimits {
   /** open connections one session may hold in this process */

@@ -21,7 +21,7 @@ import { AuthConfig } from '@qualy/plugin-auth/server/sign-in'
 import { assessmentApiGroup } from '../src/api.ts'
 import { assessmentApiHandlers } from '../src/server/http/index.ts'
 import { AssessmentLive } from '../src/live/service.ts'
-import { connectionLedger, DEFAULT_CONNECTION_LIMITS } from '../src/live/connections.ts'
+import { connectionLedger, DEFAULT_CONNECTION_LIMITS } from '@qualy/api-kit/live-seats'
 import type { AssessmentLiveEvent } from '../src/live/events.ts'
 import { ok, one, run, runningBatch, seed, stack } from './support/round.ts'
 

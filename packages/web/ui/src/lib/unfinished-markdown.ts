@@ -9,6 +9,8 @@
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
 const MARKER = /^\s*(?:[-*+]|\d+[.)]|#{1,6}|>)?\s*$/
 const LIST = /^\s*(?:[-*+]|\d+[.)])\s/
+/** a table may stand right under the sentence that leads to it */
+const ROW = /^ {0,3}\|/
 
 interface Lines {
   /** the lines of one block, and whether it is code whose end has not come */
@@ -35,8 +37,10 @@ const parted = (text: string): readonly Lines[] => {
       continue
     }
     const last = blocks.at(-1)
+    const begins = last !== undefined && ROW.test(line) && !ROW.test(last.lines[0]!)
     const goesOn =
       last !== undefined &&
+      !(begins && !inside && !LIST.test(last.lines[0]!)) &&
       (!blank || inside || (LIST.test(last.lines[0]!) && (LIST.test(line) || /^\s+\S/.test(line))))
     if (goesOn) {
       if (blank && !inside) last.lines.push('')

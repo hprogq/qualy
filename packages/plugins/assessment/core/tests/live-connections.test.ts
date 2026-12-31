@@ -1,6 +1,6 @@
 import { Effect, Exit, Scope } from 'effect'
 import { describe, expect, it } from 'vitest'
-import { connectionLedger } from '../src/live/connections.ts'
+import { connectionLedger } from '@qualy/api-kit/live-seats'
 
 // A batch's live channel is the one connection meant to stay open, and
 // nothing would bound how many one session could hold. A connection past

@@ -49,6 +49,12 @@ describe('a text that is still being written', () => {
     expect(now('说明：\n\n| 级别 | 第一')).toBe('说明：')
     expect(now('说明：\n\n| 级别 | 第一名 |\n| --- |')).toBe('说明：')
     expect(now('| 级别 | 第一名 |\n| --- | --- |\n| 国家')).toBe('| 级别 | 第一名 |\n| --- | --- |')
+    // also right under the sentence that leads to it
+    expect(readableBlocks('分值如下：\n| 级别 | 第一名 |\n| --- |')).toEqual(['分值如下：'])
+    expect(readableBlocks('分值如下：\n| 级别 | 第一名 |\n| --- | --- |\n')).toEqual([
+      '分值如下：',
+      '| 级别 | 第一名 |\n| --- | --- |',
+    ])
     // a link is its words until it is known where it leads
     expect(now('详见[第五')).toBe('详见第五')
     expect(now('详见[第五条](https://exam')).toBe('详见第五条')

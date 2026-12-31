@@ -10,12 +10,16 @@ import type { ClientUnsupportedReason } from '@qualy/release-contract'
 // a stream that broke on every quiet minute; a WebSocket is what such an edge
 // carries as a long connection.
 //
+// A channel whose frames say more than that is one with a subprotocol of its
+// own, and lives by the same rules. What it carries is only there to be
+// followed while it happens; what a page keeps it still reads over HTTP. Where
+// its frames are words for a reader, their language is in its address.
+//
 // A browser cannot set headers on a WebSocket, so what the HTTP transport
 // says in headers travels another way here. The channel's own generation is
 // the subprotocol, which the handshake echoes; the api generation and the
 // release ride as two query parameters, neither of them a secret - a release
 // id is in every page's HTML. The session is the cookie, as on every request.
-// Nothing here carries a locale: no frame is ever words for a reader.
 //
 // The refusal a page has to act on cannot be an HTTP status either: a browser
 // sees a refused handshake only as a connection that failed, the same thing
@@ -23,7 +27,7 @@ import type { ClientUnsupportedReason } from '@qualy/release-contract'
 // with an application close code, and the codes below are the protocol's
 // whole outward vocabulary. Reasons are short stable words.
 
-/** the subprotocol a live channel speaks; a page that offers another is refused */
+/** the subprotocol of a channel that carries wake-ups; a page that offers another is refused */
 export const LIVE_SUBPROTOCOL = 'qualy.live.1'
 
 /** where the api generation and the release travel, in place of their headers */
@@ -82,6 +86,8 @@ export const LIVE_CLOSE = {
   internal: 1011,
   /** the connection has lived its time; dial again now and be judged afresh */
   renew: 4000,
+  /** what it was open for has come to its end; there is nothing more to dial for */
+  over: 4001,
   /** no session, or one that has ended */
   unauthenticated: 4401,
   /** the session may not watch this */
@@ -109,12 +115,14 @@ export const unsupportedReasonOf = (reason: string): ClientUnsupportedReason =>
  * What a page does about a close, by its code.
  *
  * `renew` dials again at once, `quota` waits for a seat, `retry` backs away
- * as from an outage, and the three ends stop dialling: a session that is gone
- * is the identity flow's, a refusal is the screen's own reads' to surface,
- * and an unsupported page is the release coordinator's.
+ * as from an outage, `over` has nothing more to hear, and the three ends stop
+ * dialling: a session that is gone is the identity flow's, a refusal is the
+ * screen's own reads' to surface, and an unsupported page is the release
+ * coordinator's.
  */
 export type LiveCloseVerdict =
   | 'renew'
+  | 'over'
   | 'quota'
   | 'retry'
   | 'unauthenticated'
@@ -126,6 +134,8 @@ export const liveCloseVerdict = (code: number): LiveCloseVerdict => {
   switch (code) {
     case LIVE_CLOSE.renew:
       return 'renew'
+    case LIVE_CLOSE.over:
+      return 'over'
     case LIVE_CLOSE.quota:
       return 'quota'
     case LIVE_CLOSE.unauthenticated:

@@ -52,6 +52,8 @@ export interface LiveSocketOptions<A> {
   readonly messages: Stream.Stream<A>
   /** the catch-up word every connection opens with */
   readonly sync: A
+  /** what the connection is closed with once there are no more of them */
+  readonly ended?: LiveRefusal
   /** how long the connection lives before it is renewed */
   readonly lifetime: Duration.Input
   /**
@@ -95,11 +97,14 @@ export const liveClientOf = (
   }
 }
 
-/** whether the handshake offered this channel's subprotocol */
-export const offersLiveSubprotocol = (request: HttpServerRequest.HttpServerRequest): boolean =>
+/** whether the handshake offered the subprotocol this channel speaks */
+export const offersLiveSubprotocol = (
+  request: HttpServerRequest.HttpServerRequest,
+  subprotocol: string = LIVE_SUBPROTOCOL,
+): boolean =>
   (request.headers['sec-websocket-protocol'] ?? '')
     .split(',')
-    .some((offered) => offered.trim() === LIVE_SUBPROTOCOL)
+    .some((offered) => offered.trim() === subprotocol)
 
 /**
  * Complete the handshake and close at once with a refusal.
@@ -170,7 +175,8 @@ export const serveLiveSocket = <A>(
     const outbound: Effect.Effect<LiveEnding> = Effect.gen(function* () {
       yield* write(encode(options.sync))
       yield* options.messages.pipe(Stream.runForEach((message) => write(encode(message))))
-      return server(LIVE_CLOSE.normal, 'ended')
+      const { code, reason } = options.ended ?? { code: LIVE_CLOSE.normal, reason: 'ended' }
+      return server(code, reason)
     }).pipe(
       Effect.catch((error: Socket.SocketError) =>
         Effect.succeed<LiveEnding>({ by: 'client', code: remoteCodeOf(error) }),

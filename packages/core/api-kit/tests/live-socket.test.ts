@@ -149,6 +149,7 @@ describe('what a page does about a close', () => {
     [LIVE_CLOSE.unresponsive, 'retry'],
     [LIVE_CLOSE.policy, 'retry'],
     [LIVE_CLOSE.internal, 'retry'],
+    [LIVE_CLOSE.over, 'over'],
   ])('reads %i as %s', (code, verdict) => {
     expect(liveCloseVerdict(code)).toBe(verdict)
   })

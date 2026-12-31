@@ -24,6 +24,7 @@
     "./storable-text": "./src/storable-text.ts",
     "./unavailable": "./src/unavailable.ts",
     "./locale": "./src/locale.ts",
+    "./live-seats": "./src/live-seats.ts",
     "./live-socket": "./src/live-socket.ts",
     "./live-socket-server": "./src/live-socket-server.ts"
   },
