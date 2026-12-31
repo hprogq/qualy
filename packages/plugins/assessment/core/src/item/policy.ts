@@ -17,11 +17,11 @@ import { isUuid } from './uuid.ts'
 // widening the engine later means accepting more configurations, never
 // reinterpreting stored ones.
 //
-// Administrative items carry the same shape. Their entries never walk it on
-// the way in - recording is trusted, no review instance is built - but an
-// appeal or a staff-initiated reopen later resolves its remedy chain from
-// the item revision the entry cites, and a revision without one would be
-// immutable history with no way back (assessment-design §13/§15).
+// Items only staff record under carry the same shape and may leave the ordinary
+// route empty: nothing they record walks it, recording being trusted. An appeal
+// or a staff-initiated reopen later resolves its remedy chain from the item
+// revision the entry cites, and that one is the escalation route
+// (assessment-design §13/§15).
 
 export interface PolicyIssue {
   readonly path: string
@@ -180,7 +180,11 @@ const checkRoute = (
   }
 }
 
-export const validateReviewPolicy = (policy: unknown): readonly PolicyIssue[] => {
+export const validateReviewPolicy = (
+  policy: unknown,
+  /** whether participants file under the question: what they file is all that walks the ordinary route */
+  { filed }: { readonly filed: boolean },
+): readonly PolicyIssue[] => {
   if (!isRecord(policy)) return [{ path: 'reviewPolicy', reason: 'policy-not-an-object' }]
 
   const issues: PolicyIssue[] = []
@@ -200,11 +204,7 @@ export const validateReviewPolicy = (policy: unknown): readonly PolicyIssue[] =>
   checkRoute(issues, policy, 'escalation', seen)
 
   const normal = (policy['normal'] as { stages?: unknown } | undefined)?.stages
-  if (!Array.isArray(normal) || normal.length === 0) {
-    // Every reviewed question carries an ordinary route, administrative ones
-    // included. What an administrative question's appeals walk is its
-    // escalation route, which the item's own validation requires of a
-    // question that records facts (§15, §32.62).
+  if (filed && (!Array.isArray(normal) || normal.length === 0)) {
     issues.push({ path: 'reviewPolicy.normal.stages', reason: 'policy-stages-required' })
   }
   return issues

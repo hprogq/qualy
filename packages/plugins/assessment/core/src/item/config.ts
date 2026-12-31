@@ -247,7 +247,10 @@ export const validateItemConfig = (
       }
     }
 
-    const policyIssues = validateReviewPolicy(input.reviewPolicy)
+    const channels = input.entryChannels
+    const policyIssues = validateReviewPolicy(input.reviewPolicy, {
+      filed: Array.isArray(channels) && channels.includes('participant'),
+    })
     issues.push(...policyIssues)
     // A recorded fact never walks a route on its way in - recording is
     // trusted - so the one route it has is the one its subject's appeal
@@ -255,7 +258,6 @@ export const validateItemConfig = (
     // A question that records facts with no escalation step leaves every
     // recorded deduction beyond appeal. A question nobody reviews says so
     // with `mode: 'none'` and is not held to this here.
-    const channels = input.entryChannels
     const policy = input.reviewPolicy as { mode?: unknown; escalation?: { stages?: unknown } }
     if (
       policyIssues.length === 0 &&

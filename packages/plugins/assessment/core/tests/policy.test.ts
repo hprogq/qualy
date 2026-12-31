@@ -20,7 +20,8 @@ const policy = (normal: unknown[], escalation: unknown[] = []) => ({
   escalation: { stages: escalation },
 })
 
-const reasons = (value: unknown) => validateReviewPolicy(value).map((issue) => issue.reason)
+const reasons = (value: unknown, filed = true) =>
+  validateReviewPolicy(value, { filed }).map((issue) => issue.reason)
 
 describe('the review policy shape', () => {
   it('accepts one roleAt stage ending there', () => {
@@ -127,12 +128,16 @@ describe('the review policy shape', () => {
     expect(reasons('not even an object')).toEqual(['policy-not-an-object'])
   })
 
-  it('holds administrative items to the same shape: the chain is their remedy', () => {
-    // recording never walks the chain, but an appeal later resolves it from
-    // this very revision - a policy with no chain would be immutable history
-    // with no way back (assessment-design §13/§15)
-    expect(reasons(policy([stage()]))).toEqual([])
+  it('asks for an ordinary route only where somebody files, and judges it wherever there is one', () => {
+    // what staff record never walks it; the route their subjects appeal by is
+    // the item's own validation to ask for (assessment-design §13/§15)
+    expect(reasons(policy([], [stage()]), false)).toEqual([])
+    expect(reasons({ escalation: { stages: [stage()] } }, false)).toEqual([])
     expect(reasons({})).toContain('policy-stages-required')
+    expect(reasons({ normal: { stages: 'none' } }, false)).toContain('policy-stages-required')
+    expect(reasons(policy([stage({ quorum: { type: 'all' } })]), false)).toContain(
+      'policy-quorum-all-normal',
+    )
   })
 
   it('refuses unknown keys at every level, not only the top', () => {

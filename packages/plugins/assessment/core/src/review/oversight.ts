@@ -203,7 +203,8 @@ export const makeOversightMethods = (
     previewReviewRoutes: Effect.fn('Assessment.previewReviewRoutes')(
       function* (tenantId, batchId, input, as) {
         yield* requireBatchAdministration(tenantId, batchId, as)
-        const issues = validateReviewPolicy(input.policy)
+        // looked at while it is being composed: either route may still be empty
+        const issues = validateReviewPolicy(input.policy, { filed: false })
         if (issues.length > 0)
           return yield* new EntryPayloadInvalid({
             issues: issues.map((issue) => ({ field: issue.path, reason: issue.reason })),

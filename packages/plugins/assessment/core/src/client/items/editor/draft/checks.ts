@@ -437,7 +437,12 @@ const routeProblems = ({ draft, options }: Checked): readonly EditorProblem[] =>
     })
   const last = escalation.at(-1)
   return [
-    ...when(normal.length === 0, { block: 'review', code: 'stages-required', tone: 'pending' }),
+    // nothing staff record walks the ordinary route
+    ...when(draft.participant && normal.length === 0, {
+      block: 'review',
+      code: 'stages-required',
+      tone: 'pending',
+    }),
     // a recorded fact is only ever contested on the escalation route, so a
     // question that records facts needs one (the save says the same)
     ...when(draft.administrative && escalation.length === 0, {

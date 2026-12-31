@@ -398,6 +398,9 @@ describe.runIf(postgresAvailable)('what an item may not be', () => {
               'administrative',
             ]),
             administrativeNoAppeal: yield* create(routes([stage('n1')]), ['administrative']),
+            // and nothing staff record walks the ordinary one (§32.139)
+            administrativeOnlyAppeal: yield* create(routes([], [stage('a1')]), ['administrative']),
+            bothDoors: yield* create(routes([], [stage('a1')]), ['participant', 'administrative']),
             administrativeEmpty: yield* create({}, ['administrative']),
           }
         }),
@@ -419,7 +422,9 @@ describe.runIf(postgresAvailable)('what an item may not be', () => {
     expect(issuesOf(result.unnamedStage)).toContain('policy-stage-id-required')
     expect(Exit.isSuccess(result.administrativeChain)).toBe(true)
     expect(issuesOf(result.administrativeNoAppeal)).toEqual(['policy-escalation-required'])
-    expect(issuesOf(result.administrativeEmpty)).toContain('policy-stages-required')
+    expect(Exit.isSuccess(result.administrativeOnlyAppeal)).toBe(true)
+    expect(issuesOf(result.bothDoors)).toEqual(['policy-stages-required'])
+    expect(issuesOf(result.administrativeEmpty)).toEqual(['policy-escalation-required'])
   })
 
   it('keeps configuration management inside the batch boundary', async () => {
