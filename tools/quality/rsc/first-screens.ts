@@ -249,6 +249,49 @@ export const pageFirstScreen = async (
   }
 }
 
+/** in a low window the rail of a round begins at the page that is open, before any script and after it */
+export const railBegins = async (browser: Browser, batch: string) => {
+  const viewport = { width: 1440, height: 460 }
+  const place = (page: Page) =>
+    inPage<{ at: number; longer: boolean; seen: boolean; faded: boolean }>(
+      page,
+      `(() => {
+      const list = document.querySelector('[data-testid="rail-entries"]')
+      const [room, open] = [list, list.querySelector('[data-rail-mark]')].map((one) =>
+        one.getBoundingClientRect())
+      return {
+        at: list.scrollTop,
+        longer: list.scrollHeight > list.clientHeight,
+        seen: open.top >= room.top && open.bottom <= room.bottom + 1,
+        faded: getComputedStyle(list).maskImage !== 'none',
+      }
+    })()`,
+    )
+  const address = `${site}/assessment/batches/${batch}/settings`
+  const still = await signedInContext(browser, 'admin', { javaScriptEnabled: false })
+  const awake = await signedInContext(browser, 'admin')
+  try {
+    const drawn = await still.newPage()
+    await drawn.setViewportSize(viewport)
+    await drawn.goto(address)
+    const first = await place(drawn)
+    const page = await awake.newPage()
+    await page.setViewportSize(viewport)
+    await page.goto(address)
+    await hydrated(page)
+    await inPage(page, 'new Promise((resolve) => setTimeout(resolve, 200))')
+    const later = await place(page)
+    check(
+      'begins the rail of a round at the page that is open, and leaves it there',
+      first.longer && first.at > 0 && first.seen && first.faded && later.at === first.at,
+      { first, later },
+    )
+  } finally {
+    await still.close()
+    await awake.close()
+  }
+}
+
 export const hydrationPositions = async (browser: Browser, batch: string) => {
   const context = await signedInContext(browser, 'admin')
   try {

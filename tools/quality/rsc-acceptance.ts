@@ -19,6 +19,7 @@ import {
   batchListFirstScreen,
   hydrationPositions,
   pageFirstScreen,
+  railBegins,
   recoveryLinkHydration,
   shellFirstPaint,
 } from './rsc/first-screens.ts'
@@ -408,6 +409,7 @@ const checks = async () => {
       reads: [/^\/iam\/people\/(?:frame|table)(?:\?|$)/],
     }),
   )
+  await step('the rail in a low window', () => railBegins(browser, batch))
   await step('positions through hydration', () => hydrationPositions(browser, batch))
   await step('the chosen appearance', () => appearanceFirstPaint(browser))
   await step('the first paint of a frame', () => shellFirstPaint(browser))
