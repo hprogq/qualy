@@ -398,15 +398,15 @@ describe.runIf(postgresAvailable)('the generated api aggregate', () => {
             capabilities: [
               { code: 'assessment.library', state: 'off' },
               { code: 'assessment.check', state: 'off' },
-              { code: 'assessment.formula', state: 'off' },
-              { code: 'assessment.items', state: 'off' },
               { code: 'assessment.regulations', state: 'off' },
+              { code: 'assessment.items', state: 'off' },
+              { code: 'assessment.formula', state: 'off' },
             ],
             needsAttention: false,
           })
           expect(
             await (await fetch(api + '/assistant/abilities', { headers })).json(),
-          ).toMatchObject({ visible: false, abilities: [], allowed: [] })
+          ).toMatchObject({ visible: false, open: [], allowed: [] })
         }
       } finally {
         await teardownStaged(withoutAI ? 'no-ai' : 'retired-ai', scope, db)
