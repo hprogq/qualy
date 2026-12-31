@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { commands, page, userEvent } from 'vitest/browser'
 import { clearsTheBar, scrollerIn } from './support/bar.tsx'
 import { DEFAULT_VIEWPORT } from './support/claims-pages.tsx'
 import { addressNow, apiError } from './support/screen.tsx'
@@ -496,6 +496,31 @@ describe('the questions of a round', () => {
     await expect.element(awards).not.toHaveAttribute('aria-current')
     expect(said().has('item')).toBe(false)
     expect(said().get('group')).not.toBeNull()
+  })
+
+  it('go on to that one before the eyes of its reader, who is left alone once they move', async () => {
+    await commands.emulateMedia({ reducedMotion: 'no-preference' })
+    const going = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const toTheLine = () =>
+      going.mock.calls.filter((_, at) =>
+        (going.mock.contexts[at] as Element).hasAttribute('aria-current'),
+      )
+    try {
+      await open(`?tab=items&item=${AWARDS}`)
+      await expect.poll(toTheLine).toEqual([[{ block: 'center', behavior: 'smooth' }]])
+      // whoever is on their way by themselves is not taken anywhere
+      const own = setInterval(() => window.dispatchEvent(new WheelEvent('wheel')), 10)
+      going.mockClear()
+      await open(`?tab=items&item=${AWARDS}`)
+      await expect.poll(names).toHaveLength(2)
+      // longer than the page is seen as it begins
+      await new Promise((resolve) => setTimeout(resolve, 260))
+      clearInterval(own)
+      expect(toTheLine()).toEqual([])
+    } finally {
+      going.mockRestore()
+      await commands.emulateMedia({ reducedMotion: 'reduce' })
+    }
   })
 
   it('are all there where an address names a group there is not', async () => {

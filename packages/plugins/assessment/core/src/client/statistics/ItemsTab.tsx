@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PageLink, usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
@@ -9,6 +9,7 @@ import type { ItemDto, ItemsDto } from './dto.ts'
 import { lasting, percent, score, useWhole } from './format.ts'
 import { tones } from './marks.stylex.ts'
 import { part, table } from './part-styles.ts'
+import { useGoingTo } from './use-going-to.ts'
 import { pieceFor, piecesOf, shareFor } from './pieces.ts'
 import { sheet } from './widths.stylex.ts'
 import * as m from '#messages'
@@ -174,10 +175,7 @@ export function ItemsTab({
   const { items, groups, people, places } = told
   const group = groups.some(({ id }) => id === asked) ? asked : ''
   const list = useRef<HTMLElement>(null)
-  useEffect(() => {
-    if (sought === '') return
-    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' })
-  }, [sought])
+  useGoingTo(list, sought)
   const kept = items.filter(({ groupId }) => group === '' || groupId === group)
   const idle = kept.filter((item) => item.people === 0 && (item.claims?.filed ?? 0) === 0)
   const effect = (item: ItemDto) => Math.max(0, item[measure] ?? 0)
