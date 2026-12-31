@@ -147,12 +147,12 @@ export function TalkProvider({
     if (!request || taken.current === request) return
     taken.current = request
     updateAssistant({ request: undefined })
+    if (request.fresh) return switchTo('')
     guard(() => {
       turnTo('talk')
       draft.clear()
       edit(request.text)
       refer(request.references)
-      draft.begin(request.ability)
       hand((n) => n + 1)
     })
   })

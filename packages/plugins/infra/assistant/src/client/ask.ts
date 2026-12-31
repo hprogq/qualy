@@ -1,18 +1,16 @@
-import { openAssistant, type AssistantReference } from '@qualy/web-runtime'
+import { beginAssistant } from '@qualy/web-runtime'
 import { useAbilities, useNotice } from './access.ts'
 
 /**
  * A page's own way into the assistant, for one of the abilities it may have.
  *
- * What it answers with opens the panel with the first words and what they are
- * about in the input, for the reader to finish and send. Null for a reader
- * who has no use of that ability here. It is known with the document, so a
- * key that is drawn for it is there from the first frame or not at all.
+ * What it answers with opens the panel on what there is to begin with on this
+ * page, in a conversation of its own. Null for a reader who has no use of
+ * that ability here. It is known with the document, so a key that is drawn
+ * for it is there from the first frame or not at all.
  */
-export function useAsk(ability: string) {
+export function useBegin(ability: string): (() => void) | null {
   const { available } = useNotice()
   const { data } = useAbilities()
-  if (!available || !data?.open.includes(ability)) return null
-  return (words: string, references: readonly AssistantReference[]) =>
-    openAssistant(words, references, ability)
+  return available && data?.open.includes(ability) ? beginAssistant : null
 }

@@ -297,7 +297,26 @@ const open = async ({
             allowed: [ability],
           }),
         getHere: () =>
-          Effect.succeed({ reader: '林知远', about: null, offers: '起草项目', asks: [] }),
+          Effect.succeed({
+            reader: '林知远',
+            about: null,
+            offers: '起草项目',
+            asks: [
+              { label: '从章程起草项目', says: '请根据所附条款起草项目。', write: null },
+              {
+                label: '从文字起草项目',
+                says: '从文字起草项目',
+                write: { fill: '请根据下面的计分规则起草项目：\n', wants: null },
+              },
+            ].map((ask) => ({
+              ...ask,
+              ability: 'assessment.items',
+              icon: 'clipboard-list',
+              hint: null,
+              material: null,
+              due: false,
+            })),
+          }),
         listConversations: () => Effect.sync(() => ({ items: [conversation()], nextCursor: null })),
         getConversation: () =>
           Effect.sync(() => ({
@@ -485,19 +504,22 @@ afterEach(async () => {
 beforeEach(() => page.viewport(1600, 900))
 
 describe('the way into the assistant on the page', () => {
-  it('begins with the round it is on and the words that ask for its questions', async () => {
+  it('opens on what there is to draft from, in a conversation of its own', async () => {
     const { sendMessage } = await open()
+    await talk()
     await (await draftKey()).click()
+    const starters = page.getByTestId('assistant-starter')
+    await expect.element(starters.first()).toHaveTextContent('从章程起草项目')
+    // the one that was open before is left as it is, and a change in it waits
+    await expect.element(card).not.toBeInTheDocument()
+    await starters.nth(1).click()
     await expect.element(input).toHaveValue('请根据下面的计分规则起草项目：\n')
     await expect.element(input).toHaveFocus()
-    await expect.element(page.getByTestId('assistant-panel')).toMatchTextContent(ROUND)
-    expect(sendMessage).not.toHaveBeenCalled()
     await userEvent.keyboard('参加志愿服务的，每次计 0.5 分。')
     await page.getByTestId('assistant-send').click()
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
     expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
       text: '请根据下面的计分规则起草项目：\n参加志愿服务的，每次计 0.5 分。',
-      references: [{ type: 'assessment-batch', id: BATCH, name: ROUND }],
       ability: 'assessment.items',
     })
   })
@@ -506,7 +528,7 @@ describe('the way into the assistant on the page', () => {
     await open({ empty: true })
     await expect.element(page.getByTestId('paper-start')).toBeVisible()
     await page.getByRole('button', { name: 'AI 起草' }).click()
-    await expect.element(input).toHaveValue('请根据下面的计分规则起草项目：\n')
+    await expect.element(page.getByTestId('assistant-starter').first()).toBeVisible()
   })
 
   it.each([

@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 import { openAssistant, updateAssistant } from '@qualy/web-runtime'
-import { useAsk } from '../src/client/ask.ts'
+import { useBegin } from '../src/client/ask.ts'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import type { Entry } from '../src/view.ts'
 import {
@@ -736,45 +736,39 @@ describe('docked assistant', () => {
 
   it('has a key of a page’s own for an ability, where the reader may use it', async () => {
     const sendMessage = vi.fn(() => Effect.succeed({ id: ID }))
-    const { type, id, name } = booking()
-    const Ask = ({ ability, children }: { ability: string; children: string }) => {
-      const ask = useAsk(ability)
+    const Begin = ({ ability, children }: { ability: string; children: string }) => {
+      const begin = useBegin(ability)
       return (
-        ask && (
-          <button
-            type="button"
-            onClick={() => ask('请按下面的要求预订：\n', [{ type, id: id!, name }])}
-          >
+        begin && (
+          <button type="button" onClick={begin}>
             {children}
           </button>
         )
       )
     }
-    await show(talk(), {
+    const of = talk({ entries: [said('改到周五')], turn: turn('completed') })
+    await show(of, {
       assistant: { sendMessage },
       children: (
         <>
-          <Ask ability="demo.people">查找同事</Ask>
-          <Ask ability={rooms.code}>预订会议室</Ask>
+          <Begin ability="demo.people">查找同事</Begin>
+          <Begin ability={rooms.code}>预订会议室</Begin>
           <Panel />
         </>
       ),
     })
-    await button('预订会议室').click()
+    await resume(of)
     await expect.element(button('查找同事')).not.toBeInTheDocument()
-    await expect.element(input).toHaveValue('请按下面的要求预订：\n')
-    await expect.element(input).toHaveFocus()
-    // it is the reader's to finish, and the ability goes with their words
-    await userEvent.keyboard('周三上午')
-    await send.click()
+    await button('预订会议室').click()
+    // a conversation of its own, on what there is to begin with here
+    await expect.element(page.getByTestId('assistant-starter').first()).toBeVisible()
+    await expect.element(page.getByText('改到周五')).not.toBeInTheDocument()
+    await expect.element(input).toHaveValue('')
+    await page.getByTestId('assistant-starter').first().click()
+    // what is offered is of an ability, which goes with the words of it
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          text: '请按下面的要求预订：\n周三上午',
-          references: [{ type, id, name }],
-          ability: rooms.code,
-        }),
-      }),
+      expect.objectContaining({ payload: expect.objectContaining({ ability: rooms.code }) }),
     )
   })
 

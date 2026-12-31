@@ -33,8 +33,8 @@ export type AssistantReported = 'applied' | 'accepted' | 'declined' | 'stale'
 interface Request {
   readonly text: string
   readonly references: readonly AssistantReference[]
-  /** what they mean to use, by the assistant's own name for it */
-  readonly ability?: string | undefined
+  /** nothing to finish: a conversation of its own, on what there is to begin with here */
+  readonly fresh?: boolean | undefined
 }
 interface State {
   /**
@@ -85,19 +85,22 @@ export function updateAssistant(change: Partial<State>) {
   state = { ...state, ...change }
   for (const listen of listeners) listen()
 }
-export function openAssistant(
-  text = '',
-  references: readonly AssistantReference[] = [],
-  ability?: string,
-) {
+export function openAssistant(text = '', references: readonly AssistantReference[] = []) {
   if (!state.available) return
   // What was pressed is often a row of a menu, which hands the focus back to
   // its trigger as it closes. Opened after that, the panel's input keeps it.
   setTimeout(() =>
     updateAssistant({
       open: true,
-      ...(text || references.length ? { request: { text, references, ability } } : {}),
+      ...(text || references.length ? { request: { text, references } } : {}),
     }),
+  )
+}
+/** opens it on what it can do for the page that is open, apart from any conversation before */
+export function beginAssistant() {
+  if (!state.available) return
+  setTimeout(() =>
+    updateAssistant({ open: true, request: { text: '', references: [], fresh: true } }),
   )
 }
 /**
