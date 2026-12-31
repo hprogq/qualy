@@ -186,6 +186,15 @@ describe('finding somebody', () => {
     await expect.poll(addressNow).toContain('/results?')
     expect(said().get('unit')).toBe('a')
   })
+
+  it('leads back to the question they were opened from', async () => {
+    await open(`?item=${OTHER_ITEM_ID}&from=items&back=question%3D${OTHER_ITEM_ID}`)
+    const back = page.getByTestId('way-back')
+    await expect.element(back).toMatchTextContent('返回项目配置')
+    await expect
+      .element(back)
+      .toHaveAttribute('href', expect.stringContaining(`/items?question=${OTHER_ITEM_ID}`))
+  })
 })
 
 describe('one claim', () => {

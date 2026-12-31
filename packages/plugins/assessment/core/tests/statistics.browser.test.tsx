@@ -484,6 +484,24 @@ describe('the questions of a round', () => {
     expect(said().get('from')).toBe('statistics')
     expect(new URLSearchParams(said().get('back')!).get('units')).toBe(SOFTWARE)
   })
+
+  it('begin at the one somebody came for, until they look at a group of them', async () => {
+    await open(`?tab=items&item=${AWARDS}`)
+    const awards = page.getByRole('row', { name: /学科竞赛/ })
+    await expect.element(awards).toHaveAttribute('aria-current', 'true')
+    await expect.element(awards).toBeInViewport()
+    await page.getByRole('button', { name: /^分组，/ }).click()
+    await page.getByRole('menuitem', { name: '文体表现' }).click()
+    await expect.poll(names).toEqual(['学科竞赛'])
+    await expect.element(awards).not.toHaveAttribute('aria-current')
+    expect(said().has('item')).toBe(false)
+    expect(said().get('group')).not.toBeNull()
+  })
+
+  it('are all there where an address names a group there is not', async () => {
+    await open('?tab=items&group=nowhere')
+    await expect.poll(names).toEqual(['学科竞赛', '学业成绩'])
+  })
 })
 
 describe('the reviews of a round', () => {

@@ -1981,6 +1981,7 @@
   "records_moreFound": "{count, number} people in all. Type more of a name or number.",
   "records_backToRoster": "Back to participants",
   "records_backToStatistics": "Back to statistics",
+  "records_backToItems": "Back to items",
   "records_unitWord": "records",
   "records_picked": "{count, number} selected",
   "records_pages": "Pages of claims",

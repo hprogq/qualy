@@ -28,7 +28,7 @@ export type ActSpan = (typeof ACT_SPANS)[number]
 export const SPAN_BACK: Readonly<Record<ActSpan, number>> = { today: 0, three: 2, week: 6 }
 
 /** the pages this one is reached from with a way back */
-export const CAME_FROM = ['roster', 'statistics'] as const
+export const CAME_FROM = ['roster', 'statistics', 'items'] as const
 export type CameFrom = (typeof CAME_FROM)[number]
 
 /** what an address calls the claims on all of the questions, where one has to be called something */

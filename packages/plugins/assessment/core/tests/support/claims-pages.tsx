@@ -629,6 +629,7 @@ export const openClaims = ({
             pages: [
               { id: 'assessment/batch-claims', path: '/assessment/batches/:batchId/claims' },
               { id: 'assessment/batch-results', path: '/assessment/batches/:batchId/results' },
+              { id: 'assessment/batch-items', path: '/assessment/batches/:batchId/items' },
             ].map((entry) => ({ ...entry, layout: 'admin' })),
           }),
       },

@@ -19,7 +19,7 @@ import { part, table } from './part-styles.ts'
 import { reviewersRead, type StatisticsPlace } from './reads.ts'
 import { ReviewerChart } from './ReviewerChart.tsx'
 import { useStepName } from './use-step-name.ts'
-import { useBack } from './use-back.ts'
+import { useLead } from '../round-claims/use-lead.ts'
 import * as m from '#messages'
 
 // How often each reviewer of a step passes a claim, against how often such
@@ -337,7 +337,7 @@ function Whom({
   onShut: () => void
   compact: boolean
 }) {
-  const back = useBack()
+  const back = useLead('statistics')
   return (
     <div role="group" aria-label={whom.name} data-testid="reviewer" {...stylex.props(styles.card)}>
       <div {...stylex.props(styles.cardHead)}>
@@ -405,7 +405,7 @@ function Rows({
   compact: boolean
 }) {
   const whole = useWhole()
-  const back = useBack()
+  const back = useLead('statistics')
   const [all, setAll] = useState(false)
   const high = Math.max(
     0.01,

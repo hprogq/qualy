@@ -9,6 +9,7 @@ const LED_FROM: Readonly<
 > = {
   roster: { page: 'assessment/batch-results', word: () => m.records_backToRoster() },
   statistics: { page: 'assessment/batch-statistics', word: () => m.records_backToStatistics() },
+  items: { page: 'assessment/batch-items', word: () => m.records_backToItems() },
 }
 
 export interface CameFromPage {

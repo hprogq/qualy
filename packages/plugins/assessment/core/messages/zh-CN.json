@@ -1981,6 +1981,7 @@
   "records_moreFound": "共 {count, number} 人，请继续输入姓名或编号",
   "records_backToRoster": "返回参评名单",
   "records_backToStatistics": "返回统计",
+  "records_backToItems": "返回项目配置",
   "records_unitWord": "条",
   "records_picked": "已选 {count, number} 条",
   "records_pages": "申报记录分页",

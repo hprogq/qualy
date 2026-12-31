@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { PageLink } from '@qualy/web-runtime'
+import { PageLink, usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useLead } from '../round-claims/use-lead.ts'
 import { ChoiceMenu } from './ChoiceMenu.tsx'
 import type { ItemDto, ItemsDto } from './dto.ts'
 import { lasting, percent, score, useWhole } from './format.ts'
 import { tones } from './marks.stylex.ts'
 import { part, table } from './part-styles.ts'
 import { pieceFor, piecesOf, shareFor } from './pieces.ts'
-import { useBack } from './use-back.ts'
 import { sheet } from './widths.stylex.ts'
 import * as m from '#messages'
 
@@ -46,6 +46,12 @@ const styles = stylex.create({
     borderBlockStartColor: tokens.divider,
     backgroundColor: { default: 'transparent', ':hover': tokens.surfaceInset },
   },
+  // the one somebody came for, over the edges of the table
+  sought: {
+    backgroundColor: tokens.selectedSurface,
+    boxShadow: `-10px 0 0 ${tokens.selectedSurface}, 10px 0 0 ${tokens.selectedSurface}`,
+  },
+  soughtIdle: { fontWeight: 600, color: tokens.foreground },
   pair: { display: 'flex', justifyContent: 'space-between', gap: 8 },
   each: { fontSize: 12 },
   endHead: { textAlign: 'end', overflowWrap: 'break-word' },
@@ -157,12 +163,21 @@ export function ItemsTab({
   compact: boolean
 }) {
   const whole = useWhole()
-  const back = useBack()
+  const lead = useLead('statistics')
   const [measure, setMeasure] = useState<Measure>('moved')
   const [order, setOrder] = useState<Order>('claims')
-  const [group, setGroup] = useState('')
+  // a group, or one question among the others, may be what somebody came here for
+  const [asked] = usePageQueryState('group')
+  const [sought] = usePageQueryState('item')
+  const update = usePageQueryUpdate()
   const room = compact ? PHONE : DESK
   const { items, groups, people, places } = told
+  const group = groups.some(({ id }) => id === asked) ? asked : ''
+  const list = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (sought === '') return
+    list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' })
+  }, [sought])
   const kept = items.filter(({ groupId }) => group === '' || groupId === group)
   const idle = kept.filter((item) => item.people === 0 && (item.claims?.filed ?? 0) === 0)
   const effect = (item: ItemDto) => Math.max(0, item[measure] ?? 0)
@@ -206,7 +221,7 @@ export function ItemsTab({
       <PageLink
         page="assessment/batch-claims"
         params={{ batchId }}
-        search={{ item: item.id, ...back }}
+        search={{ item: item.id, ...lead }}
         title={item.title}
         {...stylex.props(styles.link, table.clip, linkBlock.block)}
       >
@@ -249,6 +264,7 @@ export function ItemsTab({
   )
   return (
     <section
+      ref={list}
       aria-label={m.statistics_items()}
       {...stylex.props(part.part, styles.part, compact && part.phone)}
     >
@@ -263,7 +279,7 @@ export function ItemsTab({
             { value: '', name: m.statistics_allGroups() },
             ...groups.map(({ id, name: called }) => ({ value: id, name: called })),
           ]}
-          onChoose={setGroup}
+          onChoose={(next) => update({ group: next, item: '' })}
           compact={compact}
         />
         {compact ? (
@@ -305,7 +321,11 @@ export function ItemsTab({
             {shown.map((item) => {
               const said = figures(item)
               return (
-                <li key={item.id} {...stylex.props(styles.card)}>
+                <li
+                  key={item.id}
+                  aria-current={item.id === sought || undefined}
+                  {...stylex.props(styles.card, item.id === sought && styles.sought)}
+                >
                   <div {...stylex.props(styles.name)}>{title(item)}</div>
                   <div {...stylex.props(styles.both)}>
                     <span {...stylex.props(styles.left, styles.leftPhone)}>
@@ -368,7 +388,12 @@ export function ItemsTab({
           {shown.map((item) => {
             const said = figures(item)
             return (
-              <div key={item.id} role="row" {...stylex.props(styles.line, styles.item)}>
+              <div
+                key={item.id}
+                role="row"
+                aria-current={item.id === sought || undefined}
+                {...stylex.props(styles.line, styles.item, item.id === sought && styles.sought)}
+              >
                 <span role="rowheader" {...stylex.props(styles.name)}>
                   {title(item)}
                 </span>
@@ -403,7 +428,13 @@ export function ItemsTab({
             {m.statistics_idle({ count: idle.length })}
           </span>
           {idle.map(({ id, title: called }) => (
-            <span key={id}>{called}</span>
+            <span
+              key={id}
+              aria-current={id === sought || undefined}
+              {...stylex.props(id === sought && styles.soughtIdle)}
+            >
+              {called}
+            </span>
           ))}
         </div>
       )}
