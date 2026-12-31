@@ -166,7 +166,8 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
       })
       if (!asked) return
       if (!isOpen(object)) visit(object)?.({ replace: instead })
-      uncoverPage()
+      // whoever did not press for this one stays where they are
+      if (!instead) uncoverPage()
     },
     // nobody waits for what they did not ask for: its card is where it was
     onError: (error, { asked, instead = false }) => {
@@ -184,11 +185,31 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
   const waits =
     review?.conversationId === id &&
     (!thread || changeOf(review.change)?.lines[review.line - 1]?.state === 'waiting')
+  /** the same thing as it was drafted anew, where another change took the place of its own */
+  const anew = () => {
+    const was = review && isProposed(review.object.id) ? changeOf(review.change) : undefined
+    if (!review || was?.status !== 'replaced') return undefined
+    const entry = thread?.entries.findLast(
+      (one): one is ChangeEntry =>
+        one.kind === 'change' && one.status === 'pending' && one.operation === was.operation,
+    )
+    const named = entry?.lines.findIndex(({ object }) => object.name === review.object.name) ?? -1
+    const line = named < 0 ? review.line : named + 1
+    const { state, detail } = entry?.lines[line - 1] ?? {}
+    return entry && state === 'waiting' && detail ? { entry, line } : undefined
+  }
   useEffect(() => {
     // while it is carried out, whatever comes of it says what is next
     if (!review || settling) return
     if (here) reached.add(review)
-    if (!waits || (!here && reached.has(review))) updateAssistant({ review: undefined })
+    if (waits && (here || !reached.has(review))) return
+    const next = here ? anew() : undefined
+    if (!next) return updateAssistant({ review: undefined })
+    // its reader asked for it to be otherwise while they looked at it
+    updateAssistant({ settling: true })
+    look.mutate({ change: next.entry.change, ...next, asked: true, instead: true })
+    // what it goes by is read as of the moment that it came to this
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review, settling, here, waits])
   // Where the open page has a place for it, what waits about its object is put
   // up there by itself. Once for as long as that page is open: what its reader

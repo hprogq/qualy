@@ -844,6 +844,28 @@ describe('a change the assistant asks for', () => {
       expect(addressNow()).toBe('/bookings/~1.1')
     })
 
+    it('shows it as it was drafted anew, where its reader asked for that', async () => {
+      const { of, pages } = shown({})
+      // it is being drafted anew while they look at it
+      of.go({ turn: turn('running') })
+      await show(of, pages)
+      await resume(of)
+      await rowOf(2).click()
+      await expect.element(review).toHaveTextContent('三楼大会议室 2/3')
+      // another card takes the place of the one it was on, with that room first
+      const [first, second] = became(['waiting', 'waiting', 'waiting']).lines!
+      of.go({
+        entries: [
+          change(1, { ...proposedCard, status: 'replaced' }),
+          change(2, { ...proposedCard, lines: [second!, first] }),
+        ],
+        turn: turn('completed'),
+      })
+      await vi.waitFor(() => expect(addressNow()).toBe('/bookings/~2.1'))
+      await expect.element(review).toHaveTextContent('三楼大会议室 1/2')
+      await expect.element(page.getByTestId('assistant-panel')).toBeVisible()
+    })
+
     it('asks what was made of one on its page, and is over with the last of them', async () => {
       const madeChange = vi.fn(() =>
         Effect.sync(() => {
