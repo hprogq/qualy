@@ -234,6 +234,28 @@ describe('what is asked of whoever files', () => {
     await expect.element(row).toMatchTextContent(/校级赛事、省级赛事、国家级赛事/)
   })
 
+  it('says what an open end of its days stands for, and writes nothing there', async () => {
+    const saved: Saved[] = []
+    await setUp({ items: [formulaItem({ defaultFromFieldId: null })], saved })
+    await page.getByTestId('field-add').click()
+    await userEvent.click(await seat('[data-testid="field-kinds"] [data-type="date"]'))
+    await userEvent.type(page.getByTestId('filed-name'), '获奖日期')
+    const ends = () =>
+      ['最早日期', '最晚日期'].map(
+        (name) => settings().getByRole('button', { name }).element().textContent,
+      )
+    await expect.poll(ends).toEqual(['不限', '不限'])
+    // where only the days of the round count, those, spelled as a chosen one would be
+    await userEvent.click(page.getByTestId('date-in-range'))
+    await expect.poll(ends).toEqual(['2026年3月1日', '2026年8月31日'])
+    await shut()
+    await saveKey().click()
+    await expect.poll(() => saved).toHaveLength(1)
+    const field = configOf(saved[0]).formConfig.fields.find((one) => one['type'] === 'date')
+    expect(field).toMatchObject({ inMaterialRange: true })
+    expect(Object.keys(field!).filter((key) => /min|max/i.test(key))).toEqual([])
+  })
+
   it('has every field one below another in the order somebody lays them in', async () => {
     const saved: Saved[] = []
     const item = officerWithAppeals()

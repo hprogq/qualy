@@ -738,6 +738,7 @@
   "setup_choose": "Choose",
   "setup_fillIn": "Fill in",
   "setup_dayRange": "Days",
+  "setup_dayAny": "No limit",
   "setup_optionWords": "Rename options",
   "setup_ruleTakes": "Scoring takes {range}",
   "setup_least": "Least",

@@ -35,6 +35,9 @@ const styles = stylex.create({
   },
 })
 
+/** a day that is not taken apart at the end of a line: nothing is seen of the joiners */
+const unbroken = (day: string) => day.replaceAll('-', '\u2060-\u2060')
+
 /** which days are taken: those of the round alone, and between which two */
 export function DateLimits({
   materialRange,
@@ -59,6 +62,9 @@ export function DateLimits({
   const locale = useLocale()
   const words = usePickerWords()
   const last = lastDay(materialRange.end)
+  /** an end that is left open is the round's own where only its days count, and none otherwise */
+  const open = (day: string) =>
+    within ? { placeholderDay: day } : { placeholder: m.setup_dayAny() }
   const picker = {
     clearLabel: words.clear,
     localeTag: locale,
@@ -72,7 +78,7 @@ export function DateLimits({
         <span {...stylex.props(styles.words)}>
           <span {...stylex.props(styles.name)}>{m.items_dateInRange()}</span>
           <span {...stylex.props(styles.says)}>
-            {m.items_dateWindow({ from: materialRange.start, until: last })}
+            {m.items_dateWindow({ from: unbroken(materialRange.start), until: unbroken(last) })}
           </span>
         </span>
         <Switch
@@ -88,6 +94,7 @@ export function DateLimits({
             {m.items_fieldMinDate()}
             <DatePicker
               {...picker}
+              {...open(materialRange.start)}
               aria-label={m.items_fieldMinDate()}
               value={from === '' ? null : from}
               onChange={(next) => onFrom(next ?? '')}
@@ -97,6 +104,7 @@ export function DateLimits({
             {m.items_fieldMaxDate()}
             <DatePicker
               {...picker}
+              {...open(last)}
               aria-label={m.items_fieldMaxDate()}
               value={until === '' ? null : until}
               onChange={(next) => onUntil(next ?? '')}

@@ -738,6 +738,7 @@
   "setup_choose": "请选择",
   "setup_fillIn": "请填写",
   "setup_dayRange": "日期范围",
+  "setup_dayAny": "不限",
   "setup_optionWords": "修改选项名称",
   "setup_ruleTakes": "计分允许 {range}",
   "setup_least": "最少",
