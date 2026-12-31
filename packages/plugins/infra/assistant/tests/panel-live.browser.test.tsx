@@ -161,6 +161,26 @@ describe('its key while it is away', () => {
     await key.click()
     await expect.element(key).toHaveAccessibleName('AI 助手')
   })
+
+  it.each([
+    ['completed', null, 'AI 助手已完成'],
+    ['interrupted', 'failed', 'AI 助手未能完成'],
+  ] as const)('says in passing what came of it, in a hand: %s', async (status, broken, words) => {
+    await page.viewport(390, 820)
+    const of = talk({ entries: [said('有哪些会议室？')], turn: turn('running') })
+    await opens(of)
+    await resume(of)
+    await button('收起').click()
+    await expect.element(key).toHaveAttribute('data-state', 'running')
+    of.go({ entries: [...of.now().entries!, wrote('有两间。')], turn: turn(status, { broken }) })
+    await expect.element(page.getByText(words)).toBeVisible()
+    // it leads there, and is said once
+    await button('查看').click()
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    await button('收起').click()
+    await new Promise((later) => setTimeout(later, 400))
+    await expect.element(page.getByText(words)).not.toBeInTheDocument()
+  })
 })
 
 describe('a turn on its way', () => {
@@ -356,6 +376,75 @@ describe('what goes with a message', () => {
     expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
       text: '请核对这次预订的时间，看有没有冲突。',
     })
+  })
+})
+
+describe('a line that breaks while something is sent', () => {
+  const lost = { _tag: 'HttpClientError', reason: { _tag: 'TransportError' } }
+  const write = async (words: string) => {
+    await input.fill(words)
+    await send.click()
+  }
+
+  it('gives the words back, and takes the same ones for the same press', async () => {
+    const of = talk({ entries: [said('你好'), wrote('您好。')] })
+    const keys: string[] = []
+    let answers = false
+    const sendMessage = vi.fn(({ payload }: { payload: { text: string; key: string } }) => {
+      keys.push(payload.key)
+      if (!answers) return Effect.fail(lost)
+      return Effect.sync(() => {
+        of.go({
+          entries: [...of.now().entries!, said(payload.text), wrote('有两间。')],
+        })
+        return { id: ID }
+      })
+    })
+    await show(of, { assistant: { sendMessage } })
+    await resume(of)
+    await write('有哪些会议室？')
+    await expect.poll(() => keys.length).toBe(1)
+    // nothing goes on, and what was written is there to be sent once more
+    await expect.element(input).toHaveValue('有哪些会议室？')
+    await expect.element(send).toBeEnabled()
+    await expect.element(page.getByText('正在处理')).not.toBeInTheDocument()
+
+    answers = true
+    await send.click()
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    expect(keys[1]).toBe(keys[0])
+    await expect.element(input).toHaveValue('')
+    // and other words are another press
+    await write('坐得下十个人吗？')
+    await expect.poll(() => keys.length).toBe(3)
+    expect(keys[2]).not.toBe(keys[0])
+  })
+
+  it('is over with it where only the answer was lost', async () => {
+    const of = talk({ entries: [said('你好'), wrote('您好。')] })
+    let arrived = false
+    const sendMessage = vi.fn(({ payload }: { payload: { text: string } }) => {
+      // the server has it already: the same press adds nothing
+      if (arrived) return Effect.succeed({ id: ID })
+      arrived = true
+      return Effect.suspend(() => {
+        of.go({
+          entries: [...of.now().entries!, said(payload.text), wrote('有两间。')],
+        })
+        return Effect.fail(lost)
+      })
+    })
+    await show(of, { assistant: { sendMessage } })
+    await resume(of)
+    await write('有哪些会议室？')
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    await expect.element(input).toHaveValue('有哪些会议室？')
+    await send.click()
+    await expect.poll(() => sendMessage.mock.calls.length).toBe(2)
+    await expect.element(page.getByText('正在处理')).not.toBeInTheDocument()
+    await expect.element(input).toBeEnabled()
+    await input.fill('坐得下十个人吗？')
+    await expect.element(send).toBeEnabled()
   })
 })
 

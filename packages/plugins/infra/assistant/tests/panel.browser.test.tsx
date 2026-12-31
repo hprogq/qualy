@@ -128,10 +128,16 @@ describe('a reply that names what it rests on', () => {
 })
 
 describe('docked assistant', () => {
-  it('takes note of the terms, sends a request with all that goes with it, and answers what it is asked', async () => {
-    const of = talk()
-    const request = '把周三的例会挪到上午，参加的人不变，地点照旧。'
-    const object = { type: 'booking', id: 'b-1', name: '周三例会', version: '3' }
+  const request = '把周三的例会挪到上午，参加的人不变，地点照旧。'
+  /** the key and the panel, as every page has them */
+  const both = (
+    <>
+      <OpenAssistant />
+      <Panel />
+    </>
+  )
+
+  it('takes note of the terms, and greets whoever did', async () => {
     let seen = false
     const start = vi.fn(() =>
       Effect.sync(() => {
@@ -139,56 +145,7 @@ describe('docked assistant', () => {
         return {}
       }),
     )
-    const upload = vi.fn(async () => {})
-    // gone however this ends: another try registers a driver of its own
-    onTestFinished(registerUploadDriver({ driver: 'test-text', upload }))
-    const sendMessage = vi.fn(() =>
-      Effect.sync(() => {
-        of.go({
-          entries: [said(request, ['参会名单.txt'])],
-          turn: turn('running', { current: at('正在查看空闲时间') }),
-        })
-        return { id: ID }
-      }),
-    )
-    const answerQuestions = vi.fn(() =>
-      Effect.sync(() => {
-        const found = step('查看空闲时间', { outcome: '没有空闲' })
-        const refused = step('预订会议室', {
-          state: 'failed',
-          outcome: '时间冲突',
-          object: booking('例会', { id: null, version: null }),
-        })
-        of.go({
-          waiting: null,
-          turn: turn('completed'),
-          entries: [
-            ...of.now().entries!,
-            {
-              kind: 'answers',
-              id: 'answers',
-              pairs: [
-                { question: '挪到几点？', answer: '十点' },
-                { question: '会议室有人怎么办？', answer: '换一间\n要有投影' },
-              ],
-            },
-            found,
-            refused,
-            { ...refused, id: 'again' },
-            wrote('十点没有合适的会议室。'),
-          ],
-        })
-        return { id: ID }
-      }),
-    )
-    await show(of, {
-      assistant: {
-        prepareText: () =>
-          Effect.succeed({ reservationId: ID, grant: { driver: 'test-text', payload: {} } }),
-        completeText: () => Effect.succeed({ id: ID }),
-        sendMessage,
-        answerQuestions,
-      },
+    await show(talk(), {
       llmFeatures: {
         notice: () =>
           Effect.sync(() => ({
@@ -203,12 +160,7 @@ describe('docked assistant', () => {
           }),
         start,
       },
-      children: (
-        <>
-          <OpenAssistant />
-          <Panel />
-        </>
-      ),
+      children: both,
     })
     await button('AI 助手').click()
     await expect.element(page.getByTestId('assistant-notice')).toBeVisible()
@@ -225,7 +177,34 @@ describe('docked assistant', () => {
     // greeted by name, and told what there is to be had here
     await expect.element(page.getByRole('heading', { name: /，林知远$/ })).toBeVisible()
     await expect.element(page.getByText('我可以帮您查看和预订会议室。')).toBeVisible()
+  })
 
+  it('sends a request with all that goes with it, and says on its key how that goes', async () => {
+    const of = talk()
+    const object = { type: 'booking', id: 'b-1', name: '周三例会', version: '3' }
+    const upload = vi.fn(async () => {})
+    // gone however this ends: another try registers a driver of its own
+    onTestFinished(registerUploadDriver({ driver: 'test-text', upload }))
+    const sendMessage = vi.fn(() =>
+      Effect.sync(() => {
+        of.go({
+          entries: [said(request, ['参会名单.txt'])],
+          turn: turn('running', { current: at('正在查看空闲时间') }),
+        })
+        return { id: ID }
+      }),
+    )
+    await show(of, {
+      assistant: {
+        prepareText: () =>
+          Effect.succeed({ reservationId: ID, grant: { driver: 'test-text', payload: {} } }),
+        completeText: () => Effect.succeed({ id: ID }),
+        sendMessage,
+      },
+      children: both,
+    })
+    await button('AI 助手').click()
+    await expect.element(input).toBeVisible()
     openAssistant(request, [object])
     await expect.element(input).toHaveValue(request)
     const files = new DataTransfer()
@@ -259,45 +238,68 @@ describe('docked assistant', () => {
     await expect.element(key).toHaveAttribute('data-state', 'running')
     of.go({
       turn: turn('waiting'),
-      waiting: asks(
-        ['q', '挪到几点？', ['十点', '十一点']],
-        ['q2', '会议室有人怎么办？', ['换一间', '另选时间']],
-      ),
-      entries: [...of.now().entries!, wrote('挪之前有两处需要您确认。')],
+      waiting: asks(['q', '挪到几点？', ['十点', '十一点']]),
+      entries: [...of.now().entries!, wrote('挪之前有一处需要您确认。')],
     })
     await expect.element(key).toHaveAttribute('data-state', 'waiting')
     await expect.element(key).toHaveAccessibleName('AI 助手，1 项待确认')
     // and once more in passing, for whoever is looking at the page
     await expect.element(page.getByText('AI 助手有问题需要您回答')).toBeVisible()
-    await key.click()
+    await button('查看').click()
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
     // the questions stand over the input, which stays
     await expect.element(input).toBeVisible()
+  })
+
+  it('answers what it is asked, beside a page and in a hand', async () => {
+    const of = talk({
+      turn: turn('waiting'),
+      waiting: asks(
+        ['q', '挪到几点？', ['十点', '十一点']],
+        ['q2', '会议室有人怎么办？', ['换一间', '另选时间']],
+      ),
+      entries: [said(request), wrote('挪之前有两处需要您确认。')],
+    })
+    const answerQuestions = vi.fn(() =>
+      Effect.sync(() => {
+        const found = step('查看空闲时间', { outcome: '没有空闲' })
+        const refused = step('预订会议室', {
+          state: 'failed',
+          outcome: '时间冲突',
+          object: booking('例会', { id: null, version: null }),
+        })
+        of.go({
+          waiting: null,
+          turn: turn('completed'),
+          entries: [
+            ...of.now().entries!,
+            {
+              kind: 'answers',
+              id: 'answers',
+              pairs: [
+                { question: '挪到几点？', answer: '十点' },
+                { question: '会议室有人怎么办？', answer: '换一间\n要有投影' },
+              ],
+            },
+            found,
+            refused,
+            { ...refused, id: 'again' },
+            wrote('十点没有合适的会议室。'),
+          ],
+        })
+        return { id: ID }
+      }),
+    )
+    await show(of, { assistant: { answerQuestions }, children: both })
+    await resume(of)
     await expect.element(button('提交')).toBeDisabled()
     await expect.element(page.getByRole('radio', { name: '十点' })).not.toBeChecked()
     // choosing moves on to the question not yet answered
     await page.getByRole('radio', { name: '十点' }).click()
     await expect.element(page.getByText('2 / 2')).toBeVisible()
 
-    await page.viewport(1500, 900)
-    const handle = page.getByRole('separator', { name: '调整助手宽度' })
-    await expect.element(handle).toBeVisible()
-    const dock = page.getByTestId('assistant-panel')
-    const edge = handle.element()
-    for (const [dir, w] of [
-      ['ArrowLeft', 640],
-      ['ArrowRight', 360],
-    ] as const) {
-      for (let i = 0; i < 20; i++) {
-        edge.dispatchEvent(new KeyboardEvent('keydown', { key: dir, bubbles: true }))
-        await Promise.resolve()
-      }
-      await vi.waitFor(() => expect(dock.element().getBoundingClientRect().width).toBe(w))
-    }
-    // kept where the server reads it, so the next document is drawn at this width
-    await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.360'))
-
     await page.viewport(390, 820)
+    updateAssistant({ open: true })
     await expect.element(button('提交')).toBeDisabled()
     // Other opens a field of its own; the input below stays for a note
     await page.getByRole('radio', { name: '其他' }).click()
@@ -330,7 +332,30 @@ describe('docked assistant', () => {
       .element(page.getByTestId('assistant-asked'))
       .toHaveTextContent('挪到几点？十点会议室有人怎么办？换一间 要有投影')
     expect(page.getByText(request, { exact: true }).elements()).toHaveLength(1)
+  })
+
+  it('is as wide as it was made, and goes from one conversation to another', async () => {
     await page.viewport(1500, 900)
+    const of = talk({ entries: [said(request), wrote('十点没有合适的会议室。')] })
+    await show(of, { children: both })
+    await resume(of)
+    const handle = page.getByRole('separator', { name: '调整助手宽度' })
+    await expect.element(handle).toBeVisible()
+    const dock = page.getByTestId('assistant-panel')
+    const edge = handle.element()
+    for (const [dir, w] of [
+      ['ArrowLeft', 640],
+      ['ArrowRight', 360],
+    ] as const) {
+      for (let i = 0; i < 20; i++) {
+        edge.dispatchEvent(new KeyboardEvent('keydown', { key: dir, bubbles: true }))
+        await Promise.resolve()
+      }
+      await vi.waitFor(() => expect(dock.element().getBoundingClientRect().width).toBe(w))
+    }
+    // kept where the server reads it, so the next document is drawn at this width
+    await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.360'))
+
     await button('新对话').click()
     await expect.element(page.getByRole('heading', { name: /，林知远$/ })).toBeVisible()
     await button('AI 助手，对话历史').click()

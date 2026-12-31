@@ -4,6 +4,7 @@ import { ConfirmDialog } from '@qualy/ui/admin'
 import { upload } from '@qualy/plugin-storage/client'
 import { assistantMaterials, isProposed, type AssistantMaterial } from '@qualy/ui-contract'
 import {
+  newId,
   PluginSurface,
   updateAssistant,
   useApi,
@@ -20,6 +21,7 @@ import type { Answer, Send } from '../input.ts'
 import type { Here } from '../view.ts'
 import { client } from './api.ts'
 import { fail } from './acts.ts'
+import { threadKey } from './dock.ts'
 import { dockIn, keep, type Chosen } from './dock-state.ts'
 import { Talking, type Look, type Outbox, type Talk } from './talk.ts'
 import { useChanges } from './use-changes.ts'
@@ -128,12 +130,13 @@ export function TalkProvider({
   const [discarding, confirmDiscard] = useState<(() => void) | null>(null)
   const unsent = !!text.trim() || files.length > 0 || chosen.length > 0 || quiz.touched
   const guard = (go: () => void) => (unsent ? confirmDiscard(() => go) : go())
-  const key = useRef('')
+  /** what was sent last: the same once more, after a failure, is the same press */
+  const press = useRef<{ readonly of: string; readonly key: string } | null>(null)
   const switchTo = (next: string) => {
     if (next !== '' && next === id) return turnTo('talk')
     guard(() => {
       clear()
-      key.current = ''
+      press.current = null
       queue(null)
       select(next)
     })
@@ -215,8 +218,16 @@ export function TalkProvider({
         select(target)
       }
       const params = { id: target }
-      key.current ||= crypto.randomUUID()
-      const request = { revision, key: key.current }
+      const of = JSON.stringify([
+        target,
+        draft.answers ?? [
+          draft.text,
+          draft.files.map(({ name, size }) => [name, size]),
+          draft.materials.map(({ id }) => id),
+        ],
+      ])
+      if (press.current?.of !== of) press.current = { of, key: newId() }
+      const request = { revision, key: press.current.key }
       const { answers } = draft
       if (answers) return run(api.answerQuestions({ params, payload: { ...request, answers } }))
       // each file its own upload, one after another, so a failure names one
@@ -252,29 +263,33 @@ export function TalkProvider({
       )
     },
     onSuccess: (_, draft) => {
-      key.current = ''
+      press.current = null
       if (draft.answers) quiz.reset()
     },
-    onError: (refusal: Failure, draft) => {
-      queue(null)
-      // what was sent comes back, unless something new was written meanwhile
-      if (!draft.answers) {
-        edit((now) => now || draft.text)
-        attach((now) => (now.length ? now : draft.files))
-        choose((now) => (now.length ? now : draft.materials))
-        refer((now) => (now.length ? now : draft.refs))
-      }
+    onError: (refusal: Failure) => {
       if (refusal._tag === 'ASSISTANT_CONVERSATION_FULL') setFull(true)
       else fail()
     },
-    onSettled: () => {
+    onSettled: async (sent, error, draft) => {
       busy.current = false
-      return refresh()
+      if (error) {
+        queue(null)
+        // what was sent comes back, unless something new was written meanwhile
+        if (!draft.answers) {
+          edit((now) => now || draft.text)
+          attach((now) => (now.length ? now : draft.files))
+          choose((now) => (now.length ? now : draft.materials))
+          refer((now) => (now.length ? now : draft.refs))
+        }
+      }
+      await refresh()
+      // it stands in the conversation by now, also where that was so before:
+      // an answer can be lost on the way, and the same press comes once more
+      if (sent && cache.getQueryState(threadKey(sent.id))?.isInvalidated === false) queue(null)
     },
   })
   const retry = useApiMutation({
-    mutationFn: (_: void) =>
-      api.retryTurn({ params: { id }, payload: { revision, key: crypto.randomUUID() } }),
+    mutationFn: (_: void) => api.retryTurn({ params: { id }, payload: { revision, key: newId() } }),
     onError: fail,
     onSettled: refresh,
   })

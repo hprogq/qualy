@@ -844,6 +844,24 @@ describe('a change the assistant asks for', () => {
       expect(addressNow()).toBe('/bookings/~1.1')
     })
 
+    it('can be decided again where the line broke before anything came back', async () => {
+      const decideChange = vi.fn(() =>
+        Effect.fail({ _tag: 'HttpClientError', reason: { _tag: 'TransportError' } }),
+      )
+      const { of, pages } = shown({ decideChange })
+      await show(of, pages)
+      await resume(of)
+      await rowOf(1).click()
+      await expect.element(review).toHaveTextContent('二楼小会议室 1/3')
+      const take = page.getByRole('button', { name: '就这样订' })
+      await take.click()
+      await expect.poll(() => decideChange.mock.calls.length).toBe(1)
+      await expect.element(take).toBeEnabled()
+      await take.click()
+      await expect.poll(() => decideChange.mock.calls.length).toBe(2)
+      expect(addressNow()).toBe('/bookings/~1.1')
+    })
+
     it('shows it as it was drafted anew, where its reader asked for that', async () => {
       const { of, pages } = shown({})
       // it is being drafted anew while they look at it

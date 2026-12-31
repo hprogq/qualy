@@ -104,11 +104,11 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
         toast.success(m.cameOut({ name: lines[only - 1]!.object.name, words: words.done }))
       leadOn(change, only)
     },
-    onError: (error, { only }) => {
-      failed(error)
-      if (only !== undefined) stay()
+    onError: failed,
+    onSettled: (_, error, { only }) => {
+      if (error && only !== undefined) stay()
+      return refresh()
     },
-    onSettled: refresh,
   })
   const check = useApiMutation({
     mutationFn: ({ of, change }: { of: string; change: number }) =>
@@ -128,12 +128,12 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
       id: string
     }) => api.madeChange({ params: paramsOf(of, change), payload: made }),
     onSuccess: (_, { change, line }) => leadOn(change, line),
-    // it is made all the same, and there is nothing more to look at
-    onError: (error) => {
-      failed(error)
-      updateAssistant({ review: undefined, settling: false })
+    onError: failed,
+    onSettled: (_, error) => {
+      // it is made all the same, and there is nothing more to look at
+      if (error) updateAssistant({ review: undefined, settling: false })
+      return refresh()
     },
-    onSettled: refresh,
   })
   const revoke = useApiMutation({
     mutationFn: (change: number) => api.revokeGrant({ params: paramsOf(id, change) }),
@@ -170,9 +170,11 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
       if (!instead) uncoverPage()
     },
     // nobody waits for what they did not ask for: its card is where it was
-    onError: (error, { asked, instead = false }) => {
+    onError: (error, { asked }) => {
       if (asked) failed(error)
-      if (instead) updateAssistant({ review: undefined, settling: false })
+    },
+    onSettled: (_, error, { instead = false }) => {
+      if (error && instead) updateAssistant({ review: undefined, settling: false })
     },
   })
   const isOpen = ({ type, id }: { readonly type: string; readonly id: string | null }) =>

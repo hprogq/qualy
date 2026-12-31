@@ -342,11 +342,14 @@ function Rising({ open, children }: { open: boolean; children: ReactNode }) {
 function Told() {
   const { open, activity, waits = 0 } = useAssistant()
   const { questions } = useTalk()
-  const was = useRef(activity)
+  /** something ran, and what came of it has not been seen or said yet */
+  const ran = useRef(false)
   useEffect(() => {
-    const before = was.current
-    was.current = activity
-    if (open || before !== 'running' || !activity || activity === 'running') return
+    if (activity === 'running') ran.current = true
+    else if (open) ran.current = false
+    // for a moment nothing is known of it but that it runs no more
+    if (open || !activity || activity === 'running' || !ran.current) return
+    ran.current = false
     toast.message(
       activity === 'waiting'
         ? questions
