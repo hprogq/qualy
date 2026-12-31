@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { focusBack } from '@qualy/ui/focus-back'
 import { useLingering } from '@qualy/ui/use-lingering'
 import { useList } from '@qualy/web-i18n'
 import { useWhen } from '@qualy/web-runtime/when'
@@ -67,7 +68,7 @@ export function RowWays({
     onOpenChange: (next: boolean) => {
       if (next) return
       shut()
-      shown.from?.focus({ preventScroll: true })
+      focusBack(shown.from)
     },
     offset: UNDER,
     trigger: (

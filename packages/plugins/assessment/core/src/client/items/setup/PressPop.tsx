@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
+import { focusBack } from '@qualy/ui/focus-back'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import type { At } from './use-at.ts'
 
@@ -34,7 +35,7 @@ export function PressPop({
       onOpenChange={(next) => {
         if (next) return
         onShut()
-        at.from.focus({ preventScroll: true })
+        focusBack(at.from)
       }}
     >
       <PopoverTrigger asChild>
