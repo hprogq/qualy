@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PencilIcon } from 'lucide-react'
+import { bringClear, useFadedEnds } from '@qualy/ui/use-faded-ends'
 import { IconKey } from '@qualy/ui/icon-key'
 import { Input } from '@qualy/ui/input'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
@@ -13,9 +14,6 @@ import * as m from '#messages'
 
 // What stands in a charter, by its headings and its articles: what each is
 // about in a few words, and which of them has something to be looked at.
-
-/** how tall a line is, and as much is kept in sight beyond the present one */
-const LINE = 31
 
 const styles = stylex.create({
   // it takes what the rail has left, and what is longer than that scrolls in it
@@ -59,7 +57,7 @@ const styles = stylex.create({
     display: 'flex',
     width: 'calc(100% - 12px)',
     boxSizing: 'border-box',
-    height: LINE,
+    height: 31,
     alignItems: 'center',
     gap: 9,
     marginInlineStart: 12,
@@ -136,14 +134,12 @@ export function Contents({
 }) {
   const [naming, setNaming] = useState<string | null>(null)
   const lines = useRef<HTMLDivElement>(null)
+  useFadedEnds(lines)
   // as the text goes by, the line that says where one is stays in sight
   useEffect(() => {
     const room = lines.current
     const line = room?.querySelector('[aria-current]')
-    if (room === null || line == null) return
-    const [within, at] = [room.getBoundingClientRect(), line.getBoundingClientRect()]
-    if (at.top < within.top) room.scrollTop -= within.top - at.top + LINE
-    else if (at.bottom > within.bottom) room.scrollTop += at.bottom - within.bottom + LINE
+    if (room !== null && line != null) bringClear(room, line)
   }, [here])
   const entries = entriesOf(rows)
   if (entries.length < 2) return null

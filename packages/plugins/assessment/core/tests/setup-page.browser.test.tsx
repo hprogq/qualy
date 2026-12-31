@@ -148,6 +148,21 @@ describe('the pages of a question', () => {
     await expect.poll(() => key.elements().length).toBe(0)
   })
 
+  it('scroll where there is no height for all of them, over the key that folds them', async () => {
+    await setUp()
+    const key = page.getByRole('button', { name: '收起或展开侧边栏' })
+    await expect.element(key).toBeVisible()
+    // as low as the shell has it in a low window
+    const frame = key.element().closest('aside')!.parentElement!
+    frame.style.height = '420px'
+    const at = (thing: Element) => thing.getBoundingClientRect()
+    expect(at(key.element()).bottom).toBeLessThanOrEqual(at(frame).bottom)
+    const last = railKey('versions').element()
+    expect(at(last).bottom).toBeGreaterThan(at(key.element()).top)
+    last.closest('nav')!.scrollTop = 1000
+    expect(at(last).bottom).toBeLessThanOrEqual(at(key.element()).top)
+  })
+
   it('tell whatever stands beside them which question is open, once there is one', async () => {
     const { result } = await renderHook(() => useAssistant().location)
     await setUp()

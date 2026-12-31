@@ -172,6 +172,7 @@ describe('the text of a charter', () => {
     const room = last.parentElement!.parentElement!
     expect(room.scrollHeight).toBeGreaterThan(room.clientHeight)
     expect(room.getBoundingClientRect().bottom).toBeLessThanOrEqual(fold.top)
+    await expect.poll(() => getComputedStyle(room).maskImage).toContain('linear-gradient')
     // and as the text goes by, the one it is at stays in sight
     clauses().nth(45).element().scrollIntoView({ block: 'start' })
     const present = () => contents.element().querySelector('[aria-current]')!

@@ -1,5 +1,5 @@
 import * as stylex from '@stylexjs/stylex'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { displayTitle, inputOrder, type NormalizedInputSchema } from '@qualy/value-schema'
 import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { rail as at } from '@qualy/ui/rail/widths.stylex'
@@ -10,6 +10,7 @@ import { CornerDownLeftIcon, PencilIcon, PlusIcon } from 'lucide-react'
 import { IconKey } from '@qualy/ui/icon-key'
 import { workbenchStyles as w } from '../workbench/workbench-styles.ts'
 import { ParameterCard, type ParameterEdit } from './ParameterCard.tsx'
+import { useFadedEnds } from '@qualy/ui/use-faded-ends'
 import { useReorder } from '@qualy/ui/use-reorder'
 import * as m from '#messages'
 
@@ -34,10 +35,6 @@ const styles = stylex.create({
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: `color-mix(in oklab, ${tokens.foreground} 12%, transparent)`,
     listStyle: 'none',
-  },
-  // it goes on past its foot, and is seen to
-  goesOn: {
-    maskImage: 'linear-gradient(to bottom, #000 calc(100% - 44px), transparent)',
   },
   line: {
     position: 'relative',
@@ -129,26 +126,6 @@ export interface ParameterEditing {
   readonly onInsert?: ((name: string) => void) | undefined
 }
 
-/** whether there is more of it below than is seen */
-const useGoesOn = (count: number) => {
-  const list = useRef<HTMLUListElement>(null)
-  const [goesOn, setGoesOn] = useState(false)
-  useEffect(() => {
-    const node = list.current
-    if (node === null) return
-    const look = () => setGoesOn(node.scrollHeight - node.scrollTop - node.clientHeight > 6)
-    look()
-    const watch = new ResizeObserver(look)
-    watch.observe(node)
-    node.addEventListener('scroll', look, { passive: true })
-    return () => {
-      watch.disconnect()
-      node.removeEventListener('scroll', look)
-    }
-  }, [count])
-  return { list, goesOn }
-}
-
 export function ParameterLines({
   parameters,
   unused,
@@ -170,7 +147,8 @@ export function ParameterLines({
   const names = inputOrder(parameters)
   const [open, setOpen] = useState<string | null>(null)
   const order = useReorder(names.length, (from, to) => editing?.onMove(from, to))
-  const { list, goesOn } = useGoesOn(names.length)
+  const list = useRef<HTMLUListElement>(null)
+  useFadedEnds(list)
   if (names.length === 0) return null
   return (
     <ul
@@ -178,7 +156,7 @@ export function ParameterLines({
       aria-label={m.parameters_label()}
       data-testid="formula-parameter-lines"
       onPointerLeave={() => onLit(null)}
-      {...stylex.props(styles.list, goesOn && styles.goesOn)}
+      {...stylex.props(styles.list)}
     >
       {names.map((name, index) => {
         const title = displayTitle(parameters.properties[name]!, name, locale)

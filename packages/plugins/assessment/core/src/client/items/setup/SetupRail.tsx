@@ -19,10 +19,9 @@ const styles = stylex.create({
   // what is under it begins as far below as the name does where that is told
   backSlim: {
     position: 'relative',
-    marginBlockEnd: { default: 0, [at.slim]: 8 },
-    paddingBlockEnd: { default: 0, [at.slim]: 8 },
+    paddingBlockEnd: { default: 0, [at.slim]: 4 },
   },
-  named: { display: { default: 'block', [at.slim]: 'none' }, paddingBlockEnd: 21 },
+  named: { display: { default: 'block', [at.slim]: 'none' }, paddingBlockEnd: 9 },
   name: {
     display: '-webkit-box',
     overflow: 'hidden',
@@ -55,6 +54,7 @@ const styles = stylex.create({
   version: { color: tokens.mutedForeground },
   list: { gap: 2 },
   rule: {
+    flexShrink: 0,
     width: { default: 'calc(100% - 22px)', [at.slim]: 50 },
     height: 1,
     marginBlock: 10,
@@ -116,7 +116,7 @@ export function SetupRail({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
           </p>
         </div>
       </div>
-      <RailList label={m.setup_pages()} xstyle={styles.list}>
+      <RailList label={m.setup_pages()} scrolls xstyle={styles.list}>
         {LEAVES.map(({ leaf: page, icon: Icon, name }) => {
           const owes = page === 'versions' ? undefined : owed[page]
           return (
