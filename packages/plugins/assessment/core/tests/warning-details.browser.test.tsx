@@ -2,8 +2,6 @@ import { Effect } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { UnreachableDialog } from '../src/client/roster/UnreachableDialog.tsx'
-import { PendingList } from '../src/client/items/editor/PendingList.tsx'
-import type { EditorProblem } from '../src/client/items/editor/draft/problem.ts'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const BATCH = '11111111-1111-4111-8111-111111111111'
@@ -215,43 +213,4 @@ describe('warning detail panels', () => {
       await page.viewport(1280, 800)
     }
   })
-
-  it.each([1280, 390])(
-    'joins the editor problem heading to its scrollable rows at %i px',
-    async (width) => {
-      await page.viewport(width, 844)
-      try {
-        const go = vi.fn()
-        const problems: EditorProblem[] = Array.from({ length: 40 }, (_, index) => ({
-          block: 'review',
-          code: 'stage-unnamed',
-          tone: 'error',
-          subject: `需要检查的审核步骤${index + 1}`,
-        }))
-        await renderScreen({
-          client: fakeClient({ app: { getManifest: () => Effect.succeed(emptyManifest()) } }),
-          routes: [
-            { path: '/', element: <PendingList problems={problems} failed={null} onGo={go} /> },
-          ],
-          route: '/',
-        })
-        await page.getByTestId('pending-trigger').click()
-        const list = page.getByTestId('pending-list')
-        await expect.element(list).toBeVisible()
-        const dropdown = list.element().parentElement!
-        const heading = list.element().previousElementSibling!
-        const listRect = list.element().getBoundingClientRect()
-        expect(Math.abs(listRect.top - heading.getBoundingClientRect().bottom)).toBeLessThan(1)
-        expect(getComputedStyle(dropdown).gap).toBe('0px')
-        expect(list.element().scrollHeight).toBeGreaterThan(list.element().clientHeight)
-        expect(dropdown.getBoundingClientRect().left).toBeGreaterThanOrEqual(0)
-        expect(dropdown.getBoundingClientRect().right).toBeLessThanOrEqual(width)
-        expect(dropdown.querySelector('[title]')).toBeNull()
-        await page.getByTestId('pending-row').last().click()
-        expect(go).toHaveBeenCalledWith(problems.at(-1))
-      } finally {
-        await page.viewport(1280, 800)
-      }
-    },
-  )
 })

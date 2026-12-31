@@ -9,7 +9,7 @@ import type {
   ItemScoringIncompatible,
   ScoringUnavailable,
 } from '../../../errors.ts'
-import type { ChangeImpact } from '../ImpactDialog.tsx'
+import type { ChangeImpact } from '../setup/impact.ts'
 import { scoringIncompatibleValues } from '../scoring-refusals.ts'
 import type { ServerIssue } from './draft/server-issues.ts'
 import * as m from '#messages'
@@ -29,9 +29,16 @@ export type Refused =
   | { kind: 'incompatible' | 'other'; words: string }
   | { kind: 'loose'; reasons: readonly string[] }
 
+/** what a save has to be told besides the question itself */
+export interface Asking {
+  /** what it does to the claims there are; null where it does nothing to them */
+  readonly impact: ChangeImpact | null
+  /** it is not saved without saying why */
+  readonly reasonRequired: boolean
+}
+
 export type Refusal =
-  | { kind: 'reason' }
-  | { kind: 'decision'; impact: ChangeImpact }
+  | { kind: 'asking'; asking: Asking }
   | { kind: 'issues'; issues: readonly ServerIssue[] }
   | { kind: 'notice'; refused: Refused }
 
@@ -91,13 +98,18 @@ export const readRefusal = (error: QuestionFailure): Refusal => {
     case 'ASSESSMENT_SCORING_UNAVAILABLE':
       return notice({ kind: 'scoring' })
     case 'ASSESSMENT_ITEM_CHANGE_DECISION_REQUIRED': {
-      const { impactToken, form, review, scoring } = error
-      return { kind: 'decision', impact: { impactToken, form, review, scoring } }
+      const { impactToken, form, review, scoring, reasonRequired } = error
+      return {
+        kind: 'asking',
+        asking: { impact: { impactToken, form, review, scoring }, reasonRequired },
+      }
     }
     case 'ASSESSMENT_ITEM_CONFIG_INVALID': {
       const says = (reason: string) => error.issues.some((one) => one.reason === reason)
       // a live change with no reason given is asked for one, not told off
-      if (says('reason-required')) return { kind: 'reason' }
+      if (says('reason-required')) {
+        return { kind: 'asking', asking: { impact: null, reasonRequired: true } }
+      }
       if (says('item-revision-conflict')) return notice({ kind: 'conflict' })
       if (says('item-voided')) return notice({ kind: 'voided' })
       if (says('too-many-items')) return notice({ kind: 'full' })

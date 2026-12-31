@@ -275,12 +275,31 @@ describe.runIf(postgresAvailable)('what a model proposes', () => {
           const text = `培训管理办法\n第一条 培训须由公司或行业协会举办。\n第二条 每四十五分钟计一学时。\n第三条 食堂供餐时间为十一点至十三点。\n第四条 培训证明须写明学时。`
           const { charterId } = yield* w.bring(w.units.root, words(text), '培训.txt')
           yield* w.publish(charterId)
-          const related = yield* w.charters.related(w.admin, w.batchId, w.items.training)
-          yield* w.charters.bind(w.admin, w.batchId, w.items.training, {
-            clauseIds: related.map(({ id }) => id),
-            token: null,
+          const saved = yield* w.written(w.items.training)
+          // as it stands on the page: a field more than was saved, one that
+          // has no name yet, and nobody has said where it counts
+          const question = yield* w.written(w.items.training, {
+            itemId: undefined,
+            scoreGroupId: undefined,
+            title: '参加各类培训',
+            config: {
+              ...saved.config,
+              formConfig: {
+                fields: [
+                  { key: 'name', type: 'text', label: '培训名称', required: true },
+                  { key: 'host', type: 'text', label: '举办单位' },
+                  { key: 'blank', type: 'choice', label: '', options: [] },
+                ],
+              },
+            },
           })
-          const drafts = yield* w.charters.draftPoints(w.admin, w.batchId, w.items.training)
+          const related = yield* w.charters.related(w.admin, w.batchId, question)
+          const drafts = yield* w.charters.draftPoints(w.admin, w.batchId, {
+            question,
+            // one that is nobody's is not told of
+            clauseIds: [...related.map(({ id }) => id), '00000000-0000-7000-8000-000000000001'],
+            known: ['培训须在本年度内完成。'],
+          })
           return { related, drafts }
         }),
       {
@@ -323,8 +342,10 @@ describe.runIf(postgresAvailable)('what a model proposes', () => {
     expect(result.drafts.questions).toHaveLength(1)
     const asked = provider.requests.map(wordsOf).find((text) => text.includes('起草审核要点'))!
     // the institution's own words for things, and the question as it is set up
-    expect(asked).toContain('参加培训')
+    expect(asked).toContain('参加各类培训')
+    expect(asked).toContain('举办单位')
     expect(asked).toContain('按培训证明上的学时认定。')
+    expect(asked).toContain('- 培训须在本年度内完成。')
     expect(asked).not.toMatch(/\{[a-z]+\}/u)
   })
 })

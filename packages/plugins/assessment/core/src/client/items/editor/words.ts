@@ -4,23 +4,14 @@ import {
   MAX_SCALE,
   choiceLabel,
   kindOf,
-  type AtomicKind,
   type AtomicSchema,
   type ChoiceSchema,
 } from '@qualy/value-schema'
 import type { Message } from '@qualy/i18n-contract'
 
 import { FILE_KINDS, kindsOf } from '../../file-kinds.ts'
-import type { ItemOptions } from '../options.ts'
-import type { StageDraft } from '../StageSheet.tsx'
-import {
-  type Contract,
-  type Draft,
-  type FieldDraft,
-  type FieldType,
-  linkOf,
-} from './draft/shape.ts'
-import type { EditorArea, EditorBlock, EditorProblem } from './draft/problem.ts'
+import type { FieldDraft, FieldType, StageDraft } from './draft/shape.ts'
+import type { EditorProblem } from './draft/problem.ts'
 import * as m from '#messages'
 
 // The words the editor uses for types, bounds and what is left to do.
@@ -29,31 +20,12 @@ import * as m from '#messages'
 // sentence, kind then bounds, so a parameter, a determination and a form
 // field read alike wherever they meet.
 
-/** kept for callers that still pass one; the words themselves join with the product's separator */
-export type ListJoin = (items: readonly string[]) => string
-
 /** names side by side, with the separator the language uses for a list of names */
 const named = (items: readonly string[]): string => items.join(m.items_listSeparator())
 
 /** a review step by its name, or as one that has none yet */
 export const stepName = (stage: StageDraft): string =>
   stage.label.trim() === '' ? m.items_stageUnnamed() : stage.label.trim()
-
-/** who takes a review step: the level it is asked at, and the roles that hold it there */
-export const whoTakes = (stage: StageDraft, options: ItemOptions): string => {
-  const roles = options.roles.filter((role) =>
-    stage.kind === 'roleAt' ? stage.roleIds.includes(role.id) : role.id === stage.roleId,
-  )
-  const level =
-    stage.kind === 'roleAt'
-      ? options.orgTypes.find((one) => one.id === stage.nodeTypeId)?.name
-      : m.items_stageWalkUp()
-  return named([...(level === undefined ? [] : [level]), ...roles.map((role) => role.name)])
-}
-
-/** whole sentences one after another: a space between them, unless the language writes none */
-export const sentences = (parts: readonly string[], locale: string): string =>
-  parts.filter((one) => one !== '').join(locale.startsWith('zh') ? '' : ' ')
 
 export const TYPE_LABEL: Record<FieldType, Message> = {
   text: m.items_typeText,
@@ -63,25 +35,6 @@ export const TYPE_LABEL: Record<FieldType, Message> = {
   choice: m.items_typeChoice,
   boolean: m.items_typeBoolean,
   attachment: m.items_typeAttachment,
-}
-
-export const KIND_LABEL: Record<AtomicKind, Message> = {
-  text: m.items_typeText,
-  date: m.items_typeDate,
-  integer: m.items_typeInteger,
-  decimal: m.items_kindNumber,
-  choice: m.items_typeChoice,
-  boolean: m.items_typeBoolean,
-}
-
-/** the parts of the form, by the name each is drawn under */
-export const AREA_LABEL: Record<EditorArea, Message> = {
-  basics: m.items_tabBasics,
-  scoring: m.items_tabScoring,
-  basis: m.items_tabBasis,
-  form: m.items_form,
-  review: m.items_reviewChain,
-  escalation: m.items_escalationTitle,
 }
 
 const PROBLEM_LABEL: Record<string, Message> = {
@@ -158,7 +111,6 @@ const PROBLEM_LABEL: Record<string, Message> = {
   'binding-orphan': m.items_problemBindingOrphan,
   'stages-required': m.items_problemStagesRequired,
   'escalation-required': m.items_problemEscalationRequired,
-  'stage-uncovered': m.items_problemStageUncovered,
   'stage-unnamed': m.items_problemStageUnnamed,
   'stage-unset': m.items_problemStageUnset,
   'stage-quorum': m.items_problemStageQuorum,
@@ -167,6 +119,7 @@ const PROBLEM_LABEL: Record<string, Message> = {
   'stage-refused': m.items_problemStageRefused,
   'policy-refused': m.items_problemPolicyRefused,
   'folding-refused': m.items_problemFoldingRefused,
+  'part-refused': m.items_problemPart,
   'max-entries-invalid': m.items_problemMaxEntries,
   'top-n-invalid': m.items_problemTopN,
 }
@@ -180,18 +133,6 @@ const PROBLEM_LABEL: Record<string, Message> = {
  */
 export const problemWords = (problem: EditorProblem): string =>
   ((PROBLEM_LABEL[problem.code] ?? m.items_problemFieldInvalid) as Message)(problem.values ?? {})
-
-/** which setting of a part a problem is in, where the part has more than one to look through */
-export const BLOCK_LABEL: Partial<Record<EditorBlock, Message>> = {
-  mode: m.items_mode,
-  channels: m.items_channels,
-  method: m.items_scoringMethod,
-  table: m.items_calculatorTable,
-  parameters: m.items_parameters,
-  recognitions: m.items_parameters,
-  counts: m.items_fieldMax,
-  summary: m.items_summaryBlock,
-}
 
 /**
  * What a value takes, in the three parts a row draws apart: a range of
@@ -238,7 +179,7 @@ export const takesOf = (schema: AtomicSchema, locale: string): TakesParts => {
       }
     }
     case 'text': {
-      const words = boundsWords(schema, locale, () => '')
+      const words = boundsWords(schema, locale)
       return words === m.items_anyValue() ? {} : { note: words }
     }
     case 'choice': {
@@ -281,14 +222,14 @@ export const fieldTakesOf = (field: FieldDraft): TakesParts => {
     case 'boolean':
       return {}
     default: {
-      const words = fieldBoundsWords(field, () => '')
+      const words = fieldBoundsWords(field)
       return words === m.items_anyValue() ? {} : { note: words }
     }
   }
 }
 
 /** the bounds a schema admits, without the kind: "1 to 8", "up to 50 characters" */
-export const boundsWords = (schema: AtomicSchema, locale: string, _listJoin: ListJoin): string => {
+export const boundsWords = (schema: AtomicSchema, locale: string): string => {
   const kind = kindOf(schema)
   switch (kind) {
     case 'integer': {
@@ -343,7 +284,7 @@ export const boundsWords = (schema: AtomicSchema, locale: string, _listJoin: Lis
 }
 
 /** a form field's own bounds, as the pen holds them: the same sentence for a field nobody linked */
-export const fieldBoundsWords = (field: FieldDraft, _listJoin: ListJoin): string => {
+export const fieldBoundsWords = (field: FieldDraft): string => {
   switch (field.type) {
     case 'text': {
       const min = Number(field.minLength) || 0
@@ -371,7 +312,9 @@ export const fieldBoundsWords = (field: FieldDraft, _listJoin: ListJoin): string
     }
     case 'choice':
       return named(
-        field.options.filter((one) => one.enabled).map((one) => one.label.trim() || one.value),
+        field.options
+          .filter((one) => one.enabled && one.label.trim() !== '')
+          .map((one) => one.label.trim()),
       )
     case 'boolean':
       return ''
@@ -397,35 +340,4 @@ export const fieldBoundsWords = (field: FieldDraft, _listJoin: ListJoin): string
         : m.items_filesWithKinds({ count, kinds: named(kinds) })
     }
   }
-}
-
-/** the type a parameter or a determination takes, kind first */
-export const kindWords = (schema: AtomicSchema): string => KIND_LABEL[kindOf(schema)]()
-
-export type LinkVerdict =
-  | { kind: 'fits' }
-  | { kind: 'differs' }
-  | { kind: 'kind-mismatch' }
-  | { kind: 'taken' }
-
-/** whether an existing field could stand in for this determination */
-export const linkVerdictOf = (
-  draft: Draft,
-  contract: Contract | null,
-  admitted: AtomicSchema,
-  field: FieldDraft,
-  listJoin: ListJoin,
-  locale: string,
-): LinkVerdict => {
-  if (linkOf(draft, contract, field.id) !== undefined) return { kind: 'taken' }
-  if (field.type === 'attachment' || field.type !== kindOf(admitted))
-    return { kind: 'kind-mismatch' }
-  // agreement is read off the same sentence the two lists print: two
-  // fields that read alike to a person are alike to the arithmetic, since
-  // the sentence names every bound the value layer compares
-  const same =
-    field.type === 'choice'
-      ? false
-      : fieldBoundsWords(field, listJoin) === boundsWords(admitted, locale, listJoin)
-  return same ? { kind: 'fits' } : { kind: 'differs' }
 }

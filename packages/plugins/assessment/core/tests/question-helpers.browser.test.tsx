@@ -3,10 +3,11 @@ import type { ItemDto } from '../src/client/entry/model.ts'
 import { settled } from '../src/client/items/compositions.ts'
 import { draftOf } from '../src/client/items/editor/draft/reading.ts'
 import type { EditorProblem } from '../src/client/items/editor/draft/problem.ts'
-import { outlineOf, staffingProblems } from '../src/client/items/editor/problems.ts'
-import type { StageDraft } from '../src/client/items/StageSheet.tsx'
+import { problemWords } from '../src/client/items/editor/words.ts'
+import { owedBy } from '../src/client/items/setup/owed.ts'
 import { groupChoicesOf, placementOf, questionActs } from '../src/client/items/structure.ts'
 import { fixedScoring } from '../src/scoring/configuration.ts'
+import * as m from '#messages'
 
 const PAPER = 'paper'
 const group = (
@@ -124,55 +125,40 @@ const problem = (over: Partial<EditorProblem>): EditorProblem => ({
   ...over,
 })
 
-describe('the parts of the form and what each still wants', () => {
-  it('has a part only where the way of handling has one', () => {
-    const areas = (mode: 'review' | 'direct' | 'automatic') =>
-      outlineOf(mode, []).map(({ area }) => area)
-    expect(areas('review')).toEqual(['basics', 'scoring', 'basis', 'form', 'review', 'escalation'])
-    expect(areas('direct')).toEqual(['basics', 'scoring', 'basis', 'form'])
-    expect(areas('automatic')).toEqual(['basics', 'scoring', 'basis'])
-  })
-
-  it('says a part is wrong when anything in it is, and waiting when something is only missing', () => {
-    const outline = outlineOf('review', [
-      problem({}),
-      problem({ block: 'method', code: 'fixed-value-required' }),
-      problem({ block: 'method', code: 'fixed-value-invalid', tone: 'error' }),
-    ])
-    expect(outline.map(({ area, tone }) => `${area} ${tone}`)).toEqual([
-      'basics pending',
-      'scoring error',
-      'basis ok',
-      'form ok',
-      'review ok',
-      'escalation ok',
-    ])
-  })
-
-  it('never calls a step without a reviewer wrong: people are appointed whenever', () => {
-    const stage: StageDraft = {
-      key: 's-1',
-      label: 'First look',
-      kind: 'roleAt',
-      nodeTypeId: 'unit',
-      roleIds: ['role'],
-      roleId: '',
-      participation: 'any',
-      chain: 'normal',
-    }
-    const found = staffingProblems([stage], () => 2)
-    expect(found).toHaveLength(1)
-    expect(found[0]).toMatchObject({
-      block: 'review',
-      code: 'stage-uncovered',
-      tone: 'pending',
-      values: { count: 2 },
+describe('what the pages of a question still want', () => {
+  it('is said once for each page, by the first kind of it and how much there is', () => {
+    const row = (parameter: string, code = 'constant-required') =>
+      problem({ block: 'parameters', code, entity: { kind: 'parameter', parameter } })
+    expect(
+      owedBy(
+        [
+          problem({}),
+          problem({ block: 'channels', code: 'channels-required' }),
+          problem({ block: 'group', code: 'group-required' }),
+          row('a'),
+          row('b'),
+          // told twice of the same one it is one still
+          row('b'),
+          row('c', 'constant-out-of-range'),
+        ],
+        'Formula',
+      ),
+    ).toEqual({
+      basics: m.setup_owedTitle(),
+      scoring: m.setup_owedGroup(),
+      fields: m.setup_owedValues({ count: 2 }),
     })
-    expect(staffingProblems([stage], () => 0)).toEqual([])
-    // the nearest holder of a role is found from the person, unit by unit
-    expect(staffingProblems([{ ...stage, kind: 'nearestRole', roleId: 'role' }], () => 2)).toEqual(
-      [],
-    )
+  })
+
+  it('says of what stands in a determination itself what it would do to the claims there are', () => {
+    const stranded = problem({
+      block: 'recognitions',
+      code: 'recognition-strands-value',
+      tone: 'error',
+      entity: { kind: 'recognition', handle: 'r' },
+      values: { count: 2, values: 'City' },
+    })
+    expect(owedBy([stranded], '')).toEqual({ fields: problemWords(stranded) })
   })
 })
 
@@ -182,7 +168,7 @@ describe('a composition once it has been saved', () => {
   it('becomes what was saved, so nothing about it is left to save', () => {
     const sent = { ...draftOf(null, groups, known.options), title: 'Volunteering' }
     const saved = item({ title: 'Volunteering' })
-    const after = settled({ draft: sent, base: null, opening: sent }, saved, sent, known)
+    const after = settled({ draft: sent, base: null, opening: sent }, saved, { draft: sent }, known)
     expect(after.base).toBe(saved)
     expect(after.opening).toBeNull()
     expect(after.draft).toEqual(draftOf(saved, groups, known.options))
@@ -192,8 +178,28 @@ describe('a composition once it has been saved', () => {
     const sent = { ...draftOf(null, groups, known.options), title: 'Volunteering' }
     const typed = { ...sent, title: 'Volunteering abroad' }
     const saved = item({ title: 'Volunteering' })
-    const after = settled({ draft: typed, base: null, opening: sent }, saved, sent, known)
+    const after = settled(
+      { draft: typed, base: null, opening: sent },
+      saved,
+      { draft: sent },
+      known,
+    )
     expect(after.base).toBe(saved)
     expect(after.draft.title).toBe('Volunteering abroad')
+  })
+
+  it('keeps what others hold of it that was changed since, and nothing that went with it', () => {
+    const draft = draftOf(null, groups, known.options)
+    const [went, since] = [
+      { held: 'a', sent: 'a' },
+      { held: 'b', sent: 'b' },
+    ]
+    const after = settled(
+      { draft, base: null, opening: draft, parts: { one: went, two: since } },
+      item(),
+      { draft, parts: { one: went, two: { held: 'older', sent: 'older' } } },
+      known,
+    )
+    expect(after.parts).toEqual({ two: since })
   })
 })

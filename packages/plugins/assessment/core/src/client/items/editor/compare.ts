@@ -10,11 +10,11 @@ import { FIXED_REF } from '../../../scoring/configuration.ts'
 import type { ScoreTable, TableAxis } from '../../../scoring/score-table.ts'
 import { trimAmount } from '../../entry/model.ts'
 import type { ItemOptions } from '../options.ts'
-import type { StageDraft } from '../StageSheet.tsx'
+import { own, type StageDraft } from './draft/shape.ts'
 import { tableIn } from '../table/scoring.ts'
 import { worthOf } from '../../../scoring/worth.ts'
 import { admittedSchemaOf, parameterSchemaOf, parameterTitle } from './draft/schema.ts'
-import { areasOf, type EditorArea } from './draft/problem.ts'
+import type { SetupPart } from '../setup/parts.ts'
 import { foldingOf, maxEntriesOf, stagesOn } from './draft/writing.ts'
 import type {
   BindingDraft,
@@ -26,7 +26,8 @@ import type {
   ScoringDraft,
 } from './draft/shape.ts'
 import { calculatorOf, ownContract } from './reads.ts'
-import { TYPE_LABEL, boundsWords, fieldBoundsWords, stepName, whoTakes } from './words.ts'
+import { TYPE_LABEL, boundsWords, fieldBoundsWords, stepName } from './words.ts'
+import { askedOf } from '../setup/flow/steps.ts'
 import * as m from '#messages'
 
 // What is different between two compositions of one question, setting by
@@ -40,8 +41,8 @@ import * as m from '#messages'
 
 /** one thing that is not what it was */
 export interface Change {
-  /** the part of the form it is set in */
-  readonly area: EditorArea
+  /** the page it is set on */
+  readonly part: SetupPart
   readonly kind: 'changed' | 'added' | 'removed'
   /** what changed, by the name the form gives it */
   readonly name: string
@@ -62,8 +63,8 @@ export interface Naming {
   readonly options: ItemOptions
 }
 
-const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined =>
-  Object.hasOwn(record, key) ? record[key] : undefined
+/** the pages in their order, which is the order anything is told in */
+const PARTS: readonly SetupPart[] = ['basics', 'scoring', 'fields', 'review', 'basis']
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
@@ -76,14 +77,14 @@ const aspect = (name: string, what: string): string => m.items_changeAspect({ na
 const yesNo = (value: boolean): string => (value ? m.recognition_yes : m.recognition_no)()
 
 /** a setting said in words before and after; words that were not there are come, not changed */
-const said = (area: EditorArea, name: string, from: string, to: string): readonly Change[] =>
+const said = (part: SetupPart, name: string, from: string, to: string): readonly Change[] =>
   from === to
     ? []
     : from === ''
-      ? [{ area, kind: 'added', name, to }]
+      ? [{ part, kind: 'added', name, to }]
       : to === ''
-        ? [{ area, kind: 'removed', name, from }]
-        : [{ area, kind: 'changed', name, from, to }]
+        ? [{ part, kind: 'removed', name, from }]
+        : [{ part, kind: 'changed', name, from, to }]
 
 /** whether what two lists have in common is still in the same order */
 const reordered = (was: readonly string[], now: readonly string[]): boolean => {
@@ -106,16 +107,8 @@ const channelWords = (draft: Draft): string =>
     draft.administrative ? m.items_channelAdministrative() : '',
   ])
 
-const basics = (was: Draft, now: Draft, naming: Naming): readonly Change[] => [
-  ...said('basics', m.items_fieldTitle(), was.title.trim(), now.title.trim()),
-  ...(was.scoreGroupId === now.scoreGroupId
-    ? []
-    : said(
-        'basics',
-        m.items_fieldGroup(),
-        naming.group(was.scoreGroupId),
-        naming.group(now.scoreGroupId),
-      )),
+const basics = (was: Draft, now: Draft): readonly Change[] => [
+  ...said('basics', m.setup_name(), was.title.trim(), now.title.trim()),
   ...said('basics', m.items_mode(), MODE_WORDS[was.mode](), MODE_WORDS[now.mode]()),
   // one granted to everybody has no way in, which its handling has said
   ...(was.mode === 'automatic' || now.mode === 'automatic'
@@ -152,7 +145,7 @@ const amountWords = (config: unknown): string => {
 }
 
 /** a value fixed for a parameter, as the parameter's own kind reads it */
-const constantWords = (
+export const constantWords = (
   schema: AtomicSchema | undefined,
   binding: Extract<BindingDraft, { kind: 'constant' }>,
   locale: string,
@@ -207,7 +200,7 @@ const cellsOf = ({ axes, amounts }: ScoreTable) =>
  * told apart by different things share no cell to compare.
  */
 const tableChanges = (was: ScoreTable, now: ScoreTable): readonly Change[] => {
-  const area = 'scoring' as const
+  const part = 'scoring' as const
   const before = new Map(was.axes.map((axis) => [axis.key, axis]))
   const gone = was.axes.filter((axis) => !now.axes.some((one) => one.key === axis.key))
   const conditions = [
@@ -215,27 +208,27 @@ const tableChanges = (was: ScoreTable, now: ScoreTable): readonly Change[] => {
       const old = before.get(axis.key)
       const name = conditionNamed(axis)
       return old === undefined
-        ? [{ area, kind: 'added', name, to: optionsOf(axis) }]
+        ? [{ part, kind: 'added', name, to: optionsOf(axis) }]
         : [
-            ...said(area, m.items_changeConditionName(), conditionNamed(old), name),
-            ...said(area, aspect(name, m.items_options()), optionsOf(old), optionsOf(axis)),
+            ...said(part, m.items_changeConditionName(), conditionNamed(old), name),
+            ...said(part, aspect(name, m.items_options()), optionsOf(old), optionsOf(axis)),
           ]
     }),
     ...gone.map((axis) => ({
-      area,
+      part,
       kind: 'removed' as const,
       name: conditionNamed(axis),
       from: optionsOf(axis),
     })),
   ]
   if (gone.length > 0 || now.axes.length !== was.axes.length) {
-    return [{ area, kind: 'changed', name: m.items_calculatorTable() }, ...conditions]
+    return [{ part, kind: 'changed', name: m.items_calculatorTable() }, ...conditions]
   }
   const amounts = (amount: string) =>
     amount === '' ? '' : m.items_ceilingAmount({ value: trimAmount(amount) })
   const old = cellsOf(was)
   const cells = [...cellsOf(now)].flatMap(([key, cell]) =>
-    said(area, cell.name, amounts(old.get(key)?.amount ?? ''), amounts(cell.amount)),
+    said(part, cell.name, amounts(old.get(key)?.amount ?? ''), amounts(cell.amount)),
   )
   const left = cells.length - CELLS_SAID
   return [
@@ -244,7 +237,7 @@ const tableChanges = (was: ScoreTable, now: ScoreTable): readonly Change[] => {
     ...(left > 1
       ? [
           ...cells.slice(0, CELLS_SAID),
-          { area, kind: 'changed' as const, name: m.items_changeMoreCells({ count: left }) },
+          { part, kind: 'changed' as const, name: m.items_changeMoreCells({ count: left }) },
         ]
       : cells),
   ]
@@ -277,10 +270,13 @@ const parameterChanges = (
   // determinations were called, and past that by its own name for them
   const labelled = (scoring: Calculated, binding: BindingDraft | undefined) =>
     binding?.kind === 'recognition' ? own(scoring.recognitions, binding.handle)?.label : undefined
-  const name =
+  const called =
     schema === undefined
       ? (labelled(now.scoring, after) ?? labelled(was.scoring, before) ?? parameter)
       : parameterTitle(contract, parameter, locale)
+  const name = (
+    tableIn(now.scoring) === null ? m.items_changeOfParameter : m.items_changeOfCondition
+  )({ name: called })
   const sourceOf = (
     draft: Draft,
     binding: BindingDraft | undefined,
@@ -288,7 +284,13 @@ const parameterChanges = (
   ): string => {
     if (binding === undefined) return ''
     if (binding.kind === 'recognition') {
-      return (draft.mode === 'direct' ? m.items_sourceFiled : m.items_sourceRecognition)()
+      return (
+        draft.mode === 'direct'
+          ? m.setup_byParticipant
+          : draft.participant || !draft.administrative
+            ? m.setup_byReviewer
+            : m.setup_byStaff
+      )()
     }
     const value = constantWords(read, binding, locale)
     return value === '' ? '' : m.items_constantOf({ value })
@@ -297,13 +299,13 @@ const parameterChanges = (
     // two fixed values are read as the values, not as the word for them twice
     return before?.kind === 'constant' && after?.kind === 'constant'
       ? said(
-          'scoring',
+          'fields',
           name,
           constantWords(schemaThen, before, locale),
           constantWords(schema, after, locale),
         )
       : said(
-          'scoring',
+          'fields',
           name,
           sourceOf(was.draft, before, schemaThen),
           sourceOf(now.draft, after, schema),
@@ -320,47 +322,75 @@ const parameterChanges = (
       ?.title.trim()
   const follows =
     titled(was.scoring) === held.label.trim() && titled(now.scoring) === holds.label.trim()
+  /** what somebody determines goes by a name of its own */
+  const judged = m.items_changeOfJudged({ name: holds.label.trim() || called })
   const rangeOf = (one: RecognitionDraft) =>
     schema === undefined && one.refinement === null
       ? ''
-      : boundsWords(admittedSchemaOf(one, schema!), locale, listed)
+      : boundsWords(admittedSchemaOf(one, schema!), locale)
   return [
     ...said(
-      'scoring',
+      'fields',
       name,
       sourceOf(was.draft, before, schemaThen),
       sourceOf(now.draft, after, schema),
     ),
     ...(follows
       ? []
-      : said('scoring', aspect(name, m.items_name()), held.label.trim(), holds.label.trim())),
+      : said(
+          'fields',
+          aspect(name, m.items_changeJudgedName()),
+          held.label.trim(),
+          holds.label.trim(),
+        )),
     ...(held.fieldId === holds.fieldId
       ? []
       : said(
-          'scoring',
-          aspect(name, m.items_changePrefill()),
+          'fields',
+          aspect(judged, m.items_changePrefill()),
           fieldNamed(was.draft, held.fieldId),
           fieldNamed(now.draft, holds.fieldId),
         )),
     ...(titled(now.scoring) === undefined
-      ? said('scoring', aspect(name, m.items_range()), rangeOf(held), rangeOf(holds))
+      ? said('fields', aspect(judged, m.items_range()), rangeOf(held), rangeOf(holds))
       : []),
     ...said(
-      'scoring',
-      aspect(name, m.items_recognitionDescription()),
+      'fields',
+      aspect(judged, m.items_recognitionDescription()),
       held.description.trim(),
       holds.description.trim(),
     ),
   ]
 }
 
+/** where a record counts, and how much of it can */
+const placing = (was: Draft, now: Draft, naming: Naming): readonly Change[] => [
+  ...(was.scoreGroupId === now.scoreGroupId
+    ? []
+    : said(
+        'scoring',
+        m.items_fieldGroup(),
+        naming.group(was.scoreGroupId),
+        naming.group(now.scoreGroupId),
+      )),
+  ...(was.mode === 'automatic' || now.mode === 'automatic'
+    ? []
+    : [
+        ...said('scoring', m.items_fieldMax(), mostWords(was), mostWords(now)),
+        ...said('scoring', m.setup_folding(), foldingWords(was), foldingWords(now)),
+      ]),
+]
+
 const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
   const method = m.items_scoringMethod()
   // what a newer build wrote is carried, never read
   if (was.scoring.method === 'unsupported' || now.scoring.method === 'unsupported') {
-    return same(was.scoring, now.scoring)
-      ? []
-      : [{ area: 'scoring', kind: 'changed', name: method }]
+    return [
+      ...(same(was.scoring, now.scoring)
+        ? []
+        : [{ part: 'scoring', kind: 'changed', name: method } as const]),
+      ...placing(was, now, naming),
+    ]
   }
   const before = calculatorOf(was)
   const after = calculatorOf(now)
@@ -387,7 +417,7 @@ const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
     ...(before.ref !== after.ref
       ? said('scoring', method, naming.method(before.ref), naming.method(after.ref))
       : !fixed && !tables && !same(before.config, after.config)
-        ? [{ area: 'scoring', kind: 'changed', name: method } as const]
+        ? [{ part: 'scoring', kind: 'changed', name: method } as const]
         : []),
     // two tables are gone through cell by cell instead
     ...(fixed || before.ref !== after.ref
@@ -402,12 +432,7 @@ const scoring = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
         naming,
       ),
     ),
-    ...(was.mode === 'automatic' || now.mode === 'automatic'
-      ? []
-      : [
-          ...said('scoring', m.items_fieldMax(), mostWords(was), mostWords(now)),
-          ...said('scoring', m.items_folding(), foldingWords(was), foldingWords(now)),
-        ]),
+    ...placing(was, now, naming),
   ]
 }
 
@@ -427,13 +452,13 @@ const linkedFields = (draft: Draft): ReadonlySet<string> =>
   )
 
 const fieldChanges = (was: FieldDraft, now: FieldDraft, linked: boolean): readonly Change[] => {
-  const name = labelOf(now)
+  const name = m.items_changeOfField({ name: labelOf(now) })
   const need = (field: FieldDraft) => (field.required ? m.items_fieldRequired : m.items_optional)()
   if (was.type !== now.type) {
     return [
-      ...said('form', m.items_changeFieldName(), labelOf(was), name),
+      ...said('fields', m.items_changeFieldName(), labelOf(was), labelOf(now)),
       ...said(
-        'form',
+        'fields',
         aspect(name, m.items_fieldType()),
         TYPE_LABEL[was.type](),
         TYPE_LABEL[now.type](),
@@ -441,37 +466,37 @@ const fieldChanges = (was: FieldDraft, now: FieldDraft, linked: boolean): readon
     ]
   }
   return [
-    ...said('form', m.items_changeFieldName(), labelOf(was), name),
-    ...said('form', name, need(was), need(now)),
+    ...said('fields', m.items_changeFieldName(), labelOf(was), labelOf(now)),
+    ...said('fields', aspect(name, m.items_changeNeed()), need(was), need(now)),
     ...(linked
       ? []
       : said(
-          'form',
+          'fields',
           aspect(name, m.items_columnRequirement()),
-          fieldBoundsWords(was, listed),
-          fieldBoundsWords(now, listed),
+          fieldBoundsWords(was),
+          fieldBoundsWords(now),
         )),
     ...(now.type === 'attachment'
       ? said(
-          'form',
+          'fields',
           aspect(name, m.items_fieldMaxSize()),
           was.maxSizeMb.trim(),
           now.maxSizeMb.trim(),
         )
       : []),
     ...(now.type === 'text'
-      ? said('form', aspect(name, m.items_fieldPattern()), was.pattern.trim(), now.pattern.trim())
+      ? said('fields', aspect(name, m.items_fieldPattern()), was.pattern.trim(), now.pattern.trim())
       : []),
     ...(now.type === 'date'
       ? said(
-          'form',
+          'fields',
           aspect(name, m.items_dateInRange()),
           yesNo(was.inMaterialRange),
           yesNo(now.inMaterialRange),
         )
       : []),
     ...said(
-      'form',
+      'fields',
       aspect(name, m.items_fieldHint()),
       was.description.trim(),
       now.description.trim(),
@@ -492,101 +517,115 @@ const form = (was: Draft, now: Draft): readonly Change[] => {
     ...now.fields.flatMap((field): readonly Change[] => {
       const old = before.get(field.id)
       return old === undefined
-        ? [{ area: 'form', kind: 'added', name: labelOf(field), to: TYPE_LABEL[field.type]() }]
+        ? [
+            {
+              part: 'fields',
+              kind: 'added',
+              name: m.items_changeOfField({ name: labelOf(field) }),
+              to: TYPE_LABEL[field.type](),
+            },
+          ]
         : fieldChanges(old, field, linkedThen.has(field.id) && linkedNow.has(field.id))
     }),
     ...was.fields.flatMap((field): readonly Change[] =>
       now.fields.some((one) => one.id === field.id)
         ? []
-        : [{ area: 'form', kind: 'removed', name: labelOf(field) }],
+        : [
+            {
+              part: 'fields',
+              kind: 'removed',
+              name: m.items_changeOfField({ name: labelOf(field) }),
+            },
+          ],
     ),
     ...(reordered(ids(was), ids(now))
-      ? [{ area: 'form', kind: 'changed', name: m.items_changeFieldOrder() } as const]
+      ? [{ part: 'fields', kind: 'changed', name: m.items_changeFieldOrder() } as const]
       : []),
     ...(same(was.summaryFieldIds, now.summaryFieldIds)
       ? []
-      : said('form', m.items_summaryBlock(), shown(was), shown(now))),
+      : said('fields', m.items_summaryBlock(), shown(was), shown(now))),
   ]
 }
 
 // ---- who reviews it -----------------------------------------------------------
 
 const route = (
-  area: 'review' | 'escalation',
+  chain: 'review' | 'escalation',
   was: readonly StageDraft[],
   now: readonly StageDraft[],
   options: ItemOptions,
 ): readonly Change[] => {
+  const part = 'review' as const
   const before = new Map(was.map((stage) => [stage.key, stage]))
+  const named = (stage: StageDraft) =>
+    (chain === 'review' ? m.items_changeOfStep : m.items_changeOfAgain)({ name: stepName(stage) })
+  const takes = (stage: StageDraft): string => {
+    const asked = askedOf(stage, options)
+    return asked === null ? m.question_stepNobody() : `${asked.where}${listed(asked.roles)}`
+  }
   const rule = (stage: StageDraft) =>
     (stage.participation === 'all' ? m.items_stageEveryone : m.items_stageAnyone)()
   return [
     ...now.flatMap((stage): readonly Change[] => {
-      const name = stepName(stage)
+      const name = named(stage)
       const old = before.get(stage.key)
       return old === undefined
-        ? [{ area, kind: 'added', name, to: whoTakes(stage, options) }]
+        ? [{ part, kind: 'added', name, to: takes(stage) }]
         : [
-            ...said(area, m.items_stageLabel(), stepName(old), name),
-            ...said(
-              area,
-              aspect(name, m.items_changeReviewers()),
-              whoTakes(old, options),
-              whoTakes(stage, options),
-            ),
-            ...(area === 'escalation'
-              ? said(area, aspect(name, m.items_stageParticipation()), rule(old), rule(stage))
+            ...said(part, m.items_stageLabel(), stepName(old), stepName(stage)),
+            ...said(part, aspect(name, m.items_changeReviewers()), takes(old), takes(stage)),
+            ...(chain === 'escalation'
+              ? said(part, aspect(name, m.items_stageParticipation()), rule(old), rule(stage))
               : []),
           ]
     }),
     ...was.flatMap((stage): readonly Change[] =>
       now.some((one) => one.key === stage.key)
         ? []
-        : [{ area, kind: 'removed', name: stepName(stage) }],
+        : [{ part, kind: 'removed', name: named(stage) }],
     ),
     ...(reordered(
       was.map((stage) => stage.key),
       now.map((stage) => stage.key),
     )
-      ? [{ area, kind: 'changed', name: m.items_changeStepOrder() } as const]
+      ? [
+          {
+            part,
+            kind: 'changed',
+            name: (chain === 'review' ? m.items_changeStepOrder : m.items_changeAgainOrder)(),
+          } as const,
+        ]
       : []),
   ]
 }
 
 /**
- * Everything `now` says differently from `was`, in the form's own order.
+ * Everything `now` says differently from `was`, page by page as it is set there.
  *
  * A part the later composition no longer has - the form and the routes of a
  * question that became one granted to everybody - is not gone through line
  * by line: the change of its handling is what took it away, and says so.
  */
 export const compareDrafts = (was: Draft, now: Draft, naming: Naming): readonly Change[] => {
-  const had = areasOf(was.mode)
-  return areasOf(now.mode).flatMap((area): readonly Change[] => {
-    const empty = !had.includes(area)
-    switch (area) {
-      case 'basics':
-        return basics(was, now, naming)
-      case 'scoring':
-        return scoring(was, now, naming)
-      case 'basis':
-        return basis(was, now)
-      case 'form':
-        return form(empty ? { ...was, fields: [], summaryFieldIds: [] } : was, now)
-      case 'review':
-        return route(
-          'review',
-          empty ? [] : stagesOn(was, 'normal'),
-          stagesOn(now, 'normal'),
-          naming.options,
-        )
-      case 'escalation':
-        return route(
-          'escalation',
-          empty ? [] : stagesOn(was, 'escalation'),
-          stagesOn(now, 'escalation'),
-          naming.options,
-        )
-    }
-  })
+  const steps = (draft: Draft, chain: StageDraft['chain']) =>
+    draft.mode === 'review' ? stagesOn(draft, chain) : []
+  const filed = was.mode === 'automatic' ? { ...was, fields: [], summaryFieldIds: [] } : was
+  const changes: readonly Change[] = [
+    ...basics(was, now),
+    ...scoring(was, now, naming),
+    ...basis(was, now),
+    ...(now.mode === 'automatic' ? [] : form(filed, now)),
+    ...(now.mode === 'review'
+      ? [
+          ...route('review', steps(was, 'normal'), steps(now, 'normal'), naming.options),
+          ...route(
+            'escalation',
+            steps(was, 'escalation'),
+            steps(now, 'escalation'),
+            naming.options,
+          ),
+        ]
+      : []),
+  ]
+  return PARTS.flatMap((part) => changes.filter((one) => one.part === part))
 }

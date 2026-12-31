@@ -134,6 +134,7 @@ describe('a list of formulas to choose from that could not be read', () => {
       client: fakeClient({
         app: { getManifest: () => Effect.succeed({ ...emptyManifest(), pages: PAGES }) },
         assessmentFormula: {
+          listRoundFormulas: () => Effect.succeed({ questions: [] }),
           listFormulaBindingOptions: () =>
             reachable
               ? Effect.succeed({ items: [], current: null, nextCursor: null })
@@ -148,25 +149,21 @@ describe('a list of formulas to choose from that could not be read', () => {
             calculator: { ref: 'formula@1', config: null },
             amountPer: 'entry',
             disabled: false,
+            part: ({ children }) => children,
             onChange: () => {},
-            chooser: { commit: () => {}, close: () => {} },
           }}
         />
       ),
     })
-    const unreadable = page.getByTestId('formula-picker-unreadable')
-    await expect.element(unreadable, { timeout: 8_000 }).toBeVisible()
-    expect(
-      unreadable
-        .element()
-        .querySelector('[data-slot="resource-state"]')
-        ?.getAttribute('data-state'),
-    ).toBe('unavailable')
-    expect(page.getByTestId('formula-picker-empty').elements()).toHaveLength(0)
+    await page.getByRole('button', { name: '选择公式' }).click()
+    const window = page.getByTestId('choose-formula')
+    const again = window.getByRole('button', { name: '重试' })
+    await expect.element(again, { timeout: 8_000 }).toBeVisible()
+    await expect.element(window).not.toMatchTextContent(/还没有已发布的公式/)
     expect(page.getByTestId('feedback').elements()).toHaveLength(0)
     reachable = true
-    await unreadable.getByRole('button', { name: '重试' }).click()
-    await expect.element(page.getByTestId('formula-picker-empty')).toBeVisible()
+    await again.click()
+    await expect.element(window).toMatchTextContent(/还没有已发布的公式/)
   })
 })
 

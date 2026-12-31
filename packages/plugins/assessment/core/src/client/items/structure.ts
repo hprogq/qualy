@@ -1,38 +1,10 @@
 import { amountOf, unitsOf, type ItemDto } from '../entry/model.ts'
-import type { Placement, TreeDraft, TreeGroup } from './paper.ts'
-import { FIXED_REF } from '../../scoring/configuration.ts'
+import type { Placement, TreeGroup } from './paper.ts'
 import { worthOf, type Worth } from '../../scoring/worth.ts'
 
-// The paper as rows: what the table draws, worked out away from the drawing.
-//
-// Kept out of the component file so that file exports components and nothing
-// else - a module that mixes the two cannot be hot-replaced, and the editor
-// reloads the whole page every time one of these is touched.
-
-export interface StructureRow {
-  key: string
-  depth: number
-  ordinal: string
-  kind: 'group' | 'item' | 'draft'
-  id: string
-  name: string
-  /** what one approved entry is worth, for a question: one amount, or from the least to the most */
-  each?: Worth | undefined
-  /** how many entries one person may file, for a question */
-  most?: string | undefined
-  /** the doors open on a question: who files it */
-  channels?: readonly ('participant' | 'administrative')[] | undefined
-  /** how a question's records are settled: its two routes' lengths, or no review at all */
-  review?: ReviewShape | undefined
-  /** the way a question is scored, where no amount can be read off it */
-  method?: string | undefined
-  status?: 'draft' | 'active' | 'voided' | 'composing' | undefined
-  cap?: string | null
-  /** what the questions inside a group add up to at most, for a group */
-  subtotal?: string | undefined
-  /** how many questions a group holds, at any depth */
-  count?: number | undefined
-}
+// What is worked out over a round's groups and questions, away from the
+// drawing of them: what may be done with one, where it may count, how much it
+// comes to there, and the order they stand in.
 
 /** what may be done to a question besides changing it */
 export interface QuestionActs {
@@ -63,7 +35,7 @@ export const questionActs = (status: string | undefined, batchStatus: string): Q
 }
 
 /** a group and every group above it, outermost first, short of the paper itself */
-export const pathTo = (
+const pathTo = (
   groups: readonly TreeGroup[],
   groupId: string | null,
   paperId: string | null,
@@ -124,36 +96,6 @@ const calculatorOf = (item: ItemDto) =>
 
 const eachOf = (item: ItemDto): Worth | undefined => worthOf(calculatorOf(item)) ?? undefined
 
-/** how a question's records are settled, read off its stored policy */
-export type ReviewShape =
-  | { kind: 'steps'; normal: number; escalation: number }
-  | { kind: 'direct' }
-  | { kind: 'automatic' }
-
-const reviewOf = (item: ItemDto): ReviewShape | undefined => {
-  if (item.itemType === 'constant') return { kind: 'automatic' }
-  const policy = item.currentRevision?.reviewPolicy as
-    | {
-        mode?: string
-        normal?: { stages?: unknown[] }
-        escalation?: { stages?: unknown[] }
-      }
-    | null
-    | undefined
-  if (policy === undefined || policy === null) return undefined
-  if (policy.mode === 'none') return { kind: 'direct' }
-  return {
-    kind: 'steps',
-    normal: policy.normal?.stages?.length ?? 0,
-    escalation: policy.escalation?.stages?.length ?? 0,
-  }
-}
-
-const methodOf = (item: ItemDto): string | undefined => {
-  const ref = calculatorOf(item)?.ref
-  return ref === FIXED_REF || eachOf(item) !== undefined ? undefined : ref
-}
-
 /** which of a person's entries a question's rule can ever count */
 export type Folding = { rule: 'sum' } | { rule: 'max' } | { rule: 'top-n'; n: number }
 
@@ -194,7 +136,9 @@ const foldingOf = (item: ItemDto): Folding => {
 export const itemCeiling = (item: ItemDto): number | null => {
   const each = eachOf(item)
   if (each === undefined) return null
-  const counted = countedEntries(foldingOf(item), item.maxEntries)
+  // points everybody is given are given once
+  const counted =
+    item.itemType === 'constant' ? 1 : countedEntries(foldingOf(item), item.maxEntries)
   if (counted === null) return null
   return unitsOf(each.most) * counted
 }
@@ -219,233 +163,6 @@ export const placementOf = (
     subtotal: subtotal === null ? null : amountOf(subtotal),
     total: groups.find((one) => one.id === paperId)?.cap ?? null,
   }
-}
-
-/** the paper walked into rows, numbered the way a reader would number it */
-export const structureRows = (
-  groups: readonly TreeGroup[],
-  items: readonly ItemDto[],
-  drafts: readonly TreeDraft[],
-  paperId: string | null,
-): readonly StructureRow[] => {
-  const childrenOf = new Map<string | null, TreeGroup[]>()
-  for (const group of [...groups].sort((a, b) => a.sortOrder - b.sortOrder)) {
-    const bucket = childrenOf.get(group.parentGroupId)
-    if (bucket === undefined) childrenOf.set(group.parentGroupId, [group])
-    else bucket.push(group)
-  }
-  const rows: StructureRow[] = []
-
-  /** what a group holds, counting everything nested inside it */
-  const held = (groupId: string): { count: number; ceiling: number | null } => {
-    let count = 0
-    let ceiling: number | null = 0
-    for (const item of items.filter((one) => one.scoreGroupId === groupId)) {
-      count += 1
-      const most = itemCeiling(item)
-      if (most === null) ceiling = null
-      else if (ceiling !== null) ceiling += most
-    }
-    for (const child of childrenOf.get(groupId) ?? []) {
-      const inside = held(child.id)
-      count += inside.count
-      if (inside.ceiling === null) ceiling = null
-      else if (ceiling !== null) ceiling += inside.ceiling
-    }
-    return { count, ceiling }
-  }
-
-  // Only sections are numbered, so only sections count. A question sharing a
-  // level with them used to take a number nothing showed, and the section
-  // after it appeared to start at two.
-  const walk = (parentId: string, prefix: string, depth: number) => {
-    let counter = 0
-    for (const item of items.filter((one) => one.scoreGroupId === parentId)) {
-      rows.push({
-        key: `i:${item.id}`,
-        depth,
-        ordinal: '',
-        kind: 'item',
-        id: item.id,
-        name: item.title,
-        each: eachOf(item),
-        most: item.maxEntries === null ? undefined : String(item.maxEntries),
-        channels: item.currentRevision?.entryChannels,
-        review: reviewOf(item),
-        method: methodOf(item),
-        status: item.status as StructureRow['status'],
-      })
-    }
-    for (const draft of drafts.filter((one) => one.groupId === parentId)) {
-      rows.push({
-        key: `d:${draft.localId}`,
-        depth,
-        ordinal: '',
-        kind: 'draft',
-        id: draft.localId,
-        name: draft.title,
-        status: 'composing',
-      })
-    }
-    for (const group of childrenOf.get(parentId) ?? []) {
-      counter += 1
-      const ordinal = prefix === '' ? String(counter) : `${prefix}.${counter}`
-      const inside = held(group.id)
-      rows.push({
-        key: `g:${group.id}`,
-        depth,
-        ordinal,
-        kind: 'group',
-        id: group.id,
-        name: group.name,
-        cap: group.cap,
-        subtotal: inside.ceiling === null ? undefined : amountOf(inside.ceiling),
-        count: inside.count,
-      })
-      walk(group.id, ordinal, depth + 1)
-    }
-  }
-
-  if (paperId !== null) walk(paperId, '', 0)
-  return rows
-}
-
-/** the route that finds some of the roster nowhere, and how many of them */
-export interface Reach {
-  readonly route: 'normal' | 'escalation'
-  readonly count: number
-}
-
-/** a question that is saved and not in use yet */
-export interface UnpublishedQuestion {
-  readonly id: string
-  readonly title: string
-  /** it holds changes nobody has saved, which putting it to use would leave out */
-  readonly unsaved: boolean
-  readonly reach?: Reach | undefined
-}
-
-/** a section of the paper and the questions directly inside it that wait to be put to use */
-export interface UnpublishedSection {
-  readonly id: string
-  readonly title: string
-  readonly questions: readonly UnpublishedQuestion[]
-}
-
-/**
- * What could be put to use now, section by section in the order the paper
- * reads and under the numbers it gives them.
- */
-export const unpublishedOf = (
-  rows: readonly StructureRow[],
-  said: {
-    /** what the questions that count straight into the total stand under */
-    readonly paper: string
-    readonly unnamed: string
-    readonly unsaved: (itemId: string) => boolean
-    readonly reach: (itemId: string) => Reach | undefined
-  },
-): readonly UnpublishedSection[] => {
-  const sections = new Map<string, { title: string; questions: UnpublishedQuestion[] }>()
-  const above: StructureRow[] = []
-  for (const row of rows) {
-    while (above.length > 0 && above[above.length - 1]!.depth >= row.depth) above.pop()
-    if (row.kind === 'group') {
-      above.push(row)
-      continue
-    }
-    if (row.kind !== 'item' || row.status !== 'draft') continue
-    const group = above[above.length - 1]
-    const id = group?.id ?? ''
-    const section = sections.get(id) ?? {
-      title:
-        group === undefined ? said.paper : `${group.ordinal} ${group.name.trim() || said.unnamed}`,
-      questions: [],
-    }
-    section.questions.push({
-      id: row.id,
-      title: row.name,
-      unsaved: said.unsaved(row.id),
-      reach: said.reach(row.id),
-    })
-    sections.set(id, section)
-  }
-  return [...sections].map(([id, section]) => ({ id, ...section }))
-}
-
-/** a row as the table shows it, and whether it is there only to hold a match */
-export interface ShownRow {
-  readonly row: StructureRow
-  /** a group shown because something inside it matched, not because it did */
-  readonly context: boolean
-  /** a group whose rows are folded away */
-  readonly folded: boolean
-  /** a group with anything under it, which is what a fold control is for */
-  readonly holds: boolean
-}
-
-/**
- * The rows the table draws: what matches, every group a match sits in, and
- * nothing under a folded group.
- *
- * A match keeps the groups above it, so a question found by name is still
- * read where it lives; lifted out of its group it was a name with nothing to
- * say which section it counts in. A group found by name brings what is in
- * it, still held to the state filter: shown alone, it was a heading with its
- * questions out of reach, and a search leaves no way to unfold one. A search
- * or a filter shows everything it found, folded or not.
- */
-export const shownRows = (
-  rows: readonly StructureRow[],
-  filter: {
-    term: string
-    status: 'all' | 'draft' | 'active' | 'voided'
-    folded: ReadonlySet<string>
-  },
-): readonly ShownRow[] => {
-  const term = filter.term.trim().toLowerCase()
-  const filtering = term !== '' || filter.status !== 'all'
-  const holds = new Set<string>()
-  rows.forEach((row, index) => {
-    const next = rows[index + 1]
-    if (row.kind === 'group' && next !== undefined && next.depth > row.depth) holds.add(row.key)
-  })
-  const named = (row: StructureRow) => term === '' || row.name.toLowerCase().includes(term)
-  // a question never saved is not in use either, and is found with the rest
-  const stands = (row: StructureRow) =>
-    filter.status === 'all' ||
-    (row.kind === 'item' && row.status === filter.status) ||
-    (row.kind === 'draft' && filter.status === 'draft')
-  const shown: ShownRow[] = []
-  // the groups above the row being read, outermost first, and whether the
-  // search found each by its own name
-  const above: { row: StructureRow; placed: boolean; found: boolean }[] = []
-  let foldedAt: number | null = null
-  for (const row of rows) {
-    while (above.length > 0 && above[above.length - 1]!.row.depth >= row.depth) above.pop()
-    if (!filtering) {
-      if (foldedAt !== null && row.depth > foldedAt) continue
-      foldedAt = null
-      const folded = row.kind === 'group' && filter.folded.has(row.id) && holds.has(row.key)
-      if (folded) foldedAt = row.depth
-      shown.push({ row, context: false, folded, holds: holds.has(row.key) })
-      continue
-    }
-    const inFound = term !== '' && above.some((group) => group.found)
-    const hit = stands(row) && (named(row) || inFound)
-    if (hit) {
-      for (const group of above) {
-        if (group.placed) continue
-        group.placed = true
-        shown.push({ row: group.row, context: true, folded: false, holds: true })
-      }
-    }
-    if (row.kind === 'group') {
-      above.push({ row, placed: hit, found: term !== '' && named(row) })
-    }
-    if (hit) shown.push({ row, context: false, folded: false, holds: holds.has(row.key) })
-  }
-  return shown
 }
 
 /**

@@ -71,7 +71,7 @@ export function ClauseSheet({
   )
   const inner =
     face === 'paper' ? (
-      <ClausePaper itemId={itemId} clause={clause} />
+      <ClausePaper by={{ itemId }} clauseId={clause.id} />
     ) : (
       <div {...stylex.props(styles.words, framed && styles.framed)}>
         <ClauseText body={clause.body} />

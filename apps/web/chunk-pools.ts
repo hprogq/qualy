@@ -51,6 +51,21 @@ export const clientGroupOf = ({
   readonly serverChunk: string
 }): string | undefined => (APART.test(normalizedId) ? `${serverChunk}-apart` : undefined)
 
+/** the words of a round's frame, of its front page and of the page of all rounds, by what they begin with */
+const FRONT_WORDS = new RegExp(
+  String.raw`[\\/]paraglide[\\/]messages[\\/]qualy_plugin_assessment_(?:${[
+    '(?:activity|batch|desk|flow|navigation|overview|permission(?:group|hint)?|rounds|status|times|zone)_',
+    'claims_(?:act|draft|drop|part|reason|revise|state|timeleft)',
+    'entry_(?:resume|status)',
+    'deadline_at',
+    'items_(?:stuck|tab)',
+    'participantresults_tab',
+    'placement_prompt',
+    'settings_timezone',
+    'stages_count',
+  ].join('|')})`,
+)
+
 export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = {
   groups: [
     // Two leaves every document loads before anything else, each its own
@@ -120,7 +135,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // Product surfaces and the providers that use them remain outside it.
     {
       name: 'document-foundation',
-      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:autofill|column-widths|entrance|heading-rank|link-styles|tip|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-ahead|use-arrival|use-carried|use-coming|use-enters|use-hydrating|use-keyboard-room|use-light|use-lingering|use-mobile|use-page-edge|use-still|use-unfolding)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|outline[\\/][a-z-]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks|trail|way-back)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-aside|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
+      test: /[\\/]packages[\\/]web[\\/](?:brand[\\/]src[\\/]|i18n[\\/]src[\\/](?:list|locale-channel)\.|ui[\\/]src[\\/](?:theme[\\/]|lib[\\/](?:autofill|column-widths|entrance|heading-rank|link-styles|tip|visually-hidden|veil|xstyle|overlay-motion|panel|layout-preference-spec|inert-background|use-focus-back)\.|hooks[\\/](?:use-ahead|use-arrival|use-carried|use-coming|use-enters|use-hydrating|use-keyboard-room|use-light|use-lingering|use-mobile|use-page-edge|use-still|use-unfolding)\.|components[\\/](?:spinner|portal|at-width|avatar|badge|field-fill|named-icon|outline[\\/][a-z-]+|strip|layout-preferences|page-container|pager|popover|reveal|skeleton|ticker|toggle-group|tooltip)\.)|runtime[\\/]src[\\/](?:shared-context|runtime-context|feedback[\\/]failure-kind|live[\\/]live-channel-context|session[\\/]identity|routing[\\/](?:coming-page|links|navigation(?:-progress)?|pages|page-hooks|trail|way-back)|document[\\/](?:assistant|entrance|page-title|document-now|document-zone|screen-fill|screen-foot|subject|workspace-capabilities))\.tsx?$)/,
       priority: 4,
       includeDependenciesRecursively: false,
     },
@@ -229,6 +244,24 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       priority: 3,
       includeDependenciesRecursively: false,
     },
+    // The field something is looked for in, the words that were found, the hint
+    // a key gives and the few other leaves of a line. The table draws some of
+    // them, and most of the pages that draw one have no table at all.
+    {
+      name: 'line-parts',
+      test: /[\\/]packages[\\/]web[\\/](?:table[\\/]src[\\/](?:Marked|Seek)|ui[\\/]src[\\/](?:components[\\/](?:ai-mark|few|folded|hints|icon-key|kind-icon)|hooks[\\/]use-settled|lib[\\/](?:generated|initials)))\.tsx?$/,
+      priority: 4,
+      includeDependenciesRecursively: false,
+    },
+    // What larger work is done in: a page with a rail of its own and a second
+    // sheet beside it, the window one of many is chosen in, and what is
+    // written and put in order where it stands.
+    {
+      name: 'work-parts',
+      test: /[\\/]packages[\\/]web[\\/]ui[\\/]src[\\/](?:components[\\/](?:choose-window|column-handle|sheets|work-frame|written)|hooks[\\/]use-order)\.tsx?$/,
+      priority: 3,
+      includeDependenciesRecursively: false,
+    },
     // The units of an organization as a tree that is read down and searched:
     // the contents of a page, and the field a unit is chosen in. A page may
     // have the one without any table.
@@ -251,7 +284,7 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
     // calendar a stretch of days is picked from comes when it is wanted.
     {
       name: 'data-table',
-      test: /[\\/]packages[\\/]web[\\/](?:table[\\/]src[\\/](?!place\.|points\.|use-find\.|unit-lines\.|DayFields\.)[A-Za-z-]+|ui[\\/]src[\\/](?:components[\\/](?:hints|column-edge)|hooks[\\/]use-(?:reorder|column-widths)))\.tsx?$/,
+      test: /[\\/]packages[\\/]web[\\/](?:table[\\/]src[\\/](?!place\.|points\.|Marked\.|Seek\.|use-find\.|unit-lines\.|DayFields\.)[A-Za-z-]+|ui[\\/]src[\\/](?:components[\\/]column-edge|hooks[\\/]use-(?:reorder|column-widths)))\.tsx?$/,
       priority: 3,
       includeDependenciesRecursively: false,
     },
@@ -393,6 +426,19 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       name: 'platform-messages',
       test: /[\\/]paraglide[\\/]messages[\\/]qualy_web_(?!table_)/,
       priority: 1,
+      minShareCount: 2,
+      includeDependenciesRecursively: false,
+    },
+    // What the frame of a round, its front page and the page of all rounds say
+    // is one pool of its own. Left with the rest, a word of theirs sits in
+    // whichever pool is nearest in size, and that is another one with every
+    // few messages somebody adds: the front page of a round fetched a hundred
+    // and eleven messages of the claims for one of its own, and nine kilobytes
+    // more than the day before, though nothing on it had changed.
+    {
+      name: 'front-messages',
+      test: FRONT_WORDS,
+      priority: 2,
       minShareCount: 2,
       includeDependenciesRecursively: false,
     },

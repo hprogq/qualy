@@ -1,10 +1,16 @@
 import { Effect } from 'effect'
-import type { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
+import { type BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import {
   type AssessmentClaims,
   type AssessmentConfigurationAccess,
+  type AssessmentItemCandidates,
   promptWords,
+  type QuestionAsked,
+  type ScoringAuthoringPolicyCatalog,
+  type ScoringRuntimeCatalog,
 } from '@qualy/plugin-assessment/plugin'
+import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
+import type { LlmFeatures } from '@qualy/plugin-llm/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
 import { displayTitle } from '@qualy/value-schema'
@@ -19,7 +25,7 @@ import { NoModel } from '../errors.ts'
 import { pointsOf } from '../points/db.ts'
 import { findClauses, joinedOrders } from '../search/finding.ts'
 import { type Asking, askingOf, type AskError } from './asking.ts'
-import { boundClauses, type FoundClause, quoted } from './binding.ts'
+import { type BindingMethods, type FoundClause, quoted, saidIn } from './binding.ts'
 import type { LibraryContext } from './context.ts'
 import type { RoundReach } from './round-reach.ts'
 
@@ -33,23 +39,36 @@ export interface RelatedClause extends FoundClause {
 
 type Refusal = BatchNotFound | ItemNotFound | AccessDenied | NoModel
 
+/** a question as it stands where it is being set up, saved or not */
+export type Written = Parameters<AssessmentItemCandidates['Service']['describe']>[2]
+/** the same, or one as it is saved */
+export type Asked = Written | { readonly itemId: string }
+
+type Scoring = ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+
 export interface ProposingMethods {
   readonly related: (
     as: Principal,
     batchId: string,
-    itemId: string,
-  ) => Effect.Effect<readonly RelatedClause[], Refusal>
+    question: Asked,
+  ) => Effect.Effect<readonly RelatedClause[], Refusal, Scoring>
   readonly draftPoints: (
     as: Principal,
     batchId: string,
-    itemId: string,
+    input: {
+      readonly question: Asked
+      /** what it goes by, and is judged by already, as that stands there */
+      readonly clauseIds: readonly string[]
+      readonly known: readonly string[]
+    },
   ) => Effect.Effect<
     Omit<PointDrafts, 'points'> & {
       readonly points: readonly (Omit<PointDraft, 'from'> & {
         readonly from: readonly FoundClause[]
       })[]
     },
-    Refusal
+    Refusal,
+    Scoring
   >
 }
 
@@ -62,7 +81,9 @@ export const makeProposing = (
   { withDb, llm }: LibraryContext,
   rounds: AssessmentConfigurationAccess['Service'],
   reach: RoundReach,
+  items: AssessmentItemCandidates['Service'],
   claims: AssessmentClaims['Service'],
+  named: BindingMethods['named'],
 ): ProposingMethods => {
   /** somebody waits for it, and is told at once where there is nobody to ask */
   const answered = <A, R>(asked: Effect.Effect<A, AskError, R>) =>
@@ -74,14 +95,45 @@ export const makeProposing = (
       }),
     )
 
-  const askedOf = Effect.fnUntraced(function* (as: Principal, batchId: string, itemId: string) {
-    yield* rounds.requireManage(as.tenantId, batchId, as)
-    yield* reach.requireItem(as, batchId, itemId)
-    return {
-      question: yield* claims.question(as.tenantId, batchId, itemId),
-      ask: askingOf(llm, { tenantId: as.tenantId, subject: itemId, waitedFor: true }),
-    }
-  })
+  /** a question of the round as a model is told of it */
+  const told = (
+    as: Principal,
+    batchId: string,
+    asked: Asked,
+  ): Effect.Effect<QuestionAsked, BatchNotFound | ItemNotFound | AccessDenied, Scoring> =>
+    'config' in asked
+      ? items.describe(as.tenantId, batchId, asked, as)
+      : Effect.gen(function* () {
+          yield* rounds.requireManage(as.tenantId, batchId, as)
+          const question = yield* claims.question(as.tenantId, batchId, asked.itemId)
+          return question ?? (yield* new ItemNotFound())
+        })
+
+  /** and somebody to ask about it */
+  const asking = <A>(
+    as: Principal,
+    batchId: string,
+    written: Asked,
+    ask: (
+      question: QuestionAsked,
+      model: Asking,
+    ) => Effect.Effect<A, Refusal | QueryFailed, Orm | LlmFeatures>,
+  ) =>
+    Effect.flatMap(told(as, batchId, written), (question) =>
+      withDb(
+        Effect.andThen(
+          rounds.requireManage(as.tenantId, batchId, as),
+          ask(
+            question,
+            askingOf(llm, {
+              tenantId: as.tenantId,
+              subject: written.itemId ?? batchId,
+              waitedFor: true,
+            }),
+          ),
+        ),
+      ),
+    )
 
   /** what the round may go by that says something of the question, or of one of its fields */
   const searched = Effect.fnUntraced(function* (
@@ -106,11 +158,9 @@ export const makeProposing = (
   })
 
   return {
-    related: Effect.fn('Library.related')((as, batchId, itemId) =>
-      withDb(
+    related: Effect.fn('Library.related')((as, batchId, written) =>
+      asking(as, batchId, written, (question, ask) =>
         Effect.gen(function* () {
-          const { question, ask } = yield* askedOf(as, batchId, itemId)
-          if (question === null) return []
           const clauses = yield* searched(
             as,
             batchId,
@@ -134,19 +184,26 @@ export const makeProposing = (
       ),
     ),
 
-    draftPoints: Effect.fn('Library.draftPoints')((as, batchId, itemId) =>
-      withDb(
+    draftPoints: Effect.fn('Library.draftPoints')((as, batchId, { question: written, ...input }) =>
+      asking(as, batchId, written, (question, ask) =>
         Effect.gen(function* () {
-          const { question, ask } = yield* askedOf(as, batchId, itemId)
-          if (question === null) return { points: [], questions: [] }
-          const clauses = yield* boundClauses(as.tenantId, batchId, itemId)
-          const known = yield* pointsOf(as.tenantId, batchId, itemId)
+          const clauses = (yield* named(as, batchId, input.clauseIds)).map(
+            ({ charterId, charter, ...clause }): FoundClause => ({
+              ...saidIn(clause),
+              charterId,
+              charter,
+            }),
+          )
+          // what the whole round is judged by is judged by here as well
+          const all = (yield* pointsOf(as.tenantId, batchId)).flatMap(({ itemId, text }) =>
+            itemId === null ? [text] : [],
+          )
           const drafts = yield* answered(
             draftedPoints(
               ask,
               question,
               clauses,
-              known.map(({ text }) => text),
+              [...all, ...input.known],
               yield* promptWords(as.tenantId),
             ),
           )

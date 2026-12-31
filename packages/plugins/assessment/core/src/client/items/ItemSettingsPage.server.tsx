@@ -13,9 +13,9 @@ import {
 } from '../../surfaces.ts'
 import { draftOf } from './editor/draft/reading.ts'
 import type { Contract } from './editor/draft/shape.ts'
-import { coverageRequestsOf } from './editor/coverage.ts'
 import { asksContract, checkRead, contractRead, ownContract } from './editor/reads.ts'
 import ItemSettingsPage from './ItemSettingsPage.tsx'
+import { paperPlaceOf } from './place.ts'
 
 // Going from the paper to a question and back asks the server nothing, so what
 // either of them draws from its slots comes with the page: a part that had to
@@ -48,45 +48,50 @@ async function prepare(params: Readonly<Record<string, string | undefined>>) {
   const items = keyed('listItems', batch, (client) => client.assessment.listItems(batch))
   const options = keyed('itemOptions', batch, (client) => client.assessment.itemOptions(batch))
   const alertInput = { ...batch, query: {} }
-  const alerts = keyed('reviewAlerts', alertInput, (client) =>
-    client.assessment.reviewAlerts(alertInput),
-  )
   const reads: {
     key: readonly unknown[]
     exit: Promise<import('effect').Exit.Exit<unknown, unknown>>
-  }[] = [groups, items, options, alerts]
-  const question = renderRequest().url.searchParams.get('question') ?? ''
-  if (namesRecord(question)) {
-    const [groupExit, itemExit, optionExit] = await Promise.all([
-      groups.exit,
-      items.exit,
-      options.exit,
-    ])
-    const groupResult = settle(groupExit)
-    const itemResult = settle(itemExit)
-    const optionResult = settle(optionExit)
-    if (
-      groupResult.kind === 'answer' &&
-      itemResult.kind === 'answer' &&
-      optionResult.kind === 'answer'
-    ) {
-      const item = itemResult.value.items.find((candidate) => candidate.id === question)
-      if (item !== undefined) {
-        const locale = renderRequest().locale
-        const draft = draftOf(item, groupResult.value.groups, optionResult.value)
-        let contract: Contract | null = ownContract(draft.scoring)
-        if (asksContract(draft)) {
-          const read = contractRead(batchId, draft, item, locale)
-          const key = read.keyOf(read.form)
-          const exit = readApiExit(
-            assessmentApi,
-            (client) => client.assessment.previewScoring({ ...batch, payload: read.payload }),
-            { key },
-          )
-          reads.push({ key, exit })
-          const answer = settle(await exit)
-          if (answer.kind === 'answer') contract = answer.value as Contract
-        }
+  }[] = [
+    groups,
+    items,
+    options,
+    // how each question stands and what waits for somebody is in the first
+    // lines drawn as well, beside what the questions themselves say
+    keyed('getQuestionsStanding', batch, (client) => client.assessment.getQuestionsStanding(batch)),
+    keyed('listVacancies', batch, (client) => client.assessment.listVacancies(batch)),
+    keyed('reviewAlerts', alertInput, (client) => client.assessment.reviewAlerts(alertInput)),
+  ]
+  const { url, locale } = renderRequest()
+  const place = paperPlaceOf((key) => url.searchParams.get(key))
+  const opened =
+    place.view === 'question' ? place.itemId : place.view === 'setup' ? place.question : ''
+  if (namesRecord(opened)) {
+    const [groupsRead, itemsRead, optionsRead] = [
+      settle(await groups.exit),
+      settle(await items.exit),
+      settle(await options.exit),
+    ]
+    const item =
+      itemsRead.kind === 'answer'
+        ? itemsRead.value.items.find(({ id }) => id === opened)
+        : undefined
+    if (item !== undefined && groupsRead.kind === 'answer' && optionsRead.kind === 'answer') {
+      const draft = draftOf(item, groupsRead.value.groups, optionsRead.value)
+      let contract: Contract | null = ownContract(draft.scoring)
+      if (asksContract(draft)) {
+        const read = contractRead(batchId, draft, item, locale)
+        const key = read.keyOf(read.form)
+        const exit = readApiExit(
+          assessmentApi,
+          (client) => client.assessment.previewScoring({ ...batch, payload: read.payload }),
+          { key },
+        )
+        reads.push({ key, exit })
+        const answer = settle(await exit)
+        if (answer.kind === 'answer') contract = answer.value as Contract
+      }
+      // only where it is set up is it read over the way a save would be
+      if (place.view === 'setup') {
         const read = checkRead(batchId, draft, item, contract, locale)
         const key = read.keyOf(read.saying)
         reads.push({
@@ -97,15 +102,11 @@ async function prepare(params: Readonly<Record<string, string | undefined>>) {
             { key },
           ),
         })
-        for (const { input } of coverageRequestsOf(batchId, draft.stages))
-          reads.push(
-            keyed('reviewCoverage', input, (client) => client.assessment.reviewCoverage(input)),
-          )
       }
     }
   }
-  // A partially populated editor falsely calls an unavailable contract a
-  // configuration fault. Keep its outline until all initial readings settle.
+  // A page with some of its answers calls what it could not read a fault of
+  // the question's. Keep its outline until all first readings settle.
   await ended(reads)
   return answersOf(reads)
 }

@@ -342,12 +342,16 @@ function EditRoute({ batchId, itemId }: { batchId: string; itemId: string }) {
   // a reader who cannot open the question's settings is not led to a closed door
   const settings = usePageHref('assessment/batch-items', {
     params: { batchId },
-    search: { question: itemId },
+    search: { question: itemId, panel: 'review' },
   })
   if (settings === undefined) return null
   return (
     <Button size="sm" variant="outline" asChild>
-      <PageLink page="assessment/batch-items" params={{ batchId }} search={{ question: itemId }}>
+      <PageLink
+        page="assessment/batch-items"
+        params={{ batchId }}
+        search={{ question: itemId, panel: 'review' }}
+      >
         {m.roster_unreachableEditQuestion()}
       </PageLink>
     </Button>

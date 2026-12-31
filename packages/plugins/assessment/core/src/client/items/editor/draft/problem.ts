@@ -1,24 +1,20 @@
-import type { Mode } from './shape.ts'
-
 // Something that keeps a draft from being saved, and where the form says it.
-
-/** the parts of the form, in the order they are read */
-export type EditorArea = 'basics' | 'scoring' | 'basis' | 'form' | 'review' | 'escalation'
 
 export type EditorEntity =
   | { kind: 'parameter'; parameter: string }
   | { kind: 'recognition'; handle: string }
   | { kind: 'field'; key: string }
   | { kind: 'stage'; key: string }
+  /** something another plugin keeps of the question, in the words of whoever keeps it */
+  | { kind: 'part'; part: string; at: string }
 
 /**
  * One thing standing between the question and a save, said where it is:
- * the block, the row, and the reason. The same list drives the marks beside
- * the form, the words on the row, the list in the bar and where a press of
- * save lands.
+ * the block, the row, and the reason. The same list drives what each page is
+ * said to owe, the words on the row, and where a press of save leads.
  */
 export interface EditorProblem {
-  /** which block of the form this is in, which says which part of it too */
+  /** which block of the question this is in, which says which page it is on too */
   readonly block: EditorBlock
   readonly code: string
   readonly entity?: EditorEntity
@@ -38,6 +34,7 @@ export interface EditorProblem {
 
 export type EditorBlock =
   | 'basics'
+  | 'group'
   | 'mode'
   | 'channels'
   | 'method'
@@ -50,44 +47,6 @@ export type EditorBlock =
   | 'basis'
   | 'review'
   | 'escalation'
-
-const AREA_OF: Record<EditorBlock, EditorArea> = {
-  basics: 'basics',
-  mode: 'basics',
-  channels: 'basics',
-  method: 'scoring',
-  table: 'scoring',
-  parameters: 'scoring',
-  recognitions: 'scoring',
-  counts: 'scoring',
-  basis: 'basis',
-  form: 'form',
-  summary: 'form',
-  review: 'review',
-  escalation: 'escalation',
-}
-
-/** which part of the form a problem is in */
-export const areaOf = (problem: EditorProblem): EditorArea => AREA_OF[problem.block]
-
-/**
- * Whether a problem holds a save back. A step some unit has nobody for is
- * worth seeing here and is not this form's to finish: people are appointed
- * to the round at any time, and a save has never waited for them (§32.83).
- */
-export const holdsSave = (problem: EditorProblem): boolean => problem.code !== 'stage-uncovered'
-
-/**
- * The parts a question's form has. One scored by itself asks nobody
- * anything, and one that counts as it is submitted has no steps to walk, so
- * neither draws an empty part saying so.
- */
-export const areasOf = (mode: Mode): readonly EditorArea[] =>
-  mode === 'automatic'
-    ? ['basics', 'scoring', 'basis']
-    : mode === 'direct'
-      ? ['basics', 'scoring', 'basis', 'form']
-      : ['basics', 'scoring', 'basis', 'form', 'review', 'escalation']
 
 /** one list out of two, the local reading first: the same thing is said once */
 export const mergedProblems = (

@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { HttpServerResponse } from 'effect/http'
 import { CurrentUser } from '@qualy/auth-contract/session'
+import type { BoundDictionary } from '../../dictionaries/binding.ts'
 import { Dictionaries } from '../../dictionaries/service.ts'
 import type { EditionView } from '../../dictionaries/viewing.ts'
 import { handlersOf } from './handler.ts'
@@ -10,6 +11,14 @@ const editionDto = (edition: EditionView) => ({
   createdAt: new Date(edition.createdAt).toISOString(),
   updatedAt: new Date(edition.updatedAt).toISOString(),
   publishedAt: edition.publishedAt === null ? null : new Date(edition.publishedAt).toISOString(),
+})
+
+const at = (time: Date | null) => time?.toISOString() ?? null
+
+const boundDto = ({ later, ...one }: BoundDictionary) => ({
+  ...one,
+  publishedAt: at(one.publishedAt),
+  later: later === null ? null : { ...later, publishedAt: at(later.publishedAt) },
 })
 
 export const dictionaryHandlers = handlersOf({
@@ -229,27 +238,56 @@ export const dictionaryHandlers = handlersOf({
     return { dictionaries: yield* dictionaries.choices(yield* CurrentUser, params.batchId) }
   }),
 
-  listQuestionDictionaries: Effect.fn('assessmentBasis.listQuestionDictionaries.handler')(
-    function* ({ params }) {
-      return { questions: yield* (yield* Dictionaries).bound(yield* CurrentUser, params.batchId) }
+  listRoundDictionaryRows: Effect.fn('assessmentBasis.listRoundDictionaryRows.handler')(function* ({
+    params,
+    query: { edition, ...asked },
+  }) {
+    const dictionaries = yield* Dictionaries
+    return yield* dictionaries.rowsFor(yield* CurrentUser, params.batchId, params.dictionaryId, {
+      ...asked,
+      editionId: edition,
+    })
+  }),
+
+  listRoundDictionaryChanges: Effect.fn('assessmentBasis.listRoundDictionaryChanges.handler')(
+    function* ({ params, query }) {
+      const dictionaries = yield* Dictionaries
+      return yield* dictionaries.changesFor(
+        yield* CurrentUser,
+        params.batchId,
+        params.dictionaryId,
+        query,
+      )
     },
   ),
 
-  putQuestionDictionaries: Effect.fn('assessmentBasis.putQuestionDictionaries.handler')(function* ({
+  describeDictionaries: Effect.fn('assessmentBasis.describeDictionaries.handler')(function* ({
     params,
-    payload,
+    query,
   }) {
     const dictionaries = yield* Dictionaries
-    return yield* dictionaries.bind(yield* CurrentUser, params.batchId, params.itemId, payload)
+    const named = yield* dictionaries.named(
+      yield* CurrentUser,
+      params.batchId,
+      query.ids.split(',').map((one) => {
+        const [id = '', editionId] = one.split(':')
+        return { id, editionId }
+      }),
+    )
+    return { dictionaries: named.map(boundDto) }
   }),
 
-  followDictionaryEdition: Effect.fn('assessmentBasis.followDictionaryEdition.handler')(function* ({
-    params,
-    payload,
-  }) {
-    const dictionaries = yield* Dictionaries
-    return yield* dictionaries.follow(yield* CurrentUser, params.batchId, params.itemId, payload)
-  }),
+  listQuestionDictionaries: Effect.fn('assessmentBasis.listQuestionDictionaries.handler')(
+    function* ({ params }) {
+      const questions = yield* (yield* Dictionaries).bound(yield* CurrentUser, params.batchId)
+      return {
+        questions: questions.map(({ itemId, dictionaries }) => ({
+          itemId,
+          dictionaries: dictionaries.map(boundDto),
+        })),
+      }
+    },
+  ),
 
   findDictionaryRows: Effect.fn('assessmentBasis.findDictionaryRows.handler')(function* ({
     params,

@@ -14,6 +14,7 @@ import { PlusIcon } from 'lucide-react'
 import { noAutofill } from '@qualy/ui/autofill'
 import { blockOf, type Block } from '@qualy/ui/clipboard-table'
 import { toast } from '@qualy/ui/toast'
+import { useIsMobile } from '@qualy/ui/use-mobile'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 
 import {
@@ -25,9 +26,8 @@ import {
   type ScoreTable,
 } from '../../scoring/score-table.ts'
 import type { CalculatorEditorContext } from '../../surfaces.ts'
-import { CardFoot, FootAction } from './editor/Rows.tsx'
 import { ConditionActs, OptionActs } from './table/Acts.tsx'
-import { Standing } from './table/Standing.tsx'
+import { TableHand } from './table/TableHand.tsx'
 import {
   filled,
   isBlank,
@@ -62,32 +62,42 @@ import * as m from '#messages'
 // a sheet. The rows still to be written stand there from the start; what
 // nobody wrote in is paper, and never part of the table.
 
-/** how wide an amount stands, alone and in a row of them, and the least the names give way to */
-const ONE_WIDTH = 132
+/** how wide an amount stands in a row of them, and the least the names give way to */
 const AMOUNT_WIDTH = 104
 const NAME_WIDTH = 148
-const MENU_WIDTH = 36
+/** what stands at the end of a row, and at the end of the only one there is of a condition */
+const END_WIDTH = 46
+const END_WIDTH_ALONE = 128
 
 const styles = stylex.create({
   sheet: {
-    borderBottomWidth: { default: 1, ':last-child': 0 },
-    borderBottomStyle: 'solid',
-    borderBottomColor: tokens.divider,
+    marginBlockStart: 14,
+    borderRadius: 16,
+    overflow: 'hidden',
+    boxShadow: `0 0 0 1px ${tokens.border}`,
   },
-  scroll: { overflowX: 'auto', overscrollBehaviorX: 'contain' },
+  scroll: {
+    overflowX: 'auto',
+    overscrollBehaviorX: 'contain',
+    scrollbarWidth: 'thin',
+    scrollbarColor: `${tokens.border} transparent`,
+  },
   table: {
     width: '100%',
     tableLayout: 'fixed',
     borderCollapse: 'separate',
     borderSpacing: 0,
-    fontSize: 13,
+    fontSize: 14,
   },
   least: (width: number) => ({ minWidth: width }),
   wide: (width: number) => ({ width }),
+  // with one condition alone the names take as much of the room as the amounts
+  half: { width: '44%' },
   cell: {
     position: 'relative',
+    height: 46,
     padding: 0,
-    fontWeight: 400,
+    fontWeight: 500,
     textAlign: 'start',
     verticalAlign: 'middle',
     borderBottomWidth: 1,
@@ -100,7 +110,7 @@ const styles = stylex.create({
     // lines, or a heading over two rows, is taller than the line in it
     boxShadow: {
       default: 'none',
-      ':has(:is(input,textarea):focus)': `inset 0 0 0 2px ${tokens.focusRing}`,
+      ':has(:is(input,textarea):focus)': `inset 0 0 0 2px ${tokens.foreground}`,
     },
   },
   wrong: {
@@ -112,14 +122,13 @@ const styles = stylex.create({
   },
   last: { borderInlineEndWidth: 0 },
   keys: { textAlign: 'center' },
-  head: { backgroundColor: tokens.surfaceInset },
+  head: { height: 36, backgroundColor: tokens.surfaceInset },
   // the names stay where they are while the amounts go by under a finger
   names: { position: 'sticky', insetInlineStart: 0, zIndex: 1 },
-  namesGround: { backgroundColor: tokens.background },
+  namesGround: { backgroundColor: tokens.surfaceInset },
   still: {
     paddingInline: 8,
-    fontSize: 12.5,
-    fontWeight: 500,
+    fontSize: 13,
     textAlign: 'center',
     color: tokens.mutedForeground,
   },
@@ -128,38 +137,66 @@ const styles = stylex.create({
     width: '100%',
     boxSizing: 'border-box',
     margin: 0,
-    paddingInline: 10,
+    paddingInline: 14,
     paddingBlock: 8,
     minHeight: 36,
     fontFamily: 'inherit',
-    fontSize: 13,
+    fontSize: 14,
+    fontWeight: 'inherit',
     lineHeight: '20px',
     color: 'inherit',
     backgroundColor: 'transparent',
     borderWidth: 0,
     outlineStyle: 'none',
   },
-  // in line with the first words of every other row of the card
-  first: { paddingInlineStart: 14 },
   // a name runs as long as the rules make it, and is read whole
   words: { fieldSizing: 'content', resize: 'none', overflowWrap: 'anywhere' },
-  title: { fontSize: 12.5, fontWeight: 500 },
-  option: { fontSize: 12.5 },
-  centred: { textAlign: 'center' },
+  row: { minHeight: 45, paddingBlock: 12, paddingInlineEnd: 28 },
+  title: { fontSize: 13, color: tokens.mutedForeground },
+  option: { fontSize: 13.5 },
+  centred: { paddingInline: 24, textAlign: 'center' },
   figure: {
-    height: 36,
+    height: 45,
     paddingInline: 6,
+    fontSize: 16,
+    fontWeight: 600,
     textAlign: 'center',
     fontVariantNumeric: 'tabular-nums',
+    backgroundColor: { default: 'transparent', ':hover:not(:read-only)': tokens.hoverSurface },
   },
-  // ---- the line under it ---------------------------------------------------
-  adds: { display: 'inline-flex' },
-  icon: { width: 14, height: 14 },
+  // ---- one more of them --------------------------------------------------
+  adds: {
+    display: 'flex',
+    boxSizing: 'border-box',
+    width: '100%',
+    alignItems: 'center',
+    borderWidth: 0,
+    fontFamily: 'inherit',
+    fontSize: 14,
+    fontWeight: 500,
+    color: { default: tokens.surfaceMutedForeground, ':hover:not(:disabled)': tokens.foreground },
+    backgroundColor: { default: 'transparent', ':hover:not(:disabled)': tokens.hoverSurface },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${tokens.focusRing}` },
+    opacity: { default: null, ':disabled': 0.45 },
+    cursor: { default: 'pointer', ':disabled': 'default' },
+  },
+  // the button is as tall as the heading, whichever that is
+  addsColumn: { position: 'absolute', inset: 0, justifyContent: 'center', gap: 6, fontSize: 13 },
+  addsRow: { height: 45, gap: 8, paddingInline: 14, textAlign: 'start' },
+  // a sheet wider than the page is still added to from where the names are
+  icon: { width: 15, height: 15, flexShrink: 0 },
 })
 
 export default function TableCalculatorEditor({ context }: { context: CalculatorEditorContext }) {
   const table = context.calculator.ref === LOOKUP_REF ? tableOf(context.calculator.config) : null
-  return table === null ? null : <Sheet table={table} context={context} />
+  const hand = useIsMobile()
+  if (table === null) return null
+  return hand ? (
+    <TableHand table={table} context={context} />
+  ) : (
+    <Sheet table={table} context={context} />
+  )
 }
 
 type Box = HTMLInputElement | HTMLTextAreaElement
@@ -175,7 +212,7 @@ const atItsEnd = (box: Box, key: 'ArrowLeft' | 'ArrowRight'): boolean => {
 }
 
 function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEditorContext }) {
-  const { disabled, standing } = context
+  const { disabled, standing, part } = context
   const unit = m.items_fixedValueUnit()
   const grid = useRef<HTMLTableElement>(null)
 
@@ -342,8 +379,8 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
     const onLoosePaste = (event: globalThis.ClipboardEvent) => {
       const { target, clipboardData } = event
       if (event.defaultPrevented || clipboardData === null || !(target instanceof Element)) return
-      const part = grid.current?.closest('[data-area]')
-      if (target !== document.body && part?.contains(target) !== true) return
+      const page = grid.current?.closest('[data-slot="setup-room"], [data-area]')
+      if (target !== document.body && page?.contains(target) !== true) return
       if (target.matches('input:not([type=radio]), textarea')) return
       const block = blockOf(clipboardData)
       if (readTable(block, unit) === null) return
@@ -418,9 +455,11 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
     )
   const wrong = (cell: string) => marks.get(cell)?.tone === 'error' && styles.wrong
 
-  const each = across === null ? ONE_WIDTH : AMOUNT_WIDTH
-  const least = NAME_WIDTH + (across?.length ?? 1) * each + MENU_WIDTH
-  return (
+  const alone = across === null
+  const end = alone ? END_WIDTH_ALONE : END_WIDTH
+  const least = NAME_WIDTH + (across?.length ?? 1) * AMOUNT_WIDTH + end
+  const named = rows!.title.trim()
+  const sheet = (
     <div {...stylex.props(styles.sheet)} data-block="table" data-testid="score-table">
       <div {...stylex.props(styles.scroll)}>
         <table
@@ -432,17 +471,17 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
           onPaste={onPaste}
         >
           <colgroup>
-            <col />
+            <col {...stylex.props(alone ? styles.half : styles.wide(NAME_WIDTH))} />
             {(across ?? [null]).map((one) => (
-              <col key={one?.value ?? 'amount'} {...stylex.props(styles.wide(each))} />
+              <col key={one?.value ?? 'amount'} />
             ))}
-            <col {...stylex.props(styles.wide(MENU_WIDTH))} />
+            <col {...stylex.props(styles.wide(end))} />
           </colgroup>
           <thead>
             <tr>
               <th
                 scope="col"
-                rowSpan={across === null ? 1 : 2}
+                rowSpan={alone ? 1 : 2}
                 {...stylex.props(
                   styles.cell,
                   styles.head,
@@ -457,11 +496,11 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
                   rows!.title,
                   m.items_tableConditionPlaceholder(),
                   (words) => titled(paper, 0, words),
-                  [styles.title, styles.first],
+                  alone ? styles.title : [styles.title, styles.centred],
                 )}
                 {conditionActs(0)}
               </th>
-              {across === null ? (
+              {alone ? (
                 <th scope="col" {...stylex.props(styles.cell, styles.head, styles.still)}>
                   {m.items_tableAmount()}
                 </th>
@@ -487,10 +526,34 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
                   {conditionActs(1)}
                 </th>
               )}
-              <td
-                rowSpan={across === null ? 1 : 2}
-                {...stylex.props(styles.cell, styles.head, styles.last)}
-              />
+              <td rowSpan={alone ? 1 : 2} {...stylex.props(styles.cell, styles.head, styles.last)}>
+                {!disabled &&
+                  (across === null ? (
+                    paper.axes.length < TABLE_AXES_MOST && (
+                      <button
+                        type="button"
+                        data-testid="score-table-add-condition"
+                        onClick={() => change(withCondition(paper), TITLE_CELLS[1])}
+                        {...stylex.props(styles.adds, styles.addsColumn)}
+                      >
+                        <PlusIcon aria-hidden {...stylex.props(styles.icon)} />
+                        {m.setup_addCondition()}
+                      </button>
+                    )
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={m.items_tableAddColumn()}
+                      title={m.items_tableAddColumn()}
+                      data-testid="score-table-add-column"
+                      disabled={across.length >= TABLE_COLUMNS_MOST}
+                      onClick={() => acting.insert(1, across.length)}
+                      {...stylex.props(styles.adds, styles.addsColumn)}
+                    >
+                      <PlusIcon aria-hidden {...stylex.props(styles.icon)} />
+                    </button>
+                  ))}
+              </td>
             </tr>
             {across !== null && (
               <tr>
@@ -541,7 +604,7 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
                     option.label,
                     m.items_tableOptionPlaceholder(),
                     (words) => labelled(paper, 0, row, words),
-                    styles.first,
+                    styles.row,
                   )}
                 </th>
                 {paper.amounts[row]!.map((amount, column) => {
@@ -589,37 +652,26 @@ function Sheet({ table, context }: { table: ScoreTable; context: CalculatorEdito
           </tbody>
         </table>
       </div>
-      <CardFoot>
-        {!disabled && (
-          <span {...stylex.props(styles.adds)}>
-            <FootAction
-              icon={<PlusIcon aria-hidden {...stylex.props(styles.icon)} />}
-              label={m.items_tableAddRow()}
-              disabled={rows!.options.length >= TABLE_ROWS_MOST}
-              onClick={() => acting.insert(0, rows!.options.length)}
-            />
-            {across === null ? (
-              paper.axes.length < TABLE_AXES_MOST && (
-                <FootAction
-                  icon={<PlusIcon aria-hidden {...stylex.props(styles.icon)} />}
-                  label={m.items_tableAddCondition()}
-                  onClick={() => change(withCondition(paper), TITLE_CELLS[1])}
-                />
-              )
-            ) : (
-              <FootAction
-                icon={<PlusIcon aria-hidden {...stylex.props(styles.icon)} />}
-                label={m.items_tableAddColumn()}
-                disabled={across.length >= TABLE_COLUMNS_MOST}
-                onClick={() => acting.insert(1, across.length)}
-              />
-            )}
-          </span>
-        )}
-        <Standing paper={paper} />
-      </CardFoot>
+      {!disabled && (
+        <button
+          type="button"
+          data-testid="score-table-add-row"
+          disabled={rows!.options.length >= TABLE_ROWS_MOST}
+          onClick={() => acting.insert(0, rows!.options.length)}
+          {...stylex.props(styles.adds, styles.addsRow)}
+        >
+          <PlusIcon aria-hidden {...stylex.props(styles.icon)} />
+          {named === '' ? m.items_tableAddRow() : m.setup_addOf({ name: named })}
+        </button>
+      )}
     </div>
   )
+  return part({
+    name: m.items_calculatorTable(),
+    owes: context.owes,
+    aside: disabled ? undefined : m.setup_pasteHint(),
+    children: sheet,
+  })
 }
 
 const conditionName = (axis: number): string =>

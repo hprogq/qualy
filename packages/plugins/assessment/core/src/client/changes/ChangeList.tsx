@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { useLoadFailure } from '@qualy/web-runtime'
@@ -6,11 +7,14 @@ import { Button } from '@qualy/ui/button'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { waveAt, Words } from '@qualy/ui/outline'
+import { Marked } from '@qualy/web-table/marked'
 import { useWhen } from '@qualy/web-runtime/when'
 import * as m from '#messages'
 
 // What was changed, latest first: when, what from and to what, and by whom.
-// The settings of a round and its stages are each told in one of these.
+// The settings of a round, its stages and its questions are each told in one
+// of these; where it may be one of many things that was changed, that is named
+// and a press away.
 
 const styles = stylex.create({
   row: {
@@ -41,6 +45,24 @@ const styles = stylex.create({
     minWidth: 0,
   },
   what: { fontWeight: 600 },
+  subject: { marginInlineStart: 10, overflowWrap: 'anywhere' },
+  opens: {
+    borderRadius: 5,
+    textAlign: 'start',
+    textDecorationLine: 'underline',
+    textDecorationColor: `color-mix(in oklab, ${tokens.foreground} 28%, transparent)`,
+    textUnderlineOffset: 4,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+    cursor: 'pointer',
+  },
+  note: { marginInlineStart: 10, fontSize: 13, color: tokens.mutedForeground },
+  none: {
+    paddingBlock: 48,
+    textAlign: 'center',
+    fontSize: 14,
+    color: tokens.mutedForeground,
+  },
   line: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -75,6 +97,13 @@ export interface Change {
   readonly id: string
   readonly at: string
   readonly what: string
+  /** which one it was done to, where it may be one of many */
+  readonly subject?: {
+    readonly name: string
+    /** a few words after its name */
+    readonly note?: string
+    readonly onPress?: (event: MouseEvent<HTMLElement>) => void
+  }
   readonly lines: readonly ChangeLine[]
   /** why, where the act had to be explained */
   readonly reason: string | null
@@ -100,10 +129,16 @@ export function ChangeList({
   read,
   changes,
   testId,
+  sought = '',
+  none,
 }: {
   read: Read
   changes: readonly Change[]
   testId: string
+  /** the words they were looked through for */
+  sought?: string
+  /** what is said where there is none of them */
+  none?: string
 }) {
   const failures = useLoadFailure()
   const { moment } = useWhen()
@@ -117,13 +152,39 @@ export function ChangeList({
       onRetry={() => void read.refetch()}
       skeleton={<ChangesWait />}
     >
-      {changes.map(({ id, at, what, lines, reason, by, kind }) => (
+      {changes.length === 0 && none !== undefined && (
+        <p role="status" {...stylex.props(styles.none)}>
+          {none}
+        </p>
+      )}
+      {changes.map(({ id, at, what, subject, lines, reason, by, kind }) => (
         <div key={id} data-testid={testId} data-act={kind} {...stylex.props(styles.row)}>
           <time dateTime={at} {...stylex.props(styles.when)}>
             {moment(Date.parse(at))}
           </time>
           <div {...stylex.props(styles.said)}>
             <span {...stylex.props(styles.what)}>{what}</span>
+            {subject !== undefined && (
+              <>
+                {subject.onPress === undefined ? (
+                  <span {...stylex.props(styles.subject)}>
+                    <Marked text={subject.name} sought={sought} />
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={subject.onPress}
+                    {...stylex.props(styles.subject, styles.opens)}
+                  >
+                    <Marked text={subject.name} sought={sought} />
+                  </button>
+                )}
+                {subject.note !== undefined && (
+                  <span {...stylex.props(styles.note)}>{subject.note}</span>
+                )}
+              </>
+            )}
             {lines.map((line, index) => (
               <span key={index} {...stylex.props(styles.line)}>
                 {line.name}

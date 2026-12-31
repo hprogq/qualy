@@ -309,12 +309,9 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const { charterId } = yield* w.bring(w.units.north, words(FIRST), 'a.txt')
         const one = yield* w.publish(charterId)
         const before = yield* w.charters.content(w.admin, charterId, one)
-        const [counted, halves, most, office] = before.clauses
-        const bind = (itemId: string, clauseIds: readonly string[], token: string | null) =>
-          w.charters.bind(w.admin, w.batchId, itemId, { clauseIds, token })
+        const [, halves, most, office] = before.clauses
         const none = yield* w.charters.bound(w.admin, w.batchId)
-        const bound = yield* bind(w.items.training, [halves!.id, most!.id, office!.id], null)
-        const stale = yield* refusalOf(bind(w.items.training, [counted!.id], null))
+        yield* w.goesBy(w.items.training, { clauses: [halves!.id, most!.id, office!.id] })
         const told = w.changed().length
 
         const two = yield* nextOf(w, charterId, SECOND)
@@ -327,18 +324,13 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const [question] = yield* w.charters.bound(w.admin, w.batchId)
         const texts = yield* w.texts(w.items.training)
 
-        const follow = (editionId: string, over: boolean) =>
-          w.charters.follow(w.admin, w.batchId, w.items.training, {
-            charterId,
-            editionId,
-            follow: over,
-          })
-        // only what was looked at is decided about
-        const other = yield* refusalOf(follow(one, true))
-        const stayed = yield* follow(two, false)
         const older = yield* w.charters.uses(w.admin, charterId)
-        // whoever keeps to the older words may go over later on
-        const followed = yield* follow(two, true)
+        // the later one is told of for as long as the older is kept to, and
+        // what is not in it any more is let go of on the way over
+        const over = question!.clauses.flatMap(({ later }) => later?.now?.id ?? [])
+        const asSaved = yield* w.charters.named(w.admin, w.batchId, over)
+        yield* w.goesBy(w.items.training, { clauses: over })
+        const [followed] = yield* w.charters.bound(w.admin, w.batchId)
         const uses = yield* w.charters.uses(w.admin, charterId)
         const detail = yield* w.charters.detail(w.admin, charterId)
         yield* w.charters.withdraw(w.admin, charterId, true)
@@ -346,8 +338,6 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const choices = yield* w.charters.choices(w.admin, w.batchId)
         return {
           none,
-          bound,
-          stale,
           told,
           before,
           draft,
@@ -356,10 +346,9 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
           all,
           question: question!,
           texts,
-          other,
-          stayed,
           older,
-          followed,
+          asSaved,
+          followed: followed!,
           uses,
           detail,
           withdrawn,
@@ -369,7 +358,6 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
     )
     const keyOf = (label: string) => result.before.clauses.find((one) => one.label === label)!.key
     expect(result.none).toEqual([])
-    expect(result.stale).toBe('ASSESSMENT_REVIEW_POINTS_CHANGED')
     expect(result.told).toBe(1)
     // renumbered, and still the one it was
     expect(result.draft.clauses.map(({ label, key }) => [label, key])).toEqual([
@@ -420,10 +408,8 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       ['第三条', '志愿服务管理办法', '每年累计时长不得超过一百小时。'],
       ['第四条', '志愿服务管理办法', '本办法由办公室解释。'],
     ])
-    expect(result.other).toBe('ASSESSMENT_REVIEW_POINTS_CHANGED')
-    // and is told of the later ones for as long as they do
-    expect(result.stayed.clauses).toEqual(result.question.clauses)
-    // all of them go over at once, without the one that is not there any more
+    // before it is saved a clause is shown as it will be afterwards
+    expect(result.asSaved).toEqual(result.followed.clauses)
     expect(result.followed.clauses).toMatchObject([
       {
         label: '第三条',
@@ -495,12 +481,12 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         yield* w.publish(next.charterId)
         const { current } = yield* w.charters.detail(w.admin, old.charterId)
         const { clauses } = yield* w.charters.content(w.admin, old.charterId, current!.id)
-        yield* w.charters.bind(w.admin, w.batchId, w.items.training, {
-          clauseIds: clauses.slice(1, 4).map(({ id }) => id),
-          token: null,
-        })
+        // whether or not a question goes by them yet
         const ask = (to: string) =>
-          w.charters.counterparts(w.admin, w.batchId, w.items.training, { from: old.charterId, to })
+          w.charters.counterparts(w.admin, w.batchId, {
+            clauseIds: clauses.slice(1, 4).map(({ id }) => id),
+            to,
+          })
         const pairs = yield* ask(next.charterId)
         const its = yield* w.charters.clausesFor(w.admin, w.batchId, next.charterId)
         yield* w.charters.withdraw(w.admin, next.charterId, true)
@@ -518,6 +504,49 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       null,
     ])
     expect(result.gone).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
+  })
+
+  it('says of some clauses what a question that goes by them is told', async () => {
+    const result = await inWorld('be-named', (w) =>
+      Effect.gen(function* () {
+        const { charterId } = yield* w.bring(w.units.north, words(FIRST), 'a.txt')
+        yield* w.publish(charterId)
+        const { current } = yield* w.charters.detail(w.admin, charterId)
+        const { clauses } = yield* w.charters.content(w.admin, charterId, current!.id)
+        const [one, two] = clauses.filter(({ kind }) => kind === 'clause')
+        const ask = (ids: readonly string[], as = w.admin) => w.charters.named(as, w.batchId, ids)
+        const strange = '00000000-0000-7000-8000-000000000001'
+        const before = yield* ask([two!.id, strange, one!.id])
+        yield* w.goesBy(w.items.training, { clauses: [one!.id], open: [charterId] })
+        yield* w.goesBy(w.items.training, {})
+        yield* nextOf(w, charterId, SECOND)
+        yield* w.publish(charterId)
+        return {
+          ids: [two!.id, one!.id],
+          before,
+          // an edition nothing goes by is not there any more, and what a
+          // version of a question went by can be put back
+          after: yield* ask([two!.id, one!.id]),
+          outside: yield* refusalOf(ask([one!.id], w.principal(w.users.luo))),
+          // and more of the edition it went by can be chosen with it
+          own: (yield* w.charters.clausesFor(w.admin, w.batchId, charterId, current!.id)).length,
+          all: clauses.length,
+          strange: yield* refusalOf(w.charters.clausesFor(w.admin, w.batchId, charterId, strange)),
+        }
+      }),
+    )
+    expect(result.before.map(({ id }) => id)).toEqual(result.ids)
+    expect(result.before[0]).toMatchObject({
+      later: null,
+      open: false,
+      withdrawn: false,
+      edition: { number: 1, publishedAt: expect.any(Date) },
+    })
+    expect(result.after.map(({ id }) => id)).toEqual([result.ids[1]])
+    expect(result.after[0]!.later).toMatchObject({ number: 2, publishedAt: expect.any(Date) })
+    expect(result.outside).toBe('ACCESS_DENIED')
+    expect(result.own).toBe(result.all)
+    expect(result.strange).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
   })
 
   it('takes a file for the next edition of what it is like, once somebody says so', async () => {

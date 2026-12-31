@@ -161,10 +161,9 @@ const plugin = Plugin.define(
         value: {
           ref: FORMULA_REF,
           label: text(m.binding_calculator),
+          says: text(m.binding_says),
+          picture: 'rule',
           order: 20,
-          // a formula, then one of its publications: the editor walks both
-          // steps and finishes the choice on its own
-          confirms: 'itself',
         },
         visibility: permissionOf('assessment.batch.manage'),
       },

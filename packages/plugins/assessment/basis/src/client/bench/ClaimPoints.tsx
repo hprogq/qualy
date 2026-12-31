@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PencilIcon, PlusIcon } from 'lucide-react'
 import type { ReviewBasisContext } from '@qualy/plugin-assessment/surfaces'
 import { Button } from '@qualy/ui/button'
+import { useLingering } from '@qualy/ui/use-lingering'
 import { Seek } from '@qualy/web-table/seek'
 import { useWhen } from '@qualy/web-runtime/when'
 import { AiKey, Sparkle } from '../kit/Sparkle.tsx'
@@ -16,7 +17,7 @@ import {
   type PointWish,
   usePointSaving,
 } from '../points/use-points.ts'
-import { DraftPoints } from '../question/DraftPoints.tsx'
+import { DraftPoints } from '../question/windows/index.ts'
 import { benchStyles as styles } from './bench-styles.ts'
 import { dueFirst, type Found, pointId, wordsForUse } from './points-by-use.ts'
 import type { ClaimBasis } from './use-claim-basis.ts'
@@ -158,6 +159,9 @@ export function ClaimPoints({
   const [find, setFind] = useState('')
   const [adding, setAdding] = useState(first === 'adding')
   const [drafting, setDrafting] = useState(false)
+  const [turn, setTurn] = useState(0)
+  const drafts = useLingering(drafting ? true : null)
+  const saving = usePointSaving(batchId, item.id, question)
   const many = question.points.length + round.points.length
   const mayAdd = manages && question.points.length < POINTS_MOST
   const shared = dueFirst(round.points, found).filter(({ text }) => text.includes(find))
@@ -168,7 +172,16 @@ export function ClaimPoints({
     onBack,
     tools: mayAdd && (
       <>
-        {assisted && <AiKey onClick={() => setDrafting(true)}>{m.points_draft()}</AiKey>}
+        {assisted && (
+          <AiKey
+            onClick={() => {
+              setTurn((count) => count + 1)
+              setDrafting(true)
+            }}
+          >
+            {m.points_draft()}
+          </AiKey>
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -222,13 +235,21 @@ export function ClaimPoints({
             {find === '' ? m.claim_noPoints() : m.claim_noneFound()}
           </p>
         )}
-        {drafting && (
-          <DraftPoints
-            batchId={batchId}
-            item={item}
-            list={question}
-            onClose={() => setDrafting(false)}
-          />
+        {drafts !== null && (
+          <Suspense fallback={null}>
+            <DraftPoints
+              key={turn}
+              open={drafting}
+              batchId={batchId}
+              question={{ itemId: item.id }}
+              rule={null}
+              clauseIds={basis.clauses.map(({ id }) => id)}
+              known={question.points.map(({ text }) => text)}
+              room={POINTS_MOST - question.points.length}
+              onTake={(taken) => saving.mutate([...question.points.map(wishOf), ...taken])}
+              onClose={() => setDrafting(false)}
+            />
+          </Suspense>
         )}
       </>
     ),

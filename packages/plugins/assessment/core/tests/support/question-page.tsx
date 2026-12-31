@@ -1,18 +1,25 @@
 import { lazy, useEffect, type ComponentType } from 'react'
 import { Link, Route, Routes, useNavigate } from 'react-router'
 import { expect, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { Effect } from 'effect'
 import WorkspaceShell from '@qualy/plugin-layout-default/client/WorkspaceShell'
 import type { ReviewGap } from '../../src/client/batch/admin-alert-reads.ts'
 import ItemSettingsPage from '../../src/client/items/ItemSettingsPage.tsx'
+// what the page brings a moment later is here from the start, so that no case waits for its code
+import '../../src/client/items/preview/Preview.tsx'
+import '../../src/client/items/setup/SetupPage.tsx'
 import { LOOKUP_REF, tableOf, type ScoreTable } from '../../src/scoring/score-table.ts'
-import type { QuestionMakingContext, QuestionReviewContext } from '../../src/surfaces.ts'
+import type {
+  QuestionBasisContext,
+  QuestionMakingContext,
+  QuestionReviewContext,
+} from '../../src/surfaces.ts'
 import { apiError, emptyManifest, fakeClient, renderScreen } from './screen.tsx'
 import { fixedScoring } from '../../src/scoring/configuration.ts'
 
-// A round's questions as whoever sets them up meets them: the structure, one
-// question's page, and a server that keeps what it is told.
+// A round's questions as whoever sets them up meets them: all of them, one of
+// them, the pages it is set up on, and a server that keeps what it is told.
 
 export const BATCH_ID = '11111111-1111-4111-8111-111111111111'
 export const PAPER_ID = '22222222-2222-4222-8222-222222222222'
@@ -33,6 +40,12 @@ export const PAGES = [
     within: { type: 'assessment-batch', param: 'batchId' },
   },
   { id: 'assessment/batch-access', path: '/assessment/batches/:batchId/access' },
+].map((entry) => ({ ...entry, layout: 'admin' }))
+
+/** the pages of the round a question leads on to */
+const LED_TO = [
+  { id: 'assessment/batch-claims', path: '/assessment/batches/:batchId/claims' },
+  { id: 'assessment/batch-statistics', path: '/assessment/batches/:batchId/statistics' },
 ].map((entry) => ({ ...entry, layout: 'admin' }))
 
 export const batch = () => ({
@@ -192,8 +205,8 @@ export const CALCULATOR_SURFACES = {
         id: 'assessment/fixed-calculator',
         ref: 'fixed@1',
         label: '固定分值',
+        picture: 'amount',
         order: 10,
-        editor: 'line',
       },
     ],
   },
@@ -211,8 +224,8 @@ export const OWN_CALCULATORS = {
         id: 'assessment/table-calculator',
         ref: LOOKUP_REF,
         label: '分值表',
+        picture: 'cells',
         order: 15,
-        editor: 'page',
       },
     ],
   },
@@ -224,28 +237,7 @@ export const OWN_CALCULATORS = {
   },
 }
 
-/** as the formula plugin contributes it: its editor confirms the choice itself */
-export const BOTH_CALCULATORS_CONFIRMING = {
-  collections: {
-    'assessment/calculator-authoring-options': [
-      ...CALCULATOR_SURFACES.collections['assessment/calculator-authoring-options'],
-      {
-        id: 'assessment-formula/calculator',
-        ref: 'formula@1',
-        label: '已发布的公式',
-        order: 20,
-        confirms: 'itself',
-      },
-    ],
-  },
-  slots: {
-    'assessment/calculator-editor': [
-      ...CALCULATOR_SURFACES.slots['assessment/calculator-editor'],
-      { id: 'assessment-formula/calculator-editor', order: 20 },
-    ],
-  },
-}
-
+/** one amount, and what the formula plugin brings beside it */
 export const BOTH_CALCULATORS = {
   collections: {
     'assessment/calculator-authoring-options': [
@@ -253,7 +245,8 @@ export const BOTH_CALCULATORS = {
       {
         id: 'assessment-formula/calculator',
         ref: 'formula@1',
-        label: '已发布的公式',
+        label: '公式',
+        picture: 'rule',
         order: 20,
       },
     ],
@@ -465,6 +458,32 @@ const worthEach = (asked: TrialCall) => {
 
 const REVISIONS_PER_PAGE = 2
 
+/** how a question stands beside what it says: nothing was filed under it unless said */
+const stands = (item: Record<string, any>, over: Record<string, unknown> = {}) => ({
+  itemId: item['id'],
+  claims: 0,
+  unfinished: 0,
+  passed: 0,
+  savedBy: '蔡昕',
+  stopped: null,
+  news: [],
+  ...over,
+})
+
+/** somebody on the roster */
+export const participant = (id: string, name: string, unit = '一班') => ({
+  participantId: id,
+  name,
+  businessNo: `2026${id.slice(-4)}`,
+  unitId: `unit:${unit}`,
+  unitName: unit,
+})
+const rosterUnits = (people: readonly Record<string, unknown>[]) =>
+  [...new Map(people.map((one) => [one['unitId'], one['unitName']]))].map(([id, name]) => {
+    const many = people.filter((one) => one['unitId'] === id).length
+    return { id, name, parentId: null, many, within: many }
+  })
+
 /** somebody beside the page who proposes changes to the open question, at a case's word */
 export interface Neighbour {
   context?: QuestionReviewContext
@@ -477,12 +496,11 @@ const seated = (neighbour: Neighbour): ComponentType<{ context: QuestionReviewCo
     return null
   }
 
-const addressOf = (had: { question?: string; panel?: string; pane?: string }): string => {
+const addressOf = (had: { question?: string; panel?: string; group?: string }): string => {
   const query = new URLSearchParams()
   if (had.question !== undefined) query.set('question', had.question)
   if (had.panel !== undefined) query.set('panel', had.panel)
-  const pane = had.pane ?? 'off'
-  if (pane !== '') query.set('pane', pane)
+  if (had.group !== undefined) query.set('group', had.group)
   const said = query.toString()
   return `/assessment/batches/${BATCH_ID}/items${said === '' ? '' : `?${said}`}`
 }
@@ -492,9 +510,10 @@ export const open = (
     items?: readonly unknown[]
     saved?: { config?: unknown; itemType?: unknown }[]
     question?: string
+    /** the page of the ones it is set up on; the question itself is read where none is named */
     panel?: string
-    /** what stands beside the form: put away unless a case is about it */
-    pane?: '' | 'versions' | 'off'
+    /** the group whose page is open, or a new question is made in */
+    group?: string
     /** every set of records the question was tried out with, in the order asked */
     tried?: TrialCall[]
     /** what trying it out is answered with, instead of the amount each record is worth */
@@ -530,6 +549,9 @@ export const open = (
     removed?: string[]
     /** every tree a section save was asked to store */
     regrouped?: unknown[]
+    /** the groups there are once one was saved, and what a save is refused with instead */
+    regroupedTo?: readonly unknown[]
+    refuseGroups?: unknown[]
     /** held until it settles: a save's answer does not arrive before it */
     answerAfter?: Promise<void>
     /** a press that does what the browser's back button does */
@@ -545,6 +567,8 @@ export const open = (
     unreachable?: (query: { nodeTypeIds?: unknown; page?: string }) => unknown
     /** another page of the round, and a link to it: what leaving the page is */
     elsewhere?: boolean
+    /** the reader may open the claims of the round and its figures as well */
+    leadsOn?: boolean
     /** how long every read of the questions after the first one takes */
     slowReads?: number
     /** the questions whose current route finds some of the roster nowhere */
@@ -553,6 +577,17 @@ export const open = (
     cannotAppeal?: number
     /** the units a step's roles are held at, and by how many */
     coverage?: readonly unknown[]
+    /** how questions stand beside what they say, by their ids, where it is not nothing */
+    stands?: Readonly<Record<string, Record<string, unknown>>>
+    /** the steps some unit has nobody for */
+    vacancies?: readonly unknown[]
+    /** who is on the roster, for whom a way is looked at */
+    people?: readonly Record<string, unknown>[]
+    /** the steps a claim of somebody would go through, asked with the way as it stands */
+    route?: (payload: { participantId: string; policy: unknown }) => readonly unknown[]
+    /** what was changed about the paper, latest first, and what of it was asked for */
+    changes?: readonly Record<string, unknown>[]
+    askedChanges?: Record<string, unknown>[]
     /** where the round stands, when not being set up */
     status?: string
     /** what the round's questions are read as instead, one answer per read */
@@ -564,6 +599,10 @@ export const open = (
     /** another way to make questions, as another plugin brings one */
     making?: ComponentType<{ context: QuestionMakingContext }>
     neighbour?: Neighbour
+    /** what else a question is judged by, as another plugin keeps it */
+    keeper?: ComponentType<{ context: QuestionBasisContext }>
+    /** what this browser keeps from earlier visits */
+    storage?: Record<string, string>
   } = {},
 ) => {
   // what the server holds, so a save is read back as it was stored
@@ -599,7 +638,7 @@ export const open = (
         getManifest: () =>
           Effect.succeed({
             ...emptyManifest(),
-            pages: PAGES,
+            pages: had.leadsOn === true ? [...PAGES, ...LED_TO] : PAGES,
             ...surfaces,
             slots: {
               ...surfaces.slots,
@@ -609,6 +648,9 @@ export const open = (
               ...(had.neighbour === undefined
                 ? {}
                 : { 'assessment/question-review': [{ id: 'neighbour/review', order: 10 }] }),
+              ...(had.keeper === undefined
+                ? {}
+                : { 'assessment/question-basis': [{ id: 'neighbour/keeper', order: 10 }] }),
             },
             collections: {
               ...surfaces.collections,
@@ -632,8 +674,13 @@ export const open = (
             capabilities: { canManage: true },
           }),
         replaceScoreGroups: (call: { payload: unknown }) => {
+          const refusal = had.refuseGroups?.shift()
+          if (refusal !== undefined) return Effect.fail(refusal)
           had.regrouped?.push(call.payload)
-          return Effect.succeed({ groups: had.groups ?? [paper], version: 2 })
+          return Effect.succeed({
+            groups: had.regroupedTo ?? had.groups ?? [paper],
+            version: 2,
+          })
         },
         listItems: () => {
           if (had.itemsRead !== undefined) return had.itemsRead()
@@ -686,6 +733,50 @@ export const open = (
             : Effect.promise(() => had.alertsAfter!).pipe(Effect.as(result))
         },
         reviewCoverage: () => Effect.succeed({ nodes: had.coverage ?? [] }),
+        getQuestionsStanding: () =>
+          Effect.sync(() => ({
+            items: holding.map((one) => stands(one, had.stands?.[one['id']])),
+          })),
+        listVacancies: () => Effect.succeed({ steps: had.vacancies ?? [] }),
+        getRoster: () =>
+          Effect.succeed({
+            begun: true,
+            people: had.people?.length ?? 0,
+            units: rosterUnits(had.people ?? []),
+            types: [],
+          }),
+        listRoster: ({
+          query,
+        }: {
+          query: { unitId?: string; search?: string; limit?: string }
+        }) => {
+          const { unitId, search = '', limit = '50' } = query
+          const items = (had.people ?? []).filter(
+            (one) =>
+              (unitId === undefined || one['unitId'] === unitId) &&
+              String(one['name']).includes(search),
+          )
+          return Effect.succeed({
+            items: items.slice(0, Number(limit)),
+            total: items.length,
+            page: 1,
+            pageSize: Number(limit),
+          })
+        },
+        previewReviewRoutes: (call: { payload: { participantId: string; policy: unknown } }) =>
+          Effect.succeed({ stages: had.route?.(call.payload) ?? [] }),
+        listPaperChanges: ({ query }: { query: { kind?: string; search?: string } }) => {
+          had.askedChanges?.push(query)
+          const { kind, search = '' } = query
+          return Effect.succeed({
+            items: (had.changes ?? []).filter(
+              (one) =>
+                (kind === undefined || one['kind'] === kind) &&
+                (search === '' || String(one['name']).includes(search)),
+            ),
+            nextCursor: null,
+          })
+        },
         listUnreachableParticipants: (call: { query: { nodeTypeIds?: unknown; page?: string } }) =>
           had.unreachable === undefined
             ? Effect.succeed({ items: [], total: 0, page: 1, pageSize: 10 })
@@ -769,6 +860,7 @@ export const open = (
       },
       assessmentFormula: {
         listFormulaBindingOptions: () => Effect.succeed(had.formulas ?? bindingOptions()),
+        listRoundFormulas: () => Effect.succeed({ questions: [] }),
       },
     }),
     ...(had.inShell === true
@@ -808,14 +900,20 @@ export const open = (
                 'neighbour/review': seated(had.neighbour) as never,
               },
             }),
+        ...(had.keeper === undefined
+          ? {}
+          : { 'assessment/question-basis': { 'neighbour/keeper': had.keeper as never } }),
       },
     },
     route: addressOf(had),
+    ...(had.storage === undefined ? {} : { storage: had.storage }),
   })
 }
 
-export const editor = () => page.getByTestId('item-editor')
-
+/** the page a question is set up on that is open */
+export const sheet = () => page.getByTestId('setup-page')
+/** as it stands beside the page's name: in use or not, and which version it is */
+export const standing = () => page.getByTestId('setup-standing')
 /**
  * The browser's back button, as the router hears it. The harness routes in
  * memory, so the press goes to the router itself; what the page sees is the
@@ -830,33 +928,32 @@ export function BrowserBack() {
   )
 }
 
-/** into the editor of a question being composed */
-export const composeQuestion = async (had: Parameters<typeof open>[0] = {}) => {
-  await open(had)
-  await page.getByRole('button', { name: '新建' }).click()
-  await page.getByRole('menuitem', { name: '新建项目' }).click()
-  await expect.element(editor()).toBeVisible()
+/** the pages of a question composed under a name of its own, which was never saved */
+export const NEW = 'draft:new'
+export const compose = (had: Parameters<typeof open>[0] = {}) =>
+  open({ question: NEW, panel: 'basics', group: PAPER_ID, ...had })
+
+/** the entry of a page in the rail beside the one that is open */
+export const railKey = (panel: string) => page.getByTestId(`rail-${panel}`)
+/** to another page of the same question, as the reader goes there */
+export const turnTo = async (panel: string) => {
+  await railKey(panel).click()
+  await expect.element(sheet()).toHaveAttribute('data-leaf', panel)
 }
 
-/** the question's own name, first on its form */
-export const nameBox = () =>
-  page.getByTestId('question-form').getByRole('textbox', { name: '名称', exact: true })
-
-/** the open question's parts as the list beside it names them */
-export const partKey = (area: string) => seat(`[data-testid="question-part"][data-part="${area}"]`)
-
-/** what is still wanted or wrong, by code, from the list the bar opens */
-export const pendingCodes = async () => {
-  await page.getByTestId('pending-trigger').click()
-  await expect.element(page.getByTestId('pending-list')).toBeVisible()
-  return page
-    .getByTestId('pending-row')
-    .elements()
-    .map((row) => row.getAttribute('data-code'))
-}
-
-/** the way back to the structure, at the head of the list beside the question */
-export const backButton = () => page.getByRole('button', { name: '返回项目配置' })
+/** what a question is called, first on its first page */
+export const nameBox = () => page.getByTestId('setup-title')
+/** what a claim to it is worth, where that is one amount */
+export const amountBox = () => page.getByTestId('fixed-amount')
+export const saveKey = () => page.getByTestId('setup-save')
+/** the pages with something on them that keeps it from being saved, once somebody tried */
+export const stoppedAt = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid^="setup-owes-"]')].map((one) =>
+    one.dataset['testid']!.replace('setup-owes-', ''),
+  )
+/** one of the cards on a page, by what it stands for */
+export const pick = async (value: string) =>
+  userEvent.click(await seat(`[data-testid="setup-page"] [data-pick="${value}"]`))
 
 /** the one element a data attribute names, once it is on screen */
 export const seat = async (selector: string) => {
@@ -867,12 +964,30 @@ export const seat = async (selector: string) => {
   return page.elementLocator(document.querySelector<HTMLElement>(selector)!)
 }
 
-export const parameterRow = (parameter: string) => seat(`[data-parameter-row="${parameter}"]`)
-export const linkedRows = () =>
-  document.querySelectorAll('[data-testid="form-field-row"][data-linked="true"]')
-
-export const chooseSource = async (parameter: string, option: string) => {
-  const row = await parameterRow(parameter)
-  await row.getByRole('combobox').first().click()
-  await page.getByRole('option', { name: option }).click()
+/** the rows of the lists of fields, by what each is of */
+export const parameterRow = (parameter: string) =>
+  seat(`[data-parameter="${parameter}"][data-testid="parameter-row"]`)
+export const judgedRows = () => page.getByTestId('fields-judged').getByRole('button')
+export const filedRows = () => page.getByTestId('filed-row')
+/** a tick in a row, or over its column, by what it says */
+export const tick = async (label: string | RegExp) => {
+  const at = page.getByRole('checkbox', { name: label })
+  await expect.element(at).toBeInTheDocument()
+  const box = at.element()
+  await userEvent.click(page.elementLocator(box.closest<HTMLElement>('label')!))
 }
+/** whether a parameter is determined for each claim, ticked in its row */
+export const determine = async (parameter: string) => {
+  const at = (await parameterRow(parameter)).getByRole('checkbox')
+  await expect.element(at).toBeInTheDocument()
+  const box = at.element()
+  await userEvent.click(page.elementLocator(box.closest<HTMLElement>('label')!))
+}
+/** one of a few words side by side, by what it stands for; the last such, where something is open over the page */
+export const choose = async (value: string) => {
+  await seat(`input[value="${value}"]`)
+  const all = document.querySelectorAll<HTMLElement>(`input[value="${value}"]`)
+  await userEvent.click(page.elementLocator(all[all.length - 1]!))
+}
+/** the group its points are added to */
+export const pickGroup = async (id: string) => userEvent.click(await seat(`[data-group="${id}"]`))

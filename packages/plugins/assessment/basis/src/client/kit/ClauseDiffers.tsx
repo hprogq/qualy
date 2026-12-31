@@ -1,6 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { type Block, blocksOf, headsOf } from '../../charters/clause-parts.ts'
-import { Differs, Now, Was } from './ChangeLine.tsx'
+import { Cut, Differs, Now, type Side, Was } from './ChangeLine.tsx'
 import { TableText } from './ClauseText.tsx'
 import { tableDiff } from './table-diff.ts'
 
@@ -55,11 +55,83 @@ const same = (one: Block, other: Block): boolean =>
       other.kind === 'table' &&
       JSON.stringify(one.rows) === JSON.stringify(other.rows)
 
+/** one of two tables that stand beside each other */
+function TableSide({ was, now, side }: { was: Table; now: Table; side: Side }) {
+  const own = side === 'was' ? was : now
+  if (own.length === 0) return null
+  const Mark = side === 'was' ? Cut : Now
+  // a column more or less moves every cell: all of it is read as it is then
+  if ((was[0]?.length ?? 0) !== (now[0]?.length ?? 0))
+    return <TableText rows={own} cell={(_, __, text) => <Mark>{text}</Mark>} />
+  const pairs = tableDiff(was, now).filter(
+    (pair) => pair[side] !== undefined && pair[side] !== null,
+  )
+  return (
+    <TableText
+      rows={pairs.map((pair) => pair[side]!)}
+      cell={(row, column, text) => {
+        const pair = pairs[row]!
+        if (pair.how === 'same') return text
+        if (pair.how !== 'changed') return text === '' ? text : <Mark>{text}</Mark>
+        return <Differs side={side} was={pair.was?.[column] ?? ''} now={pair.now?.[column] ?? ''} />
+      }}
+    />
+  )
+}
+
+/** one of two texts that stand beside each other, with what is otherwise in it marked */
+function ClauseSide({ was, now, side }: { was: string; now: string; side: Side }) {
+  const [before, after] = [blocksOf(was), blocksOf(now)]
+  const [own, others] = side === 'was' ? [before, after] : [after, before]
+  const alike =
+    before.length === after.length && before.every(({ kind }, at) => kind === after[at]!.kind)
+  /** the words of the other text there are to hold this part against */
+  const wordsOf = (blocks: readonly Block[]) =>
+    blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : [])).join('\n')
+  if (!alike)
+    return (
+      <>
+        <span {...stylex.props(styles.text)}>
+          <Differs side={side} was={wordsOf(before)} now={wordsOf(after)} />
+        </span>
+        {own.map(
+          (block, at) =>
+            block.kind === 'table' && (
+              <TableSide
+                key={at}
+                side={side}
+                was={side === 'was' ? block.rows : []}
+                now={side === 'now' ? block.rows : []}
+              />
+            ),
+        )}
+      </>
+    )
+  return own.map((block, at) => {
+    const other = others[at]!
+    if (block.kind === 'table' && other.kind === 'table') {
+      const [one, two] = side === 'was' ? [block.rows, other.rows] : [other.rows, block.rows]
+      return <TableSide key={at} side={side} was={one} now={two} />
+    }
+    const [one, two] = [block, other].map((part) => (part.kind === 'text' ? part.text : ''))
+    return (
+      <span key={at} {...stylex.props(styles.text)}>
+        <Differs
+          side={side}
+          was={(side === 'was' ? one : two) ?? ''}
+          now={(side === 'was' ? two : one) ?? ''}
+        />
+      </span>
+    )
+  })
+}
+
 export function ClauseDiffers({
   was,
   now,
   brief = false,
   alone = false,
+  side,
 }: {
   readonly was: string
   readonly now: string
@@ -67,7 +139,10 @@ export function ClauseDiffers({
   readonly brief?: boolean
   /** what it said before stands beside it already */
   readonly alone?: boolean
+  /** the other of the two stands beside it, marked as well */
+  readonly side?: Side
 }) {
+  if (side !== undefined) return <ClauseSide side={side} was={was} now={now} />
   const [before, after] = [blocksOf(was), blocksOf(now)]
   const alike =
     before.length === after.length && before.every(({ kind }, at) => kind === after[at]!.kind)

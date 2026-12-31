@@ -57,15 +57,32 @@ const styles = stylex.create({
     boxDecorationBreak: 'clone',
     WebkitBoxDecorationBreak: 'clone',
   },
+  // where it stands in a text of its own, it is marked there as what came is
+  cut: {
+    paddingInline: 2,
+    borderRadius: 3,
+    color: tokens.danger,
+    textDecorationLine: 'line-through',
+    textDecorationColor: `color-mix(in oklab, ${tokens.danger} 45%, transparent)`,
+    backgroundColor: `color-mix(in oklab, ${tokens.danger} 10%, transparent)`,
+    boxDecorationBreak: 'clone',
+    WebkitBoxDecorationBreak: 'clone',
+  },
 })
 
 export type How = 'added' | 'changed' | 'removed' | 'same'
+
+/** one of two texts that stand beside each other, with what is otherwise in it marked */
+export type Side = 'was' | 'now'
 
 export const Was = ({ children }: { readonly children: ReactNode }) => (
   <s {...stylex.props(styles.was)}>{children}</s>
 )
 export const Now = ({ children }: { readonly children: ReactNode }) => (
   <ins {...stylex.props(styles.now)}>{children}</ins>
+)
+export const Cut = ({ children }: { readonly children: ReactNode }) => (
+  <del {...stylex.props(styles.cut)}>{children}</del>
 )
 
 /** a text as it is now, with what it said before where that was something else */
@@ -74,6 +91,7 @@ export function Differs({
   now,
   brief = false,
   alone = false,
+  side,
 }: {
   readonly was: string
   readonly now: string
@@ -81,6 +99,8 @@ export function Differs({
   readonly brief?: boolean
   /** what it said before stands beside it already */
   readonly alone?: boolean
+  /** the other of the two stands beside it, marked as well */
+  readonly side?: Side | undefined
 }) {
   const pieces = textDiff(was, now)
   return (
@@ -89,9 +109,13 @@ export function Differs({
         kind === 'same' ? (
           <span key={at}>{text}</span>
         ) : kind === 'was' ? (
-          !alone && <Was key={at}>{text}</Was>
+          side === 'was' ? (
+            <Cut key={at}>{text}</Cut>
+          ) : (
+            side === undefined && !alone && <Was key={at}>{text}</Was>
+          )
         ) : (
-          <Now key={at}>{text}</Now>
+          side !== 'was' && <Now key={at}>{text}</Now>
         ),
       )}
     </span>

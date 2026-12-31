@@ -9,7 +9,7 @@ import {
 } from '../../../../scoring/configuration.ts'
 import type { QuestionContent } from '../../../../surfaces.ts'
 import type { ItemDto } from '../../../entry/model.ts'
-import type { StageDraft } from '../../StageSheet.tsx'
+import type { StageDraft } from './shape.ts'
 import type { ItemOptions } from '../../options.ts'
 import {
   blankField,
@@ -209,9 +209,11 @@ export const draftOf = (
 
 /** what a table's conditions were set to before a save is not what they may come back as after it */
 const withoutAside = (draft: Draft): Draft => {
-  if (draft.scoring.method !== 'calculated' || draft.scoring.aside === undefined) return draft
-  const { aside: _aside, ...scoring } = draft.scoring
-  return { ...draft, scoring }
+  if (draft.scoring.method !== 'calculated') return draft
+  const { aside, before, apart, ...scoring } = draft.scoring
+  return aside === undefined && before === undefined && apart === undefined
+    ? draft
+    : { ...draft, scoring }
 }
 
 /**
@@ -224,24 +226,21 @@ const withoutAside = (draft: Draft): Draft => {
  * the ids, so the next save names the determinations this one created
  * rather than creating them again.
  */
-export const withMintedIds = (composed: Draft, sent: Draft, stored: unknown): Draft => {
-  const current = withoutAside(composed)
+const minted = (current: Draft, sent: Draft, stored: ScoringConfiguration): Draft => {
   if (current.scoring.method !== 'calculated' || sent.scoring.method !== 'calculated')
     return current
-  if (versionOf(stored) !== SCORING_CONFIGURATION_VERSION) return current
-  const storedBindings = (stored as ScoringConfiguration).bindings
-  const minted = new Map<string, string>()
+  const ids = new Map<string, string>()
   for (const [parameter, binding] of Object.entries(sent.scoring.bindings)) {
     if (binding.kind !== 'recognition') continue
     if (own(sent.scoring.recognitions, binding.handle)?.id !== null) continue
-    const now = own(storedBindings, parameter)
-    if (now?.kind === 'recognition') minted.set(binding.handle, now.recognitionId)
+    const now = own(stored.bindings, parameter)
+    if (now?.kind === 'recognition') ids.set(binding.handle, now.recognitionId)
   }
   const { recognitions, bindings } = current.scoring
   // only a determination still waiting for its id takes one
   const renamed = (handle: string): string | undefined =>
-    own(recognitions, handle)?.id === null ? minted.get(handle) : undefined
-  if (![...minted.keys()].some((handle) => renamed(handle) !== undefined)) return current
+    own(recognitions, handle)?.id === null ? ids.get(handle) : undefined
+  if (![...ids.keys()].some((handle) => renamed(handle) !== undefined)) return current
   return {
     ...current,
     scoring: {
@@ -251,7 +250,7 @@ export const withMintedIds = (composed: Draft, sent: Draft, stored: unknown): Dr
           const id = renamed(handle)
           if (id === undefined) return [handle, one]
           // the field that came with it was saved with it, and stands by itself now
-          const { brought: _brought, ...determination } = one
+          const { brought: _brought, had: _had, ...determination } = one
           return [id, { ...determination, id }]
         }),
       ),
@@ -308,6 +307,21 @@ export const withOwnDeterminations = (draft: Draft, kept: ReadonlySet<string>): 
       ),
     },
   }
+}
+
+/**
+ * What was written while a save was out, against what the save has stored:
+ * the determinations it made go by the ids they were given, and one it let go
+ * of is set up afresh where it has been taken back since.
+ */
+export const sinceSaved = (composed: Draft, sent: Draft, stored: unknown): Draft => {
+  const current = withoutAside(composed)
+  if (versionOf(stored) !== SCORING_CONFIGURATION_VERSION) return current
+  const scoring = stored as ScoringConfiguration
+  return withOwnDeterminations(
+    minted(current, sent, scoring),
+    new Set(Object.keys(scoring.recognitions)),
+  )
 }
 
 /** whether the pen holds all of a question, which one it cannot read it does not */

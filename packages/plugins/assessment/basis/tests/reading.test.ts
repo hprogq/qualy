@@ -121,15 +121,38 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
     expect(result.beside).toEqual({ opens: [false], original: 'ASSESSMENT_CHARTER_NOT_FOUND' })
   })
 
+  it('shows whoever runs a round the file of a clause before a question goes by it', async () => {
+    const result = await inWorld('rd-choosing', (w) =>
+      Effect.gen(function* () {
+        const { charterId } = yield* w.bring(w.units.north, words(RULES), '办法.txt')
+        yield* w.publish(charterId)
+        const clauses = yield* w.charters.clausesFor(w.admin, w.batchId, charterId)
+        const second = clauses.find(({ label }) => label === '第二条')!
+        const of = (clauseId: string, as = w.admin) =>
+          w.charters.originalFor(as, w.batchId, clauseId)
+        return {
+          read: yield* of(second.id),
+          pictures: yield* w.charters.picturesFor(w.admin, w.batchId, second.id),
+          outside: yield* refusalOf(of(second.id, w.principal(w.users.luo))),
+          strange: yield* refusalOf(of(crypto.randomUUID())),
+          hidden: yield* w.charters.picturesFor(w.principal(w.users.luo), w.batchId, second.id),
+        }
+      }),
+    )
+    expect(result.read.lines.filter(({ own }) => own).map(({ text }) => text)).toEqual([
+      '第二条 学时不足八小时的，不予计分。',
+    ])
+    expect([result.pictures, result.hidden]).toEqual([[], []])
+    expect(result.outside).toBe('ACCESS_DENIED')
+    expect(result.strange).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
+  })
+
   it('has its lists looked up by whoever files and by whoever judges, each by a way of their own', async () => {
     const result = await inWorld('rd-lists', (w) =>
       Effect.gen(function* () {
         const dictionaryId = yield* w.listedAs(w.units.north, words(LIST), '培训目录.csv')
         yield* w.issue(dictionaryId)
-        yield* w.dictionaries.bind(w.admin, w.batchId, w.items.training, {
-          token: null,
-          dictionaryIds: [dictionaryId],
-        })
+        yield* w.goesBy(w.items.training, { dictionaries: [yield* w.inForce(dictionaryId)] })
         const instanceId = yield* w.filed
         const [luo, reviewer, stranger] = [
           w.principal(w.users.luo),

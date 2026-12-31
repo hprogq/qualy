@@ -8,12 +8,11 @@ import type { LibraryContext } from '../charters/context.ts'
 import { DictionaryNotFound } from '../errors.ts'
 import { type Use, type UsesSeen, usesSeen } from '../uses.ts'
 import type { DictionaryAccess } from './access.ts'
-import { type Cells, type Column, readCells } from './columns.ts'
+import type { Cells, Column } from './columns.ts'
 import {
   countDifferences,
   countRows,
   type DictionaryRecord,
-  differencesOf,
   type EditionRecord,
   editionsOf,
   filesOf,
@@ -31,8 +30,8 @@ import {
   type Paged,
   type PendingDictionary,
   usesOf,
-  windowOf,
 } from './library.ts'
+import { type Compared, comparedPage } from './pages.ts'
 
 // A dictionary as whoever may read it sees it: its keepers what is being
 // changed, with what is new in it, and everybody else what is in force.
@@ -135,16 +134,7 @@ export interface ViewingMethods {
     as: Principal,
     id: string,
     asked: Asked & { readonly from: string; readonly to: string },
-  ) => Effect.Effect<
-    Paged<{ readonly key: string; readonly was: Cells | null; readonly now: Cells | null }> & {
-      readonly from: readonly Column[]
-      readonly to: readonly Column[]
-      readonly added: number
-      readonly removed: number
-      readonly changed: number
-    },
-    DictionaryNotFound
-  >
+  ) => Effect.Effect<Compared, DictionaryNotFound>
   readonly uses: (as: Principal, id: string) => Effect.Effect<Uses, DictionaryNotFound>
 }
 
@@ -286,30 +276,7 @@ export const makeViewing = (
           const from = yield* readable(as, id, asked.from)
           const to = yield* readable(as, id, asked.to)
           if (from.number > to.number) return yield* new DictionaryNotFound()
-          const counts = yield* countDifferences(as.tenantId, id, from.number, to.number)
-          const total = counts.added + counts.removed + counts.changed
-          const { page, offset, size } = windowOf(asked, total)
-          const rows = yield* differencesOf(as.tenantId, id, {
-            from: from.number,
-            to: to.number,
-            limit: size,
-            offset,
-          })
-          const readAs = (columns: readonly Column[], cells: Cells | null) =>
-            cells === null ? null : readCells(columns, cells).cells
-          return {
-            ...counts,
-            from: from.columns,
-            to: to.columns,
-            items: rows.map(({ key, was, now }) => ({
-              key,
-              was: readAs(from.columns, was),
-              now: readAs(to.columns, now),
-            })),
-            total,
-            page,
-            pageSize: size,
-          }
+          return yield* comparedPage(as.tenantId, id, from, to, asked)
         }),
       ),
     ),

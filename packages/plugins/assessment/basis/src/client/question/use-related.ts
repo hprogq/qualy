@@ -1,23 +1,39 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useApi, useApiMutation } from '@qualy/web-runtime'
 import { basisApi } from '../api.ts'
-import { refusalWords } from '../words/refusal-words.ts'
+import { type LibraryRefusal, noModelWords, refusalWords } from '../words/refusal-words.ts'
 import type { RelatedClause } from './use-bound.ts'
 import { useOnce } from './use-once.ts'
+import type { candidateOf } from './written.ts'
+
+/** a question that is not finished may be too little to ask about */
+export const askedWords = (error: LibraryRefusal | { readonly _tag: 'BAD_REQUEST' }): string =>
+  error._tag === 'BAD_REQUEST' ? noModelWords('failed') : refusalWords(error)
 
 /**
- * The clauses a model takes to have to do with a question. It is asked once
- * somebody wants to know, and once more only where they ask again.
+ * The clauses a model takes to have to do with a question as it stands on its
+ * page. It is asked once somebody wants to know, and once more only where
+ * they ask again.
  */
-export const useRelated = (batchId: string, itemId: string, wanted = true) => {
+export const useRelated = (
+  batchId: string,
+  question: () => ReturnType<typeof candidateOf>,
+  wanted: boolean,
+) => {
   const { assessmentBasis } = useApi(basisApi)
   const [data, setData] = useState<readonly RelatedClause[]>()
   const [refused, setRefused] = useState<string | null>(null)
+  const latest = useRef(question)
+  latest.current = question
   const { mutate, isPending } = useApiMutation({
-    mutationFn: () => assessmentBasis.proposeQuestionClauses({ params: { batchId, itemId } }),
+    mutationFn: () =>
+      assessmentBasis.proposeClauses({
+        params: { batchId },
+        payload: { question: latest.current() },
+      }),
     onMutate: () => setRefused(null),
     onSuccess: ({ clauses }) => setData(clauses),
-    onError: (error) => setRefused(refusalWords(error)),
+    onError: (error) => setRefused(askedWords(error)),
   })
   const ask = useCallback(() => mutate(), [mutate])
   useOnce(wanted, ask)

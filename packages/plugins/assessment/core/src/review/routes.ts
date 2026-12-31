@@ -137,7 +137,8 @@ export const routesInUse = (
   for (const item of items) {
     if (!countsHere(item)) continue
     const policy = standing(readPolicy(item.currentRevision?.reviewPolicy), askable)
-    if (policy.normal.length === 0) continue
+    // what only staff record is not reviewed, and may still be contested
+    if (policy.normal.length + policy.escalation.length === 0) continue
     if (![...policy.normal, ...policy.escalation].every((stage) => settled(stage, askable)))
       continue
     const key = routeKeyOf(policy)
@@ -160,8 +161,9 @@ export const usualRoute = (
   items: readonly ReviewedQuestion[],
   groupId: string,
   askable: Askable,
-): RouteInUse | undefined =>
-  routesInUse(
-    items.filter((item) => item.scoreGroupId === groupId),
-    askable,
-  )[0] ?? routesInUse(items, askable)[0]
+): RouteInUse | undefined => {
+  // one that reviews nothing says nothing about how claims are reviewed
+  const reviewing = (of: readonly ReviewedQuestion[]) =>
+    routesInUse(of, askable).find(({ policy }) => policy.normal.length > 0)
+  return reviewing(items.filter((item) => item.scoreGroupId === groupId)) ?? reviewing(items)
+}

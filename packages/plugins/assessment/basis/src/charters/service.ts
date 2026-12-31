@@ -4,8 +4,6 @@ import {
   AssessmentClaims,
   AssessmentConfigurationAccess,
   AssessmentItemCandidates,
-  BasisChanges,
-  QuestionParts,
 } from '@qualy/plugin-assessment/plugin'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { Documents } from '@qualy/plugin-documents/server'
@@ -353,7 +351,9 @@ const make = Effect.gen(function* () {
     ),
   }
 
-  const reach = makeRoundReach(context, rounds, yield* AssessmentItemCandidates)
+  const items = yield* AssessmentItemCandidates
+  const reach = makeRoundReach(context, rounds, items)
+  const binding = makeBinding(context, rounds, reach)
   return Charters.of({
     ...reading,
     ...makeImporting(context),
@@ -362,8 +362,8 @@ const make = Effect.gen(function* () {
     ...makePublishing(context),
     ...makeSharing(context, rbac),
     ...makeTidying(context),
-    ...makeBinding(context, rounds, reach, yield* BasisChanges, yield* QuestionParts),
-    ...makeProposing(context, rounds, reach, yield* AssessmentClaims),
+    ...binding,
+    ...makeProposing(context, rounds, reach, items, yield* AssessmentClaims, binding.named),
   })
 })
 
@@ -381,6 +381,4 @@ export const chartersLayer: Layer.Layer<
   | AssessmentClaims
   | AssessmentConfigurationAccess
   | AssessmentItemCandidates
-  | BasisChanges
-  | QuestionParts
 > = Layer.effect(Charters, make)

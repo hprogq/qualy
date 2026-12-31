@@ -59,6 +59,7 @@ import { keepingBooks, LIBRARY } from '../../src/ability.ts'
 import { basisActions } from '../../src/actions.ts'
 import { DRAW } from '../../src/charters/drawing.ts'
 import { READ, readHandler } from '../../src/charters/reading.ts'
+import type { Written } from '../../src/charters/proposing.ts'
 import { Charters, chartersLayer } from '../../src/charters/service.ts'
 import { Dictionaries, dictionariesLayer } from '../../src/dictionaries/service.ts'
 import { Regulations } from '../../src/plugin.ts'
@@ -597,6 +598,37 @@ export const world = (slug: string) =>
           admin,
         )
       })
+    /** a dictionary in the edition in force, as a question is saved as being looked up in it */
+    const inForce = (id: string) =>
+      Effect.map(dictionaries.detail(admin, id), ({ current }) => ({ id, editionId: current!.id }))
+    /** another question made from one of them */
+    const copied = (itemId: string, title: string) =>
+      Effect.gen(function* () {
+        const { batchId, itemType, scoreGroupId, maxEntries, currentRevision } =
+          yield* assessment.getItem(t, itemId, admin)
+        const { entryChannels, formConfig, scoringConfig, reviewPolicy } = currentRevision!
+        const config = { entryChannels, formConfig, scoringConfig, reviewPolicy }
+        return yield* assessment.createItem(
+          t,
+          batchId,
+          { itemType, title, scoreGroupId, maxEntries, like: itemId, config },
+          admin,
+        )
+      })
+    /** a question as it stands on the page it is set up on, with what is changed there and not saved */
+    const written = (itemId: string, otherwise: Partial<Written> = {}) =>
+      Effect.map(assessment.getItem(t, itemId, admin), (item): Written => {
+        const { formConfig, scoringConfig, reviewPolicy, displayConfig, entryChannels } =
+          item.currentRevision!
+        return {
+          itemId,
+          itemType: item.itemType,
+          title: item.title,
+          scoreGroupId: item.scoreGroupId,
+          config: { entryChannels, formConfig, scoringConfig, reviewPolicy, displayConfig },
+          ...otherwise,
+        }
+      })
     /** what each version of a question says it went by, the newest first, and who saved it */
     const versionsOf = (itemId: string) =>
       Effect.map(assessment.listItemRevisions(t, itemId, { limit: 50 }, admin), (all) =>
@@ -612,7 +644,10 @@ export const world = (slug: string) =>
       users,
       principal,
       admin,
+      written,
       goesBy,
+      inForce,
+      copied,
       versionsOf,
       bytesOf,
       begin,

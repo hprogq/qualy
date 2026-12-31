@@ -50,6 +50,8 @@ const NO_MODEL: Readonly<Record<E.NoModel['reason'], () => string>> = {
   failed: m.refused_modelFailed,
 }
 
+export const noModelWords = (reason: keyof typeof NO_MODEL): string => NO_MODEL[reason]()
+
 export const refusalWords = (refusal: LibraryRefusal): string => {
   switch (refusal._tag) {
     case 'ASSESSMENT_CHARTER_CHANGED':
@@ -63,7 +65,7 @@ export const refusalWords = (refusal: LibraryRefusal): string => {
     case 'ASSESSMENT_CHARTER_UPLOAD_REFUSED':
       return uploadWords(refusal.reason)
     case 'ASSESSMENT_BASIS_NO_MODEL':
-      return NO_MODEL[refusal.reason]()
+      return noModelWords(refusal.reason)
     case 'ASSESSMENT_REVIEW_POINTS_CHANGED':
       return m.refused_listChanged()
     case 'ASSESSMENT_BATCH_NOT_FOUND':

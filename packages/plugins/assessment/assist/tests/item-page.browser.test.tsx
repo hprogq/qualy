@@ -3,7 +3,7 @@ import ItemSettingsPage from '@qualy/plugin-assessment/client/items/ItemSettings
 import Panel from '@qualy/plugin-assistant/client/Panel'
 import { updateAssistant } from '@qualy/web-runtime'
 import { Effect } from 'effect'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import DraftItems from '../src/client/DraftItems.tsx'
 import ItemCard from '../src/client/ItemCard.tsx'
@@ -204,7 +204,6 @@ const open = async ({
           ref: 'fixed@1',
           label: '固定分值',
           order: 10,
-          editor: 'line',
         },
       ],
     },
@@ -315,10 +314,18 @@ const open = async ({
             unreachable: { routes: [], cannotSubmit: 0, cannotAppeal: 0 },
           }),
         reviewCoverage: () => Effect.succeed({ nodes: [] }),
+        getQuestionsStanding: () => Effect.succeed({ items: [] }),
+        listVacancies: () => Effect.succeed({ steps: [] }),
         listUnreachableParticipants: () =>
           Effect.succeed({ items: [], total: 0, page: 1, pageSize: 10 }),
         checkItem: () => Effect.succeed({ issues: [], standing: [] }),
-        listItemRevisions: () => Effect.succeed({ revisions: [], nextCursor: null }),
+        listItemRevisions: () =>
+          Effect.sync(() => ({
+            revisions: [
+              { ...held.item.currentRevision, authorName: '林知远', parts: {}, handled: null },
+            ],
+            nextCursor: null,
+          })),
         updateItem: calls.updateItem,
       },
     }),
@@ -357,8 +364,17 @@ const open = async ({
 
 const input = page.getByTestId('assistant-input')
 const card = page.getByTestId('assistant-card')
-const amount = () => page.getByTestId('question-form').getByLabelText('每条', { exact: true })
-const draftKey = () => page.getByRole('button', { name: 'AI 起草' })
+const amount = () => page.getByTestId('fixed-amount')
+/** the way in stands among what can be made */
+const draftKey = async () => {
+  await page.getByRole('button', { name: '新建', exact: true }).click()
+  return page.getByRole('menuitem', { name: 'AI 起草' })
+}
+/** what the amount is said to be, on its own page of the question */
+const amountIs = async (value: string) => {
+  await page.getByTestId('rail-scoring').click()
+  await expect.element(amount()).toHaveValue(value)
+}
 
 /** the conversation whose one card asks for the change */
 const talk = async () => {
@@ -373,7 +389,8 @@ const talk = async () => {
 const lookedAt = async () => {
   await talk()
   await card.getByRole('button', { name: '在编辑器中核对' }).click()
-  await expect.element(amount()).toHaveValue('1')
+  // what it would change is read first
+  await expect.element(page.getByTestId('version-view')).toMatchTextContent('AI 建议')
 }
 
 afterEach(async () => {
@@ -386,14 +403,12 @@ afterEach(async () => {
   })
   await page.viewport(1280, 800)
 })
+beforeEach(() => page.viewport(1600, 900))
 
 describe('the way into the assistant on the page', () => {
   it('begins with the round it is on and the words that ask for its questions', async () => {
     const { sendMessage } = await open()
-    await expect
-      .element(page.getByTestId('structure-head').getByRole('button', { name: '新建' }))
-      .toBeVisible()
-    await draftKey().click()
+    await (await draftKey()).click()
     await expect.element(input).toHaveValue('请根据下面的计分规则起草项目：\n')
     await expect.element(input).toHaveFocus()
     await expect.element(page.getByTestId('assistant-panel')).toMatchTextContent(ROUND)
@@ -410,9 +425,8 @@ describe('the way into the assistant on the page', () => {
 
   it('is one of the ways to begin where nothing is set up yet', async () => {
     await open({ empty: true })
-    await expect.element(page.getByRole('button', { name: '开始设置' })).toBeVisible()
-    await expect.element(page.getByText('从计分规则开始')).toBeVisible()
-    await draftKey().click()
+    await expect.element(page.getByTestId('paper-start')).toBeVisible()
+    await page.getByRole('button', { name: 'AI 起草' }).click()
     await expect.element(input).toHaveValue('请根据下面的计分规则起草项目：\n')
   })
 
@@ -421,27 +435,25 @@ describe('the way into the assistant on the page', () => {
     ['may not use this ability', [{ ...ability, code: 'demo.rooms' }]],
   ])('is not there for a reader who %s', async (_, abilities) => {
     await open({ abilities })
-    await expect.element(page.getByRole('button', { name: '新建', exact: true })).toBeVisible()
-    await expect.element(draftKey()).not.toBeInTheDocument()
+    const way = await draftKey()
+    await expect.element(page.getByRole('menuitem', { name: '新建项目' })).toBeVisible()
+    await expect.element(way).not.toBeInTheDocument()
   })
 })
 
-describe('a change of a question, read over in its form', () => {
+describe('a change of a question, read over on its pages', () => {
   it('is put in from its card, tried and saved there, and done on the card', async () => {
     const { updateItem, checkChange, decideChange } = await open()
     await lookedAt()
     expect(addressNow()).toContain(`question=${ITEM}`)
-    const compared = page.getByTestId('version-unsaved')
-    await expect.element(compared.getByRole('heading').first()).toHaveTextContent('AI 建议')
-    expect(compared.getByTestId('change').elements()).toHaveLength(2)
+    const compared = page.getByTestId('version-view')
+    await expect.poll(() => compared.getByTestId('change').elements()).toHaveLength(2)
+    await amountIs('1')
     // decided there and in one place at a time, and the card says how
     await expect.element(card.getByTestId('item-review-steps')).toBeVisible()
     await expect.element(card.getByRole('button', { name: '允许' })).not.toBeInTheDocument()
-    // which is adopted by saving it: the filled key, though the question is
-    // not in use yet and could be published with it
-    const save = page.getByTestId('question-bar').getByRole('button', { name: '保存', exact: true })
-    await expect.element(save).toHaveAttribute('data-variant', 'default')
-    await save.click()
+    // which is adopted by saving it
+    await page.getByTestId('setup-save').click()
     await vi.waitFor(() => expect(checkChange).toHaveBeenCalledOnce())
     expect(updateItem.mock.calls[0]![0].payload).toMatchObject({
       maxEntries: 6,
@@ -452,14 +464,16 @@ describe('a change of a question, read over in its form', () => {
   })
 
   it('is declined by letting go of it', async () => {
-    const { updateItem, checkChange, decideChange } = await open({ at: `?question=${ITEM}` })
+    const { updateItem, checkChange, decideChange } = await open({
+      at: `?question=${ITEM}&panel=scoring`,
+    })
     await expect.element(amount()).toHaveValue('0.5')
     await lookedAt()
-    await page.getByTestId('version-unsaved').getByRole('button', { name: '放弃修改' }).click()
+    await page.getByTestId('versions-drop').click()
     await vi.waitFor(() => expect(decideChange).toHaveBeenCalledOnce())
     expect(decideChange.mock.calls[0]![0].payload.decision).toBe('decline')
     await expect.element(card).toMatchTextContent('未允许')
-    await expect.element(amount()).toHaveValue('0.5')
+    await amountIs('0.5')
     expect(updateItem).not.toHaveBeenCalled()
     expect(checkChange).not.toHaveBeenCalled()
   })
@@ -471,17 +485,17 @@ describe('a change of a question, read over in its form', () => {
     await card.getByRole('button', { name: '在编辑器中核对' }).click()
     await vi.waitFor(() => expect(checkChange).toHaveBeenCalledOnce())
     await expect.element(card).toMatchTextContent('内容已变化')
-    await expect.element(amount()).toHaveValue('0.8')
+    await amountIs('0.8')
   })
 
   it('goes with the page, and its card asks as it did', async () => {
     const { decideChange, checkChange } = await open()
     await lookedAt()
-    await page.getByRole('button', { name: '返回项目配置' }).click()
+    await page.getByTestId('setup-back').click()
     await expect.element(card.getByRole('button', { name: '允许', exact: true })).toBeEnabled()
     await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument()
-    await page.getByTestId('structure-row').getByRole('button', { name: '志愿服务' }).click()
-    await expect.element(amount()).toHaveValue('0.5')
+    await page.getByTestId('question-setup').click()
+    await amountIs('0.5')
     expect(decideChange).not.toHaveBeenCalled()
     expect(checkChange).not.toHaveBeenCalled()
   })

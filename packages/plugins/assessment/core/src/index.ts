@@ -157,8 +157,9 @@ const plugin = Plugin.define(
         value: {
           ref: FIXED_REF,
           label: text(m.items_calculatorFixed),
+          says: text(m.setup_fixedSays),
+          picture: 'amount',
           order: 10,
-          editor: 'line',
         },
         visibility: permissionOf('assessment.batch.manage'),
       },
@@ -168,8 +169,9 @@ const plugin = Plugin.define(
         value: {
           ref: LOOKUP_REF,
           label: text(m.items_calculatorTable),
+          says: text(m.setup_tableSays),
+          picture: 'cells',
           order: 15,
-          editor: 'page',
         },
         visibility: permissionOf('assessment.batch.manage'),
       },

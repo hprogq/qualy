@@ -30,21 +30,11 @@ export interface CalculatorAuthoringOption {
   readonly ref: string
   /** what to call it in the chooser; the owning plugin translates it */
   readonly label: Text
+  /** what it scores by, in a line under its name */
+  readonly says?: Text
+  /** which of the page's small pictures stands for it: one amount, a table of them, a rule that takes parameters */
+  readonly picture?: 'amount' | 'cells' | 'rule'
   readonly order?: number
-  /**
-   * `itself` when choosing this calculator takes steps its own editor walks
-   * through and finishes (see `CalculatorEditorContext.chooser`). The host
-   * then draws no confirming button beside it: two ways to finish one choice
-   * would leave the reader guessing which of them counts.
-   */
-  readonly confirms?: 'itself'
-  /**
-   * Where the choice is set up: on the `line` that chose it, for a setting
-   * as small as one figure; on the `page` under that line, as wide as the
-   * form, for one that is worked on together with the rest of the question.
-   * Left out, it is set up in the chooser, which has a window to itself.
-   */
-  readonly editor?: 'line' | 'page'
 }
 
 /**
@@ -62,9 +52,9 @@ export const calculatorAuthoringOptions = defineUiCollection<CalculatorAuthoring
   schema: Schema.Struct({
     ref: Schema.String.check(Schema.isMinLength(1)),
     label: TextSchema,
+    says: Schema.optional(TextSchema),
+    picture: Schema.optional(Schema.Literals(['amount', 'cells', 'rule'])),
     order: Schema.optional(Schema.Number),
-    confirms: Schema.optional(Schema.Literal('itself')),
-    editor: Schema.optional(Schema.Literals(['line', 'page'])),
   }),
 })
 
@@ -121,28 +111,38 @@ export interface CalculatorEditorContext {
    */
   readonly standing?: Readonly<Record<string, readonly string[]>>
   readonly disabled: boolean
+  /**
+   * Draws it as the other parts of the page are drawn: a name, a few words
+   * beside it, and what is set under them.
+   */
+  readonly part: (part: CalculatorEditorPart) => ReactNode
+  /** what is still wanting of the choice, or wrong with it */
+  readonly owes?: string | undefined
+  /** how the other questions of the round are scored: one that is in use there is looked for first */
+  readonly others?: readonly {
+    readonly title: string
+    readonly calculator: { readonly ref: string; readonly config: unknown }
+  }[]
+  /** leads to where what the arithmetic takes is filled in */
+  readonly onParameters?: (() => void) | undefined
   /** a change to what the question will be scored by; the editor owns the
    *  shape of `config` and nothing else reads into it */
   readonly onChange: (calculator: { readonly ref: string; readonly config: unknown }) => void
-  /**
-   * Set when the editor is drawn inside the chooser rather than in the page.
-   *
-   * The frame and the way out are the host's; everything inside is the
-   * editor's, which has the whole height to lay out in. An editor that
-   * declared `confirms: 'itself'` finishes with `commit`: the choice made
-   * and applied in one act, and the chooser shut behind it.
-   */
-  readonly chooser?: {
-    readonly commit: (calculator: { readonly ref: string; readonly config: unknown }) => void
-    readonly close: () => void
-  }
+}
+
+export interface CalculatorEditorPart {
+  readonly name: string
+  /** what is wanting of it */
+  readonly owes?: string | undefined
+  /** at the far end of the line it is named in */
+  readonly aside?: ReactNode
+  readonly children: ReactNode
 }
 
 /**
- * Saying what the chosen calculator is, in one line, where the question
- * editor shows its scoring method. The owner of the arithmetic renders it:
- * a formula's name and version are the formula plugin's to know, and the
- * editor only offers the seat and the reference.
+ * Saying what a question is scored by, wherever it is told: the owner of the
+ * arithmetic renders it, since a formula's name and version are the formula
+ * plugin's to know, and the page only offers the seat and the reference.
  */
 export const calculatorSummarySlot = defineUiSlot({
   key: 'assessment/calculator-summary',
@@ -153,6 +153,14 @@ export interface CalculatorSummaryContext {
   readonly batchId: string
   readonly itemId: string | null
   readonly calculator: { readonly ref: string; readonly config: unknown }
+  /**
+   * How much of it there is room for: its name alone, on a line of a list, or
+   * all of it - which version it is, that there is a later one, and what whoever
+   * wrote it says of it.
+   */
+  readonly as: 'name' | 'whole'
+  /** leads to where another version is chosen; a later one is only told of without it */
+  readonly onLater?: (() => void) | undefined
 }
 
 /**
@@ -239,28 +247,117 @@ export interface QuestionReviewContext {
 
 /**
  * What a question is judged by besides the rule written into it, and is
- * another plugin's to keep: the clauses it goes by, say. It stands in the same
- * card, under the rule, and takes effect as it is changed there.
+ * another plugin's to keep: the clauses it goes by, say. It is saved with the
+ * question, and every version of the question says what it was.
  *
- * A contributor draws its own rows with `row`, so that they look like the ones
- * beside them, and says what it has to say to a question that was never saved.
+ * It is told in more than one place, and a contributor draws what it has for
+ * each. What was changed of it and is not saved yet is kept with the question:
+ * the contributor hands it over under its own name, in its own words, and is
+ * handed it back wherever the question is told.
  */
 export const questionBasisSlot = defineUiSlot({
   key: 'assessment/question-basis',
   cardinality: 'many',
 })
 
-export interface QuestionBasisRow {
-  readonly label: string
-  readonly children: ReactNode
+/** what a contributor has of a question that is changed and not saved yet */
+export interface HeldPart {
+  /** as it draws it */
+  readonly held: unknown
+  /** as it is sent with the question (`QuestionPart.write`) */
+  readonly sent: unknown
+  /** told once the question was saved with it, and as which: what it held is what is saved now */
+  readonly onSaved?: (itemId: string) => void
 }
 
 export interface QuestionBasisContext {
   readonly batchId: string
   /** the question as it is saved; null while it never was */
   readonly item: { readonly id: string; readonly title: string } | null
-  readonly editable: boolean
-  readonly row: (row: QuestionBasisRow) => ReactNode
+  /** by the name of whoever keeps it; empty where nothing of it was changed */
+  readonly parts: Readonly<Record<string, HeldPart>>
+  readonly shown: QuestionBasisShown
+}
+
+/** a part of what a question goes by, under a name of its own */
+export interface QuestionBasisPart {
+  readonly name: string
+  /** a few words under or beside its name: who may read it, how many there are */
+  readonly note?: string | undefined
+  /** what may be done with all of it */
+  readonly tools?: ReactNode
+  readonly children: ReactNode
+}
+
+/** where a contributor's own part of a question is worked on */
+export interface QuestionBasisDesk {
+  /** nothing of it may be changed: the round is over, or the question is out of use */
+  readonly readOnly: boolean
+  /** the question as it stands on the page, saved or not, for whoever is asked about it */
+  readonly question: QuestionContent
+  /** hands over what was changed, or takes it back: then it is as it is saved */
+  readonly onPart: (key: string, held: HeldPart | null) => void
+  /** where in it the last save found something it could not take, by the name of whoever keeps it */
+  readonly refused: Readonly<Record<string, readonly string[]>>
+}
+
+export type QuestionBasisShown =
+  /** on the question's own page: a line to each thing it goes by, and what its reviewers keep in mind */
+  | {
+      readonly kind: 'summary'
+      /** what is said where there is none of either, and no rule written on the question */
+      readonly none: ReactNode
+    }
+  /** beside the question, as whoever files or judges a claim to it reads it: a part to each kind of thing */
+  | {
+      readonly kind: 'reading'
+      readonly part: (part: Pick<QuestionBasisPart, 'name' | 'children'>) => ReactNode
+      readonly none: ReactNode
+    }
+  /** in a line: how much of each there is; of the notes alone, only how many */
+  | { readonly kind: 'count'; readonly of?: 'notes' | undefined; readonly none: ReactNode }
+  /** on the page where it is set, what everybody the question is for may read, one part under another */
+  | ({
+      readonly kind: 'document'
+      readonly part: (part: QuestionBasisPart) => ReactNode
+    } & QuestionBasisDesk)
+  /** and beside that, what only its reviewers do */
+  | ({
+      readonly kind: 'notes'
+      /** in the hand they are put in order by themselves, once somebody says so */
+      readonly sortable?: boolean
+    } & QuestionBasisDesk)
+  /**
+   * What is different of it between two versions: each by what every
+   * contributor kept of it, under its own name, or holds of it on the page.
+   */
+  | {
+      readonly kind: 'changes'
+      /** null for the question as it is saved */
+      readonly was: Readonly<Record<string, unknown>> | null
+      readonly now: Readonly<Record<string, unknown>>
+      readonly draw: (changes: readonly QuestionChange[]) => ReactNode
+    }
+  /**
+   * An earlier version is put back: what it kept is handed over as what was
+   * changed, to be read over and saved with the rest. There is nothing to see
+   * of that.
+   */
+  | {
+      readonly kind: 'restored'
+      readonly kept: Readonly<Record<string, unknown>>
+      readonly onPart: QuestionBasisDesk['onPart']
+      readonly onEnd: () => void
+    }
+
+/** one thing of a question that is not what it was */
+export interface QuestionChange {
+  readonly kind: 'changed' | 'added' | 'removed'
+  /** what changed, by the name its page gives it */
+  readonly name: string
+  /** what it said and what it says; missing where neither fits in words */
+  readonly from?: string | undefined
+  readonly to?: string | undefined
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
@@ -50,24 +51,27 @@ const HOW: Readonly<Record<FoundRow['why']['how'], () => string>> = {
   letters: m.look_letters,
 }
 
-function Row({
-  row,
+/** a row by its name, with whatever else it says under that */
+export function RowSaid({
+  cells,
   columns,
+  name: called = '',
+  children,
 }: {
-  row: FoundRow
-  columns: Lookup['dictionaries'][number]['columns']
+  readonly cells: Readonly<Record<string, string>>
+  readonly columns: Lookup['dictionaries'][number]['columns']
+  /** what it goes by where no column of it is a name */
+  readonly name?: string
+  /** at the end of the line of its name */
+  readonly children?: ReactNode
 }) {
-  const name = mainColumn(columns, [row.cells])
-  const said = columns.filter(({ key }) => key !== name?.key && (row.cells[key] ?? '') !== '')
+  const name = mainColumn(columns, [cells])
+  const said = columns.filter(({ key }) => key !== name?.key && (cells[key] ?? '') !== '')
   return (
     <li data-testid="found-row" {...stylex.props(styles.found)}>
       <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.name)}>
-          {name === undefined ? row.why.name : row.cells[name.key]}
-        </span>
-        <span {...stylex.props(styles.how, row.why.how === 'same' && styles.exact)}>
-          {HOW[row.why.how]()}
-        </span>
+        <span {...stylex.props(styles.name)}>{name === undefined ? called : cells[name.key]}</span>
+        {children}
       </div>
       {said.length > 0 && (
         <dl {...stylex.props(styles.says)}>
@@ -75,7 +79,7 @@ function Row({
             <Pair
               key={column.key}
               name={column.name}
-              value={cellWords(column, row.cells[column.key]!)}
+              value={cellWords(column, cells[column.key]!)}
             />
           ))}
         </dl>
@@ -83,6 +87,20 @@ function Row({
     </li>
   )
 }
+
+const Row = ({
+  row,
+  columns,
+}: {
+  row: FoundRow
+  columns: Lookup['dictionaries'][number]['columns']
+}) => (
+  <RowSaid cells={row.cells} columns={columns} name={row.why.name}>
+    <span {...stylex.props(styles.how, row.why.how === 'same' && styles.exact)}>
+      {HOW[row.why.how]()}
+    </span>
+  </RowSaid>
+)
 
 const Pair = ({ name, value }: { name: string; value: string }) => (
   <>

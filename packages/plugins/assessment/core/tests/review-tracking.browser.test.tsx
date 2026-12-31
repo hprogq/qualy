@@ -1,16 +1,12 @@
 import { Effect } from 'effect'
-import { lazy } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { WhoseTurn } from '../src/client/claims/sheet/WhoseTurn.tsx'
-import { ReviewRouteTest } from '../src/client/items/editor/ReviewRouteTest.tsx'
-import { draftOf } from '../src/client/items/editor/draft/reading.ts'
 import { BatchHere } from '../src/client/batch/here.ts'
 import { managedBatch } from './support/claims-pages.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 const entryId = '11111111-1111-4111-8111-111111111111'
-const PeoplePickerView = lazy(() => import('@qualy/plugin-auth/client/iam/PeoplePickerView'))
 const stage = {
   id: 'first',
   route: 'normal',
@@ -207,61 +203,5 @@ describe('review tracking entry point', () => {
       .element(page.getByTestId('whose-turn').getByText('该环节的审核人均需回避', { exact: true }))
       .toBeVisible()
     expect(page.getByTestId('reviewer').elements()).toHaveLength(0)
-  })
-
-  it('tests an unsaved policy for a selected batch participant', async () => {
-    const preview = vi.fn(() => Effect.succeed({ stages: [stage] }))
-    const draft = draftOf(null, [], { orgTypes: [], roles: [] })
-    draft.title = '未保存的题目'
-    await renderScreen({
-      client: fakeClient({
-        app: {
-          getManifest: () =>
-            Effect.succeed({
-              ...emptyManifest(),
-              slots: { 'iam/people-picker-view': [{ id: 'auth/people-picker-view', order: 0 }] },
-            }),
-        },
-        assessment: {
-          listRosterUnits: () =>
-            Effect.succeed({
-              units: [{ id: 'unit', name: '软件学院', parentId: null }],
-              userTypes: [],
-            }),
-          listParticipants: () =>
-            Effect.succeed({
-              items: [
-                {
-                  id: 'participant',
-                  userId: 'user',
-                  displayName: '周予安',
-                  businessNo: '20230001',
-                  userTypeId: 'student',
-                  anchorNodeId: 'unit',
-                  status: 'active',
-                },
-              ],
-              nextCursor: null,
-            }),
-          previewReviewRoutes: preview,
-        },
-      }),
-      registry: {
-        slots: { 'iam/people-picker-view': { 'auth/people-picker-view': PeoplePickerView } },
-      },
-      children: <ReviewRouteTest batchId={entryId} draft={draft} />,
-    })
-    await page.getByRole('button', { name: '测试流程', exact: true }).click()
-    await page.getByRole('checkbox', { name: '周予安' }).click()
-    const person = page.getByTestId('reviewer')
-    await expect.element(person).toMatchTextContent('李老师')
-    await expect.element(person).toMatchTextContent('(T202001)')
-    expect(preview).toHaveBeenCalledWith({
-      params: { batchId: entryId },
-      payload: {
-        participantId: 'participant',
-        policy: { normal: { stages: [] }, escalation: { stages: [] } },
-      },
-    })
   })
 })

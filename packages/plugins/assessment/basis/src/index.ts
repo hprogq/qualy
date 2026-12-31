@@ -34,7 +34,12 @@ import { basisApiGroup } from './api.ts'
 import { keepingLayer } from './charters/exchanges.ts'
 import { readHandler } from './charters/reading.ts'
 import { drawHandler } from './charters/drawing.ts'
-import { ClausePictures, OriginalFiles, PagePictures } from './charters/files.ts'
+import {
+  ClausePictures,
+  OriginalFiles,
+  PagePictures,
+  RoundClausePictures,
+} from './charters/files.ts'
 import { Charters, chartersLayer } from './charters/service.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { drawSourceHandler } from './dictionaries/drawing.ts'
@@ -158,6 +163,15 @@ const plugin = Plugin.define(
     Effect.map(BasisReading, (reading) => ({
       authorize: ({ principal, context, attachmentIds }) =>
         Effect.map(reading.pictures(principal, context.itemId, context.clauseId), (own) =>
+          attachmentIds.filter((id) => own.includes(id)),
+        ),
+    })),
+  ),
+  Storage.readContext(
+    RoundClausePictures,
+    Effect.map(Charters, (charters) => ({
+      authorize: ({ principal, context, attachmentIds }) =>
+        Effect.map(charters.picturesFor(principal, context.batchId, context.clauseId), (own) =>
           attachmentIds.filter((id) => own.includes(id)),
         ),
     })),

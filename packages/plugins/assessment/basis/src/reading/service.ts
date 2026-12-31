@@ -13,13 +13,14 @@ import { boundRows as boundClauses, type BoundRow, saidIn, type Said } from '../
 import { libraryContext } from '../charters/context.ts'
 import { editionOf } from '../charters/db.ts'
 import { picturesOf } from '../charters/drawing.ts'
+import { type Original, originalOf } from '../charters/original.ts'
 import { boundRows as boundDictionaries } from '../dictionaries/binding.ts'
-import type { Lookup, ReadPage } from '../dictionaries/looking.ts'
+import type { Lookup } from '../dictionaries/looking.ts'
+import type { ReadPage } from '../dictionaries/pages.ts'
 import { Dictionaries } from '../dictionaries/service.ts'
 import { CharterNotFound, DictionaryNotFound } from '../errors.ts'
 import { pointsOf } from '../points/db.ts'
 import { listOf, type PointList } from '../points/service.ts'
-import { type Original, originalOf } from './original.ts'
 
 // What a question is judged by, for those who read it and do not run the
 // round it is of.

@@ -1,73 +1,77 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { keepPreviousData } from '@tanstack/react-query'
 import { useLocale } from '@qualy/web-i18n'
-import { useApi, useApiQuery, useRunApi, useUiCollection } from '@qualy/web-runtime'
-import { useQueries, useQuery } from '@qualy/web-runtime/query'
+import { useApi, useRunApi, useUiCollection } from '@qualy/web-runtime'
+import { useQuery } from '@qualy/web-runtime/query'
 import { useSettled } from '@qualy/ui/use-settled'
-import { kindOf, type AtomicSchema, type ChoiceSchema } from '@qualy/value-schema'
+import type { AtomicSchema, ChoiceSchema } from '@qualy/value-schema'
 import { type FieldDraft as ValueDraft } from '@qualy/web-value-form/model'
 
 import { LOOKUP_REF, tableOf } from '../../../scoring/score-table.ts'
-import { calculatorAuthoringOptions, type QuestionProposal } from '../../../surfaces.ts'
+import {
+  calculatorAuthoringOptions,
+  type HeldPart,
+  type QuestionProposal,
+} from '../../../surfaces.ts'
 import { assessmentApi } from '../../api.ts'
 import { FIXED_REF } from '../../../scoring/configuration.ts'
 import { type ItemDto } from '../../entry/model.ts'
-import { settled, type Composition } from '../compositions.ts'
+import { settled, type Composition, type HeldParts, type Sent } from '../compositions.ts'
+import { useContract } from '../use-contract.ts'
 import { type ItemOptions } from '../options.ts'
-import { type StageDraft } from '../StageSheet.tsx'
+import type { StageDraft } from './draft/shape.ts'
 import {
   partedFromBrought,
   rejoinedWithBrought,
-  withConditionDetermined,
   withTable,
   type Brought,
 } from '../table/conditions.ts'
 import { blankTable } from '../table/edits.ts'
 import { tableIn } from '../table/scoring.ts'
-import { coverageKeyOf, coverageRequestsOf } from './coverage.ts'
-import {
-  admittedSchemaOf,
-  describedRefinement,
-  fieldFromSchema,
-  fieldTypeOf,
-  freshRecognition,
-  parameterSchemaOf,
-} from './draft/schema.ts'
+import { admittedSchemaOf, describedRefinement, parameterSchemaOf } from './draft/schema.ts'
 import {
   blankField,
-  blankStage,
-  type Contract,
   type Draft,
   type FieldDraft,
   type FieldType,
-  handleFor,
   linkOf,
   type Mode,
   nextKey,
   nextOptionKey,
   type RecognitionDraft,
-  recognitionRows,
   type ScoringDraft,
-  withoutField,
 } from './draft/shape.ts'
+import {
+  asAutomatic,
+  asConstant,
+  asDetermined,
+  asDirect,
+  fittedTo,
+  fromAutomatic,
+  type Taken,
+  withFiling,
+  withoutFiling,
+} from './draft/handing.ts'
 import { broughtBack, draftOf, draftProposed, type QuestionVersion } from './draft/reading.ts'
 import { mergedProblems } from './draft/problem.ts'
-import { problemsFromIssues, type ServerIssue, type Standing } from './draft/server-issues.ts'
+import {
+  partIssue,
+  problemsFromIssues,
+  type ServerIssue,
+  type Standing,
+} from './draft/server-issues.ts'
 import { problemsOf } from './draft/checks.ts'
-import { spelled, stagesOn, stated, withStageAt } from './draft/writing.ts'
-import { staffingProblems } from './problems.ts'
+import { stated, withStageAt } from './draft/writing.ts'
 import { ownSteps } from './routes.ts'
-import { asksContract, calculatorOf, checkRead, contractRead, ownContract } from './reads.ts'
-import { type LinkVerdict } from './words.ts'
-import * as m from '#messages'
+import { calculatorOf, checkRead } from './reads.ts'
 
 // One question as it is being composed: what has been typed, what the
 // server makes of it, what still stands between it and a save, and every
-// act the form offers on it.
+// act its pages offer on it.
 //
-// No part of it draws anything. The form, the bar over it and the panels
-// that open beside it read the same composition, and a change made in one
-// is a change all of them show.
+// No part of it draws anything. The pages it is set up on, the rail beside
+// them and whatever opens over them read the same composition, and a change
+// made on one is a change all of them show.
 //
 // `base` is the saved question the draft was taken from, and everything that
 // compares - whether something changed, which plain facts a save has to
@@ -77,6 +81,7 @@ import * as m from '#messages'
 // passed off as an edit of the next.
 
 const NO_STANDING: readonly Standing[] = []
+const NOTHING_HELD: HeldParts = {}
 
 /** a way of scoring as it was left when another was chosen, with the fields that went with it */
 interface SetAside {
@@ -84,31 +89,11 @@ interface SetAside {
   readonly brought: readonly Brought[]
 }
 
-export type ContractState =
-  | { kind: 'idle' }
-  | { kind: 'pending' }
-  | { kind: 'refused' }
-  | { kind: 'unavailable' }
-  | { kind: 'ready' }
-
-/** a panel open over the form */
-export type OpenSheet =
-  | { kind: 'recognition'; handle: string }
-  | { kind: 'field'; key: string }
-  | { kind: 'new-field' }
-  // `fresh` is a step being composed: it is not in the chain until it is
-  // whole, and `at` is the place in its route it was asked for
-  | { kind: 'stage'; key: string; fresh?: StageDraft; at?: number }
-
-/** something asked before a change that takes more than itself with it */
-export type Ask =
-  | { kind: 'delete-field'; key: string }
-  | { kind: 'disable-option'; key: string; optionId: string }
-  | { kind: 'to-direct'; handles: readonly string[] }
-  | { kind: 'to-automatic'; parameters: readonly string[] }
-  | { kind: 'replace-route'; stages: readonly StageDraft[] }
-  | { kind: 'adjust'; handle: string; fieldId: string }
-  | { kind: 'mapping'; handle: string; fieldId: string }
+/** a field and a determination that become one, once it is said which option is which */
+export interface Matching {
+  readonly handle: string
+  readonly fieldId: string
+}
 
 /** what a question is besides its configuration, which the version check does not cover */
 interface Plain {
@@ -154,7 +139,6 @@ const versionOf = (item: ItemDto): number => item.currentRevision?.revisionNo ??
 
 export function useQuestion({
   batchId,
-  batchStatus,
   item: latest,
   groups,
   options,
@@ -162,7 +146,6 @@ export function useQuestion({
   blank,
 }: {
   batchId: string
-  batchStatus: string
   /** the question as the round's list last had it; null until it is in there */
   item: ItemDto | null
   groups: readonly { id: string; name: string }[]
@@ -174,7 +157,6 @@ export function useQuestion({
 }) {
   const api = useApi(assessmentApi)
   const run = useRunApi()
-  const query = useApiQuery(assessmentApi)
   const locale = useLocale()
 
   const [work, setWork] = useState<Composition>(
@@ -184,22 +166,31 @@ export function useQuestion({
         ? { draft: blank, base: null, opening: blank }
         : { draft: draftOf(latest, groups, options), base: latest, opening: null }),
   )
-  const { draft, base: item, opening, proposed } = work
+  const { draft, base: item, opening, proposed, parts = NOTHING_HELD } = work
   const setDraft = (next: SetStateAction<Draft>) =>
     setWork((was) => {
       const now = typeof next === 'function' ? next(was.draft) : next
       return now === was.draft ? was : { ...was, draft: now }
     })
+  /** what another plugin keeps of it as it was changed here, or nothing of it any more */
+  const onPart = (key: string, held: HeldPart | null) =>
+    setWork((was) => {
+      const { [key]: before, ...others } = was.parts ?? NOTHING_HELD
+      if (held === null && before === undefined) return was
+      const now = held === null ? others : { ...others, [key]: held }
+      return { ...was, parts: Object.keys(now).length === 0 ? undefined : now }
+    })
   /** where the question stands in its own life, which moves without a new version */
   const status = latest?.status ?? item?.status ?? null
 
-  const [sheet, setSheet] = useState<OpenSheet | null>(null)
-  const [ask, setAsk] = useState<Ask | null>(null)
+  const [matching, setMatching] = useState<Matching | null>(null)
   // what a save was refused for, and the composition it was refused on
   const [refusal, setRefusal] = useState<{
     at: string
     when: number
     issues: readonly ServerIssue[]
+    /** what others kept of it then */
+    parts: Readonly<Record<string, HeldPart>>
   } | null>(null)
   const patch = (next: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...next }))
   const patchScoring = (
@@ -299,41 +290,23 @@ export function useQuestion({
       }
     })
 
-  // asked a beat after the typing stops: the form only decides which
-  // fields may feed a parameter, and re-asking on every letter rebuilt the
-  // parameter list under the hand that was typing
-  const contractAsk = contractRead(batchId, draft, item, locale)
-  const askedForm = useSettled(contractAsk.form, 500)
-  const contractQuery = useQuery({
-    queryKey: contractAsk.keyOf(askedForm),
-    queryFn: () =>
-      run(api.assessment.previewScoring({ params: { batchId }, payload: contractAsk.payload })),
-    enabled: asksContract(draft),
-    placeholderData: keepPreviousData,
-  })
-  const unnamed = m.items_conditionUnnamed()
-  const readHere = useMemo(() => ownContract(draft.scoring, unnamed), [draft.scoring, unnamed])
-  const calculatorConfigured = draft.scoring.method !== 'calculated' || draft.scoring.configured
-  const contract =
-    readHere ??
-    (calculatorConfigured ? ((contractQuery.data as Contract | undefined) ?? null) : null)
-  const contractFailed = readHere === null && contractQuery.isError
-  const contractState: ContractState =
-    draft.scoring.method !== 'calculated' || !draft.scoring.configured
-      ? { kind: 'idle' }
-      : readHere !== null
-        ? { kind: 'ready' }
-        : contractQuery.isError
-          ? {
-              kind:
-                (contractQuery.error as { _tag?: string } | null)?._tag ===
-                'ASSESSMENT_ITEM_CONFIG_INVALID'
-                  ? 'refused'
-                  : 'unavailable',
-            }
-          : contractQuery.isSuccess
-            ? { kind: 'ready' }
-            : { kind: 'pending' }
+  const {
+    contract,
+    state: contractState,
+    failed: contractFailed,
+    configured: calculatorConfigured,
+    exact: contractExact,
+  } = useContract(batchId, draft, item)
+  const taken: Taken = { contract, locale }
+  // another version of a formula may take other things: what it asks for no
+  // more goes, and what is new to it waits for a value
+  const { touched } = draft.scoring.method === 'calculated' ? draft.scoring : { touched: false }
+  useEffect(() => {
+    if (!touched || contract === null || !contractExact) return
+    setDraft((previous) => fittedTo(previous, { contract, locale }))
+    // once for each contract: what is typed in the meantime changes none of it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touched, contract, contractExact])
 
   const local = useMemo(
     () => problemsOf({ draft, options, contract, contractRefused: contractFailed, locale }),
@@ -366,7 +339,16 @@ export function useQuestion({
   // so the last answer is good until a newer one replaces it
   const standing =
     (checkQuery.data as { standing?: readonly Standing[] } | undefined)?.standing ?? NO_STANDING
-  const serverIssues = ((): readonly ServerIssue[] => {
+  // What a save was refused for is of the composition, or of what somebody else
+  // keeps of the question. Nobody reads that before a save, so the save's word
+  // on it stands until it is changed.
+  const refusedIn = ({ path }: ServerIssue) =>
+    partIssue(path, Object.keys(refusal?.parts ?? NOTHING_HELD))?.part
+  const ofParts = (refusal?.issues ?? []).filter((one) => {
+    const part = refusedIn(one)
+    return part !== undefined && refusal?.parts[part] === parts[part]
+  })
+  const ofComposition = (): readonly ServerIssue[] => {
     if (!legible) return []
     const checked = (checkQuery.data as { issues: readonly ServerIssue[] } | undefined)?.issues
     const fresh =
@@ -376,42 +358,31 @@ export function useQuestion({
       // stands; a reading taken since adds the handles a save cannot name
       const since = fresh && checkQuery.dataUpdatedAt >= refusal.when ? (checked ?? []) : []
       const said = new Set(since.map((one) => `${one.path}\n${one.reason}`))
-      return [...since, ...refusal.issues.filter((one) => !said.has(`${one.path}\n${one.reason}`))]
+      return [
+        ...since,
+        ...refusal.issues.filter(
+          (one) => refusedIn(one) === undefined && !said.has(`${one.path}\n${one.reason}`),
+        ),
+      ]
     }
     // the newest word on exactly what is on screen
     if (fresh) return checked ?? []
     // the reading cannot be had: what was said of another composition is dropped
     if (checkQuery.isError) return []
     // a newer answer is on its way; until it lands, what was last said stands
-    return checked ?? refusal?.issues ?? []
-  })()
+    return checked ?? refusal?.issues.filter((one) => refusedIn(one) === undefined) ?? []
+  }
+  const serverIssues = [...ofComposition(), ...ofParts]
+  const keepers = Object.keys(parts)
   const server = useMemo(
-    () => problemsFromIssues({ draft, contract, locale, issues: serverIssues }),
+    () => problemsFromIssues({ draft, contract, locale, parts: keepers, issues: serverIssues }),
     // the issues are compared by what they say, not by which array holds them
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [draft, contract, locale, JSON.stringify(serverIssues)],
+    [draft, contract, locale, keepers.join(' '), JSON.stringify(serverIssues)],
   )
-  const coverageRequests = coverageRequestsOf(batchId, draft.stages)
-  const coverage = useQueries({
-    queries: coverageRequests.map(({ input }) => ({
-      ...query.assessment.reviewCoverage.queryOptions(input),
-      refetchInterval: 60_000,
-    })),
-  })
-  /** the units a level and its roles are asked in, and how many have nobody; undefined until read */
-  const covered = (key: string | null): { units: number; missing: number } | undefined => {
-    const nodes = coverage[coverageRequests.findIndex((one) => one.key === key)]?.data?.nodes
-    return nodes === undefined
-      ? undefined
-      : { units: nodes.length, missing: nodes.filter((node) => node.reviewers === 0).length }
-  }
-  const problems = mergedProblems(
-    mergedProblems(local, server.placed),
-    staffingProblems(draft.stages, (key) => covered(key)?.missing ?? 0),
-  )
-  const wrong = problems.some((one) => one.tone === 'error')
+  const problems = mergedProblems(local, server.placed)
 
-  // ---- whether anything is unsaved, and the reason a live change needs ----
+  // ---- whether anything is unsaved -----------------------------------------
   const wasSaid = useMemo(
     () => (item === null ? null : stated(draftOf(item, groups, options), item, contract, locale)),
     [item, groups, options, contract, locale],
@@ -419,26 +390,19 @@ export function useQuestion({
   const said = stated(draft, item, contract, locale)
   // a question never saved is measured against how it opened, so one that was
   // opened and left alone is not something to lose
+  const besides = Object.keys(parts).length > 0
   const dirty =
-    wasSaid !== null
+    besides ||
+    (wasSaid !== null
       ? said !== wasSaid
-      : opening !== null && said !== stated(opening, null, contract, locale)
+      : opening !== null && said !== stated(opening, null, contract, locale))
   // what a proposal filled in is nobody's work here until something is
   // written into it: it can go the way it came, with nothing to ask
   const proposedSaid = useMemo(
     () => (proposed === undefined ? null : stated(proposed.draft, item, contract, locale)),
     [proposed, item, contract, locale],
   )
-  const written = dirty && said !== proposedSaid
-  const scoringMoved =
-    item?.currentRevision !== null &&
-    item?.currentRevision !== undefined &&
-    spelled(checkAsk.payload.config.scoringConfig) !== spelled(item.currentRevision.scoringConfig)
-  const needsReason =
-    status === 'active' &&
-    batchStatus === 'active' &&
-    (scoringMoved || (item !== null && draft.scoreGroupId !== item.scoreGroupId))
-
+  const written = dirty && (besides || said !== proposedSaid)
   // The round's list has been read again. What it says of this question is
   // taken over at once where nothing here would be written over. An answer
   // older than the version in hand is a read that left before the save it
@@ -465,10 +429,31 @@ export function useQuestion({
 
   // ---- fields -------------------------------------------------------------
   const patchField = (key: string, next: FieldDraft) =>
-    setDraft((previous) => ({
-      ...previous,
-      fields: previous.fields.map((field) => (field.key === key ? next : field)),
-    }))
+    setDraft((previous) => {
+      const was = previous.fields.find((field) => field.key === key)
+      const own = (one: FieldDraft | undefined) =>
+        one === undefined ? '' : JSON.stringify({ ...one, required: false })
+      const fields = previous.fields.map((field) => (field.key === key ? next : field))
+      const { scoring } = previous
+      const linked =
+        scoring.method === 'calculated' && own(was) !== own(next)
+          ? Object.entries(scoring.recognitions).find(([, one]) => one.fieldId === was?.id)
+          : undefined
+      // what somebody has written into stays when the two are parted
+      return scoring.method !== 'calculated' || linked?.[1].brought !== true
+        ? { ...previous, fields }
+        : {
+            ...previous,
+            fields,
+            scoring: {
+              ...scoring,
+              recognitions: {
+                ...scoring.recognitions,
+                [linked[0]]: { ...linked[1], brought: false },
+              },
+            },
+          }
+    })
   /** a different type is a different field: nothing filed carries over */
   const retypeField = (key: string, type: FieldType) => {
     const minted = nextKey()
@@ -485,9 +470,6 @@ export function useQuestion({
           : field,
       ),
     }))
-    setSheet((open) =>
-      open?.kind === 'field' && open.key === key ? { kind: 'field', key: minted } : open,
-    )
   }
   const storedOptionIds = useMemo(() => {
     const ids = new Set<string>()
@@ -539,71 +521,21 @@ export function useQuestion({
         : { recognitions: { ...scoring.recognitions, [handle]: { ...current, refinement } } }
     })
 
-  /** the shape a linked field would keep if it stood alone */
-  const standaloneField = (
-    field: FieldDraft,
-    recognition: RecognitionDraft,
-    parameter: AtomicSchema,
-  ): FieldDraft => {
-    const admitted = admittedSchemaOf(recognition, parameter)
-    // its own name and hint stay: a linked field was never called by the
-    // determination's name, so there is nothing to give back
-    return {
-      ...fieldFromSchema(admitted, field, locale),
-      label: field.label.trim() === '' ? recognition.label : field.label,
-      description: field.description.trim() === '' ? recognition.description : field.description,
-    }
-  }
-  /**
-   * The form with whatever fed a determination left on it as a field of its
-   * own, which is what taking the link away means wherever it is done.
-   */
-  const released = (fields: FieldDraft[], handle: string): FieldDraft[] => {
-    const recognition = recognitionOf(handle)
-    const seat = parameterOf(handle)
-    if (recognition === undefined || seat === undefined || recognition.fieldId === null) {
-      return fields
-    }
-    return fields.map((field) =>
-      field.id === recognition.fieldId ? standaloneField(field, recognition, seat.schema) : field,
-    )
-  }
-  const linkNewField = (handle: string) => {
-    const recognition = recognitionOf(handle)
-    const seat = parameterOf(handle)
-    if (recognition === undefined || seat === undefined) return
-    const admitted = admittedSchemaOf(recognition, seat.schema)
-    const key = nextKey()
-    const field: FieldDraft = {
-      ...fieldFromSchema(admitted, blankField(fieldTypeOf(kindOf(admitted)), key), locale),
-      label: recognition.label,
-      description: recognition.description,
-      required: true,
-    }
-    setDraft((previous) => ({
-      ...previous,
-      fields: [...released(previous.fields, handle), field],
-    }))
-    patchRecognition(handle, { fieldId: field.id })
-  }
+  /** it is asked on the form as well, by a field of its own */
+  const linkNewField = (handle: string) =>
+    setDraft((previous) => withFiling(previous, handle, taken))
+  /** and by one that is there already */
   const linkField = (handle: string, fieldId: string) => {
-    setDraft((previous) => ({
-      ...previous,
-      fields: released(previous.fields, handle).map((one) =>
-        one.id === fieldId && previous.mode === 'direct' ? { ...one, required: true } : one,
-      ),
-    }))
+    setDraft((previous) => {
+      const left = withoutFiling(previous, handle, taken)
+      return {
+        ...left,
+        fields: left.fields.map((one) =>
+          one.id === fieldId && previous.mode === 'direct' ? { ...one, required: true } : one,
+        ),
+      }
+    })
     patchRecognition(handle, { fieldId })
-  }
-  const linkExisting = (handle: string, fieldId: string, verdict: LinkVerdict) => {
-    const field = draft.fields.find((one) => one.id === fieldId)
-    if (field === undefined) return
-    if (verdict.kind === 'fits') {
-      linkField(handle, fieldId)
-      return
-    }
-    if (field.type === 'choice') setAsk({ kind: 'mapping', handle, fieldId })
-    else setAsk({ kind: 'adjust', handle, fieldId })
   }
   const applyMapping = (
     handle: string,
@@ -633,12 +565,9 @@ export function useQuestion({
       }),
     }))
     linkField(handle, fieldId)
-    setAsk(null)
+    setMatching(null)
   }
-  const unlink = (handle: string) => {
-    setDraft((previous) => ({ ...previous, fields: released(previous.fields, handle) }))
-    patchRecognition(handle, { fieldId: null })
-  }
+  const unlink = (handle: string) => setDraft((previous) => withoutFiling(previous, handle, taken))
   /** the field goes, and a determination that started from it starts from nothing */
   const removeField = (key: string) => {
     const link = linkOf(draft, contract, draft.fields.find((one) => one.key === key)?.id ?? '')
@@ -650,90 +579,29 @@ export function useQuestion({
         previous.fields.some((one) => one.key !== key && one.id === id),
       ),
     }))
-    setSheet((open) => (open?.kind === 'field' && open.key === key ? null : open))
   }
-  const disableOption = (key: string, optionId: string) =>
-    setDraft((previous) => ({
-      ...previous,
-      fields: previous.fields.map((field) =>
-        field.key === key
-          ? {
-              ...field,
-              options: field.options.map((one) =>
-                one.id === optionId ? { ...one, enabled: false } : one,
-              ),
-            }
-          : field,
-      ),
-    }))
-
   /** what feeds a parameter, chosen in its row */
-  const onSource = (parameter: string, source: 'recognition' | 'constant' | 'filed') => {
-    if (draft.scoring.method !== 'calculated') return
-    const binding = draft.scoring.bindings[parameter]
-    if (source === 'constant') {
-      if (binding?.kind === 'constant') return
-      const handle = binding?.kind === 'recognition' ? binding.handle : null
-      if (handle !== null) {
-        const recognition = recognitionOf(handle)
-        setDraft((previous) =>
-          recognition?.brought === true && recognition.fieldId !== null
-            ? withoutField(previous, recognition.fieldId)
-            : { ...previous, fields: released(previous.fields, handle) },
-        )
-      }
-      patchScoring((scoring) => {
-        const recognitions = { ...scoring.recognitions }
-        if (handle !== null) delete recognitions[handle]
-        return {
-          recognitions,
-          bindings: { ...scoring.bindings, [parameter]: { kind: 'constant', value: undefined } },
-        }
-      })
-      return
-    }
-    if (binding?.kind === 'recognition') return
-    // a condition of a table starts over the way it was first put there
-    if (tableIn(draft.scoring) !== null) {
-      setDraft((previous) => withConditionDetermined(previous, parameter))
-      return
-    }
-    const handle = handleFor(parameter)
-    patchScoring((scoring) => ({
-      recognitions: {
-        ...scoring.recognitions,
-        [handle]: freshRecognition(contract, parameter, locale),
-      },
-      bindings: { ...scoring.bindings, [parameter]: { kind: 'recognition', handle } },
-    }))
-    if (source === 'filed') {
-      // under direct handling the form IS the determination's source, so
-      // the field is minted with it; the state update above has not landed
-      // yet, so the field is shaped from the same contract directly
-      const schema = parameterSchemaOf(contract, parameter)
-      if (schema === undefined) return
-      const key = nextKey()
-      const fresh = freshRecognition(contract, parameter, locale)
-      const field: FieldDraft = {
-        ...fieldFromSchema(schema, blankField(fieldTypeOf(kindOf(schema)), key), locale),
-        label: fresh.label,
-        description: fresh.description,
-        required: true,
-      }
-      setDraft((previous) => ({ ...previous, fields: [...previous.fields, field] }))
-      patchScoring((scoring) => {
-        const current = scoring.recognitions[handle]
-        return current === undefined
-          ? {}
-          : {
-              recognitions: {
-                ...scoring.recognitions,
-                [handle]: { ...current, fieldId: field.id },
-              },
-            }
-      })
-    }
-  }
+  const onSource = (parameter: string, source: 'recognition' | 'constant' | 'filed') =>
+    setDraft((previous) =>
+      (source === 'constant' ? asConstant : asDetermined)(previous, parameter, taken),
+    )
+  /** the same for several of them at once */
+  const onSources = (parameters: readonly string[], source: 'recognition' | 'constant') =>
+    setDraft((previous) =>
+      parameters.reduce(
+        (so, parameter) =>
+          (source === 'constant' ? asConstant : asDetermined)(so, parameter, taken),
+        previous,
+      ),
+    )
+  /** determinations asked on the form as well, or not any more */
+  const onFilings = (handles: readonly string[], linked: boolean) =>
+    setDraft((previous) =>
+      handles.reduce(
+        (so, handle) => (linked ? withFiling : withoutFiling)(so, handle, taken),
+        previous,
+      ),
+    )
   const onConstant = (parameter: string, value: ValueDraft) =>
     patchScoring((scoring) => {
       const binding = scoring.bindings[parameter]
@@ -742,68 +610,22 @@ export function useQuestion({
         : {}
     })
 
-  // ---- the handling, and the migrations a change of it asks first ---------
-  const setMode = (next: Mode) => {
-    if (next === draft.mode) return
-    if (next === 'automatic') {
-      const determined = recognitionRows(draft, contract).map((row) => row.parameter)
-      if (determined.length > 0) {
-        setAsk({ kind: 'to-automatic', parameters: determined })
-        return
-      }
-      patch({ mode: 'automatic' })
-      return
-    }
-    const doors = draft.participant || draft.administrative ? {} : { participant: true }
-    if (next === 'direct') {
-      const unlinked = recognitionRows(draft, contract).filter(
-        (row) => row.recognition.fieldId === null,
-      )
-      if (unlinked.length > 0) {
-        setAsk({ kind: 'to-direct', handles: unlinked.map((row) => row.handle) })
-        return
-      }
-      const linkedIds = new Set(
-        recognitionRows(draft, contract).map((row) => row.recognition.fieldId),
-      )
-      setDraft((previous) => ({
-        ...previous,
-        ...doors,
-        mode: 'direct',
-        fields: previous.fields.map((field) =>
-          linkedIds.has(field.id) ? { ...field, required: true } : field,
-        ),
-      }))
-      return
-    }
-    patch({ ...doors, mode: next })
-  }
-
-  /** taking effect on submission, once every determination has a field of its own to start from */
-  const toDirect = (handles: readonly string[]) => {
-    for (const handle of handles) linkNewField(handle)
-    const linked = new Set(recognitionRows(draft, contract).map((row) => row.recognition.fieldId))
-    setDraft((previous) => ({
-      ...previous,
-      mode: 'direct',
-      ...(previous.participant || previous.administrative ? {} : { participant: true }),
-      fields: previous.fields.map((field) =>
-        linked.has(field.id) ? { ...field, required: true } : field,
-      ),
-    }))
-  }
+  // ---- the handling ---------------------------------------------------------
+  // What another way of handling has no use for goes, and is there as it was
+  // when it comes back to this one.
+  const setMode = (next: Mode) =>
+    setDraft((previous) => {
+      if (next === previous.mode) return previous
+      if (next === 'automatic') return asAutomatic(previous, taken)
+      const open =
+        previous.participant || previous.administrative
+          ? previous
+          : { ...previous, participant: true }
+      if (previous.mode === 'automatic') return fromAutomatic(open, next, taken)
+      return next === 'direct' ? asDirect(open, taken) : { ...open, mode: next }
+    })
 
   // ---- review steps -------------------------------------------------------
-  /** a new step is composed in its panel; the chain does not hold it yet */
-  const addStage = (chain: 'normal' | 'escalation', at?: number) => {
-    const stage = blankStage(options, chain)
-    setSheet({
-      kind: 'stage',
-      key: stage.key,
-      fresh: stage,
-      at: at ?? stagesOn(draft, chain).length,
-    })
-  }
   /** a whole step, put at the place chosen for it in its own route */
   const applyStage = (next: StageDraft, at: number) =>
     setDraft((previous) => ({ ...previous, stages: withStageAt(previous.stages, next, at) }))
@@ -818,13 +640,12 @@ export function useQuestion({
 
   // ---- what the server has said since -------------------------------------
   /** the question as it was saved, taken as the version composed against from here on */
-  const settle = (saved: ItemDto, sent: Draft) => {
+  const settle = (saved: ItemDto, sent: Sent) => {
     // A saved method may remove old determination identities. Only restore
     // alternatives composed since that save, never a stale stored identity.
     calculatorDrafts.current = { itemId: saved.id, methods: new Map() }
     setRefusal(null)
     setOvertaken(false)
-    setSheet(null)
     setWork((was) => settled(was, saved, sent, { groups, options }))
   }
   /** the question as anything here last had it from the server */
@@ -834,14 +655,12 @@ export function useQuestion({
     calculatorDrafts.current = { itemId: saved.id, methods: new Map() }
     setRefusal(null)
     setOvertaken(false)
-    setSheet(null)
     setWork({ draft: draftOf(saved, groups, options), base: saved, opening: null })
   }
   /** an earlier version put back into the form, to be read over and saved like any other edit */
   const putBack = (version: QuestionVersion) => {
     if (item === null) return
     calculatorDrafts.current = { itemId: item.id, methods: new Map() }
-    setSheet(null)
     setDraft((was) => broughtBack(was, item, version, groups, options))
   }
   /** what is unsaved is let go */
@@ -864,9 +683,9 @@ export function useQuestion({
   }
   /** a save was refused for these; answers which of them the form has no place for */
   const refuse = (issues: readonly ServerIssue[]) => {
-    const read = problemsFromIssues({ draft, contract, locale, issues })
+    const read = problemsFromIssues({ draft, contract, locale, parts: keepers, issues })
     if (read.placed.length > 0) {
-      setRefusal({ at: checkAsk.saying, when: Date.now(), issues })
+      setRefusal({ at: checkAsk.saying, when: Date.now(), issues, parts })
       // the live reading names a new determination by the handle this
       // screen holds it under; a save names it by an id nobody here has
       void checkQuery.refetch()
@@ -876,7 +695,6 @@ export function useQuestion({
 
   return {
     batchId,
-    batchStatus,
     options,
     groups,
     locale,
@@ -884,6 +702,7 @@ export function useQuestion({
     draft,
     /** the saved version this is composed against */
     item,
+    /** and the one the round has now, which may be a later one */
     newest,
     status,
     /** somebody else saved a newer version under what is unsaved here */
@@ -893,23 +712,21 @@ export function useQuestion({
     written,
     /** a change somebody proposes that the form was filled in from */
     proposed: proposed?.by,
-    needsReason,
     calculators,
     chosenCalculator,
     contract,
     contractState,
-    /** the composition as a save would send it */
+    /** what other plugins keep of it that was changed here, by the name of each */
+    parts,
+    onPart,
+    /** the composition as a save would send it, short of what others keep of it */
     config: checkAsk.payload.config,
     itemType: checkAsk.payload.itemType,
     problems,
-    wrong,
     standing,
     storedOptionIds,
-    coverageOf: (stage: StageDraft) => covered(coverageKeyOf(stage)),
-    sheet,
-    ask,
-    setSheet,
-    setAsk,
+    matching,
+    setMatching,
     setDraft,
     patch,
     onCalculatorSelect,
@@ -921,17 +738,15 @@ export function useQuestion({
     patchField,
     retypeField,
     removeField,
-    disableOption,
     linkNewField,
     linkField,
-    linkExisting,
     applyMapping,
     unlink,
     onSource,
+    onSources,
+    onFilings,
     onConstant,
     setMode,
-    toDirect,
-    addStage,
     applyStage,
     removeStage,
     takeRoute,

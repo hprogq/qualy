@@ -33,8 +33,8 @@ const styles = stylex.create({
   // a heading gives it no room of its own
   over: {
     position: 'absolute',
-    insetInlineEnd: 2,
-    insetBlockStart: 6,
+    insetInlineEnd: 4,
+    insetBlockStart: 'calc(50% - 12px)',
     borderRadius: 6,
     backgroundColor: tokens.surfaceInset,
   },

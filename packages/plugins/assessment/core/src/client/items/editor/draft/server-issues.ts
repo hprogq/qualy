@@ -50,6 +50,8 @@ interface Submitted {
   readonly draft: Draft
   readonly contract: Contract | null
   readonly locale: string
+  /** the names other plugins keep something of it under */
+  readonly parts?: readonly string[]
 }
 
 type Calculated = Extract<ScoringDraft, { method: 'calculated' }>
@@ -66,6 +68,7 @@ export const problemsFromIssues = ({
   for (const issue of issues) {
     if (issue.reason === 'strands-existing-recognition') continue
     const found = PLACES.map((place) => place(submitted, issue)).find((one) => one !== undefined)
+    if (found === 'unsaid') continue
     if (found === undefined || found === 'nowhere') {
       loose.push({ path: issue.path, reason: issue.reason })
     } else {
@@ -75,11 +78,11 @@ export const problemsFromIssues = ({
   return { placed, loose }
 }
 
-/** where a reason is said; nothing when the path is not this part's, and `nowhere` when it is and there is no such place */
+/** where a reason is said; nothing when the path is not this part's, `nowhere` when it is and there is no such place, and `unsaid` where it says nothing new */
 type Place = (
   submitted: Submitted,
   issue: ServerIssue,
-) => Omit<EditorProblem, 'tone' | 'reason'> | 'nowhere' | undefined
+) => Omit<EditorProblem, 'tone' | 'reason'> | 'nowhere' | 'unsaid' | undefined
 
 const calculatedIn = ({ draft }: Submitted): Calculated | null =>
   draft.scoring.method === 'calculated' ? draft.scoring : null
@@ -225,6 +228,12 @@ const ofDetermination: Place = (submitted, issue): ReturnType<Place> => {
     return { ...row, code, values: { count, names } }
   }
   if (row === undefined) return 'nowhere'
+  // A form with something unfinished in it is not read at all, and then every
+  // link into it is said to lead nowhere. Whether the field is there is seen
+  // here, and what is unfinished is said where it is.
+  const linked = handle === undefined ? null : recognitions[handle]?.fieldId
+  if (reason === 'default-field-unknown' && submitted.draft.fields.some(({ id }) => id === linked))
+    return 'unsaid'
   return {
     ...row,
     code:
@@ -294,13 +303,25 @@ const ofRoute: Place = (_, { path, reason }) => {
     : { block, code: 'policy-refused' }
 }
 
+/** the plugin that something refused is kept by, and where in that it is */
+export const partIssue = (path: string, parts: readonly string[]) => {
+  const part = parts.find((key) => path.startsWith(`parts.${key}.`))
+  return part === undefined ? undefined : { part, at: path.slice(`parts.${part}.`.length) }
+}
+
+/** what exactly is wrong with it, whoever keeps it says where it stands */
+const ofPart: Place = ({ parts = [] }, { path }) => {
+  const found = partIssue(path, parts)
+  return found && { block: 'basis', code: 'part-refused', entity: { kind: 'part', ...found } }
+}
+
 /** everything that is one setting, or refused as a whole */
 const ofSetting: Place = ({ draft }, { path, reason }) => {
   if (path === 'entryChannels') {
     const frozen = reason === 'entry-channels-frozen'
     return { block: 'channels', code: frozen ? 'channels-frozen' : 'channels-required' }
   }
-  if (path === 'scoreGroupId') return { block: 'basics', code: 'group-gone' }
+  if (path === 'scoreGroupId') return { block: 'group', code: 'group-gone' }
   if (path === 'itemType') {
     const frozen = reason === 'item-type-frozen'
     return { block: 'mode', code: frozen ? 'mode-frozen' : 'mode-unavailable' }
@@ -341,4 +362,12 @@ const ofSetting: Place = ({ draft }, { path, reason }) => {
 }
 
 /** the first that knows the path has it */
-const PLACES: readonly Place[] = [ofBinding, ofDetermination, ofField, ofStep, ofRoute, ofSetting]
+const PLACES: readonly Place[] = [
+  ofBinding,
+  ofDetermination,
+  ofField,
+  ofStep,
+  ofRoute,
+  ofPart,
+  ofSetting,
+]

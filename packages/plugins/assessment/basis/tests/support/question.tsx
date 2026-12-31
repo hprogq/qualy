@@ -21,10 +21,14 @@ export const ITEM = { id: idOf('d100', 1), title: '记录整理' }
 export const charterOf = (at: number, title: string): RoundCharter => ({
   id: idOf('c100', at),
   editionId: idOf('c200', at),
+  number: 1,
+  label: null,
   title,
   code: null,
   unit: '记录委员会',
 })
+/** the day everything here went out, where nothing else is said */
+export const PUBLISHED = '2026-01-05T02:00:00.000Z'
 
 const HANDBOOK = charterOf(1, '记录办法')
 export const CHARTERS = [HANDBOOK, charterOf(2, '归档细则')] as const
@@ -54,8 +58,9 @@ export const found = (
 
 export const bound = (of: FoundClause, more: Partial<BoundClause> = {}): BoundClause => ({
   ...of,
+  editionId: idOf('c200', CHARTERS.findIndex(({ id }) => id === of.charterId) + 1),
   code: null,
-  edition: { number: 1, label: null },
+  edition: { number: 1, label: null, publishedAt: PUBLISHED },
   withdrawn: false,
   open: false,
   later: null,
@@ -79,6 +84,7 @@ export const dictionary = (
   editionId: idOf('d400', at),
   number: 1,
   label: null,
+  publishedAt: PUBLISHED,
   name,
   unit: '记录委员会',
   rows: 224,
@@ -106,7 +112,14 @@ interface Given {
   readonly rows?: readonly LookedUp[]
   /** and what stands in it altogether */
   readonly whole?: readonly LookedUp[]
+  /** what is otherwise in the later edition of a dictionary */
+  readonly rowChanges?: readonly RowChange[]
 }
+type RowChange = ApiResult<
+  typeof basisApi,
+  'assessmentBasis',
+  'listRoundDictionaryChanges'
+>['items'][number]
 type LookedUp = ApiResult<typeof basisApi, 'assessmentBasis', 'lookUpForClaim'>['rows'][number]
 
 /** the columns every list here has */
@@ -133,8 +146,8 @@ export const questionServer = (given: Given = {}) => {
   const shelf = given.shelf ?? []
   let round = given.round ?? []
   let points = given.points ?? []
-  let clauses = given.clauses ?? []
-  let dictionaries = given.dictionaries ?? []
+  const clauses = given.clauses ?? []
+  const dictionaries = given.dictionaries ?? []
   let written = 0
   /** another word for every list that is not the one before */
   const tokenOf = (list: readonly unknown[]) =>
@@ -169,6 +182,16 @@ export const questionServer = (given: Given = {}) => {
       ...clause,
       opens: given.open ?? false,
     }))
+  const original = () => ({
+    charter: HANDBOOK.title,
+    fileName: '记录办法.txt',
+    pages: [],
+    lines: [
+      { text: '记录办法', level: 1, own: false },
+      { text: '第三条 每次记录不少于 2 小时。', own: true },
+      { text: '第四条 全年不超过 90 小时。', own: false },
+    ],
+  })
   const lists = () => dictionaries.map(({ id, name, rows }) => ({ id, name, rows }))
   const looksUp =
     (to: string) =>
@@ -199,16 +222,8 @@ export const questionServer = (given: Given = {}) => {
         clauses: read(),
         dictionaries: lists(),
       })),
-      getClauseOriginal: answers('getClauseOriginal', () => ({
-        charter: HANDBOOK.title,
-        fileName: '记录办法.txt',
-        pages: [],
-        lines: [
-          { text: '记录办法', level: 1, own: false },
-          { text: '第三条 每次记录不少于 2 小时。', own: true },
-          { text: '第四条 全年不超过 90 小时。', own: false },
-        ],
-      })),
+      getClauseOriginal: answers('getClauseOriginal', original),
+      getRoundClauseOriginal: answers('getRoundClauseOriginal', original),
       getClaimBasis: answers('getClaimBasis', () => ({
         batchId: BATCH,
         itemId: ITEM.id,
@@ -245,49 +260,37 @@ export const questionServer = (given: Given = {}) => {
         clauses: library.filter(({ body }) => body.includes(query.q)),
       })),
       listRoundClauses: answers('listRoundClauses', () => ({
-        questions:
-          clauses.length === 0 ? [] : [{ itemId: ITEM.id, clauses, token: tokenOf(clauses) }],
+        questions: clauses.length === 0 ? [] : [{ itemId: ITEM.id, clauses }],
       })),
-      putQuestionClauses: answers(
-        'putQuestionClauses',
-        ({ payload }: { payload: { clauseIds: readonly string[] } }) => {
-          written += 1
-          const known = [...clauses, ...library.map((one) => bound(one))]
-          clauses = payload.clauseIds.map((id) => known.find((one) => one.id === id)!)
-          return { clauses, token: tokenOf(clauses) }
-        },
-      ),
-      followCharterEdition: answers(
-        'followCharterEdition',
-        ({ payload }: { payload: { charterId: string; follow: boolean } }) => {
-          written += 1
-          clauses = clauses.flatMap((one) => {
-            const { later } = one
-            if (one.charterId !== payload.charterId || later === null) return [one]
-            if (!payload.follow) return [{ ...one, later: null }]
-            const { now, number, label } = later
-            return now === null ? [] : [{ ...one, ...now, edition: { number, label }, later: null }]
-          })
-          return { clauses, token: tokenOf(clauses) }
-        },
-      ),
+      // whatever is asked about by its name, as a question that goes by it has it
+      describeClauses: answers('describeClauses', ({ query }: { query: { ids: string } }) => ({
+        clauses: query.ids.split(',').map((id) => {
+          const own = clauses.find((one) => one.id === id)
+          if (own !== undefined) return own
+          const over = clauses.find((one) => one.later?.now?.id === id)
+          if (over?.later?.now) {
+            const { now, number, label, publishedAt } = over.later
+            return { ...over, ...now, edition: { number, label, publishedAt }, later: null }
+          }
+          return bound(library.find((one) => one.id === id)!)
+        }),
+      })),
       // of two clauses in different charters the one with the same number is the other
       listClauseCounterparts: answers(
         'listClauseCounterparts',
-        ({ query }: { query: { from: string; to: string } }) => ({
-          counterparts: clauses
-            .filter(({ charterId }) => charterId === query.from)
-            .map(({ id, label }) => ({
-              clauseId: id,
-              counterpartId:
-                library.find((one) => one.charterId === query.to && one.label === label)?.id ??
-                null,
-            })),
+        ({ query }: { query: { ids: string; to: string } }) => ({
+          counterparts: query.ids.split(',').map((id) => ({
+            clauseId: id,
+            counterpartId:
+              library.find(
+                (one) =>
+                  one.charterId === query.to &&
+                  one.label === clauses.find((clause) => clause.id === id)?.label,
+              )?.id ?? null,
+          })),
         }),
       ),
-      proposeQuestionClauses: answers('proposeQuestionClauses', () => ({
-        clauses: given.related ?? [],
-      })),
+      proposeClauses: answers('proposeClauses', () => ({ clauses: given.related ?? [] })),
       proposeReviewPoints: answers(
         'proposeReviewPoints',
         () => given.drafted ?? { points: [], questions: [] },
@@ -296,25 +299,48 @@ export const questionServer = (given: Given = {}) => {
         dictionaries: shelf.map(({ id, name, unit, rows }) => ({ id, name, unit, rows })),
       })),
       listQuestionDictionaries: answers('listQuestionDictionaries', () => ({
-        questions:
-          dictionaries.length === 0
-            ? []
-            : [{ itemId: ITEM.id, dictionaries, token: tokenOf(dictionaries) }],
+        questions: dictionaries.length === 0 ? [] : [{ itemId: ITEM.id, dictionaries }],
       })),
-      putQuestionDictionaries: answers(
-        'putQuestionDictionaries',
-        ({ payload }: { payload: { dictionaryIds: readonly string[] } }) => {
-          written += 1
-          const known = [...dictionaries, ...shelf]
-          dictionaries = payload.dictionaryIds.map((id) => known.find((one) => one.id === id)!)
-          return { dictionaries, token: tokenOf(dictionaries) }
+      describeDictionaries: answers(
+        'describeDictionaries',
+        ({ query }: { query: { ids: string } }) => ({
+          dictionaries: query.ids.split(',').map((one) => {
+            const [id, editionId] = one.split(':')
+            const known = [...dictionaries, ...shelf].find((each) => each.id === id)!
+            const { later } = known
+            if (later === null || later.editionId !== editionId) return known
+            const { number, label, publishedAt } = later
+            return { ...known, editionId, number, label, publishedAt, later: null }
+          }),
+        }),
+      ),
+      listRoundDictionaryRows: answers(
+        'listRoundDictionaryRows',
+        ({ query }: { query: { search?: string } }) => {
+          const items = (given.whole ?? [])
+            .filter(({ cells }) => (cells['n'] ?? '').includes(query.search ?? ''))
+            .map(({ key, cells }, at) => ({ key, number: at + 1, cells }))
+          return { items, total: items.length, page: 1, pageSize: 50, columns: COLUMNS }
         },
       ),
-      followDictionaryEdition: answers('followDictionaryEdition', () => {
-        written += 1
-        dictionaries = dictionaries.map((one) => ({ ...one, later: null }))
-        return { dictionaries, token: tokenOf(dictionaries) }
-      }),
+      listRoundDictionaryChanges: answers(
+        'listRoundDictionaryChanges',
+        ({ query }: { query: { how?: string } }) => {
+          const items = (given.rowChanges ?? []).filter(
+            ({ was, now }) =>
+              query.how === undefined ||
+              query.how === (was === null ? 'added' : now === null ? 'removed' : 'changed'),
+          )
+          return {
+            items,
+            total: items.length,
+            page: 1,
+            pageSize: 50,
+            from: COLUMNS,
+            to: COLUMNS,
+          }
+        },
+      ),
     },
   }
 }

@@ -1,86 +1,126 @@
 'use client'
+
 import * as stylex from '@stylexjs/stylex'
-import { useQuery } from '@qualy/web-runtime/query'
-import { useApiQuery } from '@qualy/web-runtime'
-import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { ChevronRightIcon, SigmaIcon } from 'lucide-react'
 import type { CalculatorSummaryContext } from '@qualy/plugin-assessment/surfaces'
-import { formulaApi } from './api.ts'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
+import { marks } from '@qualy/ui/theme/marks.stylex'
+import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useBoundFormula } from './use-bound-formula.ts'
 import * as m from '#messages'
 
-// The one line the question editor shows for a formula: its name, which
-// publication, and what the author called that release. Only this plugin
-// knows a version by name, so only it can say.
+// What a question is scored by, where that is a formula: its name alone on a
+// line of a list, or all there is to know of it - which release, that there is
+// a later one, and what its author says it does. Only this plugin knows a
+// version by name, so only it can say.
 
 const REF = 'formula@1'
 
 const styles = stylex.create({
-  words: { display: 'flex', minWidth: 0, flexDirection: 'column', gap: 3 },
-  head: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 },
-  name: {
-    minWidth: 0,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    fontSize: 14,
-    fontWeight: 500,
+  whole: { display: 'flex', minWidth: 0, gap: 13 },
+  sign: {
+    display: 'grid',
+    width: 36,
+    height: 36,
+    flexShrink: 0,
+    marginBlockStart: 1,
+    placeItems: 'center',
+    borderRadius: 10,
+    color: tokens.surfaceMutedForeground,
+    backgroundColor: tokens.surfaceMuted,
   },
-  version: {
-    display: 'inline-flex',
+  glyph: { width: 17, height: 17 },
+  words: { minWidth: 0, flexGrow: 1 },
+  names: {
+    display: 'flex',
+    minHeight: 24,
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 5,
-    fontSize: 12,
-    color: tokens.mutedForeground,
-    fontVariantNumeric: 'tabular-nums',
+    columnGap: 10,
+    rowGap: 2,
+    lineHeight: '24px',
   },
-  dot: { width: 6, height: 6, borderRadius: '9999px', backgroundColor: tokens.success },
-  note: { fontSize: 12, color: tokens.mutedForeground },
+  name: { minWidth: 0, fontSize: 15.5, fontWeight: 600, overflowWrap: 'anywhere' },
+  release: { fontSize: 13, color: tokens.mutedForeground },
+  says: {
+    margin: 0,
+    fontSize: 13.5,
+    lineHeight: '22px',
+    color: tokens.mutedForeground,
+    overflowWrap: 'anywhere',
+    textWrap: 'pretty',
+  },
+  later: {
+    display: 'inline-flex',
+    height: { default: 24, [breakpoints.phone]: 32 },
+    alignItems: 'center',
+    gap: 2,
+    paddingInlineStart: 9,
+    paddingInlineEnd: 6,
+    borderRadius: 7,
+    fontSize: 12.5,
+    fontWeight: 500,
+    color: tokens.warningForeground,
+    backgroundColor: {
+      default: `color-mix(in oklab, ${marks.due} 16%, transparent)`,
+      ':hover': `color-mix(in oklab, ${marks.due} 26%, transparent)`,
+    },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
+  },
+  laterTold: { paddingInlineEnd: 9 },
+  more: { width: 13, height: 13 },
 })
 
 export default function CalculatorSummary({ context }: { context: CalculatorSummaryContext }) {
-  const query = useApiQuery(formulaApi)
   const mine = context.calculator.ref === REF
-  const versionId = mine
-    ? ((context.calculator.config as { versionId?: unknown } | null)?.versionId ?? null)
-    : null
-  const options = useQuery({
-    ...query.assessmentFormula.listFormulaBindingOptions.queryOptions({
-      params: { batchId: context.batchId },
-      query: context.itemId === null ? {} : { itemId: context.itemId },
-    }),
-    enabled: mine && versionId !== null,
+  const versionId = (context.calculator.config as { versionId?: string } | null)?.versionId ?? null
+  const { found, asked } = useBoundFormula({
+    batchId: context.batchId,
+    itemId: context.itemId,
+    versionId: mine ? versionId : null,
   })
   if (!mine) return null
-  const offered = [
-    ...(options.data?.items ?? []),
-    ...(options.data?.current === null || options.data?.current === undefined
-      ? []
-      : [options.data.current]),
-  ]
-  const found = offered.find((one) => one.versionId === versionId)
+  if (context.as === 'name')
+    return <>{found?.functionName ?? (asked ? '' : m.binding_calculator())}</>
+  const later = found?.later ?? null
   return (
     <div
-      {...stylex.props(styles.words)}
       data-testid="calculator-summary"
       data-version={versionId ?? ''}
+      {...stylex.props(styles.whole)}
     >
-      <div {...stylex.props(styles.head)}>
-        <span {...stylex.props(styles.name)}>
-          {found === undefined ? m.binding_title() : found.functionName}
-        </span>
-        {found !== undefined && (
-          <span {...stylex.props(styles.version)}>
-            <span aria-hidden {...stylex.props(styles.dot)} />
-            {m.binding_summaryVersion({ no: found.versionNo })}
-          </span>
+      <span aria-hidden {...stylex.props(styles.sign)}>
+        <SigmaIcon {...stylex.props(styles.glyph)} />
+      </span>
+      <div {...stylex.props(styles.words)}>
+        <div {...stylex.props(styles.names)}>
+          <span {...stylex.props(styles.name)}>{found?.functionName ?? m.binding_title()}</span>
+          {found !== null && (
+            <span {...stylex.props(styles.release)}>
+              {found.releaseName || m.binding_summaryVersion({ no: found.versionNo })}
+            </span>
+          )}
+          {later !== null &&
+            (context.onLater === undefined ? (
+              <span {...stylex.props(styles.later, styles.laterTold)}>{m.binding_later()}</span>
+            ) : (
+              <button type="button" onClick={context.onLater} {...stylex.props(styles.later)}>
+                {m.binding_later()}
+                <ChevronRightIcon aria-hidden {...stylex.props(styles.more)} />
+              </button>
+            ))}
+        </div>
+        {(found === null ? !asked : found.functionDescription !== null) && (
+          <p {...stylex.props(styles.says)}>
+            {found !== null
+              ? found.functionDescription
+              : versionId === null
+                ? m.binding_summaryUnchosen()
+                : m.binding_summaryUnknown()}
+          </p>
         )}
       </div>
-      <span {...stylex.props(styles.note)}>
-        {found === undefined
-          ? versionId === null
-            ? m.binding_summaryUnchosen()
-            : m.binding_summaryUnknown()
-          : (found.functionDescription ?? found.releaseName)}
-      </span>
     </div>
   )
 }

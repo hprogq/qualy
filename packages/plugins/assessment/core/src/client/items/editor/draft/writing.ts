@@ -7,7 +7,7 @@ import {
   type ScoringConfiguration,
 } from '../../../../scoring/configuration.ts'
 import type { ItemDto } from '../../../entry/model.ts'
-import type { StageDraft } from '../../StageSheet.tsx'
+import type { StageDraft } from './shape.ts'
 import { scoringDraftOf } from './reading.ts'
 import { admittedSchemaOf, bytesOf, fieldFromSchema, parameterSchemaOf } from './schema.ts'
 import { type Contract, type Draft, type FieldDraft, linkOf, type ScoringDraft } from './shape.ts'

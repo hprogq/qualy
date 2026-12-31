@@ -1,0 +1,22 @@
+// What a question goes by where its changes are kept: its id once it was saved,
+// and until then a name it is composed under, in the address of its page too.
+
+/** what the list says of a question with changes */
+export interface UnsavedQuestion {
+  readonly title: string
+  /** the section it is being composed into */
+  readonly groupId: string
+}
+
+/** the key of a saved question */
+export const itemKey = (itemId: string) => `item:${itemId}`
+
+/** how a question with no id yet is spelled, in the address and as a key */
+export const DRAFT = 'draft:'
+export const draftKey = (localId: string) => `${DRAFT}${localId}`
+
+/** a counter, so two things composed in one moment never share a name */
+let composed = 0
+/** what a new question is composed under until it is saved */
+export const newQuestion = () =>
+  draftKey(`${Date.now().toString(36)}${(composed += 1).toString(36)}`)

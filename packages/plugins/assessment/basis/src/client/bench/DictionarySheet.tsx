@@ -4,7 +4,6 @@ import type { ReviewPieceContext } from '@qualy/plugin-assessment/surfaces'
 import { Button } from '@qualy/ui/button'
 import { OutlineRows } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
-import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import { LoadFailure, useApi, useApiQuery, useLoadFailure, useRunApi } from '@qualy/web-runtime'
@@ -13,6 +12,7 @@ import { Seek } from '@qualy/web-table/seek'
 import { mainColumn } from '../../dictionaries/columns.ts'
 import { basisApi } from '../api.ts'
 import { useClaimLookup } from '../reading/use-looking-up.ts'
+import { rowsTable } from '../kit/rows-table.ts'
 import { cellWords } from '../words/dictionary-words.ts'
 import * as m from '#messages'
 
@@ -23,46 +23,6 @@ import * as m from '#messages'
 
 const styles = stylex.create({
   find: { width: { default: 220, [breakpoints.phone]: '100%' } },
-  table: {
-    width: '100%',
-    borderCollapse: 'separate',
-    borderSpacing: 0,
-    fontSize: { default: 14, [breakpoints.phone]: 15 },
-    lineHeight: '21px',
-  },
-  head: {
-    position: 'sticky',
-    insetBlockStart: 0,
-    zIndex: 1,
-    height: 40,
-    paddingInline: 12,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.border,
-    fontSize: 13,
-    fontWeight: 600,
-    textAlign: 'start',
-    whiteSpace: 'nowrap',
-    backgroundColor: tokens.surface,
-  },
-  cell: {
-    minWidth: { default: 96, [breakpoints.phone]: 72 },
-    height: 37,
-    paddingBlock: 7,
-    paddingInline: 12,
-    borderBlockEndWidth: 1,
-    borderBlockEndStyle: 'solid',
-    borderBlockEndColor: tokens.divider,
-    borderInlineStartWidth: { default: 1, ':first-child': 0 },
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.divider,
-    overflowWrap: 'anywhere',
-  },
-  first: {
-    minWidth: { default: 200, [breakpoints.phone]: 150 },
-    paddingInlineStart: { default: 20, [breakpoints.phone]: layout.pageGutter },
-    fontWeight: 500,
-  },
   band: {
     height: 36,
     paddingInlineStart: 20,
@@ -164,7 +124,7 @@ export function DictionarySheet({
   const line = (key: string, cells: Readonly<Record<string, string>>, sought: string) => (
     <tr key={key} data-testid="dictionary-row">
       {columns.map((column, at) => (
-        <td key={column.key} {...stylex.props(styles.cell, at === 0 && styles.first)}>
+        <td key={column.key} {...stylex.props(rowsTable.cell, at === 0 && rowsTable.first)}>
           {column.key === main?.key ? (
             <Name name={cells[column.key] ?? ''} sought={sought} />
           ) : (
@@ -203,14 +163,18 @@ export function DictionarySheet({
         )
       ) : (
         <>
-          <table aria-label={name} data-testid="dictionary-sheet" {...stylex.props(styles.table)}>
+          <table
+            aria-label={name}
+            data-testid="dictionary-sheet"
+            {...stylex.props(rowsTable.table)}
+          >
             <thead>
               <tr>
                 {columns.map(({ key, name: called }, at) => (
                   <th
                     key={key}
                     scope="col"
-                    {...stylex.props(styles.head, at === 0 && styles.first)}
+                    {...stylex.props(rowsTable.head, at === 0 && rowsTable.first)}
                   >
                     {called}
                   </th>

@@ -19,6 +19,7 @@ import {
   DictionaryNotFound,
   DictionaryRefused,
 } from '../errors.ts'
+import { DICTIONARIES_MOST } from '../question/words.ts'
 import { usesOf } from './uses.ts'
 
 // The dictionaries over the wire: their list, one with its columns, rows and
@@ -199,6 +200,7 @@ const bound = Schema.Struct({
   /** the edition the question goes by, and what that is called */
   number: Schema.Number,
   label: nullable,
+  publishedAt: nullable,
   name: Schema.String,
   unit: Schema.String,
   rows: Schema.Number,
@@ -206,8 +208,10 @@ const bound = Schema.Struct({
   /** what the edition in force has otherwise, where nobody has decided about it yet */
   later: Schema.NullOr(
     Schema.Struct({
+      editionId: Schema.String,
       number: Schema.Number,
       label: nullable,
+      publishedAt: nullable,
       added: Schema.Number,
       removed: Schema.Number,
       changed: Schema.Number,
@@ -215,12 +219,6 @@ const bound = Schema.Struct({
     }),
   ),
 })
-const boundList = Schema.Struct({
-  dictionaries: Schema.Array(bound),
-  /** which list this is, handed back with the next one; null for one with nothing on it */
-  token: nullable,
-})
-
 export const lookup = Schema.Struct({
   dictionaries: Schema.Array(
     Schema.Struct({ id: Schema.String, name: Schema.String, rows: Schema.Number, columns }),
@@ -246,7 +244,34 @@ export const lookup = Schema.Struct({
   ),
 })
 
+/** a page of its rows as whoever only reads them has them */
+export const readRows = Schema.Struct({
+  ...numberedPageOf(Schema.Struct({ key: Schema.String, number: Schema.Number, cells })).fields,
+  columns,
+})
+
+/** a page of what is otherwise in one edition than in an earlier one */
+const compared = Schema.Struct({
+  ...numberedPageOf(
+    Schema.Struct({
+      key: Schema.String,
+      was: Schema.NullOr(cells),
+      now: Schema.NullOr(cells),
+    }),
+  ).fields,
+  from: columns,
+  to: columns,
+  added: Schema.Number,
+  removed: Schema.Number,
+  changed: Schema.Number,
+})
+
 const of = { params: Schema.Struct({ dictionaryId: uuidInput }) }
+/** some editions in an address, each after the dictionary it is of; one without is what is in force */
+const editionIds = Schema.String.check(
+  Schema.isPattern(/^[0-9a-f-]{36}(?::[0-9a-f-]{36})?(?:,[0-9a-f-]{36}(?::[0-9a-f-]{36})?)*$/),
+  Schema.isMaxLength(DICTIONARIES_MOST * 74),
+)
 const round = { params: Schema.Struct({ batchId: uuidInput }) }
 const question = { params: Schema.Struct({ batchId: uuidInput, itemId: uuidInput }) }
 const refusals = [DictionaryNotFound, AccessDenied] as const
@@ -511,20 +536,7 @@ export const dictionaryEndpoints = [
   HttpApiEndpoint.get('compareDictionaryEditions', `${root}/:dictionaryId/comparison`, {
     ...of,
     query: Schema.Struct({ ...numberedPageQuery, from: uuidInput, to: uuidInput }),
-    success: Schema.Struct({
-      ...numberedPageOf(
-        Schema.Struct({
-          key: Schema.String,
-          was: Schema.NullOr(cells),
-          now: Schema.NullOr(cells),
-        }),
-      ).fields,
-      from: columns,
-      to: columns,
-      added: Schema.Number,
-      removed: Schema.Number,
-      changed: Schema.Number,
-    }),
+    success: compared,
     error: [DictionaryNotFound],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('listDictionaryUses', `${root}/:dictionaryId/uses`, {
@@ -563,6 +575,44 @@ export const dictionaryEndpoints = [
     }),
     error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
+  // one of them as it stands, for whoever is about to have a question looked up in it
+  HttpApiEndpoint.get(
+    'listRoundDictionaryRows',
+    '/assessment/batches/:batchId/dictionaries/:dictionaryId/rows',
+    {
+      params: Schema.Struct({ batchId: uuidInput, dictionaryId: uuidInput }),
+      query: Schema.Struct({
+        ...numberedPageQuery,
+        /** the edition in force where it is missing */
+        edition: Schema.optional(uuidInput),
+        search: Schema.optional(boundedText(200)),
+      }),
+      success: readRows,
+      error: [BatchNotFound, AccessDenied, DictionaryNotFound],
+    },
+  ).middleware(Authenticated),
+  // what the edition in force of one of them has otherwise than the one a question goes by
+  HttpApiEndpoint.get(
+    'listRoundDictionaryChanges',
+    '/assessment/batches/:batchId/dictionaries/:dictionaryId/changes',
+    {
+      params: Schema.Struct({ batchId: uuidInput, dictionaryId: uuidInput }),
+      query: Schema.Struct({
+        ...numberedPageQuery,
+        from: uuidInput,
+        how: Schema.optional(Schema.Literals(['added', 'removed', 'changed'])),
+      }),
+      success: compared,
+      error: [BatchNotFound, AccessDenied, DictionaryNotFound],
+    },
+  ).middleware(Authenticated),
+  /** some of them as a question that is looked up in them has them, whether or not one is */
+  HttpApiEndpoint.get('describeDictionaries', '/assessment/batches/:batchId/dictionaries/named', {
+    ...round,
+    query: Schema.Struct({ ids: editionIds }),
+    success: Schema.Struct({ dictionaries: Schema.Array(bound) }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
   HttpApiEndpoint.get(
     'listQuestionDictionaries',
     '/assessment/batches/:batchId/item-dictionaries',
@@ -570,33 +620,11 @@ export const dictionaryEndpoints = [
       ...round,
       success: Schema.Struct({
         /** only the questions that refer to any */
-        questions: Schema.Array(Schema.Struct({ itemId: Schema.String, ...boundList.fields })),
+        questions: Schema.Array(
+          Schema.Struct({ itemId: Schema.String, dictionaries: Schema.Array(bound) }),
+        ),
       }),
       error: [BatchNotFound, AccessDenied],
-    },
-  ).middleware(Authenticated),
-  HttpApiEndpoint.put(
-    'putQuestionDictionaries',
-    '/assessment/batches/:batchId/items/:itemId/dictionaries',
-    {
-      ...question,
-      payload: Schema.Struct({
-        token: nullable,
-        dictionaryIds: Schema.Array(uuidInput).check(Schema.isMaxLength(10)),
-      }),
-      success: boundList,
-      error: [BatchNotFound, ItemNotFound, AccessDenied, DictionaryChanged, BadRequest],
-    },
-  ).middleware(Authenticated),
-  // of those with a later edition: follow it, or keep to the one there is
-  HttpApiEndpoint.post(
-    'followDictionaryEdition',
-    '/assessment/batches/:batchId/items/:itemId/dictionaries/updates',
-    {
-      ...question,
-      payload: Schema.Struct({ follow: Schema.Array(uuidInput), keep: Schema.Array(uuidInput) }),
-      success: boundList,
-      error: [BatchNotFound, ItemNotFound, AccessDenied],
     },
   ).middleware(Authenticated),
   // what somebody who wrote this would find; a hint, and nothing is counted by it

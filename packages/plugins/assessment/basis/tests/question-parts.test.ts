@@ -195,10 +195,39 @@ describe.runIf(postgresAvailable)('what a question goes by', () => {
     const about = (path: string, reason: string) => [
       { path: `parts.@qualy/plugin-assessment-basis${path}`, reason },
     ]
-    expect(result.elsewhere).toEqual(about('.clauses.0', 'clause-not-usable'))
+    // all of them are named, each by where it stands in what was sent
+    expect(result.elsewhere).toEqual([
+      ...about('.clauses.0', 'clause-not-usable'),
+      ...about('.clauses.1', 'clause-not-usable'),
+    ])
     expect(result.list).toEqual(about('.dictionaries.0', 'dictionary-not-usable'))
     expect(result.point).toEqual(about('.points.0', 'point-not-of-question'))
     expect(result.shape).toEqual(about('', 'basis-invalid'))
+  })
+
+  it('goes with a question that is made from it, under points of its own', async () => {
+    const result = await inWorld('qp-copy', (w) =>
+      Effect.gen(function* () {
+        const { charterId, clauseOf, list } = yield* library(w)
+        yield* w.goesBy(w.items.training, {
+          clauses: [clauseOf('第二条')],
+          open: [charterId],
+          dictionaries: [list],
+          points: [{ kind: 'condition', text: '证明上有学时' }],
+        })
+        const copy = yield* w.copied(w.items.training, '培训（二）')
+        return {
+          original: (yield* w.versionsOf(w.items.training))[0]!.basis!,
+          copy: yield* w.versionsOf(copy.id),
+        }
+      }),
+    )
+    expect(result.copy).toHaveLength(1)
+    const { points, ...rest } = result.copy[0]!.basis!
+    const { points: before, ...same } = result.original
+    expect(rest).toEqual(same)
+    expect(points).toEqual([{ id: expect.any(String), kind: 'condition', text: '证明上有学时' }])
+    expect(points[0]!.id).not.toBe(before[0]!.id)
   })
 
   it('is told of where somebody says something else by now, and where it is in force no more', async () => {

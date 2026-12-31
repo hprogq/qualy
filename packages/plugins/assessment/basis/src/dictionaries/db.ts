@@ -574,6 +574,15 @@ export interface RowDifference {
   readonly now: Cells | null
 }
 
+/** what became of a row from one edition to another */
+export type RowChange = 'added' | 'removed' | 'changed'
+
+const BECAME: Readonly<Record<RowChange, RawBuilder<unknown>>> = {
+  added: sql`d.was is null`,
+  removed: sql`d.now is null`,
+  changed: sql`d.was is not null and d.now is not null`,
+}
+
 /** what is different between two editions of a dictionary, in the order of its rows */
 const apart = (tenantId: string, dictionaryId: string, from: number, to: number) => sql`
   select coalesce(a.key, b.key) as key, coalesce(b.position, a.position) as position,
@@ -589,11 +598,18 @@ const apart = (tenantId: string, dictionaryId: string, from: number, to: number)
 export const differencesOf = (
   tenantId: string,
   dictionaryId: string,
-  { from, to, limit, offset }: { from: number; to: number; limit: number; offset: number },
+  {
+    from,
+    to,
+    how,
+    limit,
+    offset,
+  }: { from: number; to: number; how?: RowChange | undefined; limit: number; offset: number },
 ) =>
   db.query((k) =>
     sql<RowDifference>`
       select * from (${apart(tenantId, dictionaryId, from, to)}) d
+      ${how === undefined ? sql`` : sql`where ${BECAME[how]}`}
       order by d.position, d.key limit ${limit} offset ${offset}
     `
       .execute(k as never)
@@ -608,9 +624,9 @@ export const countDifferences = (
 ) =>
   db.query((k) =>
     sql<{ added: number; removed: number; changed: number }>`
-      select count(*) filter (where d.was is null)::int as added,
-        count(*) filter (where d.now is null)::int as removed,
-        count(*) filter (where d.was is not null and d.now is not null)::int as changed
+      select count(*) filter (where ${BECAME.added})::int as added,
+        count(*) filter (where ${BECAME.removed})::int as removed,
+        count(*) filter (where ${BECAME.changed})::int as changed
       from (${apart(tenantId, dictionaryId, from, to)}) d
     `
       .execute(k as never)

@@ -7,9 +7,10 @@ import type { LibraryContext } from '../charters/context.ts'
 import type { RoundReach } from '../charters/round-reach.ts'
 import { boundRows } from './binding.ts'
 import { type Cells, type Column, readCells } from './columns.ts'
-import { columnsOf, countRows, editionOf, pageOfRows, rowsByKey } from './db.ts'
+import { columnsOf, editionOf, rowsByKey } from './db.ts'
 import { listNames, type Near, NEAREST, nearest, wordColumns } from './finding.ts'
-import { type Asked, windowOf } from './library.ts'
+import type { Asked } from './library.ts'
+import { type ReadPage, readPage } from './pages.ts'
 
 // What the dictionaries of a question have for the words of a claim.
 //
@@ -33,19 +34,6 @@ export interface Lookup {
   }[]
   /** of all of them together, the nearest first */
   readonly rows: readonly FoundRow[]
-}
-
-/** rows as whoever only reads them has them */
-export interface ReadPage {
-  readonly columns: readonly Column[]
-  readonly items: readonly {
-    readonly key: string
-    readonly number: number
-    readonly cells: Cells
-  }[]
-  readonly total: number
-  readonly page: number
-  readonly pageSize: number
 }
 
 export interface LookupMethods {
@@ -148,23 +136,7 @@ export const makeLookup = Effect.fnUntraced(function* (
           const bound = (yield* boundRows(tenantId, batchId, itemId)).find(
             ({ id }) => id === dictionaryId,
           )
-          const edition = bound && (yield* editionOf(tenantId, bound.editionId))
-          if (!edition) return null
-          const search = asked.search?.trim() ?? ''
-          const total = yield* countRows(tenantId, edition, search)
-          const { page, offset, size } = windowOf(asked, total)
-          const rows = yield* pageOfRows(tenantId, edition, { search, limit: size, offset })
-          return {
-            columns: edition.columns,
-            items: rows.map(({ key, number, cells }) => ({
-              key,
-              number,
-              cells: readCells(edition.columns, cells).cells,
-            })),
-            total,
-            page,
-            pageSize: size,
-          }
+          return bound === undefined ? null : yield* readPage(tenantId, bound.editionId, asked)
         }),
       ),
     ),

@@ -2,11 +2,13 @@ import { Schema } from 'effect'
 import { HttpApiEndpoint } from 'effect/http-api'
 import { BadRequest, boundedText, uuidInput } from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
+import { candidateItem } from '@qualy/plugin-assessment/api/candidate'
 import { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
-import { CharterNotFound, NoModel, ReviewPointsChanged } from '../errors.ts'
-import { CLAUSES_MOST } from '../question/words.ts'
+import { CharterNotFound, NoModel } from '../errors.ts'
+import { CLAUSES_MOST, POINT_LENGTH_MOST, POINTS_MOST } from '../question/words.ts'
 import { calledView, clauseView } from './charters.ts'
+import { original } from './reading.ts'
 
 // The clauses the questions of a round are judged by, for whoever runs it.
 
@@ -19,13 +21,15 @@ const said = {
 }
 /** what an edition is called: by what whoever published it said, or by its number */
 const named = { number: Schema.Number, label: Schema.NullOr(Schema.String) }
+const publishedAt = Schema.NullOr(Schema.String)
 const boundClause = Schema.Struct({
   ...said,
   charterId: Schema.String,
+  editionId: Schema.String,
   charter: Schema.String,
   code: Schema.NullOr(Schema.String),
   /** the edition the question goes by */
-  edition: Schema.Struct(named),
+  edition: Schema.Struct({ ...named, publishedAt }),
   /** the charter itself is not in force any more */
   withdrawn: Schema.Boolean,
   /** whoever the question is shown to may look at the whole of the charter */
@@ -35,6 +39,7 @@ const boundClause = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       ...named,
+      publishedAt,
       how: Schema.Literals(['changed', 'same', 'removed']),
       /** nothing where it is not in that edition any more */
       now: Schema.NullOr(Schema.Struct(said)),
@@ -47,59 +52,40 @@ const foundClause = Schema.Struct({
   charterId: Schema.String,
   charter: Schema.String,
 })
-const boundList = Schema.Struct({
-  clauses: Schema.Array(boundClause),
-  /** which list this is, handed back with the next one; null for one with nothing on it */
-  token: Schema.NullOr(Schema.String),
-})
 const round = { params: Schema.Struct({ batchId: uuidInput }) }
-const question = { params: Schema.Struct({ batchId: uuidInput, itemId: uuidInput }) }
+/** the question a model is told of: as it stands on the page it is set up on, or as it is saved */
+const asked = Schema.Union([candidateItem, Schema.Struct({ itemId: uuidInput })])
+/** some clauses in an address, one after another */
+const clauseIds = Schema.String.check(
+  Schema.isPattern(/^[0-9a-f-]{36}(?:,[0-9a-f-]{36})*$/),
+  Schema.isMaxLength(CLAUSES_MOST * 37),
+)
 
 export const clauseEndpoints = [
   HttpApiEndpoint.get('listRoundClauses', '/assessment/batches/:batchId/charter-clauses', {
     ...round,
     success: Schema.Struct({
       /** only the questions that go by any */
-      questions: Schema.Array(Schema.Struct({ itemId: Schema.String, ...boundList.fields })),
+      questions: Schema.Array(
+        Schema.Struct({ itemId: Schema.String, clauses: Schema.Array(boundClause) }),
+      ),
     }),
     error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
-  HttpApiEndpoint.put(
-    'putQuestionClauses',
-    '/assessment/batches/:batchId/items/:itemId/charter-clauses',
-    {
-      ...question,
-      payload: Schema.Struct({
-        token: Schema.NullOr(Schema.String),
-        clauseIds: Schema.Array(uuidInput).check(Schema.isMaxLength(CLAUSES_MOST)),
-      }),
-      success: boundList,
-      error: [BatchNotFound, ItemNotFound, AccessDenied, ReviewPointsChanged, BadRequest],
-    },
-  ).middleware(Authenticated),
-  // all it goes by of a charter goes over to the edition in force, or stays where it is
-  HttpApiEndpoint.post(
-    'followCharterEdition',
-    '/assessment/batches/:batchId/items/:itemId/charter-clauses/updates',
-    {
-      ...question,
-      payload: Schema.Struct({
-        charterId: uuidInput,
-        /** the edition that was looked at */
-        editionId: uuidInput,
-        follow: Schema.Boolean,
-      }),
-      success: boundList,
-      error: [BatchNotFound, ItemNotFound, AccessDenied, ReviewPointsChanged],
-    },
-  ).middleware(Authenticated),
-  /** which clauses of another charter say the same as those it goes by of one, as far as that can be found */
+  /** some of them as a question that goes by them has them, whether or not one does */
+  HttpApiEndpoint.get('describeClauses', '/assessment/batches/:batchId/charter-clauses/named', {
+    ...round,
+    query: Schema.Struct({ ids: clauseIds }),
+    success: Schema.Struct({ clauses: Schema.Array(boundClause) }),
+    error: [BatchNotFound, AccessDenied],
+  }).middleware(Authenticated),
+  /** which clauses of another charter say the same as these, as far as that can be found */
   HttpApiEndpoint.get(
     'listClauseCounterparts',
-    '/assessment/batches/:batchId/items/:itemId/charter-clauses/counterparts',
+    '/assessment/batches/:batchId/charter-clauses/counterparts',
     {
-      ...question,
-      query: Schema.Struct({ from: uuidInput, to: uuidInput }),
+      ...round,
+      query: Schema.Struct({ ids: clauseIds, to: uuidInput }),
       success: Schema.Struct({
         counterparts: Schema.Array(
           Schema.Struct({
@@ -108,7 +94,7 @@ export const clauseEndpoints = [
           }),
         ),
       }),
-      error: [BatchNotFound, ItemNotFound, AccessDenied, CharterNotFound],
+      error: [BatchNotFound, AccessDenied, CharterNotFound],
     },
   ).middleware(Authenticated),
   /** the charters a round may refer to */
@@ -119,6 +105,8 @@ export const clauseEndpoints = [
         Schema.Struct({
           id: Schema.String,
           editionId: Schema.String,
+          /** the edition in force, and what that is called */
+          ...named,
           title: Schema.String,
           code: Schema.NullOr(Schema.String),
           unit: Schema.String,
@@ -134,7 +122,19 @@ export const clauseEndpoints = [
     '/assessment/batches/:batchId/charters/:charterId/clauses',
     {
       params: Schema.Struct({ batchId: uuidInput, charterId: uuidInput }),
+      /** missing for the edition in force */
+      query: Schema.Struct({ edition: Schema.optional(uuidInput) }),
       success: Schema.Struct({ clauses: Schema.Array(clauseView) }),
+      error: [BatchNotFound, AccessDenied, CharterNotFound],
+    },
+  ).middleware(Authenticated),
+  /** the file one of them stands in, before any question goes by it */
+  HttpApiEndpoint.get(
+    'getRoundClauseOriginal',
+    '/assessment/batches/:batchId/charter-clauses/:clauseId/original',
+    {
+      params: Schema.Struct({ batchId: uuidInput, clauseId: uuidInput }),
+      success: original,
       error: [BatchNotFound, AccessDenied, CharterNotFound],
     },
   ).middleware(Authenticated),
@@ -146,34 +146,38 @@ export const clauseEndpoints = [
     }),
     error: [BatchNotFound, AccessDenied],
   }).middleware(Authenticated),
-  // which clauses a question is judged by, as a model proposes it; it writes nothing
-  HttpApiEndpoint.post(
-    'proposeQuestionClauses',
-    '/assessment/batches/:batchId/items/:itemId/charter-clauses/proposals',
-    {
-      ...question,
-      success: Schema.Struct({
-        clauses: Schema.Array(
-          Schema.Struct({
-            ...foundClause.fields,
-            /** what of the question it has to do with */
-            about: Schema.Union([
-              Schema.Struct({ kind: Schema.Literal('field'), name: Schema.String }),
-              Schema.Struct({ kind: Schema.Literal('worth') }),
-              Schema.Struct({ kind: Schema.Literal('whole') }),
-            ]),
-          }),
-        ),
-      }),
-      error: [BatchNotFound, ItemNotFound, AccessDenied, NoModel],
-    },
-  ).middleware(Authenticated),
-  // and the points to judge by that follow from the ones it goes by
+  // which clauses a question is judged by, as a model proposes it from the
+  // question as it stands on the page; it writes nothing
+  HttpApiEndpoint.post('proposeClauses', '/assessment/batches/:batchId/charter-clauses/proposals', {
+    ...round,
+    payload: Schema.Struct({ question: asked }),
+    success: Schema.Struct({
+      clauses: Schema.Array(
+        Schema.Struct({
+          ...foundClause.fields,
+          /** what of the question it has to do with */
+          about: Schema.Union([
+            Schema.Struct({ kind: Schema.Literal('field'), name: Schema.String }),
+            Schema.Struct({ kind: Schema.Literal('worth') }),
+            Schema.Struct({ kind: Schema.Literal('whole') }),
+          ]),
+        }),
+      ),
+    }),
+    error: [BatchNotFound, ItemNotFound, AccessDenied, NoModel, BadRequest],
+  }).middleware(Authenticated),
+  // and the points to judge by that follow from what it goes by there
   HttpApiEndpoint.post(
     'proposeReviewPoints',
-    '/assessment/batches/:batchId/items/:itemId/review-points/proposals',
+    '/assessment/batches/:batchId/review-points/proposals',
     {
-      ...question,
+      ...round,
+      payload: Schema.Struct({
+        question: asked,
+        clauseIds: Schema.Array(uuidInput).check(Schema.isMaxLength(CLAUSES_MOST)),
+        /** what it is judged by already */
+        known: Schema.Array(boundedText(POINT_LENGTH_MOST)).check(Schema.isMaxLength(POINTS_MOST)),
+      }),
       success: Schema.Struct({
         points: Schema.Array(
           Schema.Struct({
@@ -186,7 +190,7 @@ export const clauseEndpoints = [
         /** what nothing it goes by says, and somebody has to */
         questions: Schema.Array(Schema.Struct({ about: Schema.String, why: Schema.String })),
       }),
-      error: [BatchNotFound, ItemNotFound, AccessDenied, NoModel],
+      error: [BatchNotFound, ItemNotFound, AccessDenied, NoModel, BadRequest],
     },
   ).middleware(Authenticated),
 ] as const

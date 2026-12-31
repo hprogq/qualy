@@ -96,10 +96,10 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
           const round = { batchId: w.batchId }
           const question = { ...round, itemId: w.items.training }
           const { dictionaries: choices } = yield* client.listRoundDictionaries({ params: round })
-          const bound = yield* client.putQuestionDictionaries({
-            params: question,
-            payload: { token: null, dictionaryIds: [dictionaryId] },
-          })
+          yield* w.goesBy(w.items.training, { dictionaries: [yield* w.inForce(dictionaryId)] })
+          const {
+            questions: [bound],
+          } = yield* client.listQuestionDictionaries({ params: round })
           const found = yield* client.findDictionaryRows({
             params: question,
             query: { q: '参加社区讲座三次' },
@@ -121,10 +121,6 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
           const compared = yield* client.compareDictionaryEditions({
             params,
             query: { from: editions[1]!.id, to: editions[0]!.id },
-          })
-          const followed = yield* client.followDictionaryEdition({
-            params: question,
-            payload: { follow: [], keep: [] },
           })
           const { uses } = yield* client.listDictionaryUses({ params })
           yield* client.withdrawDictionary({ params, payload: { withdrawn: true } })
@@ -150,11 +146,10 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
             number,
             offered,
             choices,
-            bound,
+            bound: bound!,
             found,
             questions,
             compared,
-            followed,
             uses,
             list,
             kept,
@@ -187,8 +182,6 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
       { later: { number: 2, removed: 1, added: 0, changed: 0, columns: 0 } },
     ])
     expect(result.compared).toMatchObject({ removed: 1, total: 1, items: [{ now: null }] })
-    // whoever keeps to the edition there is goes on being told of the later one
-    expect(result.followed.dictionaries).toMatchObject([{ number: 1, later: { number: 2 } }])
     expect(result.uses).toMatchObject([
       { number: 1, label: '首次发布', current: false, boundAt: expect.stringMatching(/Z$/) },
     ])

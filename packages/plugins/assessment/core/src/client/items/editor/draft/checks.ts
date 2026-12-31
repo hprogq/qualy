@@ -13,7 +13,7 @@ import {
 } from '@qualy/value-schema'
 import { checkField, draftFromValue } from '@qualy/web-value-form/model'
 import { MAX_ENTRIES_PER_ITEM, MAX_STAGES_PER_ROUTE } from '../../../../api/limits.ts'
-import type { StageDraft } from '../../StageSheet.tsx'
+import type { StageDraft } from './shape.ts'
 import type { ItemOptions } from '../../options.ts'
 import { tableIn, tableProblems } from '../../table/scoring.ts'
 import type { EditorProblem } from './problem.ts'
@@ -29,19 +29,6 @@ import {
 import { stagesOn } from './writing.ts'
 
 // What the screen itself finds wrong with a draft as it is typed.
-
-/** whether a field as typed can be added or kept */
-export const fieldComplete = (field: FieldDraft): boolean =>
-  field.label.trim() !== '' &&
-  (field.type !== 'choice' ||
-    (field.options.some((one) => one.enabled) &&
-      field.options.every((one) => !one.enabled || one.label.trim() !== '')))
-
-/** whether a step says who reviews and where; its name is judged apart */
-export const stageSettled = (stage: StageDraft, options: ItemOptions): boolean =>
-  stage.kind === 'roleAt'
-    ? stage.nodeTypeId !== '' && options.roles.some((role) => stage.roleIds.includes(role.id))
-    : options.roles.some((role) => role.id === stage.roleId)
 
 /**
  * What stops one step from standing in a chain, one reason per control.
@@ -225,7 +212,7 @@ const basicsProblems = (draft: Draft): readonly EditorProblem[] => [
     tone: 'pending',
   }),
   ...when(draft.scoreGroupId === '', {
-    block: 'basics',
+    block: 'group',
     code: 'group-required',
     tone: 'pending',
   }),

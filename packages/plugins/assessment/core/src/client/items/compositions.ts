@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 
-import type { QuestionProposal } from '../../surfaces.ts'
+import type { HeldPart, QuestionProposal } from '../../surfaces.ts'
 import type { ItemDto } from '../entry/model.ts'
-import { draftOf, withMintedIds } from './editor/draft/reading.ts'
+import { draftOf, sinceSaved } from './editor/draft/reading.ts'
 import type { Draft } from './editor/draft/shape.ts'
 import type { ItemOptions } from './options.ts'
+import { itemKey, type UnsavedQuestion } from './question-keys.ts'
 
 // What has been typed into the round's questions and not saved yet, kept for
 // as long as the page is open.
@@ -29,8 +30,24 @@ export interface Composition {
    * written from a blank page; null once it is saved.
    */
   readonly opening: Draft | null
+  /** what other plugins keep of it that was changed, by the name of each; left out where nothing was */
+  readonly parts?: HeldParts | undefined
   /** a change somebody proposes that it was filled in from, and as it was then */
   readonly proposed?: { readonly by: QuestionProposal; readonly draft: Draft } | undefined
+}
+
+export type HeldParts = Readonly<Record<string, HeldPart>>
+
+/** what was sent of a question with its save */
+export interface Sent {
+  readonly draft: Draft
+  readonly parts?: HeldParts | undefined
+}
+
+/** what is left of what was held once some of it was saved: what was changed since */
+export const partsSince = (held: HeldParts | undefined, sent: HeldParts | undefined) => {
+  const left = Object.entries(held ?? {}).filter(([key, part]) => sent?.[key] !== part)
+  return left.length === 0 ? undefined : Object.fromEntries(left)
 }
 
 /** what reading a saved question needs of the round it is in */
@@ -52,23 +69,17 @@ export interface Known {
 export const settled = (
   was: Composition,
   saved: ItemDto,
-  sent: Draft,
+  sent: Sent,
   { groups, options }: Known,
 ): Composition => ({
   base: saved,
   opening: null,
   draft:
-    was.draft === sent
+    was.draft === sent.draft
       ? draftOf(saved, groups, options)
-      : withMintedIds(was.draft, sent, saved.currentRevision?.scoringConfig),
+      : sinceSaved(was.draft, sent.draft, saved.currentRevision?.scoringConfig),
+  parts: partsSince(was.parts, sent.parts),
 })
-
-/** what the list says of a question with changes */
-export interface UnsavedQuestion {
-  readonly title: string
-  /** the section it is being composed into */
-  readonly groupId: string
-}
 
 export interface Compositions {
   /** the questions with changes, by the key they are kept under */
@@ -79,15 +90,8 @@ export interface Compositions {
   /** let go */
   readonly drop: (key: string) => void
   /** saved: what was typed since the save left is kept, under the question it is now */
-  readonly settle: (key: string, saved: ItemDto, sent: Draft, known: Known) => void
+  readonly settle: (key: string, saved: ItemDto, sent: Sent, known: Known) => void
 }
-
-/** the key of a saved question */
-export const itemKey = (itemId: string) => `item:${itemId}`
-
-/** how a question with no id yet is spelled, in the address and as a key */
-export const DRAFT = 'draft:'
-export const draftKey = (localId: string) => `${DRAFT}${localId}`
 
 export const useCompositions = (): Compositions => {
   const kept = useRef(new Map<string, Composition>())
@@ -113,10 +117,13 @@ export const useCompositions = (): Compositions => {
     })
   }, [])
   const settle = useCallback(
-    (key: string, saved: ItemDto, sent: Draft, known: Known) => {
+    (key: string, saved: ItemDto, sent: Sent, known: Known) => {
       const held = kept.current.get(key)
       drop(key)
-      if (held !== undefined && held.draft !== sent) {
+      if (
+        held !== undefined &&
+        (held.draft !== sent.draft || partsSince(held.parts, sent.parts) !== undefined)
+      ) {
         hold(itemKey(saved.id), settled(held, saved, sent, known))
       }
     },

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeInputSchema, type AtomicSchema } from '@qualy/value-schema'
-import * as m from '#messages'
 import type { ItemDto } from '../src/client/entry/model.ts'
 import type { ItemOptions } from '../src/client/items/options.ts'
 import { compareDrafts, type Change, type Naming } from '../src/client/items/editor/compare.ts'
+import * as m from '#messages'
 import {
   broughtBack,
   draftOf,
@@ -22,7 +22,7 @@ import {
   recordsMost,
   scoreBlocker,
   wantingOf,
-} from '../src/client/items/editor/pane/trial.ts'
+} from '../src/client/items/preview/trial.ts'
 import { fieldsOf } from '../src/client/entry/model.ts'
 import { withTable } from '../src/client/items/table/conditions.ts'
 import { LOOKUP_REF, type ScoreTable } from '../src/scoring/score-table.ts'
@@ -182,14 +182,17 @@ const withScoring = (
   return { ...from, scoring: { ...from.scoring, ...next(from.scoring) } }
 }
 
-const kinds = (changes: readonly Change[]) => changes.map((one) => [one.area, one.kind, one.name])
+/** a field of the form, as every change of it names it */
+const filed = (name: string) => m.items_changeOfField({ name })
+
+const kinds = (changes: readonly Change[]) => changes.map((one) => [one.part, one.kind, one.name])
 
 describe('what is different between two compositions of a question', () => {
   it('finds nothing between a question and itself', () => {
     expect(between(draft(), draft())).toEqual([])
   })
 
-  it('names each setting as the form does, with what it said and says', () => {
+  it('names each setting as its page does, with what it said and says', () => {
     const now: Draft = {
       ...draft(),
       title: 'Subject contest',
@@ -201,21 +204,14 @@ describe('what is different between two compositions of a question', () => {
     }
     expect(between(draft(), now)).toEqual([
       {
-        area: 'basics',
+        part: 'basics',
         kind: 'changed',
-        name: m.items_fieldTitle(),
+        name: m.setup_name(),
         from: 'Contest',
         to: 'Subject contest',
       },
       {
-        area: 'basics',
-        kind: 'changed',
-        name: m.items_fieldGroup(),
-        from: 'group first',
-        to: 'group second',
-      },
-      {
-        area: 'basics',
+        part: 'basics',
         kind: 'changed',
         name: m.items_channels(),
         from: m.items_channelParticipant(),
@@ -223,22 +219,30 @@ describe('what is different between two compositions of a question', () => {
           m.items_listSeparator(),
         ),
       },
+      // where its points go is set with how it is scored
       {
-        area: 'scoring',
+        part: 'scoring',
+        kind: 'changed',
+        name: m.items_fieldGroup(),
+        from: 'group first',
+        to: 'group second',
+      },
+      {
+        part: 'scoring',
         kind: 'changed',
         name: m.items_fieldMax(),
         from: m.items_entriesCount({ count: 3 }),
         to: m.items_maxEntriesAny(),
       },
       {
-        area: 'scoring',
+        part: 'scoring',
         kind: 'changed',
-        name: m.items_folding(),
+        name: m.setup_folding(),
         from: m.items_foldingSum(),
         to: m.items_foldingMax(),
       },
       // words that were not there before have come, rather than changed
-      { area: 'basis', kind: 'added', name: m.items_basis(), to: 'Clause 12' },
+      { part: 'basis', kind: 'added', name: m.items_basis(), to: 'Clause 12' },
     ])
   })
 
@@ -247,26 +251,26 @@ describe('what is different between two compositions of a question', () => {
     const renamed = withField(was, 'name', { label: 'Contest name', required: false })
     expect(between(was, renamed)).toEqual([
       {
-        area: 'form',
+        part: 'fields',
         kind: 'changed',
         name: m.items_changeFieldName(),
         from: 'Name',
         to: 'Contest name',
       },
       {
-        area: 'form',
+        part: 'fields',
         kind: 'changed',
-        name: 'Contest name',
+        name: m.items_changeAspect({ name: filed('Contest name'), what: m.items_changeNeed() }),
         from: m.items_fieldRequired(),
         to: m.items_optional(),
       },
     ])
     const [name, level, rank] = was.fields
     expect(kinds(between(was, { ...was, fields: [level!, rank!] }))).toEqual([
-      ['form', 'removed', 'Name'],
+      ['fields', 'removed', filed('Name')],
     ])
     expect(kinds(between(was, { ...was, fields: [level!, name!, rank!] }))).toEqual([
-      ['form', 'changed', m.items_changeFieldOrder()],
+      ['fields', 'changed', m.items_changeFieldOrder()],
     ])
   })
 
@@ -288,7 +292,14 @@ describe('what is different between two compositions of a question', () => {
     )
     const changes = between(was, now)
     expect(kinds(changes)).toEqual([
-      ['scoring', 'changed', m.items_changeAspect({ name: 'Level', what: m.items_range() })],
+      [
+        'fields',
+        'changed',
+        m.items_changeAspect({
+          name: m.items_changeOfJudged({ name: 'Level found' }),
+          what: m.items_range(),
+        }),
+      ],
     ])
     expect(changes[0]!.from).toContain('Municipal')
     expect(changes[0]!.to).not.toContain('Municipal')
@@ -300,14 +311,20 @@ describe('what is different between two compositions of a question', () => {
       bindings: { ...scoring.bindings, step: { kind: 'constant', value: '0.5' } },
     }))
     expect(between(was, stepped)).toEqual([
-      { area: 'scoring', kind: 'changed', name: 'Step', from: '0.2', to: '0.5' },
+      {
+        part: 'fields',
+        kind: 'changed',
+        name: m.items_changeOfParameter({ name: 'Step' }),
+        from: '0.2',
+        to: '0.5',
+      },
     ])
     // another version of the rule is another set of parameters altogether
     const replaced = withScoring(stepped, (scoring) => ({
       calculator: { ...scoring.calculator, config: { versionId: 'v2' } },
     }))
     expect(between(was, replaced)).toEqual([
-      { area: 'scoring', kind: 'changed', name: m.items_scoringMethod() },
+      { part: 'scoring', kind: 'changed', name: m.items_scoringMethod() },
     ])
     // and one whose rule nobody holds any more goes by what it was called
     const renamed = withScoring(was, (scoring) => ({
@@ -377,7 +394,7 @@ describe('what is different between two compositions of a question', () => {
     })
     expect(between(tabled(), now)).toEqual([
       {
-        area: 'scoring',
+        part: 'scoring',
         kind: 'changed',
         name: ['Provincial', 'Second'].join(m.items_listSeparator()),
         from: amount('6'),
@@ -394,14 +411,14 @@ describe('what is different between two compositions of a question', () => {
     })
     expect(between(was, now)).toEqual([
       {
-        area: 'scoring',
+        part: 'scoring',
         kind: 'changed',
         name: m.items_changeConditionName(),
         from: 'Level',
         to: 'Rank of the contest',
       },
       {
-        area: 'form',
+        part: 'fields',
         kind: 'changed',
         name: m.items_changeFieldName(),
         from: 'Level',
@@ -425,14 +442,14 @@ describe('what is different between two compositions of a question', () => {
     const list = (names: string[]) => names.join(m.items_listSeparator())
     expect(between(was, now)).toEqual([
       {
-        area: 'scoring',
+        part: 'scoring',
         kind: 'changed',
         name: m.items_changeAspect({ name: 'Level', what: m.items_options() }),
         from: list(['National', 'Provincial']),
         to: list(['National', 'Provincial', 'City']),
       },
-      { area: 'scoring', kind: 'added', name: list(['City', 'First']), to: amount('4') },
-      { area: 'scoring', kind: 'added', name: list(['City', 'Second']), to: amount('3') },
+      { part: 'scoring', kind: 'added', name: list(['City', 'First']), to: amount('4') },
+      { part: 'scoring', kind: 'added', name: list(['City', 'Second']), to: amount('3') },
     ])
   })
 
@@ -464,14 +481,14 @@ describe('what is different between two compositions of a question', () => {
     const changes = between(draft(), tabled())
     expect(changes.slice(0, 2)).toEqual([
       {
-        area: 'scoring',
+        part: 'scoring',
         kind: 'changed',
         name: m.items_scoringMethod(),
         from: 'method formula@1',
         to: `method ${LOOKUP_REF}`,
       },
       {
-        area: 'scoring',
+        part: 'scoring',
         kind: 'added',
         name: m.items_structureColEach(),
         to: amount(m.items_rangeBetween({ min: '6', max: '10' })),
@@ -509,15 +526,24 @@ describe('what is different between two compositions of a question', () => {
         },
       },
     )
-    const separated = (...parts: string[]) => parts.join(m.items_listSeparator())
+    const taking = (...roles: string[]) =>
+      m.setup_stepWhere({ level: 'Unit' }) + roles.join(m.items_listSeparator())
     expect(between(was, now)).toEqual([
-      { area: 'review', kind: 'added', name: 'Early check', to: separated('Unit', 'Lead') },
       {
-        area: 'review',
+        part: 'review',
+        kind: 'added',
+        name: m.items_changeOfStep({ name: 'Early check' }),
+        to: taking('Lead'),
+      },
+      {
+        part: 'review',
         kind: 'changed',
-        name: m.items_changeAspect({ name: 'First check', what: m.items_changeReviewers() }),
-        from: separated('Unit', 'Reviewer'),
-        to: separated('Unit', 'Reviewer', 'Lead'),
+        name: m.items_changeAspect({
+          name: m.items_changeOfStep({ name: 'First check' }),
+          what: m.items_changeReviewers(),
+        }),
+        from: taking('Reviewer'),
+        to: taking('Reviewer', 'Lead'),
       },
     ])
   })
@@ -529,11 +555,11 @@ describe('what is different between two compositions of a question', () => {
     ])
     // and all of what came with one that stopped being so
     expect(
-      kinds(between({ ...was, mode: 'automatic' }, was)).filter(([area]) => area === 'form'),
+      kinds(between({ ...was, mode: 'automatic' }, was)).filter(([part]) => part === 'fields'),
     ).toEqual([
-      ['form', 'added', 'Name'],
-      ['form', 'added', 'Level'],
-      ['form', 'added', 'Rank'],
+      ['fields', 'added', filed('Name')],
+      ['fields', 'added', filed('Level')],
+      ['fields', 'added', filed('Rank')],
     ])
   })
 })

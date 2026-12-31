@@ -416,17 +416,12 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const { dictionaryId: id } = yield* kept(w)
         const d = w.dictionaries
         const choices = yield* d.choices(w.admin, w.batchId)
-        const bound = yield* d.bind(w.admin, w.batchId, w.items.training, {
-          token: null,
-          dictionaryIds: [id],
-        })
-        const stale = yield* refusalOf(
-          d.bind(w.admin, w.batchId, w.items.training, { token: null, dictionaryIds: [] }),
-        )
+        const first = yield* w.inForce(id)
+        yield* w.goesBy(w.items.training, { dictionaries: [first] })
+        const [bound] = yield* d.bound(w.admin, w.batchId)
         const strange = yield* refusalOf(
-          d.bind(w.admin, w.batchId, w.items.contest, {
-            token: null,
-            dictionaryIds: ['00000000-0000-7000-8000-000000000001'],
+          w.goesBy(w.items.contest, {
+            dictionaries: [{ ...first, id: '00000000-0000-7000-8000-000000000001' }],
           }),
         )
         const told = w.changed().length
@@ -446,10 +441,8 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         const { editions } = yield* d.detail(w.admin, id)
         const [two, one] = editions
         const compared = yield* d.compare(w.admin, id, { from: one!.id, to: two!.id })
-        const followed = yield* d.follow(w.admin, w.batchId, w.items.training, {
-          follow: [id],
-          keep: [],
-        })
+        yield* w.goesBy(w.items.training, { dictionaries: [yield* w.inForce(id)] })
+        const [followed] = yield* d.bound(w.admin, w.batchId)
         const after = yield* d.lookUp(w.t, w.batchId, w.items.training, ['急诊医学导刊'])
         yield* d.withdraw(w.admin, id, true)
         const none = yield* d.choices(w.admin, w.batchId)
@@ -457,8 +450,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
         return {
           level,
           choices,
-          bound,
-          stale,
+          bound: bound!,
           strange,
           told,
           quiet,
@@ -466,7 +458,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
           question: question!,
           before,
           compared,
-          followed,
+          followed: followed!,
           after,
           none,
           still: still!,
@@ -478,7 +470,7 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     const { level } = result
     expect(result.choices).toMatchObject([{ name: '期刊目录', unit: '北区', rows: 6 }])
     expect(result.bound.dictionaries).toMatchObject([{ number: 1, rows: 6, later: null }])
-    expect([result.stale, result.strange]).toEqual(['ASSESSMENT_DICTIONARY_CHANGED', 'BAD_REQUEST'])
+    expect(result.strange).toBe('ASSESSMENT_ITEM_CONFIG_INVALID')
     expect(result.told).toBe(1)
     expect(result.quiet[0]!.dictionaries[0]!.later).toBeNull()
     expect(result.nothing).toBe('ASSESSMENT_DICTIONARY_REFUSED')
@@ -503,14 +495,108 @@ describe.runIf(postgresAvailable)('dictionaries', () => {
     expect(result.noted).toBe(2)
   })
 
+  it('is read page by page by whoever runs a round, before a question is looked up in it', async () => {
+    const result = await inWorld('bk-choosing', (w) =>
+      Effect.gen(function* () {
+        const { dictionaryId: id } = yield* kept(w)
+        const d = w.dictionaries
+        const read = (asked: Parameters<typeof d.rowsFor>[3], as = w.admin) =>
+          Effect.map(d.rowsFor(as, w.batchId, id, asked), ({ items, total, columns }) => ({
+            total,
+            names: items.map(({ cells }) => cells[columns[0]!.key]),
+          }))
+        const first = (yield* d.detail(w.admin, id)).current!.id
+        const page = yield* w.sheetOf(id)
+        const chosen = yield* read({ limit: '2', page: '2' })
+        const sought = yield* read({ search: '急诊' })
+        const outside = yield* refusalOf(read({}, w.principal(w.users.luo)))
+        yield* d.save(w.admin, id, { ...from(page), rows: [], removed: [page.rows[5]!.key] })
+        yield* w.issue(id, '2027 年补充')
+        // an edition nothing goes by is not there any more, and one that somebody does is
+        const old = yield* refusalOf(read({ editionId: first }))
+        yield* w.goesBy(w.items.training, {
+          dictionaries: [{ id, editionId: (yield* d.detail(w.admin, id)).current!.id }],
+        })
+        yield* w.goesBy(w.items.training, { dictionaries: [] })
+        const later = (yield* d.detail(w.admin, id)).current!.id
+        const inForce = yield* d.named(w.admin, w.batchId, [{ id }])
+        yield* d.withdraw(w.admin, id, true)
+        return {
+          inForce,
+          later,
+          chosen,
+          sought,
+          outside,
+          old,
+          withdrawn: yield* refusalOf(read({})),
+          // a version of a question that went by it can be put back, and so it can be read
+          once: (yield* read({ editionId: later })).total,
+        }
+      }),
+    )
+    expect(result.chosen).toMatchObject({
+      total: 6,
+      names: [expect.any(String), expect.any(String)],
+    })
+    expect(result.sought).toEqual({ total: 1, names: ['海湾急诊医学'] })
+    expect(result.outside).toBe('ACCESS_DENIED')
+    expect(result.old).toBe('ASSESSMENT_DICTIONARY_NOT_FOUND')
+    expect(result.withdrawn).toBe('ASSESSMENT_DICTIONARY_NOT_FOUND')
+    expect(result.once).toBe(5)
+    expect(result.inForce).toMatchObject([{ editionId: result.later, number: 2, later: null }])
+  })
+
+  it('says row by row what the edition in force has otherwise, to whoever runs a round', async () => {
+    const result = await inWorld('bk-changes', (w) =>
+      Effect.gen(function* () {
+        const { dictionaryId: id } = yield* kept(w)
+        const d = w.dictionaries
+        const first = (yield* d.detail(w.admin, id)).current!.id
+        yield* w.goesBy(w.items.training, { dictionaries: [{ id, editionId: first }] })
+        const page = yield* w.sheetOf(id)
+        const level = page.columns[2]!.key
+        const row = page.rows[3]!
+        yield* d.save(w.admin, id, {
+          ...from(page),
+          rows: [{ ...row, cells: { ...row.cells, [level]: '一般' } }],
+          removed: [page.rows[5]!.key],
+        })
+        yield* w.issue(id, '2027 年补充')
+        const changes = (how?: 'added' | 'removed' | 'changed', as = w.admin) =>
+          d.changesFor(as, w.batchId, id, { from: first, how })
+        const [bound] = yield* d.named(w.admin, w.batchId, [{ id, editionId: first }])
+        return {
+          level,
+          bound: bound!,
+          all: yield* changes(),
+          changed: yield* changes('changed'),
+          added: yield* changes('added'),
+          outside: yield* refusalOf(changes(undefined, w.principal(w.users.luo))),
+          strange: yield* refusalOf(
+            d.changesFor(w.admin, w.batchId, id, { from: '00000000-0000-7000-8000-000000000001' }),
+          ),
+        }
+      }),
+    )
+    expect(result.bound).toMatchObject({
+      number: 1,
+      publishedAt: expect.any(Date),
+      later: { number: 2, label: '2027 年补充', removed: 1, changed: 1 },
+    })
+    expect(result.all).toMatchObject({ total: 2, added: 0, removed: 1, changed: 1 })
+    expect(result.changed.total).toBe(1)
+    expect(result.changed.items[0]!.now![result.level]).toBe('一般')
+    expect(result.changed.items[0]!.was![result.level]).not.toBe('一般')
+    expect(result.added).toMatchObject({ total: 0, items: [], removed: 1 })
+    expect(result.outside).toBe('ACCESS_DENIED')
+    expect(result.strange).toBe('ASSESSMENT_DICTIONARY_NOT_FOUND')
+  })
+
   it('finds the rows nearest to what somebody wrote, and says why', async () => {
     const result = await inWorld('bk-find', (w) =>
       Effect.gen(function* () {
         const { dictionaryId: id } = yield* kept(w)
-        yield* w.dictionaries.bind(w.admin, w.batchId, w.items.training, {
-          token: null,
-          dictionaryIds: [id],
-        })
+        yield* w.goesBy(w.items.training, { dictionaries: [yield* w.inForce(id)] })
         const find = (...asked: readonly string[]) =>
           Effect.map(
             w.dictionaries.tryLookup(w.admin, w.batchId, w.items.training, asked),

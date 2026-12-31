@@ -42,10 +42,14 @@ export function Sparkle({ size = 15, says = true }: { readonly size?: number; sa
 /** asks a model for something */
 export function AiKey({
   children,
+  xstyle,
   ...key
-}: Omit<ComponentProps<'button'>, 'className' | 'style'> & { readonly children: ReactNode }) {
+}: Omit<ComponentProps<'button'>, 'className' | 'style'> & {
+  readonly children: ReactNode
+  readonly xstyle?: stylex.StyleXStyles
+}) {
   return (
-    <button type="button" {...key} {...stylex.props(styles.key)}>
+    <button type="button" {...key} {...stylex.props(styles.key, xstyle)}>
       <Sparkle says={false} />
       <span {...stylex.props(generated.ink)}>{children}</span>
     </button>

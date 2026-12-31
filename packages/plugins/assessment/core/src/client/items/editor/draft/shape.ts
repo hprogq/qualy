@@ -1,8 +1,6 @@
 import { type AtomicSchema, inputOrder, type NormalizedInputSchema } from '@qualy/value-schema'
 import type { FieldDraft as ValueDraft } from '@qualy/web-value-form/model'
 import type { ScoringConfiguration } from '../../../../scoring/configuration.ts'
-import type { StageDraft } from '../../StageSheet.tsx'
-import type { ItemOptions } from '../../options.ts'
 
 // One question as the editor holds it.
 //
@@ -83,6 +81,16 @@ export interface RecognitionDraft {
   refinement: AtomicSchema | null
   fieldId: string | null
   brought?: boolean
+  /** the field it started from until the two were parted, for as long as they may still come together again */
+  had?: FieldSeat | undefined
+}
+
+/** a field of the form, and the place it had there */
+export interface FieldSeat {
+  readonly field: FieldDraft
+  readonly at: number
+  /** it came with the determination, and went with it */
+  readonly brought: boolean
 }
 
 /** what feeds one calculator parameter */
@@ -97,6 +105,36 @@ export interface ConditionSeat {
   /** the field it started from, and the place that had on the form */
   readonly field?: FieldDraft
   readonly at?: number
+}
+
+/** what a parameter was before the other way of giving it a value took its place */
+export interface ParameterBefore {
+  readonly determined?: Extract<BindingDraft, { kind: 'recognition' }> & {
+    readonly recognition: RecognitionDraft
+    /** it was asked on the form as well */
+    readonly linked: boolean
+  }
+  readonly constant?: Extract<BindingDraft, { kind: 'constant' }>
+}
+
+/** one step of the review of a question, as the pen holds it */
+export interface StageDraft {
+  /**
+   * This step's permanent name, saved with the policy and kept across edits.
+   * Also what the editor holds it by while it is open: two identities for
+   * one step is one more than a step can have.
+   */
+  key: string
+  /** what the administrator calls the step; required before it joins a chain */
+  label: string
+  kind: 'roleAt' | 'nearestRole'
+  nodeTypeId: string
+  roleIds: string[]
+  roleId: string
+  /** one reviewer answers for the step, or every eligible one weighs in */
+  participation: 'any' | 'all'
+  /** which of the two routes this step belongs to; they share no steps */
+  chain: 'normal' | 'escalation'
 }
 
 export type ScoringDraft =
@@ -115,6 +153,10 @@ export type ScoringDraft =
       configured: boolean
       /** conditions taken out of a score table, for as long as they may still come back */
       aside?: Readonly<Record<string, ConditionSeat>>
+      /** what somebody set and took back again, by the parameter: it is there again when it is wanted */
+      before?: Readonly<Record<string, ParameterBefore>>
+      /** the parameters that were determined until nobody was asked anything any more */
+      apart?: readonly string[]
     }
   /** written by a newer build: carried, never authored */
   | { method: 'unsupported'; original: unknown }
@@ -199,17 +241,6 @@ export const blankField = (type: FieldType, key: string): FieldDraft => ({
   maxCount: '1',
   maxSizeMb: '',
   accept: '',
-})
-
-export const blankStage = (options: ItemOptions, chain: 'normal' | 'escalation'): StageDraft => ({
-  key: nextStageId(),
-  label: '',
-  kind: 'roleAt',
-  nodeTypeId: options.orgTypes[0]?.id ?? '',
-  roleIds: [],
-  roleId: options.roles[0]?.id ?? '',
-  participation: 'any',
-  chain,
 })
 
 export const own = <T>(

@@ -52,6 +52,13 @@ const STAFF_BADGES = [
 // 72 / 517046, org-tree 55 / 475334. What came with them is a handful of files of
 // a few hundred bytes, eight requests of the largest page while they stood
 // alone; most of them have a place in the pools now.
+// On 2026-12-31 the page of a round's questions was drawn anew and is held to a
+// budget as well. The pages a question is set up on and the preview it is tried
+// out in come once the list stands: with them it had taken 109 files and 724
+// kilobytes, without them 82 / 585421, and 82 / 634662 before it was drawn
+// anew. The other five are where they were: login 46 / 425330, batches
+// 56 / 479850, batch-overview 57 / 476436, my-entries 73 / 516226, org-tree
+// 56 / 476853.
 //
 // Each is held to what it was measured at and a little: five requests, 3% of
 // the bytes, four of the smallest files. A budget further off lets a page
@@ -90,6 +97,15 @@ export const documentBudgets: readonly ScreenBudget[] = [
     requests: 75,
     brotli: 509 * 1024,
     small1: 14,
+    small2: 23,
+  },
+  {
+    name: 'batch-items',
+    surfaces: ['page:assessment/batch-items', 'layout:workspace-shell/v1'],
+    slots: [BATCH_CONTEXT, DESK_COUNT, ...STAFF_BADGES, ...RAIL_SLOTS],
+    requests: 87,
+    brotli: 589 * 1024,
+    small1: 12,
     small2: 23,
   },
   {

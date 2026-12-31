@@ -12,6 +12,7 @@ export interface CitedCharter {
     readonly id: string
     readonly number: number
     readonly label: string | null
+    readonly publishedAt: string | null
   } | null
   /** how many of them are otherwise in it */
   readonly changed: number

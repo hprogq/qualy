@@ -12,7 +12,7 @@ import { PageLink, usePageAvailable } from '@qualy/web-runtime'
 
 const styles = stylex.create({
   card: { gap: 0, padding: 0, overflow: 'hidden' },
-  head: { paddingBlock: '14px 12px', paddingInline: 16 },
+  head: { paddingBlock: '14px 12px', paddingInline: 16, outline: 'none' },
   role: { fontSize: 12.5, lineHeight: '18px', color: tokens.mutedForeground },
   name: { fontSize: 16, lineHeight: '24px', fontWeight: 600, overflowWrap: 'anywhere' },
   facts: {
@@ -63,6 +63,20 @@ const styles = stylex.create({
     cursor: 'pointer',
   },
   glyph: { width: 14, height: 14, flexShrink: 0, color: tokens.mutedForeground },
+  says: { minWidth: 0, flexGrow: 1 },
+  // how many there are there, before it is gone to
+  figure: { fontSize: 13, color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
+  danger: {
+    color: tokens.danger,
+    backgroundColor: { default: 'transparent', ':hover': tokens.dangerSurface },
+  },
+  note: {
+    marginBlockStart: 6,
+    fontSize: 13,
+    lineHeight: '20px',
+    color: tokens.warningForeground,
+    textWrap: 'pretty',
+  },
 })
 
 export interface WayFact {
@@ -78,7 +92,10 @@ export function Ways({
   role,
   name,
   facts,
+  note,
+  offset,
   children,
+  deeds,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -87,14 +104,27 @@ export function Ways({
   role?: string | undefined
   name: string
   facts: readonly WayFact[]
+  /** something about it that wants to be seen to */
+  note?: string | undefined
+  /** how far from what was pressed it opens, where that is only a point */
+  offset?: number
   /** the ways on; none where there are none */
   children?: ReactNode
+  /** what may be done with it, under the ways on */
+  deeds?: ReactNode
 }) {
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent align="start" width={252} aria-label={name} xstyle={styles.card}>
-        <div {...stylex.props(styles.head)}>
+      <PopoverContent
+        align="start"
+        width={252}
+        {...(offset === undefined ? {} : { sideOffset: offset })}
+        aria-label={name}
+        xstyle={styles.card}
+      >
+        {/* the focus rests on what it is, and not on the first of the ways */}
+        <div tabIndex={-1} data-autofocus {...stylex.props(styles.head)}>
           {role !== undefined && <div {...stylex.props(styles.role)}>{role}</div>}
           <div {...stylex.props(styles.name)}>{name}</div>
           {facts.length > 0 && (
@@ -107,8 +137,10 @@ export function Ways({
               ))}
             </dl>
           )}
+          {note !== undefined && <p {...stylex.props(styles.note)}>{note}</p>}
         </div>
         {children !== undefined && <div {...stylex.props(styles.ways)}>{children}</div>}
+        {deeds !== undefined && <div {...stylex.props(styles.ways)}>{deeds}</div>}
       </PopoverContent>
     </Popover>
   )
@@ -119,12 +151,15 @@ export function WayLink({
   page,
   params,
   search,
+  figure,
   children,
   onGone,
 }: {
   page: `${string}/${string}`
   params?: Record<string, string>
   search?: Record<string, string>
+  /** how many of whatever it is about there are on that page */
+  figure?: ReactNode
   children: ReactNode
   onGone: () => void
 }) {
@@ -137,15 +172,25 @@ export function WayLink({
       onClick={onGone}
       className={stylex.props(styles.way).className}
     >
-      {children}
+      <span {...stylex.props(styles.says)}>{children}</span>
+      {figure !== undefined && <span {...stylex.props(styles.figure)}>{figure}</span>}
       <ArrowUpRightIcon aria-hidden {...stylex.props(styles.glyph)} />
     </PageLink>
   )
 }
 
 /** something the page itself does with it */
-export const WayKey = ({ onPick, children }: { onPick: () => void; children: ReactNode }) => (
-  <button type="button" onClick={onPick} {...stylex.props(styles.way)}>
+export const WayKey = ({
+  onPick,
+  danger = false,
+  children,
+}: {
+  onPick: () => void
+  /** it takes something away */
+  danger?: boolean
+  children: ReactNode
+}) => (
+  <button type="button" onClick={onPick} {...stylex.props(styles.way, danger && styles.danger)}>
     {children}
   </button>
 )

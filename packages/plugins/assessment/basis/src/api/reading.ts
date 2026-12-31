@@ -1,17 +1,11 @@
 import { Schema } from 'effect'
 import { HttpApiEndpoint } from 'effect/http-api'
-import {
-  BadRequest,
-  boundedText,
-  numberedPageOf,
-  numberedPageQuery,
-  uuidInput,
-} from '@qualy/api-kit/schema'
+import { BadRequest, boundedText, numberedPageQuery, uuidInput } from '@qualy/api-kit/schema'
 import { Authenticated } from '@qualy/auth-contract/session'
 import { ItemNotFound, ReviewNotFound } from '@qualy/plugin-assessment/errors'
 import { CharterNotFound, DictionaryNotFound } from '../errors.ts'
 import { calledView } from './charters.ts'
-import { cells, columns, lookup } from './dictionaries.ts'
+import { lookup, readRows } from './dictionaries.ts'
 import { pointList } from './points.ts'
 
 // What a question is judged by, for those who read it: the clauses it goes by
@@ -33,6 +27,31 @@ const clause = Schema.Struct({
 })
 
 const thousandths = Schema.Number
+/** the file a clause stands in, as pages to look at or as the words it is */
+export const original = Schema.Struct({
+  charter: Schema.String,
+  fileName: Schema.String,
+  pages: Schema.Array(
+    Schema.Struct({
+      number: Schema.Number,
+      width: Schema.NullOr(Schema.Number),
+      height: Schema.NullOr(Schema.Number),
+      /** what it looks like, as a file; null until it was drawn */
+      pictureId: Schema.NullOr(Schema.String),
+      /** where the clause stands on it */
+      at: Schema.NullOr(Schema.Tuple([thousandths, thousandths, thousandths, thousandths])),
+    }),
+  ),
+  lines: Schema.Array(
+    Schema.Struct({
+      text: Schema.String,
+      level: Schema.optional(Schema.Number),
+      cells: Schema.optional(Schema.Array(Schema.String)),
+      /** it is of the clause */
+      own: Schema.Boolean,
+    }),
+  ),
+})
 const list = Schema.Struct({ id: Schema.String, name: Schema.String, rows: Schema.Number })
 /** what the lists have for some words; a hint, and nothing is counted by it */
 const looked = Schema.Struct({
@@ -58,33 +77,9 @@ export const readingEndpoints = [
     success: lookup,
     error: [ItemNotFound, BadRequest],
   }).middleware(Authenticated),
-  // the file a clause stands in, as pages to look at or as the words it is
   HttpApiEndpoint.get('getClauseOriginal', ofClause, {
     params: Schema.Struct({ itemId: uuidInput, clauseId: uuidInput }),
-    success: Schema.Struct({
-      charter: Schema.String,
-      fileName: Schema.String,
-      pages: Schema.Array(
-        Schema.Struct({
-          number: Schema.Number,
-          width: Schema.NullOr(Schema.Number),
-          height: Schema.NullOr(Schema.Number),
-          /** what it looks like, as a file; null until it was drawn */
-          pictureId: Schema.NullOr(Schema.String),
-          /** where the clause stands on it */
-          at: Schema.NullOr(Schema.Tuple([thousandths, thousandths, thousandths, thousandths])),
-        }),
-      ),
-      lines: Schema.Array(
-        Schema.Struct({
-          text: Schema.String,
-          level: Schema.optional(Schema.Number),
-          cells: Schema.optional(Schema.Array(Schema.String)),
-          /** it is of the clause */
-          own: Schema.Boolean,
-        }),
-      ),
-    }),
+    success: original,
     error: [ItemNotFound, CharterNotFound],
   }).middleware(Authenticated),
 
@@ -117,10 +112,7 @@ export const readingEndpoints = [
       ...numberedPageQuery,
       search: Schema.optional(boundedText(200)),
     }),
-    success: Schema.Struct({
-      ...numberedPageOf(Schema.Struct({ key: Schema.String, number: Schema.Number, cells })).fields,
-      columns,
-    }),
+    success: readRows,
     error: [ReviewNotFound, DictionaryNotFound],
   }).middleware(Authenticated),
 ] as const
