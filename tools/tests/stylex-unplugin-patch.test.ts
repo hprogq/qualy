@@ -57,6 +57,17 @@ const definition = [
   { ltr: '', rtl: null, constKey: 'xguardkey', constVal: '@media (max-width: 767.98px)' },
   0,
 ]
+/** one constant inside another: neither may be missing */
+const nested = [
+  'x1inner',
+  { ltr: 'var(--xguardkey){var(--xinnerkey){.x1inner.x1inner{color:blue}}}', rtl: null },
+  7000,
+]
+const inner = [
+  'xinnerkey',
+  { ltr: '', rtl: null, constKey: 'xinnerkey', constVal: '@container page (max-width: 600px)' },
+  0,
+]
 const plain = ['x1plain', { ltr: '.x1plain{color:red}', rtl: null }, 3000]
 
 const collect = (rules: unknown[][], mode?: { unresolvedConstants?: 'skip' | 'throw' }) => {
@@ -92,6 +103,16 @@ describe('the collected stylesheet and constants that have not arrived', () => {
     expect(css).toMatch(/@media \((max-width: ?767\.98px|width <= ?767\.98px)\)/)
     expect(css).toContain('.x1guard')
     expect(css).not.toContain('var(--xguardkey)')
+  })
+
+  it('looks at every at-rule a rule stands in, and not only at the outermost', () => {
+    // half of it known is not enough: what is left would be no css at all
+    expect(collect([nested, definition, plain], { unresolvedConstants: 'skip' })).not.toContain(
+      'x1inner',
+    )
+    expect(() => collect([nested, definition, plain])).toThrow(/--xinnerkey/)
+    const css = collect([nested, definition, inner, plain])
+    expect(css).toMatch(/@media [^{]+\{\s*@container page [^{]+\{\s*\.x1inner/)
   })
 })
 

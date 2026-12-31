@@ -159,10 +159,10 @@ index ad0e42e4f85511e68f68354d6c7ce8a243551c13..5900fa7002914aa15dfcee22ed53069e
 +  const unresolved = [];
 +  const writable = rules.filter(rule => {
 +    const ltr = rule && rule[1] && rule[1].ltr;
-+    const ref = typeof ltr === 'string' ? /^var\(--([^)]+)\)/.exec(ltr) : null;
-+    if (ref === null || known.has(ref[1])) return true;
-+    unresolved.push(ref[1]);
-+    return false;
++    const asked = typeof ltr === 'string' ? [...ltr.matchAll(/var\(--([^)]+)\)\s*\{/g)] : [];
++    const missing = asked.map(match => match[1]).filter(key => !known.has(key));
++    unresolved.push(...missing);
++    return missing.length === 0;
 +  });
 +  if (unresolved.length > 0 && options.unresolvedConstants !== 'skip') {
 +    throw new Error(`stylex: rules refer to constants no collected module defines: --${[...new Set(unresolved)].join(', --')}; import the .stylex file that defines them`);
@@ -365,10 +365,10 @@ index 4c8e37685eff00434ef8d1b3d125aaf522dfe03d..d6a3e99dd3a0e2e724ee2beec00d8375
 +  const unresolved = [];
 +  const writable = rules.filter(rule => {
 +    const ltr = rule && rule[1] && rule[1].ltr;
-+    const ref = typeof ltr === 'string' ? /^var\(--([^)]+)\)/.exec(ltr) : null;
-+    if (ref === null || known.has(ref[1])) return true;
-+    unresolved.push(ref[1]);
-+    return false;
++    const asked = typeof ltr === 'string' ? [...ltr.matchAll(/var\(--([^)]+)\)\s*\{/g)] : [];
++    const missing = asked.map(match => match[1]).filter(key => !known.has(key));
++    unresolved.push(...missing);
++    return missing.length === 0;
 +  });
 +  if (unresolved.length > 0 && options.unresolvedConstants !== 'skip') {
 +    throw new Error(`stylex: rules refer to constants no collected module defines: --${[...new Set(unresolved)].join(', --')}; import the .stylex file that defines them`);

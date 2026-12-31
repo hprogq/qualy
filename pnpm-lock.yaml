@@ -414,7 +414,7 @@ overrides:
   cos-js-sdk-v5>fast-xml-parser: 4.5.7
 
 patchedDependencies:
-  '@stylexjs/unplugin@0.19.2': 71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1
+  '@stylexjs/unplugin@0.19.2': 12b2870b6a31bea9ed23e015d34e104f7287a1d765cb104433298bcc179b397f
   monaco-editor@0.58.0: 8aff1ac19fa89290481988b9d689d212f45a5d239ee05d390affbb18646b4040
 
 importers:
@@ -607,7 +607,7 @@ importers:
         version: link:packages/build/web
       '@stylexjs/unplugin':
         specifier: 'catalog:'
-        version: 0.19.2(patch_hash=71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1)(unplugin@2.3.11)
+        version: 0.19.2(patch_hash=12b2870b6a31bea9ed23e015d34e104f7287a1d765cb104433298bcc179b397f)(unplugin@2.3.11)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -876,7 +876,7 @@ importers:
         version: 0.19.2
       '@stylexjs/unplugin':
         specifier: 'catalog:'
-        version: 0.19.2(patch_hash=71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1)(unplugin@2.3.11)
+        version: 0.19.2(patch_hash=12b2870b6a31bea9ed23e015d34e104f7287a1d765cb104433298bcc179b397f)(unplugin@2.3.11)
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
@@ -8326,7 +8326,7 @@ snapshots:
     dependencies:
       styleq: 0.2.1
 
-  '@stylexjs/unplugin@0.19.2(patch_hash=71c0728c097fd7475b7a12b6b922e9b5a2624377a2aa51a9616c5222241eaeb1)(unplugin@2.3.11)':
+  '@stylexjs/unplugin@0.19.2(patch_hash=12b2870b6a31bea9ed23e015d34e104f7287a1d765cb104433298bcc179b397f)(unplugin@2.3.11)':
     dependencies:
       '@babel/core': 7.29.7
       '@babel/plugin-syntax-flow': 7.29.7(@babel/core@7.29.7)
