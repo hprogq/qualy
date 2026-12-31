@@ -148,6 +148,7 @@
   "item_inPeriod": "校验材料时间范围",
   "item_steps": "审核",
   "item_stepsNone": "提交即生效",
+  "item_stepsStaff": "行政认定后直接生效",
   "item_escalation": "复核",
   "item_escalationNone": "未设置",
   "item_stepUp": "{who}，逐级向上查找",

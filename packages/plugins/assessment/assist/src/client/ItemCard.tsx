@@ -185,7 +185,11 @@ function Question({ card }: { card: Of<'question'> }) {
         ) : (
           <Row name={m.item_fields()}>{m.item_fieldsNone()}</Row>
         ))}
-      {!everybody && <Steps of="steps" steps={review?.steps ?? null} />}
+      {filedBy === 'staff' ? (
+        <Row name={m.item_steps()}>{m.item_stepsStaff()}</Row>
+      ) : (
+        !everybody && <Steps of="steps" steps={review?.steps ?? null} />
+      )}
       {review !== null && review.escalation.length > 0 && (
         <Steps of="escalation" steps={review.escalation} />
       )}

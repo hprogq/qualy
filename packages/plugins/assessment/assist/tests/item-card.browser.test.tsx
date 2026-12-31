@@ -160,7 +160,12 @@ const CHANGE: Contents = {
 
 interface Given {
   readonly operation: string
-  readonly lines: readonly { readonly name: string; readonly card: Contents }[]
+  readonly lines: readonly {
+    readonly name: string
+    readonly card: Contents
+    /** its page can show it */
+    readonly detail?: boolean
+  }[]
   readonly status?: string
   readonly shape?: Record<string, unknown>
 }
@@ -174,7 +179,7 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
     change: 1,
     status,
     operation,
-    lines: lines.map(({ name, card }, at) => ({
+    lines: lines.map(({ name, card, detail = false }, at) => ({
       object: {
         type: about,
         label: about === 'assessment-batch' ? '测评批次' : '测评项目',
@@ -189,7 +194,7 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
       facts: [],
       outcome: null,
       state: done ? 'done' : 'waiting',
-      detail: false,
+      detail,
     })),
     apart: false,
     words: null,
@@ -280,8 +285,7 @@ afterEach(() => {
 
 const changing = (card: Contents): Given => ({
   operation: '修改项目',
-  lines: [{ name: '学科竞赛获奖', card }],
-  shape: { detail: true },
+  lines: [{ name: '学科竞赛获奖', card, detail: true }],
 })
 const several = {
   operation: '新建项目',
@@ -340,6 +344,13 @@ describe('the items on a card', () => {
       '审核初审所在部门的初审员',
       '复核复核负责人，逐级向上查找',
     )
+  })
+
+  it('says of what staff record that nobody reviews it first, and who decides when it is disputed', async () => {
+    const { card } = await open({ ...several, lines: several.lines.slice(2, 3) })
+    await says(card, '审核行政认定后直接生效', '复核复核负责人，逐级向上查找')
+    // the steps it would go through otherwise are not said of it
+    expect(card.element().textContent).not.toContain('初审')
   })
 
   it('folds a long clause and many settings until somebody asks for the rest', async () => {

@@ -148,6 +148,7 @@
   "item_inPeriod": "Checked against the batch’s material window",
   "item_steps": "Review",
   "item_stepsNone": "Takes effect on submission",
+  "item_stepsStaff": "Takes effect once staff record it",
   "item_escalation": "Escalation",
   "item_escalationNone": "None",
   "item_stepUp": "{who}, searched upward",
