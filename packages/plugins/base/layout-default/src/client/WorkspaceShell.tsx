@@ -298,7 +298,7 @@ function Workspace() {
         setLayoutPreference('workspace-rail-folded', !railFolded)
       }}
     >
-      <PanelLeftIcon aria-hidden {...stylex.props(styles.toggleGlyph)} />
+      <PanelLeftIcon aria-hidden data-rail-part="icon" {...stylex.props(styles.toggleGlyph)} />
     </button>
   )
 

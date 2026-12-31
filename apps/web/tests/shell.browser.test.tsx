@@ -1596,6 +1596,36 @@ describe('a folded workspace rail', () => {
     }
   })
 
+  it('has the key that folds it in line with the icons over it, and on its way as well', async () => {
+    await page.viewport(1280, 800)
+    await commands.emulateMedia({ reducedMotion: 'no-preference' })
+    try {
+      await mount()
+      const toggle = page.getByRole('button', { name: '收起或展开侧边栏' })
+      await expect.element(toggle).toBeEnabled()
+      const entry = page.getByTestId('workspace-rail').getByRole('link', { name: '阶段安排' })
+      const middle = (thing: Element) => {
+        const { left, width } = thing.getBoundingClientRect()
+        return left + width / 2
+      }
+      const sign = () => toggle.element().querySelector('svg')!
+      const column = () => middle(entry.element().querySelector('[data-rail-part]')!)
+      const [open, key] = [column(), toggle.element().getBoundingClientRect()]
+      expect(middle(sign())).toBeCloseTo(open, 0)
+      ;(toggle.element() as HTMLElement).click()
+      await expect.poll(() => sign().getAnimations().length).toBe(1)
+      for (const one of document.getAnimations()) one.finish()
+      await expect.poll(column).toBeGreaterThan(open + 4)
+      expect(middle(sign())).toBeCloseTo(column(), 0)
+      // and whoever pressed it on its sign has it under the pointer still
+      const now = toggle.element().getBoundingClientRect()
+      expect(middle(sign())).toBeLessThan(key.right)
+      expect(open).toBeGreaterThan(now.left)
+    } finally {
+      await commands.emulateMedia({ reducedMotion: 'reduce' })
+    }
+  })
+
   // Folding takes the width, not the words: every section keeps its name,
   // under its icon.
   it('keeps every section by name while folded', async () => {

@@ -204,14 +204,17 @@ export const styles = stylex.create({
     // for the first entry to turn into the paper as any other does
     paddingBlock: 12,
   },
-  // At the foot of the rail and not among its entries, which go by over it. It
-  // folds the rail and unfolds it from one and the same place: where the middle
-  // of the folded one is.
+  // At the foot of the rail and not among its entries, which go by over it. Its
+  // glyph stands in the icons' column in either shape and goes over with them as
+  // the rail is folded, still under the pointer that pressed it.
   toggleSeat: {
     display: { default: 'flex', [SLIM]: 'none', [breakpoints.phone]: 'none' },
     flexShrink: 0,
     paddingBlock: 12,
-    paddingInlineStart: 26,
+    paddingInlineStart: {
+      default: 14,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 26,
+    },
   },
   toggleButton: {
     display: 'grid',
@@ -227,7 +230,16 @@ export const styles = stylex.create({
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
   },
-  toggleGlyph: { width: 16, height: 16 },
+  toggleGlyph: {
+    width: {
+      default: 16,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 18,
+    },
+    height: {
+      default: 16,
+      [stylex.when.ancestor('[data-ui-folded~="workspace-rail-folded"]', layoutPreferenceRoot)]: 18,
+    },
+  },
   groups: { display: 'flex', flexDirection: 'column' },
   // A count rides the icon's corner while the names stand under the icons: a
   // number waiting on somebody is the one thing a folded rail must not drop.
