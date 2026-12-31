@@ -131,6 +131,7 @@
     "./work-window": "./src/components/work-window.tsx",
     "./kbd": "./src/components/kbd.tsx",
     "./generated": "./src/lib/generated.ts",
+    "./enters": "./src/components/enters.tsx",
     "./folio": "./src/components/folio/index.ts",
     "./outline": "./src/components/outline/index.ts",
     "./folio/widths.stylex": "./src/components/folio/widths.stylex.ts",

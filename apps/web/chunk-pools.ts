@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Rolldown } from 'vite'
+import { ofMotionMini } from './motion-mini.ts'
 
 // How the browser's chunks are pooled (vite.rsc.config.ts), decided by what
 // a request costs.
@@ -336,6 +337,16 @@ export const chunkPools: NonNullable<Rolldown.OutputOptions['codeSplitting']> = 
       name: 'value-shape',
       test: /[\\/]packages[\\/]core[\\/]value-schema[\\/]src[\\/](?:profile|decimal|display|convert)\.ts$/,
       priority: 3,
+      includeDependenciesRecursively: false,
+    },
+    // The small half of the motion library, which hands what moves to the
+    // browser and is all that a page is brought in with (@qualy/ui/enters):
+    // three kilobytes, for pages that would carry forty with the rest of it.
+    // It is named file by file, for nothing in it to lean on what is not.
+    {
+      name: 'motion-mini',
+      test: ofMotionMini,
+      priority: 4,
       includeDependenciesRecursively: false,
     },
     {
