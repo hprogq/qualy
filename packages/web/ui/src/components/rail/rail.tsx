@@ -74,7 +74,7 @@ const styles = stylex.create({
     height: { default: 58, [at.slim]: 52 },
     alignItems: { default: 'flex-start', [at.slim]: 'center' },
     paddingBlockStart: { default: 9, [at.slim]: 0 },
-    paddingInlineStart: { default: 13, [at.slim]: 0 },
+    paddingInlineStart: { default: 12, [at.slim]: 0 },
     paddingInlineEnd: { default: 12, [at.slim]: 0 },
     borderRadius: 11,
   },

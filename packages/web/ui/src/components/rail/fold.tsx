@@ -5,18 +5,23 @@ import { PanelLeftIcon } from 'lucide-react'
 
 import { useHydrating } from '../../hooks/use-hydrating.ts'
 import type { LayoutPreferences } from '../../lib/layout-preference-spec.ts'
+import { bench } from '../../theme/bench.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { setLayoutPreference, useLayoutPreference } from '../layout-preferences.tsx'
 import { turnRail } from './turn.ts'
+import { rail as at } from './widths.stylex.ts'
 
 const styles = stylex.create({
-  // at the foot, and not mistaken for one of its entries; it folds the rail and
-  // unfolds it from one place, which is the middle of the folded one
+  // At the foot, its glyph in the icons' column in either shape: it goes over
+  // with them as the rail is folded (`turnRail`), and is still under the pointer
+  // that pressed it. Where the page has no room for more than a folded one there
+  // is nothing to fold.
   seat: {
+    display: { default: 'block', [bench.slim]: 'none' },
     flexShrink: 0,
     marginTop: 'auto',
     paddingBlock: 12,
-    paddingInlineStart: 26,
+    paddingInlineStart: { default: 14, [at.slim]: 26 },
   },
   key: {
     display: 'grid',
@@ -32,7 +37,7 @@ const styles = stylex.create({
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${tokens.focusRing}` },
     cursor: 'pointer',
   },
-  glyph: { width: 16, height: 16 },
+  glyph: { width: { default: 16, [at.slim]: 18 }, height: { default: 16, [at.slim]: 18 } },
 })
 
 type Folded = {
@@ -66,7 +71,7 @@ export function RailFold({
         }}
         {...stylex.props(styles.key)}
       >
-        <PanelLeftIcon aria-hidden {...stylex.props(styles.glyph)} />
+        <PanelLeftIcon aria-hidden data-rail-part="icon" {...stylex.props(styles.glyph)} />
       </button>
     </div>
   )

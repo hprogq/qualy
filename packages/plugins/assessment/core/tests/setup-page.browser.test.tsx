@@ -126,10 +126,26 @@ describe('the pages of a question', () => {
     await expect.poll(() => says('basics')).toBe('参评人申报，审核后生效')
     const wide = () => railKey('basics').element().getBoundingClientRect().width
     const before = wide()
-    await page.getByRole('button', { name: '收起或展开侧边栏' }).click()
+    const key = page.getByRole('button', { name: '收起或展开侧边栏' })
+    const middle = (thing: Element) => {
+      const { left, width } = thing.getBoundingClientRect()
+      return left + width / 2
+    }
+    /** how far the sign of the key stands from the line of the others */
+    const off = () =>
+      Math.abs(
+        middle(key.element().querySelector('svg')!) -
+          middle(railKey('basics').element().querySelector('svg')!),
+      )
+    expect(off()).toBeLessThan(0.6)
+    await key.click()
     await vi.waitFor(() => expect(wide()).toBeLessThan(before / 2))
+    expect(off()).toBeLessThan(0.6)
     await turnTo('fields')
     expect(wide()).toBeLessThan(before / 2)
+    // folded for want of room, there is nothing for a reader to unfold
+    await page.viewport(900, 860)
+    await expect.poll(() => key.elements().length).toBe(0)
   })
 
   it('tell whatever stands beside them which question is open, once there is one', async () => {
