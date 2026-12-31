@@ -121,6 +121,8 @@ const styles = stylex.create({
     // (rise.tsx).
     width: { default: 'calc(100% - 6px)', [breakpoints.phone]: '100%' },
     minHeight: { default: 34, [breakpoints.phone]: 46 },
+    // brought into sight with its corners, and some of what comes after it
+    scrollMarginBlock: 24,
     alignItems: 'stretch',
     paddingInlineStart: { default: 12, [breakpoints.phone]: 10 },
     paddingInlineEnd: { default: 8, [breakpoints.phone]: 10 },
