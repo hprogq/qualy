@@ -48,7 +48,12 @@ export type ProviderReply =
       readonly incomplete?: true | 'length'
       readonly content: string
       /** in a stream, the rest of it: it comes once the effect completes, and all that ends the stream after it */
-      readonly later?: { readonly content: string; readonly after: Effect.Effect<void> }
+      readonly later?: {
+        readonly content?: string
+        /** so many letters at the end of what the last call is made with */
+        readonly held?: number
+        readonly after: Effect.Effect<void>
+      }
       /** omit to answer without a usage block */
       readonly usage?: {
         readonly prompt: number
@@ -157,6 +162,10 @@ export const scriptedProvider = (
           type: 'function',
           function: { name, arguments: JSON.stringify(params) },
         }))
+        const { later } = reply
+        const last = calls?.at(-1)
+        const held = last && later?.held ? last.function.arguments.slice(-later.held) : ''
+        if (last && held) last.function.arguments = last.function.arguments.slice(0, -held.length)
         const body =
           event([
             {
@@ -182,8 +191,18 @@ export const scriptedProvider = (
                   })
                 : '') +
               'data: [DONE]\n\n')
-        const { later } = reply
-        const piece = event([{ index: 0, delta: { content: later?.content }, finish_reason: null }])
+        const piece = event([
+          {
+            index: 0,
+            delta: {
+              content: later?.content,
+              ...(last && held
+                ? { tool_calls: [{ index: last.index, function: { arguments: held } }] }
+                : {}),
+            },
+            finish_reason: null,
+          },
+        ])
         // after the first event of the body, which has what comes at once
         const cut = body.indexOf('\n\n') + 2
         const encoder = new TextEncoder()

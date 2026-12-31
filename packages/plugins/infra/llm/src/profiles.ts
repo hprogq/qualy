@@ -80,6 +80,17 @@ export interface ModelProfile {
    * minutes and thousands of tokens on a short extraction.
    */
   readonly requestExtras: Readonly<Record<string, unknown>>
+  /**
+   * Request fields of a turn, beside those of every request.
+   *
+   * A turn is read along while it is written, and what a tool is called with
+   * can be the longest part of it. A provider may keep that back until all of
+   * it is there: three drafted questions are a quarter of a minute in which
+   * nobody can say what is being done. Probed 2026-12-31: Bailian hands it on
+   * as it is written when it is asked to. TokenHub names the tool at once and
+   * keeps the rest back whatever it is asked.
+   */
+  readonly turnExtras?: Readonly<Record<string, unknown>>
   /** whether an image may be sent with a structured request */
   readonly images: boolean
   /**
@@ -138,6 +149,7 @@ export const PROFILES: readonly ModelProfile[] = [
     regionId: 'cn-beijing',
     model: 'qwen4-max',
     requestExtras: { enable_thinking: false },
+    turnExtras: { tool_stream: true },
     images: true,
     answers: 'schema',
     perMinute: null,
@@ -164,6 +176,7 @@ export const PROFILES: readonly ModelProfile[] = [
     regionId: 'cn-beijing',
     model: 'qwen3.8-flash',
     requestExtras: { enable_thinking: false },
+    turnExtras: { tool_stream: true },
     images: true,
     answers: 'schema',
     perMinute: null,
@@ -192,6 +205,7 @@ export const PROFILES: readonly ModelProfile[] = [
     regionId: 'cn-beijing',
     model: 'qwen3.7-plus',
     requestExtras: { enable_thinking: false },
+    turnExtras: { tool_stream: true },
     images: false,
     answers: 'schema',
     perMinute: null,

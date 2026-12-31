@@ -153,6 +153,7 @@ export const makeTurn =
           })
           .pipe(
             Stream.provideService(OpenAiLanguageModel.Config, {
+              ...profile.turnExtras,
               max_output_tokens: maxOutputTokens,
             }),
             Stream.interruptWhen(

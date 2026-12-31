@@ -233,6 +233,8 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
     expect(body.model).toBe('qwen4-max')
     // the profile's own switch, so the model does not spend the call thinking
     expect(body.enable_thinking).toBe(false)
+    // nobody reads along with a question that is asked in the background
+    expect(body).not.toHaveProperty('tool_stream')
     expect(body.max_tokens).toBe(2000)
     expect(body.response_format).toMatchObject({
       type: 'json_schema',
