@@ -174,6 +174,8 @@ export const AssessmentItemRevision = defineEntity({
     scoringPlan: p.json<Record<string, unknown>>(),
     reviewPolicy: p.json<Record<string, unknown>>(),
     displayConfig: p.json<Record<string, unknown>>(),
+    /** what other plugins kept of the question as this was saved, each under its own name */
+    parts: p.json<Record<string, unknown>>().defaultRaw(`'{}'::jsonb`),
     createdBy: p.uuid(),
     reason: p.string().length(500).nullable(),
     createdAt: p.datetime().defaultRaw('now()'),

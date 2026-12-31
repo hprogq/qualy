@@ -17,7 +17,7 @@ interface BoundList {
   readonly token: string | null
 }
 
-export const DICTIONARIES_MOST = 10
+export { DICTIONARIES_MOST } from '../../question/words.ts'
 
 const NOTHING: BoundList = { dictionaries: [], token: null }
 

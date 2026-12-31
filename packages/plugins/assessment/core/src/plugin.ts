@@ -25,6 +25,7 @@ import type {
 import type {
   CreateItemError,
   CreateItemInput,
+  QuestionWriting,
   UpdateItemError,
   UpdateItemInput,
 } from './item/editing.ts'
@@ -54,9 +55,20 @@ export type { CheckIssue } from './item/checking.ts'
 export type {
   CreateItemError,
   CreateItemInput,
+  QuestionWriting,
   UpdateItemError,
   UpdateItemInput,
 } from './item/editing.ts'
+export {
+  type QuestionAt,
+  QuestionPart,
+  type QuestionPartKeeper,
+  QuestionPartRefused,
+  QuestionParts,
+  questionPartsChanged,
+  type QuestionPartWriter,
+  QuestionPartWriters,
+} from './item/parts.ts'
 export type { NewScoreGroup } from './item/groups.ts'
 export type { ItemRevisionView, ItemView, ScoreGroupView } from './item/views.ts'
 export type { ItemConfigInput } from './item/config.ts'
@@ -916,7 +928,7 @@ export class AssessmentItemCandidates extends Context.Service<
     ) => Effect.Effect<
       { readonly itemId: string; readonly revisionId: string | null; readonly item: ItemView },
       CreateItemError,
-      ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
+      QuestionWriting
     >
     /**
      * A change to a question nobody stands under yet. One that would move
@@ -928,11 +940,7 @@ export class AssessmentItemCandidates extends Context.Service<
       itemId: string,
       input: UpdateItemInput,
       as: Principal,
-    ) => Effect.Effect<
-      ItemView,
-      UpdateItemError,
-      ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
-    >
+    ) => Effect.Effect<ItemView, UpdateItemError, QuestionWriting>
     readonly addGroups: (
       tenantId: string,
       batchId: string,

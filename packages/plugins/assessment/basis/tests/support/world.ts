@@ -9,7 +9,11 @@ import { compileActionCatalog } from '@qualy/audit-contract/plugin'
 import { assessmentActions } from '@qualy/plugin-assessment/actions'
 import { entities as assessmentEntities } from '@qualy/plugin-assessment/db'
 import { permissions as assessmentPermissions } from '@qualy/plugin-assessment/permissions'
-import { type BasisChange, fixedScoring } from '@qualy/plugin-assessment/plugin'
+import {
+  type BasisChange,
+  fixedScoring,
+  QuestionPartWriters,
+} from '@qualy/plugin-assessment/plugin'
 import { configurationAccessLayer } from '@qualy/plugin-assessment/server/configuration-access'
 import { itemCandidatesLayer } from '@qualy/plugin-assessment/server/item-candidates'
 import { readersLayer } from '@qualy/plugin-assessment/server/readers'
@@ -65,6 +69,9 @@ import { tidyHandler } from '../../src/charters/tidying.ts'
 import { keeper } from '../../src/keeper.ts'
 import { MANAGE, permissions } from '../../src/permissions.ts'
 import { reviewPointsLayer } from '../../src/points/service.ts'
+import { keptBasis } from '../../src/question/held.ts'
+import { takeBasis } from '../../src/question/taking.ts'
+import { type KeptBasis, PART, type SentBasis } from '../../src/question/words.ts'
 import { PLACE, placeHandler } from '../../src/search/indexing.ts'
 
 const closure = [
@@ -233,13 +240,23 @@ export const stackFor = (url: string, provider = model()) => {
       ),
     ),
   )
-  return Layer.mergeAll(reviewPointsLayer, chartersLayer, basisReadingLayer, regulationsLayer).pipe(
+  // what is sent with a question is taken by the services of this plugin, which
+  // stand on that of the questions
+  const taking = Layer.effect(
+    QuestionPartWriters,
+    Effect.map(takeBasis, (writer) => QuestionPartWriters.of_(new Map([[PART, writer]]))),
+  )
+  return taking.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(reviewPointsLayer, chartersLayer, basisReadingLayer, regulationsLayer),
+    ),
     Layer.provideMerge(dictionariesLayer),
     Layer.provideMerge(Layer.mergeAll(configurationAccessLayer, itemCandidatesLayer, readersLayer)),
     Layer.provideMerge(
       assessmentTestLayer({
         itemTypes: [evidenceDriver],
         basis: [keeper],
+        parts: [keptBasis],
         basisFollowers: [(change) => Effect.sync(() => void changes.push(change))],
         files,
       }),
@@ -548,19 +565,55 @@ export const world = (slug: string) =>
         })
       })
     /** published as it is, with nothing left to look at */
-    const publish = (charterId: string, openOriginal = false, label = '首次发布') =>
+    const publish = (charterId: string, label = '首次发布') =>
       Effect.gen(function* () {
         const { edition } = yield* draftOf(charterId)
         yield* charters.publish(admin, charterId, standOf(edition), label)
-        if (openOriginal) yield* charters.openOriginal(admin, charterId, true)
         return edition.id
       })
+
+    /** a question saved as going by all this, the rest of it as it was */
+    const goesBy = (itemId: string, sent: Partial<SentBasis>) =>
+      Effect.gen(function* () {
+        const { currentRevision } = yield* assessment.getItem(t, itemId, admin)
+        const { entryChannels, formConfig, scoringConfig, reviewPolicy, displayConfig } =
+          currentRevision!
+        const parts = {
+          [PART]: { clauses: [], open: [], dictionaries: [], points: [], ...sent },
+        }
+        return yield* assessment.updateItem(
+          t,
+          itemId,
+          {
+            config: {
+              entryChannels,
+              formConfig,
+              scoringConfig,
+              reviewPolicy,
+              displayConfig,
+              parts,
+            },
+          },
+          admin,
+        )
+      })
+    /** what each version of a question says it went by, the newest first, and who saved it */
+    const versionsOf = (itemId: string) =>
+      Effect.map(assessment.listItemRevisions(t, itemId, { limit: 50 }, admin), (all) =>
+        all.map(({ revisionNo, authorName, parts }) => ({
+          revisionNo,
+          authorName,
+          basis: (parts[PART] ?? null) as KeptBasis | null,
+        })),
+      )
 
     return {
       t,
       users,
       principal,
       admin,
+      goesBy,
+      versionsOf,
       bytesOf,
       begin,
       charters,

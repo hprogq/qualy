@@ -36,16 +36,16 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
     ok(await run(db.url, Effect.flatMap(world(slug), effect)))
 
   /** two charters in force, and a question that goes by the first clause of one of them */
-  const library = (w: World, openOriginal = false) =>
+  const library = (w: World, opened = false) =>
     Effect.gen(function* () {
       const training = yield* w.bring(w.units.north, words(TRAINING), '培训.txt')
       const travel = yield* w.bring(w.units.north, words(TRAVEL), '出差.txt')
-      yield* w.publish(training.charterId, openOriginal)
+      yield* w.publish(training.charterId)
       yield* w.publish(travel.charterId)
       const clauses = yield* w.charters.clausesFor(w.admin, w.batchId, training.charterId)
-      yield* w.charters.bind(w.admin, w.batchId, w.items.training, {
-        token: null,
-        clauseIds: [clauses.find(({ label }) => label === '第一条')!.id],
+      yield* w.goesBy(w.items.training, {
+        clauses: [clauses.find(({ label }) => label === '第一条')!.id],
+        open: opened ? [training.charterId] : [],
       })
       yield* w.filed
       return { training: training.charterId, travel: travel.charterId }
@@ -105,7 +105,7 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
     expect(read.none).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
   })
 
-  it('are there whole for those who file once their keepers open them', async () => {
+  it('are there whole for those who file where a question of theirs opens them', async () => {
     const page = await inWorld('rg-open', (w) =>
       Effect.gen(function* () {
         const { training } = yield* library(w, true)

@@ -25,6 +25,13 @@ import {
 } from './advice/basis.ts'
 import { claimsLayer } from './advice/reading.ts'
 import {
+  bindQuestionPartWriters,
+  type QuestionPartKeeper,
+  QuestionParts,
+  QuestionPartWriters,
+  type QuestionPartWriterRegistration,
+} from './item/parts.ts'
+import {
   ItemTypeCatalog,
   KeptRoundCatalog,
   type KeptRoundsRegistration,
@@ -89,7 +96,7 @@ const byKey = <K extends string, T extends { readonly [key in K]: string }>(
  * the way the host does. The suite brings the rest: rbac, audit, a database
  * with every table, and whatever its calculators ask for.
  */
-export const assessmentTestLayer = <C = never, P = never, K = never, A = never>({
+export const assessmentTestLayer = <C = never, P = never, K = never, A = never, W = never>({
   itemTypes,
   calculators = [],
   policies = [],
@@ -99,6 +106,8 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
   basisFinders = [],
   basisFollowers = [],
   advisers = [],
+  parts = [],
+  partWriters = [],
   files = memoryBackend(),
 }: {
   readonly itemTypes: readonly ItemTypeDriver[]
@@ -115,6 +124,9 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
   /** whoever is told when that changes */
   readonly basisFollowers?: readonly BasisFollower[]
   readonly advisers?: readonly AdviserRegistration<A>[]
+  /** whoever keeps something of a question, and whoever takes it with the question */
+  readonly parts?: readonly QuestionPartKeeper[]
+  readonly partWriters?: readonly QuestionPartWriterRegistration<W>[]
   /** where uploads are kept, for a suite that has to put something in them */
   readonly files?: MemoryBackend
 }) => {
@@ -128,6 +140,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
         Layer.effect(ScoringRuntimeCatalog, bindScoringRuntimes(contributed(installed))),
         Layer.effect(ScoringAuthoringPolicyCatalog, bindAuthoringPolicies(contributed(policies))),
         Layer.effect(KeptRoundCatalog, bindKeptRounds(contributed(kept))),
+        Layer.effect(QuestionPartWriters, bindQuestionPartWriters(contributed(partWriters))),
       ),
     ),
     Layer.provideMerge(
@@ -143,6 +156,7 @@ export const assessmentTestLayer = <C = never, P = never, K = never, A = never>(
         Layer.succeed(BasisCatalog, BasisCatalog.of_(basis)),
         Layer.succeed(BasisFinders, BasisFinders.of_(basisFinders)),
         Layer.succeed(BasisChanges, BasisChanges.of_(basisFollowers)),
+        Layer.succeed(QuestionParts, QuestionParts.of_(parts)),
       ),
     ),
   )

@@ -7,6 +7,7 @@ import { recognitionFormFields } from '../scoring/recognition.ts'
 import { itemOf, itemsOf, revisionOf, revisionPageOf, revisionsOf } from './db.ts'
 import { scoreGroupsVersionOf } from './group-db.ts'
 import type { ItemDeps } from './deps.ts'
+import { handledBy } from './handled.ts'
 import {
   groupsView,
   type ItemRevisionRecord,
@@ -187,7 +188,17 @@ export const makeItemReading = (deps: ItemDeps): ItemReading => {
         // files or reviews reads the revision their claim names
         yield* deps.requireRosterReach(as, tenantId, found.batchId)
         const rows = yield* revisionPageOf(tenantId, itemId, page)
-        return rows.map((row) => ({ ...toRevisionView(row), authorName: row.authorName }))
+        const handled = yield* handledBy(
+          tenantId,
+          found.batchId,
+          rows.map(({ id }) => id),
+        )
+        return rows.map((row) => ({
+          ...toRevisionView(row),
+          authorName: row.authorName,
+          parts: row.parts,
+          handled: handled.get(row.id) ?? null,
+        }))
       }).pipe(Effect.catchTag('QueryFailed', (error) => Effect.die(error))),
     )
   })

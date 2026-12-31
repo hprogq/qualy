@@ -4,6 +4,7 @@ import {
   AssessmentConfigurationAccess,
   AssessmentItemCandidates,
   BasisChanges,
+  QuestionParts,
 } from '@qualy/plugin-assessment/plugin'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { Documents } from '@qualy/plugin-documents/server'
@@ -52,7 +53,7 @@ const make = Effect.gen(function* () {
     ...makeFromClause(context),
     ...makeImporting(context),
     ...makePublishing(context, rbac, access),
-    ...makeBinding(context, rounds, reach, yield* BasisChanges),
+    ...makeBinding(context, rounds, reach, yield* BasisChanges, yield* QuestionParts),
     ...(yield* makeLookup(context, rounds, reach)),
   })
 })
@@ -71,4 +72,5 @@ export const dictionariesLayer: Layer.Layer<
   | AssessmentConfigurationAccess
   | AssessmentItemCandidates
   | BasisChanges
+  | QuestionParts
 > = Layer.effect(Dictionaries, make)

@@ -103,10 +103,9 @@ const make = Effect.gen(function* () {
       : shelf.query((k) =>
           sql<BoundTo>`
             select b.clause_id as "clauseId", l.edition_id as "editionId", b.item_id as "itemId",
-              c.open_original as open
+              b.open
             from item_clauses b
             join charter_clauses l on l.tenant_id = b.tenant_id and l.id = b.clause_id
-            join charters c on c.tenant_id = b.tenant_id and c.id = b.charter_id
             where b.tenant_id = ${tenantId}
               and b.item_id = any(${questions.map(({ itemId }) => itemId)}::uuid[])
           `

@@ -695,12 +695,7 @@ function Opened({
           onClose={shut}
         />
       )}
-      <SharingDialog
-        charterId={charterId}
-        original={charter.openOriginal}
-        open={ask === 'sharing'}
-        onClose={shut}
-      />
+      <SharingDialog charterId={charterId} open={ask === 'sharing'} onClose={shut} />
       {ask === 'renew' && (
         <NewEditionDialog
           charter={charter}

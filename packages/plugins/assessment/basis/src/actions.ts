@@ -28,15 +28,6 @@ export const CharterSharingChange = AuditAction.define({
   }),
 })
 
-export const CharterOpened = AuditAction.define({
-  code: 'assessment.charter.original.change',
-  target: 'assessment.charter',
-  version: 1,
-  area,
-  name: text(m.audit_original),
-  details: Schema.Struct({ open: Schema.Boolean }),
-})
-
 export const CharterWithdrawn = AuditAction.define({
   code: 'assessment.charter.withdraw',
   target: 'assessment.charter',
@@ -115,7 +106,6 @@ export const DictionaryDropped = AuditAction.define({
 
 export const basisActions = [
   CharterSharingChange,
-  CharterOpened,
   CharterWithdrawn,
   CharterReinstated,
   CharterDropped,

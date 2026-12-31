@@ -37,8 +37,9 @@ import {
   updateItemFields,
 } from './db.ts'
 import { itemHasEntries } from './standing-db.ts'
-import { type ItemDefinition, sameJson } from './definition.ts'
+import type { ItemDefinition } from './definition.ts'
 import type { ItemDeps } from './deps.ts'
+import { handlingNote } from './handled.ts'
 import {
   candidateImpactHashOf,
   type ChangeEffects,
@@ -48,7 +49,14 @@ import {
   sendsBack,
   unchangedScoring,
 } from './impact.ts'
+import {
+  type QuestionAt,
+  type QuestionPartRefused,
+  QuestionParts,
+  QuestionPartWriters,
+} from './parts.ts'
 import { propagate } from './propagation.ts'
+import { sameJson } from './same-json.ts'
 import type { StrandingReading } from './stranding.ts'
 import type { TrialReceipt } from './trial.ts'
 import { type ItemView, toView } from './views.ts'
@@ -97,27 +105,26 @@ export type UpdateItemError =
   | ItemScoringIncompatible
   | ScoringUnavailable
 
+/** what saving a question asks of the plugins beside this one */
+export type QuestionWriting =
+  | ScoringRuntimeCatalog
+  | ScoringAuthoringPolicyCatalog
+  | QuestionParts
+  | QuestionPartWriters
+
 export interface ItemEditing {
   readonly createItem: (
     tenantId: string,
     batchId: string,
     input: CreateItemInput,
     as: Principal,
-  ) => Effect.Effect<
-    ItemView,
-    CreateItemError,
-    ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
-  >
+  ) => Effect.Effect<ItemView, CreateItemError, QuestionWriting>
   readonly updateItem: (
     tenantId: string,
     itemId: string,
     input: UpdateItemInput,
     as: Principal,
-  ) => Effect.Effect<
-    ItemView,
-    UpdateItemError,
-    ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog
-  >
+  ) => Effect.Effect<ItemView, UpdateItemError, QuestionWriting>
 }
 
 export const makeItemEditing = (
@@ -142,6 +149,26 @@ export const makeItemEditing = (
     /** the report as counted before the trial, whose token names the state */
     readonly impact: ChangeImpact
   }> {}
+
+  /** puts in place what was sent of what others keep, and answers all they keep of the question now */
+  const partsOf = (
+    at: QuestionAt,
+    as: Principal,
+    sent: Readonly<Record<string, unknown>> | undefined,
+  ) =>
+    Effect.gen(function* () {
+      if (sent !== undefined) {
+        yield* (yield* QuestionPartWriters)
+          .put(at, as, sent)
+          .pipe(
+            Effect.catchTag(
+              'QuestionPartRefused',
+              ({ issues }: QuestionPartRefused) => new ItemConfigInvalid({ issues }),
+            ),
+          )
+      }
+      return yield* (yield* QuestionParts).held(at)
+    })
 
   const createItem: ItemEditing['createItem'] = Effect.fn('Assessment.createItem')(
     function* (tenantId, batchId, input, as) {
@@ -205,6 +232,7 @@ export const makeItemEditing = (
                 previous: null,
                 as,
               }),
+              parts: yield* partsOf({ tenantId, batchId, itemId }, as, config.parts),
               actorId: as.userId,
               reason: null,
             })
@@ -557,6 +585,11 @@ export const makeItemEditing = (
                   materialRange,
                   config,
                   compiled: nextPlan,
+                  parts: yield* partsOf(
+                    { tenantId, batchId: item.batchId, itemId },
+                    as,
+                    config.parts,
+                  ),
                   actorId: as.userId,
                   reason: input.reason ?? null,
                 })
@@ -596,12 +629,8 @@ export const makeItemEditing = (
                       reason: input.reason ?? null,
                       arrived: deps.arrived,
                     })
-                    // one change, one line: what was chosen and what it did
-                    fieldDiff['propagation'] = {
-                      form: input.effects.form ?? null,
-                      review: input.effects.review ?? null,
-                    }
-                    fieldDiff['propagationResult'] = result
+                    // one change, one line: what was chosen, for how many, and what it did
+                    Object.assign(fieldDiff, handlingNote(counted.impact, input.effects, result))
                   }
                 }
               } else {

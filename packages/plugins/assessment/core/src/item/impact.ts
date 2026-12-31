@@ -4,6 +4,7 @@ import type { ResolvedPolicy, ReviewRoute } from '../review/chain.ts'
 import { readPolicy } from '../review/policy.ts'
 import type { ResponseWithin } from '../review/terms.ts'
 import type { ScoringPlan } from '../scoring/plan.ts'
+import { sameJson } from './same-json.ts'
 import type { LiveEntryRow, OpenRoundRow } from './standing-db.ts'
 
 // What a configuration change would do to work already under way, and the
@@ -130,29 +131,6 @@ export interface Incompatible {
   readonly entryId: string
   readonly status: 'in_review' | 'approved'
 }
-
-/**
- * Whether two configurations say the same thing.
- *
- * jsonb hands objects back with their keys re-sorted, and a browser sends
- * them in the order they were written, so a plain stringify called every
- * save a change - and every save of a running question opened a dialog
- * about work it would not have touched. Arrays keep their order, which is
- * meaning here: stage order and field order are the configuration.
- */
-const canonical = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (typeof value === 'object' && value !== null) {
-    const record = value as Record<string, unknown>
-    return `{${Object.keys(record)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(value) ?? 'null'
-}
-
-const sameJson = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null)
 
 /**
  * The state the report was counted from, as one word.

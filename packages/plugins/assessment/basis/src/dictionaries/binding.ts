@@ -7,6 +7,10 @@ import {
   type AssessmentConfigurationAccess,
   basisChanged,
   BasisChanges,
+  type QuestionAt,
+  QuestionPartRefused,
+  QuestionParts,
+  questionPartsChanged,
 } from '@qualy/plugin-assessment/plugin'
 import { transaction } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
@@ -16,6 +20,7 @@ import type { LibraryContext } from '../charters/context.ts'
 import { db } from '../charters/db.ts'
 import type { RoundReach } from '../charters/round-reach.ts'
 import { DictionaryChanged } from '../errors.ts'
+import { PART } from '../question/words.ts'
 import { DICTIONARY_ID, reach, UNIT } from './access.ts'
 import type { Column } from './columns.ts'
 import { countDifferences } from './db.ts'
@@ -38,7 +43,7 @@ export interface BoundDictionary {
   readonly unit: string
   readonly rows: number
   readonly withdrawn: boolean
-  /** what the edition in force has otherwise, where nobody has decided about it yet */
+  /** what the edition in force has otherwise, where the question goes by an older one */
   readonly later: {
     readonly number: number
     readonly label: string | null
@@ -64,9 +69,6 @@ export interface DictionaryChoice {
   readonly rows: number
 }
 
-/** as many as one question is looked up in */
-export const DICTIONARIES_MOST = 10
-
 type Refusal = BatchNotFound | AccessDenied
 
 export interface BindingMethods {
@@ -74,6 +76,16 @@ export interface BindingMethods {
     as: Principal,
     batchId: string,
   ) => Effect.Effect<readonly ({ readonly itemId: string } & BoundDictionaries)[], Refusal>
+  /**
+   * Has a question be looked up in these from now on, each in an edition that
+   * is named, in the transaction that saves the question. Answers whether that
+   * is anything else than before.
+   */
+  readonly goBy: (
+    as: Principal,
+    at: QuestionAt,
+    wanted: readonly { readonly id: string; readonly editionId: string }[],
+  ) => Effect.Effect<boolean, QuestionPartRefused>
   readonly bind: (
     as: Principal,
     batchId: string,
@@ -104,7 +116,6 @@ export interface BoundRow {
   readonly rows: number
   readonly columns: readonly Column[]
   readonly withdrawn: boolean
-  readonly keptOver: string | null
   readonly currentId: string | null
   readonly currentNumber: number | null
   readonly currentLabel: string | null
@@ -117,7 +128,7 @@ export const boundRows = (tenantId: string, batchId: string, itemId?: string) =>
     sql<BoundRow>`
       select b.item_id as "itemId", d.id, b.edition_id as "editionId", e.number, e.label, d.name,
         n.name as unit, e.rows, e.columns, d.withdrawn_at is not null as withdrawn,
-        b.kept_over as "keptOver", d.current_edition_id as "currentId",
+        d.current_edition_id as "currentId",
         f.number as "currentNumber", f.label as "currentLabel", f.columns as "currentColumns"
       from item_dictionaries b
       join dictionaries d on d.tenant_id = b.tenant_id and d.id = b.dictionary_id
@@ -142,9 +153,9 @@ const tokenOf = (rows: readonly BoundRow[]): string | null =>
 const listOf = Effect.fnUntraced(function* (tenantId: string, rows: readonly BoundRow[]) {
   const dictionaries = yield* Effect.forEach(rows, (row) =>
     Effect.gen(function* () {
-      const { id, editionId, number, currentId, currentNumber, keptOver } = row
+      const { id, editionId, number, currentId, currentNumber } = row
       const other =
-        currentNumber !== null && currentId !== editionId && keptOver !== currentId
+        currentNumber !== null && currentId !== editionId
           ? {
               number: currentNumber,
               label: row.currentLabel,
@@ -175,6 +186,7 @@ export const makeBinding = (
   rounds: AssessmentConfigurationAccess['Service'],
   { requireItem }: Pick<RoundReach, 'requireItem'>,
   changes: BasisChanges['Service'],
+  parts: QuestionParts['Service'],
 ): BindingMethods => {
   /** those in force that come to a round, or are kept by whoever is asking, with their edition */
   const usableFor = Effect.fnUntraced(function* (as: Principal, batchId: string) {
@@ -202,18 +214,20 @@ export const makeBinding = (
     )
   })
 
-  const changed = (tenantId: string, batchId: string, itemId: string) =>
-    basisChanged({ tenantId, batchId, itemId }).pipe(Effect.provideService(BasisChanges, changes))
+  /** said beside a write that is made by itself: that is a version of the question as well */
+  const changed = (as: Principal, at: QuestionAt) =>
+    Effect.gen(function* () {
+      yield* basisChanged(at)
+      yield* questionPartsChanged(at, as.userId)
+    }).pipe(
+      Effect.provideService(BasisChanges, changes),
+      Effect.provideService(QuestionParts, parts),
+    )
 
   const writeAll = Effect.fnUntraced(function* (
     as: Principal,
-    batchId: string,
-    itemId: string,
-    all: readonly {
-      readonly id: string
-      readonly editionId: string
-      readonly keptOver: string | null
-    }[],
+    { batchId, itemId }: QuestionAt,
+    all: readonly { readonly id: string; readonly editionId: string }[],
   ) {
     const { at, userId } = yield* by(as)
     yield* db.query((k) =>
@@ -229,13 +243,12 @@ export const makeBinding = (
       k
         .insertInto('ItemDictionary')
         .values(
-          all.map(({ id, editionId, keptOver }, position) => ({
+          all.map(({ id, editionId }, position) => ({
             tenantId: as.tenantId,
             batchId,
             itemId,
             dictionaryId: id,
             editionId,
-            keptOver,
             position,
             boundAt: at,
             boundBy: userId,
@@ -243,6 +256,54 @@ export const makeBinding = (
         )
         .execute(),
     )
+  })
+
+  /** the editions an earlier version of the question was looked up in: that one can always be put back */
+  const onceHeld = (tenantId: string, itemId: string) =>
+    Effect.map(
+      shelf.query((k) =>
+        sql<{ id: string; editionId: string }>`
+          select distinct one->>'id' as id, one->>'editionId' as "editionId"
+          from assessment_item_revisions r
+          cross join lateral jsonb_array_elements(
+            coalesce(r.parts->${PART}::text->'dictionaries', '[]')) one
+          where r.tenant_id = ${tenantId} and r.item_id = ${itemId}
+        `
+          .execute(k as never)
+          .then(({ rows }) => rows),
+      ),
+      (rows) => new Set(rows.map(({ id, editionId }) => `${id} ${editionId}`)),
+    )
+
+  const goBy = Effect.fnUntraced(function* (
+    as: Principal,
+    at: QuestionAt,
+    wanted: readonly { readonly id: string; readonly editionId: string }[],
+  ) {
+    const before = yield* boundRows(at.tenantId, at.batchId, at.itemId)
+    const next = [...new Map(wanted.map((one) => [one.id, one])).values()]
+    const usable = new Set([
+      ...before.map(({ id, editionId }) => `${id} ${editionId}`),
+      ...(yield* usableFor(as, at.batchId)).map(({ id, editionId }) => `${id} ${editionId}`),
+      ...(yield* onceHeld(at.tenantId, at.itemId)),
+    ])
+    const unusable = next.findIndex(({ id, editionId }) => !usable.has(`${id} ${editionId}`))
+    // one that may not be referred to and one that is not there are the same
+    if (unusable !== -1) {
+      return yield* new QuestionPartRefused({
+        issues: [{ path: `dictionaries.${unusable}`, reason: 'dictionary-not-usable' }],
+      })
+    }
+    if (
+      next.length === before.length &&
+      next.every(
+        ({ id, editionId }, i) => before[i]!.id === id && before[i]!.editionId === editionId,
+      )
+    ) {
+      return false
+    }
+    yield* writeAll(as, at, next)
+    return true
   })
 
   const listFor = (tenantId: string, batchId: string, itemId: string) =>
@@ -267,60 +328,65 @@ export const makeBinding = (
       ),
     ),
 
+    // whoever saves the question holds its round: that there is one is known
+    goBy: Effect.fn('Dictionaries.goBy')((as, at, wanted) =>
+      withDb(goBy(as, at, wanted)).pipe(
+        Effect.catchTag('ASSESSMENT_BATCH_NOT_FOUND', (error) => Effect.die(error)),
+      ),
+    ),
+
     bind: Effect.fn('Dictionaries.bind')((as, batchId, itemId, { token, dictionaryIds }) =>
       withDb(
         transaction(
           Effect.gen(function* () {
-            const { tenantId } = as
-            yield* rounds.holdManaged(tenantId, batchId, as)
+            const at = { tenantId: as.tenantId, batchId, itemId }
+            yield* rounds.holdManaged(as.tenantId, batchId, as)
             yield* requireItem(as, batchId, itemId)
-            const before = yield* boundRows(tenantId, batchId, itemId)
+            const before = yield* boundRows(as.tenantId, batchId, itemId)
             if (tokenOf(before) !== token) return yield* new DictionaryChanged()
-            const wanted = [...new Set(dictionaryIds)]
-            const had = new Map(before.map((row) => [row.id, row]))
-            const usable = new Map(
-              (yield* usableFor(as, batchId)).map(({ id, editionId }) => [id, editionId]),
-            )
-            const next = wanted.flatMap((id) => {
-              const was = had.get(id)
-              if (was) return [{ id, editionId: was.editionId, keptOver: was.keptOver }]
-              const editionId = usable.get(id)
-              return editionId === undefined ? [] : [{ id, editionId, keptOver: null }]
+            const editions = new Map([
+              ...(yield* usableFor(as, batchId)).map(
+                ({ id, editionId }) => [id, editionId] as const,
+              ),
+              ...before.map(({ id, editionId }) => [id, editionId] as const),
+            ])
+            const wanted = dictionaryIds.flatMap((id) => {
+              const editionId = editions.get(id)
+              return editionId === undefined ? [] : [{ id, editionId }]
             })
-            // one that may not be referred to and one that is not there are the same
-            if (next.length !== wanted.length) {
+            if (wanted.length !== dictionaryIds.length) {
               return yield* new BadRequest({
                 message: 'a dictionary is not one this round may use',
               })
             }
-            yield* writeAll(as, batchId, itemId, next)
-            yield* changed(tenantId, batchId, itemId)
-            return yield* listFor(tenantId, batchId, itemId)
+            const goes = goBy(as, at, wanted).pipe(
+              Effect.catchTag('QuestionPartRefused', (error) => Effect.die(error)),
+            )
+            if (yield* goes) yield* changed(as, at)
+            return yield* listFor(as.tenantId, batchId, itemId)
           }),
         ),
       ),
     ),
 
-    follow: Effect.fn('Dictionaries.follow')((as, batchId, itemId, { follow, keep }) =>
+    follow: Effect.fn('Dictionaries.follow')((as, batchId, itemId, { follow }) =>
       withDb(
         transaction(
           Effect.gen(function* () {
-            const { tenantId } = as
-            yield* rounds.holdManaged(tenantId, batchId, as)
+            const at = { tenantId: as.tenantId, batchId, itemId }
+            yield* rounds.holdManaged(as.tenantId, batchId, as)
             yield* requireItem(as, batchId, itemId)
-            const rows = yield* boundRows(tenantId, batchId, itemId)
+            const rows = yield* boundRows(as.tenantId, batchId, itemId)
             yield* writeAll(
               as,
-              batchId,
-              itemId,
-              rows.map(({ id, editionId, keptOver, currentId }) =>
-                follow.includes(id) && currentId !== null
-                  ? { id, editionId: currentId, keptOver: null }
-                  : { id, editionId, keptOver: keep.includes(id) ? currentId : keptOver },
-              ),
+              at,
+              rows.map(({ id, editionId, currentId }) => ({
+                id,
+                editionId: follow.includes(id) && currentId !== null ? currentId : editionId,
+              })),
             )
-            yield* changed(tenantId, batchId, itemId)
-            return yield* listFor(tenantId, batchId, itemId)
+            yield* changed(as, at)
+            return yield* listFor(as.tenantId, batchId, itemId)
           }),
         ),
       ),

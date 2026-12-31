@@ -46,6 +46,11 @@ import {
   BasisCatalog,
   type BasisText,
   type KeptRoundCatalog,
+  type QuestionPartKeeper,
+  QuestionPartRefused,
+  QuestionParts,
+  type QuestionPartWriter,
+  QuestionPartWriters,
   ScoringAuthoringPolicyCatalog,
   ScoringRuntimeCatalog,
   AssessmentRoundHistory,
@@ -99,6 +104,18 @@ export const servicesFor = (url: string) =>
     { catalog },
   )
 
+/** what somebody else keeps of a question: a few words, by the question's id */
+export const notesOf = new Map<string, string>()
+
+const notes: QuestionPartKeeper & QuestionPartWriter = {
+  key: 'notes',
+  held: ({ itemId }) => Effect.sync(() => notesOf.get(itemId) ?? null),
+  put: ({ itemId }, _as, sent) =>
+    typeof sent === 'string'
+      ? Effect.sync(() => void notesOf.set(itemId, sent))
+      : Effect.fail(new QuestionPartRefused({ issues: [{ path: 'text', reason: 'not-words' }] })),
+}
+
 export const stack = (url: string) => {
   const services = servicesFor(url)
   const storage = storageOver(backend).pipe(Layer.provide(services))
@@ -109,6 +126,12 @@ export const stack = (url: string) => {
   const runtimeCatalog = Layer.mergeAll(scoringRuntimeLayer, scoringAuthoringPolicyLayer).pipe(
     Layer.provideMerge(copiesLayer),
     Layer.provideMerge(Layer.succeed(Advisers, [adviser])),
+    Layer.provideMerge(
+      Layer.merge(
+        Layer.succeed(QuestionParts, QuestionParts.of_([notes])),
+        Layer.succeed(QuestionPartWriters, QuestionPartWriters.of_(new Map([['notes', notes]]))),
+      ),
+    ),
     Layer.provideMerge(
       Layer.succeed(
         BasisCatalog,
@@ -127,6 +150,8 @@ export const stack = (url: string) => {
     | KeptRoundCatalog
     | Advisers
     | BasisCatalog
+    | QuestionParts
+    | QuestionPartWriters
   >
   return Layer.mergeAll(serviceLayer, roundHistoryLayer, claimsLayer).pipe(
     Layer.provideMerge(storage),
@@ -177,6 +202,8 @@ type RunServices =
   | KeptRoundCatalog
   | Advisers
   | BasisCatalog
+  | QuestionParts
+  | QuestionPartWriters
   | AssessmentClaims
 
 /** what a suite wants a round or a question judged by besides its rule, by its id */

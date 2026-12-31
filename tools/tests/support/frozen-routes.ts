@@ -364,7 +364,6 @@ export const FROZEN_ROUTES = [
   'DELETE /assessment/charters/{charterId}/drafts',
   'POST /assessment/charters/{charterId}/publications',
   'PUT /assessment/charters/{charterId}/withdrawn',
-  'PUT /assessment/charters/{charterId}/original',
   'GET /assessment/charters/{charterId}/comparison',
   'GET /assessment/charters/{charterId}/uses',
   'GET /assessment/charters/{charterId}/sharing',

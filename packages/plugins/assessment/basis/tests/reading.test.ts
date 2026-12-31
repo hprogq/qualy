@@ -30,17 +30,17 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
     ok(await run(db.url, Effect.flatMap(world(slug), effect)))
 
   /** a charter of the round's unit, and a question that goes by its first clause */
-  const goesBy = (w: World, openOriginal: boolean) =>
+  const goesBy = (w: World, opened: boolean) =>
     Effect.gen(function* () {
       const { charterId } = yield* w.bring(w.units.north, words(RULES), '办法.txt')
-      yield* w.publish(charterId, openOriginal)
+      yield* w.publish(charterId)
       const clauses = yield* w.charters.clausesFor(w.admin, w.batchId, charterId)
       const first = clauses.find(({ label }) => label === '第一条')!
-      const { clauses: bound } = yield* w.charters.bind(w.admin, w.batchId, w.items.training, {
-        token: null,
-        clauseIds: [first.id],
+      yield* w.goesBy(w.items.training, {
+        clauses: [first.id],
+        open: opened ? [charterId] : [],
       })
-      return { charterId, first, bound }
+      return { charterId, first }
     })
 
   it('is read by whoever the question is there for, and of the file only what is open', async () => {
@@ -84,7 +84,7 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
     expect(result.before).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
   })
 
-  it('shows the file with the clause marked in it once its keepers open it', async () => {
+  it('shows the file with the clause marked in it where the question opens it', async () => {
     const result = await inWorld('rd-original', (w) =>
       Effect.gen(function* () {
         const { first } = yield* goesBy(w, true)
@@ -96,6 +96,15 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
           original: yield* w.reading.original(luo, w.items.training, first.id),
           // a clause the question does not go by is not opened by the question
           other: yield* refusalOf(w.reading.original(luo, w.items.contest, first.id)),
+          // and another one that goes by the same clause says for itself what of it is there
+          beside: yield* Effect.gen(function* () {
+            yield* w.goesBy(w.items.contest, { clauses: [first.id] })
+            const { clauses } = yield* w.reading.ofQuestion(luo, w.items.contest)
+            return {
+              opens: clauses.map(({ opens }) => opens),
+              original: yield* refusalOf(w.reading.original(luo, w.items.contest, first.id)),
+            }
+          }),
         }
       }),
     )
@@ -109,6 +118,7 @@ describe.runIf(postgresAvailable)('what a question is judged by', () => {
       ['第三条', false],
     ])
     expect(result.other).toBe('ASSESSMENT_CHARTER_NOT_FOUND')
+    expect(result.beside).toEqual({ opens: [false], original: 'ASSESSMENT_CHARTER_NOT_FOUND' })
   })
 
   it('has its lists looked up by whoever files and by whoever judges, each by a way of their own', async () => {

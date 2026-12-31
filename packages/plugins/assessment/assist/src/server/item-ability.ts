@@ -10,8 +10,7 @@ import {
   routesInUse,
   type ItemFrame,
   type ItemView,
-  type ScoringAuthoringPolicyCatalog,
-  type ScoringRuntimeCatalog,
+  type QuestionWriting,
 } from '@qualy/plugin-assessment/plugin'
 import { assessmentTerms } from '@qualy/plugin-assessment/terms'
 import { worthOf } from '@qualy/plugin-assessment/worth'
@@ -389,7 +388,7 @@ export const itemTools = Assistant.tools(
   Effect.gen(function* () {
     const candidates = yield* AssessmentItemCandidates
     const formulas = yield* FormulaCandidates
-    const scoring = yield* Effect.context<ScoringRuntimeCatalog | ScoringAuthoringPolicyCatalog>()
+    const scoring = yield* Effect.context<QuestionWriting>()
 
     /** a round this person sets up; what the terms name is those, and not every one they can see */
     const frameOf = Effect.fn('Items.frame')(function* (batchId: string, as: Principal) {

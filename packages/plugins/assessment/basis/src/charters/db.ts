@@ -21,18 +21,10 @@ export interface CharterRow {
   readonly orgNodeId: string
   readonly currentEditionId: string | null
   readonly draftEditionId: string | null
-  readonly openOriginal: boolean
   readonly withdrawnAt: Date | null
 }
 
-const CHARTER = [
-  'id',
-  'orgNodeId',
-  'currentEditionId',
-  'draftEditionId',
-  'openOriginal',
-  'withdrawnAt',
-] as const
+const CHARTER = ['id', 'orgNodeId', 'currentEditionId', 'draftEditionId', 'withdrawnAt'] as const
 
 export const charterOf = (tenantId: string, id: string, lock = false) =>
   db

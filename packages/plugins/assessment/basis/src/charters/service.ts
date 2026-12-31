@@ -5,6 +5,7 @@ import {
   AssessmentConfigurationAccess,
   AssessmentItemCandidates,
   BasisChanges,
+  QuestionParts,
 } from '@qualy/plugin-assessment/plugin'
 import type { Orm } from '@qualy/plugin-database/server'
 import type { Documents } from '@qualy/plugin-documents/server'
@@ -132,7 +133,7 @@ export interface ReadingMethods {
     editionId: string,
     pages: readonly number[] | undefined,
   ) => Effect.Effect<readonly PageRow[], CharterNotFound>
-  /** the file of an edition, for whoever may open the whole of it; null for anybody else */
+  /** the file of an edition, for its keepers; null for anybody else */
   readonly original: (
     as: Principal,
     charterId: string,
@@ -235,13 +236,12 @@ const make = Effect.gen(function* () {
           )
           const published = all.filter(({ state }) => state === 'published' || state === 'replaced')
           const current = all.find(({ id }) => id === charter.currentEditionId) ?? null
-          const files =
-            keeps || charter.openOriginal
-              ? yield* storage.metadataMany({
-                  tenantId: as.tenantId,
-                  attachmentIds: [...new Set(all.map(({ attachmentId }) => attachmentId))],
-                })
-              : []
+          const files = keeps
+            ? yield* storage.metadataMany({
+                tenantId: as.tenantId,
+                attachmentIds: [...new Set(all.map(({ attachmentId }) => attachmentId))],
+              })
+            : []
           return {
             charter: keeps ? charter : { ...charter, draftEditionId: null },
             unit,
@@ -308,8 +308,8 @@ const make = Effect.gen(function* () {
       withDb(
         Effect.gen(function* () {
           const edition = yield* readable(as, charterId, editionId)
-          const { charter, keeps } = yield* access.seen(as, charterId)
-          return keeps || charter.openOriginal ? edition.attachmentId : null
+          const { keeps } = yield* access.seen(as, charterId)
+          return keeps ? edition.attachmentId : null
         }).pipe(Effect.catchTag('ASSESSMENT_CHARTER_NOT_FOUND', () => Effect.succeed(null))),
       ),
     ),
@@ -362,7 +362,7 @@ const make = Effect.gen(function* () {
     ...makePublishing(context),
     ...makeSharing(context, rbac),
     ...makeTidying(context),
-    ...makeBinding(context, rounds, reach, yield* BasisChanges),
+    ...makeBinding(context, rounds, reach, yield* BasisChanges, yield* QuestionParts),
     ...makeProposing(context, rounds, reach, yield* AssessmentClaims),
   })
 })
@@ -382,4 +382,5 @@ export const chartersLayer: Layer.Layer<
   | AssessmentConfigurationAccess
   | AssessmentItemCandidates
   | BasisChanges
+  | QuestionParts
 > = Layer.effect(Charters, make)

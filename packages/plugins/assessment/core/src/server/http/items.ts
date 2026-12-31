@@ -39,12 +39,14 @@ const configInput = (config: {
   scoringConfig: unknown
   reviewPolicy: unknown
   displayConfig?: unknown
+  parts?: Readonly<Record<string, unknown>> | undefined
 }) => ({
   entryChannels: config.entryChannels,
   formConfig: config.formConfig,
   scoringConfig: config.scoringConfig,
   reviewPolicy: config.reviewPolicy,
   ...(config.displayConfig !== undefined ? { displayConfig: config.displayConfig } : {}),
+  ...(config.parts !== undefined ? { parts: config.parts } : {}),
 })
 
 export const itemHandlers = handlersOf({
@@ -140,7 +142,12 @@ export const itemHandlers = handlersOf({
     const page = found.slice(0, limit)
     const last = page[page.length - 1]
     return {
-      revisions: page.map((one) => ({ ...itemRevisionDto(one), authorName: one.authorName })),
+      revisions: page.map((one) => ({
+        ...itemRevisionDto(one),
+        authorName: one.authorName,
+        parts: one.parts,
+        handled: one.handled,
+      })),
       nextCursor:
         found.length > limit && last !== undefined
           ? encodeQueryCursor(fingerprint, [String(last.revisionNo)])
@@ -197,7 +204,7 @@ export const itemHandlers = handlersOf({
       {
         itemType: payload.itemType,
         scoreGroupId: payload.scoreGroupId,
-        config: payload.config,
+        config: configInput(payload.config),
         ...(payload.itemId !== undefined ? { itemId: payload.itemId } : {}),
       },
       principal,

@@ -184,7 +184,6 @@ export const charterHandlers = handlersOf({
       ...detail,
       id: charter.id,
       withdrawn: charter.withdrawnAt !== null,
-      openOriginal: charter.openOriginal,
       current: current === null ? null : editionDto(current, sizes, names),
       draft: draft === null ? null : editionDto(draft, sizes, names),
       editions: editions.map((edition) => editionDto(edition, sizes, names)),
@@ -317,13 +316,6 @@ export const charterHandlers = handlersOf({
     payload,
   }) {
     yield* (yield* Charters).withdraw(yield* CurrentUser, params.charterId, payload.withdrawn)
-  }),
-
-  openCharterOriginal: Effect.fn('assessmentBasis.openCharterOriginal.handler')(function* ({
-    params,
-    payload,
-  }) {
-    yield* (yield* Charters).openOriginal(yield* CurrentUser, params.charterId, payload.open)
   }),
 
   compareCharterEditions: Effect.fn('assessmentBasis.compareCharterEditions.handler')(function* ({

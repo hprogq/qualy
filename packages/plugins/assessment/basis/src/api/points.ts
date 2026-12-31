@@ -5,6 +5,7 @@ import { Authenticated } from '@qualy/auth-contract/session'
 import { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { ReviewPointsChanged } from '../errors.ts'
+import { POINT_LENGTH_MOST, POINTS_MOST } from '../question/words.ts'
 
 const kind = Schema.Literals(['condition', 'method'])
 
@@ -30,9 +31,9 @@ const wish = Schema.Struct({
       /** one that is on the list already, whatever it says now */
       id: Schema.optional(uuidInput),
       kind,
-      text: boundedText(1000).check(Schema.isPattern(/\S/)),
+      text: boundedText(POINT_LENGTH_MOST).check(Schema.isPattern(/\S/)),
     }),
-  ).check(Schema.isMaxLength(60)),
+  ).check(Schema.isMaxLength(POINTS_MOST)),
 })
 
 const errors = [BatchNotFound, ItemNotFound, AccessDenied, ReviewPointsChanged, BadRequest] as const

@@ -16,26 +16,12 @@ import {
   nextRevisionNo,
   setCurrentRevision,
 } from './db.ts'
+import { sameJson } from './same-json.ts'
 import { itemHasEntries } from './standing-db.ts'
 import type { ItemDeps } from './deps.ts'
 
 // What a question says, checked and compiled, and written down as its next
 // version.
-
-// jsonb hands objects back with keys re-sorted, so equality has to be
-// order-blind: stringify with keys canonically sorted at every level
-const canonical = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (typeof value === 'object' && value !== null) {
-    const record = value as Record<string, unknown>
-    const keys = Object.keys(record).sort()
-    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`
-  }
-  return JSON.stringify(value) ?? 'null'
-}
-
-export const sameJson = (left: unknown, right: unknown) =>
-  canonical(left ?? null) === canonical(right ?? null)
 
 /** whether a submitted configuration differs from the stored current one */
 export const configChanged = (current: ItemRevisionRow, config: ItemConfigInput) =>
@@ -271,6 +257,8 @@ export const makeItemDefinition = (deps: ItemDeps) => {
     config: ItemConfigInput
     /** the one compilation of this save; never recompiled here */
     compiled: { readonly plan: ScoringPlan } | { readonly issues: readonly PlanIssue[] }
+    /** what other plugins keep of the question now, whether or not this save changed any of it */
+    parts: Readonly<Record<string, unknown>>
     actorId: string
     reason: string | null
   }) =>
@@ -281,7 +269,11 @@ export const makeItemDefinition = (deps: ItemDeps) => {
       // a byte-identical configuration is not a new version of anything:
       // appending it would move current_revision_id and the audit counter to
       // say that nothing happened
-      if (input.current !== null && !configChanged(input.current, input.config)) {
+      if (
+        input.current !== null &&
+        !configChanged(input.current, input.config) &&
+        sameJson(input.current.parts, input.parts)
+      ) {
         return { revisionId: input.current.id, changed: false as const }
       }
 
@@ -302,6 +294,7 @@ export const makeItemDefinition = (deps: ItemDeps) => {
         scoringPlan: compiled.plan,
         reviewPolicy: input.config.reviewPolicy,
         displayConfig: input.config.displayConfig ?? {},
+        parts: input.parts,
         createdBy: input.actorId,
         reason: input.reason,
       })

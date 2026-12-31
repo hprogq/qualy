@@ -83,6 +83,26 @@ export const addPoint = (
     return id
   })
 
+/** the points a question has or had, by these ids: one that was taken off can be put on again */
+export const pointsEver = (tenantId: string, itemId: string, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.succeed<readonly PointRow[]>([])
+    : db
+        .query((k) =>
+          k
+            .selectFrom('ReviewPoint')
+            .select(['id', 'itemId', 'kind', 'text', 'position', 'revision', 'updatedAt'])
+            .where('tenantId', '=', tenantId)
+            .where('itemId', '=', itemId)
+            .where('id', 'in', [...ids])
+            .execute(),
+        )
+        .pipe(
+          Effect.map(
+            (rows) => rows.map((row) => ({ ...row, author: null })) as readonly PointRow[],
+          ),
+        )
+
 /** what it says now, one revision on; only its place where that is all that changed */
 export const changePoint = (
   of: PointWrite,
@@ -96,7 +116,13 @@ export const changePoint = (
     yield* db.query((k) =>
       k
         .updateTable('ReviewPoint')
-        .set({ ...now, revision, ...(says ? { updatedAt: at, updatedBy: by } : {}) })
+        .set({
+          ...now,
+          revision,
+          removedAt: null,
+          removedBy: null,
+          ...(says ? { updatedAt: at, updatedBy: by } : {}),
+        })
         .where('tenantId', '=', tenantId)
         .where('id', '=', before.id)
         .execute(),

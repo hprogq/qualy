@@ -957,61 +957,36 @@ describe('whom a charter is offered to', () => {
     })
   }
   const dialog = () => page.getByRole('dialog', { name: m.view_sharing() })
-  const original = () => dialog().getByRole('switch', { name: m.original_open() })
+  const units = () => dialog().getByRole('group')
   const save = () => dialog().getByRole('button', { name: m.common_save(), exact: true })
-  const letGo = () => dialog().getByRole('group').getByRole('button').first().click()
+  const letGo = () => units().getByRole('button').first().click()
   const opened = async (server: Server) => {
     await open(server)
     await rail()
       .getByRole('button', { name: new RegExp(`^${m.view_sharing()}`) })
       .click()
-    await expect.element(original()).toBeVisible()
+    await expect.element(units()).toBeVisible()
   }
 
-  it('may open the file it came as with it, which is kept only where it was changed', async () => {
+  it('are kept only where they were changed, and not where somebody else has changed them', async () => {
     const server = offered()
     await opened(server)
-    await expect.element(original()).not.toBeChecked()
     await expect.element(save()).toBeDisabled()
-    await original().click()
-    await expect.element(save()).toBeEnabled()
-    // back as it was there is nothing to keep
-    await original().click()
-    await expect.element(save()).toBeDisabled()
-    await original().click()
-    await save().click()
-    await expect.element(dialog()).not.toBeInTheDocument()
-    expect(server.sent).toEqual([{ to: 'openCharterOriginal', payload: { open: true } }])
-    // the page knows of it, and so does the next look at it
-    await rail()
-      .getByRole('button', { name: new RegExp(`^${m.view_sharing()}`) })
-      .click()
-    await expect.element(original()).toBeChecked()
-  })
-
-  it('are kept with it in one go, and neither where somebody else has changed the units', async () => {
-    const server = offered()
-    await opened(server)
     await letGo()
-    await original().click()
+    await expect.element(save()).toBeEnabled()
     server.instead.set(
       'putCharterSharing',
       Effect.fail(apiError('ASSESSMENT_CHARTER_SHARING_CHANGED')),
     )
     await save().click()
     await expect.element(dialog().getByRole('alert')).toHaveTextContent(m.refused_sharingChanged())
-    const units = {
+    await save().click()
+    await expect.element(dialog()).not.toBeInTheDocument()
+    const sent = {
       to: 'putCharterSharing',
       payload: { token: 'first', unitIds: [] as readonly string[] },
     }
-    expect(server.sent).toEqual([units])
-    await save().click()
-    await expect.element(dialog()).not.toBeInTheDocument()
-    expect(server.sent).toEqual([
-      units,
-      units,
-      { to: 'openCharterOriginal', payload: { open: true } },
-    ])
+    expect(server.sent).toEqual([sent, sent])
   })
 
   it('are asked for again where they could not be read', async () => {
@@ -1022,9 +997,9 @@ describe('whom a charter is offered to', () => {
       .getByRole('button', { name: new RegExp(`^${m.view_sharing()}`) })
       .click()
     await expect.element(dialog()).toBeVisible()
-    expect(original().elements()).toHaveLength(0)
+    expect(units().elements()).toHaveLength(0)
     await dialog().getByRole('button').first().click()
-    await expect.element(original()).toBeVisible()
+    await expect.element(units()).toBeVisible()
   })
 
   it('are asked for from the other acts in the hand, by whoever keeps it', async () => {
@@ -1033,7 +1008,7 @@ describe('whom a charter is offered to', () => {
     const more = page.getByRole('button', { name: m.act_more() })
     await more.click()
     await page.getByRole('menuitem', { name: m.view_sharing() }).click()
-    await expect.element(original()).toBeVisible()
+    await expect.element(units()).toBeVisible()
     await screen.unmount()
     await open(offered({ keeps: false }))
     await expect.element(clauses().first()).toBeVisible()

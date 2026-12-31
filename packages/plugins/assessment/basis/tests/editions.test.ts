@@ -1,7 +1,6 @@
 import { Effect } from 'effect'
-import { sql } from 'kysely'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestContext, postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
+import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
 import type { ClauseRow } from '../src/charters/db.ts'
 import { readHandler } from '../src/charters/reading.ts'
 import type { Written } from '../src/charters/writing.ts'
@@ -255,7 +254,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
           'a.txt',
         )
         const before = yield* w.draftOf(charterId)
-        const editionId = yield* w.publish(charterId, false, '2026年3月印发')
+        const editionId = yield* w.publish(charterId, '2026年3月印发')
         const { edition, clauses } = yield* w.charters.content(w.admin, charterId, editionId)
         return { before, edition, clauses }
       }),
@@ -338,7 +337,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const other = yield* refusalOf(follow(one, true))
         const stayed = yield* follow(two, false)
         const older = yield* w.charters.uses(w.admin, charterId)
-        // and whoever kept to the older words may go over later on
+        // whoever keeps to the older words may go over later on
         const followed = yield* follow(two, true)
         const uses = yield* w.charters.uses(w.admin, charterId)
         const detail = yield* w.charters.detail(w.admin, charterId)
@@ -422,13 +421,8 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       ['第四条', '志愿服务管理办法', '本办法由办公室解释。'],
     ])
     expect(result.other).toBe('ASSESSMENT_REVIEW_POINTS_CHANGED')
-    expect(result.stayed.clauses).toMatchObject(
-      ['第二条', '第三条', '第四条'].map((label) => ({
-        label,
-        edition: { number: 1 },
-        later: null,
-      })),
-    )
+    // and is told of the later ones for as long as they do
+    expect(result.stayed.clauses).toEqual(result.question.clauses)
     // all of them go over at once, without the one that is not there any more
     expect(result.followed.clauses).toMatchObject([
       {
@@ -594,34 +588,17 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
     expect(result.revised.draft).toMatchObject({ number: 2 })
   })
 
-  it('gives its file to those who read it for as long as its keepers say so', async () => {
-    const result = await inWorld('be-original', (w) =>
+  it('gives its file to its keepers, and to nobody else it comes to', async () => {
+    const given = await inWorld('be-original', (w) =>
       Effect.gen(function* () {
         yield* w.manages(w.users.reviewer, w.units.south)
-        const south = w.principal(w.users.reviewer)
         const { charterId } = yield* w.bring(w.units.root, words(FIRST), 'a.txt')
         const editionId = yield* w.publish(charterId)
-        const given = (as = south) =>
-          Effect.map(w.charters.original(as, charterId, editionId), (file) => file !== null)
-        const open = (to: boolean) => w.charters.openOriginal(w.admin, charterId, to)
-        const first = [yield* given(w.admin), yield* given()]
-        const theirs = yield* refusalOf(w.charters.openOriginal(south, charterId, true))
-        yield* open(true)
-        const opened = yield* given()
-        // said a second time it is as it was, and nothing to keep a record of
-        yield* open(true)
-        yield* open(false)
-        const { rows } = yield* runSql<{ details: unknown }>(
-          sql`select details from audit_events
-            where tenant_id = ${w.t} and action_code = 'assessment.charter.original.change'
-            order by occurred_at, id`,
+        return yield* Effect.forEach([w.admin, w.principal(w.users.reviewer)], (as) =>
+          Effect.map(w.charters.original(as, charterId, editionId), (file) => file !== null),
         )
-        return { first, theirs, opened, closed: yield* given(), rows }
       }),
     )
-    expect(result.first).toEqual([true, false])
-    expect(result.theirs).toBe('ACCESS_DENIED')
-    expect([result.opened, result.closed]).toEqual([true, false])
-    expect(result.rows).toEqual([{ details: { open: true } }, { details: { open: false } }])
+    expect(given).toEqual([true, false])
   })
 })

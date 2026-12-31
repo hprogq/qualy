@@ -21,6 +21,8 @@ export interface ItemConfigInput {
   readonly scoringConfig: unknown
   readonly reviewPolicy: unknown
   readonly displayConfig?: unknown
+  /** what other plugins keep of it, each under its own name (`parts.ts`); what is not named stays */
+  readonly parts?: Readonly<Record<string, unknown>>
 }
 
 /** the shape scoring_config stores: two named references, each with a config */

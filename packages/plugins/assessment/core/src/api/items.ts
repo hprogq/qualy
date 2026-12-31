@@ -54,10 +54,47 @@ const itemRevisionView = Schema.Struct({
   createdAt: Schema.String,
 })
 
+/** what other plugins keep of a question, each under its own name and in its own words */
+const questionParts = Schema.Record(Schema.String, configJson)
+
+const claimsAffected = Schema.NullOr(Schema.Number)
+const formHandling = Schema.Struct({
+  /** how many claims it was about; null where that was not noted */
+  claims: claimsAffected,
+  choice: Schema.Literals(['keep', 'return']),
+})
+
 /** one step of a question's history: what it was, and who made it so */
 const itemRevisionRecordView = Schema.Struct({
   ...itemRevisionView.fields,
   authorName: Schema.NullOr(Schema.String),
+  parts: questionParts,
+  /** what whoever saved it chose for the claims there were; null where there was nothing to choose */
+  handled: Schema.NullOr(
+    Schema.Struct({
+      /** those its form could not be read by any more */
+      form: Schema.NullOr(
+        Schema.Struct({
+          inReview: formHandling,
+          approved: formHandling,
+          /** how long their owners were given */
+          within: Schema.NullOr(responseWithin),
+        }),
+      ),
+      /** those that were being reviewed as the steps changed */
+      review: Schema.NullOr(
+        Schema.Struct({
+          claims: claimsAffected,
+          choice: Schema.Literals(['keep', 'reroute-blocked', 'reroute-all']),
+          landing: Schema.Literals(['current-stage', 'route-start']),
+          /** how many went over to the new steps */
+          moved: Schema.Number,
+        }),
+      ),
+      /** those that had passed, whose points were worked out anew, and how many of them changed */
+      scoring: Schema.NullOr(Schema.Struct({ claims: Schema.Number, changed: Schema.Number })),
+    }),
+  ),
 })
 
 export const itemView = Schema.Struct({
@@ -128,6 +165,8 @@ const itemConfigPayload = Schema.Struct({
   scoringConfig: configJson,
   reviewPolicy: configJson,
   displayConfig: Schema.optional(configJson),
+  /** what is not named stays as it is */
+  parts: Schema.optional(questionParts),
 })
 
 // a question's own limit may narrow the platform ceiling, never raise it

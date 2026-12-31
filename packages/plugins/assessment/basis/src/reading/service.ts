@@ -27,7 +27,7 @@ import { type Original, originalOf } from './original.ts'
 // The clauses it goes by, and the lists names are looked up in, are there for
 // everybody the question is there for: whoever files should know them. What
 // reviewers agreed on among themselves is for whoever judges the claim. The
-// rest of a charter is there only where its keepers opened it.
+// rest of a charter is there only where the question opens it.
 
 /** a clause a question goes by, as it is read */
 export interface ReadClause extends Said {

@@ -14,6 +14,8 @@ export interface ItemRevisionRow {
   scoringPlan: unknown
   reviewPolicy: unknown
   displayConfig: unknown
+  /** what other plugins kept of the question then, each under its own name */
+  parts: Readonly<Record<string, unknown>>
   createdBy: string
   reason: string | null
   createdAt: number
@@ -183,6 +185,7 @@ const revisionColumns = [
   'scoringPlan',
   'reviewPolicy',
   'displayConfig',
+  'parts',
   'createdBy',
   'reason',
 ] as const
@@ -196,6 +199,7 @@ const toRevision = (row: Record<string, unknown>): ItemRevisionRow => ({
   scoringPlan: row['scoringPlan'],
   reviewPolicy: row['reviewPolicy'],
   displayConfig: row['displayConfig'],
+  parts: (row['parts'] ?? {}) as Readonly<Record<string, unknown>>,
   createdBy: String(row['createdBy']),
   reason: row['reason'] == null ? null : String(row['reason']),
   createdAt: msOf(row['createdMs']),
@@ -322,6 +326,7 @@ export const insertItemRevision = (input: {
   scoringPlan: unknown
   reviewPolicy: unknown
   displayConfig: unknown
+  parts: Readonly<Record<string, unknown>>
   createdBy: string
   reason: string | null
 }) =>
@@ -339,6 +344,7 @@ export const insertItemRevision = (input: {
           scoringPlan: jsonb(input.scoringPlan),
           reviewPolicy: jsonb(input.reviewPolicy),
           displayConfig: jsonb(input.displayConfig),
+          parts: jsonb(input.parts),
           createdBy: input.createdBy,
           reason: input.reason,
         } as never)

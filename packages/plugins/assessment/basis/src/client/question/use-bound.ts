@@ -32,7 +32,7 @@ export type RelatedClause = ApiResult<
   'proposeQuestionClauses'
 >['clauses'][number]
 
-export const CLAUSES_MOST = 40
+export { CLAUSES_MOST } from '../../question/words.ts'
 
 export const roundRead = (batchId: string) => ({ params: { batchId } })
 

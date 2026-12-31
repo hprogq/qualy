@@ -57,6 +57,7 @@ export const bound = (of: FoundClause, more: Partial<BoundClause> = {}): BoundCl
   code: null,
   edition: { number: 1, label: null },
   withdrawn: false,
+  open: false,
   later: null,
   ...more,
 })

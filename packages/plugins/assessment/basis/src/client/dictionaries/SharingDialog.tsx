@@ -55,7 +55,7 @@ export function SharingDialog({
       units={units}
       saving={save.isPending}
       failure={failure}
-      onSave={({ token, unitIds }) => unitIds !== null && save.mutate({ token, unitIds })}
+      onSave={save.mutate}
       onClose={() => {
         setFailure(null)
         onClose()

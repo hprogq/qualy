@@ -123,7 +123,6 @@ const charterDetail = Schema.Struct({
   withdrawn: Schema.Boolean,
   /** what is in force is not before a day that is still to come */
   upcoming: Schema.Boolean,
-  openOriginal: Schema.Boolean,
   current: Schema.NullOr(edition),
   draft: Schema.NullOr(edition),
   /** every edition the reader may open, the newest first */
@@ -527,11 +526,6 @@ export const charterEndpoints = [
   HttpApiEndpoint.put('withdrawCharter', '/assessment/charters/:charterId/withdrawn', {
     ...charterParams,
     payload: Schema.Struct({ withdrawn: Schema.Boolean }),
-    error: refusals,
-  }).middleware(Authenticated),
-  HttpApiEndpoint.put('openCharterOriginal', '/assessment/charters/:charterId/original', {
-    ...charterParams,
-    payload: Schema.Struct({ open: Schema.Boolean }),
     error: refusals,
   }).middleware(Authenticated),
   HttpApiEndpoint.get('compareCharterEditions', '/assessment/charters/:charterId/comparison', {

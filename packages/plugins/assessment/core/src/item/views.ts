@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import type { EpochMillis } from '../phase/engine/types.ts'
 import type { EntryChannel } from './channels.ts'
 import { groupsOf } from './group-db.ts'
+import type { Handled } from './handled.ts'
 import type { ItemRevisionRow, ItemRow } from './db.ts'
 
 // A question and its section as they are read.
@@ -21,6 +22,10 @@ export interface ItemRevisionView {
 /** a revision as the question's history lists it */
 export interface ItemRevisionRecord extends ItemRevisionView {
   readonly authorName: string | null
+  /** what other plugins kept of the question then, each under its own name */
+  readonly parts: Readonly<Record<string, unknown>>
+  /** what became of the claims there were; null where nothing had to */
+  readonly handled: Handled | null
 }
 
 export interface ItemView {

@@ -23,7 +23,7 @@ export interface PointWish {
   readonly text: string
 }
 
-export const POINTS_MOST = 60
+export { POINTS_MOST } from '../../question/words.ts'
 export const POINT_LONGEST = 1_000
 
 export const pointsRead = (batchId: string) => ({ params: { batchId } })

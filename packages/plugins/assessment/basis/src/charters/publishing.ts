@@ -3,7 +3,7 @@ import { transaction } from '@qualy/plugin-database/server'
 import { enqueue } from '@qualy/plugin-tasks/server'
 import type { Principal } from '@qualy/rbac-contract'
 import type { AccessDenied } from '@qualy/rbac-contract/effect'
-import { CharterOpened, CharterReinstated, CharterWithdrawn } from '../actions.ts'
+import { CharterReinstated, CharterWithdrawn } from '../actions.ts'
 import { CharterChanged, CharterNotFound, CharterRefused } from '../errors.ts'
 import { PLACE, writePassages } from '../search/indexing.ts'
 import { actorOf } from './access.ts'
@@ -31,11 +31,6 @@ export interface PublishingMethods {
     charterId: string,
     withdrawn: boolean,
   ) => Effect.Effect<void, Refusal>
-  readonly openOriginal: (
-    as: Principal,
-    charterId: string,
-    open: boolean,
-  ) => Effect.Effect<void, Refusal>
 }
 
 export const makePublishing = ({
@@ -45,30 +40,6 @@ export const makePublishing = ({
   holdDraft,
   audit,
 }: LibraryContext): PublishingMethods => {
-  const setOriginal = Effect.fnUntraced(function* (
-    as: Principal,
-    charter: { readonly id: string; readonly openOriginal: boolean },
-    title: string,
-    open: boolean,
-  ) {
-    if (charter.openOriginal === open) return
-    const { at } = yield* by(as)
-    yield* db.query((k) =>
-      k
-        .updateTable('Charter')
-        .set({ openOriginal: open, updatedAt: at })
-        .where('tenantId', '=', as.tenantId)
-        .where('id', '=', charter.id)
-        .execute(),
-    )
-    yield* audit.record(CharterOpened, {
-      tenantId: as.tenantId,
-      actor: actorOf(as),
-      target: { id: charter.id, label: title },
-      details: { open },
-    })
-  })
-
   return {
     publish: Effect.fn('Library.publish')((as, charterId, stand, label) =>
       withDb(
@@ -166,22 +137,6 @@ export const makePublishing = ({
               target: { id: charterId, label: current.title },
               details: {},
             })
-          }),
-        ),
-      ),
-    ),
-
-    openOriginal: Effect.fn('Library.openOriginal')((as, charterId, open) =>
-      withDb(
-        transaction(
-          Effect.gen(function* () {
-            const charter = yield* access.hold(as, charterId)
-            const edition = yield* editionOf(
-              as.tenantId,
-              charter.currentEditionId ?? charter.draftEditionId ?? '',
-            )
-            if (edition === null) return yield* new CharterRefused({ reason: 'not-published' })
-            yield* setOriginal(as, charter, edition.title, open)
           }),
         ),
       ),

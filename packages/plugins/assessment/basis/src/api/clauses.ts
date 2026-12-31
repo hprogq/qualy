@@ -5,6 +5,7 @@ import { Authenticated } from '@qualy/auth-contract/session'
 import { BatchNotFound, ItemNotFound } from '@qualy/plugin-assessment/errors'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import { CharterNotFound, NoModel, ReviewPointsChanged } from '../errors.ts'
+import { CLAUSES_MOST } from '../question/words.ts'
 import { calledView, clauseView } from './charters.ts'
 
 // The clauses the questions of a round are judged by, for whoever runs it.
@@ -27,7 +28,9 @@ const boundClause = Schema.Struct({
   edition: Schema.Struct(named),
   /** the charter itself is not in force any more */
   withdrawn: Schema.Boolean,
-  /** the same clause in the edition in force, where that is a later one and nobody has decided about it yet */
+  /** whoever the question is shown to may look at the whole of the charter */
+  open: Schema.Boolean,
+  /** the same clause in the edition in force, where that is a later one */
   later: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
@@ -68,7 +71,7 @@ export const clauseEndpoints = [
       ...question,
       payload: Schema.Struct({
         token: Schema.NullOr(Schema.String),
-        clauseIds: Schema.Array(uuidInput).check(Schema.isMaxLength(40)),
+        clauseIds: Schema.Array(uuidInput).check(Schema.isMaxLength(CLAUSES_MOST)),
       }),
       success: boundList,
       error: [BatchNotFound, ItemNotFound, AccessDenied, ReviewPointsChanged, BadRequest],

@@ -124,7 +124,7 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
           })
           const followed = yield* client.followDictionaryEdition({
             params: question,
-            payload: { follow: [], keep: [dictionaryId] },
+            payload: { follow: [], keep: [] },
           })
           const { uses } = yield* client.listDictionaryUses({ params })
           yield* client.withdrawDictionary({ params, payload: { withdrawn: true } })
@@ -187,8 +187,8 @@ describe.runIf(postgresAvailable)('dictionaries over the wire', () => {
       { later: { number: 2, removed: 1, added: 0, changed: 0, columns: 0 } },
     ])
     expect(result.compared).toMatchObject({ removed: 1, total: 1, items: [{ now: null }] })
-    // somebody said to keep to the edition there is, and is not asked about this one again
-    expect(result.followed.dictionaries).toMatchObject([{ number: 1, later: null }])
+    // whoever keeps to the edition there is goes on being told of the later one
+    expect(result.followed.dictionaries).toMatchObject([{ number: 1, later: { number: 2 } }])
     expect(result.uses).toMatchObject([
       { number: 1, label: '首次发布', current: false, boundAt: expect.stringMatching(/Z$/) },
     ])

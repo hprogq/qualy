@@ -122,7 +122,6 @@ export const charterServer = (
     keeps: true,
     withdrawn: false,
     upcoming: false,
-    openOriginal: false,
     current: null,
     draft: content.edition,
     editions: [content.edition],
@@ -222,12 +221,6 @@ export const charterServer = (
             token: 'second',
           }
           return sharing
-        },
-      ),
-      openCharterOriginal: answers(
-        'openCharterOriginal',
-        ({ payload }: { payload: { open: boolean } }) => {
-          charter = { ...charter, openOriginal: payload.open }
         },
       ),
       settleCharterDoubts: answers(

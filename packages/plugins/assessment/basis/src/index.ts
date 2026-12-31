@@ -1,7 +1,7 @@
 import { Effect, Layer } from 'effect'
 import { Api } from '@qualy/api-kit/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { Basis } from '@qualy/plugin-assessment/plugin'
+import { Basis, QuestionPart } from '@qualy/plugin-assessment/plugin'
 import {
   questionBasisSlot,
   questionReadingSlot,
@@ -45,6 +45,9 @@ import { tidyHandler } from './charters/tidying.ts'
 import { finderOver, keeper } from './keeper.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { reviewPointsLayer } from './points/service.ts'
+import { keptBasis } from './question/held.ts'
+import { takeBasis } from './question/taking.ts'
+import { PART } from './question/words.ts'
 import { regulationsLayer } from './reading/regulations.ts'
 import { BasisReading, basisReadingLayer } from './reading/service.ts'
 import { placeHandler } from './search/indexing.ts'
@@ -94,6 +97,9 @@ const plugin = Plugin.define(
   Audit.actions('assessment-basis', basisActions),
   keepingBooks,
   Basis.keep(keeper),
+  // it is saved with the question, and every version of the question says what it was
+  QuestionPart.keep(keptBasis),
+  QuestionPart.write({ key: PART, bind: takeBasis }),
   Basis.find({ bind: Effect.map(Dictionaries, finderOver) }),
   Storage.readContext(
     OriginalFiles,
