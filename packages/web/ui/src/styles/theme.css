@@ -117,6 +117,12 @@
   ::file-selector-button {
     appearance: button;
   }
+  /* What can be pressed says so under the pointer. A part that is carried, or
+     that somebody may not press now, says its own. */
+  button:where(:not(:disabled, [aria-disabled='true'])),
+  summary {
+    cursor: pointer;
+  }
   ::placeholder {
     opacity: 1;
     color: color-mix(in oklab, currentColor 50%, transparent);
