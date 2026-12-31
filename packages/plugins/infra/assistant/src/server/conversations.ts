@@ -1,7 +1,8 @@
-import { Context, Effect, Fiber, Option, Schedule, Schema, Stream } from 'effect'
+import { Context, Effect, Fiber, Option, Queue, Schedule, Schema, Stream, type Scope } from 'effect'
 import { Prompt } from 'effect/ai'
 import { sql } from 'kysely'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
+import { connectionLedger, DEFAULT_CONNECTION_LIMITS } from '@qualy/api-kit/live-seats'
 import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { Storage } from '@qualy/plugin-storage/server'
@@ -14,6 +15,8 @@ import { ConversationFull } from '../errors.ts'
 import { AttachmentIds, Rename, type Again, type Answer, type Permit, type Send } from '../input.ts'
 import { USE } from '../permissions.ts'
 import { TurnStatus, type View } from '../view.ts'
+import type { Heard } from '../words.ts'
+import type { Doing } from './along.ts'
 import { makeApprovals, type Decision, type Settled } from './approvals.ts'
 import { changesIn, type ChangeRow } from './changes.ts'
 import { recover } from './closing.ts'
@@ -48,6 +51,8 @@ import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
 // could be left behind that says it is under way and that nobody runs.
 
 const PAGE = 'assistant.history'
+/** as long as what is written is gathered before it is told: a few frames of a screen */
+const TOGETHER = '50 millis'
 const isTurnStatus = Schema.is(TurnStatus)
 
 /** a message as it is taken in: where it was written from is known by then */
@@ -743,6 +748,107 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     )
   })
 
+  /**
+   * What is heard of a turn while it runs, for somebody who reads the
+   * conversation. Gathered for a moment before it is told, so a model that
+   * writes a word at a time costs no more than one that writes a line; and
+   * told by what is new since the last time, so whoever is slow to take it
+   * misses nothing and holds nothing up. There is nothing to hear of a turn
+   * that is over, or that another process runs.
+   */
+  const follow = Effect.fn('Assistant.follow')(function* (
+    as: Principal,
+    id: string,
+    turnId: string,
+    locale: SupportedLocale,
+  ): Effect.fn.Return<
+    { readonly sync: Heard; readonly messages: Stream.Stream<Heard> },
+    never,
+    UiObjects | Scope.Scope
+  > {
+    const { kinds } = yield* UiObjects
+    const wakes = yield* Queue.sliding<void>(1)
+    yield* Effect.acquireRelease(
+      Effect.sync(() => turns.follow(turnId, () => Queue.offerUnsafe(wakes, undefined))),
+      (release) => Effect.sync(release),
+    )
+    /** the conversation as it is written down, which names the things that come up */
+    const read = tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* owned(as, id)
+        const { rows } = yield* open(row)
+        const standing = standingOf(yield* access(as, locale))
+        return { revision: row.revision, rows, work: workOf(row), standing }
+      }),
+    )
+    const nothing = { kind: 'sync', revision: 0, writing: null, current: null } as const
+    const none = { sync: nothing, messages: Stream.empty }
+    if (!turns.runs(turnId)) return none
+    let kept = turns.keptOf(turnId)
+    const first = yield* Effect.option(read)
+    if (Option.isNone(first)) return none
+    let known = first.value
+    const currentOf = (running: Doing | undefined) =>
+      running === undefined
+        ? null
+        : project({ ...known, catalog, kinds, asked: null, running, locale }).running
+    /** where it is, but for a text that only grows */
+    const placeOf = (doing: Doing | undefined) =>
+      doing === undefined ? '' : JSON.stringify({ ...doing, text: null })
+    const now = () => {
+      const doing = turns.doing(turnId)
+      return {
+        doing,
+        writing: turns.words(turnId, known.rows),
+        place: placeOf(doing),
+        text: doing?.text ?? '',
+      }
+    }
+    let told = now()
+    const news = Effect.gen(function* () {
+      const heard: Heard[] = []
+      const over = !turns.runs(turnId)
+      if (turns.keptOf(turnId) !== kept || over) {
+        kept = turns.keptOf(turnId)
+        known = yield* Effect.orElseSucceed(read, () => known)
+        heard.push({ kind: 'changed' })
+      }
+      const next = now()
+      if (next.writing !== told.writing) {
+        const [had, has] = [told.writing ?? '', next.writing ?? '']
+        const at = had !== '' && has.startsWith(had) ? had.length : 0
+        heard.push({ kind: 'words', at, text: has.slice(at) })
+      }
+      if (next.place !== told.place) heard.push({ kind: 'step', current: currentOf(next.doing) })
+      else if (next.text !== told.text) {
+        const at = next.text.startsWith(told.text) ? told.text.length : 0
+        heard.push({ kind: 'text', at, text: next.text.slice(at) })
+      }
+      told = next
+      return [heard, over] as const
+    })
+    return {
+      sync: {
+        kind: 'sync',
+        revision: known.revision,
+        writing: told.writing,
+        current: currentOf(told.doing),
+      },
+      messages: Stream.unfold(false, (over) =>
+        over
+          ? Effect.succeed(undefined)
+          : Queue.take(wakes).pipe(Effect.andThen(Effect.sleep(TOGETHER)), Effect.andThen(news)),
+      ).pipe(Stream.flattenIterable),
+    }
+  })
+  /** who may hear it: whoever may read the conversation */
+  const hears = (as: Principal, id: string) =>
+    tx(as, owned(as, id)).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => undefined),
+    )
+
   /** a file somebody sent, to be saved again */
   const file = (as: Principal, id: string, messageId: string, index: number) =>
     tx(
@@ -837,6 +943,10 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     detail: approvals.detail,
     revokeGrant: approvals.revoke,
     cancel,
+    follow,
+    hears,
+    /** the connections it is heard on */
+    seats: connectionLedger({ ...DEFAULT_CONNECTION_LIMITS, total: 1000 }),
     file,
     abilities: abilitiesOf,
     usable,

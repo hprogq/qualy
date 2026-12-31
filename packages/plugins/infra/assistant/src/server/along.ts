@@ -15,7 +15,8 @@ import { unfinished } from './unfinished.ts'
 //
 // All of it is kept in this process only, and nothing is done with it. What
 // counts is the reply that is written down once it is whole and the gateway
-// has let it through.
+// has let it through. Whoever follows a turn is woken when there is more, and
+// reads from here how far it has come.
 
 /** what a turn is at, in the words of the ability it belongs to */
 export interface Doing {
@@ -75,6 +76,13 @@ export const makeAlong = (
 ) => {
   const writing = new Map<string, Now>()
   const running = new Map<string, Running & Pick<Doing, 'names' | 'text' | 'operation'>>()
+  /** how often something of a turn was written down */
+  const kept = new Map<string, number>()
+  const followers = new Map<string, Set<() => void>>()
+  /** wakes whoever follows it; what there is to be told they look for themselves */
+  const stir = (turnId: string) => {
+    for (const wake of followers.get(turnId) ?? []) wake()
+  }
 
   /** hands a reply on as it comes, and notes what there is of it */
   const hear =
@@ -91,6 +99,7 @@ export const makeAlong = (
             now.call = { ...now.call!, given: now.call!.given + String(part.delta) }
           } else return
           writing.set(turnId, now)
+          stir(turnId)
         }),
       )
 
@@ -104,6 +113,7 @@ export const makeAlong = (
       text: formed?.text ?? null,
       operation: operationOf(definition),
     })
+    stir(turnId)
   }
 
   /** the words that are not among the replies yet */
@@ -146,13 +156,34 @@ export const makeAlong = (
     ranInto: (turnId: string): Running | undefined => running.get(turnId),
     /** what the reply that is being written was asked for with */
     usesOf: (turnId: string): Now['uses'] => writing.get(turnId)?.uses ?? [],
+    /** something of it is in the conversation now, for everybody who reads that */
+    wroteDown: (turnId: string) => {
+      kept.set(turnId, (kept.get(turnId) ?? 0) + 1)
+      stir(turnId)
+    },
+    keptOf: (turnId: string): number => kept.get(turnId) ?? 0,
     /** its calls have run, and what came of them is in the conversation */
-    ran: (turnId: string) => void running.delete(turnId),
+    ran: (turnId: string) => {
+      if (running.delete(turnId)) stir(turnId)
+    },
     /** the reply is in the conversation by now, or never will be */
-    wrote: (turnId: string) => void writing.delete(turnId),
+    wrote: (turnId: string) => {
+      if (writing.delete(turnId)) stir(turnId)
+    },
+    /** calls back whenever there is something new about it, until the answer is called */
+    follow: (turnId: string, wake: () => void) => {
+      const all = followers.get(turnId) ?? new Set()
+      followers.set(turnId, all.add(wake))
+      return () => {
+        all.delete(wake)
+        if (all.size === 0) followers.delete(turnId)
+      }
+    },
     forget: (turnId: string) => {
       writing.delete(turnId)
       running.delete(turnId)
+      stir(turnId)
+      kept.delete(turnId)
     },
   }
 }

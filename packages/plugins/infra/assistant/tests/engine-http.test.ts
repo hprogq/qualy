@@ -9,6 +9,9 @@ import {
   Authenticated,
   CurrentDisplayName,
   CurrentUser,
+  CurrentViewer,
+  SessionPresence,
+  Viewer,
 } from '@qualy/auth-contract/session'
 import { postgresAvailable } from '@qualy/plugin-database/testkit'
 import { assistantApi } from '../src/api.ts'
@@ -52,13 +55,26 @@ const browserOf = Effect.fn('test.browser')(function* (tenantId: string, userId:
       }),
     ),
   )
+  // a turn is followed over a connection, which has a suite of its own
+  const listeners = Layer.mergeAll(
+    Layer.succeed(
+      Viewer,
+      Viewer.of((http) => Effect.provideService(http, CurrentViewer, { principal: undefined })),
+    ),
+    Layer.succeed(SessionPresence, SessionPresence.of({ isLive: () => Effect.succeed(false) })),
+  )
   const web = yield* Effect.acquireRelease(
     Effect.sync(() =>
       HttpRouter.toWebHandler(
         HttpApiBuilder.layer(Api.local(assistantApi)).pipe(
           Layer.provide(apiHandlers),
           Layer.provideMerge(
-            Layer.mergeAll(session, HttpServer.layerServices, Layer.succeedContext(services)),
+            Layer.mergeAll(
+              session,
+              listeners,
+              HttpServer.layerServices,
+              Layer.succeedContext(services),
+            ),
           ),
         ),
         { disableLogger: true },

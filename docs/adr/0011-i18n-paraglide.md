@@ -99,7 +99,7 @@
 - **邮件**:45 条 `mail_*` 消息进 auth 的 `messages/`,`mail-copy.ts` 删除,版式留在 `server/mail.ts`;语言即 `SupportedLocale`,原先的 `'en'` 别名去掉。换绑链接在无人登录的页面上被打开时,告知旧地址的邮件改用产品默认 zh-CN(原来是英文)。
 - **bootstrap**:boot 文案全部是 `@qualy/web-i18n` 的消息,其中 14 行本来就是通用消息,只新增 7 条;两种语言在模块加载时按显式 locale 说出。`qualyBootFrame` 的 copy 改为延迟加载,在 `qualyMessages` 编译之后才读;维护页测试照旧对照这张表,表本身即生成结果。
 - **术语**:契约只剩 `TermRef` / `termRef`;`defineTerm` 的 `defaults` 记录改为 `default: Text`,定义移到声明方插件(auth 的 `src/terms.ts`,`@qualy/auth-contract/terms` 只导出引用)。settings 在建层时把每个术语的默认词按两种语言渲染并检查(非空、不超过 `maxLength`,否则拒绝启动),管理端 DTO 的 `defaults` 是这份渲染结果,`normalizeOverride` 与它比较。生效术语经 document-context 下发:ui-registry 新增 runtime 相扩展点 `DocumentContexts`,manifest 的 `context` 字段按提供方的键携带,整页 JSON 预算 4 KiB,超出或同键两家提供即为缺陷;settings 以 `settings/terms` 提供 `{ 术语 id: 当前语言的词 }`,未登录的访客得到产品默认词(不是租户数据)。`useTerm` 同步查表,缺表时显示术语 id(只会发生在没有 settings 的 harness);术语页保存后同时刷新 manifest。术语门禁改为:源码不得出现默认词,消息里只有声明它的那一条。
-- **SSE 与 WebSocket 不带语言**:现有的流(公式语言服务的诊断、SSE 事件)不携带 `Text`,第 8 条"语言放进连接 URL"暂无对象;出现第一个需要渲染的流时再加。
+- **SSE 与 WebSocket 不带语言**:现有的流(公式语言服务的诊断、SSE 事件)不携带 `Text`,第 8 条"语言放进连接 URL"暂无对象;出现第一个需要渲染的流时再加。2027-01 起助手的边写边看是第一个(`/assistant/conversations/:id/words`),语言按第 8 条写在连接地址里。
 - **隔离门禁只查直接 import**:集合 token 所在的共享模块(`@qualy/ui-contract` 的 surfaces、assessment 的 `surfaces.ts`)为了在注册时解码贡献而带着 `TextSchema`,浏览器经它们传递地拿到 `@qualy/text` 的根导出(纯值,几百字节);浏览器源码自己不得 import 它,也拿不到 `./node` 与消息表。
 - **未做**:第 13 条的 `qualyChunkGraph` 结果检查(首屏闭包请求数、小 chunk 数等)仍是阶段 1 的一次性测量,没有进门禁。
 

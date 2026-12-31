@@ -23,6 +23,8 @@ import type {
 // which a case moves on, and one ability made up for it.
 
 export const ID = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e6f'
+/** the turn that is under way in it, where one is */
+export const TURN = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e70'
 
 export const rooms: typeof Ability.Type = {
   code: 'demo.rooms',
@@ -154,7 +156,7 @@ export const change = (
 
 type Turn = NonNullable<View['turn']>
 export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => ({
-  id: 'turn',
+  id: TURN,
   status,
   broken: null,
   current: null,

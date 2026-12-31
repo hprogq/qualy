@@ -1,6 +1,7 @@
 import { createContext, use, type RefObject } from 'react'
 import type { NamespacedId } from '@qualy/ui-contract'
 import type { Here } from '../view.ts'
+import type { Hearing } from './hearing.ts'
 import type { useChanges } from './use-changes.ts'
 import type { Draft } from './use-draft.ts'
 import type { Quiz } from './use-quiz.ts'
@@ -34,6 +35,8 @@ export interface Talk {
   /** the conversation; empty for one that nobody has begun */
   readonly id: string
   readonly thread: Thread | undefined
+  /** what is heard of a turn that runs in it */
+  readonly hearing: Hearing
   /** it could not be read */
   readonly lost: boolean
   readonly reload: () => void

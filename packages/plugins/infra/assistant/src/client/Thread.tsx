@@ -26,6 +26,7 @@ import type { Broken } from '../view.ts'
 import { client } from './api.ts'
 import { Card } from './Card.tsx'
 import { fail } from './acts.ts'
+import type { Going } from './hearing.ts'
 import { Forming, LiveLine } from './Live.tsx'
 import { Permission } from './Permission.tsx'
 import { Reply } from './Reply.tsx'
@@ -34,6 +35,7 @@ import { panel } from './panel.stylex.ts'
 import { shared } from './shared.styles.ts'
 import { useTalk } from './talk.ts'
 import { Timeline } from './Timeline.tsx'
+import { useGoing } from './use-hearing.ts'
 import { waitingIn } from './use-thread.ts'
 
 /** how far under the head of the panel the reader's own words come to stand */
@@ -291,6 +293,50 @@ function usePlace({
   }
 }
 
+interface Seen {
+  text: string
+  shown: number
+}
+
+/**
+ * What the assistant is at: the words it is writing, and what it does. Drawn
+ * apart from the conversation, for it changes many times a second.
+ */
+function Underway({ seen }: { seen: RefObject<Seen> }) {
+  const { thread, hearing, outbox } = useTalk()
+  const turn = thread?.turn
+  // of what was only just sent there is nothing yet
+  const going = turn?.status === 'running' && outbox === null
+  const now = useGoing(hearing, {
+    writing: turn?.writing || null,
+    current: turn?.current ?? null,
+  })
+  const { writing, current } = going ? now : NOTHING_YET
+  if (writing !== null) seen.current.text = writing
+  const forming = !!current && (current.names.length > 0 || !!current.text)
+  return (
+    <>
+      {writing !== null && (
+        <Reply
+          text={writing}
+          writing
+          from={0}
+          onShown={(shown) => {
+            seen.current.shown = shown
+          }}
+        />
+      )}
+      {/* words before a call stay where they are while the call is written */}
+      {forming ? (
+        <Forming current={current} />
+      ) : (
+        (writing === null || current) && <LiveLine current={current} />
+      )}
+    </>
+  )
+}
+const NOTHING_YET: Going = { writing: null, current: null }
+
 export function Thread() {
   const talk = useTalk()
   const { id, thread, outbox, processing, questions, changes, full, open } = talk
@@ -326,13 +372,8 @@ export function Thread() {
   }, [entries, id])
 
   const turn = thread?.turn
-  const running = turn?.status === 'running'
-  const posting = outbox !== null
-  const current = running && !posting ? turn.current : null
-  const writing = (running && !posting && turn.writing) || null
   // how much of the reply that was written last its reader has seen
-  const read = useRef<{ text: string; shown: number }>({ text: '', shown: 0 })
-  if (writing !== null) read.current.text = writing
+  const read = useRef<Seen>({ text: '', shown: 0 })
   const seenOf = (text: string) => {
     const { text: had, shown } = read.current
     return had !== '' && text.startsWith(had.slice(0, 24)) ? Math.min(shown, text.length) : 0
@@ -360,7 +401,6 @@ export function Thread() {
     onSuccess: ({ name, text }) => downloadText({ filename: fileNameOf([name], ''), text }),
     onError: fail,
   })
-  const forming = !!current && (current.names.length > 0 || !!current.text)
   const broken = turn?.broken
   return (
     <div data-tall="" {...stylex.props(s.frame)}>
@@ -393,24 +433,7 @@ export function Thread() {
             ) : (
               <Sent text={outbox.text} files={outbox.files ?? []} on={outbox.on ?? []} />
             ))}
-          {writing !== null && (
-            <Reply
-              key={`${id} ${turn?.id ?? ''}`}
-              text={writing}
-              writing
-              from={0}
-              onShown={(shown) => {
-                read.current.shown = shown
-              }}
-            />
-          )}
-          {/* words before a call stay where they are while the call is written */}
-          {processing &&
-            (forming ? (
-              <Forming current={current} />
-            ) : (
-              (writing === null || current) && <LiveLine current={current} />
-            ))}
+          {processing && <Underway key={`${id} ${turn?.id ?? ''}`} seen={read} />}
           {!processing && questions > 0 && !talk.asking && (
             <div data-testid="assistant-asking" {...stylex.props(s.over)}>
               <MessageCircleQuestionIcon size={16} aria-hidden {...stylex.props(s.overIcon)} />

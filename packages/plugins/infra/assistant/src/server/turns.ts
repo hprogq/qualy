@@ -165,6 +165,11 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     (turnId: string) =>
     <A, E, R>(task: Effect.Effect<A, E, R>) =>
       Effect.tap(task, () => Effect.sync(() => along.wrote(turnId)))
+  /** what is written down of a turn is there to be read once its transaction is over */
+  const down =
+    (turnId: string) =>
+    <A, E, R>(task: Effect.Effect<A, E, R>) =>
+      Effect.tap(task, () => Effect.sync(() => along.wroteDown(turnId)))
   const repliesIn = (rows: Log['rows'], turnId: string) =>
     rows.filter((row) => row.turnId === turnId && isReply(row)).length
 
@@ -557,7 +562,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             return true
           }),
           true,
-        )
+        ).pipe(down(turnId))
         if (waits) return 'over'
       }
 
@@ -630,7 +635,6 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           if (questions.length) log.note({ ...workOf(row), pending: questions })
           if (used.size) yield* noteAbilities(row, turnId, [...used])
           yield* log.save()
-          along.ran(turnId)
           if (questions.length) {
             yield* end(row, turnId, 'waiting')
             return { stands: 'over' as const, grants }
@@ -643,8 +647,9 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           return { stands, grants }
         }),
         ran.size > 0,
-      )
-      for (const grant of grants) yield* approvals.granted(...grant)
+      ).pipe(down(turnId))
+      along.ran(turnId)
+      for (const grant of grants) yield* approvals.granted(...grant).pipe(down(turnId))
       return stands
     },
     (step, _as, _id, turnId) => step.pipe(written(turnId)),
@@ -718,7 +723,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           // why it was cut short is for whoever runs this, and for nobody who reads it
           yield* end(row, turnId, 'completed', cut)
         }),
-      )
+      ).pipe(down(turnId))
     },
     (last, _as, _id, turnId) => last.pipe(written(turnId)),
   )
@@ -815,7 +820,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             .execute(),
         )
       }),
-    )
+    ).pipe(down(turnId))
   })
 
   /**
@@ -848,7 +853,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         if (code !== DISCARDED && (yield* keepWords(as, turnId, log))) yield* log.save()
         yield* end(row, turnId, 'interrupted', code)
       }),
-    )
+    ).pipe(down(turnId))
 
   /** lets a turn go; it goes on by itself, whoever waits for what began it */
   const launch = (
@@ -942,10 +947,20 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         return turn.id
       }),
     )
+    if (running) along.wroteDown(running)
     const fiber = running && fibers.get(running)
     if (fiber) yield* Fiber.interrupt(fiber)
   })
 
-  return { launch, stop, doing: along.doing, words: along.words }
+  return {
+    launch,
+    stop,
+    doing: along.doing,
+    words: along.words,
+    follow: along.follow,
+    keptOf: along.keptOf,
+    /** it runs, and in this process */
+    runs: (turnId: string): boolean => fibers.has(turnId),
+  }
 })
 export type Turns = Effect.Success<ReturnType<typeof makeTurns>>

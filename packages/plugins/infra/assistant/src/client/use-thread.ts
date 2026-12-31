@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useQuery } from '@qualy/web-runtime/query'
 import { useApi, useRunApi } from '@qualy/web-runtime'
 import type { ChangeEntry, Entry, Overview, View } from '../view.ts'
 import { client } from './api.ts'
 import { threadKey } from './dock.ts'
+import { useHearing } from './use-hearing.ts'
 
 /** a conversation as the panel keeps it, with all that was said in it */
 export interface Thread extends View {
@@ -15,13 +17,17 @@ export interface Thread extends View {
 const AT_WORK_MS = 850
 export const READ_ALONG_MS = 350
 
-/** a conversation, read again while the assistant is at work */
+/**
+ * A conversation, with what is heard of a turn that runs in it. While nothing
+ * is heard it is read again and again until the turn is over.
+ */
 export function useThread(id: string) {
   const api = useApi(client).assistant
   const run = useRunApi()
   const cache = useQueryClient()
   const queryKey = threadKey(id)
-  return useQuery({
+  const [heard, isHeard] = useState(false)
+  const read = useQuery({
     queryKey,
     queryFn: async (): Promise<Thread> => {
       const had = cache.getQueryData<Thread>(queryKey)
@@ -37,12 +43,15 @@ export function useThread(id: string) {
     enabled: !!id,
     retry: false,
     refetchInterval: ({ state: { data } }) =>
-      data?.turn?.status !== 'running'
+      data?.turn?.status !== 'running' || heard
         ? false
         : data.turn.writing === null
           ? AT_WORK_MS
           : READ_ALONG_MS,
   })
+  const { hearing, live } = useHearing(id, read.data, read.refetch)
+  useEffect(() => isHeard(live), [live])
+  return { ...read, hearing }
 }
 
 /** the changes that wait for the reader to decide */

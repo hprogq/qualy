@@ -400,6 +400,7 @@ export function TalkProvider({
     turnTo,
     id,
     thread,
+    hearing: detail.hearing,
     lost: detail.isError,
     reload: () => void detail.refetch(),
     here: here.data,

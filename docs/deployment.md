@@ -315,7 +315,8 @@ URL 原样交给驱动,应用连接池、迁移器与通知监听用的是同一
 浏览器的通道注册表按带抖动的退避自己重连(1 秒起、上限 30 秒,见 [批次实时通道](notes/live-websocket.md)),
 新色先发 `sync`,页面据此刷新数据,不整页重载。开着的旧 tab 照常从 `web_releases` 取自己的 chunk(见下)。
 
-**经过 CDN 的实时通道：**批次实时通道是同源 WebSocket（`/api/assessment/batches/:batchId/events`，子协议 `qualy.live.1`）。
+**经过 CDN 的实时通道：**两条实时通道都是同源 WebSocket：批次通道 `/api/assessment/batches/:batchId/events`（子协议 `qualy.live.1`），
+以及 AI 助手回答期间的 `/api/assistant/conversations/:id/words`（子协议 `qualy.words.1`，回答结束即以 4001 关闭，连不上时页面改为轮询）。
 所有代理必须放行 WebSocket 升级，且空闲超时大于 25 秒心跳间隔并留有余量；EO 对 WebSocket 的 300 秒是空闲超时，不是总寿命，
 连接每 10 分钟左右由服务端以 4000 主动续期。通道曾是 SSE，那时 EO 默认 15 秒的 HTTP 应答超时会在首个心跳前切断已返回 200 的响应，
 因此主站动态加速规则设置了 60 秒「HTTP 应答超时时间」；迁移后这条覆盖是否还需要，待生产验收后再定，当前保持不动。

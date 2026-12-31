@@ -1,6 +1,7 @@
 import { Schema as S } from 'effect'
 import { HttpApiGroup, HttpApiEndpoint as Endpoint } from 'effect/http-api'
-import { Authenticated } from '@qualy/auth-contract/session'
+import { Authenticated, Viewer } from '@qualy/auth-contract/session'
+import { supportedLocales } from '@qualy/i18n-contract'
 import { AccessDenied } from '@qualy/rbac-contract/effect'
 import {
   BadRequest,
@@ -99,6 +100,13 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     success: View,
     error,
   }).middleware(Authenticated),
+  // A live channel (`words.ts`), declared here for its address alone. Who may
+  // hear it is judged once the connection is there, so it refuses nobody before.
+  Endpoint.get('followTurn', '/assistant/conversations/:id/words', {
+    params,
+    /** a connection has no headers to say its language in */
+    query: { turn: uuid, locale: S.Literals(supportedLocales) },
+  }).middleware(Viewer),
   Endpoint.put('renameConversation', '/assistant/conversations/:id/title', {
     params,
     payload: Rename,

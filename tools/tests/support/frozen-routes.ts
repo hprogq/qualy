@@ -73,6 +73,7 @@ export const FROZEN_ROUTES = [
   'GET /assistant/conversations',
   'POST /assistant/conversations',
   'GET /assistant/conversations/{id}',
+  'GET /assistant/conversations/{id}/words',
   'PUT /assistant/conversations/{id}/title',
   'POST /assistant/conversations/{id}/messages',
   'POST /assistant/conversations/{id}/answers',

@@ -7,11 +7,14 @@ import type {
   AssistantMaterial,
   AssistantMaterialContext,
 } from '@qualy/ui-contract'
+import { fakeLiveServer, type FakeLiveSocket } from '@qualy/testkit/browser'
 import { updateAssistant } from '@qualy/web-runtime'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import { DEFAULT_DOCK } from '../src/client/dock.ts'
+import type { Current } from '../src/view.ts'
 import {
   ID,
+  TURN,
   ask,
   at,
   booking,
@@ -353,6 +356,102 @@ describe('what goes with a message', () => {
     expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
       text: '请核对这次预订的时间，看有没有冲突。',
     })
+  })
+})
+
+describe('words that are heard as they are written', () => {
+  const running = () =>
+    talk({ entries: [said('有哪些会议室？')], turn: turn('running', { writing: null }) })
+  const doing = (label: string): Current => ({
+    label,
+    object: null,
+    by: null,
+    operation: null,
+    component: null,
+    icon: 'box',
+    names: [],
+    text: null,
+    written: false,
+  })
+  /** the server's half of the connection, for as long as a case holds it */
+  const server = () => {
+    const line: { socket?: FakeLiveSocket } = {}
+    const live = fakeLiveServer((socket) => {
+      line.socket = socket
+      socket.accept()
+      socket.sendRaw(JSON.stringify({ kind: 'sync', revision: 0, writing: null, current: null }))
+    })
+    const say = (word: object) => line.socket!.sendRaw(JSON.stringify(word))
+    return { live, line, say }
+  }
+  const writing = page.getByTestId('assistant-writing')
+
+  it('stand there as they come, and the conversation is read when something is written down', async () => {
+    const of = running()
+    const { live, line, say } = server()
+    const getConversation = vi.fn(of.read)
+    await show(of, { live, assistant: { getConversation } })
+    await resume(of)
+    await vi.waitFor(() => expect(line.socket?.open).toBe(true))
+    expect(line.socket!.url.pathname).toBe(`/api/assistant/conversations/${ID}/words`)
+    expect(line.socket!.url.searchParams.get('turn')).toBe(TURN)
+    expect(line.socket!.url.searchParams.get('locale')).toBe('zh-CN')
+    expect(line.socket!.protocols).toEqual(['qualy.words.1'])
+
+    say({ kind: 'step', current: doing('正在查找会议室') })
+    await expect.element(page.getByTestId('assistant-current')).toHaveTextContent('正在查找会议室')
+    say({ kind: 'step', current: null })
+    say({ kind: 'words', at: 0, text: '有两间空着，' })
+    say({ kind: 'words', at: 6, text: '都可以坐十个人。' })
+    await expect.element(writing).toHaveTextContent('有两间空着，都可以坐十个人。')
+    // it was heard, and nobody asked for the conversation meanwhile
+    const reads = getConversation.mock.calls.length
+    await new Promise((later) => setTimeout(later, 1_200))
+    expect(getConversation).toHaveBeenCalledTimes(reads)
+
+    // written down and over: it stands in the conversation, and is not gone in between
+    let gone = false
+    const watch = new MutationObserver(() => {
+      gone ||= !page
+        .getByTestId('assistant-thread')
+        .element()
+        .textContent.includes('有两间空着，都可以坐十个人。')
+    })
+    watch.observe(page.getByTestId('assistant-thread').element(), {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    })
+    of.go({
+      entries: [...of.now().entries!, wrote('有两间空着，都可以坐十个人。')],
+      turn: turn('completed'),
+    })
+    say({ kind: 'changed' })
+    say({ kind: 'words', at: 0, text: '' })
+    line.socket!.close(4001, 'over')
+    await expect.element(writing).not.toBeInTheDocument()
+    await expect
+      .element(page.getByTestId('assistant-thread'))
+      .toMatchTextContent('有两间空着，都可以坐十个人。')
+    watch.disconnect()
+    expect(gone).toBe(false)
+    expect(getConversation.mock.calls.length).toBeLessThanOrEqual(reads + 1)
+  })
+
+  it('are read again and again where there is no connection, or none any more', async () => {
+    const of = running()
+    const { live, line, say } = server()
+    await show(of, { live })
+    await resume(of)
+    await vi.waitFor(() => expect(line.socket?.open).toBe(true))
+    say({ kind: 'words', at: 0, text: '有两间空着，' })
+    await expect.element(writing).toHaveTextContent('有两间空着，')
+    // the rest of it comes the other way
+    of.go({ turn: turn('running', { writing: '有两间空着，都可以坐十个人。' }) })
+    line.socket!.close(1006)
+    await expect.element(writing).toHaveTextContent('有两间空着，都可以坐十个人。')
+    of.go({ entries: [...of.now().entries!, wrote('都订好了。')], turn: turn('completed') })
+    await expect.element(page.getByText('都订好了。')).toBeVisible()
   })
 })
 

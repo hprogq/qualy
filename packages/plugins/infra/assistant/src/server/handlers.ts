@@ -2,12 +2,17 @@ import { Effect } from 'effect'
 import { HttpApiBuilder } from 'effect/http-api'
 import { requestLocale } from '@qualy/api-kit/locale'
 import { Api } from '@qualy/api-kit/plugin'
+import { LIVE_CLOSE } from '@qualy/api-kit/live-socket'
+import { liveRecord, serveLive } from '@qualy/auth-contract/live'
 import { CurrentDisplayName, CurrentUser } from '@qualy/auth-contract/session'
 import { assistantApi } from '../api.ts'
+import { WORDS_SUBPROTOCOL } from '../words.ts'
 import { Conversations } from './conversations.ts'
 import { hereFor } from './here.ts'
 import { broughtBy, materialsFor } from './materials.ts'
 import { openedPage } from './where.ts'
+
+const record = liveRecord('qualy.assistant.live', 'assistant live')
 
 /** who asks, of whom, and in which language the answer is */
 const asked = Effect.all({ service: Conversations, as: CurrentUser, locale: requestLocale })
@@ -53,6 +58,19 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
           ),
         ),
       ),
+    )
+    .handleRaw('followTurn', ({ params, query }) =>
+      Effect.gen(function* () {
+        const service = yield* Conversations
+        return yield* serveLive({
+          subprotocol: WORDS_SUBPROTOCOL,
+          seats: service.seats,
+          record,
+          standing: (as) => service.hears(as, params.id),
+          listen: ({ principal }) => service.follow(principal, params.id, query.turn, query.locale),
+          ended: { code: LIVE_CLOSE.over, reason: 'over' },
+        })
+      }),
     )
     .handle('renameConversation', ({ params, payload }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.rename(as, params.id, payload))),

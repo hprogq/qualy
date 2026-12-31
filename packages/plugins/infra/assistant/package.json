@@ -49,13 +49,15 @@
   },
   "devDependencies": {
     "@qualy/plugin-audit": "workspace:*",
-    "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",
     "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-ui-registry": "workspace:*",
     "@qualy/testkit": "workspace:*",
     "@qualy/tsconfig": "workspace:*",
-    "@types/react": "catalog:"
+    "@types/react": "catalog:",
+    "@types/ws": "^8.18.2",
+    "ws": "8.23.3"
   },
   "imports": {
     "#messages": {
