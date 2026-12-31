@@ -4,12 +4,18 @@ import type { BrowserContext, Page } from 'playwright'
 const PAGES = [
   { name: 'read', search: '', whole: 'question-body' },
   { name: 'set up', search: '&panel=basics', whole: 'setup-page' },
+  { name: 'set up by its fields', search: '&panel=fields', whole: 'setup-page' },
+  { name: 'set up by its review', search: '&panel=review', whole: 'setup-page' },
+  { name: 'set up by its basis', search: '&panel=basis', whole: 'setup-page' },
 ] as const
+
+/** what a slow line takes for each file that is asked for only once the page is taken over */
+const LATE_MS = 1_500
 
 /**
  * The pages of one question, drawn by the server and taken over by the
  * application: everything on them that can be told by a name of its own is
- * there from the first, and stays where it is.
+ * there from the first, and stays where it is, whatever is still on its way.
  */
 export async function acceptQuestionPages({
   context,
@@ -88,8 +94,10 @@ export async function acceptQuestionPages({
         return { titled: words.some((node) => (node.value ?? node.textContent) === ${JSON.stringify(title)}), places }
       })()`)
       try {
+        let takenOver = false
         await page.route('**/assets/*.js', async (route) => {
-          await held
+          if (takenOver) await new Promise((resolve) => setTimeout(resolve, LATE_MS))
+          else await held
           await route.continue()
         })
         await page.goto(
@@ -100,6 +108,7 @@ export async function acceptQuestionPages({
         )
         await page.getByTestId(whole).filter({ visible: true }).waitFor({ state: 'visible' })
         const before = await drawn()
+        takenOver = true
         release()
         await hydrated(page)
         await page.waitForTimeout(250)
