@@ -14,6 +14,7 @@ import { useAsk } from '../src/client/ask.ts'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import type { Entry } from '../src/view.ts'
 import {
+  at,
   ID,
   booking,
   putAway,
@@ -68,6 +69,15 @@ describe('a reply that is being written', () => {
     await expect.element(writing).toMatchTextContent('有两间空着')
     // it is its own sign that the assistant is at work
     await expect.element(page.getByTestId('assistant-current')).not.toBeInTheDocument()
+    // what it goes on to do is said under what it wrote before
+    of.go({
+      turn: turn('running', {
+        writing: '有**两间**空着',
+        current: at('正在准备预订', { written: false }),
+      }),
+    })
+    await expect.element(page.getByTestId('assistant-current')).toMatchTextContent('正在准备预订')
+    await expect.element(writing).toBeInTheDocument()
     of.go({ turn: turn('running', { writing: '有**两间**空着，都可以坐十个人' }) })
     await expect.element(writing).toMatchTextContent('有两间空着，都可以坐十个人')
     of.go({
@@ -135,7 +145,7 @@ describe('docked assistant', () => {
       Effect.sync(() => {
         of.go({
           entries: [said(request, ['参会名单.txt'])],
-          turn: turn('running', { current: { label: '正在查看空闲时间', object: null } }),
+          turn: turn('running', { current: at('正在查看空闲时间') }),
         })
         return { id: ID }
       }),

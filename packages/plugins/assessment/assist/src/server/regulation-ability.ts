@@ -89,6 +89,7 @@ const search = regulations.read({
           : text(m.step_none)
         : undefined,
   }),
+  forming: () => ({ doing: text(m.step_lookingForClauses) }),
 })
 
 const read = regulations.read({
@@ -124,6 +125,7 @@ const read = regulations.read({
       name: outcome?.kind === 'done' ? outcome.result.regulation : undefined,
     },
   }),
+  forming: () => ({ doing: text(m.step_readingRegulation) }),
 })
 
 const said = ({

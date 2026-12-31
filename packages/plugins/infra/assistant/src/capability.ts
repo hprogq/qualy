@@ -68,6 +68,28 @@ export interface Step {
   readonly object?: Partial<Omit<Target, 'version'>> | undefined
 }
 
+/** What a call is about to do, while a model is still writing it. */
+export interface Forming extends Pick<Step, 'doing' | 'object'> {
+  /**
+   * The names of several things it is writing, as far as they are there. The
+   * last one counts as the one it is at, and the others as written.
+   */
+  readonly names?: readonly string[]
+  /** a text that is worth following as it is written, such as source */
+  readonly text?: string | undefined
+}
+
+/**
+ * As much as there is of something that is still being written: any part may
+ * be missing, and the last string of it may be cut off. Nothing in it has been
+ * checked, so it can be shown and must not be used.
+ */
+export type Unfinished<Whole> = Whole extends string | number | boolean | null | undefined
+  ? Whole | undefined
+  : Whole extends readonly (infer One)[]
+    ? readonly Unfinished<One>[] | undefined
+    : { readonly [Key in keyof Whole]?: Unfinished<Whole[Key]> }
+
 /** How a call went. There is none while it runs, or if it never got to run. */
 export type Outcome<Result> =
   | { readonly kind: 'done'; readonly result: Result }
@@ -97,6 +119,13 @@ interface ToolOptions<Names extends Fields, Result extends Plain> {
   /** the kind of thing it is about, whoever registered it */
   readonly object?: string
   readonly say: (parameters: Values<Names>, outcome?: Outcome<Result['Type']>) => Step
+  /**
+   * The words for it before it can be said what exactly it does. A model takes
+   * as long to write a call as it takes to write a reply of that length, and
+   * for all of that time this is what its reader sees. Without it they only
+   * see that something is going on.
+   */
+  readonly forming?: (given: Unfinished<Values<Names>>) => Forming
 }
 
 /**
@@ -164,6 +193,8 @@ interface Defined<Parameters, Result> {
   readonly object: string | undefined
   readonly result: Schema.Codec<Result, unknown>
   readonly say: (parameters: Parameters, outcome?: Outcome<Result>) => Step
+  /** given what could be read of a call by then, which may be anything */
+  readonly forming: ((given: any) => Forming) | undefined
 }
 
 export interface ReadTool<Parameters = any, Result = any> extends Defined<Parameters, Result> {
@@ -376,6 +407,7 @@ const capability = <const Operations extends string>(
     parameters: Schema.Struct(parameters),
     result: given.result,
     say: given.say,
+    forming: given.forming,
   })
   return {
     ...Ai.declare(declaration),

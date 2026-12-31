@@ -262,7 +262,8 @@ export function Thread({
               <Sent text={outbox.text} files={outbox.files ?? []} />
             ))}
           {writing !== null && <Writing text={writing} />}
-          {processing && writing === null && (
+          {/* words before a call stay where they are while the call is written */}
+          {processing && (writing === null || current) && (
             <div data-testid="assistant-current" {...stylex.props(shared.row, s.tool)}>
               <Spinner />
               <span {...stylex.props(current?.object ? shared.stepWords : shared.clip)}>

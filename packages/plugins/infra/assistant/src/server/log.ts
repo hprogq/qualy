@@ -12,9 +12,10 @@ import { Reference } from './work.ts'
 // what the platform has to know again later, lies beside them in `artifact`:
 //
 //   user       what was typed, when something was sent along with it
-//   assistant  nothing for a reply of the model's. Otherwise the platform put
-//              it there: a reply held until its reader allows an ability, one
-//              step that was stopped, or something said in the model's place
+//   assistant  nothing for a reply of the model's. Otherwise that it was cut
+//              off, or the platform put it there: a reply held until its reader
+//              allows an ability, one step that was stopped, or something said
+//              in the model's place
 //   tool       how a call came out, a page that was offered, or a change
 //
 // A change is the one thing whose row says something new later on, and it
@@ -53,6 +54,13 @@ export const Gate = S.Struct({
 export type Gate = typeof Gate.Type
 const isGate = S.is(Gate)
 
+/**
+ * A reply of which only this much was written. Its reader had it on the screen
+ * when it was stopped or broken off, so it stays there; a model reads it as
+ * what it had said by then.
+ */
+export const CUT = { cut: true } as const
+
 /** the step that was under way when somebody stopped it, in the words it had then */
 export interface Stopped {
   readonly type: string | null
@@ -77,6 +85,7 @@ export type Came = 'done' | 'refused' | 'unchanged' | 'too-large' | 'unavailable
 type Kept = Pick<Message, 'artifact'>
 export const gateOf = ({ artifact }: Kept): Gate | undefined =>
   isGate(artifact) ? artifact : undefined
+export const isCut = ({ artifact }: Kept): boolean => artifact?.['cut'] === true
 export const stoppedOf = ({ artifact }: Kept): Stopped | undefined =>
   artifact?.['stopped'] as Stopped | undefined
 export const offerOf = ({ artifact }: Kept): Offer | undefined => {

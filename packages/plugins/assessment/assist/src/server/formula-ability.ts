@@ -126,6 +126,7 @@ const languages = formulas.read({
     languages: S.Array(S.Struct({ language: S.String, name: S.String, guide: S.String })),
   }),
   say: () => ({ doing: text(m.step_readingLanguages), label: text(m.step_readLanguages) }),
+  forming: () => ({ doing: text(m.step_readingLanguages) }),
 })
 const search = formulas.read({
   name: 'search_formulas',
@@ -158,6 +159,7 @@ const search = formulas.read({
           : text(m.step_none)
         : undefined,
   }),
+  forming: () => ({ doing: text(m.step_browsing) }),
 })
 const read = formulas.read({
   name: 'read_formula',
@@ -184,6 +186,7 @@ const read = formulas.read({
       name: outcome?.kind === 'done' ? outcome.result.name : undefined,
     },
   }),
+  forming: () => ({ doing: text(m.step_reading) }),
 })
 const trial = formulas.read({
   name: 'trial_formula',
@@ -206,6 +209,11 @@ const trial = formulas.read({
     outcome: outcome?.kind === 'done' ? text(m.step_passed) : wentWrong(outcome),
     object: { id: functionId },
   }),
+  forming: ({ formula, functionId }) => ({
+    doing: text(m.step_preparingTrial),
+    object: { id: functionId },
+    text: formula?.source,
+  }),
 })
 const component = 'assessment-assist/formula-card'
 const create = formulas.operation('create', {
@@ -222,6 +230,12 @@ const create = formulas.operation('create', {
     label: text(m.op_create),
     outcome: wentWrong(outcome),
     object: { name },
+  }),
+  // its name is whole once something has been written after it
+  forming: ({ name, language, source }) => ({
+    doing: text(m.step_drafting),
+    object: { name: language === undefined ? undefined : name },
+    text: source,
   }),
 })
 const change = formulas.operation('change', {
@@ -263,6 +277,11 @@ const change = formulas.operation('change', {
     outcome: wentWrong(outcome),
     object: { id: functionId },
   }),
+  forming: ({ functionId, source }) => ({
+    doing: text(m.step_revising),
+    object: { id: functionId },
+    text: source,
+  }),
 })
 
 const publish = formulas.operation('publish', {
@@ -285,6 +304,10 @@ const publish = formulas.operation('publish', {
     doing: text(m.step_publishing),
     label: text(m.op_publish),
     outcome: wentWrong(outcome),
+    object: { id: functionId },
+  }),
+  forming: ({ functionId }) => ({
+    doing: text(m.step_publishing),
     object: { id: functionId },
   }),
 })

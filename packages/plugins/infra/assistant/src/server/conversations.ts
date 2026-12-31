@@ -539,7 +539,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const asked = askedOn(rows, turn, standing)
         const lapsed = turn?.status === 'permission' && !asked
         const status = !lapsed && isTurnStatus(turn?.status) ? turn.status : 'interrupted'
-        const at = turn?.status === 'running' ? turns.underWay(turn.id) : undefined
+        const at = turn?.status === 'running' ? turns.doing(turn.id) : undefined
         const { entries, overview, running } = project({
           rows,
           work,
@@ -566,7 +566,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 broken:
                   status === 'interrupted' ? brokenBy(lapsed ? LAPSED : turn.errorCode) : null,
                 current: running,
-                writing: turn.status === 'running' ? turns.saying(turn.id, rows) : null,
+                writing: turn.status === 'running' ? turns.words(turn.id, rows) : null,
               }
             : null,
           waiting,

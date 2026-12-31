@@ -13,10 +13,10 @@ import {
   type OperationTool,
   type ReadContext,
   type Refused,
-  type Step,
   type ToolContext,
 } from '../capability.ts'
 import { ConversationFull, type AssistantRefused } from '../errors.ts'
+import { makeAlong } from './along.ts'
 import type { Approvals, Worked } from './approvals.ts'
 import {
   PENDING_LIMIT,
@@ -33,10 +33,11 @@ import {
 import { AssistantConfig } from './config.ts'
 import type { Core } from './core.ts'
 import { FEATURE, db, end, latest, noteAbilities, owned, type Conversation } from './db.ts'
-import { cutBy, failureCode } from './ending.ts'
+import { DISCARDED, cutBy, failureCode } from './ending.ts'
 import { earlierIn } from './earlier.ts'
 import { stepOf } from './entries.ts'
 import {
+  CUT,
   circles,
   decode,
   gateOf,
@@ -145,29 +146,14 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   const model = yield* Llm
   const { turn: limits } = yield* AssistantConfig
   const scope = yield* Effect.scope
-  /** the call each turn is at, in the words of its ability */
-  const under = new Map<string, { readonly type: string | null; readonly step: Step }>()
-  /**
-   * What the model of each turn has written of its next reply. It is there to
-   * be read along, and nothing is done with it: what counts is the reply that
-   * is written down once it is whole and the gateway has let it through.
-   */
-  const writing = new Map<string, { readonly replies: number; readonly text: string }>()
+  const along = makeAlong(catalog, { ask_user: text(m.preparingQuestions) })
   const fibers = new Map<string, Fiber.Fiber<void>>()
 
-  /** hands a reply on as it comes, and to whoever reads along */
-  const readAlong =
-    (turnId: string, replies: number) =>
-    <A extends { readonly type: string }, E, R>(reply: Stream.Stream<A, E, R>) =>
-      Stream.tap(reply, (part) =>
-        Effect.sync(() => {
-          if (part.type !== 'text-delta' || !('delta' in part)) return
-          const { text = '' } = writing.get(turnId) ?? {}
-          writing.set(turnId, { replies, text: text + String(part.delta) })
-        }),
-      )
-  /** what was written along the way is in the conversation by then, or never will be */
-  const written = (turnId: string) => Effect.ensuring(Effect.sync(() => writing.delete(turnId)))
+  /** the reply is in the conversation; one that broke off is still to be looked for */
+  const written =
+    (turnId: string) =>
+    <A, E, R>(task: Effect.Effect<A, E, R>) =>
+      Effect.tap(task, () => Effect.sync(() => along.wrote(turnId)))
   const repliesIn = (rows: Log['rows'], turnId: string) =>
     rows.filter((row) => row.turnId === turnId && isReply(row)).length
 
@@ -222,7 +208,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       return standing.get(ability)?.usable ? corrected(NOT_OPEN) : unavailable(UNAVAILABLE)
     if (!(yield* may(as, ability))) return unavailable(UNAVAILABLE)
     const step = stepOf(definition, call.params, undefined, undefined)
-    if (step) under.set(turnId, { type: definition.object ?? null, step })
+    if (step) along.run(turnId, definition, call.params, step)
     const context = { principal: as, conversationId: id, quoted, earlier: earlier(ability) }
     return yield* Effect.gen(function* () {
       const given = (yield* decodeParameters(definition.parameters, call.params)) as Record<
@@ -489,7 +475,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             tools: context.tools,
             capabilities: context.includes,
             maxOutputTokens: 8192,
-          }).pipe(readAlong(turnId, context.replies), Stream.runCollect),
+          }).pipe(along.hear(turnId, context.replies, context.includes), Stream.runCollect),
         ).pipe(
           // One completed part per message, never a row per delta. No tool runs
           // until the gateway has settled the turn and accepted the reply.
@@ -628,7 +614,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           if (questions.length) log.note({ ...workOf(row), pending: questions })
           if (used.size) yield* noteAbilities(row, turnId, [...used])
           yield* log.save()
-          under.delete(turnId)
+          along.ran(turnId)
           if (questions.length) {
             yield* end(row, turnId, 'waiting')
             return { stands: 'over' as const, grants }
@@ -692,7 +678,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
                 },
                 true,
               ).pipe(
-                readAlong(turnId, context.replies),
+                along.hear(turnId, context.replies, context.includes),
                 Stream.runCollect,
                 Effect.match({
                   onFailure: () => '',
@@ -817,6 +803,38 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     )
   })
 
+  /**
+   * What was written of a reply that is cut off stays in the conversation, for
+   * its reader has it on the screen. Not where an ability it was asked for with
+   * was closed meanwhile: a whole reply would not be kept then either.
+   */
+  const keepWords = Effect.fn('Assistant.keepWords')(function* (
+    as: Principal,
+    turnId: string,
+    log: Log,
+  ) {
+    const words = along.words(turnId, log.rows)
+    if (words === null) return false
+    if (!(yield* features.validate(as, FEATURE, along.usesOf(turnId), false))) return false
+    yield* log.append(turnId, {
+      prompt: Prompt.make([{ role: 'assistant', content: words }]),
+      artifact: CUT,
+    })
+    return true
+  })
+
+  /** a turn that broke, put on record with what there is of its last reply */
+  const breakOff = (as: Principal, id: string, turnId: string, code: string) =>
+    tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* active(as, id, turnId)
+        const log = yield* open(row)
+        if (code !== DISCARDED && (yield* keepWords(as, turnId, log))) yield* log.save()
+        yield* end(row, turnId, 'interrupted', code)
+      }),
+    )
+
   /** lets a turn go; it goes on by itself, whoever waits for what began it */
   const launch = (
     as: Principal,
@@ -845,19 +863,22 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           Effect.gen(function* () {
             // what the person sees is that it was cut off; why is for whoever runs this
             if (Cause.hasDies(cause)) yield* Effect.logError('assistant turn failed', cause)
-            yield* safe(
-              db.query((k) =>
-                k
-                  .updateTable('AssistantTurn')
-                  .set({
-                    status: 'interrupted',
-                    finishedAt: new Date(),
-                    errorCode: failureCode(cause),
-                  })
-                  .where('tenantId', '=', as.tenantId)
-                  .where('id', '=', turnId)
-                  .where('status', '=', 'running')
-                  .execute(),
+            const errorCode = failureCode(cause)
+            yield* breakOff(as, id, turnId, errorCode).pipe(
+              // the conversation cannot be written to, or is not theirs any more:
+              // the turn is over all the same
+              Effect.catchCause(() =>
+                safe(
+                  db.query((k) =>
+                    k
+                      .updateTable('AssistantTurn')
+                      .set({ status: 'interrupted', finishedAt: new Date(), errorCode })
+                      .where('tenantId', '=', as.tenantId)
+                      .where('id', '=', turnId)
+                      .where('status', '=', 'running')
+                      .execute(),
+                  ),
+                ),
               ),
             )
           }),
@@ -866,7 +887,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           Effect.sync(() => {
             if (fibers.get(turnId) !== fiber) return
             fibers.delete(turnId)
-            under.delete(turnId)
+            along.forget(turnId)
           }),
         ),
         Effect.forkIn(scope),
@@ -893,12 +914,15 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         const turn = yield* latest(row)
         yield* also(row, turn?.id)
         if (turn?.status !== 'running') return undefined
-        const at = under.get(turn.id)
-        if (at) {
-          const log = yield* open(row)
-          yield* log.append(turn.id, { prompt: silent, artifact: { stopped: at } })
-          yield* log.save()
-        }
+        const log = yield* open(row)
+        const kept = yield* keepWords(as, turn.id, log)
+        const at = along.ranInto(turn.id)
+        if (at)
+          yield* log.append(turn.id, {
+            prompt: silent,
+            artifact: { stopped: { type: at.type, step: at.step } },
+          })
+        if (kept || at) yield* log.save()
         yield* end(row, turn.id, 'interrupted')
         return turn.id
       }),
@@ -907,13 +931,6 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     if (fiber) yield* Fiber.interrupt(fiber)
   })
 
-  /** what is there of the reply that is being written, until it is among the others */
-  const saying = (turnId: string, rows: Log['rows']): string | null => {
-    const now = writing.get(turnId)
-    const text = now?.text.trim() ?? ''
-    return now === undefined || text === '' || repliesIn(rows, turnId) > now.replies ? null : text
-  }
-
-  return { launch, stop, underWay: (turnId: string) => under.get(turnId), saying }
+  return { launch, stop, doing: along.doing, words: along.words }
 })
 export type Turns = Effect.Success<ReturnType<typeof makeTurns>>

@@ -214,6 +214,19 @@ export const Broken = S.Literals([
 ])
 export type Broken = typeof Broken.Type
 
+/** what the assistant is at, while a turn runs */
+export const Current = S.Struct({
+  label: S.String,
+  object: S.NullOr(Thing),
+  /** of several things that it writes, the ones there are; it is at the last of them until all is written */
+  names: S.Array(S.String),
+  /** as much as there is of a text that it writes, such as source */
+  text: S.NullOr(S.String),
+  /** all of it is written, and it is being worked out or looked up */
+  written: S.Boolean,
+})
+export type Current = typeof Current.Type
+
 export const View = S.Struct({
   conversation: Summary,
   turn: S.NullOr(
@@ -222,8 +235,8 @@ export const View = S.Struct({
       status: TurnStatus,
       /** what broke it off; there is none unless it was interrupted */
       broken: S.NullOr(Broken),
-      /** the step under way */
-      current: S.NullOr(S.Struct({ label: S.String, object: S.NullOr(Thing) })),
+      /** what is under way: a call that runs, or one that is still being written */
+      current: S.NullOr(Current),
       /** as much as there is of the reply that is being written */
       writing: S.NullOr(S.String),
     }),

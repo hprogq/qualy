@@ -267,7 +267,7 @@ describe('what a reader gets of a conversation', () => {
     }
     const { entries, running } = show(
       [known, { says: silent, artifact: { stopped: { type: 'booking', step } } }],
-      { running: { type: 'booking', step } },
+      { running: { type: 'booking', step, names: [], text: null, written: true } },
     )
     expect(running).toMatchObject({ label: '正在读取预订', object: { name: BOOKING.room } })
     expect(entries[1]).toMatchObject({

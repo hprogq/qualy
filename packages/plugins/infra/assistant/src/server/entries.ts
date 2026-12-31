@@ -6,7 +6,17 @@ import { isText, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import type { AbilityCatalog, AbilityTool, Outcome, Step, Target } from '../capability.ts'
-import type { ChangeEntry, Cited, Entry, LineEntry, Overview, StepEntry, Thing } from '../view.ts'
+import type {
+  ChangeEntry,
+  Cited,
+  Current,
+  Entry,
+  LineEntry,
+  Overview,
+  StepEntry,
+  Thing,
+} from '../view.ts'
+import type { Doing } from './along.ts'
 import { changesIn, type ChangeRow, type Line } from './changes.ts'
 import type { Message } from './db.ts'
 import {
@@ -15,6 +25,7 @@ import {
   decode,
   gateOf,
   isAnswer,
+  isCut,
   offerOf,
   saidOf,
   stoppedOf,
@@ -65,8 +76,8 @@ export const stepOf = (
 export interface Projection {
   readonly entries: readonly Entry[]
   readonly overview: Overview
-  /** the words for the step under way */
-  readonly running: { readonly label: string; readonly object: Thing | null } | null
+  /** the words for what is under way */
+  readonly running: Current | null
 }
 
 export const project = (input: {
@@ -77,7 +88,7 @@ export const project = (input: {
   readonly standing: ReadonlyMap<string, Standing & { readonly conditions: string }>
   /** the message a permission is waited for on */
   readonly asked: string | null
-  readonly running?: { readonly type: string | null; readonly step: Step } | undefined
+  readonly running?: Doing | undefined
   readonly locale: SupportedLocale
 }): Projection => {
   const { rows, work, catalog, standing, asked, locale } = input
@@ -305,7 +316,7 @@ export const project = (input: {
       continue
     }
     // what the platform said in the model's place was news to the model only
-    if (role === 'assistant' && row.artifact) continue
+    if (role === 'assistant' && row.artifact && !isCut(row)) continue
     for (const [index, message] of decode(row.parts).content.entries()) {
       if (message.role === 'assistant') {
         calls = new Map(
@@ -410,6 +421,9 @@ export const project = (input: {
       ? {
           label: say(input.running.step.doing),
           object: thing(input.running.type, input.running.step.object),
+          names: [...input.running.names],
+          text: input.running.text,
+          written: input.running.written,
         }
       : null,
   }

@@ -32,6 +32,8 @@ export const failureCode = (cause: Cause.Cause<unknown>): string => {
   return error instanceof Error && '_tag' in error ? String(error._tag) : 'interrupted'
 }
 
+/** on record for a turn whose answer may not be kept: an ability in it was closed while it was written */
+export const DISCARDED = 'LLM_RESULT_DISCARDED'
 /** on record for a turn that waited for a permission which cannot be given any more */
 export const LAPSED = 'capability-unavailable'
 const TOLD: { readonly [code: string]: Broken } & Record<
@@ -40,7 +42,7 @@ const TOLD: { readonly [code: string]: Broken } & Record<
 > = {
   ASSISTANT_CONVERSATION_FULL: 'full',
   [LAPSED]: 'changed',
-  LLM_RESULT_DISCARDED: 'changed',
+  [DISCARDED]: 'changed',
   'tenant-disabled': 'changed',
   'needs-confirmation': 'changed',
   'step-unconfirmed': 'changed',

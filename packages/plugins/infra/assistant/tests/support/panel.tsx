@@ -8,6 +8,7 @@ import Panel from '../../src/client/Panel.tsx'
 import type {
   ChangeEntry,
   Cited,
+  Current,
   Entry,
   LineEntry,
   OpenAbility,
@@ -118,6 +119,15 @@ export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => 
   broken: null,
   current: null,
   writing: null,
+  ...more,
+})
+/** what the assistant is at, for `current` */
+export const at = (label: string, more: Partial<Current> = {}): Current => ({
+  label,
+  object: null,
+  names: [],
+  text: null,
+  written: true,
   ...more,
 })
 const nothing: View['overview'] = {

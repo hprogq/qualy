@@ -274,7 +274,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
     )
   })
 
-  it('leaves nothing of what was half written when it is stopped', async () => {
+  it('keeps what its reader has seen of a reply when it is stopped, and a model reads it', async () => {
     const provider = script(
       { ...writes('有两间'), later: { content: '……', after: Effect.never } },
       writes('好的。'),
@@ -288,8 +288,84 @@ describe.runIf(postgresAvailable)('a turn', () => {
         yield* service.cancel(admin, id, turn)
         const after = yield* read
         expect(after.turn).toMatchObject({ status: 'interrupted', writing: null })
-        expect(kindsIn(after)).toEqual(['user'])
+        expect(kindsIn(after)).toEqual(['user', 'text'])
+        expect(after.entries!.at(-1)).toMatchObject({ text: '有两间' })
         expect((yield* say('继续')).turn?.status).toBe('completed')
+        expect(JSON.stringify(provider.requests.at(-1)!.body['messages'])).toContain('有两间')
+      }),
+    )
+  })
+
+  it('keeps it as well when the model breaks off in the middle of it', async () => {
+    const provider = script({
+      ...writes('有两间空着，'),
+      later: { after: Effect.die(new Error('gone')) },
+    })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        const view = yield* say('有哪些会议室？')
+        expect(view.turn).toMatchObject({ status: 'interrupted', broken: 'failed' })
+        expect(kindsIn(view)).toEqual(['user', 'text'])
+        expect(view.entries!.at(-1)).toMatchObject({ text: '有两间空着，' })
+      }),
+    )
+  })
+
+  it('keeps nothing that was written with an ability which is closed by then', async () => {
+    const provider = script(calls(search()), {
+      ...writes('有两间'),
+      later: { after: Effect.never },
+    })
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, read, service, admin, id, change } = yield* begin()
+        const { id: turn } = yield* post('有哪些会议室？', { ability: ROOMS })
+        while ((yield* read).turn?.writing == null) yield* Effect.sleep('10 millis')
+        yield* change({ kind: 'close', capabilities: [ROOMS] })
+        yield* service.cancel(admin, id, turn)
+        expect(kindsIn(yield* read)).not.toContain('text')
+      }),
+    )
+  })
+
+  it('says what it is about to do while the call is still being written', async () => {
+    const rest = Deferred.makeUnsafe<void>()
+    const wanted = [
+      { room: '一楼会议室', time: '周三上午' },
+      { room: '二楼小会议室', time: '周四下午' },
+    ]
+    // the second one is there but for its time, and nothing that comes after it
+    const held = JSON.stringify({ rooms: wanted, note }).split('"二楼小会议室"')[1]!.length
+    const provider = script(
+      {
+        ...calls(call('book_rooms', { rooms: wanted, note })),
+        later: { held, after: Deferred.await(rest) },
+      },
+      writes('等您决定。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { post, read, settled } = yield* begin()
+        yield* post('订两间', { ability: ROOMS })
+        while (!(yield* read).turn?.current?.names.length) yield* Effect.sleep('10 millis')
+        const half = yield* read
+        expect(half.turn).toMatchObject({
+          status: 'running',
+          writing: null,
+          current: { label: '正在准备预订', names: ['一楼会议室'], text: null, written: false },
+        })
+        // it is no part of the conversation, and there is nothing to decide on yet
+        expect(kindsIn(half)).toEqual(['user'])
+        // the provider would keep the call back until it is whole if it were not asked
+        expect(provider.requests[0]!.body).toMatchObject({ stream: true, tool_stream: true })
+        yield* Deferred.succeed(rest, undefined)
+        const whole = yield* settled
+        expect(kindsIn(whole)).toEqual(['user', 'change pending', 'text'])
+        expect(whole.turn?.current).toBeNull()
       }),
     )
   })

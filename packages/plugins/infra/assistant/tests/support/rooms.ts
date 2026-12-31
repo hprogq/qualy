@@ -39,6 +39,7 @@ const WORDS = {
   reading: ['正在读取预订', 'Reading a booking'],
   read: ['读取预订', 'Read a booking'],
   submitting: ['正在准备', 'Getting it ready'],
+  booking1: ['正在准备预订', 'Preparing a booking'],
   taken: ['这个时间已被占用', 'Taken at that time'],
   time: ['时间', 'Time'],
   instead: ['原定时间', 'Asked for first'],
@@ -151,6 +152,10 @@ const book = rooms.operation('book', {
     outcome: refusal(outcome),
     object: { name: room },
   }),
+  forming: ({ room, time }) => ({
+    doing: say('booking1'),
+    object: { name: time === undefined ? undefined : room },
+  }),
 })
 const bookAll = rooms.operation('book', {
   name: 'book_rooms',
@@ -166,6 +171,10 @@ const bookAll = rooms.operation('book', {
     doing: say('submitting'),
     label: say('book'),
     outcome: outcome?.kind === 'done' ? say('version', outcome.result.revision) : refusal(outcome),
+  }),
+  forming: ({ rooms: asked = [] }) => ({
+    doing: say('booking1'),
+    names: asked.flatMap((one) => (one?.time === undefined ? [] : [one.room ?? ''])),
   }),
 })
 const move = rooms.operation('move', {

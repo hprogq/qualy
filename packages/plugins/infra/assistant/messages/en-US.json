@@ -46,6 +46,7 @@
   "reply": "Keep going with Qualy",
   "resize": "Resize assistant",
   "backChat": "Back to chat",
+  "preparingQuestions": "Preparing questions",
   "asked": "The assistant's questions",
   "stepOther": "Completed an action",
   "stepTimes": "{count, plural, one {once} other {# times}}",

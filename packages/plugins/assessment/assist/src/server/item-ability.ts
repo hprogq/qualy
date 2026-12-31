@@ -190,6 +190,7 @@ const findBatches = items.read({
           : text(m.step_none)
         : undefined,
   }),
+  forming: () => ({ doing: text(m.step_browsingBatches) }),
 })
 
 const ITEMS_A_PAGE = 100
@@ -240,6 +241,7 @@ const readBatch = items.read({
         : undefined,
     object: { id: batchId, name: outcome?.kind === 'done' ? outcome.result.name : undefined },
   }),
+  forming: () => ({ doing: text(m.step_readingBatch) }),
 })
 const readItems = items.read({
   name: 'read_items',
@@ -259,7 +261,21 @@ const readItems = items.read({
           }
         : undefined,
   }),
+  forming: () => ({ doing: text(m.step_readingSome) }),
 })
+
+/**
+ * The names in a list that is still being written. One counts once anything
+ * comes after it: until then it may be half a name.
+ */
+const named = <One extends object>(
+  list: readonly (One | undefined)[] | undefined,
+  nameOf: (one: One) => string | undefined,
+): readonly string[] =>
+  (list ?? []).flatMap((one, at, { length }) => {
+    const name = one && (at < length - 1 || Object.keys(one).length > 1) ? nameOf(one) : undefined
+    return name ? [name] : []
+  })
 
 const component = 'assessment-assist/item-card'
 const createGroups = items.operation('group', {
@@ -276,6 +292,10 @@ const createGroups = items.operation('group', {
     label: text(m.op_group),
     outcome: wentWrong(outcome),
     object: { id: batchId },
+  }),
+  forming: ({ groups }) => ({
+    doing: text(m.step_grouping),
+    names: named(groups, ({ name }) => name),
   }),
 })
 const createItems = items.operation('create', {
@@ -301,6 +321,10 @@ const createItems = items.operation('create', {
     outcome: wentWrong(outcome),
     object: given.length === 1 ? { name: given[0]!.title } : undefined,
   }),
+  forming: ({ items: given }) => ({
+    doing: text(m.step_draftingSome),
+    names: named(given, ({ title }) => title),
+  }),
 })
 const changeItem = items.operation('change', {
   name: 'change_item',
@@ -318,6 +342,7 @@ const changeItem = items.operation('change', {
     outcome: wentWrong(outcome),
     object: { id: itemId },
   }),
+  forming: ({ itemId }) => ({ doing: text(m.step_revisingItem), object: { id: itemId } }),
 })
 
 type Candidates = AssessmentItemCandidates['Service']
