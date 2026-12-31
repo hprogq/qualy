@@ -10,6 +10,7 @@ import * as stylex from '@stylexjs/stylex'
 import { tokens } from '../theme/tokens.stylex.ts'
 import { dropInOnInsert, dropOutOnly } from '../lib/overlay-motion.ts'
 import { panel } from '../lib/panel.ts'
+import { focusBack } from '../lib/focus-back.ts'
 import { useFocusBack } from '../lib/use-focus-back.ts'
 import { seatOf } from '../lib/xstyle.ts'
 import { CheckIcon, ChevronRightIcon } from 'lucide-react'
@@ -52,7 +53,7 @@ const useBackAtTrigger = () => {
   const { trigger } = React.use(MenuCtx)
   // before the action and not after it: a dialog it opens remembers this as
   // the place to come back to, and a field it goes to keeps the focus
-  return () => trigger.current?.focus({ preventScroll: true })
+  return () => focusBack(trigger.current)
 }
 
 function DropdownMenu({

@@ -115,6 +115,7 @@
     "./drop-over": "./src/components/drop-over.tsx",
     "./photo-view": "./src/components/photo-view.tsx",
     "./use-pressed-focus": "./src/hooks/use-pressed-focus.ts",
+    "./focus-back": "./src/lib/focus-back.ts",
     "./use-settled": "./src/hooks/use-settled.ts",
     "./use-sliding-mark": "./src/hooks/use-sliding-mark.ts",
     "./use-column-widths": "./src/hooks/use-column-widths.ts",

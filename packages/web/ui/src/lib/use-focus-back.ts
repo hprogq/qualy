@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
+import { focusBack, holdRing } from './focus-back.ts'
 
 /** to the trigger, where the focus is nowhere or still in what has shut */
 const giveBack = (
@@ -7,7 +8,7 @@ const giveBack = (
 ): void => {
   const at = document.activeElement
   if (at === null || at === document.body || layer.current?.contains(at) === true)
-    trigger.current?.focus({ preventScroll: true })
+    focusBack(trigger.current)
 }
 
 /**
@@ -30,11 +31,18 @@ export const useFocusBack = (
   useEffect(() => {
     if (!opened) return
     standing.current = true
+    // told not to, the widgets give it back at an Escape all the same, and at once
+    const from = trigger.current
+    const back = () => {
+      if (from !== null) holdRing(from)
+    }
+    from?.addEventListener('focus', back)
     return () => {
       standing.current = false
       // a press outside moves the focus itself, after everything it is heard
       // by; and the layer may have been opened again before that
       setTimeout(() => {
+        from?.removeEventListener('focus', back)
         if (!standing.current) giveBack(trigger, layer)
       }, 10)
     }
