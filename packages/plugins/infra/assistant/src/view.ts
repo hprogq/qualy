@@ -63,6 +63,8 @@ const Step = S.Struct({
   label: S.String,
   outcome: S.NullOr(S.String),
   object: S.NullOr(Thing),
+  /** the words it went by, where it was about no one thing */
+  by: S.NullOr(S.String),
 })
 export type StepEntry = typeof Step.Type
 const Answered = S.Struct({
@@ -171,8 +173,9 @@ export const Here = S.Struct({
     S.Struct({
       ability: S.String,
       icon: S.String,
-      /** what is sent when it is pressed, unless there is more to be said */
       label: S.String,
+      /** what is sent when it is pressed, unless there is more to be said */
+      says: S.String,
       hint: S.NullOr(S.String),
       /** there is more to be said first: what the input begins with, and what it asks for while empty */
       write: S.NullOr(S.Struct({ fill: S.String, wants: S.NullOr(S.String) })),
@@ -207,6 +210,15 @@ export const Summary = S.Struct({
   revision: S.Int,
 })
 
+/** the same with what tells one from another before it is opened */
+export const Listed = S.Struct({
+  ...Summary.fields,
+  /** how many things in it wait for the reader */
+  waits: S.Int,
+  /** what the reader was at when they last wrote in it */
+  where: S.NullOr(S.String),
+})
+
 /** `waiting` for answers, or for a `permission` */
 export const TurnStatus = S.Literals([
   'running',
@@ -235,6 +247,14 @@ export type Broken = typeof Broken.Type
 export const Current = S.Struct({
   label: S.String,
   object: S.NullOr(Thing),
+  /** the words it goes by, where it is about no one thing */
+  by: S.NullOr(S.String),
+  /** what the card will be headed by, for a change that is being written */
+  operation: S.NullOr(S.String),
+  /** and what draws its contents, the `text` among them */
+  component: S.NullOr(S.TemplateLiteral([S.String, '/', S.String])),
+  /** a drawing of the kind of thing it is about */
+  icon: S.String,
   /** of several things that it writes, the ones there are; it is at the last of them until all is written */
   names: S.Array(S.String),
   /** as much as there is of a text that it writes, such as source */

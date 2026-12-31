@@ -70,6 +70,11 @@ export const CLOSING = {
   /** it asked a model as often, or spent as much, as one turn may */
   steps: FULL,
   budget: FULL,
+  /** all that was read left the conversation as long as one may be */
+  room: note(
+    'This conversation is as long as it may be, and takes in no more.',
+    'Qualy offers them to go on in a new one, so say only what is left to do there.',
+  ),
   /** its last replies brought nothing new */
   circles: note(
     'You have asked the same again and were told the same, so going on like this leads nowhere.',

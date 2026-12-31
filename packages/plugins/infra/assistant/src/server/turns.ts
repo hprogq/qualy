@@ -59,6 +59,7 @@ import {
   ANSWER_FIRST,
   DECLINED,
   NOT_OPEN,
+  LAST_BYTES,
   REQUEST_BYTES,
   UNAVAILABLE,
   UNKNOWN,
@@ -120,6 +121,15 @@ type Ran =
     }
 /** where a turn stands after a step: it goes on, its model has ended it, or it is cut short */
 type Stands = 'on' | 'over' | Cut
+
+/** the sentence that is ready for a turn whose model does not close it either */
+const CLOSED = {
+  steps: 'closedOpen',
+  budget: 'closedOpen',
+  room: 'closedFull',
+  circles: 'closedStill',
+  unusable: 'closedStill',
+} as const satisfies Record<Cut, string>
 
 /** what is said to a call in the end, with what is kept beside it */
 interface Said {
@@ -457,16 +467,21 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           yield* log.tell(turnId)
           if (log.revision !== row.revision) yield* log.save()
           const composed = yield* compose(as, log.rows, workOf(row), locale)
-          if (composed.bytes > REQUEST_BYTES) return yield* new ConversationFull()
+          const replies = repliesIn(log.rows, turnId)
+          // with nothing found yet there is nothing to be told either
+          const full = composed.bytes > REQUEST_BYTES
+          if (full && replies === 0) return yield* new ConversationFull()
           return {
             ...composed,
             held,
             quoted: quoting(log.rows),
             earlier: (ability: string) => earlierIn(log.rows, catalog, ability),
-            replies: repliesIn(log.rows, turnId),
+            replies,
+            full,
           }
         }),
       )
+      if (context.full) return 'room'
       const response =
         context.held ??
         (yield* withDb(
@@ -660,7 +675,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         }),
       )
       const words =
-        context.bytes > REQUEST_BYTES
+        context.bytes > LAST_BYTES
           ? ''
           : yield* withDb(
               ask(
@@ -691,8 +706,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
               ),
             )
       yield* named
-      const leftOff = cut === 'steps' || cut === 'budget'
-      const said = words || render(text(leftOff ? m.closedOpen : m.closedStill), { locale })
+      const said = words || render(text(m[CLOSED[cut]]), { locale })
       yield* tx(
         as,
         Effect.gen(function* () {

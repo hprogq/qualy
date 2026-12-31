@@ -1,25 +1,26 @@
 import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { noAutofill } from '@qualy/ui/autofill'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 
 const s = stylex.create({
-  titleEdit: {
+  naming: {
     minWidth: 0,
+    height: { default: 34, [breakpoints.phone]: 40 },
     flexGrow: 1,
-    height: 32,
+    marginInlineEnd: 6,
     paddingInline: 8,
-    marginLeft: -8,
-    borderRadius: 8,
     borderWidth: 0,
+    borderRadius: 9,
     outlineStyle: 'none',
     boxShadow: `inset 0 0 0 1px ${t.foreground}`,
-    backgroundColor: t.input,
     color: t.foreground,
     font: 'inherit',
-    fontSize: 14,
+    fontSize: { default: 15, [breakpoints.phone]: 16 },
     fontWeight: 600,
+    backgroundColor: 'transparent',
   },
 })
 
@@ -45,9 +46,12 @@ export function TitleEdit({ title, onDone }: { title: string; onDone: (title: st
       onBlur={() => finish(true)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) finish(true)
-        if (e.key === 'Escape') finish(false)
+        if (e.key === 'Escape') {
+          e.stopPropagation()
+          finish(false)
+        }
       }}
-      {...stylex.props(s.titleEdit)}
+      {...stylex.props(s.naming)}
     />
   )
 }

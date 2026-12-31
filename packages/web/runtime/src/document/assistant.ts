@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { OpenObject } from '../routing/page-hooks.ts'
+import type { OpenObject } from '../routing/open-page.ts'
 
 // What an assistant and the pages beside it know of each other. Neither is
 // on the screen because of the other: a page says what it shows and asks for
@@ -9,6 +9,8 @@ import type { OpenObject } from '../routing/page-hooks.ts'
 export interface AssistantReference extends OpenObject {
   readonly name: string
   readonly version?: string
+  /** which part of it, by the name that part has there */
+  readonly position?: string
 }
 /** a change of the assistant's, looked at on the page of what it is about */
 export interface AssistantReview {
@@ -29,9 +31,14 @@ interface Request {
   readonly ability?: string | undefined
 }
 interface State {
-  /** `waiting` is for the reader: an answer, a permission or a decision */
-  readonly activity?: 'running' | 'waiting' | 'done' | 'interrupted' | undefined
-  readonly progress?: string | undefined
+  /**
+   * How the conversation stands, for the key that opens it. `waiting` is for
+   * the reader: an answer, a permission or a decision. That it is over is news
+   * for as long as nobody has looked.
+   */
+  readonly activity?: 'running' | 'waiting' | 'done' | 'failed' | undefined
+  /** how many things wait for them */
+  readonly waits?: number | undefined
   readonly available: boolean
   readonly open: boolean
   readonly request?: Request | undefined

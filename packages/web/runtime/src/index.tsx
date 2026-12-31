@@ -113,9 +113,8 @@ export {
   usePageQueryState,
   usePageQueryUpdate,
   usePageRouteParams,
-  type OpenObject,
-  type OpenPage,
 } from './routing/page-hooks.ts'
+export type { OpenObject, OpenPage } from './routing/open-page.ts'
 export type { OpenPlace } from './routing/pages.ts'
 export { PluginSurface, UiSlot, useSlotOffered, useUiCollection } from './surfaces/surfaces.tsx'
 export { useSlotsAhead } from './surfaces/slots-ahead.ts'

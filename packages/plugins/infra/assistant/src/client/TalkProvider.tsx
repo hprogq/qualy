@@ -1,42 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
-import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { upload } from '@qualy/plugin-storage/client'
 import {
-  cursorPages,
   updateAssistant,
   useApi,
   useApiMutation,
   useApiQuery,
   useAssistant,
   useHydrating,
-  useManifest,
-  useOpenPage,
   useRunApi,
-  useUnsaved,
   type AssistantReference,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { AssistantRefused, ConversationFull } from '../errors.ts'
 import type { Answer, Send } from '../input.ts'
-import { useAbilities } from './access.ts'
+import type { Here } from '../view.ts'
 import { client } from './api.ts'
-import { Card } from './Card.tsx'
-import { Composer } from './Composer.tsx'
-import { fail } from './controls.tsx'
-import { historyKey } from './dock.ts'
+import { fail } from './acts.ts'
 import { dockIn, keep } from './dock-state.ts'
-import { BackHead, Head } from './Head.tsx'
-import { History } from './History.tsx'
-import { Overview } from './Overview.tsx'
-import { Permission } from './Permission.tsx'
-import { BROKEN, Thread, type Outbox } from './Thread.tsx'
+import { Talking, type Look, type Outbox, type Talk } from './talk.ts'
 import { useChanges } from './use-changes.ts'
 import { useDraft } from './use-draft.ts'
+import { useHere, useWhere } from './use-here.ts'
 import { useQuiz } from './use-quiz.ts'
 import { useThread, waitingIn } from './use-thread.ts'
-import { Welcome } from './Welcome.tsx'
 
 // what one send carries, taken from the composer when it is sent
 type Sending =
@@ -51,21 +39,16 @@ type Sending =
     }
 type Failure = AssistantRefused | ConversationFull
 
-/** where the reader is, by the address alone; what it is about, the server knows */
-function useWhereabouts() {
-  const open = useOpenPage()
-  const manifest = useManifest()
-  const unsaved = useUnsaved()
-  if (!open) return undefined
-  const { id, object, within } = open
-  const { param, in: where } = manifest.pages.find((page) => page.id === id)?.object ?? {}
-  const params = { ...open.params, ...(where && param && object ? { [param]: object.id } : {}) }
-  const at = object ?? within
-  const holds = unsaved.some((one) => one.type === at?.type && one.id === at.id)
-  return { id, params, ...(holds ? { unsaved: true } : {}) }
-}
-
-export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => void }) {
+export function TalkProvider({
+  phone,
+  kinds,
+  children,
+}: {
+  phone: boolean
+  /** the kinds of thing there are, for one that is pointed at */
+  kinds: readonly { readonly type: string; readonly icon: string }[]
+  children: ReactNode
+}) {
   const state = useAssistant()
   const cache = useQueryClient()
   const hydrating = useHydrating()
@@ -74,29 +57,27 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const api = useApi(client).assistant
   const q = useApiQuery(client).assistant
   const run = useRunApi()
-  const [listing, list] = useState(false)
-  const [work, showWork] = useState(false)
+  const [look, turnTo] = useState<Look>('talk')
   const [outbox, queue] = useState<Outbox | null>(null)
   const draft = useDraft()
   const { text, edit, refs, refer, files, attach } = draft
-  const page = useWhereabouts()
-  const kinds = useAbilities().data?.kinds ?? []
-  const [full, setFull] = useState(false)
+  const where = useWhere()
+  // the page somebody would not have go along, for as long as it is open
+  const [left, leave] = useState<string | null>(null)
+  const place = where && `${where.page} ${JSON.stringify(where.params)}`
+  const apart = left !== null && left === place
+  const here = useHere(where, state.open)
+  const page = where && !apart ? where : undefined
+  const about = apart ? null : (here.data?.about ?? null)
+  const [filled, setFull] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const busy = useRef(false)
-  const history = useInfiniteQuery({
-    queryKey: historyKey,
-    enabled: listing,
-    queryFn: ({ pageParam }) =>
-      run(api.listConversations({ query: pageParam ? { cursor: pageParam } : {} })),
-    ...cursorPages,
-  })
   const detail = useThread(id)
   const thread = detail.data
   const asked = thread?.waiting
   const questions = asked?.kind === 'questions' ? asked.questions : []
   // an ability the assistant would use, waiting for the reader's word
-  const permitting = asked?.kind === 'permission' ? asked : null
+  const permission = asked?.kind === 'permission' ? asked : null
   const deciding = waitingIn(thread).length
   // Something the assistant did shows on the pages that list it without a
   // reload: what is on screen outside the panel is read again.
@@ -118,22 +99,25 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const clear = () => {
     draft.clear()
     quiz.reset()
-    showWork(false)
+    turnTo('talk')
     setFull(false)
+    leave(null)
   }
   // Unsent words are asked about in the panel itself before anything
   // replaces them; nothing else - a page changing beside it - can.
   const [discarding, confirmDiscard] = useState<(() => void) | null>(null)
   const unsent = !!text.trim() || files.length > 0 || quiz.touched
   const guard = (go: () => void) => (unsent ? confirmDiscard(() => go) : go())
-  const switchTo = (next: string) =>
+  const key = useRef('')
+  const switchTo = (next: string) => {
+    if (next !== '' && next === id) return turnTo('talk')
     guard(() => {
       clear()
       key.current = ''
       queue(null)
       select(next)
-      list(false)
     })
+  }
   // a page's request is taken once, when it arrives, and is the reader's to
   // finish: the input has the focus, with the caret after the words
   const [handed, hand] = useState(0)
@@ -144,8 +128,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     taken.current = request
     updateAssistant({ request: undefined })
     guard(() => {
-      showWork(false)
-      list(false)
+      turnTo('talk')
       draft.clear()
       edit(request.text)
       refer(request.references)
@@ -154,8 +137,9 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     })
   })
   useEffect(() => {
-    if (state.open && !listing) input.current?.focus()
-  }, [state.open, listing, id])
+    // in a hand the keyboard would come up with it, over what is to be read
+    if (state.open && look === 'talk' && !phone) input.current?.focus()
+  }, [state.open, look, id, phone])
   useEffect(() => {
     const el = input.current
     if (!handed || !el) return
@@ -195,7 +179,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     onSettled: refresh,
   })
   const carry = useApiMutation({
-    mutationFn: () => api.createConversation({ payload: { carryFrom: id } }),
+    mutationFn: (_: void) => api.createConversation({ payload: { carryFrom: id } }),
     onSuccess: (result) => {
       select(result.id)
       setFull(false)
@@ -203,7 +187,6 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     onError: fail,
     onSettled: refresh,
   })
-  const key = useRef('')
   const send = useApiMutation<{ id: string }, Failure, Sending>({
     mutationFn: async (draft: Sending) => {
       let target = id
@@ -259,7 +242,13 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
       return refresh()
     },
   })
-  const posting = !!outbox && revision <= outbox.revision
+  const retry = useApiMutation({
+    mutationFn: (_: void) =>
+      api.retryTurn({ params: { id }, payload: { revision, key: crypto.randomUUID() } }),
+    onError: fail,
+    onSettled: refresh,
+  })
+  const posting = (!!outbox && revision <= outbox.revision) || retry.isPending
   const processing = running || posting
   const permit = useApiMutation({
     mutationFn: ({ messageId, decision }: { messageId: string; decision: 'allow' | 'decline' }) =>
@@ -271,57 +260,48 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   // being carried out does, since the conversation goes on from it.
   const locked =
     send.isPending || processing || permit.isPending || changes.deciding || (!!id && !thread)
+
+  // ---- how it stands, for whoever has the panel put away
+  const broken = thread?.turn?.broken
+  const waits = processing ? 0 : deciding + (questions.length || permission ? 1 : 0)
+  const [news, tell] = useState<{ readonly of: string; readonly how: 'done' | 'failed' }>()
+  const worked = useRef(false)
+  useEffect(() => {
+    if (state.open) tell(undefined)
+    else if (worked.current && !processing && broken !== 'stopped')
+      tell({ of: id, how: thread?.turn?.status === 'interrupted' ? 'failed' : 'done' })
+    worked.current = processing
+  }, [state.open, processing, broken, thread?.turn?.status, id])
   const activity = processing
     ? 'running'
-    : asked || deciding
+    : waits
       ? 'waiting'
-      : thread?.turn?.status === 'interrupted'
-        ? 'interrupted'
-        : thread?.turn
-          ? 'done'
-          : undefined
-  const progress = processing
-    ? (thread?.turn?.current?.label ?? m.sending())
-    : questions.length
-      ? m.waiting()
-      : permitting
-        ? m.needsPermit({ name: permitting.ability.name })
-        : deciding
-          ? m.toDecide({ count: deciding })
-          : thread?.turn?.broken
-            ? BROKEN[thread.turn.broken]()
-            : m.done()
+      : news?.of === id && id
+        ? news.how
+        : undefined
   useEffect(() => {
-    updateAssistant({ activity, progress })
-  }, [activity, progress])
+    updateAssistant({ activity, waits })
+  }, [activity, waits])
+  useEffect(() => () => updateAssistant({ activity: undefined, waits: undefined }), [])
   // This document never loses the conversation, whichever shell draws the
   // panel. The next one starts anew after a panel put away, unless there is
   // something to come back to: a turn that has not finished, whose key goes
-  // on saying so, or a phone, where the panel is put away to see the page.
-  const resume =
-    state.open || phone || detail.isLoading || activity === 'running' || activity === 'waiting'
+  // on saying so.
+  const resume = state.open || detail.isLoading || activity === 'running' || activity === 'waiting'
   useEffect(() => {
     if (!hydrating) keep(cache, { conversation: id || undefined, resume })
   }, [hydrating, resume, id, cache])
-  useEffect(() => () => updateAssistant({ activity: undefined, progress: undefined }), [])
   useEffect(() => {
-    if (outbox && !posting) queue(null)
-  }, [posting, outbox])
+    if (outbox && revision > outbox.revision) queue(null)
+  }, [revision, outbox])
+
   // Questions the reader put aside to write their own message instead; the
   // set is named by its calls, so a new set of questions asks again.
   const pendingKey = questions.map((p) => p.callId).join(',')
   const [skipped, skip] = useState('')
   const answering = questions.length > 0 && skipped !== pendingKey
   const asking = !!quiz.question && !processing && answering
-  const tray = asking ? pendingKey : null
-  const here = useQuery({
-    ...q.getHere.queryOptions({
-      query: page ? { page: page.id, params: page.params } : {},
-    }),
-    enabled: !id && state.open,
-    // a page is left for another of its kind: what stood there stays until it is known
-    placeholderData: keepPreviousData,
-  })
+  const valid = answering ? quiz.valid : !!text.trim() || files.length > 0
   const rename = useApiMutation({
     mutationFn: (input: { id: string; revision: number; title: string }) =>
       api.renameConversation({
@@ -331,39 +311,91 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     onError: fail,
     onSettled: refresh,
   })
-  const valid = answering ? quiz.valid : !!text.trim() || files.length > 0
-  const submit = () => {
-    if (locked || !valid || busy.current) return
+  const post = (words: string, ability: string | undefined) => {
     busy.current = true
-    if (answering) {
-      const answers = quiz.replies()
-      queue({
-        revision,
-        text: '',
-        pairs: questions.map(({ question, options }, i) => {
-          const { option, text } = answers[i]!
-          const choice = option === undefined ? '' : options[option]
-          return { question, answer: [choice, text].filter(Boolean).join('\n') }
-        }),
-      })
-      send.mutate({ answers })
-      return
+    const on = refs.length ? [] : about ? [about] : []
+    queue({ revision, text: words, files: files.map((f) => f.name), on })
+    const sent = page && {
+      id: page.page,
+      params: page.params,
+      ...(page.unsaved ? { unsaved: true } : {}),
     }
-    queue({ revision, text, files: files.map((f) => f.name) })
     // the input is free for the next message as soon as this one is on its way
-    send.mutate({ text, files, refs, page, ability: draft.ability })
+    send.mutate({ text: words, files, refs, page: sent, ability })
     draft.clear()
   }
-  const save = useApiMutation({
-    mutationFn: ({ message, index }: { message: string; index: number }) =>
-      api.getFile({ params: { id, message, file: String(index + 1) } }),
-    onSuccess: ({ name, text }) => downloadText({ filename: fileNameOf([name], ''), text }),
-    onError: fail,
-  })
-  const icons = new Map(kinds.map(({ type, icon }) => [type, icon] as const))
-  const limit = full || thread?.turn?.broken === 'full'
+  const submit = () => {
+    if (locked || !valid || busy.current) return
+    if (!answering) return post(text, draft.ability)
+    busy.current = true
+    const answers = quiz.replies()
+    queue({
+      revision,
+      text: '',
+      pairs: questions.map(({ question, options }, i) => {
+        const { option, text } = answers[i]!
+        const choice = option === undefined ? '' : options[option]
+        return { question, answer: [choice, text].filter(Boolean).join('\n') }
+      }),
+    })
+    send.mutate({ answers })
+  }
+  /** what is offered to begin with: sent as it is, or put before the reader to say the rest */
+  const begin = ({ ability, says, write }: Here['asks'][number]) => {
+    if (locked || busy.current) return
+    if (!write) return post(says, ability)
+    draft.begin(ability, write.wants ?? undefined)
+    edit(write.fill)
+    hand((n) => n + 1)
+  }
+  const icons = useMemo(() => new Map(kinds.map(({ type, icon }) => [type, icon])), [kinds])
+  const talk: Talk = {
+    phone,
+    open: state.open,
+    look,
+    turnTo,
+    id,
+    thread,
+    lost: detail.isError,
+    reload: () => void detail.refetch(),
+    here: here.data,
+    about,
+    leaveOut: () => leave(place ?? null),
+    draft,
+    quiz,
+    asking,
+    questions: questions.length,
+    answerNow: () => skip(''),
+    skip: () => skip(pendingKey),
+    input,
+    outbox: posting ? outbox : null,
+    processing,
+    locked,
+    valid,
+    submit,
+    stop:
+      running && !cancel.isPending
+        ? () => {
+            if (thread.turn) cancel.mutate(thread.turn.id)
+          }
+        : undefined,
+    again: retry.isPending ? undefined : () => retry.mutate(),
+    begin,
+    permit: (decision) => {
+      if (permission) permit.mutate({ messageId: permission.messageId, decision })
+    },
+    permitting: permit.isPending,
+    changes,
+    full: filled || broken === 'full',
+    carry: carry.isPending ? undefined : () => carry.mutate(),
+    switchTo,
+    rename: (input) => rename.mutate(input),
+    erase: (gone, done) => erase.mutate(gone, { onSuccess: () => done?.() }),
+    erasing: erase.isPending,
+    iconOf: (type) => icons.get(type) ?? 'file-text',
+  }
   return (
-    <>
+    <Talking value={talk}>
       <ConfirmDialog
         open={discarding !== null}
         title={m.discardTitle()}
@@ -377,109 +409,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
         }}
         onCancel={() => confirmDiscard(null)}
       />
-      {listing || (work && thread) ? (
-        <BackHead
-          title={listing ? m.history() : m.work()}
-          onBack={() => {
-            list(false)
-            showWork(false)
-          }}
-        />
-      ) : (
-        <Head
-          title={thread?.conversation.title ?? ''}
-          begun={!!thread}
-          busy={send.isPending}
-          onHistory={() => {
-            list(true)
-            showWork(false)
-          }}
-          onNew={() => switchTo('')}
-          onWork={() => {
-            showWork(true)
-            list(false)
-          }}
-          onRename={(title) => rename.mutate({ id, revision, title })}
-          onInfo={showInfo}
-        />
-      )}
-      {thread && work ? (
-        <Overview work={thread.overview} revoking={changes.revoking} onRevoke={changes.onRevoke} />
-      ) : listing ? (
-        <History
-          id={id}
-          items={history.data?.pages.flatMap((p) => p.items) ?? []}
-          loaded={!!history.data}
-          onMore={history.hasNextPage ? () => void history.fetchNextPage() : undefined}
-          onOpen={(next) => (next === id ? list(false) : switchTo(next))}
-          onRename={(input) => rename.mutate(input)}
-          onErase={(gone, done) => erase.mutate(gone, { onSuccess: done })}
-          erasing={erase.isPending}
-        />
-      ) : (
-        <>
-          <Thread
-            id={id}
-            thread={thread}
-            failed={detail.isError}
-            onRetry={() => void detail.refetch()}
-            welcome={
-              <Welcome
-                here={here.data}
-                onStart={({ ability, label, write }) => {
-                  edit(write ? write.fill : label)
-                  draft.begin(ability)
-                  hand((n) => n + 1)
-                }}
-              />
-            }
-            open={state.open}
-            outbox={posting ? outbox : null}
-            processing={processing}
-            answering={answering}
-            onAnswer={() => skip('')}
-            limit={limit}
-            onCarry={carry.isPending ? undefined : () => carry.mutate()}
-            permission={
-              permitting && (
-                <Permission
-                  ability={permitting.ability}
-                  pending={permit.isPending}
-                  decide={(decision) =>
-                    permit.mutate({ messageId: permitting.messageId, decision })
-                  }
-                />
-              )
-            }
-            change={(entry) => <Card entry={entry} {...changes.of(entry)} />}
-            onFile={(message, index) => {
-              if (!save.isPending) save.mutate({ message, index })
-            }}
-          />
-          <Composer
-            draft={draft}
-            iconOf={(type) => icons.get(type) ?? 'box'}
-            quiz={quiz}
-            asking={asking}
-            tray={tray}
-            begun={!!id}
-            locked={locked}
-            valid={valid}
-            waitFor={processing ? m.busyAnswering() : null}
-            processing={processing}
-            input={input}
-            onSkip={() => skip(pendingKey)}
-            onStop={
-              running && !cancel.isPending
-                ? () => {
-                    if (thread.turn) cancel.mutate(thread.turn.id)
-                  }
-                : undefined
-            }
-            onSubmit={submit}
-          />
-        </>
-      )}
-    </>
+      {children}
+    </Talking>
   )
 }

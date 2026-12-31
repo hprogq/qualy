@@ -397,6 +397,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-ui-registry/entrance': 'the page people go through first, and adding one',
   '@qualy/plugin-ui-registry/server/authorizer':
     'the single authorizer slot rbac fills; the shell fails closed without it',
+  '@qualy/plugin-ui-registry/objects':
+    'the kinds of thing there are, and what one of them is called for whoever may open it',
   '@qualy/plugin-ui-registry/service':
     'the ui capability: the one contribution a running assembly may make, and what a reader is shown',
 
@@ -407,6 +409,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-assessment-formula/api':
     'the author archive operation for undoing a new private draft',
   '@qualy/plugin-assessment-formula/line-diff': 'which lines of a source another one adds or drops',
+  '@qualy/plugin-assessment-formula/client/code-excerpt':
+    'a few lines of a source in their colours, for whatever else is about them',
   '@qualy/plugin-assessment-formula/language': 'what a language formulas are written in implements',
   '@qualy/plugin-assessment-formula/language/client':
     'the registry such a language registers its half of a page into',
@@ -440,6 +444,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-assessment/errors': 'the failures its api declares, which a neighbour api reuses',
   '@qualy/plugin-assistant/client/ask':
     'the way into the assistant for a page that offers one of its abilities',
+  '@qualy/plugin-assistant/client/card':
+    'what the contents of a card are made of, for an operation that draws its own',
 }
 
 describe('one plugin reaching into another', () => {

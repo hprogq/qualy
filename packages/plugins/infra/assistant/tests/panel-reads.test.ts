@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { withRenderRequest } from '@qualy/web-rsc/request'
-import { DOCK_COOKIE, FEATURE, historyKey, threadKey } from '../src/client/dock.ts'
+import { DOCK_COOKIE, FEATURE, threadKey } from '../src/client/dock.ts'
 import { prefetch } from '../src/client/panel-reads.server.ts'
 
 // The assistant stands in a frame around every page. What the server knows of
@@ -8,9 +8,20 @@ import { prefetch } from '../src/client/panel-reads.server.ts'
 
 const CONVERSATION = '11111111-1111-4111-8111-111111111111'
 const NOTICE = `/llm/features/${FEATURE}/notice`
-const page = { items: [], nextCursor: null }
+const here = { reader: '林知远', about: null, offers: '查看会议室', asks: [] }
 const abilities = { visible: true, open: [], kinds: [], allowed: [] }
 const notice = { conditions: [], tips: [], digest: 'a'.repeat(64), seen: true }
+
+/** the page the document is of, and what it opens */
+const PAGES = [
+  {
+    id: 'auth/users',
+    path: '/organization/users',
+    title: '用户',
+    object: { type: 'user', param: 'user', in: 'query' },
+  },
+]
+const HERE = { query: { page: 'auth/users', params: { user: 'u-1' } } }
 
 const read = async (
   answers: Readonly<Record<string, unknown>>,
@@ -36,7 +47,11 @@ const read = async (
         return answer === undefined ? new Response(null, { status: 503 }) : Response.json(answer)
       },
     } as never,
-    () => prefetch({} as never),
+    () =>
+      prefetch({
+        url: new URL('http://site.test/organization/users?user=u-1'),
+        manifest: { pages: PAGES },
+      } as never),
   )
   return { told, asked, took: Date.now() - began }
 }
@@ -62,15 +77,16 @@ describe('the assistant in the frame of a page', () => {
     const answers = {
       '/assistant/abilities': abilities,
       [NOTICE]: notice,
-      '/assistant/conversations': page,
+      '/assistant/here': here,
     }
     const shut = await read(answers, null)
     expect(shut.asked).toEqual(['/assistant/abilities', NOTICE])
-    expect(keys(shut.told)).not.toContainEqual(historyKey)
+    expect(keys(shut.told)).not.toContainEqual(['assistant', 'getHere', HERE])
     // what cannot be had of it is left out, and the rest of the panel comes up
     const open = await read(answers, null, `${DOCK_COOKIE}=open.400.${CONVERSATION}`)
     expect(open.asked).toContain(`/assistant/conversations/${CONVERSATION}`)
-    expect(keys(open.told)).toContainEqual(historyKey)
+    // asked about the page the document is of, as the panel will ask in the browser
+    expect(keys(open.told)).toContainEqual(['assistant', 'getHere', HERE])
     expect(keys(open.told)).not.toContainEqual(threadKey(CONVERSATION))
   })
 })

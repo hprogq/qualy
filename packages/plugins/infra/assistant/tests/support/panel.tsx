@@ -13,6 +13,7 @@ import type {
   Entry,
   Here,
   LineEntry,
+  Listed,
   StepEntry,
   Thing,
   View,
@@ -43,6 +44,7 @@ export const ask = (
   ability: rooms.code,
   icon: 'box',
   label,
+  says: label,
   hint: null,
   write: null,
   material: null,
@@ -87,6 +89,7 @@ export const step = (label: string, more: Partial<StepEntry> = {}): Entry => ({
   label,
   outcome: null,
   object: null,
+  by: null,
   ...more,
 })
 export const line = (more: Partial<LineEntry> = {}): LineEntry => ({
@@ -145,6 +148,10 @@ export const turn = (status: Turn['status'], more: Partial<Turn> = {}): Turn => 
 export const at = (label: string, more: Partial<Current> = {}): Current => ({
   label,
   object: null,
+  by: null,
+  operation: null,
+  component: null,
+  icon: 'calendar-clock',
   names: [],
   text: null,
   written: true,
@@ -249,7 +256,13 @@ export const show = (
         getHere: () => Effect.succeed({ ...HERE, ...here }),
         listConversations: () =>
           Effect.sync(() => ({
-            items: [of.now().conversation],
+            items: [
+              {
+                ...of.now().conversation,
+                waits: 0,
+                where: '周三例会',
+              } satisfies typeof Listed.Type,
+            ],
             nextCursor: null,
           })),
         createConversation: () => Effect.succeed({ id: ID }),

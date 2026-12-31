@@ -2,7 +2,8 @@ import { Link, type LinkProps } from 'react-router'
 import type { NamespacedId } from '@qualy/ui-contract'
 import type { ReactNode } from 'react'
 import { usePageHref } from '../runtime-context.tsx'
-import { useObjectHref, type OpenObject } from './page-hooks.ts'
+import { useObjectHref } from './page-hooks.ts'
+import type { OpenObject } from './open-page.ts'
 import type { PageHrefOptions } from './pages.ts'
 
 // An internal link that names a page instead of repeating its path. The id

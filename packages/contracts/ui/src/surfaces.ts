@@ -909,10 +909,15 @@ export interface AssistantCardContext {
    * says itself can stand between: `contents`, what the change comes to, asked
    * for while it is unfolded, and `keys`, what the reader can do with it. A
    * card about several things asks for each of them, folded: `summary` is
-   * what somebody has to know of one to leave it on, in a line or two.
+   * what somebody has to know of one to leave it on, in a line or two. While
+   * a change is still being written there is no more of it than the text its
+   * tool said is being written, and `forming` is that text as it grows.
    */
-  readonly part: 'summary' | 'contents' | 'keys'
-  /** what there is to one thing, worked out by the server, in the shape its operation declared */
+  readonly part: 'summary' | 'contents' | 'keys' | 'forming'
+  /**
+   * What there is to one thing, worked out by the server, in the shape its
+   * operation declared; for `forming`, the text there is by now.
+   */
   readonly card: unknown
   readonly object: {
     readonly type: string

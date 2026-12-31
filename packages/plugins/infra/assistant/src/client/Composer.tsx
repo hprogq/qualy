@@ -1,238 +1,344 @@
-import { useRef, type RefObject } from 'react'
+import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowUpIcon, PaperclipIcon, SquareIcon } from 'lucide-react'
+import { ArrowUpIcon, FileTextIcon, PaperclipIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
-import { NamedIcon } from '@qualy/ui/named-icon'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@qualy/ui/dropdown-menu'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import { Written } from '@qualy/ui/written'
 import * as m from '#messages'
-import { icon } from './controls.tsx'
-import { fileMark, sizeOf } from './file-mark.tsx'
-import { Chip } from './Files.tsx'
-import { Held } from './Held.tsx'
+import { sizeOf } from './file-mark.tsx'
 import { Questions } from './Questions.tsx'
+import { Tag, TagIcon } from './Said.tsx'
+import { panel } from './panel.stylex.ts'
 import { shared } from './shared.styles.ts'
-import type { Draft } from './use-draft.ts'
-import type { Quiz } from './use-quiz.ts'
+import { useTalk } from './talk.ts'
 
+const rising = stylex.keyframes({ from: { opacity: 0, transform: 'translateY(7px)' } })
+const SHADE = '0 6px 22px -14px rgb(0 0 0 / 0.3)'
+const HAIR = `inset 0 0 0 1px ${t.border}`
 const s = stylex.create({
-  mark: { width: 16, height: 16 },
-  chips: { display: 'flex', flexWrap: 'wrap', gap: 6, padding: 4, paddingBottom: 2 },
-  composer: {
+  say: {
     flexShrink: 0,
-    paddingInline: 16,
-    paddingBottom: 12,
-  },
-  frame: {
-    position: 'relative',
-    zIndex: 1,
-    borderRadius: 14,
-    backgroundColor: t.input,
-    boxShadow: {
-      default: `inset 0 0 0 1px ${t.border}`,
-      ':focus-within': `inset 0 0 0 1px ${t.foreground}`,
+    paddingBlock: {
+      default: '6px 12px',
+      [breakpoints.phone]: '6px max(10px, env(safe-area-inset-bottom))',
     },
-    padding: 8,
+    paddingInline: { default: 14, [breakpoints.phone]: 10 },
   },
-  input: {
-    fontSize: 13,
-    lineHeight: 1.6,
-    width: '100%',
-    display: 'block',
-    fontFamily: 'inherit',
-    fieldSizing: 'content',
-    minHeight: 48,
-    maxHeight: 150,
-    padding: 6,
-    resize: 'none',
-    borderWidth: 0,
-    outlineStyle: 'none',
-    backgroundColor: 'transparent',
-    color: t.foreground,
+  // what the reader is asked stands on what they write in, as one sheet with it
+  tray: {
+    borderRadius: 16,
+    backgroundColor: t.surfaceInset,
+    boxShadow: HAIR,
+    animationName: { default: rising, [panel.still]: 'none' },
+    animationDuration: '260ms',
+    animationTimingFunction: panel.go,
+  },
+  asked: {
+    maxHeight: 'min(340px, 44dvh)',
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    scrollbarWidth: 'none',
+  },
+  box: {
+    position: 'relative',
+    paddingBlock: { default: '10px 8px', [breakpoints.phone]: '10px 9px' },
+    paddingInline: 10,
+    borderRadius: { default: 16, [breakpoints.phone]: 18 },
+    backgroundColor: t.surface,
+    boxShadow: {
+      default: `${HAIR}, ${SHADE}`,
+      ':focus-within': `inset 0 0 0 1px color-mix(in oklab, ${t.foreground} 34%, transparent), ${SHADE}`,
+    },
+    transitionProperty: 'box-shadow',
+    transitionDuration: '150ms',
+  },
+  boxOn: { boxShadow: { default: HAIR, ':focus-within': HAIR } },
+  over: {
+    boxShadow: 'none',
+    outlineWidth: 1.5,
+    outlineStyle: 'dashed',
+    outlineColor: `color-mix(in oklab, ${t.foreground} 46%, transparent)`,
+    outlineOffset: -1.5,
+  },
+  with: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBlockEnd: 9 },
+  // it grows with what is in it, and scrolls once it is as tall as it may be
+  words: {
+    minHeight: 24,
+    maxHeight: 148,
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    scrollbarWidth: 'none',
+    paddingInline: { default: 8, [breakpoints.phone]: 9 },
+    cursor: 'text',
+  },
+  // what is typed is 16 in a hand: an iPhone makes the page larger for less
+  field: {
+    fontSize: { default: 15, [breakpoints.phone]: 16 },
+    lineHeight: '24px',
+    '::placeholder': { fontSize: 15 },
+  },
+  bar: { display: 'flex', alignItems: 'center', gap: 4, marginBlockStart: 8 },
+  plus: {
+    width: { default: 34, [breakpoints.phone]: 40 },
+    height: { default: 34, [breakpoints.phone]: 40 },
+    marginInlineStart: { default: -3.5, [breakpoints.phone]: -4.2 },
+    borderRadius: 10,
+    color: { default: t.surfaceMutedForeground, ':hover': t.foreground },
+  },
+  skip: {
+    height: { default: 34, [breakpoints.phone]: 38 },
+    paddingInline: 8,
+    fontSize: 14,
+    fontWeight: 400,
+    color: { default: t.mutedForeground, ':hover': t.foreground },
+  },
+  round: {
+    display: 'grid',
+    width: { default: 34, [breakpoints.phone]: 38 },
+    height: { default: 34, [breakpoints.phone]: 38 },
     flexShrink: 0,
+    placeItems: 'center',
+    margin: 0,
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: '50%',
+    outline: 'none',
+    cursor: 'pointer',
+  },
+  send: {
+    color: t.primaryForeground,
+    backgroundColor: t.primary,
+    opacity: { default: 1, ':hover': 0.86 },
+    boxShadow: {
+      default: 'none',
+      ':focus-visible': `0 0 0 2px ${t.surface}, 0 0 0 4px ${t.focusRing}`,
+    },
+  },
+  sendOff: {
+    color: t.mutedForeground,
+    opacity: 1,
+    backgroundColor: t.surfaceMuted,
+    cursor: 'default',
+  },
+  stop: {
+    color: t.foreground,
+    backgroundColor: { default: 'transparent', ':hover': t.hoverSurface },
+    boxShadow: { default: HAIR, ':focus-visible': `0 0 0 2px ${t.focusRing}` },
   },
   caution: {
     margin: 0,
-    marginTop: 8,
-    textAlign: 'center',
+    marginBlockStart: 8,
     fontSize: 12,
-    lineHeight: 1.4,
+    lineHeight: '18px',
+    textAlign: 'center',
     color: t.mutedForeground,
-  },
-  // What stands on top of the composer when the assistant needs the reader:
-  // a sheet as wide as the composer, rounded above and joined to it below,
-  // casting its shade upward over the conversation.
-  tray: {
-    borderRadius: 16,
-    backgroundColor: `color-mix(in oklch, ${t.hoverSurface} 60%, ${t.surface})`,
-    boxShadow: `inset 0 0 0 1px ${t.border}, 0 -6px 20px -12px color-mix(in oklch, ${t.foreground} 30%, transparent)`,
-  },
-  trayBody: {
-    maxHeight: 'min(320px, 42dvh)',
-    overflowY: 'auto',
-    paddingTop: 6,
-    paddingInline: 8,
-    paddingBottom: 10,
+    // in a hand somebody who types has a keyboard up, and less room for the rest
+    display: {
+      default: null,
+      [stylex.when.ancestor(':focus-within')]: { default: null, [breakpoints.phone]: 'none' },
+    },
   },
 })
 
-const mark = stylex.props(s.mark).className
-
-export function Composer({
-  draft,
-  iconOf,
-  quiz,
-  asking,
-  tray,
-  begun,
-  locked,
-  valid,
-  waitFor,
-  processing,
-  input,
-  onSkip,
-  onStop,
-  onSubmit,
-}: {
-  draft: Draft
-  /** the mark of a kind of thing, by its type */
-  iconOf: (type: string) => string
-  quiz: Quiz
-  /** the input takes the answer to a question rather than a message */
-  asking: boolean
-  /** what rises from the top of the composer, by a name of its own */
-  tray: string | null
-  /** there is a conversation already */
-  begun: boolean
-  locked: boolean
-  valid: boolean
-  /** why the send key waits, said when the pointer rests on it */
-  waitFor: string | null
-  processing: boolean
-  input: RefObject<HTMLTextAreaElement | null>
-  onSkip: () => void
-  /** none while there is nothing to stop yet, or it is being stopped */
-  onStop: (() => void) | undefined
-  onSubmit: () => void
-}) {
-  const fileInput = useRef<HTMLInputElement>(null)
-  const { text, edit, refs, refer, files, attach, take } = draft
+/** what the reader writes, with all that goes along with it */
+export function Composer() {
+  const talk = useTalk()
+  const { draft, quiz, asking, about, processing, locked, valid, input, submit } = talk
+  const { text, edit, refs, refer, files, attach, take, wants } = draft
   const { question, selected, note, position, last, move, canAdvance } = quiz
+  const chooser = useRef<HTMLInputElement>(null)
+  const [over, hover] = useState(false)
+  const carries = !asking && (!!about || refs.length > 0 || files.length > 0)
+  const box = (
+    <div {...stylex.props(s.box, asking && s.boxOn, over && s.over)}>
+      {carries && (
+        <div {...stylex.props(s.with)}>
+          {about && refs.length === 0 && (
+            <Tag
+              testId="assistant-about"
+              icon={<TagIcon name={about.icon} />}
+              name={about.name}
+              removes={m.apart()}
+              onRemove={talk.leaveOut}
+            />
+          )}
+          {refs.map((x) => (
+            <Tag
+              key={`${x.type} ${x.id} ${x.position ?? ''}`}
+              icon={<TagIcon name={talk.iconOf(x.type)} />}
+              name={x.position ? m.placed({ name: x.name, position: x.position }) : x.name}
+              removes={m.remove({ name: x.name })}
+              onRemove={() => refer(refs.filter((y) => y !== x))}
+            />
+          ))}
+          {files.map((f) => (
+            <Tag
+              key={`${f.name}:${String(f.size)}:${String(f.lastModified)}`}
+              icon={<FileTextIcon size={14} strokeWidth={1.7} aria-hidden />}
+              name={f.name}
+              end={sizeOf(f.size)}
+              removes={m.remove({ name: f.name })}
+              onRemove={() => attach(files.filter((y) => y !== f))}
+            />
+          ))}
+        </div>
+      )}
+      <div {...stylex.props(s.words)} onClick={() => input.current?.focus()}>
+        <Written
+          data-testid="assistant-input"
+          ref={input}
+          xstyle={s.field}
+          aria-label={asking && question ? question.question : m.prompt()}
+          placeholder={
+            over
+              ? m.dropHere()
+              : asking
+                ? m.answerNote()
+                : (wants ?? (talk.id ? m.reply() : m.prompt()))
+          }
+          enterKeyHint="send"
+          maxLength={asking ? 4000 : 65536}
+          value={asking ? (selected?.note ?? '') : text}
+          onChange={(words) => (asking ? note(words) : edit(words))}
+          onPaste={(e) => {
+            if (asking || !e.clipboardData.files.length) return
+            e.preventDefault()
+            take(e.clipboardData.files)
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey) return
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            e.preventDefault()
+            if (asking && !valid && canAdvance && !last) move(position + 1)
+            else submit()
+          }}
+        />
+      </div>
+      <div {...stylex.props(s.bar)}>
+        {!asking && <Materials onFile={() => chooser.current?.click()} />}
+        <input
+          ref={chooser}
+          type="file"
+          accept="text/plain,.txt,.md"
+          multiple
+          tabIndex={-1}
+          aria-hidden
+          {...stylex.props(shared.file)}
+          onChange={(e) => {
+            if (e.target.files) take(e.target.files)
+            e.target.value = ''
+          }}
+        />
+        <span {...stylex.props(shared.grow)} />
+        {asking && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={m.skip()}
+            title={m.skip()}
+            disabled={locked}
+            {...stylex.props(s.skip)}
+            onClick={talk.skip}
+          >
+            {m.skipShort()}
+          </Button>
+        )}
+        {processing ? (
+          <button
+            type="button"
+            aria-label={m.stop()}
+            title={m.stop()}
+            data-testid="assistant-stop"
+            disabled={!talk.stop}
+            {...stylex.props(s.round, s.stop)}
+            onClick={talk.stop}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+              <rect width="12" height="12" rx="2.5" fill="currentColor" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={asking ? m.answers() : m.send()}
+            title={asking ? m.answers() : m.send()}
+            data-testid="assistant-send"
+            disabled={locked || !valid}
+            {...stylex.props(s.round, s.send, (locked || !valid) && s.sendOff)}
+            onClick={submit}
+          >
+            <ArrowUpIcon size={18} aria-hidden />
+          </button>
+        )}
+      </div>
+    </div>
+  )
   return (
     <div
-      {...stylex.props(s.composer)}
+      {...stylex.props(s.say, stylex.defaultMarker())}
+      // A press beside the words leaves them the focus. Were the keyboard of a
+      // phone to go first, the key would move from under the finger.
+      onMouseDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) e.preventDefault()
+      }}
       onDragOver={(e) => {
-        if (!asking && e.dataTransfer.types.includes('Files')) e.preventDefault()
+        if (asking || !e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        hover(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) hover(false)
       }}
       onDrop={(e) => {
+        hover(false)
         if (asking || !e.dataTransfer.files.length) return
         e.preventDefault()
         take(e.dataTransfer.files)
       }}
     >
-      <div {...stylex.props(!!tray && s.tray)}>
-        {tray && (
-          <div key={tray} data-testid="assistant-tray" {...stylex.props(s.trayBody)}>
-            <Questions quiz={quiz} locked={locked} onSkip={onSkip} input={input} />
+      {asking && question ? (
+        <div data-testid="assistant-tray" {...stylex.props(s.tray)}>
+          <div {...stylex.props(s.asked)}>
+            <Questions />
           </div>
-        )}
-        <div {...stylex.props(s.frame)}>
-          {!asking && (refs.length > 0 || files.length > 0) && (
-            <div {...stylex.props(s.chips)}>
-              {refs.map((x) => (
-                <Chip
-                  key={x.id}
-                  name={x.name}
-                  mark={<NamedIcon name={iconOf(x.type)} className={mark} />}
-                  onRemove={() => refer(refs.filter((y) => y !== x))}
-                />
-              ))}
-              {files.map((f) => (
-                <Chip
-                  key={`${f.name}:${String(f.size)}:${String(f.lastModified)}`}
-                  name={f.name}
-                  detail={sizeOf(f.size)}
-                  mark={fileMark(f.name)}
-                  onRemove={() => attach(files.filter((y) => y !== f))}
-                />
-              ))}
-            </div>
-          )}
-          <textarea
-            data-testid="assistant-input"
-            ref={input}
-            {...stylex.props(s.input)}
-            rows={2}
-            aria-label={asking && question ? question.question : m.prompt()}
-            placeholder={asking ? m.answerNote() : begun ? m.reply() : m.prompt()}
-            maxLength={asking ? 4000 : 65536}
-            value={asking ? (selected?.note ?? '') : text}
-            onChange={(e) => (asking ? note(e.currentTarget.value) : edit(e.currentTarget.value))}
-            onPaste={(e) => {
-              if (asking || !e.clipboardData.files.length) return
-              e.preventDefault()
-              take(e.clipboardData.files)
-            }}
-            onKeyDown={(e) => {
-              if (
-                e.key === 'Enter' &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing &&
-                e.keyCode !== 229
-              ) {
-                e.preventDefault()
-                if (asking && !valid && canAdvance && !last) move(position + 1)
-                else onSubmit()
-              }
-            }}
-          />
-          <div {...stylex.props(shared.row)}>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="text/plain,.txt,.md"
-              multiple
-              {...stylex.props(shared.file)}
-              onChange={(e) => {
-                const files = e.target.files
-                if (files) take(files)
-                e.target.value = ''
-              }}
-            />
-            {!asking &&
-              icon(
-                m.upload(),
-                <PaperclipIcon size={16} />,
-                () => fileInput.current?.click(),
-                false,
-              )}
-            <span {...stylex.props(shared.grow)} />
-            {processing && (
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                aria-label={m.stop()}
-                title={m.stop()}
-                disabled={!onStop}
-                onClick={onStop}
-              >
-                <SquareIcon size={11} fill="currentColor" />
-              </Button>
-            )}
-            <Held hint={waitFor}>
-              <Button
-                size="icon-sm"
-                aria-label={asking ? m.answers() : m.send()}
-                data-testid="assistant-send"
-                disabled={locked || !valid}
-                onClick={onSubmit}
-              >
-                <ArrowUpIcon />
-              </Button>
-            </Held>
-          </div>
+          {box}
         </div>
-      </div>
+      ) : (
+        box
+      )}
       <p {...stylex.props(s.caution)}>{m.caution()}</p>
     </div>
+  )
+}
+
+/** what can go along with a message, besides the page it is written on */
+function Materials({ onFile }: { onFile: () => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title={m.material()}
+          aria-label={m.material()}
+          {...stylex.props(s.plus)}
+        >
+          <PlusIcon size={19} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onSelect={onFile}>
+          <PaperclipIcon />
+          {m.upload()}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

@@ -1,12 +1,12 @@
-import { Effect } from 'effect'
 import { ANONYMOUS_IDENTITY } from '@qualy/api-kit'
+import { openPageAt } from '@qualy/web-runtime/open-page'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
 import { readApiExit, renderRequest, type SurfacePrefetch } from '@qualy/web-rsc/request'
 import { frameAnswers, heldIn, serverQueries, together } from '@qualy/web-rsc/queries'
 import { assistantCards, type NamespacedId } from '@qualy/ui-contract'
 import { client } from './api.ts'
 import { cardOf } from './card-context.ts'
-import { DOCK_KEY, FEATURE, dockOf, historyKey, threadKey } from './dock.ts'
+import { DOCK_KEY, FEATURE, dockOf, threadKey, whereOf } from './dock.ts'
 import type { View } from '../view.ts'
 
 // The assistant as the server draws it (docs/adr/0012-rsc-data-mode.md):
@@ -15,7 +15,7 @@ import type { View } from '../view.ts'
 // the key and the panel are in the html rather than arriving after it. An
 // open panel also has its conversation read, so the page comes up on it.
 
-export const prefetch: SurfacePrefetch = async () => {
+export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
   if (renderRequest().identity === ANONYMOUS_IDENTITY) return undefined
   const params = { code: FEATURE }
   const open = queryKeyOf('assistant', 'listAbilities', undefined)
@@ -35,18 +35,13 @@ export const prefetch: SurfacePrefetch = async () => {
   const drawn = together(told, { hydration: queries.dehydrated(), coming: [] })
   if (!dock.open || notice?.seen !== true) return drawn
   const id = dock.conversation
+  // what the page is called, and what is offered on it
+  const query = whereOf(manifest.pages, openPageAt(manifest.pages, url)) ?? {}
+  const here = queryKeyOf('assistant', 'getHere', { query })
   const talk = await frameAnswers([
     {
-      key: historyKey,
-      exit: readApiExit(
-        client,
-        (api) =>
-          Effect.map(api.assistant.listConversations({ query: {} }), (page) => ({
-            pages: [page],
-            pageParams: [undefined],
-          })),
-        { key: historyKey },
-      ),
+      key: here,
+      exit: readApiExit(client, (api) => api.assistant.getHere({ query }), { key: here }),
     },
     ...(id
       ? [

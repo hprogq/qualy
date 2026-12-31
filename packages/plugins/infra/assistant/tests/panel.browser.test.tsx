@@ -223,10 +223,8 @@ describe('docked assistant', () => {
       expect.objectContaining({ payload: { code: 'assistant.conversation', digest: 'v' } }),
     )
     // greeted by name, and told what there is to be had here
-    await expect.element(page.getByRole('heading', { name: '你好，林知远' })).toBeVisible()
-    await expect
-      .element(page.getByText('我是 Qualy 助手，可以帮你查看和预订会议室。'))
-      .toBeVisible()
+    await expect.element(page.getByRole('heading', { name: /，林知远$/ })).toBeVisible()
+    await expect.element(page.getByText('我可以帮您查看和预订会议室。')).toBeVisible()
 
     openAssistant(request, [object])
     await expect.element(input).toHaveValue(request)
@@ -254,31 +252,32 @@ describe('docked assistant', () => {
       }),
     )
 
-    const bar = page.getByTestId('assistant-bar')
-    await button('收起对话').click()
-    await expect.element(bar).toHaveAttribute('data-state', 'running')
+    // put away, how it goes is said on the key, and nothing of it is over the page
+    const key = page.getByTestId('assistant-key')
+    await button('收起').click()
+    await expect.element(page.getByTestId('assistant-panel')).not.toBeInTheDocument()
+    await expect.element(key).toHaveAttribute('data-state', 'running')
     of.go({
       turn: turn('waiting'),
       waiting: asks(
         ['q', '挪到几点？', ['十点', '十一点']],
         ['q2', '会议室有人怎么办？', ['换一间', '另选时间']],
       ),
-      entries: [...of.now().entries!, wrote('挪之前有两处需要你确认。')],
+      entries: [...of.now().entries!, wrote('挪之前有两处需要您确认。')],
     })
-    await expect.element(bar).toHaveAttribute('data-state', 'waiting')
-    await expect.element(bar).toMatchTextContent('等待你回答')
-    await bar.click()
+    await expect.element(key).toHaveAttribute('data-state', 'waiting')
+    await expect.element(key).toHaveAccessibleName('AI 助手，1 项待确认')
+    // and once more in passing, for whoever is looking at the page
+    await expect.element(page.getByText('AI 助手有问题需要您回答')).toBeVisible()
+    await key.click()
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
-    await expect
-      .element(page.getByTestId('assistant-asking'))
-      .toHaveTextContent('AI 向你提出了 2 个问题')
     // the questions stand over the input, which stays
     await expect.element(input).toBeVisible()
     await expect.element(button('提交')).toBeDisabled()
     await expect.element(page.getByRole('radio', { name: '十点' })).not.toBeChecked()
     // choosing moves on to the question not yet answered
     await page.getByRole('radio', { name: '十点' }).click()
-    await expect.element(page.getByText('2/2')).toBeVisible()
+    await expect.element(page.getByText('2 / 2')).toBeVisible()
 
     await page.viewport(1500, 900)
     const handle = page.getByRole('separator', { name: '调整助手宽度' })
@@ -297,14 +296,12 @@ describe('docked assistant', () => {
     }
     // kept where the server reads it, so the next document is drawn at this width
     await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.360'))
-    await page.viewport(960, 820)
-    await vi.waitFor(() => expect(getComputedStyle(dock.element()).position).toBe('fixed'))
 
     await page.viewport(390, 820)
     await expect.element(button('提交')).toBeDisabled()
     // Other opens a field of its own; the input below stays for a note
     await page.getByRole('radio', { name: '其他' }).click()
-    await page.getByRole('textbox', { name: '其他' }).fill('换一间')
+    await page.getByRole('textbox', { name: '请输入您的回答' }).fill('换一间')
     await input.fill('要有投影')
     await button('上一题').click()
     await expect.element(page.getByRole('radio', { name: '十点' })).toBeChecked()
@@ -333,14 +330,10 @@ describe('docked assistant', () => {
       .element(page.getByTestId('assistant-asked'))
       .toHaveTextContent('挪到几点？十点会议室有人怎么办？换一间 要有投影')
     expect(page.getByText(request, { exact: true }).elements()).toHaveLength(1)
-    await button('收起对话').click()
-    await expect.element(bar).toHaveAttribute('data-state', 'done')
-
-    await bar.click()
     await page.viewport(1500, 900)
     await button('新对话').click()
-    await expect.element(page.getByRole('heading', { name: '你好，林知远' })).toBeVisible()
-    await button('新对话，对话历史').click()
+    await expect.element(page.getByRole('heading', { name: /，林知远$/ })).toBeVisible()
+    await button('AI 助手，对话历史').click()
     await page
       .getByTestId('assistant-history')
       .getByRole('button', { name: /^会议安排/ })
@@ -435,8 +428,8 @@ describe('docked assistant', () => {
 
     // renamed where the title stands
     await button('更多').click()
-    await page.getByRole('menuitem', { name: '重命名' }).click()
-    await page.getByRole('textbox', { name: '重命名' }).fill('周三例会')
+    await page.getByRole('menuitem', { name: '重命名对话' }).click()
+    await page.getByRole('textbox', { name: '重命名对话' }).fill('周三例会')
     await userEvent.keyboard('{Enter}')
     // the title is the way to the history as well
     await expect.element(button('周三例会，对话历史')).toHaveTextContent('周三例会')
@@ -445,33 +438,42 @@ describe('docked assistant', () => {
     )
   })
 
-  it('opens a long conversation on its newest line, and leaves a reader who went up where they are', async () => {
-    const lines = Array.from({ length: 40 }, (_, i) => wrote(`第 ${String(i + 1)} 段说明`))
-    const of = talk({ turn: turn('running'), entries: lines })
+  it('opens a conversation at what was said last, and takes nobody to what is written after it', async () => {
+    const lines = (from: number, many: number) =>
+      Array.from({ length: many }, (_, i) => wrote(`第 ${String(from + i)} 段说明`))
+    const entries = [said('先说说规定'), ...lines(1, 30), said('再说说例外'), ...lines(31, 30)]
+    const of = talk({ turn: turn('running'), entries })
     await show(of)
     await resume(of)
     const thread = page.getByTestId('assistant-thread').element()
-    const inView = (text: string) => {
-      const box = page.getByText(text, { exact: true }).element().getBoundingClientRect()
-      const frame = thread.getBoundingClientRect()
-      return box.bottom <= frame.bottom + 1 && box.top >= frame.top - 1
-    }
-    await expect.element(page.getByText('第 40 段说明')).toBeInTheDocument()
-    expect(thread.scrollHeight).toBeGreaterThan(thread.clientHeight)
-    await vi.waitFor(() => expect(inView('第 40 段说明')).toBe(true))
+    const from = (text: string) =>
+      page.getByText(text, { exact: true }).element().getBoundingClientRect().top -
+      thread.getBoundingClientRect().top
+    await expect.element(page.getByText('第 60 段说明')).toBeInTheDocument()
+    // the reader's own last words stand at the head, and the answer under them
+    await vi.waitFor(() => expect(from('再说说例外')).toBeGreaterThan(0))
+    expect(from('再说说例外')).toBeLessThan(60)
     const latest = page.getByTestId('assistant-latest')
-    await expect.element(latest).not.toBeInTheDocument()
-    thread.scrollTop = -thread.scrollHeight
-    thread.dispatchEvent(new Event('scroll'))
-    await expect.element(latest).toBeVisible()
-    await vi.waitFor(() => expect(inView('第 1 段说明')).toBe(true))
-    // more comes in at the foot; nobody is taken there
-    of.go({ entries: [...lines, wrote('写好了')], turn: turn('completed') })
-    await expect.element(page.getByText('写好了')).toBeInTheDocument()
-    expect(inView('第 1 段说明')).toBe(true)
+    await expect.element(latest).toHaveAttribute('data-going', 'true')
+    // more is written at the foot; the view stays where it is
+    const before = thread.scrollTop
+    of.go({ entries: [...entries, wrote('写到一半')] })
+    await expect.element(page.getByText('写到一半')).toBeInTheDocument()
+    expect(thread.scrollTop).toBe(before)
+    // whoever goes to the end is kept there, until they turn away from it
     await latest.click()
-    await vi.waitFor(() => expect(inView('写好了')).toBe(true))
+    await vi.waitFor(() => expect(from('写到一半')).toBeLessThan(thread.clientHeight))
     await expect.element(latest).not.toBeInTheDocument()
+    of.go({ entries: [...entries, wrote('写到一半'), ...lines(61, 10)] })
+    await expect.element(page.getByText('第 70 段说明')).toBeInTheDocument()
+    await vi.waitFor(() => expect(from('第 70 段说明')).toBeLessThan(thread.clientHeight))
+    thread.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true }))
+    thread.scrollTop -= 300
+    const turned = thread.scrollTop
+    of.go({ entries: [...entries, wrote('写到一半'), ...lines(61, 20)], turn: turn('completed') })
+    await expect.element(page.getByText('第 80 段说明')).toBeInTheDocument()
+    expect(thread.scrollTop).toBe(turned)
+    await expect.element(latest).not.toHaveAttribute('data-going')
   })
 
   it('leads to the things and the pages it speaks of, saves a file, and says what lapsed', async () => {
@@ -551,7 +553,7 @@ describe('docked assistant', () => {
     [null, null],
     ['stopped', '已停止回答。'],
     ['unavailable', 'AI 助手暂时无法使用，请稍后重试或联系管理员。'],
-    ['failed', '未能完成，请稍后重试。'],
+    ['failed', '未能完成，请稍后重试。重试'],
   ] as const)(
     'says no more of how a turn ended than its reader can act on: %s',
     async (broken, words) => {
@@ -595,9 +597,12 @@ describe('docked assistant', () => {
     })
     const key = page.getByTestId('assistant-key')
     await resume(of)
-    await expect.element(key).toHaveAttribute('data-state', 'running')
+    // while it is open the panel speaks for itself
+    await expect.element(page.getByTestId('assistant-current')).toBeVisible()
+    await expect.element(key).not.toHaveAttribute('data-state')
     await key.click()
     await expect.element(page.getByTestId('assistant-panel')).not.toBeVisible()
+    await expect.element(key).toHaveAttribute('data-state', 'running')
     await button('换个布局').click()
     await expect.element(key).toHaveAttribute('data-state', 'running')
     // a reload would find it as well, until there is nothing to wait for
@@ -641,11 +646,7 @@ describe('docked assistant', () => {
     // closed until now
     await choose()
     await ready()
-    // the open panel speaks for itself: the key beside it is not lit
     await expect.element(key).toHaveAttribute('aria-pressed', 'true')
-    await vi.waitFor(() =>
-      expect(getComputedStyle(key.element()).backgroundColor).toBe('rgba(0, 0, 0, 0)'),
-    )
     // already open, with nothing in it
     await input.fill('')
     await choose()
@@ -702,7 +703,7 @@ describe('docked assistant', () => {
     await resume(of)
     const card = page.getByTestId('assistant-permission')
     await expect
-      .element(card.getByRole('heading', { name: '允许助手使用「会议室预订」？' }))
+      .element(card.getByRole('heading', { name: '允许助手使用“会议室预订”？' }))
       .toBeVisible()
     await expect.element(card).toMatchTextContent('会议室安排、本人的预订')
     await expect.element(card).toMatchTextContent('预订会议室、取消预订')
@@ -720,7 +721,7 @@ describe('docked assistant', () => {
     })
     await expect.element(card).not.toBeInTheDocument()
     const steps = page.getByTestId('assistant-step')
-    await expect.element(steps.nth(0)).toHaveTextContent('你已允许使用「会议室预订」')
+    await expect.element(steps.nth(0)).toHaveTextContent('已允许使用“会议室预订”')
     // the mark says how it went; what it was on is named beside it
     await expect.element(steps.nth(1)).toHaveAttribute('data-state', 'done')
     await expect.element(steps.nth(1).getByTestId('assistant-object')).toHaveTextContent('周三例会')

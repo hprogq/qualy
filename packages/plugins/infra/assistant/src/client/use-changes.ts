@@ -15,7 +15,7 @@ import * as m from '#messages'
 import type { ChangeEntry } from '../view.ts'
 import { client } from './api.ts'
 import type { Choice, Said } from './Card.tsx'
-import { fail } from './controls.tsx'
+import { fail } from './acts.ts'
 import type { Thread } from './use-thread.ts'
 
 // What a reader does about the changes of one conversation: on their cards,

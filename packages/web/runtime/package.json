@@ -20,6 +20,7 @@
     "./revisit": "./src/routing/revisit.ts",
     "./early-pages": "./src/routing/early-pages.ts",
     "./pages-ahead": "./src/routing/pages-ahead.ts",
+    "./open-page": "./src/routing/open-page.ts",
     "./application-front": "./src/routing/application-front.tsx",
     "./authorized-as": "./src/session/authorized-as.tsx",
     "./rendered-fetch": "./src/routing/rendered-fetch.ts",

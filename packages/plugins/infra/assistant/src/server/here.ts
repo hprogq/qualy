@@ -83,12 +83,13 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
     : null
   const wire = (
     ability: string,
-    { icon, label, hint, fill, wants, material }: PlaceAsk,
+    { icon, label, says = label, hint, fill, wants, material }: PlaceAsk,
     due = false,
   ) => ({
     ability,
     icon,
     label: say(label),
+    says: say(says),
     hint: hint ? say(hint) : null,
     write: fill || wants ? { fill: fill ? say(fill) : '', wants: wants ? say(wants) : null } : null,
     material: material ?? null,

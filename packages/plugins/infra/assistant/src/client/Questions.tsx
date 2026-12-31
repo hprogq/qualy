@@ -1,134 +1,152 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { noAutofill } from '@qualy/ui/autofill'
-import { Button } from '@qualy/ui/button'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
-import { icon } from './controls.tsx'
+import { IconAct } from './controls.tsx'
 import { shared } from './shared.styles.ts'
-import type { Quiz } from './use-quiz.ts'
+import { useTalk } from './talk.ts'
 
+const HAIR = `inset 0 0 0 1px ${t.border}`
 const s = stylex.create({
-  ownAnswer: {
-    display: 'block',
-    width: 'calc(100% - 36px)',
-    height: 32,
-    marginInlineStart: 36,
-    marginTop: 2,
-    paddingInline: 10,
-    borderRadius: 8,
-    borderWidth: 0,
-    outlineStyle: 'none',
-    boxShadow: {
-      default: `inset 0 0 0 1px ${t.border}`,
-      ':focus': `inset 0 0 0 1px ${t.foreground}`,
-    },
-    backgroundColor: t.input,
-    color: t.foreground,
-    font: 'inherit',
-    fontSize: 13,
-  },
-  quizHead: { gap: 0, minHeight: 28, marginBottom: 4 },
-  quizQuestion: {
-    display: 'block',
-    paddingInline: 6,
-    paddingBottom: 6,
-    fontSize: 13,
+  asked: { paddingBlock: '13px 8px', paddingInline: 8 },
+  head: { display: 'flex', alignItems: 'flex-start', gap: 8, padding: '0 4px 8px 8px' },
+  question: {
+    minWidth: 0,
+    margin: 0,
+    flexGrow: 1,
+    fontSize: 15,
+    lineHeight: '24px',
     fontWeight: 600,
-    lineHeight: 1.5,
+    textWrap: 'pretty',
   },
-  skipKey: { color: t.mutedForeground, fontSize: 12.5 },
-  count: {
-    minWidth: 28,
-    textAlign: 'center',
-    fontSize: 12,
+  pages: {
+    display: 'flex',
+    flexShrink: 0,
+    alignItems: 'center',
+    margin: '-2px -2px 0 0',
+    fontSize: 12.5,
     color: t.mutedForeground,
     fontVariantNumeric: 'tabular-nums',
   },
-  choices: { display: 'flex', flexDirection: 'column', gap: 2 },
-  choice: {
+  option: {
+    display: 'flex',
+    boxSizing: 'border-box',
     width: '100%',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingBlock: 6,
-    paddingInline: 6,
+    minHeight: { default: 40, [breakpoints.phone]: 46 },
+    alignItems: 'center',
+    gap: 11,
+    margin: 0,
+    paddingBlock: 8,
+    paddingInline: 9,
     borderWidth: 0,
-    borderRadius: 8,
-    backgroundColor: { default: 'transparent', ':hover': t.hoverSurface },
+    borderRadius: 9,
     color: t.foreground,
     font: 'inherit',
-    fontSize: 13,
-    lineHeight: 1.55,
+    fontSize: { default: 14, [breakpoints.phone]: 15 },
+    lineHeight: '22px',
     textAlign: 'start',
+    backgroundColor: { default: 'transparent', ':hover': t.hoverSurface },
+    cursor: { default: 'pointer', ':disabled': 'default' },
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${t.focusRing}` },
+  },
+  // the whole line is the key, until there is something to be written in it
+  whole: {
+    display: 'flex',
+    flexGrow: { default: 1, ':has(+ input)': 0 },
+    alignItems: 'center',
+    gap: 11,
+    margin: 0,
+    padding: 0,
+    borderWidth: 0,
+    color: 'inherit',
+    font: 'inherit',
+    textAlign: 'start',
+    backgroundColor: 'transparent',
     cursor: { default: 'pointer', ':disabled': 'default' },
   },
-  chosen: { backgroundColor: { default: t.selectedSurface, ':hover': t.selectedSurface } },
-  key: {
-    display: 'grid',
-    placeItems: 'center',
-    flexShrink: 0,
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    fontSize: 11,
-    fontWeight: 600,
-    lineHeight: 1,
-    color: t.mutedForeground,
-    boxShadow: `inset 0 0 0 1px ${t.border}`,
+  chosen: {
+    fontWeight: 500,
+    backgroundColor: {
+      default: `color-mix(in oklab, ${t.foreground} 6%, transparent)`,
+      ':hover': `color-mix(in oklab, ${t.foreground} 6%, transparent)`,
+    },
   },
-  keyOn: { color: t.background, backgroundColor: t.foreground, boxShadow: 'none' },
+  number: {
+    display: 'grid',
+    width: { default: 21, [breakpoints.phone]: 22 },
+    height: { default: 21, [breakpoints.phone]: 22 },
+    flexShrink: 0,
+    placeItems: 'center',
+    borderRadius: 6,
+    fontSize: 12,
+    fontWeight: 400,
+    fontVariantNumeric: 'tabular-nums',
+    color: t.mutedForeground,
+    backgroundColor: t.surface,
+    boxShadow: HAIR,
+  },
+  numberOn: { color: t.primaryForeground, backgroundColor: t.primary, boxShadow: 'none' },
+  own: {
+    minWidth: 0,
+    flexGrow: 1,
+    height: { default: 30, [breakpoints.phone]: 34 },
+    marginBlock: -4,
+    paddingInline: 10,
+    borderWidth: 0,
+    borderRadius: 8,
+    outline: 'none',
+    color: t.foreground,
+    font: 'inherit',
+    fontSize: { default: 14, [breakpoints.phone]: 16 },
+    fontWeight: 400,
+    backgroundColor: t.surface,
+    boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${t.foreground} 40%, transparent)`,
+  },
 })
 
-// The questions, one at a time, on top of the composer.
-export function Questions({
-  quiz,
-  locked,
-  onSkip,
-  input,
-}: {
-  quiz: Quiz
-  locked: boolean
-  onSkip: () => void
-  /** the composer's own, where the last question leads */
-  input: RefObject<HTMLTextAreaElement | null>
-}) {
+/** the questions, one at a time, on top of what is written */
+export function Questions() {
+  const { quiz, locked, input } = useTalk()
   const { position, count, question, selected, other, last, move, pick, choose, chooseOther } = quiz
   const own = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (other) own.current?.focus()
   }, [other, position])
   if (!question) return null
+  const name = `${question.callId}-q`
   return (
-    <div data-testid="assistant-questions">
-      <div {...stylex.props(shared.row, s.quizHead)}>
-        {icon(
-          m.previous(),
-          <ChevronLeftIcon size={16} />,
-          () => move(position - 1),
-          position === 0 || locked,
+    <div data-testid="assistant-questions" {...stylex.props(s.asked)}>
+      <div {...stylex.props(s.head)}>
+        <p id={name} {...stylex.props(s.question)}>
+          {question.question}
+        </p>
+        {count > 1 && (
+          <span {...stylex.props(s.pages)}>
+            <IconAct
+              small
+              label={m.previous()}
+              disabled={position === 0 || locked}
+              onPress={() => move(position - 1)}
+            >
+              <ChevronLeftIcon size={16} />
+            </IconAct>
+            {m.position({ at: position + 1, count })}
+            <IconAct
+              small
+              label={m.next()}
+              disabled={last || locked}
+              onPress={() => move(position + 1)}
+            >
+              <ChevronRightIcon size={16} />
+            </IconAct>
+          </span>
         )}
-        <span {...stylex.props(s.count)}>
-          {position + 1}/{count}
-        </span>
-        {icon(m.next(), <ChevronRightIcon size={16} />, () => move(position + 1), last || locked)}
-        <span {...stylex.props(shared.grow)} />
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={m.skip()}
-          title={m.skip()}
-          disabled={locked}
-          {...stylex.props(s.skipKey)}
-          onClick={onSkip}
-        >
-          {m.skipShort()}
-        </Button>
       </div>
-      <strong id={`${question.callId}-q`} {...stylex.props(s.quizQuestion)}>
-        {question.question}
-      </strong>
-      <div role="radiogroup" aria-labelledby={`${question.callId}-q`} {...stylex.props(s.choices)}>
+      <div role="radiogroup" aria-labelledby={name}>
         {question.options.map((option, i) => {
           const on = selected?.option === i
           return (
@@ -138,51 +156,54 @@ export function Questions({
               role="radio"
               aria-checked={on}
               disabled={locked}
-              {...stylex.props(shared.row, s.choice, on && s.chosen)}
+              {...stylex.props(s.option, on && s.chosen)}
               onClick={() => choose(i)}
             >
-              <span aria-hidden {...stylex.props(s.key, on && s.keyOn)}>
-                {i + 1}
+              <span aria-hidden {...stylex.props(s.number, on && s.numberOn)}>
+                {on ? <CheckIcon size={13} /> : i + 1}
               </span>
               <span {...stylex.props(shared.grow)}>{option}</span>
             </button>
           )
         })}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={other}
-          disabled={locked}
-          {...stylex.props(shared.row, s.choice, other && s.chosen)}
-          onClick={chooseOther}
-        >
-          <span aria-hidden {...stylex.props(s.key, other && s.keyOn)}>
-            {question.options.length + 1}
-          </span>
-          <span {...stylex.props(shared.grow)}>{m.custom()}</span>
-        </button>
-        {other && (
-          <input
-            {...noAutofill}
-            ref={own}
+        <div {...stylex.props(s.option, other && s.chosen)}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={other}
             aria-label={m.custom()}
-            placeholder={m.answerOwn()}
-            maxLength={2000}
             disabled={locked}
-            value={selected?.other ?? ''}
-            {...stylex.props(s.ownAnswer)}
-            onChange={(e) => {
-              const words = e.currentTarget.value
-              pick((was) => ({ ...was, other: words }))
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-              e.preventDefault()
-              if (!last) move(position + 1)
-              else input.current?.focus()
-            }}
-          />
-        )}
+            {...stylex.props(s.whole)}
+            onClick={chooseOther}
+          >
+            <span aria-hidden {...stylex.props(s.number, other && s.numberOn)}>
+              {other ? <CheckIcon size={13} /> : question.options.length + 1}
+            </span>
+            {!other && <span>{m.custom()}</span>}
+          </button>
+          {other && (
+            <input
+              {...noAutofill}
+              ref={own}
+              aria-label={m.answerOwn()}
+              placeholder={m.answerOwn()}
+              maxLength={2000}
+              disabled={locked}
+              value={selected?.other ?? ''}
+              {...stylex.props(s.own)}
+              onChange={(e) => {
+                const words = e.currentTarget.value
+                pick((was) => ({ ...was, other: words }))
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                e.preventDefault()
+                if (!last) move(position + 1)
+                else input.current?.focus()
+              }}
+            />
+          )}
+        </div>
       </div>
     </div>
   )

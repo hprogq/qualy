@@ -42,7 +42,7 @@ interface Kept extends Dock {
   readonly resume?: boolean
 }
 const cookieOf = (dock: Kept) =>
-  dockValue(dock.resume ? dock : { open: dock.open, width: dock.width })
+  dockValue(dock.resume ? dock : { ...dock, conversation: undefined })
 export const dockIn = (cache: QueryClient): Kept =>
   docks.get(cache) ?? cache.getQueryData<Dock>(DOCK_KEY) ?? DEFAULT_DOCK
 /** whether this document has a dock of its own already, rather than the server's */

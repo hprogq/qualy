@@ -11,7 +11,7 @@ import { render } from '@qualy/text'
 import { Decided } from '../actions.ts'
 import type { AbilityTools, DeclaredAbility } from '../capability.ts'
 import { ConversationFull } from '../errors.ts'
-import { AttachmentIds, Rename, type Answer, type Permit, type Send } from '../input.ts'
+import { AttachmentIds, Rename, type Again, type Answer, type Permit, type Send } from '../input.ts'
 import { USE } from '../permissions.ts'
 import { TurnStatus, type View } from '../view.ts'
 import { makeApprovals, type Decision, type Settled } from './approvals.ts'
@@ -19,7 +19,7 @@ import { changesIn } from './changes.ts'
 import { recover } from './closing.ts'
 import { makeCore } from './core.ts'
 import { FEATURE, db, latest, owned, purge, refuse, type Conversation, type Message } from './db.ts'
-import { LAPSED, brokenBy } from './ending.ts'
+import { LAPSED, ROOM, brokenBy } from './ending.ts'
 import { project } from './entries.ts'
 import {
   alongPart,
@@ -331,6 +331,38 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     return { id: begun.id }
   }, through)
 
+  /** what broke off, begun once more: nothing is said again, for it was said */
+  const again = Effect.fn('Assistant.again')(function* (
+    as: Principal,
+    id: string,
+    input: Again,
+    locale: SupportedLocale,
+  ) {
+    yield* requireAccess(as)
+    const begun = yield* tx(
+      as,
+      Effect.gen(function* () {
+        const row = yield* owned(as, id)
+        const same = yield* begunBy(row, input.key)
+        if (same) return { id: same.id, start: false }
+        if (row.revision !== input.revision) return yield* refuse('conflict')
+        const before = yield* latest(row)
+        if (before?.status !== 'interrupted') return yield* refuse('conflict')
+        const abilities = yield* access(as, locale)
+        if (!abilities.some(({ usable }) => usable)) return yield* refuse('unavailable')
+        const log = yield* open(row)
+        const turn = yield* begin(row, input.key)
+        if (!turn) return yield* refuse('conflict')
+        yield* approvals.lapse(log, standingOf(abilities))
+        yield* log.tell(turn.id)
+        yield* log.save()
+        return { id: turn.id, start: true }
+      }),
+    )
+    if (begun.start) yield* turns.launch(as, id, begun.id, locale)
+    return { id: begun.id }
+  }, through)
+
   /** whether an ability may be used for them, asked before its first tool runs */
   const permit = Effect.fn('Assistant.permit')(function* (
     as: Principal,
@@ -523,7 +555,53 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             .limit(size + 1)
             .execute(),
         )
-        const items = rows.slice(0, size).map(summary)
+        const listed = rows.slice(0, size)
+        // what tells one from another: what waits in it, and where it was about
+        const told = listed.length
+          ? yield* db.query((k) =>
+              k
+                .selectFrom('AssistantMessage as said')
+                .select([
+                  'said.conversationId as id',
+                  sql<number>`count(*) filter (where said.status = 'pending')::int`.as('waits'),
+                  sql<string | null>`(array_agg(
+                    coalesce(said.artifact->'page'->'object'->>'name', said.artifact->'page'->>'title')
+                    order by said.sequence desc
+                  ) filter (where said.role = 'user' and said.artifact ? 'page'))[1]`.as('where'),
+                ])
+                .where('said.tenantId', '=', as.tenantId)
+                .where(
+                  'said.conversationId',
+                  'in',
+                  listed.map(({ id }) => id),
+                )
+                .groupBy('said.conversationId')
+                .execute(),
+            )
+          : []
+        const asking = listed.length
+          ? yield* db.query((k) =>
+              k
+                .selectFrom('AssistantTurn')
+                .select('conversationId as id')
+                .where('tenantId', '=', as.tenantId)
+                .where(
+                  'conversationId',
+                  'in',
+                  listed.map(({ id }) => id),
+                )
+                .where('status', 'in', ['waiting', 'permission'])
+                .execute(),
+            )
+          : []
+        const items = listed.map((row) => {
+          const known = told.find(({ id }) => id === row.id)
+          return {
+            ...summary(row),
+            waits: (known?.waits ?? 0) + (asking.some(({ id }) => id === row.id) ? 1 : 0),
+            where: known?.where ?? null,
+          }
+        })
         const last = items.at(-1)
         return {
           items,
@@ -584,7 +662,11 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 id: turn.id,
                 status,
                 broken:
-                  status === 'interrupted' ? brokenBy(lapsed ? LAPSED : turn.errorCode) : null,
+                  status === 'interrupted'
+                    ? brokenBy(lapsed ? LAPSED : turn.errorCode)
+                    : turn.errorCode === ROOM
+                      ? 'full'
+                      : null,
                 current: running,
                 writing: turn.status === 'running' ? turns.words(turn.id, rows) : null,
               }
@@ -682,6 +764,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     rename,
     remove,
     send,
+    again,
     answer,
     permit,
     decide,

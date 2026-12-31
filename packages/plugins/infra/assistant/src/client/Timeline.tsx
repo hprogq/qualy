@@ -7,26 +7,14 @@ import type { NamespacedId } from '@qualy/ui-contract'
 import { PageLink, uncoverPage, useManifest } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { ChangeEntry, Entry } from '../view.ts'
-import { Sent } from './Files.tsx'
 import { Reply } from './Reply.tsx'
-import { StepLine, type Line } from './Steps.tsx'
+import { Asked, Sent } from './Said.tsx'
 import { shared } from './shared.styles.ts'
+import { StepList, type Line } from './Steps.tsx'
 
 const s = stylex.create({
-  asked: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 12,
-    marginBlock: 12,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: t.border,
-  },
-  offer: { display: 'flex', marginBlock: 10 },
-  offered: { maxWidth: '100%' },
+  offer: { display: 'flex' },
+  offered: { maxWidth: '100%', height: 34, borderRadius: 9 },
   about: { fontWeight: 400, color: t.mutedForeground },
 })
 
@@ -46,18 +34,24 @@ const lineOf = (entry: Entry): Line | undefined => {
     label: GATES[decision]({ name }),
     outcome: null,
     object: null,
+    by: null,
   }
 }
 const same = (a: Line, b: Line) =>
   a.state === b.state &&
   a.label === b.label &&
   a.outcome === b.outcome &&
+  a.by === b.by &&
   a.object?.type === b.object?.type &&
   a.object?.id === b.object?.id &&
   a.object?.name === b.object?.name
 
 type Block =
-  | { readonly kind: 'steps'; readonly id: string; readonly lines: { step: Line; times: number }[] }
+  | {
+      readonly kind: 'steps'
+      readonly id: string
+      readonly lines: { id: string; step: Line; times: number }[]
+    }
   | Exclude<Entry, { kind: 'step' }>
 
 // The conversation as the reader follows it. A run of steps is one block, and
@@ -71,39 +65,16 @@ const blocksOf = (entries: readonly Entry[]): readonly Block[] => {
       continue
     }
     const last = blocks.at(-1)
+    const line = { id: entry.id, step, times: 1 }
     if (last?.kind !== 'steps') {
-      blocks.push({ kind: 'steps', id: entry.id, lines: [{ step, times: 1 }] })
+      blocks.push({ kind: 'steps', id: entry.id, lines: [line] })
       continue
     }
     const before = last.lines.at(-1)!
     if (same(before.step, step)) before.times++
-    else last.lines.push({ step, times: 1 })
+    else last.lines.push(line)
   }
   return blocks
-}
-
-// each answer stands under the question it answers: alone it would read as
-// something the reader never wrote
-export function Asked({
-  pairs,
-}: {
-  pairs: readonly { readonly question: string; readonly answer: string }[]
-}) {
-  return (
-    <div
-      data-testid="assistant-asked"
-      role="group"
-      aria-label={m.asked()}
-      {...stylex.props(s.asked)}
-    >
-      {pairs.map((p, i) => (
-        <div key={i} {...stylex.props(shared.pair)}>
-          <span {...stylex.props(shared.question)}>{p.question}</span>
-          <span {...stylex.props(shared.reply)}>{p.answer}</span>
-        </div>
-      ))}
-    </div>
-  )
 }
 
 /** a page the assistant leads to, by the name it has in this product */
@@ -134,18 +105,30 @@ function Offer({ entry }: { entry: Extract<Entry, { kind: 'page' }> }) {
 
 export function Timeline({
   entries,
+  going,
+  isFresh,
+  seen,
   permission,
   change,
   onFile,
 }: {
   entries: readonly Entry[]
+  /** the assistant is at work, and the last of it may not be all of it */
+  going: boolean
+  /** it came while the reader looked on, and comes into view as something new */
+  isFresh: (id: string) => boolean
+  /** how much of a reply was read while it was written, if it was */
+  seen: (text: string) => number | undefined
   /** asks the reader about an ability, at the place it came up */
   permission: ReactNode
   change: (entry: ChangeEntry) => ReactNode
   /** saves a file the reader sent, by the message it came with and its place there */
   onFile: (message: string, index: number) => void
 }) {
-  return blocksOf(entries).map((block) => {
+  const blocks = blocksOf(entries)
+  const last = blocks.findLast(({ kind }) => kind === 'user' || kind === 'answers')
+  return blocks.map((block, at) => {
+    const comes = isFresh(block.id) && shared.sharp
     switch (block.kind) {
       case 'user':
         return (
@@ -153,27 +136,49 @@ export function Timeline({
             key={block.id}
             text={block.text}
             files={block.files}
+            on={block.on}
+            last={block === last}
             onFile={(index) => onFile(block.id, index)}
           />
         )
       case 'text':
-        return <Reply key={block.id} text={block.text} cites={block.cites} />
+        return (
+          <Reply
+            key={block.id}
+            text={block.text}
+            cites={block.cites}
+            from={isFresh(block.id) ? seen(block.text) : undefined}
+          />
+        )
       case 'answers':
-        return <Asked key={block.id} pairs={block.pairs} />
+        return <Asked key={block.id} pairs={block.pairs} last={block === last} />
       case 'steps':
         return (
-          <div key={block.id} {...stylex.props(shared.steps)}>
-            {block.lines.map(({ step, times }, i) => (
-              <StepLine key={i} step={step} times={times} />
-            ))}
-          </div>
+          <StepList
+            key={block.id}
+            lines={block.lines}
+            going={going && at === blocks.length - 1}
+            fresh={(line) => isFresh(block.lines[line]!.id)}
+          />
         )
       case 'permission':
-        return <Fragment key={block.id}>{permission}</Fragment>
+        return (
+          <div key={block.id} {...stylex.props(comes)}>
+            {permission}
+          </div>
+        )
       case 'change':
-        return <Fragment key={block.id}>{change(block)}</Fragment>
+        return (
+          <div key={block.id} {...stylex.props(comes)}>
+            {change(block)}
+          </div>
+        )
       case 'page':
-        return <Offer key={block.id} entry={block} />
+        return (
+          <Fragment key={block.id}>
+            <Offer entry={block} />
+          </Fragment>
+        )
     }
   })
 }

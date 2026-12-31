@@ -24,6 +24,11 @@ import type { Summary } from './work.ts'
 
 /** the whole of a request; a conversation that would be longer is carried into a new one */
 export const REQUEST_BYTES = 128 * 1024
+/**
+ * What the last word of a turn may be asked for with. Whoever waits for what a
+ * long search has found is told it, although nothing can come after that.
+ */
+export const LAST_BYTES = REQUEST_BYTES + 64 * 1024
 
 /** how an ability stands for the person, here and now */
 export interface Standing {

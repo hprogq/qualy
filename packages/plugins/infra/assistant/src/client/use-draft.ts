@@ -16,7 +16,13 @@ export function useDraft() {
   const [refs, refer] = useState<readonly AssistantReference[]>(written?.refs ?? [])
   const [files, attach] = useState<readonly File[]>(written?.files ?? [])
   // the ability of what they began with: a suggestion, or a page's key for it
-  const [ability, begin] = useState<string | undefined>(written?.ability)
+  const [ability, setAbility] = useState<string | undefined>(written?.ability)
+  // what that suggestion wants said, for as long as nothing is
+  const [wants, want] = useState<string>()
+  const begin = (ability: string | undefined, wants?: string) => {
+    setAbility(ability)
+    want(wants)
+  }
   useEffect(() => {
     drafts.set(cache, { text, refs, files, ability })
   }, [cache, text, refs, files, ability])
@@ -43,6 +49,6 @@ export function useDraft() {
     if (fresh.length > room) toast.info(m.tooManyFiles({ count: MAX_FILES }))
     if (fresh.length && room > 0) attach([...files, ...fresh.slice(0, room)])
   }
-  return { text, edit, refs, refer, files, attach, take, ability, begin, clear }
+  return { text, edit, refs, refer, files, attach, take, ability, wants, begin, clear }
 }
 export type Draft = ReturnType<typeof useDraft>

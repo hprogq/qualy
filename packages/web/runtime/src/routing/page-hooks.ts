@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { matchRoutes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import type { NamespacedId } from '@qualy/ui-contract'
-import { buildPageHref, objectHref, type OpenPlace, type PageHrefOptions } from './pages.ts'
+import { openPageAt, type OpenObject, type OpenPage } from './open-page.ts'
+import { buildPageHref, objectHref, type PageHrefOptions } from './pages.ts'
 import { useManifest } from '../runtime-context.tsx'
 
 // the manifest entry for a page reference, or undefined when the viewer
@@ -13,20 +14,6 @@ import { useManifest } from '../runtime-context.tsx'
 declare const process: { env?: Record<string, string | undefined> } | undefined
 const isDev = () => typeof process === 'undefined' || process.env?.['NODE_ENV'] !== 'production'
 
-/** the thing the open page is about, as its declaration and the address say it */
-export interface OpenObject extends OpenPlace {
-  /** what it is kept in, where its page is one of that */
-  readonly within?: OpenPlace | undefined
-}
-
-/** a page as somebody has it open: which one, and what its path was filled in with */
-export interface OpenPage {
-  readonly id: string
-  readonly params: Readonly<Record<string, string>>
-  readonly object?: OpenObject | undefined
-  readonly within?: OpenPlace | undefined
-}
-
 /**
  * What the reader has open. Told by the address, so whatever stands beside
  * the page - an assistant, say - knows it in the server's html, before the
@@ -35,37 +22,10 @@ export interface OpenPage {
 export function useOpenPage(): OpenPage | undefined {
   const manifest = useManifest()
   const { pathname, search } = useLocation()
-  return useMemo(() => {
-    // the page the router opens for it, never a neighbour whose parameter
-    // would take the same words
-    const at = matchRoutes(
-      manifest.pages.map((page) => ({ path: page.path, handle: page })),
-      pathname,
-    )?.at(-1)
-    if (!at) return undefined
-    const page = at.route.handle
-    const params = Object.fromEntries(
-      Object.entries(at.params).flatMap(([name, value]) => (value ? [[name, value]] : [])),
-    )
-    const within = placed(page.within, params)
-    const object = placed(
-      page.object,
-      page.object?.in === 'query' ? Object.fromEntries(new URLSearchParams(search)) : params,
-    )
-    return {
-      id: page.id,
-      params,
-      object: object && { ...object, ...(within ? { within } : {}) },
-      within,
-    }
-  }, [manifest, pathname, search])
-}
-const placed = (
-  place: { readonly type: string; readonly param: string } | undefined,
-  values: Readonly<Record<string, string>>,
-): OpenPlace | undefined => {
-  const id = place && values[place.param]
-  return place && id ? { type: place.type, id } : undefined
+  return useMemo(
+    () => openPageAt(manifest.pages, { pathname, search }),
+    [manifest, pathname, search],
+  )
 }
 
 /** the thing the open page is about, for a page that declared one */

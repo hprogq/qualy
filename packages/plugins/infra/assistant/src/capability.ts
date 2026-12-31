@@ -56,8 +56,10 @@ export interface AbilityOptions<Operations extends string> extends Omit<
 export interface Ask {
   /** a drawing of the shared icon set, by its name */
   readonly icon: string
-  /** what is asked for: these are the words it is sent in */
+  /** what is asked for, in a few words */
   readonly label: Text
+  /** the words it is sent in, where those few would leave a model to guess at the rest */
+  readonly says?: Text
   /** what comes of it or what it takes, in one short line */
   readonly hint?: Text
   /** they have to say more before it can be sent: how it begins, put in the input */
@@ -115,10 +117,12 @@ export interface Step {
   readonly outcome?: Text | undefined
   /** which one it was about; what is not said here is taken from earlier steps */
   readonly object?: Partial<Omit<Target, 'version'>> | undefined
+  /** where it was about nothing yet: the words it went by, such as those searched for */
+  readonly by?: string | undefined
 }
 
 /** What a call is about to do, while a model is still writing it. */
-export interface Forming extends Pick<Step, 'doing' | 'object'> {
+export interface Forming extends Pick<Step, 'doing' | 'object' | 'by'> {
   /**
    * The names of several things it is writing, as far as they are there. The
    * last one counts as the one it is at, and the others as written.

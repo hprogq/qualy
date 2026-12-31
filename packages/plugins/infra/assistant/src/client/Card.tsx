@@ -1,6 +1,18 @@
 import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronDownIcon } from 'lucide-react'
+import {
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  ClockAlertIcon,
+  RefreshCwIcon,
+  ReplaceIcon,
+  TriangleAlertIcon,
+  Undo2Icon,
+  UsersRoundIcon,
+} from 'lucide-react'
+import { AiStar } from '@qualy/ui/ai-star'
 import { Button } from '@qualy/ui/button'
 import {
   DropdownMenu,
@@ -9,48 +21,101 @@ import {
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
 import { NamedIcon } from '@qualy/ui/named-icon'
-import { Facts } from '@qualy/ui/screen'
 import { Spinner } from '@qualy/ui/spinner'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
 import type { ChangeEntry, ChangeStatus } from '../view.ts'
+import { Row, Rows } from './card-kit.tsx'
 import { CardLines } from './CardLines.tsx'
 import { CardPart } from './CardPart.tsx'
-import { icon } from './controls.tsx'
+import { IconAct } from './controls.tsx'
 import { useTakenOut } from './dock-state.ts'
 import { shared } from './shared.styles.ts'
 import { ThingLink } from './Steps.tsx'
 
 const s = stylex.create({
-  card: { outlineStyle: 'none' },
-  head: { gap: 10 },
-  mark: { height: 36, width: 36, borderRadius: 10 },
-  glyph: { width: 18, height: 18 },
-  naming: { gap: 8, alignItems: 'baseline' },
-  name: { fontWeight: 500, lineHeight: 1.45, color: t.foreground },
   nameLink: {
     textDecorationLine: { default: 'none', ':hover': 'underline' },
-    textUnderlineOffset: 3,
+    textDecorationColor: `color-mix(in oklab, ${t.foreground} 28%, transparent)`,
+    textUnderlineOffset: 4,
   },
-  version: { flexShrink: 0, fontSize: 12, color: t.mutedForeground },
-  detail: { fontSize: 12, lineHeight: 1.5, color: t.mutedForeground },
-  turned: { transform: 'rotate(180deg)' },
-  words: { margin: 0, marginTop: 12, fontSize: 13, lineHeight: 1.6 },
-  warn: { color: t.warningForeground },
-  allowed: { gap: 12, marginTop: 12, justifyContent: 'space-between' },
-  allowedWords: { fontSize: 13, lineHeight: 1.5, color: t.surfaceMutedForeground },
-  allowedKey: { flexShrink: 0 },
-  // One key in two halves: what it does, and what else it could do. The word
-  // stands in the middle of the whole key, as it does on the one beside it.
-  joined: { display: 'flex' },
-  half: { flexGrow: 1, minWidth: 0 },
-  joint: { borderStartEndRadius: 0, borderEndEndRadius: 0, paddingInlineStart: 44 },
-  more: {
+  version: { flexShrink: 0, marginInlineStart: -3, fontSize: 12.5, color: t.mutedForeground },
+  // ---- what the assistant says of it, and what the system knows
+  about: {
+    display: 'grid',
+    gap: 5,
+    paddingBlock: '11px 12px',
+    paddingInline: 15,
+    fontSize: 13,
+    lineHeight: '20px',
+    color: t.mutedForeground,
+  },
+  aboutLine: { display: 'flex', gap: 12, margin: 0, textWrap: 'pretty' },
+  aboutIcon: { flexShrink: 0, marginBlockStart: 3 },
+  star: { marginBlockStart: 2 },
+  ai: { color: t.surfaceMutedForeground },
+  held: {
+    margin: 0,
+    paddingBlock: '10px 0',
+    paddingInline: 15,
+    fontSize: 13,
+    lineHeight: '20px',
+    color: t.warningForeground,
+  },
+  heldFoot: { borderBlockStartWidth: 0 },
+  said: {
+    fontSize: { default: 13, [breakpoints.phone]: 13.5 },
+    color: t.mutedForeground,
+    textWrap: 'pretty',
+    width: { default: null, [breakpoints.phone]: '100%' },
+  },
+  // ---- decided, it is one line
+  past: {
+    height: { default: 44, [breakpoints.phone]: 50 },
+    gap: 11.5,
+    paddingInline: '13.5px 5px',
+  },
+  pastName: { fontWeight: 500 },
+  // what was done is said in full; a long name gives way
+  pastAct: {
+    maxWidth: '45%',
     flexShrink: 0,
-    width: 32,
+    fontSize: 13,
+    color: t.mutedForeground,
+  },
+  stands: { flexShrink: 0, marginInlineStart: 'auto', fontSize: 13, color: t.mutedForeground },
+  off: { color: t.mutedForeground, opacity: 0.7 },
+  why: {
+    margin: 0,
+    marginBlockStart: -5,
+    paddingBlockEnd: 12,
+    paddingInline: '42px 15px',
+    fontSize: 13,
+    lineHeight: '20px',
+    color: t.surfaceMutedForeground,
+    textWrap: 'pretty',
+  },
+  turned: { transform: 'rotate(180deg)' },
+  // keys the plugin has for what came of it; with none there is no foot
+  keysFoot: { display: { default: 'flex', ':not(:has(button, a))': 'none' } },
+  keys: { display: 'contents' },
+  // One key in two halves: what it does, and what else it could do
+  joined: {
+    display: 'flex',
+    flexGrow: { default: null, [breakpoints.phone]: 1 },
+    flexBasis: { default: null, [breakpoints.phone]: 'calc(50% - 4px)' },
+  },
+  joint: { borderStartEndRadius: 0, borderEndEndRadius: 0, paddingInlineEnd: 11 },
+  more: {
+    width: { default: 32, [breakpoints.phone]: 44 },
+    height: { default: 34, [breakpoints.phone]: 44 },
+    flexShrink: 0,
     paddingInline: 0,
     borderStartStartRadius: 0,
     borderEndStartRadius: 0,
+    borderStartEndRadius: 9,
+    borderEndEndRadius: 9,
     borderInlineStartWidth: 1,
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: 'color-mix(in oklab, currentColor 28%, transparent)',
@@ -67,23 +132,29 @@ export interface Said {
   readonly leaveOut?: readonly number[]
 }
 
-const SAID: Record<ChangeStatus, () => string> = {
-  pending: m.status_pending,
-  done: m.status_done,
-  failed: m.status_failed,
-  moved: m.status_moved,
-  declined: m.status_declined,
-  withdrawn: m.status_withdrawn,
-  replaced: m.status_replaced,
-  expired: m.status_expired,
+const SETTLED: Record<
+  Exclude<ChangeStatus, 'pending'>,
+  {
+    readonly icon: typeof CircleCheckIcon
+    readonly how: 'ok' | 'bad' | 'off'
+    readonly says: () => string
+  }
+> = {
+  done: { icon: CircleCheckIcon, how: 'ok', says: m.status_done },
+  failed: { icon: CircleAlertIcon, how: 'bad', says: m.status_failed },
+  moved: { icon: RefreshCwIcon, how: 'bad', says: m.status_moved },
+  declined: { icon: CircleXIcon, how: 'off', says: m.status_declined },
+  withdrawn: { icon: Undo2Icon, how: 'off', says: m.status_withdrawn },
+  replaced: { icon: ReplaceIcon, how: 'off', says: m.status_replaced },
+  expired: { icon: ClockAlertIcon, how: 'off', says: m.status_expired },
 }
 
 // One change the assistant asked to make: what is done to what, what comes of
 // it, and the reader's say in it. The contents are the plugin's that declared
 // the operation; everything that decides is drawn here, the same for all.
 //
-// It is headed by the one thing it is about. About several, it is headed by
-// what is done to them, and they stand below it line by line.
+// It stands whole for as long as it waits. Once it is settled it is one line,
+// and says why where that has to be known.
 export function Card({
   entry,
   unsaved,
@@ -125,13 +196,8 @@ export function Card({
     root.current?.focus({ preventScroll: true })
     onDecide(choice === 'decline' ? { choice } : { choice, leaveOut: [...out] })
   }
-  const held = unsaved
-    ? m.heldUnsaved({ name: unsaved })
-    : unread
-      ? m.heldUnread()
-      : kept === 0
-        ? m.heldNone()
-        : null
+  // what cannot be read says so itself, where it should stand
+  const held = unsaved && m.heldUnsaved({ name: unsaved })
   const drawn = {
     entry,
     line: only,
@@ -139,60 +205,8 @@ export function Card({
     onReview: waiting ? onReview : null,
     tell,
   }
-  return (
-    <section
-      ref={root}
-      tabIndex={-1}
-      aria-label={several ? m.cardSeveral({ operation, count }) : `${operation} ${object.name}`}
-      data-testid="assistant-card"
-      data-status={status}
-      {...stylex.props(shared.box, shared.holding, s.card)}
-    >
-      <div {...stylex.props(shared.row, s.head)}>
-        <span {...stylex.props(shared.fx, s.mark)}>
-          <NamedIcon name={object.icon} className={stylex.props(s.glyph).className} />
-        </span>
-        {several ? (
-          <span {...stylex.props(shared.chipWords, shared.grow)}>
-            <span {...stylex.props(s.name)}>{operation}</span>
-            <span {...stylex.props(s.detail)}>
-              {kept === count || (!waiting && status !== 'done')
-                ? m.cardCount({ count })
-                : waiting
-                  ? m.cardKept({ count, kept })
-                  : m.cardDone({ count, kept })}
-            </span>
-          </span>
-        ) : (
-          <span {...stylex.props(shared.chipWords, shared.grow)}>
-            <span {...stylex.props(shared.row, s.naming)}>
-              <ThingLink object={object} xstyle={[[shared.clip, s.name], s.nameLink]}>
-                {object.name}
-              </ThingLink>
-              {object.version && <span {...stylex.props(s.version)}>{object.version}</span>}
-            </span>
-            <span {...stylex.props(s.detail)}>{operation}</span>
-          </span>
-        )}
-        <span
-          {...stylex.props(
-            shared.badge,
-            status === 'done' && shared.green,
-            waiting && shared.amber,
-          )}
-        >
-          {SAID[status]()}
-        </span>
-        {!waiting &&
-          icon(
-            unfolded ? m.fold() : m.unfold(),
-            <ChevronDownIcon size={16} {...stylex.props(unfolded && s.turned)} />,
-            () => unfold(!unfolded),
-          )}
-      </div>
-      {entry.outcome && (
-        <p {...stylex.props(s.words, status === 'failed' && s.warn)}>{entry.outcome}</p>
-      )}
+  const body = (
+    <>
       {several ? (
         <CardLines
           entry={entry}
@@ -202,66 +216,214 @@ export function Card({
           tell={tell}
         />
       ) : (
-        expanded && <CardPart part="contents" {...drawn} />
+        expanded && (
+          <>
+            <CardPart part="contents" {...drawn} />
+            {!entry.component && only.facts.length > 0 && (
+              <Rows>
+                {only.facts.map(({ label, value }) => (
+                  <Row key={label} name={label}>
+                    {value}
+                  </Row>
+                ))}
+              </Rows>
+            )}
+          </>
+        )
       )}
-      {expanded && (
-        <Facts
-          columns={1}
-          xstyle={shared.facts}
-          items={[
-            ...(several || entry.component ? [] : only.facts),
-            { label: m.cardNote(), value: entry.note },
-            { label: m.cardUndo(), value: entry.undo ?? m.cardFinal() },
-            ...(entry.affects ? [{ label: m.cardReach(), value: entry.affects }] : []),
-          ]}
-        />
-      )}
-      {!several && <CardPart part="keys" {...drawn} />}
-      {entry.by === 'grant' && (
-        <Allowed words={m.byGrant()} change={entry.under} pending={revoking} revoke={onRevoke} />
-      )}
-      {entry.grant && (
-        <Allowed
-          words={
-            entry.grant === 'object'
-              ? m.grantObject({ operation, name: object.name })
-              : m.grantOperation({ operation })
-          }
-          change={entry.change}
-          pending={revoking}
-          revoke={onRevoke}
-        />
-      )}
-      {waiting && !reviewing && (
+      {expanded && <About entry={entry} waiting={waiting} />}
+    </>
+  )
+  const label = several ? m.cardSeveral({ operation, count }) : `${operation} ${object.name}`
+  const frame = {
+    ref: root,
+    tabIndex: -1,
+    'aria-label': label,
+    'data-testid': 'assistant-card',
+    'data-status': status,
+    ...stylex.props(shared.card),
+  }
+  if (!waiting) {
+    const { icon: Mark, how, says } = SETTLED[status]
+    return (
+      <section {...frame}>
+        <header {...stylex.props(shared.cardHead, s.past)}>
+          <Mark
+            size={17}
+            aria-hidden
+            {...stylex.props(
+              how === 'ok' ? shared.ok : how === 'bad' ? shared.due : s.off,
+              shared.cardIcon,
+              how === 'ok' ? shared.ok : how === 'bad' ? shared.due : s.off,
+            )}
+          />
+          {several ? (
+            <span {...stylex.props(shared.cardName, shared.clip, s.pastName)}>{operation}</span>
+          ) : (
+            <ThingLink
+              object={object}
+              xstyle={[[shared.cardName, shared.clip, s.pastName], s.nameLink]}
+            >
+              {object.name}
+            </ThingLink>
+          )}
+          <span {...stylex.props(shared.clip, s.pastAct)}>
+            {several
+              ? kept === count || status !== 'done'
+                ? m.cardCount({ count })
+                : m.cardDone({ count, kept })
+              : operation}
+          </span>
+          <span {...stylex.props(s.stands, how === 'bad' && shared.due)}>{says()}</span>
+          <IconAct
+            small
+            label={unfolded ? m.fold() : m.unfold()}
+            aria-expanded={unfolded}
+            onPress={() => unfold(!unfolded)}
+          >
+            <ChevronDownIcon size={16} {...stylex.props(unfolded && s.turned)} />
+          </IconAct>
+        </header>
+        {entry.outcome && (
+          <p {...stylex.props(s.why, how === 'bad' && shared.due)}>{entry.outcome}</p>
+        )}
+        {body}
+        {entry.by === 'grant' && (
+          <Granted words={m.byGrant()} change={entry.under} pending={revoking} revoke={onRevoke} />
+        )}
+        {entry.grant && (
+          <Granted
+            words={
+              entry.grant === 'object'
+                ? m.grantObject({ operation, name: object.name })
+                : m.grantOperation({ operation })
+            }
+            change={entry.change}
+            pending={revoking}
+            revoke={onRevoke}
+          />
+        )}
+        {!several && (
+          <footer {...stylex.props(shared.foot, shared.rule, s.keysFoot)}>
+            <CardPart part="keys" {...drawn} />
+          </footer>
+        )}
+      </section>
+    )
+  }
+  return (
+    <section {...frame}>
+      <header {...stylex.props(shared.cardHead)}>
+        <NamedIcon name={object.icon} className={stylex.props(shared.cardIcon).className} />
+        {several ? (
+          <span {...stylex.props(shared.cardName, shared.clip)}>{operation}</span>
+        ) : (
+          <>
+            <ThingLink object={object} xstyle={[[shared.cardName, shared.clip], s.nameLink]}>
+              {object.name}
+            </ThingLink>
+            {object.version && <span {...stylex.props(s.version)}>{object.version}</span>}
+          </>
+        )}
+        <span {...stylex.props(shared.cardAct)}>
+          {several
+            ? kept === count
+              ? m.cardCount({ count })
+              : m.cardKept({ count, kept })
+            : operation}
+        </span>
+      </header>
+      {body}
+      {reviewing ? (
+        <footer {...stylex.props(shared.foot, shared.rule)}>
+          <span {...stylex.props(s.said)}>{m.onPage()}</span>
+          <span {...stylex.props(shared.spring)} />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={deciding !== null}
+            {...stylex.props(shared.act)}
+            onClick={() => decide('decline')}
+          >
+            {m.giveUp()}
+          </Button>
+        </footer>
+      ) : (
         <>
           {held && (
-            <p role="status" {...stylex.props(s.words, s.warn)}>
+            <p role="status" {...stylex.props(s.held, shared.rule)}>
               {held}
             </p>
           )}
-          <div {...stylex.props(shared.cardActions)}>
+          <footer {...stylex.props(shared.foot, shared.rule, !!held && s.heldFoot)}>
+            {kept === 0 ? (
+              <span role="status" {...stylex.props(s.said)}>
+                {m.heldNone()}
+              </span>
+            ) : (
+              !several && (
+                <span {...stylex.props(s.keys)}>
+                  <CardPart part="keys" {...drawn} />
+                </span>
+              )
+            )}
+            <span {...stylex.props(shared.spring)} />
             <Button
               size="sm"
               variant="outline"
               disabled={deciding !== null}
-              {...stylex.props(shared.cardKey)}
+              {...stylex.props(shared.act)}
               onClick={() => decide('decline')}
             >
               {m.permitDecline()}
             </Button>
             <Allow
-              words={several ? m.permitAllowSome({ count: kept }) : m.permitAllow()}
+              words={several && kept > 0 ? m.permitAllowSome({ count: kept }) : m.permitAllow()}
               name={object.name}
               operation={operation}
               choices={choices}
-              off={deciding !== null || held !== null}
+              off={deciding !== null || held !== null || unread > 0 || kept === 0}
               busy={deciding !== null && deciding !== 'decline'}
               onAllow={decide}
             />
-          </div>
+          </footer>
         </>
       )}
     </section>
+  )
+}
+
+/** what the assistant says of it, how it is taken back, and who notices */
+function About({ entry, waiting }: { entry: ChangeEntry; waiting: boolean }) {
+  const { note, undo, affects } = entry
+  return (
+    <div {...stylex.props(s.about, shared.rule)}>
+      {note && (
+        <p {...stylex.props(s.aboutLine, s.ai)}>
+          <span {...stylex.props(s.star)}>
+            <AiStar size={15} />
+          </span>
+          <span>{note}</span>
+        </p>
+      )}
+      {undo ? (
+        <p {...stylex.props(s.aboutLine)}>
+          <Undo2Icon size={15} aria-hidden {...stylex.props(s.aboutIcon)} />
+          <span>{undo}</span>
+        </p>
+      ) : (
+        <p {...stylex.props(s.aboutLine, waiting && shared.due)}>
+          <TriangleAlertIcon size={15} aria-hidden {...stylex.props(s.aboutIcon)} />
+          <span>{m.cardFinal()}</span>
+        </p>
+      )}
+      {affects && (
+        <p {...stylex.props(s.aboutLine)}>
+          <UsersRoundIcon size={15} aria-hidden {...stylex.props(s.aboutIcon)} />
+          <span>{affects}</span>
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -285,7 +447,7 @@ function Allow({
 }) {
   const more = choices.length > 0
   const root = useRef<HTMLSpanElement>(null)
-  // the list is as wide as the two keys it hangs from, so it never leaves the card
+  // the list is as wide as the foot it hangs from allows, and never leaves the card
   const [width, setWidth] = useState(0)
   return (
     <span ref={root} {...stylex.props(s.joined)}>
@@ -293,7 +455,7 @@ function Allow({
         size="sm"
         disabled={off}
         aria-busy={busy}
-        {...stylex.props(shared.cardKey, s.half, more && s.joint)}
+        {...stylex.props(shared.act, more && s.joint)}
         onClick={() => onAllow('once')}
       >
         {busy && <Spinner />}
@@ -303,7 +465,9 @@ function Allow({
         <DropdownMenu
           align="end"
           width={width}
-          onOpenChange={(open) => open && setWidth(root.current!.parentElement!.offsetWidth)}
+          onOpenChange={(open) =>
+            open && setWidth(Math.min(300, root.current!.parentElement!.offsetWidth - 30))
+          }
         >
           <DropdownMenuTrigger asChild>
             <Button
@@ -311,7 +475,7 @@ function Allow({
               disabled={off}
               aria-label={m.allowMore()}
               title={m.allowMore()}
-              {...stylex.props(shared.cardKey, s.more)}
+              {...stylex.props(s.more)}
             >
               <ChevronDownIcon size={14} aria-hidden />
             </Button>
@@ -333,7 +497,7 @@ function Allow({
 }
 
 /** what was allowed for the whole conversation, and how to take it back */
-function Allowed({
+function Granted({
   words,
   change,
   pending,
@@ -346,14 +510,14 @@ function Allowed({
   revoke: (change: number) => void
 }) {
   return (
-    <div data-testid="assistant-granted" {...stylex.props(shared.row, s.allowed)}>
-      <span {...stylex.props(s.allowedWords)}>{words}</span>
+    <div data-testid="assistant-granted" {...stylex.props(shared.foot, shared.rule)}>
+      <span {...stylex.props(shared.grow, s.said)}>{words}</span>
       {change !== null && (
         <Button
           size="sm"
           variant="outline"
           disabled={pending}
-          {...stylex.props(s.allowedKey)}
+          {...stylex.props(shared.act)}
           onClick={() => revoke(change)}
         >
           {m.revoke()}

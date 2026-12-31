@@ -167,6 +167,32 @@ describe.runIf(postgresAvailable)('a turn', () => {
     )
   })
 
+  it('tells what it has found once the conversation takes in no more', async () => {
+    const provider = script(
+      calls(...Array.from({ length: 12 }, (_, floor) => search(`${floor} 楼`))),
+      writes('一楼有两间，其余楼层没有。'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, read } = yield* begin()
+        const view = yield* say('字'.repeat(38_000), { ability: ROOMS })
+        // the answer stands, and that nothing can come after it is said beside it
+        expect(view.turn).toMatchObject({ status: 'completed', broken: 'full' })
+        expect(view.entries?.at(-1)).toMatchObject({
+          kind: 'text',
+          text: '一楼有两间，其余楼层没有。',
+        })
+        expect(closedBy(provider.requests[1]!)).toContain('as long as it may be')
+        expect(yield* recorded).toEqual({ status: 'completed', why: 'room' })
+        expect(yield* Effect.flip(say('三楼呢？'))).toMatchObject({
+          _tag: 'ASSISTANT_CONVERSATION_FULL',
+        })
+        expect(yield* read).toMatchObject({ turn: { broken: 'full' } })
+      }),
+    )
+  })
+
   it.each([
     ['what became of a change that waits', () => call('change_status', { change: 3 })],
     ['a mistake it does not see', () => call('search_rooms', { query: 4 })],
@@ -195,8 +221,8 @@ describe.runIf(postgresAvailable)('a turn', () => {
   })
 
   it.each([
-    ['is out of steps', { steps: 2 }, () => search(randomUUID()), '本轮尚未全部完成。'],
-    ['goes round in circles', {}, () => search('二楼'), '本轮暂无新的结果。'],
+    ['is out of steps', { steps: 2 }, () => search(randomUUID()), '发送新消息可以继续'],
+    ['goes round in circles', {}, () => search('二楼'), '没有得到新的结果'],
   ])(
     'has a sentence ready when it %s and does not close it either',
     async (_, turn, asked, said) => {

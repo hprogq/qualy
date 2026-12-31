@@ -1,11 +1,12 @@
 'use client'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
-import { SparklesIcon } from 'lucide-react'
-import { Button } from '@qualy/ui/button'
+import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
+import { AiStar } from '@qualy/ui/ai-star'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import { toast } from '@qualy/ui/toast'
 import { useIsBelow } from '@qualy/ui/use-mobile'
 import {
   updateAssistant,
@@ -15,149 +16,195 @@ import {
   useHydrating,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
-import { useNotice } from './access.ts'
+import { useAbilities, useNotice } from './access.ts'
 import { client } from './api.ts'
-import { fail } from './controls.tsx'
-import { Conversation } from './Conversation.tsx'
-import { DOCK_KEY, FEATURE, MAX_WIDTH, MIN_WIDTH, widthOf, type Dock } from './dock.ts'
+import { Composer } from './Composer.tsx'
+import { close, fail } from './acts.ts'
+import { DOCK_KEY, FEATURE, MAX_WIDTH, MIN_WIDTH, widthOf, type Dock, type Form } from './dock.ts'
 import { dockIn, docked, keep, useDockOpen } from './dock-state.ts'
-import { MiniBar } from './MiniBar.tsx'
+import { Head } from './Head.tsx'
+import { History } from './History.tsx'
 import { Notice } from './Notice.tsx'
-import { shared } from './shared.styles.ts'
+import { Overview } from './Overview.tsx'
+import { panel } from './panel.stylex.ts'
+import { Start } from './Start.tsx'
+import { useTalk } from './talk.ts'
+import { TalkProvider } from './TalkProvider.tsx'
+import { Thread } from './Thread.tsx'
 
-const sweeping = stylex.keyframes({
-  from: { maskPosition: '100% 0' },
-  to: { maskPosition: '0% 0' },
-})
-// narrower than this, the top bar's key is its mark alone
-const NARROW = '@media (max-width: 1023.98px)'
-// narrower than this, the panel floats over the page instead of beside it
+export { OpenAssistant } from './Key.tsx'
+
+// Where the page would be left with too little beside a panel, it lies over
+// the foot of the page instead: always on a window this narrow, and up to the
+// second unless the reader has said that it is to stand beside.
 const OVER = '@media (max-width: 1199.98px)'
+const TIGHT = '@media (max-width: 1427.98px)'
+const WIDTH = 'var(--assistant-width, 416px)'
+const UNDER_BAR = 'var(--q-dock-top, 56px)'
+
+const beside = {
+  top: UNDER_BAR,
+  end: '16px',
+  radius: '16px 16px 0 0',
+  shade: '0 0 0 0 transparent',
+  room: `calc(${WIDTH} + 12px)`,
+}
+const afloat = {
+  top: `max(calc(${UNDER_BAR} + 12px), 32dvh)`,
+  end: 'calc(32px - var(--assistant-along, 0px))',
+  radius: '20px 20px 0 0',
+  shade: '0 0 50px -8px rgb(30 24 12 / 0.24)',
+}
+
+/** its edge, opaque: where it meets the line of the bar the two are one */
+const EDGE = `color-mix(in srgb, ${t.foreground} 11%, ${t.background})`
+
 const s = stylex.create({
-  // Docked beside the page on a wide window, afloat over it on a narrower
-  // one, the whole window on a phone: said by the stylesheet, so the html a
-  // server draws is already the panel the reader will see.
-  panel: {
-    position: { default: 'relative', [OVER]: 'fixed' },
-    insetBlockStart: { default: null, [OVER]: 'var(--q-seen-top, 0px)' },
-    right: { default: null, [OVER]: 0 },
-    zIndex: { default: 1, [OVER]: 110 },
-    boxShadow: { default: null, [OVER]: t.elevation3 },
-    width: { default: 'var(--assistant-width, 400px)', [OVER]: 400, [breakpoints.phone]: '100%' },
-    // its words are written at its foot, over the keyboard of a phone
-    boxSizing: 'border-box',
-    height: 'calc(100dvh - var(--q-seen-top, 0px))',
-    paddingBlockEnd: 'var(--q-seen-bottom, 0px)',
-    display: 'flex',
-    flexDirection: 'column',
+  // the room the page gives up for a panel that stands beside it
+  room: {
     flexShrink: 0,
-    borderLeftStyle: 'solid',
-    borderLeftWidth: { default: 1, [breakpoints.phone]: 0 },
-    borderLeftColor: t.border,
+    marginBlockStart: UNDER_BAR,
+    pointerEvents: 'none',
+  },
+  roomAuto: { width: { default: beside.room, [TIGHT]: 0 } },
+  roomDock: { width: { default: beside.room, [OVER]: 0 } },
+  none: { width: 0 },
+  panel: {
+    position: 'fixed',
+    zIndex: 60,
+    insetBlockEnd: 0,
+    display: { default: 'flex', [breakpoints.phone]: 'none' },
+    boxSizing: 'border-box',
+    width: WIDTH,
+    maxWidth: 'calc(100vw - 32px)',
+    flexDirection: 'column',
+    overflow: 'clip',
+    borderWidth: '1px 1px 0',
+    borderStyle: 'solid',
+    borderColor: EDGE,
     backgroundColor: t.surface,
     color: t.foreground,
     fontSize: 14,
-    lineHeight: 1.7,
+    lineHeight: '22px',
     overflowWrap: 'anywhere',
+    paddingBlockEnd: 'var(--q-seen-bottom, 0px)',
+    transitionProperty: {
+      default:
+        'inset-block-start, inset-inline-end, border-radius, box-shadow, transform, opacity, visibility',
+      [panel.still]: 'none',
+    },
+    transitionDuration: '340ms, 340ms, 340ms, 340ms, 340ms, 200ms, 0s',
+    transitionTimingFunction: panel.go,
   },
-  handle: {
-    display: { default: null, [OVER]: 'none' },
+  auto: {
+    insetBlockStart: { default: beside.top, [TIGHT]: afloat.top },
+    insetInlineEnd: { default: beside.end, [TIGHT]: afloat.end },
+    borderRadius: { default: beside.radius, [TIGHT]: afloat.radius },
+    boxShadow: { default: beside.shade, [TIGHT]: afloat.shade },
+  },
+  dock: {
+    insetBlockStart: { default: beside.top, [OVER]: afloat.top },
+    insetInlineEnd: { default: beside.end, [OVER]: afloat.end },
+    borderRadius: { default: beside.radius, [OVER]: afloat.radius },
+    boxShadow: { default: beside.shade, [OVER]: afloat.shade },
+  },
+  half: {
+    insetBlockStart: afloat.top,
+    insetInlineEnd: afloat.end,
+    borderRadius: afloat.radius,
+    boxShadow: afloat.shade,
+  },
+  // put away, it has gone down behind the foot of the window
+  away: {
+    opacity: 0,
+    visibility: 'hidden',
+    transform: 'translateY(calc(100% + 60px))',
+    transitionProperty: { default: 'transform, opacity, visibility', [panel.still]: 'none' },
+    transitionDuration: '300ms, 300ms, 0s',
+    transitionDelay: '0s, 0s, 300ms',
+    transitionTimingFunction: 'cubic-bezier(0.5, 0, 0.8, 0.3)',
+  },
+  // under the hand that leads it, it goes where the hand goes
+  led: { transitionProperty: 'none' },
+  // the edge it is made wider by
+  grip: {
     position: 'absolute',
-    insetBlock: 0,
-    left: -4,
-    width: 8,
+    zIndex: 3,
+    insetBlock: '16px 0',
+    insetInlineStart: -1,
+    width: 9,
     touchAction: 'none',
     cursor: 'col-resize',
-    zIndex: 1,
-    backgroundColor: { default: 'transparent', ':hover': t.selectedBorder },
-  },
-  status: { position: 'relative', display: 'inline-flex' },
-  ping: { position: 'absolute', right: -4, top: -4 },
-  face: { display: 'inline-flex', alignItems: 'center', gap: 6 },
-  // Light passing over the mark and the name, as one, while the assistant is
-  // at work. The band is three keys wide and full in the middle, so it leaves
-  // on one side as it comes in on the other.
-  sweep: {
-    maskImage: 'linear-gradient(90deg, rgb(0 0 0 / 0.4) 36%, #000 50%, rgb(0 0 0 / 0.4) 64%)',
-    maskSize: '300% 100%',
-    maskRepeat: 'no-repeat',
-    maskPosition: '50% 0',
-    animationName: { default: sweeping, '@media (prefers-reduced-motion: reduce)': 'none' },
-    animationDuration: '2s',
-    animationTimingFunction: 'linear',
-    animationIterationCount: 'infinite',
-  },
-  // round, or flat on the side a page's bar joins a menu of its own to
-  launcher: {
-    borderStartStartRadius: 999,
-    borderEndStartRadius: 999,
-    borderStartEndRadius: {
-      default: 999,
-      [stylex.when.ancestor(':is([data-split])')]: 0,
+    outline: 'none',
+    '::before': {
+      content: '""',
+      position: 'absolute',
+      insetInlineStart: 0,
+      insetBlockStart: 'calc(50% - 22px)',
+      width: 5,
+      height: 44,
+      borderRadius: '0 4px 4px 0',
+      backgroundColor: t.foreground,
+      opacity: { default: 0, ':hover': 0.8, ':focus-visible': 0.8 },
+      transitionProperty: 'opacity',
+      transitionDuration: '150ms',
     },
-    borderEndEndRadius: {
-      default: 999,
-      [stylex.when.ancestor(':is([data-split])')]: 0,
-    },
-    paddingInline: { default: 12, [NARROW]: 8 },
   },
-  launcherName: { display: { default: null, [NARROW]: 'none' }, fontSize: 13 },
-  contents: { display: 'contents' },
+  gripAuto: { display: { default: 'block', [TIGHT]: 'none' } },
+  gripDock: { display: { default: 'block', [OVER]: 'none' } },
+  gripHalf: { display: 'none' },
+  hidden: { display: 'none' },
+  // ---- in a hand: as tall as it needs to be before anything is said, and
+  // nearly all of the window after
+  sheet: {
+    height: { default: 'auto', ':has([data-tall])': 'calc(100dvh - 50px)' },
+    maxHeight: 'calc(100dvh - 50px)',
+    overflow: 'hidden',
+    backgroundColor: t.surface,
+    fontSize: 14,
+    lineHeight: '22px',
+    overflowWrap: 'anywhere',
+  },
+  grab: { display: 'grid', height: 17, flexShrink: 0, placeItems: 'center' },
+  handle: {
+    width: 36,
+    height: 4,
+    marginBlockStart: 5,
+    borderRadius: 2,
+    backgroundColor: `color-mix(in oklab, ${t.foreground} 20%, transparent)`,
+  },
 })
 
-// The assistant's key in the top bar: its mark and its name. The panel says
-// for itself that it is open, so the key is lit under the pointer only, like
-// its neighbours; `aria-pressed` tells whoever cannot see the panel. The name
-// gives way to the mark alone where the bar is short of room.
-export function OpenAssistant() {
-  const notice = useNotice()
-  const { open: shown, activity } = useAssistant()
-  const working = activity === 'running'
-  const open = useDockOpen()
-  if (!notice.available) return null
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="sm"
-      aria-label={m.name()}
-      aria-pressed={open}
-      data-testid="assistant-key"
-      data-assistant-key=""
-      data-state={activity}
-      {...stylex.props(s.launcher)}
-      onClick={() => updateAssistant({ open: !shown })}
-    >
-      <span {...stylex.props(s.face, working && s.sweep)}>
-        <span {...stylex.props(s.status)}>
-          <SparklesIcon size={16} aria-hidden />
-          {activity === 'waiting' && <span {...stylex.props(shared.dot, s.ping)} />}
-        </span>
-        <span {...stylex.props(s.launcherName)}>{m.name()}</span>
-      </span>
-    </Button>
-  )
-}
+/** whether the panel floats over the page as the window stands now */
+export const floats = (form: Form | undefined) =>
+  form === 'half' ||
+  window.matchMedia(form === 'dock' ? '(max-width: 1199.98px)' : '(max-width: 1427.98px)').matches
 
 export default function Panel() {
   const state = useAssistant()
   const notice = useNotice()
+  const abilities = useAbilities()
   const api = useApi(client)
   const cache = useQueryClient()
   const hydrating = useHydrating()
   const open = useDockOpen()
-  const [info, show] = useState(false)
-  const phone = useIsBelow(768)
+  const hand = useIsBelow(768)
+  const [form, setForm] = useState(() => dockIn(cache).form)
   const [width, setWidth] = useState(() => dockIn(cache).width)
-  const resize = (n: number) => setWidth(widthOf(n))
+  /** how far it was led along the foot of the window, to the left */
+  const [along, lead] = useState(0)
+  const [led, take] = useState(false)
   // before the first paint after taking over, so the open panel never closes
   // for a frame on its way to being the reader's
   useLayoutEffect(() => {
-    if (!docked(cache) && cache.getQueryData<Dock>(DOCK_KEY)?.open) updateAssistant({ open: true })
+    if (hand || docked(cache)) return
+    if (cache.getQueryData<Dock>(DOCK_KEY)?.open) updateAssistant({ open: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cache])
   useEffect(() => {
-    if (!hydrating) keep(cache, { open: state.open, width })
-  }, [hydrating, state.open, width, cache])
+    // in a hand it is gone with the document: nobody finds a page covered
+    if (!hydrating) keep(cache, { open: state.open && !hand, width, form })
+  }, [hydrating, state.open, hand, width, form, cache])
 
   const { available } = notice
   useEffect(() => {
@@ -166,68 +213,175 @@ export default function Panel() {
   }, [available])
   const start = useApiMutation({
     mutationFn: (digest: string) => api.llmFeatures.start({ payload: { code: FEATURE, digest } }),
-    onSuccess: () => {
-      show(false)
-      void notice.refetch()
-    },
-    onError: () => {
-      fail()
-      void notice.refetch()
-    },
+    onSettled: () => notice.refetch(),
+    onError: fail,
   })
   if (!available || !notice.data) return null
-  const ready = notice.data.seen
-  return (
+  const { seen, tips, digest } = notice.data
+  const resize = (n: number) => setWidth(widthOf(n))
+  const inside = seen ? (
+    <Inside
+      form={form}
+      onForm={() => {
+        lead(0)
+        setForm(floats(form) ? 'dock' : 'half')
+      }}
+      onLead={(by, done) => {
+        take(!done)
+        if (!floats(form)) return
+        // it stays in the window with all of its head
+        const most = window.innerWidth - 32 - width - 16
+        lead((was) => Math.max(-most, Math.min(16, was + by)))
+      }}
+      tips={tips}
+    />
+  ) : (
+    <Notice first tips={tips} starting={start.isPending} onStart={() => start.mutate(digest)} />
+  )
+  const drawn = hand ? (
+    <Rising open={open}>{inside}</Rising>
+  ) : (
     <>
-      {phone && !open && state.activity && (
-        <MiniBar activity={state.activity} progress={state.progress} />
-      )}
-      <aside
+      <div
+        aria-hidden
         style={{ ['--assistant-width' as string]: `${String(width)}px` }}
+        {...stylex.props(
+          s.room,
+          !open || form === 'half' ? s.none : form === 'dock' ? s.roomDock : s.roomAuto,
+        )}
+      />
+      <aside
+        style={{
+          ['--assistant-width' as string]: `${String(width)}px`,
+          ['--assistant-along' as string]: `${String(along)}px`,
+        }}
         aria-label={m.name()}
         data-testid="assistant-panel"
+        data-form={form}
         data-in-sight=""
-        hidden={!open}
-        {...stylex.props(s.panel, !open && shared.file)}
+        inert={!open}
+        {...stylex.props(
+          s.panel,
+          form === undefined ? s.auto : form === 'dock' ? s.dock : s.half,
+          !open && s.away,
+          led && s.led,
+        )}
       >
-        {
-          <div
-            role="separator"
-            tabIndex={0}
-            aria-orientation="vertical"
-            aria-label={m.resize()}
-            aria-valuenow={width}
-            aria-valuemin={MIN_WIDTH}
-            aria-valuemax={MAX_WIDTH}
-            {...stylex.props(s.handle)}
-            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-            onPointerMove={(e) => {
-              if (e.currentTarget.hasPointerCapture(e.pointerId))
-                resize(e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                e.preventDefault()
-                resize(width + (e.key === 'ArrowLeft' ? 16 : -16))
-              }
-            }}
-          />
-        }
-        {ready && (
-          <div {...stylex.props(s.contents, info && shared.file)}>
-            <Conversation showInfo={() => show(true)} phone={phone} />
-          </div>
-        )}
-        {(!ready || info) && (
-          <Notice
-            first={!ready}
-            tips={notice.data.tips}
-            starting={start.isPending}
-            onBack={() => show(false)}
-            onStart={() => start.mutate(notice.data.digest)}
-          />
-        )}
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={m.resize()}
+          aria-valuenow={width}
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={MAX_WIDTH}
+          {...stylex.props(
+            s.grip,
+            form === undefined ? s.gripAuto : form === 'dock' ? s.gripDock : s.gripHalf,
+          )}
+          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={(e) => {
+            if (e.currentTarget.hasPointerCapture(e.pointerId))
+              resize(e.currentTarget.parentElement!.getBoundingClientRect().right - e.clientX)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault()
+              resize(width + (e.key === 'ArrowLeft' ? 16 : -16))
+            }
+          }}
+        />
+        {inside}
       </aside>
+    </>
+  )
+  return seen ? (
+    <TalkProvider phone={hand} kinds={abilities.data?.kinds ?? []}>
+      {drawn}
+      {hand && <Told />}
+    </TalkProvider>
+  ) : (
+    drawn
+  )
+}
+
+/** in a hand: up, or gone. One pull at its head, a tap beside it or its key closes it */
+function Rising({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <Sheet open={open} onOpenChange={(next) => !next && close()}>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        restfulFocus
+        data-testid="assistant-panel"
+        aria-label={m.name()}
+        xstyle={s.sheet}
+      >
+        <span aria-hidden data-sheet-grab="" {...stylex.props(s.grab)}>
+          <span {...stylex.props(s.handle)} />
+        </span>
+        <SheetTitle className={stylex.props(s.hidden).className}>{m.name()}</SheetTitle>
+        {children}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** what came of it while the panel was away, said once and for a moment */
+function Told() {
+  const { open, activity, waits = 0 } = useAssistant()
+  const { questions } = useTalk()
+  const was = useRef(activity)
+  useEffect(() => {
+    const before = was.current
+    was.current = activity
+    if (open || before !== 'running' || !activity || activity === 'running') return
+    toast.message(
+      activity === 'waiting'
+        ? questions
+          ? m.toldAsks()
+          : m.toldWaits({ count: waits })
+        : activity === 'done'
+          ? m.toldDone()
+          : m.toldFailed(),
+      {
+        id: 'assistant-told',
+        duration: 5000,
+        icon: <AiStar size={18} />,
+        action: { label: m.look(), onClick: () => updateAssistant({ open: true }) },
+      },
+    )
+  }, [open, activity, waits, questions])
+  return null
+}
+
+function Inside({
+  tips,
+  form,
+  onForm,
+  onLead,
+}: {
+  tips: readonly { title: string; body: string; link: string | null }[]
+  form: Form | undefined
+  onForm: () => void
+  onLead: (by: number, done: boolean) => void
+}) {
+  const { look, id, outbox, thread } = useTalk()
+  return (
+    <>
+      <Head form={form} onForm={onForm} onLead={onLead} />
+      {look === 'history' ? (
+        <History />
+      ) : look === 'info' ? (
+        <Notice tips={tips} />
+      ) : look === 'work' && thread ? (
+        <Overview />
+      ) : (
+        <>
+          {!id && !outbox ? <Start /> : <Thread />}
+          <Composer />
+        </>
+      )}
     </>
   )
 }

@@ -1,0 +1,435 @@
+import { Effect } from 'effect'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import type { AssistantCardContext } from '@qualy/ui-contract'
+import { updateAssistant } from '@qualy/web-runtime'
+import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
+import { DEFAULT_DOCK } from '../src/client/dock.ts'
+import {
+  ID,
+  ask,
+  at,
+  booking,
+  change,
+  putAway,
+  resume,
+  said,
+  show,
+  step,
+  talk,
+  turn,
+  wrote,
+  type Talk,
+} from './support/panel.tsx'
+
+// The panel as a thing on the screen: where it stands, what its key says while
+// it is away, and what is seen of a turn on the way to its end.
+
+const button = (name: string) => page.getByRole('button', { name, exact: true })
+const input = page.getByTestId('assistant-input')
+const send = page.getByTestId('assistant-send')
+const panel = page.getByTestId('assistant-panel')
+const key = page.getByTestId('assistant-key')
+const box = (one: { element: () => Element }) => one.element().getBoundingClientRect()
+/** the key and the panel, over a page that is as tall as the window */
+const both = (
+  <div style={{ display: 'flex', height: '100dvh' }}>
+    <main data-testid="page" style={{ flex: 1, minWidth: 0 }}>
+      <OpenAssistant />
+    </main>
+    <Panel />
+  </div>
+)
+const opens = async (of: Talk = talk(), more: Parameters<typeof show>[1] = {}) => {
+  await show(of, { children: both, ...more })
+  await expect.element(key).toBeVisible()
+}
+
+afterEach(async () => {
+  putAway()
+  document.cookie = 'qualy-assistant=; Path=/; Max-Age=0'
+  await page.viewport(1280, 800)
+})
+
+describe('where it stands', () => {
+  it('stands beside the page where there is room, and over the foot of it where there is not', async () => {
+    await page.viewport(1500, 900)
+    await opens()
+    const whole = box(page.getByTestId('page')).width
+    await key.click()
+    // the page gives up the room, and neither lies on the other: the edge of
+    // the window a page keeps free is the gap between them
+    await vi.waitFor(() => expect(box(page.getByTestId('page')).width).toBeLessThan(whole))
+    await vi.waitFor(() => {
+      expect(box(panel).left - (box(page.getByTestId('page')).right - 16)).toBe(12)
+      expect(box(panel).bottom).toBe(900)
+      expect(box(panel).width).toBe(DEFAULT_DOCK.width)
+    })
+    // chosen, it goes over the page, and the next document knows
+    await button('悬浮显示').click()
+    await vi.waitFor(() => expect(box(page.getByTestId('page')).width).toBe(whole))
+    await vi.waitFor(() => expect(box(panel).top).toBeGreaterThan(200))
+    await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.416.half'))
+    // led along the foot of the window by its head, and never out of it
+    const from = box(panel)
+    const head = panel.element().querySelector('header')!
+    const press = (type: string, x: number) =>
+      head.dispatchEvent(
+        new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: x, clientY: from.top + 20 }),
+      )
+    head.setPointerCapture = () => {}
+    press('pointerdown', from.left + 200)
+    press('pointermove', from.left - 100)
+    press('pointerup', from.left - 100)
+    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(from.left - 300, 0))
+    press('pointerdown', 900)
+    press('pointermove', -4000)
+    press('pointerup', -4000)
+    await vi.waitFor(() => expect(box(panel).left).toBeGreaterThanOrEqual(0))
+    await button('并排显示').click()
+    await vi.waitFor(() => expect(box(page.getByTestId('page')).width).toBeLessThan(whole))
+
+    // too narrow for both, it lies over the foot of the page and there is nothing to choose
+    await page.viewport(1024, 800)
+    await vi.waitFor(() => expect(box(page.getByTestId('page')).width).toBe(1024))
+    await expect.element(button('悬浮显示')).not.toBeInTheDocument()
+    await expect.element(button('并排显示')).not.toBeInTheDocument()
+  })
+
+  it('comes up from the foot of a phone, and one pull at its head puts it away', async () => {
+    await page.viewport(390, 820)
+    const of = talk({
+      entries: [said('有哪些会议室？'), wrote('有两间。')],
+      turn: turn('completed'),
+    })
+    await opens(of)
+    await key.click()
+    // no taller than it has to be before anything is said
+    await expect.element(page.getByTestId('assistant-start')).toBeVisible()
+    await vi.waitFor(() => {
+      expect(Math.round(box(panel).bottom)).toBe(820)
+      expect(box(panel).height).toBeLessThan(600)
+    })
+    // the keyboard is not called for, over what is to be read
+    await expect.element(input).not.toHaveFocus()
+    await button('AI 助手，对话历史').click()
+    await vi.waitFor(() => expect(box(panel).height).toBe(820 - 50))
+    await button('收起').click()
+    await expect.element(panel).not.toBeInTheDocument()
+    // and is where it was when it comes up again
+    await key.click()
+    await expect.element(page.getByTestId('assistant-history')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(panel).not.toBeInTheDocument()
+  })
+})
+
+describe('its key while it is away', () => {
+  it('says how things stand until it is opened, and leaves nothing over the page', async () => {
+    const of = talk({ turn: turn('running') })
+    await opens(of)
+    await resume(of)
+    await expect.element(key).not.toHaveAttribute('data-state')
+    await key.click()
+    await expect.element(key).toHaveAccessibleName('AI 助手，正在处理')
+    of.go({ turn: turn('completed'), entries: [change(1), change(2)] })
+    await expect.element(key).toHaveAccessibleName('AI 助手，2 项待确认')
+    await expect.element(key).toHaveAttribute('data-state', 'waiting')
+    // the page is as it was: there is a key, and nothing else
+    expect(
+      document.elementFromPoint(640, 780)?.closest('[data-testid="page"], body'),
+    ).not.toBeNull()
+  })
+
+  it('has the answer waiting behind it until that was seen, and says so when there is none', async () => {
+    const of = talk({ entries: [said('有哪些会议室？')], turn: turn('running') })
+    await opens(of)
+    await resume(of)
+    await key.click()
+    of.go({ entries: [said('有哪些会议室？'), wrote('有两间。')], turn: turn('completed') })
+    await expect.element(key).toHaveAccessibleName('AI 助手，已完成')
+    await key.click()
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    await key.click()
+    await expect.element(key).toHaveAccessibleName('AI 助手')
+  })
+})
+
+describe('a turn on its way', () => {
+  it('says what it is at in one line that changes where it stands', async () => {
+    const of = talk({ entries: [said('有哪些会议室？')], turn: turn('running') })
+    await show(of)
+    await resume(of)
+    const now = page.getByTestId('assistant-current')
+    await expect.element(now).toHaveTextContent('正在处理')
+    const { top } = box(now)
+    of.go({ turn: turn('running', { current: at('正在查找', { by: '周三空闲的会议室' }) }) })
+    await expect.element(now).toHaveTextContent('正在查找周三空闲的会议室')
+    expect(box(now).top).toBe(top)
+    of.go({
+      entries: [
+        said('有哪些会议室？'),
+        step('查找', { by: '周三空闲的会议室', outcome: '找到 2 间' }),
+      ],
+      turn: turn('running'),
+    })
+    // it has become a line of what was done, in the same place
+    const done = page.getByTestId('assistant-step')
+    await expect.element(done).toHaveTextContent('查找周三空闲的会议室找到 2 间')
+    expect(Math.abs(box(done).top - top)).toBeLessThan(2)
+  })
+
+  it('lists what it drafts as it is written, with nothing to decide yet', async () => {
+    const of = talk({ entries: [said('订三间会议室')], turn: turn('running') })
+    await show(of)
+    await resume(of)
+    const writing = (names: readonly string[], written = false) =>
+      turn('running', {
+        current: at('正在准备预订', { operation: '预订会议室', names: [...names], written }),
+      })
+    of.go({ turn: writing(['二楼小会议室']) })
+    const card = page.getByTestId('assistant-forming')
+    await expect.element(card).toHaveTextContent('预订会议室正在写二楼小会议室正在写')
+    of.go({ turn: writing(['二楼小会议室', '三楼大会议室']) })
+    await expect.element(card).toMatchTextContent('二楼小会议室已写好三楼大会议室正在写')
+    await expect.element(card.getByRole('button')).not.toBeInTheDocument()
+    of.go({ turn: writing(['二楼小会议室', '三楼大会议室'], true) })
+    await expect
+      .element(card)
+      .toHaveTextContent('预订会议室正在核对二楼小会议室已写好三楼大会议室已写好')
+  })
+
+  it('has the plugin of a change draw the text it writes, and draws it plainly without one', async () => {
+    const of = talk({ entries: [said('写一份通知')], turn: turn('running') })
+    const Notice = ({ context: { part, card } }: { context: AssistantCardContext }) =>
+      part === 'forming' ? <mark>{String(card)}</mark> : null
+    await show(of, {
+      manifest: { slots: { 'assistant/card': [{ id: 'rooms/card', order: 10 }] } },
+      registry: { slots: { 'assistant/card': { 'rooms/card': Notice as never } } },
+    })
+    await resume(of)
+    const writing = (text: string, component: 'rooms/card' | null) =>
+      turn('running', { current: at('正在写通知', { text, component, written: false }) })
+    of.go({ turn: writing('各位同事：', null) })
+    const card = page.getByTestId('assistant-forming')
+    await expect.element(card.getByText('各位同事：')).toBeVisible()
+    of.go({ turn: writing('各位同事：周三', 'rooms/card') })
+    await expect.element(card.getByRole('mark')).toHaveTextContent('各位同事：周三')
+  })
+
+  it('folds a long run of steps once it is over', async () => {
+    const steps = Array.from({ length: 7 }, (_, i) =>
+      step(`查看 ${String(i + 1)} 楼`, { object: booking(`${String(i + 1)} 楼`, { id: null }) }),
+    )
+    const of = talk({ entries: [said('都看看'), ...steps], turn: turn('running') })
+    await show(of)
+    await resume(of)
+    const lines = page.getByTestId('assistant-step')
+    await expect.poll(() => lines.elements().length).toBe(7)
+    of.go({ entries: [said('都看看'), ...steps, wrote('都空着。')], turn: turn('completed') })
+    await expect.element(button('查看 1 楼等 7 项')).toBeVisible()
+    expect(lines.elements()).toHaveLength(0)
+    await button('查看 1 楼等 7 项').click()
+    await expect.poll(() => lines.elements().length).toBe(7)
+  })
+
+  it('leaves a run of steps open that says something went wrong', async () => {
+    const steps = Array.from({ length: 7 }, (_, i) =>
+      step(`查看 ${String(i + 1)} 楼`, i === 5 ? { state: 'failed', outcome: '未能使用' } : {}),
+    )
+    const of = talk({ entries: [said('都看看'), ...steps], turn: turn('completed') })
+    await show(of)
+    await resume(of)
+    await expect
+      .element(page.getByTestId('assistant-step').nth(5))
+      .toHaveTextContent('查看 6 楼未能使用')
+    expect(page.getByTestId('assistant-step').elements()).toHaveLength(7)
+  })
+
+  it('stands what was sent at the head, and leaves the view where it is while it is answered', async () => {
+    const lines = Array.from({ length: 30 }, (_, i) => wrote(`第 ${String(i + 1)} 段说明`))
+    const before = [said('先说说规定'), ...lines]
+    const of = talk({ entries: before, turn: turn('completed') })
+    const sendMessage = vi.fn(() =>
+      Effect.sync(() => {
+        of.go({
+          entries: [...before, said('再说说例外')],
+          turn: turn('running', { writing: '例' }),
+        })
+        return { id: ID }
+      }),
+    )
+    await show(of, { assistant: { sendMessage } })
+    await resume(of)
+    await input.fill('再说说例外')
+    await userEvent.keyboard('{Enter}')
+    const thread = page.getByTestId('assistant-thread')
+    const words = page.getByText('再说说例外', { exact: true })
+    await vi.waitFor(() => expect(box(words).top - box(thread).top).toBeLessThan(60), {
+      timeout: 3000,
+    })
+    const from = thread.element().scrollTop
+    const long = '例外有很多。'.repeat(160)
+    of.go({ turn: turn('running', { writing: long }) })
+    await expect
+      .element(page.getByTestId('assistant-latest'), { timeout: 5000 })
+      .toHaveAttribute('data-going', 'true')
+    expect(thread.element().scrollTop).toBe(from)
+    of.go({ entries: [...before, said('再说说例外'), wrote(long)], turn: turn('completed') })
+    // the same words, whole: they are not written a second time
+    await expect.element(page.getByTestId('assistant-writing')).not.toBeInTheDocument()
+    expect(thread.element().scrollTop).toBe(from)
+  })
+})
+
+describe('what goes with a message', () => {
+  it('is sent with the page it was written on, unless the reader leaves that out', async () => {
+    const of = talk()
+    let arrive = () => {}
+    const sendMessage = vi.fn((_: { payload: Record<string, unknown> }) =>
+      Effect.promise(
+        () =>
+          new Promise<{ id: string }>((done) => {
+            arrive = () => done({ id: ID })
+          }),
+      ),
+    )
+    await show(of, {
+      assistant: { sendMessage },
+      route: '/bookings/b-1',
+      path: '/bookings/:bookingId',
+      manifest: {
+        pages: [
+          {
+            id: 'rooms/booking',
+            path: '/bookings/:bookingId',
+            layout: 'app-shell/v1',
+            ...{ object: { type: 'booking', param: 'bookingId' } },
+          },
+        ],
+      },
+    })
+    await resume(of)
+    const about = page.getByTestId('assistant-about')
+    await expect.element(about).toHaveTextContent('周三例会')
+    await input.fill('改到周四')
+    await send.click()
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
+    expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
+      text: '改到周四',
+      page: { id: 'rooms/booking', params: { bookingId: 'b-1' } },
+    })
+    // what was open is said over their words
+    await expect
+      .element(page.getByTestId('assistant-thread'))
+      .toMatchTextContent('周三例会改到周四')
+    of.go({ entries: [said('改到周四')], turn: turn('completed') })
+    arrive()
+    await about.getByRole('button').click()
+    await expect.element(about).not.toBeInTheDocument()
+    await input.fill('另外')
+    await expect.element(send).toBeEnabled()
+    await send.click()
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
+    expect(sendMessage.mock.calls[1]![0].payload).not.toHaveProperty('page')
+  })
+
+  it('is what the suggestion asks for in full, though its name is short', async () => {
+    const sendMessage = vi.fn((_: { payload: Record<string, unknown> }) =>
+      Effect.succeed({ id: ID }),
+    )
+    await show(talk(), {
+      here: { asks: [ask('核对时间', { says: '请核对这次预订的时间，看有没有冲突。' })] },
+      assistant: { sendMessage },
+    })
+    updateAssistant({ open: true })
+    await page.getByTestId('assistant-starter').click()
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce())
+    expect(sendMessage.mock.calls[0]![0].payload).toMatchObject({
+      text: '请核对这次预订的时间，看有没有冲突。',
+    })
+  })
+})
+
+describe('a conversation that stopped short', () => {
+  it('is asked once more from where it stands, without saying it again', async () => {
+    const of = talk({
+      entries: [said('有哪些会议室？')],
+      turn: turn('interrupted', { broken: 'failed' }),
+    })
+    const retryTurn = vi.fn(() =>
+      Effect.sync(() => {
+        of.go({ entries: [said('有哪些会议室？'), wrote('有两间。')], turn: turn('completed') })
+        return { id: ID }
+      }),
+    )
+    await show(of, { assistant: { retryTurn } })
+    await resume(of)
+    await button('重试').click()
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    expect(retryTurn).toHaveBeenCalledWith({
+      params: { id: ID },
+      payload: { revision: 1, key: expect.any(String) },
+    })
+    await expect.element(page.getByTestId('assistant-broken')).not.toBeInTheDocument()
+    expect(page.getByText('有哪些会议室？', { exact: true }).elements()).toHaveLength(1)
+  })
+
+  it('goes on in a new one when it takes in no more, with what it came to still to be read', async () => {
+    const of = talk({
+      entries: [said('都查一遍'), wrote('查到两间，其余的没有查完。')],
+      turn: turn('completed', { broken: 'full' }),
+    })
+    const createConversation = vi.fn(() => Effect.succeed({ id: ID }))
+    await show(of, { assistant: { createConversation } })
+    await resume(of)
+    await expect.element(page.getByText('查到两间，其余的没有查完。')).toBeVisible()
+    await expect
+      .element(page.getByTestId('assistant-full'))
+      .toMatchTextContent('本次对话已达长度上限')
+    await button('在新对话中继续').click()
+    await vi.waitFor(() =>
+      expect(createConversation).toHaveBeenCalledWith({ payload: { carryFrom: ID } }),
+    )
+  })
+})
+
+describe('the conversations there were', () => {
+  it('stand by the day they were last in, with what waits and where they were about', async () => {
+    const day = 86_400_000
+    const one = (title: string, ago: number, more: object = {}) => ({
+      id: `0193a9e2-7c4b-7d10-8f3e-${String(ago).padStart(12, '0')}`,
+      title,
+      titleSource: 'model',
+      lastActiveAt: new Date(Date.now() - ago * day).toISOString(),
+      revision: 1,
+      waits: 0,
+      where: null,
+      ...more,
+    })
+    const removeConversation = vi.fn(() => Effect.succeed({ id: ID }))
+    await show(talk(), {
+      assistant: {
+        listConversations: () =>
+          Effect.succeed({
+            items: [
+              one('订会议室', 0, { waits: 2, where: '周三例会' }),
+              one('改时间', 1, { where: '周五例会' }),
+              one('退掉预订', 40),
+            ],
+            nextCursor: null,
+          }),
+        removeConversation,
+      },
+    })
+    updateAssistant({ open: true })
+    await button('AI 助手，对话历史').click()
+    const list = page.getByTestId('assistant-history')
+    await expect.element(list).toMatchTextContent('今天订会议室2 项待确认')
+    await expect.element(list).toMatchTextContent('昨天改时间周五例会')
+    await expect.element(list).toMatchTextContent('更早退掉预订')
+    await button('删除“改时间”').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: '删除对话' }).click()
+    await vi.waitFor(() => expect(removeConversation).toHaveBeenCalledOnce())
+  })
+})

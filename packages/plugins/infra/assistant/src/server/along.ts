@@ -1,5 +1,6 @@
 import { Effect, Stream } from 'effect'
 import type { Text } from '@qualy/text'
+import type { NamespacedId } from '@qualy/ui-contract'
 import type { AbilityCatalog, AbilityTool, Step } from '../capability.ts'
 import type { Message } from './db.ts'
 import { isReply } from './log.ts'
@@ -20,13 +21,17 @@ import { unfinished } from './unfinished.ts'
 export interface Doing {
   /** the kind of thing it is about */
   readonly type: string | null
-  readonly step: Pick<Step, 'doing' | 'object'>
+  readonly step: Pick<Step, 'doing' | 'object' | 'by'>
   /** of several things the ones there are already, the last of them still being written */
   readonly names: readonly string[]
   /** as much as there is of a text it writes, such as source */
   readonly text: string | null
   /** nothing more is to be written: it is being worked out, or looked up */
   readonly written: boolean
+  /** what its card will be headed by, for a change, and who draws its contents */
+  readonly operation?:
+    | { readonly label: Text; readonly component: NamespacedId | undefined }
+    | undefined
 }
 
 /** of a list that is only shown as it grows, more than this is nobody's to follow */
@@ -36,10 +41,10 @@ const NAMES = 50
 export const formingOf = (definition: AbilityTool, given: string): Doing | undefined => {
   if (!definition.forming) return undefined
   try {
-    const { doing, object, names = [], text } = definition.forming(unfinished(given) ?? {})
+    const { doing, object, by, names = [], text } = definition.forming(unfinished(given) ?? {})
     return {
       type: definition.object ?? null,
-      step: { doing, object },
+      step: { doing, object, by },
       names: names.filter((one) => typeof one === 'string' && one.trim() !== '').slice(0, NAMES),
       text: typeof text === 'string' && text !== '' ? text : null,
       written: false,
@@ -64,12 +69,12 @@ export interface Running {
 }
 
 export const makeAlong = (
-  catalog: Pick<AbilityCatalog, 'tools'>,
+  catalog: Pick<AbilityCatalog, 'tools' | 'abilities'>,
   /** the words for the tools the platform brings itself, where a reader is to know of them */
   own: Readonly<Record<string, Text>>,
 ) => {
   const writing = new Map<string, Now>()
-  const running = new Map<string, Running & Pick<Doing, 'names' | 'text'>>()
+  const running = new Map<string, Running & Pick<Doing, 'names' | 'text' | 'operation'>>()
 
   /** hands a reply on as it comes, and notes what there is of it */
   const hear =
@@ -97,6 +102,7 @@ export const makeAlong = (
       step,
       names: formed?.names ?? [],
       text: formed?.text ?? null,
+      operation: operationOf(definition),
     })
   }
 
@@ -111,6 +117,14 @@ export const makeAlong = (
     return now === undefined || text === '' || kept > now.replies ? null : text
   }
 
+  /** the change a call of this tool is, in the words of the terms */
+  const operationOf = (definition: AbilityTool): Doing['operation'] => {
+    if (definition.kind !== 'operation') return undefined
+    const { component, operation, ability } = definition
+    const label = catalog.abilities.get(ability)?.operations[operation]?.label
+    return label && { label, component }
+  }
+
   const doing = (turnId: string): Doing | undefined => {
     const now = running.get(turnId)
     if (now) return { ...now, written: true }
@@ -119,7 +133,8 @@ export const makeAlong = (
     const said = Object.hasOwn(own, call.name) ? own[call.name] : undefined
     if (said) return { type: null, step: { doing: said }, names: [], text: null, written: false }
     const definition = catalog.tools.get(call.name)?.definition
-    return definition && formingOf(definition, call.given)
+    const formed = definition && formingOf(definition, call.given)
+    return formed && { ...formed, operation: operationOf(definition) }
   }
 
   return {

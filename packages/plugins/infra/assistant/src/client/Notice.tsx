@@ -1,9 +1,17 @@
 import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ChevronLeftIcon, XIcon } from 'lucide-react'
+import {
+  FileSearchIcon,
+  HistoryIcon,
+  InfoIcon,
+  SendIcon,
+  ShieldAlertIcon,
+  XIcon,
+} from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '@qualy/ui/dialog'
 import { Markdown } from '@qualy/ui/markdown'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { useList } from '@qualy/web-i18n'
 import { useApi, useApiMutation, useApiQuery } from '@qualy/web-runtime'
@@ -11,94 +19,143 @@ import { useQuery } from '@qualy/web-runtime/query'
 import * as m from '#messages'
 import { useAbilities } from './access.ts'
 import { client } from './api.ts'
-import { close, fail, icon } from './controls.tsx'
+import { close, fail } from './acts.ts'
+import { IconAct } from './controls.tsx'
 import { FEATURE } from './dock.ts'
 import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
-  lede: { margin: 0, marginBottom: 18 },
-  tips: { display: 'flex', flexDirection: 'column', gap: 18, margin: 0, padding: 0 },
-  tip: { display: 'flex', flexDirection: 'column', gap: 3, listStyleType: 'none' },
-  tipTitle: { margin: 0, fontSize: 14, fontWeight: 600 },
-  tipBody: { margin: 0, lineHeight: 1.7, color: t.surfaceMutedForeground },
-  tipLink: {
-    display: 'inline',
+  tell: { paddingBlock: '4px 20px' },
+  lede: {
+    margin: 0,
+    fontSize: 15,
+    lineHeight: '25px',
+    color: t.surfaceMutedForeground,
+    textWrap: 'pretty',
+  },
+  tips: {
+    margin: 0,
+    marginBlockStart: { default: 20, [breakpoints.phone]: 14 },
     padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    color: t.foreground,
-    font: 'inherit',
-    textAlign: 'start',
-    textDecorationLine: 'underline',
-    textUnderlineOffset: 3,
-    cursor: 'pointer',
+    listStyleType: 'none',
   },
-  footKey: { flex: '1 1 0' },
-  granted: { display: 'flex', flexDirection: 'column', marginBottom: 24 },
-  grantedTitle: { margin: 0, fontSize: 12, fontWeight: 500, color: t.mutedForeground },
-  grant: {
-    gap: 12,
-    paddingBlock: 10,
-    borderBottomWidth: 1,
-    borderBottomStyle: 'solid',
-    borderBottomColor: t.divider,
+  tip: {
+    display: 'grid',
+    gridTemplateColumns: '20px minmax(0, 1fr)',
+    columnGap: 13,
+    rowGap: 2,
+    paddingBlock: 13,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: t.divider,
   },
-  grantData: { fontSize: 13, lineHeight: 1.5, color: t.surfaceMutedForeground },
-  foot: {
+  tipIcon: { marginBlockStart: 2, strokeWidth: 1.7, color: t.surfaceMutedForeground },
+  tipName: { margin: 0, fontSize: 15, lineHeight: '24px', fontWeight: 600 },
+  tipWords: {
+    gridColumn: 2,
+    margin: 0,
+    fontSize: 14,
+    lineHeight: '23px',
+    color: t.surfaceMutedForeground,
+    textWrap: 'pretty',
+  },
+  two: {
+    display: 'grid',
     flexShrink: 0,
-    justifyContent: 'flex-end',
-    gap: 8,
-    paddingBlock: 12,
-    paddingInline: 16,
-    borderTopWidth: 1,
-    borderTopStyle: 'solid',
-    borderTopColor: t.border,
+    gridTemplateColumns: '1fr 1fr',
+    gap: 9,
+    paddingBlock: {
+      default: '12px 18px',
+      [breakpoints.phone]: '12px max(16px, env(safe-area-inset-bottom))',
+    },
+    paddingInline: { default: 20, [breakpoints.phone]: 16 },
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: t.divider,
   },
+  key: {
+    height: { default: 40, [breakpoints.phone]: 48 },
+    borderRadius: 10,
+    fontSize: { default: 14, [breakpoints.phone]: 15 },
+  },
+  granted: { marginBlockEnd: 4 },
+  grantedName: {
+    margin: 0,
+    marginBlockEnd: 6,
+    fontSize: 13,
+    lineHeight: '20px',
+    fontWeight: 400,
+    color: t.mutedForeground,
+  },
+  grant: { display: 'flex', alignItems: 'flex-start', gap: 12, paddingBlock: 7 },
+  grantName: { display: 'block', fontWeight: 500 },
+  grantReads: {
+    display: 'block',
+    fontSize: 13,
+    lineHeight: '20px',
+    color: t.mutedForeground,
+    textWrap: 'pretty',
+  },
+  back: { height: 30, flexShrink: 0, paddingInline: 11, borderRadius: 8 },
 })
+
+/** each tip by what it is about, in the order the gateway gives them */
+const TIPS = [SendIcon, ShieldAlertIcon, FileSearchIcon, HistoryIcon]
 
 // What a reader should know before the first use, and again from the menu,
 // where the abilities they have allowed can also be taken back.
 export function Notice({
-  first,
+  first = false,
   tips,
-  starting,
-  onBack,
+  starting = false,
   onStart,
 }: {
-  first: boolean
+  first?: boolean
   tips: readonly { title: string; body: string; link: string | null }[]
-  starting: boolean
-  onBack: () => void
-  onStart: () => void
+  starting?: boolean
+  onStart?: () => void
 }) {
   return (
     <>
-      <div {...stylex.props(shared.row, shared.head, !first && shared.headBack)}>
-        {!first && icon(m.backChat(), <ChevronLeftIcon size={20} />, onBack)}
-        <strong {...stylex.props(shared.grow, shared.title)}>
-          {first ? m.notice() : m.info()}
-        </strong>
-        {first && icon(m.close(), <XIcon size={18} />, close)}
-      </div>
-      <div {...stylex.props(shared.scroll)} data-testid="assistant-notice">
-        {first ? <p {...stylex.props(s.lede)}>{m.noticeIntro()}</p> : <Granted />}
-        <ul {...stylex.props(s.tips)}>
-          {tips.map((tip) => (
-            <li key={tip.title} {...stylex.props(s.tip)}>
-              <h2 {...stylex.props(s.tipTitle)}>{tip.title}</h2>
-              <p {...stylex.props(s.tipBody)}>
-                {tip.link === null ? tip.body : <Linked body={tip.body} words={tip.link} />}
-              </p>
-            </li>
-          ))}
-        </ul>
+      {first && (
+        <header data-sheet-grab="" {...stylex.props(shared.head)}>
+          <h2 {...stylex.props(shared.title, shared.grow)} style={{ paddingInlineStart: 8 }}>
+            {m.notice()}
+          </h2>
+          <IconAct label={m.close()} onPress={close}>
+            <XIcon size={18} />
+          </IconAct>
+        </header>
+      )}
+      <div
+        {...(first ? {} : { 'data-tall': '' })}
+        data-testid="assistant-notice"
+        {...stylex.props(shared.body)}
+      >
+        <div {...stylex.props(s.tell)}>
+          {first ? <p {...stylex.props(s.lede)}>{m.noticeIntro()}</p> : <Granted />}
+          <ul {...stylex.props(s.tips)}>
+            {tips.map((tip, at) => {
+              const Mark = TIPS[at] ?? InfoIcon
+              return (
+                <li key={tip.title} {...stylex.props(s.tip)}>
+                  <Mark size={18} aria-hidden {...stylex.props(s.tipIcon)} />
+                  <h3 {...stylex.props(s.tipName)}>{tip.title}</h3>
+                  <p {...stylex.props(s.tipWords)}>
+                    {tip.link === null ? tip.body : <Linked body={tip.body} words={tip.link} />}
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       </div>
       {first && (
-        <div {...stylex.props(shared.row, s.foot)}>
-          <Button variant="outline" {...stylex.props(s.footKey)} onClick={close}>
+        <div {...stylex.props(s.two)}>
+          <Button variant="outline" {...stylex.props(s.key)} onClick={close}>
             {m.later()}
           </Button>
-          <Button disabled={starting} {...stylex.props(s.footKey)} onClick={onStart}>
+          <Button disabled={starting} {...stylex.props(s.key)} onClick={onStart}>
             {m.start()}
           </Button>
         </div>
@@ -125,7 +182,7 @@ function Linked({ body, words }: { body: string; words: string }) {
       <button
         type="button"
         disabled={read.isFetching}
-        {...stylex.props(s.tipLink)}
+        {...stylex.props(shared.link)}
         onClick={() => void read.refetch().then((x) => (x.isSuccess ? show(true) : fail()))}
       >
         {words}
@@ -158,19 +215,20 @@ function Granted() {
   const allowed = abilities.data?.allowed ?? []
   if (allowed.length === 0) return null
   return (
-    <section {...stylex.props(s.granted)} data-testid="assistant-allowed">
-      <h2 {...stylex.props(s.grantedTitle)}>{m.allowedTitle()}</h2>
+    <section data-testid="assistant-allowed" {...stylex.props(s.granted)}>
+      <h3 {...stylex.props(s.grantedName)}>{m.allowedTitle()}</h3>
       {allowed.map((x) => (
-        <div key={x.code} {...stylex.props(shared.row, s.grant)}>
-          <span {...stylex.props(shared.chipWords, shared.grow)}>
-            <span {...stylex.props(shared.label)}>{x.name}</span>
-            <span {...stylex.props(s.grantData)}>{m.allowedReads({ data: list(x.data) })}</span>
+        <div key={x.code} {...stylex.props(s.grant)}>
+          <span {...stylex.props(shared.grow)}>
+            <span {...stylex.props(s.grantName)}>{x.name}</span>
+            <span {...stylex.props(s.grantReads)}>{m.allowedReads({ data: list(x.data) })}</span>
           </span>
           <Button
             size="sm"
             variant="outline"
             aria-label={m.revokeName({ name: x.name })}
             disabled={revoke.isPending}
+            {...stylex.props(s.back)}
             onClick={() => revoke.mutate(x.code)}
           >
             {m.revoke()}

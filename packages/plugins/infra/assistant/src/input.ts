@@ -31,6 +31,10 @@ const request = {
   /** the same for one press of a button however often it arrives */
   key: uuid,
 }
+/** once more what broke off, from where the conversation stands */
+export const Again = S.Struct(request)
+export type Again = typeof Again.Type
+
 export const AttachmentIds = S.Array(uuid).check(S.isMinLength(1), S.isMaxLength(5))
 export const Send = S.Struct({
   ...request,

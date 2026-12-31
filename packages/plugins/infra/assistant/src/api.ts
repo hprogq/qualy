@@ -11,8 +11,8 @@ import {
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
 import { AssistantRefused, ConversationFull } from './errors.ts'
-import { Answer, Decide, Permit, Rename, Send, Where } from './input.ts'
-import { Ability, ChangeStatus, Here, Summary, View } from './view.ts'
+import { Again, Answer, Decide, Permit, Rename, Send, Where } from './input.ts'
+import { Ability, ChangeStatus, Here, Listed, Summary, View } from './view.ts'
 
 // What a browser asks of the assistant (docs/architecture/assistant.md, 7.1).
 //
@@ -72,7 +72,7 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
   }).middleware(Authenticated),
   Endpoint.get('listConversations', '/assistant/conversations', {
     query: S.Struct(pageQuery),
-    success: pageOf(Summary),
+    success: pageOf(Listed),
     error,
   }).middleware(Authenticated),
   Endpoint.post('createConversation', '/assistant/conversations', {
@@ -115,6 +115,12 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     payload: Answer,
     success: params,
     error: written,
+  }).middleware(Authenticated),
+  Endpoint.post('retryTurn', '/assistant/conversations/:id/retry', {
+    params,
+    payload: Again,
+    success: params,
+    error,
   }).middleware(Authenticated),
   Endpoint.post('cancelTurn', '/assistant/conversations/:id/cancel', {
     params,

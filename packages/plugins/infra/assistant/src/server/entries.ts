@@ -164,6 +164,7 @@ export const project = (input: {
       label: say(step?.label ?? text(m.stepOther)),
       outcome,
       object: thing(definition?.object, step?.object),
+      by: step?.by ?? null,
     })
     switch (came) {
       case 'done':
@@ -307,6 +308,7 @@ export const project = (input: {
         label: say(stopped.step.label),
         outcome: say(text(m.stepStopped)),
         object: thing(stopped.type, stopped.step.object),
+        by: stopped.step.by ?? null,
       })
       continue
     }
@@ -448,6 +450,10 @@ export const project = (input: {
       ? {
           label: say(input.running.step.doing),
           object: thing(input.running.type, input.running.step.object),
+          by: input.running.step.by ?? null,
+          operation: input.running.operation ? say(input.running.operation.label) : null,
+          component: input.running.operation?.component ?? null,
+          icon: (input.running.type && kinds.get(input.running.type)?.icon) || 'box',
           names: [...input.running.names],
           text: input.running.text,
           written: input.running.written,

@@ -1,94 +1,156 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowDownIcon, MessageCircleQuestionIcon } from 'lucide-react'
+import {
+  ArrowDownIcon,
+  CircleAlertIcon,
+  CircleDashedIcon,
+  CircleStopIcon,
+  MessageCircleQuestionIcon,
+} from 'lucide-react'
+import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { Button } from '@qualy/ui/button'
-import { Spinner } from '@qualy/ui/spinner'
+import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import { useHydrating } from '@qualy/ui/use-hydrating'
+import { useApi, useApiMutation } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { Broken, ChangeEntry } from '../view.ts'
-import { Sent } from './Files.tsx'
-import { ObjectName } from './Steps.tsx'
-import { Asked, Timeline } from './Timeline.tsx'
-import { waitingIn, type Thread as View } from './use-thread.ts'
-import { Writing } from './Writing.tsx'
+import type { Broken } from '../view.ts'
+import { client } from './api.ts'
+import { Card } from './Card.tsx'
+import { fail } from './acts.ts'
+import { Forming, LiveLine } from './Live.tsx'
+import { Permission } from './Permission.tsx'
+import { Reply } from './Reply.tsx'
+import { Asked, Sent } from './Said.tsx'
+import { panel } from './panel.stylex.ts'
 import { shared } from './shared.styles.ts'
+import { useTalk } from './talk.ts'
+import { Timeline } from './Timeline.tsx'
+import { waitingIn } from './use-thread.ts'
 
+/** how far under the head of the panel the reader's own words come to stand */
+const UNDER_HEAD = 8
+
+// a conversation a server drew opens at what was said last, before any script
+// has run: for a moment it can rest nowhere else (components/rail/list.ts)
+const begins = stylex.keyframes({
+  from: { scrollSnapType: 'y mandatory' },
+  to: { scrollSnapType: 'y mandatory' },
+})
+const rising = stylex.keyframes({
+  from: { opacity: 0, filter: 'blur(4px)', transform: 'translate(-50%, 8px)' },
+})
+const spinning = stylex.keyframes({ to: { transform: 'rotate(1turn)' } })
+const HAIR = `inset 0 0 0 1px ${t.border}`
 const s = stylex.create({
-  // The conversation scrolls from its foot: the browser opens it on the
-  // newest line before any script runs, and it stays there while what is
-  // above it takes its final height.
-  threadFrame: {
+  frame: {
     position: 'relative',
     display: 'flex',
-    flexDirection: 'column',
-    flexGrow: 1,
     minHeight: 0,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: '0%',
+    flexDirection: 'column',
   },
-  fromFoot: { display: 'flex', flexDirection: 'column-reverse' },
-  // a short conversation still starts at the top
-  thread: { flexGrow: 1, flexShrink: 0 },
-  // what leads to a place out of sight floats over the foot of the thread
-  afloat: {
-    position: 'absolute',
-    bottom: 12,
-    left: '50%',
-    transform: 'translateX(-50%)',
+  roll: {
+    scrollPaddingBlockStart: UNDER_HEAD,
+    maskImage: 'linear-gradient(transparent, #000 9px, #000 calc(100% - 15px), transparent)',
+    // the place is kept by hand, and the browser would keep another
+    overflowAnchor: 'none',
+  },
+  begins: { animationName: begins, animationDuration: '100ms' },
+  said: {
     display: 'flex',
+    flexShrink: 0,
+    flexDirection: 'column',
+    gap: { default: 14, [breakpoints.phone]: 15 },
+    paddingBlock: { default: '8px 20px', [breakpoints.phone]: '10px 20px' },
+  },
+  room: { flexShrink: 0 },
+  // what leads to a place out of sight stands over the foot of the conversation
+  lead: {
+    position: 'absolute',
+    zIndex: 3,
+    insetBlockEnd: 10,
+    insetInlineStart: '50%',
+    display: 'flex',
+    height: 34,
     alignItems: 'center',
     gap: 8,
-  },
-  lead: {
-    display: 'grid',
-    placeItems: 'center',
-    height: 32,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderStyle: 'solid',
-    borderColor: t.border,
-    backgroundColor: t.surface,
+    margin: 0,
+    paddingBlock: 0,
+    paddingInline: 14,
+    borderWidth: 0,
+    borderRadius: 18,
     color: t.foreground,
     font: 'inherit',
-    boxShadow: `0 4px 14px -6px color-mix(in oklch, ${t.foreground} 35%, transparent)`,
-    cursor: 'pointer',
-  },
-  latest: { width: 32 },
-  toDecide: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    paddingInline: 14,
     fontSize: 13,
     whiteSpace: 'nowrap',
-  },
-  hint: { fontSize: 12, color: t.mutedForeground, whiteSpace: 'pre-wrap' },
-  tool: { fontSize: 13, color: t.surfaceMutedForeground, marginBlock: 14 },
-  asks: { marginBlock: 10 },
-  warn: { color: t.warningForeground, fontSize: 12 },
-  inlineLink: {
-    padding: 0,
-    marginInlineStart: 4,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    color: t.foreground,
-    font: 'inherit',
-    textDecoration: 'underline',
-    textUnderlineOffset: 3,
+    backgroundColor: t.surface,
+    boxShadow: `0 0 0 1px ${t.border}, 0 6px 18px -8px rgb(0 0 0 / 0.35)`,
+    transform: 'translateX(-50%)',
     cursor: 'pointer',
+    animationName: { default: rising, [panel.still]: 'none' },
+    animationDuration: '240ms',
+    animationTimingFunction: panel.go,
+  },
+  round: {
+    width: 36,
+    height: 36,
+    justifyContent: 'center',
+    paddingInline: 0,
+    borderRadius: '50%',
+  },
+  // there is more to come under there, for as long as it goes round
+  ring: {
+    position: 'absolute',
+    inset: -1,
+    borderRadius: '50%',
+    borderWidth: 1.8,
+    borderStyle: 'solid',
+    borderColor: 'transparent',
+    borderBlockStartColor: t.generatedFrom,
+    animationName: { default: spinning, [panel.still]: 'none' },
+    animationDuration: '1s',
+    animationTimingFunction: 'linear',
+    animationIterationCount: 'infinite',
+  },
+  // ---- how it ended, where there is something to say of it
+  over: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 9,
+    fontSize: 13.5,
+    lineHeight: '22px',
+    color: t.mutedForeground,
+  },
+  overIcon: { flexShrink: 0, marginBlockStart: 3 },
+  overWords: { margin: 0, flexGrow: 1, textWrap: 'pretty' },
+  halt: {
+    padding: 15,
+    borderRadius: 14,
+    backgroundColor: t.surfaceInset,
+    boxShadow: HAIR,
+  },
+  haltName: { display: 'block', fontWeight: 600 },
+  haltWords: {
+    margin: '2px 0 12px',
+    fontSize: 13.5,
+    color: t.surfaceMutedForeground,
   },
 })
 
-/** what was sent and has not been seen to arrive yet */
-export interface Outbox {
-  readonly revision: number
-  readonly text: string
-  readonly files?: readonly string[]
-  readonly pairs?: readonly { readonly question: string; readonly answer: string }[]
-}
-
 /** what a turn that was broken off leaves its reader with */
-export const BROKEN: Record<Broken, () => string> = {
+const BROKEN: Record<Exclude<Broken, 'full'>, () => string> = {
   stopped: m.brokenStopped,
-  full: m.full,
   changed: m.brokenChanged,
   unavailable: m.brokenUnavailable,
   failed: m.failed,
@@ -121,185 +183,318 @@ function useOutOfSight(frame: RefObject<HTMLElement | null>, waiting: string) {
   return out
 }
 
-export function Thread({
+/**
+ * Keeps to what the reader is at.
+ *
+ * A model writes ten times faster than anybody reads, so the view does not run
+ * after it. What was sent comes to stand at the head, what is answered grows
+ * under it, and the view stays where it is; whether there is more below is
+ * said. Somebody who goes to the end is kept there until they turn away from it.
+ */
+function usePlace({
   id,
-  thread,
-  failed,
-  onRetry,
-  welcome,
   open,
-  outbox,
-  processing,
-  answering,
-  onAnswer,
-  limit,
-  onCarry,
-  permission,
-  change,
-  onFile,
+  ready,
+  sent,
+  going,
 }: {
   id: string
-  thread: View | undefined
-  failed: boolean
-  onRetry: () => void
-  /** what stands here before anything was said */
-  welcome: ReactNode
   open: boolean
-  outbox: Outbox | null
-  processing: boolean
-  /** the questions are on top of the composer */
-  answering: boolean
-  onAnswer: () => void
-  /** nothing more fits in this conversation */
-  limit: boolean
-  onCarry: (() => void) | undefined
-  permission: ReactNode
-  change: (entry: ChangeEntry) => ReactNode
-  onFile: (message: string, index: number) => void
+  /** what was said in it is here */
+  ready: boolean
+  /** counts what was sent from here: each comes to stand at the head */
+  sent: number
+  going: boolean
 }) {
-  const scroll = useRef<HTMLDivElement>(null)
-  // the thread reads from its foot (s.fromFoot): 0 is the newest line, and
-  // whoever reads further up is left where they are
-  const [away, stray] = useState(false)
-  const posting = outbox !== null
+  const roll = useRef<HTMLDivElement>(null)
+  const said = useRef<HTMLDivElement>(null)
+  const room = useRef<HTMLDivElement>(null)
+  const [under, tell] = useState(false)
+  const follows = useRef(false)
+  /** something was sent from here, and what stands under it has the room to grow in */
+  const holds = useRef(false)
+
+  const look = useCallback(() => {
+    const [view, words, free] = [roll.current, said.current, room.current]
+    if (!view || !words || !free) return
+    const last = [...words.querySelectorAll<HTMLElement>('[data-said]')].at(-1)
+    // as much room as the last of it needs to be able to stand at the head
+    const wants =
+      holds.current && last
+        ? view.clientHeight - UNDER_HEAD - (words.offsetHeight - (last.offsetTop - words.offsetTop))
+        : 0
+    const given = `${String(Math.max(0, Math.round(wants)))}px`
+    if (free.style.height !== given) free.style.height = given
+    const end = words.offsetTop + words.offsetHeight - view.clientHeight
+    if (follows.current && view.scrollTop < end) view.scrollTop = end
+    tell(end - view.scrollTop > 36)
+  }, [])
+  const toLast = useCallback((behavior: ScrollBehavior) => {
+    const [view, words] = [roll.current, said.current]
+    const last = words && [...words.querySelectorAll<HTMLElement>('[data-said]')].at(-1)
+    if (!view || !last) return
+    view.scrollTo({ top: last.offsetTop - view.offsetTop - UNDER_HEAD, behavior })
+  }, [])
+
+  // another conversation, or the panel come up again: at what was said last
+  useLayoutEffect(() => {
+    holds.current = false
+    follows.current = false
+    look()
+    toLast('instant')
+    look()
+  }, [id, open, ready, look, toLast])
+  const before = useRef(sent)
+  useLayoutEffect(() => {
+    if (before.current === sent) return
+    before.current = sent
+    holds.current = true
+    follows.current = false
+    look()
+    toLast(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
+  }, [sent, look, toLast])
+  useLayoutEffect(look)
   useEffect(() => {
-    const el = scroll.current
-    if (el) el.scrollTop = 0
-  }, [id, open, posting])
+    const [view, words] = [roll.current, said.current]
+    if (!view || !words) return
+    const sizes = new ResizeObserver(look)
+    sizes.observe(view)
+    sizes.observe(words)
+    const turns = (event: Event) => {
+      if (event instanceof WheelEvent && event.deltaY > 0) return
+      follows.current = false
+    }
+    view.addEventListener('scroll', look, { passive: true })
+    view.addEventListener('wheel', turns, { passive: true })
+    view.addEventListener('touchmove', turns, { passive: true })
+    return () => {
+      sizes.disconnect()
+      view.removeEventListener('scroll', look)
+      view.removeEventListener('wheel', turns)
+      view.removeEventListener('touchmove', turns)
+    }
+  }, [look])
+  return {
+    roll,
+    said,
+    room,
+    under,
+    toEnd: () => {
+      const [view, words] = [roll.current, said.current]
+      if (!view || !words) return
+      follows.current = going
+      view.scrollTo({
+        top: words.offsetTop + words.offsetHeight - view.clientHeight,
+        behavior: 'smooth',
+      })
+    },
+  }
+}
+
+export function Thread() {
+  const talk = useTalk()
+  const { id, thread, outbox, processing, questions, changes, full, open } = talk
+  const api = useApi(client).assistant
+  const hydrating = useHydrating()
+  const [drawn] = useState(hydrating)
+  const [sent, count] = useState(0)
+  const was = useRef(outbox)
+  if (outbox !== was.current) {
+    was.current = outbox
+    if (outbox) count(sent + 1)
+  }
+  const { roll, said, room, under, toEnd } = usePlace({
+    id,
+    open,
+    ready: thread !== undefined,
+    sent,
+    going: processing,
+  })
+
+  // What was here when the reader came stands there; what comes after that
+  // comes into view. Known by the conversation, for each is come to anew.
+  const known = useRef<{ id: string; ids: Set<string> } | null>(null)
+  const entries = thread?.entries
+  const isFresh = (one: string) => {
+    if (hydrating || known.current?.id !== id) return false
+    return !known.current.ids.has(one)
+  }
+  useEffect(() => {
+    if (!entries) return
+    if (known.current?.id === id) return
+    known.current = { id, ids: new Set(entries.map((entry) => entry.id)) }
+  }, [entries, id])
+
+  const turn = thread?.turn
+  const running = turn?.status === 'running'
+  const posting = outbox !== null
+  const current = running && !posting ? turn.current : null
+  const writing = (running && !posting && turn.writing) || null
+  // how much of the reply that was written last its reader has seen
+  const read = useRef<{ text: string; shown: number }>({ text: '', shown: 0 })
+  if (writing !== null) read.current.text = writing
+  const seenOf = (text: string) => {
+    const { text: had, shown } = read.current
+    return had !== '' && text.startsWith(had.slice(0, 24)) ? Math.min(shown, text.length) : 0
+  }
+
   const unseen = useOutOfSight(
-    scroll,
+    roll,
     waitingIn(thread)
       .map((entry) => entry.id)
       .join(','),
   )
   const lead = (card: HTMLElement) => {
-    const el = scroll.current
-    if (!el) return
-    const frame = el.getBoundingClientRect()
+    const view = roll.current
+    if (!view) return
+    const frame = view.getBoundingClientRect()
     const box = card.getBoundingClientRect()
-    // in the middle, or from its head where it is taller than the thread
+    // in the middle, or from its head where it is taller than what it stands in
     const above = Math.max(16, (frame.height - box.height) / 2)
-    el.scrollBy({ top: box.top - frame.top - above, behavior: 'smooth' })
+    view.scrollBy({ top: box.top - frame.top - above, behavior: 'smooth' })
     card.focus({ preventScroll: true })
   }
-  const turn = thread?.turn
-  const current = turn?.status === 'running' ? turn.current : null
-  // a reply is its own sign that the assistant is at work
-  const writing = (turn?.status === 'running' && !posting && turn.writing) || null
-  const questions = thread?.waiting?.kind === 'questions' ? thread.waiting.questions.length : 0
+  const save = useApiMutation({
+    mutationFn: ({ message, index }: { message: string; index: number }) =>
+      api.getFile({ params: { id, message, file: String(index + 1) } }),
+    onSuccess: ({ name, text }) => downloadText({ filename: fileNameOf([name], ''), text }),
+    onError: fail,
+  })
+  const forming = !!current && (current.names.length > 0 || !!current.text)
+  const broken = turn?.broken
   return (
-    <div {...stylex.props(s.threadFrame)}>
+    <div data-tall="" {...stylex.props(s.frame)}>
       <div
-        ref={scroll}
+        ref={roll}
         data-testid="assistant-thread"
-        {...stylex.props(shared.scroll, s.fromFoot)}
-        onScroll={(e) => {
-          // the newest line is at the foot; scrolled above it, offer the way back
-          const above = e.currentTarget.scrollTop < -120
-          if (above !== away) stray(above)
-        }}
+        {...stylex.props(shared.body, s.roll, drawn && s.begins)}
       >
-        <div {...stylex.props(s.thread)}>
-          {!id && !posting ? (
-            welcome
-          ) : failed ? (
-            <Button variant="outline" onClick={onRetry}>
-              {m.retry()}
-            </Button>
+        <div ref={said} {...stylex.props(s.said)}>
+          {talk.lost ? (
+            <Over icon="bad" words={m.notLoaded()} act={m.retry()} onAct={talk.reload} />
           ) : (
             thread && (
-              <>
-                <Timeline
-                  entries={thread.entries}
-                  permission={permission}
-                  change={change}
-                  onFile={onFile}
-                />
-                {/* the questions wait below, so the thread says they were asked */}
-                {questions > 0 && !processing && (
-                  <div
-                    data-testid="assistant-asking"
-                    {...stylex.props(shared.row, shared.step, s.asks)}
-                  >
-                    <MessageCircleQuestionIcon
-                      size={14}
-                      aria-hidden
-                      {...stylex.props(shared.stepIcon, shared.stepFailed)}
-                    />
-                    <span>{m.asking({ count: questions })}</span>
-                    {!answering && (
-                      <button type="button" {...stylex.props(s.inlineLink)} onClick={onAnswer}>
-                        {m.answerNow()}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {turn?.broken && !limit && (
-                  <div
-                    data-testid="assistant-broken"
-                    {...stylex.props(
-                      turn.broken === 'failed' || turn.broken === 'unavailable' ? s.warn : s.hint,
-                    )}
-                  >
-                    {BROKEN[turn.broken]()}
-                  </div>
-                )}
-                {limit && (
-                  <>
-                    <p>{m.full()}</p>
-                    <Button onClick={onCarry} disabled={!onCarry}>
-                      {m.carry()}
-                    </Button>
-                  </>
-                )}
-              </>
+              <Timeline
+                entries={thread.entries}
+                going={processing}
+                isFresh={isFresh}
+                seen={seenOf}
+                permission={thread.waiting?.kind === 'permission' && <Permission />}
+                change={(entry) => <Card entry={entry} {...changes.of(entry)} />}
+                onFile={(message, index) => {
+                  if (!save.isPending) save.mutate({ message, index })
+                }}
+              />
             )
           )}
-          {posting &&
+          {outbox &&
             (outbox.pairs ? (
               <Asked pairs={outbox.pairs} />
             ) : (
-              <Sent text={outbox.text} files={outbox.files ?? []} />
+              <Sent text={outbox.text} files={outbox.files ?? []} on={outbox.on ?? []} />
             ))}
-          {writing !== null && <Writing text={writing} />}
+          {writing !== null && (
+            <Reply
+              key={`${id} ${turn?.id ?? ''}`}
+              text={writing}
+              writing
+              from={0}
+              onShown={(shown) => {
+                read.current.shown = shown
+              }}
+            />
+          )}
           {/* words before a call stay where they are while the call is written */}
-          {processing && (writing === null || current) && (
-            <div data-testid="assistant-current" {...stylex.props(shared.row, s.tool)}>
-              <Spinner />
-              <span {...stylex.props(current?.object ? shared.stepWords : shared.clip)}>
-                {current?.label ?? m.sending()}
-              </span>
-              {current?.object && <ObjectName object={current.object} />}
+          {processing &&
+            (forming ? (
+              <Forming current={current} />
+            ) : (
+              (writing === null || current) && <LiveLine current={current} />
+            ))}
+          {!processing && questions > 0 && !talk.asking && (
+            <div data-testid="assistant-asking" {...stylex.props(s.over)}>
+              <MessageCircleQuestionIcon size={16} aria-hidden {...stylex.props(s.overIcon)} />
+              <p {...stylex.props(s.overWords)}>{m.asking({ count: questions })}</p>
+              <button type="button" {...stylex.props(shared.link)} onClick={talk.answerNow}>
+                {m.answerNow()}
+              </button>
+            </div>
+          )}
+          {!processing && broken && broken !== 'full' && (
+            <Over
+              icon={broken === 'stopped' ? 'stop' : 'bad'}
+              words={BROKEN[broken]()}
+              {...(broken === 'failed' && talk.again ? { act: m.again(), onAct: talk.again } : {})}
+            />
+          )}
+          {full && (
+            <div data-testid="assistant-full" {...stylex.props(s.halt)}>
+              <b {...stylex.props(s.haltName)}>{m.full()}</b>
+              <p {...stylex.props(s.haltWords)}>{m.fullHint()}</p>
+              <Button size="sm" disabled={!talk.carry} onClick={talk.carry}>
+                {m.carry()}
+              </Button>
             </div>
           )}
         </div>
+        <div ref={room} aria-hidden {...stylex.props(s.room)} />
       </div>
-      {(away || unseen[0]) && (
-        <div {...stylex.props(s.afloat)}>
-          {unseen[0] && (
-            <button
-              type="button"
-              data-testid="assistant-to-decide"
-              {...stylex.props(s.lead, s.toDecide)}
-              onClick={() => lead(unseen[0]!)}
-            >
-              <span aria-hidden {...stylex.props(shared.dot)} />
-              {m.toDecide({ count: unseen.length })}
-            </button>
-          )}
-          {away && (
-            <button
-              type="button"
-              aria-label={m.toLatest()}
-              title={m.toLatest()}
-              data-testid="assistant-latest"
-              {...stylex.props(s.lead, s.latest)}
-              onClick={() => scroll.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-            >
-              <ArrowDownIcon size={16} aria-hidden />
-            </button>
-          )}
-        </div>
+      {unseen[0] ? (
+        <button
+          type="button"
+          data-testid="assistant-to-decide"
+          {...stylex.props(s.lead)}
+          onClick={() => lead(unseen[0]!)}
+        >
+          <span aria-hidden {...stylex.props(shared.dot)} />
+          {m.toDecide({ count: unseen.length })}
+        </button>
+      ) : (
+        under && (
+          <button
+            type="button"
+            aria-label={m.toLatest()}
+            title={m.toLatest()}
+            data-testid="assistant-latest"
+            data-going={processing || undefined}
+            {...stylex.props(s.lead, s.round)}
+            onClick={toEnd}
+          >
+            {processing && <span aria-hidden {...stylex.props(s.ring)} />}
+            <ArrowDownIcon size={16} aria-hidden />
+          </button>
+        )
+      )}
+    </div>
+  )
+}
+
+const OVER = { bad: CircleAlertIcon, stop: CircleStopIcon, open: CircleDashedIcon } as const
+/** what happened, and what can be done about it */
+export function Over({
+  icon,
+  words,
+  act,
+  onAct,
+}: {
+  icon: keyof typeof OVER
+  words: ReactNode
+  act?: string
+  onAct?: () => void
+}) {
+  const Mark = OVER[icon]
+  return (
+    <div
+      data-testid="assistant-broken"
+      role="status"
+      {...stylex.props(s.over, icon === 'bad' && shared.due)}
+    >
+      <Mark size={16} aria-hidden {...stylex.props(s.overIcon)} />
+      <p {...stylex.props(s.overWords)}>{words}</p>
+      {act !== undefined && (
+        <button type="button" {...stylex.props(shared.link)} onClick={onAct}>
+          {act}
+        </button>
       )}
     </div>
   )

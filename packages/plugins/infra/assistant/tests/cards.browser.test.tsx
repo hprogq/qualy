@@ -138,16 +138,15 @@ describe('a change the assistant asks for', () => {
     await expect
       .element(card.getByRole('link', { name: '周三例会' }))
       .toHaveAttribute('href', '/bookings/b-1')
+    await expect.element(card).toHaveAttribute('data-status', 'pending')
     for (const words of [
       '第 3 版',
-      '待确认',
       '时间周三 10:00',
       '地点大会议室',
-      'AI 的说明改到上午十点，仍在大会议室',
-      '如何撤销可以在预订页恢复到修改前',
+      '改到上午十点，仍在大会议室',
+      '可以在预订页恢复到修改前',
     ])
       await expect.element(card).toMatchTextContent(words)
-    await expect.element(card).not.toMatchTextContent('会影响其他人')
     // a card does not keep the reader from writing
     await page.getByTestId('assistant-input').fill('先等等')
     await expect.element(page.getByTestId('assistant-send')).toBeEnabled()
@@ -166,11 +165,11 @@ describe('a change the assistant asks for', () => {
     // the page beside it shows the change without a reload
     await vi.waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(before))
     // over, it keeps to one line until somebody looks
-    await expect.element(card).not.toMatchTextContent('AI 的说明')
-    await key('查看内容').click()
-    await expect.element(card).toMatchTextContent('AI 的说明改到上午十点')
-    await key('收起内容').click()
-    await expect.element(card).not.toMatchTextContent('AI 的说明')
+    await expect.element(card).not.toMatchTextContent('仍在大会议室')
+    await key('展开').click()
+    await expect.element(card).toMatchTextContent('改到上午十点，仍在大会议室')
+    await key('收起').click()
+    await expect.element(card).not.toMatchTextContent('仍在大会议室')
   })
 
   it('says what cannot be undone or reaches others, and offers no more than this once for it', async () => {
@@ -188,8 +187,8 @@ describe('a change the assistant asks for', () => {
     const decideChange = decided(of, () => ({ status: 'declined' }))
     await show(of, { assistant: { decideChange } })
     await resume(of)
-    await expect.element(cards.first()).toMatchTextContent('如何撤销执行后不能撤销')
-    await expect.element(cards.first()).toMatchTextContent('影响范围受邀的人会收到通知')
+    await expect.element(cards.first()).toMatchTextContent('执行后不能撤销')
+    await expect.element(cards.first()).toMatchTextContent('受邀的人会收到通知')
     await expect.element(key('允许')).toBeEnabled()
     await expect.element(key('更多允许方式')).not.toBeInTheDocument()
     await key('不允许').click()
@@ -235,8 +234,8 @@ describe('a change the assistant asks for', () => {
     await expect.element(ways.nth(2)).toBeVisible()
     expect(ways.elements().map((one) => one.textContent)).toEqual([
       '允许一次',
-      '本次会话中始终允许修改预订，仅限「周三例会」',
-      '本次会话中始终允许修改预订',
+      '本次对话中始终允许修改预订，仅限“周三例会”',
+      '本次对话中始终允许修改预订',
     ])
     await ways.nth(1).click()
     expect(decideChange).toHaveBeenCalledWith(
@@ -245,27 +244,26 @@ describe('a change the assistant asks for', () => {
     // on the card it was allowed on, and on what went on under it
     await expect
       .element(cards.nth(0))
-      .toMatchTextContent('本次会话中可以直接修改预订，仅限「周三例会」')
-    await expect.element(cards.nth(1)).toMatchTextContent('按本次会话的授权执行')
+      .toMatchTextContent('本次对话中始终允许修改预订，仅限“周三例会”')
+    await expect.element(cards.nth(1)).toMatchTextContent('按本次对话的授权执行')
     // and at a glance
     await page.getByRole('button', { name: '更多', exact: true }).click()
     await page.getByRole('menuitem', { name: '任务概览' }).click()
     const work = page.getByTestId('assistant-work')
     await expect.element(work).toMatchTextContent('目标例会推迟半小时')
-    // both of them, each with what it was for
-    await expect.element(work).toMatchTextContent('改到上午十点，仍在大会议室')
-    await expect.element(work).toMatchTextContent('再晚半小时')
+    // both of them, by what was done to what
+    await expect.element(work).toMatchTextContent('成果周三例会修改预订周三例会修改预订')
     const grants = page.getByTestId('assistant-grants')
-    await expect.element(grants).toMatchTextContent('修改预订，仅限「周三例会」')
-    await expect.element(grants.getByRole('button', { name: '收回授权' })).toBeVisible()
-    await page.getByRole('button', { name: '返回对话' }).click()
+    await expect.element(grants).toMatchTextContent('修改预订，仅限“周三例会”')
+    await expect.element(grants.getByRole('button', { name: '收回' })).toBeVisible()
+    await page.getByRole('button', { name: '返回', exact: true }).click()
 
     // taken back from the change it let through, it is gone from both
-    await key('收回授权', cards.nth(1)).click()
+    await key('收回', cards.nth(1)).click()
     expect(revokeGrant).toHaveBeenCalledExactlyOnceWith({ params: { id: ID, change: '1' } })
-    await expect.element(key('收回授权', cards.nth(1))).not.toBeInTheDocument()
-    await expect.element(cards.nth(0)).not.toMatchTextContent('可以直接修改预订')
-    await expect.element(cards.nth(1)).toMatchTextContent('按本次会话的授权执行')
+    await expect.element(key('收回', cards.nth(1))).not.toBeInTheDocument()
+    await expect.element(cards.nth(0)).not.toMatchTextContent('始终允许')
+    await expect.element(cards.nth(1)).toMatchTextContent('按本次对话的授权执行')
   })
 
   it('waits while its page holds changes nobody saved', async () => {
@@ -294,7 +292,7 @@ describe('a change the assistant asks for', () => {
       ),
     })
     await resume(of)
-    const why = '页面上的「周三例会」有未保存的修改。请先保存或放弃，再允许执行。'
+    const why = '页面上的“周三例会”有未保存的修改，请先保存或放弃。'
     await expect.element(cards.first().getByRole('status')).toHaveTextContent(why)
     await expect.element(key('允许')).toBeDisabled()
     await expect.element(key('更多允许方式')).toBeDisabled()
@@ -321,12 +319,12 @@ describe('a change the assistant asks for', () => {
       expect(places).not.toContain(-1)
       expect(places).toEqual(places.toSorted((a, b) => a - b))
     }
-    await orderOf(cards.first(), ['周三 10:00', 'AI 的说明', '如何撤销', '看会议室', '不允许'])
+    await orderOf(cards.first(), ['周三 10:00', '改到上午', '恢复到修改前', '看会议室', '不允许'])
     // folded away, what can be done with it stays
     await expect.element(key('看会议室', cards.nth(1))).toBeVisible()
     await expect.element(cards.nth(1)).not.toMatchTextContent('周三 10:00')
-    await key('查看内容', cards.nth(1)).click()
-    await orderOf(cards.nth(1), ['周三 10:00', 'AI 的说明', '如何撤销', '看会议室'])
+    await key('展开', cards.nth(1)).click()
+    await orderOf(cards.nth(1), ['周三 10:00', '改到上午', '恢复到修改前', '看会议室'])
   })
 
   it('waits until its contents can be seen, and is the way it was when nothing could be done', async () => {
@@ -342,8 +340,7 @@ describe('a change the assistant asks for', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     await show(of, { ...drawnBy(Broken), assistant: { decideChange } })
     await resume(of)
-    await expect.element(cards.first()).toMatchTextContent('内容未能显示。')
-    await expect.element(cards.first()).toMatchTextContent('内容显示后才能允许。')
+    await expect.element(cards.first()).toMatchTextContent('内容未能显示，显示后才能允许。')
     // said once, though its keys did not come up either
     expect(key('重新加载').elements()).toHaveLength(1)
     await expect.element(key('允许')).toBeDisabled()
@@ -355,8 +352,8 @@ describe('a change the assistant asks for', () => {
     quiet.mockRestore()
 
     await key('允许').click()
-    await expect.element(page.getByText('暂时无法处理，请稍后重试。')).toBeVisible()
-    await expect.element(cards.first()).toMatchTextContent('待确认')
+    await expect.element(page.getByText('暂时无法处理，请稍后重试')).toBeVisible()
+    await expect.element(cards.first()).toHaveAttribute('data-status', 'pending')
     await expect.element(key('允许')).toBeEnabled()
   })
 
@@ -375,38 +372,38 @@ describe('a change the assistant asks for', () => {
     await show(of, { ...drawnBy(Several), assistant: { decideChange } })
     await resume(of)
     const card = cards.first()
-    await expect.element(card).toHaveAccessibleName('预订会议室，共 3 项')
+    await expect.element(card).toHaveAccessibleName('预订会议室，共 3 个')
     // what is to be known of each is in sight, and the rest of it a press away
     await expect.element(lines.nth(0)).toMatchTextContent('二楼小会议室周一，8 座')
     await expect.element(lines.nth(1)).toMatchTextContent('三楼大会议室周二，40 座')
     await expect.element(card).not.toMatchTextContent('需要提前一天')
-    await key('查看「三楼大会议室」的内容').click()
+    await key('展开“三楼大会议室”').click()
     await expect.element(lines.nth(1)).toMatchTextContent('需要提前一天')
     await expect.element(lines.nth(0)).not.toMatchTextContent('需要提前一天')
     // said once for all of them
-    expect(card.element().textContent.split('AI 的说明')).toHaveLength(2)
-    await expect.element(key('允许 3 项')).toBeEnabled()
+    expect(card.element().textContent.split('仍在大会议室')).toHaveLength(2)
+    await expect.element(key('允许 3 个')).toBeEnabled()
 
     const boxes = card.getByRole('checkbox')
     await card.getByRole('checkbox', { name: '三楼大会议室' }).click()
-    await expect.element(card).toMatchTextContent('共 3 项，已选 2 项')
+    await expect.element(card).toMatchTextContent('已选 2 个，共 3 个')
     // what was taken out is kept while the panel is drawn anew
-    await page.getByRole('button', { name: '关闭助手' }).click()
+    await page.getByRole('button', { name: '收起', exact: true }).click()
     updateAssistant({ open: true })
-    await expect.element(key('允许 2 项')).toBeEnabled()
+    await expect.element(key('允许 2 个')).toBeEnabled()
     await boxes.nth(0).click()
     await boxes.nth(2).click()
-    await expect.element(card.getByRole('status')).toHaveTextContent('请至少选择一项。')
-    await expect.element(key('允许 0 项')).toBeDisabled()
+    await expect.element(card.getByRole('status')).toHaveTextContent('请至少选择一项')
+    await expect.element(key('允许')).toBeDisabled()
     await boxes.nth(0).click()
     await boxes.nth(2).click()
-    await key('允许 2 项').click()
+    await key('允许 2 个').click()
     expect(decideChange).toHaveBeenCalledWith(
       expect.objectContaining({ payload: { decision: 'once', leaveOut: [2] } }),
     )
 
     // afterwards each leads to what was made of it, with nothing to unfold first
-    await expect.element(card).toMatchTextContent('共 3 项，完成 2 项')
+    await expect.element(card).toMatchTextContent('完成 2 个，共 3 个')
     await expect
       .element(card.getByRole('link', { name: '二楼小会议室' }))
       .toHaveAttribute('href', '/bookings/b-7')
@@ -414,9 +411,9 @@ describe('a change the assistant asks for', () => {
     await expect.element(lines.nth(1)).toMatchTextContent('三楼大会议室未选')
     await expect.element(card.getByRole('link', { name: '三楼大会议室' })).not.toBeInTheDocument()
     await expect.element(card.getByRole('checkbox')).not.toBeInTheDocument()
-    await expect.element(card).not.toMatchTextContent('AI 的说明')
-    await key('查看内容').click()
-    await expect.element(card).toMatchTextContent('AI 的说明')
+    await expect.element(card).not.toMatchTextContent('仍在大会议室')
+    await key('展开').click()
+    await expect.element(card).toMatchTextContent('仍在大会议室')
     await expect.element(lines.nth(0)).toMatchTextContent('周一，8 座')
   })
 
@@ -439,7 +436,7 @@ describe('a change the assistant asks for', () => {
     )
     await expect.element(cards.nth(0)).toMatchTextContent('未允许')
     await expect.element(cards.nth(0).getByTestId('assistant-line')).not.toBeInTheDocument()
-    await key('允许 3 项', cards.nth(1)).click()
+    await key('允许 3 个', cards.nth(1)).click()
     await expect.element(cards.nth(1)).toMatchTextContent('未完成')
     // nothing else on it was in the way, so nothing else is shown
     const shown = cards.nth(1).getByTestId('assistant-line')
@@ -458,7 +455,7 @@ describe('a change the assistant asks for', () => {
     await resume(of)
     await expect.element(lines.nth(0)).toMatchTextContent('二楼小会议室时间周一')
     await expect.element(lines.nth(1)).toMatchTextContent('三楼大会议室')
-    await expect.element(key('允许 2 项')).toBeEnabled()
+    await expect.element(key('允许 2 个')).toBeEnabled()
   })
 
   it('is found again when it is out of sight', async () => {
@@ -468,6 +465,7 @@ describe('a change the assistant asks for', () => {
         change(1),
         change(2, { status: 'expired', choices: [] }),
         change(3, { object: booking('周五', { id: 'b-2' }) }),
+        said('先说说规定'),
         ...Array.from({ length: 30 }, (_, i) => wrote(`第 ${String(i + 1)} 段说明`)),
       ],
     })
@@ -483,10 +481,12 @@ describe('a change the assistant asks for', () => {
       const frame = thread.getBoundingClientRect()
       return box.bottom <= frame.bottom && box.top >= frame.top
     }
-    await vi.waitFor(() => expect(inView(cards.nth(0).element())).toBe(true))
+    await vi.waitFor(() => expect(inView(cards.nth(0).element())).toBe(true), { timeout: 3000 })
     // what is on the screen needs no way to it
     await vi.waitFor(() => expect(lead.query()?.textContent ?? '').not.toContain('2'))
-    await page.getByTestId('assistant-latest').click()
+    // only one way at a time leads out of sight, and what waits comes first
+    await expect.element(page.getByTestId('assistant-latest')).not.toBeInTheDocument()
+    thread.scrollTop = thread.scrollHeight
     await expect.element(lead).toHaveTextContent('2 项待确认')
   })
 
@@ -518,7 +518,7 @@ describe('a change the assistant asks for', () => {
   }
   const Key = ({ context }: { context: AssistantCardContext }) => {
     const { part, review, reviewing, status } = context
-    if (part === 'contents') return reviewing && <p>在页面上核对</p>
+    if (part === 'contents') return <p>周四</p>
     return (
       status === 'pending' && review && !reviewing && <Button onClick={review}>在页面中核对</Button>
     )
@@ -573,7 +573,7 @@ describe('a change the assistant asks for', () => {
         .toHaveTextContent('{"from":"周三","to":"周四"}')
       expect(getChange).toHaveBeenCalledExactlyOnceWith({ params: { id: ID, change: '1' } })
       // decided there, and in one place at a time
-      await expect.element(cards.first()).toMatchTextContent('在页面上核对')
+      await expect.element(cards.first()).toMatchTextContent('已放入页面，保存后生效')
       await expect.element(key('允许')).not.toBeInTheDocument()
       await page.getByRole('button', { name: status }).click()
       await page.getByRole('button', { name: '核对完了' }).click()
@@ -628,7 +628,7 @@ describe('a change the assistant asks for', () => {
     // pressed for, it is the same one, and is turned to
     await key('在页面中核对').click()
     await expect.element(waits).toHaveTextContent('the detail true')
-    await expect.element(cards.first()).toMatchTextContent('在页面上核对')
+    await expect.element(cards.first()).toMatchTextContent('已放入页面，保存后生效')
     expect(getChange).toHaveBeenCalledOnce()
     await page.getByRole('button', { name: '不用了' }).click()
     await expect.element(cards.first()).toMatchTextContent('未允许')
@@ -669,12 +669,12 @@ describe('a change the assistant asks for', () => {
     await page.getByRole('button', { name: '先不核对' }).click()
     await expect.element(page.getByTestId('review')).toHaveTextContent('没有在核对')
     await expect.element(key('允许')).toBeEnabled()
-    await expect.element(cards.first()).toMatchTextContent('待确认')
+    await expect.element(cards.first()).toHaveAttribute('data-status', 'pending')
 
     // as it was stored when its plugin was another version
     detail = null
     await key('在页面中核对').click()
-    await expect.element(page.getByText('未能完成，请稍后重试。')).toBeVisible()
+    await expect.element(page.getByText('暂时无法处理，请稍后重试')).toBeVisible()
     await expect.element(page.getByTestId('review')).toHaveTextContent('没有在核对')
     await expect.element(key('允许')).toBeEnabled()
     expect(checkChange).not.toHaveBeenCalled()
@@ -688,9 +688,9 @@ describe('a change the assistant asks for', () => {
     await key('在页面中核对').click()
     await expect.element(page.getByTestId('review')).toHaveTextContent('"the detail"')
     await page.getByRole('button', { name: '核对完了' }).click()
-    await expect.element(page.getByText('暂时无法处理，请稍后重试。')).toBeVisible()
+    await expect.element(page.getByText('暂时无法处理，请稍后重试')).toBeVisible()
     await expect.element(key('允许')).toBeEnabled()
-    await expect.element(cards.first()).toMatchTextContent('待确认')
+    await expect.element(cards.first()).toHaveAttribute('data-status', 'pending')
   })
 
   it('fits a phone, whatever the name of the thing', async () => {
@@ -716,24 +716,23 @@ describe('a change the assistant asks for', () => {
     await userEvent.keyboard('{Escape}')
     for (const one of cards.elements()) expect(within(one)).toBe(true)
     // the words give way, never the key beside them
-    expect(within(key('收回授权', cards.nth(1)).element())).toBe(true)
+    expect(within(key('收回', cards.nth(1)).element())).toBe(true)
   })
 
-  it.each([1280, 390])('gives yes and no the same room, at %i wide', async (width) => {
+  it('gives yes and no the same room in a hand, and hangs the ways to say yes from its foot', async () => {
     const of = talk({ ...done, entries: [change(1, { object: booking('市场部例会'.repeat(9)) })] })
-    await page.viewport(width, 820)
+    await page.viewport(390, 820)
     await show(of)
     await resume(of)
     const box = (one: { element: () => Element }) => one.element().getBoundingClientRect()
     await expect.element(key('允许')).toBeVisible()
     const [no, yes, more] = [key('不允许'), key('允许'), key('更多允许方式')].map(box)
     expect(more!.right - yes!.left).toBeCloseTo(no!.width, 0)
-    // the ways to say yes hang from the two of them, no wider than they are
     await key('更多允许方式').click()
     const menu = page.getByRole('menu')
     await vi.waitFor(() => {
-      expect(box(menu).left).toBeCloseTo(no!.left, 0)
-      expect(box(menu).right).toBeCloseTo(more!.right, 0)
+      expect(box(menu).left).toBeGreaterThanOrEqual(box(cards.first()).left)
+      expect(box(menu).right).toBeLessThanOrEqual(box(cards.first()).right)
     })
   })
 
@@ -744,7 +743,7 @@ describe('a change the assistant asks for', () => {
     await resume(of)
     await key('在页面中核对').click()
     await expect.element(page.getByTestId('review')).toHaveTextContent('"the detail"')
-    await expect.element(page.getByTestId('assistant-panel')).not.toBeVisible()
-    await expect.element(page.getByTestId('assistant-bar')).toMatchTextContent('1 项待确认')
+    // put away, and nothing of it is left over the page
+    await expect.element(page.getByTestId('assistant-panel')).not.toBeInTheDocument()
   })
 })

@@ -65,6 +65,7 @@ export const FROZEN_ROUTES = [
   'PUT /tenant/terminology/{namespace}/{name}',
 
   'GET /assistant/abilities',
+  'GET /assistant/here',
   'DELETE /assistant/abilities/{code}',
   'POST /assistant/conversations/{id}/permissions',
   'POST /assistant/uploads',
@@ -75,6 +76,7 @@ export const FROZEN_ROUTES = [
   'PUT /assistant/conversations/{id}/title',
   'POST /assistant/conversations/{id}/messages',
   'POST /assistant/conversations/{id}/answers',
+  'POST /assistant/conversations/{id}/retry',
   'POST /assistant/conversations/{id}/cancel',
   'GET /assistant/conversations/{id}/messages/{message}/files/{file}',
   'GET /assistant/conversations/{id}/changes/{change}',

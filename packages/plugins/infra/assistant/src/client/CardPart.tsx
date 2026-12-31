@@ -14,21 +14,31 @@ import { PluginSurface, useHydrating } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { ChangeEntry, LineEntry } from '../view.ts'
 import { cardOf } from './card-context.ts'
+import { shared } from './shared.styles.ts'
 
 const s = stylex.create({
-  loading: { height: 64, borderRadius: 8, marginTop: 12 },
-  loadingLine: { height: 18, borderRadius: 6, marginTop: 4 },
-  words: { margin: 0, marginTop: 12, fontSize: 13, lineHeight: 1.6, color: t.mutedForeground },
-  link: {
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-    color: t.foreground,
-    font: 'inherit',
-    textDecoration: 'underline',
-    textUnderlineOffset: 3,
-    cursor: 'pointer',
+  bones: {
+    display: 'grid',
+    gap: 11,
+    paddingBlock: 14,
+    paddingInline: 15,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: t.divider,
   },
+  words: {
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 9,
+    margin: 0,
+    paddingBlock: 11,
+    paddingInline: 15,
+    borderBlockStartWidth: 1,
+    borderBlockStartStyle: 'solid',
+    borderBlockStartColor: t.divider,
+  },
+  line: { margin: 0 },
+  again: { marginInlineStart: 'auto', flexShrink: 0 },
 })
 
 /** how many parts of a card nobody can read, for whoever draws them to say so */
@@ -72,10 +82,10 @@ export function CardPart({
   const missing = (retry?: () => void) =>
     read && (
       <Unread tell={tell}>
-        <p {...stylex.props(s.words)}>
-          {m.cardUnread()}{' '}
+        <p {...stylex.props(part === 'summary' ? s.line : s.words, shared.due)}>
+          {m.cardUnread()}
           {retry && (
-            <button type="button" {...stylex.props(s.link)} onClick={retry}>
+            <button type="button" {...stylex.props(shared.link, s.again)} onClick={retry}>
               {m.retry()}
             </button>
           )}
@@ -84,7 +94,14 @@ export function CardPart({
     )
   const loading = read && (
     <Unread tell={tell}>
-      <Skeleton {...stylex.props(part === 'summary' ? s.loadingLine : s.loading)} />
+      {part === 'summary' ? (
+        <Skeleton height={13} width="70%" radius={4} />
+      ) : (
+        <div {...stylex.props(s.bones)}>
+          <Skeleton height={14} width="62%" radius={4} />
+          <Skeleton height={14} width="84%" radius={4} />
+        </div>
+      )}
     </Unread>
   )
   const drawn = (

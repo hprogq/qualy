@@ -74,6 +74,11 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
         Effect.flatMap(({ service, as, locale }) => service.answer(as, params.id, payload, locale)),
       ),
     )
+    .handle('retryTurn', ({ params, payload }) =>
+      asked.pipe(
+        Effect.flatMap(({ service, as, locale }) => service.again(as, params.id, payload, locale)),
+      ),
+    )
     .handle('cancelTurn', ({ params, payload }) =>
       asked.pipe(
         Effect.flatMap(({ service, as }) => service.cancel(as, params.id, payload.turnId)),
