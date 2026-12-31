@@ -19,6 +19,7 @@ import { basisApi } from '../../api.ts'
 import { clauseName } from '../../charter/clause-names.ts'
 import { ClauseText } from '../../kit/ClauseText.tsx'
 import { KINDS, kindWords } from '../../points/point-words.ts'
+import { noModelWords } from '../../words/refusal-words.ts'
 import { useOnce } from '../use-once.ts'
 import { askedWords } from '../use-related.ts'
 import type { candidateOf } from '../written.ts'
@@ -200,6 +201,10 @@ export function DraftPoints({
       setAt(first === undefined ? 'open-0' : String(first.at))
     },
     onError: (error) => setRefused(askedWords(error)),
+    // no answer came at all: that was said already, and it can be asked again
+    onSettled: (_, error) => {
+      if (error) setRefused((said) => said ?? noModelWords('failed'))
+    },
   })
   const ask = useCallback(() => mutate(), [mutate])
   useOnce(enough, ask)

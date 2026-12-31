@@ -164,6 +164,12 @@ beforeEach(async () => {
   await page.viewport(1280, 900)
 })
 
+/** how a model can leave somebody without an answer */
+const UNANSWERED = [
+  ['gave no answer', apiError('ASSESSMENT_BASIS_NO_MODEL', { reason: 'busy' })],
+  ['could not be reached', { _tag: 'HttpClientError', reason: { _tag: 'TransportError' } }],
+] as const
+
 describe('the clauses a question is judged by', () => {
   it('are ticked in any charter the round may refer to, or found by what they say', async () => {
     const server = questionServer({ library: LIBRARY })
@@ -228,16 +234,13 @@ describe('the clauses a question is judged by', () => {
     ])
   })
 
-  it('may be asked about again where the model gave no answer', async () => {
+  it.each(UNANSWERED)('may be asked about again where the model %s', async (_, failure) => {
     const server = questionServer({
       library: LIBRARY,
       assisted: true,
       related: [{ ...HOURS, about: { kind: 'whole' } }],
     })
-    server.instead.set(
-      'proposeClauses',
-      Effect.fail(apiError('ASSESSMENT_BASIS_NO_MODEL', { reason: 'busy' })),
-    )
+    server.instead.set('proposeClauses', Effect.fail(failure))
     await open(server)
     await page.getByRole('button', { name: m.pick_related() }).click()
     await picking().getByRole('button', { name: m.pick_again() }).click()
@@ -619,6 +622,23 @@ describe('the review points of a question', () => {
       .poll(() => written('condition'))
       .toEqual(['记录须有本人签名。', '每次记录至少 2 小时。'])
     expect(written('method')).toEqual([])
+  })
+
+  it.each(UNANSWERED)('are drafted once more where the model %s', async (_, failure) => {
+    const server = questionServer({
+      clauses: [bound(HOURS)],
+      assisted: true,
+      drafted: {
+        points: [{ kind: 'condition', text: '每次记录不少于 2 小时。', from: [HOURS], odd: false }],
+        questions: [],
+      },
+    })
+    server.instead.set('proposeReviewPoints', Effect.fail(failure))
+    await open(server)
+    await page.getByTestId('notes-draft').click()
+    const window = page.getByTestId('draft-points')
+    await window.getByRole('button', { name: m.draft_again() }).click()
+    await expect.poll(() => window.getByTestId('draft-point').elements().length).toBe(1)
   })
 })
 

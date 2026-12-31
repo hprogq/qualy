@@ -34,6 +34,10 @@ export const useRelated = (
     onMutate: () => setRefused(null),
     onSuccess: ({ clauses }) => setData(clauses),
     onError: (error) => setRefused(askedWords(error)),
+    // no answer came at all: that was said already, and it can be asked again
+    onSettled: (_, error) => {
+      if (error) setRefused((said) => said ?? noModelWords('failed'))
+    },
   })
   const ask = useCallback(() => mutate(), [mutate])
   useOnce(wanted, ask)
