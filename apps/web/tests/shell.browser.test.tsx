@@ -1522,9 +1522,12 @@ describe('a screen’s own column, in the rail’s place', () => {
 describe('a folded workspace rail', () => {
   // Folded to give a wide page the room, it stays folded on the next page
   // and the next visit: the reader meant it for the work, not for one screen.
-  const mount = (layoutPreferences: { 'workspace-rail-folded'?: boolean } = {}) =>
+  const mount = (
+    layoutPreferences: { 'workspace-rail-folded'?: boolean } = {},
+    view = settledManifest(),
+  ) =>
     renderScreen({
-      client: fakeClient({ app: { getManifest: () => Effect.succeed(settledManifest()) } }),
+      client: fakeClient({ app: { getManifest: () => Effect.succeed(view) } }),
       routes: [{ path: '/assessment/batches/:batchId/phases', element: <WorkspaceShell /> }],
       route: `/assessment/batches/${BATCH_ID}/phases`,
       layoutPreferences,
@@ -1625,6 +1628,63 @@ describe('a folded workspace rail', () => {
       await commands.emulateMedia({ reducedMotion: 'reduce' })
     }
   })
+
+  // Under their icons the names take more height than beside them: in a low
+  // window the open entry would be out of sight for having folded the rail.
+  it.for(['reduce', 'no-preference'] as const)(
+    'has the page that is open in sight, folded and unfolded again (%s)',
+    async (reducedMotion) => {
+      await page.viewport(1280, 560)
+      await commands.emulateMedia({ reducedMotion })
+      try {
+        const view = settledManifest()
+        const rail = view.collections['workspace-shell/navigation']
+        await mount(
+          {},
+          {
+            ...view,
+            collections: {
+              ...view.collections,
+              'workspace-shell/navigation': [
+                ...Array.from({ length: 8 }, (_, at) => ({
+                  ...rail[0]!,
+                  id: `rail/before-${String(at)}`,
+                  label: text(`前${String(at + 1)}项`),
+                  target: {
+                    kind: 'page' as const,
+                    pageId: `test/before-${String(at)}`,
+                    path: `/assessment/batches/:batchId/before-${String(at)}`,
+                  },
+                  order: at,
+                })),
+                ...rail,
+              ],
+            },
+          },
+        )
+        const toggle = page.getByRole('button', { name: '收起或展开侧边栏' })
+        await expect.element(toggle).toBeEnabled()
+        const list = page.getByTestId('rail-entries').element()
+        const open = page.getByTestId('workspace-rail').getByRole('link', { name: '阶段安排' })
+        const seen = () => {
+          const [room, one] = [list.getBoundingClientRect(), open.element().getBoundingClientRect()]
+          return one.top >= room.top && one.bottom <= room.bottom
+        }
+        await expect.poll(seen).toBe(true)
+        expect(list.scrollHeight).toBe(list.clientHeight)
+        ;(toggle.element() as HTMLElement).click()
+        await expect.element(toggle).toHaveAttribute('aria-expanded', 'false')
+        await expect.poll(() => list.scrollTop).toBeGreaterThan(40)
+        await expect.poll(seen).toBe(true)
+        ;(toggle.element() as HTMLElement).click()
+        await expect.element(toggle).toHaveAttribute('aria-expanded', 'true')
+        await expect.poll(seen).toBe(true)
+      } finally {
+        await commands.emulateMedia({ reducedMotion: 'reduce' })
+        await page.viewport(1280, 800)
+      }
+    },
+  )
 
   // Folding takes the width, not the words: every section keeps its name,
   // under its icon.

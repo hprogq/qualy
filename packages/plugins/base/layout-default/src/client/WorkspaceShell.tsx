@@ -4,7 +4,7 @@ import { SectionNavigation, useSectionNavigation } from './section-navigation.ts
 import { type ReactNode, useMemo, useRef } from 'react'
 import { NavLink, Outlet, useLocation, useNavigation, useParams } from 'react-router'
 import { NamedIcon } from '@qualy/ui/named-icon'
-import { turnRail } from '@qualy/ui/rail'
+import { turnRail, useRailList } from '@qualy/ui/rail'
 import { PanelLeftIcon } from 'lucide-react'
 import * as stylex from '@stylexjs/stylex'
 import { a11yStyles } from '@qualy/ui/visually-hidden'
@@ -37,7 +37,6 @@ import { Skeleton } from '@qualy/ui/skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { useEnters } from '@qualy/ui/use-enters'
 import { useIsBelow } from '@qualy/ui/use-mobile'
-import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { setLayoutPreference, useLayoutPreference } from '@qualy/ui/layout-preferences'
 import { TopBar } from './TopBar.tsx'
 import { AppsBar, BottomBar, MOST_CELLS } from './BottomBar.tsx'
@@ -150,7 +149,7 @@ function RailLines({ children }: { children: ReactNode }) {
   const list = useRef<HTMLElement>(null)
   // drawn again as a navigation begins and as it lands, which is when an entry changes
   useNavigation()
-  useSlidingMark(list, { chosen: 'a:has([data-lit])', mark: '[data-rail-mark]', whole: true })
+  useRailList(list, { chosen: 'a:has([data-lit])', scrolls: true })
   return (
     <nav ref={list} data-testid="rail-entries" {...stylex.props(styles.railNav)}>
       {children}

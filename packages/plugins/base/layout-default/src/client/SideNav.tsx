@@ -44,19 +44,9 @@ const styles = stylex.create({
     transitionDuration: { default: '220ms', [REDUCE]: '0ms' },
     transitionTimingFunction: 'cubic-bezier(0.3, 0.8, 0.2, 1)',
   },
-  entries: {
-    minHeight: 0,
-    flexShrink: 1,
-    gap: 2,
-    overflowX: 'hidden',
-    overflowY: 'auto',
-    overscrollBehaviorY: 'none',
-    scrollbarWidth: 'none',
-    paddingBlockEnd: 12,
-  },
-  // for the first entry to turn into the paper as any other does
+  entries: { gap: 2 },
+  // with nothing over them they begin where the page beside them does
   first: { paddingBlockStart: 26 },
-  under: { paddingBlockStart: 12 },
   // slim, a group's name becomes the line between it and the group above,
   // which the first of them does not have
   heading: {
@@ -144,7 +134,8 @@ export function SideNav({
         {head}
         <RailList
           label={label}
-          xstyle={[styles.entries, head === undefined ? styles.first : styles.under]}
+          scrolls
+          xstyle={[styles.entries, head === undefined && styles.first]}
         >
           {groups.flatMap((group) => [
             ...(group.label === undefined
