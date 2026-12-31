@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
 import { useSlidingMark } from '../../hooks/use-sliding-mark.ts'
+import { marks } from '../../theme/marks.stylex.ts'
 import { tokens } from '../../theme/tokens.stylex.ts'
 import { rail as at } from './widths.stylex.ts'
 
@@ -68,6 +69,54 @@ const styles = stylex.create({
       ':has(> :is(a, button):focus-visible)': `inset 0 0 0 2px ${tokens.focusRing}`,
     },
   },
+  // a name with a line under it that says what is there now
+  tall: {
+    height: { default: 58, [at.slim]: 52 },
+    alignItems: { default: 'flex-start', [at.slim]: 'center' },
+    paddingBlockStart: { default: 9, [at.slim]: 0 },
+    paddingInlineStart: { default: 13, [at.slim]: 0 },
+    paddingInlineEnd: { default: 12, [at.slim]: 0 },
+    borderRadius: 11,
+  },
+  tallKey: {
+    display: { default: 'flex', [at.slim]: 'inline-flex' },
+    alignItems: { default: 'flex-start', [at.slim]: 'center' },
+    gap: { default: 12, [at.slim]: 5 },
+  },
+  tallIcon: { marginBlockStart: { default: 3, [at.slim]: 0 } },
+  words: {
+    display: 'block',
+    minWidth: 0,
+    flexGrow: { default: 1, [at.slim]: 0 },
+    maxWidth: '100%',
+  },
+  tallName: {
+    display: 'block',
+    lineHeight: { default: '21px', [at.slim]: '14px' },
+    fontWeight: { default: 500, [at.slim]: 400 },
+  },
+  under: {
+    display: { default: 'block', [at.slim]: 'none' },
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: 13,
+    lineHeight: '19px',
+    color: tokens.mutedForeground,
+    fontVariantNumeric: 'tabular-nums',
+  },
+  due: { color: tokens.warningForeground },
+  // folded there is no line to say it on, and a dot by the icon says that there is something
+  dueDot: {
+    position: 'absolute',
+    display: { default: 'none', [at.slim]: 'block' },
+    insetBlockStart: 8,
+    insetInlineEnd: 'calc(50% - 17px)',
+    width: 6,
+    height: 6,
+    borderRadius: '50%',
+    backgroundColor: marks.due,
+  },
   // over the entries beside it, whose ground its turns lie on
   chosen: {
     zIndex: 2,
@@ -108,6 +157,8 @@ const styles = stylex.create({
       backgroundImage: `radial-gradient(circle at 0 100%, transparent 9.7px, ${EDGE} 10.2px, ${EDGE} 10.8px, var(--rail-paper) 11.3px)`,
     },
   },
+  // outside a rail nobody has said what lies beside the list
+  join: { '--rail-paper': tokens.surface },
   // what is chosen goes on, on the sheet, set back from it
   inset: { '--rail-paper': tokens.surfaceInset },
   // The key's own box is stretched over the whole entry, so that another
@@ -229,6 +280,8 @@ export function RailEntry({
   inset = false,
   end,
   rides = false,
+  under,
+  due = false,
   words,
   onPick,
   link,
@@ -243,6 +296,10 @@ export function RailEntry({
   end?: ReactNode
   /** it must not be missed where there is no line either */
   rides?: boolean
+  /** what is there now, under its name; not said where the rail is folded */
+  under?: ReactNode
+  /** and that is something that wants to be seen to */
+  due?: boolean
   /** another ink for the name */
   words?: StyleXStyles
   onPick?: () => void
@@ -251,19 +308,37 @@ export function RailEntry({
   /** for a test to find it by */
   id: string
 }) {
+  const tall = under !== undefined
+  const name = (
+    <span
+      data-rail-part="name"
+      {...stylex.props(styles.label, tall && styles.tallName, chosen && styles.labelChosen, words)}
+    >
+      {label}
+    </span>
+  )
   const key = {
-    className: stylex.props(styles.key).className ?? '',
+    className: stylex.props(styles.key, tall && styles.tallKey).className ?? '',
     children: (
       <>
-        <span aria-hidden data-rail-part="" {...stylex.props(styles.icon)}>
+        <span aria-hidden data-rail-part="" {...stylex.props(styles.icon, tall && styles.tallIcon)}>
           {icon}
         </span>
-        <span
-          data-rail-part="name"
-          {...stylex.props(styles.label, chosen && styles.labelChosen, words)}
-        >
-          {label}
-        </span>
+        {tall ? (
+          <span {...stylex.props(styles.words)}>
+            {name}
+            <span
+              data-rail-under=""
+              title={typeof under === 'string' ? under : undefined}
+              {...stylex.props(styles.under, due && styles.due)}
+            >
+              {under}
+            </span>
+          </span>
+        ) : (
+          name
+        )}
+        {tall && due && <span aria-hidden {...stylex.props(styles.dueDot)} />}
       </>
     ),
   }
@@ -271,7 +346,7 @@ export function RailEntry({
     <div
       data-rail-entry={id}
       data-rail-chosen={chosen ? '' : undefined}
-      {...stylex.props(styles.entry, chosen && styles.chosen)}
+      {...stylex.props(styles.entry, tall && styles.tall, chosen && styles.chosen)}
     >
       {chosen && (
         <span aria-hidden data-rail-mark="" {...stylex.props(styles.mark, inset && styles.inset)} />
@@ -295,4 +370,13 @@ export function RailEntry({
       )}
     </div>
   )
+}
+
+/**
+ * The shape a chosen line goes over into its sheet with, for another list
+ * that stands on the page's ground beside one: it lies under the line, which
+ * ends as far short of the sheet as an entry does.
+ */
+export function RailJoin() {
+  return <span aria-hidden {...stylex.props(styles.join, styles.mark)} />
 }

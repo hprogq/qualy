@@ -1427,9 +1427,9 @@ describe('a press on the rail', () => {
 })
 
 describe('a screen’s own column, in the rail’s place', () => {
-  // A screen that has one thing open - one person on a roster - draws who it
-  // is in a column of its own beside its work, marked in its html, and the
-  // shell stands its rail down for as long as the column is there: the
+  // A screen that has one thing open - all there is of one question - draws a
+  // column of its own beside its work, marked in its html, and the shell
+  // stands its rail down for as long as the column is there: the
   // stylesheet's doing, so html a server drew is already laid out so.
   function Beside({ fills = false }: { fills?: boolean }) {
     const [holding, setHolding] = useState(true)
@@ -1488,12 +1488,16 @@ describe('a screen’s own column, in the rail’s place', () => {
     await expect.poll(gutter).toBeGreaterThan(0)
   })
 
-  it('keeps the strip on a window too narrow for a column beside the work', async () => {
+  it('takes the place of the folded rail as well, on a window as narrow as a tablet', async () => {
     await page.viewport(800, 900)
     try {
       await mount()
       const main = page.getByRole('main')
-      await expect.element(page.getByTestId('beside')).toBeVisible()
+      await expect.element(page.getByTestId('own-column')).toBeVisible()
+      await expect.element(page.getByTestId('workspace-rail')).not.toBeVisible()
+      await expect.poll(() => stripOf(main.element())).toBe(0)
+      await page.getByRole('button', { name: 'give back' }).click()
+      await expect.element(page.getByTestId('workspace-rail')).toBeVisible()
       await expect.poll(() => stripOf(main.element())).toBeGreaterThan(0)
     } finally {
       await page.viewport(1280, 800)

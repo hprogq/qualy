@@ -5,6 +5,7 @@ import * as stylex from '@stylexjs/stylex'
 import type { StyleXStyles } from '@stylexjs/stylex'
 
 import { tokens } from '../theme/tokens.stylex.ts'
+import { UnfoldKey } from './few.tsx'
 
 // Words somebody wrote, which may be a few or a page of them. More than the
 // lines there is room for wait behind a press, so that one long answer does
@@ -57,6 +58,7 @@ export function Folded({
   room,
   words,
   before,
+  keyed = false,
   xstyle,
 }: {
   text: string
@@ -71,6 +73,8 @@ export function Folded({
   words: FoldedWords
   /** what leads the first line, such as what the words are about */
   before?: ReactNode
+  /** it stands among parts that unfold, and its key is like theirs */
+  keyed?: boolean
   xstyle?: StyleXStyles
 }) {
   const [whole, setWhole] = useState(false)
@@ -95,7 +99,12 @@ export function Folded({
         {before}
         {text}
       </p>
-      {long && (
+      {long && keyed && (
+        <UnfoldKey open={whole} onPress={() => setWhole(!whole)}>
+          {whole ? words.less : words.more}
+        </UnfoldKey>
+      )}
+      {long && !keyed && (
         <button
           type="button"
           aria-expanded={whole}

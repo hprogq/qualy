@@ -236,10 +236,22 @@ export function RiseLine({
   name: ReactNode
   figure?: ReactNode
   mark?: ReactNode
-  onPick: () => void
+  /** missing for one that is only read */
+  onPick?: (() => void) | undefined
   id?: string
 }) {
-  return (
+  const words = (
+    <>
+      <span {...stylex.props(styles.lineName)}>{name}</span>
+      {mark}
+      <span {...stylex.props(styles.lineFigure)}>{figure}</span>
+    </>
+  )
+  return onPick === undefined ? (
+    <div data-slot="folio-line" data-line={id} {...stylex.props(styles.line)}>
+      {words}
+    </div>
+  ) : (
     <button
       type="button"
       data-slot="folio-line"
@@ -247,9 +259,7 @@ export function RiseLine({
       onClick={onPick}
       {...stylex.props(styles.line)}
     >
-      <span {...stylex.props(styles.lineName)}>{name}</span>
-      {mark}
-      <span {...stylex.props(styles.lineFigure)}>{figure}</span>
+      {words}
       <ChevronRightIcon aria-hidden {...stylex.props(styles.chevron)} />
     </button>
   )

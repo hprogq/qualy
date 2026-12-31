@@ -12,6 +12,8 @@ const FOOT_ROOM = `calc(${shell.bottomBarHeight} + env(safe-area-inset-bottom))`
 // and of itself on a window too narrow to give a working column 236px. A phone
 // has no rail to fold, and every rule that would reach one says so again.
 const SLIM = '@media (min-width: 768px) and (max-width: 1279.98px)'
+/** wherever there is a rail beside the page at all */
+const RAILED = '@media (min-width: 768px)'
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
 /** the edge of the paper, opaque: where two pieces of it meet they are one line, and not a darker one */
 const EDGE = `color-mix(in srgb, ${tokens.foreground} 11%, ${tokens.background})`
@@ -76,8 +78,8 @@ export const styles = stylex.create({
     animationFillMode: 'backwards',
   },
   aside: {
-    // A screen that stands something of its own beside its work - one
-    // person on a roster - draws that column itself, in the rail's place,
+    // A screen that stands something of its own beside its work - all there
+    // is of one question - draws that column itself, in the rail's place,
     // and the rail stands down while it does: the way back to the sections
     // is that screen's way out. Said in the screen's html, so the column and
     // not the rail is what a server drew.
@@ -86,7 +88,7 @@ export const styles = stylex.create({
       [breakpoints.phone]: 'grid',
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: null,
-        [breakpoints.desktop]: 'none',
+        [RAILED]: 'none',
       },
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: {
         default: 'none',
@@ -452,7 +454,8 @@ export const styles = stylex.create({
   },
   // The paper a page of the workspace stands on: an edge round the top of it,
   // running off the foot of the window. A screen that takes the whole window,
-  // or stands a column of its own in the rail's place, has its own edges.
+  // stands a column of its own in the rail's place or lays its paper itself
+  // (`Sheets`) has its own edges.
   main: {
     position: 'relative',
     zIndex: 1,
@@ -462,8 +465,9 @@ export const styles = stylex.create({
       [breakpoints.phone]: 0,
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: null,
-        [breakpoints.desktop]: 0,
+        [RAILED]: 0,
       },
+      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 0,
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
     },
     borderWidth: {
@@ -471,8 +475,9 @@ export const styles = stylex.create({
       [breakpoints.phone]: 0,
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: null,
-        [breakpoints.desktop]: 0,
+        [RAILED]: 0,
       },
+      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 0,
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
     },
     borderStyle: 'solid',
@@ -482,8 +487,9 @@ export const styles = stylex.create({
       [breakpoints.phone]: 0,
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: null,
-        [breakpoints.desktop]: 0,
+        [RAILED]: 0,
       },
+      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 0,
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 0,
     },
     backgroundColor: {
@@ -491,8 +497,9 @@ export const styles = stylex.create({
       [breakpoints.phone]: 'transparent',
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: null,
-        [breakpoints.desktop]: 'transparent',
+        [RAILED]: 'transparent',
       },
+      [stylex.when.ancestor(':has([data-screen-sheets])', shellRoot)]: 'transparent',
       [stylex.when.ancestor(':has([data-screen-cover])', shellRoot)]: 'transparent',
     },
     display: 'flex',
@@ -522,12 +529,12 @@ export const styles = stylex.create({
       default: 'stable',
       [stylex.when.ancestor(':has([data-screen-fill])', shellRoot)]: 'auto',
       // beside a column of its own a screen runs to the window's edge;
-      // only the gutter goes - a long account beside it still scrolls. A
-      // narrower window has no such column, and the rules above decide:
-      // a screen may be both, and fills the room there as well
+      // only the gutter goes - a long account beside it still scrolls. In the
+      // hand there is no such column, and the rules above decide: a screen
+      // may be both, and fills the room there as well
       [stylex.when.ancestor(':has([data-screen-aside])', shellRoot)]: {
         default: null,
-        [breakpoints.desktop]: 'auto',
+        [RAILED]: 'auto',
       },
     },
   },

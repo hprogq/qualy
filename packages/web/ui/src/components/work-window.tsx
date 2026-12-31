@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { XIcon } from 'lucide-react'
+import { ChevronLeftIcon, XIcon } from 'lucide-react'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { Button } from './button.tsx'
 import { Dialog, DialogContent, DialogTitle } from './dialog.tsx'
@@ -24,6 +24,8 @@ const styles = stylex.create({
     height: 'min(720px, calc(100dvh - 48px))',
     overflow: 'hidden',
   },
+  // as tall as what is in it, for as long as there is room
+  fits: { height: 'auto', maxHeight: 'min(720px, calc(100dvh - 48px))' },
   sheet: {
     height: '91dvh',
     overflow: 'hidden',
@@ -50,6 +52,14 @@ const styles = stylex.create({
     fontWeight: 600,
     letterSpacing: '-0.015em',
     whiteSpace: 'nowrap',
+  },
+  // a key before the title takes the margin the title would have had
+  back: {
+    width: 44,
+    height: 44,
+    flexShrink: 0,
+    marginInlineStart: { default: -14, [breakpoints.phone]: -12 },
+    marginInlineEnd: -10,
   },
   about: { display: 'flex', minWidth: 0, flexGrow: 1, alignItems: 'center', gap: 14 },
   close: {
@@ -117,6 +127,21 @@ const styles = stylex.create({
     minWidth: { default: 96, [breakpoints.phone]: '100%' },
   },
   cancel: { height: 38, display: { default: 'inline-flex', [breakpoints.phone]: 'none' } },
+  // in the hand the two answers share the foot
+  answer: {
+    display: 'inline-flex',
+    justifyContent: 'center',
+    height: { default: 38, [breakpoints.phone]: 48 },
+    flexGrow: { default: 0, [breakpoints.phone]: 1 },
+    flexShrink: 1,
+    flexBasis: { default: 'auto', [breakpoints.phone]: '30%' },
+  },
+  answered: {
+    minWidth: { default: 96, [breakpoints.phone]: 0 },
+    flexGrow: { default: 0, [breakpoints.phone]: 1 },
+    flexShrink: 1,
+    flexBasis: { default: 'auto', [breakpoints.phone]: '30%' },
+  },
 })
 
 export interface WorkFoot {
@@ -126,6 +151,8 @@ export interface WorkFoot {
   readonly key: string
   readonly disabled: boolean
   readonly onAct: () => void
+  /** what the way out is called where it is an answer as well: that it stays as it is */
+  readonly leave?: string | undefined
 }
 
 /** the halves and the act, under the head of the window */
@@ -150,7 +177,8 @@ export function WorkBody({
     readonly away?: boolean
   } | null
   second: { readonly name: string; readonly body: ReactNode; readonly away?: boolean } | null
-  foot: WorkFoot
+  /** null while there is nothing to be done yet: in the hand, with only the choice before the reader */
+  foot: WorkFoot | null
   onClose: () => void
 }) {
   return (
@@ -178,32 +206,38 @@ export function WorkBody({
           </section>
         )}
       </div>
-      <div {...stylex.props(styles.foot)}>
-        <span
-          data-testid="work-says"
-          {...stylex.props(
-            styles.says,
-            foot.ready && styles.ready,
-            foot.says === null && styles.silent,
-          )}
-        >
-          {foot.says}
-        </span>
-        <Button
-          variant="outline"
-          onClick={onClose}
-          className={stylex.props(styles.cancel).className}
-        >
-          {commonMessages.action_cancel()}
-        </Button>
-        <Button
-          disabled={foot.disabled}
-          onClick={foot.onAct}
-          className={stylex.props(styles.act).className}
-        >
-          {foot.key}
-        </Button>
-      </div>
+      {foot !== null && (
+        <div {...stylex.props(styles.foot)}>
+          <span
+            data-testid="work-says"
+            {...stylex.props(
+              styles.says,
+              foot.ready && styles.ready,
+              foot.says === null && styles.silent,
+            )}
+          >
+            {foot.says}
+          </span>
+          <Button
+            variant="outline"
+            onClick={onClose}
+            className={
+              stylex.props(styles.cancel, foot.leave !== undefined && styles.answer).className
+            }
+          >
+            {foot.leave ?? commonMessages.action_cancel()}
+          </Button>
+          <Button
+            disabled={foot.disabled}
+            onClick={foot.onAct}
+            className={
+              stylex.props(styles.act, foot.leave !== undefined && styles.answered).className
+            }
+          >
+            {foot.key}
+          </Button>
+        </div>
+      )}
     </>
   )
 }
@@ -215,6 +249,8 @@ export function WorkWindow({
   width,
   title,
   about,
+  fits = false,
+  onBack,
   onClose,
   children,
 }: {
@@ -226,6 +262,10 @@ export function WorkWindow({
   title: string
   /** what stands beside the title: which question it is about */
   about?: ReactNode
+  /** no taller than what is in it, where that does not change under the reader */
+  fits?: boolean
+  /** from what was opened in it back to what that was chosen from */
+  onBack?: (() => void) | undefined
   onClose: () => void
   children: ReactNode
 }) {
@@ -237,6 +277,17 @@ export function WorkWindow({
   const face = (
     <>
       <div {...stylex.props(styles.head)}>
+        {onBack !== undefined && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={commonMessages.action_back()}
+            onClick={onBack}
+            className={stylex.props(styles.back).className}
+          >
+            <ChevronLeftIcon aria-hidden size={20} />
+          </Button>
+        )}
         <Title className={stylex.props(styles.title).className}>{title}</Title>
         <div {...stylex.props(styles.about)}>{about}</div>
         <Button
@@ -271,7 +322,7 @@ export function WorkWindow({
         showCloseButton={false}
         restfulFocus
         data-testid={testId}
-        xstyle={styles.dialog}
+        xstyle={[styles.dialog, fits && styles.fits]}
       >
         {face}
       </DialogContent>

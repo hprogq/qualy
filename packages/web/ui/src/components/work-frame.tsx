@@ -3,15 +3,16 @@ import * as stylex from '@stylexjs/stylex'
 import { ColumnHandle } from './column-handle.tsx'
 import { Hints } from './hints.tsx'
 import { Rail } from './rail/index.ts'
+import { Sheets, type SheetsRoom } from './sheets.tsx'
 import { bench } from '../theme/bench.stylex.ts'
 import { layoutPreferenceRoot } from '../theme/layout-preference.stylex.ts'
-import { tokens } from '../theme/tokens.stylex.ts'
 
 // One thing in a page of its own, from a tablet up: its rail on the page's
 // ground, with everything there is of it, and beside it the sheet it is worked
-// on. How wide the rail stands is the reader's to say, and this browser
-// remembers it for every page like this: all of it is CSS over kept values, so
-// the first frame has it already.
+// on - and a second one beside that, where the page has one. How wide the rail
+// stands is the reader's to say, and this browser remembers it for every page
+// like this: all of it is CSS over kept values, so the first frame has it
+// already.
 
 const REDUCE = '@media (prefers-reduced-motion: reduce)'
 
@@ -46,29 +47,12 @@ const styles = stylex.create({
       [bench.slim]: 'none',
     },
   },
-  paper: {
-    position: 'relative',
-    zIndex: 1,
-    boxSizing: 'border-box',
-    display: 'flex',
-    minWidth: 0,
-    minHeight: 0,
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    flexDirection: 'column',
-    marginInlineEnd: 16,
-    borderWidth: '1px 1px 0',
-    borderStyle: 'solid',
-    borderColor: bench.edge,
-    borderRadius: '16px 16px 0 0',
-    overflow: 'hidden',
-    backgroundColor: tokens.surfaceInset,
-  },
 })
 
 export function WorkFrame({
   rail,
+  side,
+  beside = 'near',
   children,
   testId,
   status,
@@ -76,6 +60,9 @@ export function WorkFrame({
   pending = false,
 }: {
   readonly rail: ReactNode
+  /** a second sheet (`SideSheet`), and how much room the first one wants before it lies beside it */
+  readonly side?: ReactNode
+  readonly beside?: SheetsRoom
   readonly children: ReactNode
   /** of the whole, and with `-rail` after it of its rail */
   readonly testId: string
@@ -104,7 +91,9 @@ export function WorkFrame({
           label={labels.resize}
           xstyle={styles.railEdge}
         />
-        <div {...stylex.props(styles.paper)}>{children}</div>
+        <Sheets ground side={side} beside={beside}>
+          {children}
+        </Sheets>
       </div>
     </Hints>
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, useRef } from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon } from 'lucide-react'
 
@@ -427,14 +427,24 @@ export function ContentsHead({
 export function ContentsList({
   children,
   label,
+  follows,
   onAhead,
 }: {
   children: ReactNode
   label?: string
+  /**
+   * What is open, as a word that changes when it does, on a page where it is
+   * opened from elsewhere as well: its line comes into sight wherever it lies.
+   */
+  follows?: string
   /** somebody seems about to pick a line, by its id: what it opens can be read by then */
   onAhead?: ((id: string) => void) | undefined
 }) {
   const list = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (follows === undefined) return
+    list.current?.querySelector('[data-chosen]')?.scrollIntoView({ block: 'nearest' })
+  }, [follows])
   const ahead = useAhead('data-line', onAhead)
   useSlidingMark(list, { chosen: '[data-chosen]', mark: '[data-line-mark]', whole: true })
   return (
