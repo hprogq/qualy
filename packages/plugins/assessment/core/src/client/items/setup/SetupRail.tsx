@@ -74,7 +74,7 @@ export function SetupRail({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
   const revision = item?.currentRevision?.revisionNo
   return (
     <>
-      <div {...stylex.props(styles.head)}>
+      <div data-enters="start" {...stylex.props(styles.head)}>
         <RailBack
           label={m.items_tab()}
           xstyle={styles.backSlim}

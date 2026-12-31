@@ -255,7 +255,9 @@ export function SetupHead({
   return (
     <>
       <header {...stylex.props(styles.head)}>
-        <h1 {...stylex.props(styles.title)}>{leafName(leaf)}</h1>
+        <h1 key={leaf} data-enters="" {...stylex.props(styles.title)}>
+          {leafName(leaf)}
+        </h1>
         {note !== undefined && <p {...stylex.props(styles.note)}>{note}</p>}
         <span {...stylex.props(styles.space)} />
         {tools}

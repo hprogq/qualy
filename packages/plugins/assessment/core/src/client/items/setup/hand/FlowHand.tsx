@@ -264,7 +264,12 @@ function WayHand({
   const full = own.length >= MAX_STAGES_PER_ROUTE
   const sorts = sorting && own.length > 1
   return (
-    <section aria-label={name} data-testid={`way-${chain}`} {...stylex.props(styles.way)}>
+    <section
+      aria-label={name}
+      data-testid={`way-${chain}`}
+      data-enters=""
+      {...stylex.props(styles.way)}
+    >
       <header {...stylex.props(styles.head)}>
         <h2 {...stylex.props(styles.title)}>
           {name}

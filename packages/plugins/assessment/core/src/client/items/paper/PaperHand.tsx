@@ -467,6 +467,7 @@ export function PaperHand({
           cards.map(({ group, lines }) => (
             <section
               key={group?.id ?? 'loose'}
+              data-enters=""
               aria-label={group === null ? m.items_groupWhole() : groupNameOf(group.name)}
               {...stylex.props(styles.group, group === null && styles.loose)}
             >

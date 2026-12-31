@@ -166,6 +166,7 @@ function Home({ setup, onOpen }: { setup: Setup; onOpen: (panel: SetupPanel) => 
             type="button"
             data-leaf={leaf}
             onClick={() => onOpen(leaf)}
+            data-enters=""
             {...stylex.props(styles.row, leaf === 'versions' && styles.apart)}
           >
             <Icon aria-hidden {...stylex.props(styles.icon)} />

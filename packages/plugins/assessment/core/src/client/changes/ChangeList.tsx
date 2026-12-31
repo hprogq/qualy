@@ -158,7 +158,13 @@ export function ChangeList({
         </p>
       )}
       {changes.map(({ id, at, what, subject, lines, reason, by, kind }) => (
-        <div key={id} data-testid={testId} data-act={kind} {...stylex.props(styles.row)}>
+        <div
+          key={id}
+          data-testid={testId}
+          data-enters=""
+          data-act={kind}
+          {...stylex.props(styles.row)}
+        >
           <time dateTime={at} {...stylex.props(styles.when)}>
             {moment(Date.parse(at))}
           </time>

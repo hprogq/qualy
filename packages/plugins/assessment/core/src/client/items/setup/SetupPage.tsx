@@ -4,6 +4,7 @@ import { useLocation } from 'react-router'
 import { LoadFailure, UiSlot, useAssistantLocation } from '@qualy/web-runtime'
 import { AtWidth } from '@qualy/ui/at-width'
 import { ConfirmDialog } from '@qualy/ui/admin'
+import { Enters } from '@qualy/ui/enters'
 import { FolioSheet } from '@qualy/ui/folio'
 import { useLingering } from '@qualy/ui/use-lingering'
 import * as commonMessages from '@qualy/web-i18n/messages'
@@ -19,6 +20,7 @@ import { draftOf } from '../editor/draft/reading.ts'
 import type { Draft } from '../editor/draft/shape.ts'
 import { useProposal } from '../editor/use-proposal.ts'
 import { useQuestion } from '../editor/use-question.ts'
+import { setupEntering } from '../entering.ts'
 import type { ItemOptions } from '../options.ts'
 import type { Ask } from '../paper/asks.ts'
 import type { PaperEdits } from '../paper/use-edits.ts'
@@ -311,12 +313,14 @@ function Opened({
   )
   return (
     <>
-      <AtWidth from={768}>
-        <SetupFrame setup={setup} leaf={leafOf(panel)} />
-      </AtWidth>
-      <AtWidth below={768}>
-        <SetupHand setup={setup} panel={panel} />
-      </AtWidth>
+      <Enters turn={panel} {...setupEntering}>
+        <AtWidth from={768}>
+          <SetupFrame setup={setup} leaf={leafOf(panel)} />
+        </AtWidth>
+        <AtWidth below={768}>
+          <SetupHand setup={setup} panel={panel} />
+        </AtWidth>
+      </Enters>
       {reviewed !== null && <UiSlot token={questionReviewSlot} context={reviewed} />}
       {restoring !== null && (
         <UiSlot

@@ -14,6 +14,7 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
+import { Enters } from '@qualy/ui/enters'
 import { Folio, FolioSheet } from '@qualy/ui/folio'
 import { Nothing } from '@qualy/ui/nothing'
 import { Sheets } from '@qualy/ui/sheets'
@@ -27,6 +28,7 @@ import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { useStepInto } from '../contents/use-step-into.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { useLayersAhead } from '../use-layers-ahead.ts'
+import { paperEntering } from './entering.ts'
 import { itemKey } from './question-keys.ts'
 import { AllSheet } from './paper/AllSheet.tsx'
 import type { Ask, PaperAsk } from './paper/asks.ts'
@@ -209,6 +211,9 @@ function Paper({ batch }: { batch: BatchDto }) {
     )
   }
 
+  /** what is open, as a word that changes when it does */
+  const openedAt =
+    place.view === 'group' ? place.groupId : place.view === 'question' ? place.itemId : place.view
   const pages =
     place.view === 'setup' ? (
       <SetupPage
@@ -219,7 +224,7 @@ function Paper({ batch }: { batch: BatchDto }) {
         {...{ work, go, ask, edits, preview, readOver }}
       />
     ) : (
-      <>
+      <Enters turn={openedAt} {...paperEntering}>
         <AtWidth from={768}>
           <Sheets
             beside="wide"
@@ -237,13 +242,7 @@ function Paper({ batch }: { batch: BatchDto }) {
             }
           >
             <Folio
-              opened={
-                place.view === 'group'
-                  ? place.groupId
-                  : place.view === 'question'
-                    ? place.itemId
-                    : place.view
-              }
+              opened={openedAt}
               label={m.paper_contents()}
               {...(tree.root === undefined
                 ? {}
@@ -292,7 +291,7 @@ function Paper({ batch }: { batch: BatchDto }) {
             )}
           </Folio>
         </AtWidth>
-      </>
+      </Enters>
     )
 
   return (

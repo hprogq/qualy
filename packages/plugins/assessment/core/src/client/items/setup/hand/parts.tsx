@@ -106,7 +106,7 @@ export function HandPart({
   children: ReactNode
 }) {
   return (
-    <section {...stylex.props(styles.part)}>
+    <section data-enters="" {...stylex.props(styles.part)}>
       <h2 {...stylex.props(styles.heading)}>
         {name}
         {owes !== undefined && <span {...stylex.props(styles.owes)}>{owes}</span>}

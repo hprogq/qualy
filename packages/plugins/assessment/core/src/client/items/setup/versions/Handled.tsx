@@ -119,7 +119,7 @@ export function HandledPart({ handled }: { handled: VersionRecord['handled'] }) 
           ...(handled.scoring === null ? [] : scoringWords(handled.scoring)),
         ]
   return (
-    <section data-testid="version-handled" {...stylex.props(styles.done)}>
+    <section data-testid="version-handled" data-enters="" {...stylex.props(styles.done)}>
       <h3 {...stylex.props(styles.title)}>{m.versions_done()}</h3>
       {told.length === 0 ? (
         <p {...stylex.props(styles.nothing)}>{m.versions_doneNothing()}</p>

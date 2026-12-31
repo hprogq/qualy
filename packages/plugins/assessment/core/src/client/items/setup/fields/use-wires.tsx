@@ -8,6 +8,7 @@ import {
 } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { marks } from '@qualy/ui/theme/marks.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { setupPage } from '../shape.stylex.ts'
 
 // A thin line from what is handed over to where it arrives in the next list.
@@ -56,6 +57,8 @@ const styles = stylex.create({
   endHot: { fill: marks.settled },
   // several that are drawn at once are drawn one after another
   after: (ms: number) => ({ animationDelay: `${String(ms)}ms` }),
+  // on the first screen of a document they are there with the rows they are about
+  stands: { animationName: 'none' },
 })
 
 export interface Wire {
@@ -78,12 +81,16 @@ const path = (x1: number, y1: number, edge: number, x2: number, y2: number): str
     : `M${String(round(x1))} ${String(round(y1))}H${String(round(edge))}C${String(round(edge + bend))} ${String(round(y1))} ${String(round(x2 - bend))} ${String(round(y2))} ${String(round(x2))} ${String(round(y2))}`
 }
 
+/** the lists come onto the page first (`Enters`), and then what goes between them */
+const LEAD_MS = 260
+
 export const useWires = (
   board: RefObject<HTMLElement | null>,
   wires: readonly Wire[],
   hot: string | null,
 ): { readonly drawing: ReactNode; readonly follow: (ms?: number) => void } => {
   const svg = useRef<SVGSVGElement>(null)
+  const enters = useEnters()
   const latest = useRef(wires)
   latest.current = wires
   const draw = useCallback(() => {
@@ -169,10 +176,13 @@ export const useWires = (
     follow,
     drawing: (
       <svg ref={svg} aria-hidden {...stylex.props(styles.wires)}>
-        {wires.map((wire) => {
+        {wires.map((wire, at) => {
           const { key, of, leaving } = wire
           const mine = hot === of
-          const delay = wire.fresh ? Math.min(fresh.indexOf(wire) * 26, 800) : 0
+          const stands = !wire.fresh && !enters && styles.stands
+          const delay = wire.fresh
+            ? Math.min(fresh.indexOf(wire) * 26, 800)
+            : LEAD_MS + Math.min(at * 34, 700)
           return (
             <g
               key={key}
@@ -185,11 +195,16 @@ export const useWires = (
             >
               <path
                 pathLength={1}
-                {...stylex.props(styles.line, mine && styles.lineHot, styles.after(delay))}
+                {...stylex.props(styles.line, mine && styles.lineHot, styles.after(delay), stands)}
               />
               <circle
                 r={3.5}
-                {...stylex.props(styles.end, mine && styles.endHot, styles.after(delay + 300))}
+                {...stylex.props(
+                  styles.end,
+                  mine && styles.endHot,
+                  styles.after(delay + 300),
+                  stands,
+                )}
               />
             </g>
           )

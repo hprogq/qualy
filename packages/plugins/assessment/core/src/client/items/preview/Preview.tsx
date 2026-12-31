@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PanelRightCloseIcon } from 'lucide-react'
 import { FolioRise, FolioTabs } from '@qualy/ui/folio'
@@ -7,6 +7,7 @@ import { ScrollArea } from '@qualy/ui/scroll-area'
 import { SideSheet } from '@qualy/ui/sheets'
 import { Tabs } from '@qualy/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@qualy/ui/toggle-group'
+import { useEnters } from '@qualy/ui/use-enters'
 import type { Placement } from '../paper.ts'
 import type { EditorProblem } from '../editor/draft/problem.ts'
 import type { Previewed } from './previewed.ts'
@@ -86,14 +87,21 @@ const useParts = (
 /** beside the page where there is room for it, and over it where there is not */
 export function PreviewSheet({ given, desk }: { given: PreviewGiven; desk: PreviewDesk }) {
   const { tab, body, foot } = useParts(given, desk, false)
+  // Brought by the page it stands beside, it comes with that page; from then on
+  // it is there, whichever of them is gone to.
+  const enters = useEnters()
+  const [brought, setBrought] = useState(enters && desk.open === undefined)
   return (
     <SideSheet
       label={m.preview_title()}
       testId="preview"
       // it is there by itself as long as nobody has put it anywhere
       roomy={desk.open === undefined}
-      comes={desk.comes}
-      onCame={desk.came}
+      comes={desk.comes || brought}
+      onCame={() => {
+        setBrought(false)
+        desk.came()
+      }}
       onEscape={() => desk.setOpen(false)}
     >
       <header {...stylex.props(styles.head)}>

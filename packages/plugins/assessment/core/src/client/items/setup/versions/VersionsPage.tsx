@@ -29,7 +29,7 @@ export function VersionLine({
   onLook: () => void
 }) {
   return (
-    <li {...stylex.props(styles.item, chosen && styles.chosen)}>
+    <li data-enters="" {...stylex.props(styles.item, chosen && styles.chosen)}>
       {chosen && <RailJoin />}
       <button
         type="button"

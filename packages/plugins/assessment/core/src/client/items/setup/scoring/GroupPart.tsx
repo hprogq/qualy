@@ -115,7 +115,12 @@ export function GroupPart({
   // the one the pointer is on is shown on the ring before it is chosen
   const [near, setNear] = useState<string | null>(null)
   return (
-    <aside aria-labelledby={seat} data-testid="setup-group" {...stylex.props(styles.part)}>
+    <aside
+      aria-labelledby={seat}
+      data-testid="setup-group"
+      data-enters=""
+      {...stylex.props(styles.part)}
+    >
       <h2 id={seat} {...stylex.props(styles.heading)}>
         {m.items_fieldGroup()}
         {owes !== undefined && <span {...stylex.props(styles.owes)}>{owes}</span>}

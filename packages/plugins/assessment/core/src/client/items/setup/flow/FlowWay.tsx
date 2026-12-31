@@ -373,11 +373,11 @@ export function FlowWay({
   const full = steps.length >= MAX_STAGES_PER_ROUTE
   return (
     <section aria-label={name} data-testid={`way-${chain}`} {...stylex.props(styles.way)}>
-      <h2 {...stylex.props(styles.heading)}>
+      <h2 data-enters="" {...stylex.props(styles.heading)}>
         {name}
         {steps.length > 0 && <span {...stylex.props(styles.count)}>{steps.length}</span>}
       </h2>
-      <div {...stylex.props(styles.stop, styles.first)}>
+      <div data-enters="" {...stylex.props(styles.stop, styles.first)}>
         <span aria-hidden {...stylex.props(styles.node, styles.nodeFrom)}>
           <ArrowUpIcon {...stylex.props(styles.glyph)} />
         </span>
@@ -399,6 +399,7 @@ export function FlowWay({
               key={step.key}
               ref={order.seat(step.key)}
               data-testid="flow-step"
+              data-enters=""
               data-step={step.key}
               {...stylex.props(styles.slot, held && styles.carried)}
             >
@@ -499,6 +500,7 @@ export function FlowWay({
         <button
           type="button"
           data-testid={`step-add-${chain}`}
+          data-enters=""
           disabled={full}
           onClick={(event) => onInsert(event, steps.length)}
           {...stylex.props(stylex.defaultMarker(), styles.stop, styles.adds)}
@@ -514,7 +516,7 @@ export function FlowWay({
           </span>
         </button>
       )}
-      <div {...stylex.props(styles.stop, styles.last)}>
+      <div data-enters="" {...stylex.props(styles.stop, styles.last)}>
         <span
           aria-hidden
           {...stylex.props(

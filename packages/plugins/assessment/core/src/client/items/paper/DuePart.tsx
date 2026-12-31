@@ -127,7 +127,7 @@ export function DuePart({ work, ask }: { work: PaperWork; ask: Ask }) {
       {work.dues.map((due) => {
         const says = saysOf(work, due, listed)
         return (
-          <li key={due.key} data-due={due.kind} {...stylex.props(styles.seat)}>
+          <li key={due.key} data-enters="" data-due={due.kind} {...stylex.props(styles.seat)}>
             <button
               type="button"
               aria-haspopup="dialog"
