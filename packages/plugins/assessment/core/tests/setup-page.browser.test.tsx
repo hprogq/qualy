@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { commands, page, userEvent } from 'vitest/browser'
 import { renderHook } from 'vitest-browser-react'
 import { useAssistant } from '@qualy/web-runtime'
 import { addressNow } from './support/screen.tsx'
@@ -70,6 +70,43 @@ describe('the pages of a question', () => {
     await page.getByTestId('setup-back').click()
     await expect.element(page.getByTestId('question-body')).toBeVisible()
     expect(addressNow()).not.toContain('panel=')
+  })
+
+  it('have only what is drawn on them move as they are gone to, and never their words', async () => {
+    await commands.emulateMedia({ reducedMotion: 'no-preference' })
+    const began: Element[] = []
+    const hear = (event: AnimationEvent) => began.push(event.target as Element)
+    /** what has begun to move since it was last asked for */
+    const moved = async () => {
+      // longer than the last piece of a ring waits for its turn
+      await new Promise((resolve) => setTimeout(resolve, 600))
+      const names = began
+        .splice(0)
+        .map((one) =>
+          one.closest('svg') === null ? (one.getAttribute('data-slot') ?? one.outerHTML) : 'drawn',
+        )
+      return [...new Set(names)]
+    }
+    await setUp()
+    await moved()
+    document.addEventListener('animationstart', hear, true)
+    try {
+      // the ring of the groups is inked round
+      await turnTo('scoring')
+      expect(await moved()).toEqual(['drawn'])
+      // the preview opens by itself, as it does for whoever opens it
+      await turnTo('review')
+      expect(await moved()).toEqual(['side-sheet'])
+      await turnTo('versions')
+      expect(await moved()).toEqual([])
+      // and back on the question all of it is simply there, its contents too
+      await page.getByTestId('setup-back').click()
+      await expect.element(page.getByTestId('question-body')).toBeVisible()
+      expect(await moved()).toEqual([])
+    } finally {
+      document.removeEventListener('animationstart', hear, true)
+      await commands.emulateMedia({ reducedMotion: 'reduce' })
+    }
   })
 
   it('are opened by an address, in the words older ones used too', async () => {

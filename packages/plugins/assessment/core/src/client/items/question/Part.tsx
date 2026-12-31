@@ -57,7 +57,7 @@ export function Part({
   'data-testid'?: string
 }) {
   return (
-    <section aria-label={name} data-enters="" {...marks} {...stylex.props(styles.part)}>
+    <section aria-label={name} {...marks} {...stylex.props(styles.part)}>
       <div {...stylex.props(styles.head)}>
         <h3 {...stylex.props(styles.name)}>{name}</h3>
         {onEdit !== undefined && (

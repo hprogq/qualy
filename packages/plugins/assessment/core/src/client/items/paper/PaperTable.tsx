@@ -2,6 +2,7 @@ import { type MouseEvent, type ReactNode, useMemo } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, GripVerticalIcon, TriangleAlertIcon } from 'lucide-react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useArrival } from '@qualy/ui/use-arrival'
 import { Marked } from '@qualy/web-table/marked'
 import { useList } from '@qualy/web-i18n'
 import { trimAmount } from '../../entry/model.ts'
@@ -128,6 +129,7 @@ export function PaperTable({
 }) {
   const { tree } = work
   const { folded } = folds
+  const arrival = useArrival()
   const rows = useMemo(() => paperRows(tree, from, { find, folded }), [tree, from, find, folded])
   if (rows.length === 0) {
     return find.trim() === '' && empty !== undefined ? (
@@ -143,7 +145,7 @@ export function PaperTable({
       role="table"
       aria-label={m.items_tab()}
       data-testid="paper-table"
-      {...stylex.props(lines.room)}
+      {...stylex.props(lines.room, arrival)}
     >
       <div role="row" {...stylex.props(lines.head, styles.columns)}>
         <span role="columnheader">{m.items_name()}</span>

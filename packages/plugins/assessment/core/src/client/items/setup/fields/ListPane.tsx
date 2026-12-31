@@ -37,7 +37,6 @@ export function ListPane({
 }) {
   return (
     <section
-      data-enters=""
       data-pane={part}
       data-testid={`fields-${part}`}
       aria-label={name}

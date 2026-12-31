@@ -81,9 +81,6 @@ const path = (x1: number, y1: number, edge: number, x2: number, y2: number): str
     : `M${String(round(x1))} ${String(round(y1))}H${String(round(edge))}C${String(round(edge + bend))} ${String(round(y1))} ${String(round(x2 - bend))} ${String(round(y2))} ${String(round(x2))} ${String(round(y2))}`
 }
 
-/** the lists come onto the page first (`Enters`), and then what goes between them */
-const LEAD_MS = 260
-
 export const useWires = (
   board: RefObject<HTMLElement | null>,
   wires: readonly Wire[],
@@ -171,18 +168,19 @@ export const useWires = (
     }
   }, [board, follow])
 
-  const fresh = wires.filter((wire) => wire.fresh)
+  /** those that came with the page, and those that were added to it, each from the first of them on */
+  const [first, fresh] = [wires.filter((wire) => !wire.fresh), wires.filter((wire) => wire.fresh)]
   return {
     follow,
     drawing: (
       <svg ref={svg} aria-hidden {...stylex.props(styles.wires)}>
-        {wires.map((wire, at) => {
+        {wires.map((wire) => {
           const { key, of, leaving } = wire
           const mine = hot === of
-          const stands = !wire.fresh && !enters && styles.stands
           const delay = wire.fresh
             ? Math.min(fresh.indexOf(wire) * 26, 800)
-            : LEAD_MS + Math.min(at * 34, 700)
+            : Math.min(first.indexOf(wire) * 26, 420)
+          const stands = !wire.fresh && !enters && styles.stands
           return (
             <g
               key={key}

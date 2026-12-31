@@ -578,7 +578,7 @@ export function FieldsHand({
           mayPick && <TextKey onClick={() => pick(new Set())}>{m.setup_pick()}</TextKey>
         )}
       </HandStrip>
-      <div data-enters="" {...stylex.props(styles.rows)}>
+      <div {...stylex.props(styles.rows)}>
         {one === 'parameters' ? (
           !chosen ? (
             <div {...stylex.props(styles.none)}>

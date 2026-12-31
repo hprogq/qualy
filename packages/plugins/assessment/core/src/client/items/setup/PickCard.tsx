@@ -140,7 +140,6 @@ export function PickCard({
   const tall = type === 'radio'
   return (
     <label
-      data-enters=""
       data-pick={value}
       data-chosen={chosen || undefined}
       {...stylex.props(

@@ -117,12 +117,7 @@ function ChangeRow({ change: { kind, name, from, to } }: { change: QuestionChang
 
 function Part({ part, children }: { part: SetupPart; children: ReactNode }) {
   return (
-    <section
-      data-testid="changed-part"
-      data-enters=""
-      data-part={part}
-      {...stylex.props(styles.part)}
-    >
+    <section data-testid="changed-part" data-part={part} {...stylex.props(styles.part)}>
       <h3 {...stylex.props(styles.name)}>{leafName(part)}</h3>
       <ul {...stylex.props(styles.rows)}>{children}</ul>
     </section>

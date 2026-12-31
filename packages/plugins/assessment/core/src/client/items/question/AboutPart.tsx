@@ -57,7 +57,7 @@ export function AboutPart({
   const used = item.status !== 'draft'
   const claims = standing?.claims
   return (
-    <div data-testid="question-about" data-enters="" {...stylex.props(styles.about)}>
+    <div data-testid="question-about" {...stylex.props(styles.about)}>
       <FactList
         of={[
           !isAutomatic(item) && [

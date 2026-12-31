@@ -14,8 +14,8 @@ import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
 import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
-import { Enters } from '@qualy/ui/enters'
 import { Folio, FolioSheet } from '@qualy/ui/folio'
+import { FreshPage } from '@qualy/ui/fresh-page'
 import { Nothing } from '@qualy/ui/nothing'
 import { Sheets } from '@qualy/ui/sheets'
 import { useLingering } from '@qualy/ui/use-lingering'
@@ -28,7 +28,6 @@ import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { useStepInto } from '../contents/use-step-into.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { useLayersAhead } from '../use-layers-ahead.ts'
-import { paperEntering } from './entering.ts'
 import { itemKey } from './question-keys.ts'
 import { AllSheet } from './paper/AllSheet.tsx'
 import type { Ask, PaperAsk } from './paper/asks.ts'
@@ -211,9 +210,6 @@ function Paper({ batch }: { batch: BatchDto }) {
     )
   }
 
-  /** what is open, as a word that changes when it does */
-  const openedAt =
-    place.view === 'group' ? place.groupId : place.view === 'question' ? place.itemId : place.view
   const pages =
     place.view === 'setup' ? (
       <SetupPage
@@ -224,7 +220,8 @@ function Paper({ batch }: { batch: BatchDto }) {
         {...{ work, go, ask, edits, preview, readOver }}
       />
     ) : (
-      <Enters turn={openedAt} {...paperEntering}>
+      // back from where a question is set up, all of it is there again at once
+      <FreshPage>
         <AtWidth from={768}>
           <Sheets
             beside="wide"
@@ -242,7 +239,13 @@ function Paper({ batch }: { batch: BatchDto }) {
             }
           >
             <Folio
-              opened={openedAt}
+              opened={
+                place.view === 'group'
+                  ? place.groupId
+                  : place.view === 'question'
+                    ? place.itemId
+                    : place.view
+              }
               label={m.paper_contents()}
               {...(tree.root === undefined
                 ? {}
@@ -291,7 +294,7 @@ function Paper({ batch }: { batch: BatchDto }) {
             )}
           </Folio>
         </AtWidth>
-      </Enters>
+      </FreshPage>
     )
 
   return (

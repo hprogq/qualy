@@ -228,7 +228,7 @@ export function BasicsPage({ setup }: { setup: Setup }) {
 
   return (
     <PageRoom measured>
-      <label data-enters="" {...stylex.props(styles.field)}>
+      <label {...stylex.props(styles.field)}>
         <span {...stylex.props(styles.label)}>{m.setup_name()}</span>
         <span {...stylex.props(styles.line, unnamed !== undefined && styles.missing)}>
           <Written
@@ -244,7 +244,7 @@ export function BasicsPage({ setup }: { setup: Setup }) {
           />
         </span>
       </label>
-      <label data-enters="" {...stylex.props(styles.field)}>
+      <label {...stylex.props(styles.field)}>
         <span {...stylex.props(styles.label)}>{m.setup_describe()}</span>
         <span {...stylex.props(styles.line)}>
           <Written
@@ -258,7 +258,7 @@ export function BasicsPage({ setup }: { setup: Setup }) {
         </span>
       </label>
       <section {...stylex.props(styles.part)}>
-        <h2 id={`${seat}-mode`} data-enters="" {...stylex.props(styles.heading)}>
+        <h2 id={`${seat}-mode`} {...stylex.props(styles.heading)}>
           {m.items_mode()}
           {mode !== undefined ? (
             <span {...stylex.props(styles.owes)}>{problemWords(mode)}</span>
@@ -292,7 +292,7 @@ export function BasicsPage({ setup }: { setup: Setup }) {
       </section>
       {draft.mode !== 'automatic' && (
         <section {...stylex.props(styles.part)}>
-          <h2 id={`${seat}-doors`} data-enters="" {...stylex.props(styles.heading)}>
+          <h2 id={`${seat}-doors`} {...stylex.props(styles.heading)}>
             {m.items_channels()}
             <span {...stylex.props(styles.note)}>{m.setup_severalMay()}</span>
             {doors !== undefined && (

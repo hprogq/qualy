@@ -44,7 +44,7 @@ export function SetupSection({
   children: ReactNode
 }) {
   return (
-    <section data-enters="" {...stylex.props(styles.part)}>
+    <section {...stylex.props(styles.part)}>
       <h2 {...stylex.props(styles.heading)}>
         {name}
         {owes !== undefined && (

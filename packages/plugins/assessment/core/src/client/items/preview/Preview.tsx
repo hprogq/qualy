@@ -87,8 +87,8 @@ const useParts = (
 /** beside the page where there is room for it, and over it where there is not */
 export function PreviewSheet({ given, desk }: { given: PreviewGiven; desk: PreviewDesk }) {
   const { tab, body, foot } = useParts(given, desk, false)
-  // Brought by the page it stands beside, it comes with that page; from then on
-  // it is there, whichever of them is gone to.
+  // Opened by the page it stands beside, it comes as it does for whoever opens
+  // it; from then on it is there, whichever of them is gone to.
   const enters = useEnters()
   const [brought, setBrought] = useState(enters && desk.open === undefined)
   return (

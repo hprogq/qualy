@@ -149,7 +149,7 @@ const styles = stylex.create({
 function Part({ name, note, tools, children }: QuestionBasisPart) {
   const id = useId()
   return (
-    <section aria-labelledby={id} data-enters="" {...stylex.props(styles.part)}>
+    <section aria-labelledby={id} {...stylex.props(styles.part)}>
       <h2 id={id} {...stylex.props(styles.name)}>
         {name}
         {note !== undefined && <span {...stylex.props(styles.note)}>{note}</span>}

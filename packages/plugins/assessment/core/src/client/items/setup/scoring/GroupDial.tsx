@@ -1,5 +1,6 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
+import { useEnters } from '@qualy/ui/use-enters'
 import { trimAmount } from '../../../entry/model.ts'
 import type { TreeGroup } from '../../paper.ts'
 import type { PaperTree } from '../../paper/tree.ts'
@@ -9,11 +10,19 @@ import * as m from '#messages'
 
 // All the points of a round as a ring of short pieces, a piece for so many
 // points, with a gap between one group and the next: those of the group that
-// is meant are in ink.
+// is meant are in ink. On a page that is gone to they are inked one after
+// another, as every ring of the product is drawn round.
 
 const PIECES = 60
 const GAP = 0.05
 const TURN = 2 * Math.PI
+const REDUCE = '@media (prefers-reduced-motion: reduce)'
+/** how long the last of them waits for its turn, however many there are */
+const ROUND_MS = 420
+
+const inked = stylex.keyframes({
+  from: { fill: `color-mix(in oklab, ${tokens.foreground} 9%, transparent)` },
+})
 
 const styles = stylex.create({
   seat: {
@@ -31,6 +40,13 @@ const styles = stylex.create({
   beside: { fill: `color-mix(in oklab, ${tokens.foreground} 28%, transparent)` },
   meant: { fill: tokens.foreground },
   later: (at: number) => ({ transitionDelay: `${String(at * 5)}ms` }),
+  comes: (at: number, of: number) => ({
+    animationName: { default: inked, [REDUCE]: 'none' },
+    animationDuration: '160ms',
+    animationDelay: `${String(Math.round((ROUND_MS * at) / of))}ms`,
+    animationTimingFunction: 'ease-out',
+    animationFillMode: 'backwards',
+  }),
   middle: {
     position: 'absolute',
     display: 'flex',
@@ -67,6 +83,7 @@ const sector = (from: number, to: number): string =>
   `M${at(100, from)}A100 100 0 0 1 ${at(100, to)}L${at(75, to)}A75 75 0 0 0 ${at(75, from)}Z`
 
 export function GroupDial({ tree, at: groupId }: { tree: PaperTree; at: string }) {
+  const enters = useEnters()
   const { root } = tree
   const meant = tree.groupOf(groupId)
   const kids = root === undefined ? [] : tree.kidsOf(root.id)
@@ -106,14 +123,24 @@ export function GroupDial({ tree, at: groupId }: { tree: PaperTree; at: string }
       d: sector(from + piece * each + 0.015, from + (piece + 1) * each - 0.015),
       look: piece < dark ? styles.meant : inside ? styles.beside : undefined,
       piece,
+      count,
     }))
   })
   const figure = meant?.cap == null ? m.setup_unlimited() : trimAmount(meant.cap)
   return (
     <div aria-hidden {...stylex.props(styles.seat)}>
       <svg viewBox="-104 -104 208 208" width={196} height={196} {...stylex.props(styles.ring)}>
-        {pieces.map(({ key, d, look, piece }) => (
-          <path key={key} d={d} {...stylex.props(styles.piece, look, styles.later(piece))} />
+        {pieces.map(({ key, d, look, piece, count }) => (
+          <path
+            key={key}
+            d={d}
+            {...stylex.props(
+              styles.piece,
+              look,
+              styles.later(piece),
+              enters && look !== undefined && styles.comes(piece, count),
+            )}
+          />
         ))}
       </svg>
       {meant !== undefined && (

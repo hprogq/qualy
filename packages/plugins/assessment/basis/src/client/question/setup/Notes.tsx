@@ -376,7 +376,7 @@ export function Notes({
     )
   return (
     <div data-testid="question-notes" {...stylex.props(styles.notes)}>
-      <header data-enters="" {...stylex.props(styles.head)}>
+      <header {...stylex.props(styles.head)}>
         <h2 {...stylex.props(styles.title)}>
           {m.points_title()}
           {points.length > 0 && <span {...stylex.props(styles.count)}>{points.length}</span>}
@@ -422,7 +422,7 @@ export function Notes({
         />
       ))}
       {shared.length > 0 && (
-        <section aria-label={m.note_round()} data-enters="" {...stylex.props(styles.round)}>
+        <section aria-label={m.note_round()} {...stylex.props(styles.round)}>
           <h3 {...stylex.props(styles.heading)}>
             {m.note_round()}
             <span {...stylex.props(styles.roundSays)}>
@@ -513,12 +513,7 @@ function Points({
   }
   if (readOnly && points.length === 0) return null
   return (
-    <section
-      aria-label={name}
-      data-testid={`notes-${kind}`}
-      data-enters=""
-      {...stylex.props(styles.list)}
-    >
+    <section aria-label={name} data-testid={`notes-${kind}`} {...stylex.props(styles.list)}>
       <h3 {...stylex.props(styles.heading)}>
         {name}
         <span {...stylex.props(styles.headingSays)}>{says}</span>

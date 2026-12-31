@@ -66,7 +66,7 @@ export const useVersionPages = (setup: Setup) => {
         unsaved !== null &&
         newest !== undefined && (
           <>
-            <header data-enters="" {...stylex.props(styles.head)}>
+            <header {...stylex.props(styles.head)}>
               <div {...stylex.props(styles.titled)}>
                 <h2 {...stylex.props(styles.title)}>
                   {question.proposed?.title ?? m.versions_unsaved()}
@@ -99,7 +99,7 @@ export const useVersionPages = (setup: Setup) => {
     const { record, compared, first } = version
     return (
       <>
-        <header data-enters="" {...stylex.props(styles.head)}>
+        <header {...stylex.props(styles.head)}>
           <div {...stylex.props(styles.titled)}>
             <h2 {...stylex.props(styles.title)}>
               {m.items_versionNo({ no: record.revisionNo })}
@@ -256,7 +256,7 @@ function Began({ setup, version: { draft, record } }: { setup: Setup; version: V
     },
   })
   return (
-    <section data-enters="" {...stylex.props(styles.began)}>
+    <section {...stylex.props(styles.began)}>
       <h3 {...stylex.props(styles.beganName)}>{m.versions_first()}</h3>
       <dl {...stylex.props(styles.beganRows)}>
         {PARTS.map((part) => (
