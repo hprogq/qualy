@@ -359,6 +359,34 @@ describe('what goes with a message', () => {
   })
 })
 
+describe('a conversation that takes a moment to come', () => {
+  it('has a place held for it, and none once it is there', async () => {
+    const of = talk({ entries: [said('有哪些会议室？'), wrote('有两间。')] })
+    let come = () => undefined as void
+    const here = new Promise<void>((resolve) => {
+      come = resolve
+    })
+    await show(of, {
+      assistant: {
+        getConversation: (asked: Parameters<typeof of.read>[0]) =>
+          Effect.andThen(
+            Effect.promise(() => here),
+            of.read(asked),
+          ),
+      },
+    })
+    await resume(of)
+    const coming = page.getByTestId('assistant-coming')
+    await expect.element(coming).toBeVisible()
+    // the list it was chosen from has its name already
+    const { title } = of.now().conversation
+    await expect.element(panel.getByRole('heading', { name: title, exact: true })).toBeVisible()
+    come()
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    await expect.element(coming).not.toBeInTheDocument()
+  })
+})
+
 describe('words that are heard as they are written', () => {
   const running = () =>
     talk({ entries: [said('有哪些会议室？')], turn: turn('running', { writing: null }) })

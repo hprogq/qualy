@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { Button } from '@qualy/ui/button'
+import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { useHydrating } from '@qualy/ui/use-hydrating'
@@ -51,6 +52,7 @@ const rising = stylex.keyframes({
   from: { opacity: 0, filter: 'blur(4px)', transform: 'translate(-50%, 8px)' },
 })
 const spinning = stylex.keyframes({ to: { transform: 'rotate(1turn)' } })
+const showing = stylex.keyframes({ from: { opacity: 0 } })
 const HAIR = `inset 0 0 0 1px ${t.border}`
 const s = stylex.create({
   frame: {
@@ -77,6 +79,16 @@ const s = stylex.create({
     paddingBlock: { default: '8px 20px', [breakpoints.phone]: '10px 20px' },
   },
   room: { flexShrink: 0 },
+  // one that is there at once is not announced
+  bones: {
+    display: 'grid',
+    gap: 12,
+    animationName: showing,
+    animationDuration: '160ms',
+    animationDelay: '200ms',
+    animationFillMode: 'backwards',
+  },
+  boneSent: { display: 'grid', justifyItems: 'end', marginBlockEnd: 8 },
   // what leads to a place out of sight stands over the foot of the conversation
   lead: {
     position: 'absolute',
@@ -426,6 +438,16 @@ export function Thread() {
                 }}
               />
             )
+          )}
+          {!thread && !talk.lost && !outbox && (
+            <div aria-hidden data-testid="assistant-coming" {...stylex.props(s.bones)}>
+              <div {...stylex.props(s.boneSent)}>
+                <Skeleton height={42} width="58%" radius={16} />
+              </div>
+              {[88, 94, 61].map((width) => (
+                <Skeleton key={width} height={14} width={`${String(width)}%`} radius={5} />
+              ))}
+            </div>
           )}
           {outbox &&
             (outbox.pairs ? (

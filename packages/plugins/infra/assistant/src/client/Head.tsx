@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import {
   ArrowLeftIcon,
@@ -24,8 +25,10 @@ import {
 } from '@qualy/ui/dropdown-menu'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import { useApiQuery } from '@qualy/web-runtime'
 import * as m from '#messages'
 import { close } from './acts.ts'
+import { client } from './api.ts'
 import { IconAct } from './controls.tsx'
 import type { Dock } from './dock.ts'
 import { shared } from './shared.styles.ts'
@@ -81,6 +84,17 @@ const s = stylex.create({
   glyph: { width: 17, height: 17, flexShrink: 0 },
 })
 
+interface Listed {
+  readonly items: readonly { readonly id: string; readonly title: string }[]
+}
+/** what the list it was chosen from calls a conversation that is still on its way */
+function useListedTitle(id: string) {
+  const cache = useQueryClient()
+  const key = useApiQuery(client).assistant.listConversations.key({ query: {} })
+  const listed = cache.getQueryData<InfiniteData<Listed>>(key)?.pages
+  return listed?.flatMap(({ items }) => items).find((one) => one.id === id)?.title
+}
+
 /** the head of the panel, or of what is looked at in the place of the conversation */
 export function Head({
   form,
@@ -97,9 +111,10 @@ export function Head({
   const [renaming, rename] = useState(false)
   const [erasing, askErase] = useState(false)
   const from = useRef<number | null>(null)
-  const title = thread?.conversation.title ?? ''
+  const listed = useListedTitle(id)
+  const title = thread?.conversation.title ?? listed ?? ''
   const begun = !!id && !!thread
-  const heading = begun ? title || m.newChat() : id ? '' : m.name()
+  const heading = id ? title || (begun ? m.newChat() : '') : m.name()
   const away =
     look === 'talk' ? null : { history: m.history(), work: m.work(), info: m.info() }[look]
   const fresh = (
