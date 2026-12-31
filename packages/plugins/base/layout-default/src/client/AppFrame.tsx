@@ -6,7 +6,7 @@ import type { ResolvedNavigationItem } from '@qualy/ui-contract'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { PageTitleScope, ScreenAsideScope, usePageTitleClaim } from '@qualy/web-runtime'
+import { PageTitleScope, usePageTitleClaim } from '@qualy/web-runtime'
 import { type AppEntry, SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
 import { AppFooter } from './AppFooter.tsx'
@@ -434,11 +434,9 @@ function Frame({ apps, activeApp, side, under = false, sections = NONE }: AppFra
 export function AppFrame(props: AppFrameProps) {
   return (
     <PageTitleScope>
-      <ScreenAsideScope offered>
-        <Dock>
-          <Frame {...props} />
-        </Dock>
-      </ScreenAsideScope>
+      <Dock>
+        <Frame {...props} />
+      </Dock>
     </PageTitleScope>
   )
 }

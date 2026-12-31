@@ -81,7 +81,6 @@ export {
   useClaimScreenFoot,
   type ScreenFootAt,
 } from './document/screen-foot.tsx'
-export { SCREEN_ASIDE, ScreenAsideScope, useScreenAsideOffered } from './document/screen-aside.tsx'
 export { ScreenFill } from './document/screen-fill.tsx'
 export { SubjectAbsence, SubjectScope, useSubjectAbsenceSeat } from './document/subject.tsx'
 export {

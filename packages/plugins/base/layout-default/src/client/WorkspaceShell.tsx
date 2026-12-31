@@ -23,7 +23,6 @@ import {
 } from '@qualy/ui-contract'
 import {
   ScreenFootScope,
-  ScreenAsideScope,
   SubjectScope,
   UiSlot,
   useHydrating,
@@ -608,13 +607,9 @@ export default function WorkspaceShell() {
     >
       <SubjectScope>
         <ScreenFootScope>
-          {/* the rail's column may be taken by the open screen, from the
-              width the rail stands beside the page at */}
-          <ScreenAsideScope offered>
-            <Dock>
-              <Workspace />
-            </Dock>
-          </ScreenAsideScope>
+          <Dock>
+            <Workspace />
+          </Dock>
         </ScreenFootScope>
       </SubjectScope>
     </WorkspaceCapabilityScope>
