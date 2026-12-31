@@ -6,9 +6,9 @@ import {
   LoadFailure,
   ScreenFill,
   UiSlot,
-  useAssistantLocation,
   useLeaveGuard,
   useLoadFailure,
+  type OpenPlace,
 } from '@qualy/web-runtime'
 import * as commonMessages from '@qualy/web-i18n/messages'
 import { AsyncSection } from '@qualy/ui/admin'
@@ -28,7 +28,7 @@ import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { useStepInto } from '../contents/use-step-into.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { useLayersAhead } from '../use-layers-ahead.ts'
-import { itemKey } from './question-keys.ts'
+import { itemKey, itemsOf } from './question-keys.ts'
 import { AllSheet } from './paper/AllSheet.tsx'
 import type { Ask, PaperAsk } from './paper/asks.ts'
 import { Held } from './paper/CarryLine.tsx'
@@ -148,7 +148,6 @@ function Paper({ batch }: { batch: BatchDto }) {
 
   const opened =
     place.view === 'question' ? work.items.find(({ id }) => id === place.itemId) : undefined
-  useAssistantLocation(opened?.title, opened?.currentRevision?.revisionNo.toString(), false)
 
   // A change somebody proposes is read over where the question is set up,
   // which is where it leads from the page the question is read on. One that
@@ -328,7 +327,9 @@ function Paper({ batch }: { batch: BatchDto }) {
         )}
       </Suspense>
       {/* on its own pages a question asks for itself, and may be saved on the way out */}
-      {place.view !== 'setup' && compositions.unsaved.size > 0 && <KeepUnsaved />}
+      {place.view !== 'setup' && compositions.unsaved.size > 0 && (
+        <KeepUnsaved holds={itemsOf(compositions.unsaved.keys())} />
+      )}
     </AsyncSection>
   )
 }
@@ -387,7 +388,7 @@ function Missing({ batchId, of }: { batchId: string; of: 'question' | 'group' })
 }
 
 /** changes waiting in questions nobody is looking at: leaving the page still asks about them */
-function KeepUnsaved() {
-  useLeaveGuard({ when: true, blocks: (from, to) => from.pathname !== to.pathname })
+function KeepUnsaved({ holds }: { holds: readonly OpenPlace[] }) {
+  useLeaveGuard({ when: true, holds, blocks: (from, to) => from.pathname !== to.pathname })
   return null
 }

@@ -9,7 +9,13 @@ export interface UnsavedQuestion {
 }
 
 /** the key of a saved question */
-export const itemKey = (itemId: string) => `item:${itemId}`
+const ITEM = 'item:'
+export const itemKey = (itemId: string) => `${ITEM}${itemId}`
+/** the questions among these keys that are there already, as what they are to everybody else */
+export const itemsOf = (keys: Iterable<string>) =>
+  [...keys].flatMap((key) =>
+    key.startsWith(ITEM) ? [{ type: 'assessment-item', id: key.slice(ITEM.length) }] : [],
+  )
 
 /** how a question with no id yet is spelled, in the address and as a key */
 export const DRAFT = 'draft:'

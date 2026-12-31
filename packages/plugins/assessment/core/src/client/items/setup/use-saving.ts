@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, type Path } from 'react-router'
 import { formatPlatformFailure as formatError } from '@qualy/web-i18n'
-import { useApi, useApiMutation, useLeaveGuard, useRunApi } from '@qualy/web-runtime'
+import {
+  useApi,
+  useApiMutation,
+  useLeaveGuard,
+  useRunApi,
+  type OpenPlace,
+} from '@qualy/web-runtime'
 import { toast } from '@qualy/ui/toast'
 
 import { assessmentApi } from '../../api.ts'
@@ -35,12 +41,15 @@ export interface SaveAnswer {
 export function useSaving({
   question,
   others,
+  holds,
   onReload,
   onSaved,
 }: {
   question: Question
   /** how many other questions hold changes, which a save of this one would not keep */
   others: number
+  /** every question that holds changes, this one among them */
+  holds: readonly OpenPlace[]
   /** read the round's questions again */
   onReload: () => Promise<unknown>
   /**
@@ -212,6 +221,7 @@ export function useSaving({
   // to where they were going: the button said "save and leave".
   const { bypass } = useLeaveGuard({
     when: written || others > 0,
+    holds,
     blocks: (from, to) => {
       const leaves = from.pathname !== to.pathname
       if (leaves) heldFor.current = to

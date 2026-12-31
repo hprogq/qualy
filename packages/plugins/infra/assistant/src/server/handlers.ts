@@ -5,6 +5,8 @@ import { Api } from '@qualy/api-kit/plugin'
 import { CurrentDisplayName, CurrentUser } from '@qualy/auth-contract/session'
 import { assistantApi } from '../api.ts'
 import { Conversations } from './conversations.ts'
+import { hereFor } from './here.ts'
+import { openedPage } from './where.ts'
 
 /** who asks, of whom, and in which language the answer is */
 const asked = Effect.all({ service: Conversations, as: CurrentUser, locale: requestLocale })
@@ -13,6 +15,12 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
   handlers
     .handle('listAbilities', () =>
       asked.pipe(Effect.flatMap(({ service, as, locale }) => service.abilities(as, locale))),
+    )
+    .handle('getHere', ({ query }) =>
+      Effect.gen(function* () {
+        const { as, locale } = yield* asked
+        return { reader: yield* CurrentDisplayName, ...(yield* hereFor(as, locale, query)) }
+      }),
     )
     .handle('withholdAbility', ({ params }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.withhold(as, params.code))),
@@ -24,10 +32,7 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
       asked.pipe(Effect.flatMap(({ service, as }) => service.completeText(as, params.id))),
     )
     .handle('listConversations', ({ query }) =>
-      Effect.gen(function* () {
-        const { service, as } = yield* asked
-        return { ...(yield* service.list(as, query)), displayName: yield* CurrentDisplayName }
-      }),
+      asked.pipe(Effect.flatMap(({ service, as }) => service.list(as, query))),
     )
     .handle('createConversation', ({ payload }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.create(as, payload.carryFrom))),
@@ -50,10 +55,12 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     .handle('removeConversation', ({ params }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.remove(as, params.id))),
     )
-    .handle('sendMessage', ({ params, payload }) =>
-      asked.pipe(
-        Effect.flatMap(({ service, as, locale }) => service.send(as, params.id, payload, locale)),
-      ),
+    .handle('sendMessage', ({ params, payload: { page, ...said } }) =>
+      Effect.gen(function* () {
+        const { service, as, locale } = yield* asked
+        const opened = page && (yield* openedPage({ principal: as, locale }, page))
+        return yield* service.send(as, params.id, { ...said, page: opened }, locale)
+      }),
     )
     .handle('getFile', ({ params }) =>
       asked.pipe(

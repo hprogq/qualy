@@ -277,6 +277,18 @@ export const SaidQuestion = S.Struct({
   ...SaidCounts.fields,
   description: S.optional(S.String),
   basis: S.optional(S.String),
+  /** the clauses of the regulations it goes by */
+  clauses: S.optional(
+    S.Array(
+      S.Struct({
+        cite: S.String,
+        regulationId: S.String,
+        text: S.String,
+        /** what the regulation says there by now, where that is something else; null where it is gone */
+        now: S.optional(S.NullOr(S.String)),
+      }),
+    ),
+  ),
   /** none of the three where only its page can show how it is scored */
   score: S.Struct({
     fixed: S.optional(S.Finite),

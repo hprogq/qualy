@@ -323,6 +323,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
         const all = yield* w.charters.compare(w.admin, charterId, { ...asked, all: true })
         const [question] = yield* w.charters.bound(w.admin, w.batchId)
         const texts = yield* w.texts(w.items.training)
+        const heldBy = yield* w.regulations.ofQuestion(w.admin, w.items.training, 'zh-CN')
 
         const older = yield* w.charters.uses(w.admin, charterId)
         // the later one is told of for as long as the older is kept to, and
@@ -346,6 +347,7 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
           all,
           question: question!,
           texts,
+          held: heldBy,
           older,
           asSaved,
           followed: followed!,
@@ -407,6 +409,20 @@ describe.runIf(postgresAvailable)('the editions of a charter', () => {
       ['第二条', '志愿服务管理办法', '半天计四小时，全天计八小时。'],
       ['第三条', '志愿服务管理办法', '每年累计时长不得超过一百小时。'],
       ['第四条', '志愿服务管理办法', '本办法由办公室解释。'],
+    ])
+    // whoever reads the question elsewhere is told of both: its words, and what became of them
+    expect(result.held.map(({ cite, text, since }) => [cite, text, since])).toEqual([
+      [
+        '《志愿服务管理办法》第二条',
+        '半天计四小时，全天计八小时。',
+        '半天计四小时，全天计六小时。',
+      ],
+      [
+        '《志愿服务管理办法》第三条',
+        '每年累计时长不得超过一百小时。',
+        '每年累计时长不得超过一百小时。',
+      ],
+      ['《志愿服务管理办法》第四条', '本办法由办公室解释。', null],
     ])
     // before it is saved a clause is shown as it will be afterwards
     expect(result.asSaved).toEqual(result.followed.clauses)

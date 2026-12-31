@@ -3,6 +3,7 @@ import { Tool } from 'effect/ai'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { ExtensionPoint, Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { Ai, type AiConversation, type AiOperation } from '@qualy/plugin-llm/plugin'
+import type { ObjectReader } from '@qualy/plugin-ui-registry/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import type { Text } from '@qualy/text'
 import type { NamespacedId } from '@qualy/ui-contract'
@@ -20,16 +21,6 @@ import type { NamespacedId } from '@qualy/ui-contract'
 // a card is framed and what a model is told about it are the same for every
 // ability. What an ability does say is told to a model only once it is opened.
 
-/** A kind of thing an ability's tools are about. */
-export interface AbilityObject {
-  /** the kind, in the words of its own screens */
-  readonly label: Text
-  /** a drawing of the shared icon set, by its name */
-  readonly icon: string
-  /** how a version is said to a reader; without it none is mentioned */
-  readonly version?: (version: string) => Text
-}
-
 /** Something an ability can do beyond reading. */
 export interface AbilityOperation extends Omit<AiOperation, 'id'> {
   /**
@@ -43,18 +34,76 @@ export interface AbilityOptions<Operations extends string> extends Omit<
   AiConversation,
   'kind' | 'operations'
 > {
-  /** a kind belongs to one ability; the tools of another may still be about it */
-  readonly objects: Readonly<Record<string, AbilityObject>>
+  /**
+   * The kinds of thing its tools are about, as the plugins that own them
+   * declared them (`Ui.object`). Somebody who points at one opens the ability
+   * with it, so a kind belongs to one ability; the tools of another may still
+   * be about it.
+   */
+  readonly objects: readonly string[]
   readonly operations: Readonly<Record<Operations, AbilityOperation>>
   /** how to use its tools well, for a model, in English */
   readonly guide: string
   /** what an institution calls the things its guide speaks of */
   readonly terms?: Readonly<Record<string, Text>>
-  /** completes “I can help you …” on an empty conversation */
+  /** completes “I can help you …” on a page that nothing was declared for, in a word or two */
   readonly offers: Text
-  /** what somebody might ask for, on an empty conversation */
-  readonly starters?: readonly Text[]
+  /** what to begin with on such a page */
+  readonly asks?: readonly Ask[]
 }
+
+/** Something to begin with, offered where nothing has been said yet. */
+export interface Ask {
+  /** a drawing of the shared icon set, by its name */
+  readonly icon: string
+  /** what is asked for: these are the words it is sent in */
+  readonly label: Text
+  /** what comes of it or what it takes, in one short line */
+  readonly hint?: Text
+  /** they have to say more before it can be sent: how it begins, put in the input */
+  readonly fill?: Text
+  /** the same where there is no beginning to give: what the empty input says of what to write */
+  readonly wants?: Text
+  /** they choose material first: the item of `assistantMaterials` that has it chosen */
+  readonly material?: NamespacedId
+}
+
+/** One that depends on what is on the page. */
+export interface PlaceAsk<R = never> extends Ask {
+  /**
+   * Something there waits to be seen to. It is offered only while that is so,
+   * and then before the others.
+   */
+  readonly due?: Effect.Effect<
+    (
+      thing: { readonly id: string; readonly within: string | undefined },
+      reader: ObjectReader,
+    ) => Effect.Effect<boolean, unknown>,
+    never,
+    R
+  >
+}
+
+/** What an ability offers on one page, or on every page about one kind of thing. */
+export interface PlaceOffers<R = never> {
+  /**
+   * Completes “I can help you …”; `name` is what the thing on the page is
+   * called. One that only adds something to begin with says nothing here.
+   */
+  readonly offers?: (name: string) => Text
+  readonly asks: readonly PlaceAsk<R>[]
+}
+
+export interface DeclaredPlaces<R = unknown> {
+  readonly ability: string
+  /** by the kind of thing a page is about, or by the id of a page */
+  readonly places: Readonly<Record<string, PlaceOffers<R>>>
+}
+
+export const PlaceDeclarations = ExtensionPoint.make<DeclaredPlaces>(
+  '@qualy/plugin-assistant/places',
+  { phase: 'runtime' },
+)
 
 /** The words for a call: what it is doing, what it did, and how that went. */
 export interface Step {
@@ -387,7 +436,7 @@ export const operationId = (ability: string, operation: string): string => `${ab
 const capability = <const Operations extends string>(
   options: AbilityOptions<Operations>,
 ): Ability<Operations> => {
-  const { objects, operations, guide, terms, offers, starters, ...declared } = options
+  const { objects, operations, guide, terms, offers, asks, ...declared } = options
   const { code } = options
   const declaration: AiConversation = {
     kind: 'conversation',
@@ -461,7 +510,8 @@ export const LIMITS = { guideBytes: 8 * 1024, descriptionBytes: 600, tools: 12 }
 
 export interface AbilityCatalog {
   readonly abilities: ReadonlyMap<string, DeclaredAbility>
-  readonly objects: ReadonlyMap<string, AbilityObject & { readonly ability: string }>
+  /** the ability each kind of thing belongs to */
+  readonly objects: ReadonlyMap<string, string>
   readonly tools: ReadonlyMap<string, { readonly key: string; readonly definition: AbilityTool }>
 }
 
@@ -491,17 +541,16 @@ export const compileAbilities = (
     throw new Error(`assistant abilities: ${what}`)
   }
   const abilities = new Map<string, DeclaredAbility>()
-  const objects = new Map<string, AbilityObject & { ability: string }>()
+  const objects = new Map<string, string>()
   const tools = new Map<string, { key: string; definition: AbilityTool }>()
   for (const { ability, tools: declared } of contributions) {
     const { code } = ability
     if (abilities.has(code)) refuse(`the tools of ${code} are given twice`)
     abilities.set(code, ability)
-    for (const [type, object] of Object.entries(ability.objects)) {
-      if (!/^[a-z][a-z0-9-]{0,62}$/.test(type)) refuse(`${code} names an object "${type}"`)
+    for (const type of ability.objects) {
       const previous = objects.get(type)
-      if (previous) refuse(`"${type}" belongs to ${previous.ability} and to ${code}`)
-      objects.set(type, { ...object, ability: code })
+      if (previous) refuse(`"${type}" belongs to ${previous} and to ${code}`)
+      objects.set(type, code)
     }
     const { guide } = ability
     if (!guide.trim()) refuse(`${code} has no guide`)
@@ -531,7 +580,7 @@ export const compileAbilities = (
   }
   for (const [name, { definition }] of tools)
     if (definition.object !== undefined && !objects.has(definition.object))
-      refuse(`${name} is about "${definition.object}", which nobody registered`)
+      refuse(`${name} is about "${definition.object}", which belongs to no ability`)
   return { abilities, objects, tools }
 }
 
@@ -548,4 +597,17 @@ export const Assistant = {
     tools: Declared,
     bind: Effect.Effect<HandlersOf<Declared>, never, Services>,
   ): PluginFeature => Plugin.contribute(AbilityDeclarations, { ability, tools, bind }),
+
+  /**
+   * What an ability offers where somebody is, by the kind of thing the page
+   * is about or by the page's id. The page knows nothing of it.
+   */
+  here: <Services = never>(
+    { ability }: { readonly ability: DeclaredAbility },
+    places: Readonly<Record<string, PlaceOffers<Services>>>,
+  ): PluginFeature =>
+    Plugin.contribute(PlaceDeclarations, {
+      ability: ability.code,
+      places,
+    }),
 }

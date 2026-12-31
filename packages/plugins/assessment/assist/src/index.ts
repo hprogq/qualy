@@ -5,6 +5,7 @@ import { questionMakingSlot, questionReviewSlot } from '@qualy/plugin-assessment
 import { formulaReviewSlot } from '@qualy/plugin-assessment-formula/surfaces'
 import { formulas, formulaTools } from './server/formula-ability.ts'
 import { items, itemTools } from './server/item-ability.ts'
+import { formulaPlaces, itemPlaces, regulationPlaces } from './server/places.ts'
 import { regulations, regulationTools } from './server/regulation-ability.ts'
 
 // What assessment brings to the assistant: the ability to work on formulas
@@ -25,12 +26,17 @@ const plugin = Plugin.define(
       '@qualy/plugin-ui-registry',
     ],
   },
-  formulas,
-  formulaTools,
-  items,
-  itemTools,
+  // in the order they are offered in: what the rules say, what is made of them,
+  // and how it is worked out
   regulations,
   regulationTools,
+  items,
+  itemTools,
+  formulas,
+  formulaTools,
+  regulationPlaces,
+  itemPlaces,
+  formulaPlaces,
   Ui.surfaces({
     slots: [
       {

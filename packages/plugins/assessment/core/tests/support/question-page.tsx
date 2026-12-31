@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { lazy, useEffect, type ComponentType } from 'react'
 import { Link, Route, Routes, useNavigate } from 'react-router'
 import { expect, vi } from 'vitest'
@@ -508,6 +509,8 @@ const addressOf = (had: { question?: string; panel?: string; group?: string }): 
 export const open = (
   had: {
     items?: readonly unknown[]
+    /** what stands beside the page, and is told nothing by it */
+    beside?: ReactNode
     saved?: { config?: unknown; itemType?: unknown }[]
     question?: string
     /** the page of the ones it is set up on; the question itself is read where none is named */
@@ -615,6 +618,7 @@ export const open = (
         <>
           <ItemSettingsPage />
           {had.withBack === true && <BrowserBack />}
+          {had.beside}
           {had.elsewhere === true && (
             <Link to={`/assessment/batches/${BATCH_ID}/access`}>elsewhere</Link>
           )}

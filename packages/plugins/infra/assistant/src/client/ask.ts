@@ -12,7 +12,7 @@ import { useAbilities, useNotice } from './access.ts'
 export function useAsk(ability: string) {
   const { available } = useNotice()
   const { data } = useAbilities()
-  if (!available || !data?.abilities.some(({ code }) => code === ability)) return null
+  if (!available || !data?.open.includes(ability)) return null
   return (words: string, references: readonly AssistantReference[]) =>
     openAssistant(words, references, ability)
 }

@@ -8,6 +8,7 @@ import { blank, type Work } from '../src/server/work.ts'
 import type { ChangeEntry } from '../src/view.ts'
 import { abilityIn } from '../src/testkit.ts'
 import { answers, asks, calls, kept, written, writes, type Row } from './support/rows.ts'
+import { kinds } from './support/kinds.ts'
 import { installWords, roomTools } from './support/rooms.ts'
 
 beforeAll(installWords)
@@ -20,6 +21,7 @@ const show = (rows: readonly Row[], over: Partial<Parameters<typeof project>[0]>
     rows: written(...rows),
     work: blank,
     catalog,
+    kinds,
     standing: new Map([['rooms.booking', today]]),
     asked: null,
     locale: 'zh-CN',
@@ -402,7 +404,8 @@ describe('a card', () => {
     expect(card({}, 'done', { catalog: compileAbilities([]) })).toMatchObject({
       status: 'done',
       operation: '完成一项操作',
-      object: { name: '二楼小会议室', label: '', icon: 'box' },
+      // what the thing is called is not the ability's to say, and stays
+      object: { name: '二楼小会议室', label: '预订', icon: 'calendar-clock' },
       component: null,
       facts: [],
     })

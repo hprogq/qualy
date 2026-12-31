@@ -52,6 +52,8 @@ import { permissions } from '../../src/permissions.ts'
 import type { Decision } from '../../src/server/approvals.ts'
 import { Conversations } from '../../src/server/conversations.ts'
 import type { Entry } from '../../src/view.ts'
+import { openedPage } from '../../src/server/where.ts'
+import { kindsLayer, placesLayer, waits } from './kinds.ts'
 import { people, peopleTools } from './people.ts'
 import { behaviour, createBookings, roomTools, rooms } from './rooms.ts'
 import { abilityIn, conversationsLayer } from '../../src/testkit.ts'
@@ -89,10 +91,15 @@ const PAGES = [
   pageOf('rooms/booking', '/bookings/:bookingId', 'Booking', {
     object: { type: 'booking', param: 'bookingId' },
   }),
-  pageOf('rooms/floor', '/floors/:floor/:side', 'Floor plan'),
+  pageOf('rooms/floor', '/floors/:floor/:side', 'Floor plan', {
+    object: { type: 'booking', param: 'booking', in: 'query' },
+  }),
   pageOf('rooms/office', '/offices/:officeId/rooms', 'Office rooms', {
     object: { type: 'room', param: 'room', in: 'query' },
     within: { type: 'office', param: 'officeId' },
+  }),
+  pageOf('people/card', '/people/:personId', 'Colleague', {
+    object: { type: 'person', param: 'personId' },
   }),
   pageOf('rooms/admin', '/rooms/admin', 'Room administration', {
     visibility: permissionOf('rooms.administer'),
@@ -168,7 +175,7 @@ export const layerOf = (
     ),
   )
   return conversationsLayer(abilities, manifest).pipe(
-    Layer.provideMerge(Layer.merge(gateway, storage)),
+    Layer.provideMerge(Layer.mergeAll(gateway, storage, kindsLayer, placesLayer)),
     Layer.provideMerge(base),
   )
 }
@@ -179,6 +186,7 @@ const initially = { ...behaviour }
 export const onDatabase = async (work: (url: string) => Promise<void>) => {
   const context = await createTestContext('assistant')
   Object.assign(behaviour, initially)
+  waits.late = false
   try {
     await work(context.url)
   } finally {
@@ -325,12 +333,16 @@ export const join = Effect.fn('test.join')(function* (people: Effect.Success<typ
       }
       return yield* Effect.die(new Error('the turn did not end'))
     })
-    const post = (text: string, more: Partial<Send> = {}) =>
-      read.pipe(
-        Effect.flatMap(({ conversation: { revision } }) =>
-          service.send(as, id, { key: randomUUID(), revision, text, ...more }, LOCALE),
-        ),
-      )
+    // as the handler takes it in: what the page is about is looked up first
+    const post = Effect.fn('test.post')(function* (
+      text: string,
+      { page, ...more }: Partial<Send> = {},
+    ) {
+      const { revision } = (yield* read).conversation
+      const opened = page && (yield* openedPage({ principal: as, locale: LOCALE }, page))
+      const said = { key: randomUUID(), revision, text, ...more, page: opened }
+      return yield* service.send(as, id, said, LOCALE)
+    })
     return {
       read,
       settled,

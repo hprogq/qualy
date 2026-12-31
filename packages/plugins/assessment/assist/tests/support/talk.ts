@@ -9,7 +9,9 @@ import {
   assistantFeature,
   conversationsLayer,
 } from '@qualy/plugin-assistant/testkit'
-import type { PluginFeature } from '@qualy/plugin-kit'
+import assessment from '@qualy/plugin-assessment'
+import formula from '@qualy/plugin-assessment-formula'
+import { Plugin, type PluginFeature } from '@qualy/plugin-kit'
 import { FeatureCatalog } from '@qualy/plugin-llm/plugin'
 import { LlmConfig, LlmFeatures } from '@qualy/plugin-llm/server'
 import {
@@ -19,6 +21,8 @@ import {
   type ProviderReply,
   testSettings,
 } from '@qualy/plugin-llm/testkit'
+import { compileObjects, UiObjects } from '@qualy/plugin-ui-registry/objects'
+import { UiObjectDeclarations } from '@qualy/plugin-ui-registry/plugin'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { rows, stackFor } from './stack.ts'
@@ -37,6 +41,16 @@ export const call = (name: string, params: unknown): ProviderReply => ({
   calls: [{ id: `call-${++calls}`, name, params }],
   usage,
 })
+
+/** what the product calls its rounds, questions and formulas */
+const objects = compileObjects(
+  [assessment, formula].flatMap((plugin) =>
+    Plugin.contributionsOf(plugin, UiObjectDeclarations).map((value) => ({
+      pluginId: plugin.id,
+      value,
+    })),
+  ),
+) as Layer.Layer<UiObjects, never, Layer.Success<ReturnType<typeof stackFor>>>
 
 export const talkLayer = (
   url: string,
@@ -59,7 +73,7 @@ export const talkLayer = (
     Layer.provide(base),
   )
   return conversationsLayer(abilities).pipe(
-    Layer.provideMerge(gateway),
+    Layer.provideMerge(Layer.merge(gateway, objects)),
     Layer.provideMerge(manifestLayer),
     Layer.provideMerge(base),
   )

@@ -12,7 +12,9 @@ import {
   type ItemView,
   type QuestionWriting,
 } from '@qualy/plugin-assessment/plugin'
+import { Regulations } from '@qualy/plugin-assessment-basis/plugin'
 import { assessmentTerms } from '@qualy/plugin-assessment/terms'
+import { asks } from './asks.ts'
 import { worthOf } from '@qualy/plugin-assessment/worth'
 import {
   Assistant,
@@ -27,7 +29,7 @@ import { messageRefs } from '@qualy/text/node'
 import { canonicalDecimal } from '@qualy/value-schema'
 import type * as M from '#messages'
 import { FILED_BY, ItemCard, QuestionChange, type ScoreFacts } from '../item-card.ts'
-import { BATCH, ITEM, ITEMS } from '../items.ts'
+import { BATCH, CHARTER, ITEM, ITEMS } from '../items.ts'
 import { unsaidAmounts } from '../question/amounts.ts'
 import {
   changed,
@@ -84,10 +86,7 @@ export const items = Assistant.capability({
   permission: 'assessment.batch.manage',
   purpose: { id: 'assessment.items.drafting', label: text(m.cap_itemsPurpose) },
   data: [{ id: 'assistant.items', label: text(m.cap_itemsData), class: 'tenant_content' }],
-  objects: {
-    [BATCH]: { label: text(m.object_batch), icon: 'list-checks' },
-    [ITEM]: { label: text(m.object_item), icon: 'clipboard-list' },
-  },
+  objects: [BATCH, ITEM],
   operations: {
     group: {
       label: text(m.op_group),
@@ -136,7 +135,7 @@ Asked to check a batch against rules, name what does not agree, item by item wit
 When the items are there, say in a few words what in the rules they do not see to: what only a reviewer can tell, such as the same work filed twice, and what no item holds, such as a deadline. Name nothing that the rules do not have. An item keeps its basis when somebody only says here what is to be different: when its amounts are then no longer what the basis says, say so.`,
   terms: { ...assessmentTerms, ...formulaTerms },
   offers: text(m.cap_itemsOffers),
-  starters: [text(m.cap_itemsStarterDraft), text(m.cap_itemsStarterCheck)],
+  asks: [asks.paste],
 })
 
 const positive = S.Int.check(S.isGreaterThan(0))
@@ -245,10 +244,18 @@ const readBatch = items.read({
 })
 const readItems = items.read({
   name: 'read_items',
-  description: `Read items of a batch in full, each with the version a change has to name and the ids of its fields. ${COUNTS_TOLD}`,
+  description: `Read items of a batch in full, each with the version a change has to name, the ids of its fields and the clauses of the regulations it goes by. A clause with "now" has come to say that since, or null where it is gone; the item still goes by the text. ${COUNTS_TOLD}`,
   parameters: { batchId: uuidInput, itemIds },
   result: S.Struct({ items: S.Array(SaidQuestion) }),
   object: ITEM,
+  cites: ({ items: read }) =>
+    read.flatMap(({ clauses = [] }) =>
+      clauses.map(({ cite, regulationId, text: words }) => ({
+        name: cite,
+        text: words,
+        object: { type: CHARTER, id: regulationId, name: /《(.+)》/.exec(cite)?.[1] ?? cite },
+      })),
+    ),
   say: ({ batchId, itemIds: ids }, outcome) => ({
     doing: text(m.step_readingItems, { count: ids.length }),
     label: text(m.step_readItems, { count: ids.length }),
@@ -413,6 +420,7 @@ export const itemTools = Assistant.tools(
   Effect.gen(function* () {
     const candidates = yield* AssessmentItemCandidates
     const formulas = yield* FormulaCandidates
+    const regulations = yield* Regulations
     const scoring = yield* Effect.context<QuestionWriting>()
 
     /** a round this person sets up; what the terms name is those, and not every one they can see */
@@ -615,7 +623,10 @@ export const itemTools = Assistant.tools(
             }
           }),
         ),
-      readItems: Effect.fn('Items.read')(function* ({ batchId, itemIds: ids }, { principal }) {
+      readItems: Effect.fn('Items.read')(function* (
+        { batchId, itemIds: ids },
+        { principal, locale },
+      ) {
         const frame = yield* frameOf(batchId, principal)
         const names = namesOf(frame)
         const wanted = ids.map((id) => frame.items.find((item) => item.id === id.toLowerCase()))
@@ -624,16 +635,30 @@ export const itemTools = Assistant.tools(
         const read = yield* Effect.forEach(wanted, (one) => {
           const item = one!
           const question = questionOf(item)
-          return told(question, names, principal).pipe(
-            Effect.map(({ facts, formula }) =>
-              saidOf(
-                { itemId: item.id, version: versionOf(item), state: itemState(item.status) },
-                question,
-                facts,
-                formula,
-              ),
-            ),
-          )
+          return Effect.gen(function* () {
+            const { facts, formula } = yield* told(question, names, principal)
+            // one that was taken away a moment ago has none any more
+            const clauses = yield* regulations
+              .ofQuestion(principal, item.id, locale)
+              .pipe(Effect.orElseSucceed(() => []))
+            const said = saidOf(
+              { itemId: item.id, version: versionOf(item), state: itemState(item.status) },
+              question,
+              facts,
+              formula,
+            )
+            return clauses.length
+              ? {
+                  ...said,
+                  clauses: clauses.map(({ cite, charterId, text: words, since }) => ({
+                    cite,
+                    regulationId: charterId,
+                    text: words,
+                    ...(since === undefined ? {} : { now: since }),
+                  })),
+                }
+              : said
+          })
         })
         return { items: read }
       }),

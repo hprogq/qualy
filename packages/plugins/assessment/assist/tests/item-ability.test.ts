@@ -6,15 +6,16 @@ import { createTestContext, postgresAvailable } from '@qualy/plugin-database/tes
 import { Assessment, schedulePhase } from '@qualy/plugin-assessment/testkit'
 import { FormulaCandidates } from '@qualy/plugin-assessment-formula/plugin'
 import type { ToolContext } from '@qualy/plugin-assistant/plugin'
-import { bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
+import { abilityIn, bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
 import type { Principal } from '@qualy/rbac-contract'
 import { installProductMessages } from '@qualy/text/node'
 import { parametersFrom } from '../src/formula/parameters.ts'
 import type { ItemCard, QuestionChange } from '../src/item-card.ts'
 import type { SaidQuestion } from '../src/question/language.ts'
+import { changed } from '../src/server/asks.ts'
 import { itemTools } from '../src/server/item-ability.ts'
 import { language } from './support/formulas.ts'
-import { seed, stackFor } from './support/stack.ts'
+import { heldBy, seed, stackFor } from './support/stack.ts'
 
 // What the ability does with the questions of a round, with no conversation
 // around it: what it tells, what it refuses and why, what its cards say, and
@@ -119,6 +120,53 @@ describe.runIf(postgresAvailable)('the item ability', () => {
     await runtime.dispose()
     await database.dispose()
   })
+
+  it('reads the clauses an item goes by with it, and what they have come to say since', () =>
+    run(
+      Effect.gen(function* () {
+        const { read, existingItemId, batchId, me } = yield* seeded('ability-clauses')
+        const regulation = { charterId: 'c-1', charter: '考核办法', topic: '', under: [] }
+        const clause = (at: string, text: string, more: object = {}) => ({
+          ...regulation,
+          cite: `《考核办法》${at}`,
+          clauseId: at,
+          text,
+          ...more,
+        })
+        heldBy.set(existingItemId, [
+          clause('第五条', '退役复学加 3 分。'),
+          clause('第六条', '需提供证明。', { since: '需提供退役证。' }),
+          clause('第七条', '每年一次。', { since: null }),
+        ])
+        const [item] = yield* read(existingItemId)
+        expect(item!.clauses).toEqual([
+          { cite: '《考核办法》第五条', regulationId: 'c-1', text: '退役复学加 3 分。' },
+          {
+            cite: '《考核办法》第六条',
+            regulationId: 'c-1',
+            text: '需提供证明。',
+            now: '需提供退役证。',
+          },
+          { cite: '《考核办法》第七条', regulationId: 'c-1', text: '每年一次。', now: null },
+        ])
+        // an answer can name them, to be looked at where they are named
+        const definition = abilityIn(itemTools).tools['readItems']
+        expect(definition?.kind === 'read' && definition.cites?.({ items: [item] })[1]).toEqual({
+          name: '《考核办法》第六条',
+          text: '需提供证明。',
+          object: { type: 'assessment-charter', id: 'c-1', name: '考核办法' },
+        })
+        // and on its page the change is the first thing that is offered
+        const due = yield* changed.due!
+        const at = { id: existingItemId, within: batchId }
+        expect(yield* due(at, { ...me, locale: 'zh-CN' })).toBe(true)
+        heldBy.set(existingItemId, [clause('第五条', '退役复学加 3 分。')])
+        expect(yield* due(at, { ...me, locale: 'zh-CN' })).toBe(false)
+        expect((yield* read(existingItemId))[0]!.clauses).toHaveLength(1)
+        heldBy.delete(existingItemId)
+        expect((yield* read(existingItemId))[0]).not.toHaveProperty('clauses')
+      }),
+    ))
 
   it('finds a round by its name and tells how it is set up, for whoever may set it up', () =>
     run(

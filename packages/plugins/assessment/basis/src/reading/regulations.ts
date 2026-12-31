@@ -15,13 +15,13 @@ import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { editionsFor, shelf } from '../charters/access.ts'
 import { askingOf } from '../charters/asking.ts'
-import { inMarkdown, quoted, type Said } from '../charters/binding.ts'
+import { boundRows, inMarkdown, quoted, type Said } from '../charters/binding.ts'
 import { libraryContext } from '../charters/context.ts'
 import { type ClauseRow, clausesIn } from '../charters/db.ts'
 import { placed } from '../charters/places.ts'
 import { allOver, isTop, readOut } from '../charters/tree.ts'
 import { CharterNotFound } from '../errors.ts'
-import { type CitedClause, Regulations } from '../plugin.ts'
+import { type CitedClause, type HeldClause, Regulations } from '../plugin.ts'
 import { findClauses } from '../search/finding.ts'
 
 // The regulations of an institution as far as somebody may read them, for
@@ -146,9 +146,8 @@ const make = Effect.gen(function* () {
 
   const cited = (
     clause: Said & { readonly charterId: string; readonly charter: string },
-    questions: CitedClause['questions'],
     locale: SupportedLocale,
-  ): CitedClause => ({
+  ): Omit<CitedClause, 'questions'> => ({
     cite: citeOf(clause.charter, clause, locale),
     clauseId: clause.id,
     charterId: clause.charterId,
@@ -159,7 +158,6 @@ const make = Effect.gen(function* () {
       .split('\n')
       .filter((one) => one !== '')
       .map(overIn),
-    questions,
   })
 
   return Regulations.of({
@@ -197,14 +195,29 @@ const make = Effect.gen(function* () {
               const own = new Set(
                 bound.flatMap(({ clauseId, itemId }) => (over?.has(clauseId) ? [itemId] : [])),
               )
-              return cited(
-                clause,
-                questions.filter(({ itemId }) => own.has(itemId)),
-                locale,
-              )
+              return {
+                ...cited(clause, locale),
+                questions: questions.filter(({ itemId }) => own.has(itemId)),
+              }
             })
         }),
       )
+    }),
+
+    ofQuestion: Effect.fn('Regulations.ofQuestion')(function* (as, itemId, locale) {
+      const { batchId } = yield* readers.ofQuestion(as.tenantId, itemId, as)
+      const rows = yield* withDb(boundRows(as.tenantId, batchId, itemId))
+      return rows.map((row): HeldClause => {
+        const { now, currentId, editionId } = row
+        const same =
+          currentId === null ||
+          currentId === editionId ||
+          (now !== null && now.body === row.body && now.label === row.label)
+        return {
+          ...cited(row, locale),
+          ...(same ? {} : { since: now === null ? null : cut(now.body, FOUND_LETTERS) }),
+        }
+      })
     }),
 
     read: Effect.fn('Regulations.read')(function* (as, charterId, { from, locale }) {

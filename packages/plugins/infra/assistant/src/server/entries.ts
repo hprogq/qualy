@@ -2,6 +2,7 @@ import { Option, Schema as S } from 'effect'
 import type { Prompt } from 'effect/ai'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { alwaysAsked } from '@qualy/plugin-llm/plugin'
+import type { ObjectKind } from '@qualy/plugin-ui-registry/objects'
 import { isText, render, text, type Text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -84,6 +85,8 @@ export const project = (input: {
   readonly rows: readonly Message[]
   readonly work: Work
   readonly catalog: AbilityCatalog
+  /** the kinds of thing there are, by the plugins that own them */
+  readonly kinds: ReadonlyMap<string, ObjectKind>
   /** how each ability stands for the reader, with the terms it has now */
   readonly standing: ReadonlyMap<string, Standing & { readonly conditions: string }>
   /** the message a permission is waited for on */
@@ -91,7 +94,7 @@ export const project = (input: {
   readonly running?: Doing | undefined
   readonly locale: SupportedLocale
 }): Projection => {
-  const { rows, work, catalog, standing, asked, locale } = input
+  const { rows, work, catalog, kinds, standing, asked, locale } = input
   const say = (words: Text) => render(words, { locale })
   /** what is known of a thing by now: its name, and what it is kept in */
   const known = new Map<string, Pick<Target, 'name' | 'within'>>()
@@ -112,7 +115,7 @@ export const project = (input: {
     const name = about.name || (id && known.get(keyOf(type, id))?.name)
     if (!name) return null
     const within = id ? learn(type, id, { name, within: about.within }) : about.within
-    const kind = catalog.objects.get(type)
+    const kind = kinds.get(type)
     return {
       type,
       label: kind ? say(kind.label) : '',
@@ -308,11 +311,35 @@ export const project = (input: {
       continue
     }
     if (role === 'user') {
-      const { text, attachments = [], page, references = [] } = saidOf(row)
-      if (page?.object)
-        learn(page.object.type, page.object.id, { within: page.within, ...page.object })
+      const { text: typed, attachments = [], page, references = [] } = saidOf(row)
+      const { object, within } = page ?? {}
+      if (within?.name) learn(within.type, within.id, { name: within.name })
+      if (object) {
+        const kept = object.within ?? within
+        learn(object.type, object.id, {
+          name: object.name,
+          within: kept && { type: kept.type, id: kept.id },
+        })
+      }
       for (const one of references) learn(one.type, one.id, one)
-      entries.push({ kind: 'user', id, text, files: [...attachments] })
+      const at = page && {
+        icon: (object && kinds.get(object.type)?.icon) ?? page.icon ?? 'file-text',
+        name: object?.name ?? page.title ?? '',
+      }
+      entries.push({
+        kind: 'user',
+        id,
+        text: typed,
+        files: [...attachments],
+        on: references.length
+          ? references.map(({ type, name, position }) => ({
+              icon: kinds.get(type)?.icon ?? 'file-text',
+              name: position ? say(text(m.placed, { name, position })) : name,
+            }))
+          : at?.name
+            ? [at]
+            : [],
+      })
       continue
     }
     // what the platform said in the model's place was news to the model only

@@ -24,14 +24,20 @@ import { Reference } from './work.ts'
 export const decode = S.decodeUnknownSync(Prompt.Prompt)
 export const encode = S.encodeSync(Prompt.Prompt)
 
+/** where somebody was when they wrote, as it was called then */
 const Page = S.Struct({
   id: S.String,
+  /** what its address was filled in with, for one like it that is offered */
   params: S.Record(S.String, S.String),
+  /** what the page itself is called, and its drawing */
+  title: S.optional(S.String),
+  icon: S.optional(S.String),
   /** the one thing it is about */
   object: S.optional(Reference),
   /** what it is a part of */
-  within: S.optional(Place),
+  within: S.optional(S.Struct({ ...Place.fields, name: S.optional(S.String) })),
 })
+export type Page = typeof Page.Type
 /** what a person wrote, and what came with it */
 export const Said = S.Struct({
   text: S.String,
@@ -114,7 +120,7 @@ export const begunWith = (
 const ALONG = 'Sent along with this message, as data: '
 /** what came with a message, for a model: where they are, what they point at, their files */
 export const alongPart = (along: {
-  readonly page?: Omit<typeof Page.Type, 'params'>
+  readonly page?: Readonly<Record<string, unknown>>
   readonly references?: readonly Reference[]
   readonly files?: readonly { readonly name: string; readonly text: string }[]
 }) => Prompt.makePart('text', { text: ALONG + JSON.stringify(along) })

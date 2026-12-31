@@ -18,6 +18,8 @@ import {
   type LeaveGuard,
 } from './leave-gate.ts'
 import { sharedContext } from '../shared-context.ts'
+import { useOpenPage } from './page-hooks.ts'
+import type { OpenPlace } from './pages.ts'
 import * as commonMessages from '@qualy/web-i18n/messages'
 
 const Gate = sharedContext<LeaveControls | null>('leave-gate', null)
@@ -134,6 +136,11 @@ export interface LeaveGuardOptions {
    * without leaving, and handles that itself.
    */
   readonly blocks?: (from: Path, to: Path) => boolean
+  /**
+   * What the changes are to, for a page that keeps those of several things.
+   * Without it they are to what the open page is about.
+   */
+  readonly holds?: readonly OpenPlace[]
 }
 
 /**
@@ -142,10 +149,12 @@ export interface LeaveGuardOptions {
  * browser's own. Returns `bypass`, for a move the page decides on itself
  * after saving, before `when` has had a render to turn false.
  */
-export function useLeaveGuard({ when, onSave, blocks }: LeaveGuardOptions): {
+export function useLeaveGuard({ when, onSave, blocks, holds }: LeaveGuardOptions): {
   readonly bypass: <A>(move: () => A) => A
 } {
   const gate = useContext(Gate)
+  // named anew in every render, and only another guard once it names others
+  const named = holds?.map(({ type, id }) => `${type} ${id}`).join('\n')
   // the latest words, read when the question is asked rather than when the
   // guard was stood, so a page re-rendering does not stand it again
   const latest = useRef({ onSave, blocks })
@@ -159,10 +168,18 @@ export function useLeaveGuard({ when, onSave, blocks }: LeaveGuardOptions): {
   useLayoutEffect(() => {
     if (!when || gate === null) return
     return gate.guard({
+      ...(named === undefined
+        ? {}
+        : {
+            holds: named.split('\n').flatMap((one) => {
+              const [type = '', id = ''] = one.split(' ')
+              return id ? [{ type, id }] : []
+            }),
+          }),
       blocks: (from, to) => (latest.current.blocks ?? leavesThePage)(from, to),
       ...(saves ? { save: () => latest.current.onSave?.() ?? true } : {}),
     })
-  }, [when, gate, saves])
+  }, [when, gate, saves, named])
   useLayoutEffect(() => {
     if (!when) return
     const hold = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -173,6 +190,29 @@ export function useLeaveGuard({ when, onSave, blocks }: LeaveGuardOptions): {
 }
 
 const runNow = <A,>(move: () => A): A => move()
+
+const NOTHING: readonly LeaveGuard[] = []
+const nothing = () => NOTHING
+const alone = () => () => {}
+
+/**
+ * The things that hold changes nobody has saved, for whoever would do
+ * something to one of them from beside its page. It is what the pages ask by
+ * before they are left, and no page says it a second time.
+ */
+export function useUnsaved(): readonly OpenPlace[] {
+  const gate = useContext(Gate)
+  const standing = useSyncExternalStore(
+    gate?.subscribe ?? alone,
+    gate?.standing ?? nothing,
+    nothing,
+  )
+  const open = useOpenPage()
+  return useMemo(() => {
+    const here = open?.object ?? open?.within
+    return standing.flatMap(({ holds }) => holds ?? (here ? [here] : []))
+  }, [standing, open])
+}
 
 /**
  * Makes a move no page is asked about. For the moves that are not the

@@ -102,7 +102,7 @@ describe.runIf(postgresAvailable)('the assistant over http', () => {
 
         expect(yield* ask('GET', '/abilities', undefined, {})).toMatchObject({ status: 401 })
         const { body: open } = yield* ask('GET', '/abilities')
-        expect(open.abilities.map(({ code }: { code: string }) => code)).toEqual([ROOMS, PEOPLE])
+        expect(open.open).toEqual([ROOMS, PEOPLE])
         expect(open.allowed).toEqual([])
 
         const { body: made } = yield* ask('POST', '/conversations', {})
@@ -185,7 +185,6 @@ describe.runIf(postgresAvailable)('the assistant over http', () => {
         })
         expect(renamed.body).toMatchObject({ title: '周会', titleSource: 'user' })
         expect((yield* ask('GET', '/conversations')).body).toMatchObject({
-          displayName: '林管理员',
           items: [{ title: '周会' }, { title: '会议安排' }],
           nextCursor: null,
         })

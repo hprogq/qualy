@@ -3,6 +3,8 @@
 // faces assist consumes, and the formula library with a language made up for
 // tests.
 
+import { Regulations, type HeldClause } from '@qualy/plugin-assessment-basis/plugin'
+import { CharterNotFound } from '@qualy/plugin-assessment-basis/errors'
 import { Effect, Layer } from 'effect'
 import { sql } from 'kysely'
 import { databaseFor, runSql } from '@qualy/plugin-database/testkit'
@@ -98,9 +100,20 @@ const servicesFor = (url: string) =>
     },
   )
 
+/** what the questions of a suite go by, which the library would say */
+export const heldBy = new Map<string, readonly HeldClause[]>()
+const library = Layer.succeed(
+  Regulations,
+  Regulations.of({
+    find: () => Effect.succeed([]),
+    read: () => Effect.fail(new CharterNotFound()),
+    ofQuestion: (_, itemId) => Effect.succeed(heldBy.get(itemId) ?? []),
+  }),
+)
+
 /** the services of the product that the abilities are written on, with these questions and calculators */
 export const stackFor = (url: string) =>
-  Layer.merge(itemCandidatesLayer, configurationAccessLayer).pipe(
+  Layer.mergeAll(itemCandidatesLayer, configurationAccessLayer, library).pipe(
     Layer.provideMerge(
       assessmentTestLayer({
         itemTypes: [evidenceDriver, constantDriver],

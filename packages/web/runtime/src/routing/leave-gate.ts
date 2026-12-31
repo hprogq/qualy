@@ -1,7 +1,14 @@
 import type { Path } from 'react-router'
+import type { OpenPlace } from './pages.ts'
 
 /** a page's say in whether a move would lose something */
 export interface LeaveGuard {
+  /**
+   * What the changes are to, where that is not simply what the open page is
+   * about: a page that keeps those of several things, some of them not on the
+   * screen.
+   */
+  readonly holds?: readonly OpenPlace[] | undefined
   /** whether moving from `from` to `to` leaves what is guarded */
   readonly blocks: (from: Path, to: Path) => boolean
   /** saves what would be lost; true once leaving is safe */
@@ -22,6 +29,8 @@ export interface HeldLeave {
 export interface LeaveControls {
   /** stands a guard at the gate until the returned function takes it away */
   readonly guard: (guard: LeaveGuard) => () => void
+  /** the guards that stand now, which is to say what nobody has saved yet */
+  readonly standing: () => readonly LeaveGuard[]
   /** makes a move no guard is asked about: one the page itself decided on */
   readonly bypass: <A>(move: () => A) => A
   /** the move waiting for an answer, if one is */
@@ -46,6 +55,7 @@ interface Move {
 /** Guard registration and the question used by the Data Router blocker. */
 export function createLeaveDecision() {
   const guards = new Set<LeaveGuard>()
+  let standing: readonly LeaveGuard[] = []
   const watchers = new Set<() => void>()
   // the move behind each question put, so an answer given to an earlier
   // form of the question still makes it
@@ -56,6 +66,11 @@ export function createLeaveDecision() {
 
   const notify = () => {
     for (const watcher of watchers) watcher()
+  }
+  /** a guard came or went, and whoever goes by what is unsaved reads it again */
+  const stand = () => {
+    standing = [...guards]
+    notify()
   }
   const ask = (move: Move, to: Path) => {
     const savers = [...move.guards].flatMap((guard) =>
@@ -116,8 +131,10 @@ export function createLeaveDecision() {
   const controls: LeaveControls = {
     guard(guard) {
       guards.add(guard)
+      stand()
       return () => {
         guards.delete(guard)
+        stand()
         const question = held
         const move = question === null ? undefined : moves.get(question)
         if (question === null || move === undefined || !move.guards.delete(guard)) return
@@ -126,6 +143,7 @@ export function createLeaveDecision() {
         else ask(move, question.to)
       }
     },
+    standing: () => standing,
     bypass,
     held: () => held,
     subscribe(watcher) {

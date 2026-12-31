@@ -1,0 +1,70 @@
+import { Effect } from 'effect'
+import { UiObjects, type ObjectReader } from '@qualy/plugin-ui-registry/objects'
+import { UiManifest } from '@qualy/plugin-ui-registry/service'
+import { navigationCollections, type NavigationItem, type PagePlace } from '@qualy/ui-contract'
+import type { Send } from '../input.ts'
+import type { Page } from './log.ts'
+
+// Where somebody is (docs/architecture/assistant.md, 3.5).
+//
+// A browser says which page it has open and which things its address names,
+// and nothing else. What they are called comes from the plugins that own them:
+// no page tells the assistant anything, and none has to know that there is one.
+
+/** where a page has no entry in any menu, and so no drawing of its own */
+const PLAIN = 'file-text'
+
+/** a page somebody has open, as it is called for them */
+export interface Opened extends Page {
+  readonly title: string
+  readonly icon: string
+  /** it is about somebody: what they are called stays on their reader's screen */
+  readonly person: boolean
+  readonly unsaved: boolean
+}
+
+/** the page they have open; nothing where it is none of theirs */
+export const openedPage = Effect.fn('Assistant.openedPage')(function* (
+  reader: ObjectReader,
+  where: NonNullable<Send['page']>,
+) {
+  const objects = yield* UiObjects
+  const manifest = yield* UiManifest
+  const { pages, collections } = yield* manifest.build(reader.principal, reader.locale)
+  const page = pages.find(({ id }) => id === where.id)
+  if (!page) return undefined
+  const named = (place: PagePlace | undefined) => {
+    const id = place && where.params[place.param]
+    if (!id) return Effect.succeed(undefined)
+    const { type } = place
+    return Effect.map(
+      objects.glance({ type, id }, reader),
+      (glance) => glance && { type, id, ...glance },
+    )
+  }
+  const [object, within] = yield* Effect.all([named(page.object), named(page.within)])
+  const entry = navigationCollections
+    .flatMap((key) => (collections[key] ?? []) as readonly NavigationItem[])
+    .find(({ target }) => target.kind === 'page' && target.pageId === page.id)
+  return {
+    id: page.id,
+    params: where.params,
+    title: page.title ?? '',
+    icon: entry?.icon ?? PLAIN,
+    ...(object ? { object: { ...object, ...(within ? { within: placeOf(within) } : {}) } } : {}),
+    ...(within ? { within: { ...placeOf(within), name: within.name } } : {}),
+    person: !!object && !!objects.kinds.get(object.type)?.person,
+    unsaved: where.unsaved ?? false,
+  } satisfies Opened
+})
+const placeOf = ({ type, id }: { readonly type: string; readonly id: string }) => ({ type, id })
+
+/** what is said of it to a model: names, and nothing of a person */
+export const whereabouts = ({ id, object, within, person, unsaved }: Opened) => ({
+  id,
+  ...(object ? { object: person ? { type: object.type } : object } : {}),
+  ...(within ? { within } : {}),
+  ...(unsaved
+    ? { unsaved: 'There are changes on it that are not saved; tools read what is.' }
+    : {}),
+})

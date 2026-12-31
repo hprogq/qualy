@@ -37,13 +37,7 @@ export const formulas = Assistant.capability({
   icon: 'square-function', // 设置页上的图标，取共用图标集里的名称
   purpose: { id: 'assessment.formula.drafting', label: text(m.cap_formulaPurpose) },
   data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData), class: 'tenant_content' }],
-  objects: {
-    formula: {
-      label: text(m.object_formula),
-      icon: 'square-function',
-      version: (revision) => text(m.object_revision, { revision }),
-    },
-  },
+  objects: ['formula'], // 对象种类，由拥有它的插件用 Ui.object 登记（3.5）
   operations: {
     create: { label: text(m.op_create), undo: text(m.op_createUndo), reach: 'own' },
     change: { label: text(m.op_change), undo: text(m.op_changeUndo), reach: 'own' },
@@ -51,14 +45,14 @@ export const formulas = Assistant.capability({
   },
   guide: `…`, // 给模型看的说明，英文
   terms: { ...assessmentTerms, ...formulaTerms },
-  offers: text(m.cap_formulaOffers), // 接在「我可以帮你」后面
-  starters: [text(m.cap_formulaStarterWrite), text(m.cap_formulaStarterCheck)],
+  offers: text(m.cap_formulaOffers), // 接在“我可以帮您”后面，几个字
+  asks: [asks.write], // 没有专门建议的页面上显示什么（3.5）
 })
 ```
 
 - `operations` 只回答三件事：叫什么、怎么撤销（`null` 表示不能撤销）、影响谁（`own` 只影响使用者自己，`shared` 会影响别人）。**要不要批准、能不能免确认，都由平台据此推出（6.1），插件不能自己决定。** 影响谁和能否撤销也进入条款，改变它们等于改变条款。会影响别人的操作可以再加一句 `affects`，写明谁会看到、看到什么，卡片上原样显示；不写就只说会影响其他人。这一句只给看卡片的人，不进条款，也不改变批准的方式。
-- `objects` 登记对象的名称、图标和版本的说法。链接沿用页面声明里的 `object`。一种对象只能由一项能力登记，其他能力可以引用。
-- `guide`、`terms`、`offers`、`starters` 只在 4.4 和 7.4 规定的地方出现。
+- `objects` 写明工具涉及哪几种对象。名称、图标和版本的说法由拥有对象的插件登记（3.5），能力不重复写。一种对象只归一项能力，使用者停在它的页面上或引用它时，平台先代为打开这项能力（4.4）；其他能力的工具也可以涉及它。
+- `guide`、`terms` 只在 4.4 规定的地方出现，`offers`、`asks` 只在 3.5 和 7.4 规定的地方出现。
 - 装配时检查：能力标识、工具名和对象类型在整个产品里唯一；一项能力至少有一种数据；声明过的每项操作都有工具执行；工具引用的对象有人登记；说明里不出现平台自带工具的名字；说明和描述不超过 4.7 的上限；没有哪个参数是「几个固定的词，或者一个数字」，模型会把数字也写成字符串，怎么拒绝都不改（[实测笔记](../notes/effect-ai.md)）。
 
 `Assistant.capability` 的返回值既是插件特性，也带着类型：写工具时用 `formulas.operation('change', …)`，操作名写错在编译期报错。
@@ -153,7 +147,44 @@ export const formulaTools = Assistant.tools(
 
 `offer_page` 给出页面标识，关于某个对象的页面再给出对象标识（`id`），属于某个对象的页面再给出那个对象的标识（`within`，不给就用使用者当前所在的）。标识必须在会话里出现过，模型编出来的不接受。缺少打开页面所需的参数时告诉模型缺哪一个，不出按钮。
 
-### 3.5 现有的能力
+### 3.5 使用者在哪一页，能做什么
+
+业务页面不为助手写代码，也不知道有没有助手。需要的三件事分别来自已有的声明：
+
+| 内容                                         | 由谁提供                                                                              |
+| -------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 在哪一页，打开的是哪一个对象，属于哪一个对象 | 地址和页面声明的 `object`、`within`。浏览器只交出页面标识和地址里的参数               |
+| 那个对象叫什么，是第几版                     | 拥有它的插件用 `Ui.object` 登记一次，服务端按读者的权限查询。浏览器给出的名称一概不用 |
+| 有没有还没保存的修改                         | 页面离开之前的提醒（`useLeaveGuard`）本来就登记了，助手读同一份（`useUnsaved`）       |
+
+```ts
+// 拥有对象的插件
+Ui.object({
+  type: 'assessment-charter',
+  label: text(m.object_charter),
+  icon: 'scroll-text',
+  bind: Effect.map(Charters, (charters) => (id, { principal }) => charters.glance(principal, id)),
+}),
+
+// 声明能力的桥接插件
+Assistant.here(regulations, {
+  'assessment-charter': {
+    offers: () => text(m.here_charter), // 接在“我可以帮您”后面
+    asks: [asks.sum, asks.look],
+  },
+}),
+```
+
+- `Ui.object` 的查询按这种对象自己页面的规则判断能不能看。没有这个对象、看不到、查询出错，结果都是没有名称，页面按它自己的标题称呼。
+- 登记时写明 `person: true` 的是人。名称只显示在本人的界面上，发给模型的只有对象种类，不含姓名和标识（§32.113）。
+- `Assistant.here` 按对象种类或页面标识写明建议。先找对象种类，再找页面标识，都没有时用各项能力的 `offers` 和 `asks`。最多显示四项。
+- 一项建议就是一句可以直接发送的话（`label`）。需要使用者再写内容的，用 `fill` 写好开头，或者用 `wants` 说明应当填写什么。
+- `due` 用来提醒页面上有事要处理，例如引用的条款有新版本。它只在服务端确认确有此事时出现，并排在最前。它只能依赖普通的服务，不能依赖另一个运行期扩展点，因为它们同时装配。
+- **不能完成的事不放进建议。** 例如“核对计分规则”依赖读取项目时一并返回它引用的条款，否则模型无从核对。
+
+`GET /assistant/here` 返回这一页的名称、能做什么和建议，新对话的首屏由此画出。发送消息时服务端再查一次。
+
+### 3.6 现有的能力
 
 | 能力     | 使用者           | 做什么                                                                                                                 |
 | -------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -407,7 +438,7 @@ reason      执行失败的原因，以及卡在哪一行
 
 保存的 `detail` 不符合现在的结构时（升级之后可能出现），平台不把它交给页面，只提示未能完成，变更仍然可以在卡片上决定。
 
-页面用 `useAssistantLocation` 说明自己打开的是什么、有没有没保存的内容。有未保存的内容，而卡片改的正是这个对象时，「允许」暂时不能点，并写明原因，避免两边互相覆盖。这由平台统一判断，插件的卡片内容不用管。
+页面上有还没保存的修改，而卡片改的正是这个对象时，「允许」暂时不能点，并写明原因，避免两边互相覆盖。依据是页面离开之前的提醒（3.5），页面和插件的卡片都不用管。一个页面同时保留几个对象的修改时，用 `useLeaveGuard` 的 `holds` 写明是哪几个。
 
 ### 6.7 留痕
 
@@ -419,7 +450,8 @@ reason      执行失败的原因，以及卡在哪一行
 
 返回会话时，服务端把消息整理成条目：使用者的消息、文字、步骤、答复、允许使用、变更、页面按钮。每个条目只含显示需要的内容，已经按读者的语言渲染。浏览器不再收到工具名、参数、结果和整段公式源码。模型写错参数、自行更正的步骤不成为条目；读取失败，只在所属能力有话可说时才显示。
 
-- `GET /assistant/abilities`：当前使用者可用的能力、开场的一句话、示例问题和对象种类。
+- `GET /assistant/abilities`：当前使用者可用的能力、已经允许的能力，以及各种对象的名称和图标。
+- `GET /assistant/here?page=&params=`：使用者所在的页面叫什么，助手在这里能做什么（3.5）。
 - `GET /assistant/conversations/:id?since=`：带上已经看到的版本号时，没有变化就不重复返回条目。一次会话最多 128 KB，因此不分页。
 - `GET /assistant/conversations/:id/messages/:message/files/:file`：取一条消息里的附件，条目里只有文件名。
 - `POST /assistant/conversations/:id/permissions`：允许或不允许使用一项能力。

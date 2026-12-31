@@ -14,8 +14,9 @@ import { useAsk } from '../src/client/ask.ts'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import type { Entry } from '../src/view.ts'
 import {
-  at,
   ID,
+  ask,
+  at,
   booking,
   putAway,
   resume,
@@ -347,62 +348,54 @@ describe('docked assistant', () => {
     await expect.element(page.getByText('十点没有合适的会议室。')).toBeVisible()
   })
 
-  it('offers something to begin with, the first of every ability first, and says which it was', async () => {
+  it('says what it can do on the page that is open, and begins with what is pressed there', async () => {
     const of = talk()
     const sendMessage = vi.fn(() =>
       Effect.sync(() => {
-        of.go({ entries: [said('帮我查一位同事的电话')], turn: turn('completed') })
+        of.go({ entries: [said('改到周五')], turn: turn('completed') })
         return { id: ID }
       }),
     )
-    await show(of, {
-      abilities: [
-        { ...rooms, starters: [...rooms.starters, '取消一次预订'] },
-        {
-          ...rooms,
-          code: 'demo.people',
-          name: '通讯录',
-          offers: '查找同事',
-          starters: ['查一位同事的电话', '谁在前台值班'],
-        },
-      ],
-      assistant: { sendMessage },
-    })
+    const getHere = vi.fn(() =>
+      Effect.succeed({
+        reader: '林知远',
+        about: { icon: 'calendar-clock', name: '周三例会' },
+        offers: '查看和调整周三例会',
+        asks: [
+          ask('处理已过期的预订', { due: true }),
+          ask('调整时间', { ability: 'demo.moving', write: { fill: '改到', wants: null } }),
+        ],
+      }),
+    )
+    await show(of, { assistant: { sendMessage, getHere } })
     updateAssistant({ open: true })
     const starters = page.getByTestId('assistant-starter')
-    await expect.element(starters.nth(3)).toBeVisible()
+    await expect.element(starters.nth(1)).toBeVisible()
     expect(starters.elements().map((one) => one.textContent)).toEqual([
-      '帮我订一间会议室',
-      '查一位同事的电话',
-      '看看我这周的预订',
-      '谁在前台值班',
+      '处理已过期的预订',
+      '调整时间',
     ])
-    const offered = page.getByRole('listitem')
-    await expect.element(offered.nth(0)).toHaveTextContent('查看和预订会议室')
-    await expect.element(offered.nth(1)).toHaveTextContent('查找同事')
+    await expect.element(page.getByText('查看和调整周三例会', { exact: false })).toBeVisible()
     // it is the reader's to finish, and theirs to send
     await starters.nth(1).click()
-    await expect.element(input).toHaveValue('查一位同事的电话')
+    await expect.element(input).toHaveValue('改到')
     await expect.element(input).toHaveFocus()
     expect(sendMessage).not.toHaveBeenCalled()
-    await userEvent.keyboard('，姓林')
+    await userEvent.keyboard('周五')
     await send.click()
     expect(sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({
-        payload: expect.objectContaining({
-          text: '查一位同事的电话，姓林',
-          ability: 'demo.people',
-        }),
+        payload: expect.objectContaining({ text: '改到周五', ability: 'demo.moving' }),
       }),
     )
     // which belonged to those words, and not to the next message
-    await expect.element(page.getByText('帮我查一位同事的电话')).toBeVisible()
+    await expect.element(page.getByText('改到周五')).toBeVisible()
     await input.fill('不用了')
     await send.click()
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2))
     expect(sendMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        payload: expect.not.objectContaining({ ability: 'demo.people' }),
+        payload: expect.not.objectContaining({ ability: 'demo.moving' }),
       }),
     )
   })
@@ -665,7 +658,7 @@ describe('docked assistant', () => {
   })
 
   it('asks before an ability is used, keeps the answer where it was given, and takes it back', async () => {
-    const { starters: _, objects: __, offers: ___, ...ability } = rooms
+    const ability = rooms
     const asked: Entry = { kind: 'permission', id: 'gate', name: rooms.name, decision: null }
     const of = talk({
       turn: turn('permission'),
@@ -692,7 +685,8 @@ describe('docked assistant', () => {
     )
     await show(of, {
       assistant: {
-        listAbilities: () => Effect.sync(() => ({ visible: true, abilities: [rooms], allowed })),
+        listAbilities: () =>
+          Effect.sync(() => ({ visible: true, open: [rooms.code], kinds: [], allowed })),
         permitAbility,
         withholdAbility,
       },
@@ -786,7 +780,7 @@ describe('docked assistant', () => {
   it('is not there at all while no ability is open to the reader', async () => {
     const notice = vi.fn(() => Effect.succeed({ seen: true, tips: [], digest: 'v' }))
     const listAbilities = vi.fn(() =>
-      Effect.succeed({ visible: false, abilities: [], allowed: [] }),
+      Effect.succeed({ visible: false, open: [], kinds: [], allowed: [] }),
     )
     await show(talk(), {
       assistant: { listAbilities },

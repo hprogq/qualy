@@ -27,7 +27,7 @@ const plain = (
   permission: 'llm.tenant.manage',
   purpose: { id: `${code}.purpose`, label: literal('x') },
   data: [{ id: `${code}.data`, label: literal('x'), class: 'synthetic' }],
-  objects: {},
+  objects: [],
   operations: {},
   guide: 'Nothing to know.',
   offers: literal('x'),
@@ -101,7 +101,7 @@ describe('an ability of the assistant', () => {
       'release_booking',
       'invite_guests',
     ])
-    expect(objects.get('booking')).toMatchObject({ ability: 'rooms.booking' })
+    expect(objects.get('booking')).toBe('rooms.booking')
     const parameters = (name: string) =>
       Tool.getJsonSchema(tools.get(name)!.definition.tool) as {
         properties: Record<string, { description?: string }>
@@ -152,12 +152,10 @@ describe('an ability of the assistant', () => {
     ['a name a provider refuses', [ability('one.a', {}, ['Read One'])]],
     ['no guide', [ability('one.a', { guide: ' ' })]],
     ['a guide too long', [ability('one.a', { guide: 'x'.repeat(LIMITS.guideBytes + 1) })]],
-    ['an object nobody registered', [ability('one.a', {}, ['x'], 'desk')]],
+    ['an object of no ability', [ability('one.a', {}, ['x'], 'desk')]],
     [
-      'an object registered twice',
-      ['one.a', 'two.b'].map((code) =>
-        ability(code, { objects: { desk: { label: literal('x'), icon: 'x' } } }),
-      ),
+      'an object of two abilities',
+      ['one.a', 'two.b'].map((code) => ability(code, { objects: ['desk'] })),
     ],
     [
       'an operation nothing carries out',
@@ -171,8 +169,8 @@ describe('an ability of the assistant', () => {
     expect(refusal(...all)).toMatch(/\S/)
   })
 
-  it('may be about what another ability registered', () => {
-    const desks = ability('desks.a', { objects: { desk: { label: literal('x'), icon: 'x' } } })
+  it('may be about what belongs to another ability', () => {
+    const desks = ability('desks.a', { objects: ['desk'] })
     expect(refusal(desks, ability('plans.b', {}, ['plan_desk'], 'desk'))).toBeNull()
   })
 

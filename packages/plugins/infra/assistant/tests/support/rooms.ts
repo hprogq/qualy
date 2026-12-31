@@ -22,6 +22,11 @@ const WORDS = {
   data: ['会议室和本人的预订', 'Rooms and your own bookings'],
   offers: ['查会议室、预订和改期', 'find a room, book it and move a booking'],
   starter: ['明天下午哪间会议室有空？', 'Which room is free tomorrow afternoon?'],
+  starterHint: ['查看空闲时间', 'See what is free'],
+  hereBooking: ['查看和调整{}的预订', 'see and move the booking of {}'],
+  late: ['处理已过期的预订', 'See to a booking that is over'],
+  office: ['办公区', 'Office'],
+  person: ['同事', 'Colleague'],
   room: ['会议室', 'Room'],
   booking: ['预订', 'Booking'],
   version: ['第 {} 版', 'version {}'],
@@ -46,7 +51,7 @@ const WORDS = {
   guests: ['参会人', 'Guests'],
   seats: ['座位', 'Seats'],
 } as const
-const say = (key: keyof typeof WORDS, value: string | number = ''): Text =>
+export const say = (key: keyof typeof WORDS, value: string | number = ''): Text =>
   text({ namespace: 'rooms', key }, { value } as never)
 
 /** the product's messages with these beside them; for a suite's `beforeAll` */
@@ -68,10 +73,7 @@ export const rooms = Assistant.capability({
   permission: 'llm.tenant.manage',
   purpose: { id: 'rooms.booking.handling', label: say('purpose') },
   data: [{ id: 'rooms.bookings', label: say('data'), class: 'synthetic' }],
-  objects: {
-    room: { label: say('room'), icon: 'building-2' },
-    booking: { label: say('booking'), icon: 'calendar-clock', version: (v) => say('version', v) },
-  },
+  objects: ['room', 'booking'],
   operations: {
     book: { label: say('book'), undo: say('bookUndo'), reach: 'own' },
     move: { label: say('move'), undo: say('moveUndo'), reach: 'own' },
@@ -82,7 +84,10 @@ export const rooms = Assistant.capability({
     'Look for a room before booking one. Keep times exactly as the person gave them. A booking is read before it is moved, released or shared.',
   terms: { room: say('room'), booking: say('booking') },
   offers: say('offers'),
-  starters: [say('starter')],
+  asks: [
+    { icon: 'scan-search', label: say('starter'), hint: say('starterHint') },
+    { icon: 'pen-line', label: say('book'), wants: say('time') },
+  ],
 })
 
 const id = S.String.check(S.isUUID())

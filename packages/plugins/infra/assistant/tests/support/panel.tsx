@@ -6,12 +6,13 @@ import { updateAssistant } from '@qualy/web-runtime'
 import '../../../../../../apps/web/src/app.css'
 import Panel from '../../src/client/Panel.tsx'
 import type {
+  Ability,
   ChangeEntry,
   Cited,
   Current,
   Entry,
+  Here,
   LineEntry,
-  OpenAbility,
   StepEntry,
   Thing,
   View,
@@ -22,7 +23,7 @@ import type {
 
 export const ID = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e6f'
 
-export const rooms: OpenAbility = {
+export const rooms: typeof Ability.Type = {
   code: 'demo.rooms',
   name: '会议室预订',
   purpose: '查看会议室并代为预订。',
@@ -32,9 +33,27 @@ export const rooms: OpenAbility = {
     { label: '取消预订', always: true },
   ],
   providers: [{ name: '服务商甲', company: '甲公司', region: '北京' }],
+}
+
+/** something to begin with, for `here` */
+export const ask = (
+  label: string,
+  more: Partial<Here['asks'][number]> = {},
+): Here['asks'][number] => ({
+  ability: rooms.code,
+  icon: 'box',
+  label,
+  hint: null,
+  write: null,
+  material: null,
+  due: false,
+  ...more,
+})
+const HERE: Here = {
+  reader: '林知远',
+  about: { icon: 'calendar-clock', name: '周三例会' },
   offers: '查看和预订会议室',
-  starters: ['帮我订一间会议室', '看看我这周的预订'],
-  objects: [{ type: 'booking', label: '预订', icon: 'calendar-clock' }],
+  asks: [ask('帮我订一间会议室'), ask('看看我这周的预订')],
 }
 
 export const booking = (name = '周三例会', more: Partial<Thing> = {}): Thing => ({
@@ -52,7 +71,8 @@ export const said = (text: string, files: readonly string[] = []): Entry => ({
   kind: 'user',
   id: `said:${text}`,
   text,
-  files,
+  files: [...files],
+  on: [],
 })
 export const wrote = (text: string, cites: readonly Cited[] = []): Entry => ({
   kind: 'text',
@@ -190,7 +210,8 @@ type Screen = Parameters<typeof renderScreen>[0]
 export const show = (
   of: Talk,
   {
-    abilities = [rooms],
+    open = [rooms.code],
+    here,
     manifest,
     assistant,
     llmFeatures,
@@ -198,7 +219,10 @@ export const show = (
     children = <Panel />,
     ...screen
   }: Partial<Omit<Screen, 'client' | 'children'>> & {
-    readonly abilities?: readonly OpenAbility[]
+    /** the abilities that can be used, by their codes */
+    readonly open?: readonly string[]
+    /** what the page they have open comes to */
+    readonly here?: Partial<Here>
     readonly manifest?: Partial<FakeManifest>
     readonly assistant?: Record<string, unknown>
     readonly llmFeatures?: Record<string, unknown>
@@ -215,12 +239,18 @@ export const show = (
         ...llmFeatures,
       },
       assistant: {
-        listAbilities: () => Effect.succeed({ visible: true, abilities, allowed: [] }),
+        listAbilities: () =>
+          Effect.succeed({
+            visible: open.length > 0,
+            open,
+            kinds: [{ type: 'booking', label: '预订', icon: 'calendar-clock' }],
+            allowed: [],
+          }),
+        getHere: () => Effect.succeed({ ...HERE, ...here }),
         listConversations: () =>
           Effect.sync(() => ({
             items: [of.now().conversation],
             nextCursor: null,
-            displayName: '林知远',
           })),
         createConversation: () => Effect.succeed({ id: ID }),
         sendMessage: () => Effect.succeed({ id: ID }),
@@ -248,5 +278,4 @@ export const putAway = () =>
     request: undefined,
     review: undefined,
     report: undefined,
-    location: undefined,
   })

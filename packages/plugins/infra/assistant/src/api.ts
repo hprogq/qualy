@@ -11,8 +11,8 @@ import {
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
 import { AssistantRefused, ConversationFull } from './errors.ts'
-import { Answer, Decide, Permit, Rename, Send } from './input.ts'
-import { Ability, ChangeStatus, OpenAbility, Summary, View } from './view.ts'
+import { Answer, Decide, Permit, Rename, Send, Where } from './input.ts'
+import { Ability, ChangeStatus, Here, Summary, View } from './view.ts'
 
 // What a browser asks of the assistant (docs/architecture/assistant.md, 7.1).
 //
@@ -33,10 +33,18 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     success: S.Struct({
       /** whether there is an assistant for them at all */
       visible: S.Boolean,
-      abilities: S.Array(OpenAbility),
+      /** the ones that can be used now, by their codes */
+      open: S.Array(S.String),
+      /** the kinds of thing there are, for what a page points at before anything was said */
+      kinds: S.Array(S.Struct({ type: S.String, label: S.String, icon: S.String })),
       /** what they have allowed, whether or not it can be used now */
       allowed: S.Array(Ability),
     }),
+    error,
+  }).middleware(Authenticated),
+  Endpoint.get('getHere', '/assistant/here', {
+    query: Where,
+    success: Here,
     error,
   }).middleware(Authenticated),
   Endpoint.delete('withholdAbility', '/assistant/abilities/:code', {
@@ -64,7 +72,7 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
   }).middleware(Authenticated),
   Endpoint.get('listConversations', '/assistant/conversations', {
     query: S.Struct(pageQuery),
-    success: S.Struct({ ...pageOf(Summary).fields, displayName: S.String }),
+    success: pageOf(Summary),
     error,
   }).middleware(Authenticated),
   Endpoint.post('createConversation', '/assistant/conversations', {

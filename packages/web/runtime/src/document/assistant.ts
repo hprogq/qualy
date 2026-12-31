@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import { useOpenObject, type OpenObject } from '../routing/page-hooks.ts'
+import type { OpenObject } from '../routing/page-hooks.ts'
 
 // What an assistant and the pages beside it know of each other. Neither is
 // on the screen because of the other: a page says what it shows and asks for
@@ -9,10 +9,6 @@ import { useOpenObject, type OpenObject } from '../routing/page-hooks.ts'
 export interface AssistantReference extends OpenObject {
   readonly name: string
   readonly version?: string
-}
-interface Location extends AssistantReference {
-  /** there is something in it that nobody has saved yet */
-  readonly unsaved: boolean
 }
 /** a change of the assistant's, looked at on the page of what it is about */
 export interface AssistantReview {
@@ -38,7 +34,6 @@ interface State {
   readonly progress?: string | undefined
   readonly available: boolean
   readonly open: boolean
-  readonly location?: Location | undefined
   readonly request?: Request | undefined
   /** the thing whose page shows by itself what waits to be decided about it */
   readonly place?: OpenObject | undefined
@@ -122,21 +117,4 @@ export function useReviewPlace(object: OpenObject) {
  */
 export function uncoverPage() {
   if (window.matchMedia('(max-width: 1199.98px)').matches) updateAssistant({ open: false })
-}
-/**
- * What the open page's object is called, which version is on screen and
- * whether anything in it is unsaved, for the assistant to be told with a
- * message. Which object it is comes from the page's declaration
- * (`useOpenObject`).
- */
-export function useAssistantLocation(name: string | undefined, version?: string, unsaved = false) {
-  const { type, id } = useOpenObject() ?? {}
-  useEffect(() => {
-    if (!name || !type || !id) return
-    const location = { type, id, name, ...(version ? { version } : {}), unsaved }
-    updateAssistant({ location })
-    return () => {
-      if (state.location === location) updateAssistant({ location: undefined })
-    }
-  }, [type, id, name, version, unsaved])
 }

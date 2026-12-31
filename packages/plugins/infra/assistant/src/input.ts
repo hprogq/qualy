@@ -13,8 +13,18 @@ const reference = S.Struct({
   /** what it is kept in */
   within: S.optional(place),
 })
-const params = S.Record(boundedText(64), boundedText(128)).check(S.isMaxProperties(10))
 
+/**
+ * What the address of a page names, by its parameters. What those things are
+ * called is the server's to say, and only to somebody who may see them.
+ */
+const params = S.Record(boundedText(64), boundedText(128)).check(S.isMaxProperties(10))
+/** the page somebody has open, for a question that has no body */
+export const Where = S.Struct({
+  page: S.optional(boundedText(128)),
+  params: S.optional(S.fromJsonString(params)),
+})
+export type Where = typeof Where.Type
 const request = {
   /** what the sender has on their screen */
   revision: S.Int,
@@ -26,18 +36,8 @@ export const Send = S.Struct({
   ...request,
   text: boundedText(65536),
   attachmentIds: S.optional(AttachmentIds),
-  /**
-   * Where they are: the page by its id with what its path is filled in with,
-   * the one thing it is about and what it is a part of.
-   */
-  page: S.optional(
-    S.Struct({
-      id: boundedText(128),
-      params,
-      object: S.optional(reference),
-      within: S.optional(place),
-    }),
-  ),
+  /** where they are, and whether there is something on it that nobody has saved yet */
+  page: S.optional(S.Struct({ id: boundedText(128), params, unsaved: S.optional(S.Boolean) })),
   /** what they point at */
   references: S.optional(S.Array(reference).check(S.isMaxLength(10))),
   /** the ability of the entry they came in by; it is opened if they may use it */

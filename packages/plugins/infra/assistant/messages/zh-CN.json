@@ -47,6 +47,7 @@
   "resize": "调整助手宽度",
   "backChat": "返回对话",
   "preparingQuestions": "正在准备问题",
+  "placed": "{name}，{position}",
   "asked": "助手的提问",
   "stepOther": "完成一项操作",
   "stepTimes": "{count} 次",

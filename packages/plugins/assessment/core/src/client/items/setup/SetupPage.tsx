@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocation } from 'react-router'
-import { LoadFailure, UiSlot, useAssistantLocation } from '@qualy/web-runtime'
+import { LoadFailure, UiSlot } from '@qualy/web-runtime'
 import { AtWidth } from '@qualy/ui/at-width'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { FolioSheet } from '@qualy/ui/folio'
@@ -25,7 +25,7 @@ import type { PaperEdits } from '../paper/use-edits.ts'
 import type { PaperWork } from '../paper/use-paper.ts'
 import type { SetupPanel } from '../place.ts'
 import type { PreviewDesk } from '../preview/use-preview.ts'
-import { DRAFT, draftKey, itemKey } from '../question-keys.ts'
+import { DRAFT, draftKey, itemKey, itemsOf } from '../question-keys.ts'
 import { useStaffing } from '../question/use-staffing.ts'
 import { groupChoicesOf, placementOf } from '../structure.ts'
 import type { PaperGo } from '../use-place.ts'
@@ -88,11 +88,6 @@ export function SetupPage({
   const desk = handle === null ? itemKey(question) : draftKey(handle)
   /** the name its changes are kept under, which its first save does */
   const composing = itemId === null ? draftKey(handle ?? '') : itemKey(itemId)
-  useAssistantLocation(
-    item?.title,
-    item?.currentRevision?.revisionNo.toString(),
-    item !== null && compositions.unsaved.has(itemKey(item.id)),
-  )
 
   // a round with nothing but its outermost group has one place to count in
   const root = tree.root?.id ?? ''
@@ -193,6 +188,7 @@ function Opened({
   const saving = useSaving({
     question,
     others: compositions.unsaved.size - (compositions.unsaved.has(composing) ? 1 : 0),
+    holds: itemsOf(compositions.unsaved.keys()),
     onReload: refresh,
     onSaved,
   })

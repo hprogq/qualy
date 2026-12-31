@@ -142,9 +142,9 @@ const open = (
     client: fakeClient({
       llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
       assistant: {
-        listAbilities: () => Effect.succeed({ visible: true, abilities: [], allowed: [] }),
-        listConversations: () =>
-          Effect.sync(() => ({ items: [conversation()], nextCursor: null, displayName: '林知远' })),
+        listAbilities: () => Effect.succeed({ visible: true, open: [], kinds: [], allowed: [] }),
+        getHere: () => Effect.succeed({ reader: '林知远', about: null, offers: '起草', asks: [] }),
+        listConversations: () => Effect.sync(() => ({ items: [conversation()], nextCursor: null })),
         getConversation: () =>
           Effect.sync(() => ({
             conversation: conversation(),

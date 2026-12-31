@@ -87,6 +87,7 @@ export {
   DataRouterLeaveGuard,
   useLeaveGuard,
   useUnguardedMove,
+  useUnsaved,
   type LeaveGuardOptions,
 } from './routing/leave-guard.tsx'
 export { useHeldDraft, useSheetDrafts, type HoldDraft } from './document/sheet-drafts.ts'
@@ -112,7 +113,10 @@ export {
   usePageQueryState,
   usePageQueryUpdate,
   usePageRouteParams,
+  type OpenObject,
+  type OpenPage,
 } from './routing/page-hooks.ts'
+export type { OpenPlace } from './routing/pages.ts'
 export { PluginSurface, UiSlot, useSlotOffered, useUiCollection } from './surfaces/surfaces.tsx'
 export { useSlotsAhead } from './surfaces/slots-ahead.ts'
 export { useReadAhead } from './data/read-ahead.ts'

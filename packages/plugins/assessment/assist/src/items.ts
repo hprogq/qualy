@@ -4,3 +4,4 @@
 export const ITEMS = 'assessment.items'
 export const BATCH = 'assessment-batch'
 export const ITEM = 'assessment-item'
+export const CHARTER = 'assessment-charter'

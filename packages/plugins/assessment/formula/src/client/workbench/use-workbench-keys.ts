@@ -1,4 +1,7 @@
 import { useEffect, useEffectEvent } from 'react'
+import { useLeaveGuard } from '@qualy/web-runtime'
+
+const never = () => false
 
 /** the key the whole page answers to, and the browser's question before it is left */
 export const useWorkbenchKeys = ({
@@ -22,10 +25,7 @@ export const useWorkbenchKeys = ({
     return () => window.removeEventListener('keydown', listen, true)
   }, [])
 
-  useEffect(() => {
-    if (!leavingLoses) return
-    const listen = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', listen)
-    return () => window.removeEventListener('beforeunload', listen)
-  }, [leavingLoses])
+  // What is not saved is kept in this browser and is there again when the page
+  // is opened, so nobody is asked on the way to another one.
+  useLeaveGuard({ when: leavingLoses, blocks: never })
 }

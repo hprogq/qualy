@@ -6,9 +6,10 @@ import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
-import { render, type Text } from '@qualy/text'
+import { UiObjects } from '@qualy/plugin-ui-registry/objects'
+import { render } from '@qualy/text'
 import { Decided } from '../actions.ts'
-import type { AbilityTools } from '../capability.ts'
+import type { AbilityTools, DeclaredAbility } from '../capability.ts'
 import { ConversationFull } from '../errors.ts'
 import { AttachmentIds, Rename, type Answer, type Permit, type Send } from '../input.ts'
 import { USE } from '../permissions.ts'
@@ -28,12 +29,14 @@ import {
   opening,
   resultPart,
   toolMessage,
+  type Page,
   type Said,
 } from './log.ts'
 import { begin, open } from './store.ts'
 import { shortTitle } from './title.ts'
 import { REQUEST_BYTES, openedIn } from './transcript.ts'
 import { makeTurns, titleSource } from './turns.ts'
+import { whereabouts, type Opened } from './where.ts'
 import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
 
 // The conversations of one person: what they may ask of the assistant, and
@@ -46,8 +49,18 @@ import { blank, sourcesWith, summaryOf, workOf } from './work.ts'
 const PAGE = 'assistant.history'
 const isTurnStatus = Schema.is(TurnStatus)
 
-/** where somebody is, for a model: what the path is filled in with is for a link to it */
-const whereabouts = ({ params: _, ...page }: NonNullable<Send['page']>) => page
+/** a message as it is taken in: where it was written from is known by then */
+export type Sent = Omit<Send, 'page'> & { readonly page?: Opened | undefined }
+
+/** a page as it is kept with a message: as its reader knows it */
+const kept = ({ id, params, title, icon, object, within }: Opened): Page => ({
+  id,
+  params,
+  title,
+  icon,
+  ...(object ? { object } : {}),
+  ...(within ? { within } : {}),
+})
 
 const summary = (row: Conversation) => ({
   id: row.id,
@@ -139,7 +152,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
   const send = Effect.fn('Assistant.send')(function* (
     as: Principal,
     id: string,
-    input: Send,
+    input: Sent,
     locale: SupportedLocale,
   ) {
     yield* requireAccess(as)
@@ -194,7 +207,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const { page, references = [] } = input
         const wanted = [
           input.ability,
-          ...[page?.object, ...references].map((it) => it && catalog.objects.get(it.type)?.ability),
+          ...[page?.object, ...references].map((it) => it && catalog.objects.get(it.type)),
         ]
         for (const code of new Set(wanted)) {
           if (!code || openedIn(log.rows).includes(code)) continue
@@ -223,7 +236,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             ? ({
                 text: input.text,
                 ...(files.length ? { attachments: files.map(({ ref }) => ref.name) } : {}),
-                ...(page ? { page } : {}),
+                ...(page ? { page: kept(page) } : {}),
                 ...(references.length ? { references } : {}),
               } satisfies Said)
             : null,
@@ -526,8 +539,14 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
    * A conversation as its reader sees it. With `since`, the revision they
    * have: what was said is left out when it is the same.
    */
-  const get = (as: Principal, id: string, locale: SupportedLocale, since?: number) =>
-    tx(
+  const get = Effect.fn('Assistant.get')(function* (
+    as: Principal,
+    id: string,
+    locale: SupportedLocale,
+    since?: number,
+  ) {
+    const { kinds } = yield* UiObjects
+    return yield* tx(
       as,
       Effect.gen(function* () {
         const row = yield* owned(as, id)
@@ -544,6 +563,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           rows,
           work,
           catalog,
+          kinds,
           standing,
           asked: asked?.row.id ?? null,
           running: at,
@@ -575,6 +595,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         } satisfies View
       }),
     )
+  })
 
   /** a file somebody sent, to be saved again */
   const file = (as: Principal, id: string, messageId: string, index: number) =>
@@ -587,33 +608,29 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
       }),
     )
 
+  /** what can be used for them here and now, in the order it was declared in */
+  const usable = Effect.fn('Assistant.usable')(function* (as: Principal, locale: SupportedLocale) {
+    yield* rbac.require(as, USE)
+    const all = yield* access(as, locale)
+    return all.flatMap(
+      (one) => (one.usable ? (catalog.abilities.get(one.code) ?? []) : []) as DeclaredAbility[],
+    )
+  })
   const abilitiesOf = Effect.fn('Assistant.abilities')(function* (
     as: Principal,
     locale: SupportedLocale,
   ) {
-    yield* rbac.require(as, USE)
+    const { kinds } = yield* UiObjects
+    const open = yield* usable(as, locale)
     const all = yield* access(as, locale)
-    const say = (words: Text) => render(words, { locale })
-    const offered = all.flatMap((one) => {
-      const declared = one.usable ? catalog.abilities.get(one.code) : undefined
-      if (!declared) return []
-      const { offers, starters = [], objects } = declared
-      return [
-        {
-          ...one,
-          offers: say(offers),
-          starters: starters.map(say),
-          objects: Object.entries(objects).map(([type, { label, icon }]) => ({
-            type,
-            label: say(label),
-            icon,
-          })),
-        },
-      ]
-    })
     return {
-      visible: offered.length > 0,
-      abilities: offered,
+      visible: open.length > 0,
+      open: open.map(({ code }) => code),
+      kinds: [...kinds.values()].map(({ type, label, icon }) => ({
+        type,
+        label: render(label, { locale }),
+        icon,
+      })),
       allowed: all.filter((one) => one.granted),
     }
   })
@@ -674,6 +691,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     cancel,
     file,
     abilities: abilitiesOf,
+    usable,
     withhold,
     prepareText,
     completeText,

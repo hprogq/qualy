@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands, page, userEvent } from 'vitest/browser'
-import { renderHook } from 'vitest-browser-react'
-import { useAssistant } from '@qualy/web-runtime'
+import { useUnsaved } from '@qualy/web-runtime'
 import { addressNow } from './support/screen.tsx'
 import {
   amountBox,
@@ -59,7 +58,8 @@ describe('the pages of a question', () => {
         '每条 2 分，计入学生工作',
         '1 个申报字段',
         '班委初审',
-        '第 1 版，2月1日',
+        // the year is said once it is over
+        expect.stringMatching(/^第 1 版，(2026年)?2月1日$/),
       ]),
     )
     await expect.element(standing()).toHaveTextContent('已发布第 1 版')
@@ -166,13 +166,19 @@ describe('the pages of a question', () => {
     expect(at(last).bottom).toBeLessThanOrEqual(at(key.element()).top)
   })
 
-  it('tell whatever stands beside them which question is open, once there is one', async () => {
-    const { result } = await renderHook(() => useAssistant().location)
-    await setUp()
-    const said = { type: 'assessment-item', id: ITEM_ID, name: '学生干部任职', version: '1' }
-    await vi.waitFor(() => expect(result.current).toEqual({ ...said, unsaved: false }))
+  it('let whatever stands beside them know which question holds changes', async () => {
+    const Beside = () => (
+      <output data-testid="held">
+        {useUnsaved()
+          .map(({ id }) => id)
+          .join()}
+      </output>
+    )
+    await setUp({ beside: <Beside /> })
+    const held = page.getByTestId('held')
+    await expect.element(held).toHaveTextContent('')
     await nameBox().fill('学生干部任职时长')
-    await vi.waitFor(() => expect(result.current).toEqual({ ...said, unsaved: true }))
+    await expect.element(held).toHaveTextContent(ITEM_ID)
   })
 })
 

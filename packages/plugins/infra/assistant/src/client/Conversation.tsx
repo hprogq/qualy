@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { upload } from '@qualy/plugin-storage/client'
@@ -11,8 +11,10 @@ import {
   useApiQuery,
   useAssistant,
   useHydrating,
+  useManifest,
   useOpenPage,
   useRunApi,
+  useUnsaved,
   type AssistantReference,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
@@ -49,18 +51,18 @@ type Sending =
     }
 type Failure = AssistantRefused | ConversationFull
 
-/** where the reader is, for a message to be read by: the page, and what it is about */
-function useWhereabouts(): Send['page'] {
+/** where the reader is, by the address alone; what it is about, the server knows */
+function useWhereabouts() {
   const open = useOpenPage()
-  const { location } = useAssistant()
+  const manifest = useManifest()
+  const unsaved = useUnsaved()
   if (!open) return undefined
-  const { id, params, object, within } = open
-  const here = { id, params, ...(within ? { within } : {}) }
-  const named =
-    location?.type === object?.type && location?.id === object?.id ? location : undefined
-  if (!named) return here
-  const { unsaved: _, ...about } = named
-  return { ...here, object: about }
+  const { id, object, within } = open
+  const { param, in: where } = manifest.pages.find((page) => page.id === id)?.object ?? {}
+  const params = { ...open.params, ...(where && param && object ? { [param]: object.id } : {}) }
+  const at = object ?? within
+  const holds = unsaved.some((one) => one.type === at?.type && one.id === at.id)
+  return { id, params, ...(holds ? { unsaved: true } : {}) }
 }
 
 export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: () => void }) {
@@ -78,14 +80,13 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const draft = useDraft()
   const { text, edit, refs, refer, files, attach } = draft
   const page = useWhereabouts()
-  const abilities = useAbilities().data?.abilities ?? []
+  const kinds = useAbilities().data?.kinds ?? []
   const [full, setFull] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const busy = useRef(false)
   const history = useInfiniteQuery({
     queryKey: historyKey,
-    // the first page also says who is asking, for the greeting
-    enabled: true,
+    enabled: listing,
     queryFn: ({ pageParam }) =>
       run(api.listConversations({ query: pageParam ? { cursor: pageParam } : {} })),
     ...cursorPages,
@@ -313,7 +314,14 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
   const answering = questions.length > 0 && skipped !== pendingKey
   const asking = !!quiz.question && !processing && answering
   const tray = asking ? pendingKey : null
-  const displayName = history.data?.pages[0]?.displayName
+  const here = useQuery({
+    ...q.getHere.queryOptions({
+      query: page ? { page: page.id, params: page.params } : {},
+    }),
+    enabled: !id && state.open,
+    // a page is left for another of its kind: what stood there stays until it is known
+    placeholderData: keepPreviousData,
+  })
   const rename = useApiMutation({
     mutationFn: (input: { id: string; revision: number; title: string }) =>
       api.renameConversation({
@@ -352,9 +360,7 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
     onSuccess: ({ name, text }) => downloadText({ filename: fileNameOf([name], ''), text }),
     onError: fail,
   })
-  const icons = new Map(
-    abilities.flatMap(({ objects }) => objects.map(({ type, icon }) => [type, icon] as const)),
-  )
+  const icons = new Map(kinds.map(({ type, icon }) => [type, icon] as const))
   const limit = full || thread?.turn?.broken === 'full'
   return (
     <>
@@ -419,10 +425,9 @@ export function Conversation({ phone, showInfo }: { phone: boolean; showInfo: ()
             onRetry={() => void detail.refetch()}
             welcome={
               <Welcome
-                displayName={displayName}
-                abilities={abilities}
-                onStart={({ ability, words }) => {
-                  edit(words)
+                here={here.data}
+                onStart={({ ability, label, write }) => {
+                  edit(write ? write.fill : label)
                   draft.begin(ability)
                   hand((n) => n + 1)
                 }}

@@ -2,7 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { AbilityDeclarations, compileAbilities } from '@qualy/plugin-assistant/plugin'
+import {
+  AbilityDeclarations,
+  PlaceDeclarations,
+  compileAbilities,
+} from '@qualy/plugin-assistant/plugin'
 import { Plugin, type PluginDescriptor } from '@qualy/plugin-kit'
 import {
   AiDeclarations,
@@ -11,7 +15,7 @@ import {
   compileFeatures,
   type AiFeature,
 } from '@qualy/plugin-llm/plugin'
-import { UiSurfaceDeclarations } from '@qualy/plugin-ui-registry/plugin'
+import { UiObjectDeclarations, UiSurfaceDeclarations } from '@qualy/plugin-ui-registry/plugin'
 import { isText, render } from '@qualy/text'
 import { assistantCards, isVisibleTo } from '@qualy/ui-contract'
 import { walkFiles } from '../lib/walk.ts'
@@ -56,6 +60,15 @@ const declared: readonly AiFeature[] = plugins.flatMap(({ descriptor }) =>
 const abilities = plugins.flatMap(({ descriptor }) =>
   Plugin.contributionsOf(descriptor, AbilityDeclarations),
 )
+const places = plugins.flatMap(({ descriptor }) =>
+  Plugin.contributionsOf(descriptor, PlaceDeclarations),
+)
+const kinds = plugins.flatMap(({ descriptor }) =>
+  Plugin.contributionsOf(descriptor, UiObjectDeclarations),
+)
+const pages = plugins
+  .flatMap(({ descriptor }) => Plugin.contributionsOf(descriptor, UiSurfaceDeclarations))
+  .flatMap(({ pages = [] }) => pages)
 
 // ---------------------------------------------------------------------------
 // what each ability is agreed to do
@@ -186,6 +199,21 @@ describe('what AI may do in this product', () => {
     expect(blank).toEqual([])
   })
 
+  // a page says what it is about and nothing more: whoever asks beside it goes
+  // by what the kind's own plugin declared
+  it('is asked about things that have a name, on pages that are there', () => {
+    const known = new Set(kinds.map(({ type }) => type))
+    const named = pages.flatMap(({ object, within }) => [object, within].flatMap((at) => at ?? []))
+    expect(named.filter(({ type }) => !known.has(type))).toEqual([])
+    expect([...known].filter((type) => !named.some((at) => at.type === type))).toEqual([])
+    const there = new Set<string>([...known, ...pages.map(({ page }) => page.id)])
+    const offered = places.flatMap((one) => Object.keys(one.places))
+    expect(offered.filter((at) => !there.has(at))).toEqual([])
+    expect(
+      abilities.flatMap(({ ability }) => ability.objects).filter((type) => !known.has(type)),
+    ).toEqual([])
+  })
+
   it('is told to a model in one short line for each', () => {
     const lines = capabilitiesIn(declared).flatMap(({ code, name, purpose }) =>
       LOCALES.map((locale) => {
@@ -249,8 +277,8 @@ const brought = (() => {
     if (item.kind === 'conversation') for (const { label } of item.operations) add(label)
   }
   for (const { ability, tools } of abilities) {
-    for (const [type, { label }] of Object.entries(ability.objects)) {
-      add(label)
+    for (const type of ability.objects) {
+      add(kinds.find((kind) => kind.type === type)?.label)
       en.add(type)
     }
     for (const { tool } of Object.values(tools)) en.add(tool.name)

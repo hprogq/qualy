@@ -20,6 +20,7 @@ import {
   sent,
   writes,
 } from './support/engine.ts'
+import { NORTH, SOUTH } from './support/kinds.ts'
 import { installWords } from './support/rooms.ts'
 
 // How a turn goes, step by step, and how it ends
@@ -424,11 +425,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
         const { say, book } = yield* begin()
         booking = yield* book('二楼小会议室', '周四')
         const here = yield* say('在哪里看？', {
-          page: {
-            id: 'rooms/floor',
-            params: { floor: '2', side: 'east' },
-            object: { type: 'booking', id: booking, name: '二楼小会议室' },
-          },
+          page: { id: 'rooms/floor', params: { floor: '2', side: 'east', booking } },
         })
         // the one they are at fills in what no model could know
         expect(here.entries?.filter(({ kind }) => kind === 'page')).toMatchObject([
@@ -454,24 +451,20 @@ describe.runIf(postgresAvailable)('a turn', () => {
         calls(
           offer(),
           offer({ id: 'room-7' }),
-          offer({ within: 'south' }),
+          offer({ within: SOUTH }),
           offer({ id: 'room-9' }),
           offer({ within: 'west' }),
         ),
       writes('在页面上看。'),
-      () => calls(offer(), offer({ within: 'south', id: 'room-7' })),
+      () => calls(offer(), offer({ within: SOUTH, id: 'room-7' })),
       writes('好的。'),
     )
     await run(
       provider,
       Effect.gen(function* () {
         const { say } = yield* begin()
-        const inside = yield* say('room-7 和 south 在哪里看？', {
-          page: {
-            id: 'rooms/floor',
-            params: { floor: '2', side: 'east' },
-            within: { type: 'office', id: 'north' },
-          },
+        const inside = yield* say(`room-7 和 ${SOUTH} 在哪里看？`, {
+          page: { id: 'rooms/office', params: { officeId: NORTH } },
         })
         const office = (officeId: string, room?: string) => ({
           kind: 'page',
@@ -482,13 +475,13 @@ describe.runIf(postgresAvailable)('a turn', () => {
         const offered = (view: typeof inside) =>
           view.entries?.filter(({ kind }) => kind === 'page').map(({ id: _, ...page }) => page)
         // a room is named by its id alone, so its button only says which page
-        expect(offered(inside)).toEqual([office('north'), office('north'), office('south')])
+        expect(offered(inside)).toEqual([office(NORTH), office(NORTH), office(SOUTH)])
         const answers = sent(provider.requests[1]!).said.slice(-5)
         // one that never came up was made up, and is not opened in its place
         expect(answers[3]).toContain('"needs":["id (room)"]')
         expect(answers[4]).toContain('"needs":["within (office)"]')
         const outside = yield* say('再打开一次')
-        expect(offered(outside)?.slice(3)).toEqual([office('south')])
+        expect(offered(outside)?.slice(3)).toEqual([office(SOUTH)])
         expect(sent(provider.requests[3]!).said.at(-2)).toContain('"needs":["within (office)"]')
       }),
     )

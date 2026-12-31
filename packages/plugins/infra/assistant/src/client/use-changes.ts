@@ -8,6 +8,7 @@ import {
   useAssistant,
   useObjectVisit,
   useOpenObject,
+  useUnsaved,
   type AssistantReview,
 } from '@qualy/web-runtime'
 import * as m from '#messages'
@@ -27,7 +28,8 @@ const reached = new WeakSet<AssistantReview>()
 
 export function useChanges(id: string, thread: Thread | undefined, refresh: () => unknown) {
   const api = useApi(client).assistant
-  const { review, report, location, place } = useAssistant()
+  const { review, report, place } = useAssistant()
+  const unsaved = useUnsaved()
   const visit = useObjectVisit()
   const opened = useOpenObject()
   const paramsOf = (of: string, change: number) => ({ id: of, change: String(change) })
@@ -150,10 +152,9 @@ export function useChanges(id: string, thread: Thread | undefined, refresh: () =
         at === null || others.length ? undefined : { type, id: at, ...(within ? { within } : {}) }
       return {
         unsaved:
-          location?.unsaved &&
-          lines.some(({ object: one }) => one.type === location.type && one.id === location.id)
-            ? location.name
-            : null,
+          lines.find(({ object: one }) =>
+            unsaved.some(({ type, id }) => one.type === type && one.id === id),
+          )?.object.name ?? null,
         deciding: said(change),
         revoking: revoke.isPending,
         // what only stands where it waits is still to be looked at

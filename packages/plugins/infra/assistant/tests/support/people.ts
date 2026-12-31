@@ -11,11 +11,10 @@ export const people = Assistant.capability({
   permission: 'llm.tenant.manage',
   purpose: { id: 'people.directory.search', label: literal('Look somebody up') },
   data: [{ id: 'people.names', label: literal('Names of colleagues'), class: 'synthetic' }],
-  objects: { person: { label: literal('Person'), icon: 'user' } },
+  objects: ['person'],
   operations: {},
   guide: 'Look a colleague up by name. Several can have the same one.',
   offers: literal('look a colleague up'),
-  starters: [],
 })
 
 const find = people.read({

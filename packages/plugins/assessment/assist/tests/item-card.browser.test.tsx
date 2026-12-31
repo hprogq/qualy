@@ -216,9 +216,9 @@ const open = async ({ operation, lines, status = 'pending', shape = {} }: Given)
     client: fakeClient({
       llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
       assistant: {
-        listAbilities: () => Effect.succeed({ visible: true, abilities: [], allowed: [] }),
-        listConversations: () =>
-          Effect.succeed({ items: [conversation], nextCursor: null, displayName: '林知远' }),
+        listAbilities: () => Effect.succeed({ visible: true, open: [], kinds: [], allowed: [] }),
+        getHere: () => Effect.succeed({ reader: '林知远', about: null, offers: '起草', asks: [] }),
+        listConversations: () => Effect.succeed({ items: [conversation], nextCursor: null }),
         getConversation: () =>
           Effect.succeed({
             conversation,

@@ -1,7 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import * as m from '#messages'
-import type { OpenAbility } from '../view.ts'
+import type { Here } from '../view.ts'
 import { shared } from './shared.styles.ts'
 
 const waving = stylex.keyframes({
@@ -31,7 +31,6 @@ const s = stylex.create({
     animationTimingFunction: 'ease-in-out',
   },
   helloWords: { margin: 0, color: t.surfaceMutedForeground },
-  offers: { margin: 0, paddingInlineStart: 20, color: t.surfaceMutedForeground },
   starters: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
   startersApart: { marginTop: 12 },
   starter: {
@@ -52,63 +51,37 @@ const s = stylex.create({
   },
 })
 
-const STARTERS = 4
-/** what to begin with: the first of every ability before the second of any */
-const startersOf = (abilities: readonly OpenAbility[]) => {
-  const most = Math.max(0, ...abilities.map(({ starters }) => starters.length))
-  return Array.from({ length: most }, (_, i) =>
-    abilities.flatMap(({ code, starters }) =>
-      starters[i] === undefined ? [] : [{ ability: code, words: starters[i] }],
-    ),
-  )
-    .flat()
-    .slice(0, STARTERS)
-}
-
 // What a new conversation opens on: who this is, what they can do for this
-// reader here, and something to begin with.
+// reader on the page they have open, and something to begin with.
 export function Welcome({
-  displayName,
-  abilities,
+  here,
   onStart,
 }: {
-  displayName: string | undefined
-  abilities: readonly OpenAbility[]
-  onStart: (starter: { readonly ability: string; readonly words: string }) => void
+  here: Here | undefined
+  onStart: (ask: Here['asks'][number]) => void
 }) {
-  const starters = startersOf(abilities)
-  const [only] = abilities
+  if (!here) return null
+  const { reader, offers, asks } = here
   return (
     <div {...stylex.props(s.hello)}>
       <h2 {...stylex.props(shared.row, s.helloLine)}>
         <span aria-hidden {...stylex.props(s.wave)}>
           👋
         </span>
-        {displayName ? m.blankNamed({ name: displayName }) : m.blank()}
+        {reader ? m.blankNamed({ name: reader }) : m.blank()}
       </h2>
-      {abilities.length > 1 ? (
-        <>
-          <p {...stylex.props(s.helloWords)}>{m.introMany()}</p>
-          <ul {...stylex.props(s.offers)}>
-            {abilities.map(({ code, offers }) => (
-              <li key={code}>{offers}</li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        only && <p {...stylex.props(s.helloWords)}>{m.introOne({ offers: only.offers })}</p>
-      )}
-      {starters.length > 0 && (
+      <p {...stylex.props(s.helloWords)}>{m.introOne({ offers })}</p>
+      {asks.length > 0 && (
         <div {...stylex.props(s.starters, s.startersApart)}>
-          {starters.map((starter) => (
+          {asks.map((ask) => (
             <button
-              key={starter.words}
+              key={`${ask.ability} ${ask.label}`}
               type="button"
               data-testid="assistant-starter"
               {...stylex.props(s.starter)}
-              onClick={() => onStart(starter)}
+              onClick={() => onStart(ask)}
             >
-              {starter.words}
+              {ask.label}
             </button>
           ))}
         </div>

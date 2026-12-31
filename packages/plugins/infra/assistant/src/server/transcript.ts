@@ -149,9 +149,7 @@ export const transcript = (input: {
   // what was done in the conversation before is its abilities' to tell as well
   const brought = carried && {
     ...carried,
-    results: carried.results.filter(({ object }) =>
-      include(catalog.objects.get(object.type)?.ability),
-    ),
+    results: carried.results.filter(({ object }) => include(catalog.objects.get(object.type))),
   }
   const tools = [
     ...PLATFORM,

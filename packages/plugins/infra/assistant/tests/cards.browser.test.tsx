@@ -12,7 +12,7 @@ import {
   type AssistantReported,
   updateAssistant,
   useAssistant,
-  useAssistantLocation,
+  useLeaveGuard,
   useReviewPlace,
 } from '@qualy/web-runtime'
 import { useQuery } from '@qualy/web-runtime/query'
@@ -275,7 +275,7 @@ describe('a change the assistant asks for', () => {
     })
     const Booking = () => {
       const [unsaved, edit] = useState(true)
-      useAssistantLocation('周三例会', '3', unsaved)
+      useLeaveGuard({ when: unsaved })
       return (
         <button type="button" onClick={() => edit(false)}>
           保存

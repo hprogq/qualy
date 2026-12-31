@@ -1,6 +1,7 @@
 import { Context } from 'effect'
 import type { Effect } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
+import type { ItemNotFound } from '@qualy/plugin-assessment/errors'
 import type { ShownQuestion } from '@qualy/plugin-assessment/plugin'
 import type { Principal } from '@qualy/rbac-contract'
 import type { CharterNotFound } from './errors.ts'
@@ -22,6 +23,16 @@ export interface CitedClause {
   readonly under: readonly string[]
   /** the questions the reader is shown that go by it */
   readonly questions: readonly ShownQuestion[]
+}
+
+/** a clause a question goes by, in the words it had when somebody chose it */
+export interface HeldClause extends Omit<CitedClause, 'questions'> {
+  /**
+   * What became of it in the edition in force, if that is another one and
+   * does not say the same: what it says there, or null where it has no such
+   * clause any more. A question goes by its own words until somebody changes that.
+   */
+  readonly since?: string | null
 }
 
 export interface RegulationPage {
@@ -59,5 +70,11 @@ export class Regulations extends Context.Service<
       charterId: string,
       asked: { readonly from: number; readonly locale: SupportedLocale },
     ) => Effect.Effect<RegulationPage, CharterNotFound>
+    /** the clauses one question goes by, for whoever it is shown to */
+    readonly ofQuestion: (
+      as: Principal,
+      itemId: string,
+      locale: SupportedLocale,
+    ) => Effect.Effect<readonly HeldClause[], ItemNotFound>
   }
 >()('@qualy/plugin-assessment-basis/Regulations') {}

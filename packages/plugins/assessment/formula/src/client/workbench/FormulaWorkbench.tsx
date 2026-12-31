@@ -13,7 +13,6 @@ import {
   useApi,
   useApiMutation,
   useApiQuery,
-  useAssistantLocation,
   usePageHref,
   usePageNavigate,
   usePageQueryState,
@@ -114,7 +113,6 @@ export function FormulaWorkbench({
   const { source, parameters, examples } = draft.content
   const { dirty } = draft
   const blank = isBlank(source)
-  useAssistantLocation(formula.name, String(formula.draftRevision), dirty)
   const language = useFormulaLanguage(formula.draft.language)
   const client = languageClient(language)
   const code = useMemo(

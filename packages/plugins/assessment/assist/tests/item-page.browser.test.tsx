@@ -93,12 +93,6 @@ const ability = {
   data: ['测评批次的项目配置'],
   operations: [{ label: '修改项目', always: false }],
   providers: [{ name: '服务商甲', company: '甲公司', region: '北京' }],
-  offers: '起草和修改测评项目',
-  starters: ['根据计分规则起草项目'],
-  objects: [
-    { type: 'assessment-batch', label: '测评批次', icon: 'list-checks' },
-    { type: 'assessment-item', label: '测评项目', icon: 'clipboard-list' },
-  ],
 }
 
 const line = {
@@ -219,9 +213,15 @@ const open = async ({
       llmFeatures: { notice: () => Effect.succeed({ seen: true, tips: [], digest: 'v' }) },
       assistant: {
         listAbilities: () =>
-          Effect.succeed({ visible: abilities.length > 0, abilities, allowed: [ability.code] }),
-        listConversations: () =>
-          Effect.sync(() => ({ items: [conversation()], nextCursor: null, displayName: '林知远' })),
+          Effect.succeed({
+            visible: abilities.length > 0,
+            open: abilities.map(({ code }) => code),
+            kinds: [],
+            allowed: [ability],
+          }),
+        getHere: () =>
+          Effect.succeed({ reader: '林知远', about: null, offers: '起草项目', asks: [] }),
+        listConversations: () => Effect.sync(() => ({ items: [conversation()], nextCursor: null })),
         getConversation: () =>
           Effect.sync(() => ({
             conversation: conversation(),
@@ -399,7 +399,6 @@ afterEach(async () => {
     request: undefined,
     review: undefined,
     report: undefined,
-    location: undefined,
   })
   await page.viewport(1280, 800)
 })

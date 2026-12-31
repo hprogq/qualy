@@ -43,6 +43,8 @@ const Said = S.Struct({
   id,
   text: S.String,
   files: S.Array(S.String),
+  /** what they pointed at; where they were, if they pointed at nothing */
+  on: S.Array(S.Struct({ icon: S.String, name: S.String })),
 })
 /** something a reply names that was found for it, by the name it has there */
 export const Cited = S.Struct({
@@ -156,17 +158,32 @@ export const Ability = S.Struct({
   providers: S.Array(S.Struct({ name: S.String, company: S.String, region: S.String })),
 })
 
-/** an ability that is open to the reader, with what they may begin with */
-export const OpenAbility = S.Struct({
-  ...Ability.fields,
+/** what an empty conversation opens on, for the page somebody has open */
+export const Here = S.Struct({
+  /** what the reader is called */
+  reader: S.String,
+  /** what the page is about; its own name where it is about nothing in particular */
+  about: S.NullOr(S.Struct({ icon: S.String, name: S.String })),
   /** completes “I can help you …” */
   offers: S.String,
-  starters: S.Array(S.String),
-  /** the kinds of thing it is about, for one that is pointed at before anything was said */
-  objects: S.Array(S.Struct({ type: S.String, label: S.String, icon: S.String })),
+  /** something to begin with */
+  asks: S.Array(
+    S.Struct({
+      ability: S.String,
+      icon: S.String,
+      /** what is sent when it is pressed, unless there is more to be said */
+      label: S.String,
+      hint: S.NullOr(S.String),
+      /** there is more to be said first: what the input begins with, and what it asks for while empty */
+      write: S.NullOr(S.Struct({ fill: S.String, wants: S.NullOr(S.String) })),
+      /** what has material chosen for it first */
+      material: S.NullOr(S.TemplateLiteral([S.String, '/', S.String])),
+      /** something on the page waits to be seen to */
+      due: S.Boolean,
+    }),
+  ),
 })
-
-export type OpenAbility = typeof OpenAbility.Type
+export type Here = typeof Here.Type
 
 /** what the assistant cannot go on without */
 export const Waiting = S.Union([

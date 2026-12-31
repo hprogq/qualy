@@ -10,6 +10,7 @@ import {
 } from '@qualy/plugin-assessment-formula/plugin'
 import { formulaTerms } from '@qualy/plugin-assessment-formula/terms'
 import { assessmentTerms } from '@qualy/plugin-assessment/terms'
+import { asks } from './asks.ts'
 import {
   Assistant,
   MOVED,
@@ -60,13 +61,7 @@ export const formulas = Assistant.capability({
   permission: 'assessment.formula.author',
   purpose: { id: 'assessment.formula.drafting', label: text(m.cap_formulaPurpose) },
   data: [{ id: 'assistant.formulas', label: text(m.cap_formulaData), class: 'tenant_content' }],
-  objects: {
-    formula: {
-      label: text(m.object_formula),
-      icon: 'square-function',
-      version: (revision) => text(m.object_revision, { revision }),
-    },
-  },
+  objects: ['formula'],
   operations: {
     create: { label: text(m.op_create), undo: text(m.op_createUndo), reach: 'own' },
     change: { label: text(m.op_change), undo: text(m.op_changeUndo), reach: 'own' },
@@ -82,7 +77,7 @@ A draft is private, and nothing is scored by it. Only a published version can be
 Once something is saved, answer briefly, without repeating the source or failed attempts.`,
   terms: { ...assessmentTerms, ...formulaTerms },
   offers: text(m.cap_formulaOffers),
-  starters: [text(m.cap_formulaStarterWrite), text(m.cap_formulaStarterCheck)],
+  asks: [asks.write],
 })
 
 const revision = S.Int.check(S.isGreaterThan(0))
