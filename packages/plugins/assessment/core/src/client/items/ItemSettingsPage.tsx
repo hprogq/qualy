@@ -226,7 +226,7 @@ function Paper({ batch }: { batch: BatchDto }) {
             beside="wide"
             side={
               read !== null &&
-              preview.open !== false && (
+              preview.open === true && (
                 <QuestionPreview
                   key={read.item.id}
                   work={work}

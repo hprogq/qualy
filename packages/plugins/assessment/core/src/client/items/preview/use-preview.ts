@@ -12,9 +12,15 @@ export interface PreviewPerson {
 }
 
 export interface PreviewDesk {
-  /** as the reader has put it; as long as they have not, it is there where there is room for it */
+  /**
+   * As the reader has put it. Before they have, the page a question is read on
+   * is without it, and those it is set up on may bring it where there is room.
+   */
   readonly open: boolean | undefined
   readonly setOpen: (open: boolean) => void
+  /** it was asked for just now, and is on its way in; from then on it is there with the page */
+  readonly comes: boolean
+  readonly came: () => void
   readonly tab: PreviewTab
   readonly setTab: (tab: PreviewTab) => void
   /** whose reviewers are shown; the first of the roster until somebody is chosen */
@@ -27,11 +33,25 @@ export interface PreviewDesk {
 /** the sheet beside a question, which goes with the reader from one question to the next */
 export const usePreview = (): PreviewDesk => {
   const [open, setOpen] = useState<boolean | undefined>(undefined)
+  const [comes, setComes] = useState(false)
   const [tab, setTab] = useState<PreviewTab>('try')
   const [who, setWho] = useState<PreviewPerson | null>(null)
   const [tries] = useState<KeptTrials>(() => new Map())
   return useMemo(
-    () => ({ open, setOpen, tab, setTab, who, setWho, tries }),
-    [open, tab, who, tries],
+    () => ({
+      open,
+      setOpen: (next) => {
+        setOpen(next)
+        setComes(next)
+      },
+      comes,
+      came: () => setComes(false),
+      tab,
+      setTab,
+      who,
+      setWho,
+      tries,
+    }),
+    [open, comes, tab, who, tries],
   )
 }

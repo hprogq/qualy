@@ -330,6 +330,8 @@ describe('a question tried out', () => {
 
   it('keeps what was filled in while it is put away, and from the question to its pages', async () => {
     await withContest({ panel: undefined as never })
+    // on the page the question is read on it is asked for as well
+    await openPane()
     await choose('竞赛级别', '市级')
     await scoreIs('2.00')
     await page.getByTestId('question-setup').click()

@@ -92,7 +92,6 @@ export function SetupFrame({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
               onGo: (problem) => to(partOf(problem)),
             }}
             desk={desk}
-            roomy={desk.open === undefined}
           />
         )
       }

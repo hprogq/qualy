@@ -84,23 +84,16 @@ const useParts = (
 }
 
 /** beside the page where there is room for it, and over it where there is not */
-export function PreviewSheet({
-  given,
-  desk,
-  roomy,
-}: {
-  given: PreviewGiven
-  desk: PreviewDesk
-  /** it is there by itself, and nobody asked for it */
-  roomy: boolean
-}) {
+export function PreviewSheet({ given, desk }: { given: PreviewGiven; desk: PreviewDesk }) {
   const { tab, body, foot } = useParts(given, desk, false)
   return (
     <SideSheet
       label={m.preview_title()}
       testId="preview"
-      roomy={roomy}
-      comes={!roomy}
+      // it is there by itself as long as nobody has put it anywhere
+      roomy={desk.open === undefined}
+      comes={desk.comes}
+      onCame={desk.came}
       onEscape={() => desk.setOpen(false)}
     >
       <header {...stylex.props(styles.head)}>

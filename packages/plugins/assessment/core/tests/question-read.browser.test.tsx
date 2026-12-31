@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { commands, page, userEvent } from 'vitest/browser'
 import { LOOKUP_REF } from '../src/scoring/score-table.ts'
 import {
   formulaItem,
@@ -33,6 +33,19 @@ const read = (had: Parameters<typeof open>[0] = {}) =>
 const address = () => page.getByTestId('address')
 const part = (name: string) => page.getByRole('region', { name, exact: true })
 const preview = () => page.getByTestId('preview')
+/** it is asked for, and there */
+const opened = async () => {
+  await page.getByTestId('preview-open').click()
+  await expect.element(preview()).toBeVisible()
+}
+/** another question of the round, and the way to one by the list beside the page */
+const volunteering = () => ({
+  ...officerItem(),
+  id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  title: '志愿服务',
+})
+const toQuestion = (name: string) =>
+  page.getByRole('navigation', { name: '项目配置' }).getByRole('button', { name }).click()
 /** the parts of the sheet beside it, whose choices are under their words */
 const choose = async (tab: 'try' | 'route' | 'reading') =>
   userEvent.click(await seat(`[data-testid="preview"] input[value="${tab}"]`))
@@ -187,38 +200,59 @@ describe('the page of one question', () => {
 })
 
 describe('the question tried out beside its page', () => {
-  it('is there by itself where there is room, and stays away once it was put away', async () => {
+  it('comes when it is asked for, and goes along to the next question until it is put away', async () => {
     await page.viewport(1728, 940)
-    const second = {
-      ...officerItem(),
-      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      title: '志愿服务',
-    }
-    await read({ items: [officerItem(), second] })
-    await expect.element(preview()).toBeVisible()
+    await read({ items: [officerItem(), volunteering()] })
+    // however much room there is, the page begins without it
+    await expect.element(page.getByTestId('question-body')).toBeVisible()
+    expect(preview().elements()).toHaveLength(0)
+    await opened()
     const [sheet, beside] = [
       (await seat('[data-slot="folio-sheet"]')).element().getBoundingClientRect(),
       preview().element().getBoundingClientRect(),
     ]
     expect(beside.left).toBeGreaterThan(sheet.right)
+    await toQuestion('志愿服务')
+    await expect.element(page.getByRole('heading', { name: '志愿服务', level: 2 })).toBeVisible()
+    await expect.element(preview()).toBeVisible()
     await page.getByTestId('preview-shut').click()
     await expect.element(preview()).not.toBeInTheDocument()
-    await page
-      .getByRole('navigation', { name: '项目配置' })
-      .getByRole('button', { name: '志愿服务' })
-      .click()
-    await expect.element(page.getByRole('heading', { name: '志愿服务', level: 2 })).toBeVisible()
+    await toQuestion(officerItem().title)
+    await expect
+      .element(page.getByRole('heading', { name: officerItem().title, level: 2 }))
+      .toBeVisible()
     expect(preview().elements()).toHaveLength(0)
-    await page.getByTestId('preview-open').click()
-    await expect.element(preview()).toBeVisible()
+  })
+
+  it('comes in at the press that asks for it, and is simply there at the next question', async () => {
+    await commands.emulateMedia({ reducedMotion: 'no-preference' })
+    let came = 0
+    const watch = (event: AnimationEvent) => {
+      if (event.target === preview().query()) came += 1
+    }
+    document.addEventListener('animationstart', watch)
+    try {
+      await page.viewport(1728, 940)
+      await read({ items: [officerItem(), volunteering()] })
+      await opened()
+      await vi.waitFor(() => expect(came).toBe(1))
+      await vi.waitFor(() => expect(preview().element().getAnimations()).toHaveLength(0))
+      await toQuestion('志愿服务')
+      await expect.element(page.getByRole('heading', { name: '志愿服务', level: 2 })).toBeVisible()
+      await expect.element(preview()).toBeVisible()
+      // what is to move has begun to by the second frame
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      expect(came).toBe(1)
+    } finally {
+      document.removeEventListener('animationstart', watch)
+      await commands.emulateMedia({ reducedMotion: 'reduce' })
+    }
   })
 
   it('lies over the page where there is no room beside it, and goes at Escape', async () => {
     await page.viewport(1100, 800)
     await read()
-    await expect.element(page.getByTestId('preview-open')).toBeVisible()
-    await page.getByTestId('preview-open').click()
-    await expect.element(preview()).toBeVisible()
+    await opened()
     const sheet = (await seat('[data-slot="folio-sheet"]')).element().getBoundingClientRect()
     expect(preview().element().getBoundingClientRect().left).toBeLessThan(sheet.right)
     await userEvent.click(preview().getByRole('textbox').first())
@@ -266,6 +300,7 @@ describe('the question tried out beside its page', () => {
       preview: previewFor('formula@1', { parameters: { level: { ...LEVEL, title: '级别' } } }),
       tried,
     })
+    await opened()
     const foot = page.getByTestId('trial-score')
     await expect.element(foot).toMatchTextContent(/还需填写认定级别/)
     await page.getByTestId('trial-fill').click()
@@ -297,11 +332,12 @@ describe('the question tried out beside its page', () => {
           reviewers: people.map((one) => ({ id: one, name: one, businessNo: null })),
         })
         return [
-          step('s-first', 'normal', '班委初审', [name!, ...rest]),
+          step('s-first', 'normal', '班委初审', [name, ...rest]),
           step('s-appeal', 'escalation', '学院复核', []),
         ]
       },
     })
+    await opened()
     await choose('route')
     const route = page.getByTestId('preview-route')
     await expect.element(page.getByTestId('preview-whom')).toMatchTextContent(/王一鸣/)
@@ -325,7 +361,7 @@ describe('the question tried out beside its page', () => {
         },
       ],
     })
-    await expect.element(preview()).toBeVisible()
+    await opened()
     expect(document.querySelector('[data-testid="preview"] input[value="route"]')).toBeNull()
     await expect.element(part('审核流程')).toMatchTextContent(/提交即生效，无需审核/)
   })

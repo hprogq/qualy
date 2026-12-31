@@ -46,17 +46,16 @@ export function QuestionPreview({
         <PreviewRise given={given} desk={desk} open={desk.open === true} />
       </Suspense>
     )
-  const roomy = desk.open === undefined
   return (
     // the sheet has its place before what stands on it is here
     <Suspense
       fallback={
-        <SideSheet label={m.preview_title()} roomy={roomy}>
+        <SideSheet label={m.preview_title()} comes={desk.comes} onCame={desk.came}>
           {null}
         </SideSheet>
       }
     >
-      <PreviewSheet given={given} desk={desk} roomy={roomy} />
+      <PreviewSheet given={given} desk={desk} />
     </Suspense>
   )
 }

@@ -26,6 +26,7 @@ export const useBeside = (
   byItself: boolean,
 ): PreviewDesk => {
   const [opened, setOpened] = useState<Partial<Record<SetupLeaf, boolean>>>({})
+  const [comes, setComes] = useState(false)
   const [shown, setShown] = useState<{ leaf: SetupLeaf; tab: PreviewTab } | null>(null)
   const { who, setWho, tries } = desk
   const open = opened[leaf] ?? (byItself ? undefined : false)
@@ -33,13 +34,18 @@ export const useBeside = (
   return useMemo(
     () => ({
       open,
-      setOpen: (next) => setOpened((was) => ({ ...was, [leaf]: next })),
+      setOpen: (next) => {
+        setOpened((was) => ({ ...was, [leaf]: next }))
+        setComes(next)
+      },
+      comes,
+      came: () => setComes(false),
       tab,
       setTab: (next) => setShown({ leaf, tab: next }),
       who,
       setWho,
       tries,
     }),
-    [open, tab, leaf, who, setWho, tries],
+    [open, comes, tab, leaf, who, setWho, tries],
   )
 }

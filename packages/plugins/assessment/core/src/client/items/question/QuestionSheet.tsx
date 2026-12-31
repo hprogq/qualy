@@ -3,7 +3,6 @@ import { ChartLineIcon, PanelRightOpenIcon, TableIcon } from 'lucide-react'
 import { useWhen } from '@qualy/web-runtime/when'
 import { Button } from '@qualy/ui/button'
 import { FolioHead, FolioSheet } from '@qualy/ui/folio'
-import { sheets } from '@qualy/ui/theme/sheets.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { useLead } from '../../round-claims/use-lead.ts'
 import type { ItemDto } from '../../entry/model.ts'
@@ -41,8 +40,6 @@ const styles = stylex.create({
   keys: { gap: 6, paddingInline: 10 },
   glyph: { width: 15, height: 15 },
   count: { fontWeight: 400, color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
-  // a sheet that is there by itself needs no key to bring it
-  opens: { display: { default: 'inline-flex', [sheets.wide]: 'none' } },
   stopped: {
     display: 'flex',
     flexShrink: 0,
@@ -218,9 +215,7 @@ export function QuestionSheet({
                 aria-expanded={false}
                 data-testid="preview-open"
                 onClick={() => preview.setOpen(true)}
-                className={
-                  stylex.props(styles.keys, preview.open === undefined && styles.opens).className
-                }
+                className={stylex.props(styles.keys).className}
               >
                 <PanelRightOpenIcon aria-hidden {...stylex.props(styles.glyph)} />
                 {m.preview_open()}
