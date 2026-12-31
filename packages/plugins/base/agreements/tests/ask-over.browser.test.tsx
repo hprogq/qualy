@@ -24,6 +24,8 @@ function Work() {
 const work = () => page.getByTestId('work')
 const typed = () => (work().element() as HTMLTextAreaElement).value
 const over = () => page.getByRole('dialog')
+/** the keyboard is put there at once: a pointer that takes its time finds the window over it */
+const writeThere = () => (work().element() as HTMLTextAreaElement).focus()
 
 /** what somebody had agreed to, and is not enough any more */
 const ended = (more: Partial<OwnAgreement> = {}) =>
@@ -55,7 +57,7 @@ beforeEach(() => page.viewport(1280, 800))
 describe('something to answer over an open page', () => {
   it('leaves what was being written as it is, and hands the keyboard back', async () => {
     const said = await open([ended()])
-    await work().click()
+    writeThere()
     await userEvent.keyboard('写到一半的说明')
     const area = work().element() as HTMLTextAreaElement
     area.setSelectionRange(2, 2)
@@ -84,7 +86,7 @@ describe('something to answer over an open page', () => {
 
   it('waits for as long as somebody goes on typing', async () => {
     await open([ended()])
-    await work().click()
+    writeThere()
     for (let at = 0; at < 6; at += 1) {
       await userEvent.keyboard('写')
       await new Promise((done) => setTimeout(done, 500))
