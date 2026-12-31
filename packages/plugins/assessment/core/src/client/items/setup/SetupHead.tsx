@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PanelRightOpenIcon, Trash2Icon, XIcon } from 'lucide-react'
+import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import { IconKey } from '@qualy/ui/icon-key'
 import { MoreMenu } from '@qualy/ui/more-menu'
@@ -9,6 +10,7 @@ import { marks } from '@qualy/ui/theme/marks.stylex'
 import { sheets } from '@qualy/ui/theme/sheets.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { nameOf } from '../paper/words.ts'
 import { DRAFT } from '../question-keys.ts'
 import { QuestionMenu } from '../question/QuestionMenu.tsx'
 import { StoppedLine } from '../question/QuestionSheet.tsx'
@@ -115,10 +117,23 @@ const styles = stylex.create({
 
 /** saving it, and putting it to use where it is not in use yet */
 export function SaveKeys({ setup, wide = false }: { setup: Setup; wide?: boolean }) {
-  const { work, question, saving, ask } = setup
-  const { status, item, dirty } = question
+  const { work, question, saving, ask, leaving } = setup
+  const { status, item, dirty, proposed } = question
   const seat = wide ? { className: stylex.props(hand.key).className } : {}
   if (work.closed) return null
+  // one that is only proposed is taken in, and put to use with the others later
+  if (leaving || (item === null && proposed?.makes !== undefined))
+    return (
+      <Button
+        data-testid="setup-save"
+        disabled={leaving || saving.busy}
+        aria-busy={leaving || saving.busy}
+        {...seat}
+        onClick={() => saving.send()}
+      >
+        {m.question_take()}
+      </Button>
+    )
   if (status === 'voided') {
     return (
       item !== null && (
@@ -160,8 +175,48 @@ const hand = stylex.create({ key: { height: 46, flexGrow: 1, flexBasis: 0, fontS
 /** what else may be done with it, one that was never saved included */
 export function SetupMenu({ setup }: { setup: Setup }) {
   const { work, question, edits, ask } = setup
-  const { item, draft } = question
+  const { item, draft, proposed, written } = question
+  const [leaving, setLeaving] = useState(false)
+  if (setup.leaving) return null
   if (item !== null) return <QuestionMenu {...{ work, ask, edits, item }} />
+  const leave = proposed?.makes?.onLeave
+  if (leave !== undefined) {
+    const go = () => {
+      work.compositions.drop(setup.composing)
+      leave()
+    }
+    return (
+      <>
+        <MoreMenu
+          label={commonMessages.action_more()}
+          testId="question-menu"
+          groups={[
+            [
+              {
+                name: m.question_leave(),
+                icon: XIcon,
+                // what was written here would go with it
+                onAct: () => (written ? setLeaving(true) : go()),
+              },
+            ],
+          ]}
+        />
+        <ConfirmDialog
+          open={leaving}
+          title={m.question_leaveTitle({ title: nameOf(draft.title) })}
+          description={m.question_leaveHint()}
+          confirmLabel={m.question_leave()}
+          cancelLabel={commonMessages.action_cancel()}
+          tone="destructive"
+          onConfirm={() => {
+            setLeaving(false)
+            go()
+          }}
+          onCancel={() => setLeaving(false)}
+        />
+      </>
+    )
+  }
   return (
     <MoreMenu
       label={commonMessages.action_more()}
@@ -193,7 +248,8 @@ export function SetupMenu({ setup }: { setup: Setup }) {
 
 /** that there is something nobody has saved */
 export function Unsaved({ setup: { question } }: { setup: Setup }) {
-  if (!question.dirty) return null
+  // that nobody has taken it in yet is said where it says how it stands
+  if (!question.dirty || (question.proposed?.makes !== undefined && !question.written)) return null
   const words = question.written ? m.items_listUnsaved() : (question.proposed?.title ?? '')
   return (
     <span data-testid="setup-unsaved" title={words} {...stylex.props(styles.unsaved)}>

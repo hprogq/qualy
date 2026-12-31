@@ -17,7 +17,7 @@ import { byWords, countWords, foldWords, isAutomatic, nameOf } from '../paper/wo
 import type { PreviewDesk } from '../preview/use-preview.ts'
 import type { PaperGo } from '../use-place.ts'
 import { QuestionMenu } from './QuestionMenu.tsx'
-import { questionSheet } from './shape.stylex.ts'
+import { SheetName, SheetSplit } from './SheetSplit.tsx'
 import { useQuestionParts } from './use-question-parts.tsx'
 import * as m from '#messages'
 
@@ -26,17 +26,6 @@ import * as m from '#messages'
 // and how it stands at the right. It is changed on pages of its own.
 
 const styles = stylex.create({
-  // two lines of a long name before it is cut
-  title: {
-    display: '-webkit-box',
-    overflow: 'hidden',
-    WebkitBoxOrient: 'vertical',
-    WebkitLineClamp: 2,
-    lineHeight: '32px',
-    paddingBlock: 2,
-    whiteSpace: 'normal',
-    overflowWrap: 'anywhere',
-  },
   keys: { gap: 6, paddingInline: 10 },
   glyph: { width: 15, height: 15 },
   count: { fontWeight: 400, color: tokens.mutedForeground, fontVariantNumeric: 'tabular-nums' },
@@ -59,54 +48,6 @@ const styles = stylex.create({
   stoppedWord: { flexShrink: 0, fontWeight: 600 },
   why: { minWidth: 0, flexGrow: 1, flexShrink: 1, flexBasis: 200, overflowWrap: 'anywhere' },
   by: { flexShrink: 0, fontSize: 13, color: tokens.surfaceMutedForeground },
-  room: {
-    containerType: 'inline-size',
-    containerName: questionSheet.name,
-    display: 'flex',
-    minHeight: 0,
-    flexGrow: 1,
-    flexDirection: 'column',
-  },
-  split: {
-    display: 'grid',
-    minHeight: 0,
-    flexGrow: 1,
-    gridTemplateColumns: {
-      default: 'minmax(0, 1fr) 316px',
-      [questionSheet.middling]: 'minmax(0, 1fr) 280px',
-      [questionSheet.narrow]: 'minmax(0, 1fr)',
-    },
-    gridTemplateRows: { default: 'minmax(0, 1fr)', [questionSheet.narrow]: 'none' },
-    alignContent: { default: null, [questionSheet.narrow]: 'start' },
-    overflowY: { default: 'visible', [questionSheet.narrow]: 'auto' },
-  },
-  main: {
-    minWidth: 0,
-    paddingBlock: { default: '26px 56px', [questionSheet.narrow]: '22px 34px' },
-    paddingInline: {
-      default: 28,
-      [questionSheet.middling]: 28,
-      [questionSheet.narrow]: 24,
-    },
-    overflowY: { default: 'auto', [questionSheet.narrow]: 'visible' },
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${tokens.border} transparent`,
-  },
-  side: {
-    minWidth: 0,
-    paddingBlock: { default: '26px 40px', [questionSheet.narrow]: '24px 44px' },
-    paddingInline: { default: 24, [questionSheet.middling]: 20, [questionSheet.narrow]: 24 },
-    borderInlineStartWidth: { default: 1, [questionSheet.narrow]: 0 },
-    borderInlineStartStyle: 'solid',
-    borderInlineStartColor: tokens.border,
-    borderBlockStartWidth: { default: 0, [questionSheet.narrow]: 1 },
-    borderBlockStartStyle: 'solid',
-    borderBlockStartColor: tokens.border,
-    overflowY: { default: 'auto', [questionSheet.narrow]: 'visible' },
-    scrollbarWidth: 'thin',
-    scrollbarColor: `${tokens.border} transparent`,
-    backgroundColor: tokens.surfaceInset,
-  },
 })
 
 /** who files it, how many somebody may make, how those add up, and where the points go */
@@ -176,11 +117,7 @@ export function QuestionSheet({
     <FolioSheet label={name}>
       <FolioHead
         page={m.items_tab()}
-        title={
-          <span title={item.title} {...stylex.props(styles.title)}>
-            {name}
-          </span>
-        }
+        title={<SheetName>{name}</SheetName>}
         note={<StandingTag question={{ item }} />}
         contentsLabel={m.paper_contents()}
         ruled
@@ -231,16 +168,7 @@ export function QuestionSheet({
         <QuestionFacts work={work} item={item} />
       </FolioHead>
       <StoppedLine work={work} item={item} />
-      <div {...stylex.props(styles.room)}>
-        <div {...stylex.props(styles.split)}>
-          <div tabIndex={-1} data-testid="question-body" {...stylex.props(styles.main)}>
-            {main}
-          </div>
-          <aside aria-label={m.question_aside()} {...stylex.props(styles.side)}>
-            {side}
-          </aside>
-        </div>
-      </div>
+      <SheetSplit side={side}>{main}</SheetSplit>
     </FolioSheet>
   )
 }

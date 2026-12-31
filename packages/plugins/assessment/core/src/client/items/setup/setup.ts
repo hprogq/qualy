@@ -33,6 +33,8 @@ export interface Setup {
   readonly readOnly: boolean
   /** it was started a moment ago, and what it is called comes first */
   readonly begun: boolean
+  /** it was only proposed and is in the round now: its page goes on to something else */
+  readonly leaving: boolean
   readonly to: (panel: SetupPanel) => void
   /** puts an earlier version in the place of what is there, with what others kept of it */
   readonly putBack: (version: VersionRecord) => void

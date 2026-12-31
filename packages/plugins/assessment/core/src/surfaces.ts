@@ -232,17 +232,57 @@ export interface QuestionProposal {
   /** the version it was made from, which is the only one it goes in onto */
   readonly revisionId: string | null
   readonly question: QuestionContent
-  readonly onEnd: (how: QuestionReviewEnd) => void
+  /** the one it would make, for one the round does not have yet */
+  readonly makes?: ProposedQuestion | undefined
+  /** `itemId`: which question it was saved as */
+  readonly onEnd: (how: QuestionReviewEnd, itemId?: string) => void
+}
+
+/**
+ * A question the round does not have yet, as somebody proposes it. It is read
+ * on a page like any other, and taken in as it is, or set up and saved from
+ * there first; the contributor says what it is and is told what came of it.
+ */
+export interface ProposedQuestion {
+  /** what stands in the address of its page where another question has its id */
+  readonly id: string
+  readonly question: QuestionContent
+  /** what it is, beside its name, and how it stands where it is set up; the contributor's words */
+  readonly tag: string
+  readonly standing: string
+  /** which one it is of how many that were proposed together, from 1 */
+  readonly at: number
+  readonly of: number
+  /** the passages it rests on, each with what it was found in */
+  readonly grounds: readonly {
+    readonly name: string | null
+    readonly from: string | null
+    readonly text: string
+  }[]
+  /** what others would keep of it, by the name of each, as a version of a question has that */
+  readonly kept: Readonly<Record<string, unknown>>
+  /** it is being taken in or turned down */
+  readonly busy: boolean
+  /** takes it in as it is */
+  readonly onTake: () => void
+  /** it does not come in */
+  readonly onLeave: () => void
+  /** it was set up here and saved, as this question of the round */
+  readonly onSaved: (itemId: string) => void
 }
 
 export interface QuestionReviewContext {
-  readonly itemId: string
+  readonly batchId: string
+  /** the question whose page is open; null on any other */
+  readonly itemId: string | null
   /**
    * Puts a proposal into the form, in place of whichever was there. What it
    * answers with takes it out again: what the reader wrote into it by then
    * stays, as an edit of their own.
    */
   readonly propose: (proposal: QuestionProposal) => () => void
+  /** Puts a question that is only proposed on its page; what it answers with takes it away. */
+  readonly bring: (proposed: ProposedQuestion) => () => void
 }
 
 /**

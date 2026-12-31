@@ -1,4 +1,4 @@
-import type { NamespacedId, PageObject, PagePlace } from '@qualy/ui-contract'
+import { isProposed, type NamespacedId, type PageObject, type PagePlace } from '@qualy/ui-contract'
 import { safeReturnPath } from '@qualy/ui-contract/return-path'
 
 /** what a thing is a part of, or a page is */
@@ -71,7 +71,7 @@ export function objectHref(
   { id, within }: { readonly id: string; readonly within?: OpenPlace | undefined },
 ): string | undefined {
   const { object } = page
-  if (!object) return undefined
+  if (!object || (isProposed(id) && !object.proposed)) return undefined
   const known: Record<string, string> = {}
   if (page.within && within?.type === page.within.type) known[page.within.param] = within.id
   if (object.in !== 'query') known[object.param] = id

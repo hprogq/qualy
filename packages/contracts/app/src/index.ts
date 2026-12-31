@@ -39,6 +39,8 @@ const page = Schema.Struct({
       type: Schema.String,
       param: Schema.String,
       in: Schema.optional(Schema.Literal('query')),
+      // it also shows one that is only proposed
+      proposed: Schema.optional(Schema.Literal(true)),
     }),
   ),
   // what the page is a part of, by the path parameter that names it

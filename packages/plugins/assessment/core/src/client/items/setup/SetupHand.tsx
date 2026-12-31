@@ -11,6 +11,7 @@ import { PageLink } from '@qualy/web-runtime'
 import { BackToContents } from '../../contents/BackToContents.tsx'
 import { useStepInto } from '../../contents/use-step-into.ts'
 import type { SetupPanel } from '../place.ts'
+import { addressOf } from '../question-keys.ts'
 import { PreviewRise } from '../preview/Preview.tsx'
 import { StoppedLine } from '../question/QuestionSheet.tsx'
 import { BasicsPage } from './basics/BasicsPage.tsx'
@@ -37,6 +38,8 @@ const styles = stylex.create({
   dot: { width: 7, height: 7, flexShrink: 0, borderRadius: '50%', backgroundColor: marks.due },
   used: { backgroundColor: marks.settled },
   stopped: { backgroundColor: marks.past },
+  proposed: { backgroundColor: tokens.generatedFrom },
+  proposedState: { color: tokens.generatedFrom },
   cut: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   unsaved: { flexShrink: 0, color: tokens.warningForeground },
   // it takes the room there is, so that the foot is at the foot from the first
@@ -130,25 +133,33 @@ const styles = stylex.create({
 
 /** how the question stands, in the line under its name */
 function Standing({ setup: { question } }: { setup: Setup }) {
-  const { status, item, dirty } = question
+  const { status, item, dirty, written, proposed } = question
   const revision = item?.currentRevision?.revisionNo
+  const makes = item === null ? proposed?.makes : undefined
   return (
-    <span data-testid="setup-standing" {...stylex.props(styles.standing)}>
+    <span
+      data-testid="setup-standing"
+      {...stylex.props(styles.standing, makes !== undefined && styles.proposedState)}
+    >
       <span
         aria-hidden
         {...stylex.props(
           styles.dot,
           status === 'active' && styles.used,
           status === 'voided' && styles.stopped,
+          makes !== undefined && styles.proposed,
         )}
       />
-      {(status === 'active'
-        ? m.items_structureStatusLive
-        : status === 'voided'
-          ? m.items_statusVoided
-          : m.items_statusDraft)()}
+      {makes?.standing ??
+        (status === 'active'
+          ? m.items_structureStatusLive
+          : status === 'voided'
+            ? m.items_statusVoided
+            : m.items_statusDraft)()}
       {revision !== undefined && <span>{m.items_versionNo({ no: revision })}</span>}
-      {dirty && <span {...stylex.props(styles.unsaved)}>{m.items_listUnsaved()}</span>}
+      {(makes === undefined ? dirty : written) && (
+        <span {...stylex.props(styles.unsaved)}>{m.items_listUnsaved()}</span>
+      )}
     </span>
   )
 }
@@ -250,7 +261,9 @@ export function SetupHand({ setup, panel }: { setup: Setup; panel: SetupPanel })
         return null
     }
   }
-  const search = { question: item?.id ?? setup.composing }
+  const search = { question: item?.id ?? addressOf(setup.composing) }
+  // one that is only proposed is read as it was proposed, until something is written into it
+  const reads = item?.id ?? (question.written ? undefined : question.proposed?.makes?.id)
   // its versions are a list with a level of its own under it
   if (panel === 'versions')
     return (
@@ -270,8 +283,8 @@ export function SetupHand({ setup, panel }: { setup: Setup; panel: SetupPanel })
                 <PageLink
                   page="assessment/batch-items"
                   params={{ batchId: work.batchId }}
-                  {...(item === null ? {} : { search: { question: item.id } })}
-                  aria-label={item === null ? m.items_back() : m.setup_backToQuestion()}
+                  {...(reads === undefined ? {} : { search: { question: reads } })}
+                  aria-label={reads === undefined ? m.items_back() : m.setup_backToQuestion()}
                   data-testid="setup-back"
                   {...key}
                 />
@@ -293,7 +306,7 @@ export function SetupHand({ setup, panel }: { setup: Setup; panel: SetupPanel })
               ) : (
                 <span {...stylex.props(styles.standing)}>
                   <span {...stylex.props(styles.cut)}>{title}</span>
-                  {question.dirty && (
+                  {(question.proposed?.makes === undefined ? question.dirty : question.written) && (
                     <span {...stylex.props(styles.unsaved)}>{m.items_listUnsaved()}</span>
                   )}
                 </span>

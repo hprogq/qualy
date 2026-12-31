@@ -47,7 +47,8 @@ const versionOf = (no: number, over: Record<string, unknown> = {}) => ({
   id: `77777777-7777-4777-8777-77777777777${no}`,
   revisionNo: no,
   authorName: '周敏',
-  createdAt: `2026-02-0${no}T02:00:00.000Z`,
+  // of this year, which is not said
+  createdAt: `${String(new Date().getFullYear())}-02-0${no}T02:00:00.000Z`,
   parts: {},
   handled: null,
   ...over,

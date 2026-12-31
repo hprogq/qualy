@@ -7,7 +7,9 @@ import { ConfirmDialog } from '@qualy/ui/admin'
 import { FolioSheet } from '@qualy/ui/folio'
 import { useLingering } from '@qualy/ui/use-lingering'
 import * as commonMessages from '@qualy/web-i18n/messages'
+import { isProposed } from '@qualy/ui-contract'
 import {
+  type ProposedQuestion,
   questionBasisSlot,
   type QuestionReviewContext,
   questionReviewSlot,
@@ -25,7 +27,8 @@ import type { PaperEdits } from '../paper/use-edits.ts'
 import type { PaperWork } from '../paper/use-paper.ts'
 import type { SetupPanel } from '../place.ts'
 import type { PreviewDesk } from '../preview/use-preview.ts'
-import { DRAFT, draftKey, itemKey, itemsOf } from '../question-keys.ts'
+import { addressOf, DRAFT, draftKey, itemKey, itemsOf } from '../question-keys.ts'
+import { composedFrom } from '../question/proposed.ts'
 import { useStaffing } from '../question/use-staffing.ts'
 import { groupChoicesOf, placementOf } from '../structure.ts'
 import type { PaperGo } from '../use-place.ts'
@@ -54,6 +57,8 @@ export function SetupPage({
   edits,
   preview,
   readOver,
+  bring,
+  proposed,
   question,
   panel,
   into,
@@ -65,6 +70,9 @@ export function SetupPage({
   preview: PreviewDesk
   /** the changes somebody proposed that were put up here, by what each would have the question be */
   readOver: WeakSet<object>
+  bring: QuestionReviewContext['bring']
+  /** the one that is open, for as long as somebody proposes it */
+  proposed: ProposedQuestion | null
   /** its id, or the name it is composed under */
   question: string
   panel: SetupPanel
@@ -125,18 +133,30 @@ export function SetupPage({
     work.put(now)
     if (handle !== null) setSavedAs((was) => new Map(was).set(handle, now.id))
     const at = asked.current
-    if (staying && here.current === pathname && at.question === draftKey(handle ?? '')) {
+    // whoever proposed it says what comes next
+    const led = isProposed(addressOf(at.question))
+    if (!led && staying && here.current === pathname && at.question === draftKey(handle ?? '')) {
       go.toSetup(now.id, at.panel, { history: 'replace' })
     }
     void refresh()
   }
 
-  if (options === undefined || blank === null) return null
+  // a proposal is only there for as long as this page is: one that is asked
+  // for by its address alone has nothing in it to set up
+  const there = proposed !== null || compositions.resume(composing) !== undefined || item !== null
+  const lost = isProposed(addressOf(question)) && !there
+  useEffect(() => {
+    if (lost) go.toAll('all', 'replace')
+  }, [lost, go])
+
+  if (options === undefined || blank === null || lost) return null
   if (item === null && itemId !== null) return <Missing batchId={batchId} />
   return (
     <Opened
       key={desk}
-      {...{ work, ask, edits, preview, readOver, options, blank, composing, item, panel }}
+      {...{ work, ask, edits, preview, readOver, bring, proposed, options, blank, composing }}
+      {...{ item, panel }}
+      leaving={handle !== null && isProposed(handle) && item !== null}
       to={(next) => go.toSetup(question, next, itemId === null ? { into } : {})}
       onSaved={(now, sent, staying) => void saved(now, sent, staying)}
     />
@@ -149,10 +169,13 @@ function Opened({
   edits,
   preview,
   readOver,
+  bring,
+  proposed,
   options,
   blank,
   composing,
   item,
+  leaving,
   panel,
   to,
   onSaved,
@@ -162,27 +185,30 @@ function Opened({
   edits: PaperEdits
   preview: PreviewDesk
   readOver: WeakSet<object>
+  bring: QuestionReviewContext['bring']
+  proposed: ProposedQuestion | null
   options: ItemOptions
   /** what a question that was never saved opens as */
   blank: Draft
   composing: string
   /** as the round's list last had it; null while it was never saved */
   item: ItemDto | null
+  /** it was taken in, and its page goes on to something else */
+  leaving: boolean
   panel: SetupPanel
   to: (panel: SetupPanel) => void
   onSaved: (saved: ItemDto, sent: Sent, staying: boolean) => void
 }) {
   const { batchId, groups, items, compositions, tree, refresh } = work
+  // as it was left, or as somebody proposes it
+  const [held] = useState(
+    () =>
+      compositions.resume(composing) ??
+      (proposed === null ? undefined : composedFrom(batchId, proposed, blank, groups, options)),
+  )
   // nobody has written anything into it yet, and what it is called comes first
-  const [begun] = useState(() => item === null && compositions.resume(composing) === undefined)
-  const question = useQuestion({
-    batchId,
-    item,
-    groups,
-    options,
-    held: compositions.resume(composing),
-    blank,
-  })
+  const [begun] = useState(() => item === null && held === undefined)
+  const question = useQuestion({ batchId, item, groups, options, held, blank })
   const { draft, problems, written, work: composition, status } = question
   const readOnly = work.closed || status === 'voided'
   const saving = useSaving({
@@ -267,6 +293,10 @@ function Opened({
   // An earlier version is put back at once as far as it is this page's to
   // read; what others kept of it is handed over by whoever keeps it.
   const [restoring, setRestoring] = useState<VersionRecord | null>(null)
+  // so it is with what others would keep of one that is only proposed
+  const makes = question.proposed?.makes
+  const [filled, setFilled] = useState(false)
+  const fills = !filled && makes !== undefined && Object.keys(makes.kept).length > 0
 
   const setup: Setup = {
     work,
@@ -282,6 +312,7 @@ function Opened({
     owed,
     readOnly,
     begun,
+    leaving,
     to,
     putBack: (version) => {
       question.putBack(version)
@@ -291,19 +322,18 @@ function Opened({
   }
   const asking = useLingering(saving.asking)
   const { propose } = proposal
-  const itemId = question.item?.id
+  const itemId = question.item?.id ?? null
   const reviewed = useMemo(
-    (): QuestionReviewContext | null =>
-      itemId === undefined
-        ? null
-        : {
-            itemId,
-            propose: (by) => {
-              readOver.add(by.question.config)
-              return propose(by)
-            },
-          },
-    [itemId, propose, readOver],
+    (): QuestionReviewContext => ({
+      batchId,
+      itemId,
+      propose: (by) => {
+        readOver.add(by.question.config)
+        return propose(by)
+      },
+      bring,
+    }),
+    [batchId, itemId, propose, readOver, bring],
   )
   return (
     <>
@@ -313,7 +343,23 @@ function Opened({
       <AtWidth below={768}>
         <SetupHand setup={setup} panel={panel} />
       </AtWidth>
-      {reviewed !== null && <UiSlot token={questionReviewSlot} context={reviewed} />}
+      <UiSlot token={questionReviewSlot} context={reviewed} />
+      {fills && (
+        <UiSlot
+          token={questionBasisSlot}
+          context={{
+            batchId,
+            item: null,
+            parts: question.parts,
+            shown: {
+              kind: 'restored',
+              kept: makes.kept,
+              onPart: question.onProposedPart,
+              onEnd: () => setFilled(true),
+            },
+          }}
+        />
+      )}
       {restoring !== null && (
         <UiSlot
           key={restoring.id}

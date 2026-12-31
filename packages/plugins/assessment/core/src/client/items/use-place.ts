@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { usePageQueryState, usePageQueryUpdate } from '@qualy/web-runtime'
 import { type PaperPlace, paperPlaceOf, type PaperTab, type SetupPanel } from './place.ts'
+import { addressOf } from './question-keys.ts'
 
 // Where of the questions of a round somebody is, and the ways of moving about.
 
@@ -33,7 +34,7 @@ export const usePaperGo = () => {
     const group = go((id: string) => ({ group: id }))
     const question = go((id: string) => ({ question: id }))
     const setup = go((id: string, panel: SetupPanel, into: string = '') => ({
-      question: id,
+      question: addressOf(id),
       group: into,
       panel,
     }))

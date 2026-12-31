@@ -1,3 +1,5 @@
+import { isProposed } from '@qualy/ui-contract'
+
 // What a question goes by where its changes are kept: its id once it was saved,
 // and until then a name it is composed under, in the address of its page too.
 
@@ -20,6 +22,12 @@ export const itemsOf = (keys: Iterable<string>) =>
 /** how a question with no id yet is spelled, in the address and as a key */
 export const DRAFT = 'draft:'
 export const draftKey = (localId: string) => `${DRAFT}${localId}`
+
+/** what it is called in an address: one that is proposed goes by that name wherever it is */
+export const addressOf = (question: string): string => {
+  const local = question.startsWith(DRAFT) ? question.slice(DRAFT.length) : ''
+  return isProposed(local) ? local : question
+}
 
 /** a counter, so two things composed in one moment never share a name */
 let composed = 0

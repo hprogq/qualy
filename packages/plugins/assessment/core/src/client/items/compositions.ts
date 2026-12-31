@@ -33,7 +33,13 @@ export interface Composition {
   /** what other plugins keep of it that was changed, by the name of each; left out where nothing was */
   readonly parts?: HeldParts | undefined
   /** a change somebody proposes that it was filled in from, and as it was then */
-  readonly proposed?: { readonly by: QuestionProposal; readonly draft: Draft } | undefined
+  readonly proposed?:
+    | {
+        readonly by: QuestionProposal
+        readonly draft: Draft
+        readonly parts?: HeldParts | undefined
+      }
+    | undefined
 }
 
 export type HeldParts = Readonly<Record<string, HeldPart>>

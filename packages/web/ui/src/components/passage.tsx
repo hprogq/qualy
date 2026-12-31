@@ -32,6 +32,9 @@ const styles = stylex.create({
     overflowWrap: 'break-word',
   },
   head: { fontWeight: 500 },
+  // in a narrow place a wide table is looked along rather than broken into letters
+  long: { width: 'max-content', minWidth: '100%' },
+  longCell: { maxWidth: 168 },
 })
 
 type Rows = readonly (readonly string[])[]
@@ -93,7 +96,13 @@ export const linesOf = (text: string): string =>
     .join('\n')
 
 /** stands wherever words may, but in no paragraph: a table can be in none */
-export function Passage({ text }: { readonly text: string }) {
+export function Passage({
+  text,
+  narrow = false,
+}: {
+  readonly text: string
+  readonly narrow?: boolean
+}) {
   return piecesOf(text).map((piece, at) =>
     piece.kind === 'words' ? (
       <span key={at} {...stylex.props(styles.words)}>
@@ -101,12 +110,16 @@ export function Passage({ text }: { readonly text: string }) {
       </span>
     ) : (
       <span key={at} {...stylex.props(styles.scroll)}>
-        <table {...stylex.props(styles.table)}>
+        <table {...stylex.props(styles.table, narrow && styles.long)}>
           {piece.head !== null && (
             <thead>
               <tr>
                 {piece.head.map((cell, n) => (
-                  <th key={n} scope="col" {...stylex.props(styles.cell, styles.head)}>
+                  <th
+                    key={n}
+                    scope="col"
+                    {...stylex.props(styles.cell, styles.head, narrow && styles.longCell)}
+                  >
                     {cell}
                   </th>
                 ))}
@@ -117,7 +130,7 @@ export function Passage({ text }: { readonly text: string }) {
             {piece.rows.map((cells, row) => (
               <tr key={row}>
                 {cells.map((cell, n) => (
-                  <td key={n} {...stylex.props(styles.cell)}>
+                  <td key={n} {...stylex.props(styles.cell, narrow && styles.longCell)}>
                     {cell}
                   </td>
                 ))}

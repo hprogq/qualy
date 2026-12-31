@@ -99,6 +99,8 @@ describe('the Effect api against the frozen surface', () => {
       'param',
       'param',
       'path',
+      // whether a page also shows such a thing while it is only proposed
+      'proposed',
       'slots',
       'title',
       'type',

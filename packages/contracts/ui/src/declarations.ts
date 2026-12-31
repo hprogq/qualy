@@ -31,7 +31,18 @@ export interface PagePlace {
  */
 export interface PageObject extends PagePlace {
   readonly in?: 'query'
+  /** it also shows one that is not there yet, which whoever proposes it brings (`proposedAs`) */
+  readonly proposed?: true
 }
+
+/**
+ * What a thing goes by for as long as it is only proposed: a name of whoever
+ * proposes it, which no id looks like. In the address of a page that shows
+ * such things it stands where the id would.
+ */
+const PROPOSED = '~'
+export const proposedAs = (name: string): string => `${PROPOSED}${name}`
+export const isProposed = (id: string): boolean => id.startsWith(PROPOSED)
 
 /**
  * One routable screen.

@@ -440,8 +440,9 @@ const plugin = Plugin.define(
     component: Ui.react('./client/items/ItemSettingsPage'),
     layout: WORKSPACE_SHELL,
     title: text(m.items_tab),
-    // the paper, and one question of it when the address opens one
-    object: { type: 'assessment-item', param: 'question', in: 'query' },
+    // the paper, and one question of it when the address opens one; also one
+    // that somebody proposes and the round does not have yet
+    object: { type: 'assessment-item', param: 'question', in: 'query', proposed: true },
     within: ROUND,
     visibility: AUTHENTICATED,
   }),

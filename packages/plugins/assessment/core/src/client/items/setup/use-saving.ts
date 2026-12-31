@@ -178,10 +178,15 @@ export function useSaving({
       // whoever keeps some of it has it as it is saved before it is drawn from there
       for (const part of Object.values(sent.parts)) part.onSaved?.(result.item.id)
       question.settle(result.item, sent)
-      by?.onEnd('applied')
+      by?.onEnd('applied', result.item.id)
       if (publish === true) {
         activate.mutate({ itemId: result.item.id, saying: m.items_savedAndPublished() })
-      } else toast.success(m.items_saved())
+      } else
+        toast.success(
+          by?.makes === undefined
+            ? m.items_saved()
+            : m.question_taken({ title: result.item.title }),
+        )
       const going = leaveAfter.current
       leaveAfter.current = null
       onSaved(result.item, sent, going === null && !leavingNow.current)

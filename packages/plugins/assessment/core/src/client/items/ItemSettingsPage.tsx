@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import {
   LoadFailure,
@@ -19,7 +19,9 @@ import { FreshPage } from '@qualy/ui/fresh-page'
 import { Nothing } from '@qualy/ui/nothing'
 import { Sheets } from '@qualy/ui/sheets'
 import { useLingering } from '@qualy/ui/use-lingering'
+import { isProposed } from '@qualy/ui-contract'
 import {
+  type ProposedQuestion,
   questionMakingSlot,
   type QuestionReviewContext,
   questionReviewSlot,
@@ -28,7 +30,8 @@ import { BatchScreen } from '../batch/BatchScreen.tsx'
 import { useStepInto } from '../contents/use-step-into.ts'
 import type { BatchDto } from '../phase/model.ts'
 import { useLayersAhead } from '../use-layers-ahead.ts'
-import { itemKey, itemsOf } from './question-keys.ts'
+import type { SetupPanel } from './place.ts'
+import { addressOf, draftKey, itemKey, itemsOf } from './question-keys.ts'
 import { AllSheet } from './paper/AllSheet.tsx'
 import type { Ask, PaperAsk } from './paper/asks.ts'
 import { Held } from './paper/CarryLine.tsx'
@@ -41,6 +44,8 @@ import { PaperOutline } from './paper/PaperOutline.tsx'
 import { RecordSheet } from './paper/RecordSheet.tsx'
 import { RowWays } from './paper/RowWays.tsx'
 import { useCarry } from './paper/use-carry.ts'
+import { ProposedHand } from './question/ProposedHand.tsx'
+import { ProposedSheet } from './question/ProposedSheet.tsx'
 import { usePaperEdits } from './paper/use-edits.ts'
 import { useFolds } from './paper/use-folds.ts'
 import { type PaperWork, usePaper } from './paper/use-paper.ts'
@@ -149,25 +154,52 @@ function Paper({ batch }: { batch: BatchDto }) {
   const opened =
     place.view === 'question' ? work.items.find(({ id }) => id === place.itemId) : undefined
 
+  // A question somebody proposes is on its page for as long as they bring it.
+  // Once they do not any more, and nobody has made it their own, its page is
+  // over, and the round's questions are there again.
+  const [brought, setBrought] = useState<ProposedQuestion | null>(null)
+  const bring = useCallback((proposed: ProposedQuestion) => {
+    setBrought(proposed)
+    return () => setBrought((was) => (was === proposed ? null : was))
+  }, [])
+  const wanted =
+    place.view === 'proposed'
+      ? place.id
+      : place.view === 'setup' && isProposed(addressOf(place.question))
+        ? addressOf(place.question)
+        : null
+  const composing = wanted !== null && compositions.unsaved.has(draftKey(wanted))
+  // the next of several is drawn at once, and its address follows
+  const proposed = wanted === null ? null : brought
+  const wasThere = useRef(false)
+  const { toAll, toSetup } = go
+  useEffect(() => {
+    // what was written into it is gone on with where that was
+    if (place.view === 'proposed' && composing)
+      toSetup(draftKey(place.id), 'home', { history: 'replace' })
+    else if (wanted !== null && brought === null && !composing && wasThere.current)
+      toAll('all', 'replace')
+    wasThere.current = wanted !== null && (wasThere.current || brought !== null)
+  }, [place, wanted, composing, brought, toAll, toSetup])
+
   // A change somebody proposes is read over where the question is set up,
   // which is where it leads from the page the question is read on. One that
   // was there already is over once its reader is back from there.
-  const { toSetup } = go
-  const openedId = opened?.id
+  const openedId = opened?.id ?? null
   const [readOver] = useState(() => new WeakSet<object>())
+  const batchId = batch.id
   const reviewed = useMemo(
-    (): QuestionReviewContext | null =>
-      openedId === undefined
-        ? null
-        : {
-            itemId: openedId,
-            propose: ({ question: { config }, onEnd }) => {
-              if (readOver.has(config)) onEnd('left')
-              else toSetup(openedId, 'versions', { history: 'replace' })
-              return () => {}
-            },
-          },
-    [openedId, toSetup, readOver],
+    (): QuestionReviewContext => ({
+      batchId,
+      itemId: openedId,
+      propose: ({ question: { config }, onEnd }) => {
+        if (openedId === null || readOver.has(config)) onEnd('left')
+        else toSetup(openedId, 'versions', { history: 'replace' })
+        return () => {}
+      },
+      bring,
+    }),
+    [batchId, openedId, toSetup, readOver, bring],
   )
 
   const windows = useLayersAhead(!pending && failed === null, fetchLater, asked !== null)
@@ -177,7 +209,18 @@ function Paper({ batch }: { batch: BatchDto }) {
       ? null
       : { work, go, ask, edits, item: opened, options: work.options }
 
+  /** one that is only proposed, with what reading it takes */
+  const readProposed =
+    place.view !== 'proposed' || proposed === null || work.options === undefined || composing
+      ? null
+      : {
+          ...{ work, ask, proposed, options: work.options },
+          onSetup: (panel?: SetupPanel) => toSetup(draftKey(proposed.id), panel),
+        }
+
   const sheet = () => {
+    if (readProposed !== null)
+      return <ProposedSheet key={readProposed.proposed.id} {...readProposed} />
     if (tree.root === undefined) return <Start work={work} ask={ask} />
     if (place.view === 'record') return <RecordSheet work={work} press={press} />
     if (place.view === 'question')
@@ -216,7 +259,8 @@ function Paper({ batch }: { batch: BatchDto }) {
         question={place.question}
         panel={place.panel}
         into={place.into}
-        {...{ work, go, ask, edits, preview, readOver }}
+        {...{ work, go, ask, edits, preview, readOver, bring }}
+        proposed={proposed}
       />
     ) : (
       // back from where a question is set up, all of it is there again at once
@@ -258,7 +302,9 @@ function Paper({ batch }: { batch: BatchDto }) {
         </AtWidth>
         <AtWidth below={768}>
           <Folio opened={place.view} label={m.items_tab()}>
-            {tree.root === undefined ? (
+            {readProposed !== null ? (
+              <ProposedHand key={readProposed.proposed.id} onBack={step.back} {...readProposed} />
+            ) : tree.root === undefined ? (
               <Start work={work} ask={ask} />
             ) : place.view === 'record' ? (
               <RecordHand work={work} press={press} onBack={step.back} />
@@ -309,7 +355,7 @@ function Paper({ batch }: { batch: BatchDto }) {
       xstyle={styles.fill}
     >
       {pages}
-      {reviewed !== null && <UiSlot token={questionReviewSlot} context={reviewed} />}
+      {place.view !== 'setup' && <UiSlot token={questionReviewSlot} context={reviewed} />}
       <RowWays {...{ work, go, ask, edits, press }} />
       <Held carry={carry} />
       <Suspense fallback={null}>

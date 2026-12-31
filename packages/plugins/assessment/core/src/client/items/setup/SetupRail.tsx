@@ -51,6 +51,8 @@ const styles = stylex.create({
   dot: { width: 7, height: 7, flexShrink: 0, borderRadius: '50%', backgroundColor: marks.due },
   used: { backgroundColor: marks.settled },
   stopped: { backgroundColor: marks.past },
+  proposed: { backgroundColor: tokens.generatedFrom },
+  proposedState: { color: tokens.generatedFrom },
   version: { color: tokens.mutedForeground },
   list: { gap: 2 },
   rule: {
@@ -72,6 +74,9 @@ export function SetupRail({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
   const title = draft.title.trim()
   const named = title === '' ? m.items_untitled() : title
   const revision = item?.currentRevision?.revisionNo
+  const makes = item === null ? question.proposed?.makes : undefined
+  // one that is only proposed is read as it was proposed, until something is written into it
+  const back = item?.id ?? (question.written ? undefined : makes?.id)
   return (
     <>
       <div {...stylex.props(styles.head)}>
@@ -82,7 +87,7 @@ export function SetupRail({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
             <PageLink
               page="assessment/batch-items"
               params={{ batchId: work.batchId }}
-              {...(item === null ? {} : { search: { question: item.id } })}
+              {...(back === undefined ? {} : { search: { question: back } })}
               data-testid="setup-back"
               {...key}
             />
@@ -94,8 +99,8 @@ export function SetupRail({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
           </p>
           <p
             data-testid="setup-standing"
-            data-standing={status ?? 'new'}
-            {...stylex.props(styles.state)}
+            data-standing={makes === undefined ? (status ?? 'new') : 'proposed'}
+            {...stylex.props(styles.state, makes !== undefined && styles.proposedState)}
           >
             <span
               aria-hidden
@@ -103,13 +108,15 @@ export function SetupRail({ setup, leaf }: { setup: Setup; leaf: SetupLeaf }) {
                 styles.dot,
                 status === 'active' && styles.used,
                 status === 'voided' && styles.stopped,
+                makes !== undefined && styles.proposed,
               )}
             />
-            {(status === 'active'
-              ? m.items_structureStatusLive
-              : status === 'voided'
-                ? m.items_statusVoided
-                : m.items_statusDraft)()}
+            {makes?.standing ??
+              (status === 'active'
+                ? m.items_structureStatusLive
+                : status === 'voided'
+                  ? m.items_statusVoided
+                  : m.items_statusDraft)()}
             {revision !== undefined && (
               <span {...stylex.props(styles.version)}>{m.items_versionNo({ no: revision })}</span>
             )}

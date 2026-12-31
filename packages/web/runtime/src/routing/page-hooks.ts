@@ -44,13 +44,17 @@ export function useObjectHref(): (object: OpenObject) => string | undefined {
 }
 
 /** goes to the page about a thing; undefined where this viewer has none */
-export function useObjectVisit(): (object: OpenObject) => (() => void) | undefined {
+export function useObjectVisit(): (
+  object: OpenObject,
+) => ((how?: { readonly replace?: boolean }) => void) | undefined {
   const navigate = useNavigate()
   const hrefOf = useObjectHref()
   return useCallback(
     (object) => {
       const href = hrefOf(object)
-      return href === undefined ? undefined : () => void navigate(href)
+      return href === undefined
+        ? undefined
+        : ({ replace = false } = {}) => void navigate(href, { replace })
     },
     [navigate, hrefOf],
   )

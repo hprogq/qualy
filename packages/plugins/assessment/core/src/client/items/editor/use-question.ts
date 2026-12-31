@@ -180,6 +180,17 @@ export function useQuestion({
       const now = held === null ? others : { ...others, [key]: held }
       return { ...was, parts: Object.keys(now).length === 0 ? undefined : now }
     })
+  /** the same as it comes along with what somebody proposes */
+  const onProposedPart = (key: string, held: HeldPart | null) =>
+    setWork((was) => {
+      if (held === null || was.proposed === undefined) return was
+      const { proposed } = was
+      return {
+        ...was,
+        parts: { ...was.parts, [key]: held },
+        proposed: { ...proposed, parts: { ...proposed.parts, [key]: held } },
+      }
+    })
   /** where the question stands in its own life, which moves without a new version */
   const status = latest?.status ?? item?.status ?? null
 
@@ -390,9 +401,9 @@ export function useQuestion({
   const said = stated(draft, item, contract, locale)
   // a question never saved is measured against how it opened, so one that was
   // opened and left alone is not something to lose
-  const besides = Object.keys(parts).length > 0
+  const besides = Object.entries(parts).some(([key, held]) => proposed?.parts?.[key] !== held)
   const dirty =
-    besides ||
+    Object.keys(parts).length > 0 ||
     (wasSaid !== null
       ? said !== wasSaid
       : opening !== null && said !== stated(opening, null, contract, locale))
@@ -719,6 +730,7 @@ export function useQuestion({
     /** what other plugins keep of it that was changed here, by the name of each */
     parts,
     onPart,
+    onProposedPart,
     /** the composition as a save would send it, short of what others keep of it */
     config: checkAsk.payload.config,
     itemType: checkAsk.payload.itemType,
