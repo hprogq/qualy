@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { applyAssignment, type AtomicSchema, displayTitle } from '@qualy/value-schema'
 import { formatPlatformFailure as formatError, useLocale } from '@qualy/web-i18n'
-import { useApi, useApiMutation, useApiQuery, useRunApi } from '@qualy/web-runtime'
+import { newId, useApi, useApiMutation, useApiQuery, useRunApi } from '@qualy/web-runtime'
 import type { ApiError } from '@qualy/web-runtime/api'
 import { useQuery } from '@qualy/web-runtime/query'
 import { draftsFromFields, type FieldDraft, materializeFields } from '@qualy/web-value-form/model'
@@ -229,7 +229,7 @@ export const useRecording = ({
         basis: basis.trim(),
       }
       const of = JSON.stringify(said)
-      if (press.current?.of !== of) press.current = { of, key: crypto.randomUUID() }
+      if (press.current?.of !== of) press.current = { of, key: newId() }
       const done = await run(
         api.assessment.recordForPeople({
           params: { batchId },

@@ -28,6 +28,7 @@ export {
   type PluginComponentProps,
 } from './surfaces/component-boundary.tsx'
 export { cursorPages, numberedPages } from './data/api-query.ts'
+export { newId } from './data/new-id.ts'
 // a sign-in opened by a session's recovery, and how it says it is done
 export {
   announceSignedIn,
