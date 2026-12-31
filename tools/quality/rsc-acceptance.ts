@@ -4,12 +4,12 @@ import { Effect, Fiber } from 'effect'
 import { type Browser, chromium } from 'playwright'
 import { repoRoot } from '../lib/manifest.ts'
 import { type QualyServer, startQualyServer } from '../lib/qualy-server.ts'
-import { acceptItemEditor } from './rsc/item-editor.ts'
 import {
   acceptAddressMovedWhileTakenOver,
   acceptRapidBack,
   acceptRapidBackAcrossDocuments,
 } from './rsc/rapid-back.ts'
+import { acceptQuestionPages } from './rsc/question-pages.ts'
 import { acceptRosterLoading } from './rsc/roster-loading.ts'
 import { acceptRouteErrors } from './rsc/route-errors.ts'
 import { acceptShellHandoff } from './rsc/shell-handoff.ts'
@@ -98,9 +98,9 @@ const checks = async () => {
     await reviewerIn(scratch, running, 'admin')
     await overviewFirstScreen(browser, { running, planned: batch })
   })
-  const editing = await batchFor(scratch, 'RSC editor acceptance')
-  await step('the editor of an item', async () =>
-    acceptItemEditor({
+  const editing = await batchFor(scratch, 'RSC question pages')
+  await step('the pages of a question', async () =>
+    acceptQuestionPages({
       context: await signedInContext(browser, 'admin'),
       site,
       batchId: editing,
@@ -189,15 +189,20 @@ const checks = async () => {
       ],
     }),
   )
-  await step('item settings with a warning', () =>
+  await step('the questions of a round', () =>
     pageFirstScreen(browser, {
-      name: 'item settings with a warning',
+      name: 'the questions of a round',
       who: 'admin',
-      address: `/assessment/batches/${started}/items`,
-      content: 'page-notices',
-      staticNotice: 'items-unreachable-notice',
-      withAdminNotices: true,
-      reads: [/\/review-alerts(?:\?|$)/],
+      address: `/assessment/batches/${editing}/items`,
+      content: 'paper-table',
+      reads: [
+        /\/items(?:\?|$)/,
+        /\/items\/standing(?:\?|$)/,
+        /\/score-groups(?:\?|$)/,
+        /\/item-options(?:\?|$)/,
+        /\/access\/vacancies(?:\?|$)/,
+        /\/review-alerts(?:\?|$)/,
+      ],
     }),
   )
   const { id: person } = await scratch.row<{ id: string }>(

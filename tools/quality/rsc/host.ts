@@ -204,23 +204,6 @@ export const mountHandler = async () => {
                 }
           return HttpServerResponse.text(JSON.stringify(said), { contentType: 'application/json' })
         }
-        // Non-zero notices for the first-paint probe, after normal access checks.
-        if (
-          web.method === 'GET' &&
-          upstream.ok &&
-          /(?:^|;\s*)acceptance_notices=on(?:;|$)/.test(web.headers.get('cookie') ?? '') &&
-          /\/batches\/[^/]+\/review-alerts$/.test(url.pathname)
-        ) {
-          const data = (yield* Effect.promise(() => upstream.json())) as Record<string, unknown>
-          const counts = {
-            groups: [],
-            blocked: { groupPage: 1, groupTotal: 0, pageSize: 20, waiting: 0, units: 0 },
-            unreachable: { routes: [], cannotSubmit: 2, cannotAppeal: 1 },
-          }
-          return HttpServerResponse.text(JSON.stringify({ ...data, ...counts }), {
-            contentType: 'application/json',
-          })
-        }
         const copy = new Response(upstream.body, upstream)
         copy.headers.delete('content-length')
         copy.headers.delete('content-encoding')

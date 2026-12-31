@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Browser, BrowserContext, Page } from 'playwright'
+import type { Browser, Page } from 'playwright'
 import { QUALY_ACTIVITY_HEADER, QUALY_LOCALE_COOKIE, QUALY_LOCALE_HEADER } from '@qualy/api-kit'
 import { repoRoot } from '../../lib/manifest.ts'
 import { hydrated, inPage, painted, paintedOne, paintedSoon, signedInContext } from './reader.ts'
@@ -184,20 +184,11 @@ export const pageFirstScreen = async (
     readonly address: string
     /** the test id of the page's own content */
     readonly content: string
-    /** a persistent notice already in the first paint, with no entrance on takeover */
-    readonly staticNotice?: string
-    readonly withAdminNotices?: boolean
     /** the reads the server made for the page, by their api path and query */
     readonly reads: readonly RegExp[]
   },
 ) => {
-  const prepare = async (context: BrowserContext) => {
-    if (page.withAdminNotices) {
-      await context.addCookies([{ name: 'acceptance_notices', value: 'on', url: site }])
-    }
-  }
   const still = await signedInContext(browser, page.who)
-  await prepare(still)
   const html = await still.newPage()
   // the application's modules never arrive: what is on screen is the server's
   await html.route('**/assets/**/*.js', (route) => route.abort())
@@ -211,26 +202,6 @@ export const pageFirstScreen = async (
     () => paintedOne(content),
     () => false,
   )
-  const staticNotice = async (tab: Page) => {
-    if (page.staticNotice === undefined) return true
-    const notice = tab.getByTestId(page.staticNotice)
-    return (
-      (await painted(notice)) &&
-      (await notice.evaluate((node) => {
-        const button = node as unknown as {
-          closest(selector: string): unknown
-          parentElement: unknown
-        }
-        const card = button.closest('[data-slot="page-notice"]') ? button.parentElement : node
-        return (
-          globalThis as unknown as {
-            getComputedStyle(element: unknown): { animationName: string }
-          }
-        ).getComputedStyle(card).animationName
-      })) === 'none'
-    )
-  }
-  const noticeDrawn = await staticNotice(html)
   if (!drawn) {
     const folder = path.join(repoRoot, 'node_modules/.cache/rsc-first-screen')
     fs.mkdirSync(folder, { recursive: true })
@@ -261,7 +232,6 @@ export const pageFirstScreen = async (
       width,
       ...(timezoneId === undefined ? {} : { timezoneId }),
     })
-    await prepare(context)
     const tab = await context.newPage()
     const mismatches: string[] = []
     tab.on('console', (message) => {
@@ -270,11 +240,10 @@ export const pageFirstScreen = async (
     tab.on('pageerror', (error) => mismatches.push(error.message.slice(0, 300)))
     const asked = await ownReads(tab, page.address)
     const again = asked.filter((url) => page.reads.some((read) => read.test(url)))
-    const noticeStill = await staticNotice(tab)
     check(
       `draws ${page.name} in the html and takes it over without asking again (${width}px)`,
-      drawn && noticeDrawn && noticeStill && again.length === 0 && mismatches.length === 0,
-      { drawn, noticeDrawn, noticeStill, again, mismatches, ...(drawn ? {} : { instead }) },
+      drawn && again.length === 0 && mismatches.length === 0,
+      { drawn, again, mismatches, ...(drawn ? {} : { instead }) },
     )
     await context.close()
   }
