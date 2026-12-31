@@ -196,7 +196,6 @@ describe('who gives a value', () => {
     })
     await expect.element(page.getByTestId('fields-parameters')).toBeVisible()
     expect(document.querySelector('[data-parameter]')).toBeNull()
-    await saveKey()
     expect(page.getByTestId('setup-stopped').elements()).toHaveLength(0)
     release()
     await expect.element(await parameterRow('level')).toBeVisible()

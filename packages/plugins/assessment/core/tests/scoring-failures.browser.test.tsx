@@ -110,7 +110,7 @@ describe('a rule that prices anew what stands', () => {
       panel: 'scoring',
       status: 'active',
       refuse,
-      saved: saved as never,
+      saved,
     })
     await amountBox().fill('3')
     await saveKey().click()
@@ -207,7 +207,7 @@ describe('a change that touches the claims there are', () => {
       panel: 'basics',
       status: 'active',
       refuse,
-      saved: saved as never,
+      saved,
     })
     await page.getByTestId('setup-describe').fill('每学期申报一次')
     await saveKey().click()

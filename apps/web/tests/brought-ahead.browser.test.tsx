@@ -76,6 +76,6 @@ describe('a part that is brought ahead', () => {
     void bring()
     come(Counts)
     await press('改名').click()
-    await expect.element(page.getByTestId('part')).toHaveTextContent(first!.replace('甲', '乙'))
+    await expect.element(page.getByTestId('part')).toHaveTextContent(first.replace('甲', '乙'))
   })
 })

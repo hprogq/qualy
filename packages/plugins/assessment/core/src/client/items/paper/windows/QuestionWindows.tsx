@@ -123,7 +123,7 @@ export function CopyWindow({
       }),
     onSuccess: ({ item: made }) => {
       toast.success(m.paper_copied())
-      work.put(made as ItemDto)
+      work.put(made)
       onClose()
       void work.refresh()
       onMade(made.id)

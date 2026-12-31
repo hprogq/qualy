@@ -689,9 +689,7 @@ export function FieldsHand({
                 says: direct ? m.setup_givenFiledSays() : m.setup_givenJudgedSays(),
               },
             ]}
-            onPick={(source) =>
-              question.onSource(parameter.key, source as 'constant' | 'recognition')
-            }
+            onPick={(source) => question.onSource(parameter.key, source)}
           />
           {parameter.handle === null ? (
             <div {...stylex.props(styles.value)}>
