@@ -1,8 +1,8 @@
 import * as stylex from '@stylexjs/stylex'
-import { useRef, type ReactNode } from 'react'
+import { use, useRef, type ReactNode } from 'react'
+import { LevelTools } from '@qualy/ui/folio'
 import { useSlidingMark } from '@qualy/ui/use-sliding-mark'
 import { marks } from '@qualy/ui/theme/marks.stylex'
-import { layoutPreferenceRoot } from '@qualy/ui/theme/layout-preference.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { PageLink } from '@qualy/web-runtime'
 import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, XIcon } from 'lucide-react'
@@ -12,7 +12,7 @@ import * as m from '#messages'
 
 // A formula in the hand: the whole window is its own. What it is called and
 // how it stands at the top, one part of it at a time under that, and at the
-// foot the two things most likely to be done next, where a thumb reaches.
+// foot what is done next with what was changed, where a thumb reaches.
 
 const styles = stylex.create({
   root: {
@@ -66,7 +66,9 @@ const styles = stylex.create({
     backgroundColor: `color-mix(in oklab, ${marks.due} 20%, transparent)`,
     color: tokens.warningForeground,
   },
-  ends: { display: 'flex', flexShrink: 0, marginInlineStart: 'auto' },
+  ends: { display: 'flex', flexShrink: 0, alignItems: 'center', marginInlineStart: 'auto' },
+  // in the corner it has on every other page
+  tools: { display: { default: 'flex', ':empty': 'none' }, marginInlineEnd: 8 },
   verdict: {
     display: 'flex',
     minHeight: 36,
@@ -139,15 +141,7 @@ const styles = stylex.create({
   },
   ground: { backgroundColor: 'transparent' },
   foot: {
-    // what it can be asked is only there with somebody to ask (AskKey): a foot
-    // that holds nothing else is not there without them either
-    display: {
-      default: 'grid',
-      ':not(:has(> :not([data-asks])))': {
-        default: 'none',
-        [stylex.when.ancestor(':has([data-assistant-key])', layoutPreferenceRoot)]: 'grid',
-      },
-    },
+    display: 'grid',
     flexShrink: 0,
     gridTemplateColumns: 'repeat(auto-fit, minmax(0, 1fr))',
     gridAutoFlow: 'column',
@@ -226,6 +220,8 @@ export function PhoneFrame<Key extends string>({
   readonly foot?: ReactNode
   readonly children: ReactNode
 }) {
+  // what the shell has at hand on every page: its own bar stands down for this one
+  const tools = use(LevelTools)
   const list = useRef<HTMLDivElement>(null)
   useSlidingMark(list)
   const arrow = <ArrowLeftIcon size={20} aria-hidden />
@@ -263,7 +259,10 @@ export function PhoneFrame<Key extends string>({
             {state.brief}
           </span>
         )}
-        <span {...stylex.props(styles.ends)}>{ends}</span>
+        <span {...stylex.props(styles.ends)}>
+          {ends}
+          {tools !== null && <span {...stylex.props(styles.tools)}>{tools}</span>}
+        </span>
       </header>
       {above}
       {verdict !== undefined && verdict !== null && (

@@ -237,6 +237,10 @@ const saidScore = (
   const settings = Object.entries(sources).flatMap(([key, source]) =>
     source.kind === 'constant' ? [[key, source.value as string | number | boolean] as const] : [],
   )
+  const called = settings.flatMap(([key]) => {
+    const title = displayTitle(formula.parameters.properties[key]!, key, '')
+    return title === key ? [] : [[key, title] as const]
+  })
   const inputs = determined.flatMap((one) => {
     const said = saidInput(one, formula)
     return Object.keys(said).length ? [[one.id, said] as const] : []
@@ -246,7 +250,9 @@ const saidScore = (
       functionId: formula.functionId,
       name: formula.name,
       version: formula.versionNo,
+      ...(formula.description ? { about: formula.description } : {}),
       ...(settings.length ? { settings: Object.fromEntries(settings) } : {}),
+      ...(called.length ? { called: Object.fromEntries(called) } : {}),
       ...(inputs.length ? { inputs: Object.fromEntries(inputs) } : {}),
     },
   }

@@ -140,20 +140,26 @@ describe('the regulations in a conversation', () => {
   })
 
   it('say what they did in the words of a reader', () => {
-    const say = (step: { doing?: unknown; label?: unknown; outcome?: unknown }) =>
-      [step.label, step.outcome].map((words) =>
-        words === undefined ? null : render(words as never, { locale: 'zh-CN' }),
+    const say = (step: { label?: unknown; by?: string | undefined; outcome?: unknown }) =>
+      [step.label, step.by, step.outcome].flatMap((words) =>
+        words === undefined
+          ? []
+          : typeof words === 'string'
+            ? words
+            : render(words as never, { locale: 'zh-CN' }),
       )
     const clauses = (many: number) => ({
       kind: 'done' as const,
       result: { clauses: Array.from({ length: many }, () => ({})) },
     })
     expect(say(search.say({ question: '哪些不算' }, clauses(3) as never))).toEqual([
-      '查找章程「哪些不算」',
+      '查找章程',
+      '哪些不算',
       '找到 3 条',
     ])
     expect(say(search.say({ question: '哪些不算' }, clauses(0) as never))).toEqual([
-      '查找章程「哪些不算」',
+      '查找章程',
+      '哪些不算',
       '未找到',
     ])
     expect(

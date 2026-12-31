@@ -130,7 +130,7 @@ Score groups come first, all in one call, with only those the rules have; when t
 
 New items are not published: nobody files under them until somebody has published them on the page of the batch's items. An item that is published in a running batch is changed on its own page, where the person sees what that does to entries; so is publishing, taking out and deleting.
 
-Asked to check a batch against rules, name what does not agree, item by item with what it is and what it should be, and what is missing. What agrees needs no list.
+Asked to check one item, hold it against the clauses it goes by, which come with it; look for others only when it goes by none. What a formula does is said by its settings and by what its author says about it: take that for granted, and neither open nor write one to check an item. Asked to check a batch against rules, go item by item. Either way name what does not agree, with what it is and what it should be, and what is missing. What agrees needs no list.
 
 When the items are there, say in a few words what in the rules they do not see to: what only a reviewer can tell, such as the same work filed twice, and what no item holds, such as a deadline. Name nothing that the rules do not have. An item keeps its basis when somebody only says here what is to be different: when its amounts are then no longer what the basis says, say so.`,
   terms: { ...assessmentTerms, ...formulaTerms },
@@ -180,8 +180,9 @@ const findBatches = items.read({
   }),
   object: BATCH,
   say: ({ query }, outcome) => ({
-    doing: query ? text(m.step_searching, { query }) : text(m.step_browsingBatches),
-    label: query ? text(m.step_searchBatches, { query }) : text(m.step_browseBatches),
+    doing: text(query ? m.step_searching : m.step_browsingBatches),
+    label: text(query ? m.step_searchBatches : m.step_browseBatches),
+    by: query || undefined,
     outcome:
       outcome?.kind === 'done'
         ? outcome.result.total

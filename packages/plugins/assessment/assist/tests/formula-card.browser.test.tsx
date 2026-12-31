@@ -102,7 +102,7 @@ const open = (
       },
     ],
     note: '科研成果按双倍基础分计分',
-    undo: '可在公式的「版本」中恢复修改前的草稿',
+    undo: '可在公式的版本记录中恢复',
     affects: null,
     choices: [] as string[],
     component: 'assessment-assist/formula-card',
@@ -336,16 +336,16 @@ describe('a formula on the assistant’s cards', () => {
       { status: 'done', card: { ...created, moreInputs: 2 } },
       { served: { ...draft, draftRevision: 1 } },
     )
-    await button('查看内容').click()
-    await expect.element(card).toMatchTextContent('填写内容成果类别、基础分等 4 项')
-    await expect.element(card).toMatchTextContent('试算10 条示例全部通过')
-    await expect.element(card).toMatchTextContent('示例竞赛一等奖3.25另有 9 条未列出')
-    await expect.element(card).not.toMatchTextContent('改动的分值')
+    await button('展开').click()
+    await expect.element(card).toMatchTextContent('参数成果类别、基础分等 4 个')
+    await expect.element(card).toMatchTextContent('试算10 个示例全部通过')
+    await expect.element(card).toMatchTextContent('示例竞赛一等奖3.25 分另有 9 个')
+    await expect.element(card).not.toMatchTextContent('请对照规定核对')
     // on its own page already, there is nowhere to go
-    await expect.element(button('打开')).not.toBeInTheDocument()
+    await expect.element(button('打开公式')).not.toBeInTheDocument()
     // taking it back asks in the product's own dialog, and keeping it closes that
     await button('撤销新建').click()
-    const asked = page.getByRole('alertdialog', { name: '归档刚创建的公式草稿？' })
+    const asked = page.getByRole('alertdialog', { name: '撤销新建的公式草稿？' })
     await asked.getByRole('button', { name: '保留' }).click()
     await expect.element(asked).not.toBeInTheDocument()
     expect(setFormulaFunctionStatus).not.toHaveBeenCalled()
@@ -358,7 +358,7 @@ describe('a formula on the assistant’s cards', () => {
     })
   })
 
-  it('says first which amounts were changed after a trial, and what they were', async () => {
+  it('says which amounts were changed after a trial, and what they were', async () => {
     await open({
       card: {
         kind: 'create',
@@ -383,10 +383,11 @@ describe('a formula on the assistant’s cards', () => {
       },
     })
     for (const words of [
-      '改动的分值国家级集体第二名（每档减 0.1）1.4 → 1.45省部级集体第三名0.8 → 0.9',
-      '市级集体第十名不为负0 → 删除试算未通过后改动，请对照规定核对。',
-      '示例国家级个人第一名3省部级个人第一名2',
-      '国家级个人第二十名0',
+      '国家级集体第二名（每档减 0.1）1.4 分改为 1.45 分省部级集体第三名0.8 分改为 0.9 分',
+      '市级集体第十名不为负删除',
+      '国家级个人第一名3 分省部级个人第一名2 分',
+      '国家级个人第二十名0 分',
+      '“国家级集体第二名（每档减 0.1）”、“省部级集体第三名”、“市级集体第十名不为负”的预期分值在试算未通过后作了改动，请对照规定核对。',
     ])
       await expect.element(card).toMatchTextContent(words)
   })
@@ -396,8 +397,8 @@ describe('a formula on the assistant’s cards', () => {
     ['published', { draftRevision: 1, latestVersionNo: 1 }],
   ])('does not take back a new one that was %s since', async (_, more) => {
     await open({ status: 'done', card: created }, { served: { ...draft, ...more } })
-    await button('查看内容').click()
-    await expect.element(card).toMatchTextContent('10 条示例全部通过')
+    await button('展开').click()
+    await expect.element(card).toMatchTextContent('10 个示例全部通过')
     await expect.element(page.getByTestId('assistant-card-keys-loading')).not.toBeInTheDocument()
     await expect.element(button('撤销新建')).not.toBeInTheDocument()
   })
@@ -416,7 +417,7 @@ describe('a formula on the assistant’s cards', () => {
         examples,
       },
     })
-    for (const words of ['第 3 次发布', '科研加倍', '科研成果按双倍基础分计分', '竞赛一等奖3.25'])
+    for (const words of ['第 3 版', '科研加倍', '科研成果按双倍基础分计分', '竞赛一等奖3.25 分'])
       await expect.element(card).toMatchTextContent(words)
   })
 
@@ -426,6 +427,14 @@ describe('a formula on the assistant’s cards', () => {
         kind: 'change',
         lines: { added: 3, removed: 1 },
         parameters: { ...none, added: 2 },
+        named: {
+          changed: [],
+          added: [
+            { name: '最高分', type: 'decimal', least: 0, most: 20 },
+            { name: '级别', type: 'choice', options: ['国家级', '省级'] },
+          ],
+          removed: [],
+        },
         passed: 12,
         examples: { changed: 2, added: 1, removed: 1 },
         shown: [
@@ -439,16 +448,42 @@ describe('a formula on the assistant’s cards', () => {
     })
     for (const words of [
       '代码新增 3 行，删除 1 行',
-      '参数新增 2 项',
-      '示例修改 2 条、新增 1 条、删除 1 条',
-      '迟到三次1 → 0.5',
-      '新的情况2',
-      '过时的情况3 → 删除',
-      '改动的分值迟到五次1.5 → 2.5',
-      '试算12 条示例全部通过',
-      'AI 的说明科研成果按双倍基础分计分',
+      '新增参数最高分数值，0 至 20级别国家级、省级',
+      '示例迟到五次1.5 分改为 2.5 分迟到三次1 分改为 0.5 分新的情况新增，2 分过时的情况删除',
+      '“迟到五次”的预期分值在试算未通过后作了改动',
+      '试算12 个示例全部通过',
+      '科研成果按双倍基础分计分',
     ])
       await expect.element(card).toMatchTextContent(words)
+  })
+
+  it('shows the lines that change, where they are few enough to be read there', async () => {
+    await open({
+      card: {
+        ...changed,
+        code: {
+          language: 'plain',
+          parts: [
+            [
+              { kind: 'removed', text: 'give base' },
+              { kind: 'added', text: 'when category is research: give base times 2' },
+            ],
+            [{ kind: 'added', text: 'give base' }],
+          ],
+        },
+      },
+      detail,
+    })
+    const code = card.getByTestId('code-excerpt')
+    await expect.element(code).toBeVisible()
+    const lines = [...code.element().querySelectorAll('code')]
+    expect(lines.map((one) => [one.dataset['kind'], one.textContent])).toEqual([
+      ['removed', '-give base'],
+      ['added', '+when category is research: give base times 2'],
+      ['added', '+give base'],
+    ])
+    // the lines themselves say how many there are
+    await expect.element(card).not.toMatchTextContent('新增 1 行')
   })
 
   it('is not decided on while the editor holds something nobody saved', async () => {
@@ -459,7 +494,7 @@ describe('a formula on the assistant’s cards', () => {
     await expect.element(button('允许')).toBeDisabled()
     await expect
       .element(card.getByRole('status'))
-      .toHaveTextContent(`页面上的「${NAME}」有未保存的修改。请先保存或放弃，再允许执行。`)
+      .toHaveTextContent(`页面上的“${NAME}”有未保存的修改，请先保存或放弃。`)
     model.setValue(BEFORE)
     await expect.element(button('允许')).toBeEnabled()
   })
@@ -468,7 +503,7 @@ describe('a formula on the assistant’s cards', () => {
 describe('a change looked at in the editor', () => {
   const review = async () => {
     await page.viewport(1550, 900)
-    await button('在编辑器中核对').click()
+    await button('在页面上核对').click()
   }
   const apply = page.getByTestId('formula-review-apply')
 
@@ -482,22 +517,7 @@ describe('a change looked at in the editor', () => {
       .toMatchTextContent('科研成果按双倍基础分计分')
     // it is decided in one place, and the card says where
     await expect.element(button('允许')).not.toBeInTheDocument()
-    await expect
-      .element(page.getByTestId('formula-review-where'))
-      .toMatchTextContent('请在编辑器的「AI 建议」中核对')
-    await page.viewport(390, 820)
-    await page.getByTestId('assistant-panel').getByRole('button', { name: '收起对话' }).click()
-    const bar = page.getByTestId('assistant-bar')
-    await expect.element(bar).toHaveAttribute('data-state', 'waiting')
-    // the bar floats over the page without taking its room, clear of the
-    // keys the page keeps at its foot
-    await vi.waitFor(() => {
-      const key = apply.element().getBoundingClientRect()
-      const over = bar.element().getBoundingClientRect()
-      expect(key.bottom <= over.top || key.top >= over.bottom).toBe(true)
-    })
-    await page.viewport(1550, 900)
-    updateAssistant({ open: true })
+    await expect.element(card).toMatchTextContent('已放入页面，保存后生效')
     expect(checkChange).not.toHaveBeenCalled()
     await apply.click()
     await expect.element(card).toMatchTextContent('已完成')

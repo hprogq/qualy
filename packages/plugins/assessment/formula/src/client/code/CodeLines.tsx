@@ -73,7 +73,7 @@ export interface CodeLine {
 
 // the colour rides an inline style: it is the tokenizer's answer rather than
 // this file's decision
-const Inked = ({ ink }: { readonly ink: readonly SourceToken[] }) =>
+export const Inked = ({ ink }: { readonly ink: readonly SourceToken[] }) =>
   ink.map(({ text, color }, index) =>
     color === undefined ? (
       text

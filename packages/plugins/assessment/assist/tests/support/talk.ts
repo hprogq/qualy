@@ -144,9 +144,12 @@ export const talk = Effect.fn('test.talk')(function* (
       (view.entries ?? []).flatMap((entry) =>
         entry.kind === 'change' ? [{ ...entry.lines[0], ...entry }] : [],
       ),
+    /** what each step did, what it went by where that is told, and how it came out */
     steps: (view: View) =>
       (view.entries ?? []).flatMap((entry) =>
-        entry.kind === 'step' ? [[entry.label, entry.outcome]] : [],
+        entry.kind === 'step'
+          ? [[entry.label, ...(entry.by === null ? [] : [entry.by]), entry.outcome]]
+          : [],
       ),
   }
 })

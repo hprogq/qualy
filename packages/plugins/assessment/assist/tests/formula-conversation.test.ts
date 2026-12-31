@@ -145,7 +145,7 @@ describe.runIf(postgresAvailable)('the assistant and the formula library', () =>
           const { messageId } = asked.waiting
           yield* service.permit(admin, id, { messageId, decision: 'allow' }, LOCALE)
           const offered = yield* settled
-          expect(steps(offered)).toEqual([['查找公式「志愿」', '未找到']])
+          expect(steps(offered)).toEqual([['查找公式', '志愿', '未找到']])
           const [first] = cards(offered)
           expect(first).toMatchObject({
             status: 'pending',

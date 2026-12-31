@@ -149,6 +149,7 @@ const labels = ({ fields }: Question) => fields.map(({ label }) => label)
 const hours: ScoringFormula = {
   functionId: '01900000-0000-7000-8000-0000000000c1',
   name: '志愿服务时长',
+  description: '时长乘以每小时分值，保留两位小数。',
   versionNo: 3,
   calculator: { ref: 'formula@1', config: { functionId: 'x', versionId: 'y' } },
   parameters: {
@@ -683,10 +684,27 @@ describe('a question told', () => {
       { id: 'hours', name: '值班时长', least: null, most: '40', asked: true },
       { id: 'rate', name: '每小时分值', least: '1', most: '3', asked: false },
     ])
-    const { functionId, name, versionNo: version } = hours
+    const { functionId, name, description: about, versionNo: version } = hours
     expect(
       saidOf({ itemId: 'i', version: 'v', state: 'unpublished' }, question, facts, hours).score,
-    ).toEqual({ formula: { functionId, name, version, inputs: DUTY } })
+    ).toEqual({ formula: { functionId, name, version, about, inputs: DUTY } })
+  })
+
+  it('says what a formula does, and what the settings of it are called', () => {
+    const question = again(made({ score: byHours }, { review: route, formula: hours }))
+    const facts = factsOf(question, names, hours)
+    const said = saidOf({ itemId: 'i', version: 'v', state: 'unpublished' }, question, facts, hours)
+    // set by the names of the source, and spoken of by those people see
+    expect(said.score.formula).toMatchObject({
+      about: '时长乘以每小时分值，保留两位小数。',
+      settings: { rate: '0.5' },
+      called: { rate: '每小时分值' },
+    })
+    const silent = { ...hours, description: null }
+    expect(
+      saidOf({ itemId: 'i', version: 'v', state: 'unpublished' }, question, facts, silent).score
+        .formula,
+    ).not.toHaveProperty('about')
   })
 
   it('counts the cells past a dozen instead of saying every one', () => {

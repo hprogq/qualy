@@ -34,6 +34,7 @@
     },
     "./client/api": "./src/client/api.ts",
     "./client/browser": "./src/client/browser.ts",
+    "./client/code-excerpt": "./src/client/code/CodeExcerpt.tsx",
     "./client/monaco-setup": "./src/client/code/monaco-setup.ts",
     "./db": "./src/db/entities.ts",
     "./language": "./src/language/index.ts",

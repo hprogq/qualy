@@ -264,6 +264,16 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
           object: { name: '志愿服务' },
           card: {
             kind: 'create',
+            // short enough to be read where it is decided on
+            code: {
+              language,
+              parts: [
+                given.source
+                  .trimEnd()
+                  .split('\n')
+                  .map((line) => ({ kind: 'same', text: line })),
+              ],
+            },
             inputs: ['次数', '奖项'],
             moreInputs: 0,
             passed: 4,
@@ -422,7 +432,9 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
         expect(kept === 'unchanged' ? kept : kept.card).toEqual({
           kind: 'change',
           lines: { added: 1, removed: 0 },
+          code: { language, parts: [[{ kind: 'added', text: expect.stringContaining('标题') }]] },
           parameters: { changed: 0, added: 0, removed: 0 },
+          named: { changed: [], added: [], removed: [] },
           passed: 2,
           examples: { changed: 0, added: 0, removed: 0 },
           shown: [],
@@ -478,8 +490,10 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
         expect(ready.card).toEqual({
           kind: 'change',
           lines: { added: 11, removed: 10 },
+          code: { language, parts: expect.any(Array) },
           // left out, so they stay as they are
           parameters: { changed: 0, added: 0, removed: 0 },
+          named: { changed: [], added: [], removed: [] },
           passed: 3,
           examples: { changed: 2, added: 1, removed: 1 },
           shown: [
@@ -507,7 +521,15 @@ describe.runIf(postgresAvailable)('the formula ability', () => {
           examples: [{ name: '一次', input: { count: 12, place: 'park' }, expected: '12' }],
         })
         expect(toldMore).toMatchObject({
-          card: { parameters: { changed: 1, added: 1, removed: 1 } },
+          card: {
+            parameters: { changed: 1, added: 1, removed: 1 },
+            // by the names people know them by, and what may be given for each
+            named: {
+              changed: [{ name: '次数', type: 'integer', most: 20 }],
+              added: [{ name: '地点', type: 'text' }],
+              removed: [{ name: '奖项', type: 'choice' }],
+            },
+          },
           detail: {
             base: { parameters: { required: ['count', 'grade'] } },
             formula: { parameters: { required: ['count', 'place'] } },

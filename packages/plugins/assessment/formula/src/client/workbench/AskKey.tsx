@@ -38,17 +38,6 @@ const styles = stylex.create({
     cursor: { default: 'pointer', ':disabled': 'default' },
     opacity: { default: null, ':disabled': 0.5 },
   },
-  wide: {
-    width: '100%',
-    height: 48,
-    justifyContent: 'center',
-    borderRadius: 10,
-    fontSize: 16,
-    boxShadow: {
-      default: `inset 0 0 0 1px ${tokens.border}`,
-      ':focus-visible': `0 0 0 2px ${tokens.focusRing}`,
-    },
-  },
   // where the line is too short for every word, the mark stays
   shorten: {
     display: { default: 'inline', '@container head (max-width: 700px)': 'none' },
@@ -68,12 +57,10 @@ export type Ask = keyof typeof ASKS
 export function AskKey({
   ask,
   asking,
-  wide = false,
   shortens = false,
 }: {
   readonly ask: Ask
   readonly asking: Asking
-  readonly wide?: boolean
   readonly shortens?: boolean
 }) {
   const [label, prompt, Mark] = ASKS[ask]
@@ -81,15 +68,14 @@ export function AskKey({
   return (
     <button
       type="button"
-      data-asks=""
       data-testid={`formula-ask-${ask}`}
       aria-label={shortens ? label() : undefined}
       data-hint={hint}
       disabled={asking.busy}
       onClick={() => asking.ask(prompt())}
-      {...stylex.props(styles.key, wide && styles.wide)}
+      {...stylex.props(styles.key)}
     >
-      <Mark size={wide ? 18 : 16} aria-hidden {...stylex.props(generated.mark)} />
+      <Mark size={16} aria-hidden {...stylex.props(generated.mark)} />
       <span {...stylex.props(generated.ink, shortens && styles.shorten)}>{label()}</span>
     </button>
   )

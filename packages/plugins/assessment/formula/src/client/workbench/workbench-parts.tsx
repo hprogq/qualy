@@ -1,10 +1,7 @@
 import * as stylex from '@stylexjs/stylex'
-import { createContext, useContext, type ReactNode } from 'react'
-import { headerActions } from '@qualy/ui-contract'
+import type { ReactNode } from 'react'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
-import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@qualy/ui/tooltip'
-import { UiSlot } from '@qualy/web-runtime'
 import { workbenchStyles as w } from './workbench-styles.ts'
 
 /**
@@ -16,32 +13,7 @@ import { workbenchStyles as w } from './workbench-styles.ts'
  */
 export type Tone = 'good' | 'bad' | 'warn' | 'working' | 'quiet'
 
-/** whether the workbench stands in place of the shell's bar, which it put away */
-export const InPlaceOfShellBar = createContext(false)
-
 const styles = stylex.create({
-  // a phone keeps the shell's bar, and what is in it
-  shellTools: {
-    display: { default: 'flex', [breakpoints.phone]: 'none' },
-    flexShrink: 0,
-    alignItems: 'stretch',
-  },
-  // One capsule in two halves: the assistant's key, and beside it what this
-  // page has to ask of it. Told by the key being drawn, so the capsule is
-  // whole in the server's html and is not there for a reader without one.
-  split: {
-    borderRadius: 999,
-    boxShadow: { default: null, ':has([data-assistant-key])': `0 0 0 1px ${tokens.border}` },
-  },
-  splitMenu: {
-    display: {
-      default: 'none',
-      [stylex.when.ancestor(':has([data-assistant-key])')]: 'flex',
-    },
-    borderLeftWidth: 1,
-    borderLeftStyle: 'solid',
-    borderLeftColor: tokens.border,
-  },
   tipHost: { display: 'inline-flex' },
   tipHostWide: { display: 'flex', width: '100%' },
   dot: {
@@ -116,25 +88,6 @@ export function ColumnHead({
       <span {...stylex.props(w.spring)} />
       {note}
       {action}
-    </div>
-  )
-}
-
-/**
- * What the shell's bar offers on every page, the assistant's key among it,
- * kept in the bar standing in its place. `menu` is joined to that key.
- */
-export function ShellTools({ menu }: { menu?: ReactNode }) {
-  if (!useContext(InPlaceOfShellBar)) return null
-  const joined = menu !== undefined && menu !== null
-  return (
-    <div
-      data-testid="workbench-shell-tools"
-      data-split={joined ? '' : undefined}
-      {...stylex.props(styles.shellTools, joined && styles.split, stylex.defaultMarker())}
-    >
-      <UiSlot token={headerActions} waitForFirstPaint />
-      {joined ? <div {...stylex.props(styles.splitMenu)}>{menu}</div> : null}
     </div>
   )
 }

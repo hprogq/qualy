@@ -80,8 +80,9 @@ const search = regulations.read({
       object: { type: CHARTER, id: regulationId, name: regulation },
     })),
   say: ({ question }, outcome) => ({
-    doing: text(m.step_searchingRegulations, { question }),
-    label: text(m.step_searchRegulations, { question }),
+    doing: text(m.step_searchingRegulations),
+    label: text(m.step_searchRegulations),
+    by: question,
     outcome:
       outcome?.kind === 'done'
         ? outcome.result.clauses.length > 0

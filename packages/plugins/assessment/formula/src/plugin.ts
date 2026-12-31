@@ -66,6 +66,8 @@ export interface SavedDraft extends FormulaContent {
 export interface ScoringFormula {
   readonly functionId: string
   readonly name: string
+  /** what its author says of how it calculates */
+  readonly description: string | null
   readonly versionNo: number
   /** what it has to be told about a record */
   readonly parameters: NormalizedInputSchema

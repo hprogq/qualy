@@ -16,6 +16,7 @@ import { contentSha256, readContent, readText } from './library/content.ts'
 const scoringBy = (version: BindableFormulaVersion): ScoringFormula => ({
   functionId: version.functionId,
   name: version.functionName,
+  description: version.functionDescription,
   versionNo: version.versionNo,
   parameters: version.parameters,
   calculator: { ref: FORMULA_REF, config: { versionId: version.versionId } },

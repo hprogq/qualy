@@ -40,8 +40,15 @@ import {
   parametersFrom,
   saidParameters,
 } from '../formula/parameters.ts'
-import { FormulaCard, FormulaChange, NAMED } from '../formula-card.ts'
-import { lineDiff } from '@qualy/plugin-assessment-formula/line-diff'
+import {
+  CODE_MOST,
+  FormulaCard,
+  FormulaChange,
+  NAMED,
+  type Code,
+  type ParameterFacts,
+} from '../formula-card.ts'
+import { lineDiff, type DiffLine } from '@qualy/plugin-assessment-formula/line-diff'
 
 // What the assistant can do with a person's formulas: find, read and try
 // them, and submit a new draft, a change to one or its publication.
@@ -145,8 +152,9 @@ const search = formulas.read({
   }),
   object: 'formula',
   say: ({ query }, outcome) => ({
-    doing: query ? text(m.step_searching, { query }) : text(m.step_browsing),
-    label: query ? text(m.step_search, { query }) : text(m.step_browse),
+    doing: text(query ? m.step_searching : m.step_browsing),
+    label: text(query ? m.step_search : m.step_browse),
+    by: query || undefined,
     outcome:
       outcome?.kind === 'done'
         ? outcome.result.total
@@ -391,6 +399,39 @@ const relisted = ({ name, was, now }: AlteredExample) => ({
   expected: now?.expected ?? null,
 })
 
+/** a line longer than this is read on the formula's page, and the rest of its text with it */
+const LINE_MOST = 200
+/** what is shown of a source on a card, for as long as that is little enough to be read there */
+const codeOf = (language: string, parts: readonly (readonly DiffLine[])[]): { code?: Code } => {
+  const lines = parts.flat()
+  return lines.length > 0 &&
+    lines.length <= CODE_MOST &&
+    lines.every(({ text }) => text.length <= LINE_MOST)
+    ? { code: { language, parts } }
+    : {}
+}
+/** the lines a change touches, each run of them for itself */
+const touched = (lines: readonly DiffLine[]): readonly (readonly DiffLine[])[] => {
+  const runs: DiffLine[][] = []
+  lines.forEach((line, at) => {
+    if (line.kind === 'same') return
+    const goesOn = at > 0 && lines[at - 1]!.kind !== 'same'
+    if (goesOn) runs.at(-1)!.push(line)
+    else runs.push([line])
+  })
+  return runs
+}
+const parameterFacts = (parameters: InputSchema, names: readonly string[]): ParameterFacts[] =>
+  saidParameters(parameters)
+    .filter(({ name }) => names.includes(name))
+    .map(({ name, title, type, least, most, options }) => ({
+      name: title ?? name,
+      type,
+      ...(least === undefined ? {} : { least }),
+      ...(most === undefined ? {} : { most }),
+      ...(options ? { options: options.map(({ label }) => label) } : {}),
+    }))
+
 /** as much as a card holds, with something to spare for what is said around it */
 const ROOM = 7 * 1024
 const bytesOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
@@ -584,9 +625,15 @@ export const formulaTools = Assistant.tools(
           const formula = { language, source, parameters, examples }
           const tried = yield* proven(formula, principal)
           const altered = alteredExamples(failedTries(context), examples)
+          const code = codeOf(language, [
+            source
+              .replace(/\n$/, '')
+              .split('\n')
+              .map((line) => ({ kind: 'same', text: line })),
+          ])
           return {
             object: { name },
-            card: { kind: 'create', ...inFull(tried.parameters, examples, altered) },
+            card: { kind: 'create', ...code, ...inFull(tried.parameters, examples, altered, code) },
             commit: library.createDraft({ name, ...formula }, principal).pipe(
               Effect.mapError(refusalOf()),
               Effect.map(({ functionId, draftRevision, name }) => ({
@@ -631,8 +678,14 @@ export const formulaTools = Assistant.tools(
           const others = changes
             .filter(({ name }) => !altered.some((one) => one.name === name))
             .map(({ name, was, now }) => ({ name, was, now }))
-          const first = fitting(altered)
-          const shown = fitting(others, first)
+          const code = codeOf(language, touched(lines ?? []))
+          const named = {
+            changed: parameterFacts(tried.parameters, told.changed),
+            added: parameterFacts(tried.parameters, told.added),
+            removed: parameterFacts(draft.parameters, told.removed),
+          }
+          const first = fitting(altered, code, named)
+          const shown = fitting(others, first, code, named)
           return {
             object: target(draft, baseRevision),
             card: {
@@ -641,11 +694,13 @@ export const formulaTools = Assistant.tools(
                 added: lines.filter(({ kind }) => kind === 'added').length,
                 removed: lines.filter(({ kind }) => kind === 'removed').length,
               },
+              ...code,
               parameters: {
                 changed: told.changed.length,
                 added: told.added.length,
                 removed: told.removed.length,
               },
+              named,
               passed: examples.length,
               examples: {
                 changed: count('changed'),

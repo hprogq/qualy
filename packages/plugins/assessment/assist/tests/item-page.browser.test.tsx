@@ -388,7 +388,7 @@ const talk = async () => {
 }
 const lookedAt = async () => {
   await talk()
-  await card.getByRole('button', { name: '在编辑器中核对' }).click()
+  await card.getByRole('button', { name: '在页面上核对' }).click()
   // what it would change is read first
   await expect.element(page.getByTestId('version-view')).toMatchTextContent('AI 建议')
 }
@@ -449,7 +449,7 @@ describe('a change of a question, read over on its pages', () => {
     await expect.poll(() => compared.getByTestId('change').elements()).toHaveLength(2)
     await amountIs('1')
     // decided there and in one place at a time, and the card says how
-    await expect.element(card.getByTestId('item-review-steps')).toBeVisible()
+    await expect.element(card).toMatchTextContent('已放入页面，保存后生效')
     await expect.element(card.getByRole('button', { name: '允许' })).not.toBeInTheDocument()
     // which is adopted by saving it
     await page.getByTestId('setup-save').click()
@@ -481,7 +481,7 @@ describe('a change of a question, read over on its pages', () => {
     const { held, checkChange } = await open()
     held.item = itemOf(SECOND, '0.8')
     await talk()
-    await card.getByRole('button', { name: '在编辑器中核对' }).click()
+    await card.getByRole('button', { name: '在页面上核对' }).click()
     await vi.waitFor(() => expect(checkChange).toHaveBeenCalledOnce())
     await expect.element(card).toMatchTextContent('内容已变化')
     await amountIs('0.8')

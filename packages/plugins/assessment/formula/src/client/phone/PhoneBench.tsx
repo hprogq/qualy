@@ -10,7 +10,6 @@ import { useRowOrder } from '../examples/use-row-order.ts'
 import { amountOf } from '../language/use-outcomes.ts'
 import { TrialPanel } from '../trial/TrialPanel.tsx'
 import { amountWords } from '../words/amount-words.ts'
-import { AskKey, type Ask } from '../workbench/AskKey.tsx'
 import type { Bench } from '../workbench/bench.ts'
 import { CodePane } from '../workbench/CodePane.tsx'
 import type { DraftEnd } from '../workbench/DraftEnds.tsx'
@@ -59,7 +58,7 @@ export function PhoneBench({
   readonly proposal: (() => void) | null
   readonly onTakeKept: () => void
 }) {
-  const { archived, asking, compilation, draft, place, problems, standing } = bench
+  const { archived, compilation, draft, place, problems, standing } = bench
   const { examples, parameters } = draft.content
   const [faults, setFaults] = useState(false)
   const there: Tab = trying
@@ -72,18 +71,6 @@ export function PhoneBench({
   const [to, setTo] = useState<Tab | null>(null)
   if (to === there) setTo(null)
   const on = to ?? there
-  const errors = problems.some(({ severity }) => severity === 'error')
-  const ask: Ask | null =
-    on === 'code'
-      ? errors
-        ? 'fix'
-        : 'check'
-      : on === 'examples'
-        ? standing.failing > 0
-          ? 'mend'
-          : 'examples'
-        : null
-  const asks = asking !== null && ask !== null
   const tabs = [
     { key: 'code', label: m.editor_phoneSourceTab() },
     {
@@ -137,13 +124,8 @@ export function PhoneBench({
         }}
         bare={on === 'trial'}
         foot={
-          on === 'trial' || beginning !== null || archived || !(draft.dirty || asks) ? null : (
-            <>
-              {asks && <AskKey ask={ask} asking={asking} wide />}
-              {draft.dirty && (
-                <SaveKey saving={end.saving} shut={end.saveShut} wide onSave={end.onSave} />
-              )}
-            </>
+          on === 'trial' || beginning !== null || archived || !draft.dirty ? null : (
+            <SaveKey saving={end.saving} shut={end.saveShut} wide onSave={end.onSave} />
           )
         }
       >

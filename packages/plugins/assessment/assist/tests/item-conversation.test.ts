@@ -157,7 +157,7 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
 
           const offered = yield* permit(yield* say(`按下面的规定给秋季测评设置项目：\n${RULES}`))
           expect(steps(offered)).toEqual([
-            ['查找测评批次「秋季」', '找到 1 个'],
+            ['查找测评批次', '秋季', '找到 1 个'],
             ['读取项目配置', '共 0 个项目'],
           ])
           const [groups] = cards(offered)

@@ -303,7 +303,11 @@ export const SaidQuestion = S.Struct({
         functionId: S.String,
         name: S.String,
         version: S.Int,
+        /** what its author says of how it calculates */
+        about: S.optional(S.String),
         settings: S.optional(settings),
+        /** what those settings are called where people see them */
+        called: S.optional(S.Record(S.String, S.String)),
         inputs: S.optional(inputs),
       }),
     ),

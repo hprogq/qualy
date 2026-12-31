@@ -2,7 +2,7 @@ import Panel from '@qualy/plugin-assistant/client/Panel'
 import { updateAssistant } from '@qualy/web-runtime'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page, userEvent } from 'vitest/browser'
+import { page } from 'vitest/browser'
 import ItemCard from '../src/client/ItemCard.tsx'
 import type {
   FieldFacts,
@@ -290,28 +290,35 @@ const several = {
 }
 
 const table = (within: ReturnType<typeof page.getByTestId>) =>
-  within.getByTestId('item-card-table').getByRole('row')
+  within.getByTestId('card-points').getByRole('row')
 const lines = page.getByTestId('assistant-line')
+/** what follows each of these on the card, in this order */
+const says = async (within: ReturnType<typeof page.getByTestId>, ...words: readonly string[]) => {
+  for (const one of words) await expect.element(within).toMatchTextContent(one)
+}
 
 describe('the items on a card', () => {
   it('says of each new one what there is to know, and the rest once it is unfolded', async () => {
     const { card, decide } = await open(several)
-    await expect.element(lines.nth(0)).toMatchTextContent('0.5')
-    await expect.element(lines.nth(0)).toMatchTextContent('1 处需要核对')
-    // what the rules leave open is said where it stands, and asks for nobody's eye
+    // how it is scored, and whether something in it has to be looked at
+    await says(lines.nth(0), '按级别、奖项，0.5 至 20 分', '1 处需要核对')
+    await says(lines.nth(1), '按公式“志愿服务时长”计分')
+    await says(lines.nth(2), '每条 -1 分')
     expect(lines.nth(2).element().textContent).not.toContain('需要核对')
-    await expect.element(lines.nth(1)).toMatchTextContent('实践活动 / 志愿服务')
-    expect(card.getByTestId('item-card-table').elements()).toHaveLength(0)
+    expect(card.getByTestId('card-points').elements()).toHaveLength(0)
 
-    // the amounts as the rules have them, below what they were taken from
+    // the amounts as the rules have them, over what they were taken from
     await lines.nth(0).getByRole('button').last().click()
-    await expect.element(lines.nth(0)).toMatchTextContent('每条 0.5 到 20 分')
-    await lines.nth(0).getByRole('button', { name: '分值表' }).click()
+    await says(lines.nth(0), '0.5 分在条文中没有找到，请核对。')
     await expect.element(table(card).nth(2)).toMatchTextContent('国家级151296')
     expect(table(card).elements()).toHaveLength(1 + LEVELS.length)
-    await expect.element(lines.nth(0)).toMatchTextContent('同一作品多次获奖的，只计最高一次')
-    await expect.element(lines.nth(0)).toMatchTextContent('需能看清姓名、奖项和盖章。')
-    await expect.element(lines.nth(0)).toMatchTextContent('不限条数原文未写明')
+    await says(
+      lines.nth(0),
+      '同一作品多次获奖的，只计最高一次',
+      '获奖日期日期，必填，校验材料时间范围',
+      '获奖证书文件，必填，最多 3 个需能看清姓名、奖项和盖章。',
+      '每人可申报条文未写明不限条数',
+    )
 
     // the one that is left out is not carried out with the others
     await lines.nth(2).getByRole('checkbox').click()
@@ -322,16 +329,20 @@ describe('the items on a card', () => {
 
   it('shows one by itself in full', async () => {
     const { card } = await open({ ...several, lines: several.lines.slice(1, 2) })
-    await expect.element(card).toMatchTextContent('公式「志愿服务时长」')
-    await expect.element(card).toMatchTextContent('每小时分值：0.5')
-    await expect.element(card).toMatchTextContent('初审（部门、初审员）')
-    await expect.element(card).toMatchTextContent('复核（逐级向上、负责人）')
-    // only what no field says: how far it may go, and that whoever files is not asked
-    await expect.element(card).toMatchTextContent('审核认定表现评分1 到 3录入时不填写审核流程')
+    await says(
+      card,
+      '公式志愿服务时长第 2 版',
+      '参数每小时分值0.5',
+      // only what no field says: how far it may go, and that whoever files is not asked
+      '审核认定表现评分1 至 3，由审核人填写所属分组实践活动 / 志愿服务',
+      '审核初审所在部门的初审员',
+      '复核复核负责人，逐级向上查找',
+    )
   })
 
-  it('keeps what is long to a line of it until somebody opens it', async () => {
+  it('folds a long clause and many settings until somebody asks for the rest', async () => {
     const settings = LEVELS.map((name, at) => ({ name: `${name}分值`, value: String(5 - at) }))
+    const basis = Array.from({ length: 9 }, (_, at) => `第${at + 1}款 按级别计分。`).join('\n')
     const { card } = await open({
       operation: '新建项目',
       lines: [
@@ -339,43 +350,30 @@ describe('the items on a card', () => {
           name: '学科竞赛',
           card: asked({
             ...contest,
-            score: { by: 'formula', name: '竞赛计分', version: 1, settings },
+            basis,
+            score: {
+              by: 'formula',
+              name: '竞赛计分',
+              version: 1,
+              settings: [...settings, { name: '集体项目系数', value: '0.5' }],
+            },
           }),
         },
       ],
     })
-    const clause = card.getByText(/^第六条/)
-    const more = card.getByRole('button', { name: '评分依据' })
-    await expect.element(more).toHaveAttribute('aria-expanded', 'false')
+    const clause = card.getByText(/^第1款/)
+    await expect.element(clause).toBeVisible()
     const tall = () => clause.element().getBoundingClientRect().height
-    const line = tall()
-    expect(line).toBeLessThan(24)
-    // the line itself opens it, and the key that did is still the one in hand
-    const { left, top } = clause.element().getBoundingClientRect()
-    await userEvent.click(document.elementFromPoint(left + 40, top + 10)!)
-    await expect.element(more).toHaveAttribute('aria-expanded', 'true')
-    expect(tall()).toBeGreaterThan(line * 3)
-    expect(clause.element().getBoundingClientRect().left).toBe(left)
-    await expect.element(more).toHaveFocus()
-    await userEvent.keyboard('{Enter}')
-    await expect.element(more).toHaveAttribute('aria-expanded', 'false')
-    expect(tall()).toBe(line)
+    const folded = tall()
+    await card.getByRole('button', { name: '展开' }).click()
+    expect(tall()).toBeGreaterThan(folded * 1.5)
+    await card.getByRole('button', { name: '收起', exact: true }).click()
+    expect(tall()).toBe(folded)
 
-    await expect.element(card).toMatchTextContent('公式「竞赛计分」，第 1 次发布5 项参数')
-    expect(card.element().textContent).not.toContain('国家级分值')
-    await card.getByRole('button', { name: '5 项参数' }).click()
-    await expect.element(card).toMatchTextContent('国家级分值：4')
-  })
-
-  it('says a short clause and a few settings as they are', async () => {
-    const basis = '第八条 参加志愿服务的，每小时计 0.5 分。'
-    const { card } = await open({
-      operation: '新建项目',
-      lines: [{ name: '志愿服务', card: asked({ ...volunteering, basis }) }],
-    })
-    await expect.element(card.getByText(basis)).toBeVisible()
-    await expect.element(card).toMatchTextContent('每小时分值：0.5')
-    expect(card.element().querySelectorAll('dl [aria-expanded]')).toHaveLength(0)
+    await says(card, '市级分值2')
+    expect(card.element().textContent).not.toContain('单位级分值')
+    await card.getByRole('button', { name: '另有 2 个' }).click()
+    await says(card, '单位级分值1', '集体项目系数0.5')
   })
 
   it('draws the table a clause has its amounts in, and shows no strokes for it', async () => {
@@ -390,10 +388,6 @@ describe('the items on a card', () => {
       operation: '新建项目',
       lines: [{ name: '发表论文', card: asked({ ...volunteering, basis }) }],
     })
-    const more = card.getByRole('button', { name: '评分依据' })
-    await expect.element(more).toHaveAttribute('aria-expanded', 'false')
-    expect(card.element().textContent).not.toContain('|')
-    await more.click()
     const table = card.getByRole('table')
     await expect.element(table.getByRole('columnheader', { name: '第一作者' })).toBeVisible()
     expect(table.getByRole('row').elements()).toHaveLength(3)
@@ -402,24 +396,30 @@ describe('the items on a card', () => {
 
   it('names nothing to file or review for one that everybody is given', async () => {
     const { card } = await open({ ...several, lines: several.lines.slice(3) })
-    const facts = card.getByRole('term')
-    await expect.element(facts.first()).toBeVisible()
-    const named = facts.elements().map((one) => one.textContent)
-    expect(named).not.toContain('申报内容')
-    expect(named).not.toContain('审核流程')
+    await says(card, '分值每人 10 分', '录入方式自动计分')
+    await expect.element(card).not.toMatchTextContent('申报字段')
+    await expect.element(card).not.toMatchTextContent('审核')
   })
 
   it('lists what a change touches, each as it was and as it would be', async () => {
     const { card } = await open(changing(CHANGE))
-    const rows = card.getByRole('definition')
-    await expect.element(rows.nth(0)).toMatchTextContent('2.5')
-    await expect.element(rows.nth(1)).toHaveTextContent('学科竞赛获奖 → 学科竞赛与技能竞赛获奖')
-    await expect.element(rows.nth(3)).toHaveTextContent('2 → 2.5')
-    await expect
-      .element(rows.nth(7))
-      .toHaveTextContent('表现评分1 到 3 → 表现评分1 到 5录入时不填写')
-    await expect.element(rows.nth(10)).toMatchTextContent('国际级')
-    await expect.element(card.getByRole('button', { name: '在编辑器中核对' })).toBeVisible()
+    await says(
+      card,
+      '2.5 分在条文中没有找到',
+      '名称学科竞赛获奖学科竞赛与技能竞赛获奖',
+      '所属分组实践活动实践活动 / 竞赛',
+      '市级、二等奖2 分2.5 分',
+      '单位级、优秀奖无0.5 分',
+      '每人可申报3 条不限条数',
+      '多条申报全部累加仅计最高一条',
+      '审核认定表现评分1 至 5，由审核人填写',
+      '审核原为初审初审所在部门的初审员复核负责人，逐级向上查找',
+      // fields that come, change and go, each kind of them together
+      '新增申报字段指导人文本，选填',
+      '修改申报字段级别新增选项：国际级',
+      '删除申报字段备注',
+    )
+    await expect.element(card.getByRole('button', { name: '在页面上核对' })).toBeVisible()
   })
 
   it('shows the whole table where one is scored by it from now on', async () => {
@@ -433,6 +433,7 @@ describe('the items on a card', () => {
       }),
     )
     await expect.element(table(card).nth(5)).toMatchTextContent('单位级21.510.5')
+    await says(card, '分值原为每条 2 分')
   })
 
   it('shows new groups in the tree they go into', async () => {
@@ -441,10 +442,14 @@ describe('the items on a card', () => {
       lines: [{ name: '秋季测评', card: GROUPS }],
     })
     const groups = card.getByTestId('item-card-groups').getByRole('listitem')
-    await expect.element(groups.nth(5)).toMatchTextContent('-10')
-    const from = (at: number) =>
-      groups.nth(at).element().firstElementChild!.getBoundingClientRect().left +
-      Number.parseFloat(getComputedStyle(groups.nth(at).element().firstElementChild!).paddingLeft)
+    await expect.element(groups.nth(5)).toMatchTextContent('违规扣分下限 -10 分，上限 0 分')
+    await expect.element(groups.nth(1)).toMatchTextContent('品德表现已有')
+    const from = (at: number) => {
+      const name = groups.nth(at).element().querySelector('span span')!
+      return (
+        name.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(name).paddingLeft)
+      )
+    }
     expect(from(0)).toBeLessThan(from(2))
     expect(from(2)).toBeLessThan(from(3))
     expect(from(1)).toBe(from(5))
