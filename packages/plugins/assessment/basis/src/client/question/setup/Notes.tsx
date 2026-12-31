@@ -1,4 +1,4 @@
-import { type KeyboardEvent, Suspense, useRef, useState } from 'react'
+import { type KeyboardEvent, useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import {
   ArrowDownUpIcon,
@@ -451,22 +451,20 @@ export function Notes({
         </section>
       )}
       {asked !== null && (
-        <Suspense fallback={null}>
-          <DraftPoints
-            key={turn}
-            open={drafting}
-            batchId={batchId}
-            question={candidateOf(written)}
-            rule={ruleOf(written)}
-            clauseIds={value.clauses.map(({ id }) => id)}
-            known={points.map(({ text }) => text)}
-            room={POINTS_MOST - points.length}
-            onTake={(taken) =>
-              put({ points: [...points, ...taken.map((one) => ({ key: nextPoint(), ...one }))] })
-            }
-            onClose={() => setDrafting(false)}
-          />
-        </Suspense>
+        <DraftPoints
+          key={turn}
+          open={drafting}
+          batchId={batchId}
+          question={candidateOf(written)}
+          rule={ruleOf(written)}
+          clauseIds={value.clauses.map(({ id }) => id)}
+          known={points.map(({ text }) => text)}
+          room={POINTS_MOST - points.length}
+          onTake={(taken) =>
+            put({ points: [...points, ...taken.map((one) => ({ key: nextPoint(), ...one }))] })
+          }
+          onClose={() => setDrafting(false)}
+        />
       )}
     </div>
   )

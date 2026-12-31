@@ -211,14 +211,13 @@ function Paper({ batch }: { batch: BatchDto }) {
 
   const pages =
     place.view === 'setup' ? (
-      <Suspense fallback={<PaperOutline place={place} quiet />}>
-        <SetupPage
-          question={place.question}
-          panel={place.panel}
-          into={place.into}
-          {...{ work, go, ask, edits, preview, readOver }}
-        />
-      </Suspense>
+      <SetupPage
+        meanwhile={<PaperOutline place={place} quiet />}
+        question={place.question}
+        panel={place.panel}
+        into={place.into}
+        {...{ work, go, ask, edits, preview, readOver }}
+      />
     ) : (
       <>
         <AtWidth from={768}>

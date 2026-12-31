@@ -1,5 +1,4 @@
 'use client'
-import { Suspense } from 'react'
 import { Words } from '@qualy/ui/outline'
 import type { QuestionBasisContext } from '@qualy/plugin-assessment/surfaces'
 import { Changes } from './Changes.tsx'
@@ -25,16 +24,15 @@ export default function QuestionBasis({ context }: { context: QuestionBasisConte
     case 'count':
       return <Count key={key} context={context} of={shown.of} none={shown.none} />
     case 'document':
-      return (
-        <Suspense fallback={null}>
-          <Document context={context} desk={shown} />
-        </Suspense>
-      )
+      return <Document context={context} desk={shown} />
     case 'notes':
       return (
-        <Suspense fallback={<Words w={180} />}>
-          <Notes context={context} desk={shown} sortable={shown.sortable === true} />
-        </Suspense>
+        <Notes
+          meanwhile={<Words w={180} />}
+          context={context}
+          desk={shown}
+          sortable={shown.sortable === true}
+        />
       )
     case 'changes':
       return <Changes context={context} was={shown.was} now={shown.now} draw={shown.draw} />

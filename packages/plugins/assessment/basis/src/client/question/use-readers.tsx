@@ -1,4 +1,4 @@
-import { Suspense, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { Button } from '@qualy/ui/button'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
@@ -38,7 +38,7 @@ export const useReaders = (
       setOpened(what)
     },
     windows: (
-      <Suspense fallback={null}>
+      <>
         {shown?.kind === 'charter' && (
           <ClauseWindow key={turn} {...at} clauses={clauses} first={shown} />
         )}
@@ -65,7 +65,7 @@ export const useReaders = (
                 })}
           />
         )}
-      </Suspense>
+      </>
     ),
   }
 }

@@ -1,4 +1,4 @@
-import { Suspense, useMemo } from 'react'
+import { useMemo } from 'react'
 import { SideSheet } from '@qualy/ui/sheets'
 import { useLingering } from '@qualy/ui/use-lingering'
 import type { ItemDto } from '../../entry/model.ts'
@@ -42,20 +42,18 @@ export function QuestionPreview({
   const lasting = useLingering(desk.open === true ? true : null)
   if (hand)
     return lasting === null ? null : (
-      <Suspense fallback={null}>
-        <PreviewRise given={given} desk={desk} open={desk.open === true} />
-      </Suspense>
+      <PreviewRise given={given} desk={desk} open={desk.open === true} />
     )
   return (
-    // the sheet has its place before what stands on it is here
-    <Suspense
-      fallback={
+    <PreviewSheet
+      given={given}
+      desk={desk}
+      // the sheet has its place before what stands on it is here
+      meanwhile={
         <SideSheet label={m.preview_title()} comes={desk.comes} onCame={desk.came}>
           {null}
         </SideSheet>
       }
-    >
-      <PreviewSheet given={given} desk={desk} />
-    </Suspense>
+    />
   )
 }

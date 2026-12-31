@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PencilIcon, PlusIcon } from 'lucide-react'
 import type { ReviewBasisContext } from '@qualy/plugin-assessment/surfaces'
@@ -236,20 +236,18 @@ export function ClaimPoints({
           </p>
         )}
         {drafts !== null && (
-          <Suspense fallback={null}>
-            <DraftPoints
-              key={turn}
-              open={drafting}
-              batchId={batchId}
-              question={{ itemId: item.id }}
-              rule={null}
-              clauseIds={basis.clauses.map(({ id }) => id)}
-              known={question.points.map(({ text }) => text)}
-              room={POINTS_MOST - question.points.length}
-              onTake={(taken) => saving.mutate([...question.points.map(wishOf), ...taken])}
-              onClose={() => setDrafting(false)}
-            />
-          </Suspense>
+          <DraftPoints
+            key={turn}
+            open={drafting}
+            batchId={batchId}
+            question={{ itemId: item.id }}
+            rule={null}
+            clauseIds={basis.clauses.map(({ id }) => id)}
+            known={question.points.map(({ text }) => text)}
+            room={POINTS_MOST - question.points.length}
+            onTake={(taken) => saving.mutate([...question.points.map(wishOf), ...taken])}
+            onClose={() => setDrafting(false)}
+          />
         )}
       </>
     ),

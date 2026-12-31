@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { PlusIcon, Table2Icon, XIcon } from 'lucide-react'
 import type {
@@ -288,55 +288,53 @@ export function Document({
         ),
       })}
       {windows}
-      <Suspense fallback={null}>
-        {shown?.kind === 'clauses' && (
-          <PickClauses
-            key={turn}
-            {...at}
-            assisted={assisted}
-            held={clauses}
-            first={shown.first}
-            question={{ item: context.item, content: given.question }}
-            onTake={(next) => put({ clauses: next })}
-          />
-        )}
-        {shown?.kind === 'dictionaries' && (
-          <PickDictionaries
-            key={turn}
-            {...at}
-            held={dictionaries}
-            onTake={(next) => put({ dictionaries: next })}
-          />
-        )}
-        {shown?.kind === 'later' && from !== undefined && from.later !== null && (
-          <LaterCharter
-            key={turn}
-            {...at}
-            assisted={assisted}
-            charter={{ ...from, later: from.later }}
-            held={clauses}
-            onTake={(next) => put({ clauses: next })}
-          />
-        )}
-        {shown?.kind === 'move' && from !== undefined && (
-          <MoveClauses
-            key={turn}
-            {...at}
-            charter={from}
-            held={clauses}
-            onTake={(next) => put({ clauses: next })}
-          />
-        )}
-        {later !== undefined && later.later !== null && (
-          <LaterDictionary
-            key={turn}
-            {...at}
-            dictionary={{ ...later, later: later.later }}
-            held={dictionaries}
-            onTake={(next) => put({ dictionaries: next })}
-          />
-        )}
-      </Suspense>
+      {shown?.kind === 'clauses' && (
+        <PickClauses
+          key={turn}
+          {...at}
+          assisted={assisted}
+          held={clauses}
+          first={shown.first}
+          question={{ item: context.item, content: given.question }}
+          onTake={(next) => put({ clauses: next })}
+        />
+      )}
+      {shown?.kind === 'dictionaries' && (
+        <PickDictionaries
+          key={turn}
+          {...at}
+          held={dictionaries}
+          onTake={(next) => put({ dictionaries: next })}
+        />
+      )}
+      {shown?.kind === 'later' && from !== undefined && from.later !== null && (
+        <LaterCharter
+          key={turn}
+          {...at}
+          assisted={assisted}
+          charter={{ ...from, later: from.later }}
+          held={clauses}
+          onTake={(next) => put({ clauses: next })}
+        />
+      )}
+      {shown?.kind === 'move' && from !== undefined && (
+        <MoveClauses
+          key={turn}
+          {...at}
+          charter={from}
+          held={clauses}
+          onTake={(next) => put({ clauses: next })}
+        />
+      )}
+      {later !== undefined && later.later !== null && (
+        <LaterDictionary
+          key={turn}
+          {...at}
+          dictionary={{ ...later, later: later.later }}
+          held={dictionaries}
+          onTake={(next) => put({ dictionaries: next })}
+        />
+      )}
     </>
   )
 }
