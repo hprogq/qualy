@@ -33,6 +33,7 @@ import {
   WorkspaceCapabilityScope,
   useWorkspaceCapabilities,
 } from '@qualy/web-runtime'
+import { LevelTools } from '@qualy/ui/folio'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { Sheet, SheetContent, SheetTitle } from '@qualy/ui/sheet'
 import { useEnters } from '@qualy/ui/use-enters'
@@ -186,6 +187,9 @@ function DrawerEntry({
     </NavLink>
   )
 }
+
+/** what is at hand on every page, for a page with a head of its own in a hand */
+const TOOLS = <UiSlot token={headerActions} waitForFirstPaint />
 
 /** which class shows what is open in which shape */
 const FORMS = {
@@ -446,7 +450,9 @@ function Workspace() {
               {...stylex.props(styles.absence)}
             />
           ) : (
-            <Outlet />
+            <LevelTools value={TOOLS}>
+              <Outlet />
+            </LevelTools>
           )}
         </main>
       </div>

@@ -15,6 +15,7 @@ import {
   FolioHead,
   FolioKey,
   FolioLevel,
+  LevelTools,
   FolioRise,
   FolioSheet,
   RiseLine,
@@ -274,6 +275,26 @@ describe('the first line of a page under another, in the hand', () => {
       </UiProvider>,
     )
   afterEach(() => page.viewport(1280, 800))
+
+  it('has what is at hand on every page last, for the head it stands in for has it there', async () => {
+    await page.viewport(390, 700)
+    await render(
+      <UiProvider scheme="light">
+        <LevelTools value={<button style={{ width: 44, height: 44 }}>ask</button>}>
+          <FolioLevel
+            name="学业成绩"
+            back={(key) => <a href="#up" aria-label="up" {...key} />}
+            keys={<button style={{ width: 80, height: 44 }}>take a copy</button>}
+          />
+        </LevelTools>
+      </UiProvider>,
+    )
+    const box = (name: string) =>
+      page.getByRole('button', { name }).element().getBoundingClientRect()
+    expect(box('take a copy').right).toBeLessThanOrEqual(box('ask').left)
+    // as far from the edge as in the heads of the shells
+    expect(390 - box('ask').right).toBe(12)
+  })
 
   it('holds a name on one line or two, and never pushes the keys out of the window', async () => {
     await page.viewport(360, 700)

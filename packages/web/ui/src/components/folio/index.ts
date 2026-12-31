@@ -21,7 +21,7 @@ export {
   ContentsWaits,
 } from './contents.tsx'
 export { FolioBack, FolioHead, FolioLine, FolioNotice, FolioTabs, KeyWaits } from './head.tsx'
-export { FolioLevel, type WayBack } from './level.tsx'
+export { FolioLevel, LevelTools, type WayBack } from './level.tsx'
 export { FolioKey, InLevel, useInLevel } from './key.tsx'
 export {
   HandCard,

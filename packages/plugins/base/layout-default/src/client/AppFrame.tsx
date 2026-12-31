@@ -2,11 +2,12 @@ import { Dock } from './Dock.tsx'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Outlet } from 'react-router'
 import * as stylex from '@stylexjs/stylex'
-import type { ResolvedNavigationItem } from '@qualy/ui-contract'
+import { headerActions, type ResolvedNavigationItem } from '@qualy/ui-contract'
+import { LevelTools } from '@qualy/ui/folio'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
-import { PageTitleScope, usePageTitleClaim } from '@qualy/web-runtime'
+import { PageTitleScope, UiSlot, usePageTitleClaim } from '@qualy/web-runtime'
 import { type AppEntry, SectionChips, TopBar } from './TopBar.tsx'
 import { AppsBar } from './BottomBar.tsx'
 import { AppFooter } from './AppFooter.tsx'
@@ -49,7 +50,9 @@ const styles = stylex.create({
     height: '100dvh',
     width: '100%',
     flexDirection: 'column',
-    overflow: 'hidden',
+    // the bar goes on over whatever stands beside the page (Dock)
+    overflowX: 'visible',
+    overflowY: 'clip',
     // what a rubber band pulls the page away from: the page's own ground,
     // not whatever the browser would paint behind an empty box
     backgroundColor: tokens.background,
@@ -129,7 +132,8 @@ const styles = stylex.create({
   },
   head: {
     position: 'absolute',
-    insetInline: 0,
+    insetInlineStart: 0,
+    width: '100vw',
     top: 0,
     zIndex: HEAD_LAYER,
     overflow: 'hidden',
@@ -290,6 +294,8 @@ interface AppFrameProps {
 }
 
 const NONE: readonly ResolvedNavigationItem[] = []
+/** what is at hand on every page, for a page with a head of its own in a hand */
+const TOOLS = <UiSlot token={headerActions} waitForFirstPaint />
 
 /**
  * The frame, and the page inside it.
@@ -418,7 +424,9 @@ function Frame({ apps, activeApp, side, under = false, sections = NONE }: AppFra
                   <SectionChips items={sections} />
                 </div>
               )}
-              <Outlet />
+              <LevelTools value={TOOLS}>
+                <Outlet />
+              </LevelTools>
             </div>
             <div {...stylex.props(styles.foot)}>
               <AppFooter />

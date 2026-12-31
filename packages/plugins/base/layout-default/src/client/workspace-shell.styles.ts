@@ -24,10 +24,13 @@ export const styles = stylex.create({
     height: '100dvh',
     width: '100%',
     flexDirection: 'column',
-    overflow: 'hidden',
+    // the bar goes on over whatever stands beside the page (Dock)
+    overflowX: 'visible',
+    overflowY: 'clip',
   },
   topFold: {
     flexShrink: 0,
+    width: '100vw',
     backgroundColor: tokens.background,
     overflow: 'hidden',
     height: { default: layout.topBarHeight, [breakpoints.phone]: shell.phoneTopBarHeight },

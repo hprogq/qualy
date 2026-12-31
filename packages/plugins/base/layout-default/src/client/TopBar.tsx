@@ -212,6 +212,8 @@ const styles = stylex.create({
     // the row of applications is what holds this against the right edge on
     // a wide window; where that row is not drawn, the space does it
     marginInlineStart: { default: null, [breakpoints.phone]: 'auto' },
+    // in a hand the keys are in the corner, where every other head has them
+    flexDirection: { default: 'row', [breakpoints.phone]: 'row-reverse' },
   },
   // The keys other plugins put in the bar, kept apart from the reader's own
   // account by a short rule: tools on one side, the person on the other.
@@ -221,10 +223,10 @@ const styles = stylex.create({
     display: { default: 'flex', ':empty': 'none' },
     alignItems: 'center',
     gap: 4,
-    paddingInlineEnd: 12,
-    marginInlineEnd: 4,
+    paddingInlineEnd: { default: 12, [breakpoints.phone]: 0 },
+    marginInlineEnd: { default: 4, [breakpoints.phone]: -4 },
     '::after': {
-      content: '""',
+      content: { default: '""', [breakpoints.phone]: 'none' },
       position: 'absolute',
       insetInlineEnd: 0,
       top: 'calc(50% - 10px)',

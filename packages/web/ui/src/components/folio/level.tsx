@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { createContext, use, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronLeftIcon } from 'lucide-react'
 
@@ -17,7 +17,8 @@ import { InLevel } from './key.tsx'
 // first, which left it less of the window and said the same things twice.
 //
 // That it is there is in the html (`data-screen-under`), so whatever stands around
-// the page takes its own head away before anything has run.
+// the page takes its own head away before anything has run. What that head has at
+// its far end on every page is still there, and comes in here for it (`LevelTools`).
 
 const styles = stylex.create({
   level: {
@@ -87,7 +88,19 @@ const styles = stylex.create({
     marginInlineStart: 'auto',
     marginInlineEnd: -10,
   },
+  // the last of all, in the corner it has on every other page
+  tools: {
+    display: { default: 'flex', ':empty': 'none' },
+    flexShrink: 0,
+    alignItems: 'center',
+    marginInlineStart: { default: 'auto', ':is([data-slot=level-keys] ~ *)': 0 },
+    // as far from the edge as they are in the head they come from
+    marginInlineEnd: `calc(12px - ${layout.pageGutter})`,
+  },
 })
+
+/** what whoever stands around the page has at hand on every page, for the heads that take its own away */
+export const LevelTools = createContext<ReactNode>(null)
 
 /** draws a way back, handed what is written on it: a link, or a key that takes a step */
 export type WayBack = (key: {
@@ -112,6 +125,7 @@ export function FolioLevel({
   /** something else after the name, which gives way before the name does */
   children?: ReactNode
 }) {
+  const tools = use(LevelTools)
   return (
     <div data-slot="folio-under" data-screen-under="" {...stylex.props(styles.level)}>
       {back({
@@ -134,9 +148,12 @@ export function FolioLevel({
       {children}
       {keys !== undefined && keys !== false && (
         <InLevel value>
-          <span {...stylex.props(styles.keys)}>{keys}</span>
+          <span data-slot="level-keys" {...stylex.props(styles.keys)}>
+            {keys}
+          </span>
         </InLevel>
       )}
+      {tools !== null && <span {...stylex.props(styles.tools)}>{tools}</span>}
     </div>
   )
 }
