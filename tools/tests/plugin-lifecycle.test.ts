@@ -33,6 +33,7 @@ import { browserSurfacesOf } from '@qualy/web-build/browser-contract'
 const INFRA = [
   '@qualy/plugin-captcha',
   '@qualy/plugin-database',
+  '@qualy/plugin-allowances',
   '@qualy/plugin-mail',
   '@qualy/plugin-secrets',
   '@qualy/plugin-storage',

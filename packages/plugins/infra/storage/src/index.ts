@@ -1,14 +1,22 @@
 import { Effect } from 'effect'
+import { Metering } from '@qualy/allowance-contract/plugin'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
 import { storageContentApiGroup } from './api.ts'
 import { storageContentApiHandlers } from './server/content-api.ts'
 import { Cli } from '@qualy/plugin-kit/cli'
 import { Db } from '@qualy/plugin-database/plugin'
+import { text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
 import { entities } from './db/entities.ts'
 import { Storage } from './plugin.ts'
 import { PersonalFiles } from './content.ts'
 import { config, serviceLayer, Storage as StorageService } from './server/index.ts'
+import { PERSONAL_BYTES, personalMeter, TENANT_BYTES, tenantMeter } from './server/quota.ts'
+
+// this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
+const m = messageRefs<typeof M>(import.meta.url)
 
 // Storage as a description: two tables, the channel providers declare
 // themselves through, and the service that decides what an attachment is.
@@ -19,7 +27,7 @@ import { config, serviceLayer, Storage as StorageService } from './server/index.
 
 const plugin = Plugin.define(
   '@qualy/plugin-storage',
-  { dependsOn: ['@qualy/plugin-database'], config },
+  { dependsOn: ['@qualy/plugin-allowances', '@qualy/plugin-database'], config },
   Db.entities(entities),
   Storage.provider,
   Storage.readContextProvider,
@@ -37,6 +45,22 @@ const plugin = Plugin.define(
         ),
     })),
   ),
+  Metering.meter({
+    code: TENANT_BYTES,
+    of: 'tenant',
+    option: 'storage',
+    name: text(m.meter_tenant),
+    unit: 'bytes',
+    bind: tenantMeter,
+  }),
+  Metering.meter({
+    code: PERSONAL_BYTES,
+    of: 'person',
+    option: 'personal-space',
+    name: text(m.meter_personal),
+    unit: 'bytes',
+    bind: personalMeter,
+  }),
   // what a backup fetches of the attachments, each at the version it
   // completed with; run by an operator, never by the serving process
   Cli.command({

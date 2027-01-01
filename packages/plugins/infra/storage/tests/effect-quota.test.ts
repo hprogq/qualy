@@ -6,8 +6,10 @@ import {
   postgresAvailable,
   type TestContext,
 } from '@qualy/plugin-database/testkit'
-import { Storage } from '../src/server/service.ts'
+import { DEFAULT_LIMITS } from '../src/server/config.ts'
 import { lockKey } from '../src/server/db.ts'
+import { tenantPressure } from '../src/server/quota.ts'
+import { Storage } from '../src/server/service.ts'
 import { memoryBackend, ok, reasonIn, run } from './support/harness.ts'
 
 // What an account may take, and what happens when two of its requests arrive
@@ -129,6 +131,18 @@ describe.skipIf(!postgresAvailable)('storage quota', () => {
       tenantHardBytes: 5_500n,
     })
     expect(reasonIn(all)).toBe('tenant-quota-exceeded')
+  })
+
+  it('warns at the same share of the room a tenant has, whatever room that is', () => {
+    const at = (committed: bigint, room: bigint) =>
+      tenantPressure({ committed, room }, DEFAULT_LIMITS)
+    const all = DEFAULT_LIMITS.tenantHardBytes
+    expect([70n, 75n, 88n].map((share) => at((all * share) / 100n, all))).toEqual([
+      null,
+      'warning',
+      'critical',
+    ])
+    expect([70n, 75n, 88n].map((share) => at(share, 100n))).toEqual([null, 'warning', 'critical'])
   })
 
   it('stops one tenant filling the deployment', async () => {

@@ -1,4 +1,5 @@
 import { Layer } from 'effect'
+import { Metering } from '@qualy/allowance-contract/plugin'
 import { FetchHttpClient } from 'effect/http'
 import { Plugin } from '@qualy/plugin-kit'
 import { Api } from '@qualy/api-kit/plugin'
@@ -28,6 +29,7 @@ import { openingLayer } from './server/opening.ts'
 import { personalLayer } from './server/personal.ts'
 import { featuresApi } from './api.ts'
 import { Ai } from './plugin.ts'
+import { AI_CREDITS, meteredFor } from './server/calls.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
 import { helpTopics, partHelp } from './help.ts'
@@ -48,6 +50,7 @@ const plugin = Plugin.define(
   '@qualy/plugin-llm',
   {
     dependsOn: [
+      '@qualy/plugin-allowances',
       '@qualy/plugin-audit',
       '@qualy/plugin-auth',
       '@qualy/plugin-database',
@@ -62,6 +65,22 @@ const plugin = Plugin.define(
   Api.group(featuresApi, featureHandlers),
   Access.permissions('llm', permissions),
   Audit.actions('llm', llmActions),
+  Metering.meter({
+    code: AI_CREDITS,
+    of: 'tenant',
+    option: 'ai',
+    name: text(m.meter_tenant),
+    unit: 'credits',
+    bind: meteredFor('tenant'),
+  }),
+  Metering.meter({
+    code: AI_CREDITS,
+    of: 'person',
+    option: 'ai-person',
+    name: text(m.meter_person),
+    unit: 'credits',
+    bind: meteredFor('person'),
+  }),
   // beside the sign-in doors: both say how this institution's people use
   // the system, and both are a tenant administrator's to decide
   Ui.page({

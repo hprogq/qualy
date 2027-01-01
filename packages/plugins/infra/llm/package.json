@@ -63,6 +63,7 @@
     "lucide-react": "catalog:"
   },
   "devDependencies": {
+    "@qualy/plugin-allowances": "workspace:*",
     "@qualy/plugin-audit": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",
     "@qualy/testkit": "workspace:*",

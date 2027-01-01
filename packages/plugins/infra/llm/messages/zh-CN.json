@@ -279,5 +279,7 @@
   "change_roles": "改为仅限有权限的角色",
   "done_everyone": "已向全体用户开放",
   "done_roles": "已改为仅限有权限的角色",
-  "reach_everyone": "本机构全体用户可以使用"
+  "reach_everyone": "本机构全体用户可以使用",
+  "meter_tenant": "AI 额度",
+  "meter_person": "每人的 AI 额度"
 }

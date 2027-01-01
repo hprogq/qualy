@@ -6,9 +6,14 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts"
   },
   "peerDependencies": {
     "effect": "catalog:"
+  },
+  "dependencies": {
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/text": "workspace:*"
   }
 }

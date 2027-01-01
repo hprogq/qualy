@@ -321,7 +321,7 @@ const make = () =>
         // what make the reading true, and they end when it commits
         const reserved = yield* transaction(
           Effect.gen(function* () {
-            const usage = yield* admit(
+            const held = yield* admit(
               {
                 tenantId: input.tenantId,
                 ownerUserId: input.ownerUserId,
@@ -347,16 +347,15 @@ const make = () =>
               cleanupAfter,
               now,
             })
-            return { attachmentId, storageKey, reservationId, usage }
+            return { attachmentId, storageKey, reservationId, held }
           }),
         )
 
-        const pressure = tenantPressure(reserved.usage.tenantCommittedBytes + input.size, limits)
+        const { committed, room } = reserved.held
+        const pressure = tenantPressure(reserved.held, limits)
         if (pressure !== null) {
           yield* Effect.logWarning(
-            `tenant ${input.tenantId} storage usage is ${pressure}: ${
-              reserved.usage.tenantCommittedBytes + input.size
-            } of ${limits.tenantHardBytes} bytes committed`,
+            `tenant ${input.tenantId} storage usage is ${pressure}: ${committed} of ${room} bytes committed`,
           )
         }
 

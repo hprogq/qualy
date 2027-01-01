@@ -7,16 +7,16 @@ import { Context, Effect } from 'effect'
 // much is allowed is asked here, each time, for whom it is about. What is
 // sold, and to whom, is known to neither.
 //
-// Nothing answers here yet but the deployment: what it configured is what is
-// allowed, the same for everybody. A plugin that gives institutions limits of
-// their own provides `Allowances` and is asked from then on. No place that
-// holds somebody to a limit has to change for it, and none may read its
-// configuration past this.
+// What the deployment configured is allowed to everybody, unless a plugin
+// that gives institutions limits of their own says otherwise: it provides
+// `Allowances`, and whoever holds somebody to a limit is built above it. None
+// of them may read its configuration past this. What there is to be held to,
+// and how much of it is used, is declared beside this (`./plugin.ts`).
 
 /** the stretch of time an amount is for */
 export type Period =
-  /** the last so many days, whenever it is asked */
-  | { readonly kind: 'rolling'; readonly days: number }
+  /** the last so many days, whenever it is asked, and nothing of before `from` where that is said */
+  | { readonly kind: 'rolling'; readonly days: number; readonly from?: number }
   /** from one instant up to another, and then anew */
   | { readonly kind: 'fixed'; readonly from: number; readonly until: number }
 
@@ -51,6 +51,40 @@ export const Allowances = Context.Reference<AllowancesShape>(
   },
 )
 
+/** whose an amount is: the institution's as a whole, or the same for each person of it */
+export type Held = 'tenant' | 'person'
+
+/** what an institution was given of its own, where the deployment says something else */
+export interface OwnLimit {
+  readonly meter: string
+  readonly of: Held
+  /** null where the deployment's amount holds, and only the counting began anew */
+  readonly amount: bigint | null
+  readonly from: Date | null
+}
+
+/**
+ * The same limits from the side of whoever looks after the institutions.
+ * Everything here runs in the caller's transaction, where there is one.
+ */
+export class OwnLimits extends Context.Service<
+  OwnLimits,
+  {
+    readonly list: (tenantId: string) => Effect.Effect<readonly OwnLimit[]>
+    /** gives an institution an amount of its own; null goes back to the deployment's */
+    readonly give: (
+      tenantId: string,
+      meter: Pick<OwnLimit, 'meter' | 'of'>,
+      amount: bigint | null,
+    ) => Effect.Effect<void>
+    /** nothing used up to now counts any more, for them as a whole or for each person */
+    readonly beginAnew: (
+      tenantId: string,
+      meter: Pick<OwnLimit, 'meter' | 'of'>,
+    ) => Effect.Effect<void>
+  }
+>()('@qualy/allowance-contract/OwnLimits') {}
+
 /** what the holder may have, by whoever answers for it here */
 export const allowanceOf = (meter: string, holder: Holder, configured: Allowance) =>
   Effect.flatMap(Allowances, (allowances) => allowances.of(meter, holder, configured))
@@ -59,7 +93,7 @@ const DAY_MS = 86_400_000
 
 /** from when on what was used counts against an amount that is for a period */
 export const countsFrom = (period: Period, now: number): number =>
-  period.kind === 'rolling' ? now - period.days * DAY_MS : period.from
+  period.kind === 'rolling' ? Math.max(now - period.days * DAY_MS, period.from ?? 0) : period.from
 
 /**
  * When there is room again for what was used at an instant: once it is out of

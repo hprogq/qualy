@@ -279,5 +279,7 @@
   "change_roles": "Limited to roles with the permission",
   "done_everyone": "Opened to everyone",
   "done_roles": "Limited to roles with the permission",
-  "reach_everyone": "Everyone in this institution can use it"
+  "reach_everyone": "Everyone in this institution can use it",
+  "meter_tenant": "AI",
+  "meter_person": "AI of each person"
 }

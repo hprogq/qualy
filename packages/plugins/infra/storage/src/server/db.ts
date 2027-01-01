@@ -213,6 +213,28 @@ export interface OwnerUsage {
   readonly tenantCommittedBytes: bigint
 }
 
+/** everything an institution's files weigh, and the tickets still out for it */
+export const committedOf = (tenantId: string) =>
+  db
+    .query((k) =>
+      k
+        .selectNoFrom((eb) => [
+          eb
+            .selectFrom('Attachment')
+            .select((q) => q.fn.coalesce(q.fn.sum<string>('size'), q.lit(0)).as('n'))
+            .where('tenantId', '=', tenantId)
+            .as('files'),
+          eb
+            .selectFrom('UploadReservation')
+            .select((q) => q.fn.coalesce(q.fn.sum<string>('reservedBytes'), q.lit(0)).as('n'))
+            .where('tenantId', '=', tenantId)
+            .where('status', '=', 'issued')
+            .as('tickets'),
+        ])
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map((row) => bytesOf(row.files) + bytesOf(row.tickets)))
+
 /**
  * Everything admission has to weigh, in one round trip.
  *

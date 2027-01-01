@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import net from 'node:net'
 import { Context, Effect, Exit, Layer, Scope } from 'effect'
 import { sql } from 'kysely'
@@ -9,6 +10,9 @@ import { headlessGraph, headlessHost } from '@qualy/api-kit/headless'
 import { loadAssembly } from '@qualy/assembly/runtime'
 import { readLock, lockPathFor, resolveAssembly } from '@qualy/assembly'
 import { ItemTypeCatalog, ScoringRuntimeCatalog } from '@qualy/plugin-assessment/plugin'
+import { OwnLimits } from '@qualy/allowance-contract'
+import { MeterCatalog } from '@qualy/allowance-contract/plugin'
+import { Storage } from '@qualy/plugin-storage/server'
 import { manifestPath } from '../src/manifest.ts'
 
 // The runtime a command runs over: every plugin's services from the real
@@ -113,6 +117,62 @@ describe.runIf(postgresAvailable)('the headless runtime', () => {
       )
       expect(result.mirrored).toBe(0)
       expect(listens).toEqual([])
+    } finally {
+      await db.dispose()
+    }
+  }, 120_000)
+
+  it('holds an institution to what it was given, and knows all there is to give', async () => {
+    const db = await createTestContext('headless-runtime-limits')
+    try {
+      const graph = await graphOver({
+        ...process.env,
+        DATABASE_URL: db.url,
+        NODE_ENV: 'development',
+        QUALY_MIGRATIONS: 'off',
+        QUALY_MAIL_RESEND_API_KEY: 're_test_only',
+      })
+      const seen = await Effect.runPromise(
+        Effect.gen(function* () {
+          const scope = yield* Scope.make()
+          const context = yield* Layer.buildWithScope(graph, scope)
+          const meters = Context.get(context, MeterCatalog)
+          const limits = Context.get(context, OwnLimits)
+          const storage = Context.get(context, Storage)
+          const upload = (tenantId: string) =>
+            storage
+              .prepareUpload({
+                tenantId,
+                ownerUserId: randomUUID(),
+                filename: 'a.pdf',
+                declaredMime: 'application/pdf',
+                size: 11n,
+              })
+              .pipe(Effect.result, Effect.provideContext(context))
+          const institution = (slug: string) =>
+            runSql<{ id: string }>(
+              sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
+            ).pipe(
+              Effect.map(({ rows }) => rows[0]!.id),
+              Effect.provideContext(context),
+            )
+          const small = yield* institution('small')
+          yield* limits.give(small, { meter: 'storage.tenant', of: 'tenant' }, 10n)
+          const refused = yield* upload(small)
+          const usual = yield* upload(yield* institution('usual'))
+          yield* Scope.close(scope, Exit.void)
+          return {
+            options: meters.flatMap(({ option }) => (option === undefined ? [] : [option])),
+            counted: meters.flatMap(({ option, code }) => (option === undefined ? [code] : [])),
+            refused: refused._tag === 'Failure' ? refused.failure : null,
+            usual: usual._tag,
+          }
+        }),
+      )
+      expect(seen.options.toSorted()).toEqual(['ai', 'ai-person', 'personal-space', 'storage'])
+      expect(seen.counted).toEqual(['auth.people'])
+      expect(seen.refused).toMatchObject({ reason: 'tenant-quota-exceeded' })
+      expect(seen.usual).toBe('Success')
     } finally {
       await db.dispose()
     }

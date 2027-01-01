@@ -1,8 +1,10 @@
 import { Effect } from 'effect'
 import { allowanceOf, countsFrom, type Holder } from '@qualy/allowance-contract'
+import type { Metered } from '@qualy/allowance-contract/plugin'
+import { withDatabase } from '@qualy/plugin-database/server'
 import { UploadRefused } from '../errors.ts'
-import type { StorageLimits } from './config.ts'
-import { advisoryLock, lockKey, usageOf } from './db.ts'
+import { StorageConfig, type StorageLimits } from './config.ts'
+import { advisoryLock, committedOf, lockKey, usageOf } from './db.ts'
 
 // Who is allowed to start an upload, and how two of them at once are stopped
 // from both being allowed.
@@ -35,14 +37,31 @@ export const OWNER_BYTES = 'storage.owner'
 export const PERSONAL_BYTES = 'storage.personal'
 export const PERSONAL_UPLOADS = 'storage.personal-uploads'
 
+const tenantRoomOf = (limits: StorageLimits) => ({ amount: limits.tenantHardBytes, period: null })
+const personalRoomOf = (limits: StorageLimits) => ({
+  amount: limits.personalBytesPerOwner,
+  period: null,
+})
+
+/** the same two as somebody who looks after the institutions sees them */
+export const tenantMeter = Effect.gen(function* () {
+  const { limits } = yield* StorageConfig
+  const withDb = yield* withDatabase
+  const metered: Metered = {
+    configured: tenantRoomOf(limits),
+    used: (tenantId) => withDb(committedOf(tenantId)).pipe(Effect.orDie),
+  }
+  return metered
+})
+export const personalMeter = Effect.map(StorageConfig, ({ limits }): Metered => ({
+  configured: personalRoomOf(limits),
+}))
+
 /** the room somebody has in their personal space, and what they may put there for a time */
 export const personalAllowance = (holder: Required<Holder>, limits: StorageLimits) =>
   Effect.gen(function* () {
     const over = { kind: 'rolling', days: limits.personalUploadDays } as const
-    const room = yield* allowanceOf(PERSONAL_BYTES, holder, {
-      amount: limits.personalBytesPerOwner,
-      period: null,
-    })
+    const room = yield* allowanceOf(PERSONAL_BYTES, holder, personalRoomOf(limits))
     const uploads = yield* allowanceOf(PERSONAL_UPLOADS, holder, {
       amount: limits.personalUploadBytesPerOwner,
       period: over,
@@ -65,15 +84,13 @@ const ownRoom = (holder: Required<Holder>, usage: Usage, bytes: bigint, limits: 
       return yield* refuse('owner-quota-exceeded')
   })
 
+/** there is room in the institution as a whole, and how much that is in all */
 const tenantRoom = (tenantId: string, usage: Usage, bytes: bigint, limits: StorageLimits) =>
   Effect.gen(function* () {
-    const all = yield* allowanceOf(
-      TENANT_BYTES,
-      { tenantId },
-      { amount: limits.tenantHardBytes, period: null },
-    )
+    const all = yield* allowanceOf(TENANT_BYTES, { tenantId }, tenantRoomOf(limits))
     if (usage.tenantCommittedBytes + bytes > all.amount)
       return yield* refuse('tenant-quota-exceeded')
+    return all.amount
   })
 
 const held = ({ tenantId, ownerUserId }: Pick<Admission, 'tenantId' | 'ownerUserId'>) =>
@@ -149,9 +166,9 @@ export const admit = (input: Admission, limits: StorageLimits) =>
     } else {
       yield* ownRoom(holder, usage, input.bytes, limits)
     }
-    yield* tenantRoom(input.tenantId, usage, input.bytes, limits)
+    const room = yield* tenantRoom(input.tenantId, usage, input.bytes, limits)
 
-    return usage
+    return { committed: usage.tenantCommittedBytes + input.bytes, room }
   })
 
 /**
@@ -160,14 +177,17 @@ export const admit = (input: Admission, limits: StorageLimits) =>
  * A tenant that crosses the warning line has not done anything wrong, so this
  * is not a refusal; it is the only warning anybody gets before the hard limit
  * starts refusing uploads, and it goes to the log rather than to the person
- * uploading, who cannot act on it.
+ * uploading, who cannot act on it. One with room of its own is warned about at
+ * the same share of it.
  */
 export const tenantPressure = (
-  committedBytes: bigint,
+  { committed, room }: { readonly committed: bigint; readonly room: bigint },
   limits: StorageLimits,
-): 'critical' | 'warning' | null =>
-  committedBytes >= limits.tenantCriticalBytes
+): 'critical' | 'warning' | null => {
+  const past = (line: bigint) => committed * limits.tenantHardBytes >= line * room
+  return past(limits.tenantCriticalBytes)
     ? 'critical'
-    : committedBytes >= limits.tenantWarningBytes
+    : past(limits.tenantWarningBytes)
       ? 'warning'
       : null
+}

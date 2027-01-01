@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:25c7e533b4f2a4ffadf8ff350a6623f70e2332dd29e09b941ec100c571ab5ca0",
-  "resolutionHash": "sha256:7f8b57c30ab5b7d59f7686ac809e2fdd39342c611ac7771408be13afbccfd655",
+  "manifestHash": "sha256:62be44cf0d12475c8f07fe83b06c1871a75c89f90621d5b3c7403e659925fcf0",
+  "resolutionHash": "sha256:fb6687412c12e63822338ede43afd53c9771a5a7f667c8b33453388170f65159",
   "plugins": {
     "@qualy/plugin-account-assist": {
       "version": "0.0.0",
@@ -16,6 +16,20 @@
             "AgreementAnswer"
           ],
           "dependsOn": []
+        }
+      }
+    },
+    "@qualy/plugin-allowances": {
+      "version": "0.0.0",
+      "state": "active",
+      "contributions": {
+        "database": {
+          "entities": [
+            "TenantAllowance"
+          ],
+          "dependsOn": [
+            "@qualy/plugin-org"
+          ]
         }
       }
     },
@@ -552,6 +566,7 @@
         "order": [
           "@qualy/plugin-agreements",
           "@qualy/plugin-org",
+          "@qualy/plugin-allowances",
           "@qualy/plugin-auth",
           "@qualy/plugin-rbac",
           "@qualy/plugin-storage",
@@ -598,6 +613,7 @@
     "plugins": [
       "@qualy/plugin-account-assist",
       "@qualy/plugin-agreements",
+      "@qualy/plugin-allowances",
       "@qualy/plugin-assessment",
       "@qualy/plugin-assessment-assist",
       "@qualy/plugin-assessment-basis",

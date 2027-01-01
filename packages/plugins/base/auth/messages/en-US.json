@@ -875,5 +875,6 @@
   "help_userTypes": "What user types are for",
   "help_userTypesAsk": "What is the difference between user types and roles?",
   "help_loginMethods": "Set up and enable ways to sign in",
-  "help_loginMethodsAsk": "How do I add a way to sign in?"
+  "help_loginMethodsAsk": "How do I add a way to sign in?",
+  "meter_people": "People"
 }

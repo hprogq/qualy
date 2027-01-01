@@ -1,4 +1,5 @@
 import { Layer } from 'effect'
+import { Metering } from '@qualy/allowance-contract/plugin'
 import { OrgUsage } from '@qualy/org-contract/plugin'
 import { peopleAtNode, peopleInMove, userTypesOfUnitType } from './server/node-usage.ts'
 import { Plugin } from '@qualy/plugin-kit'
@@ -54,6 +55,7 @@ import { sessionApiGroup } from './api/session.ts'
 import { loginIconApiHandlers } from './server/icons.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
+import { peopleMeter } from './server/population.ts'
 import { identityApiHandlers } from './server/http/identity.ts'
 import { pluginLayer } from './server/index.ts'
 import { personName, signInName, userTypeName } from './server/objects.ts'
@@ -74,6 +76,7 @@ const plugin = Plugin.define(
   '@qualy/plugin-auth',
   {
     dependsOn: [
+      '@qualy/plugin-allowances',
       '@qualy/plugin-audit',
       '@qualy/plugin-captcha',
       '@qualy/plugin-database',
@@ -411,6 +414,13 @@ const plugin = Plugin.define(
   OrgUsage.typeReporter(userTypesOfUnitType),
   OrgUsage.moveReporter(peopleInMove),
   Access.permissions('auth', permissions),
+  Metering.meter({
+    code: 'auth.people',
+    of: 'tenant',
+    name: text(m.meter_people),
+    unit: 'count',
+    bind: peopleMeter,
+  }),
   // auth owns the sign-in registry: drivers declare, this interprets
   Login.provider,
   // and interprets what every plugin says of a change of people

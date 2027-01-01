@@ -1,10 +1,16 @@
-import { allowanceOf, countsFrom, daysOf, roomAgain } from '@qualy/allowance-contract'
+import { allowanceOf, countsFrom, daysOf, roomAgain, type Held } from '@qualy/allowance-contract'
+import type { Metered } from '@qualy/allowance-contract/plugin'
 import { Cause, Clock, Duration, Effect, Exit, Option } from 'effect'
 import { AiError } from 'effect/ai'
-import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/server'
+import {
+  transaction,
+  withDatabase,
+  type Orm,
+  type QueryFailed,
+} from '@qualy/plugin-database/server'
 import { LlmRefused, type LlmFailureKind, type LlmRefusedReason } from '../errors.ts'
 import type { DataClass, ModelProfile } from '../profiles.ts'
-import type { LlmSettings } from './config.ts'
+import { LlmConfig, type LlmSettings } from './config.ts'
 import { costMicros, creditMicrosOf, type TokenUsage } from './cost.ts'
 import {
   chargedFor,
@@ -118,22 +124,40 @@ export const failureOf = <A, E>(
 /** what an institution may use of models, in millionths of a credit */
 export const AI_CREDITS = 'ai.credits'
 
+/** what the deployment lets an institution use, and each person of it */
+const configuredOf = ({ budgets }: LlmSettings, held: Held) => ({
+  amount: held === 'tenant' ? budgets.tenantMicros : budgets.personMicros,
+  period: { kind: 'rolling', days: budgets.tenantWindowDays } as const,
+})
+
+/** the same as somebody who looks after the institutions sees it, with what was used */
+export const meteredFor = (held: Held) =>
+  Effect.gen(function* () {
+    const settings = yield* LlmConfig
+    const withDb = yield* withDatabase
+    const metered: Metered = {
+      configured: configuredOf(settings, held),
+      ...(held === 'tenant' && {
+        used: (tenantId: string, since: Date | null) =>
+          withDb(spentSince({ tenantId, since: since ?? new Date(0) })).pipe(Effect.orDie),
+      }),
+    }
+    return metered
+  })
+
 /** how much an institution, or one person of it, may spend here now, and from when on it counts */
 export const spendingOf = Effect.fnUntraced(function* (
-  { budgets }: LlmSettings,
+  settings: LlmSettings,
   { tenantId, userId }: Spender,
   now: number,
 ) {
-  const configured = { kind: 'rolling', days: budgets.tenantWindowDays } as const
+  const configured = configuredOf(settings, userId === undefined ? 'tenant' : 'person')
   const { amount, period } = yield* allowanceOf(
     AI_CREDITS,
     { tenantId, ...(userId === undefined ? {} : { userId }) },
-    {
-      amount: userId === undefined ? budgets.tenantMicros : budgets.personMicros,
-      period: configured,
-    },
+    configured,
   )
-  const over = period ?? configured
+  const over = period ?? configured.period
   const since = countsFrom(over, now)
   // what somebody spent before an administrator let it begin anew is over
   const reset = userId === undefined ? null : yield* resetOf({ tenantId, userId })

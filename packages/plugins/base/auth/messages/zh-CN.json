@@ -875,5 +875,6 @@
   "help_userTypes": "用户类型的作用和设置",
   "help_userTypesAsk": "用户类型和角色有什么区别？",
   "help_loginMethods": "配置和启用登录方式",
-  "help_loginMethodsAsk": "怎样添加一种登录方式？"
+  "help_loginMethodsAsk": "怎样添加一种登录方式？",
+  "meter_people": "人数"
 }

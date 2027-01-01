@@ -22,6 +22,9 @@ describe('what somebody may have', () => {
   it('counts over the last days, or from when a stretch began', () => {
     expect(countsFrom(rolling, NOW)).toBe(NOW - 30 * DAY)
     expect(countsFrom(fixed, NOW)).toBe(fixed.from)
+    // begun anew in between, it counts from there, until that is out of the days
+    expect(countsFrom({ ...rolling, from: NOW - 2 * DAY }, NOW)).toBe(NOW - 2 * DAY)
+    expect(countsFrom({ ...rolling, from: NOW - 60 * DAY }, NOW)).toBe(NOW - 30 * DAY)
     // room comes back as each use falls out of the days, or all at once
     expect(roomAgain(rolling, NOW - 10 * DAY)).toBe(NOW + 20 * DAY)
     expect(roomAgain(fixed, NOW - 10 * DAY)).toBe(fixed.until)
