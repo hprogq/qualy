@@ -194,7 +194,8 @@ function Handover() {
 describe('a layer that mounts already open', () => {
   function OnDemand() {
     const [asked, setAsked] = useState<'panel' | 'form' | 'question' | null>(null)
-    const close = () => setAsked(null)
+    // the one that closed, and not whichever was opened since
+    const gone = (one: typeof asked) => () => setAsked((now) => (now === one ? null : now))
     return (
       <UiProvider scheme="light">
         {(['panel', 'form', 'question'] as const).map((one) => (
@@ -202,9 +203,9 @@ describe('a layer that mounts already open', () => {
             {one}
           </Button>
         ))}
-        {asked === 'panel' && <Held onClosed={close} />}
-        {asked === 'form' && <Held as="form" onClosed={close} />}
-        {asked === 'question' && <Held as="question" onClosed={close} />}
+        {asked === 'panel' && <Held onClosed={gone('panel')} />}
+        {asked === 'form' && <Held as="form" onClosed={gone('form')} />}
+        {asked === 'question' && <Held as="question" onClosed={gone('question')} />}
       </UiProvider>
     )
   }
