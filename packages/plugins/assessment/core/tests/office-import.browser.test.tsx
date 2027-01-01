@@ -223,7 +223,7 @@ describe('what the file says', () => {
     await expect.poll(() => list.getByRole('row').elements().length).toBe(4)
     await expect.element(list).toMatchTextContent('缺勤次数：不是整数')
     await expect.element(list).toMatchTextContent('姓名与名单不一致，名单中为王书晨')
-    await expect.element(list).toMatchTextContent('该学工号不在你可认定的名单中')
+    await expect.element(list).toMatchTextContent('该学工号不在您可认定的名单中')
     // somebody out of reach is only told of by their row
     await expect.element(list.getByRole('row').nth(3)).toMatchTextContent('5未找到')
     await expect.element(says()).toHaveTextContent('2 行有错误，请改正后重新选择文件')

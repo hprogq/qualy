@@ -99,7 +99,7 @@ describe('the whole timetable', () => {
     expect(row('材料完善').getAttribute('aria-current')).toBe('step')
     expect(row('材料完善').textContent).toContain('材料完善的说明')
     expect(row('补充填报').querySelector('[data-scope]')?.textContent).toBe('仅开放：学科竞赛')
-    expect(row('结果公示').querySelector('[data-scope]')?.textContent).toBe('本阶段对你开放')
+    expect(row('结果公示').querySelector('[data-scope]')?.textContent).toBe('本阶段对您开放')
     expect(row('归档').textContent).toContain('申诉处理完毕后归档')
   })
 

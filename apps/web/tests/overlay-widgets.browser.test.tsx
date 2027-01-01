@@ -189,7 +189,7 @@ describe('the popover', () => {
 describe('the tooltip', () => {
   it('wraps long text and unbroken words within a narrow viewport', async () => {
     await page.viewport(320, 640)
-    const label = '该项目的审核流程未覆盖你所在的组织，暂时无法送审，请联系批次管理员'
+    const label = '该项目的审核流程未覆盖您所在的组织，暂时无法送审，请联系批次管理员'
     const word = 'LongUnbrokenIdentifier'.repeat(5)
     const { unmount } = await mount(
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 150 }}>

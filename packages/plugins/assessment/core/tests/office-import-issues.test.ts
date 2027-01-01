@@ -34,7 +34,7 @@ describe('the words an import problem gets', () => {
         { ...words, found: '王书晨' },
       ),
     ).toBe('姓名与名单不一致，名单中为王书晨')
-    expect(said('participant-not-found', 'businessNo')).toBe('该学工号不在你可认定的名单中')
+    expect(said('participant-not-found', 'businessNo')).toBe('该学工号不在您可认定的名单中')
     expect(said('business-no-required', 'businessNo')).toBe('未填写学工号')
   })
 

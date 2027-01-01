@@ -969,7 +969,7 @@ describe('the page as a whole', () => {
     await view.unmount()
     await screen({ frontRounds: () => Effect.succeed(frontOf({ create: false })) }, ALL)
     await expect.element(page.getByTestId('rounds-empty')).toBeVisible()
-    await expect.element(page.getByText('当前没有与你相关的测评批次')).toBeVisible()
+    await expect.element(page.getByText('当前没有与您相关的测评批次')).toBeVisible()
     expect(page.getByRole('button', { name: '新建批次' }).elements()).toHaveLength(0)
   })
 

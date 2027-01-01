@@ -282,7 +282,7 @@ it('shows the clock notice outside the layout once per batch visit', async () =>
   await expect.element(field).toBeVisible()
   const top = field.element().getBoundingClientRect().top
   const notice = page.getByText(
-    '本批次的时间按协调世界时（UTC+00:00）显示，可能与你的本地时间不同。',
+    '本批次的时间按协调世界时（UTC+00:00）显示，可能与您的本地时间不同。',
   )
   await expect.element(notice).toBeVisible()
   const popup = page.getByTestId('batch-zone-notice')

@@ -319,7 +319,7 @@ describe('adding people to a round', () => {
 
   it('says why where there is nobody somebody could add', async () => {
     await open({ stubs: { getRosterSources: () => Effect.succeed({ units: [], types: [] }) } })
-    await expect.element(dialog()).toMatchTextContent('你还没有可管理的组织单位')
+    await expect.element(dialog()).toMatchTextContent('您还没有可管理的组织单位')
     await expect.element(dialog().getByRole('button', { name: '添加', exact: true })).toBeDisabled()
   })
 

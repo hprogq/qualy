@@ -313,7 +313,7 @@ describe('finding somebody', () => {
     await expect.poll(() => rows().elements().length).toBe(3)
     await page.getByTestId('missing-numbers').click()
     const window = page.getByRole('dialog', { name: '未找到的学工号' })
-    await expect.element(window).toMatchTextContent('没有此学工号，或不在你的管理范围内')
+    await expect.element(window).toMatchTextContent('没有此学工号，或不在您的管理范围内')
     await expect.element(window).toMatchTextContent('许知行')
     await expect.element(window).toMatchTextContent('软件 2 班，未在名单中')
     await expect.element(window.getByRole('button', { name: '添加到名单' })).toBeVisible()

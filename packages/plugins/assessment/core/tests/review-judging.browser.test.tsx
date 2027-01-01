@@ -184,7 +184,7 @@ describe('passing a claim', () => {
     await expect.element(said('同意通过')).not.toBeInTheDocument()
     await expect
       .element(said('不同意通过'))
-      .toMatchTextContent('提交后由下一环节结合你的意见作出结论')
+      .toMatchTextContent('提交后由下一环节结合您的意见作出结论')
     await expect.element(said('不同意通过')).toMatchTextContent('仅审核人可见')
     // advice is for whoever filed it, and this word never reaches them
     expect(page.getByRole('button', { name: '添加字段' }).elements()).toHaveLength(0)

@@ -141,7 +141,7 @@ describe('whom it is about', () => {
     await expect.element(dialog().getByText('粘贴的 4 个学工号')).toBeVisible()
     const group = (name: string) => dialog().getByRole('region', { name, exact: true })
     await expect.element(group('未找到')).toMatchTextContent('2023149901')
-    await expect.element(group('未找到')).toMatchTextContent('不在你可认定的名单中')
+    await expect.element(group('未找到')).toMatchTextContent('不在您可认定的名单中')
     await expect.element(group('无法认定')).toMatchTextContent('周予安')
     await expect.element(group('可认定')).toMatchTextContent('李明')
     await expect.element(taken()).toHaveTextContent('已选 2 人')

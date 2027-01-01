@@ -382,7 +382,7 @@ describe('where the round is', () => {
           .elements()
           .map((one) => one.textContent),
       )
-      .toEqual(['仅开放：志愿服务', '本阶段不对你开放'])
+      .toEqual(['仅开放：志愿服务', '本阶段不对您开放'])
   })
 
   it('says how long a stage without an end has been going on', async () => {

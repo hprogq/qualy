@@ -132,7 +132,7 @@ describe('what the office recorded', () => {
     await openOffice({
       batch: batchOf({ capabilities: { ...batchOf().capabilities, record: false } }),
     })
-    await expect.element(page.getByText('你没有本批次的行政认定权限')).toBeVisible()
+    await expect.element(page.getByText('您没有本批次的行政认定权限')).toBeVisible()
     expect(key('认定').elements()).toHaveLength(0)
   })
 
@@ -384,7 +384,7 @@ describe('each time something was done', () => {
           ),
       },
     })
-    await expect.element(did(0)).toMatchTextContent('另有 2 人不在你的认定范围内')
+    await expect.element(did(0)).toMatchTextContent('另有 2 人不在您的认定范围内')
     await expect.element(did(0).getByRole('button', { name: '撤销本次认定' })).toBeDisabled()
     await expect.element(did(0)).toMatchTextContent('不能整次撤销')
   })

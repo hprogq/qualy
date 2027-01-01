@@ -445,7 +445,7 @@ describe('what they are read of', () => {
         capabilities: { ...batch.capabilities, manage: false, readAll: true, statistics: false },
       },
     })
-    await expect.element(page.getByText('你无法查看本批次的统计')).toBeVisible()
+    await expect.element(page.getByText('您无法查看本批次的统计')).toBeVisible()
   })
 })
 

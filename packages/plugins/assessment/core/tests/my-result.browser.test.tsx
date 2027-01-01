@@ -297,7 +297,7 @@ describe('the statement of a result', () => {
     await open({ gate: hidden })
     await expect
       .element(page.getByTestId('score-note'))
-      .toHaveTextContent('你已不在本批次参评名单中，成绩不再变动')
+      .toHaveTextContent('您已不在本批次参评名单中，成绩不再变动')
   })
 
   it('leads to the claims where the round asks nothing yet', async () => {
