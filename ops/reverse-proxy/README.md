@@ -21,6 +21,7 @@ Caddy 模板对 GET 的 HTML 和 RSC 流启用 Brotli（质量级别 5）和 gzi
 - EdgeOne 的免费证书[支持通配符](https://edgeone.ai/document/54761)，CNAME 接入时须用 DNS 委派验证，有效期 90 天，到期前 15 天自动续期。委派用的 CNAME 记录要一直保留。
 - 浏览器直接上传到对象存储时，存储桶的跨域规则要允许机构地址，来源写 `https://*.qualy.example.com`；[每行只能有一个 `*`，每行一个来源](https://cloud.tencent.com/document/product/436/13318)，站点地址另写一行。
 - 第三方登录（CAS、GitHub、OIDC）回到机构自己的地址，要在对方登记机构地址的回调。修改机构标识以后需要重新登记。
+- 前端监控（RUM）[按完整来源核对](../../docs/notes/rum-rollout.md)，每个机构的地址都要加入控制台的来源列表，或者填 `*` 不作核对；用 `pnpm qualy rum preflight https://law.qualy.example.com` 检查。
 - 用 IP 访问时没有标识，只有设置了 `QUALY_TENANT` 才会到达机构，否则答 404。健康检查和 `/__qualy/release` 在任何地址都能访问。
 
 ## Caddy 自动 HTTPS
