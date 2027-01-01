@@ -969,6 +969,8 @@ export interface ExportRow {
  * whose files a backup already archives whole needs nothing fetched.
  */
 export const attachmentsToExport = (input: {
+  /** of one institution, or of all of them */
+  readonly tenantId: string | undefined
   readonly except: readonly string[]
   readonly after: string | undefined
   readonly limit: number
@@ -989,6 +991,7 @@ export const attachmentsToExport = (input: {
         ])
         .orderBy('id')
         .limit(input.limit)
+      if (input.tenantId !== undefined) query = query.where('tenantId', '=', input.tenantId)
       if (input.except.length > 0) query = query.where('backend', 'not in', [...input.except])
       if (input.after !== undefined) query = query.where('id', '>', input.after)
       return query.execute()

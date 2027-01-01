@@ -3,16 +3,17 @@ import fs from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { Data, Effect } from 'effect'
+import { institutionAsked } from '@qualy/auth-contract/place'
 import { CliRefused, type RuntimeCliContext } from '@qualy/plugin-kit/cli'
 import { withDatabase } from '@qualy/plugin-database/server'
 import { StorageBackends } from '../server/registry.ts'
 import { attachmentsToExport, type ExportRow } from '../server/db.ts'
 import { Crc64 } from './crc64.ts'
 
-// `qualy storage export --to <dir> [--except <backend>]...`
+// `qualy storage export --to <dir> [--except <backend>]... [--tenant <slug>]`
 //
-// Every attachment, read directly from the backend
-// that wrote it, at the version it completed with - and written under
+// Every attachment, of all institutions or of one, read directly from the
+// backend that wrote it, at the version it completed with - and written under
 // <dir>/<backend>/<storage key>, with attachments.tsv beside them naming
 // each file's attachment, tenant, version, size and fingerprint. What a
 // store that keeps versions holds of an attachment is the version it
@@ -76,10 +77,15 @@ export const run = (context: RuntimeCliContext) =>
     const [to] = options(context.args, 'to')
     if (to === undefined) {
       return yield* Effect.fail(
-        new CliRefused('usage: qualy storage export --to <dir> [--except <backend>]...', 2),
+        new CliRefused(
+          'usage: qualy storage export --to <dir> [--except <backend>]... [--tenant <slug>]',
+          2,
+        ),
       )
     }
     const except = options(context.args, 'except')
+    const [slug] = options(context.args, 'tenant')
+    const tenant = slug === undefined ? undefined : yield* institutionAsked(slug)
     const backends = yield* StorageBackends
     const withDb = yield* withDatabase
     const manifest = path.join(to, 'attachments.tsv')
@@ -95,9 +101,9 @@ export const run = (context: RuntimeCliContext) =>
     let count = 0
     let bytes = 0n
     for (;;) {
-      const page = yield* withDb(attachmentsToExport({ except, after, limit: PAGE })).pipe(
-        Effect.orDie,
-      )
+      const page = yield* withDb(
+        attachmentsToExport({ tenantId: tenant?.id, except, after, limit: PAGE }),
+      ).pipe(Effect.orDie)
       for (const row of page) {
         const refused = (reason: string) =>
           new CliRefused(
@@ -135,7 +141,7 @@ export const run = (context: RuntimeCliContext) =>
     }
     yield* Effect.sync(() =>
       console.log(
-        `storage: exported ${String(count)} attachment(s), ${bytes.toString()} bytes, to ${to}${
+        `storage: exported ${String(count)} attachment(s)${tenant === undefined ? '' : ` of ${tenant.slug}`}, ${bytes.toString()} bytes, to ${to}${
           except.length === 0 ? '' : ` (not ${except.join(', ')})`
         }`,
       ),

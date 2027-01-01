@@ -5,9 +5,16 @@ import path from 'node:path'
 import { Effect } from 'effect'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestContext, postgresAvailable } from '@qualy/plugin-database/testkit'
-import { run as exportFiles } from '../src/cli/export.ts'
+import { placesOf } from '@qualy/auth-contract/testkit'
+import { run as command } from '../src/cli/export.ts'
 import { Storage } from '../src/server/service.ts'
 import { memoryBackend, ok, run, tagOf } from './support/harness.ts'
+
+const LAW = { id: randomUUID(), slug: 'law', name: 'Law' }
+
+/** the command as it is typed, in a deployment with one institution */
+const exportFiles = (...args: readonly string[]) =>
+  command({ args }).pipe(Effect.provide(placesOf([LAW])))
 
 describe.runIf(postgresAvailable)('direct attachment backup', () => {
   let db: Awaited<ReturnType<typeof createTestContext>>
@@ -22,13 +29,12 @@ describe.runIf(postgresAvailable)('direct attachment backup', () => {
     await rm(directory, { recursive: true, force: true })
   })
 
-  const upload = (backend: ReturnType<typeof memoryBackend>) =>
+  const upload = (backend: ReturnType<typeof memoryBackend>, tenantId: string = randomUUID()) =>
     run(
       db.url,
       backend,
       Effect.gen(function* () {
         const storage = yield* Storage
-        const tenantId = randomUUID()
         const ownerUserId = randomUUID()
         const ticket = yield* storage.prepareUpload({
           tenantId,
@@ -55,11 +61,28 @@ describe.runIf(postgresAvailable)('direct attachment backup', () => {
     const open = vi.spyOn(backend, 'open').mockImplementation(() => {
       throw new Error('unexpected public delivery')
     })
-    ok(await run(db.url, backend, exportFiles({ args: ['--to', directory] })))
+    ok(await run(db.url, backend, exportFiles('--to', directory)))
     expect(await readFile(path.join(directory, backend.code, key), 'utf8')).toBe('original')
     const manifest = await readFile(path.join(directory, 'attachments.tsv'), 'utf8')
     expect(manifest.split('\n').filter(Boolean)).toHaveLength(2)
     expect(open).not.toHaveBeenCalled()
+  })
+
+  it('exports what one institution has, by its slug, and refuses one there is none of', async () => {
+    const backend = memoryBackend('memory')
+    const ofLaw = ok(await upload(backend, LAW.id))
+    ok(await upload(backend))
+    ok(await run(db.url, backend, exportFiles('--to', directory, '--tenant', 'law')))
+    const [, ...lines] = (await readFile(path.join(directory, 'attachments.tsv'), 'utf8'))
+      .split('\n')
+      .filter(Boolean)
+    expect(lines.map((line) => line.split('\t')[3])).toEqual([ofLaw])
+    const unknown = await run(
+      db.url,
+      backend,
+      exportFiles('--to', path.join(directory, 'none'), '--tenant', 'lwa'),
+    )
+    expect(tagOf(unknown)).toBe('CliRefused')
   })
 
   it.each(['original', 'tampered'] as const)(
@@ -96,7 +119,7 @@ describe.runIf(postgresAvailable)('direct attachment backup', () => {
             }),
         ),
       )
-      const result = await run(db.url, backend, exportFiles({ args: ['--to', directory] }))
+      const result = await run(db.url, backend, exportFiles('--to', directory))
       expect(result._tag).toBe(body === 'original' ? 'Success' : 'Failure')
       if (body === 'tampered') expect(tagOf(result)).toBe('CliRefused')
       expect(released).toBe(true)
@@ -135,7 +158,7 @@ describe.runIf(postgresAvailable)('direct attachment backup', () => {
             }),
         ),
       )
-      const result = await run(db.url, backend, exportFiles({ args: ['--to', directory] }))
+      const result = await run(db.url, backend, exportFiles('--to', directory))
       expect(result._tag).toBe('Failure')
       expect(released).toBe(true)
       expect(

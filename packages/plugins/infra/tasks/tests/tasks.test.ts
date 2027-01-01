@@ -11,7 +11,7 @@ import {
   type TestContext,
 } from '@qualy/plugin-database/testkit'
 import { entities } from '../src/db/entities.ts'
-import { claimTasks, overview, sweepTasks } from '../src/server/db.ts'
+import { claimTasks, nextInstant, overview, sweepTasks } from '../src/server/db.ts'
 import { LEASE, RETRY_AFTER, restUntil, TRIES } from '../src/server/runner.ts'
 import { Tasks, tasksLayer } from '../src/server/service.ts'
 import { TaskFailed, TaskPostponed, type Task, type TaskHandler } from '../src/server/task.ts'
@@ -372,6 +372,7 @@ describe.runIf(postgresAvailable)('background tasks', () => {
           {
             kind: 'letters.print',
             waiting: 1,
+            held: 0,
             due: 0,
             running: 0,
             failed: 0,
@@ -381,6 +382,7 @@ describe.runIf(postgresAvailable)('background tasks', () => {
           {
             kind: 'letters.send',
             waiting: 2,
+            held: 0,
             due: 2,
             running: 0,
             failed: 0,
@@ -388,6 +390,62 @@ describe.runIf(postgresAvailable)('background tasks', () => {
             reasons: [{ reason: 'no-stamps', count: 1 }],
           },
         ])
+      }),
+    ))
+
+  it('waits for an institution that is closed or whose time is over, and is done once it is open', () =>
+    on(
+      Effect.gen(function* () {
+        const institution = (slug: string) =>
+          Effect.map(
+            runSql<{ id: string }>(
+              sql`insert into tenants (slug, name) values (${slug}, ${slug}) returning id`,
+            ),
+            ({ rows }) => rows[0]!.id,
+          )
+        const [open, shut, lapsed] = yield* Effect.all([
+          institution('open'),
+          institution('shut'),
+          institution('lapsed'),
+        ])
+        yield* runSql(sql`update tenants set enabled = false where id = ${shut}`)
+        yield* runSql(
+          sql`update tenants set expires_at = now() - interval '1 second' where id = ${lapsed}`,
+        )
+        const tasks = yield* Tasks
+        for (const [id, subject] of [
+          [open, 'of the open one'],
+          [shut, 'of the closed one'],
+          [lapsed, 'of the lapsed one'],
+          // an institution there is none of has nothing to wait for
+          [tenantId, 'of nobody'],
+        ] as const)
+          yield* tasks.enqueue({ tenantId: id, kind: 'letters.send', subject })
+        const done = yield* Ref.make<readonly string[]>([])
+        yield* offer((task) => Ref.update(done, (all) => [...all, task.subject]))
+        yield* worker
+        yield* until(
+          'the others are done',
+          Effect.map(Ref.get(done), (all) => all.length === 2),
+        )
+        expect((yield* Ref.get(done)).toSorted()).toEqual(['of nobody', 'of the open one'])
+        const now = new Date()
+        const [all] = yield* overview(now)
+        expect(all).toMatchObject({ waiting: 2, held: 2, due: 0, behind: 0 })
+        const [one] = yield* overview(now, shut)
+        expect(one).toMatchObject({ waiting: 1, held: 1, due: 0 })
+        // the loop has nothing to come back for until one of them is open
+        expect(yield* nextInstant('letters.send', now)).toBeNull()
+
+        yield* runSql(sql`update tenants set enabled = true where id = ${shut}`)
+        const [claimed] = yield* claimTasks({
+          kind: 'letters.send',
+          limit: 5,
+          now: new Date(),
+          until: new Date(Date.now() + 60_000),
+        })
+        // and it is known whose it is, by the name a log is read by
+        expect(claimed).toMatchObject({ subject: 'of the closed one', tenant: 'shut' })
       }),
     ))
 

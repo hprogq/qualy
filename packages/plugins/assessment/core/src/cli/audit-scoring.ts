@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { institutionAsked, institutionSlugs } from '@qualy/auth-contract/place'
 import { CliRefused, type RuntimeCliContext } from '@qualy/plugin-kit/cli'
 import {
   auditScoringState,
@@ -7,7 +8,9 @@ import {
   type ScoringAuditReport,
 } from '../scoring/audit.ts'
 
-// `qualy assessment audit-scoring [--tenant <id>] [--batch <id>]`
+// `qualy assessment audit-scoring [--tenant <slug>] [--batch <id>]`
+//
+// Of every institution, unless it is told one; a failure names whose it is.
 //
 // Loaded when invoked and never before. The audit itself is the scoring
 // module's; this is the words on the two streams and the exit code: every
@@ -21,13 +24,15 @@ const option = (args: readonly string[], name: string): string | undefined => {
   return at >= 0 ? args[at + 1] : undefined
 }
 
-const where = (failure: ScoringAuditFailure): string =>
-  `${failure.tenantId}/${failure.batchId}/${failure.itemId}${
+type SlugOf = (tenantId: string) => string
+
+const where = (failure: ScoringAuditFailure, slugOf: SlugOf): string =>
+  `${slugOf(failure.tenantId)}/${failure.batchId}/${failure.itemId}${
     failure.derived ? ' (derived)' : failure.entryId === undefined ? '' : `/${failure.entryId}`
   }`
 
-const line = (failure: ScoringAuditFailure): string =>
-  `${where(failure)}  ${failure.stage} ${failure.kind}: ${failure.reason}`
+const line = (failure: ScoringAuditFailure, slugOf: SlugOf): string =>
+  `${where(failure, slugOf)}  ${failure.stage} ${failure.kind}: ${failure.reason}`
 
 const summary = (report: ScoringAuditReport): string =>
   [
@@ -46,14 +51,16 @@ const summary = (report: ScoringAuditReport): string =>
 
 export const run = (context: RuntimeCliContext) =>
   Effect.gen(function* () {
-    const tenantId = option(context.args, 'tenant')
+    const slug = option(context.args, 'tenant')
+    const tenantId = slug === undefined ? undefined : (yield* institutionAsked(slug)).id
     const batchId = option(context.args, 'batch')
     const report = yield* auditScoringState({
       ...(tenantId === undefined ? {} : { tenantId }),
       ...(batchId === undefined ? {} : { batchId }),
     })
+    const slugOf = yield* institutionSlugs
     yield* Effect.sync(() => {
-      for (const failure of report.failures) console.log(line(failure))
+      for (const failure of report.failures) console.log(line(failure, slugOf))
       console.log(summary(report))
     })
     const code = exitCodeOf(report.verdict)

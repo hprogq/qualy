@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { Console, Effect } from 'effect'
+import { institutionSlugs } from '@qualy/auth-contract/place'
 import { CliRefused, type RuntimeCliContext } from '@qualy/plugin-kit/cli'
 import { traceOf } from '../server/tracing.ts'
 import { traceWords } from './trace-words.ts'
@@ -32,8 +33,10 @@ export const run = Effect.fn('claim-checks.trace')(function* ({ args }: RuntimeC
   if (trace === null) {
     return yield* Effect.fail(new CliRefused(`claim-checks trace: nothing on record of ${claim}`))
   }
+  const slugOf = yield* institutionSlugs
   yield* Effect.tryPromise({
-    try: () => writeFile(out, traceWords(trace), { flag: 'wx', mode: 0o600 }),
+    try: () =>
+      writeFile(out, traceWords(trace, slugOf(trace.tenantId)), { flag: 'wx', mode: 0o600 }),
     catch: (error) =>
       new CliRefused(
         `claim-checks trace: ${error instanceof Error ? error.message : String(error)}`,
@@ -41,6 +44,6 @@ export const run = Effect.fn('claim-checks.trace')(function* ({ args }: RuntimeC
   })
   const asked = trace.looks.reduce((sum, { exchanges }) => sum + exchanges.length, 0)
   yield* Console.log(
-    `claim-checks trace: ${trace.looks.length} looks and ${asked} questions written to ${out}`,
+    `claim-checks trace: ${trace.looks.length} looks and ${asked} questions of a claim in ${slugOf(trace.tenantId)} written to ${out}`,
   )
 })

@@ -222,8 +222,10 @@ export const work = Effect.gen(function* () {
         ),
       ),
       Effect.catchCause(() => Effect.void),
-      Effect.annotateLogs({ task: row.id, kind: row.kind, tenantId: row.tenantId }),
-      Effect.withSpan('Tasks.attempt', { attributes: { kind: row.kind, attempt: row.attempts } }),
+      Effect.annotateLogs({ task: row.id, kind: row.kind, tenant: row.tenant }),
+      Effect.withSpan('Tasks.attempt', {
+        attributes: { kind: row.kind, attempt: row.attempts, 'qualy.tenant': row.tenant },
+      }),
     )
   })
 
@@ -261,11 +263,9 @@ export const work = Effect.gen(function* () {
         yield* FiberSet.run(running, Effect.ensuring(effect, settled))
       }
       if (out >= handler.concurrency) return yield* Queue.take(wake)
-      const next = yield* nextInstant(handler.kind)
-      yield* Effect.raceFirst(
-        Effect.sleep(restUntil(next, yield* Clock.currentTimeMillis)),
-        Queue.take(wake),
-      )
+      const then = yield* Clock.currentTimeMillis
+      const next = yield* nextInstant(handler.kind, new Date(then))
+      yield* Effect.raceFirst(Effect.sleep(restUntil(next, then)), Queue.take(wake))
     })
     return yield* once.pipe(
       Effect.catchCause((cause) =>

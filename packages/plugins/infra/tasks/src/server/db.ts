@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { sql } from 'kysely'
+import { sql, type Expression } from 'kysely'
 import { Db } from '@qualy/plugin-database/plugin'
 import type { Orm, QueryFailed } from '@qualy/plugin-database/server'
 import { constraintOf } from '@qualy/plugin-database/server/constraints'
@@ -11,9 +11,24 @@ import type { TaskStanding } from './task.ts'
 
 export const db = Db.scope([...entities] as const)
 
+/**
+ * Whether the institution the work is for is closed, or its time is over.
+ *
+ * Nothing is done for it then, and nothing is lost: what waits is taken up
+ * once it is open again. Work for no institution there is goes on, and finds
+ * out by looking that there is nothing left to do.
+ */
+const closed = (tenantId: Expression<unknown>, now: Date) =>
+  sql<boolean>`exists (
+    select 1 from tenants t
+     where t.id = ${tenantId} and (not t.enabled or t.expires_at <= ${now}::timestamptz)
+  )`
+
 export interface TaskRow {
   readonly id: string
   readonly tenantId: string
+  /** the slug of whose it is, which is what a log is read by; the id where there is none */
+  readonly tenant: string
   readonly kind: string
   readonly subject: string
   readonly attempts: number
@@ -77,6 +92,7 @@ export const claimTasks = (input: { kind: string; limit: number; now: Date; unti
               .selectFrom('BackgroundTask as ready')
               .select('ready.id')
               .where('ready.kind', '=', input.kind)
+              .where((w) => w.not(closed(w.ref('ready.tenantId'), input.now)))
               .where((w) =>
                 w.or([
                   w.and([w('ready.state', '=', 'waiting'), w('ready.dueAt', '<=', input.now)]),
@@ -123,7 +139,17 @@ export const claimTasks = (input: { kind: string; limit: number; now: Date; unti
           startedAt: input.now,
         }))
         .where('id', 'in', (eb) => eb.selectFrom('picked').select('picked.id'))
-        .returning(['id', 'tenantId', 'kind', 'subject', 'attempts', 'lease'])
+        .returning((eb) => [
+          'id',
+          'tenantId',
+          'kind',
+          'subject',
+          'attempts',
+          'lease',
+          sql<string | null>`(select t.slug from tenants t where t.id = ${eb.ref('tenantId')})`.as(
+            'slug',
+          ),
+        ])
         .execute(),
     )
     .pipe(
@@ -131,6 +157,7 @@ export const claimTasks = (input: { kind: string; limit: number; now: Date; unti
         rows.map((row): TaskRow => ({
           id: String(row.id),
           tenantId: String(row.tenantId),
+          tenant: row.slug ?? String(row.tenantId),
           kind: row.kind,
           subject: row.subject,
           attempts: Number(row.attempts),
@@ -237,7 +264,7 @@ export const putBack = (
     )
 
 /** when there may next be something to take of a kind; null when nothing is on record */
-export const nextInstant = (kind: string) =>
+export const nextInstant = (kind: string, now: Date) =>
   db
     .query((k) =>
       k
@@ -249,6 +276,7 @@ export const nextInstant = (kind: string) =>
         )
         .where('kind', '=', kind)
         .where((w) => w.or([w('state', '=', 'waiting'), w('state', '=', 'running')]))
+        .where((w) => w.not(closed(w.ref('tenantId'), now)))
         .executeTakeFirst(),
     )
     .pipe(Effect.map((row) => instant(row?.at)))
@@ -353,7 +381,9 @@ export const sweepTasks = (input: { now: Date; doneBefore: Date; failedBefore: D
 export interface KindStanding {
   readonly kind: string
   readonly waiting: number
-  /** of those, the ones whose time has come */
+  /** of those, the ones that wait for their institution to be open again */
+  readonly held: number
+  /** and the others whose time has come */
   readonly due: number
   readonly running: number
   readonly failed: number
@@ -363,24 +393,26 @@ export interface KindStanding {
   readonly reasons: readonly { readonly reason: string; readonly count: number }[]
 }
 
-/** what every kind of work looks like now */
-export const overview = (now: Date) =>
+/** what every kind of work looks like now, in all institutions or in one */
+export const overview = (now: Date, tenantId?: string) =>
   Effect.gen(function* () {
+    const held = sql<boolean>`state = 'waiting' and ${closed(sql.ref('tenant_id'), now)}`
+    const due = sql<boolean>`state = 'waiting' and due_at <= ${now} and not ${closed(sql.ref('tenant_id'), now)}`
     const kinds = yield* db.query((k) =>
       k
         .selectFrom('BackgroundTask')
         .select([
           'kind',
           sql<number>`count(*) filter (where state = 'waiting')::int`.as('waiting'),
-          sql<number>`count(*) filter (where state = 'waiting' and due_at <= ${now})::int`.as(
-            'due',
-          ),
+          sql<number>`count(*) filter (where ${held})::int`.as('held'),
+          sql<number>`count(*) filter (where ${due})::int`.as('due'),
           sql<number>`count(*) filter (where state = 'running')::int`.as('running'),
           sql<number>`count(*) filter (where state = 'failed')::int`.as('failed'),
-          sql<number>`coalesce(extract(epoch from ${now}::timestamptz - min(due_at) filter (where state = 'waiting' and due_at <= ${now})), 0)::int`.as(
+          sql<number>`coalesce(extract(epoch from ${now}::timestamptz - min(due_at) filter (where ${due})), 0)::int`.as(
             'behind',
           ),
         ])
+        .$if(tenantId !== undefined, (q) => q.where('tenantId', '=', tenantId!))
         .groupBy('kind')
         .orderBy('kind')
         .execute(),
@@ -391,6 +423,7 @@ export const overview = (now: Date) =>
         .select(['kind', 'reason', sql<number>`count(*)::int`.as('count')])
         .where('reason', 'is not', null)
         .where('state', '<>', 'done')
+        .$if(tenantId !== undefined, (q) => q.where('tenantId', '=', tenantId!))
         .groupBy(['kind', 'reason'])
         .orderBy('count', 'desc')
         .orderBy('reason')
