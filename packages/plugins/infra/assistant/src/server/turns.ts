@@ -44,14 +44,13 @@ import {
   gateOf,
   isReply,
   resultPart,
-  saidOf,
   silent,
   spokeAt,
   toolMessage,
   type Came,
-  type Offer,
 } from './log.ts'
-import { CLOSING, NAMING, needsOf, type Cut } from './prompt.ts'
+import { linksIn } from './links.ts'
+import { CLOSING, NAMING, type Cut } from './prompt.ts'
 import { quoting } from './quotes.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
@@ -133,6 +132,8 @@ const CLOSED = {
 } as const satisfies Record<Cut, string>
 
 /** what is said to a call in the end, with what is kept beside it */
+type Tail<T extends readonly unknown[]> = T extends readonly [unknown, ...infer Rest] ? Rest : never
+
 interface Said {
   readonly result: unknown
   readonly failed?: boolean
@@ -151,13 +152,27 @@ const refusalOf = ({ code, details }: Refused): Extract<Ran, { came: Came }> => 
   result: { error: code, ...(details === null ? {} : { details }) },
 })
 
+/** a reply as it is kept, with the pages that it leads to */
+const replied = (prompt: Prompt.Prompt, ...[pages, rows]: Tail<Parameters<typeof linksIn>>) => {
+  const words = prompt.content.flatMap((message) =>
+    message.role === 'assistant'
+      ? message.content.flatMap((part) => (part.type === 'text' ? [part.text] : []))
+      : [],
+  )
+  const links = linksIn(words.join('\n'), pages, rows)
+  return { prompt, ...(Object.keys(links).length ? { artifact: { links } } : {}) }
+}
+
 export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, approvals: Approvals) {
   const { catalog, features, reads, conditions, withDb, safe, tx, active, access, may, compose } =
     core
   const model = yield* Llm
   const { turn: limits } = yield* AssistantConfig
   const scope = yield* Effect.scope
-  const along = makeAlong(catalog, { ask_user: text(m.preparingQuestions) })
+  const along = makeAlong(catalog, {
+    ask_user: text(m.preparingQuestions),
+    read_help: text(m.readingHelp),
+  })
   const fibers = new Map<string, Fiber.Fiber<void>>()
 
   /** the reply is in the conversation; one that broke off is still to be looked for */
@@ -267,7 +282,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   const answer = Effect.fn('Assistant.answer')(function* (
     call: Prompt.ToolCallPart & { readonly name: keyof typeof platform },
     log: Log,
-    { abilities, open: opened, declined, pages }: Composed,
+    { abilities, open: opened, declined, helpOn }: Composed,
   ): Effect.fn.Return<
     Said | { readonly asks: Work['pending'][number] },
     Refused | Effect.Error<ReturnType<Log['settle']>>,
@@ -296,57 +311,11 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         const { question, options = [] } = yield* given(call.name)
         return { asks: { callId: call.id, question, options } }
       }
-      case 'offer_page': {
-        const { page: wanted, id, within } = yield* given(call.name)
-        const page = pages.find((one) => one.id === wanted)
-        if (!page) return yield* refused('unknown-page')
-        const last = log.rows.findLast(({ role }) => role === 'user')
-        const here = last && saidOf(last).page
-        /** the one that was named, unless it never came up here: a model made that up */
-        const cameUp = (one: string | undefined) =>
-          one !== undefined &&
-          log.rows.some(
-            ({ role, parts, artifact }) =>
-              role !== 'assistant' &&
-              JSON.stringify([parts, artifact]).includes(JSON.stringify(one).slice(1, -1)),
-          )
-            ? one
-            : undefined
-        const known: Record<string, string | undefined> = { ...here?.params }
-        const { object } = page
-        // a page that opens one of many is as good without it
-        const optional = object?.in === 'query'
-        const about =
-          id !== undefined || optional
-            ? cameUp(id)
-            : here?.object?.type === object?.type
-              ? here?.object?.id
-              : undefined
-        if (object && !optional) known[object.param] = about
-        if (page.within) {
-          const { type, param } = page.within
-          const at = [here?.within, here?.object].find((place) => place?.type === type)
-          known[param] = within === undefined ? at?.id : cameUp(within)
-        }
-        const missing = page.needs.filter((need) => known[need] === undefined)
-        if (missing.length || (object && id !== undefined && about === undefined))
-          return yield* refused('cannot-open', {
-            details: {
-              needs: missing.length
-                ? needsOf({ ...page, needs: missing })
-                : [`id (${object!.type})`],
-            },
-          })
-        return {
-          result: { status: 'shown' },
-          artifact: {
-            offer: {
-              page: page.id,
-              params: Object.fromEntries(page.needs.map((need) => [need, known[need]!])),
-              ...(object && about ? { object: { type: object.type, id: about } } : {}),
-            } satisfies Offer,
-          },
-        }
+      case 'read_help': {
+        const { topics: wanted } = yield* given(call.name)
+        const read = (yield* Effect.forEach(new Set(wanted), helpOn)).flatMap((one) => one ?? [])
+        if (!read.length) return yield* refused('unknown-topic')
+        return { result: { topics: read } }
       }
       case 'change_status': {
         const { change: number } = yield* given(call.name)
@@ -578,9 +547,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           // Renaming and deciding can move the conversation on meanwhile. Only
           // the active turn says anything in it, and from what is there now.
           const log = yield* open(row)
-          yield* log.append(turnId, { prompt: response })
-          // that a page was offered is no news to a model: with its text written, it is done
-          let quiet = true
+          yield* log.append(turnId, replied(response, context.pages, log.rows))
           const questions: Work['pending'][number][] = []
           const grants: Parameters<Approvals['granted']>[] = []
           const still = new Map<string, boolean>()
@@ -598,14 +565,12 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
                 questions.push(said.asks)
                 continue
               }
-              if (said.failed || name !== 'offer_page') quiet = false
               yield* log.append(turnId, {
                 prompt: toolMessage(resultPart(call, said.result, !!said.failed)),
                 artifact: said.artifact ?? null,
               })
               continue
             }
-            quiet = false
             let made = ran.get(callId) ?? corrected(UNKNOWN)
             const ability = catalog.tools.get(name)?.definition.ability
             // what it found is not kept if it may no longer be used by now
@@ -641,7 +606,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           }
           // something was decided while the model wrote: it has yet to hear of it
           const news = untold(log.rows).some((one) => continues(log.rows, one.turnId))
-          const over = !news && (!calls.length || (quiet && wrote))
+          const over = !news && !calls.length
           if (over) yield* end(row, turnId, 'completed')
           const stands: Stands = over ? 'over' : circles(log.rows, turnId) ? 'circles' : 'on'
           return { stands, grants }
@@ -718,7 +683,8 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         Effect.gen(function* () {
           const row = yield* active(as, id, turnId)
           const log = yield* open(row)
-          yield* log.append(turnId, { prompt: Prompt.make([{ role: 'assistant', content: said }]) })
+          const last = Prompt.make([{ role: 'assistant', content: said }])
+          yield* log.append(turnId, replied(last, context.pages, log.rows))
           yield* log.save()
           // why it was cut short is for whoever runs this, and for nobody who reads it
           yield* end(row, turnId, 'completed', cut)

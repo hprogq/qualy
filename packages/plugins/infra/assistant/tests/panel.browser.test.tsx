@@ -508,16 +508,25 @@ describe('docked assistant', () => {
         said('看下这份名单', ['名单.txt']),
         step('读取预订', { object: booking() }),
         step('读取预订', { object: booking('没有页面', { type: 'floor' }) }),
-        { kind: 'page', id: 'p1', page: 'rooms/list', params: {}, object: null },
-        {
-          kind: 'page',
-          id: 'p2',
-          page: 'rooms/booking',
-          params: { bookingId: 'b-1' },
-          object: booking(),
-        },
-        // one the reader may not open any more
-        { kind: 'page', id: 'p3', page: 'rooms/admin', params: {}, object: null },
+        wrote(
+          [
+            '1. 打开[我的预订](page:rooms/list)',
+            '2. 进入[周三例会](page:rooms/booking?id=b-1)',
+            // one the reader may not open any more, one that leads nowhere, and one out of the product
+            '3. 见[会议室管理](page:rooms/admin)、[平面图](page:rooms/floor)和[外部网站](https://example.test/a)',
+          ].join('\n'),
+          [],
+          [
+            { address: 'page:rooms/list', page: 'rooms/list', params: {}, object: null },
+            {
+              address: 'page:rooms/booking?id=b-1',
+              page: 'rooms/booking',
+              params: { bookingId: 'b-1' },
+              object: { type: 'booking', id: 'b-1' },
+            },
+            { address: 'page:rooms/admin', page: 'rooms/admin', params: {}, object: null },
+          ],
+        ),
       ],
     })
     const getFile = vi.fn(() => Effect.succeed({ name: '名单.txt', text: '第一行\n第二行' }))
@@ -547,14 +556,16 @@ describe('docked assistant', () => {
     // a thing with no page of its own is only named
     await expect.element(steps.nth(1)).toMatchTextContent('没有页面')
     await expect.element(steps.nth(1).getByRole('link')).not.toBeInTheDocument()
-    const thread = page.getByTestId('assistant-thread')
+    const reply = page.getByRole('list').filter({ hasText: '会议室管理' })
     await expect
-      .element(thread.getByRole('link', { name: '我的预订' }))
+      .element(reply.getByRole('link', { name: '我的预订' }))
       .toHaveAttribute('href', '/bookings')
     await expect
-      .element(thread.getByRole('link', { name: '预订详情 周三例会' }))
+      .element(reply.getByRole('link', { name: '周三例会' }))
       .toHaveAttribute('href', '/bookings/b-1')
-    expect(thread.getByRole('link').elements()).toHaveLength(3)
+    // where nothing can be opened the words stand as words
+    await expect.element(reply).toMatchTextContent('见会议室管理、平面图和')
+    expect(page.getByTestId('assistant-link').elements()).toHaveLength(2)
     await expect.element(page.getByTestId('assistant-broken')).toBeVisible()
 
     const made = vi.spyOn(URL, 'createObjectURL')

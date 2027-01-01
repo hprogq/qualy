@@ -12,6 +12,9 @@ describe('where the reader left the panel', () => {
     const dock = { open: true, width: 420, conversation }
     expect(dockValue(dock)).toBe(`open.420.${conversation}`)
     expect(dockOf(`qualy-assistant=${dockValue(dock)}`)).toEqual(dock)
+    const left = { ...dock, form: 'half', side: 'left' } as const
+    expect(dockValue(left)).toBe(`open.420.half.left.${conversation}`)
+    expect(dockOf(`qualy-assistant=${dockValue(left)}`)).toEqual(left)
     expect(dockOf('qualy-assistant=open.420.not-an-id')).toEqual(DEFAULT_DOCK)
   })
 

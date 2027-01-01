@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import * as stylex from '@stylexjs/stylex'
 import {
@@ -6,6 +6,7 @@ import {
   ChevronDownIcon,
   EllipsisIcon,
   ListTodoIcon,
+  PanelLeftIcon,
   PanelRightIcon,
   PencilIcon,
   PictureInPicture2Icon,
@@ -14,7 +15,6 @@ import {
   Trash2Icon,
   XIcon,
 } from 'lucide-react'
-import { ConfirmDialog } from '@qualy/ui/admin'
 import { Button } from '@qualy/ui/button'
 import {
   DropdownMenu,
@@ -23,6 +23,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { useApiQuery } from '@qualy/web-runtime'
@@ -31,6 +32,8 @@ import { close } from './acts.ts'
 import { client } from './api.ts'
 import { IconAct } from './controls.tsx'
 import type { Dock } from './dock.ts'
+import { floats } from './dock-state.ts'
+import { Erasing, HistoryList } from './History.tsx'
 import { shared } from './shared.styles.ts'
 import { useTalk } from './talk.ts'
 import { TitleEdit } from './TitleEdit.tsx'
@@ -39,6 +42,10 @@ const TIGHT = '@media (max-width: 1427.98px)'
 const s = stylex.create({
   // over the page it is led along the foot of the window by its head
   leads: { touchAction: 'none' },
+  leadsHalf: { cursor: { default: 'grab', ':active': 'grabbing' } },
+  leadsAuto: {
+    cursor: { default: null, [TIGHT]: { default: 'grab', ':active': 'grabbing' } },
+  },
   // the title is the way to every other conversation: its ground reaches past
   // the words, which stand on the line everything under them begins at
   name: {
@@ -60,6 +67,7 @@ const s = stylex.create({
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${t.focusRing}` },
   },
+  nameOn: { backgroundColor: t.hoverSurface },
   chevron: { flexShrink: 0, color: t.mutedForeground },
   back: { marginInlineStart: -4 },
   // the form is chosen on a window that has room for both, and in no hand
@@ -99,20 +107,26 @@ function useListedTitle(id: string) {
 export function Head({
   form,
   onForm,
+  left,
+  onSide,
   onLead,
 }: {
   form: Dock['form']
   onForm: () => void
+  /** it rests in the left corner, and how it is put into the other one without being led there */
+  left: boolean
+  onSide: () => void
   /** how far it was led since it was last asked, to the right; and that the hand has let go */
   onLead: (by: number, done: boolean) => void
 }) {
   const talk = useTalk()
   const { look, turnTo, thread, id, phone: hand } = talk
   const [renaming, rename] = useState(false)
-  const [erasing, askErase] = useState(false)
+  const [erasing, askErase] = useState<{ readonly id: string; readonly title: string } | null>(null)
+  const [listed, list] = useState(false)
   const from = useRef<number | null>(null)
-  const listed = useListedTitle(id)
-  const title = thread?.conversation.title ?? listed ?? ''
+  const known = useListedTitle(id)
+  const title = thread?.conversation.title ?? known ?? ''
   const begun = !!id && !!thread
   const heading = id ? title || (begun ? m.newChat() : '') : m.name()
   const away =
@@ -132,7 +146,11 @@ export function Head({
   return (
     <header
       data-sheet-grab={hand ? '' : undefined}
-      {...stylex.props(shared.head, !hand && s.leads)}
+      {...stylex.props(
+        shared.head,
+        !hand && s.leads,
+        !hand && (form === 'half' ? s.leadsHalf : form === undefined && s.leadsAuto),
+      )}
       {...(hand
         ? {}
         : {
@@ -170,16 +188,18 @@ export function Head({
           }}
         />
       ) : (
-        <button
-          type="button"
-          aria-label={m.historyOf({ title: heading || m.name() })}
-          title={m.history()}
-          {...stylex.props(s.name)}
-          onClick={() => turnTo('history')}
-        >
-          <h2 {...stylex.props(shared.title, shared.clip)}>{heading}</h2>
-          <ChevronDownIcon size={15} aria-hidden {...stylex.props(s.chevron)} />
-        </button>
+        <Past hand={hand} open={listed} onOpen={list} onErase={askErase}>
+          <button
+            type="button"
+            aria-label={m.historyOf({ title: heading || m.name() })}
+            title={m.history()}
+            {...stylex.props(s.name, listed && s.nameOn)}
+            {...(hand ? { onClick: () => turnTo('history') } : {})}
+          >
+            <h2 {...stylex.props(shared.title, shared.clip)}>{heading}</h2>
+            <ChevronDownIcon size={15} aria-hidden {...stylex.props(s.chevron)} />
+          </button>
+        </Past>
       )}
       <span {...stylex.props(shared.grow)} />
       {look === 'history' ? fresh : look === 'talk' && id ? fresh : null}
@@ -206,10 +226,11 @@ export function Head({
               <PencilIcon />
               {m.rename()}
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!begun} onSelect={() => askErase(true)}>
+            <DropdownMenuItem disabled={!begun} onSelect={() => askErase({ id, title })}>
               <Trash2Icon />
               {m.erase()}
             </DropdownMenuItem>
+            {!hand && <SideItem form={form} left={left} onSide={onSide} />}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => turnTo('info')}>
               <ShieldCheckIcon />
@@ -219,18 +240,62 @@ export function Head({
         </DropdownMenu>
       )}
       {shut}
-      <ConfirmDialog
-        open={erasing}
-        title={m.eraseAsk()}
-        description={m.confirmDelete()}
-        confirmLabel={m.erase()}
-        cancelLabel={m.cancel()}
-        pending={talk.erasing}
-        tone="destructive"
-        onConfirm={() => talk.erase(id, () => askErase(false))}
-        onCancel={() => askErase(false)}
-      />
+      <Erasing one={erasing} onClose={() => askErase(null)} />
     </header>
+  )
+}
+
+/**
+ * Into the other corner, for whoever does not lead it there. Only a menu that
+ * is open draws it, so there is a window to ask.
+ */
+function SideItem({
+  form,
+  left,
+  onSide,
+}: {
+  form: Dock['form']
+  left: boolean
+  onSide: () => void
+}) {
+  if (!floats(form)) return null
+  return (
+    <DropdownMenuItem onSelect={onSide}>
+      {left ? <PanelRightIcon /> : <PanelLeftIcon />}
+      {left ? m.toRight() : m.toLeft()}
+    </DropdownMenuItem>
+  )
+}
+
+/** the conversations before this one: they hang from its title, and in a hand take its place */
+function Past({
+  hand,
+  open,
+  onOpen,
+  onErase,
+  children,
+}: {
+  hand: boolean
+  open: boolean
+  onOpen: (open: boolean) => void
+  onErase: (one: { readonly id: string; readonly title: string }) => void
+  children: ReactNode
+}) {
+  if (hand) return children
+  return (
+    <Popover open={open} onOpenChange={onOpen}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent align="start" sideOffset={6} width={340} aria-label={m.history()}>
+        <HistoryList
+          hangs
+          onGone={() => onOpen(false)}
+          onErase={(one) => {
+            onOpen(false)
+            onErase(one)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   )
 }
 

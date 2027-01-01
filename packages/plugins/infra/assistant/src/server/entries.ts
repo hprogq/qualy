@@ -29,7 +29,8 @@ import {
   gateOf,
   isAnswer,
   isCut,
-  offerOf,
+  isReply,
+  linksOf,
   saidOf,
   stoppedOf,
 } from './log.ts'
@@ -368,7 +369,7 @@ export const project = (input: {
       continue
     }
     // what the platform said in the model's place was news to the model only
-    if (role === 'assistant' && row.artifact && !isCut(row)) continue
+    if (role === 'assistant' && !isReply(row) && !isCut(row)) continue
     for (const [index, message] of decode(row.parts).content.entries()) {
       if (message.role === 'assistant') {
         calls = new Map(
@@ -381,6 +382,12 @@ export const project = (input: {
               id: `${id}:${index}:${at}`,
               text: part.text,
               cites: citedIn(part.text),
+              links: Object.entries(linksOf(row)).map(([address, { page, params, object }]) => ({
+                address,
+                page,
+                params,
+                object: object ?? null,
+              })),
             })
         continue
       }
@@ -407,18 +414,6 @@ export const project = (input: {
         }
         // one that cannot be read any more: nobody can say what came of it
         if (row.artifact?.['change']) continue
-        const offer = offerOf(row)
-        if (offer) {
-          const { page, params: needs, object } = offer
-          entries.push({
-            kind: 'page',
-            id,
-            page,
-            params: { ...needs },
-            object: thing(object?.type, object),
-          })
-          continue
-        }
         if (isPlatform(part.name)) continue
         const definition = catalog.tools.get(part.name)?.definition
         const came = cameOf(row) ?? (part.isFailure ? 'refused' : 'done')

@@ -314,7 +314,7 @@ interface Seen {
  * What the assistant is at: the words it is writing, and what it does. Drawn
  * apart from the conversation, for it changes many times a second.
  */
-function Underway({ seen }: { seen: RefObject<Seen> }) {
+function Underway({ seen, doing }: { seen: RefObject<Seen>; doing: RefObject<string> }) {
   const { thread, hearing, outbox } = useTalk()
   const turn = thread?.turn
   // of what was only just sent there is nothing yet
@@ -342,7 +342,7 @@ function Underway({ seen }: { seen: RefObject<Seen> }) {
       {forming ? (
         <Forming current={current} />
       ) : (
-        (writing === null || current) && <LiveLine current={current} />
+        (writing === null || current) && <LiveLine current={current} doing={doing} />
       )}
     </>
   )
@@ -386,6 +386,7 @@ export function Thread() {
   const turn = thread?.turn
   // how much of the reply that was written last its reader has seen
   const read = useRef<Seen>({ text: '', shown: 0 })
+  const doing = useRef('')
   const seenOf = (text: string) => {
     const { text: had, shown } = read.current
     return had !== '' && text.startsWith(had.slice(0, 24)) ? Math.min(shown, text.length) : 0
@@ -431,6 +432,7 @@ export function Thread() {
                 going={processing}
                 isFresh={isFresh}
                 seen={seenOf}
+                doing={doing}
                 permission={thread.waiting?.kind === 'permission' && <Permission />}
                 change={(entry) => <Card entry={entry} {...changes.of(entry)} />}
                 onFile={(message, index) => {
@@ -455,7 +457,7 @@ export function Thread() {
             ) : (
               <Sent text={outbox.text} files={outbox.files ?? []} on={outbox.on ?? []} />
             ))}
-          {processing && <Underway key={`${id} ${turn?.id ?? ''}`} seen={read} />}
+          {processing && <Underway key={`${id} ${turn?.id ?? ''}`} seen={read} doing={doing} />}
           {!processing && questions > 0 && !talk.asking && (
             <div data-testid="assistant-asking" {...stylex.props(s.over)}>
               <MessageCircleQuestionIcon size={16} aria-hidden {...stylex.props(s.overIcon)} />

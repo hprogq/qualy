@@ -9,6 +9,7 @@ import type {
   Ability,
   ChangeEntry,
   Cited,
+  Linked,
   Current,
   Entry,
   Here,
@@ -81,11 +82,16 @@ export const said = (
   files: files.map((name) => ({ name, icon: null, object: null })),
   on: [],
 })
-export const wrote = (text: string, cites: readonly Cited[] = []): Entry => ({
+export const wrote = (
+  text: string,
+  cites: readonly Cited[] = [],
+  links: readonly Linked[] = [],
+): Entry => ({
   kind: 'text',
   id: `wrote:${text}`,
   text,
   cites,
+  links,
 })
 export const step = (label: string, more: Partial<StepEntry> = {}): Entry => ({
   kind: 'step',
@@ -280,7 +286,6 @@ export const show = (
               {
                 ...of.now().conversation,
                 waits: 0,
-                where: '周三例会',
               } satisfies typeof Listed.Type,
             ],
             nextCursor: null,

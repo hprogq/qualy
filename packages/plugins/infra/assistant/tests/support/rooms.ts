@@ -99,10 +99,6 @@ export const rooms = Assistant.capability({
     'Look for a room before booking one. Keep times exactly as the person gave them. A booking is read before it is moved, released or shared.',
   terms: { room: say('room'), booking: say('booking') },
   offers: say('offers'),
-  asks: [
-    { icon: 'scan-search', label: say('starter'), hint: say('starterHint') },
-    { icon: 'pen-line', label: say('book'), wants: say('time') },
-  ],
 })
 
 const id = S.String.check(S.isUUID())

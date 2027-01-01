@@ -22,6 +22,7 @@ import {
   testSettings,
 } from '@qualy/plugin-llm/testkit'
 import { compileObjects, UiObjects } from '@qualy/plugin-ui-registry/objects'
+import { compileHelp, HelpDeclarations } from '@qualy/plugin-ui-registry/help'
 import { UiObjectDeclarations } from '@qualy/plugin-ui-registry/plugin'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import type { Principal } from '@qualy/rbac-contract'
@@ -52,6 +53,15 @@ const objects = compileObjects(
   ),
 ) as Layer.Layer<UiObjects, never, Layer.Success<ReturnType<typeof stackFor>>>
 
+const help = compileHelp(
+  [assessment, formula].flatMap((plugin) =>
+    Plugin.contributionsOf(plugin, HelpDeclarations).map((value) => ({
+      pluginId: plugin.id,
+      value,
+    })),
+  ),
+)
+
 export const talkLayer = (
   url: string,
   provider: ReturnType<typeof scriptedProvider>,
@@ -73,7 +83,7 @@ export const talkLayer = (
     Layer.provide(base),
   )
   return conversationsLayer(abilities).pipe(
-    Layer.provideMerge(Layer.merge(gateway, objects)),
+    Layer.provideMerge(Layer.mergeAll(gateway, objects, help)),
     Layer.provideMerge(manifestLayer),
     Layer.provideMerge(base),
   )

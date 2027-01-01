@@ -88,12 +88,24 @@ describe('where it stands', () => {
     head.setPointerCapture = () => {}
     press('pointerdown', from.left + 200)
     press('pointermove', from.left - 100)
-    press('pointerup', from.left - 100)
+    // it goes where the hand goes, and back to the corner it is still nearer to
     await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(from.left - 300, 0))
+    press('pointerup', from.left - 100)
+    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(from.left, 0))
     press('pointerdown', 900)
     press('pointermove', -4000)
+    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(16, 0))
     press('pointerup', -4000)
-    await vi.waitFor(() => expect(box(panel).left).toBeGreaterThanOrEqual(0))
+    // past the middle it rests in the other one, and the next document knows
+    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(32, 0))
+    await vi.waitFor(() => expect(document.cookie).toContain('qualy-assistant=open.416.half.left'))
+    // and nobody has to lead it there
+    await button('更多').click()
+    await page.getByRole('menuitem', { name: '停靠到右侧' }).click()
+    await vi.waitFor(() => expect(box(panel).left).toBeCloseTo(from.left, 0))
+    await button('更多').click()
+    await expect.element(page.getByRole('menuitem', { name: '停靠到左侧' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
     await button('并排显示').click()
     await vi.waitFor(() => expect(box(page.getByTestId('page')).width).toBeLessThan(whole))
 
@@ -772,7 +784,7 @@ describe('a conversation that stopped short', () => {
 })
 
 describe('the conversations there were', () => {
-  it('stand by the day they were last in, with what waits and where they were about', async () => {
+  it('stand by the day they were last in, with what waits, and are searched', async () => {
     const day = 86_400_000
     const one = (title: string, ago: number, more: object = {}) => ({
       id: `0193a9e2-7c4b-7d10-8f3e-${String(ago).padStart(12, '0')}`,
@@ -781,19 +793,19 @@ describe('the conversations there were', () => {
       lastActiveAt: new Date(Date.now() - ago * day).toISOString(),
       revision: 1,
       waits: 0,
-      where: null,
       ...more,
     })
     const removeConversation = vi.fn(() => Effect.succeed({ id: ID }))
     await show(talk(), {
       assistant: {
-        listConversations: () =>
+        listConversations: ({ query }: { query: { q?: string } }) =>
           Effect.succeed({
             items: [
-              one('订会议室', 0, { waits: 2, where: '周三例会' }),
-              one('改时间', 1, { where: '周五例会' }),
+              one('订会议室', 0, { waits: 2 }),
+              one('改时间', 1),
+              one('查空闲时间', 5),
               one('退掉预订', 40),
-            ],
+            ].filter(({ title }) => title.includes(query.q ?? '')),
             nextCursor: null,
           }),
         removeConversation,
@@ -803,8 +815,18 @@ describe('the conversations there were', () => {
     await button('AI 助手，对话历史').click()
     const list = page.getByTestId('assistant-history')
     await expect.element(list).toMatchTextContent('今天订会议室2 项待确认')
-    await expect.element(list).toMatchTextContent('昨天改时间周五例会')
+    await expect.element(list).toMatchTextContent('昨天改时间')
+    await expect.element(list).toMatchTextContent('最近 7 天查空闲时间')
     await expect.element(list).toMatchTextContent('更早退掉预订')
+    // it hangs from the title, over the conversation that stays where it is
+    await expect.element(page.getByRole('textbox', { name: '输入问题或要求' })).toBeInTheDocument()
+    const seek = page.getByRole('searchbox', { name: '搜索对话' })
+    await seek.fill('预订')
+    await expect.element(list).not.toMatchTextContent('改时间')
+    await expect.element(list).toMatchTextContent('退掉预订')
+    await seek.fill('没有这样的')
+    await expect.element(list).toMatchTextContent('没有找到相关对话')
+    await seek.fill('')
     await button('删除“改时间”').click()
     await page.getByRole('alertdialog').getByRole('button', { name: '删除对话' }).click()
     await vi.waitFor(() => expect(removeConversation).toHaveBeenCalledOnce())

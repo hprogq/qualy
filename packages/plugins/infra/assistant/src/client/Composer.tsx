@@ -68,7 +68,14 @@ const s = stylex.create({
     outlineColor: `color-mix(in oklab, ${t.foreground} 46%, transparent)`,
     outlineOffset: -1.5,
   },
-  with: { display: 'flex', flexWrap: 'wrap', gap: 6, marginBlockEnd: 9 },
+  // everything in it begins on one line: the edge of a tag, the caret, the plus
+  with: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBlockEnd: 9,
+    marginInlineStart: 4,
+  },
   // it grows with what is in it, and scrolls once it is as tall as it may be
   words: {
     minHeight: 24,
@@ -76,7 +83,7 @@ const s = stylex.create({
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     scrollbarWidth: 'none',
-    paddingInline: { default: 8, [breakpoints.phone]: 9 },
+    paddingInline: '4px 8px',
     cursor: 'text',
   },
   // what is typed is 16 in a hand: an iPhone makes the page larger for less
@@ -87,10 +94,11 @@ const s = stylex.create({
   },
   bar: { display: 'flex', alignItems: 'center', gap: 4, marginBlockStart: 8 },
   plus: {
-    width: { default: 34, [breakpoints.phone]: 40 },
-    height: { default: 34, [breakpoints.phone]: 40 },
-    marginInlineStart: { default: -3.5, [breakpoints.phone]: -4.2 },
-    borderRadius: 10,
+    width: { default: 28, [breakpoints.phone]: 40 },
+    height: { default: 28, [breakpoints.phone]: 40 },
+    // the drawing of it is 11 of its 19 wide
+    marginInlineStart: { default: -4.5, [breakpoints.phone]: -10.5 },
+    borderRadius: 8,
     color: { default: t.surfaceMutedForeground, ':hover': t.foreground },
   },
   skip: {

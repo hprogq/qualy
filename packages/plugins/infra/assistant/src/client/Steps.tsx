@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ChevronDownIcon, CircleAlertIcon, XIcon } from 'lucide-react'
 import { AiStar } from '@qualy/ui/ai-star'
@@ -15,6 +15,12 @@ const leaving = stylex.keyframes({
   from: { opacity: 1, filter: 'blur(0)', transform: 'none' },
   to: { opacity: 0, filter: 'blur(3px)', transform: 'rotate(90deg) scale(0.3)' },
 })
+const folding = stylex.keyframes({
+  from: { gridTemplateColumns: '1fr', opacity: 1, marginInlineEnd: 0 },
+  to: { gridTemplateColumns: '0fr', opacity: 0 },
+})
+const settling = stylex.keyframes({ from: { color: t.surfaceMutedForeground } })
+const arriving = stylex.keyframes({ from: { opacity: 0 } })
 const s = stylex.create({
   list: { display: 'grid', gap: { default: 5, [breakpoints.phone]: 6 }, margin: 0, padding: 0 },
   line: {
@@ -53,6 +59,32 @@ const s = stylex.create({
     animationTimingFunction: 'ease-in',
   },
   words: { flexShrink: 0 },
+  // The line that said what was going on becomes the one that says what was
+  // done where it stands: the words both have never go out, what only the
+  // first had folds away, and what is new comes in beside them.
+  settles: {
+    animationName: { default: settling, [panel.still]: 'none' },
+    animationDuration: '320ms',
+  },
+  was: {
+    display: 'inline-grid',
+    overflow: 'hidden',
+    verticalAlign: 'bottom',
+    gridTemplateColumns: '0fr',
+    opacity: 0,
+    whiteSpace: 'nowrap',
+    animationName: { default: folding, [panel.still]: 'none' },
+    animationDuration: '240ms',
+    animationTimingFunction: panel.go,
+  },
+  // drawn and not written: it is no part of the line any more
+  wasIn: { minWidth: 0, overflow: 'hidden', '::before': { content: 'attr(data-was)' } },
+  arrives: {
+    animationName: { default: arriving, [panel.still]: 'none' },
+    animationDuration: '260ms',
+    animationDelay: '80ms',
+    animationFillMode: 'backwards',
+  },
   outcome: { flexShrink: 0, marginInlineStart: 'auto', paddingInlineStart: 10 },
   second: { marginInlineStart: 0 },
   name: {
@@ -171,13 +203,20 @@ export function StepLine({
   step,
   times = 1,
   fresh = false,
+  doing,
 }: {
   step: Line
   times?: number
   /** it has just come to its end before the reader's eyes, in the line that said it was going on */
   fresh?: boolean
+  doing?: RefObject<string>
 }) {
   const { state, label, object, by, outcome } = step
+  // as it was called until now, where that is the same with something before it
+  const [was] = useState(() => {
+    const last = fresh ? (doing?.current ?? '') : ''
+    return last !== label && last.endsWith(label) ? last.slice(0, -label.length) : ''
+  })
   const failed = state === 'failed'
   return (
     <li data-testid="assistant-step" data-state={state} {...stylex.props(s.line)}>
@@ -197,12 +236,17 @@ export function StepLine({
           <XIcon size={14} />
         )}
       </span>
-      <span {...stylex.props(object || by ? s.words : shared.clip, fresh && shared.sharp)}>
+      <span {...stylex.props(object || by ? s.words : shared.clip, fresh && s.settles)}>
+        {was !== '' && (
+          <span aria-hidden {...stylex.props(s.was)}>
+            <span data-was={was} {...stylex.props(s.wasIn)} />
+          </span>
+        )}
         {label}
       </span>
       {object ? <ObjectName object={object} /> : by && <By words={by} />}
       {outcome && (
-        <span {...stylex.props(s.outcome, failed && shared.due, fresh && shared.sharp)}>
+        <span {...stylex.props(s.outcome, failed && shared.due, fresh && s.arrives)}>
           {outcome}
         </span>
       )}
@@ -223,11 +267,13 @@ export function StepList({
   lines,
   going,
   fresh,
+  doing,
 }: {
   lines: readonly { readonly step: Line; readonly times: number }[]
   /** there may be more of them in a moment */
   going: boolean
   fresh: (at: number) => boolean
+  doing?: RefObject<string>
 }) {
   const [whole, unfold] = useState(false)
   const folds = !going && lines.length > SHOWN && lines.every(({ step }) => step.state === 'done')
@@ -257,7 +303,13 @@ export function StepList({
       )}
       {(!folds || whole) &&
         lines.map(({ step, times }, at) => (
-          <StepLine key={at} step={step} times={times} fresh={fresh(at)} />
+          <StepLine
+            key={at}
+            step={step}
+            times={times}
+            fresh={fresh(at)}
+            {...(doing ? { doing } : {})}
+          />
         ))}
     </ul>
   )

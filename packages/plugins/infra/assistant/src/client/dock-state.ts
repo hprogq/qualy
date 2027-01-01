@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AssistantMaterial, NamespacedId } from '@qualy/ui-contract'
 import { useAssistant, useHydrating, type AssistantReference } from '@qualy/web-runtime'
-import { DEFAULT_DOCK, DOCK_COOKIE, DOCK_KEY, dockValue, type Dock } from './dock.ts'
+import { DEFAULT_DOCK, DOCK_COOKIE, DOCK_KEY, dockValue, type Dock, type Form } from './dock.ts'
 
 // What a document keeps of the panel while it is open. The first panel of a
 // document takes the server's reading of the cookie; a panel mounted again by
@@ -69,3 +69,8 @@ export function useDockOpen() {
   const cache = useQueryClient()
   return hydrating ? (cache.getQueryData<Dock>(DOCK_KEY)?.open ?? false) : state.open
 }
+
+/** whether the panel floats over the page as the window stands now */
+export const floats = (form: Form | undefined) =>
+  form === 'half' ||
+  window.matchMedia(form === 'dock' ? '(max-width: 1199.98px)' : '(max-width: 1427.98px)').matches

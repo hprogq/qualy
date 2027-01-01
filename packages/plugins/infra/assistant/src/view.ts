@@ -55,7 +55,23 @@ export const Cited = S.Struct({
   object: S.NullOr(Thing),
 })
 export type Cited = typeof Cited.Type
-const Written = S.Struct({ kind: S.Literal('text'), id, text: S.String, cites: S.Array(Cited) })
+/** a page a reply leads to, by the address that stands in it */
+export const Linked = S.Struct({
+  address: S.String,
+  /** a page of the reader's own list, which has its path */
+  page: S.String,
+  params: S.Record(S.String, S.String),
+  /** the one thing to open there */
+  object: S.NullOr(Place),
+})
+export type Linked = typeof Linked.Type
+const Written = S.Struct({
+  kind: S.Literal('text'),
+  id,
+  text: S.String,
+  cites: S.Array(Cited),
+  links: S.Array(Linked),
+})
 const Step = S.Struct({
   kind: S.Literal('step'),
   id,
@@ -141,15 +157,7 @@ const Changed = S.Struct({
   outcome: S.NullOr(S.String),
 })
 export type ChangeEntry = typeof Changed.Type
-const Offered = S.Struct({
-  kind: S.Literal('page'),
-  id,
-  /** a page of the reader's own list, which has its title and its path */
-  page: S.String,
-  params: S.Record(S.String, S.String),
-  object: S.NullOr(Thing),
-})
-export const Entry = S.Union([Said, Written, Step, Answered, Permission, Changed, Offered])
+export const Entry = S.Union([Said, Written, Step, Answered, Permission, Changed])
 export type Entry = typeof Entry.Type
 
 /** the whole task at a glance, beside the conversation */
@@ -187,7 +195,8 @@ export const Here = S.Struct({
   /** something to begin with */
   asks: S.Array(
     S.Struct({
-      ability: S.String,
+      /** the ability it opens, if it takes one */
+      ability: S.NullOr(S.String),
       icon: S.String,
       label: S.String,
       /** what is sent when it is pressed, unless there is more to be said */
@@ -233,8 +242,6 @@ export const Listed = S.Struct({
   ...Summary.fields,
   /** how many things in it wait for the reader */
   waits: S.Int,
-  /** what the reader was at when they last wrote in it */
-  where: S.NullOr(S.String),
 })
 
 /** `waiting` for answers, or for a `permission` */

@@ -55,6 +55,14 @@
   "answerNow": "Answer",
   "asked": "Asked by the assistant",
   "preparingQuestions": "Preparing questions",
+  "readingHelp": "Reading the help",
+  "askPage": "Explain this page",
+  "askPageSays": "What is there on the page “{page}”, and how do I use it?",
+  "askPageHint": "What there is and how to use it",
+  "offersPage": "find your way around “{page}”",
+  "searchHistory": "Search conversations",
+  "noneFound": "No conversations found",
+  "lastWeek": "Last 7 days",
   "previous": "Previous question",
   "next": "Next question",
   "position": "{at} / {count}",
@@ -175,5 +183,7 @@
   "placed": "{name}, {position}",
   "closedOpen": "Not everything is done yet. Send a new message to go on.",
   "closedFull": "This is not finished yet. You can go on with it in a new conversation.",
-  "closedStill": "Nothing new came of it. Add something to your request and try again."
+  "closedStill": "Nothing new came of it. Add something to your request and try again.",
+  "toLeft": "Move to the left",
+  "toRight": "Move to the right"
 }

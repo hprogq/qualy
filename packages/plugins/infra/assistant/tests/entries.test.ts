@@ -302,23 +302,30 @@ describe('what a reader gets of a conversation', () => {
     ])
   })
 
-  it('offers a page by its name and what it needs', () => {
+  it('says where the addresses in a reply lead, and what of', () => {
+    const address = `page:rooms/booking?id=${id}`
     const { entries } = show([
       { says: calls('read_booking', { id }) },
       { says: answers('read_booking', BOOKING), artifact: { came: 'done' } },
-      { says: calls('offer_page', { page: 'rooms/booking', id }) },
       {
-        says: answers('offer_page', { status: 'button shown' }),
+        says: writes(`见[预订详情](${address})。`),
         artifact: {
-          offer: { page: 'rooms/booking', params: { id }, object: { type: 'booking', id } },
+          links: {
+            [address]: { page: 'rooms/booking', params: { id }, object: { type: 'booking', id } },
+          },
         },
       },
     ])
     expect(entries[1]).toMatchObject({
-      kind: 'page',
-      page: 'rooms/booking',
-      params: { id },
-      object: { label: '预订', name: BOOKING.room },
+      kind: 'text',
+      links: [
+        {
+          address,
+          page: 'rooms/booking',
+          params: { id },
+          object: { type: 'booking', id },
+        },
+      ],
     })
   })
 })

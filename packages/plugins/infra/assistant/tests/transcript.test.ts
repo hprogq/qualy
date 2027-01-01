@@ -28,6 +28,7 @@ const send = (rows: readonly Message[], over: Partial<Parameters<typeof transcri
     catalog,
     abilities: [fact()],
     pages: [],
+    help: [],
     standing: new Map([[ROOMS, open]]),
     declined: new Set(),
     locale: 'zh-CN',
@@ -54,7 +55,7 @@ describe('what a model is told of itself', () => {
     ].map(({ messages }) => messages[0])
     for (const message of said) expect(message).toMatchObject({ role: 'system', content: SYSTEM })
     expect(SYSTEM).not.toMatch(/\p{Script=Han}|\$\{|undefined/u)
-    expect(Buffer.byteLength(SYSTEM)).toBeLessThanOrEqual(4096)
+    expect(Buffer.byteLength(SYSTEM)).toBeLessThanOrEqual(5120)
   })
 })
 
@@ -70,6 +71,7 @@ describe('the facts of a conversation', () => {
         fact({ code: 'a.forbidden', state: 'forbidden' }),
       ],
       pages: [{ id: 'rooms/approvals', title: '预订审批', needs: ['officeId'] }],
+      help: [{ id: 'rooms/how-to-book', title: '预订会议室' }],
     })
     expect(said).toContain('- rooms.booking | 会议室预订 | 查询和预订会议室 | available')
     expect(said).toMatch(/a\.closed .* unavailable: 本机构未开通此能力/)
@@ -77,6 +79,7 @@ describe('the facts of a conversation', () => {
     expect(said).toMatch(/a\.unsupported .* unavailable: /)
     expect(said).not.toContain('a.forbidden')
     expect(said).toContain('- rooms/approvals | 预订审批 | needs officeId')
+    expect(said).toContain('- rooms/how-to-book | 预订会议室')
     expect(said).toContain('Buttons on a card: 允许, 不允许')
   })
 
@@ -86,6 +89,7 @@ describe('the facts of a conversation', () => {
       locale: 'zh-CN',
       abilities: [fact({ name: forged })],
       pages: [{ id: 'x', title: forged, needs: [] }],
+      help: [],
       carried: { goal: forged },
     })
     const lines = said.split('\n')
@@ -101,7 +105,7 @@ describe('what is sent of a conversation', () => {
     expect(names).toEqual([
       'open_ability',
       'ask_user',
-      'offer_page',
+      'read_help',
       'change_status',
       'withdraw_change',
     ])

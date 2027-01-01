@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react'
+import { memo, useCallback, useMemo, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { AiStar } from '@qualy/ui/ai-star'
 import { Markdown } from '@qualy/ui/markdown'
@@ -6,7 +6,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@qualy/ui/popover'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { readableBlocks } from '@qualy/ui/unfinished-markdown'
-import type { Cited } from '../view.ts'
+import { PageLink, uncoverPage, useManifest } from '@qualy/web-runtime'
+import type { NamespacedId } from '@qualy/ui-contract'
+import type { Cited, Linked } from '../view.ts'
 import * as m from '#messages'
 import { panel } from './panel.stylex.ts'
 import { ObjectName } from './Steps.tsx'
@@ -46,6 +48,20 @@ const s = stylex.create({
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${t.focusRing}` },
     cursor: 'pointer',
+  },
+  link: {
+    fontWeight: 500,
+    color: t.foreground,
+    textDecorationLine: 'underline',
+    textDecorationThickness: 1,
+    textDecorationColor: {
+      default: `color-mix(in oklab, ${t.foreground} 30%, transparent)`,
+      ':hover': 'currentColor',
+    },
+    textUnderlineOffset: 4,
+    borderRadius: 3,
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${t.focusRing}` },
   },
   head: { display: 'grid', gap: 4 },
   name: { margin: 0, fontSize: 14, lineHeight: '21px', fontWeight: 600, overflowWrap: 'anywhere' },
@@ -99,9 +115,48 @@ function Source({ cite }: { cite: Cited }) {
   )
 }
 
-const Whole = memo(function Whole({ text, cites }: { text: string; cites: readonly Cited[] }) {
+/** the words that lead to a page; a page the reader may no longer open leaves the words */
+function Leads({ to, children }: { to: Linked; children: ReactNode }) {
+  const page = useManifest().pages.find(({ id }) => id === to.page)
+  if (!page) return children
+  return (
+    <PageLink
+      page={page.id as NamespacedId}
+      params={to.params}
+      {...(page.object?.in === 'query' && to.object
+        ? { search: { [page.object.param]: to.object.id } }
+        : {})}
+      data-testid="assistant-link"
+      onClick={uncoverPage}
+      {...stylex.props(s.link)}
+    >
+      {children}
+    </PageLink>
+  )
+}
+/** while it is written nobody knows yet whether it leads anywhere; it looks as it will */
+const unfollowed = (_: string, words: ReactNode) => <span {...stylex.props(s.link)}>{words}</span>
+
+const Whole = memo(function Whole({
+  text,
+  cites,
+  links,
+}: {
+  text: string
+  cites: readonly Cited[]
+  /** none while it is written */
+  links: readonly Linked[] | undefined
+}) {
+  const leads = useCallback(
+    (address: string, words: ReactNode) => {
+      const to = links?.find((one) => one.address === address)
+      return to ? <Leads to={to}>{words}</Leads> : words
+    },
+    [links],
+  )
   return (
     <Markdown
+      links={links ? leads : unfollowed}
       names={{
         all: cites.map(({ name }) => name),
         draw: (index) => {
@@ -116,6 +171,7 @@ const Whole = memo(function Whole({ text, cites }: { text: string; cites: readon
 })
 
 const NONE: readonly Cited[] = []
+const NOWHERE: readonly Linked[] = []
 
 /**
  * What the assistant says, with the sources it names to be looked at. One
@@ -125,12 +181,14 @@ const NONE: readonly Cited[] = []
 export function Reply({
   text,
   cites = NONE,
+  links,
   writing = false,
   from,
   onShown,
 }: {
   text: string
   cites?: readonly Cited[]
+  links?: readonly Linked[]
   /** there is more of it to come */
   writing?: boolean
   /** how much of it its reader has seen being written; none has to be written again */
@@ -150,7 +208,7 @@ export function Reply({
   if (over)
     return (
       <div {...stylex.props(s.says)}>
-        <Whole text={text} cites={cites} />
+        <Whole text={text} cites={cites} links={links ?? NOWHERE} />
       </div>
     )
   return (
@@ -161,9 +219,9 @@ export function Reply({
     >
       {blocks.map((block, at) =>
         at < blocks.length - 1 ? (
-          <Whole key={at} text={block} cites={cites} />
+          <Whole key={at} text={block} cites={cites} links={links} />
         ) : (
-          <Markdown key={at} wet={beyond}>
+          <Markdown key={at} wet={beyond} links={unfollowed}>
             {block}
           </Markdown>
         ),

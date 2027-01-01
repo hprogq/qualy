@@ -3,7 +3,7 @@
 import { Children, createContext, isValidElement, useContext, useMemo } from 'react'
 import type * as React from 'react'
 import * as stylex from '@stylexjs/stylex'
-import ReactMarkdown, { type Components, type Options } from 'react-markdown'
+import ReactMarkdown, { defaultUrlTransform, type Components, type Options } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { seatOf } from '../lib/xstyle.ts'
@@ -375,6 +375,13 @@ const placed = () => (tree: Block) => {
 
 /** how the names of a text are drawn, by their places in the list it was given */
 const Names = createContext<((index: number) => React.ReactNode) | undefined>(undefined)
+/** what becomes of an address of the caller's own */
+const Links = createContext<
+  ((address: string, words: React.ReactNode) => React.ReactNode) | undefined
+>(undefined)
+/** an address inside the product, which whoever draws the text knows how to follow */
+const isOwn = (address: string) => address.startsWith('page:')
+const addressed = (address: string) => (isOwn(address) ? address : defaultUrlTransform(address))
 
 const isEnd = (style: React.CSSProperties | undefined) => style?.textAlign === 'right'
 
@@ -398,11 +405,15 @@ const components: Components = {
     </li>
   ),
   strong: ({ children }) => <strong {...stylex.props(styles.strong)}>{children}</strong>,
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer noopener" {...stylex.props(styles.link)}>
-      {children}
-    </a>
-  ),
+  a: function Address({ children, href = '' }) {
+    const draw = useContext(Links)
+    if (draw !== undefined && isOwn(href)) return draw(href, children)
+    return (
+      <a href={href} target="_blank" rel="noreferrer noopener" {...stylex.props(styles.link)}>
+        {children}
+      </a>
+    )
+  },
   pre: ({ children }) => <pre {...stylex.props(styles.apart, styles.pre)}>{children}</pre>,
   // a fenced block arrives as <pre><code>; inline code has no <pre> above it
   code: ({ children, className }) =>
@@ -614,6 +625,7 @@ function Markdown({
   variant = 'reply',
   wet,
   names,
+  links,
   className,
   style,
   xstyle,
@@ -622,6 +634,8 @@ function Markdown({
   children: string
   /** names that are more than words, and how each is drawn where it stands in the text */
   names?: { readonly all: readonly string[]; readonly draw: (index: number) => React.ReactNode }
+  /** what an address that is no web address (`page:…`) becomes, around the words it was put on */
+  links?: (address: string, words: React.ReactNode) => React.ReactNode
   /** a reply in a conversation, or a document read from top to bottom */
   variant?: 'reply' | 'document'
   /** it is being written: how far the edge is past its last letter, from 0 on */
@@ -650,13 +664,16 @@ function Markdown({
       )}
     >
       <Names value={names?.draw}>
-        <ReactMarkdown
-          remarkPlugins={whole ? documentPlugins : replying}
-          rehypePlugins={wet === undefined ? plugins : [...plugins, [drying, wet]]}
-          components={whole ? documentComponents : components}
-        >
-          {children}
-        </ReactMarkdown>
+        <Links value={links}>
+          <ReactMarkdown
+            urlTransform={links === undefined ? defaultUrlTransform : addressed}
+            remarkPlugins={whole ? documentPlugins : replying}
+            rehypePlugins={wet === undefined ? plugins : [...plugins, [drying, wet]]}
+            components={whole ? documentComponents : components}
+          >
+            {children}
+          </ReactMarkdown>
+        </Links>
       </Names>
     </div>
   )

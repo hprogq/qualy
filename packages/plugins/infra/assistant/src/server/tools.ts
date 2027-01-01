@@ -6,6 +6,8 @@ import { PLATFORM_TOOLS, refused, type Refused } from '../capability.ts'
 // nothing outside the conversation, so nobody is asked about them.
 
 const sentence = S.String.check(S.isMinLength(1), S.isMaxLength(1000))
+/** as many topics as are read for one question */
+const HELP_AT_ONCE = 4
 const change = S.Int.annotate({ description: 'The number of the change.' })
 
 export const platform = {
@@ -26,21 +28,13 @@ export const platform = {
       ),
     }),
   }),
-  offer_page: Tool.make('offer_page', {
-    description: 'Show the person a button that opens one of the listed pages.',
+  read_help: Tool.make('read_help', {
+    description:
+      'Read how something is done or what something means in Qualy. A topic of the list tells one thing; the id of a page tells everything there is on that page for this person. Take all that the question touches in one call.',
     parameters: S.Struct({
-      page: S.String.annotate({ description: 'The page id from the list.' }),
-      id: S.optional(
-        S.String.annotate({
-          description: 'Which one to open, for a page about one thing that came up here.',
-        }),
-      ),
-      within: S.optional(
-        S.String.annotate({
-          description:
-            'The id of what the page is a part of. Leave it out for the one the person is in now.',
-        }),
-      ),
+      topics: S.Array(
+        S.String.annotate({ description: 'The id of a topic, or of a page, from the lists.' }),
+      ).check(S.isMinLength(1), S.isMaxLength(HELP_AT_ONCE)),
     }),
   }),
   change_status: Tool.make('change_status', {

@@ -4,7 +4,7 @@ import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { RecordedRequest } from '@qualy/plugin-llm/testkit'
-import type { View } from '../src/view.ts'
+import type { Entry, View } from '../src/view.ts'
 import {
   ROOMS,
   begin,
@@ -20,6 +20,7 @@ import {
   sent,
   writes,
 } from './support/engine.ts'
+import { BOOKING_HELP } from './support/help.ts'
 import { NORTH, SOUTH } from './support/kinds.ts'
 import { installWords } from './support/rooms.ts'
 
@@ -29,6 +30,10 @@ import { installWords } from './support/rooms.ts'
 beforeAll(installWords)
 
 const search = (query = '') => call('search_rooms', { query })
+
+/** where the replies of a conversation lead */
+const linked = (view: { readonly entries?: readonly Entry[] | null }) =>
+  view.entries?.flatMap((entry) => (entry.kind === 'text' ? entry.links : [])) ?? []
 
 describe.runIf(postgresAvailable)('a turn', () => {
   it.each([
@@ -428,22 +433,24 @@ describe.runIf(postgresAvailable)('a turn', () => {
     )
   })
 
-  it('offers pages that can be opened, and only those', async () => {
+  it('leads to pages that can be opened, and only to those', async () => {
     let booking = ''
-    const offer = (page: string, id?: string) =>
-      call('offer_page', { page, ...(id === undefined ? {} : { id }) })
+    const to = (page: string, more = '') => `[看](page:${page}${more})`
     const provider = script(
       () =>
-        calls(
-          offer('rooms/list'),
-          offer('rooms/booking'),
-          offer('rooms/booking', '0199a0b0-0000-7000-8000-000000000000'),
-          offer('rooms/floor'),
-          offer('rooms/admin'),
+        writes(
+          [
+            to('rooms/list'),
+            // never named in the conversation, so it was made up
+            to('rooms/booking', '?id=0199a0b0-0000-7000-8000-000000000000'),
+            to('rooms/booking'),
+            to('rooms/floor'),
+            to('rooms/admin'),
+            to('rooms/nowhere'),
+          ].join(' '),
         ),
-      writes('在页面上看。'),
       () => calls(call('read_booking', { id: booking })),
-      () => ({ ...calls(offer('rooms/booking', booking)), content: '可以在这里改。' }),
+      () => writes(`可以在${to('rooms/booking', `?id=${booking}`)}改。`),
     )
     await run(
       provider,
@@ -451,64 +458,101 @@ describe.runIf(postgresAvailable)('a turn', () => {
         const { say, book } = yield* begin()
         booking = yield* book('二楼小会议室', '周四')
         const here = yield* say('在哪里看？', {
-          page: { id: 'rooms/floor', params: { floor: '2', side: 'east', booking } },
+          page: { id: 'rooms/list', params: {} },
         })
-        // the one they are at fills in what no model could know
-        expect(here.entries?.filter(({ kind }) => kind === 'page')).toMatchObject([
-          { page: 'rooms/list', params: {} },
-          { page: 'rooms/booking', params: { bookingId: booking }, object: { id: booking } },
-          { page: 'rooms/floor', params: { floor: '2', side: 'east' }, object: null },
+        // the one that is open leads nowhere new
+        expect(linked(here)).toEqual([])
+        const there = yield* say('打开那个预订', { ability: ROOMS })
+        expect(linked(there)).toMatchObject([
+          {
+            address: `page:rooms/booking?id=${booking}`,
+            page: 'rooms/booking',
+            params: { bookingId: booking },
+            object: { type: 'booking', id: booking },
+          },
         ])
-        const answers = sent(provider.requests[1]!).said.slice(-5)
-        expect(answers[2]).toContain('"error":"cannot-open"')
-        expect(answers[4]).toContain('"error":"unknown-page"')
-        const after = yield* say('打开那个预订')
-        // a button with a sentence to it is an answer: nobody is asked again
-        expect(kindsIn(after).slice(-4)).toEqual(['user', 'step done', 'text', 'page'])
-        expect(provider.used).toBe(4)
       }),
     )
   })
 
-  it('offers a screen of something for the one they are in, or for the one that was named', async () => {
-    const offer = (more: object = {}) => call('offer_page', { page: 'rooms/office', ...more })
+  it('fills in what no model could know from where they are', async () => {
+    let booking = ''
     const provider = script(
-      () =>
-        calls(
-          offer(),
-          offer({ id: 'room-7' }),
-          offer({ within: SOUTH }),
-          offer({ id: 'room-9' }),
-          offer({ within: 'west' }),
-        ),
-      writes('在页面上看。'),
-      () => calls(offer(), offer({ within: SOUTH, id: 'room-7' })),
-      writes('好的。'),
+      writes('[列表](page:rooms/list)、[预订](page:rooms/booking)、[平面图](page:rooms/floor)'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say, book } = yield* begin()
+        booking = yield* book('二楼小会议室', '周四')
+        const view = yield* say('在哪里看？', {
+          page: { id: 'rooms/floor', params: { floor: '2', side: 'east', booking } },
+        })
+        expect(linked(view)).toMatchObject([
+          { page: 'rooms/list', params: {}, object: null },
+          { page: 'rooms/booking', params: { bookingId: booking }, object: { id: booking } },
+        ])
+      }),
+    )
+  })
+
+  it('leads to a screen of the thing they are in, or of the one that was named', async () => {
+    const to = (more = '') => `[看](page:rooms/office${more})`
+    const all = ['', '?id=room-7', `?within=${SOUTH}`, '?id=room-9', '?within=west'].map(to)
+    const provider = script(writes(all.join(' ')), writes(all.join(' ')))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        const office = (officeId: string, room?: string) => ({
+          page: 'rooms/office',
+          params: { officeId },
+          object: room === undefined ? null : { type: 'room', id: room },
+        })
+        const offered = (view: Effect.Success<ReturnType<typeof say>>) =>
+          linked(view).map(({ address: _, ...link }) => link)
+        const inside = yield* say(`room-7 和 ${SOUTH} 在哪里看？`, {
+          page: { id: 'rooms/office', params: { officeId: NORTH } },
+        })
+        // one that never came up was made up, and the office is opened without
+        // it; the office they have open is not opened again
+        expect(offered(inside)).toEqual([office(NORTH, 'room-7'), office(SOUTH)])
+        const outside = yield* say('再打开一次')
+        expect(offered(outside).slice(2)).toEqual([office(SOUTH)])
+      }),
+    )
+  })
+
+  it('reads how something is done, as far as the one who asks can do it', async () => {
+    const provider = script(
+      () => calls(call('read_help', { topics: [BOOKING_HELP, 'rooms/how-to-close'] })),
+      () => calls(call('read_help', { topics: ['rooms/administration', 'rooms/admin'] })),
+      () => calls(call('read_help', { topics: ['rooms/list'] })),
+      writes('在[我的预订](page:rooms/list)页新建。'),
     )
     await run(
       provider,
       Effect.gen(function* () {
         const { say } = yield* begin()
-        const inside = yield* say(`room-7 和 ${SOUTH} 在哪里看？`, {
-          page: { id: 'rooms/office', params: { officeId: NORTH } },
-        })
-        const office = (officeId: string, room?: string) => ({
-          kind: 'page',
-          page: 'rooms/office',
-          params: { officeId },
-          object: room ?? null,
-        })
-        const offered = (view: typeof inside) =>
-          view.entries?.filter(({ kind }) => kind === 'page').map(({ id: _, ...page }) => page)
-        // a room is named by its id alone, so its button only says which page
-        expect(offered(inside)).toEqual([office(NORTH), office(NORTH), office(SOUTH)])
-        const answers = sent(provider.requests[1]!).said.slice(-5)
-        // one that never came up was made up, and is not opened in its place
-        expect(answers[3]).toContain('"needs":["id (room)"]')
-        expect(answers[4]).toContain('"needs":["within (office)"]')
-        const outside = yield* say('再打开一次')
-        expect(offered(outside)?.slice(3)).toEqual([office(SOUTH)])
-        expect(sent(provider.requests[3]!).said.at(-2)).toContain('"needs":["within (office)"]')
+        const view = yield* say('怎样预订？')
+        // it is looked up, not done: no line says so
+        expect(kindsIn(view)).toEqual(['user', 'text'])
+        expect(linked(view)).toMatchObject([{ page: 'rooms/list' }])
+        const [first, second, third, fourth] = provider.requests
+        expect(JSON.stringify(first)).toContain(`- ${BOOKING_HELP} | 预订会议室`)
+        expect(JSON.stringify(first)).not.toContain('rooms/how-to-close')
+        const read = sent(second!).said.at(-1)!
+        expect(read).toContain('press “新建预订”.')
+        expect(read).not.toContain('Nobody here may')
+        // a part that takes more than they have is left out, and one of several is enough
+        expect(read).not.toContain('关闭')
+        expect(read).toContain('Ask here for a free one.')
+        expect(sent(third!).said.at(-1)).toContain('"error":"unknown-topic"')
+        // a whole page is its topics, and what others have put on it for this reader
+        const page = sent(fourth!).said.at(-1)!
+        expect(page).toContain('# 预订会议室')
+        expect(page).toContain('- “同事” shows who is in.')
+        expect(page).not.toContain('Nobody here')
       }),
     )
   })

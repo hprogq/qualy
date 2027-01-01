@@ -6,7 +6,7 @@ import type { AbilityCatalog } from '../capability.ts'
 import { changesIn } from './changes.ts'
 import type { Message } from './db.ts'
 import { decode, encode, gateOf, resultPart } from './log.ts'
-import { SYSTEM, facts, type AbilityFact, type PageFact } from './prompt.ts'
+import { SYSTEM, facts, type AbilityFact, type HelpFact, type PageFact } from './prompt.ts'
 import { PLATFORM, isPlatform, toolBytes } from './tools.ts'
 import type { Summary } from './work.ts'
 
@@ -87,6 +87,7 @@ export const transcript = (input: {
   readonly rows: readonly Message[]
   readonly abilities: readonly AbilityFact[]
   readonly pages: readonly PageFact[]
+  readonly help: readonly HelpFact[]
   /** what this conversation went on from */
   readonly carried?: Summary | undefined
   readonly catalog: AbilityCatalog
@@ -95,7 +96,7 @@ export const transcript = (input: {
   readonly declined: ReadonlySet<string>
   readonly locale: SupportedLocale
 }): Transcript => {
-  const { rows, abilities, pages, carried, catalog, standing, declined, locale } = input
+  const { rows, abilities, pages, help, carried, catalog, standing, declined, locale } = input
   const usable = (code: string) => catalog.abilities.has(code) && !!standing.get(code)?.usable
   const readable = (code: string | undefined): code is string =>
     code !== undefined && usable(code) && !!standing.get(code)?.allowed && !declined.has(code)
@@ -168,7 +169,9 @@ export const transcript = (input: {
     Prompt.makeMessage('system', { content: SYSTEM }),
     Prompt.makeMessage('user', {
       content: [
-        Prompt.makePart('text', { text: facts({ locale, abilities, pages, carried: brought }) }),
+        Prompt.makePart('text', {
+          text: facts({ locale, abilities, pages, help, carried: brought }),
+        }),
       ],
     }),
     ...history,

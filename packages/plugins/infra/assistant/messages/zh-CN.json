@@ -55,6 +55,14 @@
   "answerNow": "回答",
   "asked": "助手的提问",
   "preparingQuestions": "正在准备问题",
+  "readingHelp": "正在查阅使用说明",
+  "askPage": "介绍本页功能",
+  "askPageSays": "请介绍“{page}”页面有哪些功能，分别怎样使用。",
+  "askPageHint": "有哪些功能，怎样使用",
+  "offersPage": "了解“{page}”的功能和操作",
+  "searchHistory": "搜索对话",
+  "noneFound": "没有找到相关对话",
+  "lastWeek": "最近 7 天",
   "previous": "上一题",
   "next": "下一题",
   "position": "{at} / {count}",
@@ -175,5 +183,7 @@
   "placed": "{name}，{position}",
   "closedOpen": "尚未全部完成，发送新消息可以继续。",
   "closedFull": "尚未全部完成，可以在新对话中继续。",
-  "closedStill": "没有得到新的结果，请补充说明后重试。"
+  "closedStill": "没有得到新的结果，请补充说明后重试。",
+  "toLeft": "停靠到左侧",
+  "toRight": "停靠到右侧"
 }

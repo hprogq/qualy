@@ -59,8 +59,6 @@ export interface AbilityOptions<Operations extends string> extends Omit<
   readonly terms?: Readonly<Record<string, Text>>
   /** completes “I can help you …” on a page that nothing was declared for, in a word or two */
   readonly offers: Text
-  /** what to begin with on such a page */
-  readonly asks?: readonly Ask[]
 }
 
 /** Something to begin with, offered where nothing has been said yet. */
@@ -542,7 +540,7 @@ export const operationId = (ability: string, operation: string): string => `${ab
 const capability = <const Operations extends string>(
   options: AbilityOptions<Operations>,
 ): Ability<Operations> => {
-  const { objects, operations, guide, terms, offers, asks, ...declared } = options
+  const { objects, operations, guide, terms, offers, ...declared } = options
   const { code } = options
   const declaration: AiConversation = {
     kind: 'conversation',
@@ -607,7 +605,7 @@ export const AbilityDeclarations = ExtensionPoint.make<AbilityTools>(
 export const PLATFORM_TOOLS = [
   'open_ability',
   'ask_user',
-  'offer_page',
+  'read_help',
   'change_status',
   'withdraw_change',
 ] as const

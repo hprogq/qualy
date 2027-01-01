@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { CheckIcon } from 'lucide-react'
 import { AiStar } from '@qualy/ui/ai-star'
@@ -18,7 +18,12 @@ const READ_MS = 420
 const LEAVES_MS = 180
 
 const leaving = stylex.keyframes({
-  to: { opacity: 0, filter: 'blur(6px)', transform: 'translateY(-5px)' },
+  to: { opacity: 0, filter: 'blur(5px)', transform: 'translateY(-4px)' },
+})
+// the new words are there to be read while the old ones are still going: at no
+// moment is the line empty
+const coming = stylex.keyframes({
+  from: { opacity: 0.5, filter: 'blur(3px)', transform: 'translateY(4px)' },
 })
 const sweeping = stylex.keyframes({
   from: { maskPosition: '100% 0' },
@@ -51,6 +56,11 @@ const s = stylex.create({
   },
   words: { display: 'flex', minWidth: 0, gridArea: '1 / 1', gap: 7 },
   lead: { flexShrink: 0 },
+  now: {
+    animationName: { default: coming, [panel.still]: 'none' },
+    animationDuration: '260ms',
+    animationTimingFunction: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
+  },
   old: {
     opacity: { default: null, [panel.still]: 0 },
     animationName: { default: leaving, [panel.still]: 'none' },
@@ -140,7 +150,7 @@ function Changing({ name, children }: { name: string; children: ReactNode }) {
           {old.children}
         </span>
       )}
-      <span key={name} {...stylex.props(s.words, shared.sharp)}>
+      <span key={name} {...stylex.props(s.words, s.now)}>
         {children}
       </span>
     </span>
@@ -148,12 +158,22 @@ function Changing({ name, children }: { name: string; children: ReactNode }) {
 }
 
 /** the one line that says what is going on, for as long as anything is */
-export function LiveLine({ current }: { current: Current | null }) {
+export function LiveLine({
+  current,
+  doing,
+}: {
+  current: Current | null
+  /** keeps what it says, for the line that comes of it */
+  doing: RefObject<string>
+}) {
   const label = current?.label ?? m.sending()
   const [{ words, object, by }, name] = useHeld(
     { words: label, object: current?.object ?? null, by: current?.by ?? null },
     `${label} ${current?.object?.name ?? current?.by ?? ''}`,
   )
+  useLayoutEffect(() => {
+    doing.current = words
+  }, [doing, words])
   return (
     <div data-testid="assistant-current" role="status" {...stylex.props(s.line)}>
       <span aria-hidden {...stylex.props(s.glyph)}>

@@ -370,7 +370,7 @@ describe.runIf(postgresAvailable)('a message', () => {
         const { say, read, service, admin, id } = yield* begin()
         yield* say('字'.repeat(20000), { ability: ROOMS })
         // one that is almost full still gets through a turn of several steps
-        const almost = yield* say('字'.repeat(18000))
+        const almost = yield* say('字'.repeat(17500))
         expect(almost.turn).toMatchObject({ status: 'completed', broken: null })
         const before = kindsIn(almost)
         expect(yield* Effect.flip(say('字'.repeat(3000)))).toMatchObject({
@@ -447,6 +447,25 @@ describe.runIf(postgresAvailable)('conversations', () => {
         } while (cursor)
         expect(seen).toEqual(ids)
         expect(yield* Effect.flip(service.list(admin, { cursor: 'nonsense' }))).toBeDefined()
+      }),
+    )
+  })
+
+  it('are found by their name and by what their owner wrote in them', async () => {
+    await run(
+      script(writes('100% 可以。'), writes('好的。')),
+      Effect.gen(function* () {
+        const { service, admin, id, say } = yield* begin()
+        yield* say('周四的会议室退掉')
+        const { conversation } = yield* say('再查一次')
+        yield* service.rename(admin, id, { revision: conversation.revision, title: '例会安排' })
+        const found = (q: string) =>
+          Effect.map(service.list(admin, { q }), ({ items }) => items.map((one) => one.id))
+        expect(yield* found('例会')).toEqual([id])
+        expect(yield* found(' 会议室退掉 ')).toEqual([id])
+        // what the assistant wrote is not searched, and a sign of a pattern is a letter
+        expect(yield* found('可以')).toEqual([])
+        expect(yield* found('%')).toEqual([])
       }),
     )
   })

@@ -17,6 +17,7 @@ import {
 } from '../capability.ts'
 import { USE } from '../permissions.ts'
 import { FEATURE, latest, owned, refuse, type Message } from './db.ts'
+import { makeHelp } from './help.ts'
 import { gateOf, spokeAt } from './log.ts'
 import type { PageFact } from './prompt.ts'
 import { transcript, type Standing } from './transcript.ts'
@@ -39,6 +40,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
   const manifest = yield* UiManifest
   const authorizer = yield* UiAuthorizer
   const withDb = yield* withDatabase
+  const helping = yield* makeHelp
 
   const opened = new Set(features.capabilities(FEATURE).map(({ code }) => code))
   for (const code of new Set([...opened, ...catalog.abilities.keys()])) {
@@ -159,6 +161,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
   ) {
     const abilities = yield* access(as, locale)
     const pages = yield* pagesOf(as, locale)
+    const help = yield* helping.topicsFor(as, locale, pages)
     const standing = standingOf(abilities)
     const declined = declinedIn(rows)
     return {
@@ -166,6 +169,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
         rows,
         abilities,
         pages,
+        help,
         carried: work.carried,
         catalog,
         standing,
@@ -175,6 +179,14 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
       abilities,
       standing,
       pages,
+      /** what a topic says, or all there is to say of a page */
+      helpOn: (id: string) => {
+        // a topic may be called as its page is, and the page is the more of the two
+        const page = pages.find((one) => one.id === id)
+        if (page) return helping.pageFor(as, locale, page, help)
+        const topic = help.find((one) => one.id === id)
+        return Effect.succeed(topic && { topic: id, title: topic.title, text: topic.text })
+      },
       declined,
     }
   })
@@ -196,6 +208,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
     standingOf,
     may,
     compose,
+    helping,
   }
 })
 export type Core = Effect.Success<ReturnType<typeof makeCore>>

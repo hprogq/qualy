@@ -1,22 +1,11 @@
-import { Fragment, type ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowRightIcon } from 'lucide-react'
-import { Button } from '@qualy/ui/button'
-import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
-import type { NamespacedId } from '@qualy/ui-contract'
-import { PageLink, uncoverPage, useManifest } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { ChangeEntry, Entry } from '../view.ts'
 import { Reply } from './Reply.tsx'
 import { Asked, Sent } from './Said.tsx'
 import { shared } from './shared.styles.ts'
 import { StepList, type Line } from './Steps.tsx'
-
-const s = stylex.create({
-  offer: { display: 'flex' },
-  offered: { maxWidth: '100%', height: 34, borderRadius: 9 },
-  about: { fontWeight: 400, color: t.mutedForeground },
-})
 
 const GATES = {
   allow: m.gateAllowed,
@@ -77,37 +66,12 @@ const blocksOf = (entries: readonly Entry[]): readonly Block[] => {
   return blocks
 }
 
-/** a page the assistant leads to, by the name it has in this product */
-function Offer({ entry }: { entry: Extract<Entry, { kind: 'page' }> }) {
-  const page = useManifest().pages.find(({ id }) => id === entry.page)
-  // only a page with a name is offered; one the reader may no longer open is not
-  if (!page?.title) return null
-  return (
-    <div {...stylex.props(s.offer)}>
-      <Button asChild size="sm" variant="outline" {...stylex.props(s.offered)}>
-        <PageLink
-          page={page.id as NamespacedId}
-          params={entry.params}
-          {...(page.object?.in === 'query' && entry.object?.id
-            ? { search: { [page.object.param]: entry.object.id } }
-            : {})}
-          unavailable={null}
-          onClick={uncoverPage}
-        >
-          <span {...stylex.props(shared.clip)}>{page.title}</span>
-          {entry.object && <span {...stylex.props(shared.clip, s.about)}>{entry.object.name}</span>}
-          <ArrowRightIcon size={14} aria-hidden />
-        </PageLink>
-      </Button>
-    </div>
-  )
-}
-
 export function Timeline({
   entries,
   going,
   isFresh,
   seen,
+  doing,
   permission,
   change,
   onFile,
@@ -119,6 +83,8 @@ export function Timeline({
   isFresh: (id: string) => boolean
   /** how much of a reply was read while it was written, if it was */
   seen: (text: string) => number | undefined
+  /** the words that last said what was going on, which the line that comes of it goes on from */
+  doing: RefObject<string>
   /** asks the reader about an ability, at the place it came up */
   permission: ReactNode
   change: (entry: ChangeEntry) => ReactNode
@@ -147,6 +113,7 @@ export function Timeline({
             key={block.id}
             text={block.text}
             cites={block.cites}
+            links={block.links}
             from={isFresh(block.id) ? seen(block.text) : undefined}
           />
         )
@@ -157,6 +124,7 @@ export function Timeline({
           <StepList
             key={block.id}
             lines={block.lines}
+            doing={doing}
             going={going && at === blocks.length - 1}
             fresh={(line) => isFresh(block.lines[line]!.id)}
           />
@@ -172,12 +140,6 @@ export function Timeline({
           <div key={block.id} {...stylex.props(comes)}>
             {change(block)}
           </div>
-        )
-      case 'page':
-        return (
-          <Fragment key={block.id}>
-            <Offer entry={block} />
-          </Fragment>
         )
     }
   })

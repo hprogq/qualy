@@ -3,7 +3,7 @@ import { Prompt } from 'effect/ai'
 import { sql } from 'kysely'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { connectionLedger, DEFAULT_CONNECTION_LIMITS } from '@qualy/api-kit/live-seats'
-import { cursorUnusable, pageSize } from '@qualy/api-kit/schema'
+import { cursorUnusable, likeContains, pageSize } from '@qualy/api-kit/schema'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
@@ -591,7 +591,12 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
 
   const list = (
     as: Principal,
-    query: { readonly cursor?: string | undefined; readonly limit?: string | undefined },
+    query: {
+      readonly cursor?: string | undefined
+      readonly limit?: string | undefined
+      /** words that stand in its title, or in what its owner wrote */
+      readonly q?: string | undefined
+    },
   ) =>
     tx(
       as,
@@ -599,6 +604,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         const size = pageSize(query.limit, 20)
         const cursor = readQueryCursor(query.cursor, PAGE, ['timestamp', 'uuid'])
         if (cursor === null) return yield* cursorUnusable()
+        const sought = query.q?.trim() ?? ''
         const rows = yield* db.query((k) =>
           k
             .selectFrom('AssistantConversation')
@@ -606,6 +612,29 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             .where('tenantId', '=', as.tenantId)
             .where('ownerId', '=', as.userId)
             .where('deletedAt', 'is', null)
+            .$if(sought !== '', (q) =>
+              q.where((eb) =>
+                eb.or([
+                  eb('title', 'ilike', likeContains(sought)),
+                  eb.exists(
+                    eb
+                      .selectFrom('AssistantMessage as said')
+                      .select('said.id')
+                      .whereRef('said.tenantId', '=', 'AssistantConversation.tenantId')
+                      .whereRef('said.conversationId', '=', 'AssistantConversation.id')
+                      .where('said.role', '=', 'user')
+                      // alone it is kept as the text itself, and beside what goes along with it
+                      .where(
+                        sql<boolean>`coalesce(
+                          said.artifact->>'text',
+                          said.parts #>> '{content,0,content}',
+                          ''
+                        ) ilike ${likeContains(sought)}`,
+                      ),
+                  ),
+                ]),
+              ),
+            )
             .$if(cursor !== undefined, (q) =>
               q.where(
                 sql<boolean>`(last_active_at,id)<(${cursor![0]}::timestamptz,${cursor![1]}::uuid)`,
@@ -617,7 +646,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             .execute(),
         )
         const listed = rows.slice(0, size)
-        // what tells one from another: what waits in it, and where it was about
+        // what tells one from another: what waits in it
         const told = listed.length
           ? yield* db.query((k) =>
               k
@@ -629,14 +658,6 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                     select count(*) from jsonb_array_elements(said.artifact->'change'->'lines') line
                     where not line ?| array['left', 'done']
                   )) filter (where said.status = 'pending'), 0)::int`.as('waits'),
-                  sql<string | null>`(array_agg(
-                    coalesce(
-                      said.artifact->'page'->'object'->>'name',
-                      said.artifact->'page'->'proposed'->>'name',
-                      said.artifact->'page'->>'title'
-                    )
-                    order by said.sequence desc
-                  ) filter (where said.role = 'user' and said.artifact ? 'page'))[1]`.as('where'),
                 ])
                 .where('said.tenantId', '=', as.tenantId)
                 .where(
@@ -668,7 +689,6 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           return {
             ...summary(row),
             waits: (known?.waits ?? 0) + (asking.some(({ id }) => id === row.id) ? 1 : 0),
-            where: known?.where ?? null,
           }
         })
         const last = items.at(-1)
@@ -952,6 +972,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     file,
     abilities: abilitiesOf,
     usable,
+    /** how things are done on these pages, as far as this person may do them */
+    help: core.helping.topicsFor,
     withhold,
     prepareText,
     completeText,

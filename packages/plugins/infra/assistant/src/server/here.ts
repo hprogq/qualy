@@ -3,7 +3,9 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import { Plugin } from '@qualy/plugin-kit'
 import { UiObjects } from '@qualy/plugin-ui-registry/objects'
 import type { Principal } from '@qualy/rbac-contract'
-import { render, type Text } from '@qualy/text'
+import { render, text, type Text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
+import type * as M from '#messages'
 import { PlaceDeclarations, type DeclaredPlaces, type PlaceAsk } from '../capability.ts'
 import type { Where } from '../input.ts'
 import type { Here } from '../view.ts'
@@ -12,6 +14,8 @@ import { openedPage } from './where.ts'
 
 // What the assistant can do for somebody where they are, which is what an
 // empty conversation opens on (docs/architecture/assistant.md, 3.5).
+
+const m = messageRefs<typeof M>(import.meta.url)
 
 /** more to choose from than this is a menu, and nobody reads it */
 const ASKS = 4
@@ -65,7 +69,8 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
 ) {
   const reader = { principal, locale }
   const say = (words: Text) => render(words, { locale })
-  const abilities = yield* (yield* Conversations).usable(principal, locale)
+  const conversations = yield* Conversations
+  const abilities = yield* conversations.usable(principal, locale)
   const opened = page === undefined ? undefined : yield* openedPage(reader, { id: page, params })
   const { object } = opened ?? {}
   const places = yield* Places
@@ -82,7 +87,7 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
       }
     : null
   const wire = (
-    ability: string,
+    ability: string | null,
     { icon, label, says = label, hint, fill, wants, material }: PlaceAsk,
     due = false,
   ) => ({
@@ -97,14 +102,22 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
   })
   const listed = (words: readonly Text[]) =>
     new Intl.ListFormat(locale, { type: 'conjunction' }).format(words.map(say))
-  if (!here.length)
-    return {
-      about,
-      offers: listed(abilities.map(({ offers }) => offers)),
-      asks: inTurn(
-        abilities.map(({ code, asks = [] }) => asks.map((ask) => wire(code, ask))),
-      ).slice(0, ASKS),
-    } satisfies Omit<Here, 'reader'>
+  // how the page is used is always something to ask about, where that is told
+  const help = opened ? yield* conversations.help(principal, locale, [opened]) : []
+  const title = opened?.title ?? ''
+  const told = help.length
+    ? [
+        ...help.flatMap(({ ask }) =>
+          ask ? [wire(null, { icon: 'list-checks', label: ask })] : [],
+        ),
+        wire(null, {
+          icon: 'book-open-text',
+          label: text(m.askPage),
+          says: text(m.askPageSays, { page: title }),
+          hint: text(m.askPageHint),
+        }),
+      ]
+    : []
   const thing = { id: object?.id ?? '', within: opened?.within?.id }
   const asked = yield* Effect.forEach(here, ({ ability, asks }) =>
     Effect.map(
@@ -120,11 +133,20 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
       (all) => all.flat(),
     ),
   )
+  const offers = here.flatMap(({ offers }) => offers?.(about?.name ?? '') ?? [])
   return {
     about,
-    offers: listed(here.flatMap(({ offers }) => offers?.(about?.name ?? '') ?? [])),
-    asks: inTurn(asked)
-      .toSorted((a, b) => Number(b.due) - Number(a.due))
-      .slice(0, ASKS),
+    // what it can do by itself, where the page has nothing of its own
+    offers: offers.length
+      ? listed(offers)
+      : listed([
+          ...(told.length ? [text(m.offersPage, { page: title })] : []),
+          ...(told.length ? [] : abilities.map(({ offers }) => offers)),
+        ]),
+    // what is done here comes before how: and a page that nobody has anything to say of has none
+    asks: [...inTurn(asked).toSorted((a, b) => Number(b.due) - Number(a.due)), ...told].slice(
+      0,
+      ASKS,
+    ),
   } satisfies Omit<Here, 'reader'>
 })

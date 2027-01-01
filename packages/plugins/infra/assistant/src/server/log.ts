@@ -12,11 +12,11 @@ import { Reference } from './work.ts'
 // what the platform has to know again later, lies beside them in `artifact`:
 //
 //   user       what was typed, when something was sent along with it
-//   assistant  nothing for a reply of the model's. Otherwise that it was cut
-//              off, or the platform put it there: a reply held until its reader
-//              allows an ability, one step that was stopped, or something said
-//              in the model's place
-//   tool       how a call came out, a page that was offered, or a change
+//   assistant  nothing for a reply of the model's, or the pages that it leads
+//              to. Otherwise that it was cut off, or the platform put it there:
+//              a reply held until its reader allows an ability, one step that
+//              was stopped, or something said in the model's place
+//   tool       how a call came out, or a change
 //
 // A change is the one thing whose row says something new later on, and it
 // says that beside the message, never in it (changes.ts).
@@ -85,14 +85,16 @@ export interface Stopped {
   readonly step: Step
 }
 
-/** a page that was offered, with what it needs to be opened and the one thing to open there */
-export const Offer = S.Struct({
+/** a page a reply leads to, with what it needs to be opened and the one thing to open there */
+const Link = S.Struct({
   page: S.String,
   params: S.Record(S.String, S.String),
   object: S.optional(Place),
 })
-export type Offer = typeof Offer.Type
-const isOffer = S.is(Offer)
+export type Link = typeof Link.Type
+/** by the address each was written with */
+const Linked = S.Struct({ links: S.Record(S.String, Link) })
+const isLinked = S.is(Linked)
 
 /**
  * How a call of an ability's tool came out. `corrected` never got to run: what
@@ -106,10 +108,9 @@ export const gateOf = ({ artifact }: Kept): Gate | undefined =>
 export const isCut = ({ artifact }: Kept): boolean => artifact?.['cut'] === true
 export const stoppedOf = ({ artifact }: Kept): Stopped | undefined =>
   artifact?.['stopped'] as Stopped | undefined
-export const offerOf = ({ artifact }: Kept): Offer | undefined => {
-  const offer = artifact?.['offer']
-  return isOffer(offer) ? offer : undefined
-}
+const NO_LINKS: Readonly<Record<string, Link>> = {}
+export const linksOf = ({ artifact }: Kept): Readonly<Record<string, Link>> =>
+  isLinked(artifact) ? artifact.links : NO_LINKS
 export const cameOf = ({ artifact }: Kept): Came | undefined =>
   artifact?.['came'] as Came | undefined
 
@@ -173,7 +174,7 @@ export const spokeAt = (rows: readonly Pick<Message, 'role' | 'parts' | 'sequenc
 
 /** a step of the model's own, among the rows it did not write */
 export const isReply = ({ role, artifact }: Pick<Message, 'role' | 'artifact'>): boolean =>
-  role === 'assistant' && artifact === null
+  role === 'assistant' && (artifact === null || isLinked(artifact))
 
 /** so many steps in a row may bring nothing new: one is a slip, and is put right */
 const STILL = 2

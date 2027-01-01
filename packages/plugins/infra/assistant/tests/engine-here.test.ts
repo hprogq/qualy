@@ -50,29 +50,53 @@ describe.runIf(postgresAvailable)('the page somebody has open', () => {
           params: { bookingId: yield* book('二楼小会议室', '周四') },
         }
         const before = yield* hereFor(admin, LOCALE, at)
-        expect(labels(before)).toEqual(['读取预订', '调整预订时间'])
+        expect(labels(before)).toEqual([
+          '读取预订',
+          '调整预订时间',
+          '怎样预订会议室？',
+          '介绍本页功能',
+        ])
         // what is to be said first is asked for, and not sent as it is
-        expect(before.asks.map(({ write }) => write)).toEqual([null, { fill: '', wants: '时间' }])
+        expect(before.asks.map(({ write }) => write).slice(0, 2)).toEqual([
+          null,
+          { fill: '', wants: '时间' },
+        ])
         waits.late = true
         const late = yield* hereFor(admin, LOCALE, at)
-        expect(labels(late)).toEqual(['处理已过期的预订', '读取预订', '调整预订时间'])
-        expect(late.asks.map(({ due }) => due)).toEqual([true, false, false])
-        // a page without anything of its own has what every ability begins with
+        expect(labels(late)).toEqual([
+          '处理已过期的预订',
+          '读取预订',
+          '调整预订时间',
+          '怎样预订会议室？',
+        ])
+        expect(late.asks.map(({ due }) => due)).toEqual([true, false, false, false])
+        // a page no ability has anything for is explained itself, as far as they may use it
         const list = yield* hereFor(admin, LOCALE, { page: 'rooms/list' })
         expect(list).toMatchObject({
           about: { name: 'My bookings' },
-          offers: '查会议室、预订和改期和look a colleague up',
-          asks: [{ ability: ROOMS, label: '明天下午哪间会议室有空？', hint: '查看空闲时间' }, {}],
+          offers: '了解“My bookings”的功能和操作',
+          asks: [
+            { ability: null, label: '怎样预订会议室？', write: null },
+            {
+              ability: null,
+              label: '介绍本页功能',
+              says: '请介绍“My bookings”页面有哪些功能，分别怎样使用。',
+            },
+          ],
         })
-        // and so has one that is not theirs, about which nothing is said
+        // one that is not theirs has nothing, and nothing is made up for it
         for (const page of ['rooms/admin', 'nowhere/at-all', undefined])
-          expect(yield* hereFor(admin, LOCALE, { page })).toEqual({ ...list, about: null })
-        // what is closed is offered nowhere
+          expect(yield* hereFor(admin, LOCALE, { page })).toEqual({
+            about: null,
+            offers: '查会议室、预订和改期和look a colleague up',
+            asks: [],
+          })
+        // what is closed is offered nowhere, and how the page is used is still told
         yield* change({ kind: 'close', capabilities: [ROOMS] })
-        expect(yield* hereFor(admin, LOCALE, at)).toMatchObject({
-          offers: 'look a colleague up',
-          asks: [],
-        })
+        expect(labels(yield* hereFor(admin, LOCALE, at))).toEqual([
+          '怎样预订会议室？',
+          '介绍本页功能',
+        ])
         expect(PEOPLE).toBe('people.directory')
       }),
     )

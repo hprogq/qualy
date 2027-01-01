@@ -23,6 +23,8 @@ export interface Dock {
   readonly width: number
   /** what the reader chose; without it, by how much room there is */
   readonly form?: Form | undefined
+  /** the corner it rests in while it lies over the page, where that is not the right one */
+  readonly side?: 'left' | undefined
   readonly conversation?: string | undefined
 }
 
@@ -39,19 +41,25 @@ export function dockOf(header: string | undefined): Dock {
     .map((part) => part.trim())
     .find((part) => part.startsWith(`${DOCK_COOKIE}=`))
     ?.slice(DOCK_COOKIE.length + 1)
-  const match = /^(open|closed)\.(\d{3})(?:\.(dock|half))?(?:\.([0-9a-f-]{36}))?$/.exec(value ?? '')
+  const match =
+    /^(open|closed)\.(\d{3})(?:\.(dock|half))?(?:\.(left))?(?:\.([0-9a-f-]{36}))?$/.exec(
+      value ?? '',
+    )
   if (match === null) return DEFAULT_DOCK
   return {
     open: match[1] === 'open',
     width: widthOf(Number(match[2])),
     ...(match[3] ? { form: match[3] as Form } : {}),
-    ...(match[4] ? { conversation: match[4] } : {}),
+    ...(match[4] ? { side: 'left' } : {}),
+    ...(match[5] ? { conversation: match[5] } : {}),
   }
 }
 
 /** the cookie's value for a dock */
-export const dockValue = ({ open, width, form, conversation }: Dock) =>
-  [open ? 'open' : 'closed', String(widthOf(width)), form, conversation].filter(Boolean).join('.')
+export const dockValue = ({ open, width, form, side, conversation }: Dock) =>
+  [open ? 'open' : 'closed', String(widthOf(width)), form, side, conversation]
+    .filter(Boolean)
+    .join('.')
 
 /** where a conversation's whole thread is kept, for the panel and the server alike */
 export const threadKey = (id: string) => ['assistant', 'thread', id] as const

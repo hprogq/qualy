@@ -10,7 +10,6 @@ import {
 } from '@qualy/plugin-assessment-formula/plugin'
 import { formulaTerms } from '@qualy/plugin-assessment-formula/terms'
 import { assessmentTerms } from '@qualy/plugin-assessment/terms'
-import { asks } from './asks.ts'
 import {
   Assistant,
   MOVED,
@@ -84,7 +83,6 @@ A draft is private, and nothing is scored by it. Only a published version can be
 Once something is saved, answer briefly, without repeating the source or failed attempts.`,
   terms: { ...assessmentTerms, ...formulaTerms },
   offers: text(m.cap_formulaOffers),
-  asks: [asks.write],
 })
 
 const revision = S.Int.check(S.isGreaterThan(0))

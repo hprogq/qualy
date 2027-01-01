@@ -30,6 +30,7 @@ import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
 import { entities as storageTables } from '@qualy/plugin-storage/db'
 import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
+import { help } from '@qualy/plugin-ui-registry/help'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import { Ui, uiLayer } from '@qualy/plugin-ui-registry/server/registry'
 import type { Principal } from '@qualy/rbac-contract'
@@ -53,6 +54,7 @@ import type { Decision } from '../../src/server/approvals.ts'
 import { Conversations } from '../../src/server/conversations.ts'
 import type { Entry } from '../../src/view.ts'
 import { openedPage } from '../../src/server/where.ts'
+import { helpLayer } from './help.ts'
 import { kindsLayer, materialsLayer, placesLayer, waits } from './kinds.ts'
 import { people, peopleTools } from './people.ts'
 import { behaviour, createBookings, roomTools, rooms } from './rooms.ts'
@@ -87,7 +89,7 @@ const pageOf = (
  * knows, one of an office that can open one of its rooms, and a hidden one.
  */
 const PAGES = [
-  pageOf('rooms/list', '/bookings', 'My bookings'),
+  pageOf('rooms/list', '/bookings', 'My bookings', { slots: ['rooms/beside-list'] }),
   pageOf('rooms/booking', '/bookings/:bookingId', 'Booking', {
     object: { type: 'booking', param: 'bookingId' },
   }),
@@ -136,6 +138,15 @@ export const layerOf = (
       const ui = yield* Ui
       yield* ui.registerLayout({ contract: APP_SHELL, component }, 'rooms')
       for (const page of PAGES) yield* ui.addPage(page, 'rooms')
+      // what other plugins put on a page says itself what it is for
+      for (const [id, visibility, text] of [
+        ['people/beside', permissionOf('assistant.use'), help`${literal('同事')} shows who is in.`],
+        ['people/hidden', permissionOf('rooms.administer'), help`Nobody here sees this part.`],
+      ] as const)
+        yield* ui.fillSlot(
+          { key: 'rooms/beside-list', id, component, visibility, help: text },
+          'people',
+        )
     }),
   )
   const base = booted(
@@ -179,7 +190,9 @@ export const layerOf = (
     ),
   )
   return conversationsLayer(abilities, manifest).pipe(
-    Layer.provideMerge(Layer.mergeAll(gateway, storage, kindsLayer, placesLayer, materialsLayer)),
+    Layer.provideMerge(
+      Layer.mergeAll(gateway, storage, kindsLayer, placesLayer, materialsLayer, helpLayer),
+    ),
     Layer.provideMerge(base),
   )
 }

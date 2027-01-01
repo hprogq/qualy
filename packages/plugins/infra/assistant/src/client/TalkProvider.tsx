@@ -406,8 +406,8 @@ export function TalkProvider({
     const { ability, says, write, material } = ask
     if (locked || busy.current) return
     if (material) return chooseFrom(material.from, ask)
-    if (!write) return post(says, ability)
-    draft.begin(ability, write.wants ?? undefined)
+    if (!write) return post(says, ability ?? undefined)
+    draft.begin(ability ?? undefined, write.wants ?? undefined)
     edit(write.fill)
     hand((n) => n + 1)
   }
@@ -488,7 +488,7 @@ export function TalkProvider({
               onTake: (taken: readonly AssistantMaterial[]) => {
                 const along = taken.map((one) => ({ ...one, from: choosing.from }))
                 const { ask } = choosing
-                if (ask) return post(ask.says, ask.ability, along)
+                if (ask) return post(ask.says, ask.ability ?? undefined, along)
                 choose([...chosen.filter(({ from }) => from !== choosing.from), ...along])
                 hand((n) => n + 1)
               },
