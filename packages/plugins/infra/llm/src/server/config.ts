@@ -77,6 +77,8 @@ export const LlmManifestConfig = Schema.Struct({
       call: Schema.optional(Yuan),
       /** the most one tenant may spend inside the window, in yuan */
       tenant: Schema.optional(Yuan),
+      /** the most one person may spend of that, inside the same window */
+      person: Schema.optional(Yuan),
       tenantWindowDays: Schema.optional(
         Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 366 })),
       ),
@@ -139,6 +141,7 @@ export interface LlmSettings extends Models {
   readonly budgets: {
     readonly callMicros: bigint
     readonly tenantMicros: bigint
+    readonly personMicros: bigint
     readonly tenantWindowDays: number
   }
   readonly concurrency: number
@@ -417,6 +420,7 @@ export const config = (
         budgets: {
           callMicros: yuanToMicros(budgets.call ?? '2'),
           tenantMicros: yuanToMicros(budgets.tenant ?? '100'),
+          personMicros: yuanToMicros(budgets.person ?? '20'),
           tenantWindowDays: budgets.tenantWindowDays ?? 30,
         },
         concurrency: declared.concurrency ?? 4,

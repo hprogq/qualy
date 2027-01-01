@@ -26,6 +26,8 @@ export type LlmRefusedReason =
   | 'run-budget'
   /** the tenant has spent what it may in the current window */
   | 'tenant-budget'
+  /** and this person what one of them may of it */
+  | 'person-budget'
   /** every place for a call in this process stayed taken for as long as a call may wait */
   | 'busy'
   /** the prompt carries a file this gateway does not send: its kind, its size or its count */

@@ -61,6 +61,20 @@ export const tenantSpentSince = (input: { tenantId: string; since: Date }) =>
     )
     .pipe(Effect.map((row) => microsOf(row.spent)))
 
+/** what the calls somebody waited for themselves came to */
+export const personSpentSince = (input: { tenantId: string; userId: string; since: Date }) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmCall')
+        .select(charged.as('spent'))
+        .where('tenantId', '=', input.tenantId)
+        .where('userId', '=', input.userId)
+        .where('createdAt', '>=', input.since)
+        .executeTakeFirstOrThrow(),
+    )
+    .pipe(Effect.map((row) => microsOf(row.spent)))
+
 /** what the last call of a tenant was let through at: about what the next one will ask for */
 export const lastReserved = (tenantId: string) =>
   db

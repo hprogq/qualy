@@ -328,6 +328,7 @@ export const Broken = S.Literals([
   'changed',
   /** nobody answers until somebody who runs it has seen to it */
   'unavailable',
+  'spent',
   /** it may well work in a moment */
   'failed',
 ])

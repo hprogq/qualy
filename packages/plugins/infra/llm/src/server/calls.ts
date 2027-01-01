@@ -12,6 +12,7 @@ import {
   lockTenantSpending,
   runSpent,
   settleCall,
+  personSpentSince,
   tenantSpentSince,
   type SettledStatus,
 } from './db.ts'
@@ -114,17 +115,20 @@ export const failureOf = <A, E>(
 /** what an institution may spend on models, in millionths of a yuan */
 export const AI_COST = 'ai.cost'
 
-/** how much an institution may spend here now, and from when on what it spent counts */
+/** how much an institution, or one person of it, may spend here now, and from when on it counts */
 export const spendingOf = Effect.fnUntraced(function* (
   { budgets }: LlmSettings,
-  tenantId: string,
+  { tenantId, userId }: { readonly tenantId: string; readonly userId?: string },
   now: number,
 ) {
   const configured = { kind: 'rolling', days: budgets.tenantWindowDays } as const
   const { amount, period } = yield* allowanceOf(
     AI_COST,
-    { tenantId },
-    { amount: budgets.tenantMicros, period: configured },
+    { tenantId, ...(userId === undefined ? {} : { userId }) },
+    {
+      amount: userId === undefined ? budgets.tenantMicros : budgets.personMicros,
+      period: configured,
+    },
   )
   const over = period ?? configured
   return { amount, period: over, since: new Date(countsFrom(over, now)) }
@@ -156,10 +160,18 @@ export const makeCalls = (settings: LlmSettings) => {
         const refusal = yield* input.refusal
         if (refusal !== null) return yield* Effect.fail(new LlmRefused({ reason: refusal }))
         const now = yield* Clock.currentTimeMillis
-        const { amount, since } = yield* spendingOf(settings, input.tenantId, now)
+        const { amount, since } = yield* spendingOf(settings, { tenantId: input.tenantId }, now)
         const spent = yield* tenantSpentSince({ tenantId: input.tenantId, since })
         if (spent + input.reservedCostMicros > amount) {
           return yield* Effect.fail(new LlmRefused({ reason: 'tenant-budget' }))
+        }
+        // what runs with nobody waiting for it is the institution's alone
+        if (input.userId !== null) {
+          const { tenantId, userId } = input
+          const own = yield* spendingOf(settings, { tenantId, userId }, now)
+          const theirs = yield* personSpentSince({ tenantId, userId, since: own.since })
+          if (theirs + input.reservedCostMicros > own.amount)
+            return yield* Effect.fail(new LlmRefused({ reason: 'person-budget' }))
         }
         if (input.runRef !== null && input.runBudget !== undefined) {
           const used = yield* runSpent({ tenantId: input.tenantId, runRef: input.runRef })

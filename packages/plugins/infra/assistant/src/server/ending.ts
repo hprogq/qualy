@@ -50,6 +50,7 @@ const TOLD: { readonly [code: string]: Broken } & Record<
   unconfigured: 'unavailable',
   'not-permitted': 'unavailable',
   'tenant-budget': 'unavailable',
+  'person-budget': 'spent',
   'call-budget': 'unavailable',
   'input-rejected': 'unavailable',
   rejected: 'unavailable',

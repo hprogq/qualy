@@ -383,6 +383,74 @@ it.runIf(postgresAvailable)(
 )
 
 it.runIf(postgresAvailable)(
+  'stops one person at what one may spend, and neither the others nor what nobody waits for',
+  async () => {
+    const db = await createTestContext('llm-person-budget')
+    const budgets = {
+      callMicros: 2_000_000n,
+      tenantMicros: 100_000_000n,
+      personMicros: 1_000_000n,
+      tenantWindowDays: 30,
+    }
+    try {
+      ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            const { admin } = yield* seed('person')
+            const features = yield* LlmFeatures
+            const code = feature.code
+            const { digest } = yield* features.admin.preview(admin, enableSettings, 'zh-CN')
+            yield* features.admin.change(admin, { ...enableSettings, digest }, 'zh-CN')
+            yield* features.info(
+              admin,
+              code,
+              'zh-CN',
+              (yield* features.info(admin, code, 'zh-CN')).digest,
+            )
+            const spent = (userId: string | null, days: number, micros: number) =>
+              runSql(sql`
+                insert into llm_calls (tenant_id, user_id, purpose, data_class, profile, status,
+                  reserved_cost_micros, cost_micros, created_at, settled_at)
+                values (${admin.tenantId}, ${userId}, ${code}, 'synthetic', 'p', 'succeeded',
+                  ${micros}, ${micros}, now() - make_interval(days => ${days}), now())`)
+            const model = yield* Llm
+            const turn = Effect.result(
+              Stream.runDrain(
+                model.streamTurn({
+                  feature: code,
+                  as: admin,
+                  prompt: Prompt.make('test'),
+                  tools: [],
+                  maxOutputTokens: 256,
+                  run: { ref: 'assistant:' + randomUUID(), budgetMicros: 1_000_000n },
+                }),
+              ),
+            )
+            const reasonOf = (came: Effect.Success<typeof turn>) =>
+              came._tag === 'Failure' && 'reason' in came.failure ? came.failure.reason : null
+            // what others spent, what nobody waited for and what is long ago are not theirs
+            yield* spent(randomUUID(), 1, 5_000_000)
+            yield* spent(null, 1, 5_000_000)
+            yield* spent(admin.userId, 40, 5_000_000)
+            expect(reasonOf(yield* turn)).toBeNull()
+            yield* spent(admin.userId, 1, 999_999)
+            expect(reasonOf(yield* turn)).toBe('person-budget')
+          }),
+          {
+            provider: scriptedProvider([{ content: 'once', usage: { prompt: 36, completion: 8 } }]),
+            ...options,
+            settings: settings({ budgets }),
+          },
+        ),
+      )
+    } finally {
+      await db.dispose()
+    }
+  },
+)
+
+it.runIf(postgresAvailable)(
   'isolates widening by feature, retains a rendered confirmation and rechecks the user only on expansion',
   async () => {
     const db = await createTestContext('llm-coverage')

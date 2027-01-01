@@ -213,5 +213,6 @@
   "fileOpening": "Reading",
   "filePagesInAll": "{count, plural, one {# page} other {# pages}}",
   "fileRemoved": "File deleted",
-  "filePart": "Parts {from, number}–{to, number}"
+  "filePart": "Parts {from, number}–{to, number}",
+  "brokenSpent": "You have used up your AI allowance for now. It comes back step by step. If it is urgent, contact an administrator."
 }

@@ -105,7 +105,12 @@ describe.runIf(postgresAvailable)('what AI is used for', () => {
 
   it('says how much of what may be spent is gone, and when there is some again', async () => {
     const db = await createTestContext('llm-use-budget')
-    const budgets = { callMicros: 50n, tenantMicros: 1000n, tenantWindowDays: 10 }
+    const budgets = {
+      callMicros: 50n,
+      tenantMicros: 1000n,
+      personMicros: 100_000_000n,
+      tenantWindowDays: 10,
+    }
     try {
       at(NOW)
       ok(

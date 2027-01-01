@@ -38,7 +38,7 @@ export const makeUse = Effect.fn('Llm.makeUse')(function* (
 
   /** how far what may be spent is gone, by the same window it is allowed by */
   const budgetOf = Effect.fn('Llm.budgetOf')(function* (tenantId: string, now: number) {
-    const { amount, period, since } = yield* spendingOf(settings, tenantId, now)
+    const { amount, period, since } = yield* spendingOf(settings, { tenantId }, now)
     const spent = yield* tenantSpentSince({ tenantId, since })
     // the next call is turned away once what it asks for does not fit any more
     const next = yield* lastReserved(tenantId)

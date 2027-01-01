@@ -28,7 +28,8 @@ export const outcomeOf = (error: LlmError): Outcome => {
         case 'busy':
           return { means: 'later', reason: 'busy', seconds: UNTIL_PLACE }
         case 'tenant-budget':
-          return { means: 'later', reason: 'tenant-budget', seconds: UNTIL_BUDGET }
+        case 'person-budget':
+          return { means: 'later', reason: error.reason, seconds: UNTIL_BUDGET }
         case 'input-rejected':
         case 'call-budget':
         case 'unconfigured':

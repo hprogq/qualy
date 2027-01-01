@@ -52,6 +52,7 @@ describe('gateway configuration', () => {
     expect(settings.budgets).toEqual({
       callMicros: 2_000_000n,
       tenantMicros: 100_000_000n,
+      personMicros: 20_000_000n,
       tenantWindowDays: 30,
     })
   })

@@ -39,7 +39,12 @@ export const testSettings = (overrides: Partial<LlmSettings> = {}): LlmSettings 
     featureProfiles: new Map(),
     spareProfiles: new Map(),
     providers: new Map<ProviderCode, ProviderAccess>([['bailian', testAccess]]),
-    budgets: { callMicros: 2_000_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 },
+    budgets: {
+      callMicros: 2_000_000n,
+      tenantMicros: 100_000_000n,
+      personMicros: 100_000_000n,
+      tenantWindowDays: 30,
+    },
     concurrency: 4,
     backgroundConcurrency: 4,
     backgroundUploadBytes: null,

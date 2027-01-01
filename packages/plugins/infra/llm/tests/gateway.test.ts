@@ -526,7 +526,14 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
           const overRun = yield* Effect.flip(ask(tenantId, { run: budget }))
           return { tooLong, overRun }
         }),
-        { budgets: { callMicros: 300_000n, tenantMicros: 100_000_000n, tenantWindowDays: 30 } },
+        {
+          budgets: {
+            callMicros: 300_000n,
+            tenantMicros: 100_000_000n,
+            personMicros: 100_000_000n,
+            tenantWindowDays: 30,
+          },
+        },
       )
       const { tooLong, overRun } = ok(exit)
       expect(tooLong).toMatchObject({ reason: 'call-budget' })
@@ -602,7 +609,12 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
           }),
         {
           concurrency: 10,
-          budgets: { callMicros: 2_000_000n, tenantMicros: budget, tenantWindowDays: 30 },
+          budgets: {
+            callMicros: 2_000_000n,
+            tenantMicros: budget,
+            personMicros: 100_000_000n,
+            tenantWindowDays: 30,
+          },
         },
         { hold: () => Deferred.await(release) },
       )
@@ -871,6 +883,7 @@ describe.skipIf(!postgresAvailable)('model gateway', () => {
           budgets: {
             callMicros: 2_000_000n,
             tenantMicros: 30_000n + reservationOf() - 1n,
+            personMicros: 100_000_000n,
             tenantWindowDays: 366,
           },
         },

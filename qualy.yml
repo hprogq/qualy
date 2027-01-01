@@ -121,9 +121,10 @@ plugins:
         assessment.library:tidy: bailian/qwen3.8-flash
       budgets:
         # yuan, at list price: the most one call may reserve, and what one
-        # tenant may spend in a rolling window
+        # tenant, and each person of it, may spend in a rolling window
         call: '2'
         tenant: '100'
+        person: '20'
         tenantWindowDays: 30
   '@qualy/plugin-assessment-assist': {}
   # The assistant. A turn is all it does on its own after one message; when it

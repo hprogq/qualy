@@ -787,6 +787,7 @@ describe('docked assistant', () => {
     [null, null],
     ['stopped', '已停止回答。'],
     ['unavailable', 'AI 助手暂时无法使用，请稍后重试或联系管理员。'],
+    ['spent', '您近期的 AI 使用额度已用完，将逐步恢复。如急需使用，请联系管理员。'],
     ['failed', '未能完成，请稍后重试。重试'],
   ] as const)(
     'says no more of how a turn ended than its reader can act on: %s',

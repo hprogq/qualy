@@ -205,6 +205,7 @@ const BROKEN: Record<Exclude<Broken, 'full'>, () => string> = {
   stopped: m.brokenStopped,
   changed: m.brokenChanged,
   unavailable: m.brokenUnavailable,
+  spent: m.brokenSpent,
   failed: m.failed,
 }
 

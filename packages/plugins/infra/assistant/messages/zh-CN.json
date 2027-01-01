@@ -213,5 +213,6 @@
   "fileOpening": "正在读取",
   "filePagesInAll": "{count, number} 页",
   "fileRemoved": "文件已删除",
-  "filePart": "第 {from, number}–{to, number} 部分"
+  "filePart": "第 {from, number}–{to, number} 部分",
+  "brokenSpent": "您近期的 AI 使用额度已用完，将逐步恢复。如急需使用，请联系管理员。"
 }
