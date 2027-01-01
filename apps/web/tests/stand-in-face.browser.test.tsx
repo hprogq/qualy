@@ -5,9 +5,13 @@ import '../src/app.css'
 // The face a page is set in until its own has come. Whatever it sets is as long and
 // as high as it will be, so nothing moves when the two change places.
 
+// As large as this, because some systems set every letter on a whole pixel: at a
+// size a page is read in, that is as much as what is measured here.
+const SIZE = 1000
+
 const set = (text: string, css: string) => {
   const line = document.createElement('span')
-  line.style.cssText = `position: absolute; white-space: pre; font-size: 100px; ${css}`
+  line.style.cssText = `position: absolute; white-space: pre; font-size: ${SIZE}px; ${css}`
   line.textContent = text
   document.body.append(line)
   const { width, height } = line.getBoundingClientRect()
@@ -40,6 +44,6 @@ describe('the face that stands in', () => {
     const own = set(text, `font-family: Inter; ${css}`)
     const other = set(text, `font-family: 'Inter stand-in'; ${css}`)
     expect(Math.abs(other.width / own.width - 1)).toBeLessThan(0.03)
-    expect(Math.abs(other.height - own.height)).toBeLessThanOrEqual(1)
+    expect(Math.abs(other.height - own.height)).toBeLessThanOrEqual(SIZE / 100)
   })
 })
