@@ -28,3 +28,10 @@ export class LlmTenantConfirmationNotFound extends Schema.TaggedError<LlmTenantC
   {},
   { httpApiStatus: 404, identifier: 'LlmTenantConfirmationNotFound' },
 ) {}
+
+/** nobody of that id, or nobody the one who asks may read */
+export class LlmPersonNotFound extends Schema.TaggedError<LlmPersonNotFound>()(
+  'LLM_PERSON_NOT_FOUND',
+  {},
+  { httpApiStatus: 404, identifier: 'LlmPersonNotFound' },
+) {}

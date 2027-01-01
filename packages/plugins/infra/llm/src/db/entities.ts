@@ -118,6 +118,20 @@ export const LlmUserNotice = defineEntity({
     seenAt: p.datetime(),
   },
 })
+/**
+ * From when on what somebody spent counts against their own limit, where an
+ * administrator let it begin anew. The calls stay on record as they are, and
+ * count for the institution as before.
+ */
+export const LlmPersonReset = defineEntity({
+  name: 'LlmPersonReset',
+  tableName: 'llm_person_resets',
+  properties: {
+    tenantId: p.uuid().primary(),
+    userId: p.uuid().primary(),
+    resetAt: p.datetime(),
+  },
+})
 // One change to what is open and under which terms. A row is never rewritten:
 // it holds what was shown for it, or names the rows it goes on resting on.
 export const LlmChange = defineEntity({
@@ -144,4 +158,4 @@ export const LlmChange = defineEntity({
     },
   ],
 })
-export const entities = [LlmChange, LlmFeature, LlmUserNotice, LlmCall] as const
+export const entities = [LlmChange, LlmFeature, LlmUserNotice, LlmPersonReset, LlmCall] as const

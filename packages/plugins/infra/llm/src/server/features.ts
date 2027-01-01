@@ -1,13 +1,8 @@
 import { Clock, Context, Effect, Layer } from 'effect'
-import { HttpApiBuilder } from 'effect/http-api'
-import { Api } from '@qualy/api-kit/plugin'
-import { requestLocale } from '@qualy/api-kit/locale'
-import { CurrentUser } from '@qualy/auth-contract/session'
 import { transaction, withDatabase, QueryFailed, type Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { Rbac } from '@qualy/rbac-contract/effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
-import { featuresApi } from '../api.ts'
 import { capabilitiesIn, FeatureCatalog, serviceIn, type AiFeature } from '../plugin.ts'
 import type { DataClass } from '../profiles.ts'
 import { LlmTenantUnavailable, LlmTenantNoticeChanged } from '../tenant-errors.ts'
@@ -429,87 +424,3 @@ export class LlmFeatures extends Context.Service<
   Effect.Success<typeof makeFeatures>
 >()('@qualy/plugin-llm/FeaturesService') {}
 export const featureLayer = Layer.effect(LlmFeatures, makeFeatures)
-export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llmFeatures', (h) =>
-  h
-    .handle('settings', () =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.settings(yield* CurrentUser, yield* requestLocale)
-      }),
-    )
-    .handle('attention', () =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.attention(yield* CurrentUser)
-      }),
-    )
-    .handle('previewSettings', ({ payload }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.preview(
-          yield* CurrentUser,
-          payload,
-          yield* requestLocale,
-        )
-      }),
-    )
-    .handle('changeSettings', ({ payload }) =>
-      Effect.gen(function* () {
-        const { digest, accepted, ...operation } = payload
-        return yield* (yield* LlmFeatures).admin.change(
-          yield* CurrentUser,
-          {
-            ...operation,
-            ...(accepted && digest ? { digest } : {}),
-          },
-          yield* requestLocale,
-        )
-      }),
-    )
-    .handle('changes', ({ query }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.changes(yield* CurrentUser, query)
-      }),
-    )
-    .handle('agreement', () =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.agreement(yield* CurrentUser)
-      }),
-    )
-    .handle('use', ({ query }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.use(yield* CurrentUser, query.zone)
-      }),
-    )
-    .handle('reach', () =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.reach(yield* CurrentUser)
-      }),
-    )
-    .handle('snapshot', ({ params }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).admin.bodies(yield* CurrentUser, params.id)
-      }),
-    )
-    .handle('notice', ({ params }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).info(
-          yield* CurrentUser,
-          params.code,
-          yield* requestLocale,
-        )
-      }),
-    )
-    .handle('deployment', ({ params }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).deployment(yield* CurrentUser, params.code)
-      }),
-    )
-    .handle('start', ({ payload }) =>
-      Effect.gen(function* () {
-        return yield* (yield* LlmFeatures).info(
-          yield* CurrentUser,
-          payload.code,
-          yield* requestLocale,
-          payload.digest,
-        )
-      }),
-    ),
-)

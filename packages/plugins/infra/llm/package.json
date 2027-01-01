@@ -21,6 +21,8 @@
       "react-server": "./src/client/StageFigure.server.tsx",
       "default": "./src/client/StageFigure.tsx"
     },
+    "./client/personal/OwnUsage": "./src/client/personal/OwnUsage.tsx",
+    "./client/personal/PersonUsage": "./src/client/personal/PersonUsage.tsx",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",

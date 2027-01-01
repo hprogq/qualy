@@ -1,4 +1,4 @@
-import { allowanceOf, countsFrom } from '@qualy/allowance-contract'
+import { allowanceOf, countsFrom, daysOf, roomAgain } from '@qualy/allowance-contract'
 import { Cause, Clock, Duration, Effect, Exit, Option } from 'effect'
 import { AiError } from 'effect/ai'
 import { transaction, type Orm, type QueryFailed } from '@qualy/plugin-database/server'
@@ -12,8 +12,11 @@ import {
   lockTenantSpending,
   runSpent,
   settleCall,
-  personSpentSince,
-  tenantSpentSince,
+  lastReserved,
+  resetOf,
+  spentFrom,
+  spentSince,
+  type Spender,
   type SettledStatus,
 } from './db.ts'
 
@@ -118,7 +121,7 @@ export const AI_COST = 'ai.cost'
 /** how much an institution, or one person of it, may spend here now, and from when on it counts */
 export const spendingOf = Effect.fnUntraced(function* (
   { budgets }: LlmSettings,
-  { tenantId, userId }: { readonly tenantId: string; readonly userId?: string },
+  { tenantId, userId }: Spender,
   now: number,
 ) {
   const configured = { kind: 'rolling', days: budgets.tenantWindowDays } as const
@@ -131,7 +134,30 @@ export const spendingOf = Effect.fnUntraced(function* (
     },
   )
   const over = period ?? configured
-  return { amount, period: over, since: new Date(countsFrom(over, now)) }
+  const since = countsFrom(over, now)
+  // what somebody spent before an administrator let it begin anew is over
+  const reset = userId === undefined ? null : yield* resetOf({ tenantId, userId })
+  return { amount, period: over, since: new Date(Math.max(since, reset?.getTime() ?? 0)) }
+})
+
+/** how far what may be spent is gone, as a share, and when there is some again */
+export const shareOf = Effect.fnUntraced(function* (
+  settings: LlmSettings,
+  who: Spender,
+  now: number,
+) {
+  const { amount, period, since } = yield* spendingOf(settings, who, now)
+  const spent = yield* spentSince({ ...who, since })
+  // the next call is turned away once what it asks for does not fit any more
+  const next = yield* lastReserved(who)
+  const full = amount === 0n || spent + next > amount
+  const from = full ? yield* spentFrom({ ...who, since, micros: amount - next }) : undefined
+  return {
+    days: daysOf(period),
+    used: full ? 100 : Number((spent * 100n) / amount),
+    spent: full,
+    backOn: from ? new Date(roomAgain(period, new Date(from).getTime())).toISOString() : null,
+  }
 })
 
 export const makeCalls = (settings: LlmSettings) => {
@@ -161,7 +187,7 @@ export const makeCalls = (settings: LlmSettings) => {
         if (refusal !== null) return yield* Effect.fail(new LlmRefused({ reason: refusal }))
         const now = yield* Clock.currentTimeMillis
         const { amount, since } = yield* spendingOf(settings, { tenantId: input.tenantId }, now)
-        const spent = yield* tenantSpentSince({ tenantId: input.tenantId, since })
+        const spent = yield* spentSince({ tenantId: input.tenantId, since })
         if (spent + input.reservedCostMicros > amount) {
           return yield* Effect.fail(new LlmRefused({ reason: 'tenant-budget' }))
         }
@@ -169,7 +195,7 @@ export const makeCalls = (settings: LlmSettings) => {
         if (input.userId !== null) {
           const { tenantId, userId } = input
           const own = yield* spendingOf(settings, { tenantId, userId }, now)
-          const theirs = yield* personSpentSince({ tenantId, userId, since: own.since })
+          const theirs = yield* spentSince({ tenantId, userId, since: own.since })
           if (theirs + input.reservedCostMicros > own.amount)
             return yield* Effect.fail(new LlmRefused({ reason: 'person-budget' }))
         }

@@ -1,5 +1,4 @@
 import { Clock, Effect } from 'effect'
-import { daysOf, roomAgain } from '@qualy/allowance-contract'
 import { BadRequest } from '@qualy/api-kit/schema'
 import { dayKey, daysUpTo, isZone } from '@qualy/date-format/days'
 import { withDatabase, QueryFailed, type Orm } from '@qualy/plugin-database/server'
@@ -8,9 +7,9 @@ import { Rbac } from '@qualy/rbac-contract/effect'
 import { MANAGE } from '../permissions.ts'
 import { capabilitiesIn, serviceIn, type AiFeature, type AiUse, type OnDays } from '../plugin.ts'
 import { LlmTenantUnavailable } from '../tenant-errors.ts'
-import { spendingOf } from './calls.ts'
+import { shareOf } from './calls.ts'
 import type { LlmSettings } from './config.ts'
-import { callsByDay, lastReserved, spentFrom, tenantSpentSince } from './db.ts'
+import { callsByDay } from './db.ts'
 
 // What an institution has used AI for lately, how much of what it may spend
 // is gone, and who each ability is open to.
@@ -35,22 +34,6 @@ export const makeUse = Effect.fn('Llm.makeUse')(function* (
   const root = serviceIn(catalog)
   const caps = capabilitiesIn(catalog)
   const alone = caps.filter((c) => c.kind === 'background').map((c) => c.code)
-
-  /** how far what may be spent is gone, by the same window it is allowed by */
-  const budgetOf = Effect.fn('Llm.budgetOf')(function* (tenantId: string, now: number) {
-    const { amount, period, since } = yield* spendingOf(settings, { tenantId }, now)
-    const spent = yield* tenantSpentSince({ tenantId, since })
-    // the next call is turned away once what it asks for does not fit any more
-    const next = yield* lastReserved(tenantId)
-    const full = amount === 0n || spent + next > amount
-    const from = full ? yield* spentFrom({ tenantId, since, micros: amount - next }) : undefined
-    return {
-      days: daysOf(period),
-      used: full ? 100 : Number((spent * 100n) / amount),
-      spent: full,
-      backOn: from ? new Date(roomAgain(period, new Date(from).getTime())).toISOString() : null,
-    }
-  })
 
   const use = (as: Principal, zone: string) =>
     safe(
@@ -89,7 +72,7 @@ export const makeUse = Effect.fn('Llm.makeUse')(function* (
               operations: own?.operations ?? [],
             }
           }),
-          budget: yield* budgetOf(tenantId, now),
+          budget: yield* shareOf(settings, { tenantId }, now),
         }
       }),
     )

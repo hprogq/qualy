@@ -6,19 +6,29 @@ import { Db } from '@qualy/plugin-database/plugin'
 import { Ui } from '@qualy/plugin-ui-registry/plugin'
 import { Access } from '@qualy/rbac-contract/plugin'
 import { Audit } from '@qualy/audit-contract/plugin'
-import { APP_SHELL, applicationFigure, appNavigationBadge, permissionOf } from '@qualy/ui-contract'
+import {
+  accountAside,
+  APP_SHELL,
+  applicationFigure,
+  appNavigationBadge,
+  AUTHENTICATED,
+  permissionOf,
+  personAside,
+} from '@qualy/ui-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { llmActions } from './actions.ts'
 import { entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
-import { featureHandlers, featureLayer } from './server/features.ts'
+import { featureLayer } from './server/features.ts'
+import { featureHandlers } from './server/http.ts'
+import { personalLayer } from './server/personal.ts'
 import { featuresApi } from './api.ts'
 import { Ai } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
-import { helpTopics } from './help.ts'
+import { helpTopics, partHelp } from './help.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
@@ -80,6 +90,24 @@ const plugin = Plugin.define(
         component: Ui.react('./client/StageFigure'),
         visibility: permissionOf(MANAGE),
       },
+      {
+        // what each has used themselves, under their own account
+        key: accountAside.key,
+        id: 'llm/own-usage',
+        component: Ui.react('./client/personal/OwnUsage'),
+        visibility: AUTHENTICATED,
+        order: 40,
+      },
+      {
+        // and the same of somebody else, beside who they are
+        key: personAside.key,
+        id: 'llm/person-usage',
+        component: Ui.react('./client/personal/PersonUsage'),
+        visibility: permissionOf(MANAGE),
+        help: partHelp.personUsage,
+        // above the records, which are longer and read less often
+        order: 15,
+      },
     ],
   }),
   Plugin.layer(
@@ -89,6 +117,7 @@ const plugin = Plugin.define(
       featureLayer,
     ),
   ),
+  Plugin.layer(personalLayer),
   ...helpTopics,
 )
 

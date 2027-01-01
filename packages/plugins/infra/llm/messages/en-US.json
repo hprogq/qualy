@@ -234,5 +234,15 @@
   "enable_missingAbility": "Please choose the abilities to open and read the service agreement",
   "region_guangzhou": "Guangzhou",
   "help_ai": "Enable AI, open abilities, see the allowance",
-  "help_aiAsk": "How do I open the abilities of the AI?"
+  "help_aiAsk": "How do I open the abilities of the AI?",
+  "usage_title": "AI use",
+  "usage_days": "Used in the last {days, number} days",
+  "usage_full": "The allowance is used up, and the assistant pauses.",
+  "usage_back": "The allowance is used up. It comes back step by step from {day}.",
+  "usage_reset": "Reset",
+  "usage_resetAsk": "Reset the AI use of {name}?",
+  "usage_resetSays": "It counts from zero again. The allowance of the institution is not changed.",
+  "usage_resetDone": "AI use reset",
+  "audit_reset": "Reset the AI use of a user",
+  "usage_resetFailed": "Could not reset it. Refresh and try again"
 }

@@ -8,6 +8,10 @@ import type * as M from '#messages'
 
 const m = messageRefs<typeof M>(import.meta.url)
 
+export const partHelp = {
+  personUsage: help`${text(m.usage_title)}, on the page of a person: how much of their own AI allowance they have used. ${text(m.usage_reset)} lets it count from zero again; the allowance of the institution is not changed by it.`,
+}
+
 export const helpTopics = [
   Ui.help({
     id: 'llm/tenant',
@@ -19,6 +23,7 @@ export const helpTopics = [
 2. ${text(m.ability_open)} the abilities one by one. Each says what it reads, what it can do, who processes it and how long records are kept. One that handles personal data has further conditions.
 3. People need the permission for the assistant in one of their roles; the page shows which roles have it (page:rbac/roles).
 When terms or data of an ability change it pauses until somebody presses ${text(m.told_review)}. Closing an ability stops it at once and deletes nothing.
-${text(m.budget_title)}: when the allowance is used up the assistant pauses and comes back by itself as older use runs out. The page shows how much was used in the last 30 days.`,
+${text(m.budget_title)}: when the allowance is used up the assistant pauses and comes back by itself as older use runs out. The page shows how much was used in the last 30 days.
+Each person has an allowance of their own inside it. They see how much is used under their account (page:auth/account); on the page of a person (page:auth/users) it can be set back with ${text(m.usage_reset)}.`,
   }),
 ]

@@ -234,5 +234,15 @@
   "enable_missingAbility": "请您选择要开通的能力，并阅读服务协议",
   "region_guangzhou": "广州",
   "help_ai": "启用 AI 辅助、开通能力和查看额度",
-  "help_aiAsk": "怎样开通 AI 的各项能力？"
+  "help_aiAsk": "怎样开通 AI 的各项能力？",
+  "usage_title": "AI 用量",
+  "usage_days": "近 {days, number} 天的用量",
+  "usage_full": "额度已用完，助手暂停回复。",
+  "usage_back": "额度已用完，预计 {day}起逐步恢复。",
+  "usage_reset": "重置",
+  "usage_resetAsk": "重置{name}的 AI 用量？",
+  "usage_resetSays": "重置后从零重新计算，不影响机构的总额度。",
+  "usage_resetDone": "已重置 AI 用量",
+  "audit_reset": "重置用户的 AI 用量",
+  "usage_resetFailed": "未能重置，请刷新后重试"
 }

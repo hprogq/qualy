@@ -49,40 +49,34 @@ const microsOf = (value: unknown): bigint => BigInt(String(value ?? 0))
 /** settled cost where there is one, the reservation where the call is still out */
 const charged = sql<string>`coalesce(sum(coalesce(cost_micros, reserved_cost_micros)), 0)`
 
-export const tenantSpentSince = (input: { tenantId: string; since: Date }) =>
+/** whose calls are added up: all of an institution, or those one person of it waited for */
+export interface Spender {
+  readonly tenantId: string
+  readonly userId?: string | undefined
+}
+
+export const spentSince = ({ tenantId, userId, since }: Spender & { since: Date }) =>
   db
     .query((k) =>
       k
         .selectFrom('LlmCall')
         .select(charged.as('spent'))
-        .where('tenantId', '=', input.tenantId)
-        .where('createdAt', '>=', input.since)
+        .where('tenantId', '=', tenantId)
+        .$if(userId !== undefined, (q) => q.where('userId', '=', userId!))
+        .where('createdAt', '>=', since)
         .executeTakeFirstOrThrow(),
     )
     .pipe(Effect.map((row) => microsOf(row.spent)))
 
-/** what the calls somebody waited for themselves came to */
-export const personSpentSince = (input: { tenantId: string; userId: string; since: Date }) =>
-  db
-    .query((k) =>
-      k
-        .selectFrom('LlmCall')
-        .select(charged.as('spent'))
-        .where('tenantId', '=', input.tenantId)
-        .where('userId', '=', input.userId)
-        .where('createdAt', '>=', input.since)
-        .executeTakeFirstOrThrow(),
-    )
-    .pipe(Effect.map((row) => microsOf(row.spent)))
-
-/** what the last call of a tenant was let through at: about what the next one will ask for */
-export const lastReserved = (tenantId: string) =>
+/** what the last call was let through at: about what the next one will ask for */
+export const lastReserved = ({ tenantId, userId }: Spender) =>
   db
     .query((k) =>
       k
         .selectFrom('LlmCall')
         .select('reservedCostMicros')
         .where('tenantId', '=', tenantId)
+        .$if(userId !== undefined, (q) => q.where('userId', '=', userId!))
         .orderBy('createdAt', 'desc')
         .limit(1)
         .executeTakeFirst(),
@@ -93,7 +87,12 @@ export const lastReserved = (tenantId: string) =>
  * The call since whose making so much has been spent. Once it is out of the
  * window, what came after it is all that counts, and is less than that.
  */
-export const spentFrom = (input: { tenantId: string; since: Date; micros: bigint }) =>
+export const spentFrom = ({
+  tenantId,
+  userId,
+  since,
+  micros,
+}: Spender & { since: Date; micros: bigint }) =>
   db
     .query((k) =>
       k
@@ -106,17 +105,48 @@ export const spentFrom = (input: { tenantId: string; since: Date; micros: bigint
                 'after',
               ),
             ])
-            .where('tenantId', '=', input.tenantId)
-            .where('createdAt', '>=', input.since)
+            .where('tenantId', '=', tenantId)
+            .$if(userId !== undefined, (q) => q.where('userId', '=', userId!))
+            .where('createdAt', '>=', since)
             .as('call'),
         )
         .select('call.createdAt')
-        .where('call.after', '>=', String(input.micros))
+        .where('call.after', '>=', String(micros))
         .orderBy('call.createdAt', 'desc')
         .limit(1)
         .executeTakeFirst(),
     )
     .pipe(Effect.map((row) => row?.createdAt))
+
+/** when an administrator last let what somebody may spend begin anew */
+export const resetOf = ({ tenantId, userId }: Required<Spender>) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmPersonReset')
+        .select('resetAt')
+        .where('tenantId', '=', tenantId)
+        .where('userId', '=', userId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => (row === undefined ? null : new Date(row.resetAt))))
+
+export const putReset = ({
+  tenantId,
+  userId,
+  at,
+}: {
+  tenantId: string
+  userId: string
+  at: Date
+}) =>
+  db.query((k) =>
+    k
+      .insertInto('LlmPersonReset')
+      .values({ tenantId, userId, resetAt: at })
+      .onConflict((x) => x.columns(['tenantId', 'userId']).doUpdateSet({ resetAt: at }))
+      .execute(),
+  )
 
 /** what is on record of one call, whatever it was made for */
 export interface CallRecord {

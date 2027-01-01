@@ -8,6 +8,7 @@ import {
   LlmTenantDetailsInvalid,
   LlmTenantNoticeChanged,
   LlmTenantUnavailable,
+  LlmPersonNotFound,
 } from './tenant-errors.ts'
 
 const details = Schema.Struct({
@@ -180,6 +181,17 @@ const row = Schema.Struct({
   /** the terms that were confirmed with it can be read */
   hasTerms: Schema.Boolean,
 })
+/** what may be spent within so many days, as a share and never as an amount */
+const share = Schema.Struct({
+  days: Schema.Int,
+  /** of a hundred */
+  used: Schema.Int,
+  /** nothing more goes out for now */
+  spent: Schema.Boolean,
+  /** when some of it is free again, while all of it is used */
+  backOn: Schema.NullOr(Schema.String),
+})
+export type ShareView = typeof share.Type
 const use = Schema.Struct({
   /** when each of the days began, on the calendar that was asked for; the last is today */
   starts: Schema.Array(Schema.Int),
@@ -195,16 +207,7 @@ const use = Schema.Struct({
       operations: Schema.Array(Schema.Struct({ id: Schema.String, count: Schema.Int })),
     }),
   ),
-  /** what may be spent within so many days, as a share and never as an amount */
-  budget: Schema.Struct({
-    days: Schema.Int,
-    /** of a hundred */
-    used: Schema.Int,
-    /** nothing more goes out for now */
-    spent: Schema.Boolean,
-    /** when some of it is free again, while all of it is used */
-    backOn: Schema.NullOr(Schema.String),
-  }),
+  budget: share,
 })
 /** who a capability is open to, by the roles that let them use it */
 const reach = Schema.Struct({
@@ -280,6 +283,22 @@ export const featuresApi = HttpApiGroup.make('llmFeatures').add(
       }),
     ),
     error: readErrors,
+  }).middleware(Authenticated),
+  // what the reader has used themselves; null where there is nothing for them to use
+  HttpApiEndpoint.get('ownAllowance', '/llm/allowance', {
+    success: Schema.Struct({ allowance: Schema.NullOr(share) }),
+    error: errors,
+  }).middleware(Authenticated),
+  HttpApiEndpoint.get('personAllowance', '/llm/allowances/:userId', {
+    params: Schema.Struct({ userId: uuidInput }),
+    success: Schema.Struct({ allowance: Schema.NullOr(share) }),
+    error: [LlmPersonNotFound, ...errors],
+  }).middleware(Authenticated),
+  // from now on, as if they had used nothing: what the institution used stands
+  HttpApiEndpoint.post('resetAllowance', '/llm/allowances/:userId/resets', {
+    params: Schema.Struct({ userId: uuidInput }),
+    success: Schema.Struct({ ok: Schema.Literal(true) }),
+    error: [LlmPersonNotFound, ...errors],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('notice', '/llm/features/:code/notice', {
     params: Schema.Struct({ code }),

@@ -98,6 +98,9 @@ export const FROZEN_ROUTES = [
   'GET /llm/features/{code}/notice',
   'GET /llm/features/{code}/deployment',
   'POST /llm/features/start',
+  'GET /llm/allowance',
+  'GET /llm/allowances/{userId}',
+  'POST /llm/allowances/{userId}/resets',
 
   'GET /iam/self',
   'GET /iam/self/entrances',

@@ -28,4 +28,16 @@ export const AdministrationChanged = AuditAction.define({
     removed: Schema.Array(Schema.String),
   }),
 })
-export const llmActions = [AdministrationChanged] as const
+/** what one person used begins anew; what the institution used does not */
+export const AllowanceReset = AuditAction.define({
+  code: 'llm.allowance.reset',
+  target: 'auth.user',
+  version: 1,
+  area: aiArea,
+  name: text(m.audit_reset),
+  details: Schema.Struct({
+    /** how much of it was gone by then, of a hundred */
+    used: Schema.Int,
+  }),
+})
+export const llmActions = [AdministrationChanged, AllowanceReset] as const

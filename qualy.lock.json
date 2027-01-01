@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
   "manifestHash": "sha256:d8233a4c7a9c2fc46cbe1522f5c006f04a38f179df7d19fc8e96b058e0d28a9a",
-  "resolutionHash": "sha256:244e3c393f8a8dbb07eee3b81fd8f1217626be4f6dfcc7deec929323d163eb49",
+  "resolutionHash": "sha256:18b4cdcbb346e98bfe205440e8b9d48e87e204354672fe3344a32b6689fb82ff",
   "plugins": {
     "@qualy/plugin-account-assist": {
       "version": "0.0.0",
@@ -366,6 +366,7 @@
             "LlmCall",
             "LlmChange",
             "LlmFeature",
+            "LlmPersonReset",
             "LlmUserNotice"
           ],
           "dependsOn": []
