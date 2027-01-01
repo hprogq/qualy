@@ -127,11 +127,7 @@ export function Notice({
           </IconAct>
         </header>
       )}
-      <div
-        {...(first ? {} : { 'data-tall': '' })}
-        data-testid="assistant-notice"
-        {...stylex.props(shared.body)}
-      >
+      <div data-testid="assistant-notice" {...stylex.props(shared.body)}>
         <div {...stylex.props(s.tell)}>
           {first ? <p {...stylex.props(s.lede)}>{m.noticeIntro()}</p> : <Granted />}
           <ul {...stylex.props(s.tips)}>

@@ -416,7 +416,7 @@ export function Thread() {
   })
   const broken = turn?.broken
   return (
-    <div data-tall="" {...stylex.props(s.frame)}>
+    <div {...stylex.props(s.frame)}>
       <div
         ref={roll}
         data-testid="assistant-thread"

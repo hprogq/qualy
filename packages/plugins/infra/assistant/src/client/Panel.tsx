@@ -169,11 +169,10 @@ const s = stylex.create({
   gripDock: { display: { default: 'block', [OVER]: 'none' } },
   gripHalf: { display: 'none' },
   hidden: { display: 'none' },
-  // ---- in a hand: as tall as it needs to be before anything is said, and
-  // nearly all of the window after
+  // ---- in a hand: nearly all of the window, whatever is in it, so that it
+  // never grows or shrinks under the finger
   sheet: {
-    height: { default: 'auto', ':has([data-tall])': 'calc(100dvh - 50px)' },
-    maxHeight: 'calc(100dvh - 50px)',
+    height: 'calc(100dvh - 50px)',
     overflow: 'hidden',
     backgroundColor: t.surface,
     fontSize: 14,

@@ -15,13 +15,13 @@ import { useTalk } from './talk.ts'
 const rising = stylex.keyframes({ from: { opacity: 0, transform: 'translateY(7px)' } })
 const s = stylex.create({
   // it stands at the foot of a panel as tall as the window, over what is
-  // written; where there is less room it begins at the top
+  // written and within reach of a thumb
   start: {
     display: 'flex',
     flexGrow: 1,
     flexShrink: 0,
     flexDirection: 'column',
-    justifyContent: { default: 'flex-end', [breakpoints.phone]: 'flex-start' },
+    justifyContent: 'flex-end',
     paddingBlock: { default: '8px 10px', [breakpoints.phone]: '8px 6px' },
   },
   star: { marginBlockEnd: { default: 15, [breakpoints.phone]: 12 }, marginInlineStart: -2.4 },

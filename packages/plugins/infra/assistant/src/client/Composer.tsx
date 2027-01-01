@@ -28,6 +28,8 @@ const HAIR = `inset 0 0 0 1px ${t.border}`
 // What is read keeps twice that from the edge, and the drawing of the plus
 // stands under the words.
 const IN = 8
+/** somebody writes in it: a key of it that holds the focus is not that */
+const WRITING = ':has(textarea:focus)'
 const KEY = { default: 32, [breakpoints.phone]: 36 }
 const ROUND = { default: 24, [breakpoints.phone]: 26 }
 const s = stylex.create({
@@ -61,12 +63,12 @@ const s = stylex.create({
     backgroundColor: t.surface,
     boxShadow: {
       default: `${HAIR}, ${SHADE}`,
-      ':focus-within': `inset 0 0 0 1px color-mix(in oklab, ${t.foreground} 34%, transparent), ${SHADE}`,
+      [WRITING]: `inset 0 0 0 1px color-mix(in oklab, ${t.foreground} 34%, transparent), ${SHADE}`,
     },
     transitionProperty: 'box-shadow',
     transitionDuration: '150ms',
   },
-  boxOn: { boxShadow: { default: HAIR, ':focus-within': HAIR } },
+  boxOn: { boxShadow: { default: HAIR, [WRITING]: HAIR } },
   over: {
     boxShadow: 'none',
     outlineWidth: 1.5,
@@ -162,11 +164,6 @@ const s = stylex.create({
     lineHeight: '18px',
     textAlign: 'center',
     color: t.mutedForeground,
-    // in a hand somebody who types has a keyboard up, and less room for the rest
-    display: {
-      default: null,
-      [stylex.when.ancestor(':focus-within')]: { default: null, [breakpoints.phone]: 'none' },
-    },
   },
 })
 
@@ -319,7 +316,7 @@ export function Composer() {
   )
   return (
     <div
-      {...stylex.props(s.say, stylex.defaultMarker())}
+      {...stylex.props(s.say)}
       // A press beside the words leaves them the focus. Were the keyboard of a
       // phone to go first, the key would move from under the finger.
       onMouseDown={(e) => {

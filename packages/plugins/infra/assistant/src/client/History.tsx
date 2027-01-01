@@ -179,11 +179,7 @@ export function HistoryList({
     }))
     .filter((day) => day.items.length > 0)
   return (
-    <div
-      data-tall=""
-      data-testid="assistant-history"
-      {...stylex.props(hangs ? s.hang : [shared.body, s.sheet])}
-    >
+    <div data-testid="assistant-history" {...stylex.props(hangs ? s.hang : [shared.body, s.sheet])}>
       <SearchField
         aria-label={m.searchHistory()}
         placeholder={m.searchHistory()}

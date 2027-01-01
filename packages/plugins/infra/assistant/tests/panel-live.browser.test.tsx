@@ -116,6 +116,33 @@ describe('where it stands', () => {
     await expect.element(button('并排显示')).not.toBeInTheDocument()
   })
 
+  it('is as tall before anything was said as after it, and what it warns of stays', async () => {
+    await page.viewport(390, 820)
+    const of = talk({ entries: [said('有哪些会议室？'), wrote('有两间。')] })
+    await opens(of)
+    await key.click()
+    await vi.waitFor(() => expect(box(panel).top).toBe(50))
+    const warns = page.getByText('AI 生成的内容可能有误，请核对重要信息')
+    await expect.element(warns).toBeVisible()
+    // the plus pressed twice holds the focus, and nobody is writing for that
+    const plus = button('添加资料')
+    await plus.click()
+    await expect.element(page.getByRole('menu')).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await vi.waitFor(() => expect(document.activeElement).toBe(plus.element()))
+    await expect.element(warns).toBeVisible()
+    expect(getComputedStyle(plus.element()).outlineColor).toBe('rgba(0, 0, 0, 0)')
+    // gone to, the field stays where it is, and all that stands round it
+    const field = page.getByTestId('assistant-input')
+    const { top } = box(field)
+    await field.click()
+    await expect.element(warns).toBeVisible()
+    expect(box(field).top).toBe(top)
+    await resume(of)
+    await expect.element(page.getByText('有两间。')).toBeVisible()
+    expect(box(panel).top).toBe(50)
+  })
+
   it('comes up from the foot of a phone, and one pull at its head puts it away', async () => {
     await page.viewport(390, 820)
     const of = talk({
@@ -124,11 +151,10 @@ describe('where it stands', () => {
     })
     await opens(of)
     await key.click()
-    // no taller than it has to be before anything is said
     await expect.element(page.getByTestId('assistant-start')).toBeVisible()
     await vi.waitFor(() => {
       expect(Math.round(box(panel).bottom)).toBe(820)
-      expect(box(panel).height).toBeLessThan(600)
+      expect(box(panel).height).toBe(820 - 50)
     })
     // the keyboard is not called for, over what is to be read
     await expect.element(input).not.toHaveFocus()

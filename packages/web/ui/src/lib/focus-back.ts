@@ -29,8 +29,11 @@ if (typeof window !== 'undefined') {
 export const holdRing = (at: HTMLElement): void => {
   if (byKeys) return
   for (const ring of RINGS) at.style.setProperty(ring, 'transparent')
+  // the widgets draw theirs as an outline, in a colour of their own
+  at.style.setProperty('outline-color', 'transparent')
   const shown = () => {
     for (const ring of RINGS) at.style.removeProperty(ring)
+    at.style.removeProperty('outline-color')
     at.removeEventListener('blur', shown)
     window.removeEventListener('keydown', goesOn, true)
   }

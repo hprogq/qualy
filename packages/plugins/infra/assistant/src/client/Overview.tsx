@@ -71,7 +71,7 @@ export function Overview() {
   if (!thread) return null
   const { goal, results, decisions, sources, grants } = thread.overview
   return (
-    <div data-tall="" data-testid="assistant-work" {...stylex.props(shared.body)}>
+    <div data-testid="assistant-work" {...stylex.props(shared.body)}>
       <div {...stylex.props(s.work)}>
         {goal && (
           <Part name={m.workGoal()}>
