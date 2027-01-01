@@ -18,6 +18,7 @@ import { featuresApi } from './api.ts'
 import { Ai } from './plugin.ts'
 import { config } from './server/config.ts'
 import { serviceLayer, sweepLayer } from './server/service.ts'
+import { helpTopics } from './help.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
@@ -88,6 +89,7 @@ const plugin = Plugin.define(
       featureLayer,
     ),
   ),
+  ...helpTopics,
 )
 
 export default plugin

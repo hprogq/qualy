@@ -37,6 +37,13 @@ import {
   accountHeader,
   accountNavigation,
   primaryNavigation,
+  personPlaces,
+  peopleActs,
+  usersPageActions,
+  peopleView,
+  peopleViewFigure,
+  actLog,
+  userTypePart,
 } from '@qualy/ui-contract'
 import { config } from './server/auth-config.ts'
 import { identityApiGroup } from './api.ts'
@@ -51,6 +58,7 @@ import { pluginLayer } from './server/index.ts'
 import { personName, signInName, userTypeName } from './server/objects.ts'
 import { selfApiHandlers } from './server/http/self.ts'
 import { sessionApiHandlers } from './server/http/session.ts'
+import { helpTopics, partHelp } from './help.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -133,6 +141,16 @@ const plugin = Plugin.define(
     component: Ui.react('./client/iam/UsersPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.user.read'),
+    slots: [
+      personSection,
+      personAside,
+      personPlaces,
+      peopleActs,
+      usersPageActions,
+      peopleView,
+      peopleViewFigure,
+      actLog,
+    ],
     // somebody is read beside the list they stand in, with whatever every
     // plugin keeps about them: a link to them opens them there
     object: { type: 'auth.user', param: 'person', in: 'query' },
@@ -161,6 +179,7 @@ const plugin = Plugin.define(
         id: SIGN_INS_SIDE,
         component: Ui.react('./client/iam/users/SignInsSide'),
         visibility: permissionOf('auth.user.manage'),
+        help: partHelp.personSignIns,
       },
       {
         key: personAside.key,
@@ -299,6 +318,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/iam/UserTypesPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.user-type.read'),
+    slots: [userTypePart, actLog],
     object: { type: 'auth.user-type', param: 'type', in: 'query' },
     navigation: {
       label: text(m.navigation_userTypes),
@@ -313,6 +333,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/iam/LoginMethodsPage'),
     layout: APP_SHELL,
     visibility: permissionOf('auth.provider.read'),
+    slots: [actLog],
     object: { type: 'auth.provider', param: 'provider', in: 'query' },
     navigation: {
       label: text(m.navigation_loginMethods),
@@ -397,6 +418,7 @@ const plugin = Plugin.define(
   Api.group(selfApiGroup, selfApiHandlers),
   Api.group(loginIconApiGroup, loginIconApiHandlers),
   Plugin.layer(pluginLayer),
+  ...helpTopics,
 )
 
 export default plugin

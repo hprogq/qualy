@@ -19,9 +19,10 @@ Qualy 是单一代码库、单一产品、单一发布物的插件化综合素�
 - **改数据库、实体或迁移**：先读 [数据库与迁移](docs/architecture/database.md)和[数据层回顾](docs/notes/data-layer-retrospective.md)。新增数据层机制必须由已经发生的问题证明；迁移只增不改。
 - **改插件装配或宿主**：先读[系统概览](docs/architecture/overview.md)和相关 ADR；必要时查[历史设计](docs/archive/README.md)，但不要按已完成阶段重复施工。
 - **改浏览器、UI 或 i18n**：先读 [ADR 0010](docs/adr/0010-ui-widget-platform.md)、[ADR 0011](docs/adr/0011-i18n-paraglide.md)、[StyleX 指南](docs/development/stylex.md)和[浏览器公开面](docs/architecture/browser-surface.md)。
-- **改 AI 网关、助手或它们的工具**：先读 [ADR 0014](docs/adr/0014-assistant-platform-boundary.md)、[AI 网关与助手](docs/architecture/assistant.md)和 [assessment-design.md](docs/assessment-design.md) §32.108 至 §32.116；模型行为看[实测笔记](docs/notes/effect-ai.md)。
+- **改 AI 网关、助手或它们的工具**：先读 [ADR 0014](docs/adr/0014-assistant-platform-boundary.md)、[AI 网关与助手](docs/architecture/assistant.md)和 [assessment-design.md](docs/assessment-design.md) §32.108 至 §32.116、§32.140、§32.141；模型行为看[实测笔记](docs/notes/effect-ai.md)。
 - **改公式或沙箱**：先读[沙箱架构](docs/architecture/sandbox.md)、[公式运行时](docs/architecture/formula-runtime.md)、[认定与公式计分](docs/assessment-formula-recognition.md)和 [ADR 0015](docs/adr/0015-formula-languages-as-plugins.md)。公式插件、沙箱和协议不点名任何一种公式语言，语言的一切在它自己的插件里。
 - **改发布、部署或运维**：先读 [deployment.md](docs/deployment.md)、[Web Release 协议](docs/architecture/web-release.md)和目标目录 README。Build、Deploy、Start 互不补救。
+- **改页面上的功能或新增页面**：同一次提交里更新拥有它的插件的 `src/help.ts`，写法见[使用说明](docs/architecture/help.md)。
 - **维护文档**：先读[文档维护](docs/development/documentation.md)。根 README、AGENTS、STATUS、现行架构、ADR、notes 和 archive 各有独立职责。
 
 ## 目录地图

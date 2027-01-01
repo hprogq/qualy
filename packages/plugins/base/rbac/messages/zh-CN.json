@@ -300,5 +300,9 @@
   "account_permissionsMany": "{count, number} 项",
   "account_other": "其他",
   "account_roles": "担任角色",
-  "account_look": "查看"
+  "account_look": "查看",
+  "help_roles": "角色、权限和授予",
+  "help_rolesAsk": "怎样新建角色并授予他人？",
+  "help_own": "查看本人的角色和权限",
+  "help_ownAsk": "为什么我看不到某个页面？"
 }

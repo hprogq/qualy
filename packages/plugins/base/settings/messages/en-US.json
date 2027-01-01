@@ -28,5 +28,7 @@
   "column_term": "Term",
   "column_language": "Language",
   "column_word": "Word",
-  "column_default": "Default"
+  "column_default": "Default",
+  "help_terms": "Change the words of the institution",
+  "help_termsAsk": "What is the terminology for?"
 }

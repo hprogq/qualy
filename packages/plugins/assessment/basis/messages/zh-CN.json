@@ -736,5 +736,10 @@
   "rows_readAs": "识别为“{value}”",
   "rows_readNothing": "此处没有文字",
   "rows_fact": "{name} {value}",
-  "rows_searchIn": "搜索 {count, number} 行"
+  "rows_searchIn": "搜索 {count, number} 行",
+  "help_charter": "导入、校对和发布章程",
+  "help_charterAsk": "怎样导入一份新的章程？",
+  "help_charterLater": "章程的新版本、共享和废止",
+  "help_dictionary": "业务字典的作用和维护",
+  "help_dictionaryAsk": "业务字典有什么用？"
 }

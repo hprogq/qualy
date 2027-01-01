@@ -553,5 +553,7 @@
   "audit_fieldVersionName": "版本名称",
   "audit_fieldVersionNotes": "版本说明",
   "audit_fieldSharedWith": "增加共享单位",
-  "audit_fieldNoLongerShared": "取消共享单位"
+  "audit_fieldNoLongerShared": "取消共享单位",
+  "help_write": "编写、试算和发布计分公式",
+  "help_writeAsk": "怎样编写并使用一个计分公式？"
 }

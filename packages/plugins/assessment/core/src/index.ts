@@ -35,7 +35,22 @@ import {
   workspaceNavigationBadge,
 } from '@qualy/ui-contract'
 import { compositeForeignKeys, entities } from './db/entities.ts'
-import { calculatorAuthoringOptions, calculatorEditorSlot } from './surfaces.ts'
+import {
+  calculatorAuthoringOptions,
+  calculatorEditorSlot,
+  roundNoticeSlot,
+  stageFollowerSlot,
+  roundSettingSlot,
+  roundSettingFigureSlot,
+  endingAdviceSlot,
+  reviewBasisSlot,
+  reviewPieceSlot,
+  calculatorSummarySlot,
+  questionMakingSlot,
+  questionReviewSlot,
+  questionBasisSlot,
+  questionReadingSlot,
+} from './surfaces.ts'
 import {
   Advising,
   Basis,
@@ -67,6 +82,7 @@ import { schedulerLayer } from './phase/scheduler.ts'
 import { assessmentApiHandlers } from './server/http/index.ts'
 import { serviceLayer } from './server/index.ts'
 import { batchName, itemName } from './server/objects.ts'
+import { helpTopics, partHelp } from './help.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -278,6 +294,7 @@ const plugin = Plugin.define(
     path: '/assessment/batches',
     component: Ui.react('./client/rounds/RoundsPage'),
     layout: APP_SHELL,
+    title: text(m.batch_title),
     // the list answers "which rounds are mine", which everybody has an answer
     // to; what it contains is decided per reader, not per permission
     visibility: AUTHENTICATED,
@@ -312,6 +329,7 @@ const plugin = Plugin.define(
     layout: WORKSPACE_SHELL,
     object: ROUND,
     visibility: AUTHENTICATED,
+    slots: [roundNoticeSlot],
     title: text(m.navigation_overview),
   }),
   Ui.page({
@@ -322,6 +340,7 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.navigation_phases),
     visibility: AUTHENTICATED,
+    slots: [stageFollowerSlot],
   }),
   Ui.page({
     id: 'assessment/batch-results',
@@ -380,6 +399,7 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.navigation_settings),
     visibility: AUTHENTICATED,
+    slots: [roundSettingSlot, roundSettingFigureSlot, endingAdviceSlot],
   }),
   // Taking part: one's own filings and where they stand. Anybody the round
   // admits may open these; what each contains is decided per reader.
@@ -391,6 +411,7 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.entry_tab),
     visibility: AUTHENTICATED,
+    slots: [questionReadingSlot],
   }),
   Ui.page({
     id: 'assessment/batch-my-result',
@@ -415,6 +436,7 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.review_tab),
     visibility: AUTHENTICATED,
+    slots: [reviewBasisSlot, reviewPieceSlot],
   }),
   Ui.page({
     id: 'assessment/review-instance',
@@ -424,6 +446,7 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.review_detailTab),
     visibility: AUTHENTICATED,
+    slots: [reviewBasisSlot, reviewPieceSlot],
   }),
   Ui.page({
     id: 'assessment/batch-record',
@@ -445,6 +468,14 @@ const plugin = Plugin.define(
     object: { type: 'assessment-item', param: 'question', in: 'query', proposed: true },
     within: ROUND,
     visibility: AUTHENTICATED,
+    slots: [
+      calculatorEditorSlot,
+      calculatorSummarySlot,
+      questionMakingSlot,
+      questionReviewSlot,
+      questionBasisSlot,
+      questionReadingSlot,
+    ],
   }),
   // What the rail offers inside a batch, and the bar that says which batch it
   // is. Both are contributions to the workspace shell: it renders them and
@@ -679,12 +710,14 @@ const plugin = Plugin.define(
         id: ROUNDS_SIDE,
         component: Ui.react('./client/person/RoundsSide'),
         visibility: permissionOf('assessment.batch.manage'),
+        help: partHelp.personRounds,
       },
       {
         key: personSection.key,
         id: CLAIMS_SIDE,
         component: Ui.react('./client/person/ClaimsSide'),
         visibility: permissionOf('assessment.batch.manage'),
+        help: partHelp.personClaims,
       },
       {
         key: personAside.key,
@@ -798,6 +831,7 @@ const plugin = Plugin.define(
   // The live bus arrives from the layer above by declaration order, so the
   // phase loop hears the same plan-changed announcements the browsers do
   Plugin.layer(schedulerLayer.pipe(Layer.provide(serviceLayer))),
+  ...helpTopics,
 )
 
 export default plugin

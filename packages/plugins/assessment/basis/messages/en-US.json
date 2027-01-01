@@ -736,5 +736,10 @@
   "rows_readAs": "Read as “{value}”",
   "rows_readNothing": "Nothing is written here",
   "rows_fact": "{name} {value}",
-  "rows_searchIn": "Search {count, plural, one {# row} other {# rows}}"
+  "rows_searchIn": "Search {count, plural, one {# row} other {# rows}}",
+  "help_charter": "Import, proofread and publish a regulation",
+  "help_charterAsk": "How do I import a regulation?",
+  "help_charterLater": "Editions, sharing and withdrawal of a regulation",
+  "help_dictionary": "What dictionaries are for, and how to keep them",
+  "help_dictionaryAsk": "What are dictionaries for?"
 }

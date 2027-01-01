@@ -9,6 +9,7 @@ import { formulas, formulaTools } from './server/formula-ability.ts'
 import { items, itemTools } from './server/item-ability.ts'
 import { formulaPlaces, itemPlaces, regulationPlaces } from './server/places.ts'
 import { regulations, regulationTools } from './server/regulation-ability.ts'
+import { partHelp } from './help.ts'
 
 // What assessment brings to the assistant: the ability to work on formulas
 // and the ability to set up the questions of a round, with the way in on the
@@ -68,6 +69,7 @@ const plugin = Plugin.define(
         id: 'assessment-assist/formula-review',
         component: Ui.react('./client/FormulaReview'),
         visibility: permissionOf('assessment.formula.author'),
+        help: partHelp.formulaReview,
         order: 30,
       },
       {
@@ -75,6 +77,7 @@ const plugin = Plugin.define(
         id: 'assessment-assist/draft-items',
         component: Ui.react('./client/DraftItems'),
         visibility: permissionOf('assessment.batch.manage'),
+        help: partHelp.draftItems,
         order: 10,
       },
       {

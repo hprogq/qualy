@@ -103,6 +103,21 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
   })
 
   return {
+    parts: Effect.fn('Ui.manifest.parts')(function* (principal: Principal, id: string) {
+      const { pages, slots } = yield* registry.surfaces
+      const page = pages.find(({ declaration }) => declaration.page.id === id)?.declaration
+      const there = slots.filter(
+        ({ declaration: { key, help } }) => help && page?.slots?.some((one) => one === key),
+      )
+      if (!page || there.length === 0) return []
+      const viewer = yield* viewerAccess(principal)
+      if (!visible(page.visibility, viewer)) return []
+      return sorted(
+        there.flatMap(({ declaration }) =>
+          visible(declaration.visibility, viewer) ? [declaration] : [],
+        ),
+      ).flatMap(({ help }) => help ?? [])
+    }),
     build: Effect.fn('Ui.manifest.build')(function* (
       principal: Principal | undefined,
       locale: SupportedLocale,

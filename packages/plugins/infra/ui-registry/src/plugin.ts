@@ -27,9 +27,11 @@ import {
 } from '@qualy/plugin-kit'
 import { registerSurfaces, uiContributionsLayer, uiLayer } from './server/registry.ts'
 import { documentContext } from './document-context.ts'
+import { helpTopic } from './help.ts'
 import { object } from './objects.ts'
 
 export type { DocumentContextProvider } from './document-context.ts'
+export { help, only, type HelpTopic } from './help.ts'
 export {
   UiObjectDeclarations,
   type ObjectGlance,
@@ -108,6 +110,8 @@ export interface PageOptions {
   readonly object?: PageObject
   /** what it is a part of, by the path parameter that names it */
   readonly within?: PagePlace
+  /** the slots it renders, whose items are told of with it */
+  readonly slots?: readonly UiSlotToken[]
   /** what a browser tab calls it; a page with a menu entry inherits its words */
   readonly title?: Text
   readonly navigation?: {
@@ -132,7 +136,7 @@ export const Ui = {
    */
   page: (options: PageOptions): PageFeature => {
     const page = definePage({ id: options.id, path: options.path })
-    const { object, within } = options
+    const { object, within, slots } = options
     const has = (param: string) => options.path.split('/').includes(`:${param}`)
     if (object && has(object.param) === (object.in === 'query'))
       throw new Error(
@@ -149,6 +153,7 @@ export const Ui = {
           visibility: options.visibility,
           ...(object === undefined ? {} : { object }),
           ...(within === undefined ? {} : { within }),
+          ...(slots === undefined ? {} : { slots: slots.map(({ key }) => key) }),
           ...(options.title === undefined ? {} : { title: options.title }),
           ...(options.navigation === undefined ? {} : { navigation: options.navigation }),
         },
@@ -199,6 +204,9 @@ export const Ui = {
 
   /** a kind of thing this plugin has pages about, and what one of them is called */
   object,
+
+  /** how something on this plugin's pages is done, for whoever is asked about it */
+  help: helpTopic,
 
   /**
    * The owner's interpretation: the registry, already populated.

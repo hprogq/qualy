@@ -28,6 +28,7 @@ import { checkApiHandlers } from './server/http.ts'
 import { keepingLayer } from './server/keeping.ts'
 import { lookHandler } from './server/looking.ts'
 import { basisFollowed, refreshHandler } from './server/refreshing.ts'
+import { partHelp } from './help.ts'
 
 // Claims held against their own material before anybody judges them.
 //
@@ -89,6 +90,7 @@ const plugin = Plugin.define(
         id: ROUND,
         component: Ui.react('./client/round/RoundChecks'),
         visibility: AUTHENTICATED,
+        help: partHelp.roundChecks,
       },
       {
         key: roundSettingFigureSlot.key,

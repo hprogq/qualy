@@ -96,6 +96,8 @@ browser:  pageComponents["assessment/batches"]      → import(...) → 组件
 每种对象由拥有它的插件用 `Ui.object` 登记一次:叫什么种类、用什么图标,以及按读者的权限查出某一个的名称。页面旁边需要称呼它的(例如助手)
 经 `UiObjects` 服务查询,不由页面转告;没有登记的种类由 `tools/tests/ai-platform.test.ts` 拦下。
 
+每个页面怎样使用由同一个插件用 `Ui.help` 声明([使用说明](help.md)),新增页面没有说明时由 `tools/tests/help.test.ts` 拦下。
+
 因此服务端首屏和浏览器都能只凭地址得知当前打开的对象和它所在的位置(`useOpenPage`、`useOpenObject`),指向某个对象的链接也按 `object`
 找到页面(`ObjectLink`)。页面属于另一个对象时,链接必须同时给出那个对象(`within`),不能用读者当前所在的位置代替,否则会指向别处。
 没有对应页面、用户看不到该页面或缺少这一项时不成为链接。页面旁边的界面(例如助手)不需要页面在水合后再登记一次自己是谁。

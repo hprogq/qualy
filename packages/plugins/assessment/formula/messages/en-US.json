@@ -553,5 +553,7 @@
   "audit_fieldVersionName": "Version name",
   "audit_fieldVersionNotes": "Version notes",
   "audit_fieldSharedWith": "Shared with",
-  "audit_fieldNoLongerShared": "No longer shared with"
+  "audit_fieldNoLongerShared": "No longer shared with",
+  "help_write": "Write, try and publish a formula",
+  "help_writeAsk": "How do I write a formula and use it?"
 }

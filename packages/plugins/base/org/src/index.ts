@@ -13,6 +13,8 @@ import {
   applicationFigure,
   navigationGroups,
   permissionOf,
+  unitAside,
+  actLog,
 } from '@qualy/ui-contract'
 import { orgApiGroup } from './api.ts'
 import { compositeForeignKeys, entities } from './db/entities.ts'
@@ -20,6 +22,7 @@ import { permissions } from './permissions.ts'
 import { orgApiHandlers } from './server/http.ts'
 import { serviceLayer } from './server/index.ts'
 import { unitName, unitTypeName } from './server/objects.ts'
+import { helpTopics } from './help.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -60,6 +63,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/OrgPage'),
     layout: APP_SHELL,
     visibility: permissionOf('org.tree.read'),
+    slots: [unitAside, actLog],
     object: { type: 'org.node', param: 'node', in: 'query' },
     navigation: {
       label: text(m.navigation_organization),
@@ -77,6 +81,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/TypesPage'),
     layout: APP_SHELL,
     visibility: permissionOf('org.tree.read'),
+    slots: [actLog],
     object: { type: 'org.type', param: 'type', in: 'query' },
     navigation: {
       label: text(m.navigation_types),
@@ -142,6 +147,7 @@ const plugin = Plugin.define(
   Audit.actions('org', orgActions),
   Api.group(orgApiGroup, orgApiHandlers),
   Plugin.layer(serviceLayer),
+  ...helpTopics,
 )
 
 export default plugin

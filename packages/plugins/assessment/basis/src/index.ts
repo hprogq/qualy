@@ -58,6 +58,7 @@ import { regulationsLayer } from './reading/regulations.ts'
 import { BasisReading, basisReadingLayer } from './reading/service.ts'
 import { placeHandler } from './search/indexing.ts'
 import { basisApiHandlers } from './server/http/index.ts'
+import { helpTopics, partHelp } from './help.ts'
 
 // What claims are judged by, besides the rule written on a question: the
 // points the people who run a round agreed on, and the regulations of the
@@ -207,6 +208,7 @@ const plugin = Plugin.define(
         id: POINTS,
         component: Ui.react('./client/points/RoundPoints'),
         visibility: AUTHENTICATED,
+        help: partHelp.roundPoints,
       },
       {
         key: roundSettingFigureSlot.key,
@@ -219,18 +221,21 @@ const plugin = Plugin.define(
         id: 'assessment-basis/question',
         component: Ui.react('./client/question/QuestionBasis'),
         visibility: AUTHENTICATED,
+        help: partHelp.questionBasis,
       },
       {
         key: questionReadingSlot.key,
         id: 'assessment-basis/question-clauses',
         component: Ui.react('./client/reading/QuestionReading'),
         visibility: AUTHENTICATED,
+        help: partHelp.questionReading,
       },
       {
         key: reviewBasisSlot.key,
         id: 'assessment-basis/claim',
         component: Ui.react('./client/bench/ClaimBasis'),
         visibility: AUTHENTICATED,
+        help: partHelp.claimBasis,
       },
       {
         key: reviewPieceSlot.key,
@@ -336,6 +341,7 @@ const plugin = Plugin.define(
     ),
   ),
   Api.group(basisApiGroup, basisApiHandlers),
+  ...helpTopics,
 )
 
 export default plugin

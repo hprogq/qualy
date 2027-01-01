@@ -225,5 +225,7 @@
   "again_since": "协议内容自 {day}确认后没有变化。",
   "stop_abilityUsed": "近 30 天有 {count, number} 人使用。关闭后，助手不能再使用该能力，已保存的内容和会话不受影响。",
   "enable_missingAbility": "请您选择要开通的能力，并阅读服务协议",
-  "region_guangzhou": "广州"
+  "region_guangzhou": "广州",
+  "help_ai": "启用 AI 辅助、开通能力和查看额度",
+  "help_aiAsk": "怎样开通 AI 的各项能力？"
 }

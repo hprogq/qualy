@@ -1,7 +1,7 @@
 import { Context, Effect, Scope } from 'effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { Principal } from '@qualy/rbac-contract'
-import type { CollectionDeclaration, PageObject, PagePlace } from '@qualy/ui-contract'
+import type { CollectionDeclaration, HelpText, PageObject, PagePlace } from '@qualy/ui-contract'
 import type { UiAuthorizer } from './server/authorizer.ts'
 
 // The UI capability, as a contributor consumes it at RUN TIME.
@@ -77,5 +77,10 @@ export class UiManifest extends Context.Service<
       principal: Principal | undefined,
       locale: SupportedLocale,
     ) => Effect.Effect<Manifest, never, UiAuthorizer>
+    /** what other plugins have put on a page for this reader, as each says what it is for */
+    readonly parts: (
+      principal: Principal,
+      page: string,
+    ) => Effect.Effect<readonly HelpText[], never, UiAuthorizer>
   }
 >()('@qualy/plugin-ui-registry/UiManifest') {}

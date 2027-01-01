@@ -11,6 +11,7 @@ import {
   PUBLIC,
   navigationGroups,
   permissionOf,
+  actLog,
 } from '@qualy/ui-contract'
 import { settingsActions } from './actions.ts'
 import { settingsApiGroup } from './api.ts'
@@ -18,6 +19,7 @@ import { entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
 import { SettingsStore, serviceLayer, settingsApiHandlers } from './server/index.ts'
 import { TERMS_CONTEXT } from './terms-context.ts'
+import { helpTopics } from './help.ts'
 import { Effect } from 'effect'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
@@ -77,6 +79,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/TerminologyPage'),
     layout: APP_SHELL,
     visibility: permissionOf('settings.terminology.manage'),
+    slots: [actLog],
     navigation: {
       label: text(m.navigation_terminology),
       icon: 'book-a',
@@ -101,6 +104,7 @@ const plugin = Plugin.define(
       return (reader) => store.termsFor(reader.principal?.tenantId, reader.locale)
     }),
   }),
+  ...helpTopics,
 )
 
 export default plugin

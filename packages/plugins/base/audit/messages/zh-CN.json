@@ -113,5 +113,7 @@
   "days_placeholder": "开始日期 至 结束日期",
   "change_between": "、",
   "userEvents_all": "查看全部",
-  "change_nothing": "无"
+  "change_nothing": "无",
+  "help_trail": "查询操作和登录记录",
+  "help_trailAsk": "怎样查询谁做过什么操作？"
 }

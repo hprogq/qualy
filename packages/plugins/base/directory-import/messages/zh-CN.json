@@ -160,5 +160,7 @@
   "rec_noUnits": "文件中未涉及单位",
   "rec_peopleShown": "第 {from, number}–{to, number} 行，共 {total, number} 行",
   "rec_previous": "上一次导入",
-  "rec_next": "下一次导入"
+  "rec_next": "下一次导入",
+  "help_import": "用 Excel 批量导入用户和单位",
+  "help_importAsk": "怎样用 Excel 批量导入用户？"
 }

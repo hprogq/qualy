@@ -865,5 +865,15 @@
   "trial_code": "Error code",
   "trial_by": "Identified by",
   "trial_account": "External account",
-  "trial_told": "Returned details"
+  "trial_told": "Returned details",
+  "help_account": "Email and password of your own account",
+  "help_accountAsk": "How do I bind an email and set a password?",
+  "help_devices": "Sign-ins and devices of your own account",
+  "help_devicesAsk": "How do I see my sign-ins and sign out other devices?",
+  "help_users": "Manage users: create, move, disable",
+  "help_usersAsk": "How do I create, move or disable users?",
+  "help_userTypes": "What user types are for",
+  "help_userTypesAsk": "What is the difference between user types and roles?",
+  "help_loginMethods": "Set up and enable ways to sign in",
+  "help_loginMethodsAsk": "How do I add a way to sign in?"
 }

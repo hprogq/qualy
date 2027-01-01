@@ -20,5 +20,7 @@
   "refused_changed": "The agreement has just changed. Please read it again before you choose.",
   "refused_unavailable": "This agreement no longer applies. Please reload the page.",
   "told_updated": "We have updated the terms of use of {name}. They {coming, select, true {take effect on {day}} other {have been in effect since {day}}}.",
-  "told_keeps": "Only what is new stays off. Everything else goes on."
+  "told_keeps": "Only what is new stays off. Everything else goes on.",
+  "help_own": "Your own choices about agreements",
+  "help_ownAsk": "How do I change what I agreed to?"
 }

@@ -19,6 +19,7 @@ import { auditApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { permissions } from './permissions.ts'
 import { auditApiHandlers, serviceLayer } from './server/index.ts'
+import { helpTopics, partHelp } from './help.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -61,6 +62,7 @@ const plugin = Plugin.define(
     id: 'audit/act-log',
     component: Ui.react('./client/ActLogSlot'),
     visibility: permissionOf('audit.event.read'),
+    help: partHelp.actLog,
   }),
   Ui.slot({
     key: actLogFigure.key,
@@ -84,6 +86,7 @@ const plugin = Plugin.define(
         id: ACTS_SIDE,
         component: Ui.react('./client/PersonActs'),
         visibility: permissionOf('audit.event.read'),
+        help: partHelp.personActs,
       },
       {
         key: personAside.key,
@@ -99,6 +102,7 @@ const plugin = Plugin.define(
   Audit.actions('audit', auditActions),
   Api.group(auditApiGroup, auditApiHandlers),
   Plugin.layer(serviceLayer),
+  ...helpTopics,
 )
 
 export default plugin

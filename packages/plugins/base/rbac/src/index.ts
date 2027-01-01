@@ -24,6 +24,7 @@ import {
   personPlaces,
   personSection,
   personSections,
+  actLog,
 } from '@qualy/ui-contract'
 import { ACCOUNT_ROLES } from './account.ts'
 import { accessApiGroup } from './api.ts'
@@ -32,6 +33,7 @@ import { permissions } from './permissions.ts'
 import { accessApiHandlers } from './server/http/access.ts'
 import { serviceLayer } from './server/index.ts'
 import { roleName } from './server/objects.ts'
+import { helpTopics, partHelp } from './help.ts'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -65,6 +67,7 @@ const plugin = Plugin.define(
     component: Ui.react('./client/RolesPage'),
     layout: APP_SHELL,
     visibility: permissionOf('iam.role.read'),
+    slots: [actLog],
     object: { type: 'iam.role', param: 'role', in: 'query' },
     navigation: {
       label: text(m.navigation_roles),
@@ -86,12 +89,14 @@ const plugin = Plugin.define(
     id: 'rbac/person-roles',
     component: Ui.react('./client/person/PersonRoles'),
     visibility: permissionOf('iam.grant.read'),
+    help: partHelp.personRoles,
   }),
   Ui.slot({
     key: peopleActs.key,
     id: 'rbac/give-role',
     component: Ui.react('./client/person/PeopleKey'),
     visibility: permissionOf('iam.grant.manage'),
+    help: partHelp.giveRole,
   }),
   Ui.surfaces({
     collections: [
@@ -108,6 +113,7 @@ const plugin = Plugin.define(
         id: PERMISSIONS_SIDE,
         component: Ui.react('./client/person/PermissionsSide'),
         visibility: permissionOf('iam.authorization.inspect'),
+        help: partHelp.personPermissions,
       },
     ],
   }),
@@ -151,6 +157,7 @@ const plugin = Plugin.define(
     id: 'rbac/unit-duties',
     component: Ui.react('./client/UnitDuties'),
     visibility: permissionOf('iam.grant.read'),
+    help: partHelp.unitDuties,
   }),
   // which roles a kind of person may hold, on that kind's own page
   Ui.slot({
@@ -158,6 +165,7 @@ const plugin = Plugin.define(
     id: 'rbac/type-roles',
     component: Ui.react('./client/TypeRoles'),
     visibility: permissionOf('iam.role.read'),
+    help: partHelp.typeRoles,
   }),
   OrgUsage.reporter(grantsAtNode),
   OrgUsage.typeReporter(rolesOfUnitType),
@@ -172,6 +180,7 @@ const plugin = Plugin.define(
   Plugin.capability('permissions', () => import('./assembly/index.ts')),
   Api.group(accessApiGroup, accessApiHandlers),
   Plugin.layer(serviceLayer),
+  ...helpTopics,
 )
 
 export default plugin

@@ -10,6 +10,7 @@
     "./package.json": "./package.json",
     "./document-context": "./src/document-context.ts",
     "./entrance": "./src/entrance.ts",
+    "./help": "./src/help.ts",
     "./objects": "./src/objects.ts",
     "./plugin": "./src/plugin.ts",
     "./server": "./src/server/index.ts",

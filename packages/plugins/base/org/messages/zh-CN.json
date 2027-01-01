@@ -228,5 +228,10 @@
   "bin_emptySays": "删除的单位会保留在回收站，可以恢复到原来的位置。",
   "export_key": "导出",
   "typeColumn": "类型",
-  "unitsBelowMany": "下级单位数"
+  "unitsBelowMany": "下级单位数",
+  "help_units": "管理组织结构",
+  "help_unitsAsk": "怎样新建、移动或删除单位？",
+  "help_types": "组织类型和层级",
+  "help_front": "组织与权限由哪些部分组成",
+  "help_frontAsk": "组织、用户类型和角色是什么关系？"
 }

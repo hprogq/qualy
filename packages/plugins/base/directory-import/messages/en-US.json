@@ -160,5 +160,7 @@
   "rec_noUnits": "The file names no units",
   "rec_peopleShown": "{from, number}–{to, number} of {total, number}",
   "rec_previous": "Previous import",
-  "rec_next": "Next import"
+  "rec_next": "Next import",
+  "help_import": "Import users and units from Excel",
+  "help_importAsk": "How do I import users from Excel?"
 }

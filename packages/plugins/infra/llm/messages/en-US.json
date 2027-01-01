@@ -225,5 +225,7 @@
   "again_since": "The agreement has not changed since it was confirmed on {day}.",
   "stop_abilityUsed": "{count, plural, =1 {1 person has} other {{count, number} people have}} used it in the last 30 days. The assistant can no longer use this ability. What was saved and the conversations stay.",
   "enable_missingAbility": "Please choose the abilities to open and read the service agreement",
-  "region_guangzhou": "Guangzhou"
+  "region_guangzhou": "Guangzhou",
+  "help_ai": "Enable AI, open abilities, see the allowance",
+  "help_aiAsk": "How do I open the abilities of the AI?"
 }

@@ -113,5 +113,7 @@
   "days_placeholder": "Start date to end date",
   "change_between": ", ",
   "userEvents_all": "See all",
-  "change_nothing": "None"
+  "change_nothing": "None",
+  "help_trail": "Look up acts and sign-ins",
+  "help_trailAsk": "How do I find out who did what?"
 }

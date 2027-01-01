@@ -1,3 +1,4 @@
+import { formulaReviewSlot } from './surfaces.ts'
 import { Effect } from 'effect'
 import { Plugin } from '@qualy/plugin-kit'
 import { Browser } from '@qualy/plugin-kit/browser'
@@ -33,6 +34,7 @@ import { BindableFormulaCatalog } from './server/binding-catalog.ts'
 import { formulaApiHandlers } from './server/handlers.ts'
 import { FormulaLibrary } from './server/library.ts'
 import { servicesLayer } from './server/services.ts'
+import { helpTopics, partHelp } from './help.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
@@ -166,6 +168,7 @@ const plugin = Plugin.define(
     layout: APP_SHELL,
     title: text(m.list_title),
     visibility: permissionOf('assessment.formula.author'),
+    slots: [formulaReviewSlot],
   }),
   // this plugin's arithmetic in the question editor: an option of the
   // chooser, the seat beside it, and the line a question is summed up in. The
@@ -193,6 +196,7 @@ const plugin = Plugin.define(
         id: 'assessment-formula/calculator-editor',
         component: Ui.react('./client/CalculatorEditor'),
         visibility: permissionOf('assessment.batch.manage'),
+        help: partHelp.usingOne,
         order: 20,
       },
       {
@@ -204,6 +208,7 @@ const plugin = Plugin.define(
       },
     ],
   }),
+  ...helpTopics,
 )
 
 export default plugin

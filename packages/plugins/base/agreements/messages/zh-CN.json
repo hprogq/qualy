@@ -20,5 +20,7 @@
   "refused_changed": "协议内容刚刚更新，请您重新阅读后选择",
   "refused_unavailable": "该协议已不适用，请您刷新页面",
   "told_updated": "我们更新了「{name}」的使用协议，{coming, select, true {将于 {day}生效} other {自 {day}起生效}}。",
-  "told_keeps": "仅新增内容不启用，其余不受影响"
+  "told_keeps": "仅新增内容不启用，其余不受影响",
+  "help_own": "查看和更改本人对协议的选择",
+  "help_ownAsk": "怎样更改对协议的选择？"
 }

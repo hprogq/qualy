@@ -228,5 +228,10 @@
   "bin_emptySays": "Deleted units are kept here and can be restored to where they stood.",
   "export_key": "Export",
   "typeColumn": "Type",
-  "unitsBelowMany": "Units below"
+  "unitsBelowMany": "Units below",
+  "help_units": "Manage the units of the organization",
+  "help_unitsAsk": "How do I create, move or delete units?",
+  "help_types": "Kinds of units and their levels",
+  "help_front": "How units, types, users and roles fit together",
+  "help_frontAsk": "How do units, user types and roles relate?"
 }

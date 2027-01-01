@@ -26,6 +26,7 @@ import { MANAGE, permissions } from './permissions.ts'
 import { publicationApiHandlers } from './server/http.ts'
 import { keptPublications } from './server/keeping.ts'
 import { publicationsLayer } from './server/publications.ts'
+import { helpTopics, partHelp } from './help.ts'
 
 // Publishing what a round came to: a complete copy of it as of one moment,
 // taken once, shown to the people in it for as long and as widely as an
@@ -121,6 +122,7 @@ const plugin = Plugin.define(
         id: 'assessment-publication/waiting',
         component: Ui.react('./client/WaitingNotice'),
         visibility: permissionOf(MANAGE),
+        help: partHelp.waiting,
         order: 10,
       },
       {
@@ -128,6 +130,7 @@ const plugin = Plugin.define(
         id: 'assessment-publication/on-show',
         component: Ui.react('./client/RoundNotice'),
         visibility: AUTHENTICATED,
+        help: partHelp.onShow,
         order: 20,
       },
       {
@@ -135,15 +138,18 @@ const plugin = Plugin.define(
         id: 'assessment-publication/shown',
         component: Ui.react('./client/EndingAdvice'),
         visibility: permissionOf(MANAGE),
+        help: partHelp.ending,
       },
       {
         key: stageFollowerSlot.key,
         id: 'assessment-publication/following',
         component: Ui.react('./client/StageFollower'),
         visibility: permissionOf(MANAGE),
+        help: partHelp.following,
       },
     ],
   }),
+  ...helpTopics,
 )
 
 export default plugin

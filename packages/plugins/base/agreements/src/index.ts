@@ -19,6 +19,7 @@ import { AgreementPoint } from './plugin.ts'
 import { agreementsApiHandlers } from './server/http.ts'
 import { keepingLayer } from './server/keeping.ts'
 import { ownAgreements } from './server/own.ts'
+import { helpTopics } from './help.ts'
 
 // What people say yes or no to for themselves: asked once, on the way in, and
 // kept where they find it again. What there is to say something to is declared
@@ -72,6 +73,7 @@ const plugin = Plugin.define(
     },
     visibility: AUTHENTICATED,
   }),
+  ...helpTopics,
 )
 
 export default plugin

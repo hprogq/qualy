@@ -386,5 +386,9 @@
   "news_later": "截止后{how}",
   "news_fromTo": "{from} → {to}",
   "set_withinPick": "选择可见范围",
-  "audit_areaPublications": "公示"
+  "audit_areaPublications": "公示",
+  "help_manage": "生成、核对和确认公示",
+  "help_manageAsk": "怎样发布一次公示？",
+  "help_mine": "查看公示和提出异议",
+  "help_mineAsk": "对公示结果有异议怎么办？"
 }

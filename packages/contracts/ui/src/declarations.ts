@@ -66,6 +66,11 @@ export interface PageDeclaration {
    * thing itself leads to the page that is about it.
    */
   readonly within?: PagePlace
+  /**
+   * The slots it renders, by key. What other plugins file under them is a part
+   * of the page to whoever looks at it, so it is told of with the page.
+   */
+  readonly slots?: readonly NamespacedId[]
   readonly page: PageRef
   readonly component: ClientComponentRef
   readonly layout: LayoutContractId
@@ -129,11 +134,25 @@ export interface CollectionDeclaration<TContribution = unknown> {
   readonly order?: number
 }
 
+/** a text with the words of the screen in it, put in when it is read */
+export interface HelpText {
+  readonly parts: readonly string[]
+  readonly words: readonly (Text | string | HelpPart)[]
+}
+/** a part of one that is told only to somebody with one of these permissions */
+export interface HelpPart {
+  readonly permissions: readonly string[]
+  readonly text: HelpText
+}
+
 export interface SlotDeclaration {
   readonly key: string
   readonly id: NamespacedId
   readonly component: ClientComponentRef
+  /** who sees it, and is told what it is for */
   readonly visibility: UiVisibility
+  /** what somebody can do with it, told along with the page it stands on */
+  readonly help?: HelpText
   readonly order?: number
 }
 

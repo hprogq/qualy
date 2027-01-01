@@ -28,5 +28,7 @@
   "column_term": "术语",
   "column_language": "语言",
   "column_word": "用词",
-  "column_default": "默认用词"
+  "column_default": "默认用词",
+  "help_terms": "修改机构用词",
+  "help_termsAsk": "术语库有什么用？"
 }

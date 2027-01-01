@@ -300,5 +300,9 @@
   "account_permissionsMany": "{count, number}",
   "account_other": "Other",
   "account_roles": "Roles",
-  "account_look": "View"
+  "account_look": "View",
+  "help_roles": "Roles, permissions and granting them",
+  "help_rolesAsk": "How do I create a role and give it to somebody?",
+  "help_own": "Your own roles and permissions",
+  "help_ownAsk": "Why can I not see a certain page?"
 }

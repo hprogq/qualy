@@ -18,6 +18,7 @@ import { directoryApiGroup } from './api.ts'
 import { entities } from './db/entities.ts'
 import { directoryApiHandlers, serviceLayer } from './server/index.ts'
 import { RECORDS_VIEW } from './views.ts'
+import { helpTopics, partHelp } from './help.ts'
 
 // this package's messages, by name (docs/adr/0011-i18n-paraglide.md)
 const m = messageRefs<typeof M>(import.meta.url)
@@ -68,6 +69,7 @@ const plugin = Plugin.define(
         id: 'directory-import/key',
         component: Ui.react('./client/ImportKey'),
         visibility: permissionOf('auth.user.manage'),
+        help: partHelp.importKey,
         order: 10,
       },
       {
@@ -81,11 +83,13 @@ const plugin = Plugin.define(
         id: RECORDS_VIEW,
         component: Ui.react('./client/records/RecordsView'),
         visibility: permissionOf('auth.user.manage'),
+        help: partHelp.records,
       },
     ],
   }),
   Api.group(directoryApiGroup, directoryApiHandlers),
   Plugin.layer(serviceLayer),
+  ...helpTopics,
 )
 
 export default plugin

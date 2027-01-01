@@ -397,6 +397,8 @@ const CROSS_PLUGIN_SURFACES: Readonly<Record<string, string>> = {
   '@qualy/plugin-ui-registry/entrance': 'the page people go through first, and adding one',
   '@qualy/plugin-ui-registry/server/authorizer':
     'the single authorizer slot rbac fills; the shell fails closed without it',
+  '@qualy/plugin-ui-registry/help':
+    'how the product is used, as the owners of its pages tell it to whoever is asked',
   '@qualy/plugin-ui-registry/objects':
     'the kinds of thing there are, and what one of them is called for whoever may open it',
   '@qualy/plugin-ui-registry/service':
