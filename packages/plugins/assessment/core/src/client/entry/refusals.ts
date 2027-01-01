@@ -73,6 +73,9 @@ const SENTENCES: Record<string, Message> = {
   'file-too-large': m.entry_refuseFileTooLarge,
   'owner-quota-exceeded': m.entry_refuseStorageFull,
   'tenant-quota-exceeded': m.entry_refuseStorageFull,
+  // never of what is handed in here, which is no part of a personal space
+  'personal-space-full': m.entry_refuseStorageFull,
+  'personal-uploads-exceeded': m.entry_refuseStorageFull,
   'too-many-reservations': m.entry_refuseUploadBusy,
   'rate-limited': m.entry_refuseUploadBusy,
   'being-cleaned-up': m.entry_refuseUploadBusy,

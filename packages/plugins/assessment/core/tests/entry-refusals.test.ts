@@ -141,6 +141,8 @@ const storageReasons: Record<UploadRefusedReason | ReservationInvalidReason, tru
   'too-many-reservations': true,
   'owner-quota-exceeded': true,
   'tenant-quota-exceeded': true,
+  'personal-space-full': true,
+  'personal-uploads-exceeded': true,
   'rate-limited': true,
   'not-uploaded': true,
   expired: true,

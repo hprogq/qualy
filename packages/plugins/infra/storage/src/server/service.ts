@@ -1,4 +1,6 @@
 import { Clock, Context, Effect, Layer, type Scope } from 'effect'
+import { countsFrom, daysOf } from '@qualy/allowance-contract'
+import { likeContains, pageWindow } from '@qualy/api-kit/schema'
 import { transaction, withDatabase, type Orm } from '@qualy/plugin-database/server'
 import {
   AttachmentInvalid,
@@ -26,10 +28,15 @@ import {
   nextAttachmentId,
   reservationById,
   reservationOf,
+  personalFiles,
+  releaseAttachments,
   retireAttachment,
+  usageOf,
   type AttachmentRow,
+  type PersonalFile,
+  type PersonalOrder,
 } from './db.ts'
-import { admit, tenantPressure } from './quota.ts'
+import { admit, personalAllowance, tenantPressure } from './quota.ts'
 import { StorageBackends } from './registry.ts'
 
 // The service business plugins call, and the only place the upload story is
@@ -56,6 +63,8 @@ export interface AttachmentMeta {
   readonly integrityAlgorithm: string
   readonly integrityValue: string
   readonly status: 'staged' | 'bound' | 'retired'
+  /** it lies in its owner's personal space */
+  readonly personal: boolean
   readonly createdAt: number
   readonly boundAt: number | null
 }
@@ -81,6 +90,7 @@ const metaOf = (row: AttachmentRow): AttachmentMeta => ({
   integrityAlgorithm: row.integrityAlgorithm,
   integrityValue: row.integrityValue,
   status: row.status,
+  personal: row.personal,
   createdAt: row.createdAt,
   boundAt: row.boundAt,
 })
@@ -97,6 +107,8 @@ export interface PrepareUploadInput {
    * later, so a client that understates it has only made its own upload fail.
    */
   readonly size: bigint
+  /** for the owner's personal space: weighed there, and theirs to take away */
+  readonly personal?: boolean | undefined
   /** a business rule stricter than the deployment's, if the caller has one */
   readonly maxFileBytes?: bigint | undefined
 }
@@ -108,6 +120,32 @@ export interface KeepInput {
   readonly mime: string
   /** at least one of them */
   readonly bytes: Uint8Array
+}
+
+export interface PersonalOwner {
+  readonly tenantId: string
+  readonly ownerUserId: string
+}
+export interface PersonalSpace {
+  readonly used: bigint
+  readonly room: bigint
+  /** what was put there lately, and how much may be within those days */
+  readonly uploaded: bigint
+  readonly uploads: bigint
+  readonly days: number
+  /** the most one file may weigh */
+  readonly file: bigint
+}
+export interface PersonalAsked {
+  readonly search?: string | undefined
+  readonly order: PersonalOrder
+  readonly page: number
+  readonly pageSize: number
+}
+export interface PersonalPage {
+  readonly files: readonly PersonalFile[]
+  readonly total: number
+  readonly page: number
 }
 
 export type PrepareUploadError = UploadRefused | BackendUnavailable
@@ -211,6 +249,24 @@ export class Storage extends Context.Service<
       readonly tenantId: string
       readonly attachmentId: string
     }) => Effect.Effect<void, AttachmentNotFound | AttachmentInvalid>
+    /** how full somebody's personal space is, and how much they may still put there */
+    readonly personalSpace: (owner: PersonalOwner) => Effect.Effect<PersonalSpace>
+    /** a numbered page of what lies in it */
+    readonly personalFiles: (
+      owner: PersonalOwner,
+      asked: PersonalAsked,
+    ) => Effect.Effect<PersonalPage>
+    /**
+     * Takes files out of it, for their owner or for whatever they belonged to
+     * when that is deleted. They are gone for everybody at once and give their
+     * room back; the objects are kept for as long as such things are kept.
+     * Ones that are not there are passed over. May be called inside the
+     * transaction that lets go of them.
+     */
+    readonly release: (
+      owner: PersonalOwner,
+      attachmentIds: readonly string[],
+    ) => Effect.Effect<{ readonly files: number; readonly bytes: bigint }>
     /**
      * Takes an upload's bytes for a store that has no door of its own.
      *
@@ -261,6 +317,7 @@ const make = () =>
                 tenantId: input.tenantId,
                 ownerUserId: input.ownerUserId,
                 bytes: input.size,
+                personal: input.personal ?? false,
                 now,
               },
               limits,
@@ -276,6 +333,7 @@ const make = () =>
               filename: input.filename,
               declaredMime: input.declaredMime,
               reservedBytes: input.size,
+              personal: input.personal ?? false,
               grantExpiresAt,
               cleanupAfter,
               now,
@@ -406,6 +464,7 @@ const make = () =>
               // one this attachment will ever read back
               storageVersion: stat.revision ?? null,
               made: reservation.made,
+              personal: reservation.personal,
               now,
             })
             return yield* attachmentOf({
@@ -602,6 +661,63 @@ const make = () =>
         measured('retire'),
       )
 
+    const personalSpace = ({ tenantId, ownerUserId }: PersonalOwner) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const allowed = yield* personalAllowance({ tenantId, userId: ownerUserId }, limits)
+        const { personal } = yield* usageOf({
+          tenantId,
+          ownerUserId,
+          rateWindowFrom: now,
+          personalFrom: countsFrom(allowed.period, now),
+        })
+        return {
+          used: personal.bytes,
+          room: allowed.room,
+          uploaded: personal.uploaded,
+          uploads: allowed.uploads,
+          days: daysOf(allowed.period),
+          file: limits.maxFileBytes,
+        }
+      }).pipe(
+        Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        Effect.withSpan('Storage.personalSpace'),
+        measured('personal'),
+      )
+
+    const filesOf = (owner: PersonalOwner, { search = '', order, page, pageSize }: PersonalAsked) =>
+      Effect.gen(function* () {
+        const words = search.trim()
+        const read = (offset: number) =>
+          personalFiles({
+            ...owner,
+            search: words === '' ? '' : likeContains(words),
+            order,
+            offset,
+            limit: pageSize,
+          })
+        const first = yield* read((page - 1) * pageSize)
+        const window = pageWindow(page, pageSize, first.total)
+        // past the last page is the last page
+        const found = window.page === page ? first : yield* read(window.offset)
+        return { files: found.files, total: found.total, page: window.page }
+      }).pipe(
+        Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        Effect.withSpan('Storage.personalFiles'),
+        measured('personal'),
+      )
+
+    const release = (owner: PersonalOwner, ids: readonly string[]) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis
+        const gone = yield* releaseAttachments({ ...owner, ids, now })
+        return { files: gone.length, bytes: gone.reduce((sum, { size }) => sum + size, 0n) }
+      }).pipe(
+        Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        Effect.withSpan('Storage.release'),
+        measured('release'),
+      )
+
     const receiveUpload = (input: { reservationId: string; body: AsyncIterable<Uint8Array> }) =>
       Effect.gen(function* () {
         const reservation = yield* reservationById(input.reservationId)
@@ -643,6 +759,9 @@ const make = () =>
       read: (input, authorize) => withDb(read(input, authorize)),
       receiveUpload: (input) => withDb(receiveUpload(input)),
       retire: (input) => withDb(retire(input)).pipe(Effect.asVoid),
+      personalSpace: (owner) => withDb(personalSpace(owner)),
+      personalFiles: (owner, asked) => withDb(filesOf(owner, asked)),
+      release: (owner, ids) => withDb(release(owner, ids)),
     })
   })
 

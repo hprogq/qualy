@@ -48,6 +48,9 @@ const OPERATIONS = [
   'receive_upload',
   'sweep_abandoned_uploads',
   'sweep_staged_attachments',
+  'sweep_released_attachments',
+  'personal',
+  'release',
   'reconcile_revisions',
 ] as const
 

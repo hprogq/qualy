@@ -7,7 +7,9 @@ import { measured } from './metrics.ts'
 import type { RevisionEntry } from './backend.ts'
 import {
   claimAbandonedReservations,
+  claimReleasedAttachments,
   claimStagedAttachments,
+  deleteReleasedAttachment,
   deleteStagedAttachment,
   expireReservation,
   factsForKeys,
@@ -112,6 +114,8 @@ export class StorageCleanup extends Context.Service<
     readonly sweepAbandonedUploads: Effect.Effect<SweepReport>
     /** attachments that never entered anyone's history */
     readonly sweepStagedAttachments: Effect.Effect<SweepReport>
+    /** files taken out of a personal space, once they were kept for as long as they are */
+    readonly sweepReleasedAttachments: Effect.Effect<SweepReport>
     /**
      * In every store that keeps revisions: the revisions and markers no
      * attachment reads, once nothing can write to their key any more.
@@ -167,6 +171,33 @@ const make = () =>
       ),
       Effect.withSpan('Storage.sweepAbandonedUploads'),
       measured('sweep_abandoned_uploads'),
+    )
+
+    const sweepReleasedAttachments = Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis
+      const claimed = yield* transaction(
+        claimReleasedAttachments({
+          now,
+          releasedBefore: now - config.limits.releasedDays * 24 * 60 * 60 * 1000,
+          claimCutoff: now - CLEANUP_LEASE_MS,
+          limit: BATCH,
+        }),
+      )
+      let removed = 0
+      for (const row of claimed) {
+        if (!(yield* removeObject(row.backend, row.storageKey))) continue
+        if (yield* transaction(deleteReleasedAttachment({ id: row.id, claimedAt: now })))
+          removed += 1
+      }
+      return { claimed: claimed.length, removed }
+    }).pipe(
+      Effect.catchTag('QueryFailed', (error) =>
+        Effect.logError('released attachment sweep failed', error).pipe(
+          Effect.as({ claimed: 0, removed: 0 }),
+        ),
+      ),
+      Effect.withSpan('Storage.sweepReleasedAttachments'),
+      measured('sweep_released_attachments'),
     )
 
     const sweepStagedAttachments = Effect.gen(function* () {
@@ -274,6 +305,7 @@ const make = () =>
     return StorageCleanup.of({
       sweepAbandonedUploads: withDb(sweepAbandonedUploads),
       sweepStagedAttachments: withDb(sweepStagedAttachments),
+      sweepReleasedAttachments: withDb(sweepReleasedAttachments),
       reconcileRevisions: withDb(reconcileRevisions),
     })
   })
@@ -294,9 +326,10 @@ const sweep = Effect.gen(function* () {
   const cleanup = yield* StorageCleanup
   const uploads = yield* cleanup.sweepAbandonedUploads
   const staged = yield* cleanup.sweepStagedAttachments
-  if (uploads.removed > 0 || staged.removed > 0) {
+  const released = yield* cleanup.sweepReleasedAttachments
+  if (uploads.removed > 0 || staged.removed > 0 || released.removed > 0) {
     yield* Effect.logInfo(
-      `swept ${uploads.removed} abandoned upload(s) and ${staged.removed} unsaved attachment(s)`,
+      `swept ${uploads.removed} abandoned upload(s), ${staged.removed} unsaved and ${released.removed} released attachment(s)`,
     )
   }
 }).pipe(

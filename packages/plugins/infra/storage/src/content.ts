@@ -6,8 +6,11 @@ import type { ContentPurpose } from './content-metadata.ts'
 
 const urls = HttpApiClient.urlBuilder(Api.local(storageContentApiGroup))
 
+const Nothing = Schema.Struct({})
 /** Each business plugin augments this interface from its browser-safe contract. */
-export interface ReadContextTypes {}
+export interface ReadContextTypes {
+  'storage/personal': typeof Nothing.Type
+}
 export type ReadContextKey = Extract<keyof ReadContextTypes, string>
 
 export interface ReadReference<K extends ReadContextKey = ReadContextKey> {
@@ -39,6 +42,12 @@ export const defineReadContext = <const K extends ReadContextKey>(
       }),
   }),
 })
+
+/**
+ * A file of somebody's own personal space, read because it is theirs: there
+ * is nothing else to say about it, and nobody else to ask.
+ */
+export const PersonalFiles = defineReadContext('storage/personal', Nothing)
 
 export {
   contentDescriptor,

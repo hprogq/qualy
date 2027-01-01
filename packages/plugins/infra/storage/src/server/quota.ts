@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import { allowanceOf, countsFrom, type Holder } from '@qualy/allowance-contract'
 import { UploadRefused } from '../errors.ts'
 import type { StorageLimits } from './config.ts'
 import { advisoryLock, lockKey, usageOf } from './db.ts'
@@ -23,8 +24,31 @@ export interface Admission {
   readonly ownerUserId: string
   /** what the ticket will reserve, already checked against the file ceiling */
   readonly bytes: bigint
+  /** for the owner's personal space, which has room of its own */
+  readonly personal: boolean
   readonly now: number
 }
+
+/** what is weighed, by the names a limit of an institution's own would be given under */
+export const TENANT_BYTES = 'storage.tenant'
+export const OWNER_BYTES = 'storage.owner'
+export const PERSONAL_BYTES = 'storage.personal'
+export const PERSONAL_UPLOADS = 'storage.personal-uploads'
+
+/** the room somebody has in their personal space, and what they may put there for a time */
+export const personalAllowance = (holder: Required<Holder>, limits: StorageLimits) =>
+  Effect.gen(function* () {
+    const over = { kind: 'rolling', days: limits.personalUploadDays } as const
+    const room = yield* allowanceOf(PERSONAL_BYTES, holder, {
+      amount: limits.personalBytesPerOwner,
+      period: null,
+    })
+    const uploads = yield* allowanceOf(PERSONAL_UPLOADS, holder, {
+      amount: limits.personalUploadBytesPerOwner,
+      period: over,
+    })
+    return { room: room.amount, uploads: uploads.amount, period: uploads.period ?? over }
+  })
 
 /**
  * Reads usage under the locks that make the reading true.
@@ -43,10 +67,13 @@ export const admit = (input: Admission, limits: StorageLimits) =>
     yield* advisoryLock(lockKey(TENANT_LOCK, input.tenantId))
     yield* advisoryLock(lockKey(OWNER_LOCK, `${input.tenantId}/${input.ownerUserId}`))
 
+    const holder = { tenantId: input.tenantId, userId: input.ownerUserId }
+    const personal = yield* personalAllowance(holder, limits)
     const usage = yield* usageOf({
       tenantId: input.tenantId,
       ownerUserId: input.ownerUserId,
       rateWindowFrom: input.now - HOUR_MS,
+      personalFrom: countsFrom(personal.period, input.now),
     })
 
     const refuse = (reason: UploadRefused['reason']) => Effect.fail(new UploadRefused({ reason }))
@@ -66,10 +93,28 @@ export const admit = (input: Admission, limits: StorageLimits) =>
     if (usage.stagedBytes + usage.reservedBytes + input.bytes > limits.maxStagedBytesPerOwner) {
       return yield* refuse('owner-quota-exceeded')
     }
-    if (usage.storedBytes + usage.reservedBytes + input.bytes > limits.maxStoredBytesPerOwner) {
-      return yield* refuse('owner-quota-exceeded')
+    if (input.personal) {
+      if (usage.personal.bytes + usage.personal.reserved + input.bytes > personal.room)
+        return yield* refuse('personal-space-full')
+      if (usage.personal.uploaded + usage.personal.reserved + input.bytes > personal.uploads)
+        return yield* refuse('personal-uploads-exceeded')
+    } else {
+      const own = yield* allowanceOf(OWNER_BYTES, holder, {
+        amount: limits.maxStoredBytesPerOwner,
+        period: null,
+      })
+      if (
+        usage.storedBytes + usage.reservedBytes - usage.personal.reserved + input.bytes >
+        own.amount
+      )
+        return yield* refuse('owner-quota-exceeded')
     }
-    if (usage.tenantCommittedBytes + input.bytes > limits.tenantHardBytes) {
+    const all = yield* allowanceOf(
+      TENANT_BYTES,
+      { tenantId: input.tenantId },
+      { amount: limits.tenantHardBytes, period: null },
+    )
+    if (usage.tenantCommittedBytes + input.bytes > all.amount) {
       return yield* refuse('tenant-quota-exceeded')
     }
 

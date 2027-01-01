@@ -62,6 +62,7 @@ export interface ReservationRow {
   declaredMime: string
   reservedBytes: bigint
   made: boolean
+  personal: boolean
   status: ReservationStatus
   grantExpiresAt: number
   cleanupAfter: number
@@ -83,6 +84,7 @@ export interface AttachmentRow {
   storageKey: string
   storageVersion: string | null
   status: AttachmentStatus
+  personal: boolean
   boundAt: number | null
   createdAt: number
 }
@@ -98,6 +100,7 @@ const reservationColumns = [
   'declaredMime',
   'reservedBytes',
   'made',
+  'personal',
   'status',
 ] as const
 
@@ -119,6 +122,7 @@ const toReservation = (row: Record<string, unknown>): ReservationRow => ({
   declaredMime: String(row['declaredMime']),
   reservedBytes: bytesOf(row['reservedBytes']),
   made: row['made'] === true,
+  personal: row['personal'] === true,
   status: String(row['status']) as ReservationStatus,
   grantExpiresAt: msOf(row['grantExpiresMs']) ?? 0,
   cleanupAfter: msOf(row['cleanupAfterMs']) ?? 0,
@@ -140,6 +144,7 @@ const attachmentColumns = [
   'storageKey',
   'storageVersion',
   'status',
+  'personal',
 ] as const
 
 const attachmentInstants = [epoch('bound_at').as('boundMs'), epoch('created_at').as('createdMs')]
@@ -158,6 +163,7 @@ const toAttachment = (row: Record<string, unknown>): AttachmentRow => ({
   storageKey: String(row['storageKey']),
   storageVersion: row['storageVersion'] == null ? null : String(row['storageVersion']),
   status: String(row['status']) as AttachmentStatus,
+  personal: row['personal'] === true,
   boundAt: msOf(row['boundMs']),
   createdAt: msOf(row['createdMs']) ?? 0,
 })
@@ -193,8 +199,16 @@ export interface OwnerUsage {
   readonly activeReservations: number
   readonly reservedBytes: bigint
   readonly stagedBytes: bigint
-  /** everything of this owner's that exists, in any state */
+  /** everything of this owner's that exists, in any state, but for their personal space */
   readonly storedBytes: bigint
+  readonly personal: {
+    /** what lies in their personal space now */
+    readonly bytes: bigint
+    /** what was put there since, whether or not it was taken away again */
+    readonly uploaded: bigint
+    /** and what is on its way there */
+    readonly reserved: bigint
+  }
   /** the same for the whole tenant, plus what its members have reserved */
   readonly tenantCommittedBytes: bigint
 }
@@ -206,7 +220,13 @@ export interface OwnerUsage {
  * six queries would hold them six times as long, and they are the point at
  * which every upload in a tenant is serialized.
  */
-export const usageOf = (input: { tenantId: string; ownerUserId: string; rateWindowFrom: number }) =>
+export const usageOf = (input: {
+  tenantId: string
+  ownerUserId: string
+  rateWindowFrom: number
+  /** since when what was put into the personal space counts */
+  personalFrom: number
+}) =>
   db
     .query((k) =>
       k
@@ -222,6 +242,10 @@ export const usageOf = (input: { tenantId: string; ownerUserId: string; rateWind
           const ownAttachments = () =>
             attachments().where('a.ownerUserId', '=', input.ownerUserId).where('a.made', '=', false)
           const count = () => eb.fn.countAll<string>().as('n')
+          const personal = () => ownAttachments().where('a.personal', '=', true)
+          type Files = ReturnType<typeof ownAttachments>
+          const weight = (files: Files) =>
+            files.select((q) => q.fn.coalesce(q.fn.sum<string>('a.size'), q.lit(0)).as('n'))
           return [
             ownReservations()
               .where('r.createdAt', '>=', at(input.rateWindowFrom))
@@ -239,9 +263,16 @@ export const usageOf = (input: { tenantId: string; ownerUserId: string; rateWind
               .where('a.status', '=', 'staged')
               .select((q) => q.fn.coalesce(q.fn.sum<string>('a.size'), q.lit(0)).as('n'))
               .as('stagedBytes'),
-            ownAttachments()
-              .select((q) => q.fn.coalesce(q.fn.sum<string>('a.size'), q.lit(0)).as('n'))
-              .as('storedBytes'),
+            weight(ownAttachments().where('a.personal', '=', false)).as('storedBytes'),
+            weight(personal().where('a.releasedAt', 'is', null)).as('personalBytes'),
+            weight(personal().where('a.createdAt', '>=', at(input.personalFrom))).as(
+              'personalUploaded',
+            ),
+            ownReservations()
+              .where('r.personal', '=', true)
+              .where('r.status', '=', 'issued')
+              .select((q) => q.fn.coalesce(q.fn.sum<string>('r.reservedBytes'), q.lit(0)).as('n'))
+              .as('personalReserved'),
             eb(
               attachments().select((q) =>
                 q.fn.coalesce(q.fn.sum<string>('a.size'), q.lit(0)).as('n'),
@@ -264,6 +295,11 @@ export const usageOf = (input: { tenantId: string; ownerUserId: string; rateWind
         reservedBytes: bytesOf(String(row.reservedBytes)),
         stagedBytes: bytesOf(String(row.stagedBytes)),
         storedBytes: bytesOf(String(row.storedBytes)),
+        personal: {
+          bytes: bytesOf(String(row.personalBytes)),
+          uploaded: bytesOf(String(row.personalUploaded)),
+          reserved: bytesOf(String(row.personalReserved)),
+        },
         tenantCommittedBytes: bytesOf(String(row.tenantCommittedBytes)),
       })),
     )
@@ -283,6 +319,7 @@ export const insertReservation = (input: {
   declaredMime: string
   reservedBytes: bigint
   made?: boolean
+  personal?: boolean
   grantExpiresAt: number
   cleanupAfter: number
   now: number
@@ -301,6 +338,7 @@ export const insertReservation = (input: {
           declaredMime: input.declaredMime,
           reservedBytes: input.reservedBytes,
           made: input.made ?? false,
+          personal: input.personal ?? false,
           status: 'issued',
           grantExpiresAt: at(input.grantExpiresAt),
           cleanupAfter: at(input.cleanupAfter),
@@ -398,6 +436,7 @@ export const insertAttachment = (input: {
   storageKey: string
   storageVersion: string | null
   made: boolean
+  personal: boolean
   now: number
 }) =>
   db.query((k) =>
@@ -417,6 +456,7 @@ export const insertAttachment = (input: {
         storageKey: input.storageKey,
         storageVersion: input.storageVersion,
         made: input.made,
+        personal: input.personal,
         status: 'staged',
         createdAt: at(input.now),
       })
@@ -432,6 +472,8 @@ export const attachmentOf = (input: { tenantId: string; id: string }) =>
         .select(attachmentInstants)
         .where('id', '=', input.id)
         .where('tenantId', '=', input.tenantId)
+        // one its owner took away is not there, whoever asks
+        .where('releasedAt', 'is', null)
         .executeTakeFirst(),
     )
     .pipe(Effect.map((row) => (row ? toAttachment(row as Record<string, unknown>) : null)))
@@ -447,6 +489,7 @@ export const attachmentsOf = (input: { tenantId: string; ids: readonly string[] 
             .select(attachmentInstants)
             .where('tenantId', '=', input.tenantId)
             .where('id', 'in', input.ids)
+            .where('releasedAt', 'is', null)
             .execute(),
         )
         .pipe(Effect.map((rows) => rows.map((row) => toAttachment(row as Record<string, unknown>))))
@@ -505,6 +548,7 @@ export const bindAttachment = (input: {
         .where('tenantId', '=', input.tenantId)
         .where('ownerUserId', '=', input.ownerUserId)
         .where('status', '=', 'staged')
+        .where('releasedAt', 'is', null)
         // as above: a claimed row is on its way out, and binding it would race
         // a delete this transaction cannot see
         .where('cleanupClaimedAt', 'is', null)
@@ -532,6 +576,134 @@ export const retireAttachment = (input: { tenantId: string; id: string }) =>
         .where('id', '=', input.id)
         .where('tenantId', '=', input.tenantId)
         .where('status', '=', 'bound')
+        .returning(['id'])
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+/** a file as it lies in its owner's personal space */
+export interface PersonalFile {
+  readonly id: string
+  readonly filename: string
+  readonly declaredMime: string
+  readonly size: bigint
+  readonly createdAt: number
+}
+
+export type PersonalOrder = 'latest' | 'largest'
+
+/** a page of what lies in somebody's personal space; what nobody used yet is not in it */
+export const personalFiles = (input: {
+  tenantId: string
+  ownerUserId: string
+  search: string
+  order: PersonalOrder
+  offset: number
+  limit: number
+}) => {
+  const own = (k: Parameters<Parameters<typeof db.query>[0]>[0]) =>
+    k
+      .selectFrom('Attachment')
+      .where('tenantId', '=', input.tenantId)
+      .where('ownerUserId', '=', input.ownerUserId)
+      .where('personal', '=', true)
+      .where('status', '=', 'bound')
+      .where('releasedAt', 'is', null)
+      .$if(input.search !== '', (q) => q.where('filename', 'ilike', input.search))
+  return Effect.gen(function* () {
+    const { n } = yield* db.query((k) =>
+      own(k)
+        .select((eb) => eb.fn.countAll<string>().as('n'))
+        .executeTakeFirstOrThrow(),
+    )
+    const rows = yield* db.query((k) =>
+      own(k)
+        .select(['id', 'filename', 'declaredMime', 'size'])
+        .select(epoch('created_at').as('createdMs'))
+        .orderBy(input.order === 'largest' ? 'size' : 'createdAt', 'desc')
+        .orderBy('id', 'desc')
+        .offset(input.offset)
+        .limit(input.limit)
+        .execute(),
+    )
+    return {
+      total: Number(n),
+      files: rows.map((row): PersonalFile => ({
+        id: row.id,
+        filename: row.filename,
+        declaredMime: row.declaredMime,
+        size: bytesOf(row.size),
+        createdAt: msOf(row.createdMs) ?? 0,
+      })),
+    }
+  })
+}
+
+/** takes files out of their owner's personal space; the ones that were there, with what they weigh */
+export const releaseAttachments = (input: {
+  tenantId: string
+  ownerUserId: string
+  ids: readonly string[]
+  now: number
+}) =>
+  input.ids.length === 0
+    ? Effect.succeed([])
+    : db
+        .query((k) =>
+          k
+            .updateTable('Attachment')
+            .set({ releasedAt: at(input.now) })
+            .where('tenantId', '=', input.tenantId)
+            .where('ownerUserId', '=', input.ownerUserId)
+            .where('personal', '=', true)
+            .where('releasedAt', 'is', null)
+            .where('id', 'in', input.ids)
+            .returning(['id', 'size'])
+            .execute(),
+        )
+        .pipe(Effect.map((rows) => rows.map(({ id, size }) => ({ id, size: bytesOf(size) }))))
+
+/** takes ownership of files that were taken out of a personal space so long ago that they go for good */
+export const claimReleasedAttachments = (input: {
+  now: number
+  releasedBefore: number
+  claimCutoff: number
+  limit: number
+}) =>
+  db
+    .query((k) =>
+      sql<{ id: string; backend: string; storage_key: string }>`
+        update storage_attachments set cleanup_claimed_at = ${at(input.now)}
+        where id in (
+          select id from storage_attachments
+          where released_at < ${at(input.releasedBefore)}
+            and (cleanup_claimed_at is null or cleanup_claimed_at < ${at(input.claimCutoff)})
+          order by released_at
+          limit ${input.limit}
+          for update skip locked
+        )
+        returning id, backend, storage_key
+      `.execute(k),
+    )
+    .pipe(
+      Effect.map(({ rows }) =>
+        rows.map((row): ClaimedAttachment => ({
+          id: String(row.id),
+          backend: String(row.backend),
+          storageKey: String(row.storage_key),
+        })),
+      ),
+    )
+
+/** the row of one whose object has just been deleted */
+export const deleteReleasedAttachment = (input: { id: string; claimedAt: number }) =>
+  db
+    .query((k) =>
+      k
+        .deleteFrom('Attachment')
+        .where('id', '=', input.id)
+        .where('releasedAt', 'is not', null)
+        .where('cleanupClaimedAt', '=', at(input.claimedAt))
         .returning(['id'])
         .executeTakeFirst(),
     )
@@ -623,6 +795,7 @@ export const claimStagedAttachments = (input: {
         where id in (
           select id from storage_attachments
           where status = 'staged'
+            and released_at is null
             and created_at < ${at(input.stagedBefore)}
             and (cleanup_claimed_at is null or cleanup_claimed_at < ${at(input.claimCutoff)})
           order by created_at

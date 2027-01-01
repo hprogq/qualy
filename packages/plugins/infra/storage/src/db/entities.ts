@@ -35,6 +35,8 @@ export const UploadReservation = defineEntity({
     declaredMime: p.string().length(127),
     /** the server writes this one itself; it costs nobody's allowance */
     made: p.boolean().default(false),
+    /** it is for its owner's personal space, and not for a record of the business */
+    personal: p.boolean().default(false),
     /** what it may weigh, and what it costs the owner's allowance meanwhile */
     reservedBytes: p.bigint(),
     status: p.string().length(31).default('issued'),
@@ -127,6 +129,17 @@ export const Attachment = defineEntity({
      * and weighs on the tenant and not on whoever it was made for.
      */
     made: p.boolean().default(false),
+    /**
+     * It lies in its owner's personal space: theirs to look through and take
+     * away, and weighed apart from what they hand in to the business.
+     */
+    personal: p.boolean().default(false),
+    /**
+     * When its owner took it away. From then on it is not there for anybody
+     * and weighs on the tenant alone, which keeps it for as long as such
+     * things are kept; the sweep removes it after that.
+     */
+    releasedAt: p.datetime().nullable(),
     status: p.string().length(31).default('staged'),
     boundAt: p.datetime().nullable(),
     createdAt: p.datetime().defaultRaw('now()'),
@@ -144,6 +157,10 @@ export const Attachment = defineEntity({
       name: 'chk_storage_attachments_bound_at',
       expression: `(status = 'staged') = (bound_at IS NULL)`,
     },
+    {
+      name: 'chk_storage_attachments_released',
+      expression: 'released_at IS NULL OR personal',
+    },
   ],
   indexes: [
     {
@@ -160,6 +177,16 @@ export const Attachment = defineEntity({
       name: 'idx_storage_attachments_owner',
       expression:
         'create index idx_storage_attachments_owner on storage_attachments (tenant_id, owner_user_id, status)',
+    },
+    {
+      name: 'idx_storage_attachments_personal',
+      expression:
+        'create index idx_storage_attachments_personal on storage_attachments (tenant_id, owner_user_id, created_at desc) where personal',
+    },
+    {
+      name: 'idx_storage_attachments_released',
+      expression:
+        'create index idx_storage_attachments_released on storage_attachments (released_at) where released_at is not null',
     },
     {
       name: 'idx_storage_attachments_sweep',

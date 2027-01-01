@@ -16,6 +16,17 @@ export interface StorageLimits {
   readonly maxReservedBytesPerOwner: bigint
   readonly maxStagedBytesPerOwner: bigint
   readonly maxStoredBytesPerOwner: bigint
+  /** the room of one person's personal space, apart from all they hand in */
+  readonly personalBytesPerOwner: bigint
+  /**
+   * How much one person may put there within so many days, what they took away
+   * again included: it is kept for years all the same, and room that empties
+   * at once would otherwise have no end.
+   */
+  readonly personalUploadBytesPerOwner: bigint
+  readonly personalUploadDays: number
+  /** how long after it was taken away a file of a personal space is kept */
+  readonly releasedDays: number
   /** how long an upload credential works for */
   readonly uploadGrantTtlMinutes: number
   /**
@@ -65,6 +76,10 @@ export const DEFAULT_LIMITS: StorageLimits = {
   maxReservedBytesPerOwner: 100n * MIB,
   maxStagedBytesPerOwner: 250n * MIB,
   maxStoredBytesPerOwner: 1024n * MIB,
+  personalBytesPerOwner: 1024n * MIB,
+  personalUploadBytesPerOwner: 3n * 1024n * MIB,
+  personalUploadDays: 30,
+  releasedDays: 3 * 365,
   uploadGrantTtlMinutes: 15,
   uploadCleanupGraceMinutes: 30,
   stagedTtlHours: 24,
@@ -86,6 +101,10 @@ export const StorageManifestConfig = Schema.Struct({
       maxReservedBytesPerOwner: Schema.optional(positive),
       maxStagedBytesPerOwner: Schema.optional(positive),
       maxStoredBytesPerOwner: Schema.optional(positive),
+      personalBytesPerOwner: Schema.optional(positive),
+      personalUploadBytesPerOwner: Schema.optional(positive),
+      personalUploadDays: Schema.optional(positive),
+      releasedDays: Schema.optional(positive),
       uploadGrantTtlMinutes: Schema.optional(positive),
       uploadCleanupGraceMinutes: Schema.optional(positive),
       stagedTtlHours: Schema.optional(positive),
@@ -120,6 +139,16 @@ const limitsFrom = (declared: StorageManifestConfig['limits']): StorageLimits =>
       declared?.maxStoredBytesPerOwner,
       DEFAULT_LIMITS.maxStoredBytesPerOwner,
     ),
+    personalBytesPerOwner: big(
+      declared?.personalBytesPerOwner,
+      DEFAULT_LIMITS.personalBytesPerOwner,
+    ),
+    personalUploadBytesPerOwner: big(
+      declared?.personalUploadBytesPerOwner,
+      DEFAULT_LIMITS.personalUploadBytesPerOwner,
+    ),
+    personalUploadDays: count(declared?.personalUploadDays, DEFAULT_LIMITS.personalUploadDays),
+    releasedDays: count(declared?.releasedDays, DEFAULT_LIMITS.releasedDays),
     uploadGrantTtlMinutes: count(
       declared?.uploadGrantTtlMinutes,
       DEFAULT_LIMITS.uploadGrantTtlMinutes,

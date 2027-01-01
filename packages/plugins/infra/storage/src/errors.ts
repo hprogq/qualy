@@ -23,6 +23,10 @@ export type UploadRefusedReason =
   | 'owner-quota-exceeded'
   /** the tenant's allowance would be */
   | 'tenant-quota-exceeded'
+  /** there is no room left in the owner's personal space */
+  | 'personal-space-full'
+  /** as much was put there lately as may be, whatever was taken away again */
+  | 'personal-uploads-exceeded'
   /** too many tickets asked for in the last hour */
   | 'rate-limited'
 
