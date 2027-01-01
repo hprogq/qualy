@@ -879,7 +879,8 @@ describe('a change the assistant asks for', () => {
         ],
         turn: turn('completed'),
       })
-      await vi.waitFor(() => expect(addressNow()).toBe('/bookings/~2.1'))
+      // the conversation is read again within a second, which is all a wait is given unasked
+      await vi.waitFor(() => expect(addressNow()).toBe('/bookings/~2.1'), { timeout: 5_000 })
       await expect.element(review).toHaveTextContent('三楼大会议室 1/2')
       await expect.element(page.getByTestId('assistant-panel')).toBeVisible()
     })
