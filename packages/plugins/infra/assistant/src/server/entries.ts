@@ -36,7 +36,8 @@ import {
   saidOf,
   stoppedOf,
 } from './log.ts'
-import { isPlatform } from './tools.ts'
+import { isFiling, isPlatform, type FilingTool } from './tools.ts'
+import { Looked, ReadLeaves, Searched } from './files/told.ts'
 import { DECLINED, type Standing } from './transcript.ts'
 import { summaryOf, type Work } from './work.ts'
 
@@ -96,9 +97,12 @@ export const project = (input: {
   /** the message a permission is waited for on */
   readonly asked: string | null
   readonly running?: Doing | undefined
+  /** the files that were sent and can still be opened */
+  readonly there?: ReadonlySet<string>
   readonly locale: SupportedLocale
 }): Projection => {
   const { rows, work, catalog, kinds, standing, asked, locale } = input
+  const { there = new Set<string>() } = input
   const say = (words: Text) => render(words, { locale })
   /** what is known of a thing by now: its name, and what it is kept in */
   const known = new Map<string, Pick<Target, 'name' | 'within'>>()
@@ -185,6 +189,72 @@ export const project = (input: {
       case 'unavailable':
         return line('refused', say(text(m.stepUnavailable)))
     }
+  }
+
+  /** what was done with a file, by its name: the pages that were read, or how often something stands in it */
+  const filingLine = (
+    id: string,
+    name: FilingTool,
+    came: Came,
+    value: unknown,
+  ): StepEntry | null => {
+    if (came === 'corrected') return null
+    const line = (
+      label: Text,
+      by: string | null,
+      outcome: Text | null,
+      state: StepEntry['state'],
+    ) =>
+      ({
+        kind: 'step',
+        id,
+        state,
+        label: say(label),
+        outcome: outcome && say(outcome),
+        object: null,
+        by,
+      }) satisfies StepEntry
+    const LABEL = {
+      read_file: text(m.readFile),
+      search_file: text(m.searchFile),
+      look_at_page: text(m.lookAtFile),
+    } as const satisfies Record<FilingTool, Text>
+    if (came !== 'done') return line(LABEL[name], null, text(m.fileUnread), 'failed')
+    const read = S.decodeUnknownOption(ReadLeaves)(value)
+    if (name === 'read_file' && Option.isSome(read)) {
+      const { pages } = read.value
+      const [from, to] = [pages[0]?.page ?? 1, pages.at(-1)?.page ?? 1]
+      return line(
+        LABEL[name],
+        read.value.name,
+        // one that is a single stretch was read whole, and has no page to name
+        read.value.unit === 'part'
+          ? read.value.of === 1
+            ? null
+            : text(m.filePart, { from, to })
+          : from === to
+            ? text(m.filePage, { page: from })
+            : text(m.filePages, { from, to }),
+        'done',
+      )
+    }
+    const found = S.decodeUnknownOption(Searched)(value)
+    if (name === 'search_file' && Option.isSome(found))
+      return line(
+        LABEL[name],
+        found.value.name,
+        text(m.fileFound, { count: found.value.found.length }),
+        'done',
+      )
+    const looked = S.decodeUnknownOption(Looked)(value)
+    if (name === 'look_at_page' && Option.isSome(looked))
+      return line(
+        LABEL[name],
+        looked.value.name,
+        text(m.filePage, { page: looked.value.page }),
+        'done',
+      )
+    return line(LABEL[name], null, null, 'done')
   }
 
   /** a thing a change is about, which has a name whatever else is known of it */
@@ -361,12 +431,25 @@ export const project = (input: {
         id,
         text: typed,
         files: attachments.map((one, at) => {
-          if (typeof one === 'string') return { name: one, icon: null, object: null }
+          if (typeof one === 'string') return { name: one, icon: null, object: null, kept: null }
+          if ('file' in one) {
+            const { name, size, attachmentId, unit, total } = one
+            return {
+              name,
+              icon: null,
+              object: null,
+              kept: {
+                id: there.has(attachmentId) ? attachmentId : null,
+                size,
+                pages: unit === 'page' ? total : null,
+              },
+            }
+          }
           const { name, cite, icon, object } = one
           const about = thing(object?.type, object)
           // a reply may name it as it was called for the model, and it can be read there
           found.set(cite, { name: cite, text: fileIn(row, at)?.text ?? '', object: about })
-          return { name, icon, object: about }
+          return { name, icon, object: about, kept: null }
         }),
         on: references.length
           ? references.map(({ type, name, position }) => ({
@@ -425,6 +508,11 @@ export const project = (input: {
         }
         // one that cannot be read any more: nobody can say what came of it
         if (row.artifact?.['change']) continue
+        if (isFiling(part.name)) {
+          const line = filingLine(id, part.name, cameOf(row) ?? 'done', part.result)
+          if (line) entries.push(line)
+          continue
+        }
         if (isPlatform(part.name)) continue
         const definition = catalog.tools.get(part.name)?.definition
         const came = cameOf(row) ?? (part.isFailure ? 'refused' : 'done')

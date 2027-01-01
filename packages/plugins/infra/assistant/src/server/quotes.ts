@@ -1,6 +1,7 @@
 import { Option, Schema as S } from 'effect'
 import type { AbilityCatalog, Passage, Quoted } from '../capability.ts'
 import type { Message } from './db.ts'
+import { ReadLeaves } from './files/told.ts'
 import { decode, fileIn, isAnswer, saidOf } from './log.ts'
 
 // What a person gave in a conversation or was found for them in it, and
@@ -33,6 +34,7 @@ const givenIn = (
           const file = fileIn(row, at)
           if (file === undefined) return []
           if (typeof one === 'string') return [theirs(file.text, { name: one })]
+          if ('file' in one) return [theirs(file.text, { name: one.name })]
           const { name, object, from, id } = one
           const material = from === undefined || id === undefined ? undefined : { from, id }
           return [theirs(file.text, { name, object, material })]
@@ -44,6 +46,12 @@ const givenIn = (
       message.role === 'tool'
         ? message.content.flatMap((part) => {
             if (part.type !== 'tool-result') return []
+            if (part.name === 'read_file') {
+              const read = S.decodeUnknownOption(ReadLeaves)(part.result)
+              if (Option.isNone(read)) return []
+              const { name, pages } = read.value
+              return pages.map(({ text }) => theirs(text, { name }))
+            }
             const definition = tools.get(part.name)?.definition
             if (definition?.kind === 'read' && definition.cites) {
               const result = S.decodeUnknownOption(definition.result)(part.result)

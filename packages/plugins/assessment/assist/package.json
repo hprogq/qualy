@@ -56,6 +56,7 @@
     "@qualy/plugin-audit": "workspace:*",
     "@qualy/plugin-auth": "workspace:*",
     "@qualy/plugin-database": "workspace:*",
+    "@qualy/plugin-documents": "workspace:*",
     "@qualy/plugin-llm": "workspace:*",
     "@qualy/plugin-org": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",

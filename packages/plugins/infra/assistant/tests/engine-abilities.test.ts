@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { sql } from 'kysely'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
-import { PLATFORM_TOOLS } from '../src/capability.ts'
+import { PLATFORM } from '../src/server/tools.ts'
 import { SYSTEM } from '../src/server/prompt.ts'
 import {
   LOCALE,
@@ -20,6 +20,9 @@ import {
   writes,
 } from './support/engine.ts'
 import { behaviour, installWords } from './support/rooms.ts'
+
+/** what every conversation has; what there is for files comes with the first of them */
+const PLATFORM_TOOLS = PLATFORM.map(({ name }) => name)
 
 // What an ability needs before it is used, and what a question holds back
 // (docs/architecture/assistant.md, 4.4 to 4.6 and 5).

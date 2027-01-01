@@ -7,7 +7,7 @@ import { changesIn } from './changes.ts'
 import type { Message } from './db.ts'
 import { decode, encode, gateOf, resultPart } from './log.ts'
 import { SYSTEM, facts, type AbilityFact, type HelpFact, type PageFact } from './prompt.ts'
-import { PLATFORM, isPlatform, toolBytes } from './tools.ts'
+import { FILE_TOOLS, PLATFORM, isPlatform, toolBytes } from './tools.ts'
 import type { Summary } from './work.ts'
 
 // What a model is sent of a conversation (docs/architecture/assistant.md, 4).
@@ -29,6 +29,12 @@ export const REQUEST_BYTES = 128 * 1024
  * long search has found is told it, although nothing can come after that.
  */
 export const LAST_BYTES = REQUEST_BYTES + 64 * 1024
+
+/** from here on the older readings of files are left out, well before nothing more fits */
+const FULL_BYTES = REQUEST_BYTES * 0.7
+/** the last ones are what is being spoken of */
+const KEPT_READINGS = 2
+const READ_AGAIN = 'read before and left out here; read it again if it is needed'
 
 /** how an ability stands for the person, here and now */
 export interface Standing {
@@ -96,6 +102,8 @@ export const transcript = (input: {
   /** turned down since the person last wrote */
   readonly declined: ReadonlySet<string>
   readonly locale: SupportedLocale
+  /** it has files that can be read */
+  readonly files?: boolean
 }): Transcript => {
   const { rows, abilities, pages, help, withheld, carried, catalog, standing, declined, locale } =
     input
@@ -136,24 +144,30 @@ export const transcript = (input: {
     const kept = isFailed(result) && OWN.has(result.error) ? result.error : UNAVAILABLE
     return resultPart(part, { error: kept }, true)
   }
-  const history = sent(rows).map((message) => {
-    if (message.role === 'tool')
-      return Prompt.makeMessage('tool', {
+  const said = sent(rows)
+  const historyWithout = (letGo: ReadonlySet<string>) =>
+    said.map((message) => {
+      if (message.role === 'tool')
+        return Prompt.makeMessage('tool', {
+          content: message.content.map((part) =>
+            part.type !== 'tool-result'
+              ? part
+              : letGo.has(part.id)
+                ? resultPart(part, { note: READ_AGAIN })
+                : answered(part),
+          ),
+        })
+      if (message.role !== 'assistant') return message
+      return Prompt.makeMessage('assistant', {
         content: message.content.map((part) =>
-          part.type === 'tool-result' ? answered(part) : part,
+          part.type === 'tool-call' &&
+          !isPlatform(part.name) &&
+          !include(catalog.tools.get(part.name)?.definition.ability)
+            ? { ...part, params: {} }
+            : part,
         ),
       })
-    if (message.role !== 'assistant') return message
-    return Prompt.makeMessage('assistant', {
-      content: message.content.map((part) =>
-        part.type === 'tool-call' &&
-        !isPlatform(part.name) &&
-        !include(catalog.tools.get(part.name)?.definition.ability)
-          ? { ...part, params: {} }
-          : part,
-      ),
     })
-  })
   // what was done in the conversation before is its abilities' to tell as well
   const brought = carried && {
     ...carried,
@@ -161,28 +175,54 @@ export const transcript = (input: {
   }
   const tools = [
     ...PLATFORM,
+    ...(input.files ? FILE_TOOLS : []),
     ...open.flatMap((code) =>
       [...catalog.tools.values()].flatMap(({ definition }) =>
         definition.ability === code ? [definition.tool] : [],
       ),
     ),
   ]
-  const prompt = Prompt.fromMessages([
-    Prompt.makeMessage('system', { content: SYSTEM }),
-    Prompt.makeMessage('user', {
-      content: [
-        Prompt.makePart('text', {
-          text: facts({ locale, abilities, pages, help, withheld, carried: brought }),
-        }),
-      ],
-    }),
-    ...history,
-  ])
+  const promptWithout = (letGo: ReadonlySet<string>) =>
+    Prompt.fromMessages([
+      Prompt.makeMessage('system', { content: SYSTEM }),
+      Prompt.makeMessage('user', {
+        content: [
+          Prompt.makePart('text', {
+            text: facts({ locale, abilities, pages, help, withheld, carried: brought }),
+          }),
+        ],
+      }),
+      ...historyWithout(letGo),
+    ])
+  const weigh = (prompt: Prompt.Prompt) =>
+    Buffer.byteLength(JSON.stringify(encode(prompt))) + toolBytes(tools)
+  // What was read in a file can be read again, so the oldest of it makes room
+  // for what is said. Half of the way is made at once: a request that is cut a
+  // little shorter each time begins anew for the provider each time as well.
+  const readings = said.flatMap((message) =>
+    message.role === 'tool'
+      ? message.content.flatMap((part) =>
+          part.type === 'tool-result' && part.name === 'read_file' ? [part.id] : [],
+        )
+      : [],
+  )
+  let prompt = promptWithout(new Set())
+  let bytes = weigh(prompt)
+  const older = readings.slice(0, -KEPT_READINGS)
+  for (
+    let gone = 1;
+    bytes > FULL_BYTES && gone <= older.length;
+    gone = Math.min(gone * 2, older.length + 1)
+  ) {
+    prompt = promptWithout(new Set(older.slice(0, gone)))
+    bytes = weigh(prompt)
+    if (gone === older.length) break
+  }
   return {
     prompt,
     tools,
     open,
     includes: [...included].map(([code, allowed]) => ({ code, allowed })),
-    bytes: Buffer.byteLength(JSON.stringify(encode(prompt))) + toolBytes(tools),
+    bytes,
   }
 }

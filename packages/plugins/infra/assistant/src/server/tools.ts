@@ -8,6 +8,9 @@ import { PLATFORM_TOOLS, refused, type Refused } from '../capability.ts'
 const sentence = S.String.check(S.isMinLength(1), S.isMaxLength(1000))
 /** as many topics as are read for one question */
 const HELP_AT_ONCE = 4
+/** as many pages or parts as are read in one call */
+export const PAGES_READ = 10
+const file = S.Int.annotate({ description: 'The number of the file.' })
 const change = S.Int.annotate({ description: 'The number of the change.' })
 
 export const platform = {
@@ -46,11 +49,45 @@ export const platform = {
     description: 'Withdraw a pending change you submitted.',
     parameters: S.Struct({ change }),
   }),
+  read_file: Tool.make('read_file', {
+    description:
+      'Read pages of a file of this conversation, or parts of one that has no pages. Up to 10 at once. "look" marks a page with more on it than its words: a scan, a picture or a chart.',
+    parameters: S.Struct({
+      file,
+      from: S.Int.check(S.isGreaterThan(0)).annotate({ description: 'The first page or part.' }),
+      count: S.optional(
+        S.Int.check(S.isBetween({ minimum: 1, maximum: PAGES_READ })).annotate({
+          description: 'How many; 1 if left out.',
+        }),
+      ),
+    }),
+  }),
+  search_file: Tool.make('search_file', {
+    description:
+      'Find where words stand in a file of this conversation: the pages or parts that have all of them, with what is around.',
+    parameters: S.Struct({ file, words: sentence }),
+  }),
+  look_at_page: Tool.make('look_at_page', {
+    description:
+      'See a page of a file as it looks, for what its words do not tell: scans, pictures, stamps, charts, layout. It is shown to you right after.',
+    parameters: S.Struct({
+      file,
+      page: S.Int.check(S.isGreaterThan(0)).annotate({ description: 'The page or part.' }),
+    }),
+  }),
 } satisfies Record<(typeof PLATFORM_TOOLS)[number], Tool.Any>
 
 export type PlatformTool = keyof typeof platform
 export const isPlatform = (name: string): name is PlatformTool => Object.hasOwn(platform, name)
-export const PLATFORM: readonly Tool.Any[] = PLATFORM_TOOLS.map((name) => platform[name])
+/** the ones about files: there where a conversation has any, and slow enough to run by themselves */
+export const FILING = ['read_file', 'search_file', 'look_at_page'] as const
+export type FilingTool = (typeof FILING)[number]
+export const isFiling = (name: string): name is FilingTool =>
+  (FILING as readonly string[]).includes(name)
+export const PLATFORM: readonly Tool.Any[] = PLATFORM_TOOLS.flatMap((name) =>
+  isFiling(name) ? [] : [platform[name]],
+)
+export const FILE_TOOLS: readonly Tool.Any[] = FILING.map((name) => platform[name])
 
 /** what the tools of a request add to its size */
 export const toolBytes = (tools: readonly Tool.Any[]): number =>

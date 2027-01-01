@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
-import { ArrowUpIcon, FileTextIcon, PaperclipIcon, PlusIcon } from 'lucide-react'
+import { ArrowUpIcon, PaperclipIcon, PlusIcon } from 'lucide-react'
 import { Button } from '@qualy/ui/button'
 import {
   DropdownMenu,
@@ -13,7 +13,8 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { Written } from '@qualy/ui/written'
 import * as m from '#messages'
-import { sizeOf } from './file-mark.tsx'
+import { fileMark, sizeOf } from './file-mark.tsx'
+import { ACCEPTED, whyOf } from './files.ts'
 import { Questions } from './Questions.tsx'
 import { Tag, TagIcon } from './Said.tsx'
 import { panel } from './panel.stylex.ts'
@@ -21,6 +22,7 @@ import { shared } from './shared.styles.ts'
 import { useTalk } from './talk.ts'
 
 const rising = stylex.keyframes({ from: { opacity: 0, transform: 'translateY(7px)' } })
+const turning = stylex.keyframes({ to: { transform: 'rotate(1turn)' } })
 const SHADE = '0 6px 22px -14px rgb(0 0 0 / 0.3)'
 const HAIR = `inset 0 0 0 1px ${t.border}`
 // The keys stand in the corners of the box and are round as it is: as far from
@@ -84,6 +86,15 @@ const s = stylex.create({
     paddingBlock: '4px 3px',
     paddingInline: 4,
   },
+  ring: { flexShrink: 0 },
+  ringOn: {
+    animationName: turning,
+    animationDuration: '900ms',
+    animationTimingFunction: 'linear',
+    animationIterationCount: 'infinite',
+  },
+  why: { flexBasis: '100%', margin: 0, paddingInline: 6, fontSize: 12.5, lineHeight: '19px' },
+  whyLine: { display: 'block' },
   // it grows with what is in it, and scrolls once it is as tall as it may be
   words: {
     minHeight: 24,
@@ -214,14 +225,36 @@ export function Composer() {
           ))}
           {files.map((f) => (
             <Tag
-              key={`${f.name}:${String(f.size)}:${String(f.lastModified)}`}
-              icon={<FileTextIcon size={14} strokeWidth={1.7} aria-hidden />}
+              key={f.key}
+              icon={f.state === 'coming' ? <Coming part={f.part} /> : fileMark(f.name, 14)}
               name={f.name}
-              end={sizeOf(f.size)}
+              end={
+                f.state === 'there'
+                  ? f.pages != null && f.pages > 1
+                    ? m.filePagesInAll({ count: f.pages })
+                    : sizeOf(f.size)
+                  : f.state === 'coming'
+                    ? f.part < 1
+                      ? m.fileComing()
+                      : m.fileOpening()
+                    : undefined
+              }
+              bad={f.state === 'failed'}
               removes={m.remove({ name: f.name })}
-              onRemove={() => attach(files.filter((y) => y !== f))}
+              onRemove={() => attach((all) => all.filter((y) => y.key !== f.key))}
             />
           ))}
+          {files.some(({ state }) => state === 'failed') && (
+            <p role="alert" data-testid="assistant-file-why" {...stylex.props(s.why, shared.due)}>
+              {[...new Set(files.flatMap((f) => (f.state === 'failed' ? [whyOf(f.why)] : [])))].map(
+                (why) => (
+                  <span key={why} {...stylex.props(s.whyLine)}>
+                    {why}
+                  </span>
+                ),
+              )}
+            </p>
+          )}
         </div>
       )}
       <div {...stylex.props(s.words)} onClick={() => input.current?.focus()}>
@@ -260,7 +293,7 @@ export function Composer() {
         <input
           ref={chooser}
           type="file"
-          accept="text/plain,.txt,.md"
+          accept={ACCEPTED}
           multiple
           tabIndex={-1}
           aria-hidden
@@ -349,6 +382,42 @@ export function Composer() {
       )}
       <p {...stylex.props(s.caution)}>{m.caution()}</p>
     </div>
+  )
+}
+
+const ROUND_LENGTH = 2 * Math.PI * 5
+/** how much of a file is there, and that it is being opened once all of it is */
+function Coming({ part }: { part: number }) {
+  const opening = part >= 1
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      aria-hidden
+      {...stylex.props(s.ring, opening && s.ringOn)}
+    >
+      <circle
+        cx="7"
+        cy="7"
+        r="5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        opacity="0.25"
+      />
+      <circle
+        cx="7"
+        cy="7"
+        r="5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeDasharray={`${String(ROUND_LENGTH * (opening ? 0.3 : Math.max(0.04, part)))} ${String(ROUND_LENGTH)}`}
+        transform="rotate(-90 7 7)"
+      />
+    </svg>
   )
 }
 

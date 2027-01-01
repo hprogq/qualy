@@ -4,8 +4,8 @@ import { toast } from '@qualy/ui/toast'
 import type { AssistantReference } from '@qualy/web-runtime'
 import * as m from '#messages'
 import { drafts, type Chosen } from './dock-state.ts'
-
-const MAX_FILES = 5
+import { FILE_BYTES, FILES_AT_ONCE, type Along } from './files.ts'
+import { useUploading } from './use-uploading.ts'
 
 // What the reader is writing, taken up again when the panel is drawn anew
 // under another shell of the same document.
@@ -14,7 +14,10 @@ export function useDraft() {
   const written = drafts.get(cache)
   const [text, edit] = useState(written?.text ?? '')
   const [refs, refer] = useState<readonly AssistantReference[]>(written?.refs ?? [])
-  const [files, attach] = useState<readonly File[]>(written?.files ?? [])
+  const [files, attach] = useState<readonly Along[]>(() =>
+    // what was on its way with another panel is not waited for by this one
+    (written?.files ?? []).filter(({ state }) => state === 'there'),
+  )
   const [materials, choose] = useState<readonly Chosen[]>(written?.materials ?? [])
   // the ability of what they began with: a suggestion, or a page's key for it
   const [ability, setAbility] = useState<string | undefined>(written?.ability)
@@ -34,22 +37,16 @@ export function useDraft() {
     choose([])
     begin(undefined)
   }
-  // Files from the chooser, a paste or a drop, added to what is already
-  // attached: up to five text files, the same file once.
+  const bring = useUploading(attach)
+  // Files from the chooser, a paste or a drop, added to what is there already
+  // and on their way from this moment.
   const take = (list: FileList) => {
-    const fit = [...list].filter(
-      (x) => x.size > 0 && x.size <= 131072 && /\.(txt|md|markdown)$/i.test(x.name),
-    )
-    if (fit.length < list.length) toast.error(m.invalidFile())
-    const fresh = fit.filter(
-      (x) =>
-        !files.some(
-          (y) => y.name === x.name && y.size === x.size && y.lastModified === x.lastModified,
-        ),
-    )
-    const room = MAX_FILES - files.length
-    if (fresh.length > room) toast.info(m.tooManyFiles({ count: MAX_FILES }))
-    if (fresh.length && room > 0) attach([...files, ...fresh.slice(0, room)])
+    const fresh = [...list].filter((one) => one.size > 0)
+    const room = FILES_AT_ONCE - files.length
+    if (fresh.length > room) toast.info(m.tooManyFiles({ count: FILES_AT_ONCE }))
+    const fit = fresh.slice(0, Math.max(0, room))
+    for (const one of fit) if (one.size > FILE_BYTES) toast.error(m.fileTooLarge())
+    bring(fit.filter(({ size }) => size <= FILE_BYTES))
   }
   return {
     text,

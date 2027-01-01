@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { Effect, Layer } from 'effect'
+import { Documents } from '@qualy/plugin-documents/server'
 import { sql } from 'kysely'
 import { runSql } from '@qualy/plugin-database/testkit'
 import {
@@ -62,6 +63,11 @@ const help = compileHelp(
   ),
 )
 
+/** nobody sends a file here */
+const unopened = Layer.succeed(Documents, {
+  open: () => Effect.succeed({ _tag: 'broken' as const }),
+})
+
 export const talkLayer = (
   url: string,
   provider: ReturnType<typeof scriptedProvider>,
@@ -83,7 +89,7 @@ export const talkLayer = (
     Layer.provide(base),
   )
   return conversationsLayer(abilities).pipe(
-    Layer.provideMerge(Layer.mergeAll(gateway, objects, help)),
+    Layer.provideMerge(Layer.mergeAll(gateway, objects, help, unopened)),
     Layer.provideMerge(manifestLayer),
     Layer.provideMerge(base),
   )

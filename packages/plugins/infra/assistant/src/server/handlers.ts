@@ -35,11 +35,11 @@ export const apiHandlers = HttpApiBuilder.group(Api.local(assistantApi), 'assist
     .handle('withholdAbility', ({ params }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.withhold(as, params.code))),
     )
-    .handle('prepareText', ({ payload }) =>
-      asked.pipe(Effect.flatMap(({ service, as }) => service.prepareText(as, payload))),
+    .handle('prepareFile', ({ payload }) =>
+      asked.pipe(Effect.flatMap(({ service, as }) => service.prepareFile(as, payload))),
     )
-    .handle('completeText', ({ params }) =>
-      asked.pipe(Effect.flatMap(({ service, as }) => service.completeText(as, params.id))),
+    .handle('completeFile', ({ params }) =>
+      asked.pipe(Effect.flatMap(({ service, as }) => service.completeFile(as, params.id))),
     )
     .handle('listConversations', ({ query }) =>
       asked.pipe(Effect.flatMap(({ service, as }) => service.list(as, query))),

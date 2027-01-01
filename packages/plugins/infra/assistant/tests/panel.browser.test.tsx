@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { registerUploadDriver } from '@qualy/plugin-storage/client'
+import { registerUploadDriver, type UploadOptions } from '@qualy/plugin-storage/client'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@qualy/ui/dropdown-menu'
+import { apiError } from '@qualy/testkit/browser'
 import { openAssistant, updateAssistant } from '@qualy/web-runtime'
 import { useBegin } from '../src/client/ask.ts'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
@@ -31,6 +32,9 @@ import {
 
 // The panel over a server that answers as scripted: how a conversation begins
 // and goes on, and what stands of it when the page around it changes.
+
+/** another upload than the one that goes well */
+const OTHER = '0193a9e2-7c4b-7d10-8f3e-1a2b3c4d5e70'
 
 const button = (name: string) => page.getByRole('button', { name, exact: true })
 const input = page.getByTestId('assistant-input')
@@ -196,9 +200,9 @@ describe('docked assistant', () => {
     )
     await show(of, {
       assistant: {
-        prepareText: () =>
+        prepareFile: () =>
           Effect.succeed({ reservationId: ID, grant: { driver: 'test-text', payload: {} } }),
-        completeText: () => Effect.succeed({ id: ID }),
+        completeFile: () => Effect.succeed({ id: ID, pages: null }),
         sendMessage,
       },
       children: both,
@@ -213,6 +217,8 @@ describe('docked assistant', () => {
     chooser.files = files.files
     chooser.dispatchEvent(new Event('change', { bubbles: true }))
     await expect.element(page.getByText('参会名单.txt')).toBeVisible()
+    // it is up before anything is sent
+    await expect.element(send).toBeEnabled()
     await page.viewport(390, 820)
     await send.click()
     await expect.element(page.getByText(request, { exact: true })).toBeVisible()
@@ -249,6 +255,89 @@ describe('docked assistant', () => {
     await expect.element(page.getByTestId('assistant-questions')).toBeVisible()
     // the questions stand over the input, which stays
     await expect.element(input).toBeVisible()
+  })
+
+  it('brings a file up as it is chosen, holds the message for it, and says why one cannot go along', async () => {
+    const of = talk()
+    const gates: (() => void)[] = []
+    const upload = vi.fn(
+      (_grant: unknown, _file: Blob, { onProgress }: UploadOptions) =>
+        new Promise<void>((done) => {
+          onProgress?.({ loaded: 1, total: 4 })
+          gates.push(done)
+        }),
+    )
+    onTestFinished(registerUploadDriver({ driver: 'test-files', upload }))
+    const sendMessage = vi.fn((_: unknown) => Effect.succeed({ id: ID }))
+    const asked: string[] = []
+    await show(of, {
+      assistant: {
+        prepareFile: ({ payload }: { payload: { filename: string } }) =>
+          Effect.sync(() => {
+            asked.push(payload.filename)
+            return {
+              reservationId: payload.filename.startsWith('加密') ? OTHER : ID,
+              grant: { driver: 'test-files', payload: {} },
+            }
+          }),
+        completeFile: ({ params }: { params: { id: string } }) =>
+          params.id === OTHER
+            ? Effect.fail(apiError('ASSISTANT_FILE_REFUSED', { reason: 'locked' }))
+            : Effect.succeed({ id: ID, pages: 12 }),
+        sendMessage,
+      },
+    })
+    updateAssistant({ open: true })
+    await input.fill('请看附件')
+    const chosen = new DataTransfer()
+    chosen.items.add(new File(['%PDF'], '规章.pdf', { type: 'application/pdf' }))
+    chosen.items.add(new File(['%PDF'], '加密.pdf', { type: 'application/pdf' }))
+    chosen.items.add(new File([new Uint8Array(21 * 1024 * 1024)], '录像.pdf'))
+    const chooser = document.querySelector<HTMLInputElement>('input[type="file"]')!
+    chooser.files = chosen.files
+    chooser.dispatchEvent(new Event('change', { bubbles: true }))
+    // one too large is said at once and never sent
+    await expect.element(page.getByText('单个文件不能超过 20 MB')).toBeVisible()
+    await expect.poll(() => asked).toEqual(['规章.pdf', '加密.pdf'])
+    const chip = (name: string) => page.getByTestId('assistant-chip').filter({ hasText: name })
+    await expect.element(chip('规章.pdf')).toMatchTextContent('正在上传')
+    await expect.element(send).toBeDisabled()
+    await expect.poll(() => gates.length).toBe(2)
+    for (const open of gates) open()
+    await expect.element(chip('规章.pdf')).toMatchTextContent('12 页')
+    await expect.element(page.getByRole('alert')).toMatchTextContent('文件设有密码')
+    // a message goes with all that stands beside it, or not yet
+    await expect.element(send).toBeDisabled()
+    await button('移除加密.pdf').click()
+    await expect.element(page.getByRole('alert')).not.toBeInTheDocument()
+    await send.click()
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({ text: '请看附件', attachmentIds: [ID] }),
+        }),
+      ),
+    )
+  })
+
+  it('opens a file that was sent, and says of one that is no longer there', async () => {
+    const file = (name: string, id: string | null) => ({
+      name,
+      icon: null,
+      object: null,
+      kept: { id, size: 2_400_000, pages: 12 },
+    })
+    const sent = { ...said('请看附件'), files: [file('规章.pdf', ID), file('旧版.pdf', null)] }
+    const of = talk({ entries: [sent, wrote('好的。')] })
+    await show(of, { manifest: { identity: 'reader' } })
+    await resume(of)
+    const there = page.getByTestId('assistant-thread').getByRole('link', { name: /规章\.pdf/ })
+    await expect.element(there).toMatchTextContent('12 页')
+    await expect.element(there).toHaveAttribute('href', expect.stringContaining(ID))
+    await expect.element(page.getByText('文件已删除')).toBeVisible()
+    await expect
+      .element(page.getByTestId('assistant-thread').getByRole('link', { name: /旧版/ }))
+      .not.toBeInTheDocument()
   })
 
   it('answers what it is asked, beside a page and in a hand', async () => {

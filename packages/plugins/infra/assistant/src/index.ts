@@ -37,6 +37,7 @@ export default Plugin.define(
     dependsOn: [
       '@qualy/plugin-audit',
       '@qualy/plugin-database',
+      '@qualy/plugin-documents',
       '@qualy/plugin-llm',
       '@qualy/plugin-rbac',
       '@qualy/plugin-storage',

@@ -11,7 +11,7 @@ import {
   positiveIntParam,
   uuidInput as uuid,
 } from '@qualy/api-kit/schema'
-import { AssistantRefused, ConversationFull } from './errors.ts'
+import { AssistantFileRefused, AssistantRefused, ConversationFull } from './errors.ts'
 import { Again, Answer, Decide, Made, Permit, Rename, Send, Where } from './input.ts'
 import { Ability, ChangeStatus, Here, Listed, Summary, View } from './view.ts'
 
@@ -22,6 +22,7 @@ import { Ability, ChangeStatus, Here, Listed, Summary, View } from './view.ts'
 
 const error = [BadRequest, AccessDenied, AssistantRefused]
 const written = [...error, ConversationFull]
+const filing = [BadRequest, AccessDenied, AssistantRefused, AssistantFileRefused]
 const one = { id: uuid }
 const params = S.Struct(one)
 const change = S.Struct({ ...one, change: positiveIntParam })
@@ -65,10 +66,12 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
     success: code,
     error,
   }).middleware(Authenticated),
-  Endpoint.post('prepareText', '/assistant/uploads', {
+  // a file is uploaded as it is chosen, and sent with a message by its id
+  Endpoint.post('prepareFile', '/assistant/uploads', {
     payload: S.Struct({
       filename: boundedText(255),
-      size: S.Int.check(S.isBetween({ minimum: 1, maximum: 131072 })),
+      size: S.Int.check(S.isGreaterThan(0)),
+      mime: S.String.check(S.isMaxLength(127)),
     }),
     success: S.Struct({
       reservationId: uuid,
@@ -76,12 +79,12 @@ export const assistantApi = HttpApiGroup.make('assistant').add(
       expiresAt: S.Number,
       grant: S.Struct({ driver: S.String, payload: S.Unknown }),
     }),
-    error,
+    error: filing,
   }).middleware(Authenticated),
-  Endpoint.post('completeText', '/assistant/uploads/:id', {
+  Endpoint.post('completeFile', '/assistant/uploads/:id', {
     params,
-    success: params,
-    error,
+    success: S.Struct({ id: uuid, pages: S.NullOr(S.Int) }),
+    error: filing,
   }).middleware(Authenticated),
   Endpoint.get('listConversations', '/assistant/conversations', {
     query: S.Struct({ ...pageQuery, q: S.optional(boundedText(100)) }),

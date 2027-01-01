@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { AssistantMaterial, NamespacedId } from '@qualy/ui-contract'
 import { useAssistant, useHydrating, type AssistantReference } from '@qualy/web-runtime'
+import type { Along } from './files.ts'
 import { DEFAULT_DOCK, DOCK_COOKIE, DOCK_KEY, dockValue, type Dock, type Form } from './dock.ts'
 
 // What a document keeps of the panel while it is open. The first panel of a
@@ -19,7 +20,7 @@ export const drafts = new WeakMap<
   {
     readonly text: string
     readonly refs: readonly AssistantReference[]
-    readonly files: readonly File[]
+    readonly files: readonly Along[]
     readonly materials: readonly Chosen[]
     readonly ability: string | undefined
   }

@@ -79,7 +79,7 @@ export const said = (
   kind: 'user',
   id: `said:${text}`,
   text,
-  files: files.map((name) => ({ name, icon: null, object: null })),
+  files: files.map((name) => ({ name, icon: null, object: null, kept: null })),
   on: [],
 })
 export const wrote = (

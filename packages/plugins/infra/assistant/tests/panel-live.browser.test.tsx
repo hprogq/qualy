@@ -786,7 +786,7 @@ describe('what of the product goes along', () => {
       .element(page.getByTestId('assistant-starter'))
       .toHaveTextContent('看看我这周的预订')
     await button('添加资料').click()
-    await expect.element(page.getByRole('menuitem', { name: '文本文件' })).toBeVisible()
+    await expect.element(page.getByRole('menuitem', { name: '文件' })).toBeVisible()
     await expect.element(page.getByRole('menuitem', { name: '会议室公约' })).not.toBeInTheDocument()
   })
 
@@ -796,8 +796,13 @@ describe('what of the product goes along', () => {
         {
           ...said('按公约检查', ['名单.txt']),
           files: [
-            { name: '名单.txt', icon: null, object: null },
-            { name: '安静', icon: 'scroll-text', object: booking('公约', { id: 'b-1' }) },
+            { name: '名单.txt', icon: null, object: null, kept: null },
+            {
+              name: '安静',
+              icon: 'scroll-text',
+              object: booking('公约', { id: 'b-1' }),
+              kept: null,
+            },
           ],
         },
       ],

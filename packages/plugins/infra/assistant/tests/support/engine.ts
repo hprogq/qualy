@@ -30,6 +30,7 @@ import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
 import { entities as storageTables } from '@qualy/plugin-storage/db'
 import { memoryBackend, storageOver } from '@qualy/plugin-storage/testkit'
+import { documents } from './documents.ts'
 import { help } from '@qualy/plugin-ui-registry/help'
 import { layer as manifestLayer } from '@qualy/plugin-ui-registry/server'
 import { Ui, uiLayer } from '@qualy/plugin-ui-registry/server/registry'
@@ -191,7 +192,15 @@ export const layerOf = (
   )
   return conversationsLayer(abilities, manifest).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(gateway, storage, kindsLayer, placesLayer, materialsLayer, helpLayer),
+      Layer.mergeAll(
+        gateway,
+        storage,
+        documents,
+        kindsLayer,
+        placesLayer,
+        materialsLayer,
+        helpLayer,
+      ),
     ),
     Layer.provideMerge(base),
   )
@@ -303,7 +312,7 @@ export const begin = Effect.fn('test.begin')(function* (
   return { ...joined, ...joined.within(id), id }
 })
 
-/** a text file somebody has uploaded, or something that only says it is one */
+/** a file somebody has uploaded and that was opened, by the id it is sent with */
 export const attach = Effect.fn('test.attach')(function* (
   as: Principal,
   filename: string,
@@ -311,9 +320,9 @@ export const attach = Effect.fn('test.attach')(function* (
 ) {
   const service = yield* Conversations
   const bytes = Buffer.from(body as string)
-  const ticket = yield* service.prepareText(as, { filename, size: bytes.length })
+  const ticket = yield* service.prepareFile(as, { filename, size: bytes.length, mime: '' })
   backend.put('attachments/' + as.tenantId + '/' + ticket.attachmentId, bytes)
-  return (yield* service.completeText(as, ticket.reservationId)).id
+  return (yield* service.completeFile(as, ticket.reservationId)).id
 })
 
 /** what a model calls to move a booking it knows at this revision */

@@ -954,6 +954,12 @@ importers:
         specifier: 'catalog:'
         version: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
 
+  packages/contracts/allowance:
+    dependencies:
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
+
   packages/contracts/app:
     dependencies:
       '@qualy/auth-contract':
@@ -1299,6 +1305,9 @@ importers:
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../../infra/database
+      '@qualy/plugin-documents':
+        specifier: workspace:*
+        version: link:../../infra/documents
       '@qualy/plugin-llm':
         specifier: workspace:*
         version: link:../../infra/llm
@@ -3119,6 +3128,9 @@ importers:
       '@qualy/plugin-database':
         specifier: workspace:*
         version: link:../database
+      '@qualy/plugin-documents':
+        specifier: workspace:*
+        version: link:../documents
       '@qualy/plugin-kit':
         specifier: workspace:*
         version: link:../../../core/plugin-kit
@@ -3398,6 +3410,9 @@ importers:
       '@mikro-orm/core':
         specifier: 'catalog:'
         version: 7.2.15
+      '@qualy/allowance-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/allowance
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
@@ -3666,6 +3681,9 @@ importers:
       '@mikro-orm/core':
         specifier: 'catalog:'
         version: 7.2.15
+      '@qualy/allowance-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/allowance
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit

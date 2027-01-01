@@ -17,13 +17,16 @@ import { connectionLedger, DEFAULT_CONNECTION_LIMITS } from '@qualy/api-kit/live
 import { cursorUnusable, likeContains, pageSize } from '@qualy/api-kit/schema'
 import { isZone } from '@qualy/date-format/days'
 import type { SupportedLocale } from '@qualy/i18n-contract'
+import { transaction } from '@qualy/plugin-database/server'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
 import { UiObjects } from '@qualy/plugin-ui-registry/objects'
 import { render } from '@qualy/text'
 import { Decided } from '../actions.ts'
 import type { AbilityTools, DeclaredAbility } from '../capability.ts'
-import { ConversationFull } from '../errors.ts'
+import { AssistantFileRefused, ConversationFull, type FileRefusal } from '../errors.ts'
+import { FILE_BYTES } from '@qualy/plugin-documents/document'
+import type { UploadRefusedReason } from '@qualy/plugin-storage/errors'
 import { AttachmentIds, Rename, type Again, type Answer, type Permit, type Send } from '../input.ts'
 import { USE } from '../permissions.ts'
 import { TurnStatus, type View } from '../view.ts'
@@ -33,7 +36,21 @@ import { makeApprovals, type Decision, type Settled } from './approvals.ts'
 import { changesIn, type ChangeRow } from './changes.ts'
 import { recover } from './closing.ts'
 import { makeCore } from './core.ts'
-import { FEATURE, db, latest, owned, purge, refuse, type Conversation, type Message } from './db.ts'
+import {
+  FEATURE,
+  db,
+  filesOf,
+  latest,
+  owned,
+  purge,
+  putFiles,
+  refuse,
+  type Conversation,
+  type Message,
+} from './db.ts'
+import { filed } from './files/kept.ts'
+import { makeReader } from './files/reader.ts'
+import { alongOf } from './files/told.ts'
 import { LAPSED, ROOM, brokenBy } from './ending.ts'
 import { project } from './entries.ts'
 import {
@@ -114,33 +131,6 @@ const summary = (row: Conversation) => ({
   lastActiveAt: new Date(row.lastActiveAt).toISOString(),
 })
 
-/** a text file somebody attached, which has to be one: it goes into the conversation whole */
-const fileOf = (storage: Storage['Service'], as: Principal, attachmentId: string) =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { meta, body } = yield* storage.read({ tenantId: as.tenantId, attachmentId }, (file) =>
-        file.ownerUserId === as.userId &&
-        file.status === 'staged' &&
-        file.size <= BigInt(REQUEST_BYTES) &&
-        file.declaredMime.startsWith('text/')
-          ? Effect.void
-          : Effect.fail(refuse('attachment')),
-      )
-      const chunks = yield* Stream.runCollect(
-        Stream.fromAsyncIterable(body, () => refuse('attachment')),
-      )
-      const text = yield* Effect.try({
-        try: () => new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)),
-        catch: () => refuse('attachment'),
-      })
-      if (!text.trim() || text.includes('\0')) return yield* refuse('attachment')
-      return {
-        text,
-        ref: { type: 'text', id: attachmentId, name: meta.filename, version: meta.integrityValue },
-      }
-    }),
-  ).pipe(Effect.mapError(() => refuse('attachment')))
-
 /** the turn before ends where it waited, since the person went on */
 const conclude = (row: Conversation, turnId: string) =>
   db.query((k) =>
@@ -172,8 +162,9 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
   const { catalog, features, rbac, audit, conditions, safe, requireAccess, tx } = core
   const { access, standingOf, compose } = core
   const approvals = makeApprovals(core)
-  const turns = yield* makeTurns(core, approvals)
   const storage = yield* Storage
+  const reader = yield* makeReader()
+  const turns = yield* makeTurns(core, approvals, reader)
   const scope = yield* Effect.scope
 
   const through = <A, E, R>(task: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
@@ -205,7 +196,20 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
       return yield* refuse('attachment')
     const files = yield* Effect.forEach(
       new Set(requested?.map((one) => one.toLowerCase())),
-      (one) => fileOf(storage, as, one),
+      Effect.fnUntraced(function* (attachmentId) {
+        const meta = yield* storage
+          .metadata({ tenantId: as.tenantId, attachmentId })
+          .pipe(Effect.mapError(() => refuse('file-gone')))
+        if (meta.ownerUserId !== as.userId || !meta.personal) return yield* refuse('file-gone')
+        const described = yield* reader
+          .describe(as, attachmentId)
+          .pipe(
+            Effect.mapError((why) =>
+              refuse(why === 'gone' ? 'file-gone' : why === 'busy' ? 'later' : 'attachment'),
+            ),
+          )
+        return { attachmentId, name: meta.filename, size: Number(meta.size), described }
+      }),
     )
     const { brought = [] } = input
     if (!input.text.trim() && !files.length && !brought.length) return yield* refuse('invalid')
@@ -262,6 +266,23 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           yield* log.append(turn.id, { prompt, artifact })
         }
         const zone = input.zone !== undefined && isZone(input.zone) ? input.zone : undefined
+        // Kept from here on: what is not used within a day is swept away, and
+        // a file is used once the message that it came with is there. Both or
+        // neither, so this is the transaction of the message.
+        const sofar = yield* filesOf(row)
+        const sentFiles = files.map((one, at) => ({
+          ...one,
+          number: (sofar.at(-1)?.number ?? 0) + at + 1,
+          told: alongOf((sofar.at(-1)?.number ?? 0) + at + 1, one.name, one.described),
+        }))
+        for (const { attachmentId } of sentFiles)
+          yield* storage
+            .bind({ tenantId: as.tenantId, ownerUserId: as.userId, attachmentId })
+            .pipe(Effect.mapError(() => refuse('file-gone')))
+        yield* putFiles(
+          row,
+          sentFiles.map(({ number, attachmentId }) => ({ number, attachmentId })),
+        )
         const along = {
           ...(zone ? { sent: written(yield* Clock.currentTimeMillis, zone) } : {}),
           ...(page ? { page: whereabouts(page) } : {}),
@@ -269,7 +290,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           ...(files.length || brought.length
             ? {
                 files: [
-                  ...files.map(({ ref, text }) => ({ name: ref.name, text })),
+                  ...sentFiles.map(({ told }) => told),
                   ...brought.map(({ cite, text }) => ({ name: cite, text })),
                 ],
               }
@@ -291,7 +312,22 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                 ...(files.length || brought.length
                   ? {
                       attachments: [
-                        ...files.map(({ ref }) => ref.name),
+                        ...sentFiles.map(
+                          ({ number, name, size, attachmentId, described, told }) => ({
+                            file: number,
+                            name,
+                            size,
+                            attachmentId,
+                            unit: described.unit,
+                            total: described.total,
+                            given:
+                              told.text !== undefined
+                                ? ('whole' as const)
+                                : told.picture && described.total === 1
+                                  ? ('picture' as const)
+                                  : null,
+                          }),
+                        ),
                         ...brought.map(({ name, cite, icon, object, from, id }) => ({
                           name,
                           cite,
@@ -313,19 +349,19 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           ...work,
           sources: sourcesWith(work, [
             ...references,
-            ...files.map(({ ref }) => ref),
+            ...files.map(({ attachmentId, name }) => ({ type: 'file', id: attachmentId, name })),
             ...brought.flatMap(({ name, object }) =>
               object ? [{ ...object, position: name }] : [],
             ),
           ]),
         }
-        const { bytes } = yield* compose(as, log.rows, work, locale)
+        const { bytes } = yield* compose(as, log.rows, work, locale, yield* filed(row, log.rows))
         if (bytes > REQUEST_BYTES) return yield* new ConversationFull()
         log.note(work)
         yield* log.save(
           row.title ||
             shortTitle(input.text) ||
-            shortTitle(files[0]?.ref.name ?? brought[0]?.name ?? '') ||
+            shortTitle(files[0]?.name ?? brought[0]?.name ?? '') ||
             Array.from(input.text.trim()).slice(0, 16).join(''),
         )
         // Until a conversation is named it goes by its first words. A naming
@@ -552,10 +588,14 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
   }, through)
 
   const remove = Effect.fn('Assistant.remove')(function* (as: Principal, id: string) {
-    yield* turns.stop(as, id, () => {
-      const deletedAt = new Date()
-      return db
-        .query((k) =>
+    yield* turns.stop(as, id, (row) =>
+      Effect.gen(function* () {
+        // what was only sent here would lie in their space with nothing to say where it is from
+        const files = (yield* filesOf(row)).map(({ attachmentId }) => attachmentId)
+        yield* storage.release({ tenantId: as.tenantId, ownerUserId: as.userId }, files)
+        yield* reader.forget(files)
+        const deletedAt = new Date()
+        yield* db.query((k) =>
           k
             .updateTable('AssistantConversation')
             .set({ deletedAt, lastActiveAt: deletedAt })
@@ -563,8 +603,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
             .where('id', '=', id)
             .execute(),
         )
-        .pipe(Effect.asVoid)
-    })
+      }),
+    )
     return { id }
   }, through)
 
@@ -761,6 +801,12 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           standing,
           asked: asked?.row.id ?? null,
           running: at,
+          there: new Set(
+            (yield* storage.metadataMany({
+              tenantId: as.tenantId,
+              attachmentIds: (yield* filesOf(row)).map(({ attachmentId }) => attachmentId),
+            })).map((file) => file.id),
+          ),
           locale,
         })
         const ability = abilities.find(({ code }) => code === asked?.gate.requiresCapability)
@@ -947,9 +993,20 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     return { code }
   })
 
-  const prepareText = Effect.fn('Assistant.prepareText')(function* (
+  const REFUSED: Readonly<Record<UploadRefusedReason, FileRefusal>> = {
+    'file-too-large': 'too-large',
+    'personal-space-full': 'space-full',
+    'personal-uploads-exceeded': 'uploads-exceeded',
+    'tenant-quota-exceeded': 'tenant-full',
+    'owner-quota-exceeded': 'later',
+    'too-many-reservations': 'later',
+    'rate-limited': 'later',
+  }
+  const noFile = (reason: FileRefusal) => new AssistantFileRefused({ reason })
+  /** room in their own space for a file they are about to upload */
+  const prepareFile = Effect.fn('Assistant.prepareFile')(function* (
     as: Principal,
-    input: { readonly filename: string; readonly size: number },
+    input: { readonly filename: string; readonly size: number; readonly mime: string },
   ) {
     yield* requireAccess(as)
     return yield* storage
@@ -958,24 +1015,36 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
         ownerUserId: as.userId,
         filename: input.filename,
         size: BigInt(input.size),
-        maxFileBytes: BigInt(REQUEST_BYTES),
-        declaredMime: 'text/plain',
+        maxFileBytes: BigInt(FILE_BYTES),
+        declaredMime: input.mime || 'application/octet-stream',
+        personal: true,
       })
-      .pipe(Effect.mapError(() => refuse('attachment')))
+      .pipe(
+        Effect.mapError((error) =>
+          noFile(error._tag === 'STORAGE_UPLOAD_REFUSED' ? REFUSED[error.reason] : 'later'),
+        ),
+      )
   })
-  const completeText = Effect.fn('Assistant.completeText')(function* (
+  /**
+   * The upload is over: the file is opened, so that what cannot be read is
+   * said while they still have it in hand, and not by an answer about it.
+   */
+  const completeFile = Effect.fn('Assistant.completeFile')(function* (
     as: Principal,
     reservationId: string,
   ) {
     yield* requireAccess(as)
     const { id } = yield* storage
       .completeUpload({ tenantId: as.tenantId, ownerUserId: as.userId, reservationId })
-      .pipe(Effect.mapError(() => refuse('attachment')))
-    return { id }
+      .pipe(Effect.mapError(() => noFile('later')))
+    const { unit, total } = yield* reader
+      .describe(as, id)
+      .pipe(Effect.mapError((why) => noFile(why === 'busy' || why === 'gone' ? 'later' : why)))
+    return { id, pages: unit === 'page' ? total : null }
   })
 
   yield* safe(recover)
-  yield* safe(purge).pipe(
+  yield* safe(transaction(purge(storage.release))).pipe(
     Effect.catchCause((cause) => Effect.logWarning('assistant retention sweep failed', cause)),
     Effect.repeat(Schedule.spaced('1 hour')),
     Effect.forkScoped,
@@ -1006,8 +1075,8 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     /** how things are done on these pages, as far as this person may do them */
     help: core.helping.topicsFor,
     withhold,
-    prepareText,
-    completeText,
+    prepareFile,
+    completeFile,
   }
 })
 export class Conversations extends Context.Service<

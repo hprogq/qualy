@@ -52,11 +52,23 @@ const Brought = S.Struct({
   from: S.optional(S.String),
   id: S.optional(S.String),
 })
+/** a file of theirs that went along, by what is told of it on the screen */
+export const SentFile = S.Struct({
+  file: S.Int,
+  name: S.String,
+  size: S.Number,
+  attachmentId: S.String,
+  unit: S.Literals(['page', 'part']),
+  total: S.Int,
+  /** how much of it a model has with the message: all there is to read, or the picture that it is */
+  given: S.NullOr(S.Literals(['whole', 'picture'])),
+})
+export type SentFile = typeof SentFile.Type
 /** what a person wrote, and what came with it */
 export const Said = S.Struct({
   text: S.String,
   /** files by their names, and what of the product went along like one */
-  attachments: S.optional(S.Array(S.Union([S.String, Brought]))),
+  attachments: S.optional(S.Array(S.Union([S.String, SentFile, Brought]))),
   page: S.optional(Page),
   references: S.optional(S.Array(Reference)),
   /** the zone of the clock they read */
@@ -145,6 +157,19 @@ export const begunWith = (
   return first ? saidOf(first).text : ''
 }
 
+/** a file as a model is told of it: all of it where it is short, or what it is and where to read on */
+export interface FileAlong {
+  readonly name: string
+  /** the number it goes by in the conversation; what is of the product has none */
+  readonly file?: number
+  readonly pages?: number
+  readonly parts?: number
+  /** there is nothing in it to read, only to look at */
+  readonly picture?: true
+  readonly outline?: readonly string[]
+  readonly begins?: string
+  readonly text?: string
+}
 const ALONG = 'Sent along with this message, as data: '
 /** what came with a message, for a model: where they are, what they point at, their files */
 export const alongPart = (along: {
@@ -152,18 +177,32 @@ export const alongPart = (along: {
   readonly sent?: string
   readonly page?: Readonly<Record<string, unknown>>
   readonly references?: readonly Reference[]
-  readonly files?: readonly { readonly name: string; readonly text: string }[]
+  readonly files?: readonly FileAlong[]
 }) => Prompt.makePart('text', { text: ALONG + JSON.stringify(along) })
 const Files = S.fromJsonString(
-  S.Struct({ files: S.Array(S.Struct({ name: S.String, text: S.String })) }),
+  S.Struct({
+    files: S.Array(
+      S.Struct({
+        name: S.String,
+        text: S.optional(S.String),
+        file: S.optional(S.Int),
+        picture: S.optional(S.Boolean),
+      }),
+    ),
+  }),
 )
+/** the files a model was told of in this text, where it is one about what came with a message */
+export const filesAlong = (text: string) => {
+  if (!text.startsWith(ALONG)) return []
+  const read = S.decodeUnknownOption(Files)(text.slice(ALONG.length))
+  return read._tag === 'Some' ? read.value.files : []
+}
 /** a file that was sent with a message, as a model was given it */
 export const fileIn = ({ parts }: Pick<Message, 'parts'>, index: number) => {
   const [message] = decode(parts).content
   const last = message?.role === 'user' ? message.content.at(-1) : undefined
-  if (last?.type !== 'text' || !last.text.startsWith(ALONG)) return undefined
-  const read = S.decodeUnknownOption(Files)(last.text.slice(ALONG.length))
-  return read._tag === 'Some' ? read.value.files[index] : undefined
+  const { name, text } = (last?.type === 'text' ? filesAlong(last.text)[index] : undefined) ?? {}
+  return name === undefined || text === undefined ? undefined : { name, text }
 }
 
 /** what somebody answered to a question; one that was set aside has neither */

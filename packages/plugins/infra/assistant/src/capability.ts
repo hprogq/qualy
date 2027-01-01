@@ -681,6 +681,9 @@ export const PLATFORM_TOOLS = [
   'read_help',
   'change_status',
   'withdraw_change',
+  'read_file',
+  'search_file',
+  'look_at_page',
 ] as const
 
 /** how much an ability may say; a model reads all of it whenever it is open */

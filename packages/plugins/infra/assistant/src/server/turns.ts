@@ -35,6 +35,9 @@ import { AssistantConfig } from './config.ts'
 import type { Core } from './core.ts'
 import { FEATURE, db, end, latest, noteAbilities, owned, type Conversation } from './db.ts'
 import { DISCARDED, cutBy, failureCode } from './ending.ts'
+import { runFiling, withPictures, type Filed } from './files/told.ts'
+import type { Reader } from './files/reader.ts'
+import { filed } from './files/kept.ts'
 import { earlierIn } from './earlier.ts'
 import { stepOf } from './entries.ts'
 import {
@@ -56,7 +59,14 @@ import { CLOSING, NAMING, type Cut } from './prompt.ts'
 import { quoting } from './quotes.ts'
 import { open, type Log } from './store.ts'
 import { titleIn } from './title.ts'
-import { RESULT_BYTES, decodeParameters, isPlatform, platform } from './tools.ts'
+import {
+  RESULT_BYTES,
+  decodeParameters,
+  isFiling,
+  isPlatform,
+  platform,
+  type FilingTool,
+} from './tools.ts'
 import {
   ANSWER_FIRST,
   DECLINED,
@@ -129,6 +139,13 @@ type Ran =
 /** where a turn stands after a step: it goes on, its model has ended it, or it is cut short */
 type Stands = 'on' | 'over' | Cut
 
+/** what is said while one of the tools about files runs */
+const FILE_DOING = {
+  read_file: m.readingFile,
+  search_file: m.searchingFile,
+  look_at_page: m.lookingAtFile,
+} as const satisfies Record<FilingTool, unknown>
+
 /** the sentence that is ready for a turn whose model does not close it either */
 const CLOSED = {
   steps: 'closedOpen',
@@ -170,7 +187,11 @@ const replied = (prompt: Prompt.Prompt, ...[pages, rows]: Tail<Parameters<typeof
   return { prompt, ...(Object.keys(links).length ? { artifact: { links } } : {}) }
 }
 
-export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, approvals: Approvals) {
+export const makeTurns = Effect.fn('Assistant.turns')(function* (
+  core: Core,
+  approvals: Approvals,
+  reader: Reader,
+) {
   const { catalog, features, reads, conditions, withDb, safe, tx, active, access, may, compose } =
     core
   const model = yield* Llm
@@ -179,6 +200,9 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
   const along = makeAlong(catalog, {
     ask_user: text(m.preparingQuestions),
     read_help: text(m.readingHelp),
+    read_file: text(m.readingFile),
+    search_file: text(m.searchingFile),
+    look_at_page: text(m.lookingAtFile),
   })
   const fibers = new Map<string, Fiber.Fiber<void>>()
 
@@ -288,9 +312,39 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
     )
   })
 
+  /** a call about a file, which can take as long as opening it does */
+  const fileCall = Effect.fn('Assistant.fileCall')(function* (
+    as: Principal,
+    turnId: string,
+    files: readonly Filed[],
+    call: Prompt.ToolCallPart & { readonly name: FilingTool },
+    asking: boolean,
+  ): Effect.fn.Return<Ran> {
+    if (asking) return corrected(ANSWER_FIRST)
+    const task = Effect.gen(function* () {
+      const given = yield* decodeParameters(
+        platform[call.name].parametersSchema as S.Codec<Parameters<typeof runFiling>[4], unknown>,
+        call.params,
+      )
+      const name = files.find(({ number }) => number === given.file)?.name
+      along.look(turnId, text(FILE_DOING[call.name]), name)
+      const result = yield* runFiling(reader, as, files, call.name, given)
+      return { came: 'done', result } satisfies Ran
+    })
+    return yield* task.pipe(
+      Effect.catchTag('Refused', (refusal) =>
+        Effect.succeed(
+          refusal.code === 'invalid-parameters' || refusal.code === 'unknown-file'
+            ? corrected(refusal.code, { details: refusal.details })
+            : refusalOf(refusal),
+        ),
+      ),
+    )
+  })
+
   /** a call of the platform's own, answered out of the conversation itself */
   const answer = Effect.fn('Assistant.answer')(function* (
-    call: Prompt.ToolCallPart & { readonly name: keyof typeof platform },
+    call: Prompt.ToolCallPart & { readonly name: Exclude<keyof typeof platform, FilingTool> },
     log: Log,
     { abilities, open: opened, declined, helpOn }: Composed,
   ): Effect.fn.Return<
@@ -451,7 +505,13 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
               : undefined
           yield* log.tell(turnId)
           if (log.revision !== row.revision) yield* log.save()
-          const composed = yield* compose(as, log.rows, workOf(row), locale)
+          const composed = yield* compose(
+            as,
+            log.rows,
+            workOf(row),
+            locale,
+            yield* filed(row, log.rows),
+          )
           const replies = repliesIn(log.rows, turnId)
           // with nothing found yet there is nothing to be told either
           const full = composed.bytes > REQUEST_BYTES
@@ -472,7 +532,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
         context.held ??
         (yield* withDb(
           ask(as, id, turnId, {
-            prompt: context.prompt,
+            prompt: yield* withPictures(reader, as, context.files, context.prompt),
             tools: context.tools,
             capabilities: context.includes,
             maxOutputTokens: 8192,
@@ -548,7 +608,12 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
 
       const ran = new Map<string, Ran>()
       for (const call of calls)
-        if (!isPlatform(call.name))
+        if (isFiling(call.name))
+          ran.set(
+            call.id,
+            yield* fileCall(as, turnId, context.files, { ...call, name: call.name }, asking),
+          )
+        else if (!isPlatform(call.name))
           ran.set(call.id, yield* run(as, id, turnId, call, { ...context, locale }, asking))
 
       const { stands, grants } = yield* tx(
@@ -566,7 +631,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           const used = new Set<string>()
           for (const call of calls) {
             const { id: callId, name } = call
-            if (isPlatform(name)) {
+            if (isPlatform(name) && !isFiling(name)) {
               const said = yield* answer({ ...call, name }, log, context).pipe(
                 Effect.catchTag('Refused', (refusal) =>
                   Effect.succeed<Said>({ result: refusalOf(refusal).result, failed: true }),
@@ -657,7 +722,8 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
           const log = yield* open(row)
           yield* log.tell(turnId)
           if (log.revision !== row.revision) yield* log.save()
-          const composed = yield* compose(as, log.rows, workOf(row), locale)
+          const files = yield* filed(row, log.rows)
+          const composed = yield* compose(as, log.rows, workOf(row), locale, files)
           return { ...composed, replies: repliesIn(log.rows, turnId) }
         }),
       )
@@ -671,7 +737,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
                 turnId,
                 {
                   prompt: Prompt.concat(
-                    context.prompt,
+                    yield* withPictures(reader, as, context.files, context.prompt),
                     Prompt.make([{ role: 'user', content: CLOSING[cut] }]),
                   ),
                   tools: [],

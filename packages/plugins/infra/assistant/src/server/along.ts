@@ -116,6 +116,12 @@ export const makeAlong = (
     stir(turnId)
   }
 
+  /** a file is being read, which is no ability's to tell of */
+  const look = (turnId: string, doing: Text, by: string | undefined) => {
+    running.set(turnId, { type: null, step: { doing, label: doing, by }, names: [], text: null })
+    stir(turnId)
+  }
+
   /** the words that are not among the replies yet */
   const words = (
     turnId: string,
@@ -150,6 +156,7 @@ export const makeAlong = (
   return {
     hear,
     run,
+    look,
     words,
     doing,
     /** the call that runs, for a line that says it was stopped */

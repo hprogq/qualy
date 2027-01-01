@@ -43,7 +43,15 @@ const Said = S.Struct({
   id,
   text: S.String,
   /** what went along: files of their own, and texts of the product's, which have a drawing and a page */
-  files: S.Array(S.Struct({ name: S.String, icon: S.NullOr(S.String), object: S.NullOr(Thing) })),
+  files: S.Array(
+    S.Struct({
+      name: S.String,
+      icon: S.NullOr(S.String),
+      object: S.NullOr(Thing),
+      /** a file of theirs; its id is there for as long as it can be opened */
+      kept: S.NullOr(S.Struct({ id: S.NullOr(S.String), size: S.Number, pages: S.NullOr(S.Int) })),
+    }),
+  ),
   /** what they pointed at; where they were, if they pointed at nothing */
   on: S.Array(S.Struct({ icon: S.String, name: S.String })),
 })

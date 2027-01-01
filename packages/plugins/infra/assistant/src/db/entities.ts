@@ -87,8 +87,35 @@ const Message = defineEntity({
     },
   ],
 })
-export const entities = [Conversation, Turn, Message] as const
+/** a file that was sent in a conversation, by the number it goes by there */
+const File = defineEntity({
+  name: 'AssistantFile',
+  tableName: 'assistant_files',
+  properties: {
+    ...base(),
+    conversationId: p.uuid(),
+    /** from 1, in the order they came; a model names a file by it */
+    number: p.integer(),
+    attachmentId: p.uuid(),
+  },
+  indexes: [
+    {
+      name: 'uq_assistant_file',
+      expression:
+        'create unique index uq_assistant_file on assistant_files (tenant_id,conversation_id,number)',
+    },
+    {
+      name: 'idx_assistant_file_attachment',
+      expression:
+        'create index idx_assistant_file_attachment on assistant_files (tenant_id,attachment_id)',
+    },
+  ],
+})
+export const entities = [Conversation, Turn, Message, File] as const
 export const compositeForeignKeys = [
   'alter table assistant_turns add constraint fk_assistant_conversation foreign key (tenant_id, conversation_id) references assistant_conversations (tenant_id, id) on delete cascade',
   'alter table assistant_messages add constraint fk_assistant_turn foreign key (tenant_id, conversation_id, turn_id) references assistant_turns (tenant_id, conversation_id, id) on delete cascade',
+  'alter table assistant_files add constraint fk_assistant_file_conversation foreign key (tenant_id, conversation_id) references assistant_conversations (tenant_id, id) on delete cascade',
+  // a file that was kept for its years after it was taken away leaves nothing behind
+  'alter table assistant_files add constraint fk_assistant_file_attachment foreign key (tenant_id, attachment_id) references storage_attachments (tenant_id, id) on delete cascade',
 ]

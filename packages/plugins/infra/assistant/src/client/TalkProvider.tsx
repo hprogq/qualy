@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ConfirmDialog } from '@qualy/ui/admin'
 import { toast } from '@qualy/ui/toast'
-import { upload } from '@qualy/plugin-storage/client'
 import { assistantMaterials, isProposed, type AssistantMaterial } from '@qualy/ui-contract'
 import {
   newId,
@@ -23,6 +22,7 @@ import type { Here } from '../view.ts'
 import { client } from './api.ts'
 import { fail } from './acts.ts'
 import { isMissing, threadKey } from './dock.ts'
+import type { Along } from './files.ts'
 import { dockIn, keep, type Chosen } from './dock-state.ts'
 import { Talking, type Look, type Outbox, type Talk } from './talk.ts'
 import { useChanges } from './use-changes.ts'
@@ -38,7 +38,7 @@ type Sending =
   | {
       readonly answers?: undefined
       readonly text: string
-      readonly files: readonly File[]
+      readonly files: readonly Along[]
       readonly materials: readonly Chosen[]
       readonly refs: readonly AssistantReference[]
       readonly ability: string | undefined
@@ -229,7 +229,7 @@ export function TalkProvider({
         target,
         draft.answers ?? [
           draft.text,
-          draft.files.map(({ name, size }) => [name, size]),
+          draft.files.map(({ id }) => id),
           draft.materials.map(({ id }) => id),
         ],
       ])
@@ -237,15 +237,7 @@ export function TalkProvider({
       const request = { revision, key: press.current.key }
       const { answers } = draft
       if (answers) return run(api.answerQuestions({ params, payload: { ...request, answers } }))
-      // each file its own upload, one after another, so a failure names one
-      const attachmentIds: string[] = []
-      for (const f of draft.files) {
-        const ticket = await run(api.prepareText({ payload: { filename: f.name, size: f.size } }))
-        await upload(ticket, f, {})
-        attachmentIds.push(
-          (await run(api.completeText({ params: { id: ticket.reservationId } }))).id,
-        )
-      }
+      const attachmentIds = draft.files.flatMap(({ id }) => id ?? [])
       return run(
         api.sendMessage({
           params,
@@ -279,6 +271,11 @@ export function TalkProvider({
       // somebody goes on with it in another window: what they said there is
       // read now, and what was sent here is theirs to send again
       if (refusal.reason === 'conflict') return void toast.message(m.movedOn())
+      // what was chosen and not sent is not kept for good
+      if (refusal.reason === 'file-gone') {
+        attach([])
+        return void toast.error(m.fileGone())
+      }
       fail()
     },
     onSettled: async (sent, error, draft) => {
@@ -288,7 +285,8 @@ export function TalkProvider({
         // what was sent comes back, unless something new was written meanwhile
         if (!draft.answers) {
           edit((now) => now || draft.text)
-          attach((now) => (now.length ? now : draft.files))
+          if (error._tag !== 'ASSISTANT_REFUSED' || error.reason !== 'file-gone')
+            attach((now) => (now.length ? now : draft.files))
           choose((now) => (now.length ? now : draft.materials))
           refer((now) => (now.length ? now : draft.refs))
         }
@@ -357,7 +355,11 @@ export function TalkProvider({
   const [skipped, skip] = useState('')
   const answering = questions.length > 0 && skipped !== pendingKey
   const asking = !!quiz.question && !processing && answering
-  const valid = answering ? quiz.valid : !!text.trim() || files.length > 0 || chosen.length > 0
+  // a message goes with all that stands beside it, or not yet
+  const valid = answering
+    ? quiz.valid
+    : files.every(({ state }) => state === 'there') &&
+      (!!text.trim() || files.length > 0 || chosen.length > 0)
   const rename = useApiMutation({
     mutationFn: (input: { id: string; revision: number; title: string }) =>
       api.renameConversation({

@@ -35,7 +35,9 @@ const request = {
 export const Again = S.Struct(request)
 export type Again = typeof Again.Type
 
-export const AttachmentIds = S.Array(uuid).check(S.isMinLength(1), S.isMaxLength(5))
+/** as many files as go along with one message */
+export const FILES_AT_ONCE = 10
+export const AttachmentIds = S.Array(uuid).check(S.isMinLength(1), S.isMaxLength(FILES_AT_ONCE))
 export const Send = S.Struct({
   ...request,
   text: boundedText(65536),

@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { DownloadIcon, XIcon } from 'lucide-react'
+import { PersonalFiles } from '@qualy/plugin-storage/content'
 import { NamedIcon } from '@qualy/ui/named-icon'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
+import { useManifest } from '@qualy/web-runtime'
 import * as m from '#messages'
 import type { Entry, Thing } from '../view.ts'
-import { fileMark } from './file-mark.tsx'
+import { fileMark, sizeOf } from './file-mark.tsx'
 import { shared } from './shared.styles.ts'
 import { ThingLink } from './Steps.tsx'
 
@@ -119,6 +121,7 @@ const s = stylex.create({
   chipIcon: { width: 17, height: 17, strokeWidth: 1.7 },
   chipLink: { textDecorationLine: 'none' },
   chipName: { display: 'block', fontSize: 13, lineHeight: '17px', fontWeight: 500 },
+  chipMore: { display: 'block', fontSize: 11.5, lineHeight: '15px', color: t.mutedForeground },
   save: { flexShrink: 0, color: t.mutedForeground },
   // ---- the same in the input, where it is only named
   tag: {
@@ -160,6 +163,7 @@ export function Tag({
   end,
   removes,
   onRemove,
+  bad = false,
   testId = 'assistant-chip',
 }: {
   icon: ReactNode
@@ -168,10 +172,16 @@ export function Tag({
   /** what the key that takes it out is called */
   removes: string
   onRemove: () => void
+  /** it cannot go along */
+  bad?: boolean
   testId?: string
 }) {
   return (
-    <span data-testid={testId} {...stylex.props(s.tag)}>
+    <span
+      data-testid={testId}
+      data-bad={bad || undefined}
+      {...stylex.props(s.tag, bad && shared.due)}
+    >
       {icon}
       <span {...stylex.props(shared.clip)}>{name}</span>
       {end && <span {...stylex.props(s.tagEnd)}>{end}</span>}
@@ -191,8 +201,10 @@ export const TagIcon = ({ name }: { name: string }) => (
   <NamedIcon name={name} className={stylex.props(s.tagIcon).className} />
 )
 
-type Along = Pick<Extract<Entry, { kind: 'user' }>['files'][number], 'name' | 'icon'> & {
+type Shown = Extract<Entry, { kind: 'user' }>['files'][number]
+type Along = Pick<Shown, 'name' | 'icon'> & {
   readonly object?: Thing | null
+  readonly kept?: Shown['kept']
 }
 
 // What the reader sent: what they were at when they wrote it, what it carried,
@@ -213,6 +225,7 @@ export function Sent({
   /** saves one of them; none while the message is on its way */
   onFile?: (index: number) => void
 }) {
+  const identity = useManifest().identity
   const words = useRef<HTMLParagraphElement>(null)
   const [long, tell] = useState(false)
   const [whole, unfold] = useState(false)
@@ -228,7 +241,9 @@ export function Sent({
           <span {...stylex.props(shared.clip)}>{name}</span>
         </span>
       ))}
-      {files.map(({ name, icon, object }, at) => {
+      {files.map(({ name, icon, object, kept }, at) => {
+        // one of their own space is opened as it was uploaded, and is there until they delete it
+        const gone = kept != null && kept.id === null
         const said = (
           <>
             <span {...stylex.props(s.chipMark)}>
@@ -238,8 +253,21 @@ export function Sent({
                 <NamedIcon name={icon} className={stylex.props(s.chipIcon).className} />
               )}
             </span>
-            <span {...stylex.props(shared.clip, s.chipName)}>{name}</span>
-            {icon === null && onFile && (
+            {kept ? (
+              <span {...stylex.props(shared.grow)}>
+                <span {...stylex.props(shared.clip, s.chipName)}>{name}</span>
+                <span {...stylex.props(s.chipMore)}>
+                  {gone
+                    ? m.fileRemoved()
+                    : kept.pages !== null && kept.pages > 1
+                      ? `${m.filePagesInAll({ count: kept.pages })}  ${sizeOf(kept.size)}`
+                      : sizeOf(kept.size)}
+                </span>
+              </span>
+            ) : (
+              <span {...stylex.props(shared.clip, s.chipName)}>{name}</span>
+            )}
+            {icon === null && onFile && !kept && (
               <DownloadIcon size={15} aria-hidden {...stylex.props(s.save)} />
             )}
           </>
@@ -250,7 +278,21 @@ export function Sent({
               {said}
             </ThingLink>
           )
-        return icon === null && onFile ? (
+        if (kept?.id && identity !== undefined)
+          return (
+            <a
+              key={at}
+              href={PersonalFiles.at({}).contentUrl(kept.id, identity)}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="assistant-chip"
+              title={name}
+              {...stylex.props(s.chip, s.chipLink)}
+            >
+              {said}
+            </a>
+          )
+        return icon === null && onFile && !kept ? (
           <button
             key={at}
             type="button"

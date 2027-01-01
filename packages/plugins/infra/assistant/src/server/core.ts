@@ -17,6 +17,7 @@ import {
 } from '../capability.ts'
 import { USE } from '../permissions.ts'
 import { FEATURE, latest, owned, refuse, type Message } from './db.ts'
+import { isToRead, type Filed } from './files/told.ts'
 import { makeHelp } from './help.ts'
 import { gateOf, spokeAt } from './log.ts'
 import type { PageFact } from './prompt.ts'
@@ -158,6 +159,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
     rows: readonly Message[],
     work: Work,
     locale: SupportedLocale,
+    files: readonly Filed[] = [],
   ) {
     const abilities = yield* access(as, locale)
     const pages = yield* pagesOf(as, locale)
@@ -176,7 +178,9 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
         standing,
         declined,
         locale,
+        files: isToRead(files),
       }),
+      files,
       abilities,
       standing,
       pages,
