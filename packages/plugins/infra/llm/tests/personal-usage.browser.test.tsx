@@ -80,7 +80,7 @@ describe('what somebody has used of AI', () => {
       expect.objectContaining({ params: { userId: 'u-1' } }),
     )
     expect(onChanged).toHaveBeenCalled()
-    // with nothing used there is nothing to set back
-    await expect.element(page.getByRole('button', { name: '重置' })).not.toBeInTheDocument()
+    // a share under one of a hundred reads as none, and can be set back as well
+    await expect.element(page.getByRole('button', { name: '重置' })).toBeVisible()
   })
 })

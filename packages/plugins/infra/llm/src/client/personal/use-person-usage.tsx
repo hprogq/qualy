@@ -32,8 +32,6 @@ export const usePersonUsage = ({ userId, name, onChanged }: PersonContext) => {
   const allowance = read.data?.allowance ?? null
   return {
     allowance,
-    /** there is something to set back */
-    used: allowance !== null && (allowance.used > 0 || allowance.spent),
     ask: () => ask(true),
     confirmation: (
       <ConfirmDialog
