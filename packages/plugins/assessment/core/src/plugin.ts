@@ -82,6 +82,7 @@ export type { ItemRevisionView, ItemView, ScoreGroupView } from './item/views.ts
 export type { ItemConfigInput } from './item/config.ts'
 // how a stored route is read, whichever version wrote it
 export { policyModeOf, readPolicy, type PolicyStage, type ReviewPolicy } from './review/policy.ts'
+export { planFingerprintOf, type PlanPhase } from './phase/plan.ts'
 export { ownSteps, routesInUse, usualRoute, type RouteInUse } from './review/routes.ts'
 export {
   FIXED_REF,
@@ -818,6 +819,22 @@ type RoundReading = Pick<
 export class AssessmentReading extends Context.Service<AssessmentReading, RoundReading>()(
   '@qualy/plugin-assessment/Reading',
 ) {}
+
+/**
+ * A round being set up, for a neighbour that prepares one for somebody.
+ *
+ * Again the very methods of the pages: what may be chosen, the round itself,
+ * and its stages by what they are and what they open. When a stage begins is
+ * not here. The first time one is given a time the round starts running, and
+ * that is decided where it can be seen.
+ */
+export class AssessmentRoundMaking extends Context.Service<
+  AssessmentRoundMaking,
+  Pick<
+    AssessmentMethods,
+    'scopeOptions' | 'userTypeOptions' | 'createBatch' | 'getPlan' | 'replacePlan'
+  >
+>()('@qualy/plugin-assessment/RoundMaking') {}
 
 /**
  * What a question is scored by RIGHT NOW, as its frozen plan says.

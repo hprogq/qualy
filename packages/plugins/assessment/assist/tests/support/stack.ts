@@ -28,7 +28,7 @@ import { permissions as assessmentPermissions } from '@qualy/plugin-assessment/p
 import { assessmentActions } from '@qualy/plugin-assessment/actions'
 import { configurationAccessLayer } from '@qualy/plugin-assessment/server/configuration-access'
 import { itemCandidatesLayer } from '@qualy/plugin-assessment/server/item-candidates'
-import { readingLayer } from '@qualy/plugin-assessment/server/reading'
+import { readingLayer, roundMakingLayer } from '@qualy/plugin-assessment/server/reading'
 import {
   Assessment,
   assessmentTestLayer,
@@ -108,6 +108,8 @@ const library = Layer.succeed(
   Regulations,
   Regulations.of({
     list: () => Effect.succeed({ items: [], total: 0, pages: 1 }),
+    units: () => Effect.succeed([]),
+    bringIn: () => Effect.fail(new CharterNotFound()),
     find: () => Effect.succeed([]),
     read: () => Effect.fail(new CharterNotFound()),
     // told by whoever keeps the library; what is sent is nobody's here
@@ -134,6 +136,7 @@ export const stackFor = (url: string) =>
     itemCandidatesLayer,
     configurationAccessLayer,
     readingLayer,
+    roundMakingLayer,
     nobodyHeld,
     unpublished,
     library,

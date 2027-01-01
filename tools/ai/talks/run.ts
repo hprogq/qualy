@@ -47,6 +47,7 @@ const LONGEST = 120_000
 const folder = path.resolve(import.meta.dirname, '../../../.qualy/ai-talks')
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms))
 
+const ZH = { locale: 'zh-CN' } as const
 /** what a step is called on the screen, by the tool it is a step of */
 const labels = new Map<string, string>([
   // those of the assistant itself, which are of no ability
@@ -54,11 +55,15 @@ const labels = new Map<string, string>([
   ['查找文件内容', 'search_file'],
   ['查看页面', 'look_at_page'],
   ...[accountAssist, assessmentAssist].flatMap((plugin) =>
-    Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ tools }) =>
+    Plugin.contributionsOf(plugin, AbilityDeclarations).flatMap(({ ability, tools }) =>
       Object.values(tools).flatMap((definition) => {
+        const { name } = definition.tool
+        // a change is told by what is to be done, and a look by what was looked at
+        if (definition.kind === 'operation')
+          return [[render(ability.operations[definition.operation]!.label, ZH), name] as const]
         try {
           const { label } = definition.say({ batchId: '', itemIds: [], question: '' })
-          return [[render(label, { locale: 'zh-CN' }), definition.tool.name] as const]
+          return [[render(label, ZH), name] as const]
         } catch {
           return []
         }
@@ -156,8 +161,9 @@ const ask = async (call: Call, one: Case, batchId: string): Promise<Talk> => {
     const talk: Talk = {
       stands: [view.turn?.status ?? 'none', view.turn?.broken].filter(Boolean).join(' '),
       steps: view.entries
-        .filter(({ kind }: Json) => kind === 'step')
-        .map(({ label }: Json) => labels.get(label) ?? label),
+        .filter(({ kind }: Json) => kind === 'step' || kind === 'change')
+        .map(({ label, operation }: Json) => labels.get(label ?? operation) ?? label ?? operation),
+      submitted: view.entries.some(({ kind }: Json) => kind === 'change'),
       cards: view.entries.flatMap(({ shows }: Json) => (shows ? [shows.number] : [])),
       text: view.entries
         .filter(({ kind }: Json) => kind === 'text')

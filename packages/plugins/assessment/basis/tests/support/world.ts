@@ -45,6 +45,7 @@ import { entities as rbacEntities } from '@qualy/plugin-rbac/db'
 import { permissions as rbacPermissions } from '@qualy/plugin-rbac/permissions'
 import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
 import { entities as secretEntities, secretsLayer } from '@qualy/plugin-secrets/testkit'
+import { Storage } from '@qualy/plugin-storage/server'
 import { entities as storageEntities } from '@qualy/plugin-storage/db'
 import { memoryBackend } from '@qualy/plugin-storage/testkit'
 import { entities as taskEntities } from '@qualy/plugin-tasks/db'
@@ -658,6 +659,10 @@ export const world = (slug: string) =>
       regulations: yield* Regulations,
       open,
       work,
+      /** the store, and the objects in it */
+      storage: yield* Storage,
+      files,
+      read: (editionId: string) => work(readHandler, editionId),
       put,
       bring,
       listed,

@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { Regulations } from '@qualy/plugin-assessment-basis/plugin'
+import { AssessmentItemCandidates } from '@qualy/plugin-assessment/plugin'
 import type { Ask, PlaceAsk } from '@qualy/plugin-assistant/plugin'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
@@ -51,7 +52,33 @@ export const asks = ask({
     label: text(m.ask_close),
     hint: text(m.ask_closeHint),
   },
+  // ---- a round that is being set up
+  build: {
+    icon: 'list-plus',
+    label: text(m.ask_build),
+    hint: text(m.ask_buildHint),
+    fill: text(m.ask_buildFill),
+  },
+  readiness: {
+    icon: 'search-check',
+    label: text(m.ask_readiness),
+    says: text(m.ask_readinessSays),
+    hint: text(m.ask_readinessHint),
+  },
+  /** what several pages have to say of a round, put together */
+  report: {
+    icon: 'text-align-start',
+    label: text(m.ask_report),
+    says: text(m.ask_reportSays),
+    hint: text(m.ask_reportHint),
+  },
   // ---- the publications of a round
+  beforePublishing: {
+    icon: 'search-check',
+    label: text(m.ask_beforePublishing),
+    says: text(m.ask_beforePublishingSays),
+    hint: text(m.ask_beforePublishingHint),
+  },
   sincePublished: {
     icon: 'git-compare-arrows',
     label: text(m.ask_sincePublished),
@@ -152,6 +179,20 @@ export const changed: PlaceAsk<Regulations> = {
       ({ id }, { principal, locale }) =>
         Effect.map(regulations.ofQuestion(principal, id, locale), (clauses) =>
           clauses.some(({ since }) => since !== undefined),
+        ),
+  ),
+}
+
+/** the round on the page is a draft of theirs, and has yet to be started */
+export const beforeStart: PlaceAsk<AssessmentItemCandidates> = {
+  ...asks.readiness,
+  due: Effect.map(
+    AssessmentItemCandidates,
+    (candidates) =>
+      ({ id }, { principal }) =>
+        Effect.map(
+          candidates.frame(principal.tenantId, id, principal),
+          ({ batch, manageable }) => manageable && batch.status === 'draft',
         ),
   ),
 }

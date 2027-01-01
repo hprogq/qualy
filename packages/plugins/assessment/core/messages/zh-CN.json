@@ -3574,7 +3574,7 @@
   "setup_noPeople": "尚未添加参评人",
   "setup_noStages": "尚未添加阶段",
   "setup_items": "{count, number} 个项目",
-  "setup_noItems": "尚未添加项目",
+  "setup_noItems": "尚无已发布的项目",
   "setup_actOn": "{act}{name}",
   "setup_begin": "开始批次",
   "setup_beginReady": "开始后，参评人可以查看批次，并按阶段申报",

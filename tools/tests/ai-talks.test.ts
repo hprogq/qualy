@@ -56,6 +56,7 @@ describe('the questions put to the assistant', () => {
     expect(faults({ steps: [] })).toEqual(['did not use list_batches'])
     expect(faults({ steps: ['list_batches', 'a', 'b'] })).toHaveLength(1)
     expect(faults({ text: '请看上面的卡片。' })).toEqual(['speaks of something it did not show'])
+    expect(faults({ text: '请在卡片上决定。', submitted: true })).toEqual([])
     expect(faults({ text: '她已通过。' })).toEqual(['guesses he or she'])
     expect(faults({ text: '没有权限。' }, { says: '权限', never: '步骤' })).toEqual([])
     expect(faults({ text: '[批次](page:a/b?id=01a2a77c-4cc9-7dd2-976e-43b8fe5d3a09)' })).toEqual([])

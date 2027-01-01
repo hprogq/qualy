@@ -116,6 +116,70 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
     expect(seen.read).toMatchObject({ withdrawn: true, whole: true })
   })
 
+  it('take in a file somebody has of their own, and keep it whatever they do with theirs', async () => {
+    const seen = await inWorld('rg-bring', (w) =>
+      Effect.gen(function* () {
+        const { training } = yield* library(w)
+        const own = { tenantId: w.t, ownerUserId: w.admin.userId }
+        const mine = (body: string, name: string) =>
+          Effect.gen(function* () {
+            const bytes = words(body)
+            const ticket = yield* w.storage.prepareUpload({
+              ...own,
+              filename: name,
+              declaredMime: 'text/plain',
+              size: BigInt(bytes.byteLength),
+              personal: true,
+            })
+            w.files.put(`attachments/${w.t}/${ticket.attachmentId}`, bytes)
+            yield* w.storage.completeUpload({ ...own, reservationId: ticket.reservationId })
+            yield* w.storage.bind({ ...own, attachmentId: ticket.attachmentId })
+            return ticket.attachmentId
+          })
+        const fresh = yield* mine(TRAVEL.replaceAll('出差', '外派'), '外派.txt')
+        const next = yield* mine(`${TRAINING}\n第四条 本办法自下月起执行。`, '培训（新）.txt')
+        const north = { unitId: w.units.north }
+        const ready = yield* w.regulations.bringIn(w.admin, fresh, north)
+        // asked for and not done yet
+        const before = (yield* w.regulations.list(w.admin, { page: 1 })).total
+        const { editionId } = yield* ready.commit
+        const revision = yield* w.regulations.bringIn(w.admin, next, { charterId: training })
+        yield* revision.commit
+        // theirs goes before the machine has come to read it
+        yield* w.storage.release(own, [fresh, next])
+        yield* w.read(editionId)
+        const again = yield* Effect.flip(
+          w.regulations.bringIn(w.admin, next, { charterId: training }),
+        )
+        const gone = yield* Effect.flip(
+          Effect.flatMap(w.regulations.bringIn(w.admin, fresh, north), ({ commit }) => commit),
+        )
+        const luo = w.principal(w.users.luo)
+        return {
+          before,
+          ready: { unit: ready.unit, charter: ready.charter },
+          revises: revision.charter,
+          draft: (yield* w.regulations.list(w.admin, { page: 1 })).items.at(-1),
+          refused: [again, gone, yield* Effect.flip(w.regulations.bringIn(luo, next, north))].map(
+            (one) => ('reason' in one && one._tag !== 'ACCESS_DENIED' ? one.reason : one._tag),
+          ),
+          units: (yield* w.regulations.units(w.admin)).length > 0,
+          none: yield* w.regulations.units(luo),
+        }
+      }),
+    )
+    expect(seen.before).toBe(2)
+    expect(seen.ready).toMatchObject({ charter: null })
+    expect(seen.revises).toBe('培训管理办法')
+    expect(seen.draft).toMatchObject({
+      charter: '外派管理办法',
+      standing: 'draft',
+      progress: { state: 'proofreading', doubts: 0 },
+    })
+    expect(seen.refused).toEqual(['draft-there', 'gone', 'ACCESS_DENIED'])
+    expect(seen).toMatchObject({ units: true, none: [] })
+  })
+
   it('are handed on as somebody chose them, as far as they may read them', async () => {
     const given = await inWorld('rg-chosen', (w) =>
       Effect.gen(function* () {

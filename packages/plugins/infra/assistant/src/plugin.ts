@@ -21,6 +21,7 @@ export {
   type MaterialText,
   type Outcome,
   type Passage,
+  type OperationTool,
   type ReadTool,
   type Refused,
   type Standing,

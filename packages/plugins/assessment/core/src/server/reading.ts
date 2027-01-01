@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect'
-import { AssessmentReading } from '../plugin.ts'
+import { AssessmentReading, AssessmentRoundMaking } from '../plugin.ts'
 import { Assessment } from './index.ts'
 
 // A round as its pages tell of it, handed to a neighbour (plugin.ts). The
@@ -9,4 +9,10 @@ import { Assessment } from './index.ts'
 export const readingLayer = Layer.effect(
   AssessmentReading,
   Effect.map(Assessment, (assessment) => AssessmentReading.of(assessment)),
+)
+
+/** and one that is being set up */
+export const roundMakingLayer = Layer.effect(
+  AssessmentRoundMaking,
+  Effect.map(Assessment, (assessment) => AssessmentRoundMaking.of(assessment)),
 )

@@ -76,7 +76,7 @@ import { configurationAccessLayer } from './server/configuration-access.ts'
 import { scoringAuthoringAccessLayer } from './server/scoring-authoring-access.ts'
 import { scoringUsesLayer } from './server/scoring-uses.ts'
 import { itemCandidatesLayer } from './server/item-candidates.ts'
-import { readingLayer } from './server/reading.ts'
+import { readingLayer, roundMakingLayer } from './server/reading.ts'
 import { readersLayer } from './server/readers.ts'
 import { roundHistoryLayer } from './history/service.ts'
 import { claimsLayer } from './advice/reading.ts'
@@ -870,6 +870,7 @@ const plugin = Plugin.define(
   Plugin.layer(readersLayer),
   // a round as its pages tell of it, for whoever tells of it in words
   Plugin.layer(readingLayer),
+  Plugin.layer(roundMakingLayer),
   // a claim as it is, for whoever holds it against its material
   Plugin.layer(claimsLayer),
   // the round as it stood at a moment, for whoever publishes what it came to

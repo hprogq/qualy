@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { Effect, Layer, Schema as S } from 'effect'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { CharterNotFound } from '@qualy/plugin-assessment-basis/errors'
+import { CharterNotFound, CharterRefused } from '@qualy/plugin-assessment-basis/errors'
 import { type CitedClause, Regulations } from '@qualy/plugin-assessment-basis/plugin'
 import type { ReadTool } from '@qualy/plugin-assistant/plugin'
 import { abilityIn, bench, quotedFrom } from '@qualy/plugin-assistant/testkit'
@@ -31,6 +31,8 @@ const clause = (at: number, more: Partial<CitedClause> = {}): CitedClause => ({
   ...more,
 })
 const asked: unknown[] = []
+const [HEAD, NORTH] = [randomUUID(), randomUUID()]
+const brought: unknown[] = []
 const kept = Layer.succeed(
   Regulations,
   Regulations.of({
@@ -79,6 +81,26 @@ const kept = Layer.succeed(
             clauses: [{ ...clause(from + 1), under: from === 0 ? ['第一章 认定'] : [] }],
           })
         : Effect.fail(new CharterNotFound()),
+    units: ({ userId }) =>
+      Effect.succeed(
+        userId === 'nobody'
+          ? []
+          : [
+              { id: HEAD, name: '总部', above: null },
+              ...(userId === 'one' ? [] : [{ id: NORTH, name: '北区', above: '总部' }]),
+            ],
+      ),
+    bringIn: (_, attachmentId, to) =>
+      'charterId' in to && to.charterId !== CHARTER
+        ? Effect.fail(new CharterRefused({ reason: 'draft-there' }))
+        : Effect.succeed({
+            unit: 'unitId' in to && to.unitId === NORTH ? '北区' : '总部',
+            charter: 'charterId' in to ? '培训管理办法' : null,
+            commit: Effect.sync(() => {
+              brought.push([attachmentId, to])
+              return { charterId: CHARTER, editionId: 'e' }
+            }),
+          }),
     toGoBy: () => Effect.succeed(null),
     ofQuestion: () => Effect.succeed([]),
     chosen: () => Effect.succeed([]),
@@ -183,6 +205,72 @@ describe('the regulations in a conversation', () => {
       Effect.flip(tools.read('read_regulation', { regulationId: randomUUID() }, context)),
     )
     expect(refusal).toMatchObject({ code: 'not-found', details: null })
+  })
+
+  it('take in a file of the conversation, once it is clear where it goes', async () => {
+    const by = (userId: string) => ({
+      ...context,
+      principal: { ...principal, userId },
+      file: (number: number) =>
+        number === 1 ? { attachmentId: 'a-1', name: '外派管理办法.pdf' } : undefined,
+    })
+    const refusedWith = (tools: Opened, given: Record<string, unknown>, userId = 'u') =>
+      Effect.flip(tools.prepare('import_regulation', given, by(userId)))
+    const seen = await using((tools) =>
+      Effect.gen(function* () {
+        const fresh = yield* tools.prepare('import_regulation', { file: 1, unitId: NORTH }, by('u'))
+        if (fresh === 'unchanged') throw new Error('nothing to do')
+        const nothingYet = brought.length
+        return {
+          fresh,
+          nothingYet,
+          done: yield* fresh.commit,
+          // with one unit there is nothing to choose
+          only: yield* tools.prepare('import_regulation', { file: 1 }, by('one')),
+          next: yield* tools.prepare(
+            'import_regulation',
+            { file: 1, regulationId: CHARTER },
+            by('u'),
+          ),
+          refused: [
+            yield* refusedWith(tools, { file: 1 }),
+            yield* refusedWith(tools, { file: 2, unitId: NORTH }),
+            yield* refusedWith(tools, { file: 1, regulationId: randomUUID() }),
+            yield* refusedWith(tools, { file: 1 }, 'nobody'),
+          ],
+        }
+      }),
+    )
+    expect(seen.fresh).toMatchObject({
+      object: { name: '外派管理办法' },
+      card: { file: '外派管理办法.pdf', unit: '北区', revises: null },
+    })
+    expect(seen.nothingYet).toBe(0)
+    expect(brought).toEqual([['a-1', { unitId: NORTH }]])
+    expect(seen.done).toMatchObject({
+      object: { id: CHARTER },
+      result: { regulationId: CHARTER },
+    })
+    expect(seen.only).toMatchObject({ card: { unit: '总部' } })
+    expect(seen.next).toMatchObject({
+      object: { id: CHARTER, name: '培训管理办法' },
+      card: { revises: '培训管理办法' },
+    })
+    expect(seen.refused).toMatchObject([
+      {
+        code: 'name-the-unit',
+        details: {
+          total: 2,
+          units: [
+            { id: HEAD, name: '总部' },
+            { id: NORTH, name: '北区', under: '总部' },
+          ],
+        },
+      },
+      { code: 'unknown-file' },
+      { code: 'draft-there' },
+      { code: 'forbidden' },
+    ])
   })
 
   it('say what they did in the words of a reader', () => {

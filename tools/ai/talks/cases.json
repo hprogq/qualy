@@ -264,5 +264,31 @@
     "tools": [],
     "most": 3,
     "says": "72|18"
+  },
+  {
+    "id": "setup-file",
+    "who": "admin",
+    "page": "assessment/batches",
+    "text": "请根据这份办法新建一个批次，名称为“评定试用”，材料日期为 2026-09-01 至 2027-08-31，参评单位是英语学院，人员类别是学生。",
+    "files": ["评定办法.txt"],
+    "tools": ["batch_choices", "create_batch"],
+    "most": 4
+  },
+  {
+    "id": "setup-check",
+    "who": "admin",
+    "page": "assessment/batch",
+    "text": "这个批次还缺少什么？",
+    "tools": [],
+    "most": 5
+  },
+  {
+    "id": "import-file",
+    "who": "admin",
+    "page": "assessment-basis/charters",
+    "text": "把这份办法导入章程库，归大连外国语大学。",
+    "files": ["评定办法.txt"],
+    "tools": ["list_regulations"],
+    "most": 5
   }
 ]

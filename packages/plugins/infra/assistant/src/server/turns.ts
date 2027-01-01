@@ -37,7 +37,7 @@ import { FEATURE, db, end, latest, noteAbilities, owned, type Conversation } fro
 import { DISCARDED, cutBy, failureCode } from './ending.ts'
 import { runFiling, withPictures, type Filed } from './files/told.ts'
 import type { Reader } from './files/reader.ts'
-import { filed } from './files/kept.ts'
+import { fileAmong, filed } from './files/kept.ts'
 import { earlierIn } from './earlier.ts'
 import { stepOf } from './entries.ts'
 import {
@@ -251,6 +251,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
       open: opened,
       declined,
       standing,
+      files,
       quoted,
       earlier,
       locale,
@@ -272,7 +273,13 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (
     if (!(yield* may(as, ability))) return unavailable(UNAVAILABLE)
     const step = stepOf(definition, call.params, undefined, undefined)
     if (step) along.run(turnId, definition, call.params, step)
-    const context = { principal: as, conversationId: id, quoted, earlier: earlier(ability) }
+    const context = {
+      principal: as,
+      conversationId: id,
+      quoted,
+      earlier: earlier(ability),
+      file: fileAmong(files),
+    }
     return yield* Effect.gen(function* () {
       const given = (yield* decodeParameters(definition.parameters, call.params)) as Record<
         string,

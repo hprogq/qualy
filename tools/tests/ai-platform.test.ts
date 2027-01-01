@@ -127,10 +127,19 @@ const REGISTER: Record<string, unknown> = {
   },
   'assessment.regulations': {
     kind: 'conversation',
-    // what somebody may not read is not found; there is nothing here to be let into
+    // what somebody may not read is not found, and only a keeper can bring anything in
     permission: 'assistant.use',
     data: { 'assistant.regulations': 'tenant_content' },
-    operations: {},
+    operations: { 'assessment.regulations.import': 'every time' },
+  },
+  'assessment.setup': {
+    kind: 'conversation',
+    permission: 'assessment.batch.manage',
+    data: { 'assistant.setup': 'tenant_content' },
+    operations: {
+      'assessment.setup.create': 'every time',
+      'assessment.setup.stages': 'every time',
+    },
   },
   'assessment.library': {
     kind: 'background',

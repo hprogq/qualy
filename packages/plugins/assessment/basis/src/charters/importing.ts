@@ -48,6 +48,19 @@ export interface ImportingMethods {
     Arrived,
     AccessDenied | CharterNotFound | CharterRefused | CharterUploadRefused
   >
+  /**
+   * The same two for a file of somebody's own that is there already, such as
+   * one they sent to the assistant: the library has one of its own from then
+   * on, and theirs stays theirs. Called inside the transaction of whoever asks.
+   */
+  readonly take: (
+    as: Principal,
+    attachmentId: string,
+    to: { readonly orgNodeId: string } | { readonly charterId: string },
+  ) => Effect.Effect<
+    Arrived,
+    AccessDenied | CharterNotFound | CharterRefused | CharterUploadRefused
+  >
   readonly unlock: (
     as: Principal,
     charterId: string,
@@ -92,6 +105,21 @@ export const makeImporting = (context: LibraryContext): ImportingMethods => {
       .bind({ tenantId: as.tenantId, attachmentId, ownerUserId: as.userId })
       .pipe(Effect.mapError(() => new CharterUploadRefused({ reason: 'gone' })))
 
+  /** a file of theirs, handed in to the library */
+  const handedIn = (as: Principal, attachmentId: string) =>
+    storage.handIn({ tenantId: as.tenantId, ownerUserId: as.userId, attachmentId }).pipe(
+      Effect.mapError(
+        (error) =>
+          new CharterUploadRefused({
+            reason: error._tag === 'STORAGE_UPLOAD_REFUSED' ? error.reason : 'gone',
+          }),
+      ),
+      Effect.map(({ id, filename }) => ({
+        attachmentId: id,
+        fileName: filename.slice(0, 255),
+      })),
+    )
+
   const waits = (tenantId: string, editionId: string) =>
     enqueue([
       { tenantId, kind: READ, subject: editionId },
@@ -134,6 +162,47 @@ export const makeImporting = (context: LibraryContext): ImportingMethods => {
     )
     yield* waits(as.tenantId, id)
     return { charterId: of.charterId, editionId: id }
+  })
+
+  type File = { readonly attachmentId: string; readonly fileName: string }
+
+  /** a charter nobody had before, in the transaction that is open */
+  const ofUnit = Effect.fnUntraced(function* <E, R>(
+    as: Principal,
+    orgNodeId: string,
+    file: Effect.Effect<File, E, R>,
+  ) {
+    yield* access.holdTenant(as.tenantId)
+    yield* access.requireAt(as, orgNodeId)
+    const kept = yield* file
+    const { at, userId } = yield* by(as)
+    const { id } = yield* db.query((k) =>
+      k
+        .insertInto('Charter')
+        .values({
+          tenantId: as.tenantId,
+          orgNodeId,
+          createdAt: at,
+          createdBy: userId,
+          updatedAt: at,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow(),
+    )
+    return yield* newEdition(as, { charterId: id, number: 1 }, kept)
+  })
+
+  /** the next edition of one that is there */
+  const ofCharter = Effect.fnUntraced(function* <E, R>(
+    as: Principal,
+    charterId: string,
+    file: Effect.Effect<File, E, R>,
+  ) {
+    const charter = yield* access.hold(as, charterId)
+    if (charter.draftEditionId !== null) return yield* new CharterRefused({ reason: 'draft-there' })
+    const kept = yield* file
+    const number = yield* nextNumber(as.tenantId, charterId)
+    return yield* newEdition(as, { charterId, number }, kept)
   })
 
   /** the edition being worked on, whatever state it is in */
@@ -189,47 +258,26 @@ export const makeImporting = (context: LibraryContext): ImportingMethods => {
       yield* access.requireAt(as, orgNodeId)
       const file = yield* received(as, reservationId)
       return yield* withDb(
-        transaction(
-          Effect.gen(function* () {
-            yield* access.holdTenant(as.tenantId)
-            yield* access.requireAt(as, orgNodeId)
-            yield* bind(as, file.attachmentId)
-            const { at, userId } = yield* by(as)
-            const { id } = yield* db.query((k) =>
-              k
-                .insertInto('Charter')
-                .values({
-                  tenantId: as.tenantId,
-                  orgNodeId,
-                  createdAt: at,
-                  createdBy: userId,
-                  updatedAt: at,
-                })
-                .returning('id')
-                .executeTakeFirstOrThrow(),
-            )
-            return yield* newEdition(as, { charterId: id, number: 1 }, file)
-          }),
-        ),
+        transaction(ofUnit(as, orgNodeId, Effect.as(bind(as, file.attachmentId), file))),
       )
     }),
 
     arriveFor: Effect.fn('Library.arriveFor')(function* (as, charterId, reservationId) {
       const file = yield* received(as, reservationId)
       return yield* withDb(
-        transaction(
-          Effect.gen(function* () {
-            const charter = yield* access.hold(as, charterId)
-            if (charter.draftEditionId !== null) {
-              return yield* new CharterRefused({ reason: 'draft-there' })
-            }
-            yield* bind(as, file.attachmentId)
-            const number = yield* nextNumber(as.tenantId, charterId)
-            return yield* newEdition(as, { charterId, number }, file)
-          }),
-        ),
+        transaction(ofCharter(as, charterId, Effect.as(bind(as, file.attachmentId), file))),
       )
     }),
+
+    take: Effect.fn('Library.take')((as, attachmentId, to) =>
+      withDb(
+        transaction(
+          'charterId' in to
+            ? ofCharter(as, to.charterId, handedIn(as, attachmentId))
+            : ofUnit(as, to.orgNodeId, handedIn(as, attachmentId)),
+        ),
+      ),
+    ),
 
     unlock: Effect.fn('Library.unlock')((as, charterId, password) =>
       withDb(

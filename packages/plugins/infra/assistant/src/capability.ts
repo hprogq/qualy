@@ -424,6 +424,17 @@ export interface ToolContext {
   readonly conversationId: string
   readonly quoted: Quoted
   readonly earlier: Earlier
+  /**
+   * A file of the conversation by the number a model calls it by. It lies in
+   * the personal space of whoever talks, who can take it away at any time:
+   * what has to outlast that is handed in first (`Storage.handIn`).
+   */
+  readonly file: (number: number) => AttachedFile | undefined
+}
+
+export interface AttachedFile {
+  readonly attachmentId: string
+  readonly name: string
 }
 
 /** A read may also be told by the name a thing has in its reader's language. */

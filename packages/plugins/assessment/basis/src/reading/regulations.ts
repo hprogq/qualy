@@ -9,7 +9,7 @@ import type { Llm, LlmFeatures } from '@qualy/plugin-llm/server'
 import type { Secrets } from '@qualy/plugin-secrets/plugin'
 import type { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
-import type { Rbac } from '@qualy/rbac-contract/effect'
+import { AccessDenied, type Rbac } from '@qualy/rbac-contract/effect'
 import { render, text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
@@ -21,7 +21,7 @@ import { type ClauseRow, clausesIn } from '../charters/db.ts'
 import { placed } from '../charters/places.ts'
 import { Charters } from '../charters/service.ts'
 import { aboutOf, allOver, isTop, readOut } from '../charters/tree.ts'
-import { CharterNotFound } from '../errors.ts'
+import { CharterNotFound, CharterRefused } from '../errors.ts'
 import { type CitedClause, type HeldClause, type ListedCharter, Regulations } from '../plugin.ts'
 import { CLAUSES_MOST, type KeptBasis, PART, sentAgain } from '../question/words.ts'
 import { findClauses } from '../search/finding.ts'
@@ -95,6 +95,16 @@ const underTheirs = (
         ]
       : [],
   )
+
+type UnderWay = NonNullable<ListedCharter['progress']>['state']
+const UNDER_WAY: readonly string[] = [
+  'waiting',
+  'reading',
+  'locked',
+  'failed',
+  'proofreading',
+] satisfies readonly UnderWay[]
+const isUnderWay = (state: string): state is UnderWay => UNDER_WAY.includes(state)
 
 const make = Effect.gen(function* () {
   const { withDb, access, llm } = yield* libraryContext
@@ -241,10 +251,51 @@ const make = Effect.gen(function* () {
                 unit: one.unit.name,
                 standing: 'draft',
                 publishedAt: null,
+                ...(isUnderWay(one.state)
+                  ? {
+                      progress: {
+                        state: one.state,
+                        pagesRead: one.pagesRead,
+                        pagesTotal: one.pagesTotal,
+                        doubts: one.doubts,
+                      },
+                    }
+                  : {}),
               }))),
         ],
         total: published.total + waiting.total,
         pages,
+      }
+    }),
+
+    units: Effect.fn('Regulations.units')(function* (as) {
+      const units = yield* charters.sharable(as)
+      const names = new Map(units.map(({ id, name }) => [id, name]))
+      return units.map(({ id, name, parentId }) => ({
+        id,
+        name,
+        above: (parentId !== null && names.get(parentId)) || null,
+      }))
+    }),
+
+    bringIn: Effect.fn('Regulations.bringIn')(function* (as, attachmentId, to) {
+      if ('charterId' in to) {
+        const { charter, unit, keeps, current } = yield* charters.detail(as, to.charterId)
+        if (!keeps) return yield* new AccessDenied({ reason: 'kept by another unit' })
+        if (charter.draftEditionId !== null)
+          return yield* new CharterRefused({ reason: 'draft-there' })
+        return {
+          unit: unit.name,
+          charter: current?.title ?? null,
+          commit: charters.take(as, attachmentId, { charterId: charter.id }),
+        }
+      }
+      const unit = (yield* charters.sharable(as)).find(({ id }) => id === to.unitId)
+      if (!unit) return yield* new AccessDenied({ reason: 'keeps no charters at this unit' })
+      return {
+        unit: unit.name,
+        charter: null,
+        commit: charters.take(as, attachmentId, { orgNodeId: unit.id }),
       }
     }),
 

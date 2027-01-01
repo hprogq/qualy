@@ -3574,7 +3574,7 @@
   "setup_noPeople": "Nobody added yet",
   "setup_noStages": "No stages yet",
   "setup_items": "{count, plural, one {# item} other {# items}}",
-  "setup_noItems": "No items yet",
+  "setup_noItems": "No published items yet",
   "setup_actOn": "{act}: {name}",
   "setup_begin": "Start the round",
   "setup_beginReady": "Once started, participants see the round and file claims stage by stage",

@@ -35,7 +35,7 @@ export const conversationsLayer = (abilities: readonly AbilityTools[], manifest:
   Layer.effect(Conversations, makeConversations(abilities)).pipe(Layer.provide(config(manifest)))
 
 type Given = Readonly<Record<string, unknown>>
-type Asked = Omit<ToolContext, 'earlier'> & Partial<Pick<ToolContext, 'earlier'>>
+type Asked = Omit<ToolContext, 'earlier' | 'file'> & Partial<Pick<ToolContext, 'earlier' | 'file'>>
 
 /** the words of a person, for a tool that asks whether something is theirs */
 export const quotedFrom = (...said: readonly string[]): ToolContext['quoted'] =>
@@ -68,8 +68,12 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
   }
   const encoded = <A>(schema: S.Codec<A, unknown>, value: A) =>
     S.encodeEffect(schema)(value).pipe(Effect.orDie)
-  /** nothing was asked of them before, unless a suite says so */
-  const from = (context: Asked): ToolContext => ({ earlier: () => [], ...context })
+  /** nothing was asked of them before and no file was sent, unless a suite says so */
+  const from = (context: Asked): ToolContext => ({
+    earlier: () => [],
+    file: () => undefined,
+    ...context,
+  })
   const operation = (name: string, given: Given) => {
     const { handler, definition } = tool(name, 'operation')
     return decodeParameters(definition.parameters, { note: 'Because.', ...given }).pipe(

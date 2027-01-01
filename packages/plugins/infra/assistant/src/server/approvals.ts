@@ -30,6 +30,7 @@ import {
 import type { Core } from './core.ts'
 import { latest, owned, refuse, type Conversation, type Message } from './db.ts'
 import { earlierIn } from './earlier.ts'
+import { fileAmong, filed } from './files/kept.ts'
 import { decode, isReply } from './log.ts'
 import { stepOf } from './entries.ts'
 import { goOn, open, type Log } from './store.ts'
@@ -155,12 +156,12 @@ const UNDER_WAY: ReadonlySet<string> = new Set(['running', 'waiting', 'permissio
 
 export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may }: Core) => {
   /** for whom a change is worked out again: no more had been said by then than when it was submitted */
-  const contextOf = (
+  const contextOf = Effect.fnUntraced(function* (
     as: Principal,
     id: string,
     rows: readonly Message[],
     change: ChangeRow,
-  ): ToolContext => {
+  ) {
     const called = replyFor(rows, change)?.sequence ?? change.number
     const then = rows.filter(({ sequence }) => sequence < called)
     return {
@@ -168,8 +169,9 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
       conversationId: id,
       quoted: quoting(then, catalog),
       earlier: earlierIn(then, catalog, change.ability),
-    }
-  }
+      file: fileAmong(yield* filed({ tenantId: as.tenantId, id }, then)),
+    } satisfies ToolContext
+  })
   const toolOf = (name: string): OperationTool | undefined => {
     const definition = catalog.tools.get(name)?.definition
     return definition?.kind === 'operation' ? definition : undefined
@@ -508,7 +510,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         const wanted = only === undefined ? waiting.filter((line) => !without.has(line)) : [only]
         if (!wanted.length || leaveOut.some((line) => !waiting.includes(line)))
           return yield* refuse('invalid')
-        const context = contextOf(as, id, log.rows, change)
+        const context = yield* contextOf(as, id, log.rows, change)
         return { change, tool, wanted, without, sent: sentFor(log.rows, change), context }
       }),
       true,
@@ -620,7 +622,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         const tool = toolOf(change.tool)
         const handler = operations.get(change.tool)?.made
         if (!tool || !handler) return yield* refuse('invalid')
-        const context = contextOf(as, id, log.rows, change)
+        const context = yield* contextOf(as, id, log.rows, change)
         return { change, tool, handler, sent: sentFor(log.rows, change), context }
       }),
     )
@@ -657,7 +659,7 @@ export const makeApprovals = ({ catalog, operations, conditions, audit, tx, may 
         if (change.status !== 'pending' || !(yield* holds(as, change)))
           return { over: over(change.status === 'pending' ? 'expired' : change.status) }
         if (!tool || !standing) return yield* refuse('invalid')
-        const context = contextOf(as, id, log.rows, change)
+        const context = yield* contextOf(as, id, log.rows, change)
         return { tool, standing, sent: sentFor(log.rows, change), context }
       }),
     )

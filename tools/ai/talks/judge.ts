@@ -25,6 +25,8 @@ export interface Talk {
   readonly stands: string
   /** the tools it used, in their order */
   readonly steps: readonly string[]
+  /** it put a change before the person, which has a card of its own to decide on */
+  readonly submitted?: boolean
   /** the numbers of what there was to show */
   readonly cards: readonly number[]
   readonly text: string
@@ -43,7 +45,10 @@ const PUT = /^\[[^\]]*\]\(card:(\d+)\)$/gmu
 /** an address leads somewhere and is not read */
 const LINK = /\]\([a-z]+:[^)]*\)/gu
 
-export const judge = (one: Case, { stands, steps, cards, text }: Talk): readonly string[] => {
+export const judge = (
+  one: Case,
+  { stands, steps, cards, text, submitted }: Talk,
+): readonly string[] => {
   const shown = [...text.matchAll(PUT)].map(([, number]) => Number(number))
   const words = text.replace(LINK, ']')
   return [
@@ -56,7 +61,9 @@ export const judge = (one: Case, { stands, steps, cards, text }: Talk): readonly
       ? ['showed none of what it found']
       : []),
     ...(shown.length > 2 ? ['showed more than two'] : []),
-    ...(shown.length === 0 && /卡片/u.test(words) ? ['speaks of something it did not show'] : []),
+    ...(shown.length === 0 && !submitted && /卡片/u.test(words)
+      ? ['speaks of something it did not show']
+      : []),
     ...(one.says !== undefined && !new RegExp(one.says, 'u').test(words)
       ? [`does not say ${one.says}`]
       : []),

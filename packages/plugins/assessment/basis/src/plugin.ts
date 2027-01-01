@@ -4,7 +4,8 @@ import type { SupportedLocale } from '@qualy/i18n-contract'
 import type { ItemNotFound } from '@qualy/plugin-assessment/errors'
 import type { ShownQuestion } from '@qualy/plugin-assessment/plugin'
 import type { Principal } from '@qualy/rbac-contract'
-import type { CharterNotFound } from './errors.ts'
+import type { AccessDenied } from '@qualy/rbac-contract/effect'
+import type { CharterNotFound, CharterRefused, CharterUploadRefused } from './errors.ts'
 
 // What other plugins may have of the regulations of an institution.
 
@@ -63,7 +64,18 @@ export interface ListedCharter {
   /** `draft` was brought in and never published, `upcoming` holds from a day that is still to come */
   readonly standing: 'in-force' | 'upcoming' | 'withdrawn' | 'draft'
   readonly publishedAt: Date | null
+  /** for a `draft`, how far it has got and what it waits for */
+  readonly progress?: {
+    readonly state: 'waiting' | 'reading' | 'locked' | 'failed' | 'proofreading'
+    readonly pagesRead: number
+    readonly pagesTotal: number | null
+    /** places that could not be read for sure, and nobody has settled */
+    readonly doubts: number
+  }
 }
+
+/** where a file somebody has goes in: among the charters of a unit, or on top of one that is there */
+export type IntoLibrary = { readonly unitId: string } | { readonly charterId: string }
 
 /**
  * The regulations as far as somebody may read them: everything that comes to
@@ -97,6 +109,36 @@ export class Regulations extends Context.Service<
       readonly total: number
       readonly pages: number
     }>
+    /** the units somebody keeps charters for, from the top down: where they may bring a file in */
+    readonly units: (as: Principal) => Effect.Effect<
+      readonly {
+        readonly id: string
+        readonly name: string
+        readonly above: string | null
+      }[]
+    >
+    /**
+     * Brings a file of somebody's own space into the library. What comes back
+     * says where it goes, and nothing is done before `commit` is run, in the
+     * transaction of whoever asks. It is a draft from then on, which is read
+     * in the background and holds for nobody until a person publishes it.
+     */
+    readonly bringIn: (
+      as: Principal,
+      attachmentId: string,
+      to: IntoLibrary,
+    ) => Effect.Effect<
+      {
+        readonly unit: string
+        /** the charter it is to be the next edition of */
+        readonly charter: string | null
+        readonly commit: Effect.Effect<
+          { readonly charterId: string; readonly editionId: string },
+          AccessDenied | CharterNotFound | CharterRefused | CharterUploadRefused
+        >
+      },
+      AccessDenied | CharterNotFound | CharterRefused
+    >
     /** one charter from a clause on, as much as is read at a time */
     readonly read: (
       as: Principal,

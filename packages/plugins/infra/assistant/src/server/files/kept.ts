@@ -1,7 +1,16 @@
 import { Effect } from 'effect'
+import type { ToolContext } from '../../capability.ts'
 import { filesOf, type Conversation, type Message } from '../db.ts'
 import { saidOf } from '../log.ts'
 import type { Filed } from './told.ts'
+
+/** finds one by its number, for the tools of an ability */
+export const fileAmong =
+  (files: readonly Filed[]): ToolContext['file'] =>
+  (number) => {
+    const file = files.find((one) => one.number === number)
+    return file && { attachmentId: file.attachmentId, name: file.name }
+  }
 
 /** the files of a conversation as they are called in it; the ones kept no more are not among them */
 export const filed = (row: Pick<Conversation, 'tenantId' | 'id'>, rows: readonly Message[]) =>

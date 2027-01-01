@@ -3,12 +3,13 @@ import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
 import type * as M from '#messages'
 import { BATCH, CHARTER } from '../items.ts'
-import { asks, changed } from './asks.ts'
+import { asks, beforeStart, changed } from './asks.ts'
 import { formulas } from './formula-ability.ts'
 import { items } from './item-ability.ts'
 import { regulations } from './regulation-ability.ts'
 import { publications } from './publication-ability.ts'
 import { rounds } from './rounds-ability.ts'
+import { setup } from './setup-ability.ts'
 
 // What the assistant offers on the pages of assessment. The pages know
 // nothing of it: they say what they are about, and this is where that is met
@@ -31,14 +32,21 @@ export const roundPlaces = Assistant.here(rounds, {
   'assessment/batch-results': { offers: () => text(m.here_people), asks: [asks.behind] },
   'assessment/batch-statistics': {
     offers: () => text(m.here_statistics),
-    asks: [asks.sumUp, asks.close],
+    asks: [asks.sumUp, asks.close, asks.report],
   },
+})
+
+/** one that is being set up; there is nothing of it on the pages of one that runs */
+export const setupPlaces = Assistant.here(setup, {
+  'assessment/batches': { asks: [asks.build] },
+  [BATCH]: { asks: [beforeStart] },
+  'assessment/batch-phases': { offers: () => text(m.here_stages), asks: [] },
 })
 
 export const publicationPlaces = Assistant.here(publications, {
   'assessment-publication/manage': {
     offers: () => text(m.here_publications),
-    asks: [asks.sincePublished, asks.betweenPublished],
+    asks: [asks.beforePublishing, asks.sincePublished, asks.betweenPublished],
   },
   'assessment-publication/round': { offers: () => text(m.here_published), asks: [] },
 })
