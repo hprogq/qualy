@@ -22,7 +22,7 @@ import type { Answer, Send } from '../input.ts'
 import type { Here } from '../view.ts'
 import { client } from './api.ts'
 import { fail } from './acts.ts'
-import { threadKey } from './dock.ts'
+import { isMissing, threadKey } from './dock.ts'
 import { dockIn, keep, type Chosen } from './dock-state.ts'
 import { Talking, type Look, type Outbox, type Talk } from './talk.ts'
 import { useChanges } from './use-changes.ts'
@@ -96,6 +96,12 @@ export function TalkProvider({
   const busy = useRef(false)
   const detail = useThread(id)
   const thread = detail.data
+  // What was left open can be gone by now. There is nothing to load again
+  // then: a new one is opened in its place, and what was typed stays.
+  const missing = !!id && !thread && isMissing(detail.error)
+  useEffect(() => {
+    if (missing) select('')
+  }, [missing])
   const asked = thread?.waiting
   const questions = asked?.kind === 'questions' ? asked.questions : []
   // an ability the assistant would use, waiting for the reader's word
@@ -421,7 +427,7 @@ export function TalkProvider({
     id,
     thread,
     hearing: detail.hearing,
-    lost: detail.isError,
+    lost: detail.isError && !missing,
     reload: () => void detail.refetch(),
     here: here.data,
     about,

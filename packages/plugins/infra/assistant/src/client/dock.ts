@@ -62,6 +62,11 @@ export const dockValue = ({ open, width, form, side, conversation }: Dock) =>
     .join('.')
 
 /** where a conversation's whole thread is kept, for the panel and the server alike */
+/** it was deleted, in another window or by its time, and is not one of theirs */
+export const isMissing = (error: unknown): boolean => {
+  const { _tag, reason } = (error ?? {}) as { readonly _tag?: unknown; readonly reason?: unknown }
+  return _tag === 'ASSISTANT_REFUSED' && reason === 'missing'
+}
 export const threadKey = (id: string) => ['assistant', 'thread', id] as const
 
 /** the page somebody has open, as the server is asked about it */

@@ -1,3 +1,4 @@
+import { Exit, Option } from 'effect'
 import { ANONYMOUS_IDENTITY } from '@qualy/api-kit'
 import { openPageAt } from '@qualy/web-runtime/open-page'
 import { queryKeyOf } from '@qualy/web-runtime/query-key'
@@ -6,7 +7,7 @@ import { frameAnswers, heldIn, htmlWaitLeft, serverQueries, together } from '@qu
 import { assistantCards, type NamespacedId } from '@qualy/ui-contract'
 import { client } from './api.ts'
 import { cardOf } from './card-context.ts'
-import { DOCK_KEY, FEATURE, dockOf, threadKey, whereOf } from './dock.ts'
+import { DOCK_KEY, FEATURE, dockOf, isMissing, threadKey, whereOf } from './dock.ts'
 import type { View } from '../view.ts'
 
 // The assistant as the server draws it (docs/adr/0012-rsc-data-mode.md):
@@ -32,6 +33,18 @@ export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
   // goes is in it, and the rest follows. No page is waited for over it, unless
   // it was left open: then the page stands beside it, and would move over when
   // it came. All of it is asked for at once, so that it takes no longer.
+  const conversation =
+    dock.open && id
+      ? readApiExit(client, (api) => api.assistant.getConversation({ params: { id }, query: {} }), {
+          key: threadKey(id),
+        })
+      : undefined
+  // one that is gone is not come back to: the panel opens on a new one
+  let gone = false
+  const followed = conversation?.then((exit) => {
+    gone = isMissing(Option.getOrUndefined(Exit.findErrorOption(exit)))
+    return exit
+  })
   const patience = dock.open ? Math.max(htmlWaitLeft(), LEFT_OPEN_MS) : undefined
   const [told, talk] = await Promise.all([
     frameAnswers(
@@ -52,18 +65,7 @@ export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
               key: here,
               exit: readApiExit(client, (api) => api.assistant.getHere({ query }), { key: here }),
             },
-            ...(id
-              ? [
-                  {
-                    key: threadKey(id),
-                    exit: readApiExit(
-                      client,
-                      (api) => api.assistant.getConversation({ params: { id }, query: {} }),
-                      { key: threadKey(id) },
-                    ),
-                  },
-                ]
-              : []),
+            ...(id && followed ? [{ key: threadKey(id), exit: followed }] : []),
           ],
       patience,
     ),
@@ -71,7 +73,7 @@ export const prefetch: SurfacePrefetch = async ({ url, manifest }) => {
   // where it was left is known without asking anybody, and always said: a
   // document without it would take the panel for closed, and keep it so
   const queries = serverQueries()
-  queries.hold(DOCK_KEY, dock)
+  queries.hold(DOCK_KEY, gone ? { ...dock, conversation: undefined } : dock)
   const drawn = together(told, { hydration: queries.dehydrated(), coming: [] })
   // with nothing open to the reader there is no assistant to draw
   if (heldIn<{ visible: boolean }>(told.hydration, open)?.visible === false) return drawn

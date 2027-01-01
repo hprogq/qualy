@@ -457,6 +457,23 @@ describe('what goes with a message', () => {
   })
 })
 
+describe('a conversation that is gone', () => {
+  it('gives way to a new one, with what was typed still there', async () => {
+    const of = talk({ entries: [said('你好'), wrote('您好。')] })
+    let there = true
+    const getConversation = vi.fn(() =>
+      there
+        ? Effect.succeed(of.now())
+        : Effect.fail(apiError('ASSISTANT_REFUSED', { reason: 'missing' })),
+    )
+    await show(of, { assistant: { getConversation } })
+    there = false
+    await resume(of)
+    await expect.element(page.getByTestId('assistant-start')).toBeVisible()
+    await expect.element(page.getByText('对话未能加载')).not.toBeInTheDocument()
+  })
+})
+
 describe('a line that breaks while something is sent', () => {
   const lost = { _tag: 'HttpClientError', reason: { _tag: 'TransportError' } }
   const write = async (words: string) => {

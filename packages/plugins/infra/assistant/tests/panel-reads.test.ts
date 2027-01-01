@@ -44,6 +44,7 @@ const read = async (
         asked.push(path)
         if (path === late) await new Promise((go) => setTimeout(go, 3_000))
         const answer = answers[path]
+        if (answer instanceof Response) return answer
         return answer === undefined ? new Response(null, { status: 503 }) : Response.json(answer)
       },
     } as never,
@@ -88,6 +89,28 @@ describe('the assistant in the frame of a page', () => {
     // asked about the page the document is of, as the panel will ask in the browser
     expect(keys(open.told)).toContainEqual(['assistant', 'getHere', HERE])
     expect(keys(open.told)).not.toContainEqual(threadKey(CONVERSATION))
+  })
+
+  it('opens on a new one where the conversation that was left open is gone', async () => {
+    const answers = {
+      '/assistant/abilities': abilities,
+      [NOTICE]: notice,
+      '/assistant/here': here,
+      [`/assistant/conversations/${CONVERSATION}`]: Response.json(
+        { _tag: 'ASSISTANT_REFUSED', reason: 'missing' },
+        { status: 409 },
+      ),
+    }
+    const dockOf = async (given: typeof answers | Record<string, unknown>) => {
+      const { told } = await read(given, null, `${DOCK_COOKIE}=open.400.${CONVERSATION}`)
+      return told?.hydration?.queries.find(
+        ({ queryKey }) => queryKey[0] === DOCK_KEY[0] && queryKey[1] === DOCK_KEY[1],
+      )?.state.data
+    }
+    expect(await dockOf(answers)).toMatchObject({ open: true, conversation: undefined })
+    // one that only could not be read now is still the one they left open
+    const { [`/assistant/conversations/${CONVERSATION}`]: _, ...unread } = answers
+    expect(await dockOf(unread)).toMatchObject({ open: true, conversation: CONVERSATION })
   })
 
   it('always says where the panel was left, and waits longer for one that was open', async () => {
