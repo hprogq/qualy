@@ -59,7 +59,7 @@
     "@qualy/tsconfig": "workspace:*",
     "@types/react": "catalog:",
     "@types/ws": "^8.18.2",
-    "ws": "8.23.3"
+    "ws": "8.23.4"
   },
   "imports": {
     "#messages": {
