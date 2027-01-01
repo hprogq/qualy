@@ -24,6 +24,8 @@ interface EntryChecks {
   readonly expectedPages: readonly string[]
   readonly viewers: readonly {
     readonly name: string
+    /** the address they come to; the site's own where none is said */
+    readonly at?: string
     readonly context: (width: number) => Promise<BrowserContext>
   }[]
   readonly records: Readonly<Record<string, { readonly id: string; readonly missing?: boolean }>>
@@ -93,7 +95,8 @@ export const acceptEntries = async ({
     for (const width of [1440, 390]) {
       const context = await viewer.context(width)
       try {
-        const manifest = await context.request.get(`${site}/api/app/manifest`)
+        const at = viewer.at ?? site
+        const manifest = await context.request.get(`${at}/api/app/manifest`)
         if (!manifest.ok()) throw new Error(`manifest refused: ${manifest.status()}`)
         const { pages, collections } = (await manifest.json()) as {
           readonly pages: readonly PageEntry[]
@@ -127,7 +130,7 @@ export const acceptEntries = async ({
             }
           })
           try {
-            const response = await page.goto(site + address)
+            const response = await page.goto(at + address)
             const html = await response?.text()
             await hydrated(page)
             await settled()

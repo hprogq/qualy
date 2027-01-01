@@ -47,6 +47,19 @@ export const holdActivity = () => {
 }
 
 /**
+ * A request as it goes on to the backend: the name its reader came to, which
+ * says which institution they are at, is said as a proxy says it. Fetch sends
+ * the Host of the address it connects to, whatever it is given.
+ */
+const handedOn = (headers: Headers) => {
+  const said = new Headers(headers)
+  const host = headers.get('host')
+  // what the render asks comes by this host as well, and has said it already
+  if (host !== null && !said.has('x-forwarded-host')) said.set('x-forwarded-host', host)
+  return said
+}
+
+/**
  * The api's live channels, passed through to the backend as they are: the
  * upgrade, then the socket both ways. Effect's server answers every other
  * upgrade, as it registers to.
@@ -172,7 +185,7 @@ export const mountHandler = async () => {
         const upstream = yield* Effect.promise((signal) =>
           fetch(`http://127.0.0.1:${apiPort}${url.pathname}${url.search}`, {
             method: web.method,
-            headers: web.headers,
+            headers: handedOn(web.headers),
             body: web.body,
             duplex: 'half',
             signal,
@@ -241,7 +254,7 @@ export const mountHandler = async () => {
                   }),
                 )
               }
-              return fetch(incoming)
+              return fetch(new Request(incoming, { headers: handedOn(incoming.headers) }))
             },
           },
         ),

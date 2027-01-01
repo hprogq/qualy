@@ -17,7 +17,7 @@ import {
 } from './reader.ts'
 import { IDENTITY_HEADER, PROTOCOL_HEADER, RELEASE_HEADER } from './requests.ts'
 import { LANGUAGE } from '../support/formula-chain.ts'
-import { accounts, check, type Scratch, site } from './run.ts'
+import { entrance, accounts, check, type Scratch, site } from './run.ts'
 
 // What a page may do under the policy and the reader's grants.
 
@@ -564,6 +564,11 @@ export const pluginEntries = async (browser: Browser, scratch: Scratch, batchId:
     viewers: [
       {
         name: 'anonymous',
+        context: (width) => browser.newContext({ viewport: { width, height: 900 } }),
+      },
+      {
+        name: 'at the entrance',
+        at: entrance,
         context: (width) => browser.newContext({ viewport: { width, height: 900 } }),
       },
       ...(['admin', 'student'] as const).map((who) => ({
