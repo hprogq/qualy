@@ -19,6 +19,7 @@ describe('clauses that go along with a message', () => {
   it('are asked for by the round they were chosen in, and lead to their charter', async () => {
     const asked: unknown[] = []
     const regulations = Regulations.of({
+      list: () => Effect.succeed({ items: [], total: 0, pages: 1 }),
       find: () => Effect.succeed([]),
       read: () => Effect.fail(new CharterNotFound()),
       toGoBy: () => Effect.succeed(null),

@@ -34,6 +34,29 @@ const asked: unknown[] = []
 const kept = Layer.succeed(
   Regulations,
   Regulations.of({
+    list: (_, { page }) =>
+      Effect.succeed({
+        items: [
+          {
+            charterId: CHARTER,
+            charter: '培训管理办法',
+            code: '人事〔2026〕3 号',
+            unit: '人事部',
+            standing: 'in-force' as const,
+            publishedAt: new Date('2026-03-01T00:00:00Z'),
+          },
+          {
+            charterId: 'c-2',
+            charter: `旧办法 ${String(page)}`,
+            code: null,
+            unit: null,
+            standing: 'withdrawn' as const,
+            publishedAt: null,
+          },
+        ],
+        total: 52,
+        pages: 2,
+      }),
     find: (as, given) =>
       Effect.sync(() => {
         asked.push([as.userId, given])
@@ -51,6 +74,7 @@ const kept = Layer.succeed(
             charterId,
             charter: '培训管理办法',
             whole: true,
+            withdrawn: false,
             next: from === 0 ? 1 : null,
             clauses: [{ ...clause(from + 1), under: from === 0 ? ['第一章 认定'] : [] }],
           })
@@ -109,6 +133,26 @@ describe('the regulations in a conversation', () => {
       },
       expect.objectContaining({ name: '《培训管理办法》第三条' }),
     ])
+  })
+
+  it('are listed with how they stand, and nothing of what they say', async () => {
+    const listed = await using((tools) => tools.read('list_regulations', { page: 2 }, context))
+    expect(listed).toEqual({
+      total: 52,
+      page: 2,
+      pages: 2,
+      regulations: [
+        {
+          regulationId: CHARTER,
+          regulation: '培训管理办法',
+          number: '人事〔2026〕3 号',
+          unit: '人事部',
+          standing: 'in-force',
+          published: '2026-03-01',
+        },
+        { regulationId: 'c-2', regulation: '旧办法 2', standing: 'withdrawn' },
+      ],
+    })
   })
 
   it('are read on from where the page before left off', async () => {

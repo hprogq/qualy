@@ -48,6 +48,21 @@ export interface RegulationPage {
   readonly next: number | null
   /** all of the charter is there for the reader, and not only what their questions go by */
   readonly whole: boolean
+  /** it holds no longer */
+  readonly withdrawn: boolean
+}
+
+/** one charter among those somebody may look into */
+export interface ListedCharter {
+  readonly charterId: string
+  readonly charter: string
+  /** its number among the papers of the institution */
+  readonly code: string | null
+  /** whose it is; only said to whoever keeps charters */
+  readonly unit: string | null
+  /** `draft` was brought in and never published, `upcoming` holds from a day that is still to come */
+  readonly standing: 'in-force' | 'upcoming' | 'withdrawn' | 'draft'
+  readonly publishedAt: Date | null
 }
 
 /**
@@ -69,6 +84,19 @@ export class Regulations extends Context.Service<
         readonly locale: SupportedLocale
       },
     ) => Effect.Effect<readonly CitedClause[]>
+    /**
+     * The charters there are, by name and standing, a page at a time: those
+     * that hold no longer as well, and for their keepers those nobody has
+     * published yet, which come last.
+     */
+    readonly list: (
+      as: Principal,
+      asked: { readonly page: number },
+    ) => Effect.Effect<{
+      readonly items: readonly ListedCharter[]
+      readonly total: number
+      readonly pages: number
+    }>
     /** one charter from a clause on, as much as is read at a time */
     readonly read: (
       as: Principal,

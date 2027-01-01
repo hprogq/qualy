@@ -89,11 +89,13 @@ export const thereFor = (
 export const editionsFor = (
   tenantId: string,
   scope: AuthorizationScope,
+  /** those that hold no longer as well, for whoever asks for one by itself */
+  withdrawn = false,
 ): RawBuilder<unknown> => sql`
   select c.current_edition_id from charters c
   join org_nodes n on n.tenant_id = c.tenant_id and n.id = c.org_node_id
   where c.tenant_id = ${tenantId} and c.current_edition_id is not null
-    and c.withdrawn_at is null
+    and (${withdrawn} or c.withdrawn_at is null)
     and ${thereFor(scope, sql.ref('c.id'), {
       id: sql.ref('n.id'),
       tenantId: sql.ref('n.tenant_id'),

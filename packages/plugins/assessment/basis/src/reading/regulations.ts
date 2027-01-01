@@ -22,7 +22,7 @@ import { placed } from '../charters/places.ts'
 import { Charters } from '../charters/service.ts'
 import { aboutOf, allOver, isTop, readOut } from '../charters/tree.ts'
 import { CharterNotFound } from '../errors.ts'
-import { type CitedClause, type HeldClause, Regulations } from '../plugin.ts'
+import { type CitedClause, type HeldClause, type ListedCharter, Regulations } from '../plugin.ts'
 import { CLAUSES_MOST, type KeptBasis, PART, sentAgain } from '../question/words.ts'
 import { findClauses } from '../search/finding.ts'
 
@@ -37,6 +37,8 @@ const m = messageRefs<typeof M>(import.meta.url)
 
 /** as much of a charter as is read at a time, in letters, and of one clause of it */
 const PAGE_LETTERS = 8_000
+/** as many charters as are listed at a time */
+const LISTED = 50
 /** and as much of each clause that was found among others */
 const FOUND_LETTERS = 2_000
 const cut = (body: string, letters: number) =>
@@ -140,10 +142,10 @@ const make = Effect.gen(function* () {
   })
 
   /** the editions that come to somebody as a keeper of charters; none for everybody else */
-  const kept = Effect.fnUntraced(function* (as: Principal) {
+  const kept = Effect.fnUntraced(function* (as: Principal, withdrawn = false) {
     const scope = yield* access.reachOf(as)
     return scope.tenantWide || scope.anchors.length > 0
-      ? editionsFor(as.tenantId, scope)
+      ? editionsFor(as.tenantId, scope, withdrawn)
       : sql`select null::uuid where false`
   })
 
@@ -164,6 +166,88 @@ const make = Effect.gen(function* () {
   })
 
   return Regulations.of({
+    list: Effect.fn('Regulations.list')(function* (as, { page }) {
+      const scope = yield* withDb(access.reachOf(as))
+      if (!scope.tenantWide && scope.anchors.length === 0) {
+        // the ones the questions they are shown go by
+        const questions = yield* readers.shown(as.tenantId, as)
+        return yield* withDb(
+          Effect.gen(function* () {
+            const bound = yield* boundTo(as.tenantId, questions)
+            const rows = yield* shelf.query((k) =>
+              sql<{
+                charterId: string
+                charter: string
+                code: string | null
+                withdrawn: boolean
+                at: Date | null
+              }>`
+                select distinct on (e.charter_id) e.charter_id as "charterId", e.title as charter,
+                  e.code, c.withdrawn_at is not null as withdrawn, e.published_at as at
+                from charter_editions e
+                join charters c on c.tenant_id = e.tenant_id and c.id = e.charter_id
+                where e.tenant_id = ${as.tenantId}
+                  and e.id = any(${[...new Set(bound.map(({ editionId }) => editionId))]}::uuid[])
+                order by e.charter_id, e.number desc
+              `
+                .execute(k as never)
+                .then(({ rows: found }) => found),
+            )
+            const all = rows.toSorted((a, b) => a.charter.localeCompare(b.charter))
+            return {
+              items: all
+                .slice((page - 1) * LISTED, page * LISTED)
+                .map(({ withdrawn, at, ...one }): ListedCharter => ({
+                  ...one,
+                  unit: null,
+                  standing: withdrawn ? 'withdrawn' : 'in-force',
+                  publishedAt: at,
+                })),
+              total: all.length,
+              pages: Math.max(1, Math.ceil(all.length / LISTED)),
+            }
+          }),
+        )
+      }
+      const limit = String(LISTED)
+      const nobody = { items: [], total: 0 }
+      const published = yield* charters
+        .list(as, { page: String(page), limit })
+        .pipe(Effect.orElseSucceed(() => ({ ...nobody, page })))
+      // past the last page a list answers with its last one
+      const own = published.page === page ? published.items : []
+      const first = Math.max(1, Math.ceil(published.total / LISTED))
+      const waiting = yield* charters
+        .pending(as, { page: String(Math.max(1, page - first + 1)), limit })
+        .pipe(Effect.orElseSucceed(() => nobody))
+      const pages = first + Math.max(0, Math.ceil(waiting.total / LISTED) - 1)
+      return {
+        items: [
+          ...own.map((one): ListedCharter => ({
+            charterId: one.id,
+            charter: one.title,
+            code: one.code,
+            unit: one.unit.name,
+            standing: one.withdrawn ? 'withdrawn' : one.upcoming ? 'upcoming' : 'in-force',
+            publishedAt: one.publishedAt,
+          })),
+          // they begin on the last page of the others
+          ...(page < first || page > pages
+            ? []
+            : waiting.items.map((one): ListedCharter => ({
+                charterId: one.charterId,
+                charter: one.title,
+                code: one.code,
+                unit: one.unit.name,
+                standing: 'draft',
+                publishedAt: null,
+              }))),
+        ],
+        total: published.total + waiting.total,
+        pages,
+      }
+    }),
+
     find: Effect.fn('Regulations.find')(function* (as, { question, most, subject, locale }) {
       const questions = yield* readers.shown(as.tenantId, as)
       return yield* withDb(
@@ -294,11 +378,13 @@ const make = Effect.gen(function* () {
       return yield* withDb(
         Effect.gen(function* () {
           const bound = yield* boundTo(as.tenantId, questions)
-          const library = yield* kept(as)
+          const library = yield* kept(as, true)
           const [edition] = yield* shelf.query((k) =>
-            sql<{ id: string; title: string; kept: boolean }>`
-              select e.id, e.title, e.id in (${library}) as kept
+            sql<{ id: string; title: string; kept: boolean; withdrawn: boolean }>`
+              select e.id, e.title, e.id in (${library}) as kept,
+                c.withdrawn_at is not null as withdrawn
               from charter_editions e
+              join charters c on c.tenant_id = e.tenant_id and c.id = e.charter_id
               where e.tenant_id = ${as.tenantId} and e.charter_id = ${charterId}
                 and (e.id in (${library})
                   or e.id = any(${bound.map(({ editionId }) => editionId)}::uuid[]))
@@ -327,6 +413,7 @@ const make = Effect.gen(function* () {
             charterId,
             charter: edition.title,
             whole,
+            withdrawn: edition.withdrawn,
             next: end < all.length ? end : null,
             clauses: all.slice(from, end).map(({ clause, under }) => ({
               cite: citeOf(edition.title, clause, locale),

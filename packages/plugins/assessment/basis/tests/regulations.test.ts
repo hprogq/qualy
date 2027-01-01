@@ -78,6 +78,44 @@ describe.runIf(postgresAvailable)('the regulations somebody asks about', () => {
     expect(seen.none).toEqual([])
   })
 
+  it('are listed by name with how they stand, and to others only those they are held to', async () => {
+    const seen = await inWorld('rg-list', (w) =>
+      Effect.gen(function* () {
+        const { travel } = yield* library(w)
+        const draft = yield* w.bring(
+          w.units.north,
+          words(TRAVEL.replace('出差', '外派')),
+          '外派.txt',
+        )
+        yield* w.charters.withdraw(w.admin, travel, true)
+        const list = (who: typeof w.admin, page = 1) => w.regulations.list(who, { page })
+        return {
+          draft: draft.charterId,
+          travel,
+          kept: yield* list(w.admin),
+          beyond: yield* list(w.admin, 2),
+          filed: yield* list(w.principal(w.users.luo)),
+          none: yield* list(w.principal(w.users.stranger)),
+          // one that holds no longer can still be read by its keepers
+          read: yield* w.regulations.read(w.admin, travel, { from: 0, locale: 'zh-CN' }),
+        }
+      }),
+    )
+    expect(seen.kept).toMatchObject({ total: 3, pages: 1 })
+    const standing = Object.fromEntries(
+      seen.kept.items.map((one) => [one.charter, one.standing] as const),
+    )
+    expect(standing).toMatchObject({ 培训管理办法: 'in-force', 出差管理办法: 'withdrawn' })
+    expect(seen.kept.items.at(-1)).toMatchObject({ charterId: seen.draft, standing: 'draft' })
+    expect(seen.beyond.items).toEqual([])
+    expect(seen.filed).toMatchObject({
+      total: 1,
+      items: [{ charter: '培训管理办法', standing: 'in-force', unit: null }],
+    })
+    expect(seen.none).toMatchObject({ total: 0, items: [] })
+    expect(seen.read).toMatchObject({ withdrawn: true, whole: true })
+  })
+
   it('are handed on as somebody chose them, as far as they may read them', async () => {
     const given = await inWorld('rg-chosen', (w) =>
       Effect.gen(function* () {

@@ -105,6 +105,7 @@ export const heldBy = new Map<string, readonly HeldClause[]>()
 const library = Layer.succeed(
   Regulations,
   Regulations.of({
+    list: () => Effect.succeed({ items: [], total: 0, pages: 1 }),
     find: () => Effect.succeed([]),
     read: () => Effect.fail(new CharterNotFound()),
     // told by whoever keeps the library; what is sent is nobody's here
