@@ -99,7 +99,11 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
     // named as a dependency here, which is backwards. As a per-request
     // requirement it travels to the top, where the whole assembly is composed.
     const authorizer = yield* UiAuthorizer
-    return { authenticated: true, permissions: yield* authorizer.permissionsFor(principal) }
+    const held = yield* authorizer.permissionsFor(principal)
+    const more: string[] = []
+    for (const { permission, lets } of yield* registry.admissions)
+      if (!held.has(permission) && (yield* lets(principal))) more.push(permission)
+    return { authenticated: true, permissions: more.length ? new Set([...held, ...more]) : held }
   })
 
   return {

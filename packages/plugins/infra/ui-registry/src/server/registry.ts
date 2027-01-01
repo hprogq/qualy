@@ -6,6 +6,7 @@ import type {
   SlotDeclaration,
   UiSurfaces,
 } from '@qualy/ui-contract'
+import type { Principal } from '@qualy/rbac-contract'
 import { UiContributions } from '../service.ts'
 
 // The registry behind the capability: what `Ui` does when a contributor
@@ -27,6 +28,11 @@ export interface OwnedSurfaces {
   readonly layouts: readonly Owned<LayoutDeclaration>[]
   readonly collections: readonly CollectionDeclaration[]
   readonly slots: readonly Owned<SlotDeclaration>[]
+}
+
+export interface Admission {
+  readonly permission: string
+  readonly lets: (principal: Principal) => Effect.Effect<boolean>
 }
 
 export class Ui extends Context.Service<
@@ -52,18 +58,24 @@ export class Ui extends Context.Service<
       declaration: SlotDeclaration,
       owner?: string,
     ) => Effect.Effect<void, never, Scope.Scope>
+    /** whoever is let in to what stands under a permission without holding it */
+    readonly admit: (
+      permission: string,
+      lets: (principal: Principal) => Effect.Effect<boolean>,
+    ) => Effect.Effect<void, never, Scope.Scope>
+    readonly admissions: Effect.Effect<readonly Admission[]>
     /** everything registered with its declaring plugin, read per request by the manifest */
     readonly surfaces: Effect.Effect<OwnedSurfaces>
   }
 >()('@qualy/plugin-ui-registry/Ui') {}
 
 /**
- * The published view of the registry: the one contribution a running
- * assembly may make, backed by the registry it is a view of.
+ * The published view of the registry: what a running assembly may add to it,
+ * backed by the registry it is a view of.
  */
 export const uiContributionsLayer: Layer.Layer<UiContributions, never, Ui> = Layer.effect(
   UiContributions,
-  Effect.map(Ui, (ui) => UiContributions.of({ contribute: ui.contribute })),
+  Effect.map(Ui, (ui) => UiContributions.of({ contribute: ui.contribute, admit: ui.admit })),
 )
 
 /**
@@ -79,6 +91,7 @@ export const uiLayer: Layer.Layer<Ui> = Layer.sync(Ui, () => {
   const layouts = new Map<string, { declaration: LayoutDeclaration; owner: string }>()
   const collections: CollectionDeclaration[] = []
   const slots: { declaration: SlotDeclaration; owner: string }[] = []
+  const admissions = new Set<Admission>()
   const filled = new Map<string, string>()
 
   // A claim made twice has no owner and the shell would serve whichever
@@ -186,6 +199,16 @@ export const uiLayer: Layer.Layer<Ui> = Layer.sync(Ui, () => {
             if (at >= 0) slots.splice(at, 1)
           }),
       ).pipe(Effect.orDie, Effect.asVoid),
+    admit: (permission, lets) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const one = { permission, lets }
+          admissions.add(one)
+          return one
+        }),
+        (one) => Effect.sync(() => admissions.delete(one)),
+      ).pipe(Effect.asVoid),
+    admissions: Effect.sync(() => [...admissions]),
     surfaces: Effect.sync(() => ({
       pages: [...pages.values()],
       layouts: [...layouts.values()],

@@ -28,8 +28,8 @@ import { UiAuthorizer } from '../src/server/authorizer.ts'
 import { DocumentContext } from '../src/document-context.ts'
 import { Entrances } from '../src/entrance.ts'
 import { layer as manifestLayer } from '../src/server/manifest.ts'
-import { UiManifest } from '../src/service.ts'
-import { registerSurfaces, uiLayer } from '../src/server/registry.ts'
+import { UiContributions, UiManifest } from '../src/service.ts'
+import { registerSurfaces, uiContributionsLayer, uiLayer } from '../src/server/registry.ts'
 import { appApiGroup } from '@qualy/app-contract'
 
 // The manifest is an authorized projection, and this is where that is stated.
@@ -232,6 +232,52 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await Effect.runPromise(Scope.close(scope, Exit.void))
+})
+
+describe('what an institution opens to everybody', () => {
+  it('is shown to whoever it lets in, and asked about only for whoever holds nothing', async () => {
+    const asks: string[] = []
+    const pages = (who: Principal | undefined, held: readonly string[], open: boolean) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const ui = yield* UiContributions
+          const manifest = yield* UiManifest
+          const shown = () =>
+            Effect.map(manifest.build(who, 'en-US'), ({ pages: all }) =>
+              all.some(({ id }) => id === 'test/gated'),
+            )
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* ui.admit('test.thing.read', ({ userId }) =>
+                Effect.sync(() => {
+                  asks.push(userId)
+                  return open
+                }),
+              )
+              asks.push(String(yield* shown()))
+            }),
+          )
+          // it goes with whoever said it
+          return yield* shown()
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              manifestLayer,
+              uiContributionsLayer,
+              registerSurfaces(merged(surfaces)),
+            ).pipe(Layer.provideMerge(uiLayer)),
+          ),
+          Effect.provideService(UiAuthorizer, {
+            permissionsFor: () => Effect.succeed(new Set(held)),
+          }),
+        ),
+      )
+    expect(await pages(viewer, [], true)).toBe(false)
+    expect(await pages(viewer, [], false)).toBe(false)
+    expect(await pages(viewer, ['test.thing.read'], false)).toBe(true)
+    expect(await pages(undefined, [], true)).toBe(false)
+    expect(asks).toEqual([viewer.userId, 'true', viewer.userId, 'false', 'true', 'false'])
+  })
 })
 
 describe('the manifest over the wire', () => {

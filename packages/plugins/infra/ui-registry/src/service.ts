@@ -42,6 +42,15 @@ export class UiContributions extends Context.Service<
       declaration: CollectionDeclaration,
       owner?: string,
     ) => Effect.Effect<void, never, Scope.Scope>
+    /**
+     * Shows what stands under a permission to whoever this lets in without it:
+     * for something an institution may open to everybody, whatever their roles.
+     * It is asked once for a manifest, and only of somebody no role gives it to.
+     */
+    readonly admit: (
+      permission: string,
+      lets: (principal: Principal) => Effect.Effect<boolean>,
+    ) => Effect.Effect<void, never, Scope.Scope>
   }
 >()('@qualy/plugin-ui-registry/UiContributions') {}
 
