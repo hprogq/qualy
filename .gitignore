@@ -94,6 +94,7 @@ apps/web/.qualy/
 # pictures drawn for the evaluation of the checks, and what each run came to (tools/ai/review)
 .qualy/ai-review/
 .qualy/ai-repeats/
+.qualy/ai-talks/
 # pnpm lighthouse reports
 .qualy/lighthouse/
 # the compiled messages, and each package's #messages facade over them, both

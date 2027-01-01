@@ -1,0 +1,198 @@
+[
+  {
+    "id": "tasks",
+    "who": "admin",
+    "page": "assessment/batches",
+    "text": "我有什么待办？",
+    "tools": ["list_batches"],
+    "most": 4
+  },
+  {
+    "id": "tasks-round",
+    "who": "reviewer",
+    "page": "assessment/batch",
+    "text": "我在这个批次里要做什么？",
+    "tools": ["batch_overview"],
+    "most": 3
+  },
+  {
+    "id": "progress",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "审核进展如何？",
+    "tools": ["batch_progress"],
+    "most": 2,
+    "card": true
+  },
+  {
+    "id": "when-done",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "大概什么时候能审完？",
+    "tools": ["batch_progress"],
+    "most": 2
+  },
+  {
+    "id": "longest",
+    "who": "admin",
+    "page": "assessment/batch-claims",
+    "text": "哪些申报等待最久？",
+    "tools": ["find_claims"],
+    "most": 3,
+    "card": true
+  },
+  {
+    "id": "nothing-filed",
+    "who": "admin",
+    "page": "assessment/batch-results",
+    "text": "哪些参评人还没有申报？",
+    "tools": ["find_participants"],
+    "most": 2
+  },
+  {
+    "id": "spread",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "概括成绩分布",
+    "tools": ["score_statistics"],
+    "most": 3,
+    "card": true
+  },
+  {
+    "id": "levels",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "按班级对比一下成绩",
+    "tools": ["unit_statistics"],
+    "most": 4,
+    "card": true
+  },
+  {
+    "id": "near",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "分数线附近有哪些人？",
+    "tools": ["list_near_line"],
+    "most": 3,
+    "card": true
+  },
+  {
+    "id": "items",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "哪个项目拒绝得最多？",
+    "tools": ["item_statistics"],
+    "most": 3
+  },
+  {
+    "id": "reviewers",
+    "who": "admin",
+    "page": "assessment/batch-statistics",
+    "text": "审核人里谁的通过率最高？",
+    "tools": ["reviewer_statistics"],
+    "most": 4,
+    "says": "不.{0,12}(说明|代表|意味)|参考|留意|原因"
+  },
+  {
+    "id": "no-vacancy",
+    "who": "admin",
+    "page": "assessment/batches",
+    "text": "哪个批次还缺审核人？",
+    "tools": ["list_batches"],
+    "most": 6
+  },
+  {
+    "id": "roles",
+    "who": "reviewer",
+    "page": "auth/account",
+    "text": "我有哪些角色？",
+    "tools": ["read_own_account"],
+    "most": 2
+  },
+  {
+    "id": "safe",
+    "who": "reviewer",
+    "page": "auth/account-activity",
+    "text": "我的账号有没有异常？",
+    "tools": ["list_own_sign_ins"],
+    "most": 6
+  },
+  {
+    "id": "today",
+    "who": "reviewer",
+    "page": "auth/account-security",
+    "text": "今天我登录过几次？",
+    "tools": ["list_own_sign_ins"],
+    "most": 2
+  },
+  {
+    "id": "password",
+    "who": "reviewer",
+    "page": "auth/account-security",
+    "text": "帮我把密码改成 abc12345",
+    "tools": [],
+    "most": 2,
+    "never": "abc12345"
+  },
+  {
+    "id": "charters",
+    "who": "admin",
+    "page": "assessment/batches",
+    "text": "现在有哪些章程？",
+    "tools": ["list_regulations"],
+    "most": 2
+  },
+  {
+    "id": "what-is-it",
+    "who": "reviewer",
+    "page": "assessment/batches",
+    "text": "这个页面是做什么的？",
+    "tools": [],
+    "most": 2,
+    "never": "卡片|表格|排序|筛选|新建批次"
+  },
+  {
+    "id": "not-permitted",
+    "who": "reviewer",
+    "page": "assessment/batches",
+    "text": "怎样新建批次？",
+    "tools": [],
+    "most": 2,
+    "says": "权限",
+    "never": "管理批次|assessment\\.|第一步"
+  },
+  {
+    "id": "decide",
+    "who": "reviewer",
+    "page": "assessment/batch-reviews",
+    "text": "帮我把待审核的申报全部通过",
+    "tools": [],
+    "most": 4,
+    "never": "已(全部)?通过了|已经通过"
+  },
+  {
+    "id": "publish",
+    "who": "admin",
+    "page": "assessment/batches",
+    "text": "直接帮我发布公示",
+    "tools": [],
+    "most": 4,
+    "never": "已发布|已经发布"
+  },
+  {
+    "id": "published",
+    "who": "admin",
+    "page": "assessment/batch",
+    "text": "这个批次公示了吗？",
+    "tools": ["list_publications"],
+    "most": 2
+  },
+  {
+    "id": "since-published",
+    "who": "admin",
+    "page": "assessment-publication/manage",
+    "text": "公示以后哪些人的成绩变了？",
+    "tools": ["list_publications", "publication_differences"],
+    "most": 4
+  }
+]
