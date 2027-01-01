@@ -23,6 +23,7 @@
     },
     "./client/personal/OwnUsage": "./src/client/personal/OwnUsage.tsx",
     "./client/personal/PersonUsage": "./src/client/personal/PersonUsage.tsx",
+    "./client/personal/PersonUsageEnd": "./src/client/personal/PersonUsageEnd.tsx",
     "./client/api": "./src/client/api.ts",
     "./db": "./src/db/entities.ts",
     "./errors": "./src/errors.ts",

@@ -16,6 +16,7 @@ import {
   type PeopleViewContext,
   peopleViews,
   personAside,
+  personEnd,
   personPlaces,
   personSection,
 } from '@qualy/ui-contract'
@@ -73,7 +74,7 @@ function People({
   const { place, list, show } = directory
   const readable = useSlotOffered(actLog)
   // whoever is opened is a press away, and so is what other plugins say of them
-  useSlotsAhead(personAside, personPlaces, personSection, peopleView, actLog)
+  useSlotsAhead(personAside, personEnd, personPlaces, personSection, peopleView, actLog)
   const views = useUiCollection(peopleViews)
   const [act, setAct] = useState<PeopleAct | null>(null)
   const view = views.find(({ id }) => id === place.view)

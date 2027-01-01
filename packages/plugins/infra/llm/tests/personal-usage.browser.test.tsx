@@ -4,6 +4,7 @@ import { page } from 'vitest/browser'
 import type { ShareView } from '../src/api.ts'
 import OwnUsage from '../src/client/personal/OwnUsage.tsx'
 import PersonUsage from '../src/client/personal/PersonUsage.tsx'
+import PersonUsageEnd from '../src/client/personal/PersonUsageEnd.tsx'
 import { emptyManifest, fakeClient, renderScreen } from './support/screen.tsx'
 
 // How much of their own somebody has used: under their account, and beside who
@@ -48,7 +49,10 @@ describe('what somebody has used of AI', () => {
     await expect.element(page.getByText(/额度已用完，预计 .*1月20日起逐步恢复/)).toBeVisible()
   })
 
-  it('is set back by whoever administers it, once that is confirmed', async () => {
+  it.each([
+    ['beside who they are', PersonUsage],
+    ['under who they are, on a phone', PersonUsageEnd],
+  ])('is set back once that is confirmed, %s', async (_, Part) => {
     let used = 80
     const resetAllowance = vi.fn(() =>
       Effect.sync(() => {
@@ -63,7 +67,7 @@ describe('what somebody has used of AI', () => {
         resetAllowance,
       }),
       children: (
-        <PersonUsage context={{ userId: 'u-1', name: '林知远', onSection: () => {}, onChanged }} />
+        <Part context={{ userId: 'u-1', name: '林知远', onSection: () => {}, onChanged }} />
       ),
     })
     await page.getByRole('button', { name: '重置' }).click()

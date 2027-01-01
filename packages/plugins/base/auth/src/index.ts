@@ -25,6 +25,7 @@ import {
   peoplePickerView,
   permissionOf,
   personAside,
+  personEnd,
   personSection,
   personSections,
   drawerAccount,
@@ -144,6 +145,7 @@ const plugin = Plugin.define(
     slots: [
       personSection,
       personAside,
+      personEnd,
       personPlaces,
       peopleActs,
       usersPageActions,

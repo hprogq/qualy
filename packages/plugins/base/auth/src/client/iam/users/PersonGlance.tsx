@@ -2,6 +2,7 @@ import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { authTerms } from '@qualy/auth-contract/terms'
 import { useTerm } from '@qualy/plugin-settings/client/terms'
+import { AtWidth } from '@qualy/ui/at-width'
 import { Button } from '@qualy/ui/button'
 import { FolioPart, ToldNote } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
@@ -9,7 +10,12 @@ import { Words } from '@qualy/ui/outline'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import { toast } from '@qualy/ui/toast'
-import { type PersonContext, personPlaces, type PersonPlacesContext } from '@qualy/ui-contract'
+import {
+  type PersonContext,
+  personEnd,
+  personPlaces,
+  type PersonPlacesContext,
+} from '@qualy/ui-contract'
 import { assertNever, localeNames } from '@qualy/web-i18n'
 import { PageLink, UiSlot, useApi, useApiMutation, usePageHref } from '@qualy/web-runtime'
 import { UnitSteps } from '@qualy/web-table/unit-steps'
@@ -275,6 +281,9 @@ export function PersonGlance({
           />
         )}
       </FolioPart>
+      <AtWidth below={768}>
+        <UiSlot token={personEnd} context={context} loading={null} />
+      </AtWidth>
       {editing !== null && detail !== undefined && (
         <EditPerson
           detail={detail}

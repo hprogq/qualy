@@ -86,6 +86,7 @@ export interface UiSlotContextTypes {
   'iam/resource-grant-renderer': ResourceGrantContext
   'iam/person-section': PersonContext
   'iam/person-aside': PersonContext
+  'iam/person-end': PersonContext
   'iam/person-places': PersonPlacesContext
   'iam/people-acts': PeopleActsContext
   'iam/people-view': PeopleViewContext
@@ -525,6 +526,12 @@ export interface PersonContext {
  * all of it. Nothing where there is nothing to say.
  */
 export const personAside = defineUiSlot({ key: 'iam/person-aside', cardinality: 'many' })
+
+/**
+ * What stands in that column and has no side with all of it. A phone leaves the
+ * column out for the sides it leads to, so it has this under who they are.
+ */
+export const personEnd = defineUiSlot({ key: 'iam/person-end', cardinality: 'many' })
 
 /**
  * Where somebody stands and what they hold there. The units are the

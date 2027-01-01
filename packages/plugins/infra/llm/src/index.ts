@@ -14,6 +14,7 @@ import {
   AUTHENTICATED,
   permissionOf,
   personAside,
+  personEnd,
 } from '@qualy/ui-contract'
 import { text } from '@qualy/text'
 import { messageRefs } from '@qualy/text/node'
@@ -107,6 +108,13 @@ const plugin = Plugin.define(
         help: partHelp.personUsage,
         // above the records, which are longer and read less often
         order: 15,
+      },
+      {
+        key: personEnd.key,
+        id: 'llm/person-usage',
+        component: Ui.react('./client/personal/PersonUsageEnd'),
+        visibility: permissionOf(MANAGE),
+        order: 10,
       },
     ],
   }),
