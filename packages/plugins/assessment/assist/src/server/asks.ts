@@ -15,6 +15,53 @@ const m = messageRefs<typeof M>(import.meta.url)
 const ask = <const Name extends string>(all: Readonly<Record<Name, Ask>>) => all
 
 export const asks = ask({
+  // ---- a round, and what was filed in it
+  tasks: {
+    icon: 'list-checks',
+    label: text(m.ask_tasks),
+    hint: text(m.ask_tasksHint),
+  },
+  standing: {
+    icon: 'chart-line',
+    label: text(m.ask_standing),
+    hint: text(m.ask_standingHint),
+  },
+  progress: {
+    icon: 'chart-line',
+    label: text(m.ask_progress),
+    hint: text(m.ask_progressHint),
+  },
+  longest: {
+    icon: 'calendar-clock',
+    label: text(m.ask_longest),
+    hint: text(m.ask_longestHint),
+  },
+  behind: {
+    icon: 'user-round',
+    label: text(m.ask_behind),
+    hint: text(m.ask_behindHint),
+  },
+  sumUp: {
+    icon: 'chart-line',
+    label: text(m.ask_sumUp),
+    hint: text(m.ask_sumUpHint),
+  },
+  close: {
+    icon: 'scan-search',
+    label: text(m.ask_close),
+    hint: text(m.ask_closeHint),
+  },
+  // ---- the publications of a round
+  sincePublished: {
+    icon: 'git-compare-arrows',
+    label: text(m.ask_sincePublished),
+    hint: text(m.ask_sincePublishedHint),
+  },
+  betweenPublished: {
+    icon: 'file-check',
+    label: text(m.ask_betweenPublished),
+    hint: text(m.ask_betweenPublishedHint),
+  },
   // ---- the questions of a round
   clauses: {
     icon: 'scroll-text',
@@ -34,12 +81,6 @@ export const asks = ask({
     label: text(m.ask_missing),
     says: text(m.ask_missingSays),
     hint: text(m.ask_missingHint),
-  },
-  explain: {
-    icon: 'sigma',
-    label: text(m.ask_explain),
-    says: text(m.ask_explainSays),
-    hint: text(m.ask_explainHint),
   },
   check: {
     icon: 'scale',
@@ -85,12 +126,6 @@ export const asks = ask({
     hint: text(m.ask_casesHint),
   },
   // ---- regulations
-  find: {
-    icon: 'book-open-text',
-    label: text(m.ask_find),
-    hint: text(m.ask_findHint),
-    wants: text(m.ask_findWants),
-  },
   sum: {
     icon: 'text-align-start',
     label: text(m.ask_sum),

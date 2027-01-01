@@ -7,8 +7,16 @@ import { CLAUSES } from './items.ts'
 import { clauses } from './server/clauses.ts'
 import { formulas, formulaTools } from './server/formula-ability.ts'
 import { items, itemTools } from './server/item-ability.ts'
-import { formulaPlaces, itemPlaces, regulationPlaces } from './server/places.ts'
+import {
+  formulaPlaces,
+  itemPlaces,
+  publicationPlaces,
+  regulationPlaces,
+  roundPlaces,
+} from './server/places.ts'
 import { regulations, regulationTools } from './server/regulation-ability.ts'
+import { publications, publicationTools } from './server/publication-ability.ts'
+import { rounds, roundTools } from './server/rounds-ability.ts'
 import { partHelp } from './help.ts'
 
 // What assessment brings to the assistant: the ability to work on formulas
@@ -25,18 +33,25 @@ const plugin = Plugin.define(
       '@qualy/plugin-assessment',
       '@qualy/plugin-assessment-basis',
       '@qualy/plugin-assessment-formula',
+      '@qualy/plugin-assessment-publication',
       '@qualy/plugin-assistant',
       '@qualy/plugin-ui-registry',
     ],
   },
   // in the order they are offered in: what the rules say, what is made of them,
   // and how it is worked out
+  rounds,
+  roundTools,
+  publications,
+  publicationTools,
   regulations,
   regulationTools,
   items,
   itemTools,
   formulas,
   formulaTools,
+  roundPlaces,
+  publicationPlaces,
   regulationPlaces,
   itemPlaces,
   formulaPlaces,

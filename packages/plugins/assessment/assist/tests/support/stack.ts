@@ -28,13 +28,15 @@ import { permissions as assessmentPermissions } from '@qualy/plugin-assessment/p
 import { assessmentActions } from '@qualy/plugin-assessment/actions'
 import { configurationAccessLayer } from '@qualy/plugin-assessment/server/configuration-access'
 import { itemCandidatesLayer } from '@qualy/plugin-assessment/server/item-candidates'
+import { readingLayer } from '@qualy/plugin-assessment/server/reading'
 import {
   Assessment,
   assessmentTestLayer,
   constantDriver,
   type PhaseSpecInput,
 } from '@qualy/plugin-assessment/testkit'
-import { fixedScoring } from '@qualy/plugin-assessment/plugin'
+import { fixedScoring, HeldBack } from '@qualy/plugin-assessment/plugin'
+import { PublicationReading } from '@qualy/plugin-assessment-publication/plugin'
 import { evidenceDriver } from '@qualy/plugin-assessment-evidence/driver'
 import {
   entities as assistantEntities,
@@ -116,9 +118,26 @@ const library = Layer.succeed(
   }),
 )
 
+/** nobody of a suite said no to anything */
+const nobodyHeld = Layer.succeed(HeldBack, () => Effect.succeed(new Set<string>()))
+
+/** and nothing of a suite was published */
+const unpublished = Layer.succeed(PublicationReading, {
+  list: () =>
+    Effect.succeed({ items: [], total: 0, page: 1, timezone: 'Asia/Shanghai', publishes: true }),
+  differences: () => Effect.succeed({ items: [], total: 0, page: 1 }),
+})
+
 /** the services of the product that the abilities are written on, with these questions and calculators */
 export const stackFor = (url: string) =>
-  Layer.mergeAll(itemCandidatesLayer, configurationAccessLayer, library).pipe(
+  Layer.mergeAll(
+    itemCandidatesLayer,
+    configurationAccessLayer,
+    readingLayer,
+    nobodyHeld,
+    unpublished,
+    library,
+  ).pipe(
     Layer.provideMerge(
       assessmentTestLayer({
         itemTypes: [evidenceDriver, constantDriver],

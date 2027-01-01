@@ -29,6 +29,7 @@ import { messageRefs } from '@qualy/text/node'
 import { canonicalDecimal } from '@qualy/value-schema'
 import type * as M from '#messages'
 import { FILED_BY, ItemCard, QuestionChange, QuestionDraft, type ScoreFacts } from '../item-card.ts'
+import { asks } from './asks.ts'
 import { BATCH, CHARTER, CLAUSES, ITEM, ITEMS } from '../items.ts'
 import { unsaidAmounts } from '../question/amounts.ts'
 import {
@@ -86,7 +87,7 @@ export const items = Assistant.capability({
   permission: 'assessment.batch.manage',
   purpose: { id: 'assessment.items.drafting', label: text(m.cap_itemsPurpose) },
   data: [{ id: 'assistant.items', label: text(m.cap_itemsData), class: 'tenant_content' }],
-  objects: [BATCH, ITEM],
+  objects: [ITEM],
   operations: {
     group: {
       label: text(m.op_group),
@@ -141,6 +142,7 @@ Asked to check one item, hold it against the clauses it goes by, which come with
 When the items are there, say in a few words what in the rules they do not see to: what only a reviewer can tell, such as the same work filed twice, and what no item holds, such as a deadline. Name nothing that the rules do not have. An item keeps its basis when somebody only says here what is to be different: when its amounts are then no longer what the basis says, say so.`,
   terms: { ...assessmentTerms, ...formulaTerms },
   offers: text(m.cap_itemsOffers),
+  after: { create: [asks.missing], change: [asks.check] },
 })
 
 const positive = S.Int.check(S.isGreaterThan(0))

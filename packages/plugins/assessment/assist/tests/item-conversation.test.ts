@@ -7,6 +7,7 @@ import { scriptedProvider } from '@qualy/plugin-llm/testkit'
 import { installProductMessages } from '@qualy/text/node'
 import { formulaTools } from '../src/server/formula-ability.ts'
 import { itemTools } from '../src/server/item-ability.ts'
+import { roundTools } from '../src/server/rounds-ability.ts'
 import { seed } from './support/stack.ts'
 import { call, decisions, says, talk, talkLayer } from './support/talk.ts'
 
@@ -227,7 +228,9 @@ describe.runIf(postgresAvailable)('the assistant and the items of a round', () =
             ['assessment.items.create', 'card', 'declined'],
             ['assessment.items.change', 'card', 'done'],
           ])
-        }).pipe(Effect.provide(talkLayer(database.url, provider, [itemTools, formulaTools]))),
+        }).pipe(
+          Effect.provide(talkLayer(database.url, provider, [roundTools, itemTools, formulaTools])),
+        ),
       )
     } finally {
       await database.dispose()
