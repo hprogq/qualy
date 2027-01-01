@@ -198,6 +198,60 @@ describe.skipIf(!postgresAvailable)('a personal space', () => {
     expect(backend.keys()).toHaveLength(0)
   })
 
+  it('hands a file in to the business, which keeps it whatever becomes of the other', async () => {
+    const owner = somebody()
+    const limits = { personalBytesPerOwner: 1000n, maxStoredBytesPerOwner: 1000n }
+    const seen = ok(
+      await run(
+        Effect.gen(function* () {
+          const storage = yield* Storage
+          const { sweepReleasedAttachments } = yield* StorageCleanup
+          const file = yield* put(owner, 600)
+          const handIn = (by: Owner, attachmentId: string) =>
+            Effect.result(storage.handIn({ ...by, attachmentId }))
+          const kept = yield* storage.handIn({ ...owner, attachmentId: file })
+          // it weighs as what they hand in, and a second one has no room there
+          const again = yield* handIn(owner, file)
+          const stranger = yield* handIn(somebody(owner.tenantId), file)
+          const twice = yield* handIn(owner, kept.id)
+          const space = yield* storage.personalSpace(owner)
+          yield* storage.release(owner, [file])
+          const gone = yield* handIn(owner, file)
+          yield* TestClock.adjust((3 * 365 + 1) * DAY)
+          const swept = yield* sweepReleasedAttachments
+          return {
+            kept,
+            file,
+            space,
+            swept,
+            refused: [again, stranger, twice, gone].map((one) =>
+              one._tag === 'Failure'
+                ? 'reason' in one.failure
+                  ? one.failure.reason
+                  : one.failure._tag
+                : 'done',
+            ),
+            there: [yield* readable(owner, kept.id), yield* readable(owner, file)],
+          }
+        }),
+        limits,
+      ),
+    )
+    expect(seen.kept).toMatchObject({ filename: 'plan.pdf', size: 600n, status: 'bound' })
+    expect(seen.kept.id).not.toBe(seen.file)
+    expect(seen.space.used).toBe(600n)
+    expect(seen.refused).toEqual([
+      'owner-quota-exceeded',
+      'STORAGE_ATTACHMENT_NOT_FOUND',
+      'STORAGE_ATTACHMENT_NOT_FOUND',
+      'STORAGE_ATTACHMENT_NOT_FOUND',
+    ])
+    // its row went, and the object stayed for the one that reads it
+    expect(seen.swept.removed).toBe(1)
+    expect(seen.there).toEqual([true, false])
+    expect(backend.keys()).toHaveLength(1)
+  })
+
   it('takes in no more than so much within so many days, whatever was taken away again', async () => {
     const owner = somebody()
     const limits = { personalBytesPerOwner: 1000n, personalUploadBytesPerOwner: 1500n }

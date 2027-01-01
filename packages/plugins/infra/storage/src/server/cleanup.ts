@@ -13,6 +13,7 @@ import {
   deleteStagedAttachment,
   expireReservation,
   factsForKeys,
+  isObjectShared,
   type KeyFacts,
 } from './db.ts'
 
@@ -185,7 +186,9 @@ const make = () =>
       )
       let removed = 0
       for (const row of claimed) {
-        if (!(yield* removeObject(row.backend, row.storageKey))) continue
+        // what was handed in to the business since reads the same object
+        if (!(yield* isObjectShared(row)) && !(yield* removeObject(row.backend, row.storageKey)))
+          continue
         if (yield* transaction(deleteReleasedAttachment({ id: row.id, claimedAt: now })))
           removed += 1
       }

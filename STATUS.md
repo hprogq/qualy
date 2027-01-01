@@ -59,7 +59,7 @@
 - 条款、字典和审核要点改为随项目保存，带来迁移 `20261231033937_question-parts.sql`，只增加列。各项目原来引用的内容不变，原来在章程上公开原文的设置不再起作用，项目默认仅公开引用的条款，需要公开原文的在项目中选择。随后的 `20261231111625_unused-columns.sql` 删除因此不再使用的三列，需要维护窗口。
 - AI 助手回答期间使用第二条实时通道 `/api/assistant/conversations/:id/words`（WebSocket，子协议 `qualy.words.1`），没有迁移和新的配置。发布后按[实时通道的验收项](docs/notes/live-websocket.md)在 EO 后面核对一次：升级成功、文字连续出现、回答结束后连接关闭。连不上时自动改为轮询，功能不受影响。
 - 新增权限「管理章程」（`assessment.charter.manage`），同时包括业务字典，机构在角色中授予后生效。
-- 助手的文件和个人空间带来迁移 `20270101060950_personal-space.sql`（`expand`，新增一张表和几列）。部署前在控制台确认存储桶没有按时间删除 `attachments/` 的生命周期规则。
+- 助手的文件和个人空间带来迁移 `20270101060950_personal-space.sql` 和 `20270101064820_handed-in-files.sql`（均为 `expand`，新增一张表、几列和索引）。部署前在控制台确认存储桶没有按时间删除 `attachments/` 的生命周期规则。
 - 使用 AI 审核建议要在部署的 `.env` 写入 TokenHub 的密钥，生产服务器出网 5 Mbps，建议同时设置 `QUALY_LLM_BACKGROUND_UPLOAD_MBPS=2`。生产环境可以直接使用，不需要 `QUALY_LLM_MADE_UP_DATA`（§32.142）；服务协议附表新增 TokenHub 的条款，用到它的能力需要机构重新确认一次。
 - 新增权限「查看统计」（`assessment.statistics.view`，§32.121 ⑥），没有迁移。机构在角色中授予后，已有批次在人员权限中接受才生效；管理批次的人不需要它。
 

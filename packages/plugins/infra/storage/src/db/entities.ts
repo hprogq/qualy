@@ -168,10 +168,12 @@ export const Attachment = defineEntity({
       expression:
         'create unique index uq_storage_attachments_tenant_id_id on storage_attachments (tenant_id, id)',
     },
+    // Not unique: a file of somebody's own that was handed in to the business
+    // is one object under two rows, each kept and taken away for itself.
     {
-      name: 'uq_storage_attachments_object',
+      name: 'idx_storage_attachments_object',
       expression:
-        'create unique index uq_storage_attachments_object on storage_attachments (backend, storage_key)',
+        'create index idx_storage_attachments_object on storage_attachments (backend, storage_key)',
     },
     {
       name: 'idx_storage_attachments_owner',

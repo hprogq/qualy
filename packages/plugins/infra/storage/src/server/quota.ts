@@ -50,6 +50,57 @@ export const personalAllowance = (holder: Required<Holder>, limits: StorageLimit
     return { room: room.amount, uploads: uploads.amount, period: uploads.period ?? over }
   })
 
+const refuse = (reason: UploadRefused['reason']) => Effect.fail(new UploadRefused({ reason }))
+type Usage = Effect.Success<ReturnType<typeof usageOf>>
+
+/** there is room among what this person hands in to the business */
+const ownRoom = (holder: Required<Holder>, usage: Usage, bytes: bigint, limits: StorageLimits) =>
+  Effect.gen(function* () {
+    const own = yield* allowanceOf(OWNER_BYTES, holder, {
+      amount: limits.maxStoredBytesPerOwner,
+      period: null,
+    })
+    const reserved = usage.reservedBytes - usage.personal.reserved
+    if (usage.storedBytes + reserved + bytes > own.amount)
+      return yield* refuse('owner-quota-exceeded')
+  })
+
+const tenantRoom = (tenantId: string, usage: Usage, bytes: bigint, limits: StorageLimits) =>
+  Effect.gen(function* () {
+    const all = yield* allowanceOf(
+      TENANT_BYTES,
+      { tenantId },
+      { amount: limits.tenantHardBytes, period: null },
+    )
+    if (usage.tenantCommittedBytes + bytes > all.amount)
+      return yield* refuse('tenant-quota-exceeded')
+  })
+
+const held = ({ tenantId, ownerUserId }: Pick<Admission, 'tenantId' | 'ownerUserId'>) =>
+  Effect.gen(function* () {
+    yield* advisoryLock(lockKey(TENANT_LOCK, tenantId))
+    yield* advisoryLock(lockKey(OWNER_LOCK, `${tenantId}/${ownerUserId}`))
+  })
+
+/**
+ * The same judgement for a file that is there already and is handed in to the
+ * business as well: it weighs on its owner as anything else they hand in, and
+ * there is no ticket and no rate to it.
+ */
+export const admitHandedIn = (input: Omit<Admission, 'personal'>, limits: StorageLimits) =>
+  Effect.gen(function* () {
+    yield* held(input)
+    const usage = yield* usageOf({
+      tenantId: input.tenantId,
+      ownerUserId: input.ownerUserId,
+      rateWindowFrom: input.now,
+      personalFrom: input.now,
+    })
+    const holder = { tenantId: input.tenantId, userId: input.ownerUserId }
+    yield* ownRoom(holder, usage, input.bytes, limits)
+    yield* tenantRoom(input.tenantId, usage, input.bytes, limits)
+  })
+
 /**
  * Reads usage under the locks that make the reading true.
  *
@@ -64,8 +115,7 @@ export const personalAllowance = (holder: Required<Holder>, limits: StorageLimit
  */
 export const admit = (input: Admission, limits: StorageLimits) =>
   Effect.gen(function* () {
-    yield* advisoryLock(lockKey(TENANT_LOCK, input.tenantId))
-    yield* advisoryLock(lockKey(OWNER_LOCK, `${input.tenantId}/${input.ownerUserId}`))
+    yield* held(input)
 
     const holder = { tenantId: input.tenantId, userId: input.ownerUserId }
     const personal = yield* personalAllowance(holder, limits)
@@ -75,8 +125,6 @@ export const admit = (input: Admission, limits: StorageLimits) =>
       rateWindowFrom: input.now - HOUR_MS,
       personalFrom: countsFrom(personal.period, input.now),
     })
-
-    const refuse = (reason: UploadRefused['reason']) => Effect.fail(new UploadRefused({ reason }))
 
     if (usage.recentPrepares >= limits.prepareRatePerHour) return yield* refuse('rate-limited')
     if (usage.activeReservations >= limits.maxActiveReservationsPerOwner) {
@@ -99,24 +147,9 @@ export const admit = (input: Admission, limits: StorageLimits) =>
       if (usage.personal.uploaded + usage.personal.reserved + input.bytes > personal.uploads)
         return yield* refuse('personal-uploads-exceeded')
     } else {
-      const own = yield* allowanceOf(OWNER_BYTES, holder, {
-        amount: limits.maxStoredBytesPerOwner,
-        period: null,
-      })
-      if (
-        usage.storedBytes + usage.reservedBytes - usage.personal.reserved + input.bytes >
-        own.amount
-      )
-        return yield* refuse('owner-quota-exceeded')
+      yield* ownRoom(holder, usage, input.bytes, limits)
     }
-    const all = yield* allowanceOf(
-      TENANT_BYTES,
-      { tenantId: input.tenantId },
-      { amount: limits.tenantHardBytes, period: null },
-    )
-    if (usage.tenantCommittedBytes + input.bytes > all.amount) {
-      return yield* refuse('tenant-quota-exceeded')
-    }
+    yield* tenantRoom(input.tenantId, usage, input.bytes, limits)
 
     return usage
   })

@@ -695,7 +695,22 @@ export const claimReleasedAttachments = (input: {
       ),
     )
 
-/** the row of one whose object has just been deleted */
+/** whether another row reads the same object, which then has to stay when this one goes */
+export const isObjectShared = (input: ClaimedAttachment) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('Attachment')
+        .select('id')
+        .where('backend', '=', input.backend)
+        .where('storageKey', '=', input.storageKey)
+        .where('id', '!=', input.id)
+        .limit(1)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+/** the row of one whose object has just been deleted, or is another's as well */
 export const deleteReleasedAttachment = (input: { id: string; claimedAt: number }) =>
   db
     .query((k) =>

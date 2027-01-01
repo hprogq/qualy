@@ -36,7 +36,7 @@ import {
   type PersonalFile,
   type PersonalOrder,
 } from './db.ts'
-import { admit, personalAllowance, tenantPressure } from './quota.ts'
+import { admit, admitHandedIn, personalAllowance, tenantPressure } from './quota.ts'
 import { StorageBackends } from './registry.ts'
 
 // The service business plugins call, and the only place the upload story is
@@ -267,6 +267,15 @@ export class Storage extends Context.Service<
       owner: PersonalOwner,
       attachmentIds: readonly string[],
     ) => Effect.Effect<{ readonly files: number; readonly bytes: bigint }>
+    /**
+     * Hands a file of somebody's own in to the business, which has one of its
+     * own from then on: what becomes of the other is nothing to it. Nothing is
+     * copied, and it weighs on its owner as anything they hand in. It is bound
+     * already, so this is called inside the transaction that refers to it.
+     */
+    readonly handIn: (
+      input: PersonalOwner & { readonly attachmentId: string },
+    ) => Effect.Effect<AttachmentMeta, AttachmentNotFound | UploadRefused>
     /**
      * Takes an upload's bytes for a store that has no door of its own.
      *
@@ -707,6 +716,28 @@ const make = () =>
         measured('personal'),
       )
 
+    const handIn = ({ attachmentId, ...owner }: PersonalOwner & { attachmentId: string }) =>
+      Effect.gen(function* () {
+        const row = yield* attachmentOf({ tenantId: owner.tenantId, id: attachmentId })
+        // somebody else's is no more there than one that was taken away
+        if (row === null || row.ownerUserId !== owner.ownerUserId || !row.personal)
+          return yield* Effect.fail(new AttachmentNotFound())
+        // one nothing uses yet can be swept from under this
+        if (row.status !== 'bound') return yield* Effect.fail(new AttachmentNotFound())
+        const now = yield* Clock.currentTimeMillis
+        yield* admitHandedIn({ ...owner, bytes: row.size, now }, limits)
+        const id = yield* nextAttachmentId
+        yield* insertAttachment({ ...row, id, made: false, personal: false, now })
+        return yield* bind({ ...owner, attachmentId: id }).pipe(
+          // written a moment ago, in this very transaction
+          Effect.catchTag('STORAGE_ATTACHMENT_INVALID', (error) => Effect.die(error)),
+        )
+      }).pipe(
+        Effect.catchTag('QueryFailed', (error) => Effect.die(error)),
+        Effect.withSpan('Storage.handIn'),
+        measured('hand_in'),
+      )
+
     const release = (owner: PersonalOwner, ids: readonly string[]) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis
@@ -762,6 +793,7 @@ const make = () =>
       personalSpace: (owner) => withDb(personalSpace(owner)),
       personalFiles: (owner, asked) => withDb(filesOf(owner, asked)),
       release: (owner, ids) => withDb(release(owner, ids)),
+      handIn: (input) => withDb(handIn(input)),
     })
   })
 

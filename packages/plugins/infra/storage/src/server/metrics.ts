@@ -51,6 +51,7 @@ const OPERATIONS = [
   'sweep_released_attachments',
   'personal',
   'release',
+  'hand_in',
   'reconcile_revisions',
 ] as const
 
