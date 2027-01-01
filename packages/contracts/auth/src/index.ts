@@ -1,4 +1,5 @@
 import { Context, type Effect } from 'effect'
+import type { Text } from '@qualy/text'
 import type { Principal } from '@qualy/rbac-contract'
 
 // The questions other plugins ask auth, as ports rather than a whole service.
@@ -74,3 +75,87 @@ export class Headcounts extends Context.Service<
     readonly atUnits: (as: Principal) => Effect.Effect<ReadonlyMap<string, number> | null>
   }
 >()('@qualy/auth-contract/Headcounts') {}
+
+/** somebody's own account, as its pages show it to them */
+export interface OwnAccountView {
+  readonly name: string
+  readonly businessNo: string | null
+  readonly userType: string
+  /** where they belong, the outermost unit first */
+  readonly units: readonly string[]
+  readonly email: { readonly address: string; readonly verified: boolean } | null
+  /** a password they hold, one they could set, or no such way in for them */
+  readonly password: 'set' | 'unset' | 'unavailable'
+  /** every way in that is open to them */
+  readonly waysIn: readonly {
+    readonly name: string
+    /** an account of theirs is bound there; null where it finds them by what is on file */
+    readonly bound: boolean | null
+    /** they can bind one themselves */
+    readonly bindable: boolean
+    readonly lastUsedAt: number | null
+  }[]
+}
+
+/** one attempt to come in as somebody */
+export interface OwnSignIn {
+  readonly at: number
+  readonly succeeded: boolean
+  readonly way: string | null
+  /** the browser and the system, where the user agent told them */
+  readonly device: string | null
+  /** the one they are signed in by now */
+  readonly current: boolean
+}
+export interface OwnDevice extends Pick<OwnSignIn, 'way' | 'device' | 'current'> {
+  readonly since: number
+  readonly lastUsedAt: number | null
+}
+
+/**
+ * What somebody may be told of their own account, for whoever tells it to
+ * them elsewhere than on its pages.
+ *
+ * It names nobody: who is asked about is the one who asks. And it has no
+ * address on the network, which its own pages show and nothing else is given.
+ */
+export class OwnAccount extends Context.Service<
+  OwnAccount,
+  {
+    /** null for somebody who is not there any more */
+    readonly read: (as: Principal) => Effect.Effect<OwnAccountView | null>
+    /** newest first, those of some days where they are given, as instants */
+    readonly signIns: (
+      as: Principal,
+      asked: {
+        readonly succeeded?: boolean | undefined
+        readonly from?: number | undefined
+        readonly to?: number | undefined
+        readonly page: number
+        readonly pageSize: number
+      },
+    ) => Effect.Effect<{
+      readonly items: readonly OwnSignIn[]
+      readonly total: number
+      readonly page: number
+    }>
+    /** where they are signed in now, the latest first, and whether there are more */
+    readonly devices: (
+      as: Principal,
+      most: number,
+    ) => Effect.Effect<{ readonly items: readonly OwnDevice[]; readonly more: boolean }>
+    /** what was done to the account, newest first */
+    readonly changes: (
+      as: Principal,
+      page: { readonly page: number; readonly pageSize: number },
+    ) => Effect.Effect<{
+      readonly items: readonly {
+        readonly at: number
+        readonly what: Text
+        readonly bySelf: boolean
+      }[]
+      readonly total: number
+      readonly page: number
+    }>
+  }
+>()('@qualy/auth-contract/OwnAccount') {}

@@ -15,6 +15,7 @@ import {
 import { secretsLayer } from '@qualy/plugin-secrets/testkit'
 import { captchaLayer } from '@qualy/plugin-captcha/testkit'
 import { type Orm } from '@qualy/plugin-database/server'
+import { OwnAccount } from '@qualy/auth-contract'
 import type { Principal } from '@qualy/rbac-contract'
 import { serviceLayer as rbacLayer } from '@qualy/plugin-rbac/server'
 import { serviceLayer as auditLayer } from '@qualy/plugin-audit/server'
@@ -98,7 +99,7 @@ const stack = (url: string) =>
     { catalog: compileCatalog([{ owner: 'auth', permissions: authPermissions }]) },
   )
 
-const run = <A, E>(url: string, effect: Effect.Effect<A, E, Iam | Orm>) =>
+const run = <A, E>(url: string, effect: Effect.Effect<A, E, Iam | OwnAccount | Orm>) =>
   Effect.runPromiseExit(Effect.provide(effect, stack(url)))
 
 const ok = <A, E>(exit: Exit.Exit<A, E>): A => {
@@ -625,6 +626,46 @@ describe.runIf(postgresAvailable)('the reader’s own devices and sign-ins', () 
       await db.dispose()
     }
   })
+})
+
+describe.runIf(postgresAvailable)('the same for whoever tells it to them elsewhere', () => {
+  it('is theirs alone, and has no address on the network', async () => {
+    const db = await createTestContext('self-told')
+    try {
+      const f = await seed(db.url)
+      const told = ok(
+        await run(
+          db.url,
+          Effect.gen(function* () {
+            yield* runSql(sql`
+              insert into sign_in_events (tenant_id, occurred_at, provider_id, provider_type, provider_code, user_id, outcome, client_ip, user_agent)
+              values (${f.tenant}, now(), ${f.local}, 'local', 'local', ${f.ada}, 'failure', '203.0.113.9',
+                'Mozilla/5.0 (Windows NT 10.0) Chrome/130 Safari/537 Edg/130')`)
+            const own = yield* OwnAccount
+            const as = f.as(f.ada, f.adaByPassword)
+            return {
+              account: yield* own.read(as),
+              signIns: yield* own.signIns(as, { succeeded: false, page: 1, pageSize: 5 }),
+              devices: yield* own.devices(as, 5),
+              changes: yield* own.changes(as, { page: 1, pageSize: 5 }),
+              nobody: yield* own.read({ ...as, userId: '00000000-0000-7000-8000-000000000000' }),
+            }
+          }),
+        ),
+      )
+      expect(told.account).toMatchObject({ password: 'set' })
+      expect(told.account!.waysIn.length).toBeGreaterThan(1)
+      expect(told.signIns).toMatchObject({
+        total: 1,
+        items: [{ succeeded: false, device: 'Edge - Windows', current: false }],
+      })
+      expect(told.devices.items.filter(({ current }) => current)).toHaveLength(1)
+      expect(told.nobody).toBeNull()
+      expect(JSON.stringify(told)).not.toContain('203.0.113.9')
+    } finally {
+      await db.dispose()
+    }
+  }, 60_000)
 })
 
 describe.runIf(postgresAvailable)('somebody else’s devices and sign-ins', () => {

@@ -1,6 +1,6 @@
 import { Context, Effect, Layer } from 'effect'
 import { Audit } from '@qualy/audit-contract/effect'
-import { Headcounts, Placement, UserPlacement } from '@qualy/auth-contract'
+import { Headcounts, OwnAccount, Placement, UserPlacement } from '@qualy/auth-contract'
 import { LoginDrivers, LoginSessions } from '@qualy/auth-contract/login'
 import { AuthOutbound } from '@qualy/auth-contract/outbound'
 import { UserProvisioning } from '@qualy/auth-contract/provisioning'
@@ -13,6 +13,7 @@ import { AuthConfig } from './auth-config.ts'
 import { emailFlowsLayer } from './email-flows.ts'
 import { loginIconsLayer } from './icons.ts'
 import { makeOutbound } from './outbound.ts'
+import { ownAccountOf } from './own-account.ts'
 import { placementViolations, primaryNode, usersBlockingOrgType } from './placement.ts'
 import { makeProviders } from './providers.ts'
 import { publicOriginBootCheck, PublicOriginResolver, singleOriginLayer } from './public-origin.ts'
@@ -93,7 +94,7 @@ export const make = Effect.fn('Auth.make')(function* () {
  * auth's own handlers use come from the same state rather than two.
  */
 const tags: Layer.Layer<
-  Placement | UserPlacement | Headcounts | UserProvisioning | Iam,
+  Placement | UserPlacement | Headcounts | OwnAccount | UserProvisioning | Iam,
   never,
   Orm | Rbac | Audit | LoginDrivers | Secrets | PublicOriginResolver | AuthConfig
 > = Layer.effectContext(
@@ -103,6 +104,8 @@ const tags: Layer.Layer<
       Context.add(Placement, placement),
       Context.add(UserPlacement, userPlacement),
       Context.add(Headcounts, { atUnits: iam.users.headcounts }),
+      // somebody's own account, for whoever tells it to them elsewhere than here
+      Context.add(OwnAccount, ownAccountOf(iam)),
       // the bulk door a directory import provisions through
       Context.add(UserProvisioning, iam.users.provisioning),
       Context.add(Iam, iam),
@@ -140,6 +143,7 @@ export const serviceLayer: Layer.Layer<
   | Placement
   | UserPlacement
   | Headcounts
+  | OwnAccount
   | UserProvisioning
   | Iam
   | Authenticated
