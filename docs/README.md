@@ -26,6 +26,7 @@
 - [公式运行时](architecture/formula-runtime.md)：一条公式怎样从源码变成分数，怎样增加一种语言。规则见[认定与公式计分](assessment-formula-recognition.md)，理由见 [ADR 0015](adr/0015-formula-languages-as-plugins.md)。
 - [沙箱架构](architecture/sandbox.md)：公式在哪里编译和运行，怎样隔离。
 - [后台任务](architecture/background-tasks.md)：不必让人等着的事情怎样记录、领取、重试和放弃。
+- [额度与个人空间](architecture/allowances.md)：允许用多少由谁决定，本人的文件怎样保留和清理。
 - [打开文件](architecture/documents.md)：使用者上传的文件怎样变成页面和文字，在哪里打开。
 - [章程库](architecture/regulations.md)：一份文件怎样变成可以引用的条款，扫描件怎样校对，新版本发布后引用怎样更新。
 - [AI 审核建议](architecture/review-advice.md)：申报怎样与材料对照，谁判断、谁比较，同意和撤回怎样生效。

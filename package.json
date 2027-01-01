@@ -37,6 +37,7 @@
     "@qualy/plugin-mail-resend": "workspace:*",
     "@qualy/plugin-mail-smtp": "workspace:*",
     "@qualy/plugin-org": "workspace:*",
+    "@qualy/plugin-personal-space": "workspace:*",
     "@qualy/plugin-ping": "workspace:*",
     "@qualy/plugin-rbac": "workspace:*",
     "@qualy/plugin-rum": "workspace:*",

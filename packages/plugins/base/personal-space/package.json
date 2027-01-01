@@ -1,0 +1,49 @@
+{
+  "name": "@qualy/plugin-personal-space",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./client/SpacePage": {
+      "react-server": "./src/client/SpacePage.server.tsx",
+      "default": "./src/client/SpacePage.tsx"
+    },
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "dependencies": {
+    "@qualy/api-kit": "workspace:*",
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-storage": "workspace:*",
+    "@qualy/plugin-ui-registry": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "@qualy/ui": "workspace:*",
+    "@qualy/ui-contract": "workspace:*",
+    "@qualy/web-i18n": "workspace:*",
+    "@qualy/web-rsc": "workspace:*",
+    "@qualy/web-runtime": "workspace:*",
+    "@qualy/web-table": "workspace:*",
+    "@stylexjs/stylex": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "effect": "catalog:",
+    "lucide-react": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*",
+    "@types/react": "catalog:"
+  }
+}

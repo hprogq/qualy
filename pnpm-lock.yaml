@@ -508,6 +508,9 @@ importers:
       '@qualy/plugin-org':
         specifier: workspace:*
         version: link:packages/plugins/base/org
+      '@qualy/plugin-personal-space':
+        specifier: workspace:*
+        version: link:packages/plugins/base/personal-space
       '@qualy/plugin-ping':
         specifier: workspace:*
         version: link:packages/plugins/demo/ping
@@ -2852,6 +2855,70 @@ importers:
       '@qualy/plugin-secrets':
         specifier: workspace:*
         version: link:../../infra/secrets
+      '@qualy/testkit':
+        specifier: workspace:*
+        version: link:../../../testkit/browser
+      '@qualy/tsconfig':
+        specifier: workspace:*
+        version: link:../../../build/tsconfig
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
+
+  packages/plugins/base/personal-space:
+    dependencies:
+      '@qualy/api-kit':
+        specifier: workspace:*
+        version: link:../../../core/api-kit
+      '@qualy/auth-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/auth
+      '@qualy/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../core/plugin-kit
+      '@qualy/plugin-storage':
+        specifier: workspace:*
+        version: link:../../infra/storage
+      '@qualy/plugin-ui-registry':
+        specifier: workspace:*
+        version: link:../../infra/ui-registry
+      '@qualy/text':
+        specifier: workspace:*
+        version: link:../../../core/text
+      '@qualy/ui':
+        specifier: workspace:*
+        version: link:../../../web/ui
+      '@qualy/ui-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/ui
+      '@qualy/web-i18n':
+        specifier: workspace:*
+        version: link:../../../web/i18n
+      '@qualy/web-rsc':
+        specifier: workspace:*
+        version: link:../../../web/rsc
+      '@qualy/web-runtime':
+        specifier: workspace:*
+        version: link:../../../web/runtime
+      '@qualy/web-table':
+        specifier: workspace:*
+        version: link:../../../web/table
+      '@stylexjs/stylex':
+        specifier: 'catalog:'
+        version: 0.19.2
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.8(@types/react@19.3.4)(react@19.3.1)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+    devDependencies:
       '@qualy/testkit':
         specifier: workspace:*
         version: link:../../../testkit/browser

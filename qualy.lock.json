@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:4a72249e55990ff72c69804fc9ded698ba9db46a394276275019299171e8010d",
-  "resolutionHash": "sha256:5473bdba1c32f5da3c1d69989f32ea4c32daa2a6fba12379c270689baa286544",
+  "manifestHash": "sha256:40b3a38ea212305dab5825ea1be3560919473f1b6f8b19b47c09f59ec581b142",
+  "resolutionHash": "sha256:99f2e377aa2477de6adddb39308af9dd149c9f09e5dff55b34ff0444650f9d55",
   "plugins": {
     "@qualy/plugin-account-assist": {
       "version": "0.0.0",
@@ -413,6 +413,10 @@
         }
       }
     },
+    "@qualy/plugin-personal-space": {
+      "version": "0.0.0",
+      "state": "active"
+    },
     "@qualy/plugin-rbac": {
       "version": "0.0.0",
       "state": "active",
@@ -614,6 +618,7 @@
       "@qualy/plugin-mail-resend",
       "@qualy/plugin-mail-smtp",
       "@qualy/plugin-org",
+      "@qualy/plugin-personal-space",
       "@qualy/plugin-rbac",
       "@qualy/plugin-rum",
       "@qualy/plugin-rum-tencent",

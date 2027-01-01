@@ -141,3 +141,4 @@ plugins:
   '@qualy/plugin-assessment-basis': {}
   '@qualy/plugin-agreements': {}
   '@qualy/plugin-account-assist': {}
+  '@qualy/plugin-personal-space': {}
