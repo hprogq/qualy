@@ -33,21 +33,32 @@ export const makeHelp = Effect.gen(function* () {
     pages: readonly { readonly id: string }[],
   ) {
     const there = new Set(pages.map(({ id }) => id))
-    const some = all.filter((topic) => topic.pages.some((id) => there.has(id)))
-    if (some.length === 0) return []
     const may = yield* authorizer.permissionsFor(as)
-    return some
-      .filter(
-        ({ permissions }) => permissions === undefined || permissions.some((one) => may.has(one)),
-      )
-      .slice(0, TOPICS)
-      .map(({ id, title, ask, askedBy, pages, body }): Topic => ({
-        id,
-        title: render(title, { locale }),
-        ask: askedBy === undefined || askedBy.some((one) => may.has(one)) ? ask : undefined,
-        pages,
-        text: readHelp(body, locale, may),
-      }))
+    const has = (needed: readonly string[] | undefined) =>
+      needed === undefined || needed.some((one) => may.has(one))
+    const open = all.filter(
+      ({ pages, permissions }) => pages.some((id) => there.has(id)) && has(permissions),
+    )
+    /**
+     * What this person may not do, by name alone. It is so that somebody who
+     * asks for just that is told that they may not, and not that it might not
+     * exist; nothing else of it is known to whoever answers.
+     */
+    const withheld = all.flatMap(({ title, ask, askedBy, ...topic }) =>
+      !open.some(({ id }) => id === topic.id)
+        ? [render(title, { locale })]
+        : ask && !has(askedBy)
+          ? [render(ask, { locale })]
+          : [],
+    )
+    const topics = open.slice(0, TOPICS).map(({ id, title, ask, askedBy, pages, body }): Topic => ({
+      id,
+      title: render(title, { locale }),
+      ask: has(askedBy) ? ask : undefined,
+      pages,
+      text: readHelp(body, locale, may),
+    }))
+    return { topics, withheld: withheld.slice(0, TOPICS) }
   })
 
   /**

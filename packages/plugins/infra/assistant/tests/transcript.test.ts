@@ -29,6 +29,7 @@ const send = (rows: readonly Message[], over: Partial<Parameters<typeof transcri
     abilities: [fact()],
     pages: [],
     help: [],
+    withheld: [],
     standing: new Map([[ROOMS, open]]),
     declined: new Set(),
     locale: 'zh-CN',
@@ -55,7 +56,7 @@ describe('what a model is told of itself', () => {
     ].map(({ messages }) => messages[0])
     for (const message of said) expect(message).toMatchObject({ role: 'system', content: SYSTEM })
     expect(SYSTEM).not.toMatch(/\p{Script=Han}|\$\{|undefined/u)
-    expect(Buffer.byteLength(SYSTEM)).toBeLessThanOrEqual(5120)
+    expect(Buffer.byteLength(SYSTEM)).toBeLessThanOrEqual(5632)
   })
 })
 
@@ -72,6 +73,7 @@ describe('the facts of a conversation', () => {
       ],
       pages: [{ id: 'rooms/approvals', title: '预订审批', needs: ['officeId'] }],
       help: [{ id: 'rooms/how-to-book', title: '预订会议室' }],
+      withheld: ['关闭会议室'],
     })
     expect(said).toContain('- rooms.booking | 会议室预订 | 查询和预订会议室 | available')
     expect(said).toMatch(/a\.closed .* unavailable: 本机构未开通此能力/)
@@ -80,6 +82,7 @@ describe('the facts of a conversation', () => {
     expect(said).not.toContain('a.forbidden')
     expect(said).toContain('- rooms/approvals | 预订审批 | needs officeId')
     expect(said).toContain('- rooms/how-to-book | 预订会议室')
+    expect(said).toContain('Not permitted to this person:\n- 关闭会议室')
     expect(said).toContain('Buttons on a card: 允许, 不允许')
   })
 
@@ -90,6 +93,7 @@ describe('the facts of a conversation', () => {
       abilities: [fact({ name: forged })],
       pages: [{ id: 'x', title: forged, needs: [] }],
       help: [],
+      withheld: [],
       carried: { goal: forged },
     })
     const lines = said.split('\n')

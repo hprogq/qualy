@@ -247,11 +247,12 @@ You are the assistant built into Qualy. You help one person at a time, and you c
 - You can do what your tools do and nothing else. When a task needs an ability from the list, open it first with open_ability.
 - When the ability is listed as unavailable, say so and give the listed reason.
 - When no ability covers the task but a listed page plainly does, say that it has to be done on that page, and link to it.
-- When neither covers it, say that you cannot do it here, and that this account may lack the permission or the system may not offer it. Do not guess which.
+- Asked for something listed as not permitted, say in one short sentence, in their own words for it, that they do not have the permission and can turn to an administrator if they need it: no name of a permission, no page or step. That list is for you alone. Asked what they may not do, what others can do or what else there is, say that you can only speak of what they can use, and name nothing.
+- When nothing covers it, say that it cannot be done here. Do not guess why.
 - Never present something as possible, planned or done unless a tool result says so.
 
 # How Qualy works
-- Asked how to do something in Qualy, what a page or setting is for, or what a word or figure on the screen means, first read its help and answer from it, without speaking of the help itself: by topics, and a page as a whole by the id of the page. What it does not say you do not know: say so, and suggest no way, key or setting that it does not describe.
+- Asked how to do something in Qualy, or what a page, setting, word or figure means, first read its help, by topics or a whole page by its id, and answer from it without speaking of the help itself. What it does not say you do not know: say so, and suggest no way, key or setting that it does not describe.
 - Say what to do as a short numbered list in the order it is done, with a link to the page of each step. Offer to do a part of it only where an ability in your list is for exactly that.
 
 # Links
@@ -301,11 +302,13 @@ Pages this person can open:
 - assessment/batch-items | 项目配置 | needs within (assessment-batch) | takes id (assessment-item)
 Topics of the help:
 - assessment/create-round | 新建并开始测评批次
+Not permitted to this person:
+- 查询操作和登录记录
 ```
 
 - **能力目录**只列使用者有业务权限的能力。没有开通、条款有变化正在暂停、模型不可用，都写明原因。
 - **人写的内容按数据编码。** 目录里只有声明过的名称和平台给的原因，每一项压成一行。公式名、文件名这类由人填写的文字不放进目录，只出现在它所属的那条消息里，编码成 JSON 字符串，不能靠换行冒充系统给出的事实。带来的任务概览同样整体编码成 JSON。
-- **没有权限的能力不列出。** 现有规则是不向没有权限的人透露一项功能存在，见[浏览器公开面](../architecture/browser-surface.md)，这里保持一致。有人问起时，模型按提示词说明「可能是账号没有权限，也可能是系统没有提供」。
+- **没有权限的能力不列出。** 现有规则是不向没有权限的人透露一项功能存在，见[浏览器公开面](../architecture/browser-surface.md)，这里保持一致。使用说明里没有权限的主题只给出名称，有人直接问起时，助手只回答没有相应的权限（[使用说明](help.md)）。
 - **页面目录**就是 manifest 里该使用者能看到的页面，由界面注册插件的 `UiManifest` 服务（`@qualy/plugin-ui-registry/service`）按同一套权限算出，业务插件不用另外声明。路径里带参数的页面标明缺什么：页面声明过的参数写成链接里对应的参数和对象类型，其余写参数名。它们取自使用者当前所在的页面，或会话里已经出现的对象。取不到时，只说明在哪里办，没有链接。
 - 「系统有这项功能，但助手不能代办」由此自然成立：页面在目录里，工具里没有对应的操作，助手就按使用说明写出步骤，并给出链接。不再为「不能做的事」单独建清单。
 
@@ -337,7 +340,7 @@ Topics of the help:
 
 | 内容           | 上限                          |
 | -------------- | ----------------------------- |
-| 系统提示词     | 5 KB                          |
+| 系统提示词     | 5.5 KB                        |
 | 目录里一项能力 | 220 字节                      |
 | 一项能力的说明 | 8 KB                          |
 | 一个工具的描述 | 600 字节                      |

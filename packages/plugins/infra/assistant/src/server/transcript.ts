@@ -88,6 +88,7 @@ export const transcript = (input: {
   readonly abilities: readonly AbilityFact[]
   readonly pages: readonly PageFact[]
   readonly help: readonly HelpFact[]
+  readonly withheld: readonly string[]
   /** what this conversation went on from */
   readonly carried?: Summary | undefined
   readonly catalog: AbilityCatalog
@@ -96,7 +97,8 @@ export const transcript = (input: {
   readonly declined: ReadonlySet<string>
   readonly locale: SupportedLocale
 }): Transcript => {
-  const { rows, abilities, pages, help, carried, catalog, standing, declined, locale } = input
+  const { rows, abilities, pages, help, withheld, carried, catalog, standing, declined, locale } =
+    input
   const usable = (code: string) => catalog.abilities.has(code) && !!standing.get(code)?.usable
   const readable = (code: string | undefined): code is string =>
     code !== undefined && usable(code) && !!standing.get(code)?.allowed && !declined.has(code)
@@ -170,7 +172,7 @@ export const transcript = (input: {
     Prompt.makeMessage('user', {
       content: [
         Prompt.makePart('text', {
-          text: facts({ locale, abilities, pages, help, carried: brought }),
+          text: facts({ locale, abilities, pages, help, withheld, carried: brought }),
         }),
       ],
     }),

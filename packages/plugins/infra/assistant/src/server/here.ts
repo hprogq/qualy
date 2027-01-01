@@ -103,7 +103,7 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
   const listed = (words: readonly Text[]) =>
     new Intl.ListFormat(locale, { type: 'conjunction' }).format(words.map(say))
   // how the page is used is always something to ask about, where that is told
-  const help = opened ? yield* conversations.help(principal, locale, [opened]) : []
+  const help = opened ? (yield* conversations.help(principal, locale, [opened])).topics : []
   const title = opened?.title ?? ''
   const told = help.length
     ? [

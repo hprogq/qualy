@@ -540,6 +540,8 @@ describe.runIf(postgresAvailable)('a turn', () => {
         expect(linked(view)).toMatchObject([{ page: 'rooms/list' }])
         const [first, second, third, fourth] = provider.requests
         expect(JSON.stringify(first)).toContain(`- ${BOOKING_HELP} | 预订会议室`)
+        // what they may not do is known by its name, and by nothing else of it
+        expect(JSON.stringify(first)).toContain('- 关闭会议室')
         expect(JSON.stringify(first)).not.toContain('rooms/how-to-close')
         const read = sent(second!).said.at(-1)!
         expect(read).toContain('press “新建预订”.')

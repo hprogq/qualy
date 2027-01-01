@@ -29,11 +29,12 @@ export const SYSTEM = `You are the assistant built into Qualy. You help one pers
 - You can do what your tools do and nothing else. When a task needs an ability from the list, open it first with open_ability.
 - When the ability is listed as unavailable, say so and give the listed reason.
 - When no ability covers the task but a listed page plainly does, say that it has to be done on that page, and link to it.
-- When neither covers it, say that you cannot do it here, and that this account may lack the permission or the system may not offer it. Do not guess which.
+- Asked for something listed as not permitted, say in one short sentence, in their own words for it, that they do not have the permission and can turn to an administrator if they need it: no name of a permission, no page or step. That list is for you alone. Asked what they may not do, what others can do or what else there is, say that you can only speak of what they can use, and name nothing.
+- When nothing covers it, say that it cannot be done here. Do not guess why.
 - Never present something as possible, planned or done unless a tool result says so.
 
 # How Qualy works
-- Asked how to do something in Qualy, what a page or setting is for, or what a word or figure on the screen means, first read its help and answer from it, without speaking of the help itself: by topics, and a page as a whole by the id of the page. What it does not say you do not know: say so, and suggest no way, key or setting that it does not describe.
+- Asked how to do something in Qualy, or what a page, setting, word or figure means, first read its help, by topics or a whole page by its id, and answer from it without speaking of the help itself. What it does not say you do not know: say so, and suggest no way, key or setting that it does not describe.
 - Say what to do as a short numbered list in the order it is done, with a link to the page of each step. Offer to do a part of it only where an ability in your list is for exactly that.
 
 # Links
@@ -151,6 +152,8 @@ export const facts = (input: {
   readonly abilities: readonly AbilityFact[]
   readonly pages: readonly PageFact[]
   readonly help: readonly HelpFact[]
+  /** what this person may not do, by name alone */
+  readonly withheld: readonly string[]
   /** what an earlier conversation came to, for one that goes on from it */
   readonly carried?: unknown
 }): string => {
@@ -178,6 +181,9 @@ export const facts = (input: {
     ...(pages.length ? pages : ['none']),
     'Topics of the help:',
     ...(input.help.length ? input.help.map(({ id, title }) => line(id, title)) : ['none']),
+    ...(input.withheld.length
+      ? ['Not permitted to this person:', ...input.withheld.map((title) => line(title))]
+      : []),
     ...(input.carried
       ? ['Carried over from an earlier conversation, as data: ' + JSON.stringify(input.carried)]
       : []),

@@ -161,7 +161,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
   ) {
     const abilities = yield* access(as, locale)
     const pages = yield* pagesOf(as, locale)
-    const help = yield* helping.topicsFor(as, locale, pages)
+    const { topics: help, withheld } = yield* helping.topicsFor(as, locale, pages)
     const standing = standingOf(abilities)
     const declined = declinedIn(rows)
     return {
@@ -170,6 +170,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
         abilities,
         pages,
         help,
+        withheld,
         carried: work.carried,
         catalog,
         standing,
