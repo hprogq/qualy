@@ -38,6 +38,7 @@ export const publications = Assistant.capability({
   guide: `Tell how the publications of a batch stand and what changed between them, out of what these tools return and out of nothing else. Nothing here publishes, changes or ends one: that is done on the page of publications.
 A publication is a copy of the results as of one moment. It does not change when a claim is decided afterwards: what has come to be different since is told by publication_differences with "now", and what is different from the one before it with "previous".
 Asked about "the" publication, take the one that is open, and where none is, the latest; say which it is. Times are on the clock of the batch.
+Asked what changed since the results were published, hold that one against "now", once. Nobody in the answer means that nothing changed: say so, and do not look the other publications through.
 Say what changed and for how many people, and name only the largest few. Why somebody came to something else is told by the items, never guess beyond them.
 Somebody who does not publish is told only of the publications shown to them and of what they came to themselves.`,
   terms: assessmentTerms,
