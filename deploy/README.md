@@ -138,11 +138,11 @@ sudo qualy tenant list
 ## Upgrading
 
 ```sh
-# load the new release's three images, then:
+# load the new release's image, then:
 deploy/upgrade.sh <new>
 ```
 
-It checks that the images are here and that the host has room for two colors
+It checks that the image is here and that the host has room for two colors
 at once (`QUALY_UPGRADE_MIN_MEMORY_MB`, `QUALY_UPGRADE_MIN_DISK_MB`), backs up
 to `QUALY_BACKUP_ROOT`, runs the deploy job for the new release, starts the
 idle color on it and waits until it is ready, points the edge at it and asks
