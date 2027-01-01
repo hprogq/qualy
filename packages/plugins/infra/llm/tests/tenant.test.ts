@@ -397,16 +397,19 @@ it.runIf(postgresAvailable)(
         await run(
           db.url,
           Effect.gen(function* () {
-            const { admin } = yield* seed('person')
+            const { admin, reader } = yield* seed('person')
             const features = yield* LlmFeatures
             const code = feature.code
             const { digest } = yield* features.admin.preview(admin, enableSettings, 'zh-CN')
             yield* features.admin.change(admin, { ...enableSettings, digest }, 'zh-CN')
+            // whoever administers AI is held by no limit of their own; the reader is
+            const all = yield* features.admin.preview(admin, { kind: 'everyone' }, 'zh-CN')
+            yield* features.admin.change(admin, { kind: 'everyone', digest: all.digest }, 'zh-CN')
             yield* features.info(
-              admin,
+              reader,
               code,
               'zh-CN',
-              (yield* features.info(admin, code, 'zh-CN')).digest,
+              (yield* features.info(reader, code, 'zh-CN')).digest,
             )
             const spent = (userId: string | null, days: number, micros: number) =>
               runSql(sql`
@@ -419,7 +422,7 @@ it.runIf(postgresAvailable)(
               Stream.runDrain(
                 model.streamTurn({
                   feature: code,
-                  as: admin,
+                  as: reader,
                   prompt: Prompt.make('test'),
                   tools: [],
                   maxOutputTokens: 256,
@@ -432,9 +435,9 @@ it.runIf(postgresAvailable)(
             // what others spent, what nobody waited for and what is long ago are not theirs
             yield* spent(randomUUID(), 1, 5_000_000)
             yield* spent(null, 1, 5_000_000)
-            yield* spent(admin.userId, 40, 5_000_000)
+            yield* spent(reader.userId, 40, 5_000_000)
             expect(reasonOf(yield* turn)).toBeNull()
-            yield* spent(admin.userId, 1, 999_999)
+            yield* spent(reader.userId, 1, 999_999)
             expect(reasonOf(yield* turn)).toBe('person-budget')
           }),
           {

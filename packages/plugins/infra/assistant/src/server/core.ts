@@ -15,7 +15,6 @@ import {
   type OperationHandler,
   type ReadHandler,
 } from '../capability.ts'
-import { USE } from '../permissions.ts'
 import { FEATURE, latest, owned, refuse, type Message } from './db.ts'
 import { isToRead, type Filed } from './files/told.ts'
 import { makeHelp } from './help.ts'
@@ -76,7 +75,7 @@ export const makeCore = Effect.fn('Assistant.core')(function* (declared: readonl
     Effect.catchIf(withDb(task), (e): e is QueryFailed => e instanceof QueryFailed, Effect.die)
   const requireAccess = (as: Principal, lock: boolean | 'write' = false) =>
     Effect.gen(function* () {
-      yield* rbac.require(as, USE)
+      yield* features.requireEntry(as)
       if (!(yield* features.check(as, FEATURE, lock))) return yield* refuse('unavailable')
     })
   /**

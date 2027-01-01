@@ -159,12 +159,14 @@ describe.runIf(postgresAvailable)('what AI is used for', () => {
             const { admin, reader } = yield* seed('reach')
             const { admin: api } = yield* LlmFeatures
             // one nobody uses in person is open to nobody in particular
+            const open = {
+              everyone: false,
+              people: 1,
+              roles: [{ id: expect.any(String), name: 'ai', people: 1 }],
+            }
             expect(yield* api.reach(admin)).toEqual([
-              {
-                code: booking.code,
-                people: 1,
-                roles: [{ id: expect.any(String), name: 'ai', people: 1 }],
-              },
+              { code: feature.code, ...open },
+              { code: booking.code, ...open },
             ])
             expect(yield* Effect.flip(api.reach(reader))).toMatchObject({ _tag: 'ACCESS_DENIED' })
           }),

@@ -84,6 +84,18 @@ export const featureHandlers = HttpApiBuilder.group(Api.local(featuresApi), 'llm
         return { ok: true as const }
       }),
     )
+    .handle('limitAllowance', ({ params, payload }) =>
+      Effect.gen(function* () {
+        const personal = yield* PersonalAllowances
+        yield* personal.limit(yield* CurrentUser, params.userId, payload.limited)
+        return { ok: true as const }
+      }),
+    )
+    .handle('exempted', ({ query }) =>
+      Effect.gen(function* () {
+        return yield* (yield* PersonalAllowances).exempted(yield* CurrentUser, query)
+      }),
+    )
     .handle('notice', ({ params }) =>
       Effect.gen(function* () {
         return yield* (yield* LlmFeatures).info(

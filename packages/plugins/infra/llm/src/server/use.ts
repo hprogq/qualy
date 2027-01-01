@@ -8,6 +8,7 @@ import { MANAGE } from '../permissions.ts'
 import { capabilitiesIn, serviceIn, type AiFeature, type AiUse, type OnDays } from '../plugin.ts'
 import { LlmTenantUnavailable } from '../tenant-errors.ts'
 import { shareOf } from './calls.ts'
+import { load } from './conditions.ts'
 import type { LlmSettings } from './config.ts'
 import { callsByDay } from './db.ts'
 
@@ -81,13 +82,18 @@ export const makeUse = Effect.fn('Llm.makeUse')(function* (
   const reach = (as: Principal) =>
     Effect.gen(function* () {
       yield* rbac.require(as, MANAGE)
-      const used = caps.flatMap((c) => (c.kind === 'conversation' ? [c] : []))
+      // the service is asked for on its own as well: who may come in at all
+      const used = [...(root ? [root] : []), ...caps].flatMap((c) =>
+        c.kind === 'background' ? [] : [c],
+      )
       const counted = yield* rbac.countPeopleWith(
         as.tenantId,
         used.map(({ permission }) => permission),
       )
+      const everyone = !!root && (yield* safe(load(as.tenantId, root.code)))?.openToAll === true
       return used.map(({ code, permission }) => ({
         code,
+        everyone: everyone && permission === root.permission,
         ...(counted.get(permission) ?? { people: 0, roles: [] }),
       }))
     })

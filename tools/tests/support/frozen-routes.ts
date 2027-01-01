@@ -101,6 +101,8 @@ export const FROZEN_ROUTES = [
   'GET /llm/allowance',
   'GET /llm/allowances/{userId}',
   'POST /llm/allowances/{userId}/resets',
+  'PUT /llm/allowances/{userId}/limit',
+  'GET /llm/settings/exempted',
 
   'GET /iam/self',
   'GET /iam/self/entrances',

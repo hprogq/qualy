@@ -24,6 +24,7 @@ import { entities } from './db/entities.ts'
 import { MANAGE, permissions } from './permissions.ts'
 import { featureLayer } from './server/features.ts'
 import { featureHandlers } from './server/http.ts'
+import { openingLayer } from './server/opening.ts'
 import { personalLayer } from './server/personal.ts'
 import { featuresApi } from './api.ts'
 import { Ai } from './plugin.ts'
@@ -125,7 +126,7 @@ const plugin = Plugin.define(
       featureLayer,
     ),
   ),
-  Plugin.layer(personalLayer),
+  Plugin.layer(Layer.mergeAll(personalLayer, openingLayer)),
   ...helpTopics,
 )
 

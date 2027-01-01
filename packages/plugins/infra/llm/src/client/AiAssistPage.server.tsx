@@ -4,8 +4,8 @@ import { renderRequest } from '@qualy/web-rsc/request'
 import AiAssistPage from './AiAssistPage.tsx'
 import { llmApi } from './api.ts'
 import { OverviewWaiting } from './overview/OverviewWaiting.tsx'
-import { changesRead, zoned } from './reads.ts'
-import { AGREEMENT, CHANGES } from './stage.ts'
+import { changesRead, exemptedRead, zoned } from './reads.ts'
+import { AGREEMENT, CHANGES, PEOPLE } from './stage.ts'
 
 // The institution's AI settings as a server draws them
 // (docs/adr/0012-rsc-data-mode.md): how it stands, and whatever the page that
@@ -19,6 +19,7 @@ export default function AiAssist() {
     const { url, zone } = renderRequest()
     const view = url.searchParams.get('view') ?? ''
     const changes = changesRead()
+    const exempted = exemptedRead()
     return {
       page: <AiAssistPage />,
       reads: [
@@ -35,6 +36,13 @@ export default function AiAssist() {
           ? [
               reads.pages('changes', changes, 'pages', (client) =>
                 client.llmFeatures.changes(changes),
+              ),
+            ]
+          : []),
+        ...(view === PEOPLE
+          ? [
+              reads.pages('exempted', exempted, 'pages', (client) =>
+                client.llmFeatures.exempted(exempted),
               ),
             ]
           : []),

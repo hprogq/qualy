@@ -40,4 +40,13 @@ export const AllowanceReset = AuditAction.define({
     used: Schema.Int,
   }),
 })
-export const llmActions = [AdministrationChanged, AllowanceReset] as const
+/** somebody is held by a limit of their own again, or no longer */
+export const AllowanceLimited = AuditAction.define({
+  code: 'llm.allowance.limit',
+  target: 'auth.user',
+  version: 1,
+  area: aiArea,
+  name: text(m.audit_limit),
+  details: Schema.Struct({ limited: Schema.Boolean }),
+})
+export const llmActions = [AdministrationChanged, AllowanceReset, AllowanceLimited] as const

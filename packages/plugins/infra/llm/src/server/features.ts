@@ -1,13 +1,14 @@
 import { Clock, Context, Effect, Layer } from 'effect'
 import { transaction, withDatabase, QueryFailed, type Orm } from '@qualy/plugin-database/server'
 import type { Principal } from '@qualy/rbac-contract'
-import { Rbac } from '@qualy/rbac-contract/effect'
+import { AccessDenied, Rbac } from '@qualy/rbac-contract/effect'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { capabilitiesIn, FeatureCatalog, serviceIn, type AiFeature } from '../plugin.ts'
 import type { DataClass } from '../profiles.ts'
 import { LlmTenantUnavailable, LlmTenantNoticeChanged } from '../tenant-errors.ts'
 import { bodyDigest } from './disclosure.ts'
-import { db, lockTenant } from './db.ts'
+import { MANAGE } from '../permissions.ts'
+import { db, exemptionOf, lockTenant } from './db.ts'
 import { inForce, LlmConfig, type LlmSettings } from './config.ts'
 import {
   asOf,
@@ -69,11 +70,54 @@ export const makeFeatures = Effect.gen(function* () {
         .$if(lock, (q) => q.forShare())
         .executeTakeFirst(),
     )
+  /**
+   * Whether somebody may do what stands under this permission: by a role, or
+   * because their institution opened the service to everybody. Only what the
+   * service itself asks for is opened by that; an ability that asks for more
+   * is used by whoever a role gives it to.
+   */
+  const holdsFor = Effect.fnUntraced(function* (as: Principal, permission: string) {
+    if (yield* rbac.hasPermission(as, permission)) return true
+    if (permission !== root?.permission) return false
+    const row = yield* load(as.tenantId, root.code)
+    return row?.enabled === true && row.openToAll
+  })
+  const require = Effect.fnUntraced(function* (as: Principal, permission: string) {
+    if (!(yield* holdsFor(as, permission)))
+      return yield* new AccessDenied({ reason: `missing ${permission}` })
+  })
   /** nobody uses a background ability in person, whatever they may do */
   const mayUse = (as: Principal, feature: AiFeature) =>
-    feature.kind === 'background'
-      ? Effect.succeed(false)
-      : rbac.hasPermission(as, feature.permission)
+    feature.kind === 'background' ? Effect.succeed(false) : holdsFor(as, feature.permission)
+  /** the same once for each permission, for whoever asks about many abilities */
+  const mayUseAny = (as: Principal) => {
+    const known = new Map<string, boolean>()
+    return Effect.fnUntraced(function* (feature: AiFeature) {
+      if (feature.kind === 'background') return false
+      const { permission } = feature
+      if (!known.has(permission)) known.set(permission, yield* holdsFor(as, permission))
+      return known.get(permission)!
+    })
+  }
+  /** may this person use the service here at all, whatever is still to be read or confirmed? */
+  const enters = (as: Principal) =>
+    safe(root === undefined ? Effect.succeed(false) : holdsFor(as, root.permission))
+  const requireEntry = (as: Principal) =>
+    root === undefined
+      ? Effect.fail(new AccessDenied({ reason: 'there is no service here' }))
+      : safe(require(as, root.permission))
+  /**
+   * Why no limit of their own holds somebody, if none does: they administer AI
+   * here and could set their own use back at any time, or an administrator
+   * let them.
+   */
+  const unlimited = (as: Principal) =>
+    safe(
+      Effect.gen(function* () {
+        if (yield* rbac.hasPermission(as, MANAGE)) return 'manager' as const
+        return (yield* exemptionOf(as)) ? ('granted' as const) : null
+      }),
+    )
   // A shared lock holds the feature open for the caller's short write transaction.
   const check = (as: Principal, code: string, lock: boolean | 'write' = false) =>
     safe(
@@ -101,7 +145,7 @@ export const makeFeatures = Effect.gen(function* () {
           const config = current.get(code)
           if (config?.feature.kind !== 'service') return yield* new LlmTenantUnavailable()
           const row = yield* load(as.tenantId, code, true)
-          yield* rbac.require(as, config.feature.permission)
+          yield* require(as, config.feature.permission)
           if (!row?.enabled || !covers(decode(row.conditions), config.terms))
             return yield* new LlmTenantUnavailable()
           const conditions = config.explain(locale)
@@ -132,9 +176,10 @@ export const makeFeatures = Effect.gen(function* () {
   const deployment = Effect.fn('LlmFeatures.deployment')(function* (as: Principal, code: string) {
     const config = current.get(code)
     if (config?.feature.kind !== 'service') return yield* new LlmTenantUnavailable()
-    yield* rbac.require(as, config.feature.permission)
+    const { permission } = config.feature
     return yield* safe(
       Effect.gen(function* () {
+        yield* require(as, permission)
         const row = yield* load(as.tenantId, code)
         const details = institution(row)
         if (!row?.enabled || !covers(decode(row.conditions), config.terms) || !details)
@@ -295,12 +340,12 @@ export const makeFeatures = Effect.gen(function* () {
    * told of nothing else, not even that there is such an ability.
    */
   const standing = Effect.fn('LlmFeatures.standing')(function* (
-    as: Principal,
     ability: AiFeature,
     config: Ready | undefined,
     row: Row,
+    may: ReturnType<typeof mayUseAny>,
   ): Effect.fn.Return<AbilityState, QueryFailed, Orm> {
-    if (!(yield* mayUse(as, ability))) return 'forbidden'
+    if (!(yield* may(ability))) return 'forbidden'
     if (!row?.enabled) return 'closed'
     if (!config) return 'unsupported'
     return holds(row, config) ? 'open' : 'paused'
@@ -309,18 +354,19 @@ export const makeFeatures = Effect.gen(function* () {
     safe(
       Effect.gen(function* () {
         const parent = current.get(service)
+        const may = mayUseAny(as)
         const row = yield* load(as.tenantId, service, lock)
         const active =
           !!parent &&
           !!row?.enabled &&
           covers(decode(row.conditions), parent.terms) &&
-          (yield* mayUse(as, parent.feature))
+          (yield* may(parent.feature))
         const items = []
         for (const cap of capabilities(service)) {
           const grant = yield* seen(as, cap.code, lock)
           const institution = yield* load(as.tenantId, cap.code, lock)
           const scope = scopeFor(cap.code, institution)
-          const state = yield* standing(as, cap, scope?.config, institution)
+          const state = yield* standing(cap, scope?.config, institution, may)
           const usable = active && state === 'open'
           const allowed = !!(scope && grant && covers(decode(grant.conditions), scope.terms))
           const providers = scope ? reached(scope.service, [scope.config], locale) : []
@@ -381,7 +427,7 @@ export const makeFeatures = Effect.gen(function* () {
           yield* lockTenant(as.tenantId)
           if (!root || !capabilities(service).some((c) => c.code === code))
             return yield* new LlmTenantUnavailable()
-          yield* rbac.require(as, root.permission)
+          yield* require(as, root.permission)
           yield* db.query((k) =>
             k
               .deleteFrom('LlmUserNotice')
@@ -400,6 +446,9 @@ export const makeFeatures = Effect.gen(function* () {
   }
   return {
     admin,
+    enters,
+    requireEntry,
+    unlimited,
     access,
     validate,
     permit,

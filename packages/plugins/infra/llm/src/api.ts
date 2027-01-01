@@ -59,6 +59,9 @@ export const ChangeKind = Schema.Literals([
   'close',
   'details',
   'reconfirm',
+  // who may use it: everybody here, or whoever a role gives it to
+  'everyone',
+  'roles',
 ])
 const names = Schema.Array(Schema.String)
 const providerInfo = Schema.Struct({
@@ -147,6 +150,8 @@ const state = Schema.Struct({
 const settings = Schema.Struct({
   service: state,
   details: Schema.NullOr(details),
+  /** everybody here may use it, whatever roles they have */
+  everyone: Schema.Boolean,
   /** who runs this deployment; null where it does not say */
   operator: Schema.NullOr(Schema.Struct({ name: Schema.String, contact: Schema.String })),
   version: Schema.String,
@@ -192,6 +197,20 @@ const share = Schema.Struct({
   backOn: Schema.NullOr(Schema.String),
 })
 export type ShareView = typeof share.Type
+/** the same of one person, and why no limit of their own holds them, where none does */
+const personal = Schema.Struct({
+  ...share.fields,
+  unlimited: Schema.NullOr(Schema.Literals(['manager', 'granted'])),
+})
+export type PersonalView = typeof personal.Type
+const exempted = Schema.Struct({
+  id: uuidInput,
+  displayName: Schema.String,
+  businessNo: Schema.NullOr(Schema.String),
+  since: Schema.String,
+  by: Schema.String,
+})
+export type ExemptedRow = typeof exempted.Type
 const use = Schema.Struct({
   /** when each of the days began, on the calendar that was asked for; the last is today */
   starts: Schema.Array(Schema.Int),
@@ -212,6 +231,8 @@ const use = Schema.Struct({
 /** who a capability is open to, by the roles that let them use it */
 const reach = Schema.Struct({
   code,
+  /** and to everybody else as well, whatever roles they have */
+  everyone: Schema.Boolean,
   people: Schema.Int,
   roles: Schema.Array(Schema.Struct({ id: uuidInput, name: Schema.String, people: Schema.Int })),
 })
@@ -286,12 +307,12 @@ export const featuresApi = HttpApiGroup.make('llmFeatures').add(
   }).middleware(Authenticated),
   // what the reader has used themselves; null where there is nothing for them to use
   HttpApiEndpoint.get('ownAllowance', '/llm/allowance', {
-    success: Schema.Struct({ allowance: Schema.NullOr(share) }),
+    success: Schema.Struct({ allowance: Schema.NullOr(personal) }),
     error: errors,
   }).middleware(Authenticated),
   HttpApiEndpoint.get('personAllowance', '/llm/allowances/:userId', {
     params: Schema.Struct({ userId: uuidInput }),
-    success: Schema.Struct({ allowance: Schema.NullOr(share) }),
+    success: Schema.Struct({ allowance: Schema.NullOr(personal) }),
     error: [LlmPersonNotFound, ...errors],
   }).middleware(Authenticated),
   // from now on, as if they had used nothing: what the institution used stands
@@ -299,6 +320,19 @@ export const featuresApi = HttpApiGroup.make('llmFeatures').add(
     params: Schema.Struct({ userId: uuidInput }),
     success: Schema.Struct({ ok: Schema.Literal(true) }),
     error: [LlmPersonNotFound, ...errors],
+  }).middleware(Authenticated),
+  // whether a limit of their own holds them, besides the institution's
+  HttpApiEndpoint.put('limitAllowance', '/llm/allowances/:userId/limit', {
+    params: Schema.Struct({ userId: uuidInput }),
+    payload: Schema.Struct({ limited: Schema.Boolean }),
+    success: Schema.Struct({ ok: Schema.Literal(true) }),
+    error: [LlmPersonNotFound, ...errors],
+  }).middleware(Authenticated),
+  // the ones an administrator let go past it, the latest first
+  HttpApiEndpoint.get('exempted', '/llm/settings/exempted', {
+    query: Schema.Struct(pageQuery),
+    success: pageOf(exempted),
+    error: [AccessDenied, BadRequest],
   }).middleware(Authenticated),
   HttpApiEndpoint.get('notice', '/llm/features/:code/notice', {
     params: Schema.Struct({ code }),

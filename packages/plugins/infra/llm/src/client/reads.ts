@@ -7,5 +7,7 @@ export const changesRead = (cursor?: string) => ({
   query: { limit: CHANGES, ...(cursor === undefined ? {} : { cursor }) },
 })
 
+export const exemptedRead = changesRead
+
 /** use is counted by the days of whoever reads it */
 export const zoned = (zone: string) => ({ query: { zone } })

@@ -50,7 +50,8 @@ import { OverviewSheet } from './overview/OverviewSheet.tsx'
 import { OverviewWaiting } from './overview/OverviewWaiting.tsx'
 import { zoned } from './reads.ts'
 import { useSettingsChange } from './settings-change.ts'
-import { AGREEMENT, CHANGES, type Stage, stageOf, waitsFor } from './stage.ts'
+import { PeopleSheet } from './people/PeopleSheet.tsx'
+import { AGREEMENT, CHANGES, PEOPLE, type Stage, stageOf, waitsFor } from './stage.ts'
 import { ReadDialog, TermsDialog } from './Terms.tsx'
 import { abilityUpdate, serviceUpdate } from './update-words.ts'
 import * as m from '#messages'
@@ -125,7 +126,10 @@ function Settings({ settings }: { settings: SettingsView }) {
   const named = (change: SettingsChange | null) =>
     capabilities.find(({ code }) => code === change?.capabilities?.[0])
   const ability = capabilities.find(({ code }) => code === view)
-  const page = view === AGREEMENT || view === CHANGES ? view : (ability?.code ?? '')
+  const page =
+    view === AGREEMENT || view === CHANGES || (view === PEOPLE && stage !== 'before')
+      ? view
+      : (ability?.code ?? '')
   const show = (next: string) => setView(next)
 
   const timesOf = ({ code }: CapabilityState) =>
@@ -235,6 +239,14 @@ function Settings({ settings }: { settings: SettingsView }) {
               chosen={page === ''}
               onPick={() => show('')}
             />
+            {stage !== 'before' && (
+              <ContentsLine
+                id={PEOPLE}
+                name={m.view_people()}
+                chosen={page === PEOPLE}
+                onPick={() => show(PEOPLE)}
+              />
+            )}
             <ContentsLine
               id={AGREEMENT}
               name={m.view_agreement()}
@@ -274,7 +286,9 @@ function Settings({ settings }: { settings: SettingsView }) {
                 ? m.view_agreement()
                 : page === CHANGES
                   ? m.view_changes()
-                  : m.view_overview())
+                  : page === PEOPLE
+                    ? m.view_people()
+                    : m.view_overview())
             }
             contentsLabel={m.page_choose()}
             {...(ability !== undefined
@@ -315,6 +329,11 @@ function Settings({ settings }: { settings: SettingsView }) {
             <AgreementSheet settings={settings} onEdit={() => edit(true)} />
           ) : page === CHANGES ? (
             <ChangesSheet onTerms={terms} />
+          ) : page === PEOPLE ? (
+            <PeopleSheet
+              everyone={settings.everyone}
+              reach={reach.isError ? null : reach.data?.find(({ code }) => code === service.code)}
+            />
           ) : (
             <OverviewSheet
               settings={settings}

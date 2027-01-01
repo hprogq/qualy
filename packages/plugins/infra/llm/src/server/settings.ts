@@ -229,6 +229,7 @@ export const settingsReader = Effect.fn('Llm.settingsReader')(function* (
         return {
           service,
           details: institution(above),
+          everyone: above?.openToAll === true,
           operator: deployment.operator
             ? { name: deployment.operator.name, contact: deployment.operator.contact }
             : null,

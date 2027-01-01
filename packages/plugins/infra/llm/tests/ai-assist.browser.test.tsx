@@ -96,6 +96,7 @@ const provider: ProviderView = {
 const view = (over: Partial<SettingsView> = {}): SettingsView => ({
   service: state({ code: 'assistant', name: '助手' }),
   details,
+  everyone: false,
   operator,
   version: '1',
   providers: [provider],
@@ -126,6 +127,7 @@ const lately = (over: Partial<UseView> = {}): UseView => ({
 const reached: readonly ReachView[] = [
   {
     code: 'test.rooms',
+    everyone: false,
     people: 5,
     roles: [
       { id: SOURCE, name: '行政', people: 4 },
@@ -160,6 +162,7 @@ const show = (
         reach: () => Effect.succeed(reached),
         agreement: () => Effect.succeed({ body: AGREEMENT, version: '1' }),
         changes: () => Effect.succeed({ items: [], nextCursor: null }),
+        exempted: () => Effect.succeed({ items: [], nextCursor: null }),
         previewSettings: () => Effect.never,
         changeSettings: () => Effect.never,
         snapshot: () => Effect.never,
@@ -843,4 +846,74 @@ it('says on the first page of the application where AI stands', async () => {
   expect(await told({ service: service({ state: 'paused' }), needsAttention: true })).toBe('已暂停')
   expect(await told({ service: off })).toBe('已停用')
   expect(await told({ service: off, details: null })).toBe('未启用')
+})
+
+describe('who may use it', () => {
+  const people = '/organization/ai?view=people'
+  const service = { ...reached[0]!, code: 'assistant', people: 72 }
+
+  it('is opened to everybody once that is confirmed', async () => {
+    const changeSettings = vi.fn(() => Effect.succeed({ changed: true } as never))
+    await show(
+      view(),
+      { reach: () => Effect.succeed([service, ...reached]), changeSettings },
+      people,
+    )
+    const roles = page.getByRole('radio', { name: /仅限有权限的角色/ })
+    await expect.element(roles).toBeChecked()
+    await expect.element(page.getByText('现有 72 人')).toBeVisible()
+    const everyone = page.getByRole('radio', { name: /本机构全体用户/ })
+    await everyone.click()
+    // it stands as it is until somebody says so
+    await page.getByRole('alertdialog').getByRole('button', { name: '取消' }).click()
+    await expect.element(roles).toBeChecked()
+    await everyone.click()
+    expect(changeSettings).not.toHaveBeenCalled()
+    await page.getByRole('alertdialog').getByRole('button', { name: '开放' }).click()
+    await vi.waitFor(() =>
+      expect(changeSettings).toHaveBeenCalledWith({ payload: { kind: 'everyone' } }),
+    )
+  })
+
+  it('lists whom no limit of their own holds, and holds them again', async () => {
+    let items = [
+      {
+        id: SOURCE,
+        displayName: '林知远',
+        businessNo: '2023001',
+        since: '2026-12-22T13:30:00.000Z',
+        by: '张三',
+      },
+    ]
+    const limitAllowance = vi.fn(() =>
+      Effect.sync(() => {
+        items = []
+        return { ok: true as const }
+      }),
+    )
+    await show(
+      view({ everyone: true }),
+      { exempted: () => Effect.sync(() => ({ items, nextCursor: null })), limitAllowance },
+      people,
+    )
+    await expect.element(page.getByRole('radio', { name: /本机构全体用户/ })).toBeChecked()
+    const row = page.getByTestId('ai-exempted')
+    await expect.element(row).toMatchTextContent('林知远')
+    await expect.element(row).toMatchTextContent('2023001')
+    await row.getByRole('button', { name: '恢复限制' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: '恢复限制' }).click()
+    await expect.element(row).not.toBeInTheDocument()
+    expect(limitAllowance).toHaveBeenCalledWith({
+      params: { userId: SOURCE },
+      payload: { limited: true },
+    })
+  })
+
+  it('is not spoken of before AI was ever turned on', async () => {
+    await show(
+      view({ details: null, service: state({ code: 'assistant', enabled: false, state: 'off' }) }),
+    )
+    await expect.element(page.getByText('概览').first()).toBeVisible()
+    await expect.element(page.getByText('使用范围')).not.toBeInTheDocument()
+  })
 })

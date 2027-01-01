@@ -27,6 +27,7 @@ export const waitsFor = ({
 }: CapabilityState): 'all' | 'some' | null =>
   !enabled || !available || added.length === 0 ? null : state === 'paused' ? 'all' : 'some'
 
-/** what a page of this one is about: one of the three, or an ability by its code */
+/** what a page of this one is about: one of these, or an ability by its code */
 export const AGREEMENT = 'agreement'
 export const CHANGES = 'changes'
+export const PEOPLE = 'people'

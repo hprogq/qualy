@@ -104,6 +104,8 @@ export const LlmFeature = defineEntity({
     conditions: accepted(),
     confirmationId: p.uuid().nullable(),
     details: p.json<Record<string, string>>().nullable(),
+    /** of the service: everybody here may use it, whatever roles they have */
+    openToAll: p.boolean().default(false),
     changedAt: p.datetime(),
     changedBy: p.uuid(),
   },
@@ -132,6 +134,17 @@ export const LlmPersonReset = defineEntity({
     resetAt: p.datetime(),
   },
 })
+/** somebody whom no limit of their own holds, only what the institution may spend */
+export const LlmPersonExemption = defineEntity({
+  name: 'LlmPersonExemption',
+  tableName: 'llm_person_exemptions',
+  properties: {
+    tenantId: p.uuid().primary(),
+    userId: p.uuid().primary(),
+    grantedAt: p.datetime(),
+    grantedBy: p.uuid(),
+  },
+})
 // One change to what is open and under which terms. A row is never rewritten:
 // it holds what was shown for it, or names the rows it goes on resting on.
 export const LlmChange = defineEntity({
@@ -158,4 +171,11 @@ export const LlmChange = defineEntity({
     },
   ],
 })
-export const entities = [LlmChange, LlmFeature, LlmUserNotice, LlmPersonReset, LlmCall] as const
+export const entities = [
+  LlmChange,
+  LlmFeature,
+  LlmUserNotice,
+  LlmPersonReset,
+  LlmPersonExemption,
+  LlmCall,
+] as const

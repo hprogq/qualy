@@ -131,6 +131,54 @@ export const resetOf = ({ tenantId, userId }: Required<Spender>) =>
     )
     .pipe(Effect.map((row) => (row === undefined ? null : new Date(row.resetAt))))
 
+/** whether an administrator let them go past a limit of their own */
+export const exemptionOf = ({ tenantId, userId }: Required<Spender>) =>
+  db
+    .query((k) =>
+      k
+        .selectFrom('LlmPersonExemption')
+        .select('userId')
+        .where('tenantId', '=', tenantId)
+        .where('userId', '=', userId)
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+/** true where that was not so before */
+export const putExemption = ({
+  tenantId,
+  userId,
+  at,
+  by,
+}: {
+  tenantId: string
+  userId: string
+  at: Date
+  by: string
+}) =>
+  db
+    .query((k) =>
+      k
+        .insertInto('LlmPersonExemption')
+        .values({ tenantId, userId, grantedAt: at, grantedBy: by })
+        .onConflict((x) => x.columns(['tenantId', 'userId']).doNothing())
+        .returning('userId')
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
+export const dropExemption = ({ tenantId, userId }: { tenantId: string; userId: string }) =>
+  db
+    .query((k) =>
+      k
+        .deleteFrom('LlmPersonExemption')
+        .where('tenantId', '=', tenantId)
+        .where('userId', '=', userId)
+        .returning('userId')
+        .executeTakeFirst(),
+    )
+    .pipe(Effect.map((row) => row !== undefined))
+
 export const putReset = ({
   tenantId,
   userId,

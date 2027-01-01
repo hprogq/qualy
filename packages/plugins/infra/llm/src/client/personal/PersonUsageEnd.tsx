@@ -2,13 +2,13 @@
 import { Button } from '@qualy/ui/button'
 import { FolioPart } from '@qualy/ui/folio'
 import type { PersonContext } from '@qualy/ui-contract'
-import { PersonalShare } from './PersonalShare.tsx'
+import { PersonLimits } from './PersonLimits.tsx'
 import { usePersonUsage } from './use-person-usage.tsx'
 import * as m from '#messages'
 
 /** the same on a phone, which has no column beside them */
 export default function PersonUsageEnd({ context }: { context: PersonContext }) {
-  const { allowance, ask, confirmation } = usePersonUsage(context)
+  const { allowance, onReset, onLimit, pending, confirmation } = usePersonUsage(context)
   if (allowance === null) return null
   return (
     <>
@@ -16,13 +16,17 @@ export default function PersonUsageEnd({ context }: { context: PersonContext }) 
         ruled
         last
         name={m.usage_title()}
-        tools={
-          <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={ask}>
-            {m.usage_reset()}
-          </Button>
-        }
+        {...(onReset === undefined
+          ? {}
+          : {
+              tools: (
+                <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={onReset}>
+                  {m.usage_reset()}
+                </Button>
+              ),
+            })}
       >
-        <PersonalShare share={allowance} />
+        <PersonLimits share={allowance} pending={pending} onLimit={onLimit} />
       </FolioPart>
       {confirmation}
     </>

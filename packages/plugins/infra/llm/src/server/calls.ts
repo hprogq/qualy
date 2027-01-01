@@ -169,6 +169,8 @@ export const makeCalls = (settings: LlmSettings) => {
     tenantId: string
     /** who asked, where somebody did */
     userId: string | null
+    /** whether they are held by no limit of their own; asked only once they have come to it */
+    unlimited?: Effect.Effect<boolean, QueryFailed, Orm>
     /** why the call may not be made now, asked under the lock; null when it may */
     refusal: Effect.Effect<LlmRefusedReason | null, QueryFailed, Orm>
     /** the service or the ability the call is made for, and which of its steps */
@@ -196,7 +198,10 @@ export const makeCalls = (settings: LlmSettings) => {
           const { tenantId, userId } = input
           const own = yield* spendingOf(settings, { tenantId, userId }, now)
           const theirs = yield* spentSince({ tenantId, userId, since: own.since })
-          if (theirs + input.reservedCostMicros > own.amount)
+          if (
+            theirs + input.reservedCostMicros > own.amount &&
+            !(input.unlimited && (yield* input.unlimited))
+          )
             return yield* Effect.fail(new LlmRefused({ reason: 'person-budget' }))
         }
         if (input.runRef !== null && input.runBudget !== undefined) {

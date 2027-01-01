@@ -3,30 +3,34 @@ import * as stylex from '@stylexjs/stylex'
 import { AsidePart } from '@qualy/ui/folio'
 import { linkStyles } from '@qualy/ui/link-styles'
 import type { PersonContext } from '@qualy/ui-contract'
-import { PersonalShare } from './PersonalShare.tsx'
+import { PersonLimits } from './PersonLimits.tsx'
 import { usePersonUsage } from './use-person-usage.tsx'
 import * as m from '#messages'
 
 /** what somebody has used, in the column beside who they are */
 export default function PersonUsage({ context }: { context: PersonContext }) {
-  const { allowance, ask, confirmation } = usePersonUsage(context)
+  const { allowance, onReset, onLimit, pending, confirmation } = usePersonUsage(context)
   if (allowance === null) return null
   return (
     <>
       <AsidePart
         name={m.usage_title()}
-        tools={
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            onClick={ask}
-            {...stylex.props(linkStyles.link)}
-          >
-            {m.usage_reset()}
-          </button>
-        }
+        {...(onReset === undefined
+          ? {}
+          : {
+              tools: (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={onReset}
+                  {...stylex.props(linkStyles.link)}
+                >
+                  {m.usage_reset()}
+                </button>
+              ),
+            })}
       >
-        <PersonalShare share={allowance} />
+        <PersonLimits share={allowance} pending={pending} onLimit={onLimit} />
       </AsidePart>
       {confirmation}
     </>

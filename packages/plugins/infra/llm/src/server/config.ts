@@ -420,7 +420,7 @@ export const config = (
         budgets: {
           callMicros: yuanToMicros(budgets.call ?? '2'),
           tenantMicros: yuanToMicros(budgets.tenant ?? '100'),
-          personMicros: yuanToMicros(budgets.person ?? '20'),
+          personMicros: yuanToMicros(budgets.person ?? '10'),
           tenantWindowDays: budgets.tenantWindowDays ?? 30,
         },
         concurrency: declared.concurrency ?? 4,

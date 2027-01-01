@@ -114,6 +114,11 @@ export const management = Effect.fn('Llm.management')(function* (
             case 'close':
               group(kind, selected.filter(enabled))
               break
+            case 'everyone':
+            case 'roles':
+              if (!original) return yield* new LlmTenantUnavailable()
+              if (original.openToAll !== (kind === 'everyone')) group(kind, [root])
+              break
             case 'details':
               // who the institution is stays correctable while the assistant is off
               if (!before || !input.details) return yield* new LlmTenantUnavailable()
@@ -249,12 +254,15 @@ export const management = Effect.fn('Llm.management')(function* (
                 const old = decode(row?.conditions ?? [])
                 const conditions = g.signed ? [...whole(config!)] : [...old]
                 const off = g.kind === 'close' || g.kind === 'disable'
-                const on = !off && (g.kind !== 'details' || !!row?.enabled)
+                const keeps = g.kind === 'details' || g.kind === 'everyone' || g.kind === 'roles'
+                const on = !off && (!keeps || !!row?.enabled)
                 const values = {
                   enabled: on,
                   conditions,
                   confirmationId: g.signed ? event.id : (row?.confirmationId ?? null),
                   details: c === root && details ? { ...details } : null,
+                  openToAll:
+                    g.kind === 'everyone' || (g.kind !== 'roles' && row?.openToAll === true),
                   changedAt: occurredAt,
                   changedBy: userId,
                 }

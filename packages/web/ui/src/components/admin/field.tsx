@@ -400,6 +400,7 @@ export function RadioGroup({
   disabled,
   variant = 'list',
   paired = false,
+  titled = false,
 }: {
   legend: string
   name: string
@@ -411,11 +412,17 @@ export function RadioGroup({
   variant?: 'list' | 'cards'
   /** cards two to a line where there is room, over fields that stand in pairs */
   paired?: boolean
+  /** what they stand under says it already: the legend is for whoever does not see that */
+  titled?: boolean
 }) {
   if (variant === 'cards') {
     return (
       <fieldset {...stylex.props(styles.group)} disabled={disabled}>
-        <legend {...stylex.props(styles.legend, styles.legendSpaced)}>{legend}</legend>
+        <legend
+          {...stylex.props(styles.legend, styles.legendSpaced, titled && a11yStyles.visuallyHidden)}
+        >
+          {legend}
+        </legend>
         <RadioGroupRoot
           name={name}
           value={selected}

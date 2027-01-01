@@ -25,6 +25,8 @@ const DONE = {
   close: m.done_close,
   details: m.done_details,
   reconfirm: m.done_reconfirm,
+  everyone: m.done_everyone,
+  roles: m.done_roles,
 } as const
 
 export const FIELD_ERROR = {

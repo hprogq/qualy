@@ -325,7 +325,13 @@ export function AbilitySheet({
           <AsidePart
             {...(used ? {} : { first: true })}
             name={
-              open === undefined ? <Words w={104} h={11} /> : m.reach_title({ count: open.people })
+              open === undefined ? (
+                <Words w={104} h={11} />
+              ) : open.everyone ? (
+                m.reach_everyone()
+              ) : (
+                m.reach_title({ count: open.people })
+              )
             }
             tools={
               <PageLink
@@ -339,7 +345,7 @@ export function AbilitySheet({
           >
             {open === undefined ? (
               <OutlineLegend names={2} />
-            ) : (
+            ) : open.everyone ? null : (
               <Shares
                 whole={open.people}
                 of={open.roles.map(({ id, name, people }) => ({ key: id, name, many: people }))}

@@ -111,6 +111,8 @@ const DID = {
   close: m.change_close,
   details: m.change_details,
   reconfirm: m.change_reconfirm,
+  everyone: m.change_everyone,
+  roles: m.change_roles,
 } as const
 const FIELD = {
   legalName: m.field_legalName,

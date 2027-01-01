@@ -28,7 +28,6 @@ import { AssistantFileRefused, ConversationFull, type FileRefusal } from '../err
 import { FILE_BYTES } from '@qualy/plugin-documents/document'
 import type { UploadRefusedReason } from '@qualy/plugin-storage/errors'
 import { AttachmentIds, Rename, type Again, type Answer, type Permit, type Send } from '../input.ts'
-import { USE } from '../permissions.ts'
 import { TurnStatus, type View } from '../view.ts'
 import type { Heard } from '../words.ts'
 import type { Doing } from './along.ts'
@@ -159,7 +158,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
   declared: readonly AbilityTools[],
 ) {
   const core = yield* makeCore(declared)
-  const { catalog, features, rbac, audit, conditions, safe, requireAccess, tx } = core
+  const { catalog, features, audit, conditions, safe, requireAccess, tx } = core
   const { access, standingOf, compose } = core
   const approvals = makeApprovals(core)
   const storage = yield* Storage
@@ -961,7 +960,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
 
   /** what can be used for them here and now, in the order it was declared in */
   const usable = Effect.fn('Assistant.usable')(function* (as: Principal, locale: SupportedLocale) {
-    yield* rbac.require(as, USE)
+    yield* features.requireEntry(as)
     const all = yield* access(as, locale)
     return all.flatMap(
       (one) => (one.usable ? (catalog.abilities.get(one.code) ?? []) : []) as DeclaredAbility[],
@@ -986,7 +985,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
     }
   })
   const withhold = Effect.fn('Assistant.withhold')(function* (as: Principal, code: string) {
-    yield* rbac.require(as, USE)
+    yield* features.requireEntry(as)
     yield* features
       .revoke(as, FEATURE, code)
       .pipe(Effect.catchTag('LLM_TENANT_UNAVAILABLE', () => refuse('unavailable')))
