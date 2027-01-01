@@ -552,7 +552,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
         expect(sent(third!).said.at(-1)).toContain('"error":"unknown-topic"')
         // a whole page is its topics, and what others have put on it for this reader
         const page = sent(fourth!).said.at(-1)!
-        expect(page).toContain('# 预订会议室')
+        expect(page).toContain('press “新建预订”.')
         expect(page).toContain('- “同事” shows who is in.')
         expect(page).not.toContain('Nobody here')
       }),

@@ -55,6 +55,8 @@ export interface ManifestPage {
   readonly object?: PageObject
   /** what it is a part of, by the path parameter that names it */
   readonly within?: PagePlace
+  /** the word of its query that says which of its parts is open */
+  readonly view?: string
   /** what a tab should call it, in the reader's language */
   readonly title?: string
 }
@@ -77,6 +79,12 @@ export class UiManifest extends Context.Service<
       principal: Principal | undefined,
       locale: SupportedLocale,
     ) => Effect.Effect<Manifest, never, UiAuthorizer>
+    /** what the part of a page is called that its address asks for, where it has such parts */
+    readonly viewOf: (
+      page: string,
+      asked: string | undefined,
+      locale: SupportedLocale,
+    ) => Effect.Effect<string | undefined>
     /** what other plugins have put on a page for this reader, as each says what it is for */
     readonly parts: (
       principal: Principal,

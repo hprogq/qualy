@@ -84,6 +84,15 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.navigation_manage),
     visibility: AUTHENTICATED,
+    views: {
+      param: 'tab',
+      names: {
+        results: text(m.tab_results),
+        checks: text(m.tab_checks),
+        settings: text(m.tab_settings),
+        events: text(m.tab_events),
+      },
+    },
   }),
   Ui.surfaces({
     collections: [

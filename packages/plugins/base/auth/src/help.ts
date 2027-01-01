@@ -36,7 +36,7 @@ Whoever sees a sign-in that was not theirs should sign out the other devices and
     pages: ['auth/users'],
     ask: text(m.help_usersAsk),
     askedBy: ['auth.user.manage'],
-    body: help`${text(m.users_title)} (page:auth/users) lists people by unit; they can be searched by name, number or email and filtered by type, status and role.
+    body: help`${text(m.users_title)} (page:auth/users) is where the accounts of all people are kept: who they are, which unit and user type they belong to, and whether they can sign in. They can be searched by name, number or email and filtered by type, status and role.
 ${only('auth.user.manage')`- ${text(m.users_new)}: name, user type and unit, and if wanted a number, an email and roles. Many at once are brought in from Excel.`}
 ${only('auth.user.manage')`- Ticked people, or one on their page: ${text(m.people_move)} puts them in another unit, ${text(m.type_act)} changes what kind of user they are, ${text(m.people_disable)} keeps them from signing in and ends their sessions, ${text(m.people_enable)} undoes that, ${text(m.people_delete)} removes the account; what they did stays recorded. Before it is done the page says what it does to their roles and to running batches.`}
 - The page of a person has their unit and roles, ways to sign in, sessions and records, as far as the reader is permitted.${only('auth.user.manage')` A forgotten password is reset there as well.`}

@@ -17,6 +17,8 @@ export interface OpenPage {
   readonly params: Readonly<Record<string, string>>
   readonly object?: OpenObject | undefined
   readonly within?: OpenPlace | undefined
+  /** which of its parts is asked for, where it has parts and one is */
+  readonly view?: string | undefined
 }
 
 const placed = (
@@ -47,8 +49,10 @@ export const openPageAt = (
     page.object,
     page.object?.in === 'query' ? Object.fromEntries(new URLSearchParams(search)) : params,
   )
+  const view = (page.view && new URLSearchParams(search).get(page.view)) || undefined
   return {
     id: page.id,
+    ...(view === undefined ? {} : { view }),
     params,
     object: object && { ...object, ...(within ? { within } : {}) },
     within,

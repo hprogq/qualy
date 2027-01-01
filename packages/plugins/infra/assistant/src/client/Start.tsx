@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { ArrowUpRightIcon } from 'lucide-react'
 import { AiStar } from '@qualy/ui/ai-star'
@@ -5,7 +6,7 @@ import { NamedIcon } from '@qualy/ui/named-icon'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
-import { useDocumentNow, useDocumentZone } from '@qualy/web-runtime'
+import { useDocumentNow, useDocumentZone, useHydrating } from '@qualy/web-runtime'
 import * as m from '#messages'
 import { panel } from './panel.stylex.ts'
 import { shared } from './shared.styles.ts'
@@ -69,10 +70,6 @@ const s = stylex.create({
     cursor: 'pointer',
     outline: 'none',
     boxShadow: { default: 'none', ':focus-visible': `inset 0 0 0 2px ${t.focusRing}` },
-    animationName: { default: rising, [panel.still]: 'none' },
-    animationDuration: '300ms',
-    animationTimingFunction: panel.go,
-    animationFillMode: 'backwards',
     // a hairline between two of them, and none beside the one that is pointed at
     '::before': {
       content: '""',
@@ -84,7 +81,13 @@ const s = stylex.create({
       opacity: { default: 1, ':hover': 0 },
     },
   },
-  comes: (at: number) => ({ animationDelay: `${String(60 + at * 30)}ms` }),
+  comes: (at: number) => ({
+    animationName: { default: rising, [panel.still]: 'none' },
+    animationDuration: '300ms',
+    animationDelay: `${String(60 + at * 30)}ms`,
+    animationTimingFunction: panel.go,
+    animationFillMode: 'backwards',
+  }),
   icon: {
     width: 19,
     height: 19,
@@ -129,6 +132,9 @@ export function Start() {
   const asks = here?.asks.filter(
     ({ material }) => material === null || materials.some(({ id }) => id === material.from),
   )
+  // what the document came with stands there already; what comes later comes in
+  const hydrating = useHydrating()
+  const [still] = useState(hydrating)
   const now = useDocumentNow()
   const zone = useDocumentZone()
   const hour = Number(
@@ -158,7 +164,7 @@ export function Start() {
                     type="button"
                     data-testid="assistant-starter"
                     data-due={ask.due || undefined}
-                    {...stylex.props(s.ask, s.comes(at), stylex.defaultMarker())}
+                    {...stylex.props(s.ask, !still && s.comes(at), stylex.defaultMarker())}
                     onClick={() => begin(ask)}
                   >
                     <NamedIcon name={ask.icon} className={stylex.props(s.icon).className} />

@@ -1,5 +1,5 @@
 import { useQuery } from '@qualy/web-runtime/query'
-import { useApiQuery } from '@qualy/web-runtime'
+import { loadFailureKind, useApiQuery } from '@qualy/web-runtime'
 import { client } from './api.ts'
 import { FEATURE } from './dock.ts'
 
@@ -13,15 +13,26 @@ export function useAbilities() {
     refetchInterval: 60000,
   })
 }
+/** the server said no: one that was not reached has said nothing */
+const refused = (error: unknown) =>
+  error !== null && !['offline', 'unavailable'].includes(loadFailureKind(error))
+
+/**
+ * Whether there is an assistant for this reader. Until that is known it is
+ * neither there nor gone: a panel somebody left open is not closed over an
+ * answer that is late, or that a document on its way out never got.
+ */
 export function useNotice() {
   const query = useApiQuery(client)
   const abilities = useAbilities()
-  const visible = abilities.data?.visible === true && !abilities.isError
+  const shut = abilities.data?.visible === false || refused(abilities.error)
+  const visible = abilities.data?.visible === true && !shut
   const notice = useQuery({
     ...query.llmFeatures.notice.queryOptions({ params: { code: FEATURE } }),
     enabled: visible,
     retry: false,
     refetchInterval: 60000,
   })
-  return { ...notice, available: visible && !!notice.data && !notice.isError }
+  const gone = shut || (visible && refused(notice.error))
+  return { ...notice, gone, available: visible && !!notice.data && !gone }
 }

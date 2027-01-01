@@ -13,6 +13,8 @@ export interface PageEntry {
   readonly path: string
   readonly object?: PageObject | undefined
   readonly within?: PagePlace | undefined
+  /** the word of its query that says which of its parts is open */
+  readonly view?: string | undefined
 }
 
 // building an internal url from a page entry. Kept free of react so it can

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { withRenderRequest } from '@qualy/web-rsc/request'
-import { DOCK_COOKIE, FEATURE, threadKey } from '../src/client/dock.ts'
+import { DOCK_COOKIE, DOCK_KEY, FEATURE, threadKey } from '../src/client/dock.ts'
 import { prefetch } from '../src/client/panel-reads.server.ts'
 
 // The assistant stands in a frame around every page. What the server knows of
@@ -88,5 +88,16 @@ describe('the assistant in the frame of a page', () => {
     // asked about the page the document is of, as the panel will ask in the browser
     expect(keys(open.told)).toContainEqual(['assistant', 'getHere', HERE])
     expect(keys(open.told)).not.toContainEqual(threadKey(CONVERSATION))
+  })
+
+  it('always says where the panel was left, and waits longer for one that was open', async () => {
+    const answers = { '/assistant/abilities': abilities, [NOTICE]: notice, '/assistant/here': here }
+    // without it the document would take the panel for closed, and keep it so
+    const late = await read(answers, '/assistant/abilities')
+    expect(keys(late.told)).toContainEqual(DOCK_KEY)
+    const open = await read(answers, '/assistant/abilities', `${DOCK_COOKIE}=open.400`)
+    expect(keys(open.told)).toContainEqual(DOCK_KEY)
+    expect(open.took).toBeGreaterThan(late.took)
+    expect(open.took).toBeLessThan(2_500)
   })
 })

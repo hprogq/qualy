@@ -62,8 +62,11 @@ export const makeHelp = Effect.gen(function* () {
   })
 
   /**
-   * All there is to say of a page to this reader: its own topics, and what
-   * other plugins have put on it, each told by whoever put it there.
+   * What there is on a page for this reader: what its own plugin says of it,
+   * what other plugins have put on it, and by their names alone the things
+   * that are done from it. How each of those goes is read when it is asked
+   * for: told of it all at once, somebody who asked what a page is for got
+   * every step of every task.
    */
   const pageFor = Effect.fn('Assistant.pageHelp')(function* (
     as: Principal,
@@ -71,20 +74,27 @@ export const makeHelp = Effect.gen(function* () {
     page: { readonly id: string; readonly title: string },
     topics: readonly Topic[],
   ) {
-    const own = topics.filter(({ pages }) => pages.includes(page.id))
+    const [about, ...tasks] = topics
+      .filter(({ pages }) => pages.includes(page.id))
+      .toSorted((a, b) => Number(b.pages[0] === page.id) - Number(a.pages[0] === page.id))
     const parts = yield* manifest
       .parts(as, page.id)
       .pipe(Effect.provideService(UiAuthorizer, authorizer))
-    if (own.length === 0 && parts.length === 0) return undefined
+    if (!about && parts.length === 0) return undefined
     const may = yield* authorizer.permissionsFor(as)
     return {
       topic: page.id,
       title: page.title,
       text: [
-        ...own.map(({ title, text }) => `# ${title}\n${text}`),
+        ...(about ? [about.text] : []),
         ...(parts.length
           ? [
               `# Also on this page\n${parts.map((one) => `- ${readHelp(one, locale, may)}`).join('\n')}`,
+            ]
+          : []),
+        ...(tasks.length
+          ? [
+              `# Topics that tell how something is done from here\n${tasks.map(({ id, title }) => `- ${id} | ${title}`).join('\n')}`,
             ]
           : []),
       ].join('\n\n'),

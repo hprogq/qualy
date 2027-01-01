@@ -51,11 +51,12 @@ export const linksIn = (
     const known: Record<string, string | undefined> = { ...here?.params }
     // a page that opens one of many is as good without it
     const optional = object?.in === 'query'
-    const about =
-      id !== undefined || optional
+    const about = !object
+      ? undefined
+      : id !== undefined || optional
         ? cameUp(id)
-        : here?.object?.type === object?.type
-          ? here?.object?.id
+        : here?.object?.type === object.type
+          ? here.object.id
           : undefined
     if (object && !optional) known[object.param] = about
     if (page.within) {

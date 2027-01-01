@@ -358,6 +358,15 @@ const plugin = Plugin.define(
     // behind it asks one of the two doors, and the rail offers it from the
     // round's own capabilities.
     visibility: AUTHENTICATED,
+    views: {
+      param: 'tab',
+      names: {
+        people: text(m.people_title),
+        moved: text(m.people_moved),
+        removed: text(m.people_removed),
+        changes: text(m.people_changes),
+      },
+    },
   }),
   Ui.page({
     id: 'assessment/batch-claims',
@@ -381,6 +390,14 @@ const plugin = Plugin.define(
     // decided per round like the two above: administering it, or having been
     // given its figures over some of its units (§32.121 ⑥)
     visibility: AUTHENTICATED,
+    views: {
+      param: 'tab',
+      names: {
+        scores: text(m.statistics_tabScores),
+        items: text(m.statistics_tabItems),
+        reviews: text(m.statistics_tabReviews),
+      },
+    },
   }),
   Ui.page({
     id: 'assessment/batch-access',
@@ -390,6 +407,16 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.navigation_access),
     visibility: AUTHENTICATED,
+    views: {
+      param: 'tab',
+      names: {
+        people: text(m.access_tabPeople),
+        changes: text(m.access_tabChanges),
+        temporary: text(m.access_tabTemporary),
+        duties: text(m.access_tabDuties),
+        acts: text(m.access_tabActs),
+      },
+    },
   }),
   Ui.page({
     id: 'assessment/batch-settings',
@@ -399,6 +426,17 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.navigation_settings),
     visibility: AUTHENTICATED,
+    views: {
+      param: 'section',
+      names: {
+        basics: text(m.settings_basics),
+        terms: text(m.settings_terms),
+        reject: text(m.settings_rejectReasons),
+        escalate: text(m.settings_escalateReasons),
+        state: text(m.settings_lifecycle),
+        changes: text(m.settings_changes),
+      },
+    },
     slots: [roundSettingSlot, roundSettingFigureSlot, endingAdviceSlot],
   }),
   // Taking part: one's own filings and where they stand. Anybody the round
@@ -436,6 +474,14 @@ const plugin = Plugin.define(
     within: ROUND,
     title: text(m.review_tab),
     visibility: AUTHENTICATED,
+    views: {
+      param: 'view',
+      names: {
+        waiting: text(m.queue_waiting),
+        asked: text(m.queue_asked),
+        done: text(m.queue_done),
+      },
+    },
     slots: [reviewBasisSlot, reviewPieceSlot],
   }),
   Ui.page({

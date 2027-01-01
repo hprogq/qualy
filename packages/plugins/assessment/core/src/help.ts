@@ -13,12 +13,10 @@ export const helpTopics = [
     id: 'assessment/rounds',
     title: text(m.help_rounds),
     pages: ['assessment/batches'],
-    body: help`One round of an assessment (for example one semester) is a batch. Everything belongs to a batch: its participants, stages, items, claims, reviews and results.
-The page ${text(m.batch_title)} (page:assessment/batches) lists the batches the person has something to do with.
-- ${text(m.rounds_viewFront)}: the batch that most needs attention stands large, with its current stage and the time left; the others are grouped by running, draft and ended.
-- ${text(m.rounds_viewList)}: the same as a table that can be sorted, filtered by status and paged. The two views can be switched once there are five batches or more.
-- ${text(m.rounds_tasks)} counts what waits for the person in that batch; ${text(m.rounds_unread)} counts results of reviews they have not read yet.
-- ${text(m.rounds_enter)} opens the overview of the batch, which lists what there is to do.`,
+    body: help`Everything about the assessments the person has to do with begins here: those they take part in, review or run. One round of an assessment, for example of one semester, is a batch, and its participants, items, claims, reviews and results belong to it.
+What one learns here: which batches there are, how far each of them is, until when its current stage lasts, and in which of them something waits for the person (${text(m.rounds_tasks)}) or has changed (${text(m.rounds_unread)}: results of reviews they have not read yet).
+What one does here: open a batch (${text(m.rounds_enter)}) and go on with what there is to do in it; look at the results of one that has ended.${only('assessment.batch.manage')` Create a new batch.`}
+How the page works, only for who asks about that: ${text(m.rounds_viewFront)} shows the batch that needs attention first and the others by running, draft and ended; ${text(m.rounds_viewList)} is a table that can be sorted, filtered by status and paged. The two can be switched once there are five batches or more.`,
   }),
   Ui.help({
     id: 'assessment/create-round',

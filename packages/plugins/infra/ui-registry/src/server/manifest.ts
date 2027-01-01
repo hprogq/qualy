@@ -103,6 +103,15 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
   })
 
   return {
+    viewOf: Effect.fn('Ui.manifest.viewOf')(function* (id, asked, locale) {
+      const { pages } = yield* registry.surfaces
+      const views = pages.find(({ declaration }) => declaration.page.id === id)?.declaration.views
+      if (!views) return undefined
+      const [first] = Object.values(views.names)
+      const name =
+        asked !== undefined && Object.hasOwn(views.names, asked) ? views.names[asked] : first
+      return name && render(name, { locale })
+    }),
     parts: Effect.fn('Ui.manifest.parts')(function* (principal: Principal, id: string) {
       const { pages, slots } = yield* registry.surfaces
       const page = pages.find(({ declaration }) => declaration.page.id === id)?.declaration
@@ -258,6 +267,7 @@ export const make = Effect.fn('Ui.manifest.make')(function* () {
             layout: page.declaration.layout,
             ...(page.declaration.object === undefined ? {} : { object: page.declaration.object }),
             ...(page.declaration.within === undefined ? {} : { within: page.declaration.within }),
+            ...(page.declaration.views === undefined ? {} : { view: page.declaration.views.param }),
             ...(title === undefined ? {} : { title: render(title, { locale }) }),
           }
         }),

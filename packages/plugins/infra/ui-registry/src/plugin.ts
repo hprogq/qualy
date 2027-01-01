@@ -11,6 +11,7 @@ import {
   type PageObject,
   type PagePlace,
   type PageRef,
+  type PageViews,
   type SlotDeclaration,
   type UiSurfaces,
   type UiVisibility,
@@ -112,6 +113,8 @@ export interface PageOptions {
   readonly within?: PagePlace
   /** the slots it renders, whose items are told of with it */
   readonly slots?: readonly UiSlotToken[]
+  /** its parts, where one of them is open at a time and the address says which */
+  readonly views?: PageViews
   /** what a browser tab calls it; a page with a menu entry inherits its words */
   readonly title?: Text
   readonly navigation?: {
@@ -136,7 +139,7 @@ export const Ui = {
    */
   page: (options: PageOptions): PageFeature => {
     const page = definePage({ id: options.id, path: options.path })
-    const { object, within, slots } = options
+    const { object, within, slots, views } = options
     const has = (param: string) => options.path.split('/').includes(`:${param}`)
     if (object && has(object.param) === (object.in === 'query'))
       throw new Error(
@@ -153,6 +156,7 @@ export const Ui = {
           visibility: options.visibility,
           ...(object === undefined ? {} : { object }),
           ...(within === undefined ? {} : { within }),
+          ...(views === undefined ? {} : { views }),
           ...(slots === undefined ? {} : { slots: slots.map(({ key }) => key) }),
           ...(options.title === undefined ? {} : { title: options.title }),
           ...(options.navigation === undefined ? {} : { navigation: options.navigation }),

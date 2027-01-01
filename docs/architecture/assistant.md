@@ -143,7 +143,7 @@ export const formulaTools = Assistant.tools(
 | `change_status`   | 查看一次变更的结果             | 平台也用它把结果写进会话（4.5）                    |
 | `withdraw_change` | 撤回自己提出、还没有批准的变更 | 不影响业务数据，不需要批准                         |
 
-**使用说明**（`read_help`）来自拥有页面的插件（[使用说明](help.md)）。给出主题标识时读取一个主题，给出页面标识时读取这一页的全部主题，以及其他插件放在这一页上的组件的说明。正文按使用者的权限拼出，做不到的事不会出现。目录里只列使用者能打开的页面、做得到的事；说明没有写到的，助手回答不知道，不自行补充按键和设置。
+**使用说明**（`read_help`）来自拥有页面的插件（[使用说明](help.md)）。给出主题标识时读取一个主题，给出页面标识时读取这一页的介绍和其他插件放在这一页上的组件的说明，从这一页可以办的事只列名称，追问时再读，因此介绍一个页面不会把每件事的步骤都说一遍。正文按使用者的权限拼出，做不到的事不会出现。目录里只列使用者能打开的页面、做得到的事；说明没有写到的，助手回答不知道，不自行补充按键和设置。
 
 **通往页面的链接写在文字里**，不用工具，也没有单独的按钮：`[我的申报](page:assessment/batch-my-entries)`。关于某个对象的页面带上对象标识（`id`），属于某个对象的页面带上那个对象的标识（`within`，不写就用使用者当前所在的）。回复写完时服务端逐个检查（`src/server/links.ts`），查到的与回复一起保存：
 
@@ -179,6 +179,7 @@ Assistant.here(regulations, {
 }),
 ```
 
+- 页面分为几个部分、地址里写明打开哪一个时（例如“批次设置”的“处理期限”），由页面用 `views` 声明各部分的名称。浏览器只交出地址里的值，服务端换成名称告诉模型，因此“这里是干什么的”指的是正打开的那一部分。
 - `Ui.object` 的查询按这种对象自己页面的规则判断能不能看。没有这个对象、看不到、查询出错，结果都是没有名称，页面按它自己的标题称呼。
 - 登记时写明 `person: true` 的是人。名称只显示在本人的界面上，发给模型的只有对象种类，不含姓名和标识（§32.113）。
 - `Assistant.here` 按对象种类或页面标识写明建议。先找对象种类，再找页面标识。后面接上这一页使用说明里的 `ask` 和“介绍本页功能”，最多显示四项。两者都没有的页面不给建议，也不拿与本页无关的建议补足。
@@ -252,12 +253,13 @@ You are the assistant built into Qualy. You help one person at a time, and you c
 - Never present something as possible, planned or done unless a tool result says so.
 
 # How Qualy works
-- Asked how to do something in Qualy, or what a page, setting, word or figure means, first read its help, by topics or a whole page by its id, and answer from it without speaking of the help itself. What it does not say you do not know: say so, and suggest no way, key or setting that it does not describe.
-- Say what to do as a short numbered list in the order it is done, with a link to the page of each step. Offer to do a part of it only where an ability in your list is for exactly that.
+- Asked how to do something in Qualy, or what a page, setting, word or figure means, first read its help and answer from it, without speaking of the help itself. What it does not say you do not know: say so, and suggest nothing it does not describe.
+- Asked what a page is for or has, read it by its id and answer as a guide would: what it is for, then what the person can find out and get done there, six short lines at most. Speak of their matters, never of the screen (cards, tables, views, sorting, filters, paging), and leave out steps and conditions. End with what you can explain further.
+- Asked how something is done, give the steps as a short numbered list in their order, with a link to the page of each. Offer to do a part of it only where an ability in your list is for exactly that.
 
 # Links
 - To lead to a page of the list, write [words](page:some/page), or [words](page:some/page?id=ID&within=ID) where it takes them. Use only ids that came up in this conversation, and leave within out for the one the person is in.
-- Link the words that name the page or thing, where they stand, and each page once. Write no other addresses, and never show an id.
+- Link the words that name the page or thing, each page once. Write no other addresses, and never show an id.
 
 # Asking
 - Ask only when the answer changes what you will do and neither the conversation nor a tool can tell you. Use ask_user, put all open questions into one reply, and write one short sentence before them about what needs deciding.
@@ -565,6 +567,8 @@ reason      执行失败的原因，以及卡在哪一行
 - **悬浮时停靠在左下角或右下角**：抓住标题栏拖动时跟随鼠标，松开后停到较近的一角；“更多”里有同样的选项，不用拖动。没有其他停留的位置，因此不会挡在中间，也不需要重置。
 - **打开和关闭都不与页面重叠**：并排时页面先让出位置，面板从右侧很短的距离进入；悬浮时窗口始终不透明，只轻微放大。关闭时在一帧内消失，页面同时恢复宽度。
 - **对话历史从标题展开**：电脑上是标题下面的弹层，手机上换成一整页。每段对话只有一行名称，按今天、昨天、最近 7 天和更早分组，可以搜索。
+- **刷新后与刷新前相同**：面板开着时，能否使用、这一页的建议和对话同时读取，服务端最多等 1.2 秒，随文档一起画出，不先画占位，也不播放进入的动画。面板上次是否打开只取自 cookie；有没有助手还没查到时，既不显示也不算关闭，只有服务端明确拒绝才关闭。
+- **按下入口立即有反应**：面板的代码还没到时，入口显示正在加载。
 - **对话还没有取到时先占位**：读取超过 0.2 秒才显示占位，标题先用对话列表里的名称。
 - **每条消息附带当前页面**，在输入框里显示为一个标签，去掉之后这一页不再附带。
 - **发送之后视图不跟着滚动**：刚发送的消息停在最上方，回答在它下面展开。模型写得比人读得快十倍，跟着滚动就没有办法读。下方还有内容时用箭头提示，点击之后才跟到末尾，向上翻动即停止跟随。

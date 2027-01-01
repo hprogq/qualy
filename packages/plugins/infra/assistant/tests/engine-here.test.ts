@@ -80,7 +80,7 @@ describe.runIf(postgresAvailable)('the page somebody has open', () => {
             {
               ability: null,
               label: '介绍本页功能',
-              says: '请介绍“My bookings”页面有哪些功能，分别怎样使用。',
+              says: '请简要介绍“My bookings”页面有哪些功能。',
             },
           ],
         })

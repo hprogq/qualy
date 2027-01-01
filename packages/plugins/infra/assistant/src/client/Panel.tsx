@@ -195,6 +195,7 @@ const NONE: readonly never[] = []
 export default function Panel() {
   const state = useAssistant()
   const notice = useNotice()
+  const { available, gone } = notice
   const abilities = useAbilities()
   // what goes along is chosen in a window, which not every reader has
   const windows = useManifest().slots[assistantMaterials.key]
@@ -224,14 +225,12 @@ export default function Panel() {
   }, [cache])
   useEffect(() => {
     // in a hand it is gone with the document: nobody finds a page covered
-    if (!hydrating) keep(cache, { open: state.open && !hand, width, form, side })
-  }, [hydrating, state.open, hand, width, form, side, cache])
-
-  const { available } = notice
+    if (!hydrating && available) keep(cache, { open: state.open && !hand, width, form, side })
+  }, [hydrating, available, state.open, hand, width, form, side, cache])
   useEffect(() => {
-    updateAssistant({ available, ...(available ? {} : { open: false, review: undefined }) })
+    updateAssistant({ available, ...(gone ? { open: false, review: undefined } : {}) })
     return () => updateAssistant({ available: false })
-  }, [available])
+  }, [available, gone])
   const start = useApiMutation({
     mutationFn: (digest: string) => api.llmFeatures.start({ payload: { code: FEATURE, digest } }),
     onSettled: () => notice.refetch(),

@@ -132,7 +132,7 @@ const s = stylex.create({
  */
 export function OpenAssistant() {
   const notice = useNotice()
-  const { open: shown, activity, waits = 0 } = useAssistant()
+  const { open: shown, available, activity, waits = 0 } = useAssistant()
   const open = useDockOpen()
   const ahead = useHereAhead()
   if (!notice.available) return null
@@ -147,7 +147,9 @@ export function OpenAssistant() {
           : stands === 'failed'
             ? m.undone()
             : null
-  const working = stands === 'running'
+  // pressed before the panel itself has come, it says that it is on its way
+  const coming = shown && !available
+  const working = stands === 'running' || coming
   const waiting = stands === 'waiting'
   return (
     <button
@@ -157,6 +159,7 @@ export function OpenAssistant() {
       data-testid="assistant-key"
       data-assistant-key=""
       data-state={stands}
+      aria-busy={coming || undefined}
       {...stylex.props(s.key, open && s.on, waiting && s.waits)}
       onPointerEnter={ahead}
       onFocus={ahead}

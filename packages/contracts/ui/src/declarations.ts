@@ -71,6 +71,7 @@ export interface PageDeclaration {
    * of the page to whoever looks at it, so it is told of with the page.
    */
   readonly slots?: readonly NamespacedId[]
+  readonly views?: PageViews
   readonly page: PageRef
   readonly component: ClientComponentRef
   readonly layout: LayoutContractId
@@ -132,6 +133,14 @@ export interface CollectionDeclaration<TContribution = unknown> {
   readonly value: TContribution
   readonly visibility: UiVisibility
   readonly order?: number
+}
+
+/** the parts of a page of which one is open at a time, as its address tells them apart */
+export interface PageViews {
+  /** the word of the query that says which; without it the first one is open */
+  readonly param: string
+  /** what each is called on the screen, by its value; the first is the first */
+  readonly names: Readonly<Record<string, Text>>
 }
 
 /** a text with the words of the screen in it, put in when it is read */

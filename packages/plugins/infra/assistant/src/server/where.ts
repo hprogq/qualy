@@ -60,9 +60,11 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
   const entry = navigationCollections
     .flatMap((key) => (collections[key] ?? []) as readonly NavigationItem[])
     .find(({ target }) => target.kind === 'page' && target.pageId === page.id)
+  const view = yield* manifest.viewOf(page.id, where.view, reader.locale)
   return {
     id: page.id,
     params: where.params,
+    ...(view === undefined ? {} : { view }),
     title: page.title ?? '',
     icon: entry?.icon ?? PLAIN,
     ...(object ? { object: { ...object, ...kept } } : {}),
@@ -75,8 +77,10 @@ export const openedPage = Effect.fn('Assistant.openedPage')(function* (
 const placeOf = ({ type, id }: { readonly type: string; readonly id: string }) => ({ type, id })
 
 /** what is said of it to a model: names, and nothing of a person */
-export const whereabouts = ({ id, object, proposed, within, people, unsaved }: Opened) => ({
+export const whereabouts = ({ id, view, object, proposed, within, people, unsaved }: Opened) => ({
   id,
+  // which of its parts is before their eyes, in the words that stand on it
+  ...(view === undefined ? {} : { openPart: view }),
   ...(object ? { object: people.has(object.type) ? { type: object.type } : object } : {}),
   ...(proposed
     ? {

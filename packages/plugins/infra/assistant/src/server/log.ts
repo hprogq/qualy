@@ -32,6 +32,8 @@ const Page = S.Struct({
   /** what the page itself is called, and its drawing */
   title: S.optional(S.String),
   icon: S.optional(S.String),
+  /** the part of it that was open, as it is called on the screen */
+  view: S.optional(S.String),
   /** the one thing it is about */
   object: S.optional(Reference),
   /** or one that is not there yet, which a change of this conversation would make */

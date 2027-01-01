@@ -8,7 +8,7 @@ import type {
   AssistantMaterialContext,
 } from '@qualy/ui-contract'
 import { apiError, fakeLiveServer, type FakeLiveSocket } from '@qualy/testkit/browser'
-import { updateAssistant } from '@qualy/web-runtime'
+import { updateAssistant, useAssistant } from '@qualy/web-runtime'
 import Panel, { OpenAssistant } from '../src/client/Panel.tsx'
 import { DEFAULT_DOCK } from '../src/client/dock.ts'
 import type { Current } from '../src/view.ts'
@@ -192,6 +192,37 @@ describe('its key while it is away', () => {
     await button('收起').click()
     await new Promise((later) => setTimeout(later, 400))
     await expect.element(page.getByText(words)).not.toBeInTheDocument()
+  })
+})
+
+describe('what somebody left open', () => {
+  const Left = () => <output data-testid="left">{useAssistant().open ? 'open' : 'closed'}</output>
+  it.each([
+    // nobody knows yet whether there is an assistant: nothing of it is forgotten
+    ['stays so over an answer that never came', { _tag: 'SERVICE_UNAVAILABLE' }, 'open'],
+    [
+      'is closed once the server says there is none',
+      { _tag: 'ACCESS_DENIED', reason: 'permission not held' },
+      'closed',
+    ],
+  ])('%s', async (_, failure, left) => {
+    await page.viewport(1500, 900)
+    document.cookie = 'qualy-assistant=open.416; Path=/'
+    const notice = vi.fn(() => Effect.fail(failure as never))
+    updateAssistant({ open: true })
+    await show(talk(), {
+      llmFeatures: { notice },
+      children: (
+        <>
+          <Panel />
+          <Left />
+        </>
+      ),
+    })
+    await vi.waitFor(() => expect(notice).toHaveBeenCalled())
+    await new Promise((later) => setTimeout(later, 200))
+    await expect.element(page.getByTestId('left')).toHaveTextContent(left)
+    expect(document.cookie).toContain('qualy-assistant=open.416')
   })
 })
 

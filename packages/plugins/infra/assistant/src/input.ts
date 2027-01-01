@@ -41,7 +41,15 @@ export const Send = S.Struct({
   text: boundedText(65536),
   attachmentIds: S.optional(AttachmentIds),
   /** where they are, and whether there is something on it that nobody has saved yet */
-  page: S.optional(S.Struct({ id: boundedText(128), params, unsaved: S.optional(S.Boolean) })),
+  page: S.optional(
+    S.Struct({
+      id: boundedText(128),
+      params,
+      /** which of its parts is open, as its address says it */
+      view: S.optional(boundedText(128)),
+      unsaved: S.optional(S.Boolean),
+    }),
+  ),
   /** what they point at */
   references: S.optional(S.Array(reference).check(S.isMaxLength(10))),
   /** what of the product goes along, by what it was chosen in; the server reads it */

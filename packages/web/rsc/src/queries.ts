@@ -315,8 +315,10 @@ export const heldIn = <A>(state: DehydratedState, key: QueryKey): A | undefined 
  */
 export const frameAnswers = async (
   reads: Parameters<typeof answersOf>[0],
+  /** longer than is left, for a part of the frame that the page stands beside */
+  ms: number = htmlWaitLeft(),
 ): Promise<FrameAnswers> => {
-  const { state, coming } = await answersOf(reads, htmlWaitLeft())
+  const { state, coming } = await answersOf(reads, ms)
   return { hydration: state, coming }
 }
 

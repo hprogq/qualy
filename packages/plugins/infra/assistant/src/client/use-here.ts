@@ -17,7 +17,7 @@ export function useWhere() {
   const holds = unsaved.some((one) => one.type === at?.type && one.id === at.id)
   return useMemo(() => {
     const where = whereOf(pages, open)
-    return where && { ...where, unsaved: holds }
+    return where && { ...where, view: open?.view, unsaved: holds }
   }, [pages, open, holds])
 }
 export type Where = ReturnType<typeof useWhere>
