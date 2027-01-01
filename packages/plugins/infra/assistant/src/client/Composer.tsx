@@ -23,6 +23,13 @@ import { useTalk } from './talk.ts'
 const rising = stylex.keyframes({ from: { opacity: 0, transform: 'translateY(7px)' } })
 const SHADE = '0 6px 22px -14px rgb(0 0 0 / 0.3)'
 const HAIR = `inset 0 0 0 1px ${t.border}`
+// The keys stand in the corners of the box and are round as it is: as far from
+// one side as from the other, so its corner runs round them at one distance.
+// What is read keeps twice that from the edge, and the drawing of the plus
+// stands under the words.
+const IN = 8
+const KEY = { default: 32, [breakpoints.phone]: 36 }
+const ROUND = { default: 24, [breakpoints.phone]: 26 }
 const s = stylex.create({
   say: {
     flexShrink: 0,
@@ -34,7 +41,7 @@ const s = stylex.create({
   },
   // what the reader is asked stands on what they write in, as one sheet with it
   tray: {
-    borderRadius: 16,
+    borderRadius: ROUND,
     backgroundColor: t.surfaceInset,
     boxShadow: HAIR,
     animationName: { default: rising, [panel.still]: 'none' },
@@ -49,9 +56,8 @@ const s = stylex.create({
   },
   box: {
     position: 'relative',
-    paddingBlock: { default: '10px 8px', [breakpoints.phone]: '10px 9px' },
-    paddingInline: 10,
-    borderRadius: { default: 16, [breakpoints.phone]: 18 },
+    padding: IN,
+    borderRadius: ROUND,
     backgroundColor: t.surface,
     boxShadow: {
       default: `${HAIR}, ${SHADE}`,
@@ -68,13 +74,13 @@ const s = stylex.create({
     outlineColor: `color-mix(in oklab, ${t.foreground} 46%, transparent)`,
     outlineOffset: -1.5,
   },
-  // everything in it begins on one line: the edge of a tag, the caret, the plus
+  // as far into the corner from above as from the side
   with: {
     display: 'flex',
     flexWrap: 'wrap',
     gap: 6,
-    marginBlockEnd: 9,
-    marginInlineStart: 4,
+    paddingBlock: '4px 3px',
+    paddingInline: 4,
   },
   // it grows with what is in it, and scrolls once it is as tall as it may be
   words: {
@@ -83,7 +89,8 @@ const s = stylex.create({
     overflowY: 'auto',
     overscrollBehavior: 'contain',
     scrollbarWidth: 'none',
-    paddingInline: '4px 8px',
+    marginBlock: '7px 10px',
+    paddingInline: 8,
     cursor: 'text',
   },
   // what is typed is 16 in a hand: an iPhone makes the page larger for less
@@ -92,26 +99,33 @@ const s = stylex.create({
     lineHeight: '24px',
     '::placeholder': { fontSize: 15 },
   },
-  bar: { display: 'flex', alignItems: 'center', gap: 4, marginBlockStart: 8 },
+  bar: { display: 'flex', alignItems: 'center', gap: 4 },
   plus: {
-    width: { default: 28, [breakpoints.phone]: 40 },
-    height: { default: 28, [breakpoints.phone]: 40 },
-    // the drawing of it is 11 of its 19 wide
-    marginInlineStart: { default: -4.5, [breakpoints.phone]: -10.5 },
-    borderRadius: 8,
-    color: { default: t.surfaceMutedForeground, ':hover': t.foreground },
+    position: 'relative',
+    width: KEY,
+    height: KEY,
+    borderRadius: '50%',
+    color: t.foreground,
+    backgroundColor: {
+      default: 'transparent',
+      ':hover': t.hoverSurface,
+      ':is([data-state=open])': t.hoverSurface,
+    },
+    // a finger has more of it than is drawn
+    '::after': { content: '""', position: 'absolute', inset: -IN },
   },
   skip: {
-    height: { default: 34, [breakpoints.phone]: 38 },
-    paddingInline: 8,
+    height: KEY,
+    paddingInline: 10,
+    borderRadius: 18,
     fontSize: 14,
     fontWeight: 400,
     color: { default: t.mutedForeground, ':hover': t.foreground },
   },
   round: {
     display: 'grid',
-    width: { default: 34, [breakpoints.phone]: 38 },
-    height: { default: 34, [breakpoints.phone]: 38 },
+    width: KEY,
+    height: KEY,
     flexShrink: 0,
     placeItems: 'center',
     margin: 0,
@@ -354,7 +368,7 @@ function Materials({ onFile }: { onFile: () => void }) {
           aria-label={m.material()}
           {...stylex.props(s.plus)}
         >
-          <PlusIcon size={19} />
+          <PlusIcon size={20} strokeWidth={1.8} />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
