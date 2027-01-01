@@ -82,10 +82,22 @@ const pages = plugins
  * line that changes here is what a reviewer looks at first.
  */
 const REGISTER: Record<string, unknown> = {
+  'account.own': {
+    kind: 'conversation',
+    permission: 'assistant.use',
+    data: { 'assistant.account': 'personal' },
+    operations: {},
+  },
   'assistant.conversation': {
     kind: 'service',
     permission: 'assistant.use',
     data: { 'assistant.materials': 'tenant_content' },
+  },
+  'assessment.publications': {
+    kind: 'conversation',
+    permission: 'assistant.use',
+    data: { 'assistant.publications': 'personal' },
+    operations: {},
   },
   'assessment.formula': {
     kind: 'conversation',
@@ -106,6 +118,12 @@ const REGISTER: Record<string, unknown> = {
       'assessment.items.create': 'every time',
       'assessment.items.change': 'every time',
     },
+  },
+  'assessment.rounds': {
+    kind: 'conversation',
+    permission: 'assistant.use',
+    data: { 'assistant.rounds': 'tenant_content', 'assistant.people': 'personal' },
+    operations: {},
   },
   'assessment.regulations': {
     kind: 'conversation',
@@ -133,6 +151,10 @@ const REGISTER: Record<string, unknown> = {
 
 /** the ruling that lets an ability read about people, by the kind of data */
 const RULINGS: Record<string, string> = {
+  // whoever asks is told what the pages show them, and of no claim whose owner said no
+  'assistant.account': '§32.141 ②',
+  'assistant.people': '§32.141 ①②',
+  'assistant.publications': '§32.141 ①',
   // each person agrees to it once, for all of their rounds, and can take it back (§32.131)
   'check.material': '§32.113',
   'check.people': '§32.130 ④',

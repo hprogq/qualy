@@ -140,3 +140,4 @@ plugins:
   '@qualy/plugin-assessment-check': {}
   '@qualy/plugin-assessment-basis': {}
   '@qualy/plugin-agreements': {}
+  '@qualy/plugin-account-assist': {}

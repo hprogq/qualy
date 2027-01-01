@@ -1,8 +1,12 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:2abbd405c6a5762f01b308f86c032a7653b8058be47b63976ff28764cfbdc003",
-  "resolutionHash": "sha256:584bac087bf0a6e13c76cd5d7d55651432e52e9c5f718efe2cb7d6fc04758e50",
+  "manifestHash": "sha256:4a72249e55990ff72c69804fc9ded698ba9db46a394276275019299171e8010d",
+  "resolutionHash": "sha256:27a5d975ee187a84afcc34586e337b006f9d3cc095d8df8076e42565ea845023",
   "plugins": {
+    "@qualy/plugin-account-assist": {
+      "version": "0.0.0",
+      "state": "active"
+    },
     "@qualy/plugin-agreements": {
       "version": "0.0.0",
       "state": "active",
@@ -581,6 +585,7 @@
   },
   "runtime": {
     "plugins": [
+      "@qualy/plugin-account-assist",
       "@qualy/plugin-agreements",
       "@qualy/plugin-assessment",
       "@qualy/plugin-assessment-assist",

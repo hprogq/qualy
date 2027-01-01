@@ -421,6 +421,9 @@ importers:
 
   .:
     dependencies:
+      '@qualy/plugin-account-assist':
+        specifier: workspace:*
+        version: link:packages/plugins/base/account-assist
       '@qualy/plugin-agreements':
         specifier: workspace:*
         version: link:packages/plugins/base/agreements
@@ -1217,6 +1220,9 @@ importers:
       '@qualy/api-kit':
         specifier: workspace:*
         version: link:../../../core/api-kit
+      '@qualy/i18n-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/i18n
       '@qualy/plugin-assessment':
         specifier: workspace:*
         version: link:../core
@@ -1226,6 +1232,9 @@ importers:
       '@qualy/plugin-assessment-formula':
         specifier: workspace:*
         version: link:../formula
+      '@qualy/plugin-assessment-publication':
+        specifier: workspace:*
+        version: link:../publication
       '@qualy/plugin-assistant':
         specifier: workspace:*
         version: link:../../infra/assistant
@@ -2001,6 +2010,43 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.4
+
+  packages/plugins/base/account-assist:
+    dependencies:
+      '@qualy/auth-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/auth
+      '@qualy/date-format':
+        specifier: workspace:*
+        version: link:../../../core/date-format
+      '@qualy/plugin-assistant':
+        specifier: workspace:*
+        version: link:../../infra/assistant
+      '@qualy/plugin-auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@qualy/plugin-kit':
+        specifier: workspace:*
+        version: link:../../../core/plugin-kit
+      '@qualy/plugin-rbac':
+        specifier: workspace:*
+        version: link:../rbac
+      '@qualy/rbac-contract':
+        specifier: workspace:*
+        version: link:../../../contracts/rbac
+      '@qualy/text':
+        specifier: workspace:*
+        version: link:../../../core/text
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.2
+    devDependencies:
+      '@qualy/testkit':
+        specifier: workspace:*
+        version: link:../../../testkit/browser
+      '@qualy/tsconfig':
+        specifier: workspace:*
+        version: link:../../../build/tsconfig
 
   packages/plugins/base/agreements:
     dependencies:
@@ -3064,6 +3110,9 @@ importers:
       '@qualy/auth-contract':
         specifier: workspace:*
         version: link:../../../contracts/auth
+      '@qualy/date-format':
+        specifier: workspace:*
+        version: link:../../../core/date-format
       '@qualy/i18n-contract':
         specifier: workspace:*
         version: link:../../../contracts/i18n

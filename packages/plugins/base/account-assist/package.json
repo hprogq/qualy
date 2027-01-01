@@ -1,0 +1,33 @@
+{
+  "name": "@qualy/plugin-account-assist",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "imports": {
+    "#messages": {
+      "types": "./.qualy/messages.d.ts",
+      "default": "./.qualy/messages.js"
+    }
+  },
+  "dependencies": {
+    "@qualy/auth-contract": "workspace:*",
+    "@qualy/date-format": "workspace:*",
+    "@qualy/plugin-assistant": "workspace:*",
+    "@qualy/plugin-auth": "workspace:*",
+    "@qualy/plugin-kit": "workspace:*",
+    "@qualy/plugin-rbac": "workspace:*",
+    "@qualy/rbac-contract": "workspace:*",
+    "@qualy/text": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@qualy/testkit": "workspace:*",
+    "@qualy/tsconfig": "workspace:*"
+  }
+}
