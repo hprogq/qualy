@@ -62,17 +62,12 @@ export const linksIn = (
     if (page.within) {
       const { type, param } = page.within
       const at = [here?.within, here?.object].find((place) => place?.type === type)
-      known[param] = within === undefined ? at?.id : cameUp(within)
+      // a page about nothing in particular has one id to be given, whatever it is called
+      const named = within ?? (object ? undefined : id)
+      known[param] = named === undefined ? at?.id : cameUp(named)
     }
     if (page.needs.some((need) => known[need] === undefined)) continue
     const params = Object.fromEntries(page.needs.map((need) => [need, known[need]!]))
-    // it is before their eyes already
-    if (
-      here?.id === page.id &&
-      about === undefined &&
-      page.needs.every((need) => here.params[need] === params[need])
-    )
-      continue
     found[address] = {
       page: page.id,
       params,

@@ -461,10 +461,10 @@ describe.runIf(postgresAvailable)('a turn', () => {
         const here = yield* say('在哪里看？', {
           page: { id: 'rooms/list', params: {} },
         })
-        // the one that is open leads nowhere new
-        expect(linked(here)).toEqual([])
+        // the one that is open is a link like any other
+        expect(linked(here)).toMatchObject([{ page: 'rooms/list', params: {}, object: null }])
         const there = yield* say('打开那个预订', { ability: ROOMS })
-        expect(linked(there)).toMatchObject([
+        expect(linked(there).slice(1)).toMatchObject([
           {
             address: `page:rooms/booking?id=${booking}`,
             page: 'rooms/booking',
@@ -491,6 +491,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
         })
         expect(linked(view)).toMatchObject([
           { page: 'rooms/list', params: {}, object: null },
+          { page: 'rooms/floor', params: { floor: '2', side: 'east' }, object: null },
           { page: 'rooms/booking', params: { bookingId: booking }, object: { id: booking } },
         ])
       }),
@@ -516,10 +517,15 @@ describe.runIf(postgresAvailable)('a turn', () => {
           page: { id: 'rooms/office', params: { officeId: NORTH } },
         })
         // one that never came up was made up, and the office is opened without
-        // it; the office they have open is not opened again
-        expect(offered(inside)).toEqual([office(NORTH, 'room-7'), office(SOUTH)])
+        // it
+        expect(offered(inside)).toEqual([
+          office(NORTH),
+          office(NORTH, 'room-7'),
+          office(NORTH),
+          office(SOUTH),
+        ])
         const outside = yield* say('再打开一次')
-        expect(offered(outside).slice(2)).toEqual([office(SOUTH)])
+        expect(offered(outside).slice(4)).toEqual([office(SOUTH)])
       }),
     )
   })

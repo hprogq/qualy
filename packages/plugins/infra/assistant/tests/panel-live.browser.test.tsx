@@ -589,6 +589,40 @@ describe('a conversation that takes a moment to come', () => {
   })
 })
 
+describe('links in a reply that is being written', () => {
+  it('look like links from the start where they will be, and nowhere else', async () => {
+    const text = '请打开[我的预订](page:rooms/list)，或见[会议室管理](page:rooms/admin)。'
+    const asked = said('在哪里看？')
+    const of = talk({ entries: [asked], turn: turn('running', { writing: text }) })
+    await show(of, {
+      manifest: {
+        pages: [{ id: 'rooms/list', path: '/bookings', layout: 'app-shell/v1' }],
+      },
+    })
+    await resume(of)
+    const line = (words: string) => {
+      const said = page.getByText(words, { exact: false }).elements().at(-1)!
+      return getComputedStyle(said).textDecorationLine
+    }
+    const writing = page.getByTestId('assistant-writing')
+    await expect.element(writing).toMatchTextContent('会议室管理。')
+    expect([line('我的预订'), line('会议室管理')]).toEqual(['underline', 'none'])
+    of.go({
+      entries: [
+        asked,
+        wrote(
+          text,
+          [],
+          [{ address: 'page:rooms/list', page: 'rooms/list', params: {}, object: null }],
+        ),
+      ],
+      turn: turn('completed'),
+    })
+    await expect.element(page.getByTestId('assistant-link')).toHaveAttribute('href', '/bookings')
+    expect([line('我的预订'), line('会议室管理')]).toEqual(['underline', 'none'])
+  })
+})
+
 describe('words that are heard as they are written', () => {
   const running = () =>
     talk({ entries: [said('有哪些会议室？')], turn: turn('running', { writing: null }) })

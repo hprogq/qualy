@@ -10,10 +10,12 @@ import { PageLink, uncoverPage, useManifest } from '@qualy/web-runtime'
 import type { NamespacedId } from '@qualy/ui-contract'
 import type { Cited, Linked } from '../view.ts'
 import * as m from '#messages'
+import { mayLead } from './leads.ts'
 import { panel } from './panel.stylex.ts'
 import { Result } from './Result.tsx'
 import { cardIn, isCardBegun, piecesOf, useResult } from './results.ts'
 import { ObjectName } from './Steps.tsx'
+import { useWhere } from './use-here.ts'
 import { useLetters } from './use-letters.ts'
 
 const resting = stylex.keyframes({ '50%': { opacity: 0.35, transform: 'scale(0.82)' } })
@@ -136,8 +138,20 @@ function Leads({ to, children }: { to: Linked; children: ReactNode }) {
     </PageLink>
   )
 }
-/** while it is written nobody knows yet whether it leads anywhere; it looks as it will */
-const unfollowed = (_: string, words: ReactNode) => <span {...stylex.props(s.link)}>{words}</span>
+/** while it is written it cannot be followed yet, and looks as it will once it can */
+const useUnfollowed = () => {
+  const { pages } = useManifest()
+  const where = useWhere()
+  return useCallback(
+    (address: string, words: ReactNode) =>
+      mayLead(pages, where?.params, address) ? (
+        <span {...stylex.props(s.link)}>{words}</span>
+      ) : (
+        words
+      ),
+    [pages, where?.params],
+  )
+}
 
 const Whole = memo(function Whole({
   text,
@@ -149,6 +163,7 @@ const Whole = memo(function Whole({
   /** none while it is written */
   links: readonly Linked[] | undefined
 }) {
+  const unfollowed = useUnfollowed()
   const leads = useCallback(
     (address: string, words: ReactNode) => {
       const to = links?.find((one) => one.address === address)
@@ -208,6 +223,7 @@ export function Reply({
     from: from ?? text.length + 100,
     ...(onShown === undefined ? {} : { onShown }),
   })
+  const unfollowed = useUnfollowed()
   const over = !writing && (dry || from === undefined)
   const blocks = useMemo(
     () => (over ? [] : readableBlocks(text.slice(0, shown))),
