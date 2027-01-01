@@ -304,5 +304,6 @@
   "help_roles": "Roles, permissions and granting them",
   "help_rolesAsk": "How do I create a role and give it to somebody?",
   "help_own": "Your own roles and permissions",
-  "help_ownAsk": "Why can I not see a certain page?"
+  "help_ownAsk": "Why can I not see a certain page?",
+  "role_tenantAdministrator": "Administrator"
 }

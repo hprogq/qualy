@@ -10,7 +10,8 @@
     "./effect": "./src/effect.ts",
     "./testkit": "./src/testkit.ts",
     "./plugin": "./src/plugin.ts",
-    "./reading": "./src/reading.ts"
+    "./reading": "./src/reading.ts",
+    "./provisioning": "./src/provisioning.ts"
   },
   "peerDependencies": {
     "effect": "catalog:"

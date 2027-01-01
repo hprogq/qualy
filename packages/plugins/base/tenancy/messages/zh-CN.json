@@ -1,0 +1,23 @@
+{
+  "audit_area": "机构",
+  "audit_create": "建立机构",
+  "audit_enable": "启用机构",
+  "audit_disable": "停用机构",
+  "audit_change": "调整机构信息与额度",
+  "audit_reset": "用量重新计算",
+  "audit_move": "更换系统账户的邮箱",
+  "audit_link": "提供设置系统账户密码的链接",
+  "field_name": "机构名称",
+  "field_slug": "网址前缀",
+  "field_expires": "到期时间",
+  "field_listed": "在机构选择页列出",
+  "field_limit": "额度",
+  "field_use": "用量",
+  "field_email": "邮箱",
+  "listed_yes": "是",
+  "listed_no": "否",
+  "limit_raised": "{what}已提高",
+  "limit_lowered": "{what}已降低",
+  "limit_usual": "{what}已恢复为默认",
+  "use_anew": "{what}已从零重新计算"
+}

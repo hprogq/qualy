@@ -63,6 +63,18 @@ export interface OwnLimit {
   readonly from: Date | null
 }
 
+/** what the deployment allows, where an institution was given something else */
+export const ownOver = (
+  configured: Allowance,
+  own: Pick<OwnLimit, 'amount' | 'from'> | undefined,
+): Allowance => ({
+  amount: own?.amount ?? configured.amount,
+  period:
+    own?.from != null && configured.period?.kind === 'rolling'
+      ? { ...configured.period, from: own.from.getTime() }
+      : configured.period,
+})
+
 /**
  * The same limits from the side of whoever looks after the institutions.
  * Everything here runs in the caller's transaction, where there is one.

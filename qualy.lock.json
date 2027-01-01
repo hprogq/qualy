@@ -1,7 +1,7 @@
 {
   "lockfileVersion": 2,
-  "manifestHash": "sha256:62be44cf0d12475c8f07fe83b06c1871a75c89f90621d5b3c7403e659925fcf0",
-  "resolutionHash": "sha256:fb6687412c12e63822338ede43afd53c9771a5a7f667c8b33453388170f65159",
+  "manifestHash": "sha256:41479776215f14a1a43ac6e6584d7e71b9e7dbcde31581bb631efb6354522703",
+  "resolutionHash": "sha256:5b9a3300495fe21ff2a9609a603aae26c9d5619e071d168c4870d3908607b235",
   "plugins": {
     "@qualy/plugin-account-assist": {
       "version": "0.0.0",
@@ -546,6 +546,20 @@
           "entities": [
             "BackgroundTask"
           ],
+          "dependsOn": [
+            "@qualy/plugin-org"
+          ]
+        }
+      }
+    },
+    "@qualy/plugin-tenancy": {
+      "version": "0.0.0",
+      "state": "active",
+      "contributions": {
+        "database": {
+          "entities": [
+            "TenantOperation"
+          ],
           "dependsOn": []
         }
       }
@@ -582,7 +596,8 @@
           "@qualy/plugin-llm",
           "@qualy/plugin-secrets",
           "@qualy/plugin-settings",
-          "@qualy/plugin-tasks"
+          "@qualy/plugin-tasks",
+          "@qualy/plugin-tenancy"
         ]
       }
     },
@@ -652,6 +667,7 @@
       "@qualy/plugin-storage-cos",
       "@qualy/plugin-storage-local",
       "@qualy/plugin-tasks",
+      "@qualy/plugin-tenancy",
       "@qualy/plugin-ui-registry",
       "@qualy/plugin-web"
     ]

@@ -1,10 +1,25 @@
 import { Effect } from 'effect'
 import type { OrgNodeRef } from '@qualy/org-contract'
+import { defaultLocale } from '@qualy/i18n-contract'
 import { OrgNodeRefused, OrgProvisioning } from '@qualy/org-contract/effect'
+import { render, text } from '@qualy/text'
+import { messageRefs } from '@qualy/text/node'
 import type { OrgBasics } from './basics.ts'
-import { childNamed, listRules, listTypes, nodesById, rootNode } from './db.ts'
+import {
+  childNamed,
+  insertRoot,
+  insertType,
+  listRules,
+  listTypes,
+  nodesById,
+  renameRoot,
+  rootNode,
+} from './db.ts'
 import type { OrgDeps } from './deps.ts'
 import type { NodeChanges } from './nodes.ts'
+import type * as M from '#messages'
+
+const m = messageRefs<typeof M>(import.meta.url)
 
 // Many units at once, for whoever brings a directory in.
 
@@ -43,6 +58,19 @@ export const makeOrgProvisioning = (
         Effect.orDie,
         Effect.map((node) => (node ? asRef(node) : null)),
       ),
+    plantRoot: Effect.fn('Org.plantRoot')(function* (tenantId, name) {
+      const planted = Effect.gen(function* () {
+        const { id } = yield* insertType({
+          tenantId,
+          name: render(text(m.root_kind), { locale: defaultLocale }),
+          sortOrder: 0,
+        })
+        return yield* insertRoot({ tenantId, orgTypeId: id, name })
+      })
+      return asRef(yield* withDb(planted).pipe(Effect.orDie))
+    }),
+    renameRoot: (tenantId, from, to) =>
+      withDb(renameRoot(tenantId, from, to)).pipe(Effect.orDie, Effect.asVoid),
     nodesById: (tenantId, ids) =>
       withDb(nodesById(tenantId, ids)).pipe(
         Effect.orDie,

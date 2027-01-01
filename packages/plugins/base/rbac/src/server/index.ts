@@ -1,3 +1,4 @@
+import { RoleProvisioning } from '@qualy/rbac-contract/provisioning'
 import { AccessReading } from '@qualy/rbac-contract/reading'
 import { accessReadingOf } from './access-reading.ts'
 import { Context, Effect, Layer } from 'effect'
@@ -40,6 +41,7 @@ import { make as makeDiagnostics } from './diagnostics.ts'
 import type { Authority } from './escalation.ts'
 import { make as makeGrants } from './grants.ts'
 import { type GrantScope, holdsCanonicalAdmin, type RoleRefusal } from './grants/rows.ts'
+import { makeRoleProvisioning } from './provisioning.ts'
 import { make as makeRoles } from './roles.ts'
 
 // rbac as an Effect layer, and the root of the graph.
@@ -617,7 +619,7 @@ const MANAGE_IMPLIES_READ = [
  */
 /** the service alone; the entry composes it with the screen it registers */
 export const serviceLayer: Layer.Layer<
-  Rbac | Access | AccessReading | UiAuthorizer,
+  Rbac | Access | AccessReading | RoleProvisioning | UiAuthorizer,
   never,
   Orm | PermissionCatalog | Assembled | Audit
 > = Layer.effectContext(
@@ -631,6 +633,8 @@ export const serviceLayer: Layer.Layer<
     return Context.empty().pipe(
       Context.add(Rbac, shape),
       Context.add(Access, { grants, roles, diagnostics, grantScopeFor }),
+      // for whoever makes an institution, where nobody could ask for it yet
+      Context.add(RoleProvisioning, yield* makeRoleProvisioning),
       // the same read by whoever tells of it in words
       Context.add(
         AccessReading,

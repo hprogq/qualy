@@ -22,6 +22,9 @@ plugins:
   '@qualy/plugin-web': {}
   '@qualy/plugin-layout-default': {}
 
+  # The institutions of this deployment, looked after by commands on the server
+  # alone: `qualy tenant`.
+  '@qualy/plugin-tenancy': {}
   '@qualy/plugin-org': {}
   '@qualy/plugin-auth': {}
   '@qualy/plugin-auth-local': {}

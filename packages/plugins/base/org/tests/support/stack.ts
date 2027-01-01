@@ -75,7 +75,6 @@ export const stack = (url: string) =>
           Layer.succeed(
             AuthConfig,
             AuthConfig.of({
-              defaultTenantSlug: 'default',
               sessionTtlSeconds: 604_800,
               secureCookies: false,
               sessionCookieName: 'qualy_session',

@@ -604,6 +604,46 @@ export const insertNode = (input: {
       .executeTakeFirstOrThrow(),
   )
 
+/** the one unit under none, of a kind made for it */
+export const insertRoot = (input: { tenantId: string; orgTypeId: string; name: string }) =>
+  db.query((k) =>
+    k
+      .insertInto('OrgNode')
+      .columns(['id', 'tenantId', 'orgTypeId', 'name', 'path', 'depth'])
+      .expression((eb) =>
+        eb
+          .selectFrom(k.selectNoFrom(sql<string>`uuidv7()`.as('id')).as('v'))
+          .select((row) => [
+            'v.id',
+            row.val(input.tenantId).as('tenantId'),
+            row.val(input.orgTypeId).as('orgTypeId'),
+            row.val(input.name).as('name'),
+            sql<string>`replace(${row.ref('v.id')}::text, '-', '')::ltree`.as('path'),
+            row.val(0).as('depth'),
+          ]),
+      )
+      .returning((eb) => [
+        'id',
+        'parentId',
+        'orgTypeId',
+        'name',
+        eb.cast<string>('path', 'text').as('path'),
+        'depth',
+      ])
+      .executeTakeFirstOrThrow(),
+  )
+
+export const renameRoot = (tenantId: string, from: string, to: string) =>
+  db.query((k) =>
+    k
+      .updateTable('OrgNode')
+      .set({ name: to, updatedAt: sql<Date>`now()` })
+      .where('tenantId', '=', tenantId)
+      .where('parentId', 'is', null)
+      .where('name', '=', from)
+      .execute(),
+  )
+
 /**
  * Where the next unit under a parent goes. Units nobody has put in order stand
  * by name, all at nought; once somebody has, a new one goes to the end.

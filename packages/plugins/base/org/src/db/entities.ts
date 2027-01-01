@@ -27,6 +27,9 @@ export const Tenant = defineEntity({
     // existing sessions; expiresAt null means no expiry
     enabled: p.boolean().default(true),
     expiresAt: p.datetime().nullable(),
+    // whether it is among those a visitor chooses from at the deployment's own
+    // address; one that is not is reached by whoever knows its own
+    listed: p.boolean().default(true),
     createdAt: p.datetime().defaultRaw('now()'),
     updatedAt: p.datetime().defaultRaw('now()'),
   },

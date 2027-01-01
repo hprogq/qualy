@@ -1,0 +1,23 @@
+{
+  "audit_area": "Institution",
+  "audit_create": "Institution created",
+  "audit_enable": "Institution opened",
+  "audit_disable": "Institution closed",
+  "audit_change": "Institution details or limits changed",
+  "audit_reset": "Usage counted anew",
+  "audit_move": "System account moved to another email",
+  "audit_link": "Link to set the system account's password issued",
+  "field_name": "Name",
+  "field_slug": "Address",
+  "field_expires": "Open until",
+  "field_listed": "Listed on the sign-in page",
+  "field_limit": "Limits",
+  "field_use": "Usage",
+  "field_email": "Email",
+  "listed_yes": "Yes",
+  "listed_no": "No",
+  "limit_raised": "{what} raised",
+  "limit_lowered": "{what} lowered",
+  "limit_usual": "{what} back to the usual amount",
+  "use_anew": "{what} counted from zero"
+}

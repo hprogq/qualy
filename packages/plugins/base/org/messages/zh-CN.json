@@ -233,5 +233,6 @@
   "help_unitsAsk": "怎样新建、移动或删除单位？",
   "help_types": "组织类型和层级",
   "help_front": "组织与权限由哪些部分组成",
-  "help_frontAsk": "组织、用户类型和角色是什么关系？"
+  "help_frontAsk": "组织、用户类型和角色是什么关系？",
+  "root_kind": "机构"
 }

@@ -1,6 +1,7 @@
 import { Clock, Effect, Layer } from 'effect'
 import {
   Allowances,
+  ownOver,
   OwnLimits,
   type AllowancesShape,
   type Held,
@@ -69,15 +70,12 @@ const allowancesLayer: Layer.Layer<never, never, Orm> = Layer.effect(
     of: (meter, { tenantId, userId }, configured) =>
       withDb(ownLimit(tenantId, meter, userId === undefined ? 'tenant' : 'person')).pipe(
         Effect.orDie,
-        Effect.map((own) => {
-          if (own === undefined) return configured
-          const from = dateOf(own.countsFrom)?.getTime()
-          const { period } = configured
-          return {
-            amount: bigintOf(own.amount) ?? configured.amount,
-            period: from !== undefined && period?.kind === 'rolling' ? { ...period, from } : period,
-          }
-        }),
+        Effect.map((own) =>
+          ownOver(
+            configured,
+            own && { amount: bigintOf(own.amount), from: dateOf(own.countsFrom) },
+          ),
+        ),
       ),
   })),
 )

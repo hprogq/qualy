@@ -233,5 +233,6 @@
   "help_unitsAsk": "How do I create, move or delete units?",
   "help_types": "Kinds of units and their levels",
   "help_front": "How units, types, users and roles fit together",
-  "help_frontAsk": "How do units, user types and roles relate?"
+  "help_frontAsk": "How do units, user types and roles relate?",
+  "root_kind": "Organization"
 }
