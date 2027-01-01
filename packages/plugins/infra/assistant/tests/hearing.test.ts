@@ -52,7 +52,11 @@ const page = () => {
     answer: async (runs = true) => {
       await vi.waitFor(() => expect(reads).toHaveLength(1))
       reads.shift()!(runs)
-      await new Promise((later) => setTimeout(later, 5))
+      // The page goes on a task after it was answered. That task is set by the
+      // time this one is over, and one set after it for as long comes after it,
+      // however busy the machine is.
+      await new Promise((later) => setImmediate(later))
+      await new Promise((later) => setTimeout(later))
     },
   }
 }
