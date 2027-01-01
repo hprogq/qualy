@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
   type RefObject,
+  useMemo,
 } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import {
@@ -17,13 +18,14 @@ import {
 } from 'lucide-react'
 import { downloadText, fileNameOf } from '@qualy/ui/download'
 import { Button } from '@qualy/ui/button'
+import { NamedIcon } from '@qualy/ui/named-icon'
 import { Skeleton } from '@qualy/ui/skeleton'
 import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { tokens as t } from '@qualy/ui/theme/tokens.stylex'
 import { useHydrating } from '@qualy/ui/use-hydrating'
 import { useApi, useApiMutation } from '@qualy/web-runtime'
 import * as m from '#messages'
-import type { Broken } from '../view.ts'
+import type { Broken, Offer } from '../view.ts'
 import { client } from './api.ts'
 import { Card } from './Card.tsx'
 import { fail } from './acts.ts'
@@ -35,6 +37,7 @@ import { Asked, Sent } from './Said.tsx'
 import { panel } from './panel.stylex.ts'
 import { shared } from './shared.styles.ts'
 import { useTalk } from './talk.ts'
+import { Results, resultsIn } from './results.ts'
 import { Timeline } from './Timeline.tsx'
 import { useGoing } from './use-hearing.ts'
 import { waitingIn } from './use-thread.ts'
@@ -138,6 +141,41 @@ const s = stylex.create({
     animationIterationCount: 'infinite',
   },
   // ---- how it ended, where there is something to say of it
+  next: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBlockStart: 14,
+  },
+  nextOne: {
+    display: 'inline-flex',
+    boxSizing: 'border-box',
+    maxWidth: '100%',
+    minHeight: { default: 32, [breakpoints.phone]: 40 },
+    alignItems: 'center',
+    gap: 7,
+    margin: 0,
+    paddingInline: 12,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    borderColor: t.border,
+    borderRadius: 999,
+    color: t.foreground,
+    font: 'inherit',
+    fontSize: 13.5,
+    lineHeight: '20px',
+    backgroundColor: {
+      default: 'transparent',
+      ':hover': t.hoverSurface,
+      ':active': t.hoverSurface,
+    },
+    transitionProperty: 'background-color',
+    transitionDuration: '120ms',
+    cursor: 'pointer',
+    outline: 'none',
+    boxShadow: { default: 'none', ':focus-visible': `0 0 0 2px ${t.focusRing}` },
+  },
+  nextIcon: { width: 15, height: 15, flexShrink: 0, color: t.mutedForeground },
   over: {
     display: 'flex',
     alignItems: 'flex-start',
@@ -415,6 +453,7 @@ export function Thread() {
     onError: fail,
   })
   const broken = turn?.broken
+  const results = useMemo(() => resultsIn(entries ?? []), [entries])
   return (
     <div {...stylex.props(s.frame)}>
       <div
@@ -423,66 +462,79 @@ export function Thread() {
         {...stylex.props(shared.body, s.roll, drawn && s.begins)}
       >
         <div ref={said} {...stylex.props(s.said)}>
-          {talk.lost ? (
-            <Over icon="bad" words={m.notLoaded()} act={m.retry()} onAct={talk.reload} />
-          ) : (
-            thread && (
-              <Timeline
-                entries={thread.entries}
-                going={processing}
-                isFresh={isFresh}
-                seen={seenOf}
-                doing={doing}
-                permission={thread.waiting?.kind === 'permission' && <Permission />}
-                change={(entry) => <Card entry={entry} {...changes.of(entry)} />}
-                onFile={(message, index) => {
-                  if (!save.isPending) save.mutate({ message, index })
-                }}
-              />
-            )
-          )}
-          {!thread && !talk.lost && !outbox && (
-            <div aria-hidden data-testid="assistant-coming" {...stylex.props(s.bones)}>
-              <div {...stylex.props(s.boneSent)}>
-                <Skeleton height={42} width="58%" radius={16} />
-              </div>
-              {[88, 94, 61].map((width) => (
-                <Skeleton key={width} height={14} width={`${String(width)}%`} radius={5} />
-              ))}
-            </div>
-          )}
-          {outbox &&
-            (outbox.pairs ? (
-              <Asked pairs={outbox.pairs} />
+          <Results value={results}>
+            {talk.lost ? (
+              <Over icon="bad" words={m.notLoaded()} act={m.retry()} onAct={talk.reload} />
             ) : (
-              <Sent text={outbox.text} files={outbox.files ?? []} on={outbox.on ?? []} />
-            ))}
-          {processing && <Underway key={`${id} ${turn?.id ?? ''}`} seen={read} doing={doing} />}
-          {!processing && questions > 0 && !talk.asking && (
-            <div data-testid="assistant-asking" {...stylex.props(s.over)}>
-              <MessageCircleQuestionIcon size={16} aria-hidden {...stylex.props(s.overIcon)} />
-              <p {...stylex.props(s.overWords)}>{m.asking({ count: questions })}</p>
-              <button type="button" {...stylex.props(shared.link)} onClick={talk.answerNow}>
-                {m.answerNow()}
-              </button>
-            </div>
-          )}
-          {!processing && broken && broken !== 'full' && (
-            <Over
-              icon={broken === 'stopped' ? 'stop' : 'bad'}
-              words={BROKEN[broken]()}
-              {...(broken === 'failed' && talk.again ? { act: m.again(), onAct: talk.again } : {})}
-            />
-          )}
-          {full && (
-            <div data-testid="assistant-full" {...stylex.props(s.halt)}>
-              <b {...stylex.props(s.haltName)}>{m.full()}</b>
-              <p {...stylex.props(s.haltWords)}>{m.fullHint()}</p>
-              <Button size="sm" disabled={!talk.carry} onClick={talk.carry}>
-                {m.carry()}
-              </Button>
-            </div>
-          )}
+              thread && (
+                <Timeline
+                  entries={thread.entries}
+                  going={processing}
+                  isFresh={isFresh}
+                  seen={seenOf}
+                  doing={doing}
+                  permission={thread.waiting?.kind === 'permission' && <Permission />}
+                  change={(entry) => <Card entry={entry} {...changes.of(entry)} />}
+                  onFile={(message, index) => {
+                    if (!save.isPending) save.mutate({ message, index })
+                  }}
+                />
+              )
+            )}
+            {!thread && !talk.lost && !outbox && (
+              <div aria-hidden data-testid="assistant-coming" {...stylex.props(s.bones)}>
+                <div {...stylex.props(s.boneSent)}>
+                  <Skeleton height={42} width="58%" radius={16} />
+                </div>
+                {[88, 94, 61].map((width) => (
+                  <Skeleton key={width} height={14} width={`${String(width)}%`} radius={5} />
+                ))}
+              </div>
+            )}
+            {outbox &&
+              (outbox.pairs ? (
+                <Asked pairs={outbox.pairs} />
+              ) : (
+                <Sent text={outbox.text} files={outbox.files ?? []} on={outbox.on ?? []} />
+              ))}
+            {processing && <Underway key={`${id} ${turn?.id ?? ''}`} seen={read} doing={doing} />}
+            {!processing && questions > 0 && !talk.asking && (
+              <div data-testid="assistant-asking" {...stylex.props(s.over)}>
+                <MessageCircleQuestionIcon size={16} aria-hidden {...stylex.props(s.overIcon)} />
+                <p {...stylex.props(s.overWords)}>{m.asking({ count: questions })}</p>
+                <button type="button" {...stylex.props(shared.link)} onClick={talk.answerNow}>
+                  {m.answerNow()}
+                </button>
+              </div>
+            )}
+            {!processing && broken && broken !== 'full' && (
+              <Over
+                icon={broken === 'stopped' ? 'stop' : 'bad'}
+                words={BROKEN[broken]()}
+                {...(broken === 'failed' && talk.again
+                  ? { act: m.again(), onAct: talk.again }
+                  : {})}
+              />
+            )}
+            {!processing && !!thread?.next.length && (
+              <Next
+                offers={thread.next.filter(
+                  ({ material }) =>
+                    material === null || talk.materials.some(({ id }) => id === material.from),
+                )}
+                onTake={talk.begin}
+              />
+            )}
+            {full && (
+              <div data-testid="assistant-full" {...stylex.props(s.halt)}>
+                <b {...stylex.props(s.haltName)}>{m.full()}</b>
+                <p {...stylex.props(s.haltWords)}>{m.fullHint()}</p>
+                <Button size="sm" disabled={!talk.carry} onClick={talk.carry}>
+                  {m.carry()}
+                </Button>
+              </div>
+            )}
+          </Results>
         </div>
         <div ref={room} aria-hidden {...stylex.props(s.room)} />
       </div>
@@ -512,6 +564,26 @@ export function Thread() {
           </button>
         )
       )}
+    </div>
+  )
+}
+
+/** what is worth doing after what was just done, for whoever wants to go on */
+function Next({ offers, onTake }: { offers: readonly Offer[]; onTake: (offer: Offer) => void }) {
+  return (
+    <div data-testid="assistant-next" {...stylex.props(s.next)}>
+      {offers.map((offer) => (
+        <button
+          key={offer.label}
+          type="button"
+          title={offer.hint ?? undefined}
+          {...stylex.props(s.nextOne)}
+          onClick={() => onTake(offer)}
+        >
+          <NamedIcon name={offer.icon} className={stylex.props(s.nextIcon).className} />
+          <span {...stylex.props(shared.clip)}>{offer.label}</span>
+        </button>
+      ))}
     </div>
   )
 }

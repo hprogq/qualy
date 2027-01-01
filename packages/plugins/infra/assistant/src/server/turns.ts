@@ -47,8 +47,10 @@ import {
   silent,
   spokeAt,
   toolMessage,
+  zoneIn,
   type Came,
 } from './log.ts'
+import { cardAddress, nextCard } from './cards.ts'
 import { linksIn } from './links.ts'
 import { CLOSING, NAMING, type Cut } from './prompt.ts'
 import { quoting } from './quotes.ts'
@@ -109,7 +111,12 @@ export const titleSource = ({
 
 /** what came of a call of an ability's tool, before it is written down */
 type Ran =
-  | { readonly came: Came; readonly result: unknown }
+  | {
+      readonly came: Came
+      readonly result: unknown
+      /** there is something to see of it */
+      readonly shows?: boolean
+    }
   | {
       readonly tool: OperationTool
       readonly sent: unknown
@@ -223,8 +230,9 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       quoted,
       earlier,
       locale,
+      zone,
     }: Composed &
-      Pick<ReadContext, 'quoted' | 'locale'> & {
+      Pick<ReadContext, 'quoted' | 'locale' | 'zone'> & {
         readonly earlier: (ability: string) => ToolContext['earlier']
       },
     asking: boolean,
@@ -262,11 +270,13 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
       }
       const read = reads.get(call.name)
       if (!read) return corrected(UNKNOWN)
-      const found = yield* read(given, { ...context, locale })
+      const found = yield* read(given, { ...context, locale, zone })
       const result = yield* S.encodeEffect(definition.result)(found).pipe(Effect.orDie)
       if (Buffer.byteLength(JSON.stringify(result) ?? '') > RESULT_BYTES)
         return yield* refused('too-large')
-      return { came: 'done', result } satisfies Ran
+      // whether there is anything to see of it is asked of what it found
+      const shows = definition.card?.(found) !== undefined
+      return { came: 'done', result, ...(shows ? { shows } : {}) } satisfies Ran
     }).pipe(
       Effect.catchTag('Refused', (refusal) =>
         Effect.succeed(
@@ -450,6 +460,7 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
             ...composed,
             held,
             quoted: quoting(log.rows, catalog),
+            zone: zoneIn(log.rows),
             earlier: (ability: string) => earlierIn(log.rows, catalog, ability),
             replies,
             full,
@@ -590,11 +601,16 @@ export const makeTurns = Effect.fn('Assistant.turns')(function* (core: Core, app
               made = put
             }
             const { came, result } = made
+            const card = 'shows' in made && made.shows ? nextCard(log.rows) : undefined
             yield* log.append(turnId, {
               prompt: toolMessage(
-                resultPart(call, result, came !== 'done' && came !== 'unchanged'),
+                resultPart(
+                  call,
+                  card === undefined ? result : { ...(result as object), card: cardAddress(card) },
+                  came !== 'done' && came !== 'unchanged',
+                ),
               ),
-              artifact: { came },
+              artifact: { came, ...(card === undefined ? {} : { card }) },
             })
           }
           if (questions.length) log.note({ ...workOf(row), pending: questions })

@@ -24,6 +24,24 @@ const find = people.read({
   result: S.Struct({ people: S.Array(S.Struct({ id: S.String, name: S.String })) }),
   object: 'person',
   say: () => ({ doing: literal('Looking somebody up'), label: literal('Look somebody up') }),
+  // nothing to see of nobody
+  card: ({ people }) =>
+    people.length === 0
+      ? undefined
+      : {
+          title: literal('同事'),
+          blocks: [
+            {
+              kind: 'things',
+              items: people.map(({ id, name }) => ({
+                name,
+                end: literal('在岗'),
+                object: { type: 'person', id },
+              })),
+            },
+          ],
+          page: { id: 'rooms/list' },
+        },
 })
 
 export const peopleTools = Assistant.tools(

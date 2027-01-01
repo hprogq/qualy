@@ -204,6 +204,7 @@ export const talk = (start: Partial<Omit<View, 'conversation'>> = {}, title = 'ä
     waiting: null,
     entries: [],
     overview: nothing,
+    next: [],
     ...start,
   }
   return {

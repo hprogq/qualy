@@ -185,5 +185,8 @@
   "closedFull": "尚未全部完成，可以在新对话中继续。",
   "closedStill": "没有得到新的结果，请补充说明后重试。",
   "toLeft": "停靠到左侧",
-  "toRight": "停靠到右侧"
+  "toRight": "停靠到右侧",
+  "number": "{count, number}",
+  "cardTotal": "共 {count, number} 项",
+  "cardPage": "前往“{page}”"
 }

@@ -15,6 +15,8 @@ export {
   type Ask,
   type PlaceAsk,
   type Cite,
+  type ResultBlock,
+  type ResultCard,
   type DeclaredMaterial,
   type MaterialText,
   type Outcome,

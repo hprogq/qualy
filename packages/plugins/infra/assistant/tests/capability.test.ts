@@ -152,6 +152,19 @@ describe('an ability of the assistant', () => {
     ['a name a provider refuses', [ability('one.a', {}, ['Read One'])]],
     ['no guide', [ability('one.a', { guide: ' ' })]],
     ['a guide too long', [ability('one.a', { guide: 'x'.repeat(LIMITS.guideBytes + 1) })]],
+    [
+      'more to go on with than is read at a glance',
+      [
+        ability('one.a', {
+          after: {
+            book: Array.from({ length: LIMITS.after + 1 }, () => ({
+              icon: 'x',
+              label: literal('x'),
+            })),
+          },
+        }),
+      ],
+    ],
     ['an object of no ability', [ability('one.a', {}, ['x'], 'desk')]],
     [
       'an object of two abilities',

@@ -62,6 +62,8 @@ export const Send = S.Struct({
       }),
     ).check(S.isMaxLength(40)),
   ),
+  /** the clock they read, by the name of its zone: what "today" is to them */
+  zone: S.optional(boundedText(64)),
   /** the ability of the entry they came in by; it is opened if they may use it */
   ability: S.optional(boundedText(63)),
 })

@@ -11,13 +11,15 @@ import type { NamespacedId } from '@qualy/ui-contract'
 import type { Cited, Linked } from '../view.ts'
 import * as m from '#messages'
 import { panel } from './panel.stylex.ts'
+import { Result } from './Result.tsx'
+import { cardIn, isCardBegun, piecesOf, useResult } from './results.ts'
 import { ObjectName } from './Steps.tsx'
 import { useLetters } from './use-letters.ts'
 
 const resting = stylex.keyframes({ '50%': { opacity: 0.35, transform: 'scale(0.82)' } })
 const s = stylex.create({
   says: { fontSize: 15, lineHeight: '26px' },
-  blocks: { display: 'grid', gap: 10 },
+  blocks: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10 },
   // where the writing has paused, and only there
   pen: {
     display: 'inline-block',
@@ -170,6 +172,12 @@ const Whole = memo(function Whole({
   )
 })
 
+/** what a step found, where the reply puts it; nothing where there is no such thing */
+function Put({ card }: { card: number }) {
+  const found = useResult(card)
+  return found ? <Result card={found} /> : null
+}
+
 const NONE: readonly Cited[] = []
 const NOWHERE: readonly Linked[] = []
 
@@ -205,10 +213,17 @@ export function Reply({
     () => (over ? [] : readableBlocks(text.slice(0, shown))),
     [over, text, shown],
   )
+  const pieces = useMemo(() => (over ? piecesOf(text) : []), [over, text])
   if (over)
     return (
-      <div {...stylex.props(s.says)}>
-        <Whole text={text} cites={cites} links={links ?? NOWHERE} />
+      <div {...stylex.props(s.says, pieces.length > 1 && s.blocks)}>
+        {pieces.map((piece, at) =>
+          typeof piece === 'number' ? (
+            <Put key={at} card={piece} />
+          ) : (
+            <Whole key={at} text={piece} cites={cites} links={links ?? NOWHERE} />
+          ),
+        )}
       </div>
     )
   return (
@@ -217,15 +232,19 @@ export function Reply({
       aria-live="off"
       {...stylex.props(s.says, s.blocks)}
     >
-      {blocks.map((block, at) =>
-        at < blocks.length - 1 ? (
+      {blocks.map((block, at) => {
+        const card = cardIn(block)
+        if (card !== undefined) return <Put key={at} card={card} />
+        // a card on its way is no words
+        if (at === blocks.length - 1 && isCardBegun(block)) return null
+        return at < blocks.length - 1 ? (
           <Whole key={at} text={block} cites={cites} links={links} />
         ) : (
           <Markdown key={at} wet={beyond} links={unfollowed}>
             {block}
           </Markdown>
-        ),
-      )}
+        )
+      })}
       {paused && (
         <span aria-hidden {...stylex.props(s.pen)}>
           <AiStar size={13} />

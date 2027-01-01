@@ -18,12 +18,14 @@ import type {
   Thing,
 } from '../view.ts'
 import type { Doing } from './along.ts'
+import { shownAs } from './cards.ts'
 import { changesIn, madeIn, stands, type ChangeRow, type Line } from './changes.ts'
 import type { Message } from './db.ts'
 import {
   type Came,
   begunWith,
   cameOf,
+  cardNumberOf,
   decode,
   fileIn,
   gateOf,
@@ -290,6 +292,15 @@ export const project = (input: {
     for (const { name, text, object } of definition.cites(result.value))
       if (name !== '') found.set(name, { name, text, object: thing(object?.type, object) })
   }
+  /** what there is to see of what a read found; of an ability that is shut there is nothing */
+  const shownOf = (row: Message, definition: AbilityTool | undefined, value: unknown) => {
+    const number = cardNumberOf(row)
+    if (number === undefined || definition?.kind !== 'read') return undefined
+    if (!standing.get(definition.ability)?.usable) return undefined
+    const result = S.decodeUnknownOption(definition.result)(value)
+    const card = Option.isSome(result) ? definition.card?.(result.value) : undefined
+    return card && shownAs(number, card, locale)
+  }
   /** the ones a text names; where one name begins with another, only the longer one is meant */
   const citedIn = (text: string): readonly Cited[] => {
     let rest = text
@@ -421,7 +432,8 @@ export const project = (input: {
         if (definition && standing.get(definition.ability)?.usable)
           remember(definition, came, part.result)
         const line = lineOf(id, definition, params, came, part.result)
-        if (line) entries.push(line)
+        const shows = shownOf(row, definition, part.result)
+        if (line) entries.push({ ...line, ...(shows ? { shows } : {}) })
       }
       if (pairs.length) entries.push({ kind: 'answers', id, pairs })
     }

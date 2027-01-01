@@ -56,7 +56,7 @@ describe('what a model is told of itself', () => {
     ].map(({ messages }) => messages[0])
     for (const message of said) expect(message).toMatchObject({ role: 'system', content: SYSTEM })
     expect(SYSTEM).not.toMatch(/\p{Script=Han}|\$\{|undefined/u)
-    expect(Buffer.byteLength(SYSTEM)).toBeLessThanOrEqual(5632)
+    expect(Buffer.byteLength(SYSTEM)).toBeLessThanOrEqual(6656)
   })
 })
 

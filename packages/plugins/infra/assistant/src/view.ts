@@ -72,6 +72,59 @@ const Written = S.Struct({
   cites: S.Array(Cited),
   links: S.Array(Linked),
 })
+const shownTotal = S.NullOr(S.Number)
+const Block = S.Union([
+  S.Struct({
+    kind: S.Literal('figures'),
+    items: S.Array(S.Struct({ label: S.String, value: S.String, note: S.NullOr(S.String) })),
+  }),
+  S.Struct({
+    kind: S.Literal('parts'),
+    items: S.Array(
+      S.Struct({
+        label: S.String,
+        count: S.Number,
+        tone: S.Literals(['done', 'going', 'ahead', 'wanting']),
+      }),
+    ),
+  }),
+  S.Struct({
+    kind: S.Literal('things'),
+    items: S.Array(
+      S.Struct({
+        name: S.String,
+        about: S.NullOr(S.String),
+        end: S.NullOr(S.String),
+        due: S.Boolean,
+        object: S.NullOr(S.Struct({ ...Place.fields, within: S.NullOr(Place) })),
+      }),
+    ),
+    total: shownTotal,
+  }),
+  S.Struct({
+    kind: S.Literal('table'),
+    columns: S.Array(S.String),
+    rows: S.Array(S.Array(S.String)),
+    total: shownTotal,
+  }),
+])
+/** what a step found, as it is looked at where a reply puts it */
+export const Shown = S.Struct({
+  /** what a reply calls it by */
+  number: S.Int,
+  title: S.String,
+  note: S.NullOr(S.String),
+  blocks: S.Array(Block),
+  page: S.NullOr(
+    S.Struct({
+      id: S.String,
+      object: S.NullOr(Place),
+      within: S.NullOr(Place),
+      view: S.NullOr(S.String),
+    }),
+  ),
+})
+export type Shown = typeof Shown.Type
 const Step = S.Struct({
   kind: S.Literal('step'),
   id,
@@ -82,6 +135,8 @@ const Step = S.Struct({
   object: S.NullOr(Thing),
   /** the words it went by, where it was about no one thing */
   by: S.NullOr(S.String),
+  /** what it found, for a reply to show */
+  shows: S.optional(Shown),
 })
 export type StepEntry = typeof Step.Type
 const Answered = S.Struct({
@@ -184,6 +239,26 @@ export const Ability = S.Struct({
   providers: S.Array(S.Struct({ name: S.String, company: S.String, region: S.String })),
 })
 
+/** something they can have done by pressing it */
+export const Offer = S.Struct({
+  /** the ability it opens, if it takes one */
+  ability: S.NullOr(S.String),
+  icon: S.String,
+  label: S.String,
+  /** what is sent when it is pressed, unless there is more to be said */
+  says: S.String,
+  hint: S.NullOr(S.String),
+  /** there is more to be said first: what the input begins with, and what it asks for while empty */
+  write: S.NullOr(S.Struct({ fill: S.String, wants: S.NullOr(S.String) })),
+  /** what goes along is chosen first, in the window of this item, whose key sends it */
+  material: S.NullOr(
+    S.Struct({ from: S.TemplateLiteral([S.String, '/', S.String]), act: S.String }),
+  ),
+  /** something on the page waits to be seen to */
+  due: S.Boolean,
+})
+export type Offer = typeof Offer.Type
+
 /** what an empty conversation opens on, for the page somebody has open */
 export const Here = S.Struct({
   /** what the reader is called */
@@ -193,25 +268,7 @@ export const Here = S.Struct({
   /** completes “I can help you …” */
   offers: S.String,
   /** something to begin with */
-  asks: S.Array(
-    S.Struct({
-      /** the ability it opens, if it takes one */
-      ability: S.NullOr(S.String),
-      icon: S.String,
-      label: S.String,
-      /** what is sent when it is pressed, unless there is more to be said */
-      says: S.String,
-      hint: S.NullOr(S.String),
-      /** there is more to be said first: what the input begins with, and what it asks for while empty */
-      write: S.NullOr(S.Struct({ fill: S.String, wants: S.NullOr(S.String) })),
-      /** what goes along is chosen first, in the window of this item, whose key sends it */
-      material: S.NullOr(
-        S.Struct({ from: S.TemplateLiteral([S.String, '/', S.String]), act: S.String }),
-      ),
-      /** something on the page waits to be seen to */
-      due: S.Boolean,
-    }),
-  ),
+  asks: S.Array(Offer),
 })
 export type Here = typeof Here.Type
 
@@ -307,5 +364,7 @@ export const View = S.Struct({
   /** both are null when they are the same as at the revision that was asked from */
   entries: S.NullOr(S.Array(Entry)),
   overview: S.NullOr(Overview),
+  /** what is worth doing now that something was done: two at most, and mostly none */
+  next: S.Array(Offer),
 })
 export type View = typeof View.Type

@@ -370,10 +370,10 @@ describe.runIf(postgresAvailable)('a message', () => {
         const { say, read, service, admin, id } = yield* begin()
         yield* say('字'.repeat(20000), { ability: ROOMS })
         // one that is almost full still gets through a turn of several steps
-        const almost = yield* say('字'.repeat(17500))
+        const almost = yield* say('字'.repeat(17000))
         expect(almost.turn).toMatchObject({ status: 'completed', broken: null })
         const before = kindsIn(almost)
-        expect(yield* Effect.flip(say('字'.repeat(3000)))).toMatchObject({
+        expect(yield* Effect.flip(say('字'.repeat(3500)))).toMatchObject({
           _tag: 'ASSISTANT_CONVERSATION_FULL',
         })
         expect(kindsIn(yield* read)).toEqual(before)

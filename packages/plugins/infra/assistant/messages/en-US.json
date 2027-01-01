@@ -185,5 +185,8 @@
   "closedFull": "This is not finished yet. You can go on with it in a new conversation.",
   "closedStill": "Nothing new came of it. Add something to your request and try again.",
   "toLeft": "Move to the left",
-  "toRight": "Move to the right"
+  "toRight": "Move to the right",
+  "number": "{count, number}",
+  "cardTotal": "{count, number} in all",
+  "cardPage": "Go to “{page}”"
 }

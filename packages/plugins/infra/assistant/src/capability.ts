@@ -59,6 +59,12 @@ export interface AbilityOptions<Operations extends string> extends Omit<
   readonly terms?: Readonly<Record<string, Text>>
   /** completes “I can help you …” on a page that nothing was declared for, in a word or two */
   readonly offers: Text
+  /**
+   * What is worth doing once an operation is done, offered under the reply:
+   * two at most. Something they would otherwise have to think of, and nothing
+   * of it happens before they press it.
+   */
+  readonly after?: Partial<Readonly<Record<Operations, readonly Ask[]>>>
 }
 
 /** Something to begin with, offered where nothing has been said yet. */
@@ -256,8 +262,71 @@ export interface Cite {
   readonly object?: { readonly type: string } & Omit<Target, 'version'>
 }
 
+type Words = Text | string | number
+
+/** what a few numbers say, told beside one another */
+export interface FiguresBlock {
+  readonly kind: 'figures'
+  /** two to six of them */
+  readonly items: readonly { readonly label: Words; readonly value: Words; readonly note?: Words }[]
+}
+/** how much of something stands how: its parts together are all of it */
+export interface PartsBlock {
+  readonly kind: 'parts'
+  readonly items: readonly {
+    readonly label: Words
+    readonly count: number
+    /** what it means for whoever looks: over, under way, still to come, or in need of somebody */
+    readonly tone: 'done' | 'going' | 'ahead' | 'wanting'
+  }[]
+}
+/** things by their names, each of which may lead to its page */
+export interface ThingsBlock {
+  readonly kind: 'things'
+  readonly items: readonly {
+    readonly name: Text | string
+    readonly about?: Words | undefined
+    readonly end?: Words | undefined
+    /** it waits for somebody */
+    readonly due?: boolean
+    readonly object?: ({ readonly type: string } & Omit<Target, 'version' | 'name'>) | undefined
+  }[]
+  /** how many there are in all, where these are only the first */
+  readonly total?: number
+}
+/** the same told of several, line by line */
+export interface TableBlock {
+  readonly kind: 'table'
+  readonly columns: readonly Words[]
+  readonly rows: readonly (readonly Words[])[]
+  readonly total?: number
+}
+export type ResultBlock = FiguresBlock | PartsBlock | ThingsBlock | TableBlock
+
+/**
+ * What a read found, for its reader to look at instead of reading it in a
+ * sentence. The platform draws it, and everything in it comes from the result:
+ * a model says where in its reply it stands and can change nothing of it.
+ */
+export interface ResultCard {
+  readonly title: Words
+  /** as of when, or of what it is, in one short line */
+  readonly note?: Words | undefined
+  readonly blocks: readonly ResultBlock[]
+  /** the page that has all of it */
+  readonly page?: {
+    readonly id: NamespacedId
+    readonly object?: { readonly type: string; readonly id: string } | undefined
+    readonly within?: { readonly type: string; readonly id: string } | undefined
+    /** which of its parts */
+    readonly view?: string | undefined
+  }
+}
+
 type ReadOptions<Names extends Fields, Result extends Plain> = ToolOptions<Names, Result> & {
   readonly cites?: (result: Result['Type']) => readonly Cite[]
+  /** nothing for a result there is nothing to see of */
+  readonly card?: (result: Result['Type']) => ResultCard | undefined
 }
 
 /** the parameters that are lists */
@@ -325,6 +394,7 @@ export interface ReadTool<Parameters = any, Result = any> extends Defined<Parame
   readonly kind: 'read'
   readonly parameters: Schema.Codec<Parameters, unknown>
   readonly cites: ((result: Result) => readonly Cite[]) | undefined
+  readonly card: ((result: Result) => ResultCard | undefined) | undefined
 }
 
 export interface OperationTool<
@@ -359,6 +429,8 @@ export interface ToolContext {
 /** A read may also be told by the name a thing has in its reader's language. */
 export interface ReadContext extends ToolContext {
   readonly locale: SupportedLocale
+  /** the zone of the clock they read, for what has none of its own; UTC where nobody said */
+  readonly zone: string
 }
 
 /** A passage as it stands where it was found, and what that is. */
@@ -540,7 +612,7 @@ export const operationId = (ability: string, operation: string): string => `${ab
 const capability = <const Operations extends string>(
   options: AbilityOptions<Operations>,
 ): Ability<Operations> => {
-  const { objects, operations, guide, terms, offers, ...declared } = options
+  const { objects, operations, guide, terms, offers, after, ...declared } = options
   const { code } = options
   const declaration: AiConversation = {
     kind: 'conversation',
@@ -570,6 +642,7 @@ const capability = <const Operations extends string>(
         kind: 'read',
         ...define(given as never, given.parameters),
         cites: given.cites,
+        card: given.card,
       }) as never,
     operation: (id, given) => {
       const { card, detail, each, component, facts, parameters } = given
@@ -611,7 +684,7 @@ export const PLATFORM_TOOLS = [
 ] as const
 
 /** how much an ability may say; a model reads all of it whenever it is open */
-export const LIMITS = { guideBytes: 8 * 1024, descriptionBytes: 600, tools: 12 } as const
+export const LIMITS = { guideBytes: 8 * 1024, descriptionBytes: 600, tools: 12, after: 2 } as const
 
 export interface AbilityCatalog {
   readonly abilities: ReadonlyMap<string, DeclaredAbility>
@@ -662,6 +735,9 @@ export const compileAbilities = (
     if (Buffer.byteLength(guide) > LIMITS.guideBytes) refuse(`the guide of ${code} is too long`)
     const named = PLATFORM_TOOLS.find((name) => guide.includes(name))
     if (named) refuse(`the guide of ${code} speaks of ${named}, which is not its own`)
+    for (const [id, asks] of Object.entries(ability.after ?? {}))
+      if ((asks?.length ?? 0) > LIMITS.after)
+        refuse(`${operationId(code, id)} has more than ${LIMITS.after} things to go on with`)
     const entries = Object.entries(declared)
     if (!entries.length || entries.length > LIMITS.tools)
       refuse(`${code} has ${entries.length} tools`)

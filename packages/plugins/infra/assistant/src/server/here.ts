@@ -10,6 +10,7 @@ import { PlaceDeclarations, type DeclaredPlaces, type PlaceAsk } from '../capabi
 import type { Where } from '../input.ts'
 import type { Here } from '../view.ts'
 import { Conversations } from './conversations.ts'
+import { offerOf } from './offer.ts'
 import { openedPage } from './where.ts'
 
 // What the assistant can do for somebody where they are, which is what an
@@ -86,20 +87,8 @@ export const hereFor = Effect.fn('Assistant.here')(function* (
         name: object?.name ?? opened.title,
       }
     : null
-  const wire = (
-    ability: string | null,
-    { icon, label, says = label, hint, fill, wants, material }: PlaceAsk,
-    due = false,
-  ) => ({
-    ability,
-    icon,
-    label: say(label),
-    says: say(says),
-    hint: hint ? say(hint) : null,
-    write: fill || wants ? { fill: fill ? say(fill) : '', wants: wants ? say(wants) : null } : null,
-    material: material ? { from: material.from, act: say(material.act) } : null,
-    due,
-  })
+  const wire = (ability: string | null, ask: PlaceAsk, due = false) =>
+    offerOf(ability, ask, locale, due)
   const listed = (words: readonly Text[]) =>
     new Intl.ListFormat(locale, { type: 'conjunction' }).format(words.map(say))
   // how the page is used is always something to ask about, where that is told

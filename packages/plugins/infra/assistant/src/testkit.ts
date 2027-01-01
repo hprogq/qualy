@@ -109,6 +109,7 @@ export const bench = Effect.fn('test.bench')(function* <Services = Orm>(feature:
           Effect.flatMap((parameters) =>
             (handler as ReadHandler<unknown, unknown>)(parameters, {
               locale: 'zh-CN',
+              zone: 'UTC',
               ...from(context),
             }),
           ),

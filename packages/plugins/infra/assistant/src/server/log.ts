@@ -59,6 +59,8 @@ export const Said = S.Struct({
   attachments: S.optional(S.Array(S.Union([S.String, Brought]))),
   page: S.optional(Page),
   references: S.optional(S.Array(Reference)),
+  /** the zone of the clock they read */
+  zone: S.optional(S.String),
 })
 export type Said = typeof Said.Type
 const isSaid = S.is(Said)
@@ -113,6 +115,11 @@ export const stoppedOf = ({ artifact }: Kept): Stopped | undefined =>
 const NO_LINKS: Readonly<Record<string, Link>> = {}
 export const linksOf = ({ artifact }: Kept): Readonly<Record<string, Link>> =>
   isLinked(artifact) ? artifact.links : NO_LINKS
+/** the number a reply shows what was found under */
+export const cardNumberOf = ({ artifact }: Kept): number | undefined => {
+  const card = artifact?.['card']
+  return typeof card === 'number' ? card : undefined
+}
 export const cameOf = ({ artifact }: Kept): Came | undefined =>
   artifact?.['came'] as Came | undefined
 
@@ -122,6 +129,12 @@ export const saidOf = ({ parts, artifact }: Pick<Message, 'parts' | 'artifact'>)
   const [message] = decode(parts).content
   const [first] = message?.role === 'user' ? message.content : []
   return { text: first?.type === 'text' ? first.text : '' }
+}
+
+/** the zone whoever wrote last reads the clock in, where their browser said so */
+export const zoneIn = (rows: readonly Pick<Message, 'role' | 'parts' | 'artifact'>[]): string => {
+  const last = rows.findLast(({ role }) => role === 'user')
+  return (last && saidOf(last).zone) ?? 'UTC'
 }
 
 /** the words somebody began with, which say best what a conversation is for */
@@ -135,6 +148,8 @@ export const begunWith = (
 const ALONG = 'Sent along with this message, as data: '
 /** what came with a message, for a model: where they are, what they point at, their files */
 export const alongPart = (along: {
+  /** when it was written, on the clock of whoever wrote it */
+  readonly sent?: string
   readonly page?: Readonly<Record<string, unknown>>
   readonly references?: readonly Reference[]
   readonly files?: readonly { readonly name: string; readonly text: string }[]

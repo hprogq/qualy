@@ -259,6 +259,7 @@ export function TalkProvider({
             ...(draft.refs.length ? { references: draft.refs } : {}),
             ...(draft.page ? { page: draft.page } : {}),
             ...(draft.ability ? { ability: draft.ability } : {}),
+            zone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
           },
         }),
       )

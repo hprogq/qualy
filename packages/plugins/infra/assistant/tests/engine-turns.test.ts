@@ -6,6 +6,7 @@ import { postgresAvailable, runSql } from '@qualy/plugin-database/testkit'
 import type { RecordedRequest } from '@qualy/plugin-llm/testkit'
 import type { Entry, View } from '../src/view.ts'
 import {
+  PEOPLE,
   ROOMS,
   begin,
   call,
@@ -181,7 +182,7 @@ describe.runIf(postgresAvailable)('a turn', () => {
       provider,
       Effect.gen(function* () {
         const { say, read } = yield* begin()
-        const view = yield* say('字'.repeat(38_000), { ability: ROOMS })
+        const view = yield* say('字'.repeat(37_500), { ability: ROOMS })
         // the answer stands, and that nothing can come after it is said beside it
         expect(view.turn).toMatchObject({ status: 'completed', broken: 'full' })
         expect(view.entries?.at(-1)).toMatchObject({
@@ -519,6 +520,53 @@ describe.runIf(postgresAvailable)('a turn', () => {
         expect(offered(inside)).toEqual([office(NORTH, 'room-7'), office(SOUTH)])
         const outside = yield* say('再打开一次')
         expect(offered(outside).slice(2)).toEqual([office(SOUTH)])
+      }),
+    )
+  })
+
+  it('tells a model when a message was written, on the clock of whoever wrote it', async () => {
+    const provider = script(writes('好的。'), writes('好的。'), writes('好的。'))
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin()
+        const view = yield* say('今天有哪些会？', { zone: 'Asia/Tokyo' })
+        expect(sent(provider.requests[0]!).said.at(-1)).toMatch(
+          /"sent":"[A-Z][a-z]+day \d{4}-\d\d-\d\d \d\d:\d\d, Asia\/Tokyo"/u,
+        )
+        // it stands beside what was said and is no part of it
+        expect(view.entries?.[0]).toMatchObject({ kind: 'user', text: '今天有哪些会？' })
+        yield* say('明天呢？', { zone: 'Nowhere/At all' })
+        expect(sent(provider.requests[1]!).said.at(-1)).toBe('user 明天呢？')
+      }),
+    )
+  })
+
+  it('numbers what there is to see of a read, for a reply to put it where it belongs', async () => {
+    const find = (name: string) => calls(call('find_person', { name }))
+    const provider = script(
+      () => find('Ada'),
+      () => find('Ben'),
+      writes('找到了：\n\n[同事](card:2)'),
+    )
+    await run(
+      provider,
+      Effect.gen(function* () {
+        const { say } = yield* begin({ allowed: [ROOMS, PEOPLE] })
+        const view = yield* say('找一下 Ada 和 Ben', { ability: PEOPLE })
+        const steps = view.entries!.filter(({ kind }) => kind === 'step')
+        expect(steps).toMatchObject([
+          {
+            shows: {
+              number: 1,
+              title: '同事',
+              blocks: [{ items: [{ name: 'Ada of the archive' }] }],
+            },
+          },
+          { shows: { number: 2, page: { id: 'rooms/list' } } },
+        ])
+        // the model is told what to call it by
+        expect(sent(provider.requests[2]!).said.at(-1)).toContain('"card":"card:2"')
       }),
     )
   })

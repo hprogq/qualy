@@ -501,6 +501,115 @@ describe('docked assistant', () => {
     await expect.element(latest).not.toHaveAttribute('data-going')
   })
 
+  it('offers what is worth doing now under what was done, and sends it when it is pressed', async () => {
+    const of = talk({
+      entries: [said('把周会改到周五'), wrote('已改到周五。')],
+      turn: turn('completed'),
+      next: [
+        {
+          ability: 'rooms.booking',
+          icon: 'search-check',
+          label: '检查时间冲突',
+          says: '请检查改期后有没有时间冲突',
+          hint: null,
+          write: null,
+          material: null,
+          due: false,
+        },
+      ],
+    })
+    const sendMessage = vi.fn((_: unknown) => Effect.succeed({ id: ID }))
+    await show(of, { assistant: { sendMessage } })
+    await resume(of)
+    await page.getByTestId('assistant-next').getByRole('button', { name: '检查时间冲突' }).click()
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            text: '请检查改期后有没有时间冲突',
+            ability: 'rooms.booking',
+            // what “today” is to them
+            zone: expect.any(String),
+          }),
+        }),
+      ),
+    )
+  })
+
+  it('shows what a step found where the reply puts it, and nothing of what it does not put', async () => {
+    const shows = (number: number, title: string) => ({
+      number,
+      title,
+      note: '截至 10:30',
+      blocks: [
+        {
+          kind: 'parts' as const,
+          items: [
+            { label: '已预订', count: 12, tone: 'done' as const },
+            { label: '空闲', count: 0, tone: 'ahead' as const },
+          ],
+        },
+        { kind: 'figures' as const, items: [{ label: '平均', value: '3.5', note: null }] },
+        {
+          kind: 'things' as const,
+          items: [
+            {
+              name: '周三例会',
+              about: '二楼',
+              end: '10 人',
+              due: false,
+              object: { type: 'booking', id: 'b-1', within: null },
+            },
+          ],
+          total: 20,
+        },
+        { kind: 'table' as const, columns: ['楼层', '间数'], rows: [['二楼', '4']], total: null },
+      ],
+      page: { id: 'rooms/list', object: null, within: null, view: null },
+    })
+    const of = talk({
+      entries: [
+        said('会议室用得怎么样'),
+        step('查看预订', { shows: shows(1, '预订情况') }),
+        step('查看楼层', { shows: shows(2, '楼层情况') }),
+        wrote('情况如下。\n\n[预订情况](card:1)\n\n二楼最忙。\n\n[没有这张](card:9)'),
+      ],
+      turn: turn('completed'),
+    })
+    await show(of, {
+      manifest: {
+        pages: [
+          { id: 'rooms/list', path: '/bookings', title: '我的预订', layout: 'app-shell/v1' },
+          {
+            id: 'rooms/booking',
+            path: '/bookings/:bookingId',
+            title: '预订详情',
+            layout: 'app-shell/v1',
+            object: { type: 'booking', param: 'bookingId' },
+          },
+        ] as never,
+      },
+    })
+    await resume(of)
+    const card = page.getByTestId('assistant-result')
+    await expect.element(card).toHaveAccessibleName('预订情况')
+    expect(card.elements()).toHaveLength(1)
+    // it stands between the two sentences
+    const order = [page.getByText('情况如下。'), card, page.getByText('二楼最忙。')].map(
+      (one) => one.element().getBoundingClientRect().top,
+    )
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    await expect.element(card).toMatchTextContent('已预订12')
+    await expect.element(card).toMatchTextContent('共 20 项')
+    await expect
+      .element(card.getByRole('link', { name: '周三例会' }))
+      .toHaveAttribute('href', '/bookings/b-1')
+    await expect
+      .element(card.getByRole('link', { name: '前往“我的预订”' }))
+      .toHaveAttribute('href', '/bookings')
+    await expect.element(page.getByText('没有这张')).not.toBeInTheDocument()
+  })
+
   it('leads to the things and the pages it speaks of, saves a file, and says what lapsed', async () => {
     const of = talk({
       turn: turn('interrupted', { broken: 'changed' }),

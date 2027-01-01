@@ -1,9 +1,21 @@
-import { Context, Effect, Fiber, Option, Queue, Schedule, Schema, Stream, type Scope } from 'effect'
+import {
+  Clock,
+  Context,
+  Effect,
+  Fiber,
+  Option,
+  Queue,
+  Schedule,
+  Schema,
+  Stream,
+  type Scope,
+} from 'effect'
 import { Prompt } from 'effect/ai'
 import { sql } from 'kysely'
 import { encodeQueryCursor, readQueryCursor } from '@qualy/api-kit'
 import { connectionLedger, DEFAULT_CONNECTION_LIMITS } from '@qualy/api-kit/live-seats'
 import { cursorUnusable, likeContains, pageSize } from '@qualy/api-kit/schema'
+import { isZone } from '@qualy/date-format/days'
 import type { SupportedLocale } from '@qualy/i18n-contract'
 import { Storage } from '@qualy/plugin-storage/server'
 import type { Principal } from '@qualy/rbac-contract'
@@ -35,6 +47,7 @@ import {
   type Page,
   type Said,
 } from './log.ts'
+import { nextAfter } from './offer.ts'
 import { begin, open } from './store.ts'
 import { shortTitle } from './title.ts'
 import { REQUEST_BYTES, openedIn } from './transcript.ts'
@@ -60,6 +73,17 @@ export type Sent = Omit<Send, 'page' | 'materials'> & {
   readonly page?: Opened | undefined
   /** what of the product goes along, read already */
   readonly brought?: readonly Brought[] | undefined
+}
+
+/** a moment as its writer's clock and calendar have it, for a model that has neither */
+const written = (at: number, zone: string) => {
+  const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long' }).format(at)
+  const clock = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: zone,
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(at)
+  return `${day} ${clock}, ${zone}`
 }
 
 /** a page as it is kept with a message: as its reader knows it */
@@ -237,7 +261,9 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           const { prompt, artifact } = opening(log.next, code)
           yield* log.append(turn.id, { prompt, artifact })
         }
+        const zone = input.zone !== undefined && isZone(input.zone) ? input.zone : undefined
         const along = {
+          ...(zone ? { sent: written(yield* Clock.currentTimeMillis, zone) } : {}),
           ...(page ? { page: whereabouts(page) } : {}),
           ...(references.length ? { references } : {}),
           ...(files.length || brought.length
@@ -279,6 +305,7 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
                   : {}),
                 ...(page ? { page: kept(page) } : {}),
                 ...(references.length ? { references } : {}),
+                ...(zone ? { zone } : {}),
               } satisfies Said)
             : null,
         })
@@ -763,6 +790,10 @@ export const makeConversations = Effect.fn('Assistant.make')(function* (
           waiting,
           entries: same ? null : entries,
           overview: same ? null : overview,
+          next:
+            status === 'completed'
+              ? nextAfter(entries, changesIn(rows), catalog, standing, locale)
+              : [],
         } satisfies View
       }),
     )

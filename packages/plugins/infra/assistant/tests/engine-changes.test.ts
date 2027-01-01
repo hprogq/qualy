@@ -61,6 +61,8 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
         expect(yield* audited).toEqual([])
         // the model knows that nothing has happened yet
         expect(sent(provider.requests[1]!).said.at(-1)).toContain('"status":"pending"')
+        // and nothing is offered beside something that waits
+        expect(view.next).toEqual([])
 
         const both = yield* Effect.all([press(card.change, 'once'), press(card.change, 'once')], {
           concurrency: 2,
@@ -71,6 +73,10 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
         // that was all they had asked for: the card says so, and no model is asked again
         expect(kindsIn(after)).toEqual(['user', 'change done', 'text'])
         expect(after.turn?.status).toBe('completed')
+        // and what its ability says is worth doing now is offered, until they write again
+        expect(after.next).toMatchObject([
+          { ability: ROOMS, label: '明天下午哪间会议室有空？', hint: '查看空闲时间' },
+        ])
         expect(provider.used).toBe(2)
         expect(cardsIn(after)[0]).toMatchObject({
           by: 'card',
@@ -98,7 +104,7 @@ describe.runIf(postgresAvailable)('a change somebody decides on', () => {
           },
         ])
         // it hears of it with the next thing they say, once
-        yield* say('还有别的预订吗？')
+        expect((yield* say('还有别的预订吗？')).next).toEqual([])
         const { said } = sent(provider.requests[2]!)
         expect(said.at(-1)).toBe('user 还有别的预订吗？')
         expect(said.at(-2)).toContain(`"change":${card.change},`)
