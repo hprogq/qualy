@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 import * as stylex from '@stylexjs/stylex'
 import { useList } from '@qualy/web-i18n'
 import { CalendarRangeIcon, FileTextIcon, FilterIcon } from 'lucide-react'
@@ -10,7 +10,6 @@ import { breakpoints } from '@qualy/ui/theme/breakpoints.stylex'
 import { layout } from '@qualy/ui/theme/layout.stylex'
 import { tokens } from '@qualy/ui/theme/tokens.stylex'
 import type { FlowStage } from '../batch/flow.ts'
-import { sayAtFront } from '../batch/front-says.ts'
 import { useWhen } from '@qualy/web-runtime/when'
 import { OPERATION_ORDER, PERMISSION_WORDS } from '../phase/operation-words.ts'
 import { RoundStrip } from '../times/marks.tsx'
@@ -21,6 +20,7 @@ import { NoteKey } from './DeskNote.tsx'
 import type { DrawnNote } from './DeskNote.tsx'
 import { StandDial } from './StandDial.tsx'
 import { scopeOf } from './stages.ts'
+import { useAtFront } from './use-at-front.ts'
 import { desk as at } from './widths.stylex.ts'
 import * as m from '#messages'
 
@@ -289,15 +289,7 @@ function InHand({ stages, stand, note, comes, onFile }: StageNowProps) {
   const scale = scaleOf(stages, stand.now, PIECES)
   const next = stages[stand.index + 1]
   const line = useRef<HTMLDivElement>(null)
-  // the head of the window takes the stage over as this goes by
-  useEffect(() => {
-    const seen = new IntersectionObserver(([one]) => sayAtFront(one!.isIntersecting))
-    seen.observe(line.current!)
-    return () => {
-      seen.disconnect()
-      sayAtFront(null)
-    }
-  }, [])
+  useAtFront(line)
   return (
     <div {...stylex.props(comes && entrance.rises(0, '0ms'))}>
       <p {...stylex.props(styles.top)}>

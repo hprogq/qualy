@@ -66,6 +66,12 @@ const styles = stylex.create({
     paddingBlock: { default: '24px 48px', [breakpoints.phone]: '0 32px' },
     paddingInline: { default: 40, [breakpoints.phone]: 0 },
   },
+  // there is little on it, and nothing stands beside it
+  alone: {
+    maxWidth: 800,
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    paddingBlock: { default: '36px 48px', [breakpoints.phone]: '0 32px' },
+  },
   main: { display: 'grid', minWidth: 0, gap: { default: 34, [breakpoints.phone]: 22 } },
   works: { display: 'grid', minWidth: 0, gap: { default: 34, [breakpoints.phone]: 22 } },
   side: { display: { default: 'none', [at.beside]: 'grid' }, gap: 26 },
@@ -189,6 +195,8 @@ function Page({
     ...query.assessment.listItems.queryOptions({ params: { batchId: batch.id } }),
     enabled: preparing,
   })
+  const many = (status: string) =>
+    questions.data?.items.filter((item) => item.status === status).length
   const params = { batchId: batch.id }
   useBatchLive(batch.id, ({ kinds, stale }) => {
     const moves = [
@@ -288,9 +296,18 @@ function Page({
       <FolioSheet alone>
         <FolioBody>
           <div {...stylex.props(styles.room)}>
-            <div {...stylex.props(styles.page)}>
+            <div {...stylex.props(styles.page, preparing && styles.alone)}>
               <div {...stylex.props(styles.main)}>
-                {plan.isPending ? (
+                {preparing ? (
+                  <SetupList
+                    batch={batch}
+                    stages={plan.data?.timeline.length}
+                    items={many('active')}
+                    drafts={many('draft') ?? 0}
+                    note={noted}
+                    comes={comesIn}
+                  />
+                ) : plan.isPending ? (
                   <StageNowOutline />
                 ) : (
                   <StageNow
@@ -309,17 +326,6 @@ function Page({
                   onTouchStart={onReach}
                   {...stylex.props(styles.works)}
                 >
-                  {preparing && (
-                    <div {...comes(1)}>
-                      <SetupList
-                        batch={batch}
-                        stages={plan.data?.timeline.length}
-                        items={
-                          questions.data?.items.filter((item) => item.status === 'active').length
-                        }
-                      />
-                    </div>
-                  )}
                   {(!preparing || tasks.length > 0) && (
                     <div {...comes(1)}>
                       <TaskList
@@ -439,18 +445,20 @@ function Page({
                   )}
                 </div>
               </div>
-              <aside {...stylex.props(styles.side)}>
-                {plan.isPending ? (
-                  <TimeSideOutline />
-                ) : (
-                  <TimeSide stages={stages} stand={stand} comes={comesIn} />
-                )}
-                {note !== '' && (
-                  <div {...stylex.props(styles.note, comesIn && entrance.rises(4, '70ms'))}>
-                    <DeskNote text={note} drawn={drawn} />
-                  </div>
-                )}
-              </aside>
+              {!preparing && (
+                <aside {...stylex.props(styles.side)}>
+                  {plan.isPending ? (
+                    <TimeSideOutline />
+                  ) : (
+                    <TimeSide stages={stages} stand={stand} comes={comesIn} />
+                  )}
+                  {note !== '' && (
+                    <div {...stylex.props(styles.note, comesIn && entrance.rises(4, '70ms'))}>
+                      <DeskNote text={note} drawn={drawn} />
+                    </div>
+                  )}
+                </aside>
+              )}
             </div>
           </div>
         </FolioBody>

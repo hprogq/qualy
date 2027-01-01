@@ -3577,7 +3577,7 @@
   "setup_noItems": "尚无已发布的项目",
   "setup_actOn": "{act}{name}",
   "setup_begin": "开始批次",
-  "setup_beginReady": "开始后，参评人可以查看批次，并按阶段申报",
+  "setup_beginReady": "准备工作已完成，可以开始批次",
   "setup_beginLater": "完成以上准备后开始",
   "setup_toBegin": "前往开始",
   "bench_later": "补充材料",
@@ -3812,5 +3812,9 @@
   "help_after": "审核结果、补充材料和申诉",
   "help_afterAsk": "申报没有通过，可以申诉吗？",
   "help_library": "资源库有哪些内容",
-  "help_ownRounds": "查看本人参加的批次和成绩"
+  "help_ownRounds": "查看本人参加的批次和成绩",
+  "setup_left": "还有 {left, number} 项准备工作",
+  "setup_draftItems": "{count, number} 个项目尚未发布",
+  "setup_beginBy": "设置首个阶段的开始时间后，批次开始",
+  "setup_toPublish": "前往发布"
 }

@@ -81,6 +81,12 @@ describe('a round that has not begun', () => {
       ['items', 'false'],
       ['begin', 'false'],
     ])
+    // the first of them has the one strong key, and there is none to begin with
+    const keys = () => task('begin').getByRole('button').elements()
+    expect(keys()).toHaveLength(1)
+    await expect
+      .element(page.getByTestId('desk-setup').getByRole('img', { name: '已完成 0 项，共 3 项' }))
+      .toBeVisible()
     // there is work to do, so it does not say that there is none
     expect(page.getByTestId('desk-clear').elements()).toHaveLength(0)
     await task('stages').getByRole('button').last().click()

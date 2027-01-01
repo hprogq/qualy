@@ -3812,5 +3812,9 @@
   "help_after": "Results of a review, more material, appeals",
   "help_afterAsk": "My claim was refused. Can I appeal?",
   "help_library": "What the library holds",
-  "help_ownRounds": "The batches you take part in, and your results"
+  "help_ownRounds": "The batches you take part in, and your results",
+  "setup_left": "{left, plural, one {# thing} other {# things}} left to prepare",
+  "setup_draftItems": "{count, plural, one {# item} other {# items}} not published yet",
+  "setup_beginBy": "The batch starts once its first stage has a time",
+  "setup_toPublish": "Go and publish"
 }
